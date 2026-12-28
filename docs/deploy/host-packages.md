@@ -102,6 +102,9 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   active. Step 2 starts every other enabled unit that is not active. Step 3 restarts the set.
   Each unit gets at most one call per run, preceded by `systemctl reset-failed`, and no call
   uses `--no-block`.
+- **A changed socket.** systemd refuses to start a socket while its service runs. Reconcile
+  therefore stops the running service of the same name, restarts the socket, and starts the
+  service again.
 - **A unit the package drops.** Step 1 stops a dropped `homelab-*` unit. A template such as
   `homelab-rootq@.service` gets no call of its own, because systemd refuses one. Reconcile stops
   its loaded instances instead, once their file has gone. A dropped unit without the `homelab-`
