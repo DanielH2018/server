@@ -3,7 +3,8 @@
 The flux role vendors `flux install --export` unedited in `k8s/roles/flux/files/`, so a
 regeneration diffs as upstream's change alone. The fleet guards in `tests/k8s/` then
 read the rendered Deployments, and upstream's differ from them in four ways.
-`flux_components` closes each one at render time, and sets the controller flags the role names:
+`flux_components` closes each one at render time, sets the controller flags the role names, and
+narrows upstream's cluster-wide grants:
 
 - the role's `flux_pod_patch` is merged into every Deployment, for the uid pin,
   `enableServiceLinks` and `revisionHistoryLimit`;
@@ -26,7 +27,9 @@ read the rendered Deployments, and upstream's differ from them in four ways.
   process crash cannot truncate it. The legacy sigstore/sigstore TUF client, which keyless
   verification also runs, writes its target files in place and does not refetch a damaged
   one. `SIGSTORE_NO_CACHE` keeps that client's cache in process memory; sigstore-go does not
-  read the variable.
+  read the variable;
+- each ClusterRoleBinding keeps only the accounts of a controller the install runs, less those in
+  `own_role`, whose rights the role's builder grants inside the namespace.
 
 A merge patch can neither replace nor rename one item of a list, so the flags, the rename,
 the TUF mount and its env var are code rather than patch data. Each renamed item is written with `name` as its first
@@ -111,6 +114,7 @@ def flux_components(
     volume_suffixes: dict,
     controller_args: dict | None = None,
     controller_resources: dict | None = None,
+    own_role: frozenset[str] = frozenset(),
 ) -> list[Manifest]:
     """The documents of the vendored install `text`, with every Deployment fitted to the guards.
 
@@ -124,16 +128,18 @@ def flux_components(
             container.
         controller_resources: Deployment name to a `resources` merge patch for its first
             container, such as `{requests: {memory: 192Mi}}`.
+        own_role: The controllers no ClusterRoleBinding may name.
 
     Returns:
-        The documents in their vendored order, with only the Deployments changed.
+        The documents in their vendored order, with only the Deployments and the
+        ClusterRoleBindings changed.
 
     Raises:
         ValueError: The text holds no Deployment, or a Deployment mounts a volume that
             `volume_suffixes` does not name. An unnamed volume is a regeneration that added
             one, and rendering it unrenamed would trip the volume-name guard much later.
-            Or `controller_args` or `controller_resources` names a Deployment the install
-            does not hold, so a flag or a request would silently go unset. Or the text
+            Or `controller_args`, `controller_resources` or `own_role` names a Deployment
+            the install does not hold, so it would silently change nothing. Or the text
             holds a plain scalar that only go-yaml reads as a number or a bool.
     """
     controller_args = controller_args or {}
@@ -144,14 +150,19 @@ def flux_components(
         raise ValueError(
             "the vendored install holds no Deployment, so no controller would run"
         )
+    controllers = {d["metadata"]["name"] for d in deployments}
     if unknown := sorted(
-        (set(controller_args) | set(controller_resources))
-        - {d["metadata"]["name"] for d in deployments}
+        (set(controller_args) | set(controller_resources) | own_role) - controllers
     ):
         raise ValueError(
-            f"controller args or resources name {unknown}, which the vendored install "
-            "holds no Deployment for"
+            f"controller args, resources or own_role name {unknown}, which the vendored "
+            "install holds no Deployment for"
         )
+    for doc in docs:
+        if doc["kind"] == "ClusterRoleBinding":
+            doc["subjects"] = [
+                s for s in doc["subjects"] if s["name"] in controllers - own_role
+            ]
     for deployment in deployments:
         name = deployment["metadata"]["name"]
         _merge(deployment, pod_patch)

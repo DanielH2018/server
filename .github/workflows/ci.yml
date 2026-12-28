@@ -872,6 +872,7 @@ jobs:
           set -euo pipefail
           "$GITHUB_WORKSPACE/scripts/dev/pr_changed_files.sh"
           if git diff --quiet "origin/$BASE_REF...HEAD" -- \
+              k8s/roles/flux/builder.py \
               k8s/roles/flux/defaults/main.yml \
               k8s/roles/flux/files/gotk-components.yaml \
               k8s/roles/zot/defaults/main.yml \
@@ -882,6 +883,7 @@ jobs:
               scripts/secrets_mgmt/secret.py \
               scripts/secrets_mgmt/tests/_secret_tree.py \
               scripts/secrets_mgmt/tests/_sops_type_proof.py \
+              scripts/renderer/template_filters/flux_components.py \
               .github/actions/pinned-tool/action.yml \
               .github/workflows/ci.yml; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -1046,12 +1048,72 @@ jobs:
               exit 1 ;;
           esac
 
+      # The steps above run upstream's install. This one applies the install as the role renders it,
+      # whose notification-controller holds a Role in place of upstream's ClusterRole. The
+      # listener's address is in a Secret alone, so a delivery proves the controller read the Alert,
+      # the Provider and the Secret. Deleting the applied Secret makes the next reconcile a change,
+      # which emits the event.
+      - name: Notification half — the rendered install delivers an event
+        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          uv run python scripts/renderer/homelab_render.py cluster --role flux --out "$RUNNER_TEMP/flux"
+          rendered="$RUNNER_TEMP/flux/cluster/flux"
+          class=$(awk '/priorityClassName:/ {print $2; exit}' "$rendered/components.yaml")
+          kubectl create priorityclass "$class" --value=1000
+          kubectl apply --server-side -f "$rendered/components.yaml" -f "$rendered/notification-rbac.yaml"
+          for d in source-controller kustomize-controller notification-controller; do
+            kubectl -n flux-system rollout status "deployment/$d" --timeout=180s
+          done
+          kubectl -n flux-system wait ocirepository/proof --for=condition=Ready --timeout=180s
+          got="$RUNNER_TEMP/notified"
+          python3 - "$got" <<'PY' &
+          import http.server, sys
+          class Handler(http.server.BaseHTTPRequestHandler):
+              def do_POST(self):
+                  with open(sys.argv[1], "ab") as out:
+                      out.write(self.rfile.read(int(self.headers["Content-Length"])))
+                  self.send_response(200)
+                  self.end_headers()
+          http.server.HTTPServer(("0.0.0.0", 8099), Handler).serve_forever()
+          PY
+          host=$(docker network inspect kind -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' | awk '/\./ && !ip {ip=$1} END {print ip}')
+          kubectl -n flux-system create secret generic listener --from-literal=address="http://$host:8099/"
+          kubectl apply -f - <<'YAML'
+          apiVersion: notification.toolkit.fluxcd.io/v1beta3
+          kind: Provider
+          metadata: {name: listener, namespace: flux-system}
+          spec: {type: generic, secretRef: {name: listener}}
+          ---
+          apiVersion: notification.toolkit.fluxcd.io/v1beta3
+          kind: Alert
+          metadata: {name: listener, namespace: flux-system}
+          spec:
+            providerRef: {name: listener}
+            eventSeverity: info
+            eventSources: [{kind: Kustomization, name: "*"}]
+          YAML
+          kubectl -n proof delete secret proof-green
+          kubectl -n flux-system annotate kustomization proof-green \
+            "reconcile.fluxcd.io/requestedAt=$(date +%s)" --overwrite
+          for _ in $(seq 60); do
+            grep -qs proof-green "$got" && break
+            sleep 2
+          done
+          grep -q proof-green "$got" || { echo "::error::NO EVENT reached the listener"; exit 1; }
+          if kubectl -n flux-system logs deployment/notification-controller | grep -i forbidden; then
+            echo "::error::notification-controller was refused a call it makes"
+            exit 1
+          fi
+          echo "DELIVERED: notification-controller posted proof-green's event"
+
       - name: Dump the Flux objects and controller logs
         if: failure() && (github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true')
         run: |
           kubectl -n flux-system get ocirepository,kustomization -o yaml || true
           kubectl -n flux-system logs deployment/source-controller --tail=100 || true
           kubectl -n flux-system logs deployment/kustomize-controller --tail=200 || true
+          kubectl -n flux-system logs deployment/notification-controller --tail=100 || true
 
   # The host packages, built and never signed, in two jobs. `host_packages_build` renders every package at the head and at
   # the merge base on every run, with no path filter, because a vars.yml edit can change a
