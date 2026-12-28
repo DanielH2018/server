@@ -1,8 +1,8 @@
 """Guards on the artifacts role's rendered manifests.
 
 The server's code and tests live in the dotfiles repo, which publishes the image this role
-pins. What this repo owns is how the pod runs it: the service list it reads, and the contract
-that keeps the internet-facing copy read-only. The workstation copy enables trash, bare-path
+pins. What this repo owns is how the pod runs it: the service list it reads, the policy its
+pages carry, and the contract that keeps the internet-facing copy read-only. The workstation copy enables trash, bare-path
 links and a repository facet through env vars; the pod must never set them.
 
 Run: uv run pytest tests/services/apps/test_artifacts_manifests.py
@@ -10,12 +10,17 @@ Run: uv run pytest tests/services/apps/test_artifacts_manifests.py
 
 import copy
 
+import pytest
 from _k8s_render import rendered_role_docs
 
 
 WORKSTATION_ONLY_ENV = frozenset(
     {"ARTIFACTS_TRASH", "ARTIFACTS_LOCAL_HOST", "ARTIFACTS_REPOS_FILE"}
 )
+
+
+# Sources that load or send nothing on another host.
+OWN_PAGE_SOURCES = frozenset({"'self'", "'none'", "'unsafe-inline'", "data:", "blob:"})
 
 
 def _rendered(template: str) -> dict:
@@ -82,3 +87,66 @@ def test_a_deployment_that_enables_trash_is_flagged() -> None:
     )
     assert flagged[1].endswith("is mounted writable")
     assert flagged[2] == "readinessProbe sends Host None, which the host guard refuses"
+
+
+def _container(deployment: dict) -> dict:
+    return deployment["spec"]["template"]["spec"]["containers"][0]
+
+
+def policy_breaches(policy: str) -> list[str]:
+    """Ways `policy` lets a page load from or send to a host other than its own."""
+    directives = {p.split()[0]: p.split()[1:] for p in policy.split(";") if p.split()}
+    breaches = [
+        f"no {name}"
+        for name in ("base-uri", "default-src", "form-action")
+        if name not in directives
+    ]
+    sources = {source for listed in directives.values() for source in listed}
+    return breaches + [f"admits {s}" for s in sorted(sources - OWN_PAGE_SOURCES)]
+
+
+def unsandboxed_agent_trees(container: dict) -> set[str]:
+    """The mounted trees an agent user writes that the server opens in the site's own origin."""
+    env = {item["name"]: item.get("value", "") for item in container["env"]}
+    agents = {
+        mount["mountPath"].removeprefix("/srv/artifacts/")
+        for mount in container["volumeMounts"]
+        if mount["name"] in ("artifacts-agent", "artifacts-triage")
+    }
+    return agents - set(env.get("ARTIFACTS_SANDBOXED_HOSTS", "").split(","))
+
+
+def test_a_page_loads_and_sends_on_its_own_host_alone() -> None:
+    # fact: k8s/roles/artifacts/CLAUDE.md#The server sends the Content-Security-Policy, so a report carries what it shows
+    env = {
+        i["name"]: i["value"] for i in _container(_rendered("deployment.yaml"))["env"]
+    }
+    assert policy_breaches(env["ARTIFACTS_CONTENT_POLICY"]) == []
+
+
+@pytest.mark.parametrize(
+    ("policy", "breach"),
+    [
+        ("", "no base-uri"),
+        ("default-src 'self'; form-action 'self'", "no base-uri"),
+        ("base-uri 'self'; form-action 'self'", "no default-src"),
+        ("default-src 'self'; base-uri 'self'", "no form-action"),
+        (
+            "default-src 'self'; img-src https:; base-uri 'self'; form-action 'self'",
+            "admits https:",
+        ),
+    ],
+)
+def test_a_policy_that_reaches_another_host_is_flagged(policy, breach) -> None:
+    assert breach in policy_breaches(policy)
+
+
+def test_the_agents_reports_open_in_an_origin_of_their_own() -> None:
+    # fact: k8s/roles/artifacts/CLAUDE.md#The server sends the Content-Security-Policy, so a report carries what it shows
+    container = copy.deepcopy(_container(_rendered("deployment.yaml")))
+    assert unsandboxed_agent_trees(container) == set()
+    [sandboxed] = [
+        i for i in container["env"] if i["name"] == "ARTIFACTS_SANDBOXED_HOSTS"
+    ]
+    sandboxed["value"] = "daniel-box-claude"
+    assert unsandboxed_agent_trees(container) == {"daniel-box-claude-triage"}

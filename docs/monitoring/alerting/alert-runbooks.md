@@ -834,6 +834,27 @@ fills every missed day that Loki still holds, so the alert needs no hand repair 
 - To clear the alert before the next night's run, fix the cause, then run
   `systemctl --user start otel-savings-rollup.service` as that user.
 
+### `ClaudeDotfilesTagOld`
+
+The newest dotfiles tag the operator signed is over 30 days old. The alert triage and Renovate
+sessions take their deny rules and auto mode settings from that tag, so later changes to them have
+not reached those sessions. It stays a warning and never pages as a critical.
+
+Only the operator signs. A new tag carries every settings change since the last one, removed deny
+rules included, so read `git diff <last tag> origin/main -- home/.chezmoitemplates` first. On
+daniel-box, take the next free number after the listed tags:
+
+```bash
+cd ~/.local/share/chezmoi
+git fetch origin --tags
+git tag -l 't2-*'
+git tag -s -m "T2 config" t2-<n> origin/main
+git push origin t2-<n>
+```
+
+The mirror runs every 15 minutes. `journalctl -t claude-dotfiles-mirror -n 1` then reads
+`verified tag t2-<n>`, and the alert clears.
+
 ### `ClaudeTriagePollNotReporting`
 
 No `claude-triage-poll` verdict newer than 660 seconds reached Prometheus for 7 minutes, so the
@@ -908,7 +929,8 @@ NUT reports `ups.status` OB for 1 minute: mains power is gone and the UPS carrie
 - Check the mains supply. The summary carries the charge and the runtime left.
 - Two triggers raise FSD, and both nodes shut down at the first: `nut_onbatt_shutdown_delay`
   (`k8s/roles/nut/defaults/main.yml`) of 480 seconds on battery, and a low battery while on
-  battery. The UPS reports a low battery at `battery.charge.low` or `battery.runtime.low`.
+  battery. The NUT driver reports a low battery under 270 seconds of runtime, or under the UPS's
+  `battery.charge.low` (`k8s/roles/nut/templates/config/ups.conf.j2`).
   Prometheus and Alertmanager go down with the nodes, so no later page arrives.
 
 ### `UPSBatteryLow`

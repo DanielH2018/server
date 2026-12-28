@@ -101,18 +101,22 @@ def services(ctx: Context) -> list[Manifest]:
                 "externalTrafficPolicy": "Local",
                 "allocateLoadBalancerNodePorts": False,
                 "selector": {"app": NAME},
+                # Flux owns the allocated value here, so dropping `nodePort` releases it. Dropping an
+                # unowned one leaves it in place.
                 "ports": [
                     {
                         "name": "dns-udp",
                         "port": 53,
                         "targetPort": 53,
                         "protocol": "UDP",
+                        "nodePort": 32581,
                     },
                     {
                         "name": "dns-tcp",
                         "port": 53,
                         "targetPort": 53,
                         "protocol": "TCP",
+                        "nodePort": 32581,
                     },
                 ],
             },
