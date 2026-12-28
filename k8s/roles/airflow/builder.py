@@ -108,7 +108,7 @@ def _env(ctx: Context, platform: bool) -> list[Manifest]:
             "AIRFLOW__KUBERNETES_EXECUTOR__DELETE_WORKER_PODS_ON_FAILURE": "True",
             # A DAG's `executor_config` reads it to run a task on the sports image.
             "SPORTS_IMAGE": workload.built_image(ctx, "sports"),
-            # The task page's log link reads both (`files/plugins/loki_log_link.py`).
+            # The task page's log link reads both (`files/airflow_plugins/loki_log_link.py`).
             "GRAFANA_URL": _grafana_url(ctx),
             "GRAFANA_LOKI_UID": ctx["k8s_loki_homelab_uid"],
         }

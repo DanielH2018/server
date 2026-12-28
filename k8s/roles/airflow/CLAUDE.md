@@ -213,7 +213,7 @@ the catalogue of what each DAG loads.
 
 - **A task instance's page has a `Logs in Grafana` button.** It opens that attempt's pod in
   Explore, around the time the attempt ran. The api-server builds the link when the page loads
-  (`k8s/roles/airflow/files/plugins/loki_log_link.py`), from the attempt's `hostname` in the
+  (`k8s/roles/airflow/files/airflow_plugins/loki_log_link.py`), from the attempt's `hostname` in the
   metadata database. An attempt that no pod ran has no link.
 
 - **To find one task attempt's log without the UI**, query the `loki-homelab` datasource. A
