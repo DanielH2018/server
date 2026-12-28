@@ -34,6 +34,9 @@ firing alert to Alertmanager in the observability namespace, on its Service at p
   renderer's restart checksum moves and the `Recreate` pod rolls, which restarts the ruler.
   Alloy does not mount it and does not roll. When a config edit rolls Alloy, it resumes from
   its positions file, so a restart costs an ingestion pause, not lost lines.
+- **`for:` starts again at each restart.** Loki 3.7.11's ruler cannot restore the `for:` state of a
+  rule that carries labels. To require a long hold, repeat the expression at earlier `offset`s, as
+  the `WarningUnresolved` rules in `homelab-logs.yaml` do.
 - **The ruler's alerts never reach Prometheus.** It writes `ALERTS` only to a remote-write
   target, and Prometheus runs without a remote-write receiver. So `probe.py health
   loki-homelab` cannot see a log rule's alert; read the ruler's own `loki_prometheus_*`

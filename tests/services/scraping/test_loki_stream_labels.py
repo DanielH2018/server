@@ -383,6 +383,7 @@ _RULE_CONTAINERS = {
     "karakeep": ("karakeep", "deployment.yaml"),
     "loki": ("loki-homelab", "deployment.yaml"),
     "access-log-rotate": ("traefik", "deployment.yaml"),
+    "authelia": ("authelia", "deployment.yaml"),
     "crowdsec": ("crowdsec", "deployment.yaml"),
     "crowdsec-agent": ("traefik", "deployment.yaml"),
 }
