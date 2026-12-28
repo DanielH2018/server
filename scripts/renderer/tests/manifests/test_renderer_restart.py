@@ -188,6 +188,9 @@ OUTSIDE_ROLE_EXEMPT: dict[tuple[str, str, str], str] = {
         "ConfigMap the API server publishes in every namespace. No role renders it, and its "
         "ca.crt changes only when the cluster CA is rotated, which is a rebuild."
     ),
+    ("traefik", "ConfigMap", "kube-root-ca.crt"): (
+        "The traefik container's projected token volume reads the cluster CA as crowdsec's does."
+    ),
     ("coredns", "ConfigMap", "coredns-custom"): (
         "H1.4. An optional volume from k3s's manifest. No role renders it, none exists live "
         "(measured 2026-10-22), and the Corefile imports nothing from it, so a change to it "
