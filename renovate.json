@@ -305,17 +305,27 @@
     },
     {
       "customType": "regex",
-      "description": "pip pins inside the built Dockerfiles that install from PyPI (#2149, #2150): k8s/roles/code-server, k8s/roles/homelab-mcp, k8s/roles/vault-mcp, k8s/roles/jupyterlab, and the sports stack in k8s/templates/Dockerfile-sports-python.j2 that airflow's sports image and jupyterlab both include. ical-proxy is not here, because tests/services/apps/test_ical_proxy_pins_match_uv_lock.py holds its pins to uv.lock. The packageRules below keep every bump manual.",
+      "description": "pip pins inside the built Dockerfiles that install from PyPI (#2149, #2150): k8s/roles/code-server, k8s/roles/homelab-mcp, k8s/roles/vault-mcp, k8s/roles/jupyterlab, and the sports stack in k8s/templates/Dockerfile-sports-python.j2 that the jupyterlab image includes. ical-proxy is not here, because tests/services/apps/test_ical_proxy_pins_match_uv_lock.py holds its pins to uv.lock. The packageRules below keep every bump manual.",
       "managerFilePatterns": [
         "/(^|/)k8s/roles/code-server/templates/Dockerfile\\.j2$/",
         "/(^|/)k8s/roles/homelab-mcp/templates/Dockerfile\\.j2$/",
         "/(^|/)k8s/roles/vault-mcp/templates/Dockerfile\\.j2$/",
-        "/(^|/)k8s/roles/airflow/templates/Dockerfile-sports\\.j2$/",
         "/(^|/)k8s/roles/jupyterlab/templates/Dockerfile\\.j2$/",
         "/(^|/)k8s/templates/Dockerfile-sports-python\\.j2$/"
       ],
       "matchStrings": [
         "(?<depName>[A-Za-z0-9._-]+)(?:\\[[A-Za-z0-9,._-]+\\])?==(?<currentValue>[0-9][^\\s\"'\\\\]*)"
+      ],
+      "datasourceTemplate": "pypi"
+    },
+    {
+      "customType": "regex",
+      "description": "The dbt pins of the airflow image's own dbt venv in k8s/roles/airflow/templates/Dockerfile.j2. Its own manager, because the manager of the other pip pins would read the same file's apache-airflow pin a second time.",
+      "managerFilePatterns": [
+        "/(^|/)k8s/roles/airflow/templates/Dockerfile\\.j2$/"
+      ],
+      "matchStrings": [
+        "\"(?<depName>dbt-[a-z]+)==(?<currentValue>[0-9][^\\s\"'\\\\]*)"
       ],
       "datasourceTemplate": "pypi"
     },
@@ -1193,19 +1203,19 @@
       "automerge": false
     },
     {
-      "description": "The sports images' pip pins: dbt-core and dbt-postgres in the sports task image's own dbt venv, polars and nflreadpy in k8s/templates/Dockerfile-sports-python.j2, which the sports task image and the jupyterlab image both include, and JupyterLab, Altair and psycopg in the jupyterlab image. No automerge: nflreadpy is marked experimental upstream, and a dbt bump can change how every model compiles, which only the nightly sports_dbt run shows. The group carries `k8s_autodeploy: false` because the airflow and jupyterlab roles do.",
+      "description": "The sports pip pins: dbt-core and dbt-postgres in the airflow image's own dbt venv, polars and nflreadpy in k8s/templates/Dockerfile-sports-python.j2, which the jupyterlab image includes, and JupyterLab, Altair and psycopg in the jupyterlab image. It also matches the airflow image's apache-airflow pin, which the airflow lockstep rule below takes back, so that rule stays after this one. No automerge: nflreadpy is marked experimental upstream, and a dbt bump can change how every model compiles, which only the nightly sports_dbt run shows. The group carries `k8s_autodeploy: false` because the airflow and jupyterlab roles do.",
       "matchManagers": [
         "custom.regex"
       ],
       "matchFileNames": [
-        "k8s/roles/airflow/templates/Dockerfile-sports.j2",
+        "k8s/roles/airflow/templates/Dockerfile.j2",
         "k8s/roles/jupyterlab/templates/Dockerfile.j2",
         "k8s/templates/Dockerfile-sports-python.j2"
       ],
       "matchDatasources": [
         "pypi"
       ],
-      "groupName": "sports image pip deps (manual — built image; promote rebuilds it after merge; k8s_autodeploy: false)",
+      "groupName": "sports pip deps (manual — built image; promote rebuilds it after merge; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on monday"

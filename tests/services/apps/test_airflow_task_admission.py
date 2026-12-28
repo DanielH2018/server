@@ -20,7 +20,6 @@ from _k8s_render import rendered_role_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
-from renderer.renderer_lib.images import GHCR
 
 DAGS = K8S_ROLES / "airflow" / "files" / "dags"
 SCHEDULER = "system:serviceaccount:homelab:airflow-scheduler"
@@ -85,7 +84,6 @@ def overrides() -> Iterator[dict[str, list[dict]]]:
         for name, stub in stubs.items():
             patch.setitem(sys.modules, name, stub)
         patch.syspath_prepend(str(DAGS))
-        patch.setenv("SPORTS_IMAGE", f"{GHCR}/sports:sha-abc")
         for path in sorted(DAGS.glob("*.py")):
             current = path.stem
             recorded[current] = []
@@ -192,7 +190,7 @@ OTHER_PODS = [
 ]
 # (id, the container fields that change, its securityContext fields that change, a fragment).
 OTHER_CONTAINERS = [
-    ("image", {"image": "docker.io/library/busybox"}, {}, "sports images"),
+    ("image", {"image": "docker.io/library/busybox"}, {}, "airflow image"),
     ("privileged", {}, {"privileged": True}, "unprivileged"),
     ("escalation", {}, {"allowPrivilegeEscalation": True}, "unprivileged"),
     ("root", {}, {"runAsNonRoot": False}, "unprivileged"),

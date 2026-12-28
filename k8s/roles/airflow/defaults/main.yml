@@ -69,7 +69,7 @@ image_builder_builds:
   - image_builder_name: airflow
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
     # Raw files, not templates: the DAGs embed PromQL whose {{...}} braces Jinja would eat.
-    image_builder_context_files: &airflow_context
+    image_builder_context_files:
       "{{ role_file('files/dags/prom_daily_rollup.py') }}": prom_daily_rollup.py
       "{{ role_file('files/dags/homelab_warehouse/warehouse.py') }}": warehouse.py
       "{{ role_file('files/dags/homelab_warehouse/airflow_dag.py') }}": airflow_dag.py
@@ -105,12 +105,6 @@ image_builder_builds:
       "{{ role_file('files/plugins/loki_log_link.py') }}": loki_log_link.py
       "{{ role_file('files/dags/.airflowignore') }}": airflowignore
       "{{ role_file('files/check_dags.py') }}": check_dags.py
-  # Airflow's image with polars, nflreadpy and dbt added. Its Dockerfile includes Airflow's, so
-  # it bakes the same DAGs and the scheduler's tasks parse the same code on either image.
-  - image_builder_name: sports
-    image_builder_dockerfile: "{{ role_file('templates/Dockerfile-sports.j2') }}"
-    image_builder_context_files:
-      <<: *airflow_context
       "{{ role_file('files/dbt/dbt_project.yml') }}": dbt_project.yml
       "{{ role_file('files/dbt/profiles.yml') }}": profiles.yml
       "{{ role_file('files/dbt/models/staging/sources.yml') }}": sources.yml

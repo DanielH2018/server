@@ -1,6 +1,6 @@
 # Builds the sports marts in sports-db's `sports` database from the raw `nfl` tables the
 # nfl_pbp and nfl_player_week DAGs load. The sports_dbt DAG builds every model with `dbt build`
-# on the `sports` image, where this project sits at /opt/sports-dbt.
+# in the Airflow image, where this project sits at /opt/sports-dbt.
 name: sports
 version: "1.0.0"
 config-version: 2

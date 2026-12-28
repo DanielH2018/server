@@ -1,6 +1,6 @@
 """The sports marts dbt builds: the build the sports_dbt DAG runs, its profile and its check.
 
-The dbt project is `k8s/roles/airflow/files/dbt/`, which the `sports` image holds at
+The dbt project is `k8s/roles/airflow/files/dbt/`, which the image holds at
 `PROJECT_DIR` beside dbt's own venv. dbt writes its target and logs under /tmp, because a task
 pod's root filesystem is read-only.
 """
