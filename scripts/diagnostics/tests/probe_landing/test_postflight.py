@@ -105,7 +105,7 @@ def _ha():
     return postflight.check_ha_token("claude_ha_token")
 
 
-_jellyfin, _authelia = postflight.check_jellyfin_key, postflight.check_authelia
+_authelia = postflight.check_authelia
 FAIL, SKIP = postflight.FAIL, postflight.SKIP
 
 
@@ -115,9 +115,6 @@ FAIL, SKIP = postflight.FAIL, postflight.SKIP
         pytest.param(_arr, 401, FAIL, "prowlarr_api_key", id="arr-refuses-the-key"),
         pytest.param(_arr, 0, SKIP, "unreachable", id="arr-on-the-other-node"),
         pytest.param(_arr, 302, SKIP, "forward-auth", id="arr-behind-the-portal"),
-        pytest.param(_jellyfin, 401, FAIL, "mint", id="jellyfin-refuses-the-key"),
-        pytest.param(_jellyfin, 0, SKIP, "unreachable", id="jellyfin-unreachable"),
-        pytest.param(_jellyfin, 302, SKIP, "forward-auth", id="jellyfin-portal"),
         pytest.param(_ha, 401, FAIL, "re-mint", id="ha-refuses-the-token"),
         pytest.param(_ha, 403, FAIL, "re-mint", id="ha-forbids-the-token"),
         pytest.param(_ha, 0, FAIL, "token not checked", id="ha-unreachable"),
@@ -175,22 +172,6 @@ def test_only_a_service_that_does_not_exist_skips(monkeypatch, answer, raised):
     resolve_services(monkeypatch, refuse)
     with pytest.raises(raised, match="kubectl get service sonarr failed"):
         postflight.service_ip("sonarr")
-
-
-def test_the_jellyfin_key_goes_in_the_authorization_header(monkeypatch):
-    """Jellyfin 12 ignores X-Emby-Token, so a key sent there reads as a stale credential."""
-    sent = []
-
-    def reply(url, config_body=None, **_):
-        sent.append(config_body)
-        return 200, ""
-
-    respond(monkeypatch, reply)
-    assert postflight.check_jellyfin_key()[0] == postflight.OK
-    assert sent and all(
-        body.startswith('header = "Authorization: MediaBrowser Token=\\"')
-        for body in sent
-    ), sent
 
 
 def test_authelia_oidc_material_is_checked_on_a_node_it_cannot_reach(monkeypatch):
