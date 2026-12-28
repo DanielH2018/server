@@ -39,15 +39,12 @@ def udp_service(ctx: Context) -> Manifest:
             "externalIPs": [ctx["hosts"][ctx["k8s_primary_node"]]["server_ip"]],
             "selector": {"app": NAME},
             "allocateLoadBalancerNodePorts": False,
-            # Flux owns the allocated value here, so dropping `nodePort` releases it. Dropping an
-            # unowned one leaves it in place.
             "ports": [
                 {
                     "name": "wireguard",
                     "port": port,
                     "targetPort": port,
                     "protocol": "UDP",
-                    "nodePort": 30201,
                 }
             ],
         },

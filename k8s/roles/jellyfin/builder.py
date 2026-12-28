@@ -192,11 +192,7 @@ def lan_service(ctx: Context) -> Manifest:
             "externalTrafficPolicy": "Local",
             "selector": {"app": "jellyfin"},
             "allocateLoadBalancerNodePorts": False,
-            # Flux owns the allocated value here, so dropping `nodePort` releases it. Dropping an
-            # unowned one leaves it in place.
-            "ports": [
-                {"name": "http", "port": port, "targetPort": port, "nodePort": 32251}
-            ],
+            "ports": [{"name": "http", "port": port, "targetPort": port}],
         },
     }
 
