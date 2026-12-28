@@ -14,7 +14,8 @@ IngressRoute/Middleware CRDs those roles' manifests use.
 - **Claim:** `traefik-acme` (daily -> R2)
 <!-- /generated_from -->
 
-- **The dashboard has its own IngressRoute** (`builder_lib/routes.py:dashboard_route`).
+- **Traefik's API and dashboard are off.** The static config has no `api:` block, and its
+  `DECIDED:` marker says why. Grafana's Traefik board shows what the edge is doing.
 - **`traefik-acme` is the `acme.json` cert store** (`Recreate`, ReadWriteOnce — two Traefiks
   writing it corrupt it).
 

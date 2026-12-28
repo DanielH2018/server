@@ -1,7 +1,6 @@
-api:
-  dashboard: true
-  insecure: false
-  debug: false
+# DECIDED: /api is deliberately NOT routed, and with no `api:` block Traefik serves none:
+# `/api/http/routers` prints the livesync and homelab-mcp tokens of the file-provider rules.
+
 # Explicit: the default is the internal `traefik` entrypoint, so the probes would poll nothing.
 ping:
   entryPoint: ping
