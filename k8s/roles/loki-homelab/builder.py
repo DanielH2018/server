@@ -207,13 +207,13 @@ def alloy(ctx: Context) -> list[Manifest]:
             "periodSeconds": 30,
             "failureThreshold": 10,
         },
-        # Root, written out in full: syslog and auth.log are 640 and syslog-owned, so root
-        # with ALL dropped needs DAC_READ_SEARCH to read them.
+        # Root with no capability, so it reads by ownership: its own files as their owner, and
+        # syslog and auth.log, 640 syslog:adm, through the pod's adm group.
         "securityContext": {
             "runAsUser": 0,
             "allowPrivilegeEscalation": False,
             "readOnlyRootFilesystem": True,
-            "capabilities": {"drop": ["ALL"], "add": ["DAC_READ_SEARCH"]},
+            "capabilities": {"drop": ["ALL"]},
         },
         "volumeMounts": [
             {"name": "alloy-config", "mountPath": "/etc/alloy"},
@@ -277,6 +277,8 @@ def alloy(ctx: Context) -> list[Manifest]:
                         **workload.pod_shell(
                             "homelab-best-effort", service_account="alloy"
                         ),
+                        # adm, gid 4 on the hosts.
+                        "securityContext": {"supplementalGroups": [4]},
                         "containers": [container],
                         "volumes": [
                             {

@@ -382,11 +382,10 @@ def ingressroutes(
 def monitoring_route(
     ctx: Context,
     path_prefix: str,
-    extra_client_cidrs: Sequence[str] = (),
+    client_cidrs: Sequence[str],
     door: str = "",
-    include_bridge_ip: bool = True,
 ) -> Manifest:
-    """The `.local.` route that lets monitor-bridge reach `path_prefix` past Authelia.
+    """The `.local.` route that lets a caller with no login session reach `path_prefix`.
 
     The route matches the entry's host, the prefix and the caller's address, and carries no
     forward-auth middleware. Its priority beats the entry's plain host route, which would
@@ -395,13 +394,10 @@ def monitoring_route(
     Args:
         ctx: The role's render context.
         path_prefix: The path the caller reads, such as `/api/`.
-        extra_client_cidrs: The CIDRs admitted beside monitor-bridge's address.
+        client_cidrs: The sources admitted. A pod arrives with its own address, and a host
+            process as its node's `cni0` or `flannel.1` address.
         door: A suffix that names a second route of the same entry, such as `-push`, which
             has its own path and callers.
-        include_bridge_ip: Admit `k8s_bridge_client_ip`, daniel-server's LAN address. False
-            for a route whose callers all arrive from `extra_client_cidrs`: a pod arrives
-            with its own address, and a host process as its node's `cni0` or `flannel.1`
-            address.
 
     Raises:
         ValueError: No client is admitted, which Traefik rejects as `&& ()`.
@@ -409,12 +405,10 @@ def monitoring_route(
     entry = ctx["container_item"]
     name = entry["name"]
     host = f"{entry.get('hostname', name)}.local.{ctx['domain']}"
-    bridge = [f"{ctx['k8s_bridge_client_ip']}/32"] if include_bridge_ip else []
-    cidrs = [*bridge, *extra_client_cidrs]
-    if not cidrs:
+    if not client_cidrs:
         raise ValueError("a monitoring route admits at least one client CIDR")
     # One ClientIP() per CIDR: a two-argument call 404s every source.
-    clients = " || ".join(f"ClientIP(`{cidr}`)" for cidr in cidrs)
+    clients = " || ".join(f"ClientIP(`{cidr}`)" for cidr in client_cidrs)
     return {
         "apiVersion": "traefik.io/v1alpha1",
         "kind": "IngressRoute",

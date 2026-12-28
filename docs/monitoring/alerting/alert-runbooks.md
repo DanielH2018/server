@@ -936,11 +936,14 @@ opens none, so the usual cause is a hand-run `kubectl exec`.
 
 ### `KubernetesRbacChangedOutsideFlux`
 
-A user other than Flux or k3s wrote a Role, a ClusterRole or a binding. The usual cause is an
-operator's `kubectl delete` of an object Flux does not prune.
+A Role, a ClusterRole or a binding was written by something other than Flux, the API server or
+k3s's start-up apply. The usual cause is an operator's `kubectl delete` of an object Flux does not
+prune. k3s writes three objects of its cloud controller at start, and the rule leaves out those three
+by name. A k3s upgrade that adds another object of its own raises this alert once.
 
-- Read `{job="k8s-audit"} |= "\"apiGroup\":\"rbac.authorization.k8s.io\"" != "kustomize-controller"`
-  in `loki-homelab` for the user, the verb and the object.
+- Read `{job="k8s-audit"} |= "\"apiGroup\":\"rbac.authorization.k8s.io\"" != "\"user\":{\"username\":\"system:serviceaccount:flux-system:kustomize-controller\""`
+  in `loki-homelab` for the user, the verb and the object. An `impersonatedUser` field names the
+  identity a request borrowed.
 - Flux puts back an object it owns at its next reconcile. Delete one it does not own by hand.
 
 ### `KubeletCSIMountReadOnly`
