@@ -46,10 +46,6 @@ Secret holds.
   has the operator's setup.
 - **`k3s_readonly_crd_api_groups` lives in this role's defaults.** It keeps its `k3s_` name
   because the key's readers are in this role alone. `headlamp_k8s_crd_api_groups` mirrors it.
-- **The `cluster-base-skip-probe` ConfigMap is inert on purpose** (`builder.py:skip_probe`). It proves that
-  `kustomize.toolkit.fluxcd.io/reconcile=disabled` makes kustomize-controller skip an object,
-  which the break-glass procedures of `docs/recovery/break-glass.md` rely on. The operator annotates it
-  in the cluster, edits `data.value`, and reads the value survive two reconciles (**operator-only**).
 - **Every `priorityClassName` in the `flux` render names a class this role renders**, or a
   Kubernetes built-in.
   `tests/k8s/flux/test_flux_priority_classes_come_from_cluster_base.py::test_every_flux_priority_class_is_built_in_or_rendered_here`
