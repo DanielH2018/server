@@ -170,35 +170,59 @@
             icon: qbittorrent.png
             href: {{ services | homepage_href('qui', domain, '/dashboard') }}
             description: Download
+            # qui exports qBittorrent's counts, so this tile is blank while qui is down. `round`,
+            # because Homepage's rate format has no unit for a value between 0 and 1.
             widget:
-                type: qbittorrent
-                url: {{ services | homepage_widget_url('qbittorrent', k8s_namespace) }}
-                username: {{ qbittorrent_username }}
-                password: {{ qbittorrent_password }}
-                # Dropped: seed, upload.
-                fields: [leech, download]
-        # ClusterIP addressed directly, on purpose (do not normalise): the *arr monitoring routes
-        # expose only /api/v3/queue.
+                type: prometheusmetric
+                url: http://prometheus.{{ k8s_observability_namespace }}.svc.cluster.local:9090
+                refreshInterval: 60000
+                metrics:
+                    - label: Leech
+                      query: sum(qbittorrent_torrents_downloading)
+                      format:
+                          type: number
+                    - label: Down
+                      query: round(sum(rate(qbittorrent_session_download_bytes[1m])))
+                      format:
+                          type: bibyterate
+                          options:
+                              decimals: 1
+        # Lidarr, Radarr and Sonarr show exportarr's counts. An empty queue has no `_queue_total`
+        # series, so that query falls back to 0.
         - Lidarr:
             icon: lidarr.png
             href: {{ services | homepage_href('lidarr', domain) }}
             description: Music
             widget:
-                type: lidarr
-                url: {{ services | homepage_widget_url('lidarr', k8s_namespace) }}
-                key: {{ lidarr_api_key }}
-                # Dropped: artists.
-                fields: [wanted, queued]
+                type: prometheusmetric
+                url: http://prometheus.{{ k8s_observability_namespace }}.svc.cluster.local:9090
+                refreshInterval: 60000
+                metrics:
+                    - label: Wanted
+                      query: sum(lidarr_albums_missing_total)
+                      format:
+                          type: number
+                    - label: Queued
+                      query: sum(lidarr_queue_total) or vector(0)
+                      format:
+                          type: number
         - Radarr:
             icon: radarr.png
             href: {{ services | homepage_href('radarr', domain) }}
             description: Movie
             widget:
-                type: radarr
-                url: {{ services | homepage_widget_url('radarr', k8s_namespace) }}
-                key: {{ radarr_api_key }}
-                # Dropped: movies, missing.
-                fields: [wanted, queued]
+                type: prometheusmetric
+                url: http://prometheus.{{ k8s_observability_namespace }}.svc.cluster.local:9090
+                refreshInterval: 60000
+                metrics:
+                    - label: Wanted
+                      query: sum(radarr_movie_missing_total)
+                      format:
+                          type: number
+                    - label: Queued
+                      query: sum(radarr_queue_total) or vector(0)
+                      format:
+                          type: number
         - Sonarr:
             icon: sonarr.png
             href: {{ services | homepage_href('sonarr', domain) }}
@@ -206,11 +230,18 @@
             # pinned calendar by 16px; all three are shortened together.
             description: Series
             widget:
-                type: sonarr
-                url: {{ services | homepage_widget_url('sonarr', k8s_namespace) }}
-                key: {{ sonarr_api_key }}
-                # Dropped: series.
-                fields: [wanted, queued]
+                type: prometheusmetric
+                url: http://prometheus.{{ k8s_observability_namespace }}.svc.cluster.local:9090
+                refreshInterval: 60000
+                metrics:
+                    - label: Wanted
+                      query: sum(sonarr_episode_missing_total)
+                      format:
+                          type: number
+                    - label: Queued
+                      query: sum(sonarr_queue_total) or vector(0)
+                      format:
+                          type: number
     - Calendar:
         - Calendar:
             id: my-calendar

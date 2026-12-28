@@ -25,9 +25,9 @@ Most mistakes here render, deploy and leave the pod 1/1. Look at the page after 
   fails as a widget-proxy error. The key adds homepage to the target's fence, so a widget also
   deploys that fence. `homepage_widget_url` builds a URL only for an entry that carries the key
   (`scripts/renderer/template_filters/homepage_tiles.py`), ENFORCED by
-  `tests/services/homepage/test_homepage_tiles_filter.py`. The Headlamp and Pi-hole widgets are the
-  exceptions: they read Prometheus, whose fence names homepage
-  (`k8s/roles/netpol-baseline/builder.py:prometheus_callers`).
+  `tests/services/homepage/test_homepage_tiles_filter.py`. The Headlamp, Pi-hole, qBittorrent,
+  Lidarr, Radarr and Sonarr widgets are the exceptions: they read Prometheus, whose fence names
+  homepage (`k8s/roles/netpol-baseline/builder.py:prometheus_callers`).
 - **A layout entry matches a group by NAME.** `layout:` in `settings.yaml.j2` and the group headings
   in `services.yaml.j2` must agree. A layout key that names no group does nothing. A group with no
   layout key renders below every laid-out group, one column wide. Neither logs an error.
@@ -48,7 +48,7 @@ Most mistakes here render, deploy and leave the pod 1/1. Look at the page after 
 
 Config cannot change a block's heading. `block.jsx` renders `t(label)`, a lookup in a translation
 file baked into the image. `custom.css.j2` hides the original text and writes the replacement as
-`::after` content, for qBittorrent, Speedtest, Karakeep and UPS.
+`::after` content, for Speedtest, Karakeep and UPS.
 
 - The rules match a tile by `href`, so a reorder cannot mislabel one.
 - The block index within a tile is positional and must agree with the widget's `fields:` order.
@@ -182,8 +182,8 @@ whose count changes moves between these by itself.
 
 Some tiles take their blocks from somewhere other than `fields:`:
 
-- **Home Assistant** and **Pi-hole** are `prometheusmetric` widgets with one query per block, so
-  prune by deleting a `metrics:` entry.
+- **Home Assistant, Pi-hole, qBittorrent, Lidarr, Radarr and Sonarr** are `prometheusmetric` widgets
+  with one query per block, so prune by deleting a `metrics:` entry.
 - **Headlamp**'s blocks come from `mappings:`, paired by position with the PromQL operands in
   `defaults/main.yml`. Edit both files together.
 - **Karma** has two `customapi` widgets under `widgets:`, one per severity, because a widget makes
@@ -210,6 +210,14 @@ no widget type here can subtract.
 - **The Home Assistant tile reads Prometheus, not Home Assistant.** Prometheus scrapes both
   bedroom sensors, so the tile holds no Home Assistant token. The tile is blank while Prometheus
   is down.
+- **Lidarr, Radarr and Sonarr show exportarr's counts.** *Wanted* is the `_missing_total` series:
+  monitored, available and not on disk. `radarr_movie_wanted_total` counts something else. A
+  `_queue_total` series exists only while the queue holds an item, so *Queued* ends in
+  `or vector(0)`.
+- **qBittorrent shows qui's counts.** *Leech* counts the torrents that are downloading, so a paused
+  one is left out. *Down* is the rate over the last minute, which is four scrapes. The tile is blank
+  while qui is down.
+- **These four tiles are up to about a minute late, and blank while Prometheus is down.**
 - **The Longhorn widget reads through the Longhorn UI's LAN name.** It GETs
   `https://longhorn.local.<domain>/v1/nodes`, and
   `k8s/roles/longhorn-ui/builder.py:nodes_read_route` admits that one method and path from a pod
@@ -222,8 +230,8 @@ no widget type here can subtract.
 
 Grafana, CrowdSec and Healthchecks have no widget, each because of the credential it needs: Grafana
 a service-account token, CrowdSec a machine credential that can write decisions, and Healthchecks a
-project API key made in its UI. Traefik's `/api` is served nowhere a widget can reach (the
-`DECIDED:` marker at `k8s/roles/traefik/builder_lib/routes.py:dashboard_route`).
+project API key made in its UI. Traefik serves no `/api` (the
+`DECIDED:` marker in `k8s/roles/traefik/templates/config/traefik.yml.j2`).
 
 **A Jellyfin widget needs `version: 2`.** Jellyfin has a link tile and no widget. The widget's
 default version 1 mappings use Emby's path prefix, which this Jellyfin answers with 404.
@@ -232,13 +240,13 @@ default version 1 mappings use Emby's path prefix, which this Jellyfin answers w
 columns, and the calendar column's `repeat(8, …)` encodes those four rows. A thirteenth tile means
 working both out again and measuring in the browser.
 
-## `custom.js` refreshes every widget each 5 minutes, because eight tiles have no timer
+## `custom.js` refreshes every widget each 5 minutes, because four tiles have no timer
 
 In Homepage v2.11.0 a widget fetches on a timer only when its `component.jsx` passes a
-`refreshInterval`. The Headlamp, Karma, Pi-hole, Home Assistant and calendar widgets pass one. The
-Karakeep, `FreshRSS`, UPS, Speedtest, qBittorrent, Lidarr, Radarr and Sonarr tiles and the weather
-do not, and no config key adds one. They fetch again only when SWR, Homepage's data library, hears
-`focus` on `window` or `visibilitychange` on `document`.
+`refreshInterval`. The Karma, Home Assistant and calendar widgets pass one, and so does each tile
+that reads Prometheus. The Karakeep, `FreshRSS`, UPS and Speedtest tiles and the weather do not, and
+no config key adds one. They fetch again only when SWR, Homepage's data library, hears `focus` on
+`window` or `visibilitychange` on `document`.
 
 `custom.js.j2` therefore fires a `focus` event every 5 minutes. SWR skips the refetch while the tab
 is hidden, and it does not need the window to hold focus. Three parts depend on each other:
