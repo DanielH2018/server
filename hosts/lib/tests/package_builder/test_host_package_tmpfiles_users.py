@@ -14,6 +14,9 @@ from pathlib import PurePosixPath
 
 import pytest
 
+from _k8s_render import pod_spec, rendered_docs
+from lib.estate import REPO_INVENTORY
+from lib.render_context import render_context
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.host_manifest import MANIFEST
 
@@ -75,6 +78,57 @@ def test_a_tmpfiles_line_naming_an_undeclared_user_is_reported(packages):
     }
 
     assert undeclared_users(files) == {"planted"}
+
+
+def media_subpaths() -> set[str]:
+    """Every `media-data` subPath a pod mounts, with each folder above it."""
+    found = set()
+    for _role, _tpl, doc in rendered_docs():
+        spec = pod_spec(doc)
+        volumes = {
+            volume["name"]
+            for volume in spec.get("volumes") or []
+            if volume.get("persistentVolumeClaim", {}).get("claimName") == "media-data"
+        }
+        for container in [
+            *(spec.get("initContainers") or []),
+            *(spec.get("containers") or []),
+        ]:
+            for mount in container.get("volumeMounts") or []:
+                if mount["name"] in volumes and "subPath" in mount:
+                    path = PurePosixPath(mount["subPath"])
+                    found |= {str(p) for p in (path, *path.parents) if str(p) != "."}
+    return found
+
+
+def folders_the_kubelet_would_create(files: Files) -> set[str]:
+    """The mounted `media-data` folders no tmpfiles line creates for a user other than root."""
+    root = render_context(None, "daniel-box", inventory=REPO_INVENTORY)[
+        "media_volume_host_path"
+    ]
+    made = {
+        fields[1]
+        for fields in tmpfiles_lines(files)
+        if fields[0] == "d" and fields[3] not in {"-", "root"}
+    }
+    return {folder for folder in media_subpaths() if f"{root}/{folder}" not in made}
+
+
+def test_a_tmpfiles_line_creates_every_media_folder_a_pod_mounts(packages):
+    """The kubelet creates a missing subPath as root, and the media apps run as another user."""
+    assert {"artwork/jellyfin-people", "media/music"} <= media_subpaths()
+    assert folders_the_kubelet_would_create(packages["daniel-box"]) == set()
+
+
+def test_a_media_folder_with_no_tmpfiles_line_is_reported(packages):
+    conf = "/usr/lib/tmpfiles.d/homelab-media-volume.conf"
+    body, mode = packages["daniel-box"][conf]
+    kept = b"".join(
+        line for line in body.splitlines(keepends=True) if b"media/music" not in line
+    )
+    files = {**packages["daniel-box"], conf: (kept, mode)}
+
+    assert folders_the_kubelet_would_create(files) == {"media/music"}
 
 
 def test_every_tmpfiles_d_file_a_package_ships_is_applied_by_reconcile_on_install(
