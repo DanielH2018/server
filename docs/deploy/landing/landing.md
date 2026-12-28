@@ -842,7 +842,7 @@ Instead it reads the cluster every 30 seconds:
   `status.lastAppliedOriginRevision` names the merge commit or a commit R that descends from
   it. When the changed set holds `soak`, as it does whenever it holds a tag, R must also carry
   a `flux/soak` `success`. The tags read Ready before the soak Job reaches a verdict, so
-  `land-wait` reads R's combined status with `gh` on each poll until the soak has one. No
+  `land-wait` reads R's commit statuses on each poll until the soak has one. No
   status, or a `pending` one, keeps the wait going. `land-wait` then writes one
   `deploy-annotation` line with `source=promote`, and the landing goes on to the health gate
   for each k8s tag.
