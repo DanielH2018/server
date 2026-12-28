@@ -20,9 +20,7 @@ Environment=UV_CACHE_DIR={{ pins.ctl_home }}/uv-cache
 Environment=UV_PYTHON_INSTALL_DIR={{ pins.ctl_home }}/python
 SyslogLevel=notice
 # The session's TimeoutStartSec, run_timeout_s ({{ pins.run_timeout_s }}s), trips first.
-# A requested restart then runs inside this clock, bounded by the broker's
-# {{ pins.restart_timeout_s }}s.
-TimeoutStartSec={{ pins.run_timeout_s + pins.restart_timeout_s + 900 }}
+TimeoutStartSec={{ pins.run_timeout_s + 900 }}
 NoNewPrivileges=yes
 # DECIDED: UMask=0027, as claude-rc.service.j2 sets it. The operator's group can traverse the state
 # directory, so under systemd's default 0022 it could read a file there by its fixed name.
