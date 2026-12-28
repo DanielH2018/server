@@ -53,10 +53,6 @@ passed record. A store outage fails every sports DAG's check.
 `nfl_player_week` and `nfl_pbp` record a pass only when every season the run loaded passes. A
 failed check removes the pass the DAG recorded earlier the same day.
 
-The `nfl_player_week` DAG also has a `drop_warehouse_copy` task. It drops the `nfl` schema from
-the `warehouse` database once the store holds every season, and does nothing after that. No
-warehouse DAG may use the `nfl` schema name. `k8s/roles/airflow/CLAUDE.md` has the rules.
-
 ## The dbt project
 
 The project is `k8s/roles/airflow/files/dbt/`. `sports_dbt` runs `dbt build` over it, so a failed

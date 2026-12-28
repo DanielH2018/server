@@ -269,21 +269,3 @@ the catalogue of what each DAG loads.
   RUNNING, and the probe fails on it or when the server does not answer
   (`k8s/roles/observability/files/rules/extra-probes.yaml:DECIDED: the airflow probe has its own rule`).
   The rule waits 10 minutes, so the weekly reboot does not page.
-
-## Autonomous-role contract
-
-The `nfl_player_week` DAG's `drop_warehouse_copy` task drops a warehouse schema with no
-human in the loop (`k8s/roles/airflow/files/dags/nfl_player_week.py`).
-
-- **Scope.** After each run's `check` passes, it runs `DROP SCHEMA IF EXISTS nfl CASCADE` in
-  the `warehouse` database only, which holds a copy of `nfl.player_week`. No
-  warehouse DAG may take the `nfl` schema name, and nothing may build on it, while the task
-  exists: `CASCADE` drops every dependent object.
-- **Mode and arming.** Armed only once the sports store holds every season from 1999 to the
-  current one (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:missing_seasons`).
-  Until then it logs the missing seasons and drops nothing. After the drop, each run is a no-op.
-- **Required evidence.** In the warehouse, `SELECT to_regclass('nfl.player_week')` returns
-  NULL and no `nfl` schema exists. The task's log is in loki-homelab under
-  `pod=~"nfl-player-week-drop-warehouse-copy-.+"`.
-- **Retirement.** Delete the task once that evidence holds, in the PR that closes issue
-  #12579.
