@@ -1,6 +1,6 @@
 # The weekly worktree sweep, git object-store repair, leftover-stash drop and uv cache prune.
 # homelab-worktree-sweep.timer starts
-# homelab-worktree-sweep.service on Sunday at 04:20, as sys_user, in the primary checkout.
+# homelab-worktree-sweep.service on Sunday at 08:20, as sys_user, in the primary checkout.
 # daniel-box and daniel-server both list the component, because fan-out batches run in both
 # hosts' checkouts. Each host pings its own
 # `<host>-worktree-sweep` check, which monitor_bridge_healthchecks_expected lists. The script

@@ -9,6 +9,6 @@
 | `weekly-reboot-daniel-pi0` | `30 7 * * 0` | `weekly_reboot_weekday` / `_hour` / `_minute`, on daniel-pi0 |
 | `weekly-reboot-daniel-pi5` | `30 9 * * 0` | `weekly_reboot_weekday` / `_hour` / `_minute`, on daniel-pi5 |
 | `weekly-reboot-daniel-server` | `30 7 * * 0` | `weekly_reboot_weekday` / `_hour` / `_minute`, on daniel-server |
-| `daniel-box-worktree-sweep` | `20 4 * * 0` | `worktree_sweep_cron_weekday` / `_hour` / `_minute`, on daniel-box |
-| `daniel-server-worktree-sweep` | `20 4 * * 0` | `worktree_sweep_cron_weekday` / `_hour` / `_minute`, on daniel-server |
+| `daniel-box-worktree-sweep` | `20 8 * * 0` | `worktree_sweep_cron_weekday` / `_hour` / `_minute`, on daniel-box |
+| `daniel-server-worktree-sweep` | `20 8 * * 0` | `worktree_sweep_cron_weekday` / `_hour` / `_minute`, on daniel-server |
 | `airflow-warehouse-fresh` | `0 6 * * *` | `HC_SCHEDULE` in Airflow's `homelab_warehouse/freshness.py`, a DAG, not a host cron |

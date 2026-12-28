@@ -1,12 +1,15 @@
-# Shipped by the host package's worktree-sweep component with its enable link. Sunday 04:20, the cron's slot. The values
+# Shipped by the host package's worktree-sweep component with its enable link. Sunday 08:20. The values
 # equal worktree_sweep_cron_* in the component defaults, which the deadman
 # cadences fragment and monitor-bridge's Healthchecks.io expectation still read
 # (hosts/lib/tests/components/test_worktree_sweep_component.py holds the two equal).
+# The slot follows the weekly reboot, which ends every session's `uv run`: each one holds the uv
+# cache lock that `uv cache prune` needs. It falls between the end of the no-promotion window
+# (08:15) and the Renovate agent's start (08:30), whose landings run `uv run` as this user.
 [Unit]
-Description=Run the weekly worktree sweep on Sunday at 04:20
+Description=Run the weekly worktree sweep on Sunday at 08:20
 
 [Timer]
-OnCalendar=Sun *-*-* 04:20:00
+OnCalendar=Sun *-*-* 08:20:00
 AccuracySec=1s
 
 [Install]

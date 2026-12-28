@@ -122,6 +122,6 @@ def test_a_timer_moved_off_the_defaults_slot_is_flagged(package):
         yaml_fast.safe_load(SWEEP_DEFAULTS.read_text()), "defaults/main.yml"
     )
     timer = _text(package, f"{UNITS}/homelab-worktree-sweep.timer").replace(
-        "04:20:00", "05:20:00"
+        "08:20:00", "09:20:00"
     )
-    assert slot_problems(timer, defaults) == ["timer (0, 5, 20) != (0, 4, 20)"]
+    assert slot_problems(timer, defaults) == ["timer (0, 9, 20) != (0, 8, 20)"]
