@@ -81,6 +81,23 @@ def test_no_manifest_adds_dac_read_search() -> None:
     assert adding_read_search(rendered_docs()) == []
 
 
+def test_alloy_keeps_its_storage_out_of_the_images_private_folder() -> None:
+    """The image makes /var/lib/alloy 770 for its own user, which root by ownership cannot enter."""
+    [alloy] = [
+        container
+        for name, _pod, container in _containers(rendered_docs())
+        if name == "loki-homelab/alloy"
+    ]
+    paths = [mount["mountPath"] for mount in alloy["volumeMounts"]]
+    [storage] = [
+        arg.partition("=")[2]
+        for arg in alloy["args"]
+        if arg.startswith("--storage.path=")
+    ]
+    assert storage in paths
+    assert not [path for path in paths if path.startswith("/var/lib/alloy/")]
+
+
 def _deployment(*containers: dict, groups: tuple[int, ...] = ()) -> list:
     pod = {
         "securityContext": {"runAsUser": 0, "supplementalGroups": list(groups)},
