@@ -470,8 +470,9 @@ for the failure page of each job `hosts/components/failure-alert/component.yml` 
 *Warning escalation*, earlier on this page, covers how `WarningUnresolved` escalates. Shadow
 and drill alerts never escalate, and neither does a rule labelled `escalate: "false"`:
 `DeployHoldActive`, `FluxSuspended`, `PrometheusLookbackShort`, whose look-back regains at most
-one day per day after a fix, and the weekly scans' `AideCheckFailed` and
-`RkhunterScanFailed`, which hold until someone reviews the scan by hand.
+one day per day after a fix, the weekly scans' `AideCheckFailed` and
+`RkhunterScanFailed`, which hold until someone reviews the scan by hand, and
+`K8sJobCreationRateHigh`, which stays a warning.
 `tests/services/alertmanager/test_warning_escalation_exemptions.py` holds that exempt set to the
 rules, and fails an inhibit on a warning with no copy in
 `templates/config/alertmanager.yml.j2`. A warning from the log store escalates only when

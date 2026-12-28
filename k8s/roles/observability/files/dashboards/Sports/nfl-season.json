@@ -51,7 +51,7 @@
       },
       "gridPos": {
         "h": 5,
-        "w": 24,
+        "w": 12,
         "x": 0,
         "y": 0
       },
@@ -84,6 +84,86 @@
         }
       ],
       "title": "Marts last built",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
+      },
+      "description": "Games of the newest loaded season that were played more than 2 days ago and have no score in nfl.game. It reads 0 while the nflverse schedule keeps up. A higher count means the source stopped, or the nightly load did. It reads red \"no games loaded\" when the season has no rows. It does not see play-by-play that stops while the schedule stays fresh.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "red",
+                  "index": 0,
+                  "text": "no games loaded"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "no games loaded",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": 10,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sports"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE WHEN count(*) > 0 THEN\n    count(*) FILTER (WHERE gameday < current_date - 2 AND home_score IS NULL)\n  END AS \"Past games with no score\"\nFROM nfl.game\nWHERE season = (SELECT max(season) FROM nfl.game)",
+          "refId": "A"
+        }
+      ],
+      "title": "Past games with no score",
       "type": "stat"
     },
     {
