@@ -89,8 +89,11 @@ headlamp_k8s_oidc_client_id: headlamp
 # Keeps an Authelia group from reading as a built-in `system:` group in RBAC.
 k3s_oidc_groups_prefix: "oidc:"
 
-# The homelab-ui browser logs in to the LAN portal as this account. Plaintext on purpose.
+# The homelab-ui browser logs in to the LAN portal as one of these accounts: the first in a
+# session that runs as the operator, the second in one that runs as the UNIX user `claude`.
+# Plaintext on purpose.
 authelia_k8s_agent_user: claude-agent
+authelia_k8s_claude_unix_user: claude-unix
 
 # The label values loki-homelab's streams carry, one entry per stream role. Both log
 # shippers stamp their streams from this map: k8s/roles/loki-homelab's Alloy for the cluster nodes

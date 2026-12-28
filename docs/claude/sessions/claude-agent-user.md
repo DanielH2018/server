@@ -537,14 +537,19 @@ batch as the operator instead
 
 ## The homelab-ui login
 
-The MCP server logs in as its own Authelia user, `claude-agent`, instead of the operator. A
-session that runs as `ubuntu` uses the same account.
+The MCP server logs in as an Authelia user of its own, never as the operator. Each UNIX user
+has its own account, with its own password and its own access list:
 
-- The password is `authelia_agent_password` in SOPS, so `secret_rotation.yml` tracks it (tier
-  `assisted`, like `claude-ui`'s). An `ubuntu` session's `ui_login.py` reads it there. The
-  `authelia` role never reads it. The role renders the
-  digest `authelia_agent_password_argon2`, a SOPS key of its own, so a rotation mints a new
-  digest by the procedure in `docs/deploy/secret-rotation.md`, *Authelia user passwords*.
+| A session that runs as | Logs in as | Reads the password from |
+|---|---|---|
+| `claude`, on daniel-box | `claude-unix` | `~/.config/homelab-ui/credentials.json` |
+| `ubuntu` | `claude-agent` | SOPS |
+
+- The passwords are `authelia_claude_unix_password` and `authelia_agent_password` in SOPS, so
+  `secret_rotation.yml` tracks them (tier `assisted`, like `claude-ui`'s). The `authelia` role
+  never reads them. The role renders each one's digest, a SOPS key of its own with the suffix
+  `_argon2`, so a rotation mints a new digest by the procedure in
+  `docs/deploy/secret-rotation.md`, *Authelia user passwords*.
 - daniel-box's host package renders the login, with the username, the password and the
   domain, as an output under `/run/homelab-secrets`. `claude-agent-setup`
   links `/var/lib/claude/.config/homelab-ui/credentials.json` to it. The host decrypts the
@@ -553,19 +558,18 @@ session that runs as `ubuntu` uses the same account.
   operator. The agent can already read the domain from the IngressRoutes its read-only
   kubeconfig covers.
 - `ui_login.py` logs in from that file when it exists and from SOPS otherwise. `ui_mcp.sh` takes the domain from `ui_login.py --domain`.
-- The account is in no group and has an email address of its own, because Grafana refuses a
-  new user whose address another user holds. It signs in to Grafana as a Viewer. Grafana maps
-  `admins` to Admin and Headlamp binds `oidc:admins`
+- Each account is in no group and has an email address of its own, because Grafana refuses a
+  new user whose address another user holds. `claude-agent` signs in to Grafana as a Viewer.
+  Grafana maps `admins` to Admin and Headlamp binds `oidc:admins`
   to cluster read access. `claude-ui` copies the operator's groups on purpose and keeps both.
-- It reaches a `one_factor` `*.local.<domain>` route from an RFC1918 address, unless the
-  entry's `claude_access` in `k8s/services.yml` closes the app to it. On an app it may only
-  read, Authelia refuses its writes. It has no TOTP registration, so it cannot open a
-  `two_factor` route. It has no public name.
-- To switch it off, set `claude_code_agent_user_enabled: false`, which removes the file. To
-  revoke the account, delete the `claude-agent` block from the authelia role's
-  `users_database.yml` template and redeploy. To rotate the password, follow *Authelia user
-  passwords* in `docs/deploy/secret-rotation.md`, which mints the new digest, lands it with
-  `--tags authelia`, and then applies `claude_code` to rewrite the file.
+- Each account reads a `one_factor` `*.local.<domain>` route from an RFC1918 address, unless the
+  entry's `claude_access` in `k8s/services.yml` closes the app to it. `claude-unix` does not open
+  the start page, Grafana or the artifacts site. Authelia refuses every write by either account.
+  Neither has a TOTP registration, so neither opens a `two_factor` route or a public name.
+- To switch the `claude` login off, set `claude_code_agent_user_enabled: false`, which removes
+  the file. To revoke an account, delete its block from the authelia role's
+  `users_database.yml` template and redeploy. To rotate a password, follow *Authelia user
+  passwords* in `docs/deploy/secret-rotation.md`.
 
 ## The agent's own browser
 
@@ -978,7 +982,7 @@ operator can log in as `claude`, so only the operator can run the checks that st
 | GitHub identity | As `claude`, a commit shows a good signature locally and `verified: true` on GitHub. A push to a `worktree-claude+` branch is accepted, and the PR is authored by `claudemachineacct1`. The merge is refused at once by the CI gate and the branch fence. A push to a branch outside the prefix is refused with `Cannot create ref due to creations being restricted`. | Delete the branch fence, and revoke the token. |
 | Landing | A session as `claude` runs `land.sh --pr <n> --arm-merge --await-merge --detach && cc-wait land <n>` on three PRs. A deployable change ends in `VERDICT: settled` and the verdict file in `/var/lib/homelab-claude-land/<n>.verdict` ends with the same line. An approval-list path, a gate-imported module or an import shape such as a symlink refuses with `need the operator's approval: <path>`. After the operator approves the head, the lander logs `merged directly at the checked head`. | `claude_code_lander_enabled: false` in a host's vars removes the polkit rule and the unit there. `claude` still opens PRs, and the operator lands them. |
 | Phone host | See [Checking the phone host](#checking-the-phone-host). | `claude_code_user: ubuntu`. A `User=` change restarts the host and drops its live sessions. |
-| Fan-out agent and homelab-ui | As `claude` on daniel-box, `uv run python scripts/dev/fanout.py place read` prints a reading for both hosts, each with `signing=ok`. As `ubuntu`, the same command prints a `claude@<host>` line with `signing=ok` for each host in `AGENT_HOSTS`. For the homelab-ui login alone, `uv run python scripts/diagnostics/ui_login.py && uv run python scripts/diagnostics/ui_login.py --verify homepage` succeeds, and homelab-ui renders a service page. | Taking a host out of `scripts/dev/fanout_lib/account.py:AGENT_HOSTS` sends its batches back to the operator's account. `claude_agent_ssh_login_enabled: false` in daniel-server's host_vars removes daniel-box's agent key. `claude_code_agent_user_enabled: false` there also expires the account and stops its linger. `claude_code_agent_homelab_ui_enabled: false` removes the browser, and deleting the `claude-agent` block from the authelia role revokes the login. |
+| Fan-out agent and homelab-ui | As `claude` on daniel-box, `uv run python scripts/dev/fanout.py place read` prints a reading for both hosts, each with `signing=ok`. As `ubuntu`, the same command prints a `claude@<host>` line with `signing=ok` for each host in `AGENT_HOSTS`. For the homelab-ui login alone, `uv run python scripts/diagnostics/ui_login.py && uv run python scripts/diagnostics/ui_login.py --verify freshrss` succeeds, and homelab-ui renders a service page. | Taking a host out of `scripts/dev/fanout_lib/account.py:AGENT_HOSTS` sends its batches back to the operator's account. `claude_agent_ssh_login_enabled: false` in daniel-server's host_vars removes daniel-box's agent key. `claude_code_agent_user_enabled: false` there also expires the account and stops its linger. `claude_code_agent_homelab_ui_enabled: false` removes the browser, and deleting the `claude-unix` block from the authelia role revokes the login. |
 | Sessions as `claude` | Starting `claude` as `ubuntu` shows up as `claude_uid_processes{uid="1000"}` within one 30-second timer interval. | Delete the two lines in daniel-box's host_vars. `claude_code_login_uids` returns to uid 1000, and an empty `claude_code_watch_uids` stops the series. |
 | rootq socket | After `claude-rc.service` restarts, in a session as `claude` on each host: `rootq-socket nft` prints the host's ruleset (several chains, not an empty one), `rootq-socket cat /etc/shadow` and `rootq-socket cat /etc/netplan/../shadow` exit 2, and `id` lists `homelab-rootq`. As `ubuntu`, `rootq nft` still works through sudo. | Removing the four `homelab-rootq` socket entries from `hosts/components/claude-code/component.yml` removes the socket, its units, the helper and the client from the next package version. The operator's `rootq` stays. |
 | Pre-merge dry run | As `claude`, `uv run python scripts/validate/cluster_dry_run.py --role cluster-base` exits 0 and prints its count line. With the dry-run kubeconfig, `kubectl --kubeconfig ~/.kube/dryrun-config -n homelab create configmap dryrun-probe` is denied by the `homelab-dryrun` policy, and the same command with `--dry-run=server` succeeds. | Set `claude_code_agent_dryrun_enabled: false` in `hosts/daniel-box/vars.yml` to take the dry run away from the agent: the next package version drops the token, and its setup run removes `/var/lib/claude/.kube/dryrun-config`. To retire the identity, revert `dryrun_rbac` in `k8s/roles/cluster-base/builder.py`, then delete its live objects (**operator-only**: `cluster-base` never prunes). Deleting only the token Secret rotates the token, because Flux re-applies it. |
