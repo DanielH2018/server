@@ -531,7 +531,7 @@ reconciled Flux, and each step links the page that holds its procedure. Every st
 1. Run the post-deploy setup in
    [§9 of the bring-up runbook](host-bring-up.md#9-post-deploy-setup-that-no-package-or-render-can-do).
    It needs a running cluster with its workloads applied, so it comes after the Flux step.
-   `postflight.py` checks the alert plane, the Sonarr, Radarr, Prowlarr and Jellyfin API keys,
+   `postflight.py` checks the alert plane, the Sonarr, Radarr and Prowlarr API keys,
    Home Assistant's tokens and Authelia, and names each one still pending. It does not look for
    other apps that started empty.
    [After the restore, by hand](longhorn-disaster-recovery.md#after-the-restore-by-hand) lists
@@ -971,8 +971,9 @@ Two paths in the tree already stop the whole cluster, and both stop the two node
   `shutdown -r` a few minutes later. It does nothing outside that slot
   (`hosts/lib/timer_slot.py:refusal`).
 - **The UPS chain.** Once the UPS has run on battery for `nut_onbatt_shutdown_delay`
-  (`k8s/roles/nut/defaults/main.yml`), or reports a low battery while on battery, whichever
-  comes first, the `nut` pod raises a forced shutdown. Then the `nut-secondary` component's
+  (`k8s/roles/nut/defaults/main.yml`), or reports a low battery while on battery
+  (`k8s/roles/nut/templates/config/ups.conf.j2`), whichever comes first, the `nut` pod raises a
+  forced shutdown. Then the `nut-secondary` component's
   `upsmon` on each node runs `systemctl poweroff` within seconds of the other.
   `k8s/roles/nut/CLAUDE.md` holds the sequence, its drill, and the reason the chain does not
   stagger the two nodes.

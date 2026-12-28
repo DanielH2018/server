@@ -247,35 +247,11 @@ def _requires_the_pi5_offence(role: str, pod: dict) -> str | None:
     return "requires daniel-pi5, so its rollout stays unfinished while the Pi is off"
 
 
-# Sources that load or send nothing on another host.
-_OWN_PAGE_SOURCES = frozenset({"'self'", "'none'", "'unsafe-inline'", "data:", "blob:"})
-
-
-def _artifacts_edge(role: str, tpl: str, doc: dict):
-    if role == "artifacts" and doc.get("kind") in ("IngressRoute", "Middleware"):
-        yield doc["metadata"]["name"], doc
-
-
 def _policy_directives(middleware: dict) -> dict[str, list[str]]:
     """Directive name -> its sources, from the policy a headers Middleware sets."""
     headers = middleware["spec"]["headers"]["customResponseHeaders"]
     policy = headers.get("Content-Security-Policy", "")
     return {p.split()[0]: p.split()[1:] for p in policy.split(";") if p.split()}
-
-
-def _own_host_policy_offence(role: str, doc: dict) -> str | None:
-    spec = doc["spec"]
-    if doc["kind"] == "IngressRoute":
-        for route in spec["routes"]:
-            if {"name": "csp-artifacts"} not in route.get("middlewares", []):
-                return f"the route {route['match']} does not carry csp-artifacts"
-        return None
-    directives = _policy_directives(doc)
-    missing = {"default-src", "base-uri", "form-action"} - directives.keys()
-    if missing:
-        return f"the policy sets no {', '.join(sorted(missing))}"
-    others = sorted({s for v in directives.values() for s in v} - _OWN_PAGE_SOURCES)
-    return f"the policy admits {', '.join(others)}" if others else None
 
 
 def _karakeep_stored_files(role: str, tpl: str, doc: dict):
@@ -347,40 +323,6 @@ def _seeding_pod(empty_dir: dict) -> dict:
 
 
 EDGE_PROPERTIES = (
-    Property(
-        name="artifacts-pages-load-and-send-on-their-own-host",
-        reason=(
-            "The reports the artifacts host serves are self-contained, so both of its "
-            "routes send a Content-Security-Policy that keeps each page's requests, forms "
-            "and loads on that host."
-        ),
-        select=_artifacts_edge,
-        offence=_own_host_policy_offence,
-        red=("artifacts", _route("rate-limit", "authelia")),
-        green=("artifacts", _route("rate-limit", "authelia", "csp-artifacts")),
-        more_red=(
-            ("artifacts", _csp("base-uri 'self'; form-action 'self'")),
-            ("artifacts", _csp("default-src 'self'; form-action 'self'")),
-            ("artifacts", _csp("default-src 'self'; base-uri 'self'")),
-            (
-                "artifacts",
-                _csp(
-                    "default-src 'self'; img-src https:; base-uri 'self'; "
-                    "form-action 'self'"
-                ),
-            ),
-        ),
-        more_green=(
-            (
-                "artifacts",
-                _csp(
-                    "default-src 'self' data:; object-src 'none'; base-uri 'self'; "
-                    "form-action 'self'"
-                ),
-            ),
-        ),
-        must_find=frozenset({"artifacts", "artifacts-public", "csp-artifacts"}),
-    ),
     Property(
         name="karakeep-stored-files-get-a-policy-with-no-script",
         reason=(

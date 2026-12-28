@@ -1,6 +1,6 @@
 MONITOR {{ nut_ups_name | default('apc-ups') }}@localhost 1 upsmon {{ nut_monitor_password }} primary
 MINSUPPLIES 1
-# This upsmon only RAISES FSD; the HOST's secondary upsmon (nut_host role, over the
+# This upsmon only RAISES FSD; the HOST's secondary upsmon (the nut-secondary component, over the
 # 127.0.0.1:3493 hostPort) does the poweroff.
 SHUTDOWNCMD "logger -t upsmon 'FSD raised — host-side secondary upsmon performs the actual poweroff'"
 NOTIFYCMD /usr/sbin/upssched

@@ -80,6 +80,10 @@ Grafana's "NFL season" board
 
 - **Marts last built** shows the hours since `sports_dbt` last passed its check. It turns red at
   27 hours, and reads "never built" when there is no pass.
+- **Past games with no score** counts games of the newest loaded season that were played more
+  than 2 days ago and have no score. It turns red at 1, which catches an nflverse schedule that
+  stopped updating while the nightly load still passes. It reads "no games loaded" when the
+  season has no rows.
 - **Team EPA tiers** plots offensive EPA per play against defensive EPA prevented, so the best
   teams sit top right. Hover a point for its team, because the chart cannot label points.
 - **QB leaderboard** ranks passers by QB EPA per pass play. A passer needs 10 pass plays per week

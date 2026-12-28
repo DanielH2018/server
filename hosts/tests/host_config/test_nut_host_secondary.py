@@ -148,6 +148,47 @@ def test_the_runtime_alert_fires_while_a_clean_stop_still_fits():
     assert clean_stop <= int(threshold) < MEASURED_RUNTIME_S
 
 
+def _ups_conf_lines() -> list[str]:
+    secret = as_object(
+        yaml_fast.safe_load(render_role_template("nut", "config-secret.yaml")),
+        "nut config-secret.yaml",
+    )
+    files = as_object(secret["stringData"], "stringData")
+    return [line.strip() for line in str(files["ups.conf"]).splitlines()]
+
+
+def test_the_driver_sets_low_battery_early_enough_to_stop_and_after_the_timer():
+    """The override acts only with ignorelb, and the reading it is compared with can be 30 s old."""
+    lines = _ups_conf_lines()
+    assert "ignorelb" in lines
+    [runtime_low] = [
+        int(line.split("=")[1])
+        for line in lines
+        if line.startswith("override.battery.runtime.low ")
+    ]
+    defaults: dict = as_object(
+        yaml_fast.safe_load(NUT_DEFAULTS.read_text()), "nut defaults/main.yml"
+    )
+    timer_leaves = MEASURED_RUNTIME_S - defaults["nut_onbatt_shutdown_delay"]
+    assert SHUTDOWN_RESERVE_S + 30 <= runtime_low <= timer_leaves
+
+
+def test_the_ups_driver_runs_as_root():
+    """As `nut` the driver can open the UPS only if the host widens the device node's mode."""
+    assert "user = root" in _ups_conf_lines()
+
+
+@pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
+def test_a_package_install_cannot_refuse_the_poweroff(host):
+    """logind refuses a plain poweroff under apt's block inhibitor, and upsmon never retries."""
+    package = host_mode.render_host(host)
+    template = "/usr/lib/homelab/secret-templates/etc/nut/upsmon.conf"
+    directives = package.files[template][0].decode().splitlines()
+    assert (
+        'SHUTDOWNCMD "/usr/bin/systemctl poweroff --check-inhibitors=no"' in directives
+    )
+
+
 def test_a_delay_below_the_blip_window_is_flagged():
     """The original short delay, which is what made arming a regression rather than a fix."""
     assert onbatt_delay_verdict(120) is not None

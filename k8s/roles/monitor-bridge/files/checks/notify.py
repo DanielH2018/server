@@ -1,4 +1,4 @@
-"""Notification-path checks for monitor-bridge — Discord webhook delivery and the SMTP backstop.
+"""Notification-path checks for monitor-bridge — webhook delivery, the SMTP backstop, long mutes.
 
 Reads config as `cfg.X`, every query through the `src` argument
 (`bridge.sources.Sources`) and its streak counters as `src.state` (`bridge.streaks.State`), so a
@@ -39,6 +39,15 @@ def _discord_webhooks(cfg: Config) -> list[tuple[str, str]]:
         )
         if url
     ]
+
+
+# Hours muted out of the last 24. A mute that is ended and made again still counts, up to an hour
+# of gaps. The lower bound tells one mute from the next.
+LONG_MUTE_HOURS = 23
+MUTE_OVER_HOURS = 12
+MUTED_HOURS = (
+    '24 * avg_over_time((max(alertmanager_silences{state="active"}) > bool 0)[24h:5m])'
+)
 
 
 def _redact(text: str, secrets: list[str]) -> str:
@@ -173,3 +182,36 @@ def check_discord(
         "transient grace",
     )
     return CheckResult(ok, msg, [failed])
+
+
+def check_long_mute(cfg: Config, src: Sources) -> tuple[bool, str]:
+    """Posts one line to Discord when a mute has been active for a day. (ok, msg).
+
+    The line goes to the webhook itself and pings nobody. Down only when Discord refuses it, and
+    the next cycle posts again.
+    """
+    if not cfg.DISCORD_WEBHOOK_URL:
+        return True, "long-mute line disabled (no Discord webhook)"
+    hours = src.prom_scalar(MUTED_HOURS)
+    if hours is None:
+        return True, "Alertmanager exports no silence count"
+    msg = "alerts were muted for %.0f of the last 24 hours" % hours
+    if hours < MUTE_OVER_HOURS:
+        src.state.long_mute_posted = False
+    if hours < LONG_MUTE_HOURS or src.state.long_mute_posted:
+        return True, msg
+    try:
+        src.post_json(
+            cfg.DISCORD_WEBHOOK_URL + "?wait=true",
+            {
+                "content": "alertmanager: %s. Karma lists each mute and who made it."
+                % msg,
+                "allowed_mentions": {"parse": []},
+            },
+        )
+    except Exception as e:
+        return False, _redact(
+            "Discord refused the long-mute line: %s" % e, [cfg.DISCORD_WEBHOOK_URL]
+        )
+    src.state.long_mute_posted = True
+    return True, msg

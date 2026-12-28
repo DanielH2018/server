@@ -254,7 +254,7 @@ def test_qbittorrents_fence_admits_both_job_pods_on_the_webui_port(
         assert (app, 8080) in admitted, app
 
 
-def test_the_verify_job_mounts_the_sidecars_modcache_from_the_config_claim(
+def test_the_verify_job_mounts_the_claim_the_sidecar_caches_the_mod_on(
     flipped, flipped_tag
 ):
     """The Job reads the cache where the sidecar writes it, so a tarball there is on the volume."""
@@ -263,7 +263,7 @@ def test_the_verify_job_mounts_the_sidecars_modcache_from_the_config_claim(
         doc for doc in manifest_docs(flipped_tag.files) if doc["kind"] == "Deployment"
     ]
 
-    def modcache_source(pod: dict, container: str) -> tuple[str, str]:
+    def modcache_claim(pod: dict, container: str) -> str:
         claims = {
             v["name"]: v["persistentVolumeClaim"]["claimName"]
             for v in pod["volumes"]
@@ -276,12 +276,13 @@ def test_the_verify_job_mounts_the_sidecars_modcache_from_the_config_claim(
             for m in c["volumeMounts"]
             if m["mountPath"] == "/modcache"
         ]
-        return claims[mount["name"]], mount["subPath"]
+        assert "subPath" not in mount
+        return claims[mount["name"]]
 
     job_pod = _jobs(flipped)["verify"]["spec"]["template"]["spec"]
-    sidecar = modcache_source(deployment["spec"]["template"]["spec"], "wireguard")
-    assert sidecar == ("qbittorrent-config", "modcache")
-    assert modcache_source(job_pod, "verify") == sidecar
+    sidecar = modcache_claim(deployment["spec"]["template"]["spec"], "wireguard")
+    assert sidecar == "qbittorrent-modcache"
+    assert modcache_claim(job_pod, "verify") == sidecar
 
 
 def _roll_digests(flipped_docs: list[dict]) -> set[str]:

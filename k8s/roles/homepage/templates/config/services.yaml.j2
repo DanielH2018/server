@@ -98,15 +98,21 @@
             icon: /icons/hass.svg
             href: {{ services | homepage_href('home-assistant', domain) }}
             description: Air Quality
+            # Reads Prometheus, which scrapes Home Assistant, so the tile holds no token.
             widget:
-                type: homeassistant
-                url: https://home-assistant.local.{{ domain }}
-                key: {{ homepage_ha_token }}
-                custom:
-                    - state: sensor.bedroom_airgradient_one_carbon_dioxide
-                      label: CO₂
-                    - state: sensor.bedroom_airgradient_one_voc_index
-                      label: VOC
+                type: prometheusmetric
+                url: http://prometheus.{{ k8s_observability_namespace }}.svc.cluster.local:9090
+                refreshInterval: 60000
+                metrics:
+                    - label: CO₂
+                      query: 'hass_sensor_carbon_dioxide_ppm{entity="sensor.bedroom_airgradient_one_carbon_dioxide"}'
+                      format:
+                          type: number
+                          suffix: " ppm"
+                    - label: VOC
+                      query: 'hass_sensor_state{entity="sensor.bedroom_airgradient_one_voc_index"}'
+                      format:
+                          type: number
         - Karakeep:
             icon: karakeep.png
             href: {{ services | homepage_href('karakeep', domain) }}
@@ -261,7 +267,7 @@
                   params:
                       showName: true
                 - type: ical
-                  url: {{ calendar_3 }}
+                  url: {{ services | homepage_widget_url('ical-proxy', k8s_namespace) }}/calendar3.ics
                   name: Holidays
                   color: purple
                   params:

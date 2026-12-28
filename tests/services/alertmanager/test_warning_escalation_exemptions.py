@@ -33,11 +33,14 @@ ESCALATION = "WarningUnresolved"
 HOLDS_BY_DESIGN = {
     "DeployHoldActive",
     "FluxSuspended",
+    "HomeAssistantRepairsOpen",
     "PrometheusLookbackShort",
     "AideCheckFailed",
     "RkhunterScanFailed",
     "ClaudeTriageNotDiagnosing",
     "RenovateAgentLandsNothing",
+    "ClaudeDotfilesTagOld",
+    "K8sJobCreationRateHigh",
 }
 SELECTOR = re.compile(r"ALERTS\{([^}]*)\}")
 

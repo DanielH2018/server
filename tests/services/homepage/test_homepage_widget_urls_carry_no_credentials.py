@@ -5,7 +5,7 @@ Homepage's widget proxies log the FULL request URL on every non-2xx response —
 "HTTP Error %d calling %s", status, url.toString())` in each `proxy.js`. A widget whose URL
 carries its credential as a query parameter therefore publishes that credential on the target's
 next outage, to the pod log, to Loki, and to any transcript that reads either. Jellyfin's v1
-widget mappings are `emby/Sessions?api_key={key}`, which would leak `jellyfin_api_key` on every
+widget mappings are `emby/Sessions?api_key={key}`, which would leak its API key on every
 failed refresh.
 
 The rule this pins: a widget's credential goes in `key:`, which the proxy turns into a header,
@@ -21,7 +21,7 @@ than scanning `services.yaml.j2` for `url:` lines. The rendered file is ordinary
 `url` at any depth is reachable by walking the parsed document — including the calendar widget's
 `integrations[].url`, which a line scan found only because it happened to spell the key the same
 way. A secret interpolated into a URL renders as a placeholder here, and the check is on the
-PARAMETER NAME rather than its value, so `?api_key={{ jellyfin_api_key }}` is still caught: it
+PARAMETER NAME rather than its value, so `?api_key={{ some_key }}` is still caught: it
 renders as `?api_key=<placeholder>`. What neither form can see is a credential carried inside a
 secret's own value, because that value is not in the repo.
 
@@ -83,15 +83,12 @@ def test_a_url_carrying_an_api_key_is_flagged():
 
 CONFIG_SECRETS = frozenset(
     {
-        "calendar_3",
         "freshrss_password",
         "freshrss_username",
-        "homepage_ha_token",
         "karakeep_homepage_api_key",
         "peanut_password",
         "peanut_username",
         "speedtest_api_token",
-        "weather_api_key",
     }
 )
 
@@ -110,5 +107,5 @@ def test_the_config_files_name_only_the_listed_secrets():
 
 
 def test_an_unlisted_secret_is_flagged():
-    text = f"key: {sentinel('sonarr_api_key')}\nkey: {sentinel('weather_api_key')}"
+    text = f"key: {sentinel('sonarr_api_key')}\nkey: {sentinel('speedtest_api_token')}"
     assert secrets_named(text) - CONFIG_SECRETS == {"sonarr_api_key"}

@@ -2,9 +2,8 @@
 
 ADR-0026 records the decision. Docs-refresh and the secret-rotation audit each write
 `<check>.prom` through homelab-check-lib.sh, which `CheckFailed` and `CheckNotReporting` read.
-(The Loki witness's cases are in test_loki_route_witness.py.) Each case runs the rendered
-script, or the rendered `on_exit` trap for docs-refresh, which is too large to run whole, with
-the real library and a `date` stub.
+Each case runs the rendered script, or the rendered `on_exit` trap for docs-refresh, which is
+too large to run whole, with the real library and a `date` stub.
 
 Each case pins that the file carries success 1 for an up verdict and 0 for a down one, and the
 stamped time.

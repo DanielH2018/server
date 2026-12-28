@@ -62,9 +62,21 @@ def service(ctx: Context) -> Manifest:
             "externalTrafficPolicy": "Local",
             "externalIPs": [ctx["hosts"][ctx["k8s_primary_node"]]["server_ip"]],
             "selector": {"app": "valheim"},
+            "allocateLoadBalancerNodePorts": False,
+            # Flux owns the allocated value here, so dropping `nodePort` releases it. Dropping an
+            # unowned one leaves it in place.
             "ports": [
-                {"name": name, "port": port, "targetPort": port, "protocol": "UDP"}
-                for name, port in (("game", GAME_PORT), ("query", QUERY_PORT))
+                {
+                    "name": name,
+                    "port": port,
+                    "targetPort": port,
+                    "protocol": "UDP",
+                    "nodePort": node_port,
+                }
+                for name, port, node_port in (
+                    ("game", GAME_PORT, 32357),
+                    ("query", QUERY_PORT, 32607),
+                )
             ],
         },
     }

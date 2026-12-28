@@ -87,7 +87,6 @@ KNOWN_MEMBERS = frozenset(
         "hosts/tests/k3s/test_coredns_metrics_binds_wildcard.py",
         "hosts/tests/k3s/test_etcd_metrics_single_switch.py",
         "hosts/tests/k3s/test_k3s_control_plane_hardening.py",
-        "hosts/tests/repo_crons/test_loki_route_witness.py",
         "hosts/tests/host_config/test_nut_host_secondary.py",
     }
 )

@@ -44,6 +44,19 @@ def _port_name_offence(role: str, port: dict) -> str | None:
     return None
 
 
+def _load_balancers(role: str, tpl: str, doc: dict):
+    if doc.get("kind") == "Service" and doc["spec"].get("type") == "LoadBalancer":
+        yield doc["metadata"]["name"], doc["spec"]
+
+
+def _node_port_allocation_offence(role: str, spec: dict) -> str | None:
+    if spec.get("allocateLoadBalancerNodePorts") is False:
+        return None
+    return (
+        "allocateLoadBalancerNodePorts is not false, so Kubernetes allocates node ports"
+    )
+
+
 PORT_PROPERTIES = (
     Property(
         name="container-port-names-are-iana-svc-names",
@@ -67,5 +80,29 @@ PORT_PROPERTIES = (
         # 56 named ports render. Close enough to notice a contraction.
         min_matches=50,
         must_find=frozenset({"zot:zot:zot", "traefik:traefik:http"}),
+    ),
+    Property(
+        name="load-balancer-services-allocate-no-node-ports",
+        reason=(
+            "MetalLB and kube-proxy serve a LoadBalancer Service on its own addresses, so its "
+            "node ports have no client. The field stops an allocation and releases no port a "
+            "Service already holds. `probe.py vip-placement` reads the live ports."
+        ),
+        select=_load_balancers,
+        offence=_node_port_allocation_offence,
+        red=("mosquitto", {"type": "LoadBalancer"}),
+        green=(
+            "mosquitto",
+            {"type": "LoadBalancer", "allocateLoadBalancerNodePorts": False},
+        ),
+        more_red=(
+            (
+                "mosquitto",
+                {"type": "LoadBalancer", "allocateLoadBalancerNodePorts": True},
+            ),
+        ),
+        min_matches=6,
+        must_find=frozenset({"mosquitto-lan", "pihole-dns", "traefik"}),
+        allow={"traefik": "The edge's Service changes in a landing of its own."},
     ),
 )

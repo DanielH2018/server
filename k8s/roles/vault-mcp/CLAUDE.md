@@ -45,6 +45,11 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **livesync's entry lists `vault-mcp` under `netpol_from`.** Without that fence the
   default-deny baseline drops the bridge's connections to CouchDB. Renaming this role or its
   pod label means moving that entry in the same change.
+- **The pod reaches CouchDB, the `.local.` routes and DNS, and no other address**, through the
+  `vault-mcp-egress` policy
+  (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
+  The `.local.` routes carry the JWKS fetch. A new outbound call from either container needs a
+  rule in `k8s/roles/vault-mcp/builder.py:outbound`.
 - **The `vault-mcp` container serves the vault over MCP on port 8000.** It mounts the vault
   claim read-write, beside the daemon. Its read tools are `search`, `read_note`,
   `list_folder`, `recent_notes` and `backlinks`, and its write tools are `create_note`,

@@ -148,18 +148,7 @@ def deployment(ctx: Context) -> Manifest:
                     # pins this pod to daniel-box, where the AMD VAAPI device is.
                     **workload.node_affinity_required(ctx["k8s_primary_node"]),
                     "securityContext": {"supplementalGroups": [_render_gid(ctx)]},
-                    "initContainers": [
-                        *(plugin_init(ctx, name) for name in PLUGIN_INIT),
-                        workload.relocate_dir_init(
-                            ctx,
-                            "relocate-people",
-                            ctx["jellyfin_k8s_image"],
-                            "jellyfin-config",
-                            "/config/data/metadata/People",
-                            "media",
-                            ctx["jellyfin_k8s_people_dir"],
-                        ),
-                    ],
+                    "initContainers": [plugin_init(ctx, name) for name in PLUGIN_INIT],
                     "containers": [container],
                     "volumes": [
                         {
@@ -202,7 +191,12 @@ def lan_service(ctx: Context) -> Manifest:
             # node advertising this VIP.
             "externalTrafficPolicy": "Local",
             "selector": {"app": "jellyfin"},
-            "ports": [{"name": "http", "port": port, "targetPort": port}],
+            "allocateLoadBalancerNodePorts": False,
+            # Flux owns the allocated value here, so dropping `nodePort` releases it. Dropping an
+            # unowned one leaves it in place.
+            "ports": [
+                {"name": "http", "port": port, "targetPort": port, "nodePort": 32251}
+            ],
         },
     }
 

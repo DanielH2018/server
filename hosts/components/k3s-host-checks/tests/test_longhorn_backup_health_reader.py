@@ -233,6 +233,32 @@ def test_reader_is_up_with_an_empty_exclusion_key(tmp_path, key):
     assert verdict(out).startswith("up\t"), out
 
 
+@pytest.mark.parametrize(("failed_ago_s", "status"), [(7200, "up"), (30, "down")])
+def test_reader_clears_a_failed_job_only_on_a_later_backup_of_its_volumes(
+    tmp_path, failed_ago_s, status
+):
+    """The green path's backups are 60s old, and `daily-backup` holds `pvc-web-data`."""
+    job = {
+        "metadata": {
+            "name": "daily-backup-1",
+            "labels": {"recurring-job.longhorn.io": "daily-backup"},
+        },
+        "status": {
+            "conditions": [
+                {
+                    "type": "Failed",
+                    "status": "True",
+                    "lastTransitionTime": _rfc3339(NOW - failed_ago_s),
+                }
+            ]
+        },
+    }
+
+    out = run_reader(tmp_path, STUB_FAILED_JOBS=json.dumps({"items": [job]}))
+
+    assert verdict(out).startswith(f"{status}\t"), out
+
+
 def test_reader_does_not_count_an_errored_backup_as_a_copy(tmp_path):
     recent = _rfc3339(NOW - 60)
     listing = json.loads(
