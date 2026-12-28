@@ -290,7 +290,7 @@ def _route(*middlewares: str) -> dict:
     }
 
 
-def _secret_copy_on_disk_offence(role: str, pod: dict) -> str | None:
+def _disk_backed_seed_offence(role: str, pod: dict) -> str | None:
     volumes = {v["name"]: v for v in pod.get("volumes") or []}
     for container in [*(pod.get("initContainers") or []), *pod["containers"]]:
         mounted = [volumes[m["name"]] for m in container.get("volumeMounts") or []]
@@ -298,9 +298,7 @@ def _secret_copy_on_disk_offence(role: str, pod: dict) -> str | None:
             continue
         for v in mounted:
             if "emptyDir" in v and v["emptyDir"].get("medium") != "Memory":
-                return (
-                    f"{container['name']} can copy a Secret into {v['name']}, on disk"
-                )
+                return f"{container['name']} writes {v['name']}, which is not memory"
     return None
 
 
@@ -516,14 +514,13 @@ EDGE_PROPERTIES = (
         must_find=frozenset({"homepage"}),
     ),
     Property(
-        name="no-secret-copied-to-the-pi5-disk",
+        name="pi5-secret-seed-volumes-are-memory",
         reason=(
-            "daniel-pi5 boots from an SD card. A Secret mount is memory, and a copy of it in "
-            "a plain emptyDir is a file on that card, so a pod that can run there copies into "
-            "a `medium: Memory` volume."
+            "A Secret mount is memory. On daniel-pi5, whose disk is an SD card, a container "
+            "that mounts one writes only `medium: Memory` emptyDirs."
         ),
         select=_pods_admitted_to_the_pi5,
-        offence=_secret_copy_on_disk_offence,
+        offence=_disk_backed_seed_offence,
         red=("homepage", _seeding_pod({})),
         green=("homepage", _seeding_pod({"medium": "Memory", "sizeLimit": "64Mi"})),
         must_find=frozenset({"homepage"}),
