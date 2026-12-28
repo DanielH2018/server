@@ -49,7 +49,7 @@ def test_widget_url_refuses_an_entry_without_the_key():
 
 
 # Targets the census must find. Named, because a reshaped URL drops out of a pattern silently.
-KNOWN_TARGETS = frozenset({"sonarr", "radarr", "qbittorrent", "ical-proxy"})
+KNOWN_TARGETS = frozenset({"karma", "ical-proxy"})
 
 # http://<svc>[.<ns>[.svc[.cluster.local]]]:<port>
 CLUSTER_URL = re.compile(

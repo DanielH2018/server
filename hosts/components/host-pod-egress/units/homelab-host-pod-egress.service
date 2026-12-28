@@ -1,0 +1,31 @@
+# Shipped by the host package's host-pod-egress component, enabled at boot. Applies
+# host-pod-egress.nft, which loads `table inet host_pod_egress` or, while the component is switched
+# off, deletes it. No unit waits on this one.
+[Unit]
+Description=Load the host-to-pod connection table (table inet host_pod_egress)
+# Stopped before rsyslog at shutdown, so what ExecStop= logs reaches syslog.
+After=rsyslog.service
+
+[Service]
+Type=oneshot
+X-HomelabRerun=yes
+RemainAfterExit=yes
+# This host's journald stores notice and above.
+SyslogLevel=notice
+SyslogIdentifier=host-pod-egress
+StateDirectory=homelab-host-pod-egress
+# The first run can log many entries at once, and a dropped line is never written again.
+LogRateLimitIntervalSec=0
+# Checked before it is applied, so a ruleset nft rejects changes nothing.
+ExecStartPre=/usr/sbin/nft -c -f /usr/lib/homelab/host-pod-egress.nft
+ExecStart=/usr/sbin/nft -f /usr/lib/homelab/host-pod-egress.nft
+ExecStartPost=-/usr/bin/systemctl start --no-block homelab-host-pod-egress-check.service
+# Reloaded, not restarted: the file is idempotent, so the set keeps what it recorded.
+ExecReload=/usr/sbin/nft -c -f /usr/lib/homelab/host-pod-egress.nft
+ExecReload=/usr/sbin/nft -f /usr/lib/homelab/host-pod-egress.nft
+# Logs what the set recorded since the last hourly run, before a reboot empties it. It only reads
+# the table, which stays loaded.
+ExecStop=-/usr/lib/homelab/host-pod-egress-record
+
+[Install]
+WantedBy=multi-user.target

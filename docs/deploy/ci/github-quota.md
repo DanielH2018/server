@@ -244,7 +244,7 @@ These callers spend the operator's `core` quota beyond both hosts' ledgers:
 | monitor-bridge's deploy-pipeline exporter | Only the reads whose answer changed. It sends two GETs per 300 s cycle, plus a compare when a green run postdates `prod`'s or `prod`'s run is off the page, each with its URL's last `ETag`, and GitHub does not count the 304 an unchanged read gets (`k8s/roles/monitor-bridge/files/bridge/net.py:_get_json_conditional`) | It runs in the cluster, where no host ledger file is reachable |
 | `promote` | a few per master push, through `PROMOTE_TOKEN` | It runs on a GitHub Actions runner, which has no gh-quota module |
 | airflow's `github_daily_rollup` | a few pages of 100 workflow runs, once a day at 02:00 UTC | It runs in the cluster |
-| `github-ruleset-drift` and `github-interaction-limit` | about 10 a day | They call `curl` from bash, not `github_rest` |
+| `github-ruleset-drift` and `github-interaction-limit` | about 25 a day | They call `curl` from bash, not `github_rest` |
 | a session's bare `gh` write, and the operator's terminal and PC | unmeasured | `ghread` refuses writes, and the operator's calls go around every wrapper |
 
 With the exporter's conditional reads, a quiet hour leaves nothing beyond the two hosts' ledgers

@@ -1,8 +1,8 @@
 # daniel-box's GitHub checks as packaged timers.
 #
-# - homelab-github-ruleset-drift, daily 06:40: compares the live rulesets, the repo's visibility
-#   and its fork approval policy with the declarations in defaults/main.yml. It writes github-ruleset-drift.prom and never
-#   writes the rulesets.
+# - homelab-github-ruleset-drift, daily 06:40: compares the live rulesets, the repo's visibility,
+#   its fork approval policy and repository settings with the declarations in defaults/main.yml.
+#   It writes github-ruleset-drift.prom and never writes to GitHub.
 # - homelab-github-interaction-limit, daily 06:50: re-applies the declared interaction limit, which
 #   GitHub lets lapse after six months, and writes github-interaction-limit.prom.
 # - homelab-renovate-dashboard, hourly at minute 52: reads Renovate's Dependency Dashboard issue once

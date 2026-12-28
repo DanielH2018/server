@@ -100,6 +100,22 @@ def test_a_change_that_matches_the_dotfiles_main_render_is_not_posted(tmp_path, 
     assert "1 explained, 0 posted" in line
 
 
+def test_a_present_settings_overlay_is_posted_and_an_absent_one_is_not(tmp_path, tree):
+    home, _, config = tree
+    overlay = home / ".config" / "claude" / "settings.work.json"
+    overlay.parent.mkdir(parents=True)
+    config["paths"].append(str(overlay))
+    _run(tmp_path, config)
+    overlay.write_text('{"model": "opus"}')
+    ok, line, [post] = _run(
+        tmp_path, config, rendered={str(overlay): overlay.read_bytes()}
+    )
+    assert ok and "1 posted" in line
+    assert f"`{overlay}` added" in post
+    overlay.unlink()
+    assert _run(tmp_path, config)[2] == []
+
+
 def _owned(path, version):
     """The installed package's record for `path` as it reads now."""
     digest = hashlib.md5(path.read_bytes()).hexdigest()

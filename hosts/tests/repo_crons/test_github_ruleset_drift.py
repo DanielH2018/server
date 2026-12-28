@@ -22,6 +22,7 @@ from _ruleset_drift import (
     RENOVATE_EXCLUDE,
     REPO,
     RESTRICTIONS,
+    SETTINGS,
     branch_ruleset_body,
     fence_ruleset,
     restriction_ruleset,
@@ -353,3 +354,79 @@ def test_an_unreachable_fork_approval_read_is_unverified_not_clean(tmp_path):
     )
     assert (rc, status) == (1, "down")
     assert "failed to fetch the fork approval policy" in msg
+
+
+# One changed answer per setting, and the value its message must name.
+DRIFTED_SETTINGS = {
+    "an added collaborator": (
+        REPO,
+        "collaborators",
+        [*SETTINGS[REPO]["collaborators"], {"login": "extra", "role_name": "write"}],
+        "live-only:[write=2 ] declared-only:[write=1 ]",
+    ),
+    "a raised role": (
+        DOTFILES,
+        "collaborators",
+        [
+            {**who, "role_name": "admin"} if who["login"] == "helper" else who
+            for who in SETTINGS[DOTFILES]["collaborators"]
+        ],
+        "live-only:[admin=2 write=1 ] declared-only:[admin=1 write=2 ]",
+    ),
+    "a deploy key": (REPO, "keys", [{"title": "new key"}], "live-only:[new key ]"),
+    "a webhook": (DOTFILES, "hooks", [{"id": 1}], "live-only:[webhooks=1 ]"),
+    "any action allowed": (
+        REPO,
+        "actions/permissions",
+        {"allowed_actions": "all", "sha_pinning_required": True},
+        "live-only:[allowed_actions=all ]",
+    ),
+    "no SHA pinning": (
+        REPO,
+        "actions/permissions",
+        {"allowed_actions": "selected", "sha_pinning_required": False},
+        "live-only:[sha_pinning_required=false ]",
+    ),
+    "a writing workflow token": (
+        REPO,
+        "actions/permissions/workflow",
+        {"default_workflow_permissions": "write"},
+        "live-only:[default_workflow_permissions=write ]",
+    ),
+    "a new secret": (
+        DOTFILES,
+        "actions/secrets",
+        {"total_count": 1, "secrets": [{"name": "NEW_SECRET"}]},
+        "live-only:[NEW_SECRET ]",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", DRIFTED_SETTINGS)
+def test_a_changed_repository_setting_is_flagged(tmp_path, case):
+    repo, path, answer, named = DRIFTED_SETTINGS[case]
+    rc, status, msg = run(
+        tmp_path,
+        curl_body=ruleset_body(DECLARED),
+        setting_bodies={(repo, path): json.dumps(answer)},
+    )
+    assert (rc, status) == (1, "down")
+    assert f"{repo} {path} DRIFTED" in msg
+    assert named in msg
+    # A collaborator's login never reaches the message.
+    assert not any(login in msg for login in ("owner", "agent", "helper", "extra"))
+
+
+@pytest.mark.parametrize("answer", ['{"message": "Not Found"}', ""])
+@pytest.mark.parametrize("path", SETTINGS[REPO])
+def test_an_unreadable_repository_setting_is_unverified(tmp_path, path, answer):
+    """An empty list is a clean answer for some of these, so a failed read must not pass as one."""
+    rc, status, msg = run(
+        tmp_path,
+        curl_body=ruleset_body(DECLARED),
+        setting_bodies={(REPO, path): answer},
+    )
+    assert (rc, status) == (1, "down")
+    assert f"{REPO} gave no readable {path}" in msg
+    assert "UNVERIFIED" in msg
+    assert "DRIFTED" not in msg
