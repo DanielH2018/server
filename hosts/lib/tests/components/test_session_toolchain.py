@@ -73,3 +73,36 @@ def test_a_guard_copy_without_a_working_shfmt_fails_the_setup(
     code, stderr, _ = copy_toolchain(box, setup, operator)
     assert code == 1
     assert "no working shfmt" in stderr
+
+
+# A tree the controller owns, as each setup names it.
+_CONTROLLERS = r'"?\$\{?(?:state|ctl_home|tools|clone)\}?/'
+_ROOT_WRITE = re.compile(
+    rf"^\s*(?:chown|chmod|chgrp|install|cp|mv|ln|touch|tee|rm|sed -i)\b.*{_CONTROLLERS}"
+    rf"|>>?\s*{_CONTROLLERS}"
+)
+
+
+def root_writes(script: str) -> list[str]:
+    """Each command root runs that writes to a path inside a tree the controller owns."""
+    joined = script.replace("\\\n", " ")
+    return [line for line in joined.splitlines() if _ROOT_WRITE.search(line)]
+
+
+@pytest.mark.parametrize("setup", SETUPS)
+def test_root_writes_nothing_inside_a_tree_the_controller_owns(box, setup):
+    script = box.files[setup][0].decode()
+    assert "as_ctl touch " in script
+    assert root_writes(script) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'exec 9>>"$state/run.lock"',
+        'chown "$ctl:$ctl" "$ctl_home/run.lock"',
+        'install -o "$ctl" -m 0640 "$old" \\\n  "$state/name"',
+    ],
+)
+def test_a_root_write_inside_a_controllers_tree_is_flagged(line):
+    assert root_writes(f"set -eu\n{line}\n") != []

@@ -67,6 +67,13 @@ VERSIONS_PER_PAGE = 100
 VERSION_PAGES_MAX = 300
 # A commit's statuses, 100 to a page: one page hid 13 of 113 and hung verify.
 STATUS_PAGE_SIZE, STATUS_PAGES_MAX = 100, 20
+# The login that posts each status `promote` reads. A key that ends in `/` covers every context
+# under it. `promote.yml`'s `reconcile` checks out nothing, so it names its login itself.
+STATUS_AUTHORS = {
+    "flux/": "danielh2018-flux-status[bot]",
+    "homelab/upgrade-gates": "DanielH2018",
+    "homelab/promote-verdict": "github-actions[bot]",
+}
 # A commit's check-runs, 100 to a page, the same shape as its statuses.
 CHECK_RUN_PAGE_SIZE, CHECK_RUN_PAGES_MAX = 100, 20
 # GitHub asks for at least one second between mutating requests; a burst trips a secondary-limit 403
@@ -82,6 +89,12 @@ SIGNER_ISSUER = "https://token.actions.githubusercontent.com"
 
 # cosign verify fetches the signature, then reaches Sigstore's transparency log.
 COSIGN_TIMEOUT_S = 120
+
+
+def status_author(context: str) -> str | None:
+    """The login that posts `context`, or None for a context `STATUS_AUTHORS` does not name."""
+    family = context.partition("/")[0] + "/"
+    return STATUS_AUTHORS.get(context) or STATUS_AUTHORS.get(family)
 
 
 class GitHub:
@@ -244,19 +257,20 @@ class GitHub:
     def statuses(self, sha: str, since: datetime | None = None) -> dict[str, str]:
         """The newest commit status per context on commit `sha`, as `{context: state}`.
 
-        Reads GitHub's combined status, which keeps the newest status of each context, page
-        after page: one page holds 100 contexts, and a commit can carry more. A
-        state is `pending`, `success`, `failure` or `error`. A context with no status is
-        absent from the map, which the caller must never read as success. With `since`, a
-        status whose `updated_at` precedes it, or is unreadable, is absent too.
+        Reads GitHub's statuses listing and keeps the newest status of each context, page
+        after page: one page holds 100 statuses, and a commit can carry more. A
+        state is `pending`, `success`, `failure` or `error`. A context with no status from
+        its `STATUS_AUTHORS` login is absent from the map, which the caller must never read
+        as success. With `since`, a status whose `updated_at` precedes it, or is unreadable,
+        is absent too.
 
         Raises:
-            ForgeError: any status but 200 on any page, a body without a `statuses` list,
+            ForgeError: any status but 200 on any page, a body that is not a list,
                 more than STATUS_PAGES_MAX pages, or no answer.
         """
         return {
             status.context: status.state
-            for status in self._combined_statuses(sha)
+            for status in self._newest_statuses(sha)
             if status.state and (since is None or status.updated_at >= since)
         }
 
@@ -264,23 +278,30 @@ class GitHub:
         """The newest status of `context` on commit `sha`, as `(state, updated_at)`.
 
         Returns:
-            None when the commit carries no status of that context. An `updated_at` that is
-            missing or malformed reads as the earliest time, so an age bound refuses it.
+            None when the commit carries no status of that context from its
+            `STATUS_AUTHORS` login. An `updated_at` that is missing or malformed reads as
+            the earliest time, so an age bound refuses it.
 
         Raises:
-            ForgeError: as `statuses` does.
+            ForgeError: as `statuses` does, or `STATUS_AUTHORS` does not name `context`.
         """
-        for status in self._combined_statuses(sha):
+        if status_author(context) is None:
+            raise ForgeError(f"STATUS_AUTHORS names no author for the status {context}")
+        for status in self._newest_statuses(sha):
             if status.context == context:
                 return status.state, status.updated_at
         return None
 
-    def _combined_statuses(self, sha: str) -> list[CommitStatus]:
-        """Each context's newest status on `sha`, from every page up to the first short one."""
+    def _newest_statuses(self, sha: str) -> list[CommitStatus]:
+        """The newest status of each context on `sha` that its `STATUS_AUTHORS` login posted.
+
+        Reads every page up to the first short one. GitHub lists the newest status first, and
+        two posts can carry the same second, so the first one listed wins.
+        """
         seen: dict[str, CommitStatus] = {}
         for page in range(1, STATUS_PAGES_MAX + 1):
             url = (
-                f"https://api.github.com/repos/{self.repository}/commits/{sha}/status"
+                f"https://api.github.com/repos/{self.repository}/commits/{sha}/statuses"
                 f"?per_page={STATUS_PAGE_SIZE}&page={page}"
             )
             response = self._rest("GET", url)
@@ -289,19 +310,16 @@ class GitHub:
                     f"statuses for {sha}: HTTP {response.status}"
                     f"{_api_message(response)} (page {page})"
                 )
-            body = _json(response, f"statuses for {sha}")
-            found = body.get("statuses") if isinstance(body, dict) else None
+            found = _json(response, f"statuses for {sha}")
             if not isinstance(found, list):
-                raise ForgeError(f"statuses for {sha}: the body has no statuses list")
+                raise ForgeError(f"statuses for {sha}: the body is not a list")
             for entry in found:
                 if not isinstance(entry, dict):
                     continue
                 status = CommitStatus.parse(entry)
-                held = seen.get(status.context)
-                if status.context and (
-                    held is None or status.updated_at >= held.updated_at
-                ):
-                    seen[status.context] = status
+                author = status_author(status.context)
+                if author is not None and status.creator == author:
+                    seen.setdefault(status.context, status)
             if len(found) < STATUS_PAGE_SIZE:
                 return list(seen.values())
         raise ForgeError(f"statuses for {sha}: more than {STATUS_PAGES_MAX} pages")

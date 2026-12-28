@@ -35,23 +35,6 @@ systemd-tmpfiles --create /usr/lib/tmpfiles.d/homelab-claude-triage.conf
 # remove it.
 find "{{ pins.session_home }}" -xdev -mindepth 1 -delete
 
-# find does not follow links, so a link the agent planted there is skipped rather than read as root.
-old={{ claude_code_agent_user_home }}/triage
-if [[ -d "$old" && ! -L "$old" && ! -e "$state/.copied-from-agent" ]]; then
-  for sub in inbox runs "done"; do
-    if [[ -d "$old/$sub" && ! -L "$old/$sub" ]]; then
-      find "$old/$sub" -maxdepth 1 -type f -name '*.json' \
-        -exec install -o "$ctl" -g "$ctl" -m 0640 -t "$state/$sub" {} +
-    fi
-  done
-  for name in shadow.jsonl poll-state.json; do
-    if [[ -f "$old/$name" && ! -L "$old/$name" ]]; then
-      install -o "$ctl" -g "$ctl" -m 0640 "$old/$name" "$state/$name"
-    fi
-  done
-  install -o "$ctl" -g "$ctl" -m 0640 /dev/null "$state/.copied-from-agent"
-fi
-
 # Copied every run so a re-issued token reaches it; root-owned, readable by the session's group.
 # It names the API by LAN address: the session goes through the T2 egress proxy, no loopback port
 # opens.
@@ -61,9 +44,9 @@ if [[ -f "$operator/.kube/config" ]]; then
 fi
 
 # A refresh under a live session would reset the tree it reads; the runner starts this script before
-# it takes the lock.
-exec 9>>"$state/run.lock"
-chown "$ctl:$ctl" "$state/run.lock"
+# it takes the lock. The controller makes the file, and root only opens it to read.
+as_ctl touch "$state/run.lock"
+exec 9<"$state/run.lock"
 if ! flock -n 9; then
   echo "claude-triage-setup: a run holds the lock; leaving the toolchain and the clone as they are"
   exit 0
