@@ -27,13 +27,11 @@ TAG = "pihole"
 PASSWORD = "hunter2"
 OISD = "https://big.oisd.nl"
 STEVENBLACK = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
-REGEX = [r"(\.|^)logs\.roku\.com$", r"(\.|^)ads\.samsung\.com$"]
 DECLARED = {
     "adlists": [
         {"address": OISD, "enabled": 1},
         {"address": STEVENBLACK, "enabled": 0},
     ],
-    "regex_deny": REGEX,
 }
 GRAVITY_OK = "  [i] Swapping databases...\n  [✓] Swapping databases\n  [✓] Done.\n"
 
@@ -41,7 +39,7 @@ GRAVITY_OK = "  [i] Swapping databases...\n  [✓] Swapping databases\n  [✓] D
 class FakeFTL:
     """One instance's API state: its lists, its sessions, and what was asked of it."""
 
-    def __init__(self, lists: dict[str, bool], regex: set[str]):
+    def __init__(self, lists: dict[str, bool]):
         self.lists = {
             address: {
                 "address": address,
@@ -52,7 +50,6 @@ class FakeFTL:
             }
             for address, enabled in lists.items()
         }
-        self.regex = set(regex)
         self.url = ""
         self.logins = 0
         self.sessions: set[str] = set()
@@ -85,11 +82,6 @@ def _serve(state: FakeFTL) -> ThreadingHTTPServer:
                 self._send(401, {"error": {"key": "unauthorized"}})
             elif url.path == "/api/lists" and url.query == "type=block":
                 self._send(200, {"lists": list(state.lists.values())})
-            elif url.path == "/api/domains/deny/regex":
-                domains = [
-                    {"domain": d, "type": "deny", "kind": "regex"} for d in state.regex
-                ]
-                self._send(200, {"domains": domains})
             else:
                 self._send(404)
 
@@ -114,18 +106,6 @@ def _serve(state: FakeFTL) -> ThreadingHTTPServer:
                     {
                         "processed": {
                             "success": [{"item": body["address"]}],
-                            "errors": [],
-                        }
-                    },
-                )
-            elif url.path == "/api/domains/deny/regex":
-                state.writes.append(("POST", url.path, body))
-                state.regex.add(body["domain"])
-                self._send(
-                    201,
-                    {
-                        "processed": {
-                            "success": [{"item": body["domain"]}],
                             "errors": [],
                         }
                     },
@@ -184,10 +164,10 @@ def _serve(state: FakeFTL) -> ThreadingHTTPServer:
 
 @pytest.fixture
 def instances():
-    """Instance 1 drifted (oisd and one regex absent, StevenBlack enabled), instance 2 matching."""
+    """Instance 1 drifted (oisd absent, StevenBlack enabled), instance 2 matching."""
     states = [
-        FakeFTL({STEVENBLACK: True}, {REGEX[1]}),
-        FakeFTL({OISD: True, STEVENBLACK: False}, set(REGEX)),
+        FakeFTL({STEVENBLACK: True}),
+        FakeFTL({OISD: True, STEVENBLACK: False}),
     ]
     servers = [_serve(state) for state in states]
     for state, server in zip(states, servers, strict=True):
@@ -230,16 +210,6 @@ def test_a_drifted_instance_is_reconciled_and_both_rebuild(instances, tmp_path, 
             "PUT",
             STEVENBLACK,
             {"comment": "seeded", "type": "block", "groups": [0, 3], "enabled": False},
-        ),
-        (
-            "POST",
-            "/api/domains/deny/regex",
-            {
-                "domain": REGEX[0],
-                "comment": "ansible-declared",
-                "groups": [0],
-                "enabled": True,
-            },
         ),
     ]
     assert second.writes == []
@@ -303,8 +273,7 @@ def test_the_job_applies_the_declaration_the_role_defaults_hold(flipped_tag):
         "defaults/main.yml",
     )
     assert json.loads(configmap["data"]["declared.json"]) == {
-        "adlists": defaults["pihole_k8s_adlists"],
-        "regex_deny": defaults["pihole_k8s_regex_deny"],
+        "adlists": defaults["pihole_k8s_adlists"]
     }
 
 
@@ -316,8 +285,8 @@ def _edit_dnsmasq(role) -> None:
 def _edit_declaration(role) -> None:
     defaults = role / "defaults" / "main.yml"
     text = defaults.read_text()
-    assert "ads\\.samsung\\.com" in text
-    defaults.write_text(text.replace("ads\\.samsung\\.com", "ads\\.example\\.com"))
+    assert OISD in text
+    defaults.write_text(text.replace(OISD, "https://small.oisd.nl"))
 
 
 @pytest.mark.parametrize(

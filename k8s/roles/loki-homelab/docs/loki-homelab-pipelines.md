@@ -23,6 +23,11 @@ redact:
   Subsonic `u`, `t`, `s` and `p` under `/rest/` only, because `p=` is pagination elsewhere. The
   parameter name stays, so a count by name still works.
 
+The `access-log-rotate` sidecar replaces the webhook id and `access_token` before it prints a line
+(`k8s/roles/traefik/templates/config/access-log-rotate.j2`), and these stages cover the other
+names. `tests/k8s/alloy/test_alloy_redacts_access_log_query_credentials.py` fails when the sidecar
+and the stages replace those two values differently.
+
 `tests/k8s/alloy/_alloy_pods_pipeline.py` runs the rendered stages over a line, scoped as Alloy
 scopes them, and the `test_alloy_redacts_*` files under `tests/k8s/` check both what is redacted and
 what survives. `scripts/diagnostics/probe_lib/core.py:redact_log_secrets` carries the same patterns
@@ -106,3 +111,5 @@ guardrail watches that `claude-guardrail-audit` loads, under the keys `claude-gu
 systemd-service records and their SYSCALL lines that carry no key. One event spans several lines that
 share `msg=audit(<time>:<serial>)`, so find the key on the SYSCALL line, then read the PATH line with
 the same serial. `tests/k8s/alloy/test_alloy_ships_audit_log.py` runs the drops over real line shapes.
+daniel-pi0's forwarder pushes its ssh sign-ins to the same job and no other audit record
+(`hosts/components/pi-log-forwarder/homelab-log-forwarder.conf.j2`).
