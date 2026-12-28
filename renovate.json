@@ -649,7 +649,6 @@
         "k8s/roles/traefik-crds/defaults/main.yml",
         "k8s/roles/valheim/defaults/main.yml",
         "k8s/roles/vault-mcp/defaults/main.yml",
-        "k8s/roles/vaultwarden/defaults/main.yml",
         "k8s/roles/volume-snapshot/defaults/main.yml",
         "k8s/roles/wg-easy/defaults/main.yml",
         "k8s/roles/zigbee2mqtt/defaults/main.yml",
@@ -710,8 +709,7 @@
         "k8s/roles/livesync/defaults/main.yml",
         "k8s/roles/observability/defaults/main.yml",
         "k8s/roles/pihole/defaults/main.yml",
-        "k8s/roles/traefik/defaults/main.yml",
-        "k8s/roles/vaultwarden/defaults/main.yml"
+        "k8s/roles/traefik/defaults/main.yml"
       ],
       "matchPackageNames": [
         "authelia/authelia",
@@ -720,8 +718,7 @@
         "grafana/grafana",
         "klutchell/unbound",
         "pihole/pihole",
-        "traefik",
-        "vaultwarden/server"
+        "traefik"
       ],
       "groupName": "k8s image {{depName}} (manual — k8s_autodeploy: false, so a person merges it through land.sh)",
       "rebaseWhen": "conflicted",
@@ -1437,7 +1434,7 @@
       "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
-      "description": "The fast lane, ruled by the operator on 2026-12-25: the vault, sign-in, proxy, DNS, dashboard and notes database images wait 1 day and take any day's window. Under the 7-day soak and a weekly slot, a security fix to one of them took 8 to 14 days to reach a PR. A major keeps the 7-day soak. `traefik/traefik` is here because its CRD copy shares a PR with the image. It sets neither automerge nor groupName, so a person still merges each one. POSITION: after every rule that sets an age or a schedule for these images.",
+      "description": "The fast lane, ruled by the operator on 2026-12-25: the sign-in, proxy, DNS, dashboard and notes database images wait 1 day and take any day's window. Under the 7-day soak and a weekly slot, a security fix to one of them took 8 to 14 days to reach a PR. A major keeps the 7-day soak. `traefik/traefik` is here because its CRD copy shares a PR with the image. It sets neither automerge nor groupName, so a person still merges each one. POSITION: after every rule that sets an age or a schedule for these images.",
       "matchPackageNames": [
         "authelia/authelia",
         "couchdb",
@@ -1445,8 +1442,7 @@
         "klutchell/unbound",
         "pihole/pihole",
         "traefik",
-        "traefik/traefik",
-        "vaultwarden/server"
+        "traefik/traefik"
       ],
       "matchUpdateTypes": [
         "minor",

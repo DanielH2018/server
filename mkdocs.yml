@@ -336,7 +336,6 @@ nav:
   - Recovery and Upgrades:
       - Break Glass: recovery/break-glass.md
       - A Lost Phone or Computer: recovery/lost-device.md
-      - Moving a Password Vault: recovery/vaultwarden-move.md
       - Setting Up a New Host: recovery/host-bring-up.md
       - Longhorn Disaster Recovery: recovery/longhorn-disaster-recovery.md
       - Restoring the k3s Control Plane: recovery/k3s-etcd-restore.md

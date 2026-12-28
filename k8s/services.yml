@@ -484,13 +484,8 @@ containers_list:
     claude_access: {level: read_only, post_reads: ['^/hub/[a-z]+/negotiate(\?|$)']}
     no_backup_claims: {slskd-config: settings and transfer history; downloads live on media-data}
   - name: vaultwarden
-    # Credentials edited this week cannot be re-derived (ADR 0007).
+    # The claim alone: the app is retired (k8s/roles/vaultwarden/CLAUDE.md).
     r2_backup_claims: [vaultwarden-data]
-    hostname: "vaultwarden"
-    port: 8080
-    auth_exempt: >-
-      Bitwarden clients cannot follow Authelia's 302; the role's source allowlist gates instead
-    public_route: false
   - name: airflow
     # Holds daily history that its sources discard within a week.
     r2_backup_claims: [airflow-postgres-data-19]

@@ -4,7 +4,7 @@
 The two denylist rules in renovate.json group a week's bumps across the denied roles into one PR.
 A later rule gives traefik, authelia, crowdsec, Pi-hole and unbound back their per-image
 `{{depName}}` group, because a regression in one of them takes down every route or LAN DNS.
-It does the same for Grafana, CouchDB and Vaultwarden, so a batch cannot hold their fixes.
+It does the same for Grafana and CouchDB, so a batch cannot hold their fixes.
 Later rules win in Renovate, so that rule must follow both denylist rules. Its files must stay
 inside theirs, or the `k8s_autodeploy: false` marker lands on an eligible role's PR. Each
 package it names must be pinned in one of its files, or a moved pin silently rejoins the batch.
@@ -35,7 +35,6 @@ KNOWN_EDGE_PACKAGES = frozenset(
         "klutchell/unbound",
         "pihole/pihole",
         "traefik",
-        "vaultwarden/server",
     }
 )
 

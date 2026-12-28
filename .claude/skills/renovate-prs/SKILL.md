@@ -157,7 +157,7 @@ holds their Dockerfile base images. Land each through one `land.sh` run, which g
 tag the PR changes. If one image in the batch fails its gate, revert the merge. Renovate
 raises the batch again in the next Wednesday window, so hold the failing image out of it first
 with a `matchPackageNames` rule carrying `enabled: false`. The edge and DNS images (traefik, authelia, crowdsec, Pi-hole,
-unbound), Grafana, CouchDB and Vaultwarden stay one PR each as `k8s image <image> (manual — …)`, because a failure of an edge
+unbound), Grafana and CouchDB stay one PR each as `k8s image <image> (manual — …)`, because a failure of an edge
 image takes down every route or LAN DNS. All of them but crowdsec are also in the fast lane: a minor or
 patch bump waits 1 day and takes any day's window
 (the `fast-` rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`).

@@ -39,12 +39,10 @@ from a generated fragment shows on GitHub as its include line, such as
 Use these in this order. Each lives in the password manager unless its item says
 otherwise; none of the values below are secrets themselves, only names and locations.
 
-**The password manager must not be only the lab's own vault.** Vaultwarden runs in the
-cluster (`k8s/roles/vaultwarden/`), and its volume backs up to R2. The R2 credentials are in
-`secrets/values/`, and the recovery key (item 1) opens them without a running host. A kit
-whose only copy is in Vaultwarden is locked inside the cluster it recovers. Keep these values
-somewhere that does not depend on the lab. A copy inside Vaultwarden is allowed when it is not
-the only copy:
+**The password manager must not be the only place that holds the kit.** It runs outside the
+lab, so an outage here does not lock it. A lost master password or a locked account still locks
+every entry at once. Keep a second copy of these values somewhere that depends on neither the lab
+nor the password manager:
 
 - the recovery age key (item 1) and the cluster age key (item 10);
 - the k3s cluster token (item 2);
@@ -52,11 +50,11 @@ the only copy:
 - the Cloudflare, R2 and B2 console logins and their 2FA recovery codes;
 - the router admin login;
 - the GitHub login and its recovery codes;
-- the Vaultwarden master password and its 2FA recovery code.
+- the password manager's master password and its 2FA recovery code.
 
 This page does not say where that copy is kept, because the repository is public. Ask the
-operator. *Scenario: the password vault is unreachable* below covers reading the vault while
-the lab is down. *The offline vault export* below is the operator's export routine.
+operator. *Scenario: the password vault is unreachable* below covers reading the vault with no
+server. *The offline vault export* below is the operator's export routine.
 
 1. **The off-box recovery age key.** An age keypair, added as a SOPS
    recipient on 2026-06-11 so the secrets survive losing every host's own key. The recovery key
@@ -114,15 +112,14 @@ the lab is down. *The offline vault export* below is the operator's export routi
    explicitly routed to R2; R2 (credential Secret
    `longhorn-r2`, rendered from the `r2_*` SOPS keys) holds the daily tier. The
    generated tier table in `docs/recovery/longhorn-disaster-recovery.md` lists its
-   volumes, which include the password vault, `vaultwarden-data`. Both
-   credential sets decrypt from SOPS, so item 1 gates this too.
+   volumes. Both credential sets decrypt from SOPS, so item 1 gates this too.
    Source: `docs/recovery/longhorn-disaster-recovery.md` ("Two targets") and
    `docs/adr/0014-kopia-retired-longhorn-owns-the-b2-credentials.md`.
 
 5. **Console logins for the lab's third-party accounts.** Cloudflare (the domain's
    registrar and DNS host, plus R2 and Workers), Backblaze B2, GitHub, Healthchecks.io,
    Uptime Robot, Discord, the Gmail account Alertmanager sends from, Mullvad, ForwardEmail,
-   Bitwarden's push relay, Anthropic, Riot, Soulseek and Spotify. Losing the Cloudflare login
+   Anthropic, Riot, Soulseek and Spotify. Losing the Cloudflare login
    loses the domain and its DNS together. These are third-party account credentials, not SOPS secrets — they live in the
    password manager only. [External dependencies](../edge/external-dependencies.md#accounts)
    says what each account carries. `docs/reference/secrets.md`'s `external` tier tracks *rotation dates* for the
@@ -430,13 +427,12 @@ one. Then every value in those files needs rotating, by item 11's *A lost or exp
 
 ### The offline vault export
 
-The `vaultwarden-data` backup goes to R2, which carries no object lock ([Daily Backups to R2, Weekly to B2](../adr/0007-backup-tiering-r2-daily-b2-weekly.md)), and its
-restore needs the cluster. The operator therefore keeps a password-protected export of the
-vault outside the lab. *Scenario: the password vault is unreachable* imports it. This page does
-not say where the export is kept. Every step is **operator-only**:
+A lost or locked password-manager account takes the vault with it. The operator therefore keeps
+a password-protected export of the vault. *Scenario: the password vault is unreachable* imports
+it. This page does not say where the export is kept. Every step is **operator-only**:
 
-1. Every two weeks, and after any large change to the vault, log in to the Vaultwarden web
-   vault and export the whole vault in the password-protected Bitwarden JSON format. Give the
+1. Every two weeks, and after any large change to the vault, log in to the vault's web page and
+   export the whole vault in the password-protected Bitwarden JSON format. Give the
    export a password of its own, not the master password, and keep that password with the
    kit values outside the vault.
 1. Store the file in the operator's offline place, replacing the previous export once the new
@@ -446,8 +442,7 @@ not say where the export is kept. Every step is **operator-only**:
    vault afterwards.
 
 The export holds no attachments, so an attachment that matters needs its own copy outside the
-vault. [Moving a Password Vault](vaultwarden-move.md) has the steps of a move from
-another password manager.
+vault.
 
 ## Rebuild a host, never restore a disk image
 
@@ -731,7 +726,7 @@ Steps:
       | jq -r '.items[] | select(.status.phase != "Succeeded" and .spec.nodeSelector."kubernetes.io/hostname" != "daniel-server" and any(.spec.volumes[]?; .persistentVolumeClaim)) | "\(.metadata.namespace) \(.metadata.name)"'
     ```
 
-    Free those you need, in this order: Vaultwarden, LiveSync, both Loki instances (`loki-homelab` and
+    Free those you need, in this order: LiveSync, both Loki instances (`loki-homelab` and
     `loki`), Karakeep and its Meilisearch, freshrss, Prowlarr, n8n, `airflow-postgres`, then the
     rest. Airflow, Karakeep, n8n and freshrss can look half up: their helpers move, and the pod
     that holds the data does not. `tft-assistant` and `nut` are pinned to daniel-server, so
@@ -1324,10 +1319,8 @@ itself needs nothing done to it. If the machine was lost or stolen, first follow
 
 ### Scenario: the password vault is unreachable
 
-Vaultwarden is a pod on daniel-box behind Traefik, so it is down in most of the outages this
-page covers. Its data is the `vaultwarden-data` volume, which restores from R2 only after the
-cluster and Longhorn are back. Until then, read the vault from a copy that does not need the
-cluster. Every step is **operator-only**.
+The password manager runs outside the lab. This scenario covers a time without internet, and a
+service or an account that does not answer. Every step is **operator-only**.
 
 1. Read the kit values from their copy outside the vault first. The introduction to *The
    recovery kit* lists them, and none of them should need this scenario.
@@ -1340,25 +1333,9 @@ cluster. Every step is **operator-only**.
    operator tested this on 2026-12-23, in their words: "Bitwarden unlocks in airplane mode." The
    test covers the unlock only. Whether an entry opened was not reported.
 1. If no client holds a usable copy, import the newest export from *The offline vault export*
-   into any Bitwarden-compatible server: a fresh Vaultwarden, or a Bitwarden account. Use the
-   server's import function, choose the Bitwarden JSON format, and give the export's file
+   into an account on any Bitwarden-compatible server. Use the server's import function, choose the Bitwarden JSON format, and give the export's file
    password. Import into an empty vault, because an import does not remove duplicates. The export
    holds no attachments.
-
-**Before a restored server answers**, save what only your devices hold. A device can hold
-logins newer than the backup, which the daily job takes at 03:30 UTC. By the Bitwarden client
-source, its next sync replaces its copy with the server's, and those logins are gone. Nobody has
-tested this here.
-
-1. Put one unlocked device in airplane mode.
-1. Write down each login created or changed since the backup you restore. Keep the device
-   offline until you have.
-1. After the restore, add those logins by hand.
-
-Once the cluster is back, restore `vaultwarden-data` by
-[the Longhorn restore runbook](longhorn-disaster-recovery.md). An entry created or changed in a
-temporary server during the outage is not in that restore, so copy it into the restored vault
-by hand.
 
 ### Scenario: sudo refuses after a host's Ubuntu release upgrade
 
