@@ -66,3 +66,32 @@ def test_every_host_gets_ssh_users_and_the_networkd_dispatcher_mask_in_step_4(
     assert "groupadd ssh-users" in commands
     assert "usermod -aG ssh-users ubuntu" in commands
     assert "systemctl mask networkd-dispatcher.service" in commands
+
+
+@pytest.mark.parametrize(
+    ("hostname", "expected"),
+    [
+        ("daniel-box", ["apt-get purge -y --autoremove snapd"]),
+        (
+            "daniel-server",
+            ["apt-get purge -y --autoremove snapd kdump-tools", "update-grub"],
+        ),
+    ],
+)
+def test_a_server_purges_its_unused_packages_and_then_rewrites_grub(
+    tmp_path, hostname, expected
+):
+    host = FakeHost(tmp_path, hostname=hostname)
+    host.stock_kit()
+    host._stub(
+        "dpkg-query",
+        "case $3 in snapd|kdump-tools) echo 'install ok installed' ;; *) exit 1 ;; esac",
+    )
+
+    result = host.run(hostname, "--until", "4", "--offline", str(host.kit), **AGENT_ENV)
+
+    assert result.returncode == 0, result.stderr
+    writes = [
+        c for c in host.commands() if c.startswith(("apt-get purge", "update-grub"))
+    ]
+    assert writes == expected
