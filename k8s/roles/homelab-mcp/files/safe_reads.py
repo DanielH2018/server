@@ -1,7 +1,7 @@
 """Pure, offline-testable logic for the homelab-mcp server.
 
-Everything that decides what leaves the box lives here — the container-field
-whitelist, the file-read jail, the path denylist, and the bearer-token check —
+Everything that decides what leaves the box lives here — the file-read jail,
+the path denylist, the log redaction and the bearer-token check —
 so it can be unit-tested without a running MCP server or any network. app.py is
 the thin MCPServer wiring on top; the risky decisions are all in this module.
 """
@@ -17,53 +17,6 @@ from urllib.parse import unquote
 
 class ToolRefused(ValueError):
     """A call a tool declines; the client reads the message, so it holds no internals."""
-
-
-# docker-proxy runs CONTAINERS=1, so GET /containers/{id}/json returns the
-# container's full Config incl. Env (its secrets) and haproxy can't body-filter.
-# The MCP must never pass those through: build the reply from an explicit
-# allowlist of non-secret fields instead of redacting a copy of the raw inspect.
-_STATE_FIELDS = ("Status", "Running", "StartedAt", "FinishedAt", "ExitCode")
-
-
-def strip_container_fields(inspect: dict) -> dict:
-    """Reduce a docker inspect object to non-secret status fields only.
-
-    Reads named keys out of the raw inspect; never spreads it. In particular
-    Config.Env, Mounts, and the raw Config are dropped entirely.
-    """
-    state = inspect.get("State") or {}
-    health = state.get("Health") or {}
-    config = inspect.get("Config") or {}
-    out = {
-        "name": (inspect.get("Name") or "").lstrip("/"),
-        "image": config.get("Image"),
-        "restart_count": inspect.get("RestartCount"),
-        "created": inspect.get("Created"),
-        "health": health.get("Status"),
-    }
-    for key in _STATE_FIELDS:
-        out[key.lower() if key != "ExitCode" else "exit_code"] = state.get(key)
-    return out
-
-
-def summarize_container_list(items: list[dict]) -> list[dict]:
-    """Summarize GET /containers/json rows.
-
-    This endpoint omits Env, but we still project an explicit allowlist rather than trusting that.
-    """
-    rows = []
-    for it in items:
-        names = it.get("Names") or []
-        rows.append(
-            {
-                "name": (names[0] if names else "").lstrip("/"),
-                "image": it.get("Image"),
-                "state": it.get("State"),
-                "status": it.get("Status"),
-            }
-        )
-    return rows
 
 
 # DECIDED: a copy of monitor-bridge's envelope rule (`bridge/net.py:_query_result`), not an
@@ -279,22 +232,10 @@ def parse_loki(resp: dict) -> list[dict]:
 
 
 # Downstream URL-path guards
-# `name` (docker) and `entity_id` (Home Assistant) get interpolated into an
-# outbound URL path, and httpx does not percent-encode an f-string path segment.
-# A value carrying `/`, `?`, `..`, or `%` would steer the request to a different
-# endpoint (e.g. the container-logs tool onto the inspect route, which leaks Env).
-# Constrain each to the character set its downstream actually uses before it
-# reaches the URL.
-def container_ref_valid(name: str) -> bool:
-    """True if `name` is a bare docker container name/id (no URL-path characters)."""
-    return (
-        bool(name)
-        and name[0].isascii()
-        and name[0].isalnum()
-        and all(c.isascii() and (c.isalnum() or c in "_.-") for c in name)
-    )
-
-
+# `entity_id` (Home Assistant) is interpolated into an outbound URL path, and httpx does not
+# percent-encode an f-string path segment. A value carrying `/`, `?`, `..`, or `%` would steer
+# the request to a different endpoint. Constrain it to the character set Home Assistant uses
+# before it reaches the URL.
 def _is_ha_slug(part: str) -> bool:
     """True for a Home Assistant identifier segment — ascii [a-z0-9_], non-empty."""
     return bool(part) and all(
@@ -371,7 +312,7 @@ def cert_target_allowed(host: str, port: int, domains: str, ports: str = "443") 
 
     `cert_expiry` is the one tool that hands caller input straight to `socket.create_connection`.
     Its siblings each constrain their input to the character set the downstream uses
-    (container_ref_valid, entity_id_valid, k8s_name_valid); this is the same idea for a socket:
+    (entity_id_valid, k8s_name_valid); this is the same idea for a socket:
     the destination is bounded to the hostnames Traefik serves, so a bearer holder cannot use
     the pod as a TCP-connect oracle against the pod network, the LAN or the internet.
 
@@ -404,23 +345,6 @@ def allowed_hosts_and_origins(public_host: str) -> tuple[list[str], list[str]]:
     hosts = [public_host, "127.0.0.1:8000", "localhost:8000"]
     origins = [f"https://{public_host}"]
     return hosts, origins
-
-
-def docker_base_or_raise(url: str) -> str:
-    """The docker-proxy base URL, or a clear error while the container tools are dark.
-
-    Empty since the k8s rehome: the cluster is deliberately barred from the Docker
-    socket (Security M1), so an unreachable-host traceback would misread as an outage.
-    The Phase G cluster-API successor replaces these tools; until then the error says so.
-    """
-    if not url:
-        raise ToolRefused(
-            "container tools are dark: the cluster is barred from the Docker socket "
-            "(Security M1). Use the cluster-API successors instead — list_pods, "
-            "workload_status, list_nodes, pod_logs. The Docker-plane originals "
-            "retire with the Phase F drain."
-        )
-    return url
 
 
 def tls_context() -> ssl.SSLContext:

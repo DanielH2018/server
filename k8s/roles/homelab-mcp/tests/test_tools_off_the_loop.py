@@ -30,10 +30,6 @@ TOOL_CALLS = {
     "workload_status": {},
     "list_nodes": {},
     "pod_logs": {"name": "p"},
-    "list_containers": {},
-    "container_status": {"name": "c"},
-    "service_health": {"name": "c"},
-    "container_logs": {"name": "c"},
     "disk_health": {},
     "cert_expiry": {"host": "n8n.example.com"},
     "ha_state": {"entity_id": "light.desk"},
@@ -55,7 +51,6 @@ def app():
     with pytest.MonkeyPatch.context() as env:
         env.setitem(sys.modules, "obs_api", obs_api)
         env.setenv("HOMELAB_MCP_TOKEN", "t" * 32)
-        env.setenv("DOCKER_PROXY_URL", "http://docker-proxy:2375")
         env.setenv("CLAUDE_LOKI_URL", "http://claude-loki:3100")
         env.setenv("CERT_EXPIRY_DOMAINS", "example.com")
         sys.modules.pop("app", None)
@@ -129,7 +124,6 @@ def _client_error(app, tool, arguments):
         ("pod_logs", {"name": "a/b"}, "invalid pod name"),
         ("read_file", {"path": "big.txt"}, "file exceeds 256KB read cap"),
         ("read_file", {"path": "../x"}, "path escapes the jail"),
-        ("list_containers", {}, "container tools are dark"),
         ("claude_code_events", {}, "CLAUDE_LOKI_URL is unset"),
     ],
 )
@@ -138,7 +132,6 @@ def test_a_refusal_tells_the_client_why(
 ):
     (tmp_path / "big.txt").write_bytes(b"x" * (app.FILE_MAX_BYTES + 1))
     monkeypatch.setattr(app, "FILE_ROOT", tmp_path)
-    monkeypatch.setattr(app, "DOCKER_PROXY", "")
     monkeypatch.setattr(app, "CLAUDE_LOKI", "")
     assert reason in _client_error(app, tool, arguments)
 
