@@ -60,9 +60,10 @@ def daemonset(ctx: Context) -> Manifest:
                     # not be evicted. The container never calls the API server, so a
                     # privileged pod mounts no token.
                     **workload.pod_shell("system-node-critical"),
-                    # An arm64 board has a renderD128 of its own that cannot run jellyfin's
-                    # VAAPI encode, and the toleration below admits this pod to any tainted node.
-                    "nodeSelector": {"kubernetes.io/arch": "amd64"},
+                    # jellyfin, the one consumer, runs on the primary node. A second node
+                    # advertising the resource would keep K8sExtendedResourceMissing quiet
+                    # while the primary node offers none.
+                    "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
                     "tolerations": [{"operator": "Exists", "effect": "NoSchedule"}],
                     "containers": [container],
                     "volumes": [

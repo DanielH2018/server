@@ -16,6 +16,7 @@ import icalendar
 import pytest
 
 import ical_proxy as app
+from _k8s_render import rendered_role_docs
 
 CRLF = "\r\n"
 
@@ -244,3 +245,43 @@ def test_health_is_503_naming_the_stale_feed_by_its_route():
     response = app.health_response(["1", "2"], {"1": now - 10, "2": 50.0}, 0.0, now)
     assert response.status_code == 503
     assert response.get_data(as_text=True) == "stale: calendar2.ics\n"
+
+
+class _Enough(Exception):
+    pass
+
+
+def test_only_a_feed_that_never_loaded_is_retried_with_growing_waits():
+    feeds = [("1", "a", None), ("2", "b", None)]
+    fetched, waits, refreshed = [], [], {}
+
+    def refresh(key, url, processor):
+        fetched.append(key)
+        if key == "1":
+            refreshed[key] = 1.0
+
+    def sleep(seconds):
+        if seconds != 1:  # the pause between two feeds
+            waits.append(seconds)
+        if len(waits) == 7:
+            raise _Enough
+
+    with pytest.raises(_Enough):
+        app.refresh_loop(refresh, sleep, refreshed, feeds, 900)
+
+    # Feed 2 never loads: four waits fill the first interval, one retry falls in the second,
+    # and after that only the passes fetch it.
+    assert waits == [60, 120, 240, 480, 480, 420, 900]
+    assert fetched.count("1") == 3
+    assert fetched.count("2") == 7
+
+
+def test_the_log_is_not_held_in_a_buffer():
+    [deployment] = [
+        doc
+        for _role, _tpl, doc in rendered_role_docs("ical-proxy")
+        if doc["kind"] == "Deployment"
+    ]
+    [container] = deployment["spec"]["template"]["spec"]["containers"]
+    env = {item["name"]: item.get("value") for item in container["env"]}
+    assert env["PYTHONUNBUFFERED"] == "1"

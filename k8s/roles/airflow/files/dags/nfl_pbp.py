@@ -6,8 +6,8 @@ reloads the current season and backfills every season from 1999 (D4) that `nfl.p
 lacks, so one run fills an empty store. To reload chosen seasons, the operator
 triggers the DAG with `seasons` set to a list such as `[1999, 2000]`. A season's game,
 roster and play rows replace the old ones in one transaction, so a failed download leaves the
-whole season as it was. `check` reads each loaded season back and records the run's own UTC
-day in the warehouse.
+whole season as it was. `check` reads each loaded season back and, once all of them pass,
+records the run's own UTC day in the warehouse.
 
 Both tasks run with a 1Gi memory limit through their `executor_config`. A task pod idles at
 about 250 MiB, and reading one season of plays back holds about 250 MiB more, which leaves too
@@ -79,17 +79,15 @@ def nfl_pbp() -> None:
 
     @task(executor_config=ONE_SEASON_OF_PLAYS)
     def check(seasons: list[int]) -> None:
-        day = datetime.now(timezone.utc).date()
-        for season in seasons:
-            check_day(
-                PostgresHook(postgres_conn_id=SPORTS_CONN).get_conn,
-                "nfl_pbp",
-                day,
-                [table.name for table in pbp.TABLES],
-                pbp.quality_problems,
-                partition=("season", season),
-                record_in=PostgresHook(postgres_conn_id=WAREHOUSE_CONN).get_conn,
-            )
+        check_day(
+            PostgresHook(postgres_conn_id=SPORTS_CONN).get_conn,
+            "nfl_pbp",
+            datetime.now(timezone.utc).date(),
+            [table.name for table in pbp.TABLES],
+            pbp.quality_problems,
+            partitions=("season", seasons),
+            record_in=PostgresHook(postgres_conn_id=WAREHOUSE_CONN).get_conn,
+        )
 
     check(load())
 

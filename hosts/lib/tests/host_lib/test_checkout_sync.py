@@ -191,6 +191,12 @@ def test_an_untracked_file_is_refused(lab):
     assert lab.uv_calls() == [], "a refused run syncs no venv"
 
 
+def test_an_unstaged_edit_listed_first_is_named_whole(lab, capsys):
+    (lab.checkout / "base").write_text("edited")
+    assert lab.sync().main() == 0
+    assert "(untracked files count): base" in capsys.readouterr().out
+
+
 def test_the_renovate_runner_reads_the_commit_a_run_left_the_checkout_on(lab):
     """`checkout_wait.py` reads the textfile, because its user cannot read the checkout."""
     lab.ci[lab.push("a")] = GREEN

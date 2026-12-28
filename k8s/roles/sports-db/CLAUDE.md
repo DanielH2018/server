@@ -38,8 +38,7 @@ the milestone's plan and the decisions behind this store.
   lacks (`k8s/roles/airflow/files/dags/homelab_warehouse/nfl_stats.py:seasons_to_load`), so
   one run refills an empty store.
 - **The claim is 20Gi** (`k8s/roles/sports-db/defaults/main.yml:sports_db_k8s_size`).
-  Play-by-play from 1999 holds about 1.3 million rows of about 370 columns, roughly 4 GiB in
-  Postgres. A Longhorn volume expands in place.
+  Play-by-play from 1999 holds about 1.3 million rows. A Longhorn volume expands in place.
 
 ## Three callers, one fence
 

@@ -21,7 +21,7 @@ tests:
               verify: "true"
             exp_annotations: &annotations
               summary: 'mosquitto: the mosquitto-lan Service does not hold its pinned LAN address.'
-              description: "homelab/mosquitto-lan has no LoadBalancer ingress at its pinned VIP for 5 minutes, or kube-state-metrics is not scraped. Home Assistant and the LAN publishers cannot reach the broker. MetalLB does not re-evaluate an existing allocation, so delete the Service and redeploy mosquitto."
+              description: "homelab/mosquitto-lan has not held its pinned VIP for 5 minutes, or kube-state-metrics is not scraped. Only the device-setting script and the broker's address probe use that VIP, not Home Assistant or the lights. MetalLB keeps an existing allocation, so delete the Service and redeploy mosquitto."
 
   # MetalLB gave mosquitto-lan an auto-assigned address. The rule holds 5 minutes, then fires.
   - interval: 1m

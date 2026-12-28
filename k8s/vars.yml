@@ -39,8 +39,9 @@ k3s_agent_node_ips:
   - "{{ hosts['daniel-pi5'].server_ip }}"
 k3s_metallb_ingress_vip: 10.0.0.240
 # One `first-last` range, outside the router's DHCP scope. The wifi-standby component reads it on the
-# primary node, whose kernel answers for these addresses while the wired link is down.
-k3s_metallb_pool: 10.0.0.241-10.0.0.249
+# primary node, whose kernel answers for these addresses while the wired link is down. Keep it to the
+# addresses in use, so a Service that needs another one widens it.
+k3s_metallb_pool: 10.0.0.241-10.0.0.246
 # MQTT is raw TCP: it crosses hosts by this VIP, not a Traefik hostname.
 mqtt_k8s_vip: 10.0.0.242
 # The cluster Pi-hole's pinned LAN DNS VIP. Global for the same two-hosts reason —

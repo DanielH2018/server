@@ -4,8 +4,8 @@
 # tag change (3.15 -> 3.16) — so nothing would signal a rebuild.
 #
 # The digest is what makes the movement visible: Renovate's dockerfile manager raises a digest PR
-# when the tag re-points, and the merged commit lands under k8s/roles/**, which
-# gitops_deploy Discord-alerts for an operator to rebuild. Keep the tag alongside the digest — it
+# when the tag re-points. Once that merges, promote's `images` job builds the image and the
+# promotion rolls the pod, so nothing is rebuilt by hand. Keep the tag alongside the digest — it
 # is what carries the 3.15 line, and dropping it would let a digest bump silently cross a minor.
 FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 WORKDIR /app
@@ -14,7 +14,7 @@ WORKDIR /app
 # every rebuild, certifying a flask the container never runs). Kept in lockstep with uv.lock by
 # tests/services/apps/test_ical_proxy_pins_match_uv_lock.py.
 RUN pip install flask==3.1.3 requests==2.34.2 icalendar==7.3.3 python-dateutil==4.0.0
-# Flat path: image-builder stages context files as ConfigMap keys, which cannot contain '/'.
+# The renderer writes files/ical_proxy.py into the build context directory as app.py.
 COPY app.py .
 # Drop root: the app only reads app.py and binds :5000 (no privileged port, read-only rootfs).
 RUN useradd -u 1000 -m appuser

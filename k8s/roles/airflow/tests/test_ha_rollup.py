@@ -6,7 +6,7 @@ UTC, with `minimal_response` and `no_attributes`, as `fetch_history` asks for it
 
 import json
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -55,9 +55,10 @@ def test_a_recorded_day_yields_a_row_per_sensor_and_passes_the_check():
         rows["sensor.behind_bed_energy"],
     )
     # A 17.3 W mean over 24 hours is 0.416 kWh, which the plug's own counter agrees with.
-    assert plug_power["avg"] == 17.336
+    assert plug_power["avg"] == 17.4398
     assert plug_energy["increase"] == 0.41
-    assert plug_power["unavailable_s"] == 16
+    # 16 s unavailable, and one stretch of 2335 s in which none of these five sensors changed.
+    assert plug_power["unavailable_s"] == 2351
     assert ha.quality_problems(DAY, list(rows.values()), sensors(*RECORDED)) == []
 
 
@@ -87,6 +88,34 @@ def test_unavailable_time_is_counted_and_a_reset_counter_counts_up_from_zero():
     assert row is not None
     assert row[6] == 4.0
     assert row[8] == 3600
+
+
+def test_a_stretch_in_which_no_sensor_changed_is_missing_time_for_every_sensor():
+    def at(entity_id: str, minute: int, value: str) -> dict:
+        changed = ha.day_start(DAY) + timedelta(minutes=minute)
+        return {
+            "entity_id": entity_id,
+            "state": value,
+            "last_changed": changed.isoformat(),
+        }
+
+    # Nothing changes from 10:00 to 15:00. `steady` never changes at all.
+    steady = [at("sensor.steady", 0, "5")]
+    busy = [
+        at("sensor.busy", minute, "100" if minute == 600 else "10")
+        for minute in range(0, 24 * 60, 20)
+        if not 600 < minute < 900
+    ]
+    declared = [
+        ha.Sensor(name, (0.0, 200.0)) for name in ("sensor.steady", "sensor.busy")
+    ]
+
+    rows = ha.sensor_rows(DAY, [steady, busy], declared)
+
+    assert [(row[1], row[4], row[8]) for row in rows] == [
+        ("sensor.steady", 5.0, 5 * 3600),
+        ("sensor.busy", 10.0, 5 * 3600),
+    ]
 
 
 def test_a_missing_sensor_a_long_outage_and_a_value_out_of_bounds_each_fail_the_check():

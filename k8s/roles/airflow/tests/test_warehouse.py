@@ -206,7 +206,56 @@ def test_a_check_hands_each_tables_day_to_the_judge_and_fails_on_its_problems(co
             [{"day": NOV_17, "rpm": 900}],
         )
     ]
-    assert connect.opened == 1
+    assert passed_checks(conn) == []
+
+
+def passed_checks(conn) -> list[tuple]:
+    return conn.execute("SELECT dag_id, day FROM meta.check_log").fetchall()
+
+
+def test_a_failed_check_removes_the_days_earlier_pass(conn):
+    conn.execute("INSERT INTO temps VALUES (?, 'daniel-box', 70.0)", (NOV_17,))
+    connect = Borrowed(conn)
+
+    def check(problems):
+        check_day(
+            connect,
+            "prom_daily_rollup",
+            NOV_17,
+            ["temps"],
+            lambda day, temps: problems,
+            placeholder="?",
+        )
+
+    check([])
+    with pytest.raises(ValueError, match="missing host"):
+        check(["missing host"])
+
+    assert passed_checks(conn) == []
+
+
+def test_a_check_of_several_seasons_records_no_pass_when_a_later_one_fails(conn):
+    conn.execute("CREATE TABLE plays (season integer NOT NULL)")
+    conn.execute("INSERT INTO plays VALUES (2025), (2026)")
+    judged = []
+
+    def problems_of(day, plays):
+        judged.append(plays)
+        return ["bad season"] if plays == [{"season": 2025}] else []
+
+    with pytest.raises(ValueError, match="bad season"):
+        check_day(
+            Borrowed(conn),
+            "nfl_pbp",
+            NOV_18,
+            ["plays"],
+            problems_of,
+            placeholder="?",
+            partitions=("season", [2026, 2025]),
+        )
+
+    assert judged == [[{"season": 2026}], [{"season": 2025}]]
+    assert passed_checks(conn) == []
 
 
 def test_a_check_with_no_problems_records_the_dag_and_day_as_passed(conn):
@@ -318,7 +367,7 @@ def test_a_check_by_season_on_the_sports_store_records_its_pass_in_the_warehouse
         ["plays"],
         lambda day, plays: judged.append((day, plays)) or [],
         placeholder="?",
-        partition=("season", 2026),
+        partitions=("season", [2026]),
         record_in=record,
     )
 

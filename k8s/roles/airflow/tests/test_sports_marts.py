@@ -1,11 +1,14 @@
-"""The sports marts' dbt profile and the check that records the sports_dbt DAG's pass."""
+"""The sports marts' dbt profile, what starts the sports_dbt DAG and the check that records its pass."""
 
+import re
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
 
 from dags.homelab_warehouse import sports_marts as marts
 
 DAY = date(2026, 12, 19)
+DAGS = Path(__file__).parents[1] / "files/dags"
 
 
 @dataclass
@@ -49,3 +52,13 @@ def test_a_build_runs_dbt_with_the_stores_profile_and_fails_on_dbts_exit():
             "SPORTS_DB_NAME": "sports",
         }.items()
     )
+
+
+def test_the_dbt_build_starts_on_the_last_loads_asset_alone():
+    outlet = re.search(r"outlets=\[(\w+)\]", (DAGS / "nfl_pbp.py").read_text())
+    schedule = re.search(
+        r"^\s*schedule=(.+),$", (DAGS / "sports_dbt.py").read_text(), re.M
+    )
+
+    assert outlet and schedule
+    assert schedule[1] == outlet[1]

@@ -61,3 +61,19 @@ def test_a_host_tree_is_mounted_read_only_and_only_while_it_is_set(
     assert mount["readOnly"] is True
     assert mount["name"] == volume["name"]
     assert tree(off) == ([], [])
+
+
+def test_the_agent_tree_counts_down_and_the_triage_reports_do_not() -> None:
+    """The agent user's sweep prunes its tree; no sweep prunes the report tree."""
+    text = render_role_template(
+        "artifacts",
+        "deployment.yaml",
+        {"artifacts_agent_dir": _AGENT_DIR, **_triage(True)},
+    )
+    deployment: dict = as_object(yaml_fast.safe_load(text), "deployment.yaml")
+    [container] = deployment["spec"]["template"]["spec"]["containers"]
+    [swept] = [
+        e["value"] for e in container["env"] if e["name"] == "ARTIFACTS_SWEPT_HOSTS"
+    ]
+    assert "daniel-box-claude" in swept.split(",")
+    assert "daniel-box-claude-triage" not in swept.split(",")

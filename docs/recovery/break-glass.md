@@ -81,8 +81,13 @@ the lab is down. *The offline vault export* below is the operator's export routi
    2026-08-20 (`--secrets-encryption` armed), the etcd snapshot cannot decrypt Secrets, CA
    certs, or the service key without this token — restoring onto a *replacement* host is a
    no-op without it. Restoring onto daniel-box's own intact disk does not need it.
-   On a daniel-box rebuild the token goes to that path. On a daniel-server rebuild it goes to
+   On a daniel-box rebuild that restores etcd, the token goes to that path, and the restore
+   command also reads it into `K3S_TOKEN`, because k3s does not take the value from the file
+   ([Restoring](k3s-etcd-restore.md#restoring)). On a daniel-server rebuild it goes to
    the agent's env file, `/etc/systemd/system/k3s-agent.service.env`, which the installer writes.
+   A new cluster does not use this copy. It mints its own token, which you save here beside the
+   old one and use for every later agent join
+   ([Rebuilding daniel-box](../deploy/host-packages.md#rebuilding-daniel-box)).
    The repo does not record the entry's title, so find the entry by its date and its shape:
     - the entry dates from 2026-08-23, unless a later rotation re-copied it;
     - the value is one line in k3s's full token format, `K10<64 hex digits>::server:<secret>`.
@@ -252,16 +257,20 @@ the lab is down. *The offline vault export* below is the operator's export routi
       in `docs/deploy/host-packages.md`. A rotation re-pins every host.
     - **When the builder's own package is broken.** The builder builds `homelab-daniel-box`,
       which carries the builder, so a broken version can stop the builds that would repair
-      it. First try the repository's previous version: `sudo apt-get install
-      homelab-daniel-box=<previous>`, where `apt-cache madison homelab-daniel-box` lists the
-      versions the pool keeps. If that fails, build one package by hand. Set the hold with
+      it. First put daniel-box back on the repository's previous version, by
+      [Rolling a host back](../deploy/host-packages.md#rolling-a-host-back). That section masks
+      `homelab-updater.timer` first. Without the mask, the updater installs the broken version
+      again within minutes. If that fails, build one package by hand. Set the hold with
       `sudo touch /etc/homelab-builder/hold`, check out the fix from master in a scratch
       directory, and run the builder's two steps as `homelab-builder`: render with
       `/usr/lib/homelab/bin/uv run --frozen --python <host_python_version> python
       scripts/validate/host_packages.py render --tree . --out <out>`, then build with
       `HOMELAB_VERSION=<version> /usr/lib/homelab/bin/nfpm package --config nfpm.yaml --packager
-      deb --target <dir>/` inside `<out>/homelab-daniel-box`. Install the file with `sudo apt
+      deb --target <dir>/` inside `<out>/hosts/daniel-box`. Install the file with `sudo apt
       install ./<file>.deb`, then release the hold with `sudo rm /etc/homelab-builder/hold`.
+      `<version>` must be higher than the broken published one, or the updater replaces your
+      package. Use `0.<count>+g<first 12 characters of the SHA>`, where `git rev-list --count
+      --first-parent HEAD` prints `<count>` in a checkout that holds the fix.
    Source: `hosts/components/builder/CLAUDE.md` and `docs/deploy/host-packages.md`.
 
 10. **The cluster age key.** A dedicated age keypair that decrypts only each file under
@@ -477,12 +486,13 @@ reconciled Flux, and each step links the page that holds its procedure. Every st
    first: `hosts/bootstrap-host.sh --offline` reads the kit's offline bootstrap files
    (item 8). That page's steps run in this order:
     1. `hosts/bootstrap-host.sh`, which installs the host package and the k3s binary;
-    1. the server token (item 2) and the archive signing key (item 9);
+    1. the server token (item 2), for an etcd restore only, and the archive signing key
+       (item 9);
     1. a reboot, which brings up the static LAN address k3s needs;
     1. the etcd restore from the R2 snapshot (item 3), only when you want back the objects the
        repo does not declare. [The etcd restore doc](k3s-etcd-restore.md) says when that is.
        A restore needs the token;
-    1. the first k3s start;
+    1. the first k3s start. On a new cluster, save the token it mints before any agent joins;
     1. Flux, by
        [Bootstrapping Flux on a rebuilt cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster)
        in `docs/deploy/flux-deploy-plane.md`. That section owns the cluster's order from there: the
@@ -490,21 +500,49 @@ reconciled Flux, and each step links the page that holds its procedure. Every st
        root Kustomization last.
 1. Rebuild daniel-server by
    [Rebuilding daniel-server](../deploy/host-packages.md#rebuilding-daniel-server), once daniel-box
-   serves its package repository. The agent joins with the token (item 2).
+   serves its package repository. The agent joins with the server token of the cluster daniel-box
+   runs: item 2 after a restore, the newly saved token on a new cluster.
 1. Rebuild daniel-pi0 by *Scenario: daniel-pi0 must be rebuilt from a blank SD card* below.
 1. Rebuild daniel-pi5 after the other hosts. It can wait, because it runs only second copies of
-   services and holds no data. Run `hosts/bootstrap-host.sh daniel-pi5 --until 3`, which creates a
-   fresh host key. Put its public key on the `daniel-pi5` line of `secrets/.sops.yaml`. Then
-   re-encrypt its files and merge them, as step 5 of *Scenario: daniel-pi0 must be rebuilt from a
-   blank SD card* does for daniel-pi0. Then run the script to the end with `K3S_URL` and the token
-   (item 2), which joins it as an agent.
-   [Adding a host](../deploy/host-packages.md#adding-a-host) shows the same order.
+   services and holds no data.
+    1. Flash and first boot it by steps 1 to 3 of *Scenario: daniel-pi0 must be rebuilt from a
+       blank SD card* below, with the hostname `daniel-pi5` and the `server_ip` from
+       `hosts/daniel-pi5/vars.yml`.
+    1. Run `sudo sh /boot/firmware/bootstrap-host.sh daniel-pi5 --until 3`, which creates a fresh
+       host key. Put its public key on the `daniel-pi5` line of `secrets/.sops.yaml`. Then
+       re-encrypt its files and merge them, as step 5 of that scenario does for daniel-pi0. Wait
+       until `probe.py builder` lists a `homelab-daniel-pi5` version built from the merge.
+    1. Run the script to the end. `read -rs` takes the server token without echoing it: item 2
+       after an etcd restore, the newly saved token on a new cluster.
+
+        ```bash
+        export K3S_URL=https://<daniel-box server_ip>:6443
+        read -rs K3S_TOKEN
+        export K3S_TOKEN
+        sudo --preserve-env=K3S_URL,K3S_TOKEN sh /boot/firmware/bootstrap-host.sh daniel-pi5
+        ```
+
+        It installs k3s and **leaves `k3s-agent.service` stopped**.
+
+    1. `sudo reboot` the Pi, which brings up its static address.
+    1. On daniel-box, delete the old node entry if `sudo k3s kubectl get node daniel-pi5` prints
+       one. A new SD card has lost the node's password, and the cluster refuses the join while it
+       keeps the old entry: `sudo k3s kubectl delete node daniel-pi5`.
+    1. On the Pi, check that `ip -4 addr show eth0` shows `server_ip`. Then start the agent with
+       `sudo systemctl enable --now k3s-agent.service`.
+    1. On daniel-box, confirm the join:
+       `sudo k3s kubectl wait --for=condition=Ready node/daniel-pi5 --timeout=300s`.
+
 1. Run the post-deploy setup in
    [§9 of the bring-up runbook](host-bring-up.md#9-post-deploy-setup-that-no-package-or-render-can-do).
    It needs a running cluster with its workloads applied, so it comes after the Flux step.
-   `postflight.py` names each item still pending. A volume restored from Longhorn brings back
-   its app's own keys and tokens, so it reports pending only the apps that started empty.
-1. Point the router's WireGuard forward at the new daniel-box (item 6). Then refresh the
+   `postflight.py` checks the alert plane, the Sonarr, Radarr, Prowlarr and Jellyfin API keys,
+   Home Assistant's tokens and Authelia, and names each one still pending. It does not look for
+   other apps that started empty.
+   [After the restore, by hand](longhorn-disaster-recovery.md#after-the-restore-by-hand) lists
+   those and the other hand steps.
+1. Repeat any VPN removals made since the restored backup, then point the router's WireGuard
+   forward at the new daniel-box (item 6). Then refresh the
    kit (item 8) and run `recovery_kit.py record`, because the rebuilt hosts hold new keys.
 
 ### Scenario: daniel-box is dead, daniel-server survives
@@ -540,7 +578,7 @@ Every step that writes is **operator-only**. An agent can run the reads.
 
 1. Protect the copies. Do not reinstall daniel-server, do not run `hosts/bootstrap-host.sh` on it,
    and delete nothing under `/var/lib/longhorn` there. Do not delete its Node object, a Longhorn
-   volume, a Replica or an Orphan in any step below until step 5 allows it.
+   volume, a Replica or an Orphan in any step below until step 5 or step 6 allows it.
 1. Place the recovery key at `~/.config/sops/age/keys.txt` on the machine you work from, as
    item 7 describes. Bring up a replacement daniel-box by
    [Rebuilding daniel-box](../deploy/host-packages.md#rebuilding-daniel-box) in
@@ -557,13 +595,74 @@ Every step that writes is **operator-only**. An agent can run the reads.
 1. Let Longhorn find the replicas. Wait until
    `kubectl -n longhorn-system get nodes.longhorn.io daniel-server` reads Ready, then read the
    volumes with `kubectl -n longhorn-system get volumes.longhorn.io`. The replicas on the dead
-   daniel-box are gone, so expect a volume that came back to read `degraded`, not `healthy`,
-   until Longhorn builds its second replica on the new daniel-box.
+   daniel-box are gone, so expect a volume that came back to read `degraded`, not `healthy`.
+   A replaced daniel-box disk gets no second replica until step 6.
 1. For each volume that stays `faulted`, follow
    [Does daniel-server hold a usable copy?](longhorn-disaster-recovery.md#does-daniel-server-hold-a-usable-copy).
    Restore a volume from R2 or B2 only when that section says no usable copy is left. A volume
    with no usable copy and no backup is rebuilt, not restored. That section also has the command
    that lists the volumes with no backup.
+1. If daniel-box's disk was replaced, give Longhorn the new disk. The restored cluster still
+   records the old disk's ID, so Longhorn refuses the new one and builds no replica on it. Finish
+   step 5 for every `faulted` volume first. Read the disk's state on daniel-box:
+
+    ```bash
+    sudo k3s kubectl -n longhorn-system get nodes.longhorn.io daniel-box \
+        -o jsonpath='{range .status.diskStatus.*}{.diskPath}{" "}{.conditions[?(@.type=="Ready")].status}{" "}{.conditions[?(@.type=="Ready")].message}{"\n"}{end}'
+    ```
+
+    Go on only when the line for `/var/lib/longhorn/` reads `False` and its message names a disk
+    UUID. A disk that reads `True` is the one that survived, and nothing below applies to it.
+
+    This step may delete the Replica objects of daniel-box, and no others. Their data was on the
+    old disk. **Never run a command below against daniel-server**, which holds the only copies.
+    Nobody has run these commands here.
+
+    1. Print the disk's entry. Write down its name (`default-disk-...`) and `storageReserved`:
+
+        ```bash
+        sudo k3s kubectl -n longhorn-system get nodes.longhorn.io daniel-box -o jsonpath='{.spec.disks}'
+        ```
+
+    1. Turn scheduling off for that disk:
+
+        ```bash
+        sudo k3s kubectl -n longhorn-system patch nodes.longhorn.io daniel-box --type=merge \
+            -p '{"spec":{"disks":{"<disk-name>":{"allowScheduling":false}}}}'
+        ```
+
+    1. List daniel-box's replicas. Every row must read `daniel-box` under NODE:
+
+        ```bash
+        sudo k3s kubectl -n longhorn-system get replicas.longhorn.io -l longhornnode=daniel-box \
+            -o custom-columns=REPLICA:.metadata.name,NODE:.spec.nodeID,VOLUME:.spec.volumeName
+        ```
+
+    1. Delete those replicas, with the same selector:
+
+        ```bash
+        sudo k3s kubectl -n longhorn-system delete replicas.longhorn.io -l longhornnode=daniel-box
+        ```
+
+    1. Remove the old disk. Longhorn refuses while it still counts a replica on the disk, so
+       repeat the command after a minute if it does:
+
+        ```bash
+        sudo k3s kubectl -n longhorn-system patch nodes.longhorn.io daniel-box --type=json \
+            -p '[{"op":"remove","path":"/spec/disks/<disk-name>"}]'
+        ```
+
+    1. Add the new disk under a new name. `<bytes>` is the `storageReserved` you wrote down. For a
+       disk of another size, use 30% of its size in bytes:
+
+        ```bash
+        sudo k3s kubectl -n longhorn-system patch nodes.longhorn.io daniel-box --type=merge \
+            -p '{"spec":{"disks":{"rebuilt-disk":{"path":"/var/lib/longhorn/","diskType":"filesystem","allowScheduling":true,"storageReserved":<bytes>,"tags":[]}}}}'
+        ```
+
+    1. Run the first read of this step again until it prints `True`. The volumes then rebuild
+       their second replica and turn `healthy`.
+
 1. Check Flux. The snapshot holds its controllers and objects, so it follows `prod` again without
    the bootstrap. [After the restore](k3s-etcd-restore.md#after-the-restore) has the checks.
 1. Verify with `probe.py targets` and `probe.py health <svc>`.
@@ -578,6 +677,13 @@ daniel-server's disk, but the data is still there. Keep every directory under
 backup, Longhorn documents how to
 [export a volume from one replica directory](https://longhorn.io/docs/1.13.1/advanced-resources/data-recovery/export-from-replica/).
 Nobody has tried that here.
+
+A surviving daniel-server still holds the old cluster's token, and the new cluster refuses it.
+Where the Flux bootstrap says to join the agent by *Rebuilding daniel-server*, do this instead,
+and do not run `hosts/bootstrap-host.sh` on it. Put the new token in the `K3S_TOKEN` line of
+`/etc/systemd/system/k3s-agent.service.env` with `sudoedit`, then run the agent commands under
+*daniel-server (the agent) must then rejoin* in [Restoring](k3s-etcd-restore.md#restoring).
+daniel-pi5 needs the same.
 
 ### Scenario: daniel-server is dead, daniel-box survives
 
@@ -618,11 +724,30 @@ Steps:
 2. Stop nothing first. daniel-box takes the pods that fit, and the rest wait by priority
    class. If daniel-box runs short of memory, or a pod waits, follow *one node is down and the
    survivor runs short of memory* below.
-3. Force-delete each stuck pod that you still need, using the k3s admin kubeconfig, because plain
-   `kubectl` is read-only: `sudo k3s kubectl -n <ns> delete pod <pod> --force --grace-period=0`.
-   The replacement can then report a Multi-Attach error for up to about 6 minutes, until
-   Kubernetes force-detaches the volume from the dead node. That wait is expected. Longhorn
-   then attaches the volume on daniel-box from its local replica.
+3. List the stuck pods that hold a volume claim:
+
+    ```bash
+    kubectl get pods -A --field-selector spec.nodeName=daniel-server -o json \
+      | jq -r '.items[] | select(.status.phase != "Succeeded" and .spec.nodeSelector."kubernetes.io/hostname" != "daniel-server" and any(.spec.volumes[]?; .persistentVolumeClaim)) | "\(.metadata.namespace) \(.metadata.name)"'
+    ```
+
+    Free those you need, in this order: Vaultwarden, LiveSync, both Loki instances (`loki-homelab` and
+    `loki`), Karakeep and its Meilisearch, freshrss, Prowlarr, n8n, `airflow-postgres`, then the
+    rest. Airflow, Karakeep, n8n and freshrss can look half up: their helpers move, and the pod
+    that holds the data does not. `tft-assistant` and `nut` are pinned to daniel-server, so
+    freeing them brings nothing back.
+
+    Force-delete each one with the k3s admin kubeconfig, because plain `kubectl` is read-only:
+    `sudo k3s kubectl -n <ns> delete pod <pod> --force --grace-period=0`. The replacement's events
+    can then say `Waiting for detach`. Expect under a minute, going by the test reported with
+    Longhorn's fix. It can still take about 6 minutes, until Kubernetes force-detaches the volume.
+    Longhorn then attaches the volume on daniel-box from its local replica.
+
+    `LonghornVolumeDetachedWhileUnmounting` can then fire. That is expected here: Longhorn
+    removed the dead node's attachment after your force-delete, and step 1 confirmed that the
+    node is off. Still check each app's data, because writes in flight when the node died can
+    be lost.
+
 4. Verify with `probe.py targets` and `probe.py health <svc>` for each service you brought back.
 5. To replace a daniel-server that cannot come back, follow
    [Rebuilding a cluster node](../deploy/host-packages.md#rebuilding-a-cluster-node) in
@@ -635,11 +760,12 @@ Steps:
       the entry still exists**. If the disk survived, never delete the entry;
     - after the join, it checks the node's `podCIDR` and Longhorn's own status for the disk.
 
-   Once daniel-server is back, Longhorn rebuilds its replicas from daniel-box. Resume any tag
-   you suspended, by *Before you clear `DEPLOY_HOLD` or resume a suspended tag* below.
+    Once daniel-server is back, Longhorn rebuilds its replicas from daniel-box. Resume any tag
+    you suspended, by *Before you clear `DEPLOY_HOLD` or resume a suspended tag* below.
+
 6. Once daniel-server is Ready, move the rescheduled pods back. They stay on daniel-box until
-   something restarts them, and daniel-box runs short of memory meanwhile. The steps are in
-   [the `K8sNodesUnbalanced` runbook](../monitoring/alerting/alert-runbooks.md#k8snodesunbalanced).
+    something restarts them, and daniel-box runs short of memory meanwhile. The steps are in
+    [the `K8sNodesUnbalanced` runbook](../monitoring/alerting/alert-runbooks.md#k8snodesunbalanced).
 
 ### Scenario: daniel-pi0 must be rebuilt from a blank SD card
 
@@ -1219,6 +1345,16 @@ cluster. Every step is **operator-only**.
    password. Import into an empty vault, because an import does not remove duplicates. The export
    holds no attachments.
 
+**Before a restored server answers**, save what only your devices hold. A device can hold
+logins newer than the backup, which the daily job takes at 03:30 UTC. By the Bitwarden client
+source, its next sync replaces its copy with the server's, and those logins are gone. Nobody has
+tested this here.
+
+1. Put one unlocked device in airplane mode.
+1. Write down each login created or changed since the backup you restore. Keep the device
+   offline until you have.
+1. After the restore, add those logins by hand.
+
 Once the cluster is back, restore `vaultwarden-data` by
 [the Longhorn restore runbook](longhorn-disaster-recovery.md). An entry created or changed in a
 temporary server during the outage is not in that restore, so copy it into the restored vault
@@ -1453,6 +1589,7 @@ what each source records — not what "should" have happened.
 |---|---|---|
 | k3s etcd restore (full, onto a replacement host) | **Partly, and ongoing.** The `--list-only` leg runs weekly by cron and has been verified since 2026-08-22. The full restore first passed 2026-09-11 — `offbox-daniel-box-1789094702.zip` restored in a throwaway guest on daniel-server and served 8 namespaces, 72 Deployments, 45 PVCs, 48 CRDs and 51 Secrets — and runs monthly since. A second guest joins the restored server as a k3s agent in the same monthly drill. Still not drilled: the restore onto a REPLACEMENT HOST, daniel-server rejoining under its own name, and the Longhorn reattach. | `docs/recovery/k3s-etcd-restore.md`, *The full drill runs monthly in a throwaway guest* |
 | A dead daniel-box recovered from daniel-server's copies (*daniel-box is dead, daniel-server survives*) | **No.** The snapshot restore into a guest is the row above. Not drilled: daniel-server rejoining under its own name, Longhorn finding the replicas on its disk, and the salvage of a volume whose other replica is gone. | [#12780](https://github.com/DanielH2018/server/issues/12780), closed as not planned on 2026-12-22 |
+| Freeing a dead daniel-server's stuck pods by force-delete (*daniel-server is dead, daniel-box survives*) | **No record that the hand step was used here.** | no doc claims otherwise |
 | Longhorn volume restore | **Yes, and ongoing.** First attempt 2026-08-15 failed on a B2 cap (not the data); retry 2026-08-16 passed (`traefik-acme`, ~21s, verified real data). Scheduled daily since 2026-08-19, rotating over the full backup set since 2026-08-20, two volumes a day since 2026-12-26. Every volume on a backup tier on 2026-12-27 had passed within the 30 days before it. No drill starts an app on restored data. | `docs/recovery/longhorn-disaster-recovery.md`: "Assurance gap (known, narrowing)" |
 | Restoring one claim, or one file, on a healthy cluster (*Restoring one claim on a healthy cluster*) | **Partly.** The restore of one backup into a throwaway volume is the daily drill's, so the row above covers it. Not drilled: the Flux suspend, the swap of a live app's claim onto the restored volume, the resume, and the copy of a file back into a live claim. | `docs/recovery/longhorn-disaster-recovery.md`, *Restoring one claim on a healthy cluster* |
 | SOPS decrypt with the recovery age key alone (no host key) | **Yes, once.** Passed 2026-11-20 on daniel-server, which held no key for the file. The operator cloned the repo from GitHub, and the decrypt failed with no key loaded. With the recovery key in the shell's environment and no other key present, `sops` decrypted `longhorn_b2_endpoint`. A first attempt loaded the cluster key by mistake and failed, which is why item 1 says how to tell the two apart. Not drilled: the same decrypt from item 8's bundle instead of GitHub. | [#8522](https://github.com/DanielH2018/server/issues/8522); the steps are *Annual drill* below |

@@ -36,6 +36,27 @@ def _pull_if_not_present_offence(role: str, container: dict) -> str | None:
     )
 
 
+def _containers_with_docker_mods(role: str, tpl: str, doc: dict):
+    if doc.get("kind") not in POD_KINDS:
+        return
+    spec = pod_spec(doc)
+    for container in (spec.get("initContainers") or []) + (
+        spec.get("containers") or []
+    ):
+        if any(e["name"] == "DOCKER_MODS" for e in container.get("env") or []):
+            yield f"{doc['metadata']['name']}:{container['name']}", container
+
+
+def _unpinned_mod_offence(role: str, container: dict) -> str | None:
+    value = next(e["value"] for e in container["env"] if e["name"] == "DOCKER_MODS")
+    unpinned = [mod for mod in value.split("|") if _DIGEST not in mod]
+    if not unpinned:
+        return None
+    return (
+        f"DOCKER_MODS names {unpinned!r} without a digest. Pin it as `name:tag@sha256:`"
+    )
+
+
 def _karakeep_app(role: str, tpl: str, doc: dict):
     if role == "karakeep" and doc.get("kind") == "Deployment":
         if doc["metadata"]["name"] == "karakeep":
@@ -215,5 +236,31 @@ IMAGE_PROPERTIES = (
                 "cloudflare-ddns-direct:cloudflare-ddns",
             }
         ),
+    ),
+    Property(
+        name="docker-mods-are-pinned-by-digest",
+        reason=(
+            "A docker mod is code a LinuxServer image downloads at start and copies over its own "
+            "root, so it is pinned by digest like the image."
+        ),
+        select=_containers_with_docker_mods,
+        offence=_unpinned_mod_offence,
+        red=(
+            "qbittorrent",
+            {"env": [{"name": "DOCKER_MODS", "value": "linuxserver/mods:some-mod"}]},
+        ),
+        green=(
+            "qbittorrent",
+            {
+                "env": [
+                    {
+                        "name": "DOCKER_MODS",
+                        "value": "linuxserver/mods:some-mod@sha256:ab",
+                    }
+                ]
+            },
+        ),
+        min_matches=2,
+        must_find=frozenset({"qbittorrent:wireguard", "slskd:wireguard"}),
     ),
 )

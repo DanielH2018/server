@@ -289,6 +289,8 @@ tests:
         values: '0x30 1 2 3 4 4x40'
       - series: 'kube_pod_owner{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="backup-29341-q8z7m", uid="u2", owner_kind="Job", owner_name="backup-29341", owner_is_controller="true"}'
         values: '1x74'
+      - series: 'kube_pod_info{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="backup-29341-q8z7m", uid="u2", node="daniel-box"}'
+        values: '1x74'
       - series: 'kube_pod_init_container_status_restarts_total{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="qbittorrent-d4bf4c96d-425hp", uid="u3", container="wireguard"}'
         values: '0x30 1 2 3 4 4x40'
       - series: 'kube_pod_init_container_info{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="qbittorrent-d4bf4c96d-425hp", uid="u3", container="wireguard", restart_policy="Always"}'
@@ -316,8 +318,8 @@ tests:
               service: zigbee2mqtt
               severity: warning
             exp_annotations:
-              summary: 'homelab/zigbee2mqtt-6d9f7c-x2k4p: container zigbee2mqtt is crash looping.'
-              description: zigbee2mqtt restarted more than 3 times in the last hour, at least once in the last 30 minutes. Readiness can pass between restarts, so the replica alerts may stay quiet.
+              summary: 'homelab/zigbee2mqtt-6d9f7c-x2k4p: container zigbee2mqtt kept restarting.'
+              description: zigbee2mqtt restarted 3 or more times in the last hour, at least once in the last 30 minutes. Readiness can pass between restarts, so the replica alerts may stay quiet.
           - exp_labels:
               job: kube-state-metrics
               instance: kube-state-metrics:8080
@@ -328,8 +330,8 @@ tests:
               service: unmapped
               severity: warning
             exp_annotations:
-              summary: 'homelab/backup-29341-q8z7m: container backup is crash looping.'
-              description: backup restarted more than 3 times in the last hour, at least once in the last 30 minutes. Readiness can pass between restarts, so the replica alerts may stay quiet.
+              summary: 'homelab/backup-29341-q8z7m: container backup kept restarting.'
+              description: backup restarted 3 or more times in the last hour, at least once in the last 30 minutes. Readiness can pass between restarts, so the replica alerts may stay quiet.
           - exp_labels:
               job: kube-state-metrics
               instance: kube-state-metrics:8080
@@ -340,13 +342,43 @@ tests:
               service: qbittorrent
               severity: warning
             exp_annotations:
-              summary: 'homelab/qbittorrent-d4bf4c96d-425hp: container wireguard is crash looping.'
-              description: wireguard restarted more than 3 times in the last hour, at least once in the last 30 minutes. Readiness can pass between restarts, so the replica alerts may stay quiet.
+              summary: 'homelab/qbittorrent-d4bf4c96d-425hp: container wireguard kept restarting.'
+              description: wireguard restarted 3 or more times in the last hour, at least once in the last 30 minutes. Readiness can pass between restarts, so the replica alerts may stay quiet.
       - alertname: K8sContainerCrashLooping
         eval_time: 66m
         exp_alerts: []
       - alertname: WorkloadServiceUnmapped
         eval_time: 36m
+        exp_alerts: []
+
+  # A crash-looping pod that is replaced at minute 36. Its restarts stay inside both windows,
+  # and the alert clears with the pod instead of coming back as service="unmapped".
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="slskd-6c9ffbcb48-8m2kg", uid="u4", container="slskd"}'
+        values: '0x30 1 2 3 4 4 stale'
+      - series: 'kube_pod_info{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="slskd-6c9ffbcb48-8m2kg", uid="u4", node="daniel-box"}'
+        values: '1x35 stale'
+      - series: 'homelab:pod_service:info{namespace="homelab", pod="slskd-6c9ffbcb48-8m2kg", service="slskd"}'
+        values: '1x35 stale'
+    alert_rule_test:
+      - alertname: K8sContainerCrashLooping
+        eval_time: 35m
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              pod: slskd-6c9ffbcb48-8m2kg
+              uid: u4
+              container: slskd
+              service: slskd
+              severity: warning
+            exp_annotations:
+              summary: 'homelab/slskd-6c9ffbcb48-8m2kg: container slskd kept restarting.'
+              description: slskd restarted 3 or more times in the last hour, at least once in the last 30 minutes. Readiness can pass between restarts, so the replica alerts may stay quiet.
+      - alertname: K8sContainerCrashLooping
+        eval_time: 40m
         exp_alerts: []
 
   - interval: 1m
@@ -583,7 +615,7 @@ tests:
           - exp_labels: {service: daniel-server, severity: critical}
             exp_annotations:
               summary: 'daniel-server: the node is down or cut off from the cluster.'
-              description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops: https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check the host's power and console first."
+              description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Services pinned to it stay down. Other apps without saved data move by themselves in about 6 minutes. Apps with saved data wait for the hand step on the break-glass page. Check the host's power and console first."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
       - alertname: K8sNodeNotReady
         eval_time: 8m
@@ -591,7 +623,7 @@ tests:
           - exp_labels: {service: daniel-server, severity: critical}
             exp_annotations:
               summary: 'daniel-server: the node is down or cut off from the cluster.'
-              description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops: https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check the host's power and console first."
+              description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Services pinned to it stay down. Other apps without saved data move by themselves in about 6 minutes. Apps with saved data wait for the hand step on the break-glass page. Check the host's power and console first."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
       - alertname: K8sNodeNotReady
         eval_time: 9m
@@ -599,7 +631,7 @@ tests:
           - exp_labels: {service: daniel-server, severity: critical}
             exp_annotations:
               summary: 'daniel-server: the node is down or cut off from the cluster.'
-              description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops: https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check the host's power and console first."
+              description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Services pinned to it stay down. Other apps without saved data move by themselves in about 6 minutes. Apps with saved data wait for the hand step on the break-glass page. Check the host's power and console first."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
 
   # Ready is False rather than Unknown on daniel-server, and the series is there throughout.
@@ -618,7 +650,7 @@ tests:
           - exp_labels: {service: daniel-server, severity: critical}
             exp_annotations:
               summary: 'daniel-server: the node is down or cut off from the cluster.'
-              description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops: https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check the host's power and console first."
+              description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Services pinned to it stay down. Other apps without saved data move by themselves in about 6 minutes. Apps with saved data wait for the hand step on the break-glass page. Check the host's power and console first."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
 
   # A 1-minute gap stays quiet, and so does daniel-box's own, which this rule cannot report.
@@ -656,7 +688,7 @@ tests:
           - exp_labels: {service: daniel-server, severity: critical}
             exp_annotations:
               summary: 'daniel-server: the node is down or cut off from the cluster.'
-              description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops: https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check the host's power and console first."
+              description: "Kubernetes has not read daniel-server as Ready for 2 minutes. Services pinned to it stay down. Other apps without saved data move by themselves in about 6 minutes. Apps with saved data wait for the hand step on the break-glass page. Check the host's power and console first."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
 
   # K8sOtherNodeNotReady names a third node that goes down at minute 3, and never the two nodes
@@ -766,9 +798,9 @@ tests:
   # the collector.
   - interval: 1m
     input_series:
-      - series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-server", resource="cpu", unit="core"}'
+      - series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-box", resource="cpu", unit="core"}'
         values: '8x20'
-      - series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-server", resource="devic_es_dri", unit="integer"}'
+      - series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-box", resource="devic_es_dri", unit="integer"}'
         values: '0x9 1x10'
     alert_rule_test:
       - alertname: K8sExtendedResourceMissing
@@ -876,7 +908,7 @@ tests:
         series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="node-exporter"}'
         values: '0x10'
       - &allocatable
-        series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-server", resource="devic_es_dri", unit="integer"}'
+        series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-box", resource="devic_es_dri", unit="integer"}'
         values: '1x10'
       - &spec
         series: 'kube_deployment_spec_replicas{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim"}'

@@ -160,3 +160,10 @@ def test_every_parent_under_the_operators_home_is_declared_and_owned_by_the_oper
 
     assert ("daniel-box", str(HOME / ".claude")) in nested
     assert undeclared == set()
+
+
+def test_a_fresh_daniel_box_gets_the_folders_the_media_apps_start_on(packages):
+    # jellyfin-verify requires `tv` and `movies`; they are Sonarr's and Radarr's root folders.
+    created = {f[1] for f in tmpfiles_lines(packages["daniel-box"]) if f[0] == "d"}
+
+    assert {"/srv/media/media/tv", "/srv/media/media/movies"} <= created

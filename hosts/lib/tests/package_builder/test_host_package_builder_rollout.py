@@ -234,6 +234,17 @@ def test_a_release_file_naming_the_gate_s_commit_closes_it(opened):
     assert prom.asked == [], "the override closes the gate before Prometheus is asked"
 
 
+def test_an_unreadable_release_file_leaves_the_gate_open_and_is_logged(opened, capsys):
+    lab, prom, _v, state, etc = opened
+    # A directory fails the read as root too, which a 0000 file does not.
+    (etc / "release").mkdir()
+    run(lab, prom)
+    assert debs(state) == []
+    assert (
+        f"cannot read {etc / 'release'}: IsADirectoryError" in capsys.readouterr().out
+    )
+
+
 def test_a_newer_canary_version_moves_the_gate(opened):
     lab, prom, _v, state, _ = opened
     newer = edit(lab[0], "daniel-server", "server 2")

@@ -1490,11 +1490,11 @@ tests:
               severity: warning
               service: daniel-box
             exp_annotations:
-              summary: 'daniel-box: a machine stopped exporting Claude telemetry.'
+              summary: 'daniel-box: the daily Claude telemetry check found a problem.'
               description: >-
-                otel-sweep-watch@ubuntu on daniel-box wrote verdict 0: the sweep found a machine
-                that stopped exporting telemetry, or the run itself failed. As the user after
-                the `@`, run `journalctl --user -u otel-sweep-watch.service`.
+                otel-sweep-watch@ubuntu on daniel-box wrote verdict 0: a silent machine, a Claude
+                error such as an expired login, an unreachable host or Loki, or a failed run. As
+                the user after the `@`, run `journalctl --user -u otel-sweep-watch.service`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsweepwatchfailed
       - eval_time: 2m
         alertname: OtelSavingsRollupFailed

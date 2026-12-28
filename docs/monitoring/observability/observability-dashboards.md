@@ -129,11 +129,10 @@ that from a dead selector, ask whether the metric is absent over a range, not at
 **The `validate-grafana-dashboards` hook cannot see a panel whose metric nothing writes.** The
 datasource resolves and the panel stays empty.
 
-No board shows the B2 storage curve. monitor-bridge's `b2_storage` check sizes the bucket, and
-`B2FreeTierHeadroomLow` pages its verdict. A curve would need a writer for the textfile collector. The
-directory is `root:root 0755` and monitor-bridge cannot write it, so it would take a root host job.
-`scripts/lib/b2.py` has a tested B2 session (`B2Session.list_files`). **Count file versions, not
-current objects**: B2 bills hidden versions until the lifecycle rule clears them, so a sum of current
+The *Longhorn — Storage* board's *B2 stored vs free-tier cap* panel draws the B2 storage curve
+from the line monitor-bridge's `b2_storage` check logs, and `B2FreeTierHeadroomLow` pages its
+verdict. `scripts/lib/b2.py` has a tested B2 session (`B2Session.list_files`). **Count file
+versions, not current objects**: B2 bills hidden versions until the lifecycle rule clears them, so a sum of current
 objects under-reports against the 10 GB cap.
 
 ## The host jobs board reads the textfile series the host rules read
@@ -173,11 +172,6 @@ and `tests/services/dashboards/test_grafana_authelia_oidc.py` holds them togethe
 
 **The client secret is one credential in two SOPS keys**, `grafana_oidc_client_secret` and
 `grafana_oidc_client_secret_hash`, so rotate them together.
-
-**UNVERIFIED: the admin form on the public route.** Nobody has checked that an admin-form login on
-`grafana.<domain>` lands somewhere reachable, since Grafana derives its redirect from `root_url`.
-Checking it needs a TOTP, and the `homelab-ui` browser reaches only `*.local.<domain>`. Test it before
-you rely on the public route.
 
 ## Why an idle stack is indistinguishable from a broken one
 
@@ -224,7 +218,8 @@ otelq metric 'group by (__name__) ({__name__=~"claude.*"})' --rows
 ```
 
 `otelq` ships with the workstation dotfiles, not with this role. On a host without it, curl the
-ClusterIPs. Resolve them first, because they change on recreate:
+ClusterIPs. `k8s/roles/observability/defaults/main.yml` pins the Loki, Prometheus and Tempo
+addresses. The collector's can change if its Service is recreated, so resolve it first:
 
 ```bash
 kubectl -n observability get svc -o custom-columns=NAME:.metadata.name,IP:.spec.clusterIP

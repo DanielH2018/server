@@ -34,7 +34,7 @@ ReadWritePaths=/var/lib/homelab-builder
 # The sticky directory stops the builder rewriting another user's ledger;
 # `-` lets it start on a host without the gh-quota component.
 ReadWritePaths=-/var/lib/gh-quota
-# The token arrives as a credential. config.env holds no secret.
+# The token arrives as a credential. builder.conf holds no secret.
 LoadCredential=github_token:/run/credstore/homelab_builder_github_token
 Environment=HOME=/var/lib/homelab-builder
 Environment=PYTHONDONTWRITEBYTECODE=1

@@ -78,11 +78,9 @@ See repo-root `CLAUDE.md` for shared conventions.
   mains/routed devices (the Hue bulbs), actively pinged; `passive.timeout` (60 min) = battery
   end-devices (FP300, Tap Dial), judged on last-seen only since pinging a sleeping radio drains it.
   60 min is a STARTING POINT (Z2M default is 1500 min/25h): the FP300 is very chatty, so 60 min
-  catches its dropout within the hour. The Tap Dial checks in only about every 124 min, so under
-  60 min it reads offline for about an hour of each cycle. It is not in
-  `bedroom_sensor_offline_alert`, so no alert fires. Its fix is a per-device `availability`
-  timeout, recorded in the *Zigbee device settings* table of
-  `k8s/roles/home-assistant/docs/lighting-and-presence.md`, not a higher global value. Verify after deploy (from daniel-box):
+  catches its dropout within the hour. The Tap Dial checks in only about every 124 min, so it has
+  a per-device `availability` timeout rather than a higher global value. The *Zigbee device
+  settings* table of `k8s/roles/home-assistant/docs/lighting-and-presence.md` records it. Verify after deploy (from daniel-box):
   `kubectl -n homelab logs deploy/zigbee2mqtt | grep "/availability'"` should show `online` publishes.
 - **The coordinator is monitored at the infra level.** A blackbox_exporter
   `tcp_connect` probe of `{{ slzb_ip }}:6638`, the `zigbee2mqtt` target of the `blackbox-extra`
@@ -105,8 +103,9 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **Commands to the bedroom bulbs have failed often since 2026-12-15, and the cause is open.**
   Return-route errors for the bulbs and the coordinator's total of unacknowledged frames rose
   together. `k8s/roles/zigbee2mqtt/docs/zigbee2mqtt-bulb-routes.md` has the onset, what is
-  ruled out, what to try and the queries. It is fixed only when the bulbs' own failed commands return to 5 or less a day
-  for three full days of normal light use; the coordinator's total is supporting evidence.
+  ruled out, what to try and the queries. The share of bulb checks that find a bulb out of step,
+  under *Check that the bulbs agree* there, decides whether a change worked. The coordinator's
+  total is supporting evidence.
 - **Pairing is closed by default** (no `permit_join` in 2.x). Enable join from the Z2M UI
   (`zigbee2mqtt.<domain>`) when adding devices, then disable.
 

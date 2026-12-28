@@ -13,6 +13,7 @@ import pytest
 
 import checks.r2
 from _fake_sources import FakeSources
+from bridge.types import CheckResult
 
 
 # A fixed epoch, not the live clock: the verdict must not move with wall time.
@@ -149,3 +150,40 @@ def test_r2_usage_reprobes_after_a_failure(cfg):
     assert not checks.r2.check_r2_usage(cfg, src, now=1000.0)[0]
     assert not checks.r2.check_r2_usage(cfg, src, now=1001.0)[0]
     assert len(src.queries("post_json")) == 2
+
+
+def _stored(payload_size):
+    return _r2_payload(
+        storage=[{"max": {"payloadSize": payload_size, "uploadCount": 30}}]
+    )
+
+
+@pytest.mark.parametrize(
+    "gap",
+    [_r2_payload(), _stored(None), _stored(0)],
+    ids=["no row", "null", "zero"],
+)
+def test_r2_usage_keeps_the_last_storage_number_through_a_gap(cfg, gap):
+    cfg = _arm_r2(cfg)
+    answers = iter([_stored(9_000_000_000), gap])
+    src = FakeSources(post_json=lambda *a, **k: next(answers))
+    checks.r2.check_r2_usage(cfg, src, now=1000.0)
+    ok, msg = checks.r2.check_r2_usage(cfg, src, now=1300.0)
+    assert not ok
+    assert "storage 9.00/10 GB (90%)" in msg
+    assert "30 incomplete multipart uploads" in msg
+    assert "showing the last one read" in msg
+
+
+def test_r2_usage_goes_down_after_hours_without_a_storage_number(cfg):
+    # A restart leaves no number to keep, so the first answers say so and stay up.
+    cfg = _arm_r2(cfg)
+    src = FakeSources(post_json=lambda *a, **k: _r2_payload())
+    ok, msg = checks.r2.check_r2_usage(cfg, src, now=1000.0)
+    assert ok
+    assert "storage not read yet" in msg
+    later = 1000.0 + cfg.R2_STORAGE_UNREAD_MAX_S
+    result = CheckResult.of(checks.r2.check_r2_usage(cfg, src, now=later))
+    assert not result[0]
+    assert result.details == ("storage reading",)
+    assert "no storage number for 6h" in result[1]

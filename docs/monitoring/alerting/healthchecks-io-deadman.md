@@ -9,7 +9,7 @@ When a check here goes down, you get an email from Healthchecks.io. Find the slu
 under *What is wired* to see which job sends it. A `/fail` ping means the job ran and reported a
 fault: read that job's log. Silence means the job, the host or the link did not reach
 Healthchecks.io. monitor-bridge also pages `HealthchecksConsoleDrifted` when a console setting
-differs from this page (*The console drifts* below).
+differs from this page or a check is paused (*The console drifts* below).
 
 ## What is wired
 
@@ -225,10 +225,15 @@ verifies it. On 2026-12-18 `alertmanager-watchdog` went down and its email arriv
 Nothing in the repo can set the console values, so monitor-bridge reads them.
 `checks/healthchecks.py` calls `GET /api/v3/checks/` with `healthchecks_api_read_only_key` and
 compares every slug above against `monitor_bridge_healthchecks_expected`. It checks the schedule
-type, the Simple period or the Cron expression and timezone, and the grace. A difference or a missing
-slug turns the check down, `HealthchecksConsoleDrifted` pages, and the check's message names the slug
-and field. To fix it, correct the console. A clean read is cached for a day, and a red one is read
-again every five minutes, so the alert clears one cycle after the fix.
+type, the Simple period or the Cron expression and timezone, and the grace. A difference, a missing
+slug or a paused check turns the check down, `HealthchecksConsoleDrifted` pages, and the check's
+message names the slug and field. To fix it, correct the console, or resume the paused check. A clean
+read is cached for a day, and a red one is read again every five minutes, so the alert clears one
+cycle after the fix.
+
+A check that has never been pinged reads `new`. The check stays up, because the API gives no
+creation date that would say whether its first ping is overdue. monitor-bridge's log names it:
+`kubectl -n homelab logs deploy/monitor-bridge | grep 'never pinged'`.
 
 That expectation list is a literal in monitor-bridge's defaults.
 `tests/services/monitor_bridge/test_monitor_bridge_healthchecks_expected.py` holds it to the cron

@@ -14,7 +14,7 @@ GitHub API quota. Airflow runs the loads, preferring daniel-server.
 |---|---|---|
 | `nfl_player_week` | 11:00 UTC daily | `nfl.player_week`: each player's weekly passing, rushing, receiving and fantasy points |
 | `nfl_pbp` | 11:15 UTC daily | `nfl.game` (schedules), `nfl.roster` and `nfl.play` (play-by-play) |
-| `sports_dbt` | after both loads | the dbt models |
+| `sports_dbt` | after `nfl_pbp` | the dbt models |
 | `nfl_win_probability` | after `nfl_pbp` | `nfl_model.predictions` |
 
 - **One load replaces one season in one transaction.** nflverse rebuilds whole seasons when it
@@ -49,6 +49,9 @@ Each DAG's `check` task reads its tables back from the store. It records the pas
 warehouse's `meta.check_log`, not in the store, so the record survives a lost store. The
 [Airflow warehouse](airflow-warehouse.md) freshness check reads that log and names a DAG with no
 passed record. A store outage fails every sports DAG's check.
+
+`nfl_player_week` and `nfl_pbp` record a pass only when every season the run loaded passes. A
+failed check removes the pass the DAG recorded earlier the same day.
 
 The `nfl_player_week` DAG also has a `drop_warehouse_copy` task. It drops the `nfl` schema from
 the `warehouse` database once the store holds every season, and does nothing after that. No
@@ -106,8 +109,8 @@ has no public route. Authelia asks for two factors, then Jupyter asks for its ow
 - **Scratch work goes in `/home/notebook/work`**, which is backed up weekly to B2. To keep a
   scratch notebook, download it and commit it under `files/notebooks/`.
 - **`psycopg.connect()` needs no arguments.** It connects to the store as `sports_reader`.
-- **A notebook and a DAG import the same `polars` and `nflreadpy` versions**, from
-  `k8s/templates/Dockerfile-sports-python.j2`.
+- **The notebook image and the sports DAGs' image install the same `polars` and `nflreadpy`
+  versions**, from `k8s/templates/Dockerfile-sports-python.j2`.
 
 `team_epa.ipynb` plots each team's offensive against defensive EPA. `win_probability.ipynb` fits
 the model below, scores each season, and plots its calibration.

@@ -69,8 +69,8 @@ See repo-root `CLAUDE.md` for shared conventions, and
   into a permanent wrong answer. Treat both idioms as suspects when reviewing HA Jinja.
 - **HA lists Repairs only over the WebSocket API**, so a probe or a clear needs a WebSocket
   client. `k8s/roles/home-assistant/docs/testing-and-tooling.md` has how to clear one.
-- **After an unclean shutdown, a deploy's restart can restore stale `bedroom_sleep_mode` and
-  `bedroom_manual_off`.** The operator chose not to add a reset on `homeassistant` start,
+- **After an unclean shutdown, such as a node power-off, HA can restore stale `bedroom_sleep_mode`
+  and `bedroom_manual_off`.** The operator chose not to add a reset on `homeassistant` start,
   because the Tap Dial's exit-sleep action and the morning reset clear them. Do not propose it
   again without new evidence. `bedroom_fan_startup_reconcile` rebuilds `bedroom_fan_manual`.
 

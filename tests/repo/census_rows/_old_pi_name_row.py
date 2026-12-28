@@ -15,7 +15,6 @@ def _live_files() -> list[str]:
         "*",
         ":!docs/archive/*",
         ":!docs/reference/*",
-        ":!k8s/roles/airflow/tests/*",
         ":!tests/repo/census_rows/_old_pi_name_row.py",
     )
 

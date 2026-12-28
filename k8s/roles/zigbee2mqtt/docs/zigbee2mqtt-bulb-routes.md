@@ -5,7 +5,8 @@ This page records an open fault and says how to measure it. From 2026-12-15 comm
 failed far more often, two thirds of them to Right Light. The bulb often acts on the command, but its
 acknowledgement is lost, so Home Assistant keeps the old state. Over the same days the Zigbee
 coordinator's radio failed to deliver about one frame for every ten it delivered. The cause is not
-proven. Every figure here is from the zigbee2mqtt log in Loki, read on 2026-12-22, and times are UTC.
+proven. Every figure here is from the zigbee2mqtt log in Loki, read on 2026-12-22 unless a date is
+given, and times are UTC.
 
 ## The failures start at the 2026-12-15 shutdown
 
@@ -34,6 +35,13 @@ about 200-220 to 160-180, and the `Aqara T1` rose from about 130 to 190. Somethi
 coordinator, the servers or the router probably changed in that window, but the logs cannot show
 what.
 
+A second step shows in another counter, `NWK_FRAME_COUNTER_FAILURE`, read on 2026-12-28. It read 6
+in the hour to 04:13 on 2026-12-17 and 42 in the hour to 05:13, and it stayed high. Per 6 hours it
+read 13 to 129 from 2026-12-04 to 2026-12-09, 7 to 30 from 2026-12-10 to 2026-12-13, and 114 to
+658 from the middle of 2026-12-17 to 2026-12-27. It is a step in the counters, not a proven second event, because a worsening link could
+also raise it. The same counter rose to 80 in the 6 hours to 06:00 on 2026-12-15, before the
+shutdown.
+
 ## What the logs rule out
 
 - **The desk surge strip's traffic.** Its reporting was throttled on 2026-12-18 and its traffic
@@ -47,7 +55,8 @@ what.
   that day, but failures stayed under 1 per 100 for two more weeks.
 - **A busy channel at the coordinator.** The counter for "channel not clear"
   (`PHY_CCA_FAIL_COUNT`) stayed at 0 to 7 a day through the rise. This says nothing about
-  interference at the bulbs' end.
+  interference at the bulbs' end. The count may also understate a busy channel, because
+  zigbee-herdsman sets the radio's `CCA_THRESHOLD` to 0 at each start.
 
 Failures concentrate between 07:00 and 22:00 local time. Since 2026-12-15 no ping to the bulbs has
 failed between 23:00 and 07:00 local time.
@@ -67,7 +76,7 @@ channel automatically can move to channel 1 at any restart.
 ## What to try, in order
 
 1. **Undo what the shutdown changed.** If the coordinator, a server, the router or a cable near
-   them moved on 2026-12-15, put it back.
+   them moved on 2026-12-15, put it back. Ask what changed about 04:00 UTC on 2026-12-17 too.
 2. **Move Wi-Fi off channel 1.** If the router's 2.4 GHz radio is on channel 1, on automatic or at
    40 MHz width, fix it to channel 11 at 20 MHz. Changing the Zigbee channel instead can force
    devices to re-pair.

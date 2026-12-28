@@ -54,6 +54,7 @@ import os
 import re
 import sqlite3
 import sys
+import time
 from collections.abc import Callable
 
 import stats_lib
@@ -135,9 +136,15 @@ def is_unparsed_player_line(line: str) -> bool:
 
 # state (pure, testable) — per-game: the death/SteamID bookkeeping.
 class StatsState:
-    """In-memory all-time stats. Timestamps are unix seconds (float)."""
+    """In-memory all-time stats. Timestamps are unix seconds (float).
 
-    def __init__(self) -> None:
+    Args:
+        started: When this process loaded the state. An open session does not tick until a
+            line at least this new has been read.
+    """
+
+    def __init__(self, started: float = 0.0) -> None:
+        self.started = started
         self.players = {}  # name -> dict
         self.last_event_ts = 0.0
         self.unmatched = 0
@@ -281,6 +288,8 @@ class StatsState:
 
         While the server's count is partial, an open session stops ticking at the
         player's last evidence, so a stale session cannot run ahead of what was seen.
+        So does a loaded session while every line read is older than `started`: the
+        server may have stopped without saying so.
         The counter never drops below a value this method already returned for the
         session, because the live player cannot be told from the stale one and a
         counter that falls back reads as a reset.
@@ -289,7 +298,8 @@ class StatsState:
         base = p["total_playtime"]
         if p["open_start"] is None:
             return base
-        end = min(now, self._last_evidence(name)) if self.ambiguous else now
+        unconfirmed = self.ambiguous or self.last_event_ts < self.started
+        end = min(now, self._last_evidence(name)) if unconfirmed else now
         value = max(base + max(0.0, end - p["open_start"]), self.exposed.get(name, 0.0))
         self.exposed[name] = value
         return value
@@ -414,14 +424,17 @@ class Store(stats_lib.SqliteStore):
         conn.execute("""CREATE TABLE IF NOT EXISTS steam_names(
             steam_id TEXT PRIMARY KEY, name TEXT NOT NULL)""")
 
-    def load_state(self) -> StatsState:
+    def load_state(self, started: float | None = None) -> StatsState:
         """Loads all players and the SteamID<->name mapping from SQLite into a fresh StatsState.
+
+        Args:
+            started: The `StatsState.started` of the result; None means the time now.
 
         Returns:
             A StatsState populated from the players and steam_names tables, with
             last_event_ts approximated from each player's last_seen.
         """
-        st = StatsState()
+        st = StatsState(time.time() if started is None else started)
         for name, tot, sess, deaths, fs, ls, css in self.conn.execute(
             "SELECT name,total_playtime_seconds,session_count,death_count,first_seen,"
             "last_seen,current_session_start FROM players"

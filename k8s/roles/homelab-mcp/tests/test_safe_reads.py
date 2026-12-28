@@ -1,5 +1,3 @@
-import json
-
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -9,7 +7,6 @@ from safe_reads import (
     allowed_hosts_and_origins,
     bearer_token_valid,
     cert_target_allowed,
-    container_ref_valid,
     drive_summaries,
     entity_id_valid,
     parse_loki,
@@ -18,29 +15,8 @@ from safe_reads import (
     path_is_denied,
     redact_log_secrets,
     resolve_within_jail,
-    strip_container_fields,
     tls_context,
 )
-
-
-@pytest.mark.parametrize(
-    "name",
-    [
-        "traefik/json?x=",  # VULN-001 payload: steers container_logs onto the inspect route
-        "traefik/json",
-        "../etc",
-        "a/b",
-        "x?y",
-        "name%2f",
-        "has space",
-        "a\x00b",
-        "",
-        ".leading-dot",
-        "-leading-dash",
-    ],
-)
-def test_container_ref_valid_rejects_url_path_chars(name):
-    assert container_ref_valid(name) is False
 
 
 @pytest.mark.parametrize(
@@ -60,35 +36,6 @@ def test_container_ref_valid_rejects_url_path_chars(name):
 )
 def test_entity_id_valid_rejects_traversal(eid):
     assert entity_id_valid(eid) is False
-
-
-def test_strip_container_fields_never_leaks_env():
-    inspect = {
-        "Name": "/jellyfin",
-        "RestartCount": 2,
-        "Created": "2026-07-01T00:00:00Z",
-        "State": {
-            "Status": "running",
-            "Running": True,
-            "StartedAt": "x",
-            "Health": {"Status": "healthy"},
-        },
-        "Config": {
-            "Image": "jellyfin:latest",
-            "Env": ["DB_PASSWORD=hunter2", "API_KEY=sk-secret"],
-        },
-        "Mounts": [{"Source": "/home/ubuntu/secret", "Destination": "/run/secrets"}],
-    }
-    out = strip_container_fields(inspect)
-    blob = json.dumps(out)
-    assert "hunter2" not in blob
-    assert "sk-secret" not in blob
-    assert "Env" not in out and "Config" not in out and "Mounts" not in out
-    assert out["name"] == "jellyfin"
-    assert out["image"] == "jellyfin:latest"
-    assert out["running"] is True
-    assert out["health"] == "healthy"
-    assert out["restart_count"] == 2
 
 
 def test_parse_metric():
