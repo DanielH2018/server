@@ -135,7 +135,6 @@ containers_list:
       - maintainerr  # unmonitors and deletes what its rules collect
       - qui  # cross-seed ID lookups
       - sonarr-verify
-    homepage_widget: true
   - name: qbittorrent
     weekly_backup_claims: {qbittorrent-config: 4}  # Thu
     depends_on: [media-volume]
@@ -154,7 +153,6 @@ containers_list:
       - qbittorrent-prefs
       - autofix-bridge
       - qui
-    homepage_widget: true
   - name: radarr
     weekly_backup_claims: {radarr-config: 2}  # Tue
     depends_on: [media-volume]
@@ -174,7 +172,6 @@ containers_list:
       - prowlarr
       - maintainerr  # unmonitors and deletes what its rules collect
       - qui  # cross-seed ID lookups
-    homepage_widget: true
   - name: prowlarr
     weekly_backup_claims: {prowlarr-config: 4}  # Thu
     hostname: "prowlarr"
@@ -488,7 +485,6 @@ containers_list:
       - slskd
       - lidarr-verify
       - autofix-bridge
-    homepage_widget: true
   - name: slskd
     depends_on: [media-volume]
     hostname: "slskd"
