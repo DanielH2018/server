@@ -21,7 +21,6 @@ differs from this page or a check is paused (*The console drifts* below).
 | `alertmanager-watchdog` | the `healthchecks` receiver in `k8s/roles/observability/templates/config/alertmanager.yml.j2`, fed by the `Watchdog` rule in `k8s/roles/observability/files/rules/alerting-meta.yaml` | never: Alertmanager sends no resolved notification, and silence is the failure (see *Alertmanager's watcher* below) |
 | `weekly-reboot-<host>` | `homelab-reboot.timer` (the `host-maintenance` component), one slug per host | never: it pings before the reboot, and silence means the restart did not run: the host was off at its slot, NTP had not synchronized its clock, or the last reconcile failed its validation |
 | `airflow-warehouse-fresh` | Airflow's `warehouse_freshness` DAG (`k8s/roles/airflow/files/dags/homelab_warehouse/freshness.py`) | a warehouse DAG's check has not passed for yesterday on four reads over 15 minutes; the ping's body names each one |
-| `<host>-worktree-sweep` | `homelab-worktree-sweep.timer` (the `worktree-sweep` component), one slug per host whose package lists it: daniel-box and daniel-server | the worktree pruner exits non-zero: it pings the exit-status endpoint `/<rc>`, so a failed removal or branch deletion fails the check |
 
 The cron behind each slug, read from the variables that set it:
 

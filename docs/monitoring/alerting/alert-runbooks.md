@@ -418,6 +418,11 @@ caught up.
   Code version before*.
 - A timer you masked to stay on an old version shows as `CheckNotReporting`.
 
+#### `worktree-sweep`
+
+- A failed run names the removal, the stale checkout or the missing pruner in
+  `journalctl -u homelab-worktree-sweep`.
+
 #### `claude-worktree-sweep`
 
 - A failed run names the removal, the stale checkout or the missing pruner in

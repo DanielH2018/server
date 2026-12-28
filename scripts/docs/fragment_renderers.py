@@ -131,18 +131,14 @@ class DeadmanInputs:
 
     Attributes:
         k3s_checks: the `checks:` map of the `k3s-host-checks` component.
-        worktree_sweep: the `worktree-sweep` component's defaults.
         hosts: each host the weekly reboot pings a slug for, with the variables it renders from.
         observability: the `observability` role's defaults.
-        sweep_hosts: each host whose package lists the `worktree-sweep` component.
         warehouse_freshness: the cron of Airflow's `warehouse_freshness` DAG.
     """
 
     k3s_checks: dict
-    worktree_sweep: dict
     hosts: dict[str, dict]
     observability: dict
-    sweep_hosts: list[str]
     warehouse_freshness: str
 
 
@@ -167,16 +163,14 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
     Shared with tests/services/monitor_bridge/test_monitor_bridge_healthchecks_expected.py, which holds
     monitor-bridge's console expectations to these same crons.
 
-    The weekly reboot pings a slug for each of `hosts`. `sweep_hosts` names each host whose package lists the `worktree-sweep` component; each
-    pings its own `<host>-worktree-sweep` slug. `warehouse_freshness` is the cron of Airflow's
-    `warehouse_freshness` DAG, which pings `airflow-warehouse-fresh`.
+    The weekly reboot pings a slug for each of `hosts`. `warehouse_freshness` is the cron of
+    Airflow's `warehouse_freshness` DAG, which pings `airflow-warehouse-fresh`.
 
     `alertmanager-watchdog` has no cron: Alertmanager re-sends the always-firing Watchdog alert
     every `observability_alertmanager_watchdog_repeat_seconds`. Its cadence is `every <N>s`,
     a form no cron expression takes, so a reader cannot mistake it for one.
     """
     checks = inputs.k3s_checks
-    sweep_vars = inputs.worktree_sweep
     observability = inputs.observability
     rows = [
         (
@@ -206,19 +200,6 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
             f"`weekly_reboot_weekday` / `_hour` / `_minute`, on {host}",
         )
         for host, host_vars in inputs.hosts.items()
-    ]
-    sweep = (
-        f"{sweep_vars['worktree_sweep_cron_minute']} "
-        f"{sweep_vars['worktree_sweep_cron_hour']} * * "
-        f"{sweep_vars['worktree_sweep_cron_weekday']}"
-    )
-    rows += [
-        (
-            f"{host}-worktree-sweep",
-            sweep,
-            f"`worktree_sweep_cron_weekday` / `_hour` / `_minute`, on {host}",
-        )
-        for host in inputs.sweep_hosts
     ]
     rows.append(
         (
