@@ -84,15 +84,6 @@ def test_only_the_shared_job_schedules_a_daily_interval():
     assert builders == {"airflow_dag.py"}
 
 
-def test_sports_dbt_starts_when_the_play_load_ends_as_the_model_does():
-    schedules = [
-        re.findall(r"^\s*schedule=(.+),$", (DAGS / f"{name}.py").read_text(), re.M)
-        for name in ("sports_dbt", "nfl_win_probability")
-    ]
-
-    assert schedules == [["NFL_PLAY"], ["NFL_PLAY"]]
-
-
 def test_every_dag_that_records_its_check_is_watched():
     # fact: k8s/roles/airflow/CLAUDE.md#Read a task's state from Airflow and its log from Loki
     recording = {

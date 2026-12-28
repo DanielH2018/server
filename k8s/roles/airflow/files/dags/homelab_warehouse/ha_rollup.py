@@ -85,7 +85,8 @@ KWH = (0.0, 1_000_000.0)
 
 # The most a day may spend `unavailable` or `unknown` before the sensor counts as out.
 MAX_UNAVAILABLE_S = 4 * 3600
-# While HA records, the sensors together never go this long without a change.
+# While HA records, the sensors together change far more often than this. A longer stretch is
+# time HA did not record.
 MAX_SILENCE_S = 30 * 60
 
 AIRGRADIENT_OFFLINE = "binary_sensor.bedroom_airgradient_offline"

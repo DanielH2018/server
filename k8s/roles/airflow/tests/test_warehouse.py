@@ -206,6 +206,7 @@ def test_a_check_hands_each_tables_day_to_the_judge_and_fails_on_its_problems(co
             [{"day": NOV_17, "rpm": 900}],
         )
     ]
+    assert passed_checks(conn) == []
 
 
 def passed_checks(conn) -> list[tuple]:
