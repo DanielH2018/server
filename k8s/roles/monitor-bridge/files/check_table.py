@@ -50,10 +50,13 @@ CHECKS: tuple[PushCheck, ...] = (
     PushCheck(name="ha_heartbeat", fn=service.check_ha_heartbeat),
     # Its own row, not an arm of cloudflare_ips_drift, whose failure would then hide behind the WAN gate.
     PushCheck(name="ha_trusted_proxies", fn=ha_http.check_ha_trusted_proxies, gate="startup_grace"),
+    PushCheck(name="ha_repairs", fn=ha_http.check_ha_repairs, gate="startup_grace"),
     # The producer is the bridge re-reading the newest result each cycle, not the 6-hourly run; the
     # staleness arm catches a dead scheduler.
     PushCheck(name="speedtest", fn=host_edge.check_speedtest, gate="startup_grace"),
     PushCheck(name="discord", fn=notify.check_discord, gate="wan_reachable", critical=True, runbook="monitoring/alerting/alert-runbooks"),
+    # Posts its line itself, because a mute can cover any alert. Down only when that post fails.
+    PushCheck(name="long_mute", fn=notify.check_long_mute, gate="prometheus", runbook="monitoring/alerting/alert-runbooks"),
     # WAN-gated rather than startup-graced: the WAN gate covers the reboot transient.
     PushCheck(name="r2_usage", fn=r2.check_r2_usage, gate="wan_reachable", critical=True, runbook="adr/background/longhorn-backup-tiering"),
     # Proves ADR-0041's R2 lock over etcd-snapshots/ with a daily canary; holds a verdict a day.

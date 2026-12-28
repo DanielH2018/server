@@ -175,7 +175,7 @@ def test_the_stub_and_placeholder_renders_of_a_flux_owned_tag_carry_the_same_val
         assert code == RENDER_OK
         sides[name] = _annotations(out, "cloudflare-ddns")
     assert sides["stub"] == sides["placeholder"]
-    assert set(sides["stub"]) == {"cloudflare-ddns-direct", "cloudflare-ddns-proxied"}
+    assert set(sides["stub"]) == {"cloudflare-ddns"}
     assert all(sides["stub"].values())
 
 
@@ -188,10 +188,13 @@ OUTSIDE_ROLE_EXEMPT: dict[tuple[str, str, str], str] = {
         "ConfigMap the API server publishes in every namespace. No role renders it, and its "
         "ca.crt changes only when the cluster CA is rotated, which is a rebuild."
     ),
+    ("traefik", "ConfigMap", "kube-root-ca.crt"): (
+        "The traefik container's projected token volume reads the cluster CA as crowdsec's does."
+    ),
     ("coredns", "ConfigMap", "coredns-custom"): (
-        "H1.4. An optional volume, k3s's documented seam for `*.override` and `*.server` "
-        "Corefile imports. No role renders it and none exists live (measured 2026-10-22). The "
-        "`reload` plugin re-reads imported files, so a change to it needs no pod roll."
+        "H1.4. An optional volume from k3s's manifest. No role renders it, none exists live "
+        "(measured 2026-10-22), and the Corefile imports nothing from it, so a change to it "
+        "needs no pod roll."
     ),
     ("node-exporter", "ConfigMap", "nut-ghcr-mirror-probe"): (
         "#5542. The ghcr-mirror-pull sidecar GETs nut's manifest through each node's ghcr.io "

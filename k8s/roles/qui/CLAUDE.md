@@ -37,11 +37,14 @@ See repo-root `CLAUDE.md` for shared conventions.
   back together. qBittorrent locks its WebUI after 5 failed logins
   (`k8s/roles/qbittorrent/CLAUDE.md`, *Don't debug a login by retrying it*), so check the password before you
   save the instance.
-- **qui reaches another service only when that service's fence lists it.** `qui` is in the
-  `netpol_from` of the qbittorrent, sonarr, radarr and prowlarr entries in
-  `k8s/services.yml`. Without the entry the call fails while qui's pod reads Ready:
-  qBittorrent times out, and Prowlarr, Sonarr and Radarr refuse the connection. A new
-  integration, such as Lidarr, needs its own entry.
+- **qui reaches another service only when that service's fence and qui's own outbound policy both
+  list it.** `qui` is in the `netpol_from` of the qbittorrent, sonarr, radarr and prowlarr
+  entries in `k8s/services.yml`, and `k8s/roles/qui/builder.py:CONNECTED_APPS` names the same
+  four. Without either, the call fails while qui's pod reads Ready. A new integration, such as
+  Lidarr, needs both.
+- **The `qui-egress` policy also admits the `.local.` routes, for the OIDC sign-in, DNS and the
+  internet, and no other private address**
+  (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
 - **qui has no VPN tunnel, so its traffic leaves from the home address.** The Deployment
   turns off tracker icon fetching for that reason. Cross-seed sends searches to Torznab
   indexers, so point it at Prowlarr inside the cluster (`http://prowlarr:9696`).

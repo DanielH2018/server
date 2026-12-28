@@ -38,9 +38,10 @@ what.
 A second step shows in another counter, `NWK_FRAME_COUNTER_FAILURE`, read on 2026-12-28. It read 6
 in the hour to 04:13 on 2026-12-17 and 42 in the hour to 05:13, and it stayed high. Per 6 hours it
 read 13 to 129 from 2026-12-04 to 2026-12-09, 7 to 30 from 2026-12-10 to 2026-12-13, and 114 to
-658 from the middle of 2026-12-17 to 2026-12-27. It is a step in the counters, not a proven second event, because a worsening link could
-also raise it. The same counter rose to 80 in the 6 hours to 06:00 on 2026-12-15, before the
-shutdown.
+658 from the middle of 2026-12-17 to 2026-12-27. It is a step in the counters, not a proven second
+event, because a worsening link could also raise it. The operator recalls moving or adding nothing
+near the coordinator that evening. The same counter rose to 80 in the 6 hours to 06:00 on
+2026-12-15, before the shutdown.
 
 ## What the logs rule out
 

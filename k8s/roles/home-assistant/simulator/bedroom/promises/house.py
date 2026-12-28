@@ -86,7 +86,10 @@ def only_a_hand_sets_the_fan_override(trace: Trace) -> Iterator[Finding]:
 
 @rule("docs/climate-and-air.md; bedroom_fan_startup_reconcile's description")
 def a_hand_set_fan_is_kept(trace: Trace) -> Iterator[Finding]:
-    """A fan set by hand stays until the person, the morning, leaving home, or Sleep for an old "off"."""
+    """A fan set by hand stays until the person, a wake, leaving home, or Sleep for an old "off".
+
+    A 09:00 reset ends it only when no wake had been stamped that day as the person set it.
+    """
     acts = [
         (at, name, args)
         for at, name, args in trace.acts()
@@ -108,7 +111,11 @@ def a_hand_set_fan_is_kept(trace: Trace) -> Iterator[Finding]:
             *(at for at, _, _ in acts[index + 1 :]),
             *(a.start for a in away(trace)),
         ]
-        ends += [*trace.at_clock(5), *morning_resets(trace)]
+        woke = (trace.state("input_datetime.bedroom_last_wake").at(act) or "")[:10]
+        ends += trace.at_clock(5)
+        ends += [
+            at for at in morning_resets(trace) if woke != str(trace.clock(at).date())
+        ]
         ends += [a - 15 * MINUTE for a in alarms(trace)]
         ends += [s.start for s in trace.fault("offline:fan")]
         if level == 0:

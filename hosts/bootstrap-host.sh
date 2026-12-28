@@ -15,7 +15,8 @@
 #   3  install age when age-keygen is missing, create /etc/homelab/age.key when missing, and print
 #      its public key
 #   4  the one-time host steps: the Pi's swap file, its debloat purge, its rsyslog and wpa_supplicant
-#      masks and the removal of rsyslog's text logs; daniel-server's LXD snap and its bases; on every
+#      masks and the removal of rsyslog's text logs; the snapd and crash-dump package purge on
+#      daniel-box and daniel-server; on every
 #      host, the networkd-dispatcher mask, the ssh-users group and the sys user's membership; on a
 #      cluster node, the k3s binary, with its unit neither enabled nor started, because the operator
 #      starts it after the restores.
@@ -354,7 +355,7 @@ update_all_sources() {
         for source in "$ROOT"/etc/apt/sources.list.d/*; do
             [ -e "$source" ] || continue
             case "${source##*/}" in
-                *github-cli*) ;;
+                *github-cli* | *google-chrome*) ;;
                 *) cp "$source" "$update_dir/" ;;
             esac
         done
@@ -463,6 +464,21 @@ mask_unit() {
     fi
 }
 
+# Purges each named package that is installed, with the dependencies only it needed, and leaves
+# their names in $purged.
+purge_installed() {
+    purged=""
+    for package in "$@"; do
+        if dpkg-query -W -f='${Status}' "$package" 2> /dev/null | grep -q 'install ok installed'; then
+            purged="$purged $package"
+        fi
+    done
+    [ -n "$purged" ] || return 0
+    # shellcheck disable=SC2086
+    apt-get purge -y --autoremove $purged || die "apt-get purge$purged failed"
+    echo "bootstrap-host: purged$purged"
+}
+
 # Step 4: the one-time host steps, each behind a guard that reads the state first.
 if [ "$host" = daniel-pi0 ]; then
     # Heavy apt OOM-kills dpkg on the 512 MB board without disk-backed swap; this precedes the
@@ -483,18 +499,8 @@ if [ "$host" = daniel-pi0 ]; then
     if ! swapon --show=NAME --noheadings | grep -qxF "$ROOT$PI_SWAPFILE"; then
         swapon "$ROOT$PI_SWAPFILE" || die "cannot activate $PI_SWAPFILE"
     fi
-    purge=""
     # appstream's apt hook thrashes the 512 MB board for an hour on every apt-get update.
-    for package in openvswitch-switch-dpdk openvswitch-switch openvswitch-common snapd fwupd appstream; do
-        if dpkg-query -W -f='${Status}' "$package" 2> /dev/null | grep -q 'install ok installed'; then
-            purge="$purge $package"
-        fi
-    done
-    if [ -n "$purge" ]; then
-        # shellcheck disable=SC2086
-        apt-get purge -y --autoremove $purge || die "apt-get purge$purge failed"
-        echo "bootstrap-host: purged$purge"
-    fi
+    purge_installed openvswitch-switch-dpdk openvswitch-switch openvswitch-common snapd fwupd appstream
     # A purge removes the unit files and leaves a failed unit pinned in memory.
     for unit in fwupd.service fwupd-refresh.service; do
         if systemctl is-failed --quiet "$unit"; then
@@ -509,14 +515,14 @@ if [ "$host" = daniel-pi0 ]; then
         "$ROOT"/var/log/debug*
 fi
 
-if [ "$host" = daniel-server ]; then
-    # lxd goes before the bases it uses; snapd itself stays.
-    for snap in lxd core20 core22; do
-        if snap list "$snap" > /dev/null 2>&1; then
-            snap remove "$snap" || die "cannot remove the $snap snap"
-            echo "bootstrap-host: removed the $snap snap"
-        fi
-    done
+if [ "$host" = daniel-box ] || [ "$host" = daniel-server ]; then
+    # kdump-tools reserves memory at every boot for crash dumps.
+    purge_installed snapd kdump-tools
+    # The package's removal script runs update-grub while its grub.d file is still there, so
+    # grub.cfg keeps the reservation until this second run.
+    case "$purged " in
+        *" kdump-tools "*) update-grub || die "update-grub failed" ;;
+    esac
 fi
 
 mask_unit networkd-dispatcher.service

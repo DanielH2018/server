@@ -1,22 +1,27 @@
-"""The access_control rules that narrow Claude's two Authelia accounts below a service's tier."""
+"""The access_control rules that narrow Claude's Authelia accounts below a service's tier."""
 
 from lib.container_entry import gated
 from renderer.builders.role import Context
 
-# DECIDED: Claude's accounts read these apps and change nothing in them (operator, 2026-12-22).
-# Authelia matches a WebSocket upgrade as a GET, so an app that writes over a socket is `closed`.
+# DECIDED: Claude's accounts read the apps on the LAN names and change nothing in them (operator,
+# 2026-12-28). Authelia matches a WebSocket upgrade as a GET, so an app that writes over a socket
+# is `closed`.
 WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"]
 
 
 def claude_rules(ctx: Context, networks: list[str]) -> list[dict[str, str | list[str]]]:
-    """One rule per level, and one per `post_reads`, from each entry's `claude_access`.
+    """The rules for Claude's accounts, in first-match order, from each `claude_access`.
 
-    They belong ahead of the per-tier rules, because Authelia takes the first match. An entry
-    without the key keeps its tier for both accounts. The levels are:
+    They belong ahead of the per-tier rules, because Authelia takes the first match. First each
+    level refuses the accounts it leaves out, then each `post_reads` passes. One rule at the end
+    refuses every write on every `.local` name to every account, so an entry without the key is
+    `read_only`. The levels are:
 
-    - `closed`: neither account opens the app.
-    - `tests_only`: the UI tests' account reads it and the agent's does not open it.
-    - `read_only`: both read it.
+    - `closed`: no account opens the app.
+    - `tests_only`: the UI tests' account reads it.
+    - `operator_sessions`: the UI tests' account reads it, and so do the sessions that run as the
+      operator. The UNIX user `claude` does not open it.
+    - `read_only`: every account reads it.
 
     `post_reads` lists path patterns the app reads with POST. Authelia matches each against the
     path and its query string.
@@ -33,10 +38,17 @@ def claude_rules(ctx: Context, networks: list[str]) -> list[dict[str, str | list
         ValueError: `claude_access` on an entry that is not gated, or `post_reads` on a
             `closed` one, where it would change nothing.
     """
-    agent = f"user:{ctx['authelia_k8s_agent_user']}"
     tests = f"user:{ctx['authelia_k8s_claude_user']}"
-    both = [agent, tests]
-    hosts: dict[str, list[str]] = {"closed": [], "tests_only": [], "read_only": []}
+    agent = f"user:{ctx['authelia_k8s_agent_user']}"
+    unix = f"user:{ctx['authelia_k8s_claude_unix_user']}"
+    accounts = [agent, unix, tests]
+    readers: dict[str, list[str]] = {
+        "closed": [],
+        "tests_only": [tests],
+        "operator_sessions": [agent, tests],
+        "read_only": accounts,
+    }
+    hosts: dict[str, list[str]] = {level: [] for level in readers}
     scoped: list[dict[str, str | list[str]]] = []
     for entry in sorted(ctx["services"], key=lambda item: item["name"]):
         access = entry.get("claude_access")
@@ -51,27 +63,33 @@ def claude_rules(ctx: Context, networks: list[str]) -> list[dict[str, str | list
         host = f"{entry['hostname']}.local.{ctx['domain']}"
         hosts[level].append(host)
         if post_reads:
-            agent_reads = level == "read_only" and entry["auth_tier"] == "one_factor"
+            one_factor = entry["auth_tier"] == "one_factor"
             scoped.append(
                 {
                     "domain": host,
                     "policy": entry["auth_tier"],
-                    "subject": both if agent_reads else [tests],
+                    "subject": readers[level] if one_factor else [tests],
                     "networks": networks,
                     "methods": ["POST"],
                     "resources": post_reads,
                 }
             )
-    readable = sorted(hosts["tests_only"] + hosts["read_only"])
-    rules: list[dict[str, str | list[str]]] = [
-        {"domain": sorted(hosts["closed"]), "policy": "deny", "subject": both},
-        {"domain": sorted(hosts["tests_only"]), "policy": "deny", "subject": [agent]},
+    refused: list[dict[str, str | list[str]]] = [
+        {
+            "domain": sorted(hosts[level]),
+            "policy": "deny",
+            "subject": [account for account in accounts if account not in admitted],
+        }
+        for level, admitted in readers.items()
+        if hosts[level] and admitted != accounts
+    ]
+    return [
+        *refused,
         *scoped,
         {
-            "domain": readable,
+            "domain": f"*.local.{ctx['domain']}",
             "policy": "deny",
-            "subject": both,
+            "subject": accounts,
             "methods": WRITE_METHODS,
         },
     ]
-    return [rule for rule in rules if rule["domain"]]

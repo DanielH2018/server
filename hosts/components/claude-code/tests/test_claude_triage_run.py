@@ -77,6 +77,15 @@ def test_session_output_is_escaped_in_the_report() -> None:
     assert "claude --resume" not in page
 
 
+@pytest.mark.parametrize(
+    ("cost", "printed"),
+    [(1.0129743999999998, "$1.01 ·"), (0, "$0.00 ·"), (None, "$ ·")],
+)
+def test_the_report_prints_its_cost_to_the_cent(cost, printed) -> None:
+    record = {"episode_id": "drill", "state": "diagnosed", "cost_usd": cost}
+    assert f" {printed}" in run.render_report(record, "2026-10-15 18:00")
+
+
 def _fake_claude(tmp_path, body: str) -> str:
     fake = tmp_path / "claude"
     fake.write_text(f"#!/bin/sh\ncat <<'EOF'\n{body}\nEOF\n")

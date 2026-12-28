@@ -25,6 +25,7 @@ SOURCE_LINE = re.compile(
 INLINE_WRITERS = {
     "claude-code/templates/timer-textfile.j2",
     "renovate-agent/templates/homelab-renovate-agent.service.j2",
+    "worktree-sweep/units/homelab-worktree-sweep.service.j2",
 }
 
 

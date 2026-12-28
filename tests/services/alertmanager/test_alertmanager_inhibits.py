@@ -22,7 +22,7 @@ from test_alertmanager_routing import STAND_IN_SERVICE, rule_sets
 
 def fired(file: str, key: str, **series: str) -> dict[str, str]:
     """The labels rule `key` (`<alert>/<service>`) of `file` fires with for `series`."""
-    return {**rule_sets(file, shadow=False)[key], **series}
+    return {**rule_sets(file)[key], **series}
 
 
 def target_down(job: str, instance: str = "x:1", **labels: str) -> dict[str, str]:

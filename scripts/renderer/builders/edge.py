@@ -172,6 +172,28 @@ def app_rule(app: str, port: int, namespace: str | None = None) -> Manifest:
     return {"to": [peer], "ports": [{"protocol": "TCP", "port": port}]}
 
 
+def lan_route_rule() -> Manifest:
+    """A rule for `egress`: every `.local.` name, over HTTPS.
+
+    Those names resolve to Traefik's LAN address, and the pod's own node translates it to
+    the Traefik pod. The rule therefore admits every route Traefik serves, each behind its
+    own middlewares.
+    """
+    return app_rule("traefik", 8443)
+
+
+def api_server_rule(ctx: Context) -> Manifest:
+    """A rule for `egress`: the Kubernetes API server.
+
+    The `kubernetes` Service translates to the control-plane node's own address, which no
+    pod selector matches. The port keeps the node's other listeners out.
+    """
+    return {
+        "to": [{"ipBlock": {"cidr": f"{ctx['k8s_node_client_ip']}/32"}}],
+        "ports": [{"protocol": "TCP", "port": 6443}],
+    }
+
+
 def egress(
     ctx: Context, name: str, rules: Sequence[Manifest] = (), internet: bool = True
 ) -> Manifest:
@@ -286,8 +308,8 @@ def default_ingressroutes(
                         "services": services,
                     }
                 ],
-                # The public host route's option: routers on one host that name different
-                # options fall back to the default, which requires no client certificate.
+                # The public host route's option: Traefik disables every router of a
+                # host whose routers name different options.
                 "tls": route_tls(ctx, "cloudflare-origin-pull"),
             },
         }

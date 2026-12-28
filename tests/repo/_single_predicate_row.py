@@ -255,9 +255,8 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "a join of the alert rules against the docs pages and headings they link, "
             "the inventory hosts, the group vars' domain and the promtool cases"
         ),
-        "tests/services/alert_rules/test_k8s_rbac_log_rule.py": (
-            "a join of the RBAC log rule's line filters against the audit lines the API "
-            "server writes"
+        "tests/services/alert_rules/test_authelia_log_rule.py": (
+            "a join of the Authelia log rule's line filter against the lines Authelia writes"
         ),
         "tests/services/alert_rules/test_longhorn_log_rules.py": (
             "a join of each Longhorn log rule's line filter, capture, grouping and "

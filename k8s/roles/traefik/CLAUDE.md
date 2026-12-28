@@ -14,7 +14,8 @@ IngressRoute/Middleware CRDs those roles' manifests use.
 - **Claim:** `traefik-acme` (daily -> R2)
 <!-- /generated_from -->
 
-- **The dashboard has its own IngressRoute** (`builder_lib/routes.py:dashboard_route`).
+- **Traefik's API and dashboard are off.** The static config has no `api:` block, and its
+  `DECIDED:` marker says why. Grafana's Traefik board shows what the edge is doing.
 - **`traefik-acme` is the `acme.json` cert store** (`Recreate`, ReadWriteOnce — two Traefiks
   writing it corrupt it).
 
@@ -46,7 +47,8 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   Traefik's own backed by `ping@internal`, so the failure that kills every app route kills it
   too. Three constraints hold it together — the entrypoint, the path and matching on a path
   rather than a Host — and `tests/services/traefik/test_traefik_edge_selfcheck.py` ENFORCES
-  all three.
+  all three. The route also names no TLS options (`core.strictTLSOptions` disables a router
+  with no Host that names one), which `tests/k8s/edge/test_k8s_manifests_routes.py` holds.
 - **A rejected bouncer key is refused before the roll by `traefik-precheck`**
   (switched on through `traefik_k8s_bouncer_key_precheck`). The startupProbe also
   catches a key the LAPI rejects, through AppSec's 401, but only on the new pod, and the roll
@@ -98,8 +100,8 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   `scripts/renderer/builders/edge.py:ingressroutes` writes public and `.local.` hosts as two
   objects and only the public one names the option.
   `tests/k8s/edge/test_public_routes_require_cloudflare_origin_pull.py` holds two traps:
-  every router on one public host names the SAME option, and the option resolves in the
-  ROUTE's namespace.
+  every router on one host names the SAME option in the same namespace, or Traefik disables
+  them all, and the option resolves in the ROUTE's namespace.
 - **SNICheck pins the TLS-options name per CONNECTION, so a 421 outlives the misconfiguration
   that caused it.** **The only recovery is to make the client redial**, which
   is why a restart fixes it and a config change does not. It wedged the Pi's Alloy and the
@@ -121,6 +123,17 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   the sidecar come from `scripts/renderer/builders/crowdsec.py`, which authelia's pod shares. The
   traefik `containers_list` entry declares `depends_on: [crowdsec]` because that sidecar logs
   into the crowdsec engine's LAPI, whose machine credential the crowdsec role registers.
+- **Only the `traefik` container holds a Kubernetes token.** The pod does not automount one. The
+  `traefik-api-token` volume projects the token, the CA and the namespace at the standard path,
+  which is the only path Traefik's in-cluster client reads. The
+  `a-shared-pod-automounts-no-named-token` row of
+  `tests/k8s/rendered_properties/_workload_property_rows.py` fails when the pod automounts it.
+- **The `access-log-rotate` sidecar replaces two values in the lines it prints**: the id after
+  `/api/webhook/` and an `access_token` parameter. `tail` feeds an `awk` filter through the named
+  pipe `access.log.pipe` in the log volume, and the loop restarts both when either ends. The log
+  file keeps the full line, because the CrowdSec agent reads it there.
+  `tests/services/traefik/test_traefik_access_log_rotate_stops.py` runs the script with BusyBox's
+  tools.
 - Ports are unprivileged inside the pod (`8000`/`8443`/`8082`); the Service maps the
   public `80`/`443` to them, avoiding `NET_BIND_SERVICE`. `runAsUser` is pinned to
   `traefik_k8s_uid` (65532).

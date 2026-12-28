@@ -89,6 +89,11 @@ adds them up.
   the card. The files are small rather than few, because each rotation writes a full-size archive.
   The Pi adds about five archives a day, so 40 keep about eight days, which covers the weekly
   rkhunter report.
+- **Each log2ram start clears the card's active journal files.** log2ram saves only the archives, so
+  an active file on the card is old. journald would continue its sequence numbers from it, and the
+  vacuum deletes the lowest numbers of one sequence first, which would then be recent files.
+  The `log2ram.service` drop-in removes them before journald has flushed to `/var/log`, and never
+  later in a boot.
 - **pacct rotates by size.** `logrotate.timer` runs hourly so that the check happens. A `daily` stanza
   reads a state file on the card, which still records a rotation that a reset lost.
 - **Every cap is a cap, never a disable.** `lastcomm` and `ausearch` are triage tools in
@@ -327,7 +332,9 @@ verdict. `CheckFailed` or the check's own alert reports a `down`, and
 ### Log shipping
 
 `homelab-log-forwarder.service`, a second `rsyslogd`, tails `/var/log/pi-health/*.log` and pushes it
-to `loki-homelab`. It ships nothing else. Loki holds `health.log`, so a `down` that has cleared stays
+to `loki-homelab`. Of `/var/log/audit/audit.log` it pushes each ssh sign-in and nothing else. To read
+them, query `{job="audit", machine="daniel-pi0"}`: each line has the account and the address, and no
+key fingerprint. Loki holds `health.log`, so a `down` that has cleared stays
 visible: query `{job="syslog"} |= "status=down"`. `LokiPiLogsSilent` fires when no line arrives in
 3 hours.
 

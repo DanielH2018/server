@@ -62,6 +62,12 @@ def test_the_service_runs_in_the_tree_lock_with_the_shared_ci_gate(package):
     assert "homelab_builder_github_token" in package.credentials
 
 
+def test_the_textfile_directory_it_writes_is_group_writable_by_sys_user(package):
+    conf = _text(package, "/usr/lib/tmpfiles.d/homelab-checkout-sync.conf")
+    want = f"d /var/lib/node-exporter-textfile 2775 root {_box()['sys_user']} -\n"
+    assert want in conf
+
+
 def test_each_host_that_lists_the_component_lists_what_its_header_requires():
     listing = {}
     for path in sorted((REPO / "hosts").glob("*/package.yml")):

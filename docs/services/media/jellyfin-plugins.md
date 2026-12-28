@@ -136,7 +136,12 @@ As of 2026-12-10, from the `ffmpeg` command lines in the homelab Loki:
 - **VPP tone mapping:** off. It is Intel's filter, and the AMD driver has no HDR processing for
   `tonemap_vaapi`.
 
-To read these again, query
+The operator turned these two on in the dashboard on 2026-12-28. No command line shows them:
+
+- **Throttle Transcodes and Delete segments.** A transcode then keeps only the part near the
+  playback position, so one long film cannot fill the scratch space.
+
+To read the first list again, query
 `{namespace="homelab",container="jellyfin"} |~ "TranscodeManager: /usr"`.
 
 No session can read `encoding.xml`. Transcode throttling and segment deletion are both off, as

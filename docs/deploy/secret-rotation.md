@@ -229,7 +229,7 @@ An `internal` secret is rotated the same way.
 General shape: regenerate the credential **in the app**, then take the steps of *Rotating a value
 the cluster reads*, above. The landing restarts every consumer in the tree, a host's included.
 Examples:
-- `*_api_key` (sonarr/radarr/jellyfin/prowlarr): Settings → General → regenerate API key.
+- `*_api_key` (sonarr/radarr/prowlarr): Settings → General → regenerate API key.
 - `calendar_1` and `calendar_2`, the Google Calendar feeds: in Google Calendar, open the
   calendar's settings, then *Integrate calendar*, and reset the `Secret address in iCal format`.
   Store the new address as *Rotating a value the cluster reads* shows. The old address stops
@@ -407,8 +407,9 @@ Examples:
 ### Authelia user passwords — mint the digest, then store both
 
 Each Authelia user has two SOPS keys: the plaintext password and its argon2 digest.
-`authelia_password` pairs with `authelia_password_argon2`, and `authelia_claude_password` and
-`authelia_agent_password` pair with their `_argon2` keys the same way.
+`authelia_password` pairs with `authelia_password_argon2`, and `authelia_claude_password`,
+`authelia_agent_password` and `authelia_claude_unix_password` pair with their `_argon2` keys the
+same way.
 `k8s/roles/authelia/templates/config/configuration.yml.j2` reads only the digests. A changed
 plaintext alone therefore changes no login. `secret.py set` refuses a malformed `_argon2` digest
 and a `:` in `mqtt_password_hash`, and names the key only. It cannot check that a digest matches
@@ -446,11 +447,14 @@ SOPS name.
    Kustomization that depends on it. The renderer stamps a `checksum/restart` annotation
    on the authelia pod, which hashes the ciphertext of each key its Secret references.
    The portal therefore rolls in the revision that carries the new value.
-   For a `claude-agent` rotation, the same landing ships both halves: Flux applies the digest,
-   and daniel-box's host package installs the plaintext. The two do not apply together. The
-   agent's login fails from the moment either half applies until both have. If the authelia
-   deploy fails, the host package may already have installed the new plaintext, which the old
-   digest refuses. Then fix the deploy or roll back.
+   For a `claude-unix` rotation, the same landing ships both halves: Flux applies the digest,
+   and daniel-box's host package installs the plaintext. The two do not apply together. A new
+   login by that account fails from the moment either half applies until both have, and a saved
+   session keeps working. `ui_login.py` waits five minutes after a refused password, so the
+   retries cause no ban. If the authelia deploy fails, the host package may already have
+   installed the new plaintext, which the old digest refuses. Then fix the deploy or roll back.
+   For a `claude-agent` rotation, `ui_login.py` reads the plaintext from its own checkout, so a
+   worktree older than the merge logs in again only once it has master.
 5. Log in as the rotated user.
 
 **To roll back a rotation,** revert the rotation commit, which restores both encrypted values

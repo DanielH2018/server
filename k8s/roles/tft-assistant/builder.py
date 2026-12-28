@@ -15,6 +15,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "ingressroute.yaml": edge.default_ingressroutes(
             ctx, rate_limit="rate-limit-tft-assistant", native_lb=True
         ),
+        "networkpolicy.yaml": [edge.egress(ctx, "tft-assistant")],
         "secret.yaml": [secret(ctx)],
         "service.yaml": [service(ctx)],
     }
