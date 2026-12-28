@@ -1,4 +1,4 @@
-"""longhorn's own manifests: Settings, the no-backup class, NetworkPolicies and a pod mutation.
+"""longhorn's own manifests: Settings, the no-backup class, NetworkPolicies and two admission policies.
 
 The Longhorn control plane itself is the vendored `files/upstream/longhorn.yaml`, which the
 renderer copies beside these files.
@@ -11,6 +11,9 @@ from renderer.builders.role import Context, Manifest
 
 NAMESPACE = "longhorn-system"
 
+# Where upstream publishes every image its manifest names.
+IMAGE_PREFIX = "docker.io/longhornio/"
+
 # A timeout on a forward-only tag writes DEPLOY_HOLD, so 10m covers a cold-pull version bump
 # across two sequential pods plus driver-deployer, ui and global-manager (`wait: true`).
 ROLLOUT_TIMEOUT = "10m"
@@ -19,6 +22,7 @@ ROLLOUT_TIMEOUT = "10m"
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "instance-manager-tolerations.yaml": instance_manager_tolerations(),
+        "longhorn-images.yaml": longhorn_images(),
         "networkpolicy-metrics.yaml": [metrics_policy()],
         "networkpolicy-ui.yaml": [ui_policy(ctx)],
         "settings.yaml": settings(ctx),
@@ -50,7 +54,7 @@ def _per_engine(value: object) -> dict[str, str]:
 
 
 def settings(ctx: Context) -> list[Manifest]:
-    """The nine Settings this repo pins, each from the defaults key that says why.
+    """The ten Settings this repo pins, each from the defaults key that says why.
 
     The manager creates every Setting with its upstream default, so Flux server-side applies
     `value` over a live object. The manager keeps its own annotation and status on each one,
@@ -86,6 +90,9 @@ def settings(ctx: Context) -> list[Manifest]:
             ctx["k3s_longhorn_backup_detached_volumes"],
         ),
         _setting("default-backup-block-size", ctx["k3s_longhorn_backup_block_size"]),
+        _setting(
+            "allow-collecting-longhorn-usage-metrics", ctx["k3s_longhorn_usage_metrics"]
+        ),
         _setting(
             "concurrent-automatic-engine-upgrade-per-node-limit",
             ctx["k3s_longhorn_concurrent_engine_upgrade"],
@@ -206,6 +213,68 @@ def instance_manager_tolerations() -> list[Manifest]:
         "kind": "MutatingAdmissionPolicyBinding",
         "metadata": {"name": name},
         "spec": {"policyName": name},
+    }
+    return [policy, binding]
+
+
+def longhorn_images() -> list[Manifest]:
+    """Holds the images Longhorn runs to the ones its maker publishes.
+
+    An EngineImage and the image Settings each name one. The match condition finds a Setting by
+    its `-image` suffix, so one that a later release adds is covered. An update that keeps the
+    image passes, so an object that predates the policy can still be finalized.
+    """
+    name = "longhorn-images"
+    policy = {
+        "apiVersion": "admissionregistration.k8s.io/v1",
+        "kind": "ValidatingAdmissionPolicy",
+        "metadata": {"name": name},
+        "spec": {
+            "failurePolicy": "Fail",
+            "matchConstraints": {
+                "resourceRules": [
+                    {
+                        "apiGroups": ["longhorn.io"],
+                        "apiVersions": ["v1beta2"],
+                        "resources": ["engineimages", "settings"],
+                        "operations": ["CREATE", "UPDATE"],
+                    }
+                ]
+            },
+            "matchConditions": [
+                {
+                    "name": "names-an-image",
+                    "expression": "request.resource.resource == 'engineimages' || "
+                    "object.metadata.name.endsWith('-image')",
+                }
+            ],
+            "variables": [
+                {
+                    "name": "image",
+                    "expression": "request.resource.resource == 'engineimages' ? "
+                    "object.spec.image : object.value",
+                },
+                {
+                    "name": "oldImage",
+                    "expression": "request.operation == 'CREATE' ? '' : "
+                    "(request.resource.resource == 'engineimages' ? "
+                    "oldObject.spec.image : oldObject.value)",
+                },
+            ],
+            "validations": [
+                {
+                    "expression": f"variables.image.startsWith('{IMAGE_PREFIX}') || "
+                    "(request.operation == 'UPDATE' && variables.image == variables.oldImage)",
+                    "message": f"Longhorn runs only images under {IMAGE_PREFIX}",
+                }
+            ],
+        },
+    }
+    binding = {
+        "apiVersion": "admissionregistration.k8s.io/v1",
+        "kind": "ValidatingAdmissionPolicyBinding",
+        "metadata": {"name": name},
+        "spec": {"policyName": name, "validationActions": ["Deny"]},
     }
     return [policy, binding]
 

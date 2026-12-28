@@ -1,9 +1,8 @@
 # cloudflare-ddns — keeps the apex, game-server and WireGuard Cloudflare A records pointed at the router's WAN IP
 
-Runs `favonia/cloudflare-ddns` twice: one Deployment updates the **direct** (unproxied)
-records, the other a **proxied** one behind Cloudflare's edge
-(`k8s/roles/cloudflare-ddns/builder.py:manifests`). See repo-root `CLAUDE.md` for shared
-conventions.
+Runs one `favonia/cloudflare-ddns` Deployment for the proxied apex record and the DNS-only
+`valheim` and `wireguard` records (`k8s/roles/cloudflare-ddns/builder.py:deployment`). See
+repo-root `CLAUDE.md` for shared conventions.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -16,35 +15,35 @@ conventions.
 - **Version-and-digest-pinned image**: the digest pins, and the version tag puts the version
   in a Renovate PR's title.
 - **Secret** (a SOPS key, not a value): `cloudflare_dns_token`.
-- Both Deployments are `RollingUpdate` with one replica and no readinessProbe, so the
-  Kustomization's `wait` reads a pod Ready as soon as its container starts.
+- The Deployment is `RollingUpdate` with one replica and no readinessProbe, so the
+  Kustomization's `wait` reads the pod Ready as soon as its container starts.
 - **The Secret substitutes from `homelab-cluster-vars`.** The key above is a `${<key>}`
   placeholder in the published render. Flux substitutes the values from the
   `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so a rotated
-  value is live before cloudflare-ddns reconciles, and the restart checksum rolls both pods.
+  value is live before cloudflare-ddns reconciles, and the restart checksum rolls the pod.
   `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
-- **Its rollout.** The Kustomization's `wait` holds both Deployments' rollout. The restart
-  checksum the renderer stamps on each (below) rolls the pods.
+- **Its rollout.** The Kustomization's `wait` holds the Deployment's rollout. The restart
+  checksum the renderer stamps on it (below) rolls the pod.
 
 ## Notable
 
-- Renders **two** Deployments (`cloudflare-ddns-direct`, `cloudflare-ddns-proxied`), neither
-  named after the service.
-  Both restart on a Secret change, because the renderer makes every workload that reads its
-  own render's Secret a restart target
+- The Deployment restarts on a Secret change, because the renderer makes every workload that
+  reads its own render's Secret a restart target
   (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_the_stub_and_placeholder_renders_of_a_flux_owned_tag_carry_the_same_value`).
-- Neither Deployment pushes a heartbeat, so the rules below are the only watch on them.
+- **`PROXIED` is `is(<domain>)`, which is true for the apex alone.** It applies to a record the
+  updater creates. A record that exists keeps its proxy status.
+- **`DELETE_ON_STOP` stays unset**, which is `false`, so stopping the pod deletes no record.
+- The Deployment pushes no heartbeat, so the rules below are the only watch on it.
 - favonia's image serves no metrics, so two rule families watch it and page.
   `CloudflareDdnsUnavailable` in observability's `pods` group
-  (`k8s/roles/observability/files/rules/pods.yaml`) reads each Deployment's available
-  replicas. `CloudflareDdnsDirectUpdateSilent` and `CloudflareDdnsProxiedUpdateSilent` in
-  loki-homelab's `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` fire when a pod logs none of "are already up to date",
-  "Updated an outdated" or "Added a new" for 15 minutes. The pod name separates the two,
-  because both containers are named `cloudflare-ddns`.
-- One name's success line keeps an update-silent rule quiet while another name on the same
-  pod fails, so `CloudflareDdnsUpdateFailing` in the same file reads favonia's failure lines
-  from both pods. It fires on a second failed cycle in 15 minutes
-  (`tests/services/alert_rules/test_pods_rule_literals.py::test_the_cloudflare_ddns_failure_rule_matches_favonia_failures_on_both_pods`).
+  (`k8s/roles/observability/files/rules/pods.yaml`) reads the Deployment's available
+  replicas. `CloudflareDdnsUpdateSilent` in loki-homelab's
+  `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` fires when the pod logs none of
+  "are already up to date", "Updated an outdated" or "Added a new" for 15 minutes.
+- One name's success line keeps the update-silent rule quiet while another name fails, so
+  `CloudflareDdnsUpdateFailing` in the same file reads favonia's failure lines. It fires on a
+  second failed line in 15 minutes
+  (`tests/services/alert_rules/test_pods_rule_literals.py::test_the_cloudflare_ddns_failure_rule_matches_favonia_failures_on_the_updater_pod`).
 
 ## Editing
 

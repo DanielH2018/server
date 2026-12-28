@@ -134,6 +134,18 @@ loki.process "pods" {
     }
   }
 
+  // Drop zot's access lines for a read that succeeded: an info `HTTP API` line of a GET or HEAD
+  // answered 2xx. Kubelet probes and image pulls write most of them. A write, a refused read, a
+  // garbage-collection line, a warning and an error still ship. An authenticated request adds a
+  // `username` field, so string fields may sit between `module` and `method`.
+  stage.match {
+    selector = "{namespace=\"{{ k8s_namespace }}\", container=\"zot\"}"
+    stage.drop {
+      expression          = "^\\{\"time\":\"[^\"]*\",\"level\":\"info\",\"message\":\"HTTP API\",\"module\":\"http\",(?:\"[a-zA-Z]+\":\"[^\"]*\",)*\"method\":\"(?:GET|HEAD)\",\"path\":\"[^\"]*\",\"statusCode\":2[0-9][0-9],"
+      drop_counter_reason = "zot_routine_read"
+    }
+  }
+
   // Drop the CrowdSec LAPI's routine info lines, 91% of its volume measured 2026-11-19: the
   // AppSec allowlist skips and the 2xx access lines of agent and bouncer calls. A global
   // warn level would also hide the ban and `WAF block:` lines, which log at info.

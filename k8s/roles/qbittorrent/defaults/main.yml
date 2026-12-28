@@ -55,3 +55,8 @@ k8s_claims:
   - name: "{{ qbittorrent_k8s_claim }}"
     storage_class: "{{ qbittorrent_k8s_storage_class }}"
     size: "{{ qbittorrent_k8s_size }}"
+  # The sidecar's mod cache (scripts/renderer/builders/wireguard.py), a few MB.
+  - name: qbittorrent-modcache
+    storage_class: longhorn-nobackup
+    no_backup_reason: a cache of the Mullvad mod, which any start downloads again
+    size: 128Mi

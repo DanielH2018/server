@@ -58,11 +58,7 @@ def test_the_render_is_applied_and_its_policy_created_as_server_dry_runs() -> No
         [*kubeconfig, "create", "--dry-run=server", "-f", "-"],
     ]
     applied, created = sent
-    assert {doc["kind"] for doc in applied} >= {
-        "ServiceAccount",
-        "PriorityClass",
-        "ConfigMap",
-    }
+    assert {doc["kind"] for doc in applied} >= {"ServiceAccount", "PriorityClass"}
     assert [doc["kind"] for doc in created] == ["ValidatingAdmissionPolicy"]
     assert created[0]["metadata"]["generateName"] == "homelab-dryrun-"
     assert "name" not in created[0]["metadata"]

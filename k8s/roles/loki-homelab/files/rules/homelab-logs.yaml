@@ -231,37 +231,24 @@ groups:
       # A failed cycle logs none of the three success lines, so 15m (three cycles) without one is a
       # dead updater. CloudflareDdnsUpdateFailing covers a failure on one name of several.
       # The `pod` regex is the Deployment name plus ReplicaSet and pod suffixes. Edits restart Loki.
-      - alert: CloudflareDdnsDirectUpdateSilent
-        expr: absent_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-direct-.*"} |~ `are already up to date|Updated an outdated|Added a new` [15m])
+      - alert: CloudflareDdnsUpdateSilent
+        expr: absent_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-.*"} |~ `are already up to date|Updated an outdated|Added a new` [15m])
         labels:
           severity: warning
           service: cloudflare-ddns
         annotations:
           summary: >-
-            cloudflare-ddns: cloudflare-ddns-direct has logged no successful update in 15 minutes.
+            cloudflare-ddns: the updater has logged no successful update in 15 minutes.
           description: >-
-            The cloudflare-ddns-direct pod logged neither "already up to date" nor a record
-            change for 15 minutes, so neither the unproxied valheim record nor the wireguard
-            record is being kept current. Read the cloudflare-ddns-direct pod's log in the
-            homelab namespace.
-      - alert: CloudflareDdnsProxiedUpdateSilent
-        expr: absent_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-proxied-.*"} |~ `are already up to date|Updated an outdated|Added a new` [15m])
-        labels:
-          severity: warning
-          service: cloudflare-ddns
-        annotations:
-          summary: >-
-            cloudflare-ddns: cloudflare-ddns-proxied has logged no successful update in 15 minutes.
-          description: >-
-            The cloudflare-ddns-proxied pod logged neither "already up to date" nor a record
-            change for 15 minutes, so the proxied apex record is not being kept current. Read the
-            cloudflare-ddns-proxied pod's log in the homelab namespace.
-      # One updater keeps several names, and one name's success line keeps the silent rules
+            The cloudflare-ddns pod logged neither "already up to date" nor a record change for
+            15 minutes, so the apex, valheim and wireguard records are not being kept current.
+            Read the cloudflare-ddns pod's log in the homelab namespace.
+      # One updater keeps several names, and one name's success line keeps the silent rule
       # quiet while another name fails. favonia 1.18.0 logs exactly one of these lines per
-      # failed name per cycle, so `> 1` over 15m (three cycles) is two failed cycles.
+      # failed name per cycle, so `> 1` over 15m is two failed lines.
       - alert: CloudflareDdnsUpdateFailing
         expr: >-
-          sum by (pod) (count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-(direct|proxied)-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m])) > 1
+          sum by (pod) (count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m])) > 1
         labels:
           severity: warning
           service: cloudflare-ddns
@@ -321,3 +308,148 @@ groups:
             or once after a k3s upgrade that adds an object. Read the audit stream for the user and
             the object when nobody did either.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubernetesrbacchangedoutsideflux
+      # Authelia writes this line for each refused one-time code and security key. The match opens
+      # at the `msg` field, so a user name typed at the password step, which the JSON encoder
+      # escapes, cannot forge it.
+      - alert: AutheliaRepeatedWrongCodes
+        expr: >-
+          sum(count_over_time({job="k8s", container="authelia"} |~ `"msg":"Unsuccessful (TOTP|WebAuthn) authentication attempt` [1h])) > 2
+        labels:
+          severity: critical
+          service: authelia
+        annotations:
+          summary: 'authelia: repeated wrong one-time codes in the last hour.'
+          description: >-
+            {{ $value }} one-time codes or security keys were refused in an hour. If that was not you,
+            change your Authelia password now. Read the authelia pod's log for the address.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#autheliarepeatedwrongcodes
+      # The WarningUnresolved rule in the Prometheus rules reads ALERTS, which this ruler never
+      # writes. So these log warnings turn critical through a copy here under the same alert name:
+      # each needs a person to fix it, can stay true for days, and has no other alert that escalates
+      # the same fault. A copy holds when the warning's expression is true now and 12h, 24h, 36h and
+      # 48h ago, or 24h and 48h ago where the window is a day or more. It sums over pods, because a
+      # rollout renames them. Alertmanager holds the warning while its copy fires.
+      # DECIDED: the offsets, not `for: 48h`. Loki 3.7.11's ruler cannot restore the `for:` state of
+      # a rule that carries labels, so every Loki restart would start the 48 hours again.
+      - alert: WarningUnresolved
+        expr: |-
+          (
+            absent_over_time({job="k8s-audit", machine="daniel-box"}[1h])
+            and absent_over_time({job="k8s-audit", machine="daniel-box"}[1h] offset 12h)
+            and absent_over_time({job="k8s-audit", machine="daniel-box"}[1h] offset 24h)
+            and absent_over_time({job="k8s-audit", machine="daniel-box"}[1h] offset 36h)
+            and absent_over_time({job="k8s-audit", machine="daniel-box"}[1h] offset 48h)
+          )
+          or
+          (
+            absent_over_time({job="authlog", machine="daniel-box"}[3h])
+            and absent_over_time({job="authlog", machine="daniel-box"}[3h] offset 12h)
+            and absent_over_time({job="authlog", machine="daniel-box"}[3h] offset 24h)
+            and absent_over_time({job="authlog", machine="daniel-box"}[3h] offset 36h)
+            and absent_over_time({job="authlog", machine="daniel-box"}[3h] offset 48h)
+          )
+          or
+          (
+            absent_over_time({job="authlog", machine="daniel-server"}[3h])
+            and absent_over_time({job="authlog", machine="daniel-server"}[3h] offset 12h)
+            and absent_over_time({job="authlog", machine="daniel-server"}[3h] offset 24h)
+            and absent_over_time({job="authlog", machine="daniel-server"}[3h] offset 36h)
+            and absent_over_time({job="authlog", machine="daniel-server"}[3h] offset 48h)
+          )
+        labels:
+          severity: critical
+          service: loki-homelab
+          escalated_from: LokiSecurityLogSilent
+          escalated_service: loki-homelab
+        annotations:
+          summary: 'loki-homelab: the {{ $labels.job }} log has been missing for 48 hours.'
+          description: >-
+            {{ $labels.machine }} has shipped no {{ $labels.job }} line, checked across 48 hours. Read the
+            alloy pod's log on that host, then check that the host still writes the file.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
+      - alert: WarningUnresolved
+        expr: |-
+          sum(count_over_time({job="k8s", container="tft-assistant-crawler"} |= "the crawl failed and the next cycle tries again" [3h])) > 1
+          and on() sum(count_over_time({job="k8s", container="tft-assistant-crawler"} |= "the crawl failed and the next cycle tries again" [3h] offset 12h)) > 1
+          and on() sum(count_over_time({job="k8s", container="tft-assistant-crawler"} |= "the crawl failed and the next cycle tries again" [3h] offset 24h)) > 1
+          and on() sum(count_over_time({job="k8s", container="tft-assistant-crawler"} |= "the crawl failed and the next cycle tries again" [3h] offset 36h)) > 1
+          and on() sum(count_over_time({job="k8s", container="tft-assistant-crawler"} |= "the crawl failed and the next cycle tries again" [3h] offset 48h)) > 1
+        labels:
+          severity: critical
+          service: tft-assistant
+          escalated_from: TftAssistantCrawlFailing
+          escalated_service: tft-assistant
+        annotations:
+          summary: 'tft-assistant: the crawler has been failing for 48 hours.'
+          description: >-
+            The page serves stale matches. A line ending `401: Unknown apikey` means the Riot key expired;
+            k8s/roles/tft-assistant/CLAUDE.md, *Editing*, says how to rotate it.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
+      - alert: WarningUnresolved
+        expr: |-
+          sum(count_over_time({job="k8s", container="karakeep"} |= "inference job failed" [24h])) > 8
+          and on() sum(count_over_time({job="k8s", container="karakeep"} |= "inference job failed" [24h] offset 24h)) > 8
+          and on() sum(count_over_time({job="k8s", container="karakeep"} |= "inference job failed" [24h] offset 48h)) > 8
+        labels:
+          severity: critical
+          service: karakeep
+          escalated_from: KarakeepTaggingFailing
+          escalated_service: karakeep
+        annotations:
+          summary: 'karakeep: AI tagging has been failing for 48 hours.'
+          description: >-
+            New bookmarks get no AI tags. The karakeep log line names the error. A credit or billing error
+            means the Claude Console organization is out of credit or over its spend limit.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
+      - alert: WarningUnresolved
+        expr: |-
+          sum(count_over_time({job="k8s", container=~"crowdsec|crowdsec-agent"} |= "crowdsec_start: still missing" [30m])) > 0
+          and on() sum(count_over_time({job="k8s", container=~"crowdsec|crowdsec-agent"} |= "crowdsec_start: still missing" [30m] offset 12h)) > 0
+          and on() sum(count_over_time({job="k8s", container=~"crowdsec|crowdsec-agent"} |= "crowdsec_start: still missing" [30m] offset 24h)) > 0
+          and on() sum(count_over_time({job="k8s", container=~"crowdsec|crowdsec-agent"} |= "crowdsec_start: still missing" [30m] offset 36h)) > 0
+          and on() sum(count_over_time({job="k8s", container=~"crowdsec|crowdsec-agent"} |= "crowdsec_start: still missing" [30m] offset 48h)) > 0
+        labels:
+          severity: critical
+          service: crowdsec
+          escalated_from: CrowdsecRefreshFailing
+          escalated_service: crowdsec
+        annotations:
+          summary: 'crowdsec: it has failed to go fully online for 48 hours.'
+          description: >-
+            The rules are as old as the image, or the community blocklist is missing. Read the
+            `Error: cscli` lines in the crowdsec pods' logs.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
+      - alert: WarningUnresolved
+        expr: |-
+          count(sum by (pod) (count_over_time({job="k8s", container="configarr"} |~ `(?i)^[^\w]*(error|fatal)\b` [26h]))) > 1
+          and on() count(sum by (pod) (count_over_time({job="k8s", container="configarr"} |~ `(?i)^[^\w]*(error|fatal)\b` [26h] offset 24h))) > 1
+          and on() count(sum by (pod) (count_over_time({job="k8s", container="configarr"} |~ `(?i)^[^\w]*(error|fatal)\b` [26h] offset 48h))) > 1
+        labels:
+          severity: critical
+          service: configarr
+          escalated_from: ConfigarrSyncLoggedError
+          escalated_service: configarr
+        annotations:
+          summary: 'configarr: syncs have logged errors for 48 hours.'
+          description: >-
+            Daily syncs keep logging an ERROR or FATAL line, though their Jobs may have exited 0.
+            `kubectl -n homelab get jobs` lists the configarr Jobs; read the newest one's log.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
+      - alert: WarningUnresolved
+        expr: |-
+          sum(count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m])) > 1
+          and on() sum(count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m] offset 12h)) > 1
+          and on() sum(count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m] offset 24h)) > 1
+          and on() sum(count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m] offset 36h)) > 1
+          and on() sum(count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m] offset 48h)) > 1
+        labels:
+          severity: critical
+          service: cloudflare-ddns
+          escalated_from: CloudflareDdnsUpdateFailing
+          escalated_service: cloudflare-ddns
+        annotations:
+          summary: 'cloudflare-ddns: record updates have been failing for 48 hours.'
+          description: >-
+            A name the updaters manage is not following the WAN address. The failed line in the
+            cloudflare-ddns pod's log names the record.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
