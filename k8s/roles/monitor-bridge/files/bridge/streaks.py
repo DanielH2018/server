@@ -37,6 +37,19 @@ class StampedCache(TypedDict):
     msg: str
 
 
+@dataclass
+class R2Storage:
+    """The last R2 storage number read, held through answers that carry none.
+
+    `storage_bytes` None means none has been read since the process started. `unread_since` is
+    the time of the first answer without a number after the last one that had it.
+    """
+
+    storage_bytes: float | None = None
+    uploads: float = 0
+    unread_since: float | None = None
+
+
 class B2ProbeCache(TypedDict):
     """The B2 gate's last verdict and how long to hold it.
 
@@ -128,6 +141,7 @@ class State:
       b2_storage: When the last completed B2 listing ran and its verdict, or None before the
         first (`checks.b2.check_b2_storage`).
       r2_probe: The R2 usage cache (`checks.r2.check_r2_usage`).
+      r2_storage: The storage number that check holds.
       b2_lock_probe: The B2 Object Lock cache (`checks.b2.check_b2_object_lock`).
       r2_lock_probe: The R2 etcd lock canary cache (`checks.r2.check_r2_etcd_lock`).
       email_probe: The SMTP backstop cache (`checks.notify.email_backstop`).
@@ -151,6 +165,7 @@ class State:
     )
     b2_storage: tuple[float, CheckResult] | None = None
     r2_probe: ProbeCache = field(default_factory=_never_probed)
+    r2_storage: R2Storage = field(default_factory=R2Storage)
     b2_lock_probe: ProbeCache = field(default_factory=_never_probed)
     r2_lock_probe: ProbeCache = field(default_factory=_never_probed)
     email_probe: StampedCache = field(

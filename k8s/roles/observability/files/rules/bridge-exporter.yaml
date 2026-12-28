@@ -58,14 +58,14 @@ groups:
           requires: wan
         annotations:
           summary: >-
-            r2: {{ with query "homelab_check_detail{job='monitor-bridge',check='r2_usage'}" }}usage
-            is past 80% of the free tier on {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i
-            }}, {{ end }}{{ $s.Labels.detail }}{{ end }}.{{ else }}usage is past 80% of the free
-            tier on at least one arm.{{ end }}
+            r2: {{ with query "homelab_check_detail{job='monitor-bridge',check='r2_usage'}" }}the free-tier
+            check failed on {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i
+            }}, {{ end }}{{ $s.Labels.detail }}{{ end }}.{{ else }}usage is over the free-tier
+            limit or cannot be read.{{ end }}
           description: >-
-            Month-to-date R2 storage, Class A operations, Class B operations or incomplete multipart
-            uploads passed 80% of the free tier. Cloudflare offers no cap on R2, so this is the only
-            boundary.
+            R2 storage or operations passed 80% of the free tier, incomplete uploads passed their
+            limit, or Cloudflare gave no number. R2 has no cap. The log says which: `kubectl -n
+            homelab logs deploy/monitor-bridge | grep 'DOWN r2_usage '`.
           runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
       - alert: R2EtcdLockNotHolding
         expr: homelab_check_success{job="monitor-bridge", check="r2_etcd_lock"} == 0
@@ -110,9 +110,9 @@ groups:
         annotations:
           summary: >-
             healthchecks: {{ with query
-            "homelab_check_detail{job='monitor-bridge',check='healthchecks_drift'}" }}checks differ
-            from the documented schedule: {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }},
-            {{ end }}{{ $s.Labels.detail }}{{ end }}.{{ else }}a dead-man check differs from the
+            "homelab_check_detail{job='monitor-bridge',check='healthchecks_drift'}" }}paused or off
+            the documented schedule: {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }},
+            {{ end }}{{ $s.Labels.detail }}{{ end }}.{{ else }}a dead-man check is paused or off the
             documented schedule.{{ end }}
           description: >-
             The monitor-bridge log names each differing or missing slug. Fix the console, or
