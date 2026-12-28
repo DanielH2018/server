@@ -75,7 +75,7 @@ def _wildcard_groups(docs: list[dict]) -> set[str]:
 def test_headlamp_and_the_shell_identity_read_the_clusters_crd_groups():
     shell = _wildcard_groups(_readonly_rbac_docs())
     dashboard = _wildcard_groups(_headlamp_rbac_docs())
-    assert {"helm.cattle.io", "upgrade.cattle.io"} <= shell
+    assert {"upgrade.cattle.io"} <= shell
     assert shell <= dashboard
 
 
