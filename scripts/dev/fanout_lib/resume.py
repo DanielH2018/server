@@ -316,7 +316,10 @@ def resumable(
     live = live_landing(tools, pr)
     if live:
         return f"{name}: {live}, then run this again"
-    dirs = log_dirs() if dirs is None else dirs
+    try:
+        dirs = log_dirs() if dirs is None else dirs
+    except detach.UntrustedLogDir as refused:
+        return f"{name}: {refused}"
     if log is not None:
         try:
             logs = [LandingLog(str(log), log.read_text(errors="replace"))]

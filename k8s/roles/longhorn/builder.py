@@ -315,8 +315,8 @@ def ui_policy(ctx: Context) -> Manifest:
     """Fences the Longhorn UI, which proxies the manager API and has no login of its own.
 
     Upstream's policies select no UI pod, so without this one every pod can dial it and
-    skip the Authelia middleware on the `longhorn-ui` role's route. Traefik serves that
-    route, and homepage's Longhorn widget reads `/v1/nodes` through `longhorn-frontend`.
+    skip the Authelia middleware on the `longhorn-ui` role's route. Traefik is the one peer:
+    it serves the page, and the `GET /v1/nodes` route homepage's Longhorn widget reads.
     """
     return {
         "apiVersion": "networking.k8s.io/v1",
@@ -331,9 +331,8 @@ def ui_policy(ctx: Context) -> Manifest:
                     "from": [
                         {
                             **_namespace_peer(ctx["k8s_namespace"]),
-                            "podSelector": {"matchLabels": {"app": app}},
+                            "podSelector": {"matchLabels": {"app": "traefik"}},
                         }
-                        for app in ("traefik", "homepage")
                     ],
                     "ports": [{"protocol": "TCP", "port": 8000}],
                 }

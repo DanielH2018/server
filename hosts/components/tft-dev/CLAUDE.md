@@ -20,6 +20,11 @@ The notes the dev page writes go to a scratch store, which is gone at each resta
 write that gets past both gates reaches nothing kept. The unit reads no credential and no
 Riot key.
 
+The unit sees three paths of the operator's home directory, all read-only: the checkout, uv's
+Pythons and the read-only kubeconfig
+(`hosts/lib/tests/host_baselines/test_tft_dev_component.py::test_the_page_sees_three_read_only_paths_of_the_home_directory`).
+Its virtualenv and uv cache sit in `/var/cache/tft-dev`.
+
 ## Notable
 
 - **The unit reads the Service's ClusterIP once, at start.** The host resolves no cluster
@@ -32,6 +37,11 @@ Riot key.
   shows; a session working in a worktree of the app repository needs its own `tft dev`.
 - **The unit picks up a change to the app's Python only at its restart.** A change under
   `web/` needs none.
+- **The start takes `uv.lock` as it is.** `--frozen` stops uv from writing the lock file, which
+  the unit cannot. A Python version the checkout pins and uv has not installed fails the start:
+  run `uv sync` in the checkout once, which installs it.
+- **A checkout that is deleted and cloned again needs a restart of the unit**, because the bind
+  still holds the deleted directory.
 
 ## Deploy
 

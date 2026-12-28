@@ -10,10 +10,14 @@ Run: uv run pytest hosts/lib/tests/package_builder/test_host_package_tmpfiles_us
 """
 
 import json
+import re
 from pathlib import PurePosixPath
 
 import pytest
 
+from _k8s_render import pod_spec, rendered_docs
+from lib.estate import REPO_INVENTORY
+from lib.render_context import render_context
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.host_manifest import MANIFEST
 
@@ -25,6 +29,10 @@ HOME = PurePosixPath("/home") / SYS_USER
 SYSUSERS = "/usr/lib/sysusers.d/homelab.conf"
 HOMELAB_UIDS = range(900, 950)
 TMPFILES_DIRS = ("/usr/lib/tmpfiles.d/", "/etc/tmpfiles.d/")
+# Groups whose members manage the host's guests, containers or disks.
+HOST_MANAGEMENT_GROUPS = {"libvirt", "kvm", "docker", "disk", "lxd"}
+# A command that adds a user to a group, or a sysusers.d `m` line.
+MEMBERSHIP = re.compile(r"\b(?:usermod|gpasswd|adduser|groupmems)\b|^m\s")
 
 Files = dict[str, tuple[bytes, int]]
 
@@ -75,6 +83,57 @@ def test_a_tmpfiles_line_naming_an_undeclared_user_is_reported(packages):
     }
 
     assert undeclared_users(files) == {"planted"}
+
+
+def media_subpaths() -> set[str]:
+    """Every `media-data` subPath a pod mounts, with each folder above it."""
+    found = set()
+    for _role, _tpl, doc in rendered_docs():
+        spec = pod_spec(doc)
+        volumes = {
+            volume["name"]
+            for volume in spec.get("volumes") or []
+            if volume.get("persistentVolumeClaim", {}).get("claimName") == "media-data"
+        }
+        for container in [
+            *(spec.get("initContainers") or []),
+            *(spec.get("containers") or []),
+        ]:
+            for mount in container.get("volumeMounts") or []:
+                if mount["name"] in volumes and "subPath" in mount:
+                    path = PurePosixPath(mount["subPath"])
+                    found |= {str(p) for p in (path, *path.parents) if str(p) != "."}
+    return found
+
+
+def folders_the_kubelet_would_create(files: Files) -> set[str]:
+    """The mounted `media-data` folders no tmpfiles line creates for a user other than root."""
+    root = render_context(None, "daniel-box", inventory=REPO_INVENTORY)[
+        "media_volume_host_path"
+    ]
+    made = {
+        fields[1]
+        for fields in tmpfiles_lines(files)
+        if fields[0] == "d" and fields[3] not in {"-", "root"}
+    }
+    return {folder for folder in media_subpaths() if f"{root}/{folder}" not in made}
+
+
+def test_a_tmpfiles_line_creates_every_media_folder_a_pod_mounts(packages):
+    """The kubelet creates a missing subPath as root, and the media apps run as another user."""
+    assert {"artwork/jellyfin-people", "media/music"} <= media_subpaths()
+    assert folders_the_kubelet_would_create(packages["daniel-box"]) == set()
+
+
+def test_a_media_folder_with_no_tmpfiles_line_is_reported(packages):
+    conf = "/usr/lib/tmpfiles.d/homelab-media-volume.conf"
+    body, mode = packages["daniel-box"][conf]
+    kept = b"".join(
+        line for line in body.splitlines(keepends=True) if b"media/music" not in line
+    )
+    files = {**packages["daniel-box"], conf: (kept, mode)}
+
+    assert folders_the_kubelet_would_create(files) == {"media/music"}
 
 
 def test_every_tmpfiles_d_file_a_package_ships_is_applied_by_reconcile_on_install(
@@ -167,3 +226,44 @@ def test_a_fresh_daniel_box_gets_the_folders_the_media_apps_start_on(packages):
     created = {f[1] for f in tmpfiles_lines(packages["daniel-box"]) if f[0] == "d"}
 
     assert {"/srv/media/media/tv", "/srv/media/media/movies"} <= created
+
+
+def operator_groups(files: Files) -> set[str]:
+    """The management groups a package adds the operator to, and any group a variable names."""
+    words = {
+        word
+        for body, _mode in files.values()
+        for line in body.decode(errors="replace").splitlines()
+        if MEMBERSHIP.search(line)
+        and SYS_USER in (named := re.split(r"[\s,\"']+", line))
+        for word in named
+    }
+    return {w for w in words if w in HOST_MANAGEMENT_GROUPS or w.startswith("$")}
+
+
+def test_no_package_joins_the_operator_to_a_host_management_group(packages):
+    socket = packages["daniel-box"]["/usr/lib/systemd/system/worktree-holders.socket"]
+    assert b"usermod -aG worktree-holders ubuntu" in socket[0]
+    every = {**packages, "daniel-pi5": host_mode.render_host("daniel-pi5").files}
+    assert {
+        host: groups for host in every if (groups := operator_groups(every[host]))
+    } == {}
+
+
+@pytest.mark.parametrize(
+    ("line", "group"),
+    [
+        ('usermod -aG "$group" ubuntu', "$group"),
+        ("gpasswd -a ubuntu docker", "docker"),
+        ("m ubuntu libvirt", "libvirt"),
+    ],
+)
+def test_a_line_that_joins_the_operator_to_one_is_reported(line, group):
+    assert operator_groups({"/usr/lib/planted": (line.encode(), 0o755)}) == {group}
+
+
+def test_the_libvirt_socket_belongs_to_root(packages):
+    dropin = packages["daniel-server"][
+        "/usr/lib/systemd/system/libvirtd.socket.d/50-homelab.conf"
+    ]
+    assert "SocketGroup=root" in dropin[0].decode().splitlines()

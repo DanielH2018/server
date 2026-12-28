@@ -3,13 +3,11 @@
 `k8s/roles/pihole/builder.py:verify` runs this script. The renderer emits the Job into
 `pihole-verify`, which starts only after `pihole-deferred` is Ready (target slice D5).
 
-It does what the Ansible tasks "Reconcile the declared adlists and regex denies into
-gravity.db" and "Rebuild gravity after a blocklist change" did, without an exec into either pod.
+It reconciles the declared adlists into each gravity.db without an exec into either pod.
 Each FTL serves Pi-hole v6's REST API on its web port, and each instance has its own Service
 (`pihole` and `pihole-2-web`), so the Job reaches each FTL by name:
 
 - every declared adlist that is absent is added, and one whose `enabled` differs is updated;
-- every declared regex deny that is absent is added;
 - the declared state is read back, so a write the API accepted and did not store fails;
 - if either instance changed, gravity rebuilds on both, so the two stay equivalent. Each run
   downloads big.oisd and takes about one to two minutes.
@@ -26,8 +24,7 @@ script connects only through `flux_job_connect`.
 Environment:
     PIHOLE_TARGETS   space-separated `<instance>=<base URL>` pairs, one per FTL.
     PIHOLE_PASSWORD  the admin password, from the `pihole-env` Secret.
-    DECLARED_PATH    the JSON file holding `adlists` and `regex_deny`, as the role's defaults
-                     declare them.
+    DECLARED_PATH    the JSON file holding `adlists`, as the role's defaults declare them.
 
 Exit 0 when both instances match the declaration, 1 when anything fails, naming it.
 
@@ -141,10 +138,6 @@ class Api:
         lists = self.json("GET", "/api/lists?type=block").get("lists") or []
         return {item["address"]: item for item in lists}
 
-    def regex_denies(self) -> set[str]:
-        domains = self.json("GET", "/api/domains/deny/regex").get("domains") or []
-        return {item["domain"] for item in domains}
-
     def write(self, method: str, path: str, body: Mapping) -> None:
         """Sends a write and fails on any error FTL reports inside a success answer."""
         answer = self.json(method, path, body)
@@ -175,18 +168,13 @@ def drift(api: Api, declared: Mapping) -> list[str]:
             lines.append(f"adlist {address} is absent")
         elif bool(live[address].get("enabled")) != enabled:
             lines.append(f"adlist {address} has enabled={not enabled}")
-    regex = api.regex_denies()
-    lines += [
-        f"regex deny {r} is absent" for r in declared["regex_deny"] if r not in regex
-    ]
     return lines
 
 
 def reconcile(api: Api, declared: Mapping) -> list[str]:
     """Writes what differs, then reads it back. Returns one line per write; none means a match.
 
-    Mirrors the Ansible task: an absent adlist is added, an enabled flag that differs is set,
-    an absent regex deny is added. Nothing is ever deleted.
+    An absent adlist is added, and an enabled flag that differs is set. Nothing is ever deleted.
 
     Raises:
         Failed: A write was refused, or the read-back still differs.
@@ -221,16 +209,6 @@ def reconcile(api: Api, declared: Mapping) -> list[str]:
                 },
             )
             lines.append(f"set adlist {address} enabled={enabled}")
-    regex = api.regex_denies()
-    for pattern in declared["regex_deny"]:
-        if pattern not in regex:
-            # FTL compiles the pattern before storing it, so an invalid one fails here.
-            api.write(
-                "POST",
-                "/api/domains/deny/regex",
-                {"domain": pattern, "comment": COMMENT, "groups": [0], "enabled": True},
-            )
-            lines.append(f"added regex deny {pattern}")
     if lines:
         missed = drift(api, declared)
         if missed:

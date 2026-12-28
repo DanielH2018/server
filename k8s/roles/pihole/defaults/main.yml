@@ -63,7 +63,3 @@ pihole_k8s_adlists:
     enabled: 1
   - address: https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts
     enabled: 0
-# domainlist type 3 = regex deny.
-pihole_k8s_regex_deny:
-  - '(\.|^)logs\.roku\.com$'
-  - '(\.|^)ads\.samsung\.com$'

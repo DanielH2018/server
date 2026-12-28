@@ -102,6 +102,9 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   active. Step 2 starts every other enabled unit that is not active. Step 3 restarts the set.
   Each unit gets at most one call per run, preceded by `systemctl reset-failed`, and no call
   uses `--no-block`.
+- **A changed socket.** systemd refuses to start a socket while its service runs. Reconcile
+  therefore stops the running service of the same name, restarts the socket, and starts the
+  service again.
 - **A unit the package drops.** Step 1 stops a dropped `homelab-*` unit. A template such as
   `homelab-rootq@.service` gets no call of its own, because systemd refuses one. Reconcile stops
   its loaded instances instead, once their file has gone. A dropped unit without the `homelab-`
@@ -1404,7 +1407,8 @@ Every `k3s` subcommand needs root.
 1. Copy aside the apt sources the host's packages own. `do-release-upgrade` writes
    `Enabled: no` into every source whose URI is not an Ubuntu mirror. That covers
    `homelab.sources`, which `homelab-updater` reads as its only source list. It also covers
-   `github-cli.sources` on the cluster nodes. Unowned files in the
+   `github-cli.sources` on the cluster nodes and `homelab-google-chrome.sources` on daniel-box.
+   Unowned files in the
    directory are left out, and `do-release-upgrade` disables those for good.
 
     ```bash
