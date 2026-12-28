@@ -49,6 +49,7 @@ setup on the devices you still have.
 1. **Email, GitHub and Cloudflare.** Sign the device out on each account's security page. Whoever
    holds the email account can reset most of the others. On GitHub, also delete the device's SSH
    key and any token it held.
+1. Sign the device out of every account that stores any part of the recovery kit.
 1. **Notes sync.** The Obsidian plugin keeps its password on the device. Rotate
    `livesync_db_password` and `livesync_sync_token`, then enter both on every device you still
    have. The notes already on the lost device stay there until it is erased.
