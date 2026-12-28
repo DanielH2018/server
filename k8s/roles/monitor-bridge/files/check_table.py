@@ -50,6 +50,7 @@ CHECKS: tuple[PushCheck, ...] = (
     PushCheck(name="ha_heartbeat", fn=service.check_ha_heartbeat),
     # Its own row, not an arm of cloudflare_ips_drift, whose failure would then hide behind the WAN gate.
     PushCheck(name="ha_trusted_proxies", fn=ha_http.check_ha_trusted_proxies, gate="startup_grace"),
+    PushCheck(name="ha_repairs", fn=ha_http.check_ha_repairs, gate="startup_grace"),
     # The producer is the bridge re-reading the newest result each cycle, not the 6-hourly run; the
     # staleness arm catches a dead scheduler.
     PushCheck(name="speedtest", fn=host_edge.check_speedtest, gate="startup_grace"),
