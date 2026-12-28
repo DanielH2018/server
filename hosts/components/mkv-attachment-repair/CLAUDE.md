@@ -1,7 +1,9 @@
 # `hosts/components/mkv-attachment-repair` — the mkv font-attachment repair on `daniel-box`
 
 A host timer that repairs the mkv font-attachment names that break burned-in subtitles, and the
-heartbeat that reports it. `homelab-daniel-box` ships both.
+heartbeat that reports it. `homelab-daniel-box` ships both, with both timers paused: the
+package enables neither, lists no check and removes the last verdict file. The scripts stay
+installed, so a `--dry-run` still names the files the repair would rewrite.
 
 ## Autonomous-role contract (it rewrites media file headers with no human in the loop)
 
@@ -9,8 +11,8 @@ heartbeat that reports it. `homelab-daniel-box` ships both.
   `mkv_attachment_repair_cron_minute`, rewrites an mkv header in place with `mkvpropedit` to
   rename a font attachment jellyfin-ffmpeg refuses. Header only, never a stream, and it never
   deletes a file. ASS scripts reference fonts by family name, not by attachment filename.
-- **Mode (explicit + reversible):** the timer's enable link arms it. `--dry-run` reports the
-  renames and changes nothing. Dropping the component from `hosts/daniel-box/package.yml` stops
+- **Mode (explicit + reversible):** the timer's enable link arms it, and `when: "false"` in
+  component.yml holds the link off. `--dry-run` reports the renames and changes nothing. Dropping the component from `hosts/daniel-box/package.yml` stops
   the timer on the install that drops it.
 - **Authoritative sources:** the host's `mkvmerge -J` on the file itself, under
   `media_volume_host_path`. A rename counts only when a second `mkvmerge -J` reads the new name

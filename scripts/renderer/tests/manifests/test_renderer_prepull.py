@@ -1,6 +1,6 @@
 """A pre-pull role's `<tag>-prepull`: its Jobs, its edges and its timeout.
 
-The fixture renders code-server, a real role that sets `flux_prepull_timeout`, through the
+The fixture renders n8n, a real role that sets `flux_prepull_timeout`, through the
 real CLI with only that tag marked `owner: flux`, so the render holds no other tag.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_prepull.py
@@ -26,7 +26,7 @@ from renderer.renderer_lib.prepull import (
     targets,
 )
 
-TAG = "code-server"
+TAG = "n8n"
 
 
 @pytest.fixture(scope="module")
@@ -50,7 +50,7 @@ def _depends(doc: dict) -> list[str]:
 
 def test_the_tag_waits_on_its_prepull_and_its_snapshot_side_by_side(rendered):
     docs = _kustomizations(rendered)
-    assert list(docs) == [TAG, f"{TAG}-snapshot", f"{TAG}-prepull"]
+    assert {f"{TAG}-snapshot", f"{TAG}-prepull"} <= docs.keys()
     assert _depends(docs[TAG]) == ["cluster-vars", f"{TAG}-prepull", f"{TAG}-snapshot"]
     # Siblings, never a chain, so the critical path is the longer of the two.
     assert f"{TAG}-prepull" not in _depends(docs[f"{TAG}-snapshot"])

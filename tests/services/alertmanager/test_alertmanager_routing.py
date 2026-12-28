@@ -114,9 +114,16 @@ ROUTED = [
     (
         "homelab-logs.yaml",
         [
+            "AutheliaRepeatedWrongCodes/authelia",
             "HostFilesystemRemountedReadOnly/longhorn",
             "KubernetesPodSessionOpened/k3s",
             "KubernetesRbacChangedOutsideFlux/k3s",
+            "WarningUnresolved/cloudflare-ddns",
+            "WarningUnresolved/configarr",
+            "WarningUnresolved/crowdsec",
+            "WarningUnresolved/karakeep",
+            "WarningUnresolved/loki-homelab",
+            "WarningUnresolved/tft-assistant",
         ],
     ),
     (

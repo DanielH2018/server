@@ -7,8 +7,7 @@ slskd_k8s_soularr_image: ghcr.io/mrusse/soularr:1.2.4@sha256:4757a63ceed7a47b195
 k8s_autodeploy: false
 k8s_autodeploy_reason: "VPN-gated pod — a bump that breaks the WireGuard sidecar or slskd's start fails the tunnel gate and holds every promotion; it lands by hand through land.sh, as qbittorrent's does"
 
-# slskd's app dir and the sidecar's wg0.conf and mod cache share this claim's root, as
-# qbittorrent's do. Nothing here is hard to rebuild: transfer history and the mod cache.
+# slskd's app dir, which holds its transfer history.
 slskd_k8s_claim: slskd-config
 slskd_k8s_storage_class: longhorn-nobackup
 slskd_k8s_size: 2Gi
@@ -24,9 +23,13 @@ slskd_k8s_transfer_retention_minutes: 10080
 slskd_k8s_download_retention_minutes: 43200
 
 slskd_k8s_media_claim: media-data
-# Downloads land in torrents/slskd, which Lidarr reads at the same /data/torrents/slskd path.
-slskd_k8s_downloads_dir: /data/torrents/slskd
-slskd_k8s_incomplete_dir: /data/torrents/slskd-incomplete
+# The one folder of the shared volume that slskd and Soularr mount. Lidarr reads it at the same
+# /data/torrents/slskd path.
+slskd_k8s_downloads_subpath: torrents/slskd
+slskd_k8s_downloads_dir: "/data/{{ slskd_k8s_downloads_subpath }}"
+# On the downloads mount, so finishing a file is a rename. The dot keeps slskd's clean-up of
+# finished files out of it: that walk skips a hidden folder.
+slskd_k8s_incomplete_dir: "{{ slskd_k8s_downloads_dir }}/.incomplete"
 
 # The tunnel: qbittorrent's values (see its defaults for the LAN_NETWORKS /15 trap).
 slskd_k8s_mullvad_location: us-qas
@@ -63,8 +66,13 @@ slskd_k8s_soularr_mem_request: 64Mi
 k8s_claims:
   - name: "{{ slskd_k8s_claim }}"
     storage_class: "{{ slskd_k8s_storage_class }}"
-    no_backup_reason: transfer history and the mod cache, nothing hard to rebuild
+    no_backup_reason: transfer history, nothing hard to rebuild
     size: "{{ slskd_k8s_size }}"
+  # The sidecar's mod cache (scripts/renderer/builders/wireguard.py), a few MB.
+  - name: slskd-modcache
+    storage_class: longhorn-nobackup
+    no_backup_reason: a cache of the Mullvad mod, which any start downloads again
+    size: 128Mi
 
 render_secrets:
   # The Soulseek network login slskd connects with.

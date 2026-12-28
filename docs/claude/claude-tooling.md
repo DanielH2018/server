@@ -342,7 +342,7 @@ Reads live Home Assistant state, authed with the SOPS `claude_ha_token`. `ha aut
 
 ## `homelab-ui` MCP server
 
-A headless Chromium Claude drives against the LAN routes, so it can *see* a service's UI
+A headless Google Chrome Claude drives against the LAN routes, so it can *see* a service's UI
 (navigate, click, type, accessibility snapshot, screenshot) rather than infer it from a status
 code. `probe.py health` cannot cover this: readiness flips a Deployment to Available while the
 UI behind it is broken. The server is registered at user scope, so it is per-operator config
@@ -353,7 +353,7 @@ rather than a repo file. `scripts/diagnostics/ui_mcp.sh` launches it.
 The wrapper supplies all three.
 
 - **DNS.** This host's resolver bypasses the LAN DNS, so `.local.<domain>` does not resolve to
-  the cluster edge from a shell. The wrapper passes Chromium `--host-resolver-rules` pinned to
+  the cluster edge from a shell. The wrapper passes Chrome `--host-resolver-rules` pinned to
   the MetalLB ingress VIP — the browser equivalent of the `curl --resolve` pin
   `lib/observability.py`'s `k8s_endpoint` documents.
 - **Auth.** Every `*.local.<domain>` route is Authelia `one_factor`, so the context loads a
@@ -361,8 +361,9 @@ The wrapper supplies all three.
   `keepMeLoggedIn`. Without it the session config's `inactivity: '5m'`
   would expire the cookie between two idle minutes, where `remember_me: '1M'` applies only
   when the login asks for it.
-- **Identity.** Every session signs in as the `claude-agent` Authelia account (no groups, no
-  TOTP), never as the operator. `ui_login.py --check` refuses a state file that holds another
+- **Identity.** A session signs in as the `claude-agent` Authelia account, or as `claude-unix`
+  when it runs as the UNIX user `claude`. Neither has groups or TOTP, and no session signs in as
+  the operator. `ui_login.py --check` refuses a state file that holds another
   account's session, so the wrapper mints a new one.
 - **Secrecy.** `domain` is SOPS-encrypted, so the config is generated into a 0600 file at launch
   instead of being written into `~/.claude.json`.
@@ -370,20 +371,22 @@ The wrapper supplies all three.
 The agent user `claude` has no age key, so it takes the login from
 `~/.config/homelab-ui/credentials.json`, which the host's package renders. `ui_login.py` reads
 that file when it exists and SOPS otherwise. `docs/claude/sessions/claude-agent-user.md`,
-*The homelab-ui login*, has the account's reach. The agent's own Node, `playwright-mcp`, Chromium and user-scope `homelab-ui`
+*The homelab-ui login*, has the account's reach. The agent's own Node, `playwright-mcp` and user-scope `homelab-ui`
 registration come from `homelab-claude-agent-browser.service` in the `claude-code` host
 component (`hosts/components/claude-code/`), behind `claude_code_agent_homelab_ui_enabled`. That registration passes `NODE_BIN`, because the
 wrapper's default is a Node path in the operator's home.
 
-`ui_mcp.sh` runs `playwright-mcp install-browser chromium` before it starts the server, for
-either user. The install uses the playwright-mcp the wrapper is about to launch, so the
-Chromium revision always matches it, and a playwright-mcp update needs no hand install. A launch
-that finds the browser downloads nothing. The first launch after an update downloads about
-150 MB inside Claude Code's MCP startup timeout; if the client gives up, the next launch
-finishes the download. A failed install stops the launch.
+`ui_mcp.sh` starts `/opt/google/chrome/chrome` with its sandbox on, for either user. Without
+Chrome it prints the install command and starts no server (*Google Chrome on daniel-box*, below).
+`unattended-upgrades` updates Chrome apart from playwright-mcp. If a Chrome update breaks the
+browser tools, update playwright-mcp.
 
 `ui_login.py --verify <svc>` proves the cookie reaches the backend without involving the browser,
 and it reads a portal 302 as a failure rather than as a reachable service.
+
+After a refused password, `ui_login.py` posts no password for five minutes
+(`scripts/diagnostics/ui_login.py:REFUSED_HOLD`). Authelia bans an address after three refused
+passwords, and every session on a host shares one. The error names the seconds left.
 
 ### Google Chrome on daniel-box
 
@@ -408,7 +411,7 @@ it runs as `claude`. Both print
 ```bash
 setpriv --no-new-privs /opt/google/chrome/chrome --headless --disable-gpu \
   --user-data-dir=/tmp/chrome-check-ubuntu --dump-dom 'data:text/html,<p>sandbox-ok</p>'; echo "exit $?"
-sudo runuser -u claude -- env HOME=/var/lib/claude setpriv --no-new-privs \
+sudo runuser -u claude -- env HOME=/var/lib/claude TMPDIR=/tmp setpriv --no-new-privs \
   /opt/google/chrome/chrome --headless --disable-gpu \
   --user-data-dir=/tmp/chrome-check-claude --dump-dom 'data:text/html,<p>sandbox-ok</p>'; echo "exit $?"
 ```
@@ -433,7 +436,7 @@ is three steps, and needs no session restart:
 
 ```bash
 uv run python scripts/diagnostics/ui_login.py            # re-mint
-uv run python scripts/diagnostics/ui_login.py --verify homepage   # the file is good
+uv run python scripts/diagnostics/ui_login.py --verify freshrss   # the file is good
 ```
 
 then `mcp__homelab-ui__browser_close` followed by any `mcp__homelab-ui__browser_navigate`.
@@ -503,7 +506,8 @@ with the Viewer role, which is the half a 302 cannot prove: the forward-auth mid
 the backend is reached, so only the logged-in identity shows the OIDC round trip finished.
 OIDC login is LAN-only: `root_url` pins the callback to `grafana.local.<domain>`.
 
-**This tier is how a Claude session verifies a Grafana board.** A
+**This tier is how a Claude session verifies a Grafana board.** It runs as the operator's UNIX
+user. Grafana does not admit `claude-unix`, so the tier skips for the UNIX user `claude`. A
 `mcp__homelab-ui__browser_navigate` to `/d/<uid>/` lands on Grafana's own login page — the
 admin form stays on as break-glass and as the intended public path — and getting past it by hand
 means clicking "Sign in with Authelia" and then re-checking the panels anyway. The tier does
@@ -556,10 +560,11 @@ longhorn, turns the ordinary session away at the portal. Launching `ui_mcp.sh --
 mints a second, short-lived session and browses with it. The `-m ui` tests for those services
 mint their own the same way. Neither asks for a code.
 
-**Neither account may change most apps it opens.** An entry's `claude_access` key narrows both
-accounts below the entry's tier, and
-`k8s/roles/authelia/builder_lib/claude_rules.py:claude_rules` renders it into
-Authelia's rules. A refused write answers 403. Make a change to such an app through its own
+**No Claude account changes an app through its `.local` name.** One Authelia rule refuses every
+POST, PUT, PATCH and DELETE by the three accounts, except the paths an entry lists as
+`post_reads`. An entry's `claude_access` key also says which accounts read the app.
+`k8s/roles/authelia/builder_lib/claude_rules.py:claude_rules` renders both. A refused write
+answers 403. Make a change to such an app through its own
 route: the repo, `land.sh`, or the scoped MQTT login for a Zigbee device.
 
 **That tier logs in as `claude-ui`, not as the operator.** It is an Authelia user that exists
