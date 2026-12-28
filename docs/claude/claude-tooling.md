@@ -361,8 +361,9 @@ The wrapper supplies all three.
   `keepMeLoggedIn`. Without it the session config's `inactivity: '5m'`
   would expire the cookie between two idle minutes, where `remember_me: '1M'` applies only
   when the login asks for it.
-- **Identity.** Every session signs in as the `claude-agent` Authelia account (no groups, no
-  TOTP), never as the operator. `ui_login.py --check` refuses a state file that holds another
+- **Identity.** A session signs in as the `claude-agent` Authelia account, or as `claude-unix`
+  when it runs as the UNIX user `claude`. Neither has groups or TOTP, and no session signs in as
+  the operator. `ui_login.py --check` refuses a state file that holds another
   account's session, so the wrapper mints a new one.
 - **Secrecy.** `domain` is SOPS-encrypted, so the config is generated into a 0600 file at launch
   instead of being written into `~/.claude.json`.
@@ -384,6 +385,10 @@ finishes the download. A failed install stops the launch.
 
 `ui_login.py --verify <svc>` proves the cookie reaches the backend without involving the browser,
 and it reads a portal 302 as a failure rather than as a reachable service.
+
+After a refused password, `ui_login.py` posts no password for five minutes
+(`scripts/diagnostics/ui_login.py:REFUSED_HOLD`). Authelia bans an address after three refused
+passwords, and every session on a host shares one. The error names the seconds left.
 
 ### Google Chrome on daniel-box
 
@@ -433,7 +438,7 @@ is three steps, and needs no session restart:
 
 ```bash
 uv run python scripts/diagnostics/ui_login.py            # re-mint
-uv run python scripts/diagnostics/ui_login.py --verify homepage   # the file is good
+uv run python scripts/diagnostics/ui_login.py --verify freshrss   # the file is good
 ```
 
 then `mcp__homelab-ui__browser_close` followed by any `mcp__homelab-ui__browser_navigate`.
@@ -503,7 +508,8 @@ with the Viewer role, which is the half a 302 cannot prove: the forward-auth mid
 the backend is reached, so only the logged-in identity shows the OIDC round trip finished.
 OIDC login is LAN-only: `root_url` pins the callback to `grafana.local.<domain>`.
 
-**This tier is how a Claude session verifies a Grafana board.** A
+**This tier is how a Claude session verifies a Grafana board.** It runs as the operator's UNIX
+user. Grafana does not admit `claude-unix`, so the tier skips for the UNIX user `claude`. A
 `mcp__homelab-ui__browser_navigate` to `/d/<uid>/` lands on Grafana's own login page — the
 admin form stays on as break-glass and as the intended public path — and getting past it by hand
 means clicking "Sign in with Authelia" and then re-checking the panels anyway. The tier does
@@ -556,10 +562,11 @@ longhorn, turns the ordinary session away at the portal. Launching `ui_mcp.sh --
 mints a second, short-lived session and browses with it. The `-m ui` tests for those services
 mint their own the same way. Neither asks for a code.
 
-**Neither account may change most apps it opens.** An entry's `claude_access` key narrows both
-accounts below the entry's tier, and
-`k8s/roles/authelia/builder_lib/claude_rules.py:claude_rules` renders it into
-Authelia's rules. A refused write answers 403. Make a change to such an app through its own
+**No Claude account changes an app through its `.local` name.** One Authelia rule refuses every
+POST, PUT, PATCH and DELETE by the three accounts, except the paths an entry lists as
+`post_reads`. An entry's `claude_access` key also says which accounts read the app.
+`k8s/roles/authelia/builder_lib/claude_rules.py:claude_rules` renders both. A refused write
+answers 403. Make a change to such an app through its own
 route: the repo, `land.sh`, or the scoped MQTT login for a Zigbee device.
 
 **That tier logs in as `claude-ui`, not as the operator.** It is an Authelia user that exists

@@ -149,7 +149,10 @@ def test_the_one_factor_rule_is_scoped_like_the_wildcard_it_replaces():
     RFC1918 `networks` list, so a non-LAN source still falls through to two_factor."""
     rules = _rendered_rules()
     wildcard = next(
-        r for r in rules if _domains(r) == [f"*.local.{host_context()['domain']}"]
+        r
+        for r in rules
+        if r["policy"] == "one_factor"
+        and _domains(r) == [f"*.local.{host_context()['domain']}"]
     )
     generated = next(
         r
@@ -210,34 +213,47 @@ def _claude_policy(user, hostname, method="GET", path="/"):
     return _policy(_rendered_rules(), host, "10.0.0.5", groups, user, method, path)
 
 
-# What each account may do, by hostname: the two reads, then whether a write passes.
+CLAUDE_ACCOUNTS = ("claude-unix", "claude-agent", "claude-ui")
+
+# What each of CLAUDE_ACCOUNTS may read, by hostname. `brand-new` has no entry.
 CLAUDE_REACH = {
-    "homepage": ("one_factor", "one_factor", True),
-    "zigbee2mqtt": ("deny", "deny", False),
-    "sonarr": ("deny", "one_factor", False),
-    "radarr": ("deny", "one_factor", False),
-    "lidarr": ("deny", "one_factor", False),
-    "prowlarr": ("deny", "one_factor", False),
-    "slskd": ("one_factor", "one_factor", False),
-    "tft": ("one_factor", "one_factor", False),
-    "longhorn": ("two_factor", "two_factor", False),
-    "maintainerr": ("deny", "deny", False),
-    "airflow": ("two_factor", "two_factor", False),
-    "deploy": ("two_factor", "two_factor", False),
-    "karma": ("deny", "two_factor", False),
+    "homepage": ("deny", "one_factor", "one_factor"),
+    "artifacts": ("deny", "one_factor", "one_factor"),
+    "grafana": ("deny", "one_factor", "one_factor"),
+    "freshrss": ("one_factor", "one_factor", "one_factor"),
+    "headlamp": ("one_factor", "one_factor", "one_factor"),
+    "brand-new": ("one_factor", "one_factor", "one_factor"),
+    "zigbee2mqtt": ("deny", "deny", "deny"),
+    "sonarr": ("deny", "deny", "one_factor"),
+    "radarr": ("deny", "deny", "one_factor"),
+    "lidarr": ("deny", "deny", "one_factor"),
+    "prowlarr": ("deny", "deny", "one_factor"),
+    "slskd": ("one_factor", "one_factor", "one_factor"),
+    "tft": ("one_factor", "one_factor", "one_factor"),
+    "longhorn": ("two_factor", "two_factor", "two_factor"),
+    "maintainerr": ("deny", "deny", "deny"),
+    "airflow": ("two_factor", "two_factor", "two_factor"),
+    "deploy": ("two_factor", "two_factor", "two_factor"),
+    "karma": ("deny", "deny", "two_factor"),
 }
 
 
 @pytest.mark.parametrize("hostname", CLAUDE_REACH)
 def test_claudes_accounts_reach_what_the_entry_declares(hostname):
     # fact: k8s/roles/authelia/CLAUDE.md#A service's tier is `auth_tier` on its `containers_list` entry, and an entry without one fails the render
-    agent, tests, writes = CLAUDE_REACH[hostname]
-    assert _claude_policy("claude-agent", hostname) == agent
-    assert _claude_policy("claude-ui", hostname) == tests
-    for user in ("claude-agent", "claude-ui"):
+    for user, read in zip(CLAUDE_ACCOUNTS, CLAUDE_REACH[hostname], strict=True):
+        assert _claude_policy(user, hostname) == read, user
         for method in ("POST", "PUT", "PATCH", "DELETE"):
-            passed = _claude_policy(user, hostname, method, "/api/x") != "deny"
-            assert passed is writes, (user, method)
+            policy = _claude_policy(user, hostname, method, "/api/x")
+            assert policy == "deny", (user, method)
+
+
+def test_the_write_rule_names_claudes_accounts_only():
+    """The operator writes where Claude's accounts do not."""
+    host = f"freshrss.local.{host_context()['domain']}"
+    write = (_rendered_rules(), host, "10.0.0.5", ("admins",))
+    assert _policy(*write, "operator", "POST") == "one_factor"
+    assert _policy(*write, "claude-ui", "POST") == "deny"
 
 
 @pytest.mark.parametrize(
@@ -246,11 +262,23 @@ def test_claudes_accounts_reach_what_the_entry_declares(hostname):
         ("karma", "/alerts.json?"),
         ("slskd", "/hub/search/negotiate?negotiateVersion=1"),
         ("sonarr", "/signalr/messages/negotiate?access_token=x"),
+        ("grafana", "/api/ds/query?ds_type=prometheus"),
+        ("grafana", "/ofrep/v1/evaluate/flags"),
+        (
+            "headlamp",
+            "/clusters/main/apis/authorization.k8s.io/v1/selfsubjectaccessreviews",
+        ),
     ],
 )
 def test_a_post_that_only_reads_passes_and_its_neighbour_does_not(hostname, path):
     assert _claude_policy("claude-ui", hostname, "POST", path) != "deny"
     assert _claude_policy("claude-ui", hostname, "POST", f"/proxy{path}") == "deny"
+
+
+def test_a_post_that_only_reads_passes_for_the_accounts_that_read_the_app():
+    query = ("grafana", "POST", "/api/ds/query")
+    assert _claude_policy("claude-agent", *query) == "one_factor"
+    assert _claude_policy("claude-unix", *query) == "deny"
 
 
 def test_a_claude_access_on_an_exempt_entry_is_flagged():
@@ -262,6 +290,7 @@ def test_a_claude_access_on_an_exempt_entry_is_flagged():
                 "services": [entry],
                 "domain": DOMAIN,
                 "authelia_k8s_agent_user": "a",
+                "authelia_k8s_claude_unix_user": "u",
                 "authelia_k8s_claude_user": "t",
             },
             RFC1918,
@@ -269,10 +298,14 @@ def test_a_claude_access_on_an_exempt_entry_is_flagged():
 
 
 def test_the_lan_one_factor_oidc_policy_asks_for_two_factors_elsewhere():
-    """Grafana's and Headlamp's sign-in has the tier of the route it leads to."""
+    """Grafana's and Headlamp's sign-in has the tier of the route it leads to.
+
+    Grafana's refuses `claude-unix` first, as its route does.
+    """
     oidc = config()["identity_providers"]["oidc"]
     clients = {c["client_id"]: c["authorization_policy"] for c in oidc["clients"]}
-    assert clients["grafana"] == clients["headlamp"] == "lan_one_factor"
-    policy = oidc["authorization_policies"]["lan_one_factor"]
-    assert policy["default_policy"] == "two_factor"
-    assert policy["rules"] == [{"policy": "one_factor", "networks": RFC1918}]
+    lan = {"policy": "one_factor", "networks": RFC1918}
+    refused = {"policy": "deny", "subject": "user:claude-unix"}
+    for client, rules in (("headlamp", [lan]), ("grafana", [refused, lan])):
+        policy = oidc["authorization_policies"][clients[client]]
+        assert policy == {"default_policy": "two_factor", "rules": rules}, client
