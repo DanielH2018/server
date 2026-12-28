@@ -3,7 +3,8 @@
 
 server#8250 slice 2. homelab-claude-guardrail-ack.timer runs this as root on both hosts. Each run
 reads every file under the guardrail paths in the config, compares it with the copy the last run
-kept, and classifies each change:
+kept, and classifies each change. It follows no link that a non-root user could have put on the
+way to a path or under it: the link is posted as a change, and the kept copies below it stay.
 
 - explained by a package: dpkg owns the path, and the file matches the md5 recorded inside the
   `.deb` an apt source publishes for the installed version. apt checks that `.deb` against the
@@ -33,6 +34,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -81,25 +83,101 @@ class Change:
         return f"`{self.path}` {state}" + (f" ({self.note})" if self.note else "")
 
 
-def files_under(paths: list[str]) -> dict[str, bytes]:
-    """The content of every regular file each path names or holds, by absolute path."""
-    found = {}
+def _link_entry(name: str, dir_fd: int) -> bytes:
+    """What the run keeps as the content of a link."""
+    return b"symlink to " + os.fsencode(os.readlink(name, dir_fd=dir_fd)) + b"\n"
+
+
+def _open_configured(path: str) -> tuple[int | None, tuple[str, bytes] | None]:
+    """Open `path` without following a link that a non-root user could have put in the way.
+
+    Each name is opened from the directory above it. From the first directory that a non-root
+    user owns or can write, such as a home, no link is followed.
+
+    Returns:
+        (the open descriptor, None) for what `path` names, (None, (path, content) of the link)
+        when a link stands in the way, or (None, None) when nothing is there.
+    """
+    held = os.open("/", os.O_PATH)
+    walked, no_follow = Path("/"), 0
+    try:
+        for part in Path(path).parts[1:]:
+            above = os.fstat(held)
+            if above.st_uid != 0 or above.st_mode & 0o022:
+                no_follow = os.O_NOFOLLOW
+            walked /= part
+            try:
+                mode = os.stat(part, dir_fd=held, follow_symlinks=not no_follow).st_mode
+            except FileNotFoundError:
+                return None, None
+            if stat.S_ISLNK(mode):
+                return None, (str(walked), _link_entry(part, held))
+            if walked == Path(path):
+                flags = os.O_RDONLY | os.O_NONBLOCK
+            elif stat.S_ISDIR(mode):
+                # O_PATH opens a directory this user may pass through and not list.
+                flags = os.O_PATH | os.O_DIRECTORY
+            else:
+                return None, None
+            below = os.open(part, flags | no_follow, dir_fd=held)
+            os.close(held)
+            held = below
+        return os.dup(held), None
+    finally:
+        os.close(held)
+
+
+def _skipped(path: Path) -> bool:
+    return bool(_SKIP_PARTS & set(path.parts)) or path.name.endswith(_SKIP_SUFFIXES)
+
+
+def _read_regular(fd: int) -> bytes:
+    with os.fdopen(fd, "rb") as handle:
+        return handle.read()
+
+
+def files_under(paths: list[str]) -> tuple[dict[str, bytes], set[str]]:
+    """The content of every regular file each path names or holds, by absolute path.
+
+    A link on the way to a configured path, or under it, is never followed where a non-root
+    user could have put it. It is an entry of its own, whose content names its target.
+
+    Returns:
+        (content by path, the paths among them that are links).
+    """
+    found: dict[str, bytes] = {}
+    links: set[str] = set()
     for raw in paths:
-        root = Path(raw)
-        candidates = (
-            [root]
-            if root.is_file()
-            else sorted(root.rglob("*"))
-            if root.is_dir()
-            else []
-        )
-        for path in candidates:
-            if not path.is_file() or path.is_symlink():
-                continue
-            if _SKIP_PARTS & set(path.parts) or path.name.endswith(_SKIP_SUFFIXES):
-                continue
-            found[str(path)] = path.read_bytes()
-    return found
+        fd, link = _open_configured(raw)
+        if link:
+            found[link[0]] = link[1]
+            links.add(link[0])
+        if fd is None:
+            continue
+        mode = os.fstat(fd).st_mode
+        if stat.S_ISREG(mode):
+            if _skipped(Path(raw)):
+                os.close(fd)
+            else:
+                found[raw] = _read_regular(fd)
+            continue
+        if stat.S_ISDIR(mode):
+            for below, dirs, files, dir_fd in os.fwalk(".", dir_fd=fd):
+                for name in dirs + files:
+                    path = Path(raw, below, name)
+                    if _skipped(path):
+                        continue
+                    kind = os.stat(name, dir_fd=dir_fd, follow_symlinks=False).st_mode
+                    if stat.S_ISLNK(kind):
+                        found[str(path)] = _link_entry(name, dir_fd)
+                        links.add(str(path))
+                    elif stat.S_ISREG(kind):
+                        flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
+                        found[str(path)] = _read_regular(
+                            os.open(name, flags, dir_fd=dir_fd)
+                        )
+        os.close(fd)
+    return found, links
 
 
 @dataclass(frozen=True)
@@ -391,6 +469,20 @@ def changes(
     return found
 
 
+def _keep_unread(
+    previous: dict[str, str],
+    current: dict[str, bytes],
+    links: set[str],
+    snapshot: Path,
+) -> None:
+    """Carry the kept copy of each file below a link, so it does not read as removed."""
+    for path, digest in previous.items():
+        if any(str(parent) in links for parent in Path(path).parents):
+            kept = snapshot / digest
+            if kept.is_file():
+                current.setdefault(path, kept.read_bytes())
+
+
 def message(host: str, unexplained: list[Change]) -> str:
     """The Discord post for a run's unexplained changes, diffs last because Discord's limit cuts the end."""
     return "\n".join(
@@ -414,7 +506,7 @@ def run(
     snapshot = state / "snapshot"
     snapshot.mkdir(parents=True, exist_ok=True, mode=0o700)
     index_path = state / "index.json"
-    current = files_under(config["paths"])
+    current, links = files_under(config["paths"])
     if not index_path.is_file():
         _store(current, snapshot, index_path)
         return True, f"baselined {len(current)} files; nothing posted"
@@ -426,9 +518,14 @@ def run(
             synced.append(tools.sync(config["dotfiles_repo"], config["dotfiles_clone"]))
         return synced[0]
 
+    previous = json.loads(index_path.read_text())
+    _keep_unread(previous, current, links, snapshot)
     found = [
-        classify(c, config, tools, dotfiles)
-        for c in changes(json.loads(index_path.read_text()), current, snapshot)
+        # Nothing merged explains a link, so none is classified.
+        Change(c.path, c.old, c.new, note="a symlink, which is not followed")
+        if c.path in links
+        else classify(c, config, tools, dotfiles)
+        for c in changes(previous, current, snapshot)
     ]
     unexplained = [c for c in found if not c.explained]
     for change in unexplained:

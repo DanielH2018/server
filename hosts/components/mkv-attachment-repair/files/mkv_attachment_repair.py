@@ -42,7 +42,7 @@ from host_lib import (
 CONFIG_PATH = os.environ.get(
     "MKV_ATTACHMENT_CONFIG", "/usr/lib/homelab/mkv-attachment-repair/config.env"
 )
-# One ffprobe or mkvpropedit call on one file, in seconds.
+# One mkvmerge or mkvpropedit call on one file, in seconds.
 TOOL_TIMEOUT_S = 120
 
 
@@ -61,26 +61,32 @@ def write_state(state_file: str, ok: bool, msg: str) -> None:
 
 
 def attachment_names(path: pathlib.Path) -> list[str]:
-    """Attachment filenames as ffprobe reports them, in header order."""
-    out = subprocess.run(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-select_streams",
-            "t",
-            "-show_entries",
-            "stream_tags=filename",
-            "-of",
-            "csv=p=0",
-            str(path),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=TOOL_TIMEOUT_S,
-        check=True,
-    ).stdout
-    return [n for n in out.splitlines() if n.strip()]
+    """Attachment filenames as `mkvmerge -J` reads them from the header, in header order.
+
+    Image attachments are cover art, not fonts, and are left out.
+
+    Raises:
+        subprocess.CalledProcessError: mkvmerge exited with neither 0 nor 1, its warning code.
+        ValueError: mkvmerge does not read the file as a container, or answered in another shape.
+    """
+    cmd = ["mkvmerge", "-J", str(path)]
+    r = subprocess.run(
+        cmd, capture_output=True, encoding="utf-8", timeout=TOOL_TIMEOUT_S
+    )
+    if r.returncode not in (0, 1):
+        raise subprocess.CalledProcessError(r.returncode, cmd, r.stdout, r.stderr)
+    try:
+        report = json.loads(r.stdout)
+        container = report["container"]
+        if not (container["recognized"] and container["supported"]):
+            raise ValueError("mkvmerge does not recognize the container")
+        return [
+            a["file_name"]
+            for a in report["attachments"]
+            if not a.get("content_type", "").startswith("image/")
+        ]
+    except (KeyError, TypeError, AttributeError) as e:
+        raise ValueError("unexpected mkvmerge report: %r" % e) from e
 
 
 def repair_file(path: pathlib.Path, renames: list[tuple[str, str]]) -> str | None:
@@ -114,7 +120,12 @@ def sweep(roots: list[pathlib.Path], apply_changes: bool) -> tuple[bool, str]:
         scanned += 1
         try:
             renames = mal.plan(attachment_names(f))
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+        except (
+            subprocess.CalledProcessError,
+            subprocess.TimeoutExpired,
+            OSError,
+            ValueError,
+        ) as e:
             failures.append("%s: probe failed: %s" % (f.name, e))
             continue
         if not renames:
@@ -128,9 +139,10 @@ def sweep(roots: list[pathlib.Path], apply_changes: bool) -> tuple[bool, str]:
         try:
             reason = repair_file(f, renames)
         except (
-            subprocess.CalledProcessError,  # the re-probe inside repair_file runs check=True
+            subprocess.CalledProcessError,  # from the re-probe inside repair_file
             subprocess.TimeoutExpired,
             OSError,
+            ValueError,
         ) as e:
             reason = "%s: rewrite failed: %s" % (f.name, e)
         if reason:

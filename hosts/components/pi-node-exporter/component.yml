@@ -11,7 +11,7 @@
 #   path, so removing the package leaves it in place.
 # - The users arm declares node_exporter in the homelab band 900-949, below the uids Ubuntu hands
 #   out from 999 down.
-# - The LAN's 9100 ufw rule is the Pi package's `node-exporter` rule (hosts/daniel-pi0/package.yml).
+# - The 9100 ufw rules are the Pi package's `node-exporter*` rules (hosts/daniel-pi0/package.yml).
 users:
   - {name: node_exporter, uid: 904, gid: 904, home: /home/node_exporter, shell: /usr/sbin/nologin, comment: Prometheus node exporter}
 files:
