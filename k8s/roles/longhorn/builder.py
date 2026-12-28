@@ -54,7 +54,7 @@ def _per_engine(value: object) -> dict[str, str]:
 
 
 def settings(ctx: Context) -> list[Manifest]:
-    """The nine Settings this repo pins, each from the defaults key that says why.
+    """The ten Settings this repo pins, each from the defaults key that says why.
 
     The manager creates every Setting with its upstream default, so Flux server-side applies
     `value` over a live object. The manager keeps its own annotation and status on each one,
@@ -90,6 +90,9 @@ def settings(ctx: Context) -> list[Manifest]:
             ctx["k3s_longhorn_backup_detached_volumes"],
         ),
         _setting("default-backup-block-size", ctx["k3s_longhorn_backup_block_size"]),
+        _setting(
+            "allow-collecting-longhorn-usage-metrics", ctx["k3s_longhorn_usage_metrics"]
+        ),
         _setting(
             "concurrent-automatic-engine-upgrade-per-node-limit",
             ctx["k3s_longhorn_concurrent_engine_upgrade"],

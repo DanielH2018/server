@@ -96,6 +96,30 @@ def test_the_csi_setting_requests_the_defaults_values_for_every_csi_component():
     }
 
 
+def _env(workload: dict, container: str) -> dict:
+    """The literal environment variables of `container`, by name."""
+    (found,) = [
+        c
+        for c in workload["spec"]["template"]["spec"]["containers"]
+        if c["name"] == container
+    ]
+    return {e["name"]: e.get("value") for e in found.get("env", [])}
+
+
+def test_the_driver_deployer_patch_sets_every_csi_sidecar_replica_count():
+    # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
+    (doc,) = _docs(PATCHES / "longhorn-driver-deployer.yaml")
+    count = str(LONGHORN_DEFAULT_VALUES["k3s_longhorn_csi_sidecar_replicas"])
+    expected = {
+        f"CSI_{sidecar}_REPLICA_COUNT": count
+        for sidecar in ("ATTACHER", "PROVISIONER", "RESIZER", "SNAPSHOTTER")
+    }
+    # Upstream sets none, so a refresh that adds one fails here, since the two would merge.
+    upstream = _env(_upstream(_target_of(doc)), "longhorn-driver-deployer")
+    assert not expected.keys() & upstream.keys()
+    assert _env(doc, "longhorn-driver-deployer") == expected
+
+
 def _patched_field(workload: dict, container: str | None) -> object:
     """The `resources` of `container`, or the workload's replica count for None."""
     if container is None:
