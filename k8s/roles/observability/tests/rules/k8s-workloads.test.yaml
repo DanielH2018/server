@@ -289,6 +289,8 @@ tests:
         values: '0x30 1 2 3 4 4x40'
       - series: 'kube_pod_owner{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="backup-29341-q8z7m", uid="u2", owner_kind="Job", owner_name="backup-29341", owner_is_controller="true"}'
         values: '1x74'
+      - series: 'kube_pod_info{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="backup-29341-q8z7m", uid="u2", node="daniel-box"}'
+        values: '1x74'
       - series: 'kube_pod_init_container_status_restarts_total{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="qbittorrent-d4bf4c96d-425hp", uid="u3", container="wireguard"}'
         values: '0x30 1 2 3 4 4x40'
       - series: 'kube_pod_init_container_info{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="qbittorrent-d4bf4c96d-425hp", uid="u3", container="wireguard", restart_policy="Always"}'
@@ -347,6 +349,36 @@ tests:
         exp_alerts: []
       - alertname: WorkloadServiceUnmapped
         eval_time: 36m
+        exp_alerts: []
+
+  # A crash-looping pod that is replaced at minute 36. Its restarts stay inside both windows,
+  # and the alert clears with the pod instead of coming back as service="unmapped".
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="slskd-6c9ffbcb48-8m2kg", uid="u4", container="slskd"}'
+        values: '0x30 1 2 3 4 4 stale'
+      - series: 'kube_pod_info{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="slskd-6c9ffbcb48-8m2kg", uid="u4", node="daniel-box"}'
+        values: '1x35 stale'
+      - series: 'homelab:pod_service:info{namespace="homelab", pod="slskd-6c9ffbcb48-8m2kg", service="slskd"}'
+        values: '1x35 stale'
+    alert_rule_test:
+      - alertname: K8sContainerCrashLooping
+        eval_time: 35m
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              pod: slskd-6c9ffbcb48-8m2kg
+              uid: u4
+              container: slskd
+              service: slskd
+              severity: warning
+            exp_annotations:
+              summary: 'homelab/slskd-6c9ffbcb48-8m2kg: container slskd is crash looping.'
+              description: slskd restarted more than 3 times in the last hour, at least once in the last 30 minutes. Readiness can pass between restarts, so the replica alerts may stay quiet.
+      - alertname: K8sContainerCrashLooping
+        eval_time: 40m
         exp_alerts: []
 
   - interval: 1m

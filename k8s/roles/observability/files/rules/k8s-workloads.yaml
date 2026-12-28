@@ -155,7 +155,8 @@ groups:
       # hold the alert, so it has no `for:`.
       #
       # A pod outside homelab:pod_service:info's domain, such as a Job's pod, fires with
-      # service="unmapped", which WorkloadServiceUnmapped does not flag.
+      # service="unmapped", which WorkloadServiceUnmapped does not flag. The unmapped arm also
+      # needs kube_pod_info: the windows outlast a deleted pod, and its mapping does not.
       #
       # A native sidecar (an initContainer with restartPolicy: Always) reports its restarts in the
       # init-container family, so the second arm counts those. A plain init container's
@@ -202,7 +203,9 @@ groups:
                   )
               )
             unless on(namespace, pod)
-              homelab:pod_service:info,
+              homelab:pod_service:info
+            and on(namespace, pod)
+              kube_pod_info,
             "service", "unmapped", "", ""
           )
         labels:
