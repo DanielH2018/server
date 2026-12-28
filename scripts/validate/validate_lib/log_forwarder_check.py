@@ -44,6 +44,15 @@ server.serve_forever()
 """
 
 
+def unpushed(pushed: str) -> list[str]:
+    """The logs whose line is in none of the bodies the stand-in Loki took."""
+    return [
+        log
+        for log, line in ((LOG, LINE), (AUDIT_LOG, SIGN_IN))
+        if json.dumps(line)[1:-1] not in pushed
+    ]
+
+
 def problems(pushed: str, label: str, opened: dict[str, bool]) -> list[str]:
     """What is wrong with a forwarder that ran under its sandbox.
 
@@ -52,10 +61,7 @@ def problems(pushed: str, label: str, opened: dict[str, bool]) -> list[str]:
         label: The AppArmor label of the running rsyslogd.
         opened: Whether a root process under the profile could open each path.
     """
-    found = []
-    for log, line in ((LOG, LINE), (AUDIT_LOG, SIGN_IN)):
-        if json.dumps(line)[1:-1] not in pushed:
-            found.append(f"{UNIT} pushed no line of {log}")
+    found = [f"{UNIT} pushed no line of {log}" for log in unpushed(pushed)]
     if not label.startswith(PROFILE):
         found.append(f"{UNIT} runs as {label.strip()!r}, not under {PROFILE}")
     found += [f"{PROFILE} refuses {log}" for log in (LOG, AUDIT_LOG) if not opened[log]]
@@ -98,7 +104,7 @@ def expect_forwarder_ships(c: Container) -> None:
     """The installed forwarder pushes a line of each log it ships, and its profile holds.
 
     Raises:
-        CaseFailed: No line arrived within 60 seconds, or the profile admits or refuses the
+        CaseFailed: A log's line did not arrive within 60 seconds, or the profile admits or refuses the
             wrong file.
     """
     _start_loki(c)
@@ -113,10 +119,7 @@ def expect_forwarder_ships(c: Container) -> None:
         f" && echo ok > {OFF_LIMITS[0]} && systemctl restart {UNIT}"
     )
     deadline = time.monotonic() + 60
-    while (
-        not (LINE in (pushed := c.read(PUSHED)) and "sandbox-probe" in pushed)
-        and time.monotonic() < deadline
-    ):
+    while unpushed(pushed := c.read(PUSHED)) and time.monotonic() < deadline:
         time.sleep(1)
     label = c.sh(
         f"cat /proc/$(systemctl show -P MainPID {UNIT})/attr/apparmor/current"
