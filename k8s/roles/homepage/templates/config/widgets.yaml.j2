@@ -29,9 +29,8 @@
 # Longhorn volume and node capacity. The URL is not here: `providers.longhorn.url` in
 # settings.yaml.j2 holds it, and the widget ignores a `url:` written here.
 #
-# It dials `longhorn-frontend`, not `longhorn-backend`: Longhorn's own NetworkPolicy fences the
-# manager's API from homepage, and the frontend's nginx proxies `/v1` through to it. The
-# `longhorn-ui` policy (k8s/roles/longhorn/builder.py:ui_policy) must admit `app: homepage`.
+# The URL is the Longhorn UI's LAN name, so the read goes through Traefik, and the UI's nginx
+# proxies `/v1/nodes` on to the manager.
 - longhorn:
     expanded: true
     total: true

@@ -8,7 +8,9 @@ here is stdlib or pytest, so collection itself cannot fail on a machine with no 
 fixture below decrypts SOPS before anything renders.
 
     uv run pytest -m ui                      # run them
-    uv run pytest -m ui -k homepage          # one service
+    uv run pytest -m ui -k freshrss          # one service
+
+Run as the UNIX user `claude`, a service whose `claude_access` is `operator_sessions` skips.
 
 They drive `ui_mcp.sh` over its MCP stdio interface rather than binding a browser in Python.
 That keeps the repo to ONE Chromium — the Node one `@playwright/mcp` already installs — and
@@ -36,6 +38,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 import pytest
+from diagnostics.ui_login import AGENT_USER, tier_user
+from lib.render_guard import k8s_services
 from lib.repo_paths import REPO as REPO_ROOT
 from lib.proc_testing import run
 
@@ -273,6 +277,18 @@ def browser():
         yield client
 
 
+def skip_unless_this_user_opens(hostname: str) -> None:
+    """Skip a service whose entry admits only the sessions that run as the operator."""
+    user = tier_user(two_factor=False)
+    operator_only = {
+        entry["hostname"]
+        for entry in k8s_services()
+        if (entry.get("claude_access") or {}).get("level") == "operator_sessions"
+    }
+    if user != AGENT_USER and hostname in operator_only:
+        pytest.skip(f"{hostname} does not admit {user}; run this as the operator")
+
+
 def assert_serves_ui(
     report, is_error, domain, service, title, path, remint, observed_title=None
 ):
@@ -309,6 +325,7 @@ def assert_serves_ui(
     "service,title,path", SERVICES, ids=[s for s, _, _ in SERVICES]
 )
 def test_service_serves_its_own_ui(browser, domain, service, title, path):
+    skip_unless_this_user_opens(service)
     report, is_error = browser.navigate(f"https://{service}.local.{domain}/")
     assert_serves_ui(
         report,

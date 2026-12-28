@@ -53,12 +53,15 @@ _STRINGS = list[str] | None
 _MAPPINGS = list[dict[str, Any]] | None
 _STRICT = pydantic.ConfigDict(extra="forbid", strict=True)
 
-# What Claude's two Authelia accounts may do on a gated entry's LAN name.
+# What Claude's Authelia accounts may do on a gated entry's LAN name.
 # `k8s/roles/authelia/builder_lib/claude_rules.py:claude_rules` renders it.
 _CLAUDE_ACCESS = pydantic.create_model(
     "ClaudeAccess",
     __config__=_STRICT,
-    level=(Literal["closed", "tests_only", "read_only"], ...),
+    level=(
+        Literal["closed", "tests_only", "operator_sessions", "read_only"],
+        ...,
+    ),
     post_reads=(_STRINGS, None),
 )
 

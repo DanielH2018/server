@@ -1,4 +1,4 @@
-"""artifacts' manifests: the known-services file, the Deployment, and its entry's Service, routes and Middleware."""
+"""artifacts' manifests: the known-services file, the Deployment, its outbound policy, and its entry's Service, routes and Middleware."""
 
 import json
 
@@ -22,6 +22,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             ctx, extra_middlewares=["csp-artifacts"]
         ),
         "middleware.yaml": [csp_middleware(ctx)],
+        "networkpolicy.yaml": [edge.egress(ctx, "artifacts", internet=False)],
         "service.yaml": [edge.default_service(ctx)],
     }
 

@@ -12,6 +12,7 @@ NAME = "longhorn-reconcile"
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
+        "admission-policy.yaml": admission_policy(ctx),
         "configmap.yaml": [configmap(ctx)],
         "cronjob.yaml": [cronjob(ctx)],
         "rbac.yaml": rbac(ctx),
@@ -210,3 +211,59 @@ def rbac(ctx: Context) -> list[Manifest]:
             "subjects": subjects,
         },
     ]
+
+
+def admission_policy(ctx: Context) -> list[Manifest]:
+    """Keeps a Longhorn Volume's owners out of reach of the two jobs that may patch it.
+
+    An owner decides when Kubernetes deletes an object, and neither job holds `delete`. Longhorn
+    generates Volume names, so RBAC cannot narrow either grant by name.
+
+    The policy names no other field. Longhorn's own webhook fills empty `spec` fields on every
+    update, so a rule that lists the fields a job may change would refuse the job after an
+    upgrade adds one.
+    """
+    accounts = [
+        f"system:serviceaccount:{ctx['k8s_longhorn_namespace']}:{NAME}",
+        f"system:serviceaccount:{ctx['k8s_namespace']}:jellyfin-snapshot-cap",
+    ]
+    name = "longhorn-volume-owners"
+    policy = {
+        "apiVersion": "admissionregistration.k8s.io/v1",
+        "kind": "ValidatingAdmissionPolicy",
+        "metadata": {"name": name},
+        "spec": {
+            "failurePolicy": "Fail",
+            "matchConstraints": {
+                "resourceRules": [
+                    {
+                        "apiGroups": ["longhorn.io"],
+                        "apiVersions": ["v1beta2"],
+                        "resources": ["volumes"],
+                        "operations": ["UPDATE"],
+                    }
+                ]
+            },
+            "matchConditions": [
+                {
+                    "name": "volume-patching-jobs",
+                    "expression": f"request.userInfo.username in {accounts}",
+                }
+            ],
+            "validations": [
+                {
+                    "expression": "!has(object.metadata.ownerReferences) || "
+                    "(has(oldObject.metadata.ownerReferences) && "
+                    "object.metadata.ownerReferences == oldObject.metadata.ownerReferences)",
+                    "message": "this job may not give a Longhorn Volume an owner",
+                }
+            ],
+        },
+    }
+    binding = {
+        "apiVersion": "admissionregistration.k8s.io/v1",
+        "kind": "ValidatingAdmissionPolicyBinding",
+        "metadata": {"name": name},
+        "spec": {"policyName": name, "validationActions": ["Deny"]},
+    }
+    return [policy, binding]

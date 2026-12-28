@@ -340,6 +340,7 @@ claude_code_guardrail_audit_paths:
   - "{{ claude_code_agent_user_home }}/.claude/hooks"
   - "{{ claude_code_agent_user_home }}/.claude/CLAUDE.md"
   - "{{ claude_code_agent_user_home }}/.claude/rules"
+  - "{{ claude_code_agent_user_home }}/.config/claude/settings.work.json"
   - "{{ renovate_agent_home }}/.claude/settings.json"
   - "{{ renovate_agent_home }}/.claude/hooks"
 # Key `claude-memory`: memory stores a session reads at its next start; the audit record names the

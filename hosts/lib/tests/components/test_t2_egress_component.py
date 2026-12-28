@@ -17,7 +17,7 @@ from lib import yaml_fast
 from lib.estate import Inventory
 from lib.inventory_lists import host_vars_file
 from lib.json_types import as_object, as_object_list
-from lib.proc_testing import run, write_exec
+from lib.proc_testing import fake_bin, run, write_exec
 from lib.render_guard import copy_host_files
 from lib.estate import shared_vars
 from lib.repo_paths import REPO
@@ -354,15 +354,18 @@ def test_each_session_unit_checks_its_own_uid_is_fenced_before_it_starts(box, bo
     assert set(SESSION_UIDS.values()) == declared_uids()
 
 
-def checked(tmp_path, nft_body: str, uid: str = "907") -> int:
-    """t2-egress-check's exit status against a stub nft whose script is `nft_body`."""
+def checked(tmp_path, nft_body: str, uid: str = "907", stub_bin=None) -> int:
+    """t2-egress-check's exit status against a stub nft whose script is `nft_body`.
+
+    `stub_bin` goes first in the check's PATH.
+    """
     nft = write_exec(tmp_path / "nft", f"#!/bin/sh\n{nft_body}\n")
     script = write_exec(
         tmp_path / "t2-egress-check",
         CHECK.read_text().replace("nft=/usr/sbin/nft", f"nft={nft}"),
     )
     assert f"nft={nft}" in script.read_text()
-    return run([str(script), uid]).returncode
+    return run([str(script), uid], stub_bin=stub_bin).returncode
 
 
 def fence_listing(box) -> str:
@@ -382,6 +385,16 @@ def test_the_check_passes_a_loaded_fence_for_the_uid_is_clean(box, tmp_path):
 
 def test_the_check_refuses_when_the_table_is_missing_is_flagged(tmp_path):
     assert checked(tmp_path, "echo 'No such file or directory' >&2; exit 1") == 1
+
+
+def test_the_check_runs_its_own_grep_whatever_path_holds(box, tmp_path):
+    listing = tmp_path / "listing"
+    listing.write_text(fence_listing(box))
+    missing = "echo 'chain output {}'"
+    yes = fake_bin(tmp_path / "yes", grep="exit 0\n")
+    no = fake_bin(tmp_path / "no", grep="exit 1\n")
+    assert checked(tmp_path, f"cat {listing}", stub_bin=no) == 0
+    assert checked(tmp_path, missing, stub_bin=yes) == 1
 
 
 def test_the_check_refuses_a_table_without_the_uids_rules_is_flagged(box, tmp_path):

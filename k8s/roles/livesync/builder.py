@@ -13,7 +13,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "configmap.yaml": [configmap(ctx)],
         "deployment.yaml": [deployment(ctx)],
-        "networkpolicy.yaml": [edge.internet_only_egress(ctx, "livesync")],
+        "networkpolicy.yaml": [edge.egress(ctx, "livesync", internet=False)],
         "service.yaml": [edge.default_service(ctx)],
     }
 
