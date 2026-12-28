@@ -92,8 +92,9 @@ later edit from widening it.
   `k8s/roles/observability/files/rules/registry.yaml`.
 - **Reverse:** a deleted `keep-` tag leaves its manifest untagged. zot removes it once it is
   outside the newest `zot_k8s_keep_versions` and the repository stored it more than
-  `zot_k8s_retention_delay` ago, which for a long-held digest is at once. The next run
-  re-tags anything a workload names again, and its GET syncs back a removed manifest.
+  `zot_k8s_retention_delay` ago, which for a long-held digest is at zot's next GC pass, within
+  `zot_k8s_gc_interval`. The next run re-tags anything a workload names again, and its GET syncs
+  back a removed manifest.
 
 ## Editing
 
