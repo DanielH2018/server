@@ -1380,8 +1380,7 @@ only after its dependencies finish, so the wait sums five terms:
   simulates it. A Kustomization that
   waits on health holds one of the Kustomize controller's workers, so a revision that changes more
   names than `--concurrent` queues behind the workers. The flux role sets `--concurrent` to
-  `k8s_rollout_batch_width`, 5, the width the deploy play rolls workloads at, plus one worker
-  for the soak. Without the term `verify` would time out on such a revision and write a false
+  `k8s_rollout_batch_width`, 5, plus one worker for the soak. Without the term `verify` would time out on such a revision and write a false
   hold.
 - **What the soak needs once the changed names are Ready.** `soak` has no edges and holds its
   own worker from the start of the rollout, so it is in neither term above. The render sizes its

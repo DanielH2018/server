@@ -101,8 +101,8 @@ The role's builder passes the file through `flux_components`
   refuses a volume the map does not name, so a regeneration that adds one fails the render;
 - sets each flag `flux_controller_args` names on its controller, replacing upstream's value
   for that flag. kustomize-controller's `--concurrent` is `k8s_rollout_batch_width` plus one,
-  so Flux reconciles as many tags at once as the deploy play rolls workloads, and the
-  soak holds the extra worker from the start of a rollout.
+  so Flux reconciles `k8s_rollout_batch_width` tags at once, and the soak holds the extra worker
+  from the start of a rollout.
   `scripts/deploy_tools/chained_timeout.py:CONCURRENT` sizes `verify`'s queueing term from
   the width alone. Its `--requeue-dependency` equals
   `scripts/deploy_tools/chained_timeout.py:REQUEUE_DEPENDENCY_S`, so move the two together;
@@ -131,7 +131,7 @@ The role's builder passes the file through `flux_components`
   process start, so the variable adds no new network dependency.
 
 **This role reads `containers_list`.** The `tier_priority_class` call above makes it one, so
-an added, removed or reordered entry reaches `flux` through the GitOps broad plane, whatever
+an added, removed or reordered entry changes the `flux` render, and Flux applies it whatever
 `k8s_autodeploy` says. `docs/deploy/flux-deploy-plane.md` has what that means for a PR that changes
 an entry.
 

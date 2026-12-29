@@ -36,7 +36,7 @@ flux_volume_suffixes:
   temp: tmp
 
 # A worker on a health-waiting Kustomization is held until the check settles: the rollout batch
-# width keeps the play's concurrency, and one more worker is the soak's.
+# width is how many tags roll at once, and one more worker is the soak's.
 # chained_timeout.py's CONCURRENT is the width alone; tests/k8s/workloads/test_flux_role.py fails a drift
 # between the three.
 # A Kustomization whose dependency is not Ready looks again after `--requeue-dependency`. A shorter
