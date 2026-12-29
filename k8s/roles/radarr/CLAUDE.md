@@ -53,9 +53,8 @@ when both paths share one mount.
   `scripts/renderer/builders/servarr.py:allowed_hosts_env` derives the list from the Service
   names and the routes, so a caller sends one of those as Host, never an IP. Radarr logs the
   rejection only at debug level, so a caller with another name fails quietly. The probes send `Host: localhost`, which Radarr always admits.
-- **Log churn, not log size, drives PVC growth** — `radarr_k8s_log_level`/`_log_rotate` cap
-  upstream's noisier defaults; see `k8s/roles/sonarr/defaults/main.yml` for the shared
-  rationale across all three *arr roles.
+- **Log churn, not log size, drives PVC growth** — `scripts/renderer/builders/servarr.py:log_env`
+  caps upstream's noisier defaults for all four *arr apps.
 
 ## Editing
 

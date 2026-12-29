@@ -96,18 +96,7 @@ def pod_secret(ctx: Context, name: str) -> Manifest:
 def deployment(ctx: Context) -> Manifest:
     port = ctx["qbittorrent_k8s_webui_port"]
     torrenting = ctx["qbittorrent_k8s_torrenting_port"]
-    sidecar = wireguard.sidecar(
-        ctx,
-        "qbittorrent",
-        mod=ctx["qbittorrent_k8s_mullvad_mod"],
-        secret_mount=ctx["qbittorrent_k8s_secret_mount"],
-        location=ctx["qbittorrent_k8s_mullvad_location"],
-        lan_networks=ctx["qbittorrent_k8s_lan_networks"],
-        cpu_limit=ctx["qbittorrent_k8s_wg_cpu_limit"],
-        mem_limit=ctx["qbittorrent_k8s_wg_mem_limit"],
-        cpu_request=ctx["qbittorrent_k8s_wg_cpu_request"],
-        mem_request=ctx["qbittorrent_k8s_wg_mem_request"],
-    )
+    sidecar = wireguard.sidecar(ctx, "qbittorrent")
     container = {
         "name": "qbittorrent",
         "image": workload.built_image(ctx, "qbittorrent"),
@@ -130,7 +119,6 @@ def deployment(ctx: Context) -> Manifest:
             # Still read: the sidecar's egress gate fences PUID, and the init re-owns /config.
             *workload.lsio_env(ctx),
             {"name": "S6_READ_ONLY_ROOT", "value": "1"},
-            {"name": "UMASK_SET", "value": "022"},
             {"name": "WEBUI_PORT", "value": str(port)},
             {"name": "TORRENTING_PORT", "value": str(torrenting)},
         ],

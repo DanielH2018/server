@@ -2,10 +2,6 @@
 # Turn enforcement off with this variable: Flux deletes a policy dropped from the render.
 netpol_baseline_enforced: true
 
-# `namespace` selects every pod except `netpol-baseline-exempt`, not a bare `podSelector: {}`.
-# Setting `label` is the rollback.
-netpol_baseline_scope: namespace
-
 # Workloads with a tighter own NetworkPolicy; policies are additive, so selecting one here would
 # widen it.
 # The verify Job's `exempt` check reads this as an exact set in both directions.
@@ -33,8 +29,6 @@ k8s_autodeploy_reason: "renders NetworkPolicies plus one verify Job and pins no 
 
 # Own flag and node-CIDR list, so a change here leaves the homelab baseline alone.
 netpol_baseline_obs_enforced: true
-
-netpol_baseline_obs_scope: namespace
 
 # Empty on purpose: exempting an observability workload leaves it unfenced, or for prometheus, loki
 # and alertmanager drops the baseline peers their callers need.
@@ -95,10 +89,10 @@ netpol_baseline_probe_targets:
   - {service: grafana, plane: observability}
   - {service: tempo, plane: observability}
   # The infra tier.
-  - {service: authelia, plane: homelab, port: 9091, expect: refused, policy: "authelia's netpol_from (k8s/services.yml)"}
-  - {service: crowdsec, plane: homelab, port: 8080, expect: refused, policy: netpol-baseline/builder.py:crowdsec}
+  - {service: authelia, plane: homelab, port: 9091, expect: refused, policy: "the default-deny baseline, netpol-baseline/builder.py:homelab_baseline"}
+  - {service: crowdsec, plane: homelab, port: 8080, expect: refused, policy: "crowdsec's netpol_from (k8s/services.yml)"}
   - {service: nut, plane: homelab, port: 3493, expect: refused, policy: netpol-baseline/builder.py:nut}
-  - {service: mosquitto, plane: homelab, port: 1883, expect: refused, policy: netpol-baseline/builder.py:mosquitto}
+  - {service: mosquitto, plane: homelab, port: 1883, expect: refused, policy: "mosquitto's netpol_fences (k8s/services.yml)"}
   # :53 is open to every source, so only the web port can show the fence going red.
   - {service: pihole, plane: homelab, port: 80, expect: refused, policy: netpol-baseline/builder.py:pihole}
   - {service: home-assistant, plane: homelab, port: 8123, expect: refused, policy: "home-assistant's netpol_from (k8s/services.yml)"}

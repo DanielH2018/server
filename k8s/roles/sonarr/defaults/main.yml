@@ -38,10 +38,6 @@ sonarr_k8s_mem_request: 384Mi
 # The address the Service holds, pinned. builder.py:service has the reason.
 sonarr_k8s_cluster_ip: 10.43.114.186
 
-# Upstream's debug and Rotate 50 churn the logs dir, which inflates Longhorn backups; this cuts it.
-sonarr_k8s_log_level: info
-sonarr_k8s_log_rotate: "10"
-
 k8s_claims:
   - name: "{{ sonarr_k8s_claim }}"
     storage_class: "{{ sonarr_k8s_storage_class }}"

@@ -1,6 +1,6 @@
 name: Set up the CI toolchain
 description: >-
-  Python, uv, the Ansible collections cache, prek and Node, each behind an input. The one place
+  Python, uv, prek and Node, each behind an input. The one place
   a CI job's toolchain pins live, so a Renovate bump edits one line rather than one per job.
 
 # Every pin below is a LITERAL in a step, never an input default. renovate.json's python, node

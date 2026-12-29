@@ -12,21 +12,15 @@ another uid is not held off eth0 while the tunnel is down.
 from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
 
+# One /15 on purpose: the mod adds a route per entry, and 10.42.0.0/16 duplicates flannel's route,
+# which makes wg-quick tear the tunnel down. The /15 covers the pod and Service CIDRs, and
+# nothing else stays off the tunnel.
+LAN_NETWORKS = "10.42.0.0/15"
+# Where the `<app>-mullvad` volume mounts. The mod reads `key` and `account` there.
+SECRET_MOUNT = "/mullvad"
 
-def sidecar(
-    ctx: Context,
-    app: str,
-    *,
-    mod: str,
-    secret_mount: str,
-    location: str,
-    lan_networks: str,
-    cpu_limit: str,
-    mem_limit: str,
-    cpu_request: str,
-    mem_request: str,
-    dns: str | None = None,
-) -> Manifest:
+
+def sidecar(ctx: Context, app: str, *, dns: str | None = None) -> Manifest:
     """The `wireguard` native sidecar: an init container with `restartPolicy: Always`.
 
     Ordinary pod containers start in parallel, so the app could reach its peers in the
@@ -36,15 +30,6 @@ def sidecar(
     Args:
         ctx: The role's render context.
         app: Names the pod's volumes the sidecar mounts (`sidecar_volumes`).
-        mod: The Mullvad docker mod.
-        secret_mount: Where the `<app>-mullvad` volume mounts. The mod reads `key` and
-            `account` there.
-        location: The Mullvad relay location.
-        lan_networks: The networks that stay off the tunnel, comma-separated.
-        cpu_limit: The sidecar's CPU limit.
-        mem_limit: The sidecar's memory limit.
-        cpu_request: The sidecar's CPU request.
-        mem_request: The sidecar's memory request.
         dns: A resolver that replaces Mullvad's. Once wg0 is up, wg-quick points the whole
             pod's resolv.conf at it, so a pod that looks up cluster names passes CoreDNS's
             address. None keeps Mullvad's.
@@ -78,11 +63,11 @@ def sidecar(
         ),
         "env": [
             *workload.lsio_env(ctx),
-            {"name": "DOCKER_MODS", "value": mod},
-            {"name": "FILE__MULLVAD_PRIVATE_KEY", "value": f"{secret_mount}/key"},
-            {"name": "FILE__MULLVAD_ACCOUNT", "value": f"{secret_mount}/account"},
-            {"name": "MULLVAD_LOCATION", "value": location},
-            {"name": "LAN_NETWORKS", "value": lan_networks},
+            {"name": "DOCKER_MODS", "value": ctx["k8s_wireguard_mod"]},
+            {"name": "FILE__MULLVAD_PRIVATE_KEY", "value": f"{SECRET_MOUNT}/key"},
+            {"name": "FILE__MULLVAD_ACCOUNT", "value": f"{SECRET_MOUNT}/account"},
+            {"name": "MULLVAD_LOCATION", "value": ctx["k8s_wireguard_location"]},
+            {"name": "LAN_NETWORKS", "value": LAN_NETWORKS},
             *([{"name": "MULLVAD_DNS", "value": dns}] if dns else []),
         ],
         "volumeMounts": [
@@ -90,7 +75,7 @@ def sidecar(
             # The mod cache, so a later start survives an lscr.io outage by applying the
             # cached copy.
             {"name": f"{app}-modcache", "mountPath": "/modcache"},
-            {"name": f"{app}-mullvad", "mountPath": secret_mount, "readOnly": True},
+            {"name": f"{app}-mullvad", "mountPath": SECRET_MOUNT, "readOnly": True},
             {"name": "netns-reset", "mountPath": "/opt/netns-reset", "readOnly": True},
         ],
         "startupProbe": {
@@ -118,10 +103,10 @@ def sidecar(
             "failureThreshold": 6,
         },
         "resources": workload.container_resources(
-            cpu_limit=cpu_limit,
-            mem_limit=mem_limit,
-            cpu_request=cpu_request,
-            mem_request=mem_request,
+            cpu_limit="1",
+            mem_limit="256Mi",
+            cpu_request="50m",
+            mem_request="32Mi",
         ),
     }
 

@@ -1,25 +1,16 @@
-"""navidrome's manifests: a Deployment, its Service and outbound policy, and its live routes."""
+"""navidrome's manifests: a Deployment, its Service and outbound policy, and its routes."""
 
 from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
-    """navidrome's files, with `ingressroute.yaml` only while it has a pod.
-
-    Traefik logs `no servers found` every ~20s for a route whose EndpointSlice is empty, so
-    a parked navidrome writes no route, and the armed prune deletes the live one. Parked,
-    the module needs `OMITTED_DEFAULTS = ["ingressroute.yaml"]` too, or the render refuses a
-    route its entry's `hostname` earns.
-    """
-    files = {
+    return {
         "deployment.yaml": [deployment(ctx)],
         "networkpolicy.yaml": [edge.egress(ctx, "navidrome")],
         "service.yaml": [edge.default_service(ctx)],
+        "ingressroute.yaml": edge.default_ingressroutes(ctx),
     }
-    if int(ctx["navidrome_k8s_replicas"]) > 0:
-        files["ingressroute.yaml"] = edge.default_ingressroutes(ctx)
-    return files
 
 
 def deployment(ctx: Context) -> Manifest:
@@ -44,9 +35,6 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "ND_ENABLEEXTERNALSERVICES", "value": "true"},
             {"name": "ND_ENABLEINSIGHTSCOLLECTOR", "value": "false"},
             {"name": "ND_LASTFM_ENABLED", "value": "false"},
-            # No password: the fence admits only traefik and prometheus, and the route keeps
-            # the path behind Authelia.
-            {"name": "ND_PROMETHEUS_ENABLED", "value": "true"},
             {"name": "TZ", "value": ctx["tz"]},
         ],
         "volumeMounts": [
@@ -87,7 +75,7 @@ def deployment(ctx: Context) -> Manifest:
         "spec": {
             # An RWO volume deadlocks a rolling update, and sqlite wants one writer.
             **workload.spec_shell("Recreate"),
-            "replicas": int(ctx["navidrome_k8s_replicas"]),
+            "replicas": 1,
             "selector": {"matchLabels": {"app": "navidrome"}},
             "template": {
                 "metadata": {

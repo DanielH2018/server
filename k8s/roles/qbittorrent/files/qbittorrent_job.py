@@ -3,7 +3,7 @@
 `k8s/roles/qbittorrent/builder.py:verify` builds both Jobs, which the renderer emits into `qbittorrent-verify` (target
 slice D5). `QBT_JOB` picks the Job:
 
-- `verify` replaced the three proofs of the Ansible verify tasks without an exec into the pod:
+- `verify` runs three proofs without an exec into the pod:
     - reach: the WebUI answers this pod, which sits in the pod CIDR as Traefik and the
       kubelet's probes do. The Mullvad kill-switch rejects everything that does not leave
       through wg0, except the ranges the role lists, so a refusal that outlasts the helper's
@@ -19,8 +19,7 @@ slice D5). `QBT_JOB` picks the Job:
 
 The Job census (`scripts/renderer/tests/_job_census.py`) admits no `urllib.request` and no
 cookie jar, so this script connects only through `flux_job_connect` and carries the WebUI's
-session cookie by hand. That is why it does not import `apply_prefs.py`, which the hand run
-uses.
+session cookie by hand.
 
 Each Job logs in once and never retries the login, because every rejected login counts
 against qBittorrent's `web_ui_max_auth_fail_count` of 5. Only the first connection retries,
@@ -52,7 +51,7 @@ from collections.abc import Callable, Mapping
 from desired_prefs import DESIRED
 from flux_job_connect import Request, open_url, refused
 
-# The socket timeout of each WebUI or egress request, in seconds, as `apply_prefs.py` uses.
+# The socket timeout of each WebUI or egress request, in seconds.
 TIMEOUT = 15
 REACH_RETRY_SECONDS = 60
 EXTERNAL_WAIT_SECONDS = 120
