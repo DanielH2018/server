@@ -65,24 +65,6 @@ groups:
       description: >-
         {{ $labels.origin }} has less than 10% of its memory available. Per-container OOM kills are ContainerOOMKilled's.
         Read `free -h` and the top memory cgroups on the host.
-  - alert: HostMemoryHigh
-    expr: |
-      100 * (
-          1
-        -
-          node_memory_MemAvailable_bytes{origin="daniel-server"}
-        /
-          node_memory_MemTotal_bytes{origin="daniel-server"}
-      ) > 90
-    for: 5m
-    labels:
-      severity: warning
-      service: daniel-server
-    annotations:
-      summary: '{{ $labels.origin }}: memory is {{ $value | printf "%.0f" }}% used.'
-      description: >-
-        {{ $labels.origin }} has less than 10% of its memory available. Per-container OOM kills are ContainerOOMKilled's.
-        Read `free -h` and the top memory cgroups on the host.
   - alert: HostMemoryAvailableLow
     expr: |
       node_memory_MemAvailable_bytes{origin="daniel-server"} < 8 * 1024 * 1024 * 1024
@@ -481,52 +463,6 @@ groups:
       description: >-
         {{ $labels.origin }} is scraped but its node-exporter publishes no series for the {{ $labels.arm
         }} check, so that check is not looking at the host. Read the matching collector on the host.
-  - alert: HostCoverageShortfall
-    expr: |
-      label_replace(
-        (count(count by (origin) (node_filesystem_size_bytes{mountpoint="/", job="node"})) or vector(0)) < 2,
-        "arm", "disk /", "", "")
-      or
-      label_replace(
-        (count(count by (origin) (node_filesystem_size_bytes{mountpoint="/boot", job="node"})) or vector(0)) < 2,
-        "arm", "disk /boot", "", "")
-      or
-      label_replace(
-        (count(count by (origin) (node_filesystem_size_bytes{mountpoint="/boot/efi", job="node"})) or vector(0)) < 2,
-        "arm", "disk /boot/efi", "", "")
-      or
-      label_replace(
-        (count(count by (origin) (node_memory_MemAvailable_bytes{job="node"})) or vector(0)) < 2,
-        "arm", "memory", "", "")
-    for: 15m
-    labels:
-      severity: warning
-      service: observability
-    annotations:
-      summary: >-
-        observability: only {{ $value | printf "%.0f" }} hosts report series for the {{ $labels.arm }}
-        check, under the floor of 2.
-      description: >-
-        The {{ $labels.arm }} check reads one series family from every node-exporter and needs 2 hosts
-        answering, and {{ $value | printf "%.0f" }} do. The rest are unmonitored, not idle. Read the node
-        scrape targets on Prometheus.
-  - alert: HostTemperatureCoverageShortfall
-    expr: |
-      label_replace(
-        (count(count by (origin) (node_hwmon_temp_celsius{chip!~".*nvme_.*"})) or vector(0)) < 4,
-        "arm", "temperature", "", "")
-    for: 25m
-    labels:
-      severity: warning
-      service: observability
-    annotations:
-      summary: >-
-        observability: only {{ $value | printf "%.0f" }} hosts report temperature sensors, under the floor
-        of 4.
-      description: >-
-        The host temperature check needs a non-NVMe hwmon sensor from each of the 4 hosts, and {{ $value
-        | printf "%.0f" }} answer. The rest are unmonitored, not cool. Read the node scrape targets on
-        Prometheus.
   - alert: HostClockUnsynchronised
     expr: |
       max by (origin, job, instance) (node_timex_sync_status{job="node", origin="daniel-box"}) == 0
@@ -813,8 +749,8 @@ groups:
     annotations:
       summary: 'nut-exporter: the UPS battery is at {{ $value | printf "%.0f" }}%.'
       description: >-
-        The UPS battery charge is under 50% (UPS_CHARGE_MIN_PCT) while mains power is on, for 10 minutes.
-        Read the UPS on the NUT host.
+        The UPS battery charge is under 50% while mains power is on, for 10 minutes. Read the UPS on the
+        NUT host.
       runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsbatterylow
   - alert: UPSRuntimeLow
     expr: |

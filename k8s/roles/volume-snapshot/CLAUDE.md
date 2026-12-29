@@ -102,9 +102,6 @@ count toward the volume's `snapshotMaxSize`. The other two are the newest, which
   only such copies the prune spares the oldest ready one. If any of them is from before the last
   update, the oldest is
   (`scripts/renderer/tests/flux_jobs/test_flux_snapshot_properties.py::test_among_copies_that_record_no_image_the_oldest_ready_one_is_kept`).
-- **A kept copy that records no image gets this revision's.** Its `<digest8>` is the one being
-  deployed, so the image is known. A write that fails is logged and stops nothing
-  (`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_kept_snapshot_that_records_no_image_gets_this_revisions`).
 
 An image change that is undone counts as an update too. After a rollback, the spared copy is the
 one from before the rollback.

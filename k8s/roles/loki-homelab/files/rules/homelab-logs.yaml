@@ -17,22 +17,22 @@ groups:
       # is what puts `machine` on the alert.
       - alert: LokiHostLogsSilent
         expr: >-
-          absent_over_time({job=~"authlog|syslog", machine="daniel-box"}[3h])
+          absent_over_time({job="syslog", machine="daniel-box"}[3h])
           or
-          absent_over_time({job=~"authlog|syslog", machine="daniel-server"}[3h])
+          absent_over_time({job="syslog", machine="daniel-server"}[3h])
         labels:
           severity: warning
           service: loki-homelab
         annotations:
           summary: >-
-            loki-homelab: {{ $labels.machine }} has shipped no syslog or authlog line in 3 hours.
+            loki-homelab: {{ $labels.machine }} has shipped no syslog line in 3 hours.
           description: >-
-            No authlog or syslog line from {{ $labels.machine }} reached loki-homelab in 3 hours,
-            so the Alloy file-tail pipeline on that host is down. Read the log of the alloy pod on
-            {{ $labels.machine }} in the homelab namespace.
-      # Each of these logs can stop while the host's syslog still ships, which keeps
-      # LokiHostLogsSilent quiet. Each rule on a login or a permission reads one of them alone, so
-      # its silence blinds that rule.
+            No syslog line from {{ $labels.machine }} reached loki-homelab in 3 hours, so the
+            host's system log or the Alloy file-tail pipeline has stopped. Read the log of the
+            alloy pod on {{ $labels.machine }} in the homelab namespace, then check that the host
+            still writes the file.
+      # LokiHostLogsSilent reads syslog alone, so these logs need a rule of their own. Each rule on
+      # a login or a permission reads one of them alone, so its silence blinds that rule.
       - alert: LokiSecurityLogSilent
         expr: >-
           absent_over_time({job="k8s-audit", machine="daniel-box"}[1h])
@@ -85,7 +85,6 @@ groups:
       # those is on a different log line, so no line filter can drop them.
       # DECIDED: the generic threshold stays at 20, and home-assistant stays OUT of any ignore list.
       # That container is normally silent, so an ignore would blind the rule to a real burst.
-      # reason to call it ordinary.
       - alert: WorkloadLogErrors
         expr: >-
           sum by (container) (count_over_time({job="k8s", container!~"soularr|loki|access-log-rotate"} |~ `(?i)(panic:|fatal|traceback|out of memory)` [1h])) > 20
@@ -319,7 +318,7 @@ groups:
       # to 2026-12-28, which held a k3s upgrade.
       - alert: KubernetesCredentialTaken
         expr: >-
-          sum(count_over_time({job="k8s-audit"} |~ `"objectRef":\{"resource":"secrets"` |~ `"verb":"(get|list|watch)"` |~ `"code":2[0-9][0-9]\b` !~ `"user":\{"username":"system:(k3s-supervisor|kube-controller-manager|serviceaccount:(flux-system:(kustomize|notification)-controller|kube-system:(generic-garbage-collector|helm-gateway-api-crd)|longhorn-system:longhorn-service-account|metallb-system:controller|system-upgrade:system-upgrade))"` !~ `"verb":"watch","user":\{"username":"system:serviceaccount:(homelab:traefik-ingress-controller|metallb-system:speaker)"` [15m])) > 0
+          sum(count_over_time({job="k8s-audit"} |~ `"objectRef":\{"resource":"secrets"` |~ `"verb":"(get|list|watch)"` |~ `"code":2[0-9][0-9]\b` !~ `"user":\{"username":"system:(k3s-supervisor|kube-controller-manager|serviceaccount:(flux-system:(kustomize|notification)-controller|kube-system:generic-garbage-collector|longhorn-system:longhorn-service-account|metallb-system:controller|system-upgrade:system-upgrade))"` !~ `"verb":"watch","user":\{"username":"system:serviceaccount:(homelab:traefik-ingress-controller|metallb-system:speaker)"` [15m])) > 0
           or
           sum(count_over_time({job="k8s-audit"} |~ `"objectRef":\{"resource":"(serviceaccounts|certificatesigningrequests)"[^}]*"subresource":"(token|approval)"` |~ `"code":2[0-9][0-9]\b` !~ `"user":\{"username":"system:(kube-controller-manager|node:daniel-(box|server|pi5))"` [15m])) > 0
         labels:

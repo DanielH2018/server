@@ -7,9 +7,11 @@ alerts, which inhibits mute which alerts, and how a host check reports.
 
 ## Alertmanager and kube-state-metrics wiring
 
-kube-state-metrics collects CronJobs for their two run clocks, which the `pods` rule group reads
-beside the autofix-bridge exporter and the cloudflare-ddns Deployment's availability. The
-Prometheus job drops every other CronJob family. The `pod-producers` group judges
+kube-state-metrics collects CronJobs for their two run clocks. The Prometheus job drops every
+other CronJob family. `CronJobFailed` and `CronJobStale`, in the `pods` rule group, read the two
+clocks of every CronJob that no other rule judges, so a new CronJob needs no rule of its own. The
+`pods` group also reads the autofix-bridge exporter and the cloudflare-ddns Deployment's
+availability. The `pod-producers` group judges
 configarr's sync Jobs from `kube_job_status_*`, selecting them by name, because
 kube-state-metrics exports no Job labels.
 
@@ -364,9 +366,8 @@ For `k8s/roles/observability/files/rules/workload-service.yaml`, kube-state-metr
 exports the `homelab/role` and `kustomize.toolkit.fluxcd.io/name` labels through its
 `--metric-labels-allowlist`. It collects ReplicaSets only for `kube_replicaset_owner`, the hop
 from a pod to its Deployment, and the `kube-state-metrics` scrape job drops the other
-`kube_replicaset_*` families. It collects Jobs for `homelab:gate_job_duration_seconds`, the
-duration of each soak, snapshot and verify Job a landing waits on, and the scrape job keeps five
-`kube_job_*` families of the seventeen.
+`kube_replicaset_*` families. It collects Jobs for the configarr and zot-tagger rules and for
+`K3sUpgradeJobFailed`, and the scrape job keeps five `kube_job_*` families of the seventeen.
 
 ## The role doc's alert-plane rules in full
 
@@ -437,8 +438,8 @@ The Pi's critical alerts keep the root pace. No message announces an alert that 
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_the_pis_warnings_share_one_message_at_a_slower_pace`
 holds the pace.
 
-The five warnings for a pod, a Deployment or a DaemonSet that is not running share one message,
-whatever the workload: `ContainerRestartLoop`, `K8sContainerCrashLooping`, `K8sDaemonSetUnavailable`,
+The four warnings for a pod, a Deployment or a DaemonSet that is not running share one message,
+whatever the workload: `K8sContainerCrashLooping`, `K8sDaemonSetUnavailable`,
 `K8sDeploymentReplicasUnavailable` and `K8sDeploymentZeroAvailable`. One node or storage fault fires
 several of them on many workloads.
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_the_workload_warnings_share_one_message`
@@ -528,13 +529,11 @@ expression in it sits in a Jinja raw block. Each rule group is a plain-YAML file
 `files/rules/` with a promtool test in `tests/rules/`, and ships only once
 `observability_rule_groups` names it.
 
-## `hosts.yaml` carries no `ScrapeTargetDown` inhibit, by decision, so a dead exporter pages once
+## A dead node exporter pages once, through `ScrapeTargetDown`
 
-The `hosts.yaml` rules have no Alertmanager inhibit on
-`ScrapeTargetDown`, by the `DECIDED:` marker in its table's header. A missing-data arm starts from
-`up == 1`, so it fires only while the scrape succeeds and the series is absent. A dead exporter
-pages once, through `ScrapeTargetDown`. The two coverage-floor rules count hosts, so they carry
-neither `job` nor `instance`, and a dead exporter also pages through them.
+A missing-data arm in `hosts.yaml` starts from `up == 1`, so it fires only while the scrape
+succeeds and the series is absent. No Alertmanager inhibit is needed. A node target that leaves
+discovery has no `up` series, and `CheckNotReporting` fires for that host as a critical.
 
 ## A new routed entry reloads Prometheus, because `blackbox-ingress` renders one target per entry
 
@@ -549,9 +548,12 @@ a hostname.
 ## A per-workload alert takes its `service` label from a recording rule, and Jobs run `restartPolicy: Never`
 
 `k8s/roles/observability/files/rules/workload-service.yaml` records one series per
-Deployment, DaemonSet and pod, each carrying the deploy tag as `service`. A workload with no
-label resolves through a literal override
-table in the rule, then to `k3s` in the add-on namespaces, then to `unmapped`.
+Deployment, DaemonSet, pod and CronJob, each carrying the deploy tag as `service`. A Deployment
+or DaemonSet with no label resolves through a literal override table in the rule, then to `k3s`
+in the add-on namespaces, then to `unmapped`. A CronJob's tag is its name less the suffix that
+names the job, which
+`tests/services/alert_rules/test_pods_rule_literals.py::test_every_rendered_cronjob_fits_the_two_cronjob_rules`
+holds to the role that renders it.
 `tests/k8s/workloads/test_workload_service_overrides.py` derives the table from the render. The
 pod mapping leaves out Job-owned and ownerless pods outside the add-on namespaces. That holds
 only while every rendered Job runs under `restartPolicy: Never`, which the

@@ -144,7 +144,7 @@ def load_tiers(path: str | Path) -> dict:
             raise Failed(f"tier file: {claim} declares shard {shard!r}, not 0-6")
     both = sorted(set(weekly) & set(nobackup))
     if both:
-        # DECIDED: refuse, where the Ansible tasks did not. A claim on both lists has no single
+        # DECIDED: refuse, rather than pick. A claim on both lists has no single
         # desired group, and picking one here would hide a wrong `containers_list` entry.
         raise Failed(f"claim(s) on both the weekly and the no-backup list: {both}")
     return {
@@ -256,9 +256,9 @@ def desired_target(current: str, claim: str, r2: set[str]) -> str | None:
     """The target to patch a volume to, or None when it is already where its claim belongs.
 
     A claim on the `r2` list goes to `r2`. A volume on `r2` whose claim is on no list returns
-    to `default`. Any other volume keeps what it has, a blank target included: the Ansible
-    routing tasks moved only these two cases, and sweeping a blank target onto `default` would
-    patch every volume the first run meets.
+    to `default`. Any other volume keeps what it has, a blank target included: only these two
+    cases change the routing, and sweeping a blank target onto `default` would patch every
+    volume that holds one.
     """
     if claim in r2:
         return None if current == R2_TARGET else R2_TARGET

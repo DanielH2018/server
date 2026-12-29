@@ -115,43 +115,9 @@ groups:
             mirror endpoint serves pulls. Read the log of the node-exporter pod's
             `dockerhub-mirror-pull` container on daniel-server.
       # zot's keep-set tagger (k8s/roles/zot/files/zot_tagger.py). Its CronJob's Jobs are
-      # `zot-tagger-<minutes>`; kube-state-metrics exports no Job labels, so the rules select by
-      # name. A run exits 1 on any failed ref, read or delete. No `for:` on the failed rule: the
-      # newest finished run failing is a verdict.
-      - alert: ZotTaggerFailed
-        expr: |
-          (
-              max(
-                kube_job_status_start_time{namespace="homelab", job_name=~"zot-tagger-[0-9]+"}
-                and on (namespace, job_name)
-                (kube_job_status_failed{namespace="homelab", job_name=~"zot-tagger-[0-9]+"} > 0)
-              )
-            >
-              max(
-                kube_job_status_start_time{namespace="homelab", job_name=~"zot-tagger-[0-9]+"}
-                and on (namespace, job_name)
-                (kube_job_status_succeeded{namespace="homelab", job_name=~"zot-tagger-[0-9]+"} > 0)
-              )
-          )
-          or
-          (
-              max(
-                kube_job_status_start_time{namespace="homelab", job_name=~"zot-tagger-[0-9]+"}
-                and on (namespace, job_name)
-                (kube_job_status_failed{namespace="homelab", job_name=~"zot-tagger-[0-9]+"} > 0)
-              )
-            unless on ()
-              (kube_job_status_succeeded{namespace="homelab", job_name=~"zot-tagger-[0-9]+"} > 0)
-          )
-        labels:
-          severity: warning
-          service: zot
-        annotations:
-          summary: 'zot: the newest keep-set tagger run failed.'
-          description: >-
-            The newest finished zot-tagger Job failed, so a live image may have no keep- tag and
-            zot's retention can delete it. Read `kubectl -n homelab get jobs -l app=zot-tagger`,
-            then the `failed:` lines in `kubectl -n homelab logs job/<that Job>`.
+      # `zot-tagger-<minutes>`; kube-state-metrics exports no Job labels, so the rule selects by
+      # name. A failed run is CronJobFailed's, in pods.yaml. This rule keeps its own short limit:
+      # zot may delete an unprotected image after a day.
       # 3600s is six of the tagger's 10-minute periods. Only a succeeded Job has a completion time.
       # The absent arm is no succeeded Job left; `unless` leaves a dead kube-state-metrics to
       # ScrapeTargetDown.

@@ -93,9 +93,9 @@ log rule reaches anyone.
 
 ### `CAdvisorCoverageShortfall`
 
-The per-pod cAdvisor vector behind the restart, OOM or CPU rule (the `arm` label) holds fewer
-than 20 pods, where the estate holds about 70 to 100. The restart and CPU rules read green
-while it lasts, so a crash loop or CPU throttling goes unreported. A thin OOM vector hides only a
+The per-pod cAdvisor vector behind the OOM or CPU rule (the `arm` label) holds fewer than 20
+pods, where the estate holds about 70 to 100. The CPU rule reads green while it lasts, so CPU
+throttling goes unreported. A thin OOM vector hides only a
 kill that the container survives. `ContainerOOMKilled` reads a kill that ends the container from
 kube-state-metrics.
 
@@ -196,10 +196,6 @@ error: `kubectl -n homelab logs -l app=smartctl-exporter --prefix`.
 
 The exporter has no pod on the node, or `smartctl` has failed since the pod started. A target
 that fails its scrape is `ScrapeTargetDown` instead.
-
-### `DriveExporterAbsent`
-
-Prometheus discovers no exporter pod on any node, so no other `Drive*` alert can fire.
 
 ### `NvmeTemperatureHot`
 
@@ -935,7 +931,7 @@ NUT reports `ups.status` OB for 1 minute: mains power is gone and the UPS carrie
 
 ### `UPSBatteryLow`
 
-The battery charge is under 50% (`UPS_CHARGE_MIN_PCT`) with mains power on, for 10 minutes.
+The battery charge is under 50% with mains power on, for 10 minutes.
 
 - Read the charge history in Prometheus. A charge that does not recover over a few hours
   means the battery is failing.

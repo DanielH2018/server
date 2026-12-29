@@ -105,7 +105,7 @@ def test_a_group_a_recurringjob_claims_is_not_treated_as_an_opt_out() -> None:
 
     An opt-out entry for a group a RecurringJob claims would hide the renamed-job abort for
     every volume in it — the lookup would resolve to the sentinel instead of `""`. The real
-    RecurringJob still wins inside `snapshot_owner_map`, and this keeps the list honest too.
+    RecurringJob still wins inside `job_owner_map`, and this keeps the list honest too.
     """
     claimed = _groups_with_a_recurringjob()
     assert {"default", "weekly-backup-d3"} <= claimed, (

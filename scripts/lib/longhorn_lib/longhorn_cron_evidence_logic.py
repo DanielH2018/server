@@ -1,37 +1,23 @@
-"""Checks 9 and 10 of the Longhorn backup-plane heartbeat: the trim's and the B2 sweep's evidence.
+"""Checks 9 and 10 of the Longhorn backup-plane heartbeat: the filesystem trim's evidence.
 
 Same contract as longhorn_backup_health_logic.py: stdlib only, every clock reading and every
 read injected, no cluster needed to test it.
 
-Check 9 reads what each job SAID. Check 10 reads whether it ran at all. They are
+Check 9 reads what the job SAID. Check 10 reads whether it ran at all. They are
 separate arms because silence and a bad verdict are different faults with different fixes.
 
-- The **filesystem trim** is Longhorn's `trim` RecurringJob. Its arm reads the CronJob Longhorn
-  creates for it, that CronJob's newest Job, and the Job's pod log. The pod log is the evidence,
-  because longhorn-manager logs a per-volume failure and can still finish the Job as succeeded.
-- The **B2 Object Lock sweep** is a host timer. Its arm reads its journal tag (`b2-retention`),
-  its timer file and its fire stamp.
+The trim is Longhorn's `trim` RecurringJob. The arms read the CronJob Longhorn creates for it,
+that CronJob's newest Job, and the Job's pod log. The pod log is the evidence, because
+longhorn-manager logs a per-volume failure and can still finish the Job as succeeded.
 
 Rank 4 throughout, where `_fetch_text` uses rank 1 for a failed kubectl read. That asymmetry is
 deliberate: a failed backup-plane read means the backups are unreadable, while everything here
-is the evidence plane. A trim that reclaimed nothing and a lock nobody extended are both real
-and neither is urgent, so they must not displace a stale backup from the push slot.
+is the evidence plane. A trim that reclaimed nothing is real and not urgent, so it must not
+displace a stale backup from the push slot.
 """
 
 import re
-from collections.abc import Callable
-from typing import NamedTuple
 
-# Resolves via longhorn_backup_health.py's own sys.path.insert: host_lib.py sits beside `lib/`,
-# which holds this package, not inside it.
-import sys as _sys
-from pathlib import Path as _Path
-
-# DECIDED: a shared module keeps its own insert of `hosts/lib`. On a host the directory does
-# not exist and host_lib sits beside the reader; `lib.host_modules` is not shipped. (ADR-0039)
-_sys.path.insert(0, str(_Path(__file__).resolve().parents[3] / "hosts" / "lib"))
-
-import host_lib
 from lib.k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions
 
 from .longhorn_backups import rfc3339_to_epoch
@@ -220,225 +206,4 @@ def check_trim(
                     "freed blocks are still being backed up: " + ", ".join(failed[:5]),
                 )
             )
-    return problems
-
-
-# ── the B2 host timer: the Object Lock sweep ────────────────────────────────────────────────
-
-
-class CronLines(NamedTuple):
-    """The two line shapes check 9 and check 10 read in one host cron's journal tag.
-
-    Attributes:
-        completed: matches the line every COMPLETED run prints, and nothing a run that died
-            prints.
-        clears: matches the line of a run that did the whole job again, so a bad verdict before
-            it no longer stands.
-        marker: the literal a bad verdict carries.
-        meaning: what the marker means, for the problem text.
-    """
-
-    completed: re.Pattern
-    clears: re.Pattern
-    marker: str
-    meaning: str
-
-
-# Matched as written against what the sweep prints, and pinned by the coupling tests in
-# scripts/lib/tests/longhorn/test_longhorn_backup_health_cron_evidence.py.
-CRON_LINES = {
-    # The two completed-run lines `run` in scripts/backup/b2_extend_retention.py prints. Its
-    # `blocked:` line, a key that cannot extend retention, matches neither on purpose. A declined
-    # run extends nothing, so only a sweep clears.
-    "b2-retention": CronLines(
-        re.compile(
-            r"b2-retention: extended \d+ of \d+ objects|b2-retention: declined: "
-        ),
-        re.compile(r"b2-retention: extended \d+ of \d+ objects"),
-        "FAILED",
-        "B2 refused to extend an object's lock, so it can lapse",
-    ),
-}
-
-
-def check_cron_evidence(
-    tag: str, lines: list[str] | None, window_hours: int
-) -> list[tuple[int, str]]:
-    """Check 9's B2 arm: whether a bad verdict of the cron logging under `tag` still stands.
-
-    `lines` are the tag's journal lines over the last `window_hours`, newest last, or None when
-    the read itself failed. A verdict stands until a later run clears it, so a retry that
-    succeeds ends the problem.
-    """
-    shape = CRON_LINES[tag]
-    if lines is None:
-        return [
-            (
-                4,
-                f"could not read the {tag} journal — a {shape.marker} verdict has no reader",
-            )
-        ]
-    standing = None
-    for line in lines:
-        if shape.marker in line:
-            standing = line
-        elif shape.clears.search(line):
-            standing = None
-    if standing is None:
-        return []
-    return [
-        (
-            4,
-            f"{tag} reported {shape.marker} in the last {window_hours}h "
-            f"({shape.meaning}): {standing.strip()[:160]}",
-        )
-    ]
-
-
-# One period of the timer. Its `OnCalendar=` has an hour and a minute and NO weekday, so it fires once a day. If it gains a weekday, this constant and the window guard
-# in `check_cron_liveness` change together — a weekly cron is legitimately silent for six
-# days and the guard would have to compare against its own period instead.
-_CRON_PERIOD_S = 86400
-
-
-def cron_completed(tag: str, lines: list[str]) -> bool:
-    """Whether the window holds the line a COMPLETED run of the cron logging under `tag` prints.
-
-    Any line at all is not enough: the unit sends both streams to the journal, so a run
-    that logged a traceback and exited non-zero would otherwise read as alive.
-    """
-    completed = CRON_LINES[tag].completed
-    return any(completed.search(line) for line in lines)
-
-
-class CronState(NamedTuple):
-    """What the host knows about a host cron, apart from what it logged.
-
-    Attributes:
-        tag: the syslog tag the cron's verdict lines carry. Named in the message because it is
-            how an operator finds the cron again (`journalctl -t <tag>`).
-        path: the `/etc/cron.d` file Ansible installs the cron as.
-        installed_at: that file's mtime, or None when the file does not exist.
-        unreadable: the file exists but could not be stat'd — a permissions change, most
-            likely. Distinct from a missing file because "the cron is gone" and "I could not
-            look" have different fixes, and folding them sends whoever is paged to the wrong one.
-        expected: whether this host installs the cron at all. The B2 timer is gated
-            on `has_repo_checkout` and a host without a checkout never gets one.
-        fired_stamp: the file the cron line itself touches before it runs its job.
-            `/etc/cron.d` is 0700 root on these hosts (initial_setup's CIS hardening), so the
-            sys_user this check runs as can never stat `path`. The stamp is the reader that
-            needs no root: it says the cron FIRED, which is the half of "installed and
-            firing" that matters.
-        fired_at: the stamp's mtime, or None when it does not exist or could not be read.
-    """
-
-    tag: str
-    path: str
-    installed_at: float | None
-    unreadable: bool
-    expected: bool
-    fired_stamp: str = ""
-    fired_at: float | None = None
-
-
-def check_cron_liveness(
-    lines: list[str] | None,
-    cron: CronState,
-    window_hours: int,
-    now_s: float,
-) -> tuple[int, str] | None:
-    """Check 10's B2 arm: whether the cron still fires, as distinct from what it said.
-
-    Check 9 reads the cron's CONTENT and stays green on an empty window, so a cron whose entry
-    is removed or whose crontab is lost would leave check 9 green forever. Silence alone
-    is not the alarm. Three things legitimately produce it, and each is answered without a new
-    tunable:
-
-    - A window shorter than one cron period. Then silence is the normal reading on most ticks,
-      so the arm does not run at all.
-    - A cron this host does not install (`CronState.expected`).
-    - A cron installed less than one window ago: a freshly provisioned host, or one Ansible has
-      just rewritten. The window is already one period plus slack, so it is the grace too.
-
-    The arm judges silence on a RECOGNISED line, so it proves the cron COMPLETED rather than
-    merely fired.
-    """
-    if window_hours * 3600 < _CRON_PERIOD_S:
-        return None
-    if not cron.expected or (lines and cron_completed(cron.tag, lines)):
-        return None
-    if lines is None:
-        # Check 9 already reports the failed journal read, and it is the same fault. A second
-        # problem off one unreadable journal would double-count it into the push slot.
-        return None
-    window_s = window_hours * 3600
-    if cron.fired_at is not None and now_s - cron.fired_at < window_s:
-        # Cron ran it and it wrote no line a COMPLETED run writes: the job failed or was cut
-        # short. Its entry is plainly still installed, so neither message below applies.
-        fired_h = int((now_s - cron.fired_at) / 3600)
-        return (
-            4,
-            f"{cron.tag} fired {fired_h}h ago but logged no completed run in the last "
-            f"{window_hours}h — see journalctl -t {cron.tag}",
-        )
-    if cron.unreadable:
-        stamp = (
-            f"its fire stamp {cron.fired_stamp} is older than that or missing"
-            if cron.fired_stamp
-            else "it has no fire stamp"
-        )
-        return (
-            4,
-            f"{cron.tag} has not fired in the last {window_hours}h ({stamp}); could not "
-            f"stat {cron.path}, so whether its entry is still installed needs root to check",
-        )
-    if cron.installed_at is None:
-        return (
-            4,
-            f"the {cron.tag} cron is not installed ({cron.path}) and nothing ran it in "
-            f"the last {window_hours}h",
-        )
-    if now_s - cron.installed_at < window_s:
-        # A freshly provisioned host, or one whose cron Ansible has just rewritten. It has not
-        # had a full window to fire in, so its silence proves nothing. The window is the grace
-        # because the window is already one period plus slack — no second tunable.
-        return None
-    return (
-        4,
-        f"{cron.tag} has logged nothing in the last {window_hours}h — its cron has "
-        f"stopped firing ({cron.path})",
-    )
-
-
-def cron_state(tag: str, path: str, expected: bool, fired_stamp: str) -> CronState:
-    """`CronState` for the cron installed at `path`, reading its install and fire times.
-
-    An unreadable stamp reads as no stamp: the fallback below it is the `/etc/cron.d` stat,
-    which names its own blindness.
-    """
-    installed_at, unreadable = host_lib.file_mtime(path)
-    fired_at, _ = host_lib.file_mtime(fired_stamp)
-    return CronState(
-        tag, path, installed_at, unreadable, expected, fired_stamp, fired_at
-    )
-
-
-def check_cron(
-    journal: Callable[[str], list[str] | None],
-    window_hours: int,
-    cron: CronState,
-    now_s: float,
-) -> list[tuple[int, str]]:
-    """Checks 9 and 10 for one B2 host cron, over ONE journal read.
-
-    `journal(tag)` is `host_lib.journal_reader`'s bound reader: the lines that tag logged in
-    the window, or None when the read itself failed. The two arms share the read because they
-    are two questions about the same lines — what the cron said, and whether it said anything.
-    `cron.tag` must be a key of `CRON_LINES`.
-    """
-    lines = journal(cron.tag)
-    problems = check_cron_evidence(cron.tag, lines, window_hours)
-    liveness = check_cron_liveness(lines, cron, window_hours, now_s)
-    if liveness:
-        problems.append(liveness)
     return problems

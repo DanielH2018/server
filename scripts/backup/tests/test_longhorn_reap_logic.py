@@ -180,7 +180,7 @@ def test_the_truncated_job_name_prefix_match_keeps_a_weekly_shards_current_snaps
     group_job = logic.recurringjob_group_to_job(
         [_recurringjob("weekly-backup-d3", ["weekly-backup-d3"])]
     )
-    owner = logic.snapshot_owner_map(
+    owner = logic.job_owner_map(
         [_lh_volume("vol-a", group="weekly-backup-d3")], group_job
     )
     assert owner == {"vol-a": "weekly-backup-d3"}
