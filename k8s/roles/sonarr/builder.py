@@ -72,8 +72,8 @@ def service(ctx: Context) -> Manifest:
     """sonarr's Service, the default one with its ClusterIP pinned."""
     default = edge.default_service(ctx)
     # DECIDED: the ClusterIP stays pinned, although nothing calls Sonarr by address, because a
-    # replaced Service drops every caller for a moment. Drop the pin only after a server dry run
-    # shows the Service keeps its address.
+    # replaced Service drops every caller for a moment. Drop the pin only after the operator has
+    # shown on the live API server that an apply without it keeps the address.
     spec = {"clusterIP": ctx["sonarr_k8s_cluster_ip"], **default["spec"]}
     return {**default, "spec": spec}
 

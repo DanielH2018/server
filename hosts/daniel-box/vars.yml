@@ -20,7 +20,6 @@ claude_code_pipeline_timeline_enabled: true
 claude_code_triage_enabled: true
 claude_code_config_render_enabled: true
 claude_code_agent_homelab_ui_enabled: true
-claude_code_agent_dryrun_enabled: true
 # Background jobs and fan-out still start as ubuntu; the login caps leave user-1000.slice.
 claude_code_login_uids: []
 # `has_igpu` is deliberately unset, so no i915 option ships; k8s workloads use render_gid.

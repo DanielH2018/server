@@ -1,4 +1,4 @@
-"""cluster-base's manifests: the workload tiers, and the read-only and dry-run identities."""
+"""cluster-base's manifests: the workload tiers and the read-only identity."""
 
 from renderer.builders.role import Context, Manifest
 
@@ -8,7 +8,6 @@ READ = ["get", "list", "watch"]
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
-        "dryrun-rbac.yaml": dryrun_rbac(ctx),
         "priorityclass.yaml": priority_classes(),
         "readonly-rbac.yaml": readonly_rbac(ctx),
     }
@@ -173,107 +172,4 @@ def readonly_rbac(ctx: Context) -> list[Manifest]:
             ],
         },
         _binding("Role", lease, lease, subject, namespace="kube-system"),
-    ]
-
-
-def dryrun_rbac(ctx: Context) -> list[Manifest]:
-    """The pre-merge dry-run identity, and the admission policy that holds it to dry runs.
-
-    `scripts/validate/cluster_dry_run.py` applies a stub render as this ServiceAccount with
-    `--dry-run=server`, so the `claude` agent user, which holds no age key, checks a branch
-    against the API server before it merges.
-
-    RBAC grants `create` and `patch` on the resources the render emits, because a
-    server-side apply is a PATCH that creates a missing object. The policy matches every
-    request the ServiceAccount makes and denies each whose `request.dryRun` is false. RBAC
-    grants no `get`, `list`, `delete`, subresource, Secret or RBAC object. A server-side dry
-    run returns the merged live object, so a Secret would come back with its live keys, and
-    the policy refuses Secrets even in a dry run.
-
-    To retire the identity, revert its objects here, then delete the live ones
-    (**operator-only**: cluster-base never prunes).
-    """
-    name = ctx["cluster_base_dryrun_sa_name"]
-    namespace = ctx["cluster_base_dryrun_sa_namespace"]
-    admission = "admissionregistration.k8s.io"
-    return [
-        *_identity(name, namespace),
-        {
-            "apiVersion": f"{RBAC}/v1",
-            "kind": "ClusterRole",
-            "metadata": {"name": name},
-            "rules": [
-                *(
-                    {
-                        "apiGroups": [group],
-                        "resources": resources,
-                        "verbs": ["create", "patch"],
-                    }
-                    for group, resources in sorted(
-                        ctx["cluster_base_dryrun_resources"].items()
-                    )
-                ),
-                # A policy enforces nothing without a binding, and the identity can create, change
-                # or delete no binding. The policy below does not guard this grant, because the API
-                # server exempts admission policies from every API-defined policy.
-                # DECIDED: the identity may `create` a ValidatingAdmissionPolicy, and nothing
-                # more on admissionregistration, so that `cluster_dry_run.py` can have the API
-                # server compile each policy's CEL with `kubectl create --dry-run=server`.
-                {
-                    "apiGroups": [admission],
-                    "resources": ["validatingadmissionpolicies"],
-                    "verbs": ["create"],
-                },
-            ],
-        },
-        _binding(
-            "ClusterRole",
-            name,
-            name,
-            {"kind": "ServiceAccount", "name": name, "namespace": namespace},
-        ),
-        {
-            "apiVersion": f"{admission}/v1",
-            "kind": "ValidatingAdmissionPolicy",
-            "metadata": {"name": name},
-            "spec": {
-                # An evaluation error is a refusal.
-                "failurePolicy": "Fail",
-                "matchConstraints": {
-                    "resourceRules": [
-                        {
-                            "apiGroups": ["*"],
-                            "apiVersions": ["*"],
-                            "resources": ["*/*"],
-                            "operations": ["*"],
-                        }
-                    ]
-                },
-                "matchConditions": [
-                    {
-                        "name": "dryrun-service-account",
-                        "expression": "request.userInfo.username == "
-                        f"'system:serviceaccount:{namespace}:{name}'",
-                    }
-                ],
-                "validations": [
-                    {
-                        "expression": "request.dryRun == true",
-                        "message": "the dry-run identity makes dry-run requests only",
-                    },
-                    {
-                        "expression": "!(request.resource.group == '' && "
-                        "request.resource.resource == 'secrets')",
-                        "message": "the dry-run identity never touches a Secret: a dry "
-                        "run returns its live keys",
-                    },
-                ],
-            },
-        },
-        {
-            "apiVersion": f"{admission}/v1",
-            "kind": "ValidatingAdmissionPolicyBinding",
-            "metadata": {"name": name},
-            "spec": {"policyName": name, "validationActions": ["Deny"]},
-        },
     ]

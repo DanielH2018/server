@@ -55,9 +55,6 @@ def agent_home(rendered):
     (paths["templates"] / "authorized_keys").write_text(LOGIN_KEY)
     (paths["operator_home"] / ".kube").mkdir(parents=True)
     (paths["operator_home"] / ".kube" / "config").write_text(KUBECONFIG)
-    shutil.rmtree(paths["dryrun_token"].parent, ignore_errors=True)
-    paths["dryrun_token"].parent.mkdir()
-    paths["dryrun_token"].write_text("dryrun-token\n")
     # The clone and the dotfiles source exist, so the script reaches for no network.
     (paths["home"] / "server" / ".git").mkdir(parents=True)
     (paths["home"] / ".local" / "share" / "chezmoi" / ".git").mkdir(parents=True)
@@ -102,16 +99,12 @@ def test_the_setup_gives_each_path_its_mode_and_a_second_run_changes_nothing(
         ".profile": 0o644,
         ".config/chezmoi/chezmoi.toml": 0o600,
         ".kube/config": 0o600,
-        ".kube/dryrun-config": 0o600,
     }
     assert {name: mode(home / name) for name in modes} == modes
     # The home and the shared directories are setgid, so the operator's group reaches new files.
     for name in (".", ".claude/artifacts"):
         assert (home / name).stat().st_mode & stat.S_ISGID
     assert (home / ".kube" / "config").read_text() == KUBECONFIG
-    assert (home / ".kube" / "dryrun-config").read_text() == KUBECONFIG.replace(
-        "readonly-token", "dryrun-token"
-    )
     # The logins render under /run, outside the home; the agent reaches them through these links.
     assert os.readlink(home / ".config/homelab-ui/credentials.json") == UI_LOGIN
     assert os.readlink(home / ".config/gh/hosts.yml") == GH_LOGIN
@@ -212,13 +205,14 @@ def test_a_link_to_a_login_replaces_a_file_or_a_link_and_leaves_the_old_target_a
     assert untouched(agent_home["decoy"])
 
 
-def test_a_token_no_longer_rendered_removes_the_dryrun_config_it_wrote(
+def test_the_setup_removes_a_saved_dryrun_config_and_runs_without_one(
     rendered, agent_home
 ):
-    dryrun = agent_home["home"] / ".kube" / "dryrun-config"
-    assert run_setup(rendered).returncode == 0
-    assert dryrun.is_file()
-    agent_home["dryrun_token"].unlink()
-    result = run_setup(rendered)
-    assert result.returncode == 0, result.stderr
-    assert not dryrun.exists()
+    saved = agent_home["home"] / ".kube" / "dryrun-config"
+    saved.parent.mkdir()
+    saved.write_text("saved\n")
+    # The second run is a host that holds no such file.
+    for _ in range(2):
+        result = run_setup(rendered)
+        assert result.returncode == 0, result.stderr
+        assert not saved.exists()

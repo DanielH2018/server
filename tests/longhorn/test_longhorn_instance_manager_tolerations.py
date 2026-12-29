@@ -2,8 +2,7 @@
 
 cel-rust has neither `transformList` nor `JSONPatch`, so these tests hold the shape of the
 rendered expression and evaluate only the predicate inside it. A change to anything outside the
-predicate needs a real API server to prove it: `scripts/validate/cluster_dry_run.py` skips this
-kind.
+predicate needs a real API server to prove it.
 """
 
 import re

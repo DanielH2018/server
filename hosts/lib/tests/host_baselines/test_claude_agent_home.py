@@ -29,7 +29,6 @@ from renderer.renderer_lib import host as host_mode
 
 SCRIPT = "/usr/lib/homelab/claude-agent-home"
 SETUP = "/usr/lib/homelab/claude-agent-setup"
-DRYRUN_TOKEN = "/run/homelab-secrets/claude-agent/dryrun-token"
 RUNUSER = '#!/bin/sh\n[ "$1" = -u ] && shift 2\n[ "$1" = -- ] && shift\nexec "$@"\n'
 
 
@@ -61,7 +60,6 @@ def rendered(tmp_path_factory):
         "signing": home / ".ssh" / "git_signing_ed25519",
         "peer": home / ".ssh" / "peers_ed25519",
         "agent_memory": home / ".claude" / "projects" / "-srv-clone" / "memory",
-        "dryrun_token": root / "secrets" / "dryrun-token",
     }
     package = render_host(root, paths)
     script = write_exec(root / "claude-agent-home", package.files[SCRIPT][0].decode())
@@ -77,7 +75,6 @@ def rendered(tmp_path_factory):
         .replace("/usr/lib/homelab/bin/chezmoi", str(chezmoi))
         .replace(SCRIPT, str(script))
         .replace("/home/$operator/", f"{paths['operator_home']}/")
-        .replace(DRYRUN_TOKEN, str(paths["dryrun_token"]))
         # Only root can give a file to root.
         .replace("place root root ", 'place "$agent" "$operator" ')
     )

@@ -304,11 +304,6 @@ unless another manager also owns it. A server-side dry run never runs that clean
 dry-run diff shows the removal. speedtest's `kubectl-rollout` entry owns `restartedAt`, so its
 takeover drops the annotation and the pod rolls once.
 
-To check a tag's render against the live API server before the merge, use
-`scripts/validate/cluster_dry_run.py` (*Checking a k8s change before it merges* in
-`docs/deploy/deploying.md`). It reports an apply that fails, such as one that changes a PVC's
-immutable spec. It does not report the stripped fields.
-
 ## A Flux-owned service stays Flux-owned
 
 **The operator ruled on 2026-11-06 that a service does not move off Flux.** A Flux-owned

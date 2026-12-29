@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-29 19:27 UTC
-generated_sha: e9db48d21f
+generated_at: 2026-12-29 20:19 UTC
+generated_sha: 89713d5ec3
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: e9db48d21f
 
 # Decision Notes in the Code
 
-705 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+704 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 ## k8s/roles
 
@@ -37,7 +37,6 @@ generated_sha: e9db48d21f
 | a removal re-searches even when the same release died before. Lidarr 4 refuses a blocklisted info hash (Lidarr/Lidarr#6190, #11532), so the same hash grabbed again is a new fault to look at, not a case to skip here. A skip would save one search and free no album. | `k8s/roles/autofix-bridge/files/lidarr_stalls.py` | 2026-12-29 |
 | no `globalDefault: false` on any of these, though it is the default: the API server drops the field when it is false, so the applied manifest would never match the live object. | `k8s/roles/cluster-base/builder.py` | 2026-12-25 |
 | no PodDisruptionBudgets; nearly every Deployment is single-replica, where a PDB blocks node drains permanently. | `k8s/roles/cluster-base/builder.py` | 2026-12-26 |
-| the identity may `create` a ValidatingAdmissionPolicy, and nothing more on admissionregistration, so that `cluster_dry_run.py` can have the API server compile each policy's CEL with `kubectl create --dry-run=server`. | `k8s/roles/cluster-base/builder.py` | 2026-12-10 |
 | never pruned. Deleting a PriorityClass makes the API server refuse every pod that names it. An object a render drops stays live until the operator deletes it (docs/deploy/flux-deploy-plane.md, *Plumbing tags are never pruned*). | `k8s/roles/cluster-base/defaults/main.yml` | 2026-12-25 |
 | no claim is snapshotted before a deploy (operator, 2026-12-28). A failed revision that changes only code-server then resets by itself. The workspace keeps its weekly backup. | `k8s/roles/code-server/defaults/main.yml` | 2026-12-28 |
 | build-time apt resolution stays, on those grounds. | `k8s/roles/code-server/templates/Dockerfile.j2` | 2026-11-19 |
@@ -268,7 +267,7 @@ generated_sha: e9db48d21f
 | qui keeps its own login behind Authelia. Auth-disabled mode would admit any address in QUI__AUTH_DISABLED_ALLOWED_CIDRS, and Traefik's changing pod address means the whole pod CIDR. The password form is the way in off the LAN. | `k8s/roles/qui/builder.py` | 2026-12-25 |
 | liveness fails on a server connection held in Disconnecting, not on a logged-out one. slskd can hang mid-disconnect, and only a restart clears it, while its own reconnect handles a logged-out state. | `k8s/roles/slskd/builder.py` | 2026-12-11 |
 | CoreDNS (coredns_cluster_ip), not Mullvad's resolver. With the tunnel up the pod's resolv.conf names only this server, and Soularr must resolve Lidarr's Service. The cost: slskd's few hostname lookups leave outside the tunnel. Peer traffic still uses wg0. | `k8s/roles/slskd/defaults/main.yml` | 2026-11-13 |
-| the ClusterIP stays pinned, although nothing calls Sonarr by address, because a replaced Service drops every caller for a moment. Drop the pin only after a server dry run shows the Service keeps its address. | `k8s/roles/sonarr/builder.py` | 2026-12-25 |
+| the ClusterIP stays pinned, although nothing calls Sonarr by address, because a replaced Service drops every caller for a moment. Drop the pin only after the operator has shown on the live API server that an apply without it keeps the address. | `k8s/roles/sonarr/builder.py` | 2026-12-25 |
 | the API key comes from `sonarr-exportarr`, the Secret sonarr's own render already holds, not from a Secret in `sonarr-verify`, which would make `sonarr-verify` substitute a value `sonarr` already applies. | `k8s/roles/sonarr/builder.py` | 2026-12-25 |
 | Maintainerr's read contract is checked here, not in a maintainerr verify Job, because | `k8s/roles/sonarr/builder.py` | 2026-12-25 |
 | this Job owns the profile, not configarr, because configarr refuses a negative | `k8s/roles/sonarr/builder.py` | 2026-12-25 |
