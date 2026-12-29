@@ -226,10 +226,6 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "a join of the render step's CASE_INPUTS against the modules the cases "
             "script imports and the tracked tree"
         ),
-        "tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py": (
-            "a join of the Vale version and sha256 CI installs against the "
-            "homelab-tools package pin"
-        ),
         "tests/services/alert_rules/test_host_check_rule_literals.py": (
             "a join of the rule file against the inventory, which #9019 rewrites"
         ),
@@ -240,10 +236,6 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         "tests/repo/ci_workflows/test_every_ci_job_is_gated.py": (
             "a join of ci.yml's jobs and the gate step's reads against the ruleset "
             "contexts in the github-checks defaults"
-        ),
-        "tests/repo/ci_workflows/test_release_fetches_use_pinned_tool.py": (
-            "a join of every workflow's release fetches against the pinned-tool action "
-            "and the tools it fetches"
         ),
         "tests/repo/suite/test_testpaths_covers_every_test_file.py": (
             "a join of pyproject.toml's testpaths against every tracked test file"

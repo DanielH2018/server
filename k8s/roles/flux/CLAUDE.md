@@ -63,16 +63,16 @@ so a regeneration diffs as the pipeline plus upstream's change.
   that module's lists only as a decision the PR states.
   Renovate cannot regenerate the file, so its PR is manual (`renovate.json`'s `fluxcd/flux2`
   rule) and the header test fails until the file is regenerated. The same PR moves the
-  `FLUX_VERSION` and `FLUX_SHA256` env pin in `.github/workflows/promote.yml`, in
-  `.github/workflows/ci.yml`'s `flux_roundtrip` and `sops_manifest_type_proof` jobs, and in
-  `.github/workflows/flux-deletion-drill.yml`.
+  `FLUX_VERSION` and `FLUX_SHA256` env pin in `.github/workflows/promote.yml` and the
+  homelab-tools `flux` blocks, which `ci.yml` and `flux-deletion-drill.yml` read.
   So the CLI that pushes and tags the artifact and the CLI that proves the round trip move
-  with the controllers. Each job restores the CLI tarball from an `actions/cache` keyed on that
+  with the controllers. Each job restores the CLI tarball from an `actions/cache` keyed on the
   pin and fetches the release only on a miss. `sops_manifest_type_proof` also applies
   this file as it stands to a kind cluster, so a regeneration re-runs the in-cluster proof
   on the controller images. A `# renovate:` comment above each pin is what Renovate reads,
   and `scripts/tests/test_renovate_flux_cli.py` fails a pin that lost it or drifted from
-  `flux_version`. For a bump by hand, set every pin and the homelab-tools `flux` blocks yourself.
+  `flux_version`. For a bump by hand, set the `promote.yml` pin and the homelab-tools `flux`
+  blocks yourself.
 - **The render check validates Flux objects against this file's CRDs**
   (`scripts/validate/validate_lib/k8s_schema.py:crd_schema_error`), so a regeneration moves the
   check with the controllers.

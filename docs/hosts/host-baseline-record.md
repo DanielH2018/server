@@ -12,8 +12,8 @@ own.
   and `/usr/bin/dyff` are one-line wrappers around the `homelab-tools` binaries. The
   `worktree-holders` component ships the root-run scan for who holds a worktree.
 - **The dotfiles repo installs the per-user uv, prek and Python.** Its `tools.toml` pins the three,
-  and this repo holds no second pin of uv or prek. Vale's copies are in `homelab-tools` and CI, and
-  `tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py` holds them together.
+  and this repo holds no second pin of uv or prek. Vale's one pin is in `homelab-tools`, which CI
+  reads.
 - **Bump `host_python_version` in the dotfiles repo first.** `estate/vars.yml` holds the pin. Some
   units, such as `homelab-builder`, run `uv` with `--no-python-downloads` as the
   deploy user. A bump merged first leaves them naming a Python the host does not have. To bump it:
