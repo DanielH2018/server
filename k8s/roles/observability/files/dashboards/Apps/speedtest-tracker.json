@@ -8,7 +8,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -45,7 +45,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_download_bits",
           "refId": "A"
@@ -57,7 +57,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -94,7 +94,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_upload_bits",
           "refId": "A"
@@ -106,7 +106,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -139,7 +139,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_ping_ms",
           "refId": "A"
@@ -151,7 +151,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -184,7 +184,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_ping_jitter_ms",
           "refId": "A"
@@ -196,7 +196,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -229,7 +229,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_packet_loss_percent",
           "refId": "A"
@@ -241,7 +241,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Wall time speedtest-tracker spent on the download and upload phases of the last run.",
       "fieldConfig": {
@@ -279,7 +279,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_download_elapsed_ms + speedtest_tracker_upload_elapsed_ms",
           "refId": "A"
@@ -291,7 +291,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -315,7 +315,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_download_bits",
           "legendFormat": "download",
@@ -324,7 +324,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_upload_bits",
           "legendFormat": "upload",
@@ -337,7 +337,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Idle ping against the loaded latency each direction measures. The gap between them is bufferbloat.",
       "fieldConfig": {
@@ -362,7 +362,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_ping_ms",
           "legendFormat": "idle ping",
@@ -371,7 +371,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_ping_jitter_ms",
           "legendFormat": "idle jitter",
@@ -380,7 +380,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_download_latency_iqm_ms",
           "legendFormat": "loaded (download)",
@@ -389,7 +389,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_upload_latency_iqm_ms",
           "legendFormat": "loaded (upload)",
@@ -402,7 +402,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -426,7 +426,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_ping_low_ms",
           "legendFormat": "low",
@@ -435,7 +435,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_ping_ms",
           "legendFormat": "mean",
@@ -444,7 +444,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_ping_high_ms",
           "legendFormat": "high",
@@ -457,7 +457,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -481,7 +481,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "speedtest_tracker_packet_loss_percent",
           "legendFormat": "loss",

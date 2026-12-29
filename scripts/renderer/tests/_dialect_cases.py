@@ -110,9 +110,9 @@ CASES = (
     Case(
         "filter",
         "grafana_deploy_annotated",
-        "{{ board | grafana_deploy_annotated('uid-1', 'expr-a', 'expr-b') }}",
+        "{{ board | grafana_deploy_annotated('uid-1', 'expr-a') }}",
         {"board": '{"b": 1, "annotations": {"list": []}, "a": 2}'},
-        '{\n  "a": 2,\n  "annotations": {\n    "list": [\n      {\n        "datasource": {\n          "type": "loki",\n          "uid": "uid-1"\n        },\n        "enable": true,\n        "hide": false,\n        "iconColor": "purple",\n        "name": "Deploys",\n        "target": {\n          "expr": "expr-a",\n          "queryType": "range",\n          "refId": "DeployAnno"\n        },\n        "textFormat": "{{services}}",\n        "titleFormat": "deploy {{result}}"\n      },\n      {\n        "datasource": {\n          "type": "loki",\n          "uid": "uid-1"\n        },\n        "enable": true,\n        "hide": false,\n        "iconColor": "purple",\n        "name": "Flux deploys",\n        "target": {\n          "expr": "expr-b",\n          "queryType": "range",\n          "refId": "FluxDeployAnno"\n        },\n        "textFormat": "{{services}}",\n        "titleFormat": "deploy {{result}}"\n      }\n    ]\n  },\n  "b": 1\n}\n',
+        '{\n  "a": 2,\n  "annotations": {\n    "list": [\n      {\n        "datasource": {\n          "type": "loki",\n          "uid": "uid-1"\n        },\n        "enable": true,\n        "hide": false,\n        "iconColor": "purple",\n        "name": "Deploys",\n        "target": {\n          "expr": "expr-a",\n          "queryType": "range",\n          "refId": "DeployAnno"\n        },\n        "textFormat": "{{services}}",\n        "titleFormat": "deploy {{result}}"\n      }\n    ]\n  },\n  "b": 1\n}\n',
     ),
     Case(
         "filter",

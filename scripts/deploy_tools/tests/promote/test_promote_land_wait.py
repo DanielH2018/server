@@ -8,7 +8,6 @@ Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_land_wait.py
 """
 
 import json
-import os
 import subprocess
 from dataclasses import replace
 
@@ -21,7 +20,6 @@ from deploy_tools.flux_host import FluxHost
 from _land_wait_fakes import D, M, P, Sim, at, digests, kustomization, soak_at
 from _promote_fakes import World, digest_of
 from lib import kubectl as lib_kubectl
-from lib import syslog_socket
 
 
 def test_a_promotion_at_the_merge_commit_settles():
@@ -241,7 +239,7 @@ def test_a_flux_soak_success_on_r_settles():
     sim = _soak_sim(soak={M: [None, "pending", "success"]})
     result = sim.wait()
     assert (result.verdict, result.revision) == ("settled", M)
-    assert sim.sleeps == 2 and len(sim.annotations) == 1
+    assert sim.sleeps == 2
 
 
 @pytest.mark.parametrize("state", ["failure", "error"])
@@ -250,7 +248,7 @@ def test_a_flux_soak_failure_on_r_ends_as_soak_failed_before_any_hold(state):
     result = sim.wait()
     assert (result.verdict, result.cause) == ("deploy-failed", "soak-failed")
     assert "app=soak" in result.detail and "terminated.message" in result.detail
-    assert sim.sleeps == 0 and sim.annotations == []
+    assert sim.sleeps == 0
 
 
 @pytest.mark.parametrize("cut", SOAK_CUT_SHORT.values(), ids=SOAK_CUT_SHORT)
@@ -341,12 +339,10 @@ def test_only_a_master_sha1_origin_revision_names_a_commit(revision):
     assert promote_wait.origin_commit(kustomization("homelab", revision)) is None
 
 
-def test_settled_writes_one_promote_annotation_naming_the_published_tags():
+def test_settled_returns_the_tags_the_landing_named():
     sim = Sim(polls=[at(D)])
-    sim.wait(services=("bento-pdf", "it-tools"))
-    assert sim.annotations == [
-        f"event=deploy services=bento-pdf,it-tools sha={D[:8]} result=ok source=promote"
-    ]
+    result = sim.wait(services=("bento-pdf", "it-tools"))
+    assert result.tags == ("bento-pdf", "it-tools")
 
 
 def test_the_digests_file_is_read_out_of_the_bundle_layer(tmp_path):
@@ -384,19 +380,3 @@ def test_a_missing_kubeconfig_is_a_setup_error_and_a_wrong_cluster_is_not():
     with pytest.raises(forge.ForgeError) as exc:
         FluxHost(kubectl=wrong).kustomizations()
     assert not isinstance(exc.value, flux_host.KubectlSetupError)
-
-
-def test_the_deploy_annotation_is_sent_from_this_process_under_its_tag(syslog_received):
-    """A `logger` child can lose `_SYSTEMD_UNIT`; a datagram from land-wait itself keeps it."""
-    FluxHost().log(promote_wait.ANNOTATION_TAG, "event=deploy source=promote")
-    assert (
-        syslog_received()
-        == f"<13>deploy-annotation[{os.getpid()}]: event=deploy source=promote"
-    )
-
-
-def test_a_refused_deploy_annotation_is_ignored():
-    """`_no_syslog` aims the send at a path nothing is bound to, so the socket refuses it."""
-    with pytest.raises(FileNotFoundError):
-        syslog_socket.send(promote_wait.ANNOTATION_TAG, "event=deploy source=promote")
-    FluxHost().log(promote_wait.ANNOTATION_TAG, "event=deploy source=promote")

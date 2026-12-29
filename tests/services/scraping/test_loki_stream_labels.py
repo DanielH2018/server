@@ -155,16 +155,13 @@ def _consumers() -> dict[str, str]:
     defaults: dict = as_object(
         load_yaml(_OBSERVABILITY / "defaults/main.yml"), "defaults/main.yml"
     )
-    annotations = (
-        "observability_deploy_annotation_expr",
-        "observability_flux_deploy_annotation_expr",
-    )
+    annotation = "observability_deploy_annotation_expr"
     return {
         **_monitor_bridge_selectors(),
         **_logql_constants(),
         **_dashboard_queries(),
         **_loki_rule_exprs(),
-        **{name: defaults[name] for name in annotations},
+        annotation: defaults[annotation],
     }
 
 
@@ -207,7 +204,6 @@ def test_the_consumer_census_finds_its_named_members():
     for name in (
         "monitor_checks.py STREAK_LOGQL",
         "observability_deploy_annotation_expr",
-        "observability_flux_deploy_annotation_expr",
         "homelab-logs.yaml LokiPodLogsSilent",
         "homelab-logs.yaml WorkloadLogErrors",
         "homelab-logs.yaml HostLogErrors",

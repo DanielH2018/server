@@ -1,21 +1,22 @@
 """Holds the deploy-annotation chain together end to end.
 
-The chain has four links in three languages, and every break in it is SILENT — Grafana renders
+The chain has three links in two languages, and every break in it is SILENT — Grafana renders
 an annotation query that matches nothing exactly as it renders one with no deploys to show:
 
-    promote.py land-wait          --/dev/log-->  syslog  (promote_lib/wait.py, flux_host.py)
     the soak Job (flux_soak.py)   --stdout-->  its pod log, the cluster's annotation (D5.3b3)
     alloy                         --ships-->   loki-homelab
-    dashboards                    --query-->   that Loki, by datasource uid, one query each
+    dashboards                    --query-->   that Loki, by datasource uid
 
-So the things worth pinning are the joins, not the parts. A test that only checked "land-wait
-sends a line" would pass while the query looked for a different string.
+So the things worth pinning are the joins, not the parts. A test that only checked "the soak
+prints a line" would pass while the query looked for a different string.
 
 This is the same failure class as a Loki selector that once shipped selecting on an `app` label
 the shipper does not emit and reported "no ip_ban events" through a window containing a real ban.
 """
 
 import re
+
+import pytest
 
 from _helpers import REPO, load_defaults
 from _k8s_render import rendered_texts
@@ -29,7 +30,6 @@ from renderer.template_filters import grafana_dashboards
 _REPO = REPO
 _ROLE = _REPO / "k8s/roles/observability"
 _GRAFANA = "grafana.yaml"
-_PROMOTE = _REPO / "scripts/deploy_tools/promote_lib/wait.py"
 _SOAK = _REPO / "scripts/renderer/job_files/flux_soak.py"
 
 
@@ -41,30 +41,31 @@ def _text_field(expr: str) -> str:
     return field.group(1)
 
 
-def test_the_query_matches_what_the_emitters_actually_log():
-    """The join that nothing else can check.
+def test_the_query_matches_what_the_soak_job_prints():
+    """The join that nothing else can check: the line filter, the parsed field, the container.
 
-    The emitters and the annotation query are edited independently, in different languages. If
-    the line filter in the expr stops matching the text land-wait sends, every board keeps
-    rendering and silently shows no deploys.
+    The emitter and the annotation query are edited independently. If the line filter in the
+    expr stops matching the text the soak prints, every board keeps rendering and silently
+    shows no deploys.
     """
     expr = load_defaults(_ROLE)["observability_deploy_annotation_expr"]
 
     literals = re.findall(r'\|=\s*"([^"]+)"', expr)
     assert literals, f"the expr must carry a line filter to match on: {expr}"
 
-    line = deploy_event("sonarr", "abcd1234", source="promote")
+    line = deploy_event("sonarr", "abcd1234")
     for literal in literals:
         assert literal in line, (
             f"deploy_event never writes {literal!r}, which the annotation query filters "
             f"on — the query would match nothing and the boards would show no deploys"
         )
-    assert "deploy_event(" in _PROMOTE.read_text(), (
-        "land-wait no longer builds its line with deploy_event"
+    assert "deploy_event(" in _SOAK.read_text(), (
+        "the soak no longer builds its line with deploy_event"
     )
     # `textFormat` reads a label, and only `logfmt` produces one.
     assert "logfmt" in expr
     assert f" {_text_field(expr)}=sonarr " in line, "the annotation text would be blank"
+    assert f'container="{soak.SOAK}"' in expr and 'namespace="flux-system"' in expr
 
 
 def test_the_datasource_uid_matches_the_provisioned_one():
@@ -99,11 +100,8 @@ def test_the_datasource_uid_matches_the_provisioned_one():
     )
 
 
-def test_the_flux_query_matches_what_the_soak_job_prints():
-    """The second query's join: its line filter, its parsed field and its container."""
-    expr = load_defaults(_ROLE)["observability_flux_deploy_annotation_expr"]
-    text = _SOAK.read_text()
-    literals = re.findall(r'\|=\s*"([^"]+)"', expr)
-    assert literals and all(literal in text for literal in literals), expr
-    assert "logfmt" in expr and f"{_text_field(expr)}=" in text
-    assert f'container="{soak.SOAK}"' in expr and 'namespace="flux-system"' in expr
+def test_a_board_that_commits_its_own_copy_fails_the_render():
+    """A committed copy would keep its old query behind the one the render adds."""
+    board = '{"annotations": {"list": [{"name": "Deploys"}]}, "title": "Logs"}'
+    with pytest.raises(ValueError, match="delete the committed one"):
+        grafana_dashboards.grafana_deploy_annotated(board, "uid", "expr")
