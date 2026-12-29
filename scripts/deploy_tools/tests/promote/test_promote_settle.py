@@ -145,7 +145,6 @@ def _settle(tmp_path, jobs, **env: str):
         "DIGEST": DIGEST,
         "FAKE_PROD_DIGEST": DIGEST,
         "RESET_DIGEST": RESET,
-        "CLEARS_HOLD": "false",
         "HOLD_FORM": "reset",
         "VERDICT": "failed",
         "FAILED_NAMES": "bento-pdf",
@@ -166,15 +165,6 @@ HOLD = _hold(f"{T} failed=bento-pdf")
 
 
 # settle: a good verdict
-
-
-def test_a_good_verdict_from_the_revert_rule_also_clears_the_hold(tmp_path, jobs):
-    result, calls = _settle(tmp_path, jobs, VERDICT="good", CLEARS_HOLD="true")
-    assert result.returncode == 0, result.stderr
-    assert calls == [
-        f"flux tag artifact {REPO_URL}@{DIGEST} --tag last-good",
-        _hold("none"),
-    ]
 
 
 # settle: anything else holds, then resets

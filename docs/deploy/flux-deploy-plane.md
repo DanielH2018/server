@@ -777,7 +777,7 @@ three checks hold it there:
 - **The race.** Master's status-check rule is not strict, so a PR whose checks ran before the
   suspend merged can still merge after it. `promote.py decide` holds a revision R whose `own`
   digest differs from `last-good`'s for a tag suspended in both, and writes `DEPLOY_HOLD` as
-  `<R> suspended-changed=<tag>`. The revert rule never passes that form. The way out is a
+  `<R> suspended-changed=<tag>`. The way out is a
   commit that reverts the change or resumes the tag, then the operator's clear. A clear
   without one holds again at the next `decide`. `probe.py landing` prints the cause beside
   `DEPLOY_HOLD`. The `promote` job posts the hold to the `discord_alert_webhook` channel from a
@@ -895,7 +895,7 @@ differently:
 
 - **Setting a hold** stops promotion, so an agent session may run it without asking. Read the
   variable first: a set over a standing hold replaces the SHA and names it records, which
-  `settle` and the revert rule read.
+  `land.sh` and the reset check read.
 - **Clearing a hold**, deleting the variable, and any `PROD_DIGEST` write raise a permission
   prompt. The operator approves the agent's command rather than typing it. A write whose value
   the hook cannot read, such as a `gh api` call or a body from stdin, prompts the same way.
@@ -1091,8 +1091,8 @@ digest before it writes anything, and again before its reset. When a later run h
 `prod` past T, `settle` writes neither `last-good`, the hold, `held` nor the reset, and
 dispatches nothing. A failed read applies the verdict as before, and so does a read that finds
 `prod` absent. `tag` reads `DEPLOY_HOLD`
-again just before it moves `prod`, and moves nothing unless it still reads the value `decide`
-read: `none`, or the `failed=` hold the revert rule passed. A superseding `tag` also moves
+again just before it moves `prod`, and moves nothing unless it still reads `none`. A
+superseding `tag` also moves
 nothing once `last-good` has moved since `decide` read it. A run is superseded only
 while `SUPERSEDE` is on, and both reads are inert while it is off. `scripts/deploy_tools/tests/promote/test_promote_settle_owner.py` runs both steps against fake
 binaries.
@@ -1165,18 +1165,6 @@ rollout. When the failed name is `homepage` and its stuck pod is on daniel-pi5, 
 `sudo k3s kubectl cordon daniel-pi5` on daniel-box (**operator-only**). After the repair, run
 `sudo k3s kubectl uncordon daniel-pi5`, or the node stays unused.
 
-**The revert rule is off.** `promote.REVERT_RULE` is `False`. Turning it on is an
-**operator-only** ruling, made in a PR of its own. With it on, a
-`failed=` hold would let `decide` promote a descendant of the held commit whose `footprint`
-for every failed name equals `last-good`'s, and `settle` would set `DEPLOY_HOLD` to `none` once
-it verifies. A hold in any other form, and a `failed=` hold that names `soak`, never qualify.
-A failed per-tag kind such as `<tag>-verify` is judged by `<tag>`'s footprint, which counts its
-files. A failed name that neither `digests.json` keys never matches, and no name matches while
-`_unclassified` differs (`promote_lib/verify_promotion.py:footprints_match`). One race is accepted
-with it on: a `reset_to_last_good` that overlaps a revert candidate's `tag` can leave the hold
-naming the candidate instead of the commit that failed. `prod` still ends on `last-good` with a
-hold set.
-
 **`probe.py landing` shows the hold:**
 
 ```text
@@ -1200,7 +1188,7 @@ whose `defaults/main.yml` sets `flux_forward_only: true` is a forward-only tag. 
   whose `footprint` differs between T's `digests.json` and `last-good`'s, or that one of
   the two lacks, and a name there makes its `hold_form` output `no-reset` unless T is
   stateful. On anything but `good`, `settle` then writes T's SHA alone to `DEPLOY_HOLD`,
-  never the `failed=` form, so the revert rule never clears it. It leaves `prod` on T and
+  never the `failed=` form. It leaves `prod` on T and
   tags `sha-<T>` as `held`. `decide` reads `held` once the hold is cleared: a `prod` that
   names the `held` digest is settled, so the in-flight wait does not stall the next run.
 - **The gate.** Every commit in (`last-good`, T] that changes `k3s_longhorn_version` or
@@ -1245,7 +1233,7 @@ exists to prevent. So a failed revision that changes a snapshot role holds witho
   acts. A reset would roll sonarr, which applied T, back onto data T may have migrated.
 - **The hold.** On anything but `good`, `settle` writes `<T> stateful=<names>`, where
   `<names>` are the names `verify` printed as failed or timed out, or `unverified` when it
-  printed none. The value never takes the `failed=` form, so the revert rule never clears it.
+  printed none. The value never takes the `failed=` form.
   `settle` tags `sha-<T>` as `held` and leaves `prod` on T. When T also changes a
   forward-only tag, the stateful form wins
   (`scripts/deploy_tools/promote_lib/decision.py:Decision.hold_form`);

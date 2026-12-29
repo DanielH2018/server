@@ -2,7 +2,7 @@
 
 Those are the shared defaults, the labelling wrapper, the claim files and the deferred
 directory. One role stands for each rule: littlelink is prune-armed and takes both shared
-defaults, authelia opts out of the prune label, headlamp defers its observability RBAC, and karakeep
+defaults, authelia opts out of the prune label, netpol-baseline defers its observability policies, and karakeep
 declares two claims. Each render reads the real tree and a fresh stub file.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_file_rules.py
@@ -56,8 +56,11 @@ def test_an_armed_role_takes_the_shared_defaults_and_labels_every_document(stubs
 
 
 def test_a_deferred_file_renders_unlabelled_into_its_own_directory(stubs):
-    deferred = ["rbac-observability.yaml"]
-    rendered = cluster.render_tag("headlamp", stubs)
+    deferred = [
+        f"networkpolicy-{name}.yaml"
+        for name in ("alertmanager", "loki", "observability", "prometheus")
+    ]
+    rendered = cluster.render_tag("netpol-baseline", stubs)
     assert sorted(rendered.kinds[DEFERRED]) == sorted(
         [*deferred, cluster.KUSTOMIZATION]
     )
@@ -71,9 +74,9 @@ def test_a_deferred_file_renders_unlabelled_into_its_own_directory(stubs):
     )
     assert kustomization["resources"] == sorted(deferred)
     assert sorted(rendered.directories()) == [
-        "headlamp",
-        "headlamp-deferred",
-        "headlamp-verify",
+        "netpol-baseline",
+        "netpol-baseline-deferred",
+        "netpol-baseline-verify",
     ]
 
 

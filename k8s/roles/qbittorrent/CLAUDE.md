@@ -70,6 +70,11 @@ the pod's default route.
   `tests/services/network/test_netns_reset_restores_resolv_conf.py` holds it.
 - **The reset does not fetch the mod or bring the tunnel up.** A start whose API call still fails
   restarts every ~5 minutes on the startup probe, gate holding.
+- **An error answer from Mullvad does not stop the tunnel.** The mod writes any answer into
+  `wg0.conf` as the address. `files/mullvad-address.sh` runs from `/custom-cont-init.d`, between
+  the mod and wg-quick. It saves each good address on the modcache claim, with the public key it
+  belongs to, and puts the saved one back after a bad answer. It touches no route or firewall
+  rule. `tests/services/media/test_mullvad_address_fallback.py` holds it.
 
 ## How the role deploys: Flux applies it, and the Mullvad account arrives as an encrypted file
 

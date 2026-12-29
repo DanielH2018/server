@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-29 18:53 UTC
-generated_sha: f01eb3d91e
+generated_at: 2026-12-29 20:19 UTC
+generated_sha: 89713d5ec3
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: f01eb3d91e
 
 # Decision Notes in the Code
 
-707 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+704 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 ## k8s/roles
 
@@ -37,7 +37,6 @@ generated_sha: f01eb3d91e
 | a removal re-searches even when the same release died before. Lidarr 4 refuses a blocklisted info hash (Lidarr/Lidarr#6190, #11532), so the same hash grabbed again is a new fault to look at, not a case to skip here. A skip would save one search and free no album. | `k8s/roles/autofix-bridge/files/lidarr_stalls.py` | 2026-12-29 |
 | no `globalDefault: false` on any of these, though it is the default: the API server drops the field when it is false, so the applied manifest would never match the live object. | `k8s/roles/cluster-base/builder.py` | 2026-12-25 |
 | no PodDisruptionBudgets; nearly every Deployment is single-replica, where a PDB blocks node drains permanently. | `k8s/roles/cluster-base/builder.py` | 2026-12-26 |
-| the identity may `create` a ValidatingAdmissionPolicy, and nothing more on admissionregistration, so that `cluster_dry_run.py` can have the API server compile each policy's CEL with `kubectl create --dry-run=server`. | `k8s/roles/cluster-base/builder.py` | 2026-12-10 |
 | never pruned. Deleting a PriorityClass makes the API server refuse every pod that names it. An object a render drops stays live until the operator deletes it (docs/deploy/flux-deploy-plane.md, *Plumbing tags are never pruned*). | `k8s/roles/cluster-base/defaults/main.yml` | 2026-12-25 |
 | no claim is snapshotted before a deploy (operator, 2026-12-28). A failed revision that changes only code-server then resets by itself. The workspace keeps its weekly backup. | `k8s/roles/code-server/defaults/main.yml` | 2026-12-28 |
 | build-time apt resolution stays, on those grounds. | `k8s/roles/code-server/templates/Dockerfile.j2` | 2026-11-19 |
@@ -94,7 +93,7 @@ generated_sha: f01eb3d91e
 | no nodeSelector; the bound media-data local PV's nodeAffinity pins this pod to daniel-box, where the AMD VAAPI device is. | `k8s/roles/jellyfin/builder.py` | 2026-12-11 |
 | keep this, do not "tidy it away" as dead code. A config volume can hold a copy in /config/plugins, which Jellyfin never scans, and nothing but this container reaches that path. | `k8s/roles/jellyfin/templates/config/install-ani-sync.py.j2` | 2026-12-25 |
 | an emptyDir alone, no env var. fontconfig needs the directory to be writable, not preserved, and it tries its other cache paths only when this one fails. | `k8s/roles/karakeep/builder.py` | 2026-12-25 |
-| a plain (non-subPath) ConfigMap mount under a re-exec loop, so an edited script takes effect after kubelet syncs, with no rollout. The script writes no log file, so the command has no rotated-log prune. | `k8s/roles/karakeep/builder.py` | 2026-12-10 |
+| a plain (non-subPath) ConfigMap mount under a re-exec loop, so an edited script takes effect after kubelet syncs, with no rollout. | `k8s/roles/karakeep/builder.py` | 2026-12-10 |
 | the profiles come from `lidarr_quality_profiles` and `lidarr_release_ignored_terms` in | `k8s/roles/lidarr/builder.py` | 2026-12-25 |
 | the API key comes from `lidarr-exportarr`, which lidarr's own render applies. | `k8s/roles/lidarr/builder.py` | 2026-12-25 |
 | the operator's ruling on #8190 (2026-11-12). The lossy profile allows MP3 320, MP3 VBR V0 and AAC 256 and above, and the lossless one 16-bit FLAC only. Lidarr has no Opus quality, and no Vorbis tier stands in for it. | `k8s/roles/lidarr/defaults/main.yml` | 2026-11-13 |
@@ -181,33 +180,6 @@ generated_sha: f01eb3d91e
 | grafana-data stays on longhorn-nobackup (operator declined a backup); dashboards and datasources are provisioned from git. | `k8s/roles/observability/defaults/main.yml` | 2026-12-25 |
 | this map has no folder-level prune, and that is deliberate. The role's Flux Kustomization renders `prune: true`, so Flux deletes the ConfigMap of a folder dropped here. | `k8s/roles/observability/defaults/main.yml` | 2026-12-25 |
 | the 30d time cap binds, and the size cap is the safety net; read (time() - prometheus_tsdb_lowest_timestamp_seconds)/86400 before any retention claim. | `k8s/roles/observability/defaults/main.yml` | 2026-12-23 |
-| no host package lists these checks, and HostCheckOverdue alone pages a stale verdict. A listed check pages once its file is gone, which would page on every deliberate disable and on every host before `chezmoi apply` installs a unit. | `k8s/roles/observability/files/rule-tables/host-checks.yaml` | 2026-12-25 |
-| every verdict 0 that is not exit 3 pages critical, including one with no exit status, because an unknown failure of the credential detector must page. | `k8s/roles/observability/files/rule-tables/host-checks.yaml` | 2026-12-18 |
-| a failed scan holds until someone reviews it by hand, so each of these two rules carries escalate: "false" and Alertmanager repeats it daily. A scan that stops running holds by no design, so CheckNotReporting still escalates. | `k8s/roles/observability/files/rule-tables/host-checks.yaml` | 2026-12-25 |
-| one page per fault. A poll that fails pages through its own OnFailure hook, and its SystemdUnitsFailed inhibits this rule. `for: 7m` lets that source fire first at every phase of the 5-minute systemd-units check, where `for: 5m` could page twice. | `k8s/roles/observability/files/rule-tables/host-checks.yaml` | 2026-12-25 |
-| only a later run clears this alert, and a quiet week opens none, so it carries escalate: "false" and Alertmanager repeats it daily. A triage drill clears it on demand. | `k8s/roles/observability/files/rule-tables/host-checks.yaml` | 2026-12-21 |
-| `service` names the thing checked, not the host that runs the check: the GitHub verdicts are about the repository's settings and the Renovate ones about an app on it. CheckNotReporting names the host, whose timer is at fault when a check stops reporting. | `k8s/roles/observability/files/rule-tables/host-checks.yaml` | 2026-12-25 |
-| a Claude Code process running as a retired uid never pages. An alert on it fired almost all the time and masked real memory pages. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
-| over 90% of /, /boot or /boot/efi, the bridge's value kept as is. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
-| 90% used, the bridge's value kept as is, and a warning. daniel-box alone: on daniel-server HostMemoryAvailableLow fires at 8 GiB available, long before 90% of its memory is used. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
-| no low-memory alert on daniel-box (operator ruling, 2026-12-25). Its 8 GiB floor is a typical-day floor that a busy day breaks with nothing to act on. HostOutOfMemoryKill, ContainerOOMKilled and the Claude cgroup rules report a shortage that stopped something. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
-| HostTemperatureHot holds for 1h (12 x 300s), not 15 minutes, because daniel-box's k10temp/Tctl passes 90C for up to 40 minutes as ordinary workload. An hour above it is the shape of a cooling fault. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
-| a declared hwmon max or crit is sanity-bounded (20..150C), not trusted. Some sensors declare 65261.85, a 0xFFFF sentinel, and a ratio of it is unreachable. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
-| daniel-box's k10temp/Tctl takes its limit from AMD's published Tjmax of 100C, because the sensor declares none. k10temp subtracts no Tctl offset on this CPU, so Tctl is the junction temperature. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
-| `for: 1h`, the 12-cycle hold the first marker above explains. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
-| no separate alert for CPU thermal throttling. This rule reads the CPU sensor of both x86 hosts, and the time lost to throttling is small. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-23 |
-| daniel-server's thermal_zone0 is left out. It is the firmware's (acpitz) copy of the CPU temperature and declares no limit, so the flat 85C judged it 5C below the limit coretemp declares for the same CPU. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
-| `for: 25m`, the bridge's 5-cycle streak kept as is. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
-| no load alert on daniel-pi0 (operator ruling, 2026-12-25). Its load rises during its own scheduled jobs and leaves nothing to act on. Available memory under 50 MB. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-27 |
-| 50 MB available, the bridge's value kept as is. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
-| over 90% of a block device, the bridge's value kept as is. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
-| every UPS arm reads nut-exporter alone. Home Assistant's re-export reads the same upsd, so it would cover only a dead nut-exporter, which `ScrapeTargetDown{job="nut"}` pages. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
-| `for: 1m`, so the page leaves before `nut_onbatt_shutdown_delay` (480s on battery) powers off both nodes, and Prometheus and Alertmanager with them. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-26 |
-| under 50% charge on mains, the bridge's value kept as is. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
-| `for: 10m`, the bridge's 2-cycle UPS streak kept as is. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
-| under 720s of runtime, just above the 711s a clean stop can take: 480s on battery (`nut_onbatt_shutdown_delay`), then up to 231s for the poweroffs. The operator ruled on 2026-12-26 for that margin over an earlier warning at 840s. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-26 |
-| `for: 10m`, the bridge's 2-cycle UPS streak kept as is. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
-| `for: 10m`, the bridge's 2-cycle UPS streak kept as is. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
 | `service` names the thing checked, not the bridge that evaluates it, so a page points the operator at the broken component. Only MonitorBridgeDown and BridgeCheckStale keep `service: monitor-bridge`, because the bridge itself is what they report on. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-25 |
 | the warning fires only once auto-renew is overdue. Cloudflare Registrar first tries to renew about 30 days before expiry, so a renewed domain never reaches 25 days. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-07 |
 | `unless on() (up{job="node"} == 0)` keys on the job, so a dead exporter on any one host holds this alert. ScrapeTargetDown still names that target. `for: 10m` keeps the weekly reboot's two-minute dip from paging. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-29 |
@@ -223,6 +195,33 @@ generated_sha: f01eb3d91e
 | `for: 10m`, the bridge's three cycles, 5 minutes apart. | `k8s/roles/observability/files/rules/edge.yaml` | 2026-11-19 |
 | the airflow probe has its own rule, because the generic pair holds 2m and the scheduler restarts with the weekly reboot, which `for: 10m` rides out. | `k8s/roles/observability/files/rules/extra-probes.yaml` | 2026-12-25 |
 | no 2-minute alert for daniel-pi0's own scrape. A Pi that stays down pages through ScrapeTargetDown{job="node-pi"} in scrape-targets.yaml. | `k8s/roles/observability/files/rules/extra-probes.yaml` | 2026-12-27 |
+| no host package lists these checks, and HostCheckOverdue alone pages a stale verdict. A listed check pages once its file is gone, which would page on every deliberate disable and on every host before `chezmoi apply` installs a unit. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| every verdict 0 that is not exit 3 pages critical, including one with no exit status, because an unknown failure of the credential detector must page. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| a failed scan holds until someone reviews it by hand, so each of these two rules carries escalate: "false" and Alertmanager repeats it daily. A scan that stops running holds by no design, so CheckNotReporting still escalates. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| one page per fault. A poll that fails pages through its own OnFailure hook, and its SystemdUnitsFailed inhibits this rule. `for: 7m` lets that source fire first at every phase of the 5-minute systemd-units check, where `for: 5m` could page twice. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| only a later run clears this alert, and a quiet week opens none, so it carries escalate: "false" and Alertmanager repeats it daily. A triage drill clears it on demand. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| `service` names the thing checked, not the host that runs the check: the GitHub verdicts are about the repository's settings and the Renovate ones about an app on it. CheckNotReporting names the host, whose timer is at fault when a check stops reporting. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| a Claude Code process running as a retired uid never pages. An alert on it fired almost all the time and masked real memory pages. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| over 90% of /, /boot or /boot/efi, the bridge's value kept as is. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| 90% used, the bridge's value kept as is, and a warning. daniel-box alone: on daniel-server HostMemoryAvailableLow fires at 8 GiB available, long before 90% of its memory is used. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| no low-memory alert on daniel-box (operator ruling, 2026-12-25). Its 8 GiB floor is a typical-day floor that a busy day breaks with nothing to act on. HostOutOfMemoryKill, ContainerOOMKilled and the Claude cgroup rules report a shortage that stopped something. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| HostTemperatureHot holds for 1h (12 x 300s), not 15 minutes, because daniel-box's k10temp/Tctl passes 90C for up to 40 minutes as ordinary workload. An hour above it is the shape of a cooling fault. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| a declared hwmon max or crit is sanity-bounded (20..150C), not trusted. Some sensors declare 65261.85, a 0xFFFF sentinel, and a ratio of it is unreachable. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| daniel-box's k10temp/Tctl takes its limit from AMD's published Tjmax of 100C, because the sensor declares none. k10temp subtracts no Tctl offset on this CPU, so Tctl is the junction temperature. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| `for: 1h`, the 12-cycle hold the first marker above explains. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| no separate alert for CPU thermal throttling. This rule reads the CPU sensor of both x86 hosts, and the time lost to throttling is small. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| daniel-server's thermal_zone0 is left out. It is the firmware's (acpitz) copy of the CPU temperature and declares no limit, so the flat 85C judged it 5C below the limit coretemp declares for the same CPU. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| `for: 25m`, the bridge's 5-cycle streak kept as is. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| no load alert on daniel-pi0 (operator ruling, 2026-12-25). Its load rises during its own scheduled jobs and leaves nothing to act on. Available memory under 50 MB. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| 50 MB available, the bridge's value kept as is. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| over 90% of a block device, the bridge's value kept as is. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| every UPS arm reads nut-exporter alone. Home Assistant's re-export reads the same upsd, so it would cover only a dead nut-exporter, which `ScrapeTargetDown{job="nut"}` pages. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| `for: 1m`, so the page leaves before `nut_onbatt_shutdown_delay` (480s on battery) powers off both nodes, and Prometheus and Alertmanager with them. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| under 50% charge on mains, the bridge's value kept as is. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| `for: 10m`, the bridge's 2-cycle UPS streak kept as is. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| under 720s of runtime, just above the 711s a clean stop can take: 480s on battery (`nut_onbatt_shutdown_delay`), then up to 231s for the poweroffs. The operator ruled on 2026-12-26 for that margin over an earlier warning at 840s. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| `for: 10m`, the bridge's 2-cycle UPS streak kept as is. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
+| `for: 10m`, the bridge's 2-cycle UPS streak kept as is. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
 | 30m, and the floor is the worst inter-restart SPACING, not the CrashLoopBackOff 5-min backoff cap. A crash loop can restart 19 minutes apart, and a window inside that spacing resolves and refires in every gap. | `k8s/roles/observability/files/rules/k8s-workloads.yaml` | 2026-12-25 |
 | no Alertmanager inhibit takes this alert as its source. Holding daniel-server's other alerts back could hide a second fault. | `k8s/roles/observability/files/rules/k8s-workloads.yaml` | 2026-12-23 |
 | the later page is the price of expressing the grace in PromQL. A real drop inside the 4800s hold pages when the hold ends. | `k8s/roles/observability/files/rules/log-pipeline.yaml` | 2026-12-25 |
@@ -268,7 +267,7 @@ generated_sha: f01eb3d91e
 | qui keeps its own login behind Authelia. Auth-disabled mode would admit any address in QUI__AUTH_DISABLED_ALLOWED_CIDRS, and Traefik's changing pod address means the whole pod CIDR. The password form is the way in off the LAN. | `k8s/roles/qui/builder.py` | 2026-12-25 |
 | liveness fails on a server connection held in Disconnecting, not on a logged-out one. slskd can hang mid-disconnect, and only a restart clears it, while its own reconnect handles a logged-out state. | `k8s/roles/slskd/builder.py` | 2026-12-11 |
 | CoreDNS (coredns_cluster_ip), not Mullvad's resolver. With the tunnel up the pod's resolv.conf names only this server, and Soularr must resolve Lidarr's Service. The cost: slskd's few hostname lookups leave outside the tunnel. Peer traffic still uses wg0. | `k8s/roles/slskd/defaults/main.yml` | 2026-11-13 |
-| the ClusterIP stays pinned, although nothing calls Sonarr by address, because a replaced Service drops every caller for a moment. Drop the pin only after a server dry run shows the Service keeps its address. | `k8s/roles/sonarr/builder.py` | 2026-12-25 |
+| the ClusterIP stays pinned, although nothing calls Sonarr by address, because a replaced Service drops every caller for a moment. Drop the pin only after the operator has shown on the live API server that an apply without it keeps the address. | `k8s/roles/sonarr/builder.py` | 2026-12-25 |
 | the API key comes from `sonarr-exportarr`, the Secret sonarr's own render already holds, not from a Secret in `sonarr-verify`, which would make `sonarr-verify` substitute a value `sonarr` already applies. | `k8s/roles/sonarr/builder.py` | 2026-12-25 |
 | Maintainerr's read contract is checked here, not in a maintainerr verify Job, because | `k8s/roles/sonarr/builder.py` | 2026-12-25 |
 | this Job owns the profile, not configarr, because configarr refuses a negative | `k8s/roles/sonarr/builder.py` | 2026-12-25 |
@@ -284,7 +283,7 @@ generated_sha: f01eb3d91e
 | the token is not automounted. `traefik-api-token` projects it into the traefik container alone, whose kubernetesCRD provider needs it to reach the API server. Edge/auth/DNS eviction ordering — see k8s/roles/cluster-base/builder.py. | `k8s/roles/traefik/builder_lib/deployment.py` | 2026-12-28 |
 | a dead LAPI turns into a blanket 403 after an hour, so the pages used for the repair stay up. The default 0 closes at one missed poll, which every roll causes, and -1 never closes. | `k8s/roles/traefik/builder_lib/middlewares.py` | 2026-12-27 |
 | no usage-metrics ticker. Nothing here reads the bouncer's usage metrics, and 0 is the value that starts no ticker. | `k8s/roles/traefik/builder_lib/middlewares.py` | 2026-12-12 |
-| (2026-08-24) split upstream's single ClusterRole into a cluster-scoped role holding only what is genuinely cluster-scoped, plus one namespaced Role per watched namespace, because a cluster-wide `secrets` grant lets this internet-facing pod read every Secret. | `k8s/roles/traefik/builder_lib/rbac.py` | 2026-12-12 |
+| (2026-08-24) split upstream's single ClusterRole into one Role per watched namespace and grant nothing cluster-wide, because a cluster-wide `secrets` grant lets this internet-facing pod read every Secret. | `k8s/roles/traefik/builder_lib/rbac.py` | 2026-12-29 |
 | the Job and its fence peer land in separate revisions, the peer first. In one revision the fence refuses the Job, the failed Job holds `traefik`, and netpol-baseline, which applies after `traefik`, never applies the peer. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-25 |
 | the request is `HEAD /v1/decisions` with `X-Api-Key`, never a GET. | `k8s/roles/traefik/files/traefik_bouncer_key_precheck.py` | 2026-12-25 |
 | CouchDB's admin page is LAN-only by operator ruling 2026-12-24. | `k8s/roles/traefik/templates/config/livesync-gate.yml.j2` | 2026-12-24 |
@@ -734,8 +733,6 @@ generated_sha: f01eb3d91e
 | a failed scheduled promote opens no issue, because PromotionStalled in k8s/roles/observability/files/rules/deploy-pipeline.yaml fires on the green commit it left unpromoted, and DeployHoldActive fires on a hold that stops it. | `tests/repo/_scheduled_report_workflow_rows.py` | 2026-12-25 |
 | one limit of 1,000 lines for every Python file and no list of exceptions (operator ruling, 2026-12-22). | `tests/repo/census_rows/test_census_rows_python.py` | 2026-12-22 |
 | valheim opens two UDP ports to every source. | `tests/repo/census_rows/test_census_rows_roles.py` | 2026-12-12 |
-| the slug names a file in the operator's auto-memory store, outside the repo. The standing list holds rulings with no code site, so no repo doc carries it. | `tests/repo/census_rows/test_census_rows_text.py` | 2026-12-09 |
-| the slug names a file in the operator's auto-memory store, outside the repo. The standing list holds rulings with no code site, so no repo doc carries it. | `tests/repo/census_rows/test_census_rows_text.py` | 2026-12-09 |
 | the slug names a file in the operator's auto-memory store, outside the repo. The standing list holds rulings with no code site, so no repo doc carries it. | `tests/repo/census_rows/test_census_rows_text.py` | 2026-12-09 |
 | a fixed list, not one derived from `git ls-files`. Deriving it reads the whole index, so the affected-test table selected this module for every added file. A language adopted later needs an entry here before its citations are checked. | `tests/repo/docs/test_documented_paths_exist.py` | 2026-12-16 |
 | no `go` -- the only Go here is the source of the traefik role's plugins, while the docs cite UPSTREAM Go by basename, which counting the plugins would turn into missing-file failures. | `tests/repo/docs/test_documented_paths_exist.py` | 2026-12-25 |

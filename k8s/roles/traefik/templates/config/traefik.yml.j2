@@ -73,8 +73,7 @@ entryPoints:
         # trustedIPs above keep a client-chosen LEFTMOST entry, and Authelia logs the
         # leftmost entry as remote_ip. This middleware replaces XFF with CF-Connecting-IP
         # for a Cloudflare source, so everything after it sees `client` and every backend
-        # sees `client, edge`. Gated with the bouncer because the startupProbe that catches
-        # a failed plugin load is too.
+        # sees `client, edge`.
         # ENFORCED by tests/k8s/edge/test_traefik_cloudflare_realip.py.
         - {{ k8s_namespace }}-cloudflare-realip@kubernetescrd
         # crowdsec next: a banned IP is rejected before any headers work is done.
@@ -135,6 +134,9 @@ providers:
 {% endfor %}
     # For k8s/roles/longhorn-ui's alias of a Service in a namespace not listed above.
     allowExternalNameServices: true
+    # Traefik reads nothing cluster-scoped, and its ServiceAccount holds no ClusterRole. A
+    # NodePort Service with `nodePortLB`, or an IngressClass, needs this off and the grant back.
+    disableClusterScopeResources: true
     # DECIDED: keep a router whose Service has no ready endpoints. Without its router a host maps
     # to no TLS options, and SNICheck then answers 421 for the life of a connection opened in that
     # window. The cost is a 503 instead of a 404 while a backend is down or scaled to 0.

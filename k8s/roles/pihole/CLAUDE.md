@@ -82,7 +82,8 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   `files/pihole_gravity.py` against each FTL's v6 REST API, through the `pihole` and
   `pihole-2-web` Services, with the password from `pihole-env`. So it needs no `pods/exec` and
   no Role. It adds what is absent, sets `enabled` where it differs, reads the result back, and
-  rebuilds gravity on both instances only after a change.
+  rebuilds gravity on both instances only after a change. A declared list written after gravity
+  last finished also counts as a change, so the run after a failed rebuild rebuilds again.
   `k8s/roles/netpol-baseline/builder.py:pihole` admits its label, `app: pihole-gravity`, on
   port 80.
 - **The one-at-a-time roll is Kustomization order.** Instance 1 renders in

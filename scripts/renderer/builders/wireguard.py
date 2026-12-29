@@ -73,10 +73,18 @@ def sidecar(ctx: Context, app: str, *, dns: str | None = None) -> Manifest:
         "volumeMounts": [
             {"name": f"{app}-wireguard", "mountPath": "/config"},
             # The mod cache, so a later start survives an lscr.io outage by applying the
-            # cached copy.
+            # cached copy. `mullvad-address.sh` saves the tunnel address there too.
             {"name": f"{app}-modcache", "mountPath": "/modcache"},
             {"name": f"{app}-mullvad", "mountPath": SECRET_MOUNT, "readOnly": True},
             {"name": "netns-reset", "mountPath": "/opt/netns-reset", "readOnly": True},
+            # The image runs every file here between the mod and wg-quick. One file, not the
+            # volume, or it would run the netns reset a second time.
+            {
+                "name": "netns-reset",
+                "mountPath": "/custom-cont-init.d/mullvad-address.sh",
+                "subPath": "mullvad-address.sh",
+                "readOnly": True,
+            },
         ],
         "startupProbe": {
             # The gate: `wg show wg0` fails until the tunnel exists, the window the app must
@@ -111,20 +119,26 @@ def sidecar(ctx: Context, app: str, *, dns: str | None = None) -> Manifest:
     }
 
 
-def netns_reset_configmap(ctx: Context, app: str, script: str) -> Manifest:
-    """The ConfigMap `<app>-netns-reset`, which the sidecar runs before its init.
+def netns_reset_configmap(ctx: Context, app: str, reset: str, address: str) -> Manifest:
+    """The ConfigMap `<app>-netns-reset`, the two scripts the sidecar runs at every start.
 
     Args:
         ctx: The role's render context.
         app: The pod's app name.
-        script: The text of qbittorrent's `files/netns-reset.sh`, which the caller's own
-            builder reads, so that a role that reads it from qbittorrent holds that edge.
+        reset: The text of qbittorrent's `files/netns-reset.sh`, which runs before the image's
+            init. The caller's own builder reads both scripts, so that a role that reads them
+            from qbittorrent holds that edge.
+        address: The text of qbittorrent's `files/mullvad-address.sh`, which runs between the
+            Mullvad mod and wg-quick.
     """
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": {"name": f"{app}-netns-reset", "namespace": ctx["k8s_namespace"]},
-        "data": {"netns-reset.sh": f"{script}\n"},
+        "data": {
+            "netns-reset.sh": f"{reset}\n",
+            "mullvad-address.sh": f"{address}\n",
+        },
     }
 
 

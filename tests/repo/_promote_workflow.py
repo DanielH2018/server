@@ -133,7 +133,6 @@ HANDOFFS = (
     ("tag", "move", "PRIOR_DIGEST", "needs.promote.outputs.prior_digest"),
     ("tag", "move", "RESET_DIGEST", "needs.promote.outputs.reset_digest"),
     ("tag", "move", "SUPERSEDES", "needs.promote.outputs.supersedes"),
-    ("tag", "move", "HOLD_READ", "needs.promote.outputs.hold_read"),
     ("verify", "verify", "TARGET", "needs.promote.outputs.target"),
     ("verify", "verify", "MOVED_AT", "needs.tag.outputs.moved_at"),
     (
@@ -145,7 +144,6 @@ HANDOFFS = (
     ("settle", "apply", "HOLD_FORM", "needs.promote.outputs.hold_form"),
     ("settle", "apply", "RESET_DIGEST", "needs.promote.outputs.reset_digest"),
     ("settle", "apply", "SUPERSEDES", "needs.promote.outputs.supersedes"),
-    ("settle", "apply", "CLEARS_HOLD", "needs.promote.outputs.clears_hold"),
     ("reconcile", "apply", "HOLD_FORM", "needs.promote.outputs.hold_form"),
     ("reconcile", "apply", "COMMIT", "needs.promote.outputs.lost_settle"),
     ("reconcile", "apply", "DIGEST", "needs.promote.outputs.lost_settle_digest"),

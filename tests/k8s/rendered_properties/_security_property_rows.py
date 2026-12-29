@@ -312,9 +312,6 @@ SECURITY_PROPERTIES = (
             }
         ),
         allow={
-            "crowdsec/crowdsec": (
-                "the engine is PID 1 and stays root; only a notification plugin drops to nobody"
-            ),
             "freshrss/nginx": (
                 "the nginx master stops its workers over a socket, and they exit 0 without KILL"
             ),
