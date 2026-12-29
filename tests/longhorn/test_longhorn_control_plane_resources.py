@@ -1,11 +1,12 @@
-"""Each patch under the `longhorn` role's `files/patches/` holds the value of its defaults key.
+"""The `longhorn` role gives each control-plane container the resources upstream leaves out.
 
-A kustomize patch is copied verbatim and cannot read a variable. Upstream ships every container
-with no `resources`, which gives BestEffort QoS and oom_score_adj 1000. The manager, the global
-manager and the CSI components take only a memory request, because a limit set too low would turn
-an OOM-by-badness kill into a cgroup-cap kill. The containers outside the storage data path take
-requests and limits. `tests/k8s/workloads/test_namespace_resource_defaults.py` holds which vendored
-container may lack which key.
+Upstream ships every container with no `resources`, which gives BestEffort QoS and oom_score_adj
+1000. The manager, the global manager and the CSI components take only a memory request, because a
+limit set too low would turn an OOM-by-badness kill into a cgroup-cap kill. The containers outside
+the storage data path take requests and limits. The patches under `files/patches/` hold the values;
+the CSI components take theirs from a Setting.
+`tests/k8s/workloads/test_namespace_resource_defaults.py` holds which vendored container may lack
+which key.
 
 Run: uv run pytest tests/longhorn/test_longhorn_control_plane_resources.py
 """
@@ -49,7 +50,7 @@ def _upstream(target: tuple) -> dict:
 
 
 def test_the_manager_daemonset_rolls_one_pod_at_a_time():
-    # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
+    # fact: k8s/roles/longhorn/CLAUDE.md#The patches hold the values; a class with a secret parameter needs two patches removed first
     # The manager pods serve the admission webhook; upstream's `maxUnavailable: 100%` replaces both
     # at once, failing claim dry runs. One pod down at a time keeps the other serving.
     patches = [d for path in sorted(PATCHES.glob("*.y*ml")) for d in _docs(path)]
@@ -80,7 +81,7 @@ def _request(key: str) -> dict:
 
 
 def test_the_csi_setting_requests_the_defaults_values_for_every_csi_component():
-    # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
+    # fact: k8s/roles/longhorn/CLAUDE.md#The patches hold the values; a class with a secret parameter needs two patches removed first
     # Exact equality: longhorn-manager compares each entry with the live `resources`, so an extra
     # `limits: {}` rolls the object every tick.
     sidecar = _request("k3s_longhorn_csi_sidecar_memory_request")
@@ -107,23 +108,24 @@ def _env(workload: dict, container: str) -> dict:
 
 
 def test_the_driver_deployer_patch_sets_every_csi_sidecar_replica_count():
-    # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
+    # fact: k8s/roles/longhorn/CLAUDE.md#The patches hold the values; a class with a secret parameter needs two patches removed first
     (doc,) = _docs(PATCHES / "longhorn-driver-deployer.yaml")
-    count = str(LONGHORN_DEFAULT_VALUES["k3s_longhorn_csi_sidecar_replicas"])
-    expected = {
-        f"CSI_{sidecar}_REPLICA_COUNT": count
+    names = {
+        f"CSI_{sidecar}_REPLICA_COUNT"
         for sidecar in ("ATTACHER", "PROVISIONER", "RESIZER", "SNAPSHOTTER")
     }
     # Upstream sets none, so a refresh that adds one fails here, since the two would merge.
     upstream = _env(_upstream(_target_of(doc)), "longhorn-driver-deployer")
-    assert not expected.keys() & upstream.keys()
-    assert _env(doc, "longhorn-driver-deployer") == expected
+    assert not names & upstream.keys()
+    env = _env(doc, "longhorn-driver-deployer")
+    assert env.keys() == names
+    # One count for all four: more than one covers a failure, fewer than upstream's three.
+    (count,) = set(env.values())
+    assert 1 < int(count) < 3
 
 
-def _patched_field(workload: dict, container: str | None) -> object:
-    """The `resources` of `container`, or the workload's replica count for None."""
-    if container is None:
-        return workload["spec"]["replicas"]
+def _resources(workload: dict, container: str) -> dict | None:
+    """The `resources` of `container`, an init container or not."""
     pod = workload["spec"]["template"]["spec"]
     (found,) = [
         c
@@ -133,46 +135,36 @@ def _patched_field(workload: dict, container: str | None) -> object:
     return found.get("resources")
 
 
-MANAGER = "k3s_longhorn_manager_memory_request"
-GLOBAL_MANAGER = "k3s_longhorn_global_manager"
-DRIVER = "k3s_longhorn_driver_deployer"
+# The keys each section of a patched container's `resources` holds.
+REQUEST_ONLY = {"requests": {"memory"}}
+BOUNDED = {"requests": {"cpu", "memory"}, "limits": {"cpu", "memory"}}
 
 
 @pytest.mark.parametrize(
-    ("patch", "container", "key"),
+    ("patch", "container", "shape"),
     [
-        ("longhorn-manager", "longhorn-manager", MANAGER),
-        (
-            "longhorn-global-manager",
-            "longhorn-global-manager",
-            f"{GLOBAL_MANAGER}_memory_request",
-        ),
-        ("longhorn-global-manager", None, f"{GLOBAL_MANAGER}_replicas"),
-        ("longhorn-ui", "longhorn-ui", "k3s_longhorn_ui_resources"),
-        ("longhorn-driver-deployer", "longhorn-driver-deployer", f"{DRIVER}_resources"),
-        (
-            "longhorn-driver-deployer",
-            "wait-longhorn-manager",
-            f"{DRIVER}_wait_resources",
-        ),
-        (
-            "longhorn-manager-pre-pull",
-            "pre-pull-share-manager-image",
-            "k3s_longhorn_share_manager_pre_pull_resources",
-        ),
+        ("longhorn-manager", "longhorn-manager", REQUEST_ONLY),
+        ("longhorn-global-manager", "longhorn-global-manager", REQUEST_ONLY),
+        ("longhorn-ui", "longhorn-ui", BOUNDED),
+        ("longhorn-driver-deployer", "longhorn-driver-deployer", BOUNDED),
+        ("longhorn-driver-deployer", "wait-longhorn-manager", BOUNDED),
+        ("longhorn-manager-pre-pull", "pre-pull-share-manager-image", BOUNDED),
     ],
-    ids=lambda value: str(value).removeprefix("k3s_longhorn_"),
 )
-def test_each_patch_holds_the_value_of_its_defaults_key(
-    patch: str, container: str | None, key: str
+def test_each_patched_container_sets_what_upstream_leaves_empty(
+    patch: str, container: str, shape: dict
 ) -> None:
-    # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
+    # fact: k8s/roles/longhorn/CLAUDE.md#The patches hold the values; a class with a secret parameter needs two patches removed first
     (doc,) = _docs(PATCHES / f"{patch}.yaml")
     # Upstream's own value: a refresh that sets one fails here, since the two would merge.
-    upstream = _patched_field(_upstream(_target_of(doc)), container)
-    assert upstream == (None if container else 3)
-    expected = LONGHORN_DEFAULT_VALUES[key]
-    if key.endswith("_memory_request"):
-        # Exact equality: a limit beside the request fails.
-        expected = _request(key)
-    assert _patched_field(doc, container) == expected
+    assert _resources(_upstream(_target_of(doc)), container) is None
+    resources = _resources(doc, container) or {}
+    assert {section: set(values) for section, values in resources.items()} == shape
+
+
+def test_the_global_manager_patch_runs_fewer_replicas_than_upstream():
+    # fact: k8s/roles/longhorn/CLAUDE.md#The patches hold the values; a class with a secret parameter needs two patches removed first
+    (doc,) = _docs(PATCHES / "longhorn-global-manager.yaml")
+    upstream = _upstream(_target_of(doc))["spec"]["replicas"]
+    assert upstream == 3
+    assert 1 < doc["spec"]["replicas"] < upstream

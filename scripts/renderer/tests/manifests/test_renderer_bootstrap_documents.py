@@ -148,7 +148,7 @@ def test_a_closure_reaching_flux_deferred_or_the_root_is_caught():
 
 
 def test_flux_renders_prune_false_and_flux_deferred_prune_true(flux_render):
-    """Flux's own CRDs are never pruned, and `flux-deferred`'s prune deletes `verify-drill`."""
+    """Flux's own CRDs are never pruned, and `flux-deferred`'s prune deletes a dropped sync object."""
     docs = _docs(flux_render / "flux" / "flux.yaml")
     assert [(d["metadata"]["name"], d["spec"]["prune"]) for d in docs] == [
         ("flux", False),

@@ -32,7 +32,7 @@ nothing else upgrades k3s. The decision is
   No render may fetch a URL.
 - **Two patches change upstream objects**, both under `files/patches/`. A kustomize patch is
   copied verbatim and cannot read a variable, so
-  `k8s/roles/system-upgrade/tests/test_system_upgrade_role.py` holds the image and env
+  `k8s/roles/system-upgrade/tests/test_system_upgrade_role.py` holds the image and deadline
   literals equal to their keys in `defaults/main.yml`. The resources have no key, because only
   the patch reads them.
   - `system-upgrade-controller.yaml` pins the controller image by digest and sets the pod's
@@ -40,7 +40,7 @@ nothing else upgrades k3s. The decision is
     requests and limits, because a BestEffort pod is evicted first under memory pressure
     whatever its class. Changing them rolls the controller pod.
   - `system-upgrade-controller-env.yaml` sets the Job deadline bounds (3600 and 5400) and the
-    Job backoff limit (`system_upgrade_job_backoff_limit`).
+    Job backoff limit.
     The controller reads its environment at start, so a later change to either bound or to
     the backoff limit needs a restart of the controller pod, which the Kustomization does not
     trigger. A change to this patch lands with every selected node paused through

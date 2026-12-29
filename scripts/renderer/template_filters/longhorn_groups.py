@@ -78,17 +78,17 @@ def longhorn_r2_claims(
 
     That is each `backup_claims` volume of an `R2_TIER` entry, then each entry's
     `r2_backup_claims`: a volume outside that tier whose loss is not recoverable from its
-    sources within a week. `namespace` is the default for an entry that names none; pass
-    `k8s_namespace`. Raises `ValueError` on a claim declared twice.
+    sources within a week. `namespace` is every claim's namespace; pass `k8s_namespace`. Raises
+    `ValueError` on a claim declared twice.
     """
     found = [
-        f"{entry.get('namespace') or namespace}/{claim}"
+        f"{namespace}/{claim}"
         for entry in tier_entries(containers_list, R2_TIER)
         for claim in entry.get("backup_claims") or []
     ]
     for entry in containers_list or []:
         for claim in entry.get("r2_backup_claims") or []:
-            pvc = f"{entry.get('namespace') or namespace}/{claim}"
+            pvc = f"{namespace}/{claim}"
             if pvc in found:
                 raise ValueError(f"{pvc} is declared twice")
             found.append(pvc)
@@ -104,13 +104,13 @@ def longhorn_weekly_claims(
     claim's index mod 7 in a hand list, so one deletion moved every volume below it to another
     weekday and could stack two heavy volumes on one B2 cap-day.
 
-    `namespace` is the default for an entry that names none; pass `k8s_namespace`. Raises
+    `namespace` is every claim's namespace; pass `k8s_namespace`. Raises
     `ValueError` on a shard outside 0 to 6 or a claim two entries declare.
     """
     found: dict[str, int] = {}
     for entry in containers_list or []:
         for claim, shard in (entry.get("weekly_backup_claims") or {}).items():
-            pvc = f"{entry.get('namespace') or namespace}/{claim}"
+            pvc = f"{namespace}/{claim}"
             # YAML's `true` is a bool and a bool is an int; not `type(shard) is int`, since Ansible
             # passes its own tagged int subclass.
             if (
@@ -133,10 +133,10 @@ def longhorn_nobackup_claims(
 ) -> list[str]:
     """`namespace/claim` for every entry's `no_backup_claims`, in list order.
 
-    `namespace` is the default for an entry that names none; pass `k8s_namespace`.
+    `namespace` is every claim's namespace; pass `k8s_namespace`.
     """
     return [
-        f"{entry.get('namespace') or namespace}/{claim}"
+        f"{namespace}/{claim}"
         for entry in containers_list or []
         for claim in entry.get("no_backup_claims") or []
     ]

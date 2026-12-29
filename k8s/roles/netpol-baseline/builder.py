@@ -207,8 +207,7 @@ def callers(ctx: Context) -> list[Manifest]:
     `netpol_callers` adds homepage to that list for an entry setting `homepage_widget: true`
     (ical-proxy), and an entry carrying only that key still gets a fence.
 
-    The fence selects, and is named after, the entry's `netpol_app` where the entry sets one
-    and the entry's own name otherwise.
+    The fence selects, and is named after, the entry's own name.
 
     An entry also lists `netpol_fences: [{app, port, from}]` for a sub-workload of its role
     that has no entry of its own (freshrss's feed cache), or for an entry with no `port`

@@ -1,6 +1,7 @@
 ---
-# Memory request and two replicas from defaults/main.yml; a kustomize patch cannot read a variable,
-# so tests/longhorn/test_longhorn_control_plane_resources.py holds them equal.
+# Memory request only, for longhorn-manager.yaml's reasons.
+# Two replicas, not upstream's three: anti-affinity is only preferred, so a third replica adds no
+# failover on two nodes.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

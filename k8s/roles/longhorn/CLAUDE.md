@@ -53,33 +53,32 @@ A bad apply here detaches volumes under every stateful service while host probes
   and the Kustomization's `wait: true` waits for the driver deployer and both Deployments too.
   A timeout on this forward-only tag writes `DEPLOY_HOLD`, so the value carries that headroom.
 
-## Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
+## The patches hold the values; a class with a secret parameter needs two patches removed first
 
 - **Ten patches change upstream objects**, all under `files/patches/`. The renderer lists them
   as the Kustomization's `patches:`, and each names its target by kind, name and namespace.
   - `longhorn-manager.yaml` adds a memory request and no limit to the manager container.
-    A kustomize patch is copied verbatim and cannot read a variable, so
-    `tests/longhorn/test_longhorn_control_plane_resources.py::test_each_patch_holds_the_value_of_its_defaults_key`
-    holds the literal equal to `k3s_longhorn_manager_memory_request`.
+    A kustomize patch is copied verbatim and cannot read a variable, so the values live in the
+    patches themselves.
+    `tests/longhorn/test_longhorn_control_plane_resources.py::test_each_patched_container_sets_what_upstream_leaves_empty`
+    holds which keys each patched container sets, and fails when upstream sets one itself.
   - `longhorn-global-manager.yaml` gives the Deployment v1.13 added a memory request, no
     limit, and two replicas instead of upstream's three. The replicas elect one
     leader, so on two nodes a third adds no failover.
-    The same test holds the literals equal to `k3s_longhorn_global_manager_memory_request` and
-    `k3s_longhorn_global_manager_replicas`.
+    `tests/longhorn/test_longhorn_control_plane_resources.py::test_the_global_manager_patch_runs_fewer_replicas_than_upstream`
+    holds the count above one and below upstream's.
   - `longhorn-ui.yaml`, `longhorn-driver-deployer.yaml` and `longhorn-manager-pre-pull.yaml`
     give requests and limits to the four containers upstream ships with no `resources`:
     longhorn-ui, longhorn-driver-deployer, its `wait-longhorn-manager` init container, and the
     manager DaemonSet's `pre-pull-share-manager-image` sidecar. None of them
     sits in the storage data path, so unlike the manager they take a limit. The sidecar has
     its own file because `longhorn-manager.yaml` names only the manager container.
-    The same test holds each block equal to its `k3s_longhorn_*_resources` key in
-    `defaults/main.yml`, and
     `tests/k8s/workloads/test_namespace_resource_defaults.py::test_every_vendored_container_sets_requests_and_limits_or_is_exempt`
     fails a render that leaves an upstream container without a request or a limit and not exempt.
     `longhorn-driver-deployer.yaml` also sets the four `CSI_*_REPLICA_COUNT` variables, which
     the deployer reads to size the four csi-* sidecar Deployments.
     `tests/longhorn/test_longhorn_control_plane_resources.py::test_the_driver_deployer_patch_sets_every_csi_sidecar_replica_count`
-    holds them equal to `k3s_longhorn_csi_sidecar_replicas`.
+    holds the four to one count, above one and below upstream's three.
   - `longhorn-manager-update-strategy.yaml` rolls the manager DaemonSet one pod at a time
     instead of upstream's `maxUnavailable: 100%`. The manager pods serve the
     admission webhook every claim's dry run calls, so one pod keeps serving it through a

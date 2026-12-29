@@ -104,9 +104,8 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/#alerts
       # kube-state-metrics drops a label whose field is absent, and the renderer writes
       # spec.suspend only when it is true, so suspension matches suspended="true". A role's
-      # flux_suspend and a hand suspend both count; the renderer refuses
-      # flux_sync_suspend: true. The max by() keeps the hold across a change of the other
-      # labels, and last_over_time across a gap in kube-state-metrics' scrape, as in
+      # flux_suspend and a hand suspend both count. The max by() keeps the hold across a change
+      # of the other labels, and last_over_time across a gap in kube-state-metrics' scrape, as in
       # FluxNotReady. Without it, a 24h hold would fire only after a whole day with no failed
       # scrape and no roll of that pod. The `unless` drops a Kustomization once it reads as
       # resumed.
