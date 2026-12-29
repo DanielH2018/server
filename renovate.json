@@ -232,17 +232,6 @@
     },
     {
       "customType": "regex",
-      "description": "karakeep-time-tagger runtime pip deps, pinned as `karakeep_k8s_tagger_packages` (`<pkg>==<ver>`) in the role's defaults; templates/Dockerfile.j2 installs them into the tagger's image at build time (review M3). The packageRule below keeps bumps manual.",
-      "managerFilePatterns": [
-        "/(^|/)k8s/roles/karakeep/defaults/main\\.yml$/"
-      ],
-      "matchStrings": [
-        "(?<depName>[A-Za-z0-9._-]+)==(?<currentValue>[0-9][^\\s\"']*)"
-      ],
-      "datasourceTemplate": "pypi"
-    },
-    {
-      "customType": "regex",
       "description": "jellyfin-ani-sync plugin release pin in k8s/jellyfin/defaults/main.yml, which the k8s-images manager cannot see because it keys on `_image:`. THREE matchStrings, because the version appears in the release tag, the asset name and `jellyfin_k8s_anisync_version`. NEVER automerged (packageRule below): the targetAbi and MD5 are not computable.",
       "managerFilePatterns": [
         "/(^|/)k8s/roles/jellyfin/defaults/main\\.yml$/"
@@ -659,7 +648,6 @@
         "k8s/roles/code-server/templates/Dockerfile*.j2",
         "k8s/roles/crowdsec/templates/Dockerfile*.j2",
         "k8s/roles/jupyterlab/templates/Dockerfile*.j2",
-        "k8s/roles/karakeep/templates/Dockerfile*.j2",
         "k8s/roles/n8n/templates/Dockerfile*.j2",
         "k8s/roles/nut/templates/Dockerfile*.j2",
         "k8s/roles/qbittorrent/templates/Dockerfile*.j2",
@@ -1082,25 +1070,6 @@
       "prBodyNotes": [
         "Merging this PR is the k3s upgrade: SUC applies the pin to both nodes and restarts daniel-box, the only control-plane node, so merge only when that restart is acceptable. Before merging, in this PR: set `k3s_install_script_sha256` beside `k3s_version` in `k8s/roles/system-upgrade/defaults/main.yml`, then run `uv run python scripts/validate/refresh_vendored_schemas.py` and commit the schemas it writes — even for a patch release, because `test_vendored_core_schemas_match_the_cluster` compares the full Kubernetes tag. For a new minor, also set `K8S_SCHEMA_VERSION` in `scripts/validate/validate_lib/k8s_schema.py`, raise this cap by one minor, and delete the previous `scripts/validate/schemas/kubernetes.io/v<old minor>/`. Then follow `docs/recovery/upgrades/k3s-upgrade.md` before merging."
       ]
-    },
-    {
-      "description": "karakeep-time-tagger's pinned runtime pip deps (review M3). karakeep-python-api tracks the digest-pinned karakeep app's API, so a bump wants a deliberate look. Own group, no automerge.",
-      "matchPackageNames": [
-        "karakeep-python-api",
-        "fire",
-        "tqdm",
-        "beautifulsoup4",
-        "loguru"
-      ],
-      "groupName": "karakeep time-tagger pip deps (manual \u2014 track the pinned app; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
-      "schedule": [
-        "before 6am on friday"
-      ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
-      "automerge": false
     },
     {
       "description": "code-server's build pins: the venv's pip packages, the Claude Code CLI on npm and the Node.js release (#2149). One group, no automerge, with the `k8s_autodeploy: false` marker that keeps the unattended renovate_agent off the PR (#1963). A node bump finishes with `code_server_k8s_node_sha256`. Every CLI bump (#4584) must also move the `Anthropic.claude-code` entry of `code_server_k8s_extensions`, which Renovate cannot do, and `test_the_cli_is_pinned_to_the_extension_release` fails the PR until someone does. The finish is to set that entry's version and its `linux-x64` URL, then run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[Anthropic.claude-code]'`. The group name carries this finish because it reaches the PR title (#4559), so do not rename it.",

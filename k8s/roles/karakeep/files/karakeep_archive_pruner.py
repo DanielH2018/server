@@ -23,25 +23,22 @@ read: a missing `tags` would otherwise read as untagged, which is deletable.
 
 Without `--apply` the run only logs what it would do.
 
-Stdlib only, so the CronJob runs on a read-only root with nothing to install. Every request
-goes through `flux_job_connect.open_url`, which the ConfigMap ships beside this script. It
-retries a refused connect for `--connect-budget-seconds` and fails at once on any answer, an
-HTTP error status included. A hand run sets `PYTHONPATH=scripts/renderer/job_files` for it.
+Stdlib only, so the CronJob runs on a read-only root with nothing to install. `bookmarks_api`,
+the client, and `flux_job_connect`, its transport, ship beside this script in the ConfigMap.
+A refused connect is retried for `--connect-budget-seconds`. A hand run sets
+`PYTHONPATH=scripts/renderer/job_files` for the transport.
 """
 
 import argparse
-import json
 import os
 import statistics
 import sys
-import urllib.parse
 from collections.abc import Callable
-from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
 
-from flux_job_connect import Request, open_url
+from bookmarks_api import Api, Opener
+from flux_job_connect import open_url
 
 # The fields the rules read. A bookmark missing any of them aborts the run.
 REQUIRED_FIELDS = ("id", "archived", "favourited", "modifiedAt", "tags", "assets")
@@ -55,45 +52,6 @@ class Action:
     title: str
     age_days: int
     asset_id: str | None = None
-
-
-class _Response(Protocol):
-    def read(self) -> bytes: ...
-
-
-Opener = Callable[..., AbstractContextManager[_Response]]
-
-
-class Api:
-    """A thin Bearer-token client. `opener` is the transport, so a test can record calls.
-
-    Each request retries a refused connect for `connect_budget_seconds`.
-    """
-
-    def __init__(
-        self,
-        base_url: str,
-        api_key: str,
-        connect_budget_seconds: float,
-        opener: Opener = open_url,
-    ) -> None:
-        self.base_url = base_url.rstrip("/")
-        self.api_key = api_key
-        self.connect_budget_seconds = connect_budget_seconds
-        self.opener = opener
-
-    def request(self, method: str, path: str, params: dict | None = None) -> dict:
-        url = f"{self.base_url}/{path}"
-        if params:
-            url += "?" + urllib.parse.urlencode(params)
-        req = Request(
-            url, method=method, headers={"Authorization": f"Bearer {self.api_key}"}
-        )
-        with self.opener(
-            req, timeout=30, retry_seconds=self.connect_budget_seconds
-        ) as resp:
-            body = resp.read()
-        return json.loads(body) if body else {}
 
 
 def list_archived(api: Api) -> list[dict]:

@@ -52,7 +52,7 @@ volume that holds only unwanted data goes to `no-backup`.
 - `zigbee2mqtt-data` (daily): `log/` is an emptyDir.
 - `n8n-data`, `n8n-files`: `.cache/` is an emptyDir. The database's write-ahead log (WAL) churn is
   accepted.
-- `karakeep-data`: `uv-cache/` is an emptyDir in the time-tagger pod. Karakeep takes no screenshots
+- `karakeep-data`: Karakeep takes no screenshots
   (`CRAWLER_STORE_SCREENSHOT=false`), because screenshots cannot be split from the other assets by
   path. With screenshots on, new and pruned assets uploaded 0.28 to 0.36 GB a week.
 - `freshrss-config`: `data/cache/` is an emptyDir.

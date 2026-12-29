@@ -24,29 +24,12 @@ The role renders four Kustomizations:
 1. `karakeep-verify` then runs the archive pruner's gate (`k8s/roles/karakeep/CLAUDE.md`, *The
    pruner's gate Job runs once per revision*).
 
-## The time-tagger image is built in this repo
+## The tagger and the pruner run on the shared Python image
 
-`templates/Dockerfile.j2` builds it: one `uv pip install --system` layer over the pinned
-`ghcr.io/astral-sh/uv` digest. The layer installs `karakeep_k8s_tagger_packages` from
-`defaults/main.yml`. Nothing then writes the root filesystem, so the tagger runs as uid 1000 with
-`readOnlyRootFilesystem: true`.
-
-- A bump of a package or of the base digest moves the content tag. The `images` job of `promote`
-  builds `ghcr.io/danielh2018/karakeep` and rolls the pods that run it. Renovate's dockerfile manager
-  reads the digest in the `FROM` line.
-- The image is named `karakeep`, not `karakeep-time-tagger`. The app pod's `wait-for-deps` init
-  container runs it too, because it is the role's only image with a `python3` and no s6 init. Both
-  init containers therefore run as uid 1000.
-- A cold pull stays inside the rollout budget. The image is 91.3 MB in six layers, and its largest
-  layer pulled from GHCR at 0.32-0.34 MB/s on 2026-10-18, so a cold pull takes about 270-290s.
-  `karakeep-prepull` pulls it before `karakeep` applies.
-
-`files/karakeep-time-tagger.py` is a fork of upstream's script, not a fetch at render time, because
-CI renders every template on a machine that has never deployed. It carries its own logging, exits
-non-zero when a fetch fails, and lists
-`0-5m` in `TIME_TAGS`, a slot its estimate returns that upstream's list leaves out. `defaults/main.yml`
-names the upstream commit it forked from. **Edit the script and its sha256 together:** the
-`karakeep-time-tagger-script-matches-its-pinned-sha256` row of `tests/repo/_config_rows.py` holds it.
+Both scripts are stdlib only, so the role builds no image and pins no package. The tagger,
+the pruner and both `wait-for-` init containers run `k8s_python_image` (`k8s/vars.yml`) as
+uid 1000 with `readOnlyRootFilesystem: true`. A bump of that pin rolls the app and the
+tagger.
 
 ## The Authelia bypass covers public API paths only
 
@@ -114,8 +97,8 @@ which does not reach this role.
   its database under `WORKDIR /meili_data` and spills index builds to `/tmp`, including during a
   `MEILI_UPGRADE_DB` migration. Each `/tmp` is a disk emptyDir, not Memory, so temp files do not
   count against the memory limit. The same row guards it.
-- **The time-tagger** writes only `/tmp`: the bookmark cache `/tmp/bookmarks.temp` and the liveness
-  stamp `/tmp/healthy`. The same row holds its `/tmp` emptyDir.
+- **The time-tagger** writes only `/tmp`: the liveness stamp `/tmp/healthy`. The same row holds
+  its `/tmp` emptyDir.
 - **The app's `/run` is a Memory emptyDir.** The image ships `/run` owned by `node`. s6-overlay's
   preinit chowns `/run` to the container uid when the two differ, the container runs as root with
   every capability dropped, so the chown fails and the container exits 111. A root-owned emptyDir
