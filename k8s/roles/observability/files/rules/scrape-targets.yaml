@@ -44,8 +44,6 @@ groups:
             or on(job)
               label_replace(last_over_time(up{job=~"speedtest"}[30m]), "service", "speedtest", "", "")
             or on(job)
-              label_replace(last_over_time(up{job=~"navidrome"}[30m]), "service", "navidrome", "", "")
-            or on(job)
               label_replace(last_over_time(up{job=~"qui"}[30m]), "service", "qui", "", "")
             or on(job)
               label_replace(last_over_time(up{job=~"pihole"}[30m]), "service", "pihole", "", "")

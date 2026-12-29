@@ -34,15 +34,6 @@ tree is in:
      on origin, but the local commit is NOT gone -- master is still one commit ahead of
      origin, named as such in the message, and the run stops before attempting a PR
 
-``open-pr`` prints the number of the first open PR whose head starts with the prefix, or
-nothing. A ``gh`` failure prints nothing, exactly as the inline ``|| true`` did: the guard
-is "do not stack on an open PR", and an unreachable GitHub is reported by the publish step
-that follows, not here. A ``gh`` TIMEOUT is the one exception and prints ``unknown``, which
-is non-empty so a caller gating on ``[ -n "$OPEN_PR" ]`` refuses rather than publishing a
-second branch -- see ``OPEN_PR_UNKNOWN``. That sentinel is load-bearing inside ``unlanded``,
-which is what docs-refresh calls; the subcommand stays because the lookup on its own is
-the useful thing to run by hand.
-
 ``unlanded`` answers "is there work from a previous run that never landed", which is the
 guard docs-refresh needs BEFORE it regenerates and commits. It reads origin rather than
 the open-PR list because ``gh pr create`` runs after the push: a create failure leaves
@@ -645,14 +636,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=LAND_SCRIPT,
         help="the landing entry point, run with this interpreter (default: the sibling land.py)",
     )
-    body = pub.add_mutually_exclusive_group(required=True)
-    body.add_argument("--body")
-    body.add_argument("--body-file", type=Path)
-
-    opn = sub.add_parser(
-        "open-pr", help="print the number of an open PR under the prefix"
-    )
-    opn.add_argument("--prefix", required=True)
+    pub.add_argument("--body", required=True)
 
     unl = sub.add_parser(
         "unlanded",
@@ -666,14 +650,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     tools = real_tools(args.repo, getattr(args, "land_script", LAND_SCRIPT))
-    if args.command == "open-pr":
-        print(open_pr(args.prefix, tools), end="")
-        return 0
     if args.command == "unlanded":
         outcome = unlanded(args.prefix, tools)
     else:
-        body = args.body if args.body is not None else args.body_file.read_text()
-        outcome = publish(args.prefix, args.title, body, tools)
+        outcome = publish(args.prefix, args.title, args.body, tools)
     # The cron callers capture both streams with 2>&1; a reader of stdout alone gets only a
     # success's line.
     if outcome.message:

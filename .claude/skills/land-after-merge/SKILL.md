@@ -166,7 +166,7 @@ decision from you:
 | `handoff-timeout` | The lander unit outlived land.sh's wait and may still be running. Re-run the same command; it waits on the unit again rather than starting a second landing. |
 
 **`land.sh` deploys nothing itself.** It
-waits until a promotion covers the merge commit (`promote.py land-wait`) and then gates the
+waits until a promotion covers the merge commit (`promote_lib/wait.py:land_wait`) and then gates the
 k8s tags. A `deploy-failed` with cause `promote-held` means `DEPLOY_HOLD` holds
 promotion, and clearing it is **operator-only**: stop and name the hold. To resume once the
 operator clears it or once a red master CI goes green, run `cc-wait landing-clear` in the

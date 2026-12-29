@@ -2,7 +2,7 @@
 
 sonarr, radarr and lidarr call `deployment`. prowlarr writes its own Deployment, because it
 mounts no media and prefers a node, and takes the sidecar, the login env and the Allowed Hosts
-env from here.
+env and the log env from here.
 """
 
 import copy
@@ -13,6 +13,10 @@ from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest_job import secret_digests
 
+# Upstream's debug level and 50 log files churn the logs directory, and a backed-up claim ships
+# every rewritten block.
+LOG_LEVEL = "info"
+LOG_ROTATE = "10"
 METRICS_PORT = 9707
 EXPORTARR_MOUNT = "/opt/exportarr"
 # The kubelet sends the pod IP as Host, which Allowed Hosts rejects.
@@ -24,8 +28,6 @@ def deployment(
     app: str,
     *,
     rollout_timeout: str,
-    log_level: str,
-    log_rotate: str,
     config_claim: str,
     media_claim: str,
     cpu_limit: object,
@@ -54,8 +56,6 @@ def deployment(
             the built image's name derive from it.
         rollout_timeout: The role's rollout budget, such as `360s`. It becomes
             `progressDeadlineSeconds`, so the deadline moves with Flux's wait.
-        log_level: The app's log level. Upstream's default is debug.
-        log_rotate: How many log files the app keeps. Upstream's default is 50.
         config_claim: The claim that holds the app's database.
         media_claim: The shared media claim.
         cpu_limit: The app container's CPU limit.
@@ -136,10 +136,7 @@ def deployment(
             # The image points TMPDIR at /run/<app>-temp, on the memory-backed /run. The
             # scheduled backup copies the whole database there before zipping it.
             {"name": "TMPDIR", "value": "/tmp"},
-            {"name": f"{prefix}__LOG__LEVEL", "value": log_level},
-            {"name": f"{prefix}__LOG__ROTATE", "value": log_rotate},
-            # Usage analytics to servarr.com, which are on by default.
-            {"name": f"{prefix}__LOG__ANALYTICSENABLED", "value": "false"},
+            *log_env(ctx),
             *login_env(ctx),
             allowed_hosts_env(ctx),
             *key_env,
@@ -192,6 +189,17 @@ def deployment(
             },
         },
     }
+
+
+def log_env(ctx: Context) -> list[Manifest]:
+    """The env entries that bound the logs of the role's app and turn its usage analytics off."""
+    prefix = ctx["container_item"]["name"].upper()
+    return [
+        {"name": f"{prefix}__LOG__LEVEL", "value": LOG_LEVEL},
+        {"name": f"{prefix}__LOG__ROTATE", "value": LOG_ROTATE},
+        # Usage analytics to servarr.com, which are on by default.
+        {"name": f"{prefix}__LOG__ANALYTICSENABLED", "value": "false"},
+    ]
 
 
 def login_env(ctx: Context) -> list[Manifest]:

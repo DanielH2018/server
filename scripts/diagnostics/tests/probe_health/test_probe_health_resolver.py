@@ -30,7 +30,7 @@ _ROLES_WITH_NO_WORKLOAD = {
     "longhorn-seed": "a CronJob, its ConfigMap and its RBAC; each seed run completes, nothing stays up",
     "longhorn-restore-drill": "the drill's stamp ConfigMap, and from H2.3d a CronJob that runs to completion; nothing stays up",
     "longhorn-ui": "an IngressRoute, Middleware and TLSOption onto longhorn-system's own UI",
-    "media-volume": "a StorageClass, PV, PVC and a one-shot Job — storage, not a workload",
+    "media-volume": "a StorageClass, PV and PVC — storage, not a workload",
     "netpol-baseline": "NetworkPolicies plus the Job that probes them",
     "tft-dev": "a selector-less Service, its EndpointSlice and an IngressRoute onto homelab-tft-dev.service on daniel-box",
     "traefik-crds": "upstream Traefik's CustomResourceDefinitions, vendored; no workload",
@@ -158,7 +158,7 @@ def test_the_gate_reads_only_the_pods_the_workload_itself_labels():
         asked.append(args)
         return _pihole("pihole-2") if "deploy" in args else {"items": []}
 
-    health._fetch_workload("pihole-2", "homelab", "prod", fake_kubectl(answer))
+    health._fetch_workload("pihole-2", "homelab", fake_kubectl(answer))
     assert "app=pihole,instance=pihole-2" in asked[-1]
 
 

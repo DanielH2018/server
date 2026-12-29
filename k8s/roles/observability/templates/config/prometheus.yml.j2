@@ -218,10 +218,8 @@ scrape_configs:
         labels: {service: vault-mcp, module: http_401, page_tier: warning}
       - targets: ['https://vault-mcp.local.{{ domain }}/health/jwks']
         labels: {service: vault-mcp, module: http_2xx, page_tier: warning}
-{% if traefik_k8s_manage_crowdsec | default(true) %}
       - targets: ['https://edge-selfcheck.local.{{ domain }}/.well-known/traefik-edge-selfcheck']
         labels: {service: traefik, module: http_body_OK, page_tier: critical}
-{% endif %}
       - targets: ['{{ dns_k8s_vip }}:53']
         labels: {service: pihole, module: dns_a_homepage, page_tier: {{ 'critical' if services | in_service_tier('pihole', 'home-critical') else 'warning' }}}
       - targets: ['{{ mqtt_k8s_vip }}:1883']
@@ -334,8 +332,7 @@ scrape_configs:
           origin: daniel-box
           instance: daniel-box
   # The keep on containerPort 6060 selects the sidecar: pod-role SD emits one target per
-  # declared port. Needs the per-app grant k8s/roles/netpol-baseline/builder.py:crowdsec_sidecars writes; grant and
-  # job work as a pair.
+  # declared port.
 {% for app in crowdsec_k8s_sidecar_agents %}
   - job_name: crowdsec-{{ app }}-agent
     scrape_interval: 1m

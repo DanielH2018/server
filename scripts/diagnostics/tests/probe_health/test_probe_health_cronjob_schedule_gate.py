@@ -142,7 +142,6 @@ def test_run_health_routes_the_drill_through_the_schedule_gate(capsys):
     del kustomization["status"]["history"]
     code = health.run_health(
         "longhorn-restore-drill",
-        cluster="prod",
         served="prod",
         tools=fake_kubectl(
             lambda args: {

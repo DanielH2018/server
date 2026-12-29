@@ -382,12 +382,8 @@ Flux would apply the suspend to its own source and could never fetch the commit 
 it. To stop all reconciliation, suspend the `OCIRepository` `homelab` by hand, as *Recovering
 Flux by hand* says, with its resume beside it.
 
-The signature drill uses a lever. `flux_verify_drill: true` renders an `OCIRepository`
-`verify-drill`, which follows the unsigned tag that a `verify_drill` dispatch of `promote`
-pushes, and must read Ready=False with a verification error. Setting the lever back to `false`
-drops the object from the render, and `flux-deferred`'s prune deletes it. `flux-deferred`
-renders `wait: true`, so the check after a Flux upgrade applies the object by hand instead:
-*After each Flux upgrade, run the signature drill* under *Upgrading Flux*.
+The signature drill applies `verify-drill` by hand, as *After each Flux upgrade, run the
+signature drill* under *Upgrading Flux* says.
 
 ## Recovering Flux by hand
 
@@ -767,9 +763,7 @@ without a conflict.
 The `bootstrap-*` rows of `tests/repo/census_rows/test_runbook_rules.py` fail this section when the
 root's apply comes before the restore step, when a hand apply lacks
 `--field-manager=kustomize-controller`, and when a step names `reset_to_last_good` without its
-condition and the recorded exception. They also refuse, on any line of the section, fenced
-lines included, these forms: a local deploy script, an `ansible-playbook` run, a hand suspend of the
-root and the `flux_sync_suspend` key set to `true`.
+condition and the recorded exception.
 
 ### Why the root is withheld, not suspended
 
@@ -801,7 +795,7 @@ three checks hold it there:
   without one holds again at the next `decide`. `probe.py landing` prints the cause beside
   `DEPLOY_HOLD`. The `promote` job posts the hold to the `discord_alert_webhook` channel from a
   step after Decide, which holds the webhook and no token.
-- **`land-wait`.** `promote.py land-wait` leaves a tag suspended at the merge commit out of
+- **`land-wait`.** `promote_lib/wait.py:land_wait` leaves a tag suspended at the merge commit out of
   the wait, and `land.sh` leaves it out of the health gate. When every tag it waits on is
   suspended, it ends with the verdict `suspended` rather than polling to `gave-up`, and
   `land.sh` prints `nothing-to-deploy` for it (`docs/deploy/landing/landing.md`).
@@ -1767,7 +1761,7 @@ never from the render, so a renderer bug cannot widen it. Each per-tag kind has 
 - `-snapshot` when the role's defaults declare a non-empty `k8s_autodeploy_snapshot_pvcs`;
 - `-verify` when the role's builder defines
   `verify(ctx)` (`verifying_tags`, which reads the same `ships_jobs` the renderer reads), or opts a CronJob into a gate Job with
-  `flux_cronjob_gates` (`RoleDefaults.cronjob_gates`). sonarr, radarr, n8n, prowlarr and media-volume do
+  `flux_cronjob_gates` (`RoleDefaults.cronjob_gates`). sonarr, radarr, n8n and prowlarr do
   the first; karakeep, configarr and n8n do the second.
 
 It fails when:
@@ -2335,21 +2329,6 @@ Each controller is limited to 1Gi. Its request, in
 | `kustomize-controller` | 288Mi | 254.8Mi |
 | `source-controller` | 160Mi | 131.9Mi |
 | `notification-controller` | 128Mi | 110.9Mi |
-
-The earlier readings of `kustomize-controller`:
-
-| State of `kustomize-controller` | Working set | Measured |
-|---|---|---|
-| Idle floor, a root that applied nothing | 18Mi | 2026-10-13 |
-| Following `prod` with an empty root | 63Mi, peak 70.1Mi | 2026-10-13 |
-| Full load, about 115 Kustomizations from cold | peak 166 MiB, steady 145 to 155 MiB | 2026-10-23 |
-
-## The first verify drill
-
-The signature drill ran on 2026-10-13. `verify-drill` read Ready=False with "failed to verify
-the signature using provider 'cosign keyless': no signatures found," and `homelab` stayed Ready.
-Neither `deploy-errors` nor `FluxNotReady` fired, because both name only the `OCIRepository`
-`homelab`. The lever then went back to `false`.
 
 ## Why it works this way
 

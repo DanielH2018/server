@@ -96,7 +96,7 @@ from pathlib import Path
 
 from deploy_tools.land_lib.outcome import Verdict
 from dev.ci_slot_cost import JobTimes, job_times, read_jobs
-from dev.fanout_lib import operator_waits
+from dev.fanout_lib import lander_read, operator_waits
 from dev.fanout_lib.account import AGENT, AGENT_HOSTS
 from dev.fanout_lib.ci_reruns import NO_RERUN, rerun_fields, rerun_line
 from dev.fanout_lib.review.api import RECORD_NAME, SAVED_FORMAT
@@ -121,10 +121,6 @@ WAITS_FILE = (
 REMOTE_REVIEWS = ".local/state/fanout-review/"
 PULL_TIMEOUT_S = 120
 LEDGER_TAG = "landing-annotation"
-LANDER_UNITS = (
-    "homelab-claude-fanout-server-lander.service",
-    "claude-fanout-server-lander.service",
-)
 # How far before --since an issue may have been filed and still be joined to a PR after it.
 ISSUE_LOOKBACK = timedelta(days=21)
 GAPS = ("issue_to_batch", "batch_to_pr", "pr_to_land", "land_to_merge", "merge_to_done")
@@ -512,8 +508,8 @@ def _journal_lines(*selector: str, since: str) -> list[str]:
 
 
 def lander_journal(since: str) -> list[str]:
-    """The server-batch ruling timer's journal lines since `since`, under each of `LANDER_UNITS`."""
-    return _journal_lines(*(f"--unit={unit}" for unit in LANDER_UNITS), since=since)
+    """The server-batch ruling timer's journal lines since `since`."""
+    return _journal_lines(f"--unit={lander_read.UNIT}", since=since)
 
 
 def pulled_reviews(logins: Iterable[str], out: Path) -> list[Path]:

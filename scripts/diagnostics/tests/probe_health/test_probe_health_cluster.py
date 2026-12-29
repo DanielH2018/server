@@ -1,8 +1,7 @@
-"""`probe.py health --cluster`: the gate must be about the cluster it says it is.
+"""`probe.py health`: the gate must be about our cluster.
 
-Run after a `-e target=daniel-stage` deploy on daniel-box, a gate that read whatever the local
-kubectl served would read PRODUCTION and exit 0: a healthy verdict about a cluster the deploy
-never touched. That is worse than no gate: an inert check reports nothing, this one reported a
+A gate that read whatever the local kubectl served could exit 0 about a cluster the deploy never
+touched. That is worse than no gate: an inert check reports nothing, this one would report a
 pass about the wrong subject.
 
 The identity check itself lives in `lib.kubectl` and is tested there
@@ -13,6 +12,7 @@ refusal comes first and is one line, and it is a failure rather than a skip when
 Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health_cluster.py
 """
 
+from lib import kubectl
 from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_UNREADABLE
 
 from diagnostics.probe_lib import health
@@ -22,22 +22,18 @@ from _probe_health_fixtures import current_checkout, fake_kubectl
 def test_run_health_refuses_before_it_gates_anything(capsys):
     """The refusal comes first, so no kubectl runs and no workload is read.
 
-    `served=` hands the gate an already-known cluster identity, which is what lets this assert
-    the ordering without a cluster and without patching: a run that reached the gate would
-    have to talk to kubectl, and the test host has none.
+    `served=None` is a node read that named no known cluster. Handing it in asserts the
+    ordering without a cluster: a run that reached the gate would have to talk to kubectl, and
+    the test host has none.
     """
-    assert (
-        health.run_health("authelia", cluster="stage", served="prod")
-        == PROBE_UNREADABLE
-    )
-    assert "not stage" in capsys.readouterr().err
+    assert health.run_health("authelia", served=None) == PROBE_UNREADABLE
+    assert kubectl.cluster_refusal("prod", None) in capsys.readouterr().err
 
 
 def _guessed(tmp_path, answer):
     """run_health on a tag no k8s role declares, so the tag itself is the guessed name."""
     return health.run_health(
         "no-such-role",
-        cluster="prod",
         served="prod",
         tools=fake_kubectl(answer),
         roles_dir=tmp_path,

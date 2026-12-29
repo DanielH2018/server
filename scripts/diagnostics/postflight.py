@@ -40,10 +40,8 @@ class Skip(Exception):
 def host_cluster() -> str:
     """The cluster this host is a node of, named for every kubectl read below.
 
-    Derived from the hostname rather than taken as a flag: postflight is a host script, so the
-    cluster it should read about is the one it stands in. A kubectl read that took
-    `lib.kubectl`'s default (`prod`) would be correct on daniel-box and raise `WrongCluster`
-    on daniel-stage.
+    Derived from the hostname: postflight is a host script, so the cluster it should read about
+    is the one it stands in.
 
     Raises:
         Skip: the host is a node of no known cluster (the Pi), so there is nothing here to

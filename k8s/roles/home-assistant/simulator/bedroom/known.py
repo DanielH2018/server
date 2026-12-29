@@ -80,7 +80,7 @@ KNOWN = (
             f"{MONDAY} 21:00",
             2,
             ("21:00", "go", "room"),
-            ("21:10", "scene", "bedroom_bright"),
+            ("21:10", "voice", 100),
             ("21:20", "bedtime_mode", "on"),
         ),
     ),
@@ -215,7 +215,7 @@ KNOWN = (
             1,
             ("18:01", "go", "room"),
             ("18:05", "fault", f"lost-command:{RIGHT}", 1),
-            ("18:05:10", "scene", "bedroom_bright"),
+            ("18:05:10", "voice", 100),
         ),
     ),
     Known(
@@ -243,7 +243,7 @@ KNOWN = (
             1.5,
             ("06:30", "go", "room"),
             ("06:30", "alarms", 30.0),
-            ("07:05", "scene", "bedroom_bright"),
+            ("07:05", "voice", 100),
         ),
     ),
     Known(
@@ -271,33 +271,6 @@ KNOWN = (
             ("06:30", "alarms", 30.0),
             ("07:21:20", "dial", "button_4_hold_release"),
             ("07:21:30", "dial", "dial_rotate_left_step"),
-        ),
-    ),
-    Known(
-        13065,
-        "an alert flashes red over a sleeper under the nightlight",
-        WHEN_FOUND,
-        "nothing_brightens_the_room_of_a_sleeper",
-        day(
-            f"{MONDAY} 02:00",
-            1,
-            ("02:00", "go", "room"),
-            ("02:02", "bedtime_mode", "on"),
-            ("02:05", "sleep"),
-            ("02:20", "read", AIR + "pm2_5", 60),
-        ),
-    ),
-    Known(
-        13065,
-        "an alert cuts the bedtime fade short",
-        WHEN_FOUND,
-        "bedtime_fades_the_light",
-        day(
-            f"{MONDAY} 21:00",
-            1,
-            ("21:00", "go", "room"),
-            ("21:05", "bedtime_mode", "on"),
-            ("21:10", "read", AIR + "pm2_5", 60),
         ),
     ),
     Known(
@@ -407,19 +380,6 @@ KNOWN = (
     ),
     Known(
         13120,
-        "a tap on the Sleep button during a red alert flash leaves the lights on",
-        BEFORE_LATE_ALARM_FIX,
-        "a_tap_on_sleep_puts_the_lights_out",
-        day(
-            f"{MONDAY} 22:00",
-            0.5,
-            ("22:00", "go", "room"),
-            ("22:09", "read", AIR + "pm2_5", 60),
-            ("22:09:31", "dial", "button_2_press_release"),
-        ),
-    ),
-    Known(
-        13120,
         "a tap on the Sleep button as a bulb rejoins leaves the lights on",
         BEFORE_LATE_ALARM_FIX,
         "a_tap_on_sleep_puts_the_lights_out",
@@ -439,6 +399,7 @@ KNOWN = (
         day(
             f"{MONDAY} 18:00",
             6,
+            ("18:00", "read", AIR + "temperature", 78),
             ("18:00", "go", "room"),
             ("18:05", "dial", "button_3_hold_release"),
             ("22:00", "dial", "button_2_press_release"),

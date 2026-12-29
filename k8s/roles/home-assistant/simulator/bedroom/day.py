@@ -278,7 +278,7 @@ def _touch(w: _Writer, at: float) -> None:
         ),
         lambda: _dial_the_lights(w, at),
         lambda: w.add(at, "voice", w.pick("on", "off", 20, 50, 80)),
-        lambda: w.add(at, "scene", w.pick("bedroom_relax", "bedroom_bright")),
+        lambda: w.add(at, "scene", "bedroom_nightlight"),
         lambda: w.add(at, "fan_remote", w.random.randrange(10)),
         lambda: w.add(at, "fan_app", w.pick(0, 30, 60, 100)),
     )

@@ -1,8 +1,6 @@
 server:
-{% if pihole_unbound_port is defined %}
     # Pod only: FTL owns :53 in the shared network namespace, so unbound moves off it.
     port: {{ pihole_unbound_port }}
-{% endif %}
     verbosity: 1
     do-ip6: no
 

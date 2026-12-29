@@ -274,32 +274,15 @@ def _all_service_calls(config: dict) -> Iterator[dict]:
         yield from iter_service_calls((body or {}).get("sequence", []))
 
 
-def created_scenes(config: dict) -> set[str]:
-    """`scene.<scene_id>` for every `scene.create` call.
-
-    These are transient scenes built at runtime (e.g. bedroom_pre_alert from
-    script.bedroom_alert_pulse) that are legitimately referenced by a later
-    `scene.turn_on` but exist in no scenes.yaml entry and no live snapshot.
-    """
-    out: set[str] = set()
-    for call in _all_service_calls(config):
-        if call_service(call) == "scene.create":
-            sid = (call.get("data") or {}).get("scene_id")
-            if sid:
-                out.add(f"scene.{sid}")
-    return out
-
-
 def config_entities(config: dict, scenes: list) -> set[str]:
     """Every entity id derivable from the repo config.
 
-    Covers helpers, scenes (static + runtime-created), threshold sensors, and template
-    sensors. The resolution check unions this with the live external-entity snapshot.
+    Covers helpers, scenes, threshold sensors, and template sensors. The resolution check
+    unions this with the live external-entity snapshot.
     """
     ents = {c["entity"] for c in extract_cells(config).values()}
     ents |= {t["entity"] for t in extract_thresholds(config)}
     ents |= set(scene_entity_map(scenes).keys())
-    ents |= created_scenes(config)
     ents |= _template_sensor_entities(config)
     return ents
 

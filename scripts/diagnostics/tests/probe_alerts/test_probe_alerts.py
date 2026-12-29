@@ -166,6 +166,14 @@ def test_a_gap_longer_than_two_steps_splits_the_episode():
     assert [e["first_s"] for e in episodes] == [NOW + 3600, NOW]
 
 
+def test_a_missed_read_of_the_ruler_does_not_split_a_log_alerts_episode():
+    times = [NOW, NOW + 660, NOW + 3600]
+    log = _series("A", "x", times, __name__=alerts.LOG_ALERTS)
+    metric = _series("B", "x", times)
+    names = [e["alertname"] for e in alerts.alert_episodes([log, metric], 60)]
+    assert (names.count("A"), names.count("B")) == (2, 3)
+
+
 def test_series_differing_only_in_unshown_labels_are_one_episode():
     """A per-cgroup alert fires as several series; printed apart they read as duplicates."""
     a = _series("ClaudeCgroupMemoryEvent", "daniel-server", [NOW], cgroup="a")

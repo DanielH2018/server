@@ -1,12 +1,11 @@
 """The shell family of `render_templates.py`: every `*.sh.j2`, rendered, then linted.
 
 Covers k8s/roles/ and hosts/components/. Renders with stubbed vars, then lints with `bash -n` +
-shellcheck. The prek
-`bash-syntax-check` / shellcheck hooks gate plain shell files (via identify's
-shebang-aware `types = ["shell"]`), but identify tags a `*.sh.j2` template as `{jinja, text}` —
-never `shell` — so a Jinja-templated script (e.g. an entrypoint or cron script) is invisible to
-both gates no matter how badly it's broken: render structure with stubbed vars, then prove the
-OUTPUT is valid shell.
+shellcheck. The prek shellcheck hook gates plain shell files (via identify's shebang-aware
+`types = ["shell"]`), but identify tags a `*.sh.j2` template as `{jinja, text}` — never `shell` —
+so a Jinja-templated script (e.g. an entrypoint or cron script) is invisible to that hook no
+matter how badly it's broken: render structure with stubbed vars, then prove the OUTPUT is valid
+shell.
 
 A render takes the inventory plus the template's own role defaults, laid under it the way
 Ansible's precedence does (`lib.render_context`). A host component's template takes its

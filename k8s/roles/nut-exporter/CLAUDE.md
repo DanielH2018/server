@@ -72,8 +72,8 @@ than one that exists only during an outage.
 
 ## NetworkPolicy
 
-The pod carries `netpol-baseline: enforced` (`k8s/roles/nut-exporter/builder.py:deployment`),
-which is what admits Prometheus to it. Its outbound
+The namespace baseline (`k8s/roles/netpol-baseline/builder.py:homelab_baseline`) admits
+Prometheus to the pod. Its outbound
 call to upsd is admitted by the `app: nut-exporter` podSelector in
 `k8s/roles/netpol-baseline/builder.py:nut` — a podSelector and not an ipBlock, because
 pod → ClusterIP → pod traffic keeps the caller's pod IP and never arrives as a node address.

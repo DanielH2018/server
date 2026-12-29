@@ -64,9 +64,7 @@ BULK_BEHIND_NS = 3600 * 10**9
 def order(place: Place) -> tuple[int, str]:
     """Where `place` ranks in the line: the lower, the sooner it takes the turn.
 
-    A bulk place ranks `BULK_BEHIND_NS` behind its ticket. Equal ranks go in PR order. A
-    place with no ticket ranks before every ticket, so a landing on older code, which holds
-    none, is never kept waiting by one that does.
+    A bulk place ranks `BULK_BEHIND_NS` behind its ticket. Equal ranks go in PR order.
     """
     return place.ticket + (BULK_BEHIND_NS if place.bulk else 0), place.pr
 

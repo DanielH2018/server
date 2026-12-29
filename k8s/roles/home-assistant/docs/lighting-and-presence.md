@@ -104,9 +104,8 @@ and the bedtime/wake routines that drive them.
   (off -> 15% warm 2700K ~1s -> off) when its lux-gated apply (`script.bedroom_apply_natural_gated`)
   leaves the lights off: `bedroom_auto_light_allowed` == off (too bright), the sun is up, and the
   lights were already off before the reset. `was_off` is a snapshot taken before the apply, so a reset
-  that turns a lit light off does not flash as well. `bedroom_blip` is the inverse of
-  `bedroom_alert_pulse`: it needs no `scene.create` snapshot, because it only runs with the lights
-  already off, and a plain `turn_off` restores the known state.
+  that turns a lit light off does not flash as well. `bedroom_blip` only runs with the lights
+  already off, so a plain `turn_off` restores the known state.
   **Sun-aware HOLD reset (since 2026-06-21).** `script.bedroom_apply_natural_gated` now lights when the
   lux gate allows **OR `sun.sun` is `below_horizon`** (no longer lux-only). Root cause it fixes: the FP300
   illuminance LAGS ~100 s after the bulbs switch off (sleepy `light_sampling: low` sensor — see the
@@ -168,9 +167,6 @@ and the bedtime/wake routines that drive them.
     that `bedroom_bulb_check` finds behind the others gets the next one.
   - **After a hand dim, AL is paused for color too.** The color then stays where it was until the
     lights turn off, unless a script had set it.
-  - **The red alert flash keeps the lights' owner.** The flash and the restore pause AL.
-    `script.bedroom_alert_pulse` reads both pause lists first, and gives lights that are still on their
-    old setting 1 s after the restore.
   - **AL drives `light.bedroom_bulbs` as one light.** AL takes only a light with an `entity_id`
     attribute for a group, and `expand_light_groups: false` stops it from opening one. AL sees a
     command only when it names a light on its own list, and no command names a bulb.
@@ -224,7 +220,7 @@ and the bedtime/wake routines that drive them.
   primitives (`apply_natural`/`apply_wake`/`light.turn_off`) — it does not reimplement them.
   `bedroom_fan_set` is `auto`→`apply_fan` / `off`→arms `expected_level=0`, then `fan.turn_off`. **The manual Tap Dial is a DECLARED EXEMPTION** (writes directly, by design —
   intentional/ungated, and its brightness dial is a latency-sensitive relative step), as are
-  `apply_natural_gated`, `bedroom_blip`, `bedroom_alert_pulse`, `bedroom_color_tracking`,
+  `apply_natural_gated`, `bedroom_blip`, `bedroom_color_tracking`,
   `bedroom_bulb_rejoin_sync`, `bedroom_lights_off_retry`, and `bedroom_fan_startup_reconcile`. The allowed writer set is enforced **HARD** by the
   `validate-ha-config` hook via `state/sanctioned_writers.yml` (module ∪ exemptions): a new automation
   that writes an actuator directly fails CI. **Add a writer = route it through the mediator, or
@@ -400,10 +396,9 @@ and the bedtime/wake routines that drive them.
   **A B2 press fades in 20 s and ends dark** (`lights_out`; the operator asked for one press on
   2026-12-23). `script.bedroom_lights_out` waits out the fade, then sends a plain "off" through the
   mediator. Only a person's choice of a light cancels the "off": a hold that lights the amber, button 1,
-  the light dial, the app, a scene. An automation's write does not, so the room still ends dark after a red
-  alert flash or the repair of a bulb that rejoins Zigbee. A flash that was running at the press puts the
-  old level back until the "off". The watch's Bedtime mode starts no fade of its own during the wait. A press
-  just after the watch's Bedtime mode restarts the routine, so it still ends dark.
+  the light dial, the app, a scene. An automation's write does not, so the room still ends dark after the
+  repair of a bulb that rejoins Zigbee. The watch's Bedtime mode starts no fade of its own during the
+  wait. A press just after the watch's Bedtime mode restarts the routine, so it still ends dark.
   The "off" carries no `user_id`, so it does not set manual-off. If Home Assistant restarts within the
   20 s, the nightlight stays on.
   Two settings make the fade gradual. `reset_manual_control_on_sleep_mode_change: false` keeps the
