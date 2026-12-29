@@ -3,9 +3,8 @@
 
 Two operator-invoked reapers behind one entry point, each DRY RUN BY DEFAULT:
 
-  backups    Backup CRs no job will prune: tier-move strays, a migrated volume's old chain,
-             retired seeds and old hand-made backups
-             (`--mode strays|migrated-chain|seeds|hand-made`).
+  backups    Backup CRs no job will prune: tier-move strays and old hand-made backups
+             (`--mode strays|hand-made`).
   snapshots  Snapshot CRs a tier move stranded on their volume.
 
 Nothing may schedule either one; tests/longhorn/test_longhorn_reap_never_scheduled.py

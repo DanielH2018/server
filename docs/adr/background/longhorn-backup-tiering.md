@@ -120,13 +120,16 @@ removes them. It does a dry run by default.
 | Backups no job prunes | Reaper mode |
 |---|---|
 | Left behind when a volume changes tier | `--mode strays` (the default), once the volume has weekly backups |
-| Seeds made without a `RecurringJob` label | `--mode seeds` |
-| Backups made by hand | `--mode hand-made` |
+| Backups with no job label: made by hand, or seeded without one | `--mode hand-made` |
 
-The seeds and hand-made modes wait until the volume holds `--seed-floor` (default 2) completed
-backups that carry a job label. They take `--claim`, which spends Class C one volume at a time. The
-hand-made mode keeps a backup taken after the job rotation started, as a deliberate recovery point.
+The hand-made mode waits until the volume holds `--seed-floor` (default 2) completed backups that
+carry a job label. It takes `--claim`, which spends Class C one volume at a time. It keeps a backup
+taken after the job rotation started, as a deliberate recovery point.
 `scripts/backup/seed_volume_backup.py` labels its seeds with the owning job, so the job prunes them.
+
+A rebuilt volume leaves its old chain on a deleted volume. `--apply-deleted-volumes` deletes the
+labelled backups of every deleted volume. It does not check that the new volume has a backup, so
+check that first. It skips a backup with no job label, and no mode deletes that one.
 
 To drain by hand, list with `b2_list_file_versions`, **not** `b2_list_file_names`. Deleting one
 version of an object promotes the older one, so the backup's blocks are gone but the backup stays.
