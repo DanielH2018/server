@@ -307,12 +307,11 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("--out", type=Path, required=True, help="output file path")
-    parser.add_argument("--scripts", type=Path, default=SCRIPTS)
     args = parser.parse_args(argv)
 
     from lib.docs_provenance import finish_generator
 
-    rows = build_rows(args.scripts)
+    rows = build_rows()
     return finish_generator(
         "docs.reference.scripts", args.out, rows, render_markdown, "script"
     )

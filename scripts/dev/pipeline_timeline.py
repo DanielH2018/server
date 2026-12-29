@@ -567,21 +567,9 @@ def build_parser() -> ArgumentParser:
     )
     parser.add_argument("--out", type=Path, default=OUT_DIR, help="snapshot directory")
     parser.add_argument(
-        "--review-dir",
-        type=Path,
-        action="append",
-        help=f"fan-out review records, once per host's copy (default {REVIEW_DIR})",
-    )
-    parser.add_argument(
         "--pull-reviews",
         metavar="HOST",
         help="rsync HOST's review records into <out>/reviews-<HOST>/ first, and join that copy too",
-    )
-    parser.add_argument(
-        "--waits-file",
-        type=Path,
-        default=WAITS_FILE,
-        help="the lander's operator-wait stamps (default %(default)s)",
     )
     parser.add_argument(
         "--json", action="store_true", help="print the rows, not the summary"
@@ -629,7 +617,7 @@ def main(argv: list[str] | None = None) -> int:
     ))  # fmt: skip
     landings = parse_landings(_journal_lines("-t", LEDGER_TAG, since=args.since))
     holds = parse_holds(lander_journal(args.since))
-    directories = list(args.review_dir or [REVIEW_DIR])
+    directories = [REVIEW_DIR]
     logins = [AGENT.login(host) for host in AGENT_HOSTS]
     if args.pull_reviews:
         logins.append(args.pull_reviews)
@@ -639,7 +627,7 @@ def main(argv: list[str] | None = None) -> int:
     for directory in directories:
         reviews |= load_reviews(directory)
         stops += load_stops(directory, since)
-    waits = operator_waits.read_stamps(args.waits_file)
+    waits = operator_waits.read_stamps(WAITS_FILE)
     rows = join(prs, issues, landings, holds, reviews, ci, jobs, waits)
 
     args.out.mkdir(parents=True, exist_ok=True)
