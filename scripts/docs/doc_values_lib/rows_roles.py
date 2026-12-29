@@ -1,6 +1,5 @@
 """The value rows whose docs are a k8s role's `CLAUDE.md`."""
 
-import json
 import re
 from pathlib import Path as _Path
 
@@ -101,12 +100,10 @@ VALUES = rows(
                 r"\*\*([-+]\d+)\*\* \| milder",
                 _cf_score("local-anime-multisub-tags"),
             ),
-        ],
-        _role("configarr", "files/baseline/anime-profile.json"): [
             (
                 _CONFIGARR,
                 r"`cutoffFormatScore` is (\d+)",
-                lambda path: str(json.loads(path.read_text())["cutoffFormatScore"]),
+                match(r"until_score: (\d+)"),
             ),
         ],
         _SERVICES: [

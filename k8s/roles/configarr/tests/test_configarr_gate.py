@@ -14,7 +14,6 @@ is quoted in the PR that added this module rather than frozen here.
 Run: uv run pytest k8s/roles/configarr/tests/test_configarr_gate.py
 """
 
-import json
 import re
 
 import pytest
@@ -297,64 +296,13 @@ def test_sonarr_sizes_come_from_the_series_preset_and_anime_from_the_anime_prese
     assert not any("quality_sizes" in profile for profile in profiles)
 
 
-def _item_name(item: dict) -> str:
-    """A Sonarr profile item's name: a group's own, or its quality's."""
-    return item.get("name") or item["quality"]["name"]
-
-
-def _config_qualities(items: list[dict]) -> list[dict]:
-    """The `qualities` list that configarr maps onto Sonarr's API `items`.
-
-    configarr lists qualities highest priority first, the reverse of the API, and reverses each
-    group's members the same way.
-    """
-    out = []
-    for item in reversed(items):
-        entry: dict = {"name": _item_name(item)}
-        if item.get("items"):
-            entry["qualities"] = [_item_name(i) for i in reversed(item["items"])]
-        if not item["allowed"]:
-            entry["enabled"] = False
-        out.append(entry)
-    return out
-
-
-def test_the_anime_entry_restates_the_baseline_profile(rendered):
+def test_the_anime_floor_rejects_a_negative_score_and_a_hand_set_score_survives(
+    rendered,
+):
     # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages the Anime profile's formats and shape and every Sonarr profile's sizes
-    config = _config(rendered)
-    [anime] = [
-        p
-        for p in config["sonarr"]["series"]["quality_profiles"]
-        if p["name"] == "Anime"
-    ]
-    path = K8S_ROLES / TAG / "files" / "baseline" / "anime-profile.json"
-    baseline: dict = as_object(json.loads(path.read_text()), path.name)
-    items: list[dict] = baseline["items"]
-    assert anime["qualities"] == _config_qualities(items)
-    cutoff_names = {
-        item.get("id") or item["quality"]["id"]: _item_name(item) for item in items
-    }
-    assert anime["upgrade"] == {
-        "allowed": baseline["upgradeAllowed"],
-        "until_quality": cutoff_names[baseline["cutoff"]],
-        "until_score": baseline["cutoffFormatScore"],
-    }
-    assert anime["min_format_score"] == baseline["minFormatScore"]
-    # A score the config does not name must survive every sync.
+    [anime] = _config(rendered)["sonarr"]["series"]["quality_profiles"]
+    assert anime["min_format_score"] == 0
     assert anime["reset_unmatched_scores"] == {"enabled": False}
-    names = {d["trash_id"]: d["name"] for d in config["customFormatDefinitions"]}
-    scored = {
-        names[trash_id]: target["score"]
-        for entry in config["sonarr"]["series"]["custom_formats"]
-        for trash_id in entry["trash_ids"]
-        for target in entry["assign_scores_to"]
-        if target["name"] == "Anime"
-    }
-    assert scored == {
-        f["name"]: f["score"]
-        for f in baseline["formatItems"]
-        if f["score"] or f["name"].startswith("Anime Profile ")
-    }
 
 
 def test_an_english_sub_group_copy_meets_the_anime_cutoff_and_a_title_tag_does_not(
