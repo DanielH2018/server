@@ -64,9 +64,8 @@ A login stands on three live pieces: the API server's trust in Authelia
   ENFORCED: `hosts/tests/k3s/test_k3s_oidc_trusts_authelia.py`.
 - **The issuer is the PUBLIC name**, `auth.<domain>`, one value for both hostnames. The API
   server trusts both Authelia issuers (`k3s_oidc_issuer_urls`), so the choice is not a lockout.
-- **The callback is NOT pinned, and that is the working state.**
-  `headlamp_k8s_oidc_callback_url` stays empty, because pinning it sends every login to one
-  hostname's callback.
+- **The callback is NOT pinned, and that is the working state.** The Deployment passes no
+  `-oidc-callback-url`, because pinning it sends every login to one hostname's callback.
 - **The client secret is one credential in two forms** — `headlamp_oidc_client_secret` and
   `headlamp_oidc_client_secret_hash`. Rotate them together.
 - **`headlamp_k8s_oidc_scopes` omits `openid` on purpose**; Headlamp prepends it. `groups` is
@@ -100,4 +99,4 @@ A login stands on three live pieces: the API server's trust in Authelia
 - The observability RBAC is the `headlamp-deferred` document, which depends on `headlamp` and
   `observability`.
 - `k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md`, *The negative self-test and the deferred
-  observability RBAC*, has the rest, including `headlamp_k8s_session_ttl`.
+  observability RBAC*, has the rest.

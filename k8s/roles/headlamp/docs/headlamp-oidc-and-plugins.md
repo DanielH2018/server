@@ -14,8 +14,8 @@ Headlamp sends the browser's `id_token` to the API server on every call. It requ
 `id_token` expires. Authelia's global `id_token` lifespan is 1h. The `headlamp` client therefore
 names the custom lifespan `headlamp` in
 `k8s/roles/authelia/templates/config/configuration.yml.j2`, which sets the `id_token` and access
-token to 18h. Headlamp's own `-session-ttl` (`headlamp_k8s_session_ttl`, 24h) is longer, so it does
-not cut the login short. The token grants only the read-only `view` binding, which bounds what a
+token to 18h. Headlamp's own session length is 24 hours by default, so it does not cut the login
+short. The token grants only the read-only `view` binding, which bounds what a
 leaked one is worth.
 
 An expired login sends the browser straight to Authelia and then back to the page you asked for,
@@ -58,8 +58,8 @@ The API server trusts both Authelia issuers, so the issuer choice cannot lock yo
 
 ## The callback is NOT pinned, and that is the working state
 
-`headlamp_k8s_oidc_callback_url` is empty, so Headlamp derives the `redirect_uri` from each request
-(`getOidcCallbackURL` reads the request host and `X-Forwarded-Proto`). One instance then serves both
+The Deployment passes no `-oidc-callback-url`, so Headlamp derives the `redirect_uri` from each
+request (`getOidcCallbackURL` reads the request host and `X-Forwarded-Proto`). One instance then serves both
 hostnames. The Authelia client registers both URIs to match.
 
 ## Why the ServiceAccount identity is not used
@@ -143,6 +143,3 @@ runs the Job census over the Job.
 The observability RBAC is the `headlamp-deferred` document. The renderer emits
 `rbac-observability.yaml` into `headlamp-deferred`, whose Kustomization depends on `headlamp` and on
 `observability`.
-
-The session length, `headlamp_k8s_session_ttl`, is under
-*A login lasts 18 hours, and the `id_token` is what sets it*.

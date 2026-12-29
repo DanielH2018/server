@@ -16,8 +16,6 @@ headlamp_k8s_mem_request: 64Mi
 # The upstream image's uid/gid (charts/headlamp/templates/deployment.yaml runs 100:101).
 headlamp_k8s_uid: 100
 headlamp_k8s_gid: 101
-# How long a browser session survives before Headlamp re-reads the ServiceAccount token.
-headlamp_k8s_session_ttl: 86400
 # Only Flux's six groups aggregate into `view`, so any other group missing here leaves an empty
 # resource list that reads as "none exist".
 headlamp_k8s_crd_api_groups:
@@ -78,11 +76,9 @@ headlamp_k8s_oidc_group: "{{ k3s_oidc_groups_prefix }}admins"
 # The API server trusts both issuers (`k3s_oidc_issuer_urls`), so this decides which name a login
 # goes through, not which token is accepted.
 headlamp_k8s_oidc_issuer_url: "https://auth.{{ domain }}"
-# EMPTY on purpose: Headlamp builds the callback from the incoming request, so one instance serves
-# both hostnames; setting it pins every login to one.
-# Both URIs are registered on the Authelia client; a callback Authelia does not know fails with
-# `invalid_request`.
-headlamp_k8s_oidc_callback_url: ""
+# No callback URL is set: Headlamp builds it from the incoming request, so one instance serves
+# both hostnames. Both URIs are registered on the Authelia client; a callback Authelia does not
+# know fails with `invalid_request`.
 # `openid` is NOT listed, and adding it would send it twice: Headlamp prepends it itself —
 # `Scopes: append([]string{oidc.ScopeOpenID}, oidcAuthConfig.Scopes...)` in
 # backend/cmd/headlamp.go at v0.45.0.

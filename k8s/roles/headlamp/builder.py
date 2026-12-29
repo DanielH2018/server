@@ -228,10 +228,8 @@ def _identity_args(ctx: Context) -> list[str]:
         f"-oidc-idp-issuer-url={ctx['headlamp_k8s_oidc_issuer_url']}",
         f"-oidc-scopes={ctx['headlamp_k8s_oidc_scopes']}",
     ]
-    # Leaving the flag out is not passing it empty: without it Headlamp builds the callback
-    # per request, which serves both hostnames.
-    if ctx["headlamp_k8s_oidc_callback_url"]:
-        args.append(f"-oidc-callback-url={ctx['headlamp_k8s_oidc_callback_url']}")
+    # No `-oidc-callback-url`: without the flag Headlamp builds the callback per request, which
+    # serves both hostnames, and pinning it sends every login to one hostname's callback.
     return [*args, "-oidc-use-pkce", "-oidc-auto-login"]
 
 
@@ -272,7 +270,6 @@ def deployment(ctx: Context) -> Manifest:
             "-in-cluster",
             "-in-cluster-context-name=main",
             "-plugins-dir=/headlamp/plugins",
-            f"-session-ttl={ctx['headlamp_k8s_session_ttl']}",
             *_identity_args(ctx),
         ],
         "env": [client_secret],
