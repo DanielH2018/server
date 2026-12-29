@@ -70,16 +70,6 @@ def test_a_host_manifest_lists_units_links_policies_and_legacy_entries(hosts):
         },
         enable_links=frozenset({"homelab-beat.timer"}),
         legacy=legacy,
-        handoffs=(
-            reconcile.Handoff(
-                (
-                    "homelab-beat.service",
-                    "homelab-beat.timer",
-                    "homelab-updater.timer",
-                ),
-                legacy,
-            ),
-        ),
         unknown_arms=(),
         activations={},
         arms=dict.fromkeys(("libvirt", "lines", "ufw", "users")),
@@ -199,35 +189,6 @@ def test_a_legacy_entry_ships_without_its_when_only_while_it_holds(hosts, on):
     reconcile = _reconcile()
     parsed = reconcile.parse_manifest(json.dumps(_manifest(package)))
     assert [json.loads(reconcile.legacy_key(e)) for e in parsed.legacy] == expected
-
-
-def test_each_handoff_holds_only_its_own_specs_units_and_entries(hosts):
-    components = {
-        "one": {
-            "files": [{"src": "u", "dst": f"{UNITS}/homelab-one.timer"}],
-            "legacy": [{"path": "/etc/cron.d/one"}],
-        },
-        "two": {
-            "files": [{"src": "u", "dst": f"{UNITS}/homelab-two.timer"}],
-            "legacy": [{"path": "/etc/cron.d/two"}],
-        },
-        "files-only": {"legacy": [{"path": "/usr/local/bin/stale"}]},
-        "link-only": {
-            "enable": {"homelab-updater.timer": "timers.target"},
-            "legacy": [{"path": "/usr/local/bin/other"}],
-        },
-    }
-    root = hosts({"components": list(components)}, components, {"u": ""})
-    updater = hosts(
-        {"files": [{"src": "u", "dst": f"{UNITS}/homelab-updater.timer"}]},
-        where="packages/homelab-updater",
-    )
-    (updater / "packages" / "homelab-updater" / "u").write_text("")
-
-    assert host_mode.render_host("daniel-pi0", root).handoffs == [
-        {"units": ["homelab-one.timer"], "legacy": [{"path": "/etc/cron.d/one"}]},
-        {"units": ["homelab-two.timer"], "legacy": [{"path": "/etc/cron.d/two"}]},
-    ]
 
 
 @pytest.mark.parametrize(

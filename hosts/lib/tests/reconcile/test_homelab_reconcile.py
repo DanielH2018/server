@@ -10,7 +10,7 @@ import fcntl
 from pathlib import Path
 
 import pytest
-from _reconcile_arms import base, settled, ship
+from _reconcile_arms import base, settled
 from _reconcile_host import UNIT_DIR, V1, Node
 
 V2 = "0.101+gbbbbbbbbbbbb"
@@ -186,68 +186,6 @@ def test_a_unit_systemctl_refuses_leaves_the_others_read_one_at_a_time(node):
 
 
 # Step 4: legacy entries.
-
-
-TIMER = "homelab-gc.timer"
-CRON_ENTRY = {"path": "/etc/cron.d/gc"}
-
-
-def replaced_cron(node: Node) -> Path:
-    """Ship a linked timer and the legacy cron file its component retires."""
-    node.unit(TIMER, linked=True)
-    cron = node.root / "etc/cron.d/gc"
-    cron.parent.mkdir(parents=True, exist_ok=True)
-    cron.write_text("0 4 * * 0 root /usr/local/bin/gc.sh\n")
-    node.manifest["legacy"].append(CRON_ENTRY)
-    node.manifest["handoffs"] = [{"units": [TIMER], "legacy": [CRON_ENTRY]}]
-    return cron
-
-
-def test_a_failed_restart_keeps_the_legacy_entry_until_the_unit_starts(node):
-    cron = replaced_cron(node)
-    node.state["fail"].append(f"restart {TIMER}")
-
-    result = node.run()
-
-    assert result.returncode == 1
-    assert cron.exists()
-    assert node.applied()["retired"] == []
-    assert f"{TIMER} failed to start" in result.stdout + result.stderr
-
-    node.state["fail"].clear()
-
-    assert node.run().returncode == 0
-    assert not cron.exists()
-    assert len(node.applied()["retired"]) == 1
-
-
-@pytest.mark.parametrize(
-    ("active", "action", "failing"),
-    [
-        pytest.param("inactive", "none", "start", id="the-start-of-a-linked-unit"),
-        pytest.param(
-            "active", f"try-restart:{TIMER}", "try-restart", id="its-files-activation"
-        ),
-    ],
-)
-def test_a_unit_that_did_not_come_up_keeps_the_legacy_entry(
-    node, active, action, failing
-):
-    cron = replaced_cron(node)
-    node.manifest["legacy"].clear()
-    settled(node)
-    node.manifest["legacy"].append(CRON_ENTRY)
-    node.state["units"][TIMER]["active"] = active
-    ship(node, "/usr/lib/homelab/gc-setup", "#!/bin/sh\n", action)
-    node.state["fail"].append(f"{failing} {TIMER}")
-
-    result = node.run()
-
-    assert result.returncode == 1
-    assert [failing, TIMER] in node.actions()
-    assert cron.exists()
-    assert node.applied()["retired"] == []
-    assert f"{TIMER} failed to start" in result.stdout + result.stderr
 
 
 def test_a_path_dpkg_reports_as_owned_is_never_removed_and_an_unowned_one_is(node):

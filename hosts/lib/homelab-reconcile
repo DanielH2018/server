@@ -30,7 +30,6 @@ The manifest, /usr/lib/homelab/manifest.json, which the host package ships:
     {"units": {"<unit>": {"policy": "manual" | "windowed"}, "<unit>": {}, ...},
      "enable_links": ["<unit>", ...],
      "legacy": [{"path": "/abs/path; under /etc/systemd/system, only a <unit>.d drop-in"}],
-     "handoffs": [{"units": ["<unit>", ...], "legacy": [<legacy entry>, ...]}, ...],
      "reconcilers": [] | ["libvirt", "lines", "ufw", "users"],
      "activations": {"<packaged path>": "<action>"},
      "ufw": {"rules": [...]}, "libvirt": {...}, "users": {...},
@@ -39,14 +38,11 @@ The manifest, /usr/lib/homelab/manifest.json, which the host package ships:
 
 `units` names every unit reconcile manages, another homelab package's and another package's
 drop-in target included. `enable_links` names each unit whose enable link the manifest's
-packages ship. `handoffs` pairs each spec's legacy entries with the units that spec ships, and
-step 4 keeps an entry while one of those units failed to start in this run, or its step 3b
-activation call failed. A drop-in under /etc/systemd/system retires earlier, in step 1d, with no
-such wait: reconcile removes it, runs `daemon-reload`, and adds the unit it shadowed to the
-restart set. `reconcilers` lists
-the arms the manifest carries state for. The four arms are in
-ARMS, and each section's schema is the docstring of its reconcile_lib module, so a manifest
-listing another kind fails the run here. `activations` maps a
+packages ship. A drop-in under /etc/systemd/system retires earlier, in step 1d: reconcile
+removes it, runs `daemon-reload`, and adds the unit it shadowed to the restart set.
+`reconcilers` lists the arms the manifest carries state for. The four arms are in ARMS, and each
+section's schema is the docstring of its reconcile_lib module, so a manifest listing another
+kind fails the run here. `activations` maps a
 packaged file to the action step 3b runs when its hash changes (reconcile_lib/activate.py).
 `secrets_inputs_sha256` is present only when the package ships the `secrets-unit` component, and
 every secrets rule below keys on it.
@@ -201,19 +197,12 @@ class LegacyPath:
 
 
 @dataclass(frozen=True)
-class Handoff:
-    units: tuple[str, ...]
-    legacy: tuple[LegacyPath, ...]
-
-
-@dataclass(frozen=True)
 class Manifest:
     """The manifest, parsed: `units` maps each unit to its policy, None for a unit with none."""
 
     units: dict[str, str | None]
     enable_links: frozenset[str]
     legacy: tuple[LegacyPath, ...]
-    handoffs: tuple[Handoff, ...]
     unknown_arms: tuple[str, ...]  # listed in `reconcilers`, but not in ARMS
     activations: dict[str, str]
     arms: dict[str, object]
@@ -285,12 +274,6 @@ def parse_manifest(text: str) -> Manifest:
         raise ManifestError(
             f"{MANIFEST}: legacy {legacy!r} holds an entry that is not a path"
         )
-    handoffs = manifest.get("handoffs", [])
-    groups = (
-        tuple(map(parse_handoff, handoffs)) if isinstance(handoffs, list) else (None,)
-    )
-    if None in groups:
-        raise ManifestError(f"{MANIFEST}: handoffs {handoffs!r} is malformed")
     if not isinstance(reconcilers, list):
         raise ManifestError(f"{MANIFEST}: reconcilers is not a list")
     activations = manifest.get("activations", {})
@@ -313,7 +296,6 @@ def parse_manifest(text: str) -> Manifest:
         units={name: spec.get("policy") for name, spec in units.items()},
         enable_links=frozenset(links),
         legacy=entries,
-        handoffs=groups,
         unknown_arms=tuple(name for name in reconcilers if name not in ARMS),
         activations=activations,
         arms={name: manifest.get(name) for name in ARMS},
@@ -330,16 +312,6 @@ def parse_legacy(entry: object) -> LegacyPath | None:
                 ETC_UNIT_DIR in Path(path).parents and parsed.shadows is None
             )
             return None if refused else parsed
-    return None
-
-
-def parse_handoff(group: object) -> Handoff | None:
-    match group:
-        case {"units": list(units), "legacy": list(legacy)} if len(group) == 2 and all(
-            isinstance(unit, str) and UNIT_NAME.fullmatch(unit) for unit in units
-        ):
-            entries = tuple(map(parse_legacy, legacy))
-            return None if None in entries else Handoff(tuple(units), entries)
     return None
 
 
@@ -530,19 +502,6 @@ def template_unit(unit: str) -> bool:
 def legacy_key(entry: LegacyPath) -> str:
     """The entry as canonical JSON, the form `retired` records it in."""
     return json.dumps(asdict(entry), sort_keys=True)
-
-
-def replacement_failed(
-    handoffs: tuple[Handoff, ...], not_started: set
-) -> dict[str, str]:
-    """Each legacy key mapped to a unit of its spec that did not start in this run."""
-    return {
-        legacy_key(entry): unit
-        for group in handoffs
-        for unit in group.units
-        if unit in not_started
-        for entry in group.legacy
-    }
 
 
 # The restart queue and the secrets outputs.
@@ -826,7 +785,7 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
 
     # Step 2: start every enabled unit outside the set that is not active, never a masked or a
     # windowed one. After the first start, a unit is asked again: that start may have pulled it in.
-    start_failed, starting = set(), False
+    starting = False
     for unit in sorted(links - set(restart_set)):
         if units.get(unit) == "windowed":
             continue
@@ -837,7 +796,6 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
             continue
         starting = True
         if not bring_up(unit, "start", outputs, queued, started):
-            start_failed.add(unit)
             ok = False
 
     # Step 3: restart the set. A failed or skipped unit keeps its old hash, so it stays changed.
@@ -854,7 +812,6 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
         manifest.activations, prev.files, units, called, pending
     )
     ok = ok and activated
-    activation_failed = {unit for unit, result in called.items() if not result} - failed
     if not secrets_ran:
         failed.add(SECRETS_UNIT)
     for unit, (new, old) in hashes.items():
@@ -865,12 +822,7 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
             units_state[unit] = new
 
     # Step 4: retire the other legacy entries not yet retired. A package that ships `secrets-unit`
-    # retires none until every credential and output exists and homelab-secrets is active. An
-    # entry stays while a unit of its spec failed to start in this run, step 3b's activation
-    # restart included.
-    kept_for = replacement_failed(
-        manifest.handoffs, start_failed | failed | activation_failed
-    )
+    # retires none until every credential and output exists and homelab-secrets is active.
     retired = []
     waiting = None
     for entry in manifest.legacy:
@@ -885,8 +837,6 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
         if waiting:
             log(f"keeping {key}: the secrets do not all exist yet")
             ok = False
-        elif key in kept_for:
-            log(f"keeping {key}: {kept_for[key]} failed to start")
         else:
             outcome = retire_path(Path(entry.path))
             if outcome:

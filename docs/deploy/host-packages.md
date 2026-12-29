@@ -120,18 +120,6 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   `systemctl restart homelab-secrets.service` before step 2. Legacy entries retire only once
   that unit is active and every credential and output in `secrets.json` exists. A package
   without the field makes no call that names `homelab-secrets`, as the Pi's once did.
-- **A legacy entry whose replacement failed to start.** Reconcile keeps the entry while a unit
-  the same component or package spec ships failed to start in that run, and logs
-  `keeping <entry>: <unit> failed to start`. The failed start already fails the run, so the host
-  holds, and the entry retires on the first run after the unit starts. A held host runs no
-  reconcile until a newer host package or `--clear-hold`. A unit reconcile did not try to start blocks nothing: a
-  `manual`, `windowed` or masked one.
-- **The overlap while a host holds.** The keep is per spec, so old and new schedulers can both run
-  until the hold clears. A failed timer keeps every cron of its spec, including one whose own timer
-  started: a failed `homelab-apt-autoremove.timer` keeps `Weekly system restart` beside a running
-  `homelab-reboot.timer`. A kept cron also overlaps its own timer once that timer starts outside
-  reconcile, by hand or at boot. The trade favours a job that runs twice over one that does not
-  run, and the hold pages the operator.
 - **A legacy directory.** A `path` entry naming a directory retires only once the directory is
   empty: reconcile runs `rmdir`, never a recursive delete. A non-empty one stays and fails the
   run. A package therefore lists the directory after the files in it, as the Pi's does for
