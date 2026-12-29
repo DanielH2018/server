@@ -625,7 +625,7 @@ language = "system"
 types = ["shell"]
 
 # Prose style for the hand-written docs the ADR set introduced. Google's published style
-# package plus two homelab rules; see .vale.ini for what is in scope and why.
+# package plus one homelab rule; see .vale.ini for what is in scope and why.
 #
 # `files:` repeats .vale.ini's scope rather than trusting it, and the duplication is
 # deliberate. Vale exits 0 on a file it has no section for, so a hook that passed every
