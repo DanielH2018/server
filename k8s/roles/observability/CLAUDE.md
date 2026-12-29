@@ -203,18 +203,15 @@ The `validate-alert-rules` hook runs `otelcol-contrib validate`, at the tag of
 `config.yaml` (`scripts/validate/alert_rules.py`). A key the new release refuses fails the PR,
 not the DaemonSet.
 
-The `observability-verify` Job reads the pin back from the live DaemonSet and fails without it.
-It is `k8s/roles/observability/builder.py:verify`, which digests the collector's documents and
-runs `files/observability_verify.py` with `get` on the `otel-collector` DaemonSet and no other
-grant. `k8s/roles/observability/tests/test_observability_verify.py` renders it through the Job
-census and fails it on the collector render with its `hostIP` removed.
-
 ## Loki, Prometheus and Tempo bind loopback hostPorts, and Tempo's 4317 skips the pin
 
 Claude Code runs on the **host**, not in a container, and exports to `127.0.0.1:4317` — a
 `hostPort` bound to loopback, so the collector never becomes LAN-reachable. Loki, Prometheus
 and Tempo carry the same `hostIP` pin on 3100/9090/3200 for `otelq`, another host process.
 Tempo's otlp-grpc 4317 skips the pin: two hostPorts on one number wedge a pod in `Pending`.
+One render check holds all four hostPorts to `127.0.0.1`
+(`tests/k8s/rendered_properties/_port_property_rows.py`, the
+`observability-host-ports-are-on-127-0-0-1` row).
 
 ## Alertmanager has no UI route; Karma is the alert UI, and one GET-only read door stays
 

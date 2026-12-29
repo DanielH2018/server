@@ -1,8 +1,8 @@
-"""observability's verify Job: an unpinned OTLP hostPort or an unloaded config fails it.
+"""observability's verify Job: a config Prometheus never loads fails it.
 
-The script tests run the Job's entry point with stand-ins for the two reads. The render tests
+The script tests run the Job's entry point with a stand-in for the read. The render tests
 render the tree through `render_tag`, so the Job is checked as Flux receives it in
-`observability-verify`, and render copies with one input edited for the rename tests.
+`observability-verify`, and render a copy with the config edited for the rename test.
 
 Run: uv run pytest k8s/roles/observability/tests/test_observability_verify.py
 """
@@ -24,73 +24,22 @@ from renderer.renderer_lib.context import load_stubs
 from lib.tag_kinds import VERIFY
 
 TAG = "observability"
-ENV = {
-    "OTLP_NAMESPACE": "observability",
-    "OTLP_DAEMONSET": "otel-collector",
-    "OTLP_HOST_IP": "127.0.0.1",
-    "OBSERVABILITY_RENDER_DIGEST8": "abcd1234",
-    "PROMETHEUS_CONFIG_MARKER": "config_digest_00000new",
-}
+ENV = {"PROMETHEUS_CONFIG_MARKER": "config_digest_00000new"}
 NEW = f"regex: {ENV['PROMETHEUS_CONFIG_MARKER']}\n"
 OLD = "regex: config_digest_00000old\n"
 
 
-def _daemonset(*ports: dict) -> dict:
-    return {
-        "spec": {
-            "template": {
-                "spec": {"containers": [{"name": "collector", "ports": list(ports)}]}
-            }
-        }
-    }
-
-
-def _reader(daemonset: dict):
-    def read(namespace: str, name: str) -> dict:
-        assert (namespace, name) == ("observability", "otel-collector")
-        return daemonset
-
-    return read
-
-
-def _main(read) -> int:
-    """Run the Job's entry point as its `__main__` block does, reading through `read`."""
+def test_the_entry_point_passes_on_a_loaded_config(capsys):
     run = functools.partial(
-        observability_verify.run, read=read, prometheus=lambda: (NEW, True)
+        observability_verify.run, prometheus=lambda: (NEW, True), sleep=lambda _: None
     )
-    return flux_job_verify.main(
-        "observability-verify", observability_verify.__doc__, run, [], ENV
+    assert (
+        flux_job_verify.main(
+            "observability-verify", observability_verify.__doc__, run, [], ENV
+        )
+        == 0
     )
-
-
-def test_a_loopback_pinned_receiver_passes(capsys):
-    ds = _daemonset(
-        {"containerPort": 4317, "hostPort": 4317, "hostIP": "127.0.0.1"},
-        {"containerPort": 13133},
-    )
-    assert _main(_reader(ds)) == 0
-    assert "pinned: collector:4317 on 127.0.0.1" in capsys.readouterr().out
-
-
-@pytest.mark.parametrize(
-    "port",
-    [
-        {"containerPort": 4317, "hostPort": 4317},
-        {"containerPort": 4317, "hostPort": 4317, "hostIP": "0.0.0.0"},
-        {"containerPort": 4317, "hostPort": 4317, "hostIP": "10.0.0.5"},
-    ],
-    ids=["no-host-ip", "every-address", "lan-address"],
-)
-def test_an_unpinned_receiver_fails_the_job(port, capsys):
-    assert _main(_reader(_daemonset(port))) == 1
-    assert "NOT pinned to 127.0.0.1: collector:4317" in capsys.readouterr().err
-
-
-def test_a_daemonset_with_no_host_port_fails_the_job(capsys):
-    """No hostPort leaves the check with no subject, and the host with no receiver."""
-    ds = _daemonset({"containerPort": 4317})
-    assert _main(_reader(ds)) == 1
-    assert "declares no hostPort" in capsys.readouterr().err
+    assert "loaded: " in capsys.readouterr().out
 
 
 def _await(*answers: tuple[str, bool] | Exception) -> tuple[str, int]:
@@ -156,33 +105,18 @@ def stubs(tmp_path_factory):
     return load_stubs(path)
 
 
-# One input of each check, as (file under the role, text, replacement).
-_EDITS = {
-    "collector": (
-        "builder_lib/telemetry.py",
-        '_probe("/", "health", 15, 30)',
-        '_probe("/", "health", 15, 31)',
-    ),
-    "prometheus": (
-        "templates/config/prometheus.yml.j2",
-        "evaluation_interval: 15s",
-        "evaluation_interval: 20s",
-    ),
-}
-
-
-def _flipped_copy(roles: Path, stubs, edit: str | None = None) -> cluster.RenderedTag:
-    """Render a copy of the role, with one of `_EDITS` applied when asked.
+def _flipped_copy(roles: Path, stubs, edit: bool = False) -> cluster.RenderedTag:
+    """Render a copy of the role, with the Prometheus config edited when asked.
 
     The origin-pull Secret reads traefik's CA from the role beside the copy.
     """
     shutil.copytree(K8S_ROLES / TAG, roles / TAG)
     (roles / "traefik").symlink_to(K8S_ROLES / "traefik")
     if edit:
-        name, old, new = _EDITS[edit]
-        path = roles / TAG / name
+        path = roles / TAG / "templates/config/prometheus.yml.j2"
+        old = "evaluation_interval: 15s"
         assert old in path.read_text()
-        path.write_text(path.read_text().replace(old, new))
+        path.write_text(path.read_text().replace(old, "evaluation_interval: 20s"))
     return cluster.render_tag(TAG, stubs, roles=roles)
 
 
@@ -216,26 +150,6 @@ def _env_of(job: dict) -> dict[str, str]:
     return {e["name"]: e["value"] for e in container["env"]}
 
 
-def _collector(rendered: cluster.RenderedTag) -> dict:
-    (ds,) = [
-        doc
-        for doc in _docs(rendered.files)
-        if doc["kind"] == "DaemonSet" and doc["metadata"]["name"] == "otel-collector"
-    ]
-    return ds
-
-
-def test_the_flipped_job_passes_on_the_collector_the_tree_renders(flipped, flipped_tag):
-    """The Job's inputs name the rendered DaemonSet, and its check passes on that render."""
-    env = _env_of(_job(flipped))
-    ds = _collector(flipped_tag)
-    assert (env["OTLP_NAMESPACE"], env["OTLP_DAEMONSET"]) == (
-        ds["metadata"]["namespace"],
-        ds["metadata"]["name"],
-    )
-    assert observability_verify.check(ds, env["OTLP_HOST_IP"])
-
-
 def test_the_job_waits_for_the_marker_the_rendered_config_carries(flipped, flipped_tag):
     env = _env_of(_job(flipped))
     (config,) = [
@@ -250,34 +164,12 @@ def test_the_job_waits_for_the_marker_the_rendered_config_carries(flipped, flipp
     )
 
 
-def test_the_role_grants_get_on_the_collector_alone(flipped):
-    (role,) = [doc for doc in flipped if doc["kind"] == "Role"]
-    assert role["rules"] == [
-        {
-            "apiGroups": ["apps"],
-            "resources": ["daemonsets"],
-            "resourceNames": ["otel-collector"],
-            "verbs": ["get"],
-        }
-    ]
-    (binding,) = [doc for doc in flipped if doc["kind"] == "RoleBinding"]
-    pod = _job(flipped)["spec"]["template"]["spec"]
-    assert binding["subjects"] == [
-        {
-            "kind": "ServiceAccount",
-            "name": pod["serviceAccountName"],
-            "namespace": role["metadata"]["namespace"],
-        }
-    ]
-
-
-@pytest.mark.parametrize("edit", sorted(_EDITS))
-def test_a_change_to_what_the_job_checks_renames_it(stubs, tmp_path, edit):
+def test_a_config_edit_renames_the_job(stubs, tmp_path):
     """Flux runs a Job again only under a new name."""
     names = [
-        _job(_docs(_flipped_copy(tmp_path / str(n), stubs, applied).kinds[VERIFY]))[
+        _job(_docs(_flipped_copy(tmp_path / str(n), stubs, edit).kinds[VERIFY]))[
             "metadata"
         ]["name"]
-        for n, applied in enumerate((None, edit))
+        for n, edit in enumerate((False, True))
     ]
     assert names[0] != names[1]
