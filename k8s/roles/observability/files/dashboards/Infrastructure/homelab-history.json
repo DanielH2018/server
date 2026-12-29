@@ -203,7 +203,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "Mean and 95th-percentile GPU busy per host: amdgpu's busy gauge on daniel-box, the complement of i915's RC6 residency on daniel-server.",
+      "description": "Mean and 95th-percentile GPU busy on daniel-box, from amdgpu's busy gauge.",
       "fieldConfig": {
         "defaults": {
           "max": 100,

@@ -116,22 +116,22 @@ def test_the_nut_job_renders_its_path_interval_and_params_from_the_item():
     assert job["params"] == {"ups": ["apc-ups"]}
 
 
-def test_the_gpu_jobs_pod_filter_and_the_exporters_listener_read_one_port():
-    """The gpu job discovers pods, so its port lives in a relabel regex, not in a target."""
+def test_the_smartctl_jobs_pod_filter_and_the_exporters_listener_read_one_port():
+    """The smartctl job discovers pods, so its port lives in a relabel regex, not in a target."""
     entries = copy.deepcopy(host_context()["services"])
-    entry = next(e for e in entries if e["name"] == "gpu-exporter")
+    entry = next(e for e in entries if e["name"] == "smartctl-exporter")
     assert entry["port"] != 9999
     entry["port"] = 9999
     overrides = {"services": entries}
     prometheus = render_role_template("observability", "prometheus.yaml", overrides)
     (port_filter,) = [
         rule
-        for rule in _scrape_configs(prometheus)["gpu"]["relabel_configs"]
+        for rule in _scrape_configs(prometheus)["smartctl"]["relabel_configs"]
         if rule["source_labels"] == ["__meta_kubernetes_pod_container_port_number"]
     ]
     assert port_filter["regex"] == "9999"
-    assert "9101" not in prometheus
-    daemonset = render_role_template("gpu-exporter", "daemonset.yaml", overrides)
+    assert "9633" not in prometheus
+    daemonset = render_role_template("smartctl-exporter", "daemonset.yaml", overrides)
     daemonsets: list[dict] = [
         as_object(doc, "daemonset.yaml")
         for doc in yaml_fast.safe_load_all(daemonset)
@@ -140,7 +140,7 @@ def test_the_gpu_jobs_pod_filter_and_the_exporters_listener_read_one_port():
     (exporter,) = next(doc for doc in daemonsets if doc.get("kind") == "DaemonSet")[
         "spec"
     ]["template"]["spec"]["containers"]
-    assert exporter["command"][2:4] == ["--port", "9999"]
+    assert "--web.listen-address=:9999" in exporter["args"]
     assert [p["containerPort"] for p in exporter["ports"]] == [9999]
     assert exporter["readinessProbe"]["tcpSocket"]["port"] == 9999
 

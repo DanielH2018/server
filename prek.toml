@@ -368,7 +368,6 @@ files = '''(?x)^(
   | k8s/roles/flux/CLAUDE\.md
   | k8s/roles/flux/builder\.py
   | k8s/roles/game-stats/CLAUDE\.md
-  | k8s/roles/gpu-exporter/CLAUDE\.md
   | k8s/roles/ical-proxy/CLAUDE\.md
   | k8s/roles/ical-proxy/builder\.py
   | k8s/roles/jellyfin/CLAUDE\.md

@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/service_catalog.py
-generated_at: 2026-12-28 13:13 UTC
-generated_sha: d147b00a2
+generated_at: 2026-12-28 15:26 UTC
+generated_sha: 9b5ecaa09
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: d147b00a2
 
 # All Services
 
-75 service(s), each a k3s role that Flux applies, through `promote`, after its change merges. The Node column says where its pods can run. `pinned` names the only node they schedule on, so they stop when it goes down. `prefers` names the node they run on while it is up; they move to another node when it is down. `free` lets the scheduler pick. A role with no pods in its render configures something installed elsewhere, or routes to a backend outside the cluster.
+74 service(s), each a k3s role that Flux applies, through `promote`, after its change merges. The Node column says where its pods can run. `pinned` names the only node they schedule on, so they stop when it goes down. `prefers` names the node they run on while it is up; they move to another node when it is down. `free` lets the scheduler pick. A role with no pods in its render configures something installed elsewhere, or routes to a backend outside the cluster.
 
 | Service | Node | Route | Auth | Backup tier |
 |---|---|---|---|---|
@@ -35,7 +35,6 @@ generated_sha: d147b00a2
 | flux | free | no route (infra role) | none (no route) | no PVC (stateless) |
 | freshrss | prefers daniel-server | <span class="fqdn" data-host="freshrss">freshrss.&lt;domain&gt;</span> · <span class="fqdn" data-host="freshrss.local">freshrss.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target) |
 | game-stats | prefers daniel-server | no route (infra role) | none (no route) | weekly -> B2 (default target) |
-| gpu-exporter | every untainted node | no route (infra role) | none (no route) | no PVC (stateless) |
 | headlamp | prefers daniel-server | <span class="fqdn" data-host="headlamp">headlamp.&lt;domain&gt;</span> · <span class="fqdn" data-host="headlamp.local">headlamp.local.&lt;domain&gt;</span> | Authelia one_factor | no PVC (stateless) |
 | home-assistant | pinned daniel-box | <span class="fqdn" data-host="home-assistant">home-assistant.&lt;domain&gt;</span> · <span class="fqdn" data-host="home-assistant.local">home-assistant.local.&lt;domain&gt;</span> | none (public/no-auth) | daily -> R2 |
 | homelab-mcp | pinned daniel-box | no browser page (LAN only) | none (public/no-auth) | no PVC (stateless) |

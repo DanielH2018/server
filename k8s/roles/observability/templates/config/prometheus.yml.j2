@@ -243,27 +243,8 @@ scrape_configs:
         target_label: instance
       - target_label: __address__
         replacement: 'blackbox-exporter.{{ k8s_namespace }}.svc:{{ services | entry_port('blackbox-exporter') }}'
-  # Per-pod discovery, not a Service: two different GPUs, so a ClusterIP would flip between
-  # cards.
-  # amdgpu exports homelab_gpu_busy_percent; i915 an idle counter, rc6_residency (busy = 1 -
-  # rate).
-  - job_name: gpu
-    scrape_interval: 1m
-    kubernetes_sd_configs:
-      - role: pod
-    relabel_configs:
-      - source_labels: [__meta_kubernetes_pod_label_app]
-        action: keep
-        regex: gpu-exporter
-      - source_labels: [__meta_kubernetes_pod_container_port_number]
-        action: keep
-        regex: "{{ services | entry_port('gpu-exporter') }}"
-      - source_labels: [__meta_kubernetes_pod_node_name]
-        target_label: origin
-      - source_labels: [__meta_kubernetes_pod_node_name]
-        target_label: instance
-  # One pod per node, so discovery, as for `gpu`. No `origin` label: ScrapeTargetsMissing counts
-  # the `origin="daniel-server"` series against a floor.
+  # One pod per node, each reading a different drive, so per-pod discovery and not a Service. No
+  # `origin` label: ScrapeTargetsMissing counts the `origin="daniel-server"` series against a floor.
   - job_name: smartctl
     scrape_interval: 1m
     kubernetes_sd_configs:

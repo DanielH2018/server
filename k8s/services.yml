@@ -376,9 +376,6 @@ containers_list:
         port: 9617
         interval: 1m
 
-  - name: gpu-exporter
-    port: 9101
-
   - name: ical-proxy
     port: 5000
     # The feeds are private and unauthenticated, so in-cluster callers stay enumerated here.

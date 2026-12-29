@@ -47,7 +47,7 @@ FIRST_PER_PACKAGE_MANUAL_GROUP_PREFIX = "crowdsec bouncer plugin (manual"
 KNOWN_SHARED_IMAGES = {
     "alpine": "traefik",
     "ghcr.io/onedr0p/exportarr": "sonarr",
-    "python": "gpu-exporter",
+    "python": "game-stats",
 }
 
 # Spelled out, because the generator and the check beside it read one derivation.
