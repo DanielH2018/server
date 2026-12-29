@@ -439,6 +439,7 @@ KNOWN = (
         day(
             f"{MONDAY} 18:00",
             6,
+            ("18:00", "read", AIR + "temperature", 78),
             ("18:00", "go", "room"),
             ("18:05", "dial", "button_3_hold_release"),
             ("22:00", "dial", "button_2_press_release"),
