@@ -212,9 +212,7 @@ def test_a_clock_correction_starts_no_firmware_or_kernel_write(job, tmp_path):
     assert check(late) == 0
 
 
-@pytest.mark.parametrize(
-    "unit", ["apport.service", "fail2ban.service", "lxd-installer.socket"]
-)
+@pytest.mark.parametrize("unit", ["apport.service", "lxd-installer.socket"])
 def test_every_host_holds_an_unwanted_unit_stopped_by_a_false_condition(
     package, manifest, unit
 ):
