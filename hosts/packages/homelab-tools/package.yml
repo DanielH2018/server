@@ -74,8 +74,7 @@ tools:
       sha256: 08465ab8689552fa14cf595e83ce643f2a8576eb8b01251d7d7e5604302a82c6
       url: https://github.com/fluxcd/flux2/releases/download/{version}/flux_{bare}_linux_arm64.tar.gz
       member: flux
-  # The Vale the prek hook runs, at the version CI installs
-  # (tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py holds the copies equal). Both digests come
+  # The Vale the prek hook runs, on a host and in CI, which reads the amd64 block. Both digests come
   # from the release's checksums file:
   # https://github.com/vale-cli/vale/releases/download/v3.25.1/vale_3.25.1_checksums.txt
   vale:
@@ -107,9 +106,8 @@ tools:
       sha256: 73a5bf107c9791d57741ccd59ad138ab00bcd5bb3f62e2e28c999f5c047334a4
       url: https://github.com/coredns/coredns/releases/download/{version}/coredns_{bare}_linux_arm64.tgz
       member: coredns
-  # The dyff that `shadow_diff.py diff` and the suite's tree-diff tests run. The one pin: render-diff.yml
-  # and .github/actions/pytest-tools read the amd64 block, as pytest-tools reads sops. Digests come
-  # from the release's checksums.txt.
+  # The dyff that `shadow_diff.py diff` and the suite's tree-diff tests run. The one pin: CI reads it
+  # through .github/actions/pinned-tool. Digests come from the release's checksums.txt.
   dyff:
     amd64:
       # renovate: datasource=github-release-attachments depName=homeport/dyff

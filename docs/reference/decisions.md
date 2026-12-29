@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-29 17:34 UTC
-generated_sha: cb6331fa6f
+generated_at: 2026-12-29 18:05 UTC
+generated_sha: 13462e4cd2
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: cb6331fa6f
 
 # Decision Notes in the Code
 
-716 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+715 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 !!! warning "Possible duplicates"
     Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
@@ -227,9 +227,9 @@ generated_sha: cb6331fa6f
 | never pruned. Under prune: true, a render that dropped a BackupTarget would make Flux delete it. An object removed here stays live until the operator deletes it (**operator-only**): a lingering RecurringJob keeps running with its own `retain`. | `k8s/roles/longhorn-backup/defaults/main.yml` | 2026-10-22 |
 | `true`, as configarr's CronJob does. The image carries a stdlib script and no state, and every bump runs the reconcile once as a gate Job in `longhorn-reconcile-verify`, which fails the revision on a read or a write that errors. | `k8s/roles/longhorn-reconcile/defaults/main.yml` | 2026-10-22 |
 | hourly, at minute 17. The interval bounds how long a PVC recreated from `longhorn` sits in the daily group after a deploy that put it on another tier. Minute 17 keeps the run clear of the :00 and :30 marks other jobs share. | `k8s/roles/longhorn-reconcile/defaults/main.yml` | 2026-12-25 |
-| refuse, where the Ansible tasks did not. A claim on both lists has no single desired group, and picking one here would hide a wrong `containers_list` entry. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-10-22 |
+| refuse, rather than pick. A claim on both lists has no single desired group, and picking one here would hide a wrong `containers_list` entry. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-12-29 |
 | a volume in a backed-up group as well as `no-backup` keeps the backed-up group alone. `no-backup` runs no RecurringJob, so dropping it stops no backup; keeping it would. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-11-27 |
-| `false`. The job is not idempotent under an extra run: both runners name their restore `restore-drill-${PVC}` and `cleanup()` deletes that name, so a gate Job beside a scheduled run could tear the other's restore down. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-10-24 |
+| `false`. The job is not idempotent under an extra run: every run names its restore `restore-drill-${PVC}` and `cleanup()` deletes that name, so a gate Job beside a scheduled run could tear the other's restore down. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-29 |
 | 4 GiB, raised from 2 GiB, because a 2 GiB cap excluded a backed-up volume, valheim-config. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-25 |
 | 2700s, raised from 1800s with the cap above. To raise it further, raise longhorn_restore_drill_deadline_seconds with it, or the Job dies before the restore times out. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-25 |
 | 1 GiB, under B2's daily download cap, which the account cannot raise. MEASURED at daniel-box's instance-manager pod: 1.31 GB received on 2026-12-26 passed, 1.78 GB on 2026-12-27 spent the cap. 0.1 to 0.2 GB per restore was other traffic. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-27 |
@@ -672,7 +672,6 @@ generated_sha: cb6331fa6f
 | the budget lives in the wrappers that already run gh, not in a shim ahead of gh on PATH: GitHub has one shim, ghread, and a second is a second thing to understand. ([A GitHub API Budget per Session](../adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md)) | `scripts/lib/gh.py` | 2026-11-14 |
 | lazy, not registered with `register_ansible_filters` at the top of this module, because the heavy tier imports every template filter, and this module stays light for `probe.py monitors`. | `scripts/lib/k8s_context.py` | 2026-12-25 |
 | a lookup into a DECLARED role is an edge too (authelia and traefik -> crowdsec), because filtering it out would need the walked tree's host_vars, which the throwaway tree a test walks does not have. | `scripts/lib/k8s_role_callers.py` | 2026-12-25 |
-| a shared module keeps its own insert of `hosts/lib`. On a host the directory does not exist and host_lib sits beside the reader; `lib.host_modules` is not shipped. ([How Scripts Import Each Other](../adr/0039-scripts-is-installed-in-place.md)) | `scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py` | 2026-12-23 |
 | only weekly-tier volumes are checked. A daily volume a job skipped gets its next chance the following night, inside check 4's daily limit. A weekly volume waits seven days for its next run. | `scripts/lib/longhorn_lib/longhorn_skipped_volumes_logic.py` | 2026-10-09 |
 | secret values render as stubs, so a rendered-manifest guard must key on field names and assert a non-empty denominator, never on credential-shaped values. | `scripts/lib/render_guard.py` | 2026-09-30 |
 | two slots, the second only at 8 GiB of MemAvailable (operator ruling, 2026-12-22). Two unconditional slots admit about 6 GiB of runs, and one slot queues 27-42% of them. A memory check with no count admits every run that starts together. | `scripts/lib/run_slots.py` | 2026-12-22 |

@@ -55,17 +55,12 @@ class Family:
     files: re.Pattern[str]
 
 
-# The render's import closure and the inventory it layers in, which every family reads.
+# The render's import closure and the inventory it layers in, which every family reads. The
+# closure is named by its script folders, test folders left out.
 _SHARED = (
-    r"hosts/lib/host_lib\.py|scripts/lib/longhorn_lib/longhorn_backups\.py|k8s/services\.yml"
-    r"|scripts/renderer/(renderer_lib|builders|template_filters)/[^/]+\.py"
-    r"|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\.py"
-    r"|scripts/validate/(render_templates|validate_lib/(ok_lines|scratch|shipped_render))\.py"
+    r"hosts/lib/host_lib\.py|k8s/services\.yml"
+    r"|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\.py"
     r"|(hosts/[^/]+/vars|hosts/vars|estate/vars|k8s/vars)\.yml"
-    r"|scripts/lib/(container_entry|inventory_lists|guard_jinja_env|cli_help|exit_codes|estate"
-    r"|git|jinja_comments|jinja_strings|json_types|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml"
-    r"|host_modules|image_digests|import_closure|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds"
-    r"|yaml_fast)\.py"
 )
 
 # A k8s role's defaults, which a render of any of the role's templates layers in.
@@ -80,28 +75,23 @@ FAMILIES: dict[str, Family] = {
     "shell": _family(
         shell.run,
         r"hosts/components/.*|hosts/[^/]+/package\.yml"
-        rf"|k8s/roles/.*\.sh\.j2|{_ROLE_DEFAULTS}"
-        r"|scripts/validate/(validate_lib/(shell_lint|host_specs)|render_lib/shell)\.py",
+        rf"|k8s/roles/.*\.sh\.j2|{_ROLE_DEFAULTS}",
     ),
     # Every file under hosts/: the family renders every host package, and a package unit may be a
     # static file.
     "units": _family(
         units.run,
-        rf"hosts/.*|k8s/roles/.*\.(service|timer|socket|rules)\.j2|{_ROLE_DEFAULTS}"
-        r"|scripts/validate/(validate_lib/host_specs|render_lib/units)\.py",
+        rf"hosts/.*|k8s/roles/.*\.(service|timer|socket|rules)\.j2|{_ROLE_DEFAULTS}",
     ),
     "setup": _family(
         setup_plane.run,
-        r"hosts/components/.*\.(j2|yml)|secrets/secret_rotation\.yml"
-        r"|scripts/validate/(validate_lib/host_specs|render_lib/setup_plane)\.py",
+        r"hosts/components/.*\.(j2|yml)|secrets/secret_rotation\.yml",
     ),
     # Every `.j2` under a role, not only templates/: a manifest embeds a script or config from
     # anywhere in the role with `lookup()`. A role's builder and its parts write its manifests.
     "k8s": _family(
         k8s.run,
         rf"k8s/roles/.*\.j2|k8s/roles/[^/]+/(builder\.py|builder_lib/[^/]+\.py)|{_ROLE_DEFAULTS}"
-        r"|scripts/renderer/shadow_diff\.py|scripts/lib/plain_scalar\.py"
-        r"|scripts/validate/(render_lib/k8s|validate_lib/(k8s_net_rules|k8s_schema|policy_cel_types))\.py"
         r"|scripts/validate/schemas/[^/]+\.io/.*\.json",
     ),
 }

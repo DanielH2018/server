@@ -4,7 +4,8 @@ description: >-
   one place those installs live, so ci.yml's pytest legs and the nightly sweep in
   pytest-sweep.yml cannot drift apart.
 
-# The caller checks the repository out first: the sops pin is read from the checkout.
+# The caller checks the repository out first: pinned-tool reads the sops and dyff pins from the
+# checkout.
 #
 # DECIDED: the steps below name actions by version tag with `zizmor: ignore[unpinned-uses]`,
 # for the reason .github/actions/setup/action.yml gives.
@@ -13,10 +14,9 @@ runs:
   using: composite
   steps:
     # `secret.py set`'s tests run the real sops against a throwaway age key, and they fail
-    # rather than skip without it. The step reads the hosts' pin, the
-    # `version` and `sha256` of `sops` for the runner's architecture in homelab-tools'
-    # package.yml, so a sops bump has no CI copy to move. Renovate moves the version and the
-    # digest together there. age comes from apt, as the hosts install it.
+    # rather than skip without it. pinned-tool reads the hosts' pin for the runner's
+    # architecture, so a sops bump has no CI copy to move. age comes from apt, as the hosts
+    # install it.
     # apt-utils is for the repository signer's tests, which drive apt-ftparchive as the
     # signer does on daniel-box (hosts/lib/tests/package_builder/test_repo_signer.py).
     # busybox-static is for the node-exporter mirror-pull tests, which run busybox's wget as
@@ -43,44 +43,16 @@ runs:
       with:
         path: ${{ runner.temp }}/pinned/apt-tools
         key: apt-tools-unpacked-age-apt-utils-busybox-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}
-    - name: Read the sops pin
-      id: sops
-      shell: bash
-      run: |
-        set -euo pipefail
-        tools=hosts/packages/homelab-tools/package.yml
-        arch=$(dpkg --print-architecture)
-        sops_version=$(awk -v arch="$arch:" '/^  sops:/ {s=1} s && $1 == arch {a=1} a && /version:/ {print $2; exit}' "$tools")
-        sops_sha256=$(awk -v arch="$arch:" '/^  sops:/ {s=1} s && $1 == arch {a=1} a && /sha256:/ {print $2; exit}' "$tools")
-        [ -n "$sops_version" ] && [ -n "$sops_sha256" ]
-        echo "version=$sops_version" >> "$GITHUB_OUTPUT"
-        echo "sha256=$sops_sha256" >> "$GITHUB_OUTPUT"
     - name: Fetch the pinned sops and check its sha256
       uses: $/.github/actions/pinned-tool
       with:
         tool: sops
-        version: ${{ steps.sops.outputs.version }}
-        sha256: ${{ steps.sops.outputs.sha256 }}
     # The tree-diff tests run the real dyff, so they check its output and not a stand-in's.
     # The pin is the hosts' own for the runner's architecture, as for sops.
-    - name: Read the dyff pin
-      id: dyff
-      shell: bash
-      run: |
-        set -euo pipefail
-        tools=hosts/packages/homelab-tools/package.yml
-        arch=$(dpkg --print-architecture)
-        dyff_version=$(awk -v arch="$arch:" '/^  dyff:/ {s=1} s && $1 == arch {a=1} a && /version:/ {print $2; exit}' "$tools")
-        dyff_sha256=$(awk -v arch="$arch:" '/^  dyff:/ {s=1} s && $1 == arch {a=1} a && /sha256:/ {print $2; exit}' "$tools")
-        [ -n "$dyff_version" ] && [ -n "$dyff_sha256" ]
-        echo "version=$dyff_version" >> "$GITHUB_OUTPUT"
-        echo "sha256=$dyff_sha256" >> "$GITHUB_OUTPUT"
     - name: Fetch the pinned dyff and check its sha256
       uses: $/.github/actions/pinned-tool
       with:
         tool: dyff
-        version: ${{ steps.dyff.outputs.version }}
-        sha256: ${{ steps.dyff.outputs.sha256 }}
     - name: Install age and apt-utils for the tests
       shell: bash
       run: |

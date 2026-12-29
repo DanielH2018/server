@@ -24,6 +24,7 @@ SOURCE_LINE = re.compile(
 # leaves the textfile to age, which CheckNotReporting pages.
 INLINE_WRITERS = {
     "claude-code/templates/timer-textfile.j2",
+    "k3s-host-checks/units/homelab-b2-retention.service.j2",
     "renovate-agent/templates/homelab-renovate-agent.service.j2",
     "worktree-sweep/units/homelab-worktree-sweep.service.j2",
 }

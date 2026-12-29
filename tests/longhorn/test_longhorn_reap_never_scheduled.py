@@ -5,12 +5,12 @@
 recovery points, and which ones are safe to delete depends on live state — when the
 weekly tier has produced nothing, the strays are the only recovery a volume has. The k3s-host-checks
 component's autonomous-role contract therefore puts scheduling either out of contract, and this guard
-fails a systemd unit template naming the script.
+fails a systemd unit naming the script.
 
 The census is STRUCTURAL, not textual. The names appear on purpose in `defaults/main.yml`
 comments, in the scripts' own docstrings and in the role docs, so "the name appears nowhere under
-`hosts/components/`" would fail on prose. What is forbidden is a SCHEDULE: a systemd
-`.service.j2`/`.timer.j2` template under a host component.
+`hosts/components/`" would fail on prose. What is forbidden is a SCHEDULE: a systemd service or
+timer under a host component, plain or a `.j2` template.
 
 A third surface arrives with target slice H2, which moves host crons into CronJobs: a rendered
 k8s CronJob whose command, or a ConfigMap it mounts, names the reaper (the CronJob arm below).
@@ -29,14 +29,14 @@ COMPONENTS = REPO / "hosts" / "components"
 BACKUP_SCRIPTS = REPO / "scripts" / "backup"
 # Both reapers are subcommands of one entry point, so its name covers either.
 REAPERS = frozenset({"longhorn_reap.py"})
-UNIT_SUFFIXES = (".service.j2", ".timer.j2")
+UNIT_SUFFIXES = (".service", ".timer", ".service.j2", ".timer.j2")
 
 
 def _uncommented(text: str) -> str:
     """`text` with its comment lines dropped.
 
-    The task walker already drops YAML comments, and a unit template's comments are prose the
-    same way: a comment saying "never schedule X" must not read as scheduling X.
+    The task walker already drops YAML comments, and a unit's comments are prose the same
+    way: a comment saying "never schedule X" must not read as scheduling X.
     """
     return "\n".join(
         line for line in text.splitlines() if not line.lstrip().startswith("#")
@@ -44,14 +44,14 @@ def _uncommented(text: str) -> str:
 
 
 def unit_texts(root: Path) -> dict[str, str]:
-    """Every systemd unit template under `root`, keyed `<owner>/<templates|units>/<name>`.
+    """Every systemd unit under `root`, keyed `<owner>/<templates|units>/<name>`.
 
     Read from the source: a role keeps its units in `templates/`, a host component in `units/`
     or `templates/`. An `ExecStart=` whose command arrives through a variable stays invisible
     to this scan.
     """
     found: dict[str, str] = {}
-    units = [*root.glob("*/templates/*.j2"), *root.glob("*/units/*.j2")]
+    units = [*root.glob("*/templates/*"), *root.glob("*/units/*")]
     for unit in sorted(units):
         if unit.name.endswith(UNIT_SUFFIXES):
             found[str(unit.relative_to(root))] = _uncommented(unit.read_text())
@@ -75,26 +75,29 @@ def test_both_reapers_exist_in_scripts_backup() -> None:
 
 
 def test_no_host_component_schedules_a_reaper() -> None:
-    """The contract itself: no unit template names either reaper."""
-    assert "k3s-host-checks/units/homelab-etcd-token-drift.service.j2" in unit_texts(
-        COMPONENTS
-    )
+    """The contract itself: no unit names either reaper."""
+    read = unit_texts(COMPONENTS)
+    assert "k3s-host-checks/units/homelab-etcd-token-drift.service.j2" in read
+    assert "failure-alert/units/homelab-retry@.service" in read
     assert scheduled_reapers(COMPONENTS) == [], (
         "a reaper is scheduled; they are operator-invoked only "
         "(hosts/components/k3s-host-checks/CLAUDE.md)"
     )
 
 
-def test_a_scratch_unit_template_naming_a_reaper_is_flagged(tmp_path: Path) -> None:
-    """Red proof: a systemd service whose ExecStart is the reaper."""
-    templates = tmp_path / "scratch" / "templates"
-    templates.mkdir(parents=True)
-    (templates / "reap.service.j2").write_text(
+@pytest.mark.parametrize(
+    "relative", ["templates/reap.service.j2", "units/reap.service"]
+)
+def test_a_scratch_unit_naming_a_reaper_is_flagged(
+    tmp_path: Path, relative: str
+) -> None:
+    """Red proof: a systemd service whose ExecStart is the reaper, templated or plain."""
+    path = tmp_path / "scratch" / relative
+    path.parent.mkdir(parents=True)
+    path.write_text(
         "[Service]\nExecStart=/srv/server/scripts/backup/longhorn_reap.py backups --apply\n"
     )
-    assert scheduled_reapers(tmp_path) == [
-        ("scratch/templates/reap.service.j2", "longhorn_reap.py")
-    ]
+    assert scheduled_reapers(tmp_path) == [(f"scratch/{relative}", "longhorn_reap.py")]
 
 
 # A CronJob that mounts a script ConfigMap names the reaper only in that ConfigMap's data.

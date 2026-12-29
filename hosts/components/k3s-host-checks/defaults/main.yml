@@ -1,10 +1,6 @@
 # The tunables of the backup-health, disk-health and token-drift checks. The renderer loads this
 # file beneath component.yml's own defaults.
 
-# Fire stamp for the B2 Object Lock sweep's timer, owned by sys_user so the unit writes it and
-# backup-health reads it.
-# Check 10 tells 'fired and failed' from 'stopped' by it.
-k3s_cron_fired_stamp_dir: /var/lib/longhorn-cron-fired
 # Nightly cadence: allows two consecutive failed or skipped nights.
 # Move it with the cadence: check 7's stamp age is what reports a drill that has stopped.
 k3s_longhorn_restore_drill_max_age_days: 3
@@ -13,11 +9,6 @@ k3s_longhorn_restore_drill_max_age_days: 3
 # nights. It also absorbs volumes joining the rotation: an untested volume goes first, so each
 # one delays every other volume's turn by a night.
 k3s_longhorn_restore_drill_coverage_slack_days: 10
-
-# Lookback for checks 9 and 10: 26h spans the last daily run under either DST offset.
-# Faults stay RED this long; check 10's no-cron-line alarm needs it above 24h and reuses it as
-# new-cron grace.
-k3s_longhorn_cron_evidence_window_hours: 26
 
 # The R2 and weekly volume lists live in the `longhorn-reconcile` role's defaults.
 
@@ -33,12 +24,6 @@ k3s_longhorn_backup_error_max_age_hours: 24
 # Weekly tier: 8 days plus 6h. Without its own bound the daily 30h never applies, and these volumes
 # could stop backing up with the check green. Per-volume, so weekday sharding leaves it unchanged.
 k3s_longhorn_weekly_backup_max_age_hours: 198
-
-# The bucket has no default retention: each run locks every Longhorn object to now plus
-# RETENTION_DAYS;
-# a new block stays unlocked until the next run.
-k3s_b2_retention_cron_hour: "7"
-k3s_b2_retention_cron_minute: "30"
 
 # The most B2-destined Longhorn backups in 24 hours before backup health warns. It is a tripwire on
 # growth, set just above the normal count, and not a ceiling derived from cost. It does not count
