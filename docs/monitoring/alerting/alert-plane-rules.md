@@ -437,8 +437,8 @@ The Pi's critical alerts keep the root pace. No message announces an alert that 
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_the_pis_warnings_share_one_message_at_a_slower_pace`
 holds the pace.
 
-The five warnings for a pod, a Deployment or a DaemonSet that is not running share one message,
-whatever the workload: `ContainerRestartLoop`, `K8sContainerCrashLooping`, `K8sDaemonSetUnavailable`,
+The four warnings for a pod, a Deployment or a DaemonSet that is not running share one message,
+whatever the workload: `K8sContainerCrashLooping`, `K8sDaemonSetUnavailable`,
 `K8sDeploymentReplicasUnavailable` and `K8sDeploymentZeroAvailable`. One node or storage fault fires
 several of them on many workloads.
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_the_workload_warnings_share_one_message`

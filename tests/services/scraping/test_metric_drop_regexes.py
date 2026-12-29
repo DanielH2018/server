@@ -180,19 +180,13 @@ def test_the_drop_rule_does_not_reach_a_metric_something_reads(job, metric, why)
 
 
 def test_the_kubelet_family_all_scrapes_at_one_minute():
-    """Every job in the family sets its own 1m interval, because the retention cap is on BYTES.
-
-    kubelet-resource is in the family because it is a kubelet endpoint on the same node SD, and it emits
-    container_* names that collide with the cadvisor job — so an interval mismatch here shows up
-    as uneven sampling on series a consumer cannot tell apart.
-    """
+    """Every job in the family sets its own 1m interval, because the retention cap is on BYTES."""
     jobs = scrape_jobs()
 
     family = [
         "kube-state-metrics",
         "kubernetes-cadvisor",
         "kubernetes-kubelet",
-        "kubernetes-kubelet-resource",
         "kubernetes-apiserver",
     ]
 
@@ -233,17 +227,12 @@ def test_the_node_jobs_copy_only_the_node_label_a_drop_rule_reads():
             for rule in scrape_jobs()[job].get("relabel_configs") or []
             if rule.get("action") == "labelmap"
         ]
-        for job in (
-            "kubernetes-cadvisor",
-            "kubernetes-kubelet",
-            "kubernetes-kubelet-resource",
-        )
+        for job in ("kubernetes-cadvisor", "kubernetes-kubelet")
     }
     [label] = SERVER
     assert copied == {
         "kubernetes-cadvisor": [],
         "kubernetes-kubelet": [f"__meta_kubernetes_node_label_({label})"],
-        "kubernetes-kubelet-resource": [],
     }
 
 

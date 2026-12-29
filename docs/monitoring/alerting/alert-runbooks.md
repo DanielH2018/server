@@ -93,9 +93,9 @@ log rule reaches anyone.
 
 ### `CAdvisorCoverageShortfall`
 
-The per-pod cAdvisor vector behind the restart, OOM or CPU rule (the `arm` label) holds fewer
-than 20 pods, where the estate holds about 70 to 100. The restart and CPU rules read green
-while it lasts, so a crash loop or CPU throttling goes unreported. A thin OOM vector hides only a
+The per-pod cAdvisor vector behind the OOM or CPU rule (the `arm` label) holds fewer than 20
+pods, where the estate holds about 70 to 100. The CPU rule reads green while it lasts, so CPU
+throttling goes unreported. A thin OOM vector hides only a
 kill that the container survives. `ContainerOOMKilled` reads a kill that ends the container from
 kube-state-metrics.
 
