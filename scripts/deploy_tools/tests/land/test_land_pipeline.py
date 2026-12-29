@@ -98,7 +98,7 @@ def test_an_unexpected_exception_still_prints_and_records_a_verdict(tmp_path, ca
 
     expected = "VERDICT: refused (PR #7 — the landing raised ZeroDivisionError: division by zero)"
     assert capsys.readouterr().out.splitlines()[-1] == expected
-    assert VerdictFile.parse(verdict_file.read_text()) == VerdictFile(expected)
+    assert VerdictFile.parse(verdict_file.read_text()).line == expected
     assert [(e["pr"], e["rc"], e["line"]) for e in verdict_log.latest()] == [
         ("7", 1, expected)
     ]

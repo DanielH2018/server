@@ -581,14 +581,14 @@ makes every landing need `LAND_APPROVER`'s approval of the head, whatever paths 
 The lander in `renovate-agent` sets both after its own floor check, which exempts routine changes and digest-only image
 bumps that a path list would refuse. With any of these but `LAND_APPROVER` set, every merge path is pinned to the head SHA the checks read. A push after the checks fails
 the landing, and a re-run checks the new head. `--verdict-file <path>` writes `PENDING`, then
-the landing's result line and a `cause=` line, for a unit to hand on to the agent that started
-it (`land_lib/outcome.py:VerdictFile`). A landing
+the landing's result line, its `LAND-RESULT:` line and a `cause=` line, for a unit to hand on to
+the agent that started it (`land_lib/outcome.py:VerdictFile`). A landing
 that sets neither setting is unchanged, and `--any-author` lifts neither.
 `homelab-claude-land@<n>.service` (the `claude-code` component's template, shipped in the host
 packages of daniel-box and daniel-server) sets all four for the `claude` agent user's PRs, and a polkit rule lets that user
 start it and do nothing else. That user's profile sets `LAND_HANDOFF_UNIT=homelab-claude-land`,
 so its own `land.sh` starts the unit and reports the
-unit's verdict line and exit code as its own (`land_lib/handoff.py`).
+unit's `LAND-RESULT:` line, verdict line and exit code as its own (`land_lib/handoff.py`).
 
 **The arm refuses a body whose closing keyword is not its own `Closes #N` line.** GitHub closes
 an issue named after `close`/`fixes`/`resolved` however the sentence reads. One PR body that said
