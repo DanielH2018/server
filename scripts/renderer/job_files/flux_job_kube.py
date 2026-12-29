@@ -41,7 +41,8 @@ class Kube:
     ) -> tuple[int, dict]:
         """`method` on `path`; the HTTP status and the parsed body, an error status included.
 
-        An answer that is no JSON object reads as `{}`.
+        A PATCH body goes as a JSON merge patch, because the API server answers a PATCH sent
+        as plain `application/json` with 415. An answer that is no JSON object reads as `{}`.
         """
         headers = {
             "Authorization": f"Bearer {self.token}",
@@ -50,7 +51,11 @@ class Kube:
         data = None
         if body is not None:
             data = json.dumps(body).encode()
-            headers["Content-Type"] = "application/json"
+            headers["Content-Type"] = (
+                "application/merge-patch+json"
+                if method == "PATCH"
+                else "application/json"
+            )
         request = Request(self.base + path, data=data, headers=headers, method=method)
         try:
             with self.opener(request, timeout=CALL_TIMEOUT) as response:

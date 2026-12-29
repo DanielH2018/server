@@ -12,19 +12,24 @@ class _Response(io.BytesIO):
     status = 200
 
 
-def test_a_body_goes_as_json():
+@pytest.mark.parametrize(
+    ("method", "content_type"),
+    [("PATCH", "application/merge-patch+json"), ("POST", "application/json")],
+)
+def test_a_body_goes_as_the_content_type_its_method_takes(method, content_type):
+    """The API server answers a PATCH sent as plain `application/json` with 415."""
     sent = []
 
     def record(request, *, timeout):
         sent.append(request)
         return _Response(b"{}")
 
-    Kube("https://api", "token", opener=record).call("POST", "/x", {"spec": {"a": 1}})
+    Kube("https://api", "token", opener=record).call(method, "/x", {"spec": {"a": 1}})
     (request,) = sent
     assert request.full_url == "https://api/x"
-    assert request.get_method() == "POST"
+    assert request.get_method() == method
     assert request.get_header("Authorization") == "Bearer token"
-    assert request.get_header("Content-type") == "application/json"
+    assert request.get_header("Content-type") == content_type
     assert json.loads(request.data) == {"spec": {"a": 1}}
 
 
