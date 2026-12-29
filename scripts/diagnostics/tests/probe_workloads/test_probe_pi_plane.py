@@ -99,7 +99,7 @@ def _run_targets_one_down(scaled):
         client=observability.Client(
             fetch=lambda url, resolve=None: json.dumps(payload)
         ),
-        scaled_lookup=lambda cluster: scaled,
+        scaled_lookup=lambda: scaled,
     )
 
 
@@ -133,7 +133,7 @@ def test_scaled_to_zero_deployments_names_only_the_zero_replica_ones():
     def read(*args) -> JsonObject:
         return {"items": items}
 
-    names = pi_plane.scaled_to_zero_deployments("prod", read=read)
+    names = pi_plane.scaled_to_zero_deployments(read=read)
     assert names == {"terraria-stats"}
 
 

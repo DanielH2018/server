@@ -167,7 +167,7 @@ def _failed_read(cluster, *args):
 
 
 def test_run_flux_exits_unreadable_on_a_failed_read(capsys):
-    ns = argparse.Namespace(tags=[], dry_run=False, cluster="prod")
+    ns = argparse.Namespace(tags=[], dry_run=False)
     assert flux.run_flux(ns, read=_failed_read) == PROBE_UNREADABLE
     assert "flux:" in capsys.readouterr().err
 

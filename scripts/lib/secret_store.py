@@ -27,6 +27,8 @@ from lib.repo_paths import SECRETS
 VALUES_NAME = "values"
 SUFFIX = ".sops.env"
 WHOLE_SUFFIX = ".sops.bin"
+# The one key of a binary-format file.
+WHOLE_KEY = "data"
 
 
 def whole_file(name: str, secrets_dir: Path = SECRETS) -> Path:
@@ -38,6 +40,11 @@ def value_file(name: str, secrets_dir: Path = SECRETS) -> Path:
     """The path of `name`'s file, or the dotenv path it would have when it has none."""
     whole = whole_file(name, secrets_dir)
     return whole if whole.is_file() else whole.with_name(f"{name}{SUFFIX}")
+
+
+def value_key(name: str, secrets_dir: Path = SECRETS) -> str:
+    """The key that holds `name`'s value in its file, as `sops --extract` takes it."""
+    return WHOLE_KEY if whole_file(name, secrets_dir).is_file() else name
 
 
 def name_of(path: str) -> str | None:
@@ -71,7 +78,7 @@ def dotenv_form(text: str, label: str) -> str:
             for field, held in value:
                 lines += _flat(f"sops_{field}", held)
         else:
-            lines += _flat(name_of(label) if key == "data" else key, value)
+            lines += _flat(name_of(label) if key == WHOLE_KEY else key, value)
     return "".join(f"{line}\n" for line in lines)
 
 

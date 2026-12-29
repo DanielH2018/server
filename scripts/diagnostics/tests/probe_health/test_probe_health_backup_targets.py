@@ -63,7 +63,6 @@ def test_a_target_held_by_the_break_glass_annotation_is_flagged_even_when_blank(
 def _run_health(answer: object) -> int:
     return health.run_health(
         "longhorn-backup",
-        cluster="prod",
         served="prod",
         tools=fake_kubectl(lambda args: answer),
         prom=QUIET,

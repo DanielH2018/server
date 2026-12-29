@@ -457,13 +457,13 @@ def format_pvcs(
     return lines
 
 
-def ingressroutes(cluster: str = DEFAULT_CLUSTER) -> list[tuple[str, str]]:
+def ingressroutes() -> list[tuple[str, str]]:
     """The live IngressRoutes as `(namespace, name)` pairs.
 
     Raises:
         observability.Unreadable: kubectl failed or listed none.
     """
-    doc: dict = kubectl_json(cluster, *INGRESSROUTES_ARGS) or {}
+    doc: dict = kubectl_json(DEFAULT_CLUSTER, *INGRESSROUTES_ARGS) or {}
     routes = [
         (i["metadata"]["namespace"], i["metadata"]["name"])
         for i in doc.get("items") or []
@@ -522,7 +522,7 @@ def report(
 
 def run_usage(ns: argparse.Namespace) -> int:
     """Print the usage report; 0 once every query answered."""
-    routes = ingressroutes(getattr(ns, "cluster", DEFAULT_CLUSTER))
+    routes = ingressroutes()
     print("\n".join(report(routes=routes, show_all=ns.all)))
     return 0
 

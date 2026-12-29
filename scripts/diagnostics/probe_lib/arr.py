@@ -56,18 +56,7 @@ def arr_curl_config(api_key: str) -> str:
     return f'header = "X-Api-Key: {api_key}"\n'
 
 
-def resolve_arr_ip(app: str, cluster: str = DEFAULT_CLUSTER) -> str:
-    """Resolve the *arr app's k8s Service ClusterIP.
-
-    Used instead of k8s_endpoint because sonarr/radarr/prowlarr
-    have no Authelia bypass rule for /api/* (see `renderer/job_files/arr_api.py`). A ClusterIP is
-    stable across pod restarts and redeploys, so no copy of it goes stale. The ClusterIP answers
-    a host process only on the pod's own node: see `curl_host`.
-    """
-    return resolve_service_ip(app, cluster)
-
-
-def curl_host(app: str, cluster: str = DEFAULT_CLUSTER) -> str | None:
+def curl_host(app: str) -> str | None:
     """The node to run the curl on, or None to run it on this host.
 
     A host process reaches a pod on its own node from that node's cni0 gateway, which
@@ -81,7 +70,7 @@ def curl_host(app: str, cluster: str = DEFAULT_CLUSTER) -> str | None:
         observability.Unreadable: kubectl could not read the app's EndpointSlices.
     """
     doc = kubectl_json(
-        cluster,
+        DEFAULT_CLUSTER,
         "-n",
         core.k8s_namespace(),
         "get",
@@ -169,9 +158,9 @@ def format_arr_response(
 def run_arr(ns: argparse.Namespace) -> int:
     """Read-only *arr API GET, resolved to the app's k8s Service ClusterIP.
 
-    resolve_arr_ip resolves the current address at run
-    time via kubectl — see `renderer/job_files/arr_api.py` for why this talks to the Service
-    directly instead of going through k8s_endpoint like every other cluster subcommand.
+    `resolve_service_ip` reads the current address at run time via kubectl — see
+    `renderer/job_files/arr_api.py` for why this talks to the Service directly instead of going
+    through k8s_endpoint like every other cluster subcommand.
     Pulls <app>_api_key from SOPS and passes it via stdin. Pretty-prints JSON by
     default; `--json` prints it on one line. Credential-bearing values are redacted
     unless `--show-secrets` is passed — see redact_arr_payload. `--timeout` overrides curl's
@@ -184,16 +173,15 @@ def run_arr(ns: argparse.Namespace) -> int:
             + "   # + X-Api-Key: <redacted> (via --config stdin)"
         )
         return 0
-    cluster = getattr(ns, "cluster", DEFAULT_CLUSTER)
     service, pin = service_name_pin(
-        ns.app, ARR_PORTS[ns.app], resolve_arr_ip(ns.app, cluster)
+        ns.app, ARR_PORTS[ns.app], resolve_service_ip(ns.app)
     )
     url = arr_url(service, ns.app, ns.path)
     body = config_get(
         url,
         arr_curl_config(core.sops_extract(f"{ns.app}_api_key")),
         resolve=pin,
-        host=curl_host(ns.app, cluster),
+        host=curl_host(ns.app),
         timeout=timeout,
     )
     text, rc = format_arr_response(

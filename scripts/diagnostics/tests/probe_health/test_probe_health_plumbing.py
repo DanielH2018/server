@@ -211,9 +211,9 @@ def test_coredns_without_the_kube_dns_service_is_flagged():
     assert resolve.asked == []
 
 
-@pytest.mark.parametrize("host", ["daniel-stage", "laptop"])
+@pytest.mark.parametrize("host", ["daniel-pi0", "laptop"])
 def test_a_host_outside_the_served_cluster_is_flagged(host):
-    """daniel-stage would dig another cluster's CoreDNS, and a laptop cannot route a ClusterIP."""
+    """Neither host is a cluster node, so neither can route a ClusterIP."""
     resolve = _Answers(**_RESOLVING)
     with pytest.raises(observability.Unreadable, match=f"this host \\({host}\\)"):
         _coredns(_coredns_objects(), resolve, lambda: host)

@@ -29,9 +29,7 @@ VOLUMES_ARGS = ("-n", "longhorn-system", "get", "volumes.longhorn.io", "-o", "js
 type KubectlRun = Callable[..., subprocess.CompletedProcess[str]]
 
 
-def volume_backup_targets(
-    cluster: str = DEFAULT_CLUSTER, _run: KubectlRun | None = None
-) -> dict[str, str]:
+def volume_backup_targets(_run: KubectlRun | None = None) -> dict[str, str]:
     """{longhorn volume: spec.backupTargetName}, so a report can tell B2 rows from R2 ones.
 
     A volume with no target set is returned as "" rather than omitted: absent from the map and
@@ -41,7 +39,7 @@ def volume_backup_targets(
     Raises:
         observability.Unreadable: kubectl failed, or answered something other than JSON.
     """
-    run = _run or (lambda *args: kubectl(cluster, *args))
+    run = _run or (lambda *args: kubectl(DEFAULT_CLUSTER, *args))
     command = f"kubectl {' '.join(VOLUMES_ARGS)}"
     out = run(*VOLUMES_ARGS)
     if out.returncode != 0:
@@ -79,7 +77,7 @@ def run_b2_longhorn(ns: argparse.Namespace) -> int:
     )
     text, code = format_longhorn_summary(
         parse_longhorn_listing(lines),
-        volume_backup_targets(getattr(ns, "cluster", DEFAULT_CLUSTER)),
+        volume_backup_targets(),
     )
     print(text)
     return code

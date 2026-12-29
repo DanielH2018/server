@@ -19,7 +19,7 @@ from diagnostics.probe_lib.cli_parser import Subcommand
 from lib import observability
 from lib.json_types import JsonObject, as_object_list
 from lib.k8s_objects import K8sObject
-from lib.kubectl import kubectl_argv, kubectl_json
+from lib.kubectl import DEFAULT_CLUSTER, kubectl_argv, kubectl_json
 
 PVC_KIND = "PersistentVolumeClaim"
 
@@ -132,7 +132,7 @@ def run_stray_claims(ns: argparse.Namespace) -> int:
         )
         return 0
     text, code = stray_claims(
-        live_claims(kubectl_json(ns.cluster, *LIST_ARGS)), rendered_claims()
+        live_claims(kubectl_json(DEFAULT_CLUSTER, *LIST_ARGS)), rendered_claims()
     )
     print(text)
     return code

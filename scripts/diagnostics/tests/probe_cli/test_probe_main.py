@@ -39,18 +39,6 @@ def _last_line(out):
     return out.rstrip("\n").splitlines()[-1]
 
 
-def test_health_grades_the_cluster_it_was_asked_about(monkeypatch):
-    seen = {}
-
-    def run_health(container, **kwargs):
-        seen.update(kwargs, container=container)
-        return OK
-
-    monkeypatch.setattr(subcommands.REGISTRY.get("health"), "func", run_health)
-    assert probe.main(["health", "sonarr", "--cluster", "stage"]) == OK
-    assert seen == {"container": "sonarr", "cluster": "stage"}
-
-
 def _vip_placement_on(node, tmp_path, monkeypatch, *, reads):
     """`vip-placement`'s exit code on a kubectl whose one node is `node`.
 
@@ -87,11 +75,11 @@ def test_wrong_cluster_refusal_from_a_handler_exits_unreadable(
     """`lib.kubectl.kubectl` refuses before it runs anything, so nothing about the VIPs was read."""
 
     def no_read(argv):
-        raise AssertionError(f"read the wrong cluster: {argv}")
+        raise AssertionError(f"read an unknown cluster: {argv}")
 
-    rc = _vip_placement_on("daniel-stage", tmp_path, monkeypatch, reads=no_read)
+    rc = _vip_placement_on("elsewhere", tmp_path, monkeypatch, reads=no_read)
     assert rc == PROBE_UNREADABLE
-    assert kubectl.cluster_refusal("prod", "stage") in capsys.readouterr().err
+    assert kubectl.cluster_refusal("prod", None) in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -113,13 +101,6 @@ def test_a_host_that_cannot_run_kubectl_exits_unreadable(
     captured = capsys.readouterr()
     assert lacks in captured.err
     assert f"PROBE-VERDICT: unreadable (probe.py {argv[0]}, exit 75)" in captured.out
-
-
-def test_health_unconfirmable_cluster_exits_unreadable(capsys):
-    """A node read that named no known cluster (`served=None`) is a read that failed."""
-    rc = health.run_health("authelia", cluster="prod", served=None)
-    assert rc == PROBE_UNREADABLE
-    assert kubectl.cluster_refusal("prod", None) in capsys.readouterr().err
 
 
 def _health_when_reads_fail(stderr):
