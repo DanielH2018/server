@@ -64,7 +64,7 @@ def check_skipped_weekly_volumes(
       watched: volume name -> namespace/pvcName, for the weekly-shard volumes on an armed
         target. A skip of a volume outside it (daily tier, deleted, disarmed) is ignored.
       coverage_rows: (volumeName, snapshotCreatedAt, RecurringJob) across every Backup. A
-        backup from any job clears a skip, so a hand seed from seed_volume_backup.yml does.
+        backup from any job clears a skip, so a hand seed from seed_volume_backup.py does.
 
     Same severity as check 4's stale-or-missing: a backed-up volume has no recent recovery point.
     """

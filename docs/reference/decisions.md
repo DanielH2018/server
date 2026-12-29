@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-29 13:42 UTC
-generated_sha: d8d875ac0
+generated_at: 2026-12-29 16:29 UTC
+generated_sha: 3b3b10861
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: d8d875ac0
 
 # Decision Notes in the Code
 
-729 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+730 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 !!! warning "Possible duplicates"
     Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
@@ -229,9 +229,9 @@ generated_sha: d8d875ac0
 | never pruned. Under prune: true, a render that dropped a BackupTarget would make Flux delete it. An object removed here stays live until the operator deletes it (**operator-only**): a lingering RecurringJob keeps running with its own `retain`. | `k8s/roles/longhorn-backup/defaults/main.yml` | 2026-10-22 |
 | `true`, as configarr's CronJob does. The image carries a stdlib script and no state, and every bump runs the reconcile once as a gate Job in `longhorn-reconcile-verify`, which fails the revision on a read or a write that errors. | `k8s/roles/longhorn-reconcile/defaults/main.yml` | 2026-10-22 |
 | hourly, at minute 17. The interval bounds how long a PVC recreated from `longhorn` sits in the daily group after a deploy that put it on another tier. Minute 17 keeps the run clear of the :00 and :30 marks other jobs share. | `k8s/roles/longhorn-reconcile/defaults/main.yml` | 2026-12-25 |
-| refuse, where the Ansible tasks did not. A claim on both lists has no single desired group, and picking one here would hide a wrong `containers_list` entry. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-10-22 |
+| refuse, rather than pick. A claim on both lists has no single desired group, and picking one here would hide a wrong `containers_list` entry. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-12-29 |
 | a volume in a backed-up group as well as `no-backup` keeps the backed-up group alone. `no-backup` runs no RecurringJob, so dropping it stops no backup; keeping it would. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-11-27 |
-| `false`. The job is not idempotent under an extra run: both runners name their restore `restore-drill-${PVC}` and `cleanup()` deletes that name, so a gate Job beside a scheduled run could tear the other's restore down. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-10-24 |
+| `false`. The job is not idempotent under an extra run: every run names its restore `restore-drill-${PVC}` and `cleanup()` deletes that name, so a gate Job beside a scheduled run could tear the other's restore down. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-29 |
 | 4 GiB, raised from 2 GiB, because a 2 GiB cap excluded a backed-up volume, valheim-config. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-25 |
 | 2700s, raised from 1800s with the cap above. To raise it further, raise longhorn_restore_drill_deadline_seconds with it, or the Job dies before the restore times out. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-25 |
 | 1 GiB, under B2's daily download cap, which the account cannot raise. MEASURED at daniel-box's instance-manager pod: 1.31 GB received on 2026-12-26 passed, 1.78 GB on 2026-12-27 spent the cap. 0.1 to 0.2 GB per restore was other traffic. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-27 |
@@ -839,6 +839,7 @@ generated_sha: d8d875ac0
 | cni0 alone, for netpol_baseline_node_cidrs. The censused host caller has a fallback. Adding the flannel pair below would re-scope every pod the namespace-scoped baseline selects, to buy a path no host caller needs. Contradict this with a named host caller that needs it. | `k8s/vars.yml` | 2026-09-11 |
 | 40x CPU / 32x memory default-to-request, two namespaces only; do not tighten it, and do not extend it to longhorn-system (instance-manager already peaks near a 2Gi limit). | `k8s/vars.yml` | 2026-09-30 |
 | off, and the DB-size risk is covered by a proxy instead. The flag opens an unauthenticated :2381, and the `EtcdDBNearQuota` rule reads the DB size without it, from `apiserver_storage_size_bytes`. | `k8s/vars.yml` | 2026-12-25 |
+| Zensical builds this site and reads this file in MkDocs' format. It drops a `hooks:` entry or an unknown plugin silently, so extend the build in `markdown_extensions`. ([Zensical Builds the Docs Site](../adr/0055-zensical-builds-the-docs-site.md)) | `mkdocs.yml` | 2026-12-29 |
 | a hand-written page lives in the directory of its nav section, and a moved page keeps its old URL through `redirect_maps` below. A generated page stays in `docs/reference/`, because the docs-refresh cron and the hand-edit hook both key on that directory. ([Docs Folders Match the Sidebar](../adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md)) | `mkdocs.yml` | 2026-12-25 |
 | the finished target-architecture plans are deleted, and each rule still in force has a live page; the rest of docs/archive stays. The `archive-2026-12` git tag keeps the plans searchable offline, and docs/archive/README.md says how (operator, 2026-12-22). | `mkdocs.yml` | 2026-12-23 |
 | scoped to CLAUDE.md and .claude/rules/; widening it to docs/ is the operator's call. | `prek.toml` | 2026-12-02 |
