@@ -4,9 +4,6 @@ on:
   # Setting `types` replaces GitHub's default list, so the first three restate it.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  # Inert: merge queues are not offered on user-owned repositories, so the push run stays the only
-  # full sweep.
-  merge_group:
   # An on-demand full sweep, for a PR whose own diff selects few test modules, such as a
   # runner-image bump: a PR's `pytest` job runs only the modules its diff can affect.
   #
@@ -77,7 +74,7 @@ jobs:
   #
   # The job runs on a push, and on a pull request that carries the `landing-batch` label. On
   # every other event it is skipped, its output is empty, and every dependent runs: a
-  # dispatch, a merge_group run and an unlabelled PR run are never proven.
+  # dispatch and an unlabelled PR run are never proven.
   #
   # A landing batch tests up to six PRs stacked on master in one run, and that run records a
   # tested tree on each PR's head (`docs/deploy/ci/ci-throughput.md`, *How a batch forms and
@@ -1935,8 +1932,7 @@ jobs:
     name: renovate config validator
     # Not on push: the merge-to-master run is a daily schedule in
     # renovate-config-canary.yml. This job is the required merge context,
-    # so it stays on every PR and self-scopes below; merge_group is treated like a PR whose
-    # scope step found nothing to diff, the same as every other job here.
+    # so it stays on every PR and self-scopes below.
     if: github.event_name != 'push' && github.event.pull_request.draft != true
     runs-on: ubuntu-26.04
     timeout-minutes: 20  # six install attempts at 60s, plus a wedged fetch
