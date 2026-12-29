@@ -3,10 +3,9 @@
 Two templates render the same key. netpol-baseline's `callers` builder loops over
 every entry carrying it, and a role that must carry its own fence (sonarr, radarr, prowlarr,
 qbittorrent, headlamp) renders it from its own template while its entry sets `netpol_role_owned: true`.
-An entry whose pod label is not its own name names the label in `netpol_app`, and the fence
-selects that label and takes its name. A sub-workload with no entry
-of its own is a `netpol_fences: [{app, port, from}]` item on its role's entry, rendered by the
-same template (freshrss -> freshrss-feed-cache), as is the fence of an entry with no `port`
+The fence selects the pod labelled with the entry's name and takes that name. A sub-workload with
+no entry of its own is a `netpol_fences: [{app, port, from}]` item on its role's entry, rendered by
+the same template (freshrss -> freshrss-feed-cache), as is the fence of an entry with no `port`
 (mosquitto), unless the item sets `role_owned: true` and
 its role renders it (authelia -> authelia-redis). Forgetting the `netpol_role_owned`
 flag renders one NetworkPolicy name from two roles, and whichever role deploys last silently
@@ -58,11 +57,6 @@ KNOWN_FENCES = {
 HOMEPAGE_WIDGET_FENCES = frozenset({"karma", "ical-proxy"})
 
 
-def fence_name(entry: dict) -> str:
-    """The pod label a fence selects, which is also the NetworkPolicy's name."""
-    return entry.get("netpol_app", entry["name"])
-
-
 @pytest.fixture(scope="module")
 def verify_pod_labels(tmp_path_factory) -> set[str]:
     """The `app` label of every verify or precheck Job a role ships, as Flux receives it."""
@@ -100,7 +94,7 @@ def declared_fences() -> dict[str, dict]:
     fences = {}
     for e in host_context()["services"]:
         if callers := netpol_callers(e):
-            fences[fence_name(e)] = {
+            fences[e["name"]] = {
                 "owner": e["name"] if e.get("netpol_role_owned") else "netpol-baseline",
                 "port": e["port"],
                 "callers": callers,

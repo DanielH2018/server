@@ -1,6 +1,7 @@
 ---
 # A separate file because longhorn-manager.yaml names only the manager container, which stays
-# request-only; tests/longhorn/test_longhorn_control_plane_resources.py holds the values equal.
+# request-only. The memory limit is at least 3x the peak, since an OOMKill restarts the container
+# like an eviction.
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:

@@ -141,8 +141,9 @@ def _deployment(ctx: Context) -> Manifest:
             {
                 "name": NAME,
                 "containerPort": port,
-                # Loopback only: anyone may pull, so the registry must not face the LAN.
-                "hostIP": ctx["k8s_zot_host_ip"],
+                # Loopback only: anyone may pull and zot serves plain HTTP, so the registry
+                # must not face the LAN.
+                "hostIP": "127.0.0.1",
                 "hostPort": port,
             }
         ],

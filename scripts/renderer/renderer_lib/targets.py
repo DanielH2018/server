@@ -8,7 +8,7 @@ tag Flux owns, because the bundle publishes it.
 from pathlib import Path
 
 from lib.k8s_roles import SHARED_DEFAULT_TRIGGERS
-from lib.render_guard import entry_tags, k8s_services
+from lib.render_guard import k8s_services
 from lib.repo_paths import K8S_ROLES, K8S_SERVICES, has_builder
 from renderer.renderer_lib.bundle import PATCHES_DIR
 
@@ -46,7 +46,5 @@ def render_targets(
     Empty when the service list `services` is missing.
     """
     return sorted(
-        entry["name"]
-        for entry in k8s_services(services)
-        if entry["name"] in entry_tags(entry) and renders(entry, roles)
+        entry["name"] for entry in k8s_services(services) if renders(entry, roles)
     )

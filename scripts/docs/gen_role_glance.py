@@ -19,7 +19,7 @@ ONE FIELD SET. Every role is a k8s service role (`k8s/roles/<name>/`, every entr
 `k8s/services.yml`), and its block carries:
 
 - an **Applied by** line (`catalog_backup.owner_stance`): it names Flux and `promote`, and says
-  `land.sh --tags=<tag>` gates the rollout, the tag from `entry_tags`;
+  `land.sh --tags=<tag>` gates the rollout, the tag being the entry's name;
 - the image REPOSITORIES and the vars that pin them (for a built image, its GHCR repository,
   the one Flux's render pulls);
 - the route and its auth tier, the same derivation `docs/reference/services.md` prints, so the
@@ -85,7 +85,6 @@ from docs.catalog_lib.catalog_model import K3S_DEFAULTS, K8S_ROLES
 from docs.catalog_lib.route_facts import NO_PAGE, NO_ROUTE, route_label
 from lib.cli_help import ArgumentParser
 from lib.estate import Estate, role_defaults
-from lib.render_guard import entry_tags
 from lib.repo_paths import REPO, builder_files, has_builder
 
 SELF = "scripts/docs/gen_role_glance.py"
@@ -201,8 +200,7 @@ def glance_lines(
     whose tier lists derive the R2 set from the repo's service list.
     """
     defaults = role_defaults(role_dir)
-    tags = ",".join(entry_tags(entry))
-    lines = [f"- **Applied by:** {owner_stance(tags)}"]
+    lines = [f"- **Applied by:** {owner_stance(entry['name'])}"]
 
     images = [f"`{GHCR}/{built}` (built here)" for built in built_images(defaults)]
     images += [

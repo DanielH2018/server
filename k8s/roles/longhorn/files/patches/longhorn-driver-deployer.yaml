@@ -1,6 +1,9 @@
 ---
-# Requests, limits and CSI sidecar replica counts from defaults/main.yml; a kustomize patch cannot
-# read a variable, so tests/longhorn/test_longhorn_control_plane_resources.py holds them equal.
+# Each memory limit is at least 3x its peak, since an OOMKill restarts the container like an
+# eviction.
+# CSI_*_REPLICA_COUNT: pods in each of the four csi-* sidecar Deployments, instead of upstream's
+# three. A second pod covers the failure of one; the anti-affinity is only preferred, so both can
+# share a node.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
