@@ -1,4 +1,4 @@
-"""The backups reaper's classifier and its two selectors, over generated fleets.
+"""The backups reaper's classifier and its hand-made selector, over generated fleets.
 
 The example tests beside this one hold fleets of two to four backups. These draw larger ones,
 with mixed UTC offsets, fractional seconds, garbage stamps and ties on the creation time. The
@@ -108,8 +108,7 @@ def _fleets(draw, min_live: int = 1) -> Fleet:
         created, epoch = draw(_stamps())
         records.append(
             Drawn(
-                name=draw(st.sampled_from(["", selection.SEED_NAME_PREFIX, "manual-"]))
-                + suffix,
+                name=draw(st.sampled_from(["", "seed-", "manual-"])) + suffix,
                 volume=draw(st.sampled_from((*VOLUMES, "vol-gone", ""))),
                 job=draw(st.sampled_from((*GROUPS, *STRAY_JOBS, "", ""))),
                 state=draw(st.sampled_from([COMPLETED, COMPLETED, COMPLETED, "Error"])),
@@ -184,23 +183,6 @@ def test_classify_backups_does_not_depend_on_the_order_kubectl_lists_them(fleet,
     assert _classify(fleet, shuffled) == _classify(fleet)
 
 
-def _seeds(fleet: Fleet, floor: int) -> selection.SeedSelection:
-    return selection.select_seeds(fleet.items(), set(fleet.existing), floor=floor)
-
-
-@given(_fleets(), st.integers(0, 5))
-def test_select_seeds_supersedes_only_a_seed_its_volume_rotation_covers(fleet, floor):
-    by_name = {r.name: r for r in fleet.records}
-
-    for name, *_ in _seeds(fleet, floor).superseded:
-        seed = by_name[name]
-        assert name.startswith(selection.SEED_NAME_PREFIX)
-        assert seed.job == ""
-        assert seed.state == COMPLETED
-        assert seed.volume in fleet.existing
-        assert fleet.rotation_count(seed.volume) >= floor
-
-
 @given(_fleets(), st.integers(0, 5))
 def test_select_hand_made_takes_only_an_unlabelled_backup_older_than_its_rotation(
     fleet, floor
@@ -211,7 +193,6 @@ def test_select_hand_made_takes_only_an_unlabelled_backup_older_than_its_rotatio
         fleet.items(), set(fleet.existing), floor=floor
     ).superseded:
         backup = by_name[name]
-        assert not name.startswith(selection.SEED_NAME_PREFIX)
         assert backup.job == ""
         assert backup.state == COMPLETED
         assert backup.volume in fleet.existing
@@ -226,32 +207,8 @@ def test_select_hand_made_takes_only_an_unlabelled_backup_older_than_its_rotatio
 
 
 @given(_fleets(min_live=0), st.integers(0, 5))
-def test_select_seeds_refuses_any_fleet_when_no_volume_is_live(fleet, floor):
-    result = selection.select_seeds(fleet.items(), set(), floor=floor)
+def test_select_hand_made_refuses_any_fleet_when_no_volume_is_live(fleet, floor):
+    result = selection.select_hand_made(fleet.items(), set(), floor=floor)
 
     assert result.refusal is not None
     assert result.superseded == []
-
-
-@given(_fleets(min_live=0), st.sampled_from(CLAIMS), st.sampled_from(VOLUMES))
-def test_a_chain_selection_that_does_not_refuse_strands_no_live_volume(
-    fleet, claim, current
-):
-    chain = selection.select_migrated_chain(
-        fleet.items(), set(fleet.existing), claim=claim, current_volume=current
-    )
-    if chain.refusal is not None:
-        return
-
-    assert all(
-        vol != current and vol not in fleet.existing for _, vol, *_ in chain.stranded
-    )
-    assert sorted(name for name, *_ in chain.stranded) == sorted(
-        r.name
-        for r in fleet.records
-        if r.name
-        and r.volume
-        and r.state == COMPLETED
-        and r.claim == claim
-        and r.volume not in fleet.existing
-    )

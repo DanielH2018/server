@@ -98,14 +98,6 @@ def _backup(name, vol, created, job, state="Completed", pvc=None):
     }
 
 
-def _pvc(name, volume):
-    """A PVC as the migrated-chain mode reads it: `get persistentvolumeclaims -o json`."""
-    return {
-        "metadata": {"name": name, "namespace": "homelab"},
-        "spec": {"volumeName": volume},
-    }
-
-
 def _snapshot(name, vol, created, job=None, removed=None):
     status = {"creationTime": created}
     if job is not None:

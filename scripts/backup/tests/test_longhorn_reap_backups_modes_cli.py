@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""The backups reaper's three operator modes, run as real subprocesses.
+"""The backups reaper's hand-made mode, run as real subprocesses.
 
 Sibling of `test_longhorn_reap_backups_cli.py`, which covers the default strays mode. What these
-pin is the I/O shell around `select_migrated_chain`, `select_seeds` and `select_hand_made`: the
-PVC read the migrated-chain mode makes, that a refused floor deletes nothing even in a dry run,
-and that the cap and the delete transport are the ones the strays mode already uses. The selections themselves
-are covered against fixtures in `test_longhorn_reap_selectors.py`.
+pin is the I/O shell around `select_hand_made`: what --apply deletes, how --claim and
+--seed-floor narrow it, and which flags each mode refuses. The selection itself is covered
+against fixtures in `test_longhorn_reap_selectors.py`.
 
 The stub `k3s` and the staging harness are shared in `_reap_entrypoint_harness.py`.
 
@@ -18,116 +17,13 @@ from _reap_entrypoint_harness import (
     BACKUPS_ENTRY,
     _backup,
     _delete_names,
-    _pvc,
     _run,
     _volume,
 )
 
 
-def _chain_fixtures(replacement_state="Completed"):
-    """One claim with a stranded chain on a deleted volume and a replacement on a live one."""
-    return {
-        "volumes": [_volume("pvc-new", "weekly-backup-d6")],
-        "persistentvolumeclaims": [
-            _pvc("radarr-config", "pvc-other"),
-            _pvc("sonarr-config", "pvc-new"),
-        ],
-        "backups": [
-            _backup(
-                "old-0",
-                "pvc-gone",
-                "2026-08-14T00:00:00Z",
-                "weekly-backup-d6",
-                pvc="sonarr-config",
-            ),
-            _backup(
-                "new-0",
-                "pvc-new",
-                "2026-08-20T00:00:00Z",
-                "weekly-backup-d6",
-                state=replacement_state,
-                pvc="sonarr-config",
-            ),
-        ],
-    }
-
-
-def _seed_fixtures():
-    """One seed whose volume's rotation holds the floor, and one whose rotation does not."""
-    return {
-        "volumes": [
-            _volume("pvc-a", "weekly-backup-d2"),
-            _volume("pvc-b", "weekly-backup-d3"),
-        ],
-        "backups": [
-            _backup(
-                "seed-pvc-a",
-                "pvc-a",
-                "2026-08-10T00:00:00Z",
-                None,
-                pvc="valheim-config",
-            ),
-            _backup("rot-a1", "pvc-a", "2026-08-20T00:00:00Z", "weekly-backup-d2"),
-            _backup("rot-a2", "pvc-a", "2026-08-19T00:00:00Z", "weekly-backup-d2"),
-            _backup(
-                "seed-pvc-b", "pvc-b", "2026-08-10T00:00:00Z", None, pvc="sonarr-config"
-            ),
-            _backup("rot-b1", "pvc-b", "2026-08-20T00:00:00Z", "weekly-backup-d3"),
-        ],
-    }
-
-
-def test_migrated_chain_apply_deletes_exactly_the_stranded_chain(tmp_path):
-    proc, calls = _run(
-        BACKUPS_ENTRY,
-        ["--mode=migrated-chain", "--claim=sonarr-config", "--apply"],
-        _chain_fixtures(),
-        tmp_path,
-        admin_readable=True,
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert [c for c in calls if "delete" in c] == [
-        [
-            "kubectl",
-            "-n",
-            "longhorn-system",
-            "delete",
-            "backups.longhorn.io",
-            "old-0",
-            "--ignore-not-found",
-            "--timeout=120s",
-        ]
-    ]
-
-
-def test_migrated_chain_floor_refuses_in_a_dry_run_too(tmp_path):
-    proc, calls = _run(
-        BACKUPS_ENTRY,
-        ["--mode", "migrated-chain", "--claim", "sonarr-config"],
-        _chain_fixtures(replacement_state="Error"),
-        tmp_path,
-    )
-    assert proc.returncode == 1
-    assert "no Completed backup" in proc.stderr
-    assert _delete_names(calls) == []
-
-
-def test_migrated_chain_refuses_a_claim_with_no_pvc_and_reads_no_backups(tmp_path):
-    fixtures = _chain_fixtures()
-    fixtures["persistentvolumeclaims"] = []
-    proc, calls = _run(
-        BACKUPS_ENTRY,
-        ["--mode", "migrated-chain", "--claim", "sonarr-config"],
-        fixtures,
-        tmp_path,
-    )
-    assert proc.returncode == 1
-    assert "no PVC named sonarr-config" in proc.stderr
-    assert _delete_names(calls) == []
-
-
 def _hand_made_fixtures():
-    """A hand-made backup older than its volume's rotation, beside a seed, and one below the floor."""
+    """A hand-made backup and an unlabelled seed older than their rotation, and one below the floor."""
     return {
         "volumes": [
             _volume("pvc-a", "weekly-backup-d4"),
@@ -158,8 +54,8 @@ def _hand_made_fixtures():
     }
 
 
-def test_hand_made_apply_deletes_only_the_backup_its_rotation_superseded(tmp_path):
-    # The seed is the seeds mode's, and pvc-b holds one rotation backup, below the floor of 2.
+def test_hand_made_apply_deletes_what_its_rotation_superseded(tmp_path):
+    # pvc-b holds one rotation backup, below the default floor of 2, so its backup stays.
     proc, calls = _run(
         BACKUPS_ENTRY,
         ["--mode", "hand-made", "--apply"],
@@ -168,27 +64,24 @@ def test_hand_made_apply_deletes_only_the_backup_its_rotation_superseded(tmp_pat
         admin_readable=True,
     )
     assert proc.returncode == 0, proc.stderr
-    assert _delete_names(calls) == ["backup-old"]
+    assert _delete_names(calls) == ["seed-pvc-a", "backup-old"]
+    assert [c for c in calls if "delete" in c][0] == [
+        "kubectl",
+        "-n",
+        "longhorn-system",
+        "delete",
+        "backups.longhorn.io",
+        "seed-pvc-a",
+        "--ignore-not-found",
+        "--timeout=120s",
+    ]
 
 
-def test_seeds_apply_deletes_only_the_seed_its_rotation_superseded(tmp_path):
-    # pvc-b holds one rotation backup, below the default floor of 2, so its seed stays.
+def test_hand_made_raised_floor_keeps_what_the_default_floor_would_delete(tmp_path):
     proc, calls = _run(
         BACKUPS_ENTRY,
-        ["--mode", "seeds", "--apply"],
-        _seed_fixtures(),
-        tmp_path,
-        admin_readable=True,
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert _delete_names(calls) == ["seed-pvc-a"]
-
-
-def test_seeds_raised_floor_keeps_the_seed_the_default_floor_would_delete(tmp_path):
-    proc, calls = _run(
-        BACKUPS_ENTRY,
-        ["--mode", "seeds", "--seed-floor", "3", "--apply"],
-        _seed_fixtures(),
+        ["--mode", "hand-made", "--seed-floor", "3", "--apply"],
+        _hand_made_fixtures(),
         tmp_path,
         admin_readable=True,
     )
@@ -196,17 +89,17 @@ def test_seeds_raised_floor_keeps_the_seed_the_default_floor_would_delete(tmp_pa
     assert _delete_names(calls) == []
 
 
-def test_seeds_claim_narrows_the_apply_to_one_pvc(tmp_path):
+def test_hand_made_claim_narrows_the_apply_to_one_pvc(tmp_path):
     proc, calls = _run(
         BACKUPS_ENTRY,
-        ["--mode=seeds", "--claim=valheim-config", "--seed-floor=1", "--apply"],
-        _seed_fixtures(),
+        ["--mode=hand-made", "--claim=wg-easy-config", "--seed-floor=1", "--apply"],
+        _hand_made_fixtures(),
         tmp_path,
         admin_readable=True,
     )
     assert proc.returncode == 0, proc.stderr
-    # Both seeds clear a floor of 1, so only the claim keeps sonarr-config's.
-    assert _delete_names(calls) == ["seed-pvc-a"]
+    # Every backup clears a floor of 1, so only the claim keeps sonarr-config's.
+    assert _delete_names(calls) == ["seed-pvc-a", "backup-old"]
 
 
 def _stray_fixtures():
@@ -222,42 +115,32 @@ def _stray_fixtures():
 
 
 @pytest.mark.parametrize(
-    ("args", "fixtures", "candidate"),
+    ("args", "fixtures", "candidate", "count"),
     [
         pytest.param(
             [],
             _stray_fixtures(),
             "stray-1 vol-a 2026-08-14T00:00:00Z weekly-backup",
+            1,
             id="strays",
-        ),
-        pytest.param(
-            ["--mode", "migrated-chain", "--claim", "sonarr-config"],
-            _chain_fixtures(),
-            "old-0 pvc-gone 2026-08-14T00:00:00Z",
-            id="migrated-chain",
-        ),
-        pytest.param(
-            ["--mode", "seeds"],
-            _seed_fixtures(),
-            "seed-pvc-a pvc-a 2026-08-10T00:00:00Z",
-            id="seeds",
         ),
         pytest.param(
             ["--mode", "hand-made"],
             _hand_made_fixtures(),
             "backup-old pvc-a 2026-08-23T00:00:00Z",
+            2,
             id="hand-made",
         ),
     ],
 )
 def test_every_modes_dry_run_names_its_candidate_and_cost_and_deletes_nothing(
-    tmp_path, args, fixtures, candidate
+    tmp_path, args, fixtures, candidate, count
 ):
     """A short list reads as cheap, while the spend is ~1.28 Class C per stored block."""
     proc, calls = _run(BACKUPS_ENTRY, args, fixtures, tmp_path)
     assert proc.returncode == 0, proc.stderr
     assert candidate in proc.stdout
-    assert "dry run — 1 " in proc.stdout
+    assert f"dry run — {count} " in proc.stdout
     assert "1.28 Class C" in proc.stdout
     assert _delete_names(calls) == []
 
@@ -266,21 +149,19 @@ def test_every_modes_dry_run_names_its_candidate_and_cost_and_deletes_nothing(
     "args",
     [
         ["--mode", "bogus"],
-        ["--mode", "migrated-chain"],
-        ["--mode", "seeds", "--apply-deleted-volumes"],
+        ["--mode", "hand-made", "--apply-deleted-volumes"],
         ["--claim", "sonarr-config"],
         ["--seed-floor", "3"],
         ["--mode"],
-        ["--mode", "seeds", "--seed-floor", "0"],
-        ["--mode", "seeds", "--claim", "--apply"],
-        ["--mode", "seeds", "--clam", "sonarr-config", "--apply"],
+        ["--mode", "hand-made", "--seed-floor", "0"],
+        ["--mode", "hand-made", "--claim", "--apply"],
+        ["--mode", "hand-made", "--clam", "sonarr-config", "--apply"],
     ],
     ids=[
         "unknown-mode",
-        "migrated-chain-without-a-claim",
         "deleted-volumes-outside-the-strays-mode",
         "claim-in-the-strays-mode",
-        "seed-floor-outside-the-seeds-mode",
+        "seed-floor-outside-the-hand-made-mode",
         "mode-without-a-value",
         "seed-floor-below-one",
         "claim-does-not-take-the-next-flag-as-its-value",
