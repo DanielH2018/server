@@ -39,7 +39,7 @@ repo-root `CLAUDE.md` for shared conventions.
   login, and a live database ignores a changed value. Changing the live password is a UI action.
 - **Its snapshot and rollout.** The `speedtest-snapshot` Job takes the pre-apply snapshot,
   and the Kustomization's `wait` holds the rollout.
-- **REQUIRED one-time post-deploy step:** log in at `speedtest.local.<domain>`, open
+- **REQUIRED one-time post-deploy step:** log in on the LAN name, which *Route* above gives, open
   **Settings -> Data Integration**, and turn on **Prometheus**. Without this the
   `speedtest` scrape job in observability's `k8s/roles/observability/templates/config/prometheus.yml.j2` returns 404 forever — see
   below for why this cannot be set any other way.
