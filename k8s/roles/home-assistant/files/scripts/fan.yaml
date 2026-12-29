@@ -61,32 +61,21 @@ bedroom_apply_fan:
               data:
                 percentage: "{{ send_pct }}"
 
-# Each reason arms expected_level before it commands the fan, or bedroom_fan_manual_detect reads the
-# fan's own report as a change by hand. `off` serves leaving home and the Tap Dial's B3 hold.
+# Arms expected_level before it commands the fan, or bedroom_fan_manual_detect reads the fan's own
+# report as a change by hand. It serves leaving home and the Tap Dial's B3 hold.
 bedroom_fan_set:
-  alias: "Bedroom — fan mediator"
-  description: "auto -> temperature band (apply_fan); off -> turn off."
+  alias: "Bedroom — fan off"
+  description: "Turn the tower fan off."
   mode: restart
-  fields:
-    reason:
-      description: "auto | off"
-      required: true
-      example: auto
   sequence:
-    - choose:
-        - conditions: "{{ reason == 'auto' }}"
-          sequence:
-            - service: script.bedroom_apply_fan
-        - conditions: "{{ reason == 'off' }}"
-          sequence:
-            - service: input_number.set_value
-              target:
-                entity_id: input_number.bedroom_fan_expected_level
-              data:
-                value: 0
-            - service: fan.turn_off
-              target:
-                entity_id: fan.tower_fan
+    - service: input_number.set_value
+      target:
+        entity_id: input_number.bedroom_fan_expected_level
+      data:
+        value: 0
+    - service: fan.turn_off
+      target:
+        entity_id: fan.tower_fan
 
 # Driven off the expected_level accumulator, not the laggy cloud percentage; ignores night/sleep
 # caps by design.
