@@ -74,6 +74,19 @@ def test_a_backwards_bump_is_flagged():
     assert pin_moved_backwards("0.5.2", "0.5.0")
 
 
+@pytest.mark.parametrize(
+    ("text", "declared"),
+    [
+        ("# depName=a/b\n  version: v1.0.0  # downgrade-ok: yanked\n", True),
+        ("# depName=a/b  # downgrade-ok: yanked\n  version: v1.0.0\n", False),
+    ],
+    ids=["marker-on-the-version-line", "marker-on-another-line"],
+)
+def test_only_a_marker_on_the_version_line_declares_a_downgrade(text, declared):
+    pattern = r"depName=a/b.*\n\s+version:\s*v([\d.]+)"
+    assert downgrade_is_declared(text, (pattern,)) is declared
+
+
 def _git(*args: str) -> subprocess.CompletedProcess[str]:
     return run(["git", *args], cwd=REPO, check=False)
 
