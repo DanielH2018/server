@@ -36,8 +36,9 @@ deploy.
 | `code-server-config` | 10 Gi | derived state | no (`no_backup_claims`) |
 | `code-server-workspace` | `code_server_k8s_workspace_size`, 1 Gi | `workspace`, `.ssh`, `.config`, the git identity | weekly to B2 |
 
-The workspace paths are mounted by subPath. A first-boot initContainer copies them across from the
-config claim and does nothing afterwards. The config claim still persists everything across
+The workspace paths are mounted by subPath. An initContainer creates `workspace`, `ssh` and `config`
+on the claim and sets their owner at every start. A workspace claim recreated empty therefore starts
+empty, and its weekly backup is the way back. The config claim persists everything else across
 restarts.
 
 The git identity lives at `/config/.config/git/config`, not `~/.gitconfig`. A subPath mount of
