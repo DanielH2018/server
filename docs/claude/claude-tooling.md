@@ -118,7 +118,8 @@ is the source, and its docstring lists which readings keep the wait open.
 
 Reads firing-alert history from Prometheus over `--days`, one row per firing
 episode. One `query_range` returns a sample for every step an alert fired. A series' samples
-within two steps of each other are one episode, and `--gap-min` pins that gap by hand. The step
+within two steps of each other are one episode, or within 15 minutes for a log alert, whose copy
+has a hole while monitor-bridge restarts. `--gap-min` pins that gap by hand. The step
 is 60 seconds and widens past about a week to stay under Prometheus' per-series point cap.
 Prometheus keeps 30 days, and less once its size cap binds or its volume is rebuilt. A window
 past what it holds returns nothing older, and the command warns on stderr with the oldest
@@ -186,8 +187,8 @@ own. `probe_lib/pi_plane.py` backs both.
 ### `health <svc>`
 
 A k8s post-deploy gate. Its argument is a deploy TAG, not a workload name. It gates the
-production cluster unless you say otherwise: pass `--cluster prod|stage`, and
-`scripts/lib/kubectl.py` refuses when the local kubectl serves a different cluster.
+production cluster, and `scripts/lib/kubectl.py` refuses when the local kubectl serves no node
+of it.
 
 It exits 0 only when the Deployment **or DaemonSet** is fully rolled out
 (observed generation caught up, every replica updated + ready + available) **and** no container

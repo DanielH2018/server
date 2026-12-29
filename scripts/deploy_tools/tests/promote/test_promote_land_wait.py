@@ -1,4 +1,4 @@
-"""`promote.py land-wait`: wait until a promotion covers a merge commit, or a hold, or a timeout.
+"""`land_wait`: wait until a promotion covers a merge commit, or a hold, or a timeout.
 
 ADR-0020 records how `land.sh` waits on the cluster. `Sim`,
 in `_land_wait_fakes.py`, answers every read `land_wait` makes. The deadline is tested in
@@ -347,16 +347,6 @@ def test_settled_writes_one_promote_annotation_naming_the_published_tags():
     assert sim.annotations == [
         f"event=deploy services=bento-pdf,it-tools sha={D[:8]} result=ok source=promote"
     ]
-
-
-@pytest.mark.parametrize(
-    ("verdict", "code"),
-    [("settled", 0), ("deploy-failed", 1), ("suspended", 1), ("gave-up", 75)],
-)
-def test_the_exit_codes_are_land_sh_s(capsys, verdict, code):
-    result = promote_wait.WaitResult(promote_wait.WaitVerdict(verdict))
-    assert promote_wait.report_wait(M, result) == code
-    assert capsys.readouterr().out.splitlines()[-1].startswith(f"verdict={verdict} ")
 
 
 def test_the_digests_file_is_read_out_of_the_bundle_layer(tmp_path):

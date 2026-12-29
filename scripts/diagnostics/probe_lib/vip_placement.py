@@ -280,14 +280,13 @@ def run_vip_placement(
         observability.Unreadable: one of the five reads failed.
     """
     calls = vip_placement_args()
-    cluster = getattr(ns, "cluster", DEFAULT_CLUSTER)
     if getattr(ns, "dry_run", False):
         for args in calls:
             print(" ".join(kubectl_argv(*args)))
         return 0
 
     def items(args: list[str]) -> list[JsonObject]:
-        data = read(cluster, *args)
+        data = read(DEFAULT_CLUSTER, *args)
         if data is None:
             raise observability.Unreadable(f"kubectl {' '.join(args)} failed")
         return as_object_list(data.get("items"), "kubectl items")

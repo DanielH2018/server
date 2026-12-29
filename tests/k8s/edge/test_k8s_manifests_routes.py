@@ -1,8 +1,8 @@
 """The edge: Authelia's database volume, the LAN-only routes, the TLS options and Traefik's API.
 
-Each route renders with its own role's defaults, not group_vars alone: a role may gate its
-route on one of them (navidrome renders no route while `navidrome_k8s_replicas` is 0),
-and rendering without them raises `UndefinedError` rather than reproducing what deploys.
+Each route renders with its own role's defaults, not group_vars alone: a route may read
+one of them, and rendering without them raises `UndefinedError` rather than reproducing what
+deploys.
 """
 
 import ipaddress

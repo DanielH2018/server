@@ -276,6 +276,7 @@ def test_the_verdict_file_carries_the_landings_cause(land_run, monkeypatch, tmp_
     written = VerdictFile.parse(verdict.read_text())
     assert written.cause == "needs-approval"
     assert written.line.startswith("VERDICT: refused ")
+    assert written.result in out.splitlines()
     assert rc == LAND_NEEDS_APPROVAL
     assert f"cause=needs-approval exit={LAND_NEEDS_APPROVAL} " in out
     assert " next=operator " in out

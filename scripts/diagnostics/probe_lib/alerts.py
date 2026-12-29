@@ -41,14 +41,16 @@ from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject, as_list, as_object, as_object_list
 from lib.progress import count_line
 
-QUERY = (
-    '{__name__=~"ALERTS|homelab_log_alert",alertstate="firing",alertname!="Watchdog"}'
-)
+LOG_ALERTS = "homelab_log_alert"
+QUERY = f'{{__name__=~"ALERTS|{LOG_ALERTS}",alertstate="firing",alertname!="Watchdog"}}'
 # Prometheus refuses over 11,000 points per series, so the step widens with the window.
 MAX_POINTS = 10_000
 MIN_STEP_S = 60
 # Two missed steps split an episode, so one skipped rule evaluation does not.
 _GAP_STEPS = 2
+# monitor-bridge reads the ruler every 300s, so a restart or a failed read leaves a hole in
+# `LOG_ALERTS` while the alert still fires. Two missed reads do not split an episode.
+_LOG_GAP_S = 900
 
 
 class Episode(TypedDict):
@@ -106,12 +108,13 @@ def alert_episodes(
     `result` is the response's `data.result`. Series that share an alert name, `service`,
     severity and shadow flag are merged first, so an alert firing per instance or per cgroup
     is one row rather than several identical ones. Samples within the splitting gap of each
-    other are one episode: `gap_s` when the operator pins it, else `_GAP_STEPS` query steps.
+    other are one episode: `gap_s` when the operator pins it, else `_GAP_STEPS` query steps, or
+    `_LOG_GAP_S` for a log alert when that is longer.
     `samples` counts the distinct steps the alert fired at. Returns dicts {alertname, service,
     severity, shadow, first_s, last_s, samples}.
     """
-    gap = gap_s if gap_s is not None else step_s * _GAP_STEPS
     merged: defaultdict[tuple[str, str, str, bool], set[float]] = defaultdict(set)
+    from_logs = set()
     for series in result:
         labels = series_labels(series)
         key = (
@@ -120,12 +123,20 @@ def alert_episodes(
             labels.get("severity", "?"),
             labels.get("shadow") == "true",
         )
+        if labels.get("__name__") == LOG_ALERTS:
+            from_logs.add(key)
         merged[key].update(
             to_float(as_list(sample, "sample")[0])
             for sample in as_list(series.get("values") or [], "values")
         )
     episodes: list[Episode] = []
-    for (alertname, service, severity, shadow), times in merged.items():
+    for key, times in merged.items():
+        alertname, service, severity, shadow = key
+        gap = step_s * _GAP_STEPS
+        if key in from_logs:
+            gap = max(gap, _LOG_GAP_S)
+        if gap_s is not None:
+            gap = gap_s
         ep: Episode | None = None
         for t in sorted(times):
             if ep is not None and t - ep["last_s"] <= gap:
@@ -362,7 +373,7 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
         "--gap-min",
         type=float,
         help="minutes without a firing sample that split one episode from the next "
-        "(default two query steps)",
+        "(default two query steps, and at least 15 minutes for a log alert)",
     )
     flag(
         parser,

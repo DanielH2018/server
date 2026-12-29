@@ -69,7 +69,7 @@ def _can_i(unanswered=None):
     return run
 
 
-NS = argparse.Namespace(namespace="homelab", cluster="prod", dry_run=False)
+NS = argparse.Namespace(namespace="homelab", dry_run=False)
 
 
 def test_a_denied_verb_that_rbac_refuses_is_clean(capsys):

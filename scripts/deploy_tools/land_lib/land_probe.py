@@ -30,8 +30,8 @@ Flux applies, and a publish refusal does not clear on its own. So does one with 
 kubectl or kubeconfig, and nothing gates health again. So does one with cause
 `gate-stale`: the gate's tree was older than `origin/master`. So does one with cause
 `updater-not-due`: the host's updater is not armed or not due inside the wait, and starting it
-needs the operator. The cause decides, never the note beside it; a log from before
-`LAND-RESULT:` existed falls back to the notes.
+needs the operator. The cause decides, never the note beside it, and a 75 whose log holds no
+`LAND-RESULT:` line stays `gave-up`.
 
 THE NEXT ACTION ENDS THE DETAIL. cc-wait prints only the state and the detail, so a landing whose
 `LAND-RESULT:` line carries `next` ends the detail with `; next=<action>`, its `outcome.NEXT` row.
@@ -44,14 +44,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from deploy_tools.land_lib import detach
-from deploy_tools.land_lib.outcome import (
-    NEXT,
-    PROMOTE_TIMEOUT_NOTE,
-    Next,
-    STALE_GATE_NOTE,
-    UNREADABLE_GATE_NOTE,
-    Verdict,
-)
+from deploy_tools.land_lib.outcome import NEXT, Next, Verdict
 from lib.cli_help import ArgumentParser, refuse_help_under_describe
 from lib.wait_reading import Reading
 
@@ -85,11 +78,6 @@ TERMINAL: dict[State, int] = {
     State.DIED: 1,
 }
 
-_VERDICT_TOKEN = re.compile(r"^VERDICT: (\S+)")
-# The note's first line is enough to find it, and survives a rewrap of the rest.
-_PROMOTE_TIMEOUT = PROMOTE_TIMEOUT_NOTE.splitlines()[0].strip()
-_UNREADABLE_GATE = UNREADABLE_GATE_NOTE.splitlines()[0].strip()
-_STALE_GATE = STALE_GATE_NOTE.splitlines()[0].strip()
 # The causes beside `deferred` that nothing clears on its own.
 _GIVE_UP_CAUSES = frozenset(
     cause
@@ -161,7 +149,7 @@ def read(log: Path, now: float | None = None) -> Reading[State]:
             or f"no VERDICT line; read {log}"
         )
         state = _STATE_BY_RC.get(code, State.FAILED)
-        if state == State.GAVE_UP and _is_plain_deferral(log, verdict):
+        if state == State.GAVE_UP and _is_plain_deferral(log):
             state = State.DEFERRED
         detail = verdict if code in _STATE_BY_RC else f"exit code {code}: {verdict}"
         action = (detach.result_in(log) or {}).get("next")
@@ -172,20 +160,13 @@ def read(log: Path, now: float | None = None) -> Reading[State]:
     return Reading(State.RUNNING, " ".join(phases[-1].split()) if phases else str(log))
 
 
-def _is_plain_deferral(log: Path, verdict: str) -> bool:
-    """Whether a landing's 75 is `deferred` with no give-up cause; a log without one, no note."""
-    result = detach.result_in(log)
-    if result is not None:
-        return (
-            result.get("verdict") == Verdict.DEFERRED
-            and result.get("cause") not in _GIVE_UP_CAUSES
-        )
-    match = _VERDICT_TOKEN.match(verdict)
-    if not match or match.group(1) != Verdict.DEFERRED:
-        return False
-    text = log.read_text(errors="replace")
-    notes = (_PROMOTE_TIMEOUT, _UNREADABLE_GATE, _STALE_GATE)
-    return not any(note in text for note in notes)
+def _is_plain_deferral(log: Path) -> bool:
+    """Whether a landing's 75 is `deferred` with no give-up cause."""
+    result = detach.result_in(log) or {}
+    return (
+        result.get("verdict") == Verdict.DEFERRED
+        and result.get("cause") not in _GIVE_UP_CAUSES
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

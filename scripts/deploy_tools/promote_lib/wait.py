@@ -1,4 +1,4 @@
-"""`promote.py land-wait`: wait until a promotion covers a merge commit.
+"""`land_wait`: wait until a promotion covers a merge commit.
 
 `land.sh` runs it after merging M for every PR that may move the bundle. It waits until a
 promotion covers M, never on one `promote` run, because GitHub may evict a queued run and a run
@@ -63,27 +63,21 @@ the operator's view.
   going and never reads as settled, except a missing kubectl or kubeconfig, which ends it
   `gave-up`. A failed `prod` read moves no deadline.
 
-It prints a line each time what it waits on changes. Its last line is `verdict=<outcome>
-cause=<cause> merge=<M> revision=<R> widened=<why the set was every name, or empty>`.
+It prints a line each time what it waits on changes.
 
 Like `promote.py`, it reaches GitHub, GHCR, the cluster and syslog only through `forge.py` and
 `flux_host.py`, and starts no subprocess itself
 (scripts/deploy_tools/tests/promote/test_promote_forge_boundary.py).
 
-Run: uv run python scripts/deploy_tools/promote.py land-wait <sha> [--services <tag,...>]
+Run: imported only. `uv run pytest scripts/deploy_tools/tests/promote/test_promote_land_wait.py`
 """
 
-import argparse
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from pathlib import Path
-from typing import assert_never
 
 
-from lib.cli_help import ArgumentParser
-from lib.exit_codes import FAILED, LAND_GAVE_UP, OK
 from lib.progress import OnChange
 from lib.summary import grouped
 
@@ -114,6 +108,7 @@ from deploy_tools.kustomizations import (
     origin_commit,
 )
 from deploy_tools.promote_lib import reboot_window
+from deploy_tools.promote_lib.verify_promotion import IN_FLIGHT_WAIT_S
 from deploy_tools.flux_host import KubectlSetupError
 
 HOLD_VARIABLE = forge_state.HOLD_VARIABLE
@@ -141,13 +136,9 @@ _TAGS_S = 10 * 60 + REQUEUE_DEPENDENCY_S + 10 * 60 + 10 * 60 + OCI_INTERVAL_S + 
 PROMOTE_TIMEOUT_S = _TAGS_S + 210 + 2 * 60
 LAND_WAIT_TIMEOUT_S = 2 * PROMOTE_TIMEOUT_S
 
-# How long M's `decide` waits on an earlier commit's verification before it gives up as
-# `current`, restated from `verify_promotion.IN_FLIGHT_WAIT_S`, which imports this module
-# (test_promote_land_wait_deadline.py pins the two together).
 # DECIDED: the deadline moves while that verification is in flight, rather than
 # LAND_WAIT_TIMEOUT_S rising by IN_FLIGHT_WAIT_S, because every stuck landing would then take
 # hours longer to give up.
-IN_FLIGHT_WAIT_S = 350 * 60
 
 # How far back `_published_ancestor` walks M's first-parent history. `publish` pushes every
 # green master commit, so the nearest published ancestor is usually M's first parent.
@@ -210,7 +201,7 @@ class WaitReads:
 
 
 class WaitVerdict(StrEnum):
-    """How `land_wait` ended, as the `verdict=` field of `report_wait`'s last line."""
+    """How `land_wait` ended."""
 
     SETTLED = "settled"
     DEPLOY_FAILED = "deploy-failed"
@@ -485,9 +476,7 @@ def land_wait(
     earlier, earlier_since = "", 0.0
     expected = _Expected(reads, merge)
     widened = ""
-    progress = OnChange(
-        lambda line: print(f"  promote.py land-wait: {line}", flush=True)
-    )
+    progress = OnChange(lambda line: print(f"  promotion wait: {line}", flush=True))
     paused, all_paused = [], False
     tags = own = sorted(set(services))
     while True:
@@ -708,51 +697,3 @@ def annotate_promotion(
     or a timeout is not a deploy that ran.
     """
     annotate(deploy_event(",".join(services), revision, source="promote"))
-
-
-def report_wait(merge: str, result: WaitResult) -> int:
-    """Print the detail and the last line, and return the exit code."""
-    if result.detail:
-        print(f"  promote.py land-wait: {result.verdict}: {result.detail}")
-    print(
-        f"verdict={result.verdict} cause={result.cause} merge={merge} "
-        f"revision={result.revision} widened={result.widened}"
-    )
-    match result.verdict:
-        case WaitVerdict.SETTLED:
-            return OK
-        case WaitVerdict.GAVE_UP:
-            return LAND_GAVE_UP
-        case WaitVerdict.DEPLOY_FAILED | WaitVerdict.SUSPENDED:
-            return FAILED
-        case unknown:
-            assert_never(unknown)
-
-
-def add_parser(
-    commands: argparse._SubParsersAction[ArgumentParser], repo: Path
-) -> None:
-    """Add the `land-wait` subcommand to `promote.py`'s subparsers, `repo` its default checkout."""
-    waiter = commands.add_parser(
-        "land-wait", help="wait until a promotion covers a merge commit (land.sh)"
-    )
-    waiter.add_argument("merge", help="M, the merge commit to wait on")
-    waiter.add_argument(
-        "--services",
-        default="",
-        help="tags to name beside the changed set's own, comma-separated, in the settled "
-        "annotation",
-    )
-    waiter.add_argument(
-        "--repo",
-        type=Path,
-        default=repo,
-        help="the checkout whose history answers each ancestry read",
-    )
-    waiter.add_argument(
-        "--timeout",
-        type=int,
-        default=LAND_WAIT_TIMEOUT_S,
-        help="seconds before it gives up, counted again from each poll that reads an "
-        "earlier commit's verification in flight (default: twice the promote timeout)",
-    )

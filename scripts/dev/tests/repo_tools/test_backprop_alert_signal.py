@@ -5,6 +5,8 @@ from _backprop_fakes import FakeFindings
 from dev.backprop_lib import alert_signal, register
 from dev.backprop_lib.register import Issue
 from diagnostics.probe_lib.alerts import Episode
+from lib import yaml_fast
+from lib.json_types import as_object
 
 STEP = 60
 NOW = datetime(2026, 12, 2, tzinfo=UTC).timestamp()
@@ -52,6 +54,35 @@ def test_one_step_blips_shadow_alerts_and_alerts_firing_now_are_left_out():
     shadow = _cleared("Shadowed", 6, shadow=True)
     live = [*_cleared("Live", 6), _ep("Live", NOW - 600, NOW - 30)]
     assert alert_signal.find_gaps(blips + shadow + live, NOW, STEP) == []
+
+
+LOG_RULES = register.REPO / "k8s/roles/loki-homelab/files/rules/homelab-logs.yaml"
+# The critical log rules whose recurrence is a fault to fix, so it is filed.
+FILED_CRITICALS = {"HostFilesystemRemountedReadOnly", "WarningUnresolved"}
+
+
+def test_a_log_alert_is_a_gap_unless_it_reports_a_security_event():
+    filed = _cleared("HostLogErrors", 5, service="host-syslog")
+    unfiled = [
+        e
+        for name in alert_signal.UNFILED_ALERTS
+        for e in _cleared(name, 6, severity="critical")
+    ]
+    [gap] = alert_signal.find_gaps(filed + unfiled, NOW, STEP)
+    assert gap.name == "HostLogErrors"
+
+
+def test_every_critical_log_rule_is_named_as_filed_or_unfiled():
+    doc: dict = as_object(yaml_fast.safe_load(LOG_RULES.read_text()), "log rules")
+    [group] = doc["groups"]
+    names = {rule["alert"] for rule in group["rules"]}
+    critical = {
+        rule["alert"]
+        for rule in group["rules"]
+        if rule["labels"]["severity"] == "critical"
+    }
+    assert critical - alert_signal.UNFILED_ALERTS == FILED_CRITICALS
+    assert alert_signal.UNFILED_ALERTS <= names
 
 
 def test_one_check_of_a_general_rule_cites_the_rule_and_keeps_its_own_finding():

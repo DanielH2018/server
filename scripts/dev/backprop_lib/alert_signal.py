@@ -1,6 +1,7 @@
 """The alert signal: alerts that fire and clear past their weekly episode budget.
 
-It reads 7 days of Prometheus' `ALERTS` through `probe.py alerts`' own episode code, finds
+It reads 7 days of firing alerts, metric and log rules alike, through `probe.py alerts`' own
+episode code, finds
 each alert whose cleared episodes reached its budget, and cites the rule file that declares
 it. It also measures each fixed finding it filed once a whole window has passed since the fix,
 and comments once on each whose alert stayed under budget.
@@ -36,6 +37,20 @@ BUDGET_OVERRIDES: dict[tuple[str, str], tuple[int, str]] = {}
 FINDING_SEVERITY = {"critical": "medium", "warning": "low"}
 # Alerts from these services are filed to the security domain and reserved for the operator.
 SECURITY_SERVICES = frozenset({"authelia", "crowdsec"})
+# Log rules on security events. The register is public, so their episodes are never filed; each
+# one already posts when it fires.
+UNFILED_ALERTS = frozenset(
+    {
+        "AutheliaRepeatedWrongCodes",
+        "HostAccessRulesChanged",
+        "HostLoginWithUnknownKey",
+        "KubernetesCredentialTaken",
+        "KubernetesPodSessionOpened",
+        "KubernetesRbacChangedOutsideFlux",
+        "LokiSecurityLogSilent",
+        "NotesAccessAnswered",
+    }
+)
 WHAT = "alert(s) over their weekly episode budget, last 7d"
 _OWN_TITLE = re.compile(
     rf"^(\S+) \(([^)]+)\){re.escape(register.TITLE_SUFFIXES['alerts'])}$"
@@ -44,7 +59,7 @@ _RULE_SUFFIXES = (".yaml", ".yml", ".j2")
 
 
 class Unreadable(Exception):
-    """Prometheus' `ALERTS` history could not be read."""
+    """The alert history could not be read from Prometheus."""
 
 
 @dataclass(frozen=True)
@@ -159,7 +174,7 @@ def find_gaps(
 
     A one-step episode is a blip and is not counted. An alert firing now is left out whole,
     because a live incident is the triage poller's and the pager's, not a recurrence. Shadow
-    alerts page nobody and are left out.
+    alerts page nobody and are left out, and so are `UNFILED_ALERTS`.
 
     Args:
         episodes: `alert_episodes` output for the window.
@@ -169,7 +184,7 @@ def find_gaps(
     """
     gaps = []
     for (alertname, service), eps in _by_alert(episodes).items():
-        if _firing_now(eps, now, step_s):
+        if alertname in UNFILED_ALERTS or _firing_now(eps, now, step_s):
             continue
         cleared = [e for e in eps if e["last_s"] > e["first_s"]]
         severity, budget = _severity_budget(alertname, service, eps)

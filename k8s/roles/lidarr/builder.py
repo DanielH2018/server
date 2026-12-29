@@ -48,8 +48,6 @@ def deployment(ctx: Context) -> Manifest:
         ctx,
         "lidarr",
         rollout_timeout=ROLLOUT_TIMEOUT,
-        log_level=ctx["lidarr_k8s_log_level"],
-        log_rotate=ctx["lidarr_k8s_log_rotate"],
         # The seeded database's root folder is `/data/media/music`, under this claim's mount.
         config_claim=ctx["lidarr_k8s_claim"],
         media_claim=ctx["lidarr_k8s_media_claim"],
@@ -64,7 +62,7 @@ def deployment(ctx: Context) -> Manifest:
 
 
 def quality_profiles_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
-    """The seed Job that declares lidarr's quality and release profiles and album releases.
+    """The seed Job that declares lidarr's quality and release profiles.
 
     DECIDED: the profiles come from `lidarr_quality_profiles` and `lidarr_release_ignored_terms` in
     this role's defaults, so changing what lidarr allows is an edit to that one list, and it renames
@@ -80,12 +78,10 @@ def quality_profiles_job(ctx: Context, deployment_digest8: str) -> list[Manifest
         ctx,
         "lidarr-quality-profiles-seed",
         role_scripts(ctx, "files/seed_lidarr_quality_profiles.py"),
-        # Under the 600s every `<tag>-verify` Kustomization waits. Seven profile calls, then
-        # per listed album a read and at most one write. After a release switch, up to 240s
-        # waiting on Lidarr's rescan (`RESCAN_WAIT`). Then an unmapped-file list and, while
-        # Lidarr lists one, an artist read per album; an album whose artist folder holds one
-        # adds a folder scan (60s timeout), a track read and an import.
-        {"backoffLimit": 1, "activeDeadlineSeconds": 540},
+        # Under the 600s every `<tag>-verify` Kustomization waits. A profile list, a schema read
+        # and a write per quality profile, then a release-profile list and one write: seven calls
+        # of 30s at most, plus the helper's 60s of retries on connect.
+        {"backoffLimit": 1, "activeDeadlineSeconds": 300},
         [
             # The script appends /api/v1.
             {"name": "LIDARR_URL", "value": f"http://{host}:{entry['port']}"},
@@ -97,10 +93,6 @@ def quality_profiles_job(ctx: Context, deployment_digest8: str) -> list[Manifest
             {
                 "name": "LIDARR_RELEASE_IGNORED_TERMS",
                 "value": json.dumps(ctx["lidarr_release_ignored_terms"]),
-            },
-            {
-                "name": "LIDARR_ALBUM_RELEASES",
-                "value": json.dumps(ctx["lidarr_album_releases"]),
             },
             {"name": "LIDARR_DEPLOYMENT_DIGEST8", "value": deployment_digest8},
         ],

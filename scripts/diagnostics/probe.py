@@ -48,8 +48,6 @@ Subcommands:
     flux [tag...]            Flux Kustomizations: Ready + reason, applied commit vs the
                              source's, suspended; a tag adds its -verify etc. and soak
     health <service>         k8s rollout + recent-restart rollup (exit 0 = healthy)
-                             [--cluster prod|stage — refuses when the local
-                              kubectl serves the other one]
     arr <app> <api-path>     Read-only *arr API GET [--json] (sonarr/radarr/prowlarr/lidarr)
                              [--show-secrets prints the credential values it redacts]
     uptime-robot             every Uptime Robot monitor the docs name exists and is not
@@ -127,7 +125,13 @@ from lib.exit_codes import (
     PROBE_USAGE_ERROR,
 )
 from lib.exit_messages import verdict_line
-from lib.kubectl import MissingKubectl, WrongCluster, kubectl_argv, nodes_args
+from lib.kubectl import (
+    DEFAULT_CLUSTER,
+    MissingKubectl,
+    WrongCluster,
+    kubectl_argv,
+    nodes_args,
+)
 
 
 def verdict_path(ns: argparse.Namespace) -> str | None:
@@ -236,7 +240,7 @@ def _dispatch(
             # First, because it is what decides whether the rest runs at all.
             print(
                 " ".join(kubectl_argv(*nodes_args()))
-                + f"   # refuses unless this serves the {ns.cluster} cluster"
+                + f"   # refuses unless this serves the {DEFAULT_CLUSTER} cluster"
             )
             print(" ".join(kubectl_argv(*k8s_deploy_args(ns.container, ns_name))))
             print(
@@ -249,7 +253,7 @@ def _dispatch(
             )
             print(" ".join(kubectl_argv(*k8s_pods_args(ns.container, ns_name))))
             return 0
-        return _routed("health", ns.container, cluster=ns.cluster)
+        return _routed("health", ns.container)
     if ns.cmd == "targets" and (ns.pi or not (ns.json or ns.dry_run)):
         return _routed("targets", ns)
     if ns.cmd not in ROUTED_IN_MAIN and REGISTRY.get(ns.cmd).func is not None:

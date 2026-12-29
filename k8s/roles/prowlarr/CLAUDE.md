@@ -90,8 +90,8 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   cold pod prowlarr's whole indexer re-sync at once. Keep
   `k8s/roles/prowlarr/defaults/main.yml:prowlarr_k8s_fs_mem_limit` at the measured burst,
   and record any refutation of `prowlarr_k8s_fs_disable_media` beside the flag.
-- **Log churn drives PVC growth.** Keep `prowlarr_k8s_log_level` and `_log_rotate` in line
-  with `k8s/roles/sonarr/defaults/main.yml`.
+- **Log churn drives PVC growth.** The four *arr apps take their log level and file count from
+  `scripts/renderer/builders/servarr.py:log_env`.
 
 `k8s/roles/prowlarr/docs/prowlarr-deploy-and-sizing.md` holds how each trap works, the deploy
 path and the measurements behind the sizes.

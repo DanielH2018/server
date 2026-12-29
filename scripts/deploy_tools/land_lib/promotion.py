@@ -8,7 +8,7 @@ names the tags the health gate and the `source=promote` marker read (`WaitResult
 that changes the promotion's code and no bundle file waits on `homelab` alone and gates no tag.
 docs/deploy/landing/landing.md, *Which landings wait on promotion*, is the operator's view.
 
-`wait_on_promotion` runs `promote.py land-wait` on the merge commit. Its outcomes map to a
+`wait_on_promotion` runs `promote_lib/wait.py:land_wait` on the merge commit. Its outcomes map to a
 landing's words:
 
 | land-wait | Verdict | Cause | Exit |

@@ -302,8 +302,9 @@ def sops_extract(key_name: str, secrets_dir: Path = SECRETS) -> str:
     Requires an age key, which the operator holds and the `claude` agent user does not.
     """
     path = secret_store.value_file(key_name, secrets_dir)
+    key = secret_store.value_key(key_name, secrets_dir)
     out = subprocess.run(
-        ["sops", "-d", "--extract", f'["{key_name}"]', str(path)],
+        ["sops", "-d", "--extract", f'["{key}"]', str(path)],
         capture_output=True,
         text=True,
     )
