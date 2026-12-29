@@ -223,10 +223,15 @@ def test_episodes_group_by_alert_with_the_still_firing_group_first():
     assert "->" not in text
 
 
-def _fetch_returns(reply, held_s=None):
-    """A client that answers the ALERTS read with `reply`, and the retention-span read with `held_s` seconds."""
+def _fetch_returns(reply, held_s=None, alertmanager=()):
+    """A client that answers the ALERTS read with `reply`, the retention-span read with `held_s`
+    seconds and Alertmanager's with the label sets in `alertmanager`, or raises that exception."""
 
     def fetch(url, resolve=None):
+        if "/api/v2/alerts" in url:
+            if isinstance(alertmanager, BaseException):
+                raise alertmanager
+            return json.dumps([{"labels": labels} for labels in alertmanager])
         if "lowest_timestamp" in _query_params(url).get("query", [""])[0]:
             return json.dumps({"data": {"result": [{"value": [NOW, str(held_s)]}]}})
         if isinstance(reply, BaseException):
@@ -272,3 +277,38 @@ def test_alerts_over_a_window_past_retention_warns_on_stderr_not_stdout(
     out = capsys.readouterr()
     assert out.out.strip() == "[]"
     assert "22.6d old" in out.err
+
+
+def test_a_log_rule_alert_only_alertmanager_holds_is_listed_as_firing_now(capsys):
+    body = {
+        "status": "success",
+        "data": {"result": [_series("PiMemoryLow", "daniel-pi0", [NOW])]},
+    }
+    in_both = {
+        "alertname": "PiMemoryLow",
+        "service": "daniel-pi0",
+        "severity": "critical",
+    }
+    log_rule = {
+        "alertname": "HostOutOfMemoryKill",
+        "service": "host-syslog",
+        "severity": "warning",
+    }
+    watchdog = {"alertname": "Watchdog", "service": "observability", "severity": "none"}
+    client = _fetch_returns(body, alertmanager=(in_both, log_rule, watchdog))
+    ns = subcommands.build_parser().parse_args(["alerts", "--days", "1"])
+    assert alerts.run_alerts(ns, now=NOW, client=client) == 0
+    _, log_part = capsys.readouterr().out.split("log-rule alert(s) firing now")
+    assert log_part.splitlines()[1:] == ["  host-syslog/HostOutOfMemoryKill  warning"]
+
+
+def test_an_unread_alertmanager_is_named_and_never_reads_as_no_log_rule_alerts(capsys):
+    client = _fetch_returns(
+        {"status": "success", "data": {"result": []}},
+        alertmanager=observability.Unreadable("curl: (7) Failed to connect"),
+    )
+    ns = subcommands.build_parser().parse_args(["alerts", "--days", "1"])
+    assert alerts.run_alerts(ns, now=NOW, client=client) == 0
+    out = capsys.readouterr().out
+    assert "log-rule alerts unknown" in out
+    assert "0 log-rule" not in out

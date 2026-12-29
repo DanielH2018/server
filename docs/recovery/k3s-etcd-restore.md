@@ -49,10 +49,9 @@ and `homelab-etcd-restore-drill.timer` runs it as root on the first day of each 
    restored `kubernetes` endpoints still name;
 4. lists the bucket with a SigV4 `ListObjectsV2` to name the newest `offbox-*` snapshot,
    downloads that object with a SigV4 GET, and runs the drill against it with
-   `--local-snapshot` and `--await-agent etcd-drill-agent`. The guest cannot use the drill's own
-   S3 mode for either half: `k3s etcd-snapshot list` lists through a running k3s server's
-   supervisor API (since k3s 1.29) and there is no server in the guest, and the S3 path
-   doubling (see the script header) makes the local-file form the working one for the restore.
+   `--local-snapshot` and `--await-agent etcd-drill-agent`. The guest cannot list through k3s:
+   `k3s etcd-snapshot list` asks a running k3s server's supervisor API (since k3s 1.29), and
+   there is no server in the guest. So it downloads the object itself and restores the local file.
    After the object graph passes, the drill waits for Node `etcd-drill-agent` to register,
    and fails if any restored pod is bound to it. Both k3s stages run with
    `--disable-scheduler`, so none is;
@@ -194,8 +193,9 @@ anything created outside the repo.
   and 12:00 snapshot. It reads every S3 value from the `k3s-etcd-snapshot-s3-config` Secret in
   `kube-system`, which the `longhorn-backup` role renders. To disarm the upload, set `etcd-s3:
   false` in `k3s_server_config`. Each is named `offbox-<node>-<unix-timestamp>.zip`. It is
-  compressed, and the extension is literally `.zip`. The name matters: it is what
-  `--cluster-reset-restore-path` takes, and it takes it as a NAME, never a path (see below).
+  compressed, and the extension is literally `.zip`. The name matters: with `--etcd-s3`,
+  `--cluster-reset-restore-path` takes that bare name. A local restore takes the file's full path
+  (*Restoring* below).
 - Credentials for a restore: `/etc/rancher/k3s/etcd-s3.env` on daniel-box (0600 root), a package link to the file `homelab-secrets` renders
   from the `r2_*` SOPS secrets. `hosts/components/k3s-host-checks/component.yml` declares it.
   The Secret cannot serve a restore, because a restore runs when the API may be gone.
@@ -271,8 +271,8 @@ printf 'user = "%s:%s"\n' "$AWS_ACCESS_KEY_ID" "$AWS_SECRET_ACCESS_KEY" |
 ```
 
 The command prints one bare name per line, with the newest last. That name is the value
-`--cluster-reset-restore-path` takes. The credentials reach curl on stdin, so no key goes on the
-command line.
+`--cluster-reset-restore-path` takes with `--etcd-s3`. The credentials reach curl on stdin, so no
+key goes on the command line.
 
 The operator ran this block as root on daniel-box on 2026-11-05 with k3s running. It printed bare
 names with the newest last. The drill guest's script sends the same request to R2.
@@ -292,9 +292,9 @@ first gate that refused (the shape `docs/recovery/upgrades/k3s-upgrade.md` set):
 uv run python scripts/deploy_tools/runbook_gates.py etcd-restore <snapshot-name>
 ```
 
-The snapshot name is the one from *Listing what is available* above — the same value
-`--cluster-reset-restore-path` takes below, so the gates grade the snapshot you actually
-restore. Exit 0 means all three passed; exit 1, 2 or 3 is the gate that failed and the script
+The snapshot name is the one from *Listing what is available* above, so the gates grade the
+snapshot you actually restore. For a local snapshot, pass the file's name without its directory.
+Exit 0 means all three passed; exit 1, 2 or 3 is the gate that failed and the script
 prints what it found; exit 69 means gate 3 could not ask the cluster, which is not a verdict on
 the snapshot (see the note under gate 3). Run it on daniel-box, before `systemctl stop k3s` —
 gate 3 needs the API server up.
@@ -312,9 +312,8 @@ gate 3 needs the API server up.
 3. **The snapshot you named exists and the cluster calls it restorable.** k3s records every
    local and S3 snapshot as an `ETCDSnapshotFile`; the gate matches `spec.snapshotName` against
    the name you passed and refuses anything whose `status.readyToUse` is not `true`. It also
-   refuses a name containing `/` before it asks the cluster: `--cluster-reset-restore-path`
-   takes a NAME, so a path there names no snapshot and k3s says so only after it has been
-   stopped. An unknown name is reported with the snapshots the cluster does record, which
+   refuses a name containing `/` before it asks the cluster, because the cluster records names
+   and a path matches none of them. An unknown name is reported with the snapshots the cluster does record, which
    separates a typo from a bucket k3s has not reconciled into CRs. The commands under *Listing
    what is available*, run as root, read the bucket itself. The read needs `k3s.cattle.io` in
    `k3s_readonly_crd_api_groups`; without it the gate exits 69 on a Forbidden.
@@ -388,23 +387,19 @@ To restore from one of the 28 local snapshots instead, pass `--etcd-s3=false` an
 flag. While S3 is enabled, k3s fetches `--cluster-reset-restore-path` from S3. With only the
 config Secret it fails with `cannot use S3 config secret when restoring snapshot`.
 
-A local restore passes the bare name too, the one gate 3 checks. k3s changes directory to
-`/var/lib/rancher/k3s/server` before it stats the value, so hard-link the snapshot there first.
-k3s v1.36 also joined the value onto `db/snapshots` to decompress a `.zip`. An absolute path
-then doubled, and the bare name with the link satisfies both reads. This is the form
-`scripts/backup/etcd_restore_drill.sh` restores with:
+A local restore passes the snapshot's full path, and gate 3 checks the name at the end of it. k3s
+v1.37.4 opens that path as given. k3s v1.36 joined it onto `db/snapshots` a second time, so the
+full path fails there. This is the form `scripts/backup/etcd_restore_drill.sh` restores with, and
+the full drill passed with it on 2026-12-29:
 
 ```bash
 sudo -i
 K3S_TOKEN="$(cat /var/lib/rancher/k3s/server/token)"
 export K3S_TOKEN
-cd /var/lib/rancher/k3s/server
-ln db/snapshots/<local-snapshot-name> <local-snapshot-name>
 k3s server \
   --cluster-reset \
-  --cluster-reset-restore-path=<local-snapshot-name> \
+  --cluster-reset-restore-path=/var/lib/rancher/k3s/server/db/snapshots/<local-snapshot-name> \
   --etcd-s3=false
-rm <local-snapshot-name>
 ```
 
 Either command restores and exits — it does not stay running. Then, from the `ubuntu` shell or

@@ -166,10 +166,15 @@ def _read(url: str, pin: str | None) -> JsonObject | str:
         return exc.message
 
 
-def _read_held(url: str, pin: str | None) -> list[JsonObject] | str:
+def read_held(
+    url: str,
+    pin: str | None,
+    client: observability.Client | None = None,
+) -> list[JsonObject] | str:
     """Alertmanager's active-alert list at `url`, or a string saying why it went unread."""
     try:
-        return as_object_list(alertmanager_api.read(url, pin), url)
+        fetch = client.parsed if client else None
+        return as_object_list(alertmanager_api.read(url, pin, fetch), url)
     except observability.Unreadable as exc:
         return exc.message
 
@@ -191,7 +196,7 @@ def run_monitors(ns: argparse.Namespace) -> int:
         return core.print_dry_run(
             alertmanager_api.silences_url(am_base), resolve=am_pin
         )
-    lines, code = format_alerts(_read(alerts_url, pin), _read_held(held_url, am_pin))
+    lines, code = format_alerts(_read(alerts_url, pin), read_held(held_url, am_pin))
     out = _sys.stderr if code == PROBE_UNREADABLE else _sys.stdout
     print("\n".join(lines), file=out)
     return alertmanager_api.report(code)
