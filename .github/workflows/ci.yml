@@ -1136,7 +1136,7 @@ jobs:
   # render. When no rendered tree differs, its build and lint steps skip and it ends green.
   # Otherwise it builds both renders with the pinned nfpm, lints them, and hands the build on:
   # the arm64 homelab-tools .deb to `host_tools_arm64`, and the render, the debs, nfpm and the
-  # actions/cache key of the verified homelab-tools downloads to `host_packages`. Each `host_packages` matrix leg pulls the pinned test image for its Ubuntu
+  # actions/cache key of the verified homelab-tools downloads to `host_packages`. Each `host_packages` matrix leg pulls the published test image for its Ubuntu
   # release, or builds it on a Dockerfile change, and runs the updater cases in it (steps 4 and 5).
   #
   # The build is a job of its own so that `host_tools_arm64` waits for the build alone, not for
@@ -1483,7 +1483,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      packages: read  # the pinned test image
+      packages: read  # the published test image
     strategy:
       # Each leg reports its own conclusion, so one release's failure does not hide another's.
       fail-fast: false
@@ -1598,7 +1598,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      packages: read  # the pinned test image
+      packages: read  # the published test image
     strategy:
       fail-fast: false
       matrix:
@@ -1714,7 +1714,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      packages: read  # the pinned test image
+      packages: read  # the published test image
     env:
       UV_NO_GROUP: lint
       PYTHON: "3.14"
@@ -1775,7 +1775,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      packages: read  # the pinned test image
+      packages: read  # the published test image
     steps:
       - uses: actions/checkout@v7.0.1
         timeout-minutes: 2

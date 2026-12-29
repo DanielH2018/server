@@ -352,7 +352,7 @@ therefore only the part of the pull left after the restore.
 
 - **The image's large layer stays whole.** One 565 MB layer takes nearly all of the pull.
   Splitting it would not obviously help, and a change to the image costs a cold build of up to 40
-  minutes on the first pull request, then new digests in `image.pins`.
+  minutes on the first pull request.
 - **A stalled cache segment ends as a miss after 2 minutes.** The hand-off action's restore sets
   `SEGMENT_DOWNLOAD_TIMEOUT_MINS` to 2, and the bootstrap cases then download each pin.
 
