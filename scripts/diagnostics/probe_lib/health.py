@@ -478,8 +478,8 @@ def run_health(
             text, code = _with_alert_plane(container, text, code, None, prom, read)
             print(text)
             return code
-        # Nothing to gate: a Job-only role (media-volume, netpol-baseline), whose Jobs Flux
-        # already waits on, or a role with neither.
+        # Nothing to gate: a Job-only role (netpol-baseline), whose Jobs Flux already waits
+        # on, or a role with neither (media-volume).
         # DECIDED: PROBE_NOT_APPLICABLE, a skip (#7895), not exit 1, because exit 1 would make
         # `probe.py health <role>` unpassable on a healthy deploy.
         text, code = _with_alert_plane(

@@ -12,6 +12,7 @@ from datetime import timedelta
 import pytest
 from _promote_fakes import NOW, World, bundle_files, digest_of
 
+from deploy_tools import promote
 from deploy_tools.promote_lib import forward_only, verify_promotion as vp
 
 PINS = "k8s/roles/system-upgrade/defaults/main.yml"
@@ -68,6 +69,11 @@ def _decide(world, monkeypatch, capsys):
     return world.decide(monkeypatch, capsys, trigger=world.commits[-1])
 
 
+def _no_reset(world) -> tuple[str, ...]:
+    reads = promote.live_reads(world.clients(), world.repo, "master", NOW)
+    return promote.decide(reads).no_reset
+
+
 # The hold without a reset: what `decide` names
 
 
@@ -79,7 +85,7 @@ def test_a_revision_that_changes_longhorn_is_named_for_a_hold_without_reset(
     world.publish(t, files=_bundle(longhorn="a2", bento_pdf="b"))
     result = _decide(world, monkeypatch, capsys)
     assert result.outputs["verdict"] == "promote", result.stderr
-    assert result.outputs["no_reset"] == "longhorn"
+    assert _no_reset(world) == ("longhorn",)
     assert result.outputs["hold_form"] == "no-reset"
 
 
@@ -91,7 +97,7 @@ def test_a_revision_that_changes_only_bento_pdf_names_nothing_and_resets(
     world.publish(t, files=_bundle(longhorn="a", metallb="m", bento_pdf="b2"))
     result = _decide(world, monkeypatch, capsys)
     assert result.outputs["verdict"] == "promote", result.stderr
-    assert result.outputs["no_reset"] == ""
+    assert _no_reset(world) == ()
 
 
 def test_a_revision_that_drops_metallb_is_named_though_t_has_no_metallb_role(
@@ -100,7 +106,7 @@ def test_a_revision_that_drops_metallb_is_named_though_t_has_no_metallb_role(
     _settled_at(world, _base(world), _bundle(longhorn="a", metallb="m"))
     t = world.commit_files("drop metallb", {METALLB: None})
     world.publish(t, files=_bundle(longhorn="a"))
-    assert _decide(world, monkeypatch, capsys).outputs["no_reset"] == "metallb"
+    assert _no_reset(world) == ("metallb",)
 
 
 def test_unreadable_digests_count_every_forward_only_tag_as_changed():

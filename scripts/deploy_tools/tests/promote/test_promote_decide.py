@@ -28,8 +28,6 @@ NOTHING_MOVES = {
     "prior_digest": "",
     "reset_digest": "",
     "clears_hold": "false",
-    "no_reset": "",
-    "stateful": "",
     "hold_form": "reset",
     "suspended_hold": "",
     "supersedes": "",

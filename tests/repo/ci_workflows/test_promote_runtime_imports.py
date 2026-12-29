@@ -190,7 +190,7 @@ def test_every_file_a_promotion_runs_keeps_its_landing_waiting():
     entries = [REPO / entry for entry in no_dev_entries((PROMOTE,))]
     files = first_party_files(entries)
     assert {
-        "scripts/deploy_tools/promote_lib/wait.py",
+        "scripts/deploy_tools/promote_lib/verify_promotion.py",
         "hosts/lib/ci_verdict.py",
     } <= files
     missed = {path for path in files if not runs_in_promotion([path])}

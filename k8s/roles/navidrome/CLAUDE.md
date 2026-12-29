@@ -30,6 +30,9 @@ to its web UI and to Subsonic clients.
   so `k8s_autodeploy: true` lets Renovate automerge an image bump that migrates the
   index. A failed revision writes the stateful hold, and the operator reverts the claim
   through `docs/recovery/drills/volume-snapshot-drills.md`.
+- **The Deployment names `replicas: 1`.** A volume revert scales it to zero, and only the apply
+  that follows brings it back, from an explicit count
+  (`tests/longhorn/test_volume_revert_include.py::test_every_snapshot_role_restores_its_own_replicas`).
 - The Kustomization lists its dependencies (authelia, traefik, media-volume) in `dependsOn`, and
   its `wait` replaces the rollout wait.
 
@@ -47,7 +50,7 @@ to its web UI and to Subsonic clients.
   `ND_EXTAUTH_USERHEADER`, or their older names `ND_REVERSEPROXYWHITELIST` and
   `ND_REVERSEPROXYUSERHEADER`). Navidrome honours the user header on `/rest/` too, so on the
   unauthenticated route anyone could name any user
-  (`tests/services/media/test_navidrome_parked_route.py::test_navidrome_trusts_no_user_header_while_rest_skips_authelia`).
+  (`tests/services/media/test_navidrome_manifests.py::test_navidrome_trusts_no_user_header_while_rest_skips_authelia`).
 - **A wrong password on `/rest/` answers HTTP 200.** The Subsonic protocol reports the failure
   in the body, so CrowdSec's status-based scenarios never see a failed login there. The edge
   rate limit and each user's password strength are what stand in front of it. No CrowdSec
@@ -61,36 +64,12 @@ to its web UI and to Subsonic clients.
 - **Each user turns on scrobbling in the UI:** Personal settings, ListenBrainz, then paste the
   user token from listenbrainz.org/settings. Nothing about it is in git.
 - **The pod stays under the baseline fence** (`tests/k8s/edge/test_netpol_baseline_labels.py`).
-  Traefik and Prometheus are its only callers, and the baseline admits both.
+  Traefik is its only caller, and the baseline admits it.
 - **The pod reaches the internet and DNS, and no private address**, through the
   `navidrome-egress` policy
   (`tests/k8s/edge/test_app_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
   Everything it dials is on the internet: ListenBrainz, Deezer and the login page's background
   images. A plugin or setting that dials a private address needs a rule in the policy
   (`scripts/renderer/builders/edge.py:egress`).
-- **`/metrics` is on, with no password.** `ND_PROMETHEUS_ENABLED` serves it on the UI port,
-  and the `navidrome` scrape job reads it. The route keeps `/metrics` behind
-  Authelia, because only `/rest/` bypasses it.
-- **The route is gated on the replica count.** `k8s/roles/navidrome/builder.py:manifests`
-  writes `ingressroute.yaml` only while `navidrome_k8s_replicas` is above 0. Traefik re-reads
-  every IngressRoute on each config refresh and logs `no servers found for homelab/navidrome`
-  whenever the EndpointSlice behind one is empty — every ~20s, forever, burying every other
-  router error. Flux prunes by its inventory (`prune: true`), so a render that
-  drops the route deletes the live IngressRoute at that promotion. The entry's `hostname`
-  earns the route, so the render refuses a parked role whose builder does not also list it in
-  `OMITTED_DEFAULTS`
-  (`tests/services/media/test_navidrome_parked_route.py::test_a_parked_navidrome_that_still_earns_its_route_is_refused`).
 - **`Recreate` strategy**, not rolling: the data PVC is RWO, and
   SQLite wants one writer. A change that rolls it takes the service down briefly.
-
-## Parking it again
-
-Set `navidrome_k8s_replicas: 0`, drop `k8s_autodeploy_snapshot_pvcs` and turn
-`k8s_autodeploy` off (a snapshot-protected role must have a pod,
-`tests/longhorn/test_volume_revert_include.py::test_every_snapshot_role_restores_its_own_replicas`),
-and add `probe: false` to the `containers_list` entry so the derived ingress probe does not fire
-forever (`scripts/renderer/template_filters/ingress_probes.py:ingress_probe_targets`). Drop the
-entry's `metrics` item too, or the `navidrome` scrape job reads `up == 0` and pages. The route
-leaves with the replica count, once `builder.py` also sets
-`OMITTED_DEFAULTS = ["ingressroute.yaml"]`
-(`tests/services/media/test_navidrome_parked_route.py::test_a_parked_navidrome_renders_no_route`).

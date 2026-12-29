@@ -62,20 +62,16 @@ every revision that rolls the pod. Nothing reports a preference you change by ha
 The Jobs run only once the `qbittorrent` Kustomization reads Ready. A check such as `kubectl wait
 --for=condition=Available` returns at once during a roll, because the old pod satisfies it.
 
-Run `apply_prefs.py` by hand after a PVC restore that no roll follows, or to read drift between
-rolls. Run it from the repo root against the live pod's IP, with `--dry-run` first. It is
-**operator-only**: the agent guard denies `sops -d`, `--extract` included, because the
-credentials would land in the transcript. An agent hands the operator the command instead.
+To read the live preferences between rolls, run `probe.py qbit app/preferences` and compare them
+with `DESIRED`. It needs no password.
+
+After a volume restore that no roll follows, the old preferences stay, the seeding rules included.
+Delete the finished `qbittorrent-prefs` Job once, and Flux runs it again at its next reconcile.
+`kubectl -n homelab get jobs` gives its name. The delete is **operator-only**:
 
 ```bash
-QBT_USERNAME=$(sops -d --extract '["qbittorrent_username"]' secrets/values/qbittorrent_username.sops.env) \
-QBT_PASSWORD=$(sops -d --extract '["qbittorrent_password"]' secrets/values/qbittorrent_password.sops.env) \
-QBT_URL=http://<pod-ip>:8080 \
-uv run python k8s/roles/qbittorrent/files/apply_prefs.py --dry-run
+sudo k3s kubectl -n homelab delete job <the qbittorrent-prefs Job>
 ```
-
-Its exit codes are fixed: `EXIT_OK` (0), `EXIT_UNREACHABLE` (1), `EXIT_BAD_ARGS` (2) and
-`EXIT_DRIFT` (3, `--dry-run` only).
 
 - **No login is retried**, because `web_ui_max_auth_fail_count` is 5.
 - **The Jobs log in with `qbittorrent_username` and `qbittorrent_password`.** No other

@@ -36,7 +36,6 @@ def test_every_guard_exists_and_the_list_covers_every_hook_file():
         "scripts/validate/tests/pins/test_validate_cluster_pins.py",
         "scripts/validate/tests/repo_checks/test_every_validator_has_a_red_proof.py",
         "scripts/renderer/tests/bundle/test_renderer_standalone_map.py",
-        "scripts/tests/test_image_leg_paths_cover_test_imports.py",
         "tests/services/alertmanager/test_alertmanager_routing.py",
     ],
 )

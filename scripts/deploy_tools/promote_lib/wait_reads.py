@@ -1,4 +1,4 @@
-"""The live reads `promote.py land-wait` makes, against the forge, the host and the checkout.
+"""The live reads `wait.py:land_wait` makes, against the forge, the host and the checkout.
 
 `land_wait` takes a `wait.WaitReads`, so a test replaces one field and the wait never learns
 where a fact came from. `live_wait_reads` builds the one the CLI runs. Each read raises
@@ -102,7 +102,7 @@ def live_wait_reads(
     host: FluxHost | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> WaitReads:
-    """The reads `promote.py land-wait` makes, against the forge, the host and the checkouts.
+    """The reads `land_wait` makes, against the forge, the host and the checkouts.
 
     `repo` answers the git reads. The reboot schedule comes from this module's own checkout,
     which `classify.refuse_stale_code` holds level with master during a landing, because

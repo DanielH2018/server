@@ -489,7 +489,6 @@ generate the peer key, apply it on daniel-server, run one interactive `/login` a
 and register daniel-server's `~claude/.ssh/git_signing_ed25519.pub` on the agent's GitHub account
 as a Signing Key. `fanout.py place launch` refuses a host whose key is not registered.
 
-`k8s/roles/qbittorrent/files/apply_prefs.py` stays operator-run.
 `scripts/z2m/set_device_option.sh` runs as the agent: it logs in to the broker as the scoped
 `mqtt_agent_username`, whose password the claude-code host component renders into
 `/etc/homelab/mqtt-agent.json`, and decrypts nothing. The `z2m-device-setting` skill has the

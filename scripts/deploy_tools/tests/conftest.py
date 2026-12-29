@@ -83,7 +83,7 @@ def _no_syslog(tmp_path_factory, monkeypatch) -> None:
     Those modules build their subprocess env from `os.environ`, so the variable reaches them
     too. A send to the unbound path fails, and both callers of `Tools.logger` ignore a
     failed send. `test_land_annotation_is_intercepted` is the proof a landing honours it.
-    `promote.py land-wait`'s deploy annotation goes through the same socket, so its tests
+    `land_wait`'s deploy annotation goes through the same socket, so its tests
     send nothing to the host's syslog either.
     """
     monkeypatch.setenv(

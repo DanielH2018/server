@@ -450,9 +450,9 @@ ignore_names = [
   # Module globals or attributes a test monkeypatches.
   "_chown", "LOCK_TIMEOUT_SECONDS", "linkname",
   # TypedDict keys: the gh JSON shapes in land_lib/pr_json.py, and a monitor-bridge cache.
-  "messageHeadline", "messageBody", "changeType", "baseRefName", "changedFiles",
+  "messageHeadline", "messageBody", "baseRefName", "changedFiles",
   "headRefName", "headRefOid", "isCrossRepository", "isDraft", "mergeCommit",
-  "mergeStateStatus", "reviewDecision", "previous_filename", "submitted_at", "commit_id",
+  "reviewDecision", "previous_filename", "submitted_at", "commit_id",
   "expiry",
   # The IngressProbeTarget key the blackbox ingress template reads.
   "behind_sso",
@@ -557,7 +557,6 @@ extraPaths = [
   "k8s/roles/prowlarr/files",
   "k8s/roles/headlamp/files",
   "k8s/roles/observability/files",
-  "k8s/roles/media-volume/files",
   "k8s/roles/jellyfin/files",
   "k8s/roles/netpol-baseline/files",
   "k8s/roles/system-upgrade/files",

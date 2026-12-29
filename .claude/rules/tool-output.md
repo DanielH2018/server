@@ -18,7 +18,7 @@ below.
    one from a list of states.
 2. **Then list only the items that need attention, grouped by reason.** A healthy, done,
    landed or live item is counted, not listed. When many items share one reason, print the
-   reason once and the item count, not the reason after every name. `promote.py land-wait`
+   reason once and the item count, not the reason after every name. `promote_lib/wait.py:land_wait`
    prints `promotion at 64d8b24e, before M (5 Kustomizations)`, not five names each with the
    same note.
 3. **Put the full view behind a flag.** `--all` restores every row; `--waiting` and `--full`

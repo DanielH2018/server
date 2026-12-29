@@ -165,7 +165,6 @@ class LandingState:
         in_turn: Whether this landing holds the landing turn. An answer whose call ended
             without the turn clears it (`landing_actions._Answered`).
         asked: Whether this landing has asked for the turn.
-        queued: The seconds it stood in line for the turn.
         tested_head: The head a landing batch tested, whose pending run is Proving.
         conflicts: How many polls in a row read the PR as conflicting.
         ci_pending: await_ci's last answer while it was pending, for the timeout's message.
@@ -193,7 +192,6 @@ class LandingState:
     batched: bool = False
     in_turn: bool = False
     asked: bool = False
-    queued: int = 0
     tested_head: str = ""
     conflicts: int = 0
     ci_pending: str = ""
