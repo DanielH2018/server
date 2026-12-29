@@ -107,12 +107,14 @@ accessLog:
     names:
       StartUTC: drop
 
-{% if traefik_k8s_manage_crowdsec %}
 experimental:
   # Local plugins only: Traefik downloads an entry under `plugins` at every start, and serves no
   # route when that fails. Each key must match its Middleware's `plugin:` key and each moduleName
   # the manifest's `import` prefix; a mismatch disables every plugin.
   localPlugins:
+    sessionstrip:
+      moduleName: homelab/sessionstrip
+{% if traefik_k8s_manage_crowdsec %}
     bouncer:
       moduleName: {{ traefik_k8s_bouncer_plugin_module }}
     {{ traefik_k8s_realip_plugin_name }}:

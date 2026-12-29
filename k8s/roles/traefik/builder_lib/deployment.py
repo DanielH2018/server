@@ -48,8 +48,8 @@ def _startup_probe() -> Manifest:
     The target is the `traefik-edge-selfcheck` route: a router on the https entrypoint backed
     by `ping@internal`, so it carries the crowdsec middleware chain but depends on no other
     workload. Plugin missing: the router is rejected with all the others, the probe reads 404,
-    and kubelet restarts the container. Both plugins ship from ConfigMaps, so a restart does
-    not repair a broken one: the pod shows CrashLoopBackOff rather than green.
+    and kubelet restarts the container. Every plugin ships from a ConfigMap, so a restart
+    does not repair a broken one: the pod shows CrashLoopBackOff rather than green.
 
     A startupProbe rather than a liveness one: it is scoped to boot, when the plugins load, so
     a steady-state wobble in CrowdSec can never restart-loop the edge. It also
@@ -79,6 +79,8 @@ def _edge_container(
     mounts = [
         _mount("traefik-config", "/config", True),
         _mount("traefik-api-token", TOKEN_DIRECTORY, True),
+        # Traefik resolves ./plugins-local/src/<moduleName>/ against its working directory, /.
+        _mount("traefik-plugins", "/plugins-local", True),
     ]
     if gate:
         mounts.append(_mount("traefik-livesync-gate", "/etc/traefik-file", True))
@@ -87,11 +89,7 @@ def _edge_container(
     if acme:
         mounts.append(_mount("traefik-cloudflare", "/secrets", True))
     if crowdsec_on:
-        mounts += [
-            _mount("crowdsec-key", "/secrets/crowdsec", True),
-            # Traefik resolves ./plugins-local/src/<moduleName>/ against its working directory, /.
-            _mount("traefik-plugins", "/plugins-local", True),
-        ]
+        mounts.append(_mount("crowdsec-key", "/secrets/crowdsec", True))
     if acme:
         mounts.append(_mount("traefik-acme", "/data"))
     mounts += [
@@ -189,6 +187,36 @@ def _plugin_source(configmap: str, module: str, paths: dict[str, str]) -> Manife
     }
 
 
+def _plugins_volume(ctx: Context, crowdsec_on: bool) -> Manifest:
+    """Every plugin's source, in one volume.
+
+    One, because a second mount below a read-only one has no mount point.
+    """
+    # ConfigMap key is `traefik-plugin.yml`; only the projected name carries the leading dot.
+    manifest = {"traefik-plugin.yml": ".traefik.yml"}
+    sources = [
+        _plugin_source(
+            "traefik-sessionstrip",
+            "homelab/sessionstrip",
+            {"sessionstrip.go": "sessionstrip.go", **manifest},
+        )
+    ]
+    if crowdsec_on:
+        sources += [
+            _plugin_source(
+                "traefik-cloudflare-realip",
+                ctx["traefik_k8s_realip_plugin_module"],
+                {"cloudflarerealip.go": "cloudflarerealip.go", **manifest},
+            ),
+            _plugin_source(
+                "traefik-crowdsec-bouncer",
+                ctx["traefik_k8s_bouncer_plugin_module"],
+                {flat_key(path): path for path in bouncer_files(ctx)},
+            ),
+        ]
+    return {"name": "traefik-plugins", "projected": {"sources": sources}}
+
+
 def _api_token_volume() -> Manifest:
     """The three files an automounted token volume holds, for the one container that mounts it."""
     namespace = {"path": "namespace", "fieldRef": {"fieldPath": "metadata.namespace"}}
@@ -213,6 +241,7 @@ def _volumes(ctx: Context, acme: bool, crowdsec_on: bool, gate: bool) -> list[Ma
     volumes: list[Manifest] = [
         {"name": "traefik-config", "configMap": {"name": "traefik-static"}},
         _api_token_volume(),
+        _plugins_volume(ctx, crowdsec_on),
     ]
     if gate:
         # LiveSync token gate: file-provider dynamic config.
@@ -250,29 +279,6 @@ def _volumes(ctx: Context, acme: bool, crowdsec_on: bool, gate: bool) -> list[Ma
                     "secretName": "traefik-crowdsec",
                     "defaultMode": 0o440,
                     "items": [{"key": "lapi_key", "path": "lapi_key"}],
-                },
-            },
-            # One volume, because a second mount below a read-only one has no mount point.
-            {
-                "name": "traefik-plugins",
-                "projected": {
-                    "sources": [
-                        # ConfigMap key is `traefik-plugin.yml`; only the projected name
-                        # carries the leading dot.
-                        _plugin_source(
-                            "traefik-cloudflare-realip",
-                            ctx["traefik_k8s_realip_plugin_module"],
-                            {
-                                "cloudflarerealip.go": "cloudflarerealip.go",
-                                "traefik-plugin.yml": ".traefik.yml",
-                            },
-                        ),
-                        _plugin_source(
-                            "traefik-crowdsec-bouncer",
-                            ctx["traefik_k8s_bouncer_plugin_module"],
-                            {flat_key(path): path for path in bouncer_files(ctx)},
-                        ),
-                    ]
                 },
             },
         ]

@@ -304,7 +304,7 @@ def default_ingressroutes(
                         "kind": "Rule",
                         "match": f"Host(`{hostname}.{domain}`) && PathPrefix(`{prefix}`)",
                         "priority": 100,
-                        "middlewares": [{"name": proxied}],
+                        "middlewares": [{"name": proxied}, {"name": "session-strip"}],
                         "services": services,
                     }
                 ],
@@ -387,7 +387,7 @@ def ingressroutes(
     # retry replays a POST body a terminating backend already consumed.
     middlewares = [
         *({"name": middleware} for middleware in pre_auth_middlewares),
-        *([] if "auth_exempt" in ctx["container_item"] else [{"name": "authelia"}]),
+        *_session_middlewares(ctx["container_item"]),
         *({"name": middleware} for middleware in extra_middlewares),
     ]
     return [
@@ -414,6 +414,18 @@ def ingressroutes(
         }
         for host, limiter, suffix, tls_option, host_only in routes
     ]
+
+
+def _session_middlewares(entry: Mapping[str, Any]) -> list[Manifest]:
+    """What a host route of `entry` does with the sign-in cookie.
+
+    A gated route names the `authelia` chain, which ends with `session-strip`. An
+    `auth_exempt` one names the strip alone. The portal's routes name neither, because
+    Authelia reads the cookie there.
+    """
+    if entry["name"] == "authelia":
+        return []
+    return [{"name": "session-strip" if "auth_exempt" in entry else "authelia"}]
 
 
 def same_origin_clause(host: str) -> str:
@@ -477,7 +489,7 @@ def monitoring_route(
                     "kind": "Rule",
                     "match": f"Host(`{host}`) && PathPrefix(`{path_prefix}`) && ({clients})",
                     "priority": 100,
-                    "middlewares": [{"name": "rate-limit"}],
+                    "middlewares": [{"name": "rate-limit"}, {"name": "session-strip"}],
                     "services": [{"name": name, "port": entry["port"]}],
                 }
             ],
