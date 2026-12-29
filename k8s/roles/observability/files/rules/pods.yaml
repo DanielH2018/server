@@ -10,10 +10,11 @@
 #   Prometheus half. The update-line half is a LogQL rule in loki-homelab's homelab-logs.yaml,
 #   which never reaches `ALERTS`, so nothing here can see it.
 # - kube-state-metrics exports each CronJob's `kube_cronjob_status_last_successful_time`, which
-#   only moves when a run exits 0, and its `kube_cronjob_status_last_schedule_time`.
+#   only moves when a run exits 0, and its `kube_cronjob_status_last_schedule_time`. A CronJob
+#   that was never scheduled has neither, so `kube_cronjob_created` stands in for it.
 #
 # THE LITERALS. tests/services/alert_rules/test_pods_rule_literals.py holds every rendered
-# CronJob to what the two CronJob rules assume, a run a day and a deadline under the hold, and
+# CronJob to what the CronJob rules assume, a run a day and a deadline under the hold, and
 # the autofix-bridge `check` literal to autofix.py.
 #
 # `service` NAMES THE THING CHECKED (the DECIDED block in bridge-exporter.yaml). The autofix-bridge rules report on the remediation loop itself, so they
@@ -166,3 +167,31 @@ groups:
             {{ $labels.cronjob }} last succeeded {{ $value | humanizeDuration }} ago, so it is
             suspended, not scheduling, or every run since has failed. Read `kubectl -n
             {{ $labels.namespace }} get cronjob {{ $labels.cronjob }}` and its newest Job's log.
+      # A CronJob the controller has never scheduled has neither run clock, so the two rules above
+      # cannot judge it. 259200s is three periods of a daily job. A job suspended at any time in
+      # that window stays quiet, so one that was just resumed gets its three days too.
+      - alert: CronJobNeverScheduled
+        expr: |
+          (
+            time()
+              - kube_cronjob_created{cronjob!~"configarr|daily-backup|longhorn-restore-drill|trim|weekly-backup-d[0-9]+|zot-tagger"}
+            > 259200
+            unless on(namespace, cronjob) kube_cronjob_status_last_schedule_time
+            unless on(namespace, cronjob) (max_over_time(kube_cronjob_spec_suspend[3d]) > 0)
+          )
+          * on(namespace, cronjob) group_left(service)
+            (
+                homelab:cronjob_service:info
+              or on(namespace, cronjob)
+                label_replace(group by (namespace, cronjob) (kube_cronjob_created), "service", "unmapped", "", "")
+            )
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: >-
+            {{ $labels.namespace }}/{{ $labels.cronjob }}: the CronJob has never been scheduled.
+          description: >-
+            {{ $labels.cronjob }} was created {{ $value | humanizeDuration }} ago and has started no
+            run. Read its schedule and time zone in `kubectl -n {{ $labels.namespace }} describe
+            cronjob {{ $labels.cronjob }}`, and the events there.

@@ -2,8 +2,8 @@
 
 The rule file is plain YAML, so each `check` label and Deployment name is a literal that mirrors
 a rendered manifest or a constant in a script. A Deployment that changed name would leave a rule
-reading an object that no longer exists and staying quiet. CronJobFailed and CronJobStale read
-every CronJob, so each rendered one must run daily, end inside the hold, and map to its role.
+reading an object that no longer exists and staying quiet. The CronJob rules read every
+CronJob, so each rendered one must run daily, end inside the hold, and map to its role.
 `test_pod_producer_rule_literals.py` does the same for `pod-producers.yaml`.
 
 Run: uv run pytest tests/services/alert_rules/test_pods_rule_literals.py
@@ -92,16 +92,24 @@ def rendered_cronjobs() -> dict[str, tuple[str, dict]]:
 def cronjob_problems(
     rules: dict[str, dict], mapping: str, cronjobs: dict[str, tuple[str, dict]]
 ) -> list[str]:
-    """Each CronJob that CronJobFailed or CronJobStale would judge wrongly."""
+    """Each CronJob that a CronJob rule would judge wrongly."""
     skipped = re.search(r'cronjob!~"([^"]+)"', expr(rules, "CronJobFailed"))
+    unscheduled = re.search(r'cronjob!~"([^"]+)"', expr(rules, "CronJobNeverScheduled"))
     suffix = re.search(r'"service", "\$1", "cronjob", "([^"]+)"', mapping)
-    assert skipped and suffix, "the exclusion list or the mapping regex cannot be read"
+    assert skipped and unscheduled and suffix, (
+        "an exclusion list or the mapping regex cannot be read"
+    )
     hold = hold_seconds(rules["CronJobFailed"]["for"])
     problems = []
     for name, (role, spec) in sorted(cronjobs.items()):
+        daily = spec["schedule"].split()[2:] == ["*"] * 3
+        if not daily and not re.fullmatch(unscheduled[1], name):
+            problems.append(
+                f"{name}: does not run daily, so CronJobNeverScheduled would fire"
+            )
         if re.fullmatch(skipped[1], name):
             continue
-        if spec["schedule"].split()[2:] != ["*"] * 3:
+        if not daily:
             problems.append(f"{name}: does not run daily, so CronJobStale would fire")
         deadline = spec["jobTemplate"]["spec"].get("activeDeadlineSeconds")
         if deadline is None or deadline >= hold:
@@ -147,8 +155,8 @@ def test_a_cronjob_the_rules_would_misjudge_is_flagged(
     job = {"spec": {"activeDeadlineSeconds": deadline}}
     cronjobs = {name: (role, {"schedule": schedule, "jobTemplate": job})}
     rules = rules_by_name(RULES.read_text())
-    [problem] = cronjob_problems(rules, cronjob_mapping(), cronjobs)
-    assert flagged in problem, problem
+    problems = cronjob_problems(rules, cronjob_mapping(), cronjobs)
+    assert problems and all(flagged in p for p in problems), problems
 
 
 def test_the_rules_name_what_the_roles_and_the_script_render():

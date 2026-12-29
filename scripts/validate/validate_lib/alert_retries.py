@@ -53,6 +53,7 @@ CONFIRMED: dict[str, str] = {
     "CloudflareDdnsUpdateFailing": "Counts more than one failed update in three cycles.",
     "ConfigarrSyncLoggedError": "Counts two pods, and a failed sync's Job runs a second.",
     "ConfigarrSyncFailed": "The Job runs a second pod, whose success clears the alert inside its `for: 10m`.",
+    "CronJobNeverScheduled": "`for: 5m`; the range only keeps a job that was suspended quiet.",
     "CrowdSecAppSecVerifyFailed": "The crowdsec-jobs sidecar runs a failed job again before it exports.",
     "CrowdSecHomeAllowlistFailed": "The crowdsec-jobs sidecar runs a failed job again before it exports.",
     "CrowdSecRemoteAllowlistFailed": "The crowdsec-jobs sidecar runs a failed job again before it exports.",

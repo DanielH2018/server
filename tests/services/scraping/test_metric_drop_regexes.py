@@ -136,6 +136,16 @@ MUST_KEEP = [
     ),
     (
         "kube-state-metrics",
+        "kube_cronjob_created",
+        "CronJobNeverScheduled and homelab:cronjob_service:info in observability's files/rules start from it",
+    ),
+    (
+        "kube-state-metrics",
+        "kube_cronjob_spec_suspend",
+        "CronJobNeverScheduled in observability's files/rules/pods.yaml stays quiet on it",
+    ),
+    (
+        "kube-state-metrics",
         "kube_service_status_load_balancer_ingress",
         "MosquittoLanAddressNotPinned in observability's files/rules/k8s-services.yaml reads it",
     ),

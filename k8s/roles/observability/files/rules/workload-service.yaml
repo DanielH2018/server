@@ -91,7 +91,7 @@ groups:
         expr: |
           group by (namespace, cronjob, service) (
             label_replace(
-              kube_cronjob_status_last_schedule_time,
+              kube_cronjob_created,
               "service", "$1", "cronjob", "(.+?)(?:-(?:addons|app-keys|archive-pruner|export|home-ips|tagger))?"
             )
           )

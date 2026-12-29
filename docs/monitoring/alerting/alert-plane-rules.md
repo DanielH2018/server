@@ -7,9 +7,12 @@ alerts, which inhibits mute which alerts, and how a host check reports.
 
 ## Alertmanager and kube-state-metrics wiring
 
-kube-state-metrics collects CronJobs for their two run clocks. The Prometheus job drops every
-other CronJob family. `CronJobFailed` and `CronJobStale`, in the `pods` rule group, read the two
-clocks of every CronJob that no other rule judges, so a new CronJob needs no rule of its own. The
+kube-state-metrics collects CronJobs for their two run clocks, their creation time and whether
+they are suspended. The Prometheus job drops every other CronJob family. `CronJobFailed` and
+`CronJobStale`, in the `pods` rule group, read the two clocks of every CronJob that no other rule
+judges, so a new CronJob needs no rule of its own. `CronJobNeverScheduled` covers a CronJob that
+has no clocks yet: it fires three days after creation, or three days after the job was last
+suspended. No rule reports a deleted CronJob, because every series goes with the object. The
 `pods` group also reads the autofix-bridge exporter and the cloudflare-ddns Deployment's
 availability. The `pod-producers` group judges
 configarr's sync Jobs from `kube_job_status_*`, selecting them by name, because
@@ -345,7 +348,7 @@ one service join.
 - `files/rules/extra-probes.yaml` holds the rules for the hand-written probes. Its per-target
   alerts take `service` from the `blackbox-extra` scrape job, so their rule labels carry none.
 - `files/rules/pods.yaml` holds the rules for autofix-bridge, the cloudflare-ddns
-  Deployments, and the n8n-export, karakeep-archive-pruner and longhorn-seed CronJobs.
+  Deployment, and every CronJob that no other rule judges.
 
 ## hosts.yaml
 
