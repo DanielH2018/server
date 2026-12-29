@@ -107,7 +107,7 @@ ruler's firing alerts each cycle and serves them as `homelab_log_alert`
 (`k8s/roles/monitor-bridge/files/log_alerts.py:firing`). The name is its own, so the escalation rule,
 the deploy soak and `probe.py health`, which read `ALERTS`, do not count them.
 
-## Host-plane rule tables
+## Wired-link and updater rules
 
 `WiredLinkDown` reads every node whose host_vars set
 `k3s_node_static_link`, reading that link's `carrier` and `operstate`.

@@ -441,6 +441,75 @@ tests:
                 `sudo /usr/lib/homelab/homelab-updater --clear-hold`. homelab_host_reconcile_ok has
                 read 0 for 15 minutes.
               runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+
+  # One rule fires once for each host it holds for, and each alert names its own host. The
+  # missing-series arm pairs `up` with the timestamp by host, so daniel-box's series does not
+  # hide that daniel-server serves none.
+  - interval: 1m
+    input_series:
+      - series: 'homelab_host_reconcile_ok{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x20'
+      - series: 'homelab_host_reconcile_ok{instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '0x20'
+      - series: 'homelab_host_reconcile_ok{instance="daniel-pi5", job="node", origin="daniel-pi5"}'
+        values: '1x20'
+      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x20'
+      - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '1x20'
+      - series: 'homelab_host_update_success_timestamp_seconds{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0+60x20'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: HostReconcileFailed
+        exp_alerts:
+          - exp_labels:
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: critical
+              service: daniel-box
+            exp_annotations:
+              summary: >-
+                daniel-box: the homelab package reconcile failed, so it holds for a newer version.
+              description: >-
+                Read `journalctl -u homelab-updater -u homelab-reconcile` on daniel-box and fix the
+                cause. A newer host package installs by itself, once. Otherwise run
+                `sudo /usr/lib/homelab/homelab-updater --clear-hold`. homelab_host_reconcile_ok has
+                read 0 for 15 minutes.
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+          - exp_labels:
+              instance: daniel-server
+              job: node
+              origin: daniel-server
+              severity: critical
+              service: daniel-server
+            exp_annotations:
+              summary: >-
+                daniel-server: the homelab package reconcile failed, so it holds for a newer version.
+              description: >-
+                Read `journalctl -u homelab-updater -u homelab-reconcile` on daniel-server and fix
+                the cause. A newer host package installs by itself, once. Otherwise run
+                `sudo /usr/lib/homelab/homelab-updater --clear-hold`. homelab_host_reconcile_ok has
+                read 0 for 15 minutes.
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+      - eval_time: 6m
+        alertname: HostUpdateStale
+        exp_alerts:
+          - exp_labels:
+              job: node
+              origin: daniel-server
+              severity: critical
+              service: daniel-server
+            exp_annotations:
+              summary: 'daniel-server: no successful homelab update for 60 minutes.'
+              description: >-
+                Read `systemctl status homelab-updater.timer` and `journalctl -u homelab-updater` on
+                daniel-server. No homelab-updater run there has succeeded in 60 minutes, or
+                its exporter is up and serves no success timestamp. The runbook lists what leaves it
+                stale.
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+
   - interval: 1m
     input_series:
       - series: 'homelab_host_update_success_timestamp_seconds{instance="daniel-box", job="node", origin="daniel-box"}'
