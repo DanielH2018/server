@@ -9,10 +9,12 @@ Each FTL serves Pi-hole v6's REST API on its web port, and each instance has its
 
 - every declared adlist that is absent is added, and one whose `enabled` differs is updated;
 - the declared state is read back, so a write the API accepted and did not store fails;
-- if either instance changed, gravity rebuilds on both, so the two stay equivalent. Each run
-  downloads big.oisd and takes about one to two minutes.
+- if either instance changed, or holds a declared adlist written after its gravity last
+  finished, gravity rebuilds on both, so the two stay equivalent. Each rebuild downloads
+  big.oisd and takes about one to two minutes.
 
-A second run with the same declaration writes nothing and rebuilds nothing.
+A second run with the same declaration writes nothing, and rebuilds nothing once a rebuild has
+finished.
 
 Each instance gets one login and no retry, and its session is deleted on the way out. FTL caps
 its API sessions (`webserver.api.max_sessions`), and pihole-exporter needs a free one on every
@@ -216,6 +218,21 @@ def reconcile(api: Api, declared: Mapping) -> list[str]:
     return [f"{api.name}: {line}" for line in lines]
 
 
+def unbuilt(api: Api, declared: Mapping) -> list[str]:
+    """Each declared adlist written after gravity last finished, as a line naming it.
+
+    A rebuild that failed leaves the list in place, so `reconcile` finds no drift on the next
+    run. Both timestamps live in gravity.db, which is state a Job can read back.
+    """
+    built = api.json("GET", "/api/stats/summary")["gravity"]["last_update"]
+    live = api.adlists()
+    return [
+        f"{api.name}: adlist {entry['address']} changed after the last finished rebuild"
+        for entry in declared["adlists"]
+        if live[entry["address"]]["date_modified"] > built
+    ]
+
+
 def rebuild(api: Api) -> str:
     """Rebuilds gravity on one instance.
 
@@ -247,7 +264,7 @@ def targets(value: str) -> list[tuple[str, str]]:
 
 
 def run(env: Mapping[str, str], opener: Callable = open_url) -> list[str]:
-    """Reconciles every instance, then rebuilds gravity on all of them if any changed.
+    """Reconciles every instance, then rebuilds gravity on all of them if any needs it.
 
     Raises:
         Failed: The first step that failed.
@@ -262,7 +279,8 @@ def run(env: Mapping[str, str], opener: Callable = open_url) -> list[str]:
     try:
         for api in apis:
             api.login(password)
-            lines += reconcile(api, declared)
+            # A list this run wrote is reported once, as the write.
+            lines += reconcile(api, declared) or unbuilt(api, declared)
         if lines:
             lines += [rebuild(api) for api in apis]
         else:
