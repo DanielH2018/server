@@ -1,10 +1,10 @@
-"""system-upgrade's manifests: the two k3s Plans, the gates' identity and the namespace fence.
+"""system-upgrade's manifests: the three k3s Plans, the gates' identity and the namespace fence.
 
 The controller and the Plan CRD are vendored files under `files/upstream/`, which the
 renderer attaches to the tag as they are.
 """
 
-from renderer.builders.payload import role_scripts
+from renderer.builders.payload import role_file, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest_job import (
     NOBODY,
@@ -16,11 +16,14 @@ from renderer.renderer_lib.digest_job import (
 )
 
 NAMESPACE = "system-upgrade"
-# Both Plans name this account in `serviceAccountName`, because SUC's own `system-upgrade`
+# Every Plan names this account in `serviceAccountName`, because SUC's own `system-upgrade`
 # account cannot read Longhorn. SUC hashes `serviceAccountName` into the Plan's `latestHash`,
 # so a change of this name re-runs the Jobs on every selected node. The Role's name and
 # rules are not hashed.
 ACCOUNT = "k3s-plan"
+PI = "daniel-pi5"
+# No tag: SUC adds the Plan's version as one.
+UPGRADE_IMAGE = "rancher/k3s-upgrade"
 RBAC = "rbac.authorization.k8s.io"
 
 
@@ -39,13 +42,23 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "networkpolicy.yaml": [default_deny_ingress()],
         "plan-k3s-agent.yaml": [
-            plan(ctx, "agent", agent, ctx["system_upgrade_agent_deadline_secs"])
+            gated_plan(ctx, "agent", agent, ctx["system_upgrade_agent_deadline_secs"])
         ],
         "plan-k3s-server.yaml": [
-            plan(ctx, "server", server, ctx["system_upgrade_server_deadline_secs"])
+            gated_plan(
+                ctx, "server", server, ctx["system_upgrade_server_deadline_secs"]
+            )
         ],
         "rbac.yaml": rbac(),
     }
+
+
+# DECIDED: daniel-pi5's Plan is deferred, and `verify` writes no Job for daniel-pi5, so nothing
+# waits for a Pi that is off, full or failing. `flux_health_check_exprs` reaches `<tag>` alone,
+# and Flux reads a Plan with no such expression as healthy whatever its Job does.
+def deferred(ctx: Context) -> dict[str, list[Manifest]]:
+    """`system-upgrade-deferred`: the Plan `k3s-pi`, applied once the other two are Complete."""
+    return {"plan-k3s-pi.yaml": [pi_plan(ctx)]}
 
 
 def verify(ctx: Context) -> dict[str, list[Manifest]]:
@@ -133,13 +146,13 @@ def default_deny_ingress() -> Manifest:
     }
 
 
-def plan(ctx: Context, mode: str, control_plane: Manifest, deadline: int) -> Manifest:
+def gated_plan(
+    ctx: Context, mode: str, control_plane: Manifest, deadline: int
+) -> Manifest:
     """The Plan `k3s-<mode>`, which upgrades the nodes of `system_upgrade_nodes` it selects.
 
-    An empty list selects `no-node-selected`, a hostname no node carries. `concurrency: 1`
-    with no cordon and no drain, because the runbook neither cordons nor drains and a failed
-    Job would leave a cordoned node cordoned. `prepare` runs the gate script from the host
-    package, so a node without the package fails `prepare`, the closed direction.
+    `prepare` runs the gate script from the host package, so a node without the package fails
+    `prepare`, the closed direction.
 
     Args:
         ctx: The role's render context.
@@ -147,37 +160,100 @@ def plan(ctx: Context, mode: str, control_plane: Manifest, deadline: int) -> Man
         control_plane: The match expression on the control-plane label.
         deadline: The Plan's `jobActiveDeadlineSecs`.
     """
+    prepare = {
+        "image": ctx["k8s_python_image"],
+        "command": ["python3"],
+        "args": ["/host/usr/lib/homelab/k3s_gates.py", mode, "--host-root", "/host"],
+    }
+    return plan(
+        ctx,
+        f"k3s-{mode}",
+        [control_plane, _hostnames(ctx["system_upgrade_nodes"])],
+        deadline,
+        {"prepare": prepare, "upgrade": {"image": UPGRADE_IMAGE}},
+    )
+
+
+def pi_plan(ctx: Context) -> Manifest:
+    """The Plan `k3s-pi`, which upgrades daniel-pi5 behind checks of its own.
+
+    An empty `system_upgrade_nodes` pauses it too. Its Job has no deadline and its pod tolerates
+    a node that is down, so for a Pi that is off the pod waits on it and starts when it returns.
+    A deadline would end the wait in a failed Job, which SUC does not run again.
+    """
+    script = role_file(ctx, "files/k3s_pi_upgrade.sh")
+
+    def step(mode: str, env: list[Manifest]) -> Manifest:
+        return {
+            "image": UPGRADE_IMAGE,
+            "command": ["sh", "-c"],
+            "args": [script, "k3s_pi_upgrade.sh", mode],
+            "envs": env,
+        }
+
+    node = {
+        "name": "NODE_NAME",
+        "valueFrom": {"fieldRef": {"fieldPath": "spec.nodeName"}},
+    }
+    digest = {"name": "K3S_SHA256", "value": ctx["k3s_binary_sha256_arm64"]}
+    return plan(
+        ctx,
+        "k3s-pi",
+        [_hostnames([PI] if ctx["system_upgrade_nodes"] else [])],
+        0,
+        {
+            "tolerations": [
+                {
+                    "key": "homelab/host",
+                    "operator": "Equal",
+                    "value": PI,
+                    "effect": "NoSchedule",
+                },
+                {"key": "node.kubernetes.io/not-ready", "operator": "Exists"},
+                {"key": "node.kubernetes.io/unreachable", "operator": "Exists"},
+            ],
+            "prepare": step("prepare", [node]),
+            "upgrade": step("upgrade", [digest]),
+        },
+    )
+
+
+def _hostnames(nodes: list[str]) -> Manifest:
+    """The match expression for `nodes`. An empty list names a host no node carries."""
+    return {
+        "key": "kubernetes.io/hostname",
+        "operator": "In",
+        "values": nodes or ["no-node-selected"],
+    }
+
+
+def plan(
+    ctx: Context, name: str, select: list[Manifest], deadline: int, steps: Manifest
+) -> Manifest:
+    """A Plan at the k3s pin, less the nodes that carry the pause label.
+
+    `concurrency: 1` with no cordon and no drain, because the runbook neither cordons nor
+    drains and a failed Job would leave a cordoned node cordoned.
+
+    Args:
+        ctx: The role's render context.
+        name: The Plan's name.
+        select: The match expressions of the nodes it upgrades.
+        deadline: `jobActiveDeadlineSecs`, where 0 is no deadline.
+        steps: The spec's `prepare` and `upgrade`, and any `tolerations`.
+    """
+    paused = {"key": "homelab/k3s-upgrade-paused", "operator": "DoesNotExist"}
     return {
         "apiVersion": "upgrade.cattle.io/v1",
         "kind": "Plan",
-        "metadata": {"name": f"k3s-{mode}", "namespace": NAMESPACE},
+        "metadata": {"name": name, "namespace": NAMESPACE},
         "spec": {
             "concurrency": 1,
             "version": ctx["k3s_version"],
             "serviceAccountName": ACCOUNT,
             "jobActiveDeadlineSecs": deadline,
-            "nodeSelector": {
-                "matchExpressions": [
-                    control_plane,
-                    {
-                        "key": "kubernetes.io/hostname",
-                        "operator": "In",
-                        "values": ctx["system_upgrade_nodes"] or ["no-node-selected"],
-                    },
-                    {"key": "homelab/k3s-upgrade-paused", "operator": "DoesNotExist"},
-                ]
-            },
-            "prepare": {
-                "image": ctx["k8s_python_image"],
-                "command": ["python3"],
-                "args": [
-                    "/host/usr/lib/homelab/k3s_gates.py",
-                    mode,
-                    "--host-root",
-                    "/host",
-                ],
-            },
-            "upgrade": {"image": "rancher/k3s-upgrade"},
+            "nodeSelector": {"matchExpressions": [*select, paused]},
+            **steps,
         },
     }
 

@@ -1,6 +1,6 @@
-# system-upgrade — system-upgrade-controller and the two k3s Plans
+# system-upgrade — system-upgrade-controller and the three k3s Plans
 
-The controller (SUC), its Plan CRD and two Plans, `k3s-server` and `k3s-agent`, in the
+The controller (SUC), its Plan CRD and three Plans, `k3s-server`, `k3s-agent` and `k3s-pi`, in the
 `system-upgrade` namespace. SUC replaces the k3s binary on the nodes the Plans select, and
 nothing else upgrades k3s. The decision is
 `docs/adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md`.
@@ -14,14 +14,21 @@ nothing else upgrades k3s. The decision is
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **The Plans select the nodes in `system_upgrade_nodes`.** The list in `defaults/main.yml` holds
+- **Two Plans select the nodes in `system_upgrade_nodes`.** The list in `defaults/main.yml` holds
   `daniel-box` and `daniel-server`. A node joins the list only after its
-  host package installs the `k3s-gates` component, because each Plan's `prepare` runs
-  `/host/usr/lib/homelab/k3s_gates.py`. Both Plans render an empty list as
+  host package installs the `k3s-gates` component, because these Plans' `prepare` runs
+  `/host/usr/lib/homelab/k3s_gates.py`. All three Plans render an empty list as
   `no-node-selected`, a hostname no node carries, and setting the list back to empty is the
   durable pause.
   `k8s/roles/system-upgrade/tests/test_system_upgrade_role.py` holds that an empty
   list matches no node.
+- **`k3s-pi` upgrades daniel-pi5, and nothing waits for it.** `builder.py:deferred` puts it in
+  `system-upgrade-deferred`, which carries no health expressions, so Flux reads it as healthy
+  whatever its Job does. Never add daniel-pi5 to `system_upgrade_nodes`: each listed node gates
+  promotion. The Job runs `files/k3s_pi_upgrade.sh`, whose checks wait rather than fail, because
+  SUC does not run a failed Job again. It checks the new binary against
+  `k3s_binary_sha256_arm64` before the install, where the other nodes are checked after it.
+  `k8s/roles/system-upgrade/tests/test_k3s_pi_upgrade.py` holds all of this.
 - **The k3s pin lives in `defaults/main.yml`.** `k3s_version`, `k3s_install_script_url` and
   `k3s_install_script_sha256` live here, so a pin change routes to this Flux-owned tag.
   `hosts/bootstrap-host.sh` installs that version on a fresh host. `SYSTEM_UPGRADE_DEFAULTS` in
@@ -39,13 +46,11 @@ nothing else upgrades k3s. The decision is
     `priorityClassName` to the platform tier's class. It also sets the controller's
     requests and limits, because a BestEffort pod is evicted first under memory pressure
     whatever its class. Changing them rolls the controller pod.
-  - `system-upgrade-controller-env.yaml` sets the Job deadline bounds (3600 and 5400) and the
-    Job backoff limit.
-    The controller reads its environment at start, so a later change to either bound or to
-    the backoff limit needs a restart of the controller pod, which the Kustomization does not
-    trigger. A change to this patch lands with every selected node paused through
-    `homelab/k3s-upgrade-paused`. The operator restarts the controller, waits for its
-    rollout, and only then removes the label, so no Job starts under the old environment.
+  - `system-upgrade-controller-env.yaml` sets the default Job deadline, no maximum, and the Job
+    backoff limit. A maximum would also end `k3s-pi`'s Job, which has no deadline.
+    The controller reads its environment at start, so a change moves `checksum/controller-env` in
+    the other patch, which rolls the pod. The role test prints a stale checksum. Never change this
+    patch in the PR that moves `k3s_version`, or a Job can start under the old environment.
 - **The tag renders `prune: false`** (`flux_prune: false`, with the `DECIDED:` marker beside it
   in `defaults/main.yml`), because its render holds the Plan CRD and
   `scripts/renderer/tests/bundle/test_renderer_crd_census.py` refuses a CRD under prune. A Plan
@@ -53,7 +58,7 @@ nothing else upgrades k3s. The decision is
   `kubectl -n system-upgrade delete plan <name>`.
 - **The tag is forward-only** (`flux_forward_only: true`). A failed or timed-out revision holds
   without a reset, so `promote` never lowers the Plans below a version a node already runs.
-- **The Kustomization judges the Plans.** `flux_health_check_exprs` and `flux_timeout` in
+- **The Kustomization judges the two gated Plans.** `flux_health_check_exprs` and `flux_timeout` in
   `defaults/main.yml` render as `spec.healthCheckExprs` and `spec.timeout`
   (`scripts/lib/k8s_roles.py:role_defaults`). The expressions compare `status.latestVersion` with the
   Plan's own `spec.version` after SUC's `+` to `-` mapping, because a Plan has no
@@ -72,7 +77,7 @@ nothing else upgrades k3s. The decision is
   (`k8s/roles/system-upgrade/builder.py:default_deny_ingress`). The controller
   declares no container port, so no netpol-baseline probe row can prove the policy live, and
   the render test is the whole proof.
-- **`prepare` runs a script the host package ships.** `/host/usr/lib/homelab/k3s_gates.py`
+- **The gated Plans' `prepare` runs a script the host package ships.** `/host/usr/lib/homelab/k3s_gates.py`
   comes from the `k3s-gates` component (`hosts/components/k3s-gates/component.yml`). A Plan
   that selects a node without it fails `prepare`, the closed direction.
 - **`system-upgrade-verify` compares each node's binary with the pin.** The renderer
@@ -95,7 +100,7 @@ nothing else upgrades k3s. The decision is
 SUC and `homelab-k3s-restart` change state with no human in the loop. This section is their
 contract.
 
-- **Scope.** SUC replaces the k3s binary with the pinned version on a selected node, and never
+- **Scope.** SUC replaces the k3s binary with the pinned version on a selected node, daniel-pi5 last, and never
   drains, cordons or downgrades. The restart unit restarts one k3s unit once per changed config
   hash, inside the window.
 - **Mode and arming.** `system_upgrade_nodes`, the node pause label `homelab/k3s-upgrade-paused`,

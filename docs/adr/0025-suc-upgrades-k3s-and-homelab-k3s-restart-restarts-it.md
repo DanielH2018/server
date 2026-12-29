@@ -39,6 +39,12 @@ unattended, and each runs only behind a gate and, for the restart unit, inside a
   `k3s-agent`. The pin `k3s_version` lives in that role, so a bump deploys like any other change.
   SUC upgrades the server first, because Kubernetes forbids a kubelet newer than its API server. The
   Plans neither cordon nor drain, which matches the runbook.
+- **daniel-pi5.** A third Plan, `k3s-pi`, upgrades daniel-pi5 after the other two. The Pi may be off
+  at any time, so nothing waits for it. The Plan ships in `system-upgrade-deferred`, which has no
+  health expressions, no verify Job covers the Pi, and `k3s_gates.py:check_suc_idle` leaves its Job
+  out. The Job has no deadline, because SUC does not run a failed Job again. A Pi that comes back
+  therefore finds its Job waiting. The Job's own script checks the node, its disk, the server's
+  version and the new binary's sum, so the Pi needs no `k3s-gates` component.
 - **Gates.** One stdlib script, `hosts/lib/k3s_gates.py`, runs in each Plan's `prepare` container
   and refuses on a read error, a missing member or an empty list. It checks Longhorn volume health
   and in-progress backups, node readiness, the CoreDNS rollout, a windowed restart in progress and a
@@ -75,6 +81,8 @@ These were rejected.
 - **Rehearse in k3d.** In a k3d node the k3s process is the container's entrypoint, so a binary
   replacement never takes the path a real node takes. The rehearsal uses a throwaway k3s guest on
   daniel-server, a systemd host like daniel-box.
+- **Upgrade daniel-pi5 by hand.** This was the rule until 2026-12-29, because a Pi in the first two
+  Plans would hold back every k3s upgrade while it was off.
 - **Read a Flux status as the evidence for a selector-only change.** Such a change keeps the Plan's
   version and hash, so Flux can read Current before any Job exists. The evidence is the node's
   `plan.upgrade.cattle.io/<plan>` label.
@@ -90,6 +98,8 @@ These were rejected.
 - **The Job installs a binary that nothing on the node checks.** `rancher/k3s-upgrade` is pulled by
   tag. A verify Job per node hashes the binary against the pinned sum. It catches a mismatch after
   the upgrade Job ran and before `last-good` moves.
+- **daniel-pi5 can stay behind unseen for a day.** `K3sNodeVersionSkew` reports it after 24 hours,
+  and the other two nodes after 2.
 - **A rehearsal is not production.** The rehearsal guest runs the server Plan without `prepare`, on
   one node with no Longhorn. The gates rest on their fixtures and on a parity test against the
   runbook's own predicates.

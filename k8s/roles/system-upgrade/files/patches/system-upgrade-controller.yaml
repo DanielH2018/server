@@ -11,6 +11,10 @@ metadata:
   namespace: system-upgrade
 spec:
   template:
+    metadata:
+      annotations:
+        # sha256 of the data in system-upgrade-controller-env.yaml, as sorted JSON.
+        checksum/controller-env: fa5fefb03dd02b2e0d72cfb5a72980b4e2fc7a5d38ea58eca2588a16f680445f
     spec:
       priorityClassName: homelab-critical
       containers:

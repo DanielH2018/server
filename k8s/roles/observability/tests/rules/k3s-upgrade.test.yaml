@@ -9,6 +9,9 @@
 # zero-series case, which fires it after its 2h hold, a skew case that fires it, and one with a
 # single version that keeps it silent.
 #
+# daniel-pi5 has a rule of its own under each of those two names, whose service is the host. Its
+# failed Job and its old version never raise the `system-upgrade` alert, which stops a deploy.
+#
 # K3sUnplannedRestart has a case that fires it for a start no planned cause explains, and one
 # silent case for each cause it excludes: a homelab-k3s-restart success, a boot and an upgrade.
 # A crash ten minutes after a boot still fires.
@@ -71,6 +74,76 @@ tests:
                 `kubectl get nodes`, then `kubectl -n system-upgrade get plans`.
                 docs/recovery/upgrades/k3s-upgrade.md says how to finish or retry it.
               runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/
+
+  # daniel-pi5 alone is behind: only its own rule fires, after a day, across a 20-minute gap in
+  # the scrape.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_info{node="daniel-box", kubelet_version="v1.37.2+k3s1"}'
+        values: '1x1500'
+      - series: 'kube_node_info{node="daniel-server", kubelet_version="v1.37.2+k3s1"}'
+        values: '1x1500'
+      - series: 'kube_node_info{node="daniel-pi5", kubelet_version="v1.37.1+k3s1"}'
+        values: '1x600 _x20 1x880'
+    alert_rule_test:
+      - eval_time: 23h59m
+        alertname: K3sNodeVersionSkew
+        exp_alerts: []
+      - eval_time: 24h
+        alertname: K3sNodeVersionSkew
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: daniel-pi5
+              node: daniel-pi5
+              kubelet_version: v1.37.1+k3s1
+            exp_annotations:
+              summary: >-
+                daniel-pi5: k3s has run v1.37.1+k3s1 for a day, which is not daniel-box's version.
+              description: >-
+                daniel-pi5 upgrades by itself after daniel-box, and it catches up when it comes back
+                from being off. Read `kubectl get nodes`, then the Job and its pod with
+                `kubectl -n system-upgrade get jobs,pods -o wide`.
+              runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/#when-daniel-pi5-stays-on-the-old-version
+
+  # daniel-pi5 catches up 20 hours after daniel-box: quiet.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_info{node="daniel-box", kubelet_version="v1.37.2+k3s1"}'
+        values: '1x1600'
+      - series: 'kube_node_info{node="daniel-pi5", kubelet_version="v1.37.1+k3s1"}'
+        values: '1x1200'
+      - series: 'kube_node_info{node="daniel-pi5", kubelet_version="v1.37.2+k3s1"}'
+        values: '_x1200 1x400'
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: K3sNodeVersionSkew
+        exp_alerts: []
+
+  # daniel-pi5's Job fails: its own rule reports it, under the host's service and as a warning.
+  - interval: 1m
+    input_series:
+      - series: 'kube_job_failed{namespace="system-upgrade", job_name="apply-k3s-pi-on-daniel-pi5-with-abc", condition="true"}'
+        values: '1x5'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: K3sUpgradeJobFailed
+        exp_alerts:
+          - exp_labels:
+              namespace: system-upgrade
+              job_name: apply-k3s-pi-on-daniel-pi5-with-abc
+              condition: "true"
+              severity: warning
+              service: daniel-pi5
+            exp_annotations:
+              summary: >-
+                daniel-pi5: the k3s upgrade Job apply-k3s-pi-on-daniel-pi5-with-abc has failed.
+              description: >-
+                daniel-pi5 keeps the k3s it has, and nothing else waits for it. Read the reason with
+                `kubectl -n system-upgrade get plan k3s-pi -o yaml`, and the Job's pod logs within 15
+                minutes of the failure. SUC does not run a failed Job again: the runbook says how to
+                start another.
+              runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/#when-daniel-pi5-stays-on-the-old-version
 
   # One version on both nodes stays quiet.
   - interval: 1m

@@ -1,8 +1,10 @@
-"""The `system-upgrade` role's render: two Plans that select no node, the gate's grants, the pins (H6.1b).
+"""The `system-upgrade` role's render: the three Plans, the gate's grants, the pins (H6.1b).
 
 Run: uv run pytest k8s/roles/system-upgrade/tests/test_system_upgrade_role.py
 """
 
+import hashlib
+import json
 import re
 
 import pytest
@@ -18,7 +20,9 @@ DEFAULTS: dict = as_object(
     yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text()),
     "defaults/main.yml",
 )
-PLANS = ("plan-k3s-server.yaml", "plan-k3s-agent.yaml")
+GATED = ("plan-k3s-server.yaml", "plan-k3s-agent.yaml")
+PI_PLAN = "plan-k3s-pi.yaml"
+PLANS = (*GATED, PI_PLAN)
 NO_NODE = "no-node-selected"
 GATES = "/host/usr/lib/homelab/k3s_gates.py"
 
@@ -66,7 +70,7 @@ def test_every_plan_renders_the_pin_and_names_the_gate_account(template):
     assert not {"cordon", "drain"} & set(plan["spec"])
 
 
-@pytest.mark.parametrize("template", PLANS)
+@pytest.mark.parametrize("template", GATED)
 def test_an_empty_node_list_selects_no_node_and_a_named_node_selects_it(template):
     assert _clause(_plan(template, []), "kubernetes.io/hostname")["values"] == [NO_NODE]
     assert _clause(_plan(template, ["daniel-box"]), "kubernetes.io/hostname")[
@@ -89,7 +93,7 @@ def test_the_server_selects_the_control_plane_and_the_agent_does_not():
 
 
 def test_the_two_plans_run_the_gate_in_their_own_mode():
-    for template, mode in zip(PLANS, ("server", "agent"), strict=True):
+    for template, mode in zip(GATED, ("server", "agent"), strict=True):
         prepare = _plan(template)["spec"]["prepare"]
         assert prepare["args"] == [GATES, mode, "--host-root", "/host"]
         # SUC mounts the host's root into this container.
@@ -101,8 +105,8 @@ def test_the_agent_deadline_covers_the_server_plus_longhorns_recovery():
     agent = _plan(PLANS[1])["spec"]["jobActiveDeadlineSecs"]
     env = _patch("system-upgrade-controller-env.yaml")["data"]
     assert agent >= server + 1800
-    # The controller caps a Plan's deadline at the MAX, so the MAX must admit the agent's.
-    assert int(env["SYSTEM_UPGRADE_JOB_ACTIVE_DEADLINE_SECONDS_MAX"]) >= agent
+    # 0 is no cap. A cap would also end daniel-pi5's Job, whose Plan asks for no deadline.
+    assert env["SYSTEM_UPGRADE_JOB_ACTIVE_DEADLINE_SECONDS_MAX"] == "0"
     assert int(env["SYSTEM_UPGRADE_JOB_ACTIVE_DEADLINE_SECONDS"]) == server
     assert (server, agent) == (
         DEFAULTS["system_upgrade_server_deadline_secs"],
@@ -213,3 +217,10 @@ def test_the_controller_patch_holds_the_image_pin():
     assert upstream_container["image"].split(":")[1] == tag
     # The patch replaces the vendored tag-only image only while the container names match.
     assert upstream_container["name"] == container["name"]
+
+
+def test_a_change_to_the_controllers_environment_rolls_its_pod():
+    data = _patch("system-upgrade-controller-env.yaml")["data"]
+    template = _patch("system-upgrade-controller.yaml")["spec"]["template"]
+    digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+    assert template["metadata"]["annotations"]["checksum/controller-env"] == digest

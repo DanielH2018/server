@@ -948,7 +948,7 @@
       "automerge": false
     },
     {
-      "description": "k3s control plane (`k3s_version`, H6.1b). NEVER automerged, because merging this pin is the upgrade: the `system-upgrade` role's SUC Plans apply it to both nodes (H6.3c, H6.3d) and restart the only control-plane node. The operator chooses when, following docs/recovery/upgrades/k3s-upgrade.md. The groupName keeps `k8s_autodeploy: false` because `system-upgrade` is denylisted.",
+      "description": "k3s control plane (`k3s_version`, H6.1b). NEVER automerged, because merging this pin is the upgrade: the `system-upgrade` role's SUC Plans apply it to every node (H6.3c, H6.3d) and restart the only control-plane node. The operator chooses when, following docs/recovery/upgrades/k3s-upgrade.md. The groupName keeps `k8s_autodeploy: false` because `system-upgrade` is denylisted.",
       "matchDatasources": [
         "github-releases"
       ],
@@ -1068,7 +1068,7 @@
       ],
       "allowedVersions": "<1.38",
       "prBodyNotes": [
-        "Merging this PR is the k3s upgrade: SUC applies the pin to both nodes and restarts daniel-box, the only control-plane node, so merge only when that restart is acceptable. Before merging, in this PR: set `k3s_install_script_sha256` beside `k3s_version` in `k8s/roles/system-upgrade/defaults/main.yml`, then run `uv run python scripts/validate/refresh_vendored_schemas.py` and commit the schemas it writes — even for a patch release, because `test_vendored_core_schemas_match_the_cluster` compares the full Kubernetes tag. For a new minor, also set `K8S_SCHEMA_VERSION` in `scripts/validate/validate_lib/k8s_schema.py`, raise this cap by one minor, and delete the previous `scripts/validate/schemas/kubernetes.io/v<old minor>/`. Then follow `docs/recovery/upgrades/k3s-upgrade.md` before merging."
+        "Merging this PR is the k3s upgrade: SUC applies the pin to every node and restarts daniel-box, the only control-plane node, so merge only when that restart is acceptable. Before merging, in this PR: set `k3s_install_script_sha256`, `k3s_binary_sha256_amd64` and `k3s_binary_sha256_arm64` beside `k3s_version` in `k8s/roles/system-upgrade/defaults/main.yml`, then run `uv run python scripts/validate/refresh_vendored_schemas.py` and commit the schemas it writes — even for a patch release, because `test_vendored_core_schemas_match_the_cluster` compares the full Kubernetes tag. For a new minor, also set `K8S_SCHEMA_VERSION` in `scripts/validate/validate_lib/k8s_schema.py`, raise this cap by one minor, and delete the previous `scripts/validate/schemas/kubernetes.io/v<old minor>/`. Then follow `docs/recovery/upgrades/k3s-upgrade.md` before merging."
       ]
     },
     {

@@ -2,8 +2,8 @@
 
 Merging the k3s pin is the upgrade. SUC applies the merged pin to daniel-box and daniel-server,
 and on this single-server cluster that restarts daniel-box, the only control-plane node. The
-operator therefore chooses when the upgrade happens by choosing when to merge. SUC never
-upgrades daniel-pi5, which the operator does afterwards (*Upgrade daniel-pi5 by hand* below).
+operator therefore chooses when the upgrade happens by choosing when to merge. SUC upgrades daniel-pi5
+last, and nothing waits for it (*daniel-pi5 upgrades last* below).
 Renovate raises the PR,
 and the `k3s-io/k3s` package rule in `renovate.json` blocks its automerge, so the daily
 unattended `/renovate-prs` run can never land it. This page is what an operator follows before
@@ -20,10 +20,10 @@ then follows this page before merging. A patch bump needs the refresh too, becau
 compares the full tag. `test_renovate_k3s_cap_follows_the_schema` holds the cap one minor above
 the schema.
 
-The pin is `k3s_version` in `k8s/roles/system-upgrade/defaults/main.yml`. It covers daniel-box and daniel-server.
+The pin is `k3s_version` in `k8s/roles/system-upgrade/defaults/main.yml`. It covers all three nodes.
 The system-upgrade-controller (SUC) writes the version of each. Its `k3s-server` Plan selects
-daniel-box, and its `k3s-agent` Plan selects daniel-server. Each Plan
-replaces its node's binary.
+daniel-box, its `k3s-agent` Plan selects daniel-server, and its `k3s-pi` Plan selects daniel-pi5.
+Each Plan replaces its node's binary.
 
 `hosts/bootstrap-host.sh` installs k3s on a fresh host only. It holds a copy of the version, the
 installer's URL and its sha256, and `hosts/lib/tests/bootstrap/test_bootstrap_host_pins.py` holds
@@ -44,7 +44,7 @@ Merging parks nothing: see *After merging the pin* below.
 
 1. Pass the gates.
 2. Record pre-upgrade state.
-3. Merge the pin. SUC upgrades daniel-box, then daniel-server. The pin writes no `manual_plane`
+3. Merge the pin. SUC upgrades daniel-box, then daniel-server, then daniel-pi5. The pin writes no `manual_plane`
    line. Merge a **minor** bump just after a cluster snapshot (*When to merge a minor
    bump*).
 4. Verify the server by its node label and version.
@@ -263,21 +263,39 @@ lock. To check it, run `systemd-inhibit --list` on daniel-server: it lists a kub
 lock in `delay` mode. kubelet takes the lock at start, so a restart of k3s-agent is also what
 re-arms it.
 
-## Upgrade daniel-pi5 by hand
+## daniel-pi5 upgrades last
 
-The operator upgrades daniel-pi5 after SUC has finished with the other two nodes. The Plans leave
-it out, because a Pi that is down would hold back every k3s upgrade
-(`hosts/daniel-pi5/package.yml`). Until its version matches, `K3sNodeVersionSkew` fires.
+SUC upgrades daniel-pi5 through a Plan of its own, `k3s-pi`. Flux applies that Plan once the other
+two are Complete. The Plan's Job then waits until daniel-pi5 is Ready, its disk has 2 GiB free and
+daniel-box runs the new version. The Job checks the k3s it is about to install against
+`k3s_binary_sha256_arm64`, and refuses one that differs.
 
-Nobody has done this upgrade yet. The steps are the hand steps of *Rollback*, with the arm64 files
-(**operator-only**, on daniel-pi5):
+Nothing waits for daniel-pi5. A deploy, the other nodes' upgrades and the windowed restart all go
+on while it is off or failing. The Job of a Pi that is off waits, and runs when the Pi is back.
 
-1. Check that daniel-box runs the new version, because an agent newer than its server is
-   unsupported.
-2. Download `k3s-arm64` and `sha256sum-arm64.txt` from the new release, and check the sum.
-3. Run `sudo install -m 0755 k3s-arm64 /usr/local/bin/k3s`, then
-   `sudo systemctl restart k3s-agent`.
-4. Run `kubectl get nodes` on daniel-box, and read the same version on all three nodes.
+The evidence is the node, as for the others: its `plan.upgrade.cattle.io/k3s-pi` label equals the
+Plan's `status.latestHash`.
+
+```bash
+kubectl -n system-upgrade get plan k3s-pi -o custom-columns='HASH:.status.latestHash,APPLYING:.status.applying'
+kubectl get node daniel-pi5 -L plan.upgrade.cattle.io/k3s-pi
+```
+
+### When daniel-pi5 stays on the old version
+
+`K3sNodeVersionSkew` names daniel-pi5 after 24 hours on another version than daniel-box, and
+`K3sUpgradeJobFailed` names it when the Job fails. Read the Job's pod first:
+
+```bash
+kubectl -n system-upgrade logs -l upgrade.cattle.io/plan=k3s-pi --all-containers --prefix
+```
+
+- **A `waiting:` line** names what the Job waits for. Fix that, and the Job goes on by itself.
+- **A `REFUSED:` line** names a k3s binary whose sum is not the release's. Compare
+  `k3s_binary_sha256_arm64` with the `k3s-arm64` line of the release's `sha256sum-arm64.txt`.
+- **The Job failed.** SUC does not run it again by itself. Fix the cause, then pause daniel-pi5 and
+  resume it (*Pause and resume*), which starts a new Job.
+- **k3s does not start on daniel-pi5.** Put a good binary back with the hand steps of *Rollback*.
 
 ## Verify the change, not just the workload
 
@@ -302,16 +320,16 @@ uv run python scripts/diagnostics/probe.py monitors
 A pin change reaches no host's setup plane. The pin lives in the Flux-owned
 `system-upgrade` role, so a bump routes to the `system-upgrade` tag, which `land.sh`
 waits on through promotion. The
-`k3s-server` Plan selects daniel-box and the `k3s-agent` Plan selects daniel-server, so merging the pin upgrades both through SUC and no hand apply is owed for
-either. daniel-pi5 still needs its hand upgrade.
+three Plans select the three nodes, so merging the pin upgrades each through SUC and no hand
+apply is owed. The landing does not wait for daniel-pi5.
 
-`flux/system-upgrade` turns Ready within seconds of both Plans reading `Complete`. The health
+`flux/system-upgrade` turns Ready within seconds of `k3s-server` and `k3s-agent` reading `Complete`. The health
 check polls every 5 seconds and survives the server restart, so do not restart
 `kustomize-controller` while an upgrade runs. A restart cancels the running checks, Flux posts
 `flux/system-upgrade` and `flux/soak` as failed, and `promote`'s verify then sets `DEPLOY_HOLD`.
 
 The upgrade can leave one thing stuck, and it needs the operator: **`DEPLOY_HOLD` stays set
-after a failed verify.** Clear it once both Plans read `Complete` and every Kustomization is
+after a failed verify.** Clear it once those two Plans read `Complete` and every Kustomization is
 Ready, then re-run the same `land.sh` command.
 
 The primary
@@ -322,7 +340,7 @@ range no longer exists to cancel.
 ## Rollback
 
 SUC's `upgrade.sh` refuses an older binary, so a lowered Plan fails its Job and a re-pin alone
-does not downgrade a node. Pause SUC on daniel-box and daniel-server
+does not downgrade a node. Pause SUC on all three nodes
 (`homelab/k3s-upgrade-paused` on each node, or an empty `system_upgrade_nodes`). Downgrade the
 agents daniel-server and daniel-pi5 by hand first, then daniel-box, so no agent is newer than its
 server. Then land a PR that lowers `k3s_version` and sets
@@ -334,7 +352,7 @@ To downgrade a node by hand (**operator-only**), download the older release's `k
 `sha256sum-amd64.txt`, check the sum, run `sudo install -m 0755 k3s /usr/local/bin/k3s`, then
 restart the node's k3s unit. daniel-pi5 takes `k3s-arm64` and `sha256sum-arm64.txt`. Do not use the installer: it rewrites `k3s-agent.service.env` from the
 caller's variables, which drops the agent's URL and token. Once the lowered pin has promoted, remove
-the pause from daniel-box and daniel-server.
+the pause from all three nodes.
 
 This holds **within a minor version**. Across a minor it does not: Kubernetes does not support
 downgrading the control plane, and a stored-object schema written by the newer apiserver may not be
@@ -351,7 +369,7 @@ Each lever is **operator-only**, except the pull request:
 | What stops | Pause | Resume |
 |---|---|---|
 | SUC on one node, at once | `sudo k3s kubectl label node <n> homelab/k3s-upgrade-paused=true` | the same command with `homelab/k3s-upgrade-paused-` |
-| SUC on every node | a PR that sets `system_upgrade_nodes: []` | a PR that restores the list |
+| SUC on every node, daniel-pi5 included | a PR that sets `system_upgrade_nodes: []` | a PR that restores the list |
 | The windowed restart on one host | `sudo systemctl mask --now homelab-k3s-restart.timer` | `sudo systemctl unmask homelab-k3s-restart.timer`, then `start` it |
 | Every package change on one host | `sudo systemctl mask --now homelab-updater.timer` | `sudo systemctl unmask homelab-updater.timer`, then `start` it |
 

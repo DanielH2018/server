@@ -65,8 +65,9 @@ lists.
   hand step.
 - `homelab-daniel-pi5` ships reconcile, the secrets unit, the k3s agent's host half
   (`hosts/components/k3s-agent/`) and its own node exporter
-  (`hosts/components/pi-node-exporter/`). It ships no `k3s-gates`, so the operator
-  [upgrades its k3s by hand](../recovery/upgrades/k3s-upgrade.md#upgrade-daniel-pi5-by-hand).
+  (`hosts/components/pi-node-exporter/`). It ships no `k3s-gates`, because the Plan that
+  [upgrades its k3s](../recovery/upgrades/k3s-upgrade.md#daniel-pi5-upgrades-last) carries its own
+  checks.
 
 ## The restart contract
 
@@ -90,7 +91,7 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
     - **The two exclude each other on a node.** `prepare` refuses while
       `/run/homelab-k3s-restart/` exists, which the unit's `RuntimeDirectory=` creates. The unit
       refuses while a Plan is applying or a SUC Job in `system-upgrade` has no `Complete` or
-      `Failed` condition.
+      `Failed` condition. daniel-pi5's Plan and Job do not count.
     - **To pause the window**, run `sudo systemctl mask --now homelab-k3s-restart.timer`. To
       resume, `unmask` it and `start` it. **To retry a failed attempt**, remove
       `/var/lib/homelab-k3s-restart/failed.sha256`. A k3s that a failed restart left down is

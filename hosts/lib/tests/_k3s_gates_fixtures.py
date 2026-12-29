@@ -82,9 +82,13 @@ def plan(name: str, applying=None, complete: str = "True", latest: str = MUNGED)
     return named(name, status=status)
 
 
-def job(name: str, condition: str | None = "Complete") -> dict:
+def job(name: str, condition: str | None = "Complete", plan: str | None = None) -> dict:
     conditions = [] if condition is None else [{"type": condition, "status": "True"}]
-    return named(name, status={"conditions": conditions})
+    labels = {} if plan is None else {k3s_gates.PLAN_LABEL: plan}
+    return {
+        "metadata": {"name": name, "labels": labels},
+        "status": {"conditions": conditions},
+    }
 
 
 def kustomization(name: str, **overrides) -> dict:

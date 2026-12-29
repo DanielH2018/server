@@ -1,6 +1,6 @@
 ---
-# system-upgrade-controller (SUC) and the two Plans that upgrade k3s. Flux
-# applies this role. The Plans select the nodes in `system_upgrade_nodes`.
+# system-upgrade-controller (SUC) and the three Plans that upgrade k3s. Flux
+# applies this role. Two Plans select the nodes in `system_upgrade_nodes`; the third is daniel-pi5's.
 #
 # THE K3S PIN LIVES HERE. `k3s_version`, `k3s_install_script_url` and `k3s_install_script_sha256`
 # are applied by `promote` and Flux through this tag. hosts/bootstrap-host.sh carries a copy of
@@ -8,7 +8,7 @@
 # annotation and the manual sha256 finish are on the keys below.
 #
 # k3s is pinned because the installer picks the latest stable unless told otherwise. SUC pins
-# the Plans to the same version, and both Plans render it.
+# the Plans to the same version, and every Plan renders it.
 #
 # The `+k3sN` suffix is semver build metadata, which Renovate ignores when comparing: an
 # upstream bump (v1.36.2 -> v1.37.0) is offered, a same-version re-tag (+k3s1 -> +k3s2) is not.
@@ -23,6 +23,8 @@ k3s_install_script_url: "https://raw.githubusercontent.com/k3s-io/k3s/{{ k3s_ver
 k3s_install_script_sha256: ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b
 # Must equal the k3s line of that release's sha256sum-amd64.txt; finish it on the version-bump PR.
 k3s_binary_sha256_amd64: ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107
+# The same for daniel-pi5: the k3s-arm64 line of sha256sum-arm64.txt.
+k3s_binary_sha256_arm64: 01b36617b995c4f796072a711c52eb82631cb7340e0de07884b80ff6125118f0
 
 # In-tree copies under files/upstream/, byte for byte what `url` serves: no render fetches a URL.
 # Refresh with scripts/dev/vendor_manifest.py; the controller image tag must equal this version.
@@ -46,11 +48,13 @@ system_upgrade_vendored_manifests:
 # image rule, because the tag must equal the vendored manifest's version above.
 system_upgrade_controller_image: rancher/system-upgrade-controller:v0.21.1@sha256:14636476f2801b9b6556dd4942f3e2371e8ac9e2b33986d5a59b742bc35f5152
 
-# Empty selects no node (durable pause); label `homelab/k3s-upgrade-paused` pauses a node at once.
+# Empty selects no node, daniel-pi5 included (durable pause); label `homelab/k3s-upgrade-paused` pauses a node at once.
 # Each listed node needs the `k3s-gates` host component, or the agent Plan's `prepare` fails.
+# DECIDED: daniel-pi5 is not listed. Each listed node gates promotion through its Plan and its
+# verify Job. `builder.py:pi_plan` upgrades daniel-pi5, and nothing waits for it.
 system_upgrade_nodes: [daniel-box, daniel-server]
 
-# Agent: server's 60 min plus 30; the controller caps a Plan's deadline at 5400 (patches env).
+# Agent: server's 60 min plus 30.
 system_upgrade_server_deadline_secs: 3600
 system_upgrade_agent_deadline_secs: 5400
 
