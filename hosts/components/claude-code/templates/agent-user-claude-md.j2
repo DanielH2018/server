@@ -39,7 +39,7 @@ A branch made any other way follows the same rule. To push one, name it
 GitHub compares a pushed branch with the default branch. A branch based behind master's latest
 `.github/workflows/` change reads as a workflow edit, and your token cannot push one. Run
 `git fetch origin master` and `git rebase origin/master`, then push.
-{% if claude_code_lander_enabled and claude_code_agent_is_primary %}
+{% if claude_code_lander_enabled %}
 
 ## Land a PR with the repo's own command
 
@@ -59,7 +59,6 @@ leave the PR open, tell the operator it needs their review, and stop. Once they 
 head commit on GitHub, run the same command again. A push after their approval needs a new
 approval.
 {% endif %}
-{% if claude_code_agent_operator_config or claude_code_agent_dotfiles %}
 
 ## The operator's own instructions
 
@@ -76,4 +75,3 @@ or a tool in the operator's home does not apply to you.
 {% endif %}
 
 @operator/CLAUDE.md
-{% endif %}

@@ -117,9 +117,6 @@ claude_code_login_uid: 1000
 # Drop 1000 only once no session still runs as sys_user.
 claude_code_login_uids: "{{ [claude_code_login_uid] }}"
 
-# Writes claude_uid_processes{uid} for each uid, 0 included; no alert rule reads the series.
-claude_code_watch_uids: []
-
 # Sessions read their own host's ~/.claude store, so this one-way overwriting copy keeps them in
 # step.
 # True only in hosts/daniel-box/vars.yml; false drops the timer and its units.
@@ -186,10 +183,6 @@ claude_code_agent_memory_seed_stale: /var/lib/homelab/claude-agent-memory-stale
 # `docs/<page>.md`.
 claude_code_agent_memory_seed_strip: "{{ claude_code_operator_checkout }}/"
 
-# The agent gets no hooks. The subset is copied from the deployed ~/.claude, not chezmoi's source;
-# this flag gates only the operator import line in templates/agent-user-claude-md.j2.
-claude_code_agent_operator_config: true
-
 # The agent takes the operator's dotfiles through chezmoi (`agent` flag), not the subset above.
 # A dotfiles source without the flag is refused and the agent keeps what it had.
 claude_code_agent_dotfiles: true
@@ -226,9 +219,6 @@ claude_code_agent_dryrun_enabled: false
 # npm's global prefix is that tree, so playwright-mcp lands in the same bin directory.
 claude_code_agent_node_dir: "{{ claude_code_agent_user_home }}/.local/share/node"
 claude_code_agent_node_bin: "{{ claude_code_agent_node_dir }}/current/bin"
-
-# Whether the agent being rendered is the primary one, which alone gets the lander.
-claude_code_agent_is_primary: true
 
 # Lands PR <n> as sys_user; the agent user may start the unit and nothing else.
 # False removes the rule, the unit and the approval list; a landing already running finishes.
