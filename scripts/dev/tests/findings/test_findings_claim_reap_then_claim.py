@@ -86,7 +86,7 @@ def test_claim_does_not_reap_when_the_git_read_fails(capsys):
 
 
 def test_reclaiming_an_issue_this_worktree_holds_exits_0_and_posts_nothing(capsys):
-    """`place launch` re-claims what `place claim` took, and drops an issue refused."""
+    """`place launch` re-claims what its worktree already holds, and drops an issue refused."""
     issue = make_issue(1132, comments=[claim_comment(MINE, "t")])
     tools, calls = build_tools(Fakes(issues=[issue], view=issue, worktree_facts=STALE))
     assert main(["claim", "1132", "--worktree", MINE], tools) == 0
