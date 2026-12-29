@@ -202,35 +202,16 @@ def _instant_query(
     )
 
 
-def prom_scalar(
-    cfg: Config,
-    promql: str,
-    base: str | None = None,
-    source: str = "prometheus",
-    opener: Opener | None = None,
-) -> float | None:
-    """Run an instant query; return the first result's value as float, or None if empty.
-
-    `base` selects which Prometheus, and every caller in this tree leaves it unset: one
-    instance remains, and the `prometheus` gate watches it for every check. The parameter
-    exists because it is the seam a second
-    Prometheus would be reintroduced through — a caller that passes one also needs a
-    reachability gate watching that instance, or it pages beside the gate that already did.
-    """
-    result = _instant_query(
-        base or cfg.PROM_URL, "/api/v1/query", promql, source, opener
-    )
+def prom_scalar(cfg: Config, promql: str, opener: Opener | None = None) -> float | None:
+    """Run an instant query; return the first result's value as float, or None if empty."""
+    result = _instant_query(cfg.PROM_URL, "/api/v1/query", promql, "prometheus", opener)
     if not result:
         return None
     return _sample_value(result[0])
 
 
 def prom_vector(
-    cfg: Config,
-    promql: str,
-    base: str | None = None,
-    source: str = "prometheus",
-    opener: Opener | None = None,
+    cfg: Config, promql: str, opener: Opener | None = None
 ) -> list[tuple[dict[str, str], float]]:
     """Run an instant query; return [(labels: dict, value: float), ...] (empty if none).
 
@@ -240,7 +221,7 @@ def prom_vector(
     return [
         (_labels(series), _sample_value(series))
         for series in _instant_query(
-            base or cfg.PROM_URL, "/api/v1/query", promql, source, opener
+            cfg.PROM_URL, "/api/v1/query", promql, "prometheus", opener
         )
     ]
 

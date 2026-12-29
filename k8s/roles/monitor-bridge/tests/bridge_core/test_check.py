@@ -34,7 +34,6 @@ def test_touch_heartbeat_writes_refreshes_and_never_raises(tmp_path):
 
 def _quiet_cycle(cfg, checks, capsys):
     """One run_once over `checks`; returns what it logged."""
-    cfg = replace(cfg, CHECKS_ONLY=frozenset(), CHECKS_SKIP=frozenset())
     check.run_once(cfg, FakeSources(), checks)
     return capsys.readouterr().out
 

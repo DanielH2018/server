@@ -5,7 +5,7 @@ Stdlib only (runs on python:3.15-alpine with no extra deps). Each check returns
 `homelab_check_success` gauge, which the rules in observability's `bridge-exporter.yaml` page
 on.
 
-This module holds `run_once`, the gate tables it reads and the two helpers it calls. The
+This module holds `run_once`, the gate tables it reads and the helper it calls. The
 registry is `registry.py`, which orders the two gate rows first and gives every `Check` the
 `gate` its table row names. The command line and `main()` are `cli.py` — which is what the
 Deployment runs (`python /app/cli.py`). Configuration is a frozen `Config` `main()` builds once
@@ -47,19 +47,6 @@ GATE_SKIP = {
 }
 
 
-def check_enabled(name: str, only: frozenset[str], skip: frozenset[str]) -> bool:
-    """Is `name` enabled under the CHECKS_ONLY/CHECKS_SKIP filter?
-
-    Args:
-      name: The check name to test.
-      only: The enable-exactly-this-set filter. Empty enables everything.
-      skip: The names to drop.
-    """
-    if only and name not in only:
-        return False
-    return name not in skip
-
-
 def _evaluate(cfg: Config, src: Sources, name: str, fn: CheckFn) -> CheckResult:
     """Runs one check, converting an unreachable source/metric into a descriptive `down`.
 
@@ -76,10 +63,10 @@ def run_once(
     cfg: Config,
     src: Sources,
     checks: list[Check],
-    only: frozenset[str] | None = None,
+    only: frozenset[str] = frozenset(),
     export: VerdictRecorder | None = None,
 ) -> None:
-    """Runs one full check cycle: every enabled check, the two gate rows first.
+    """Runs one full check cycle: every selected check, the two gate rows first.
 
     `checks` arrives in the order `registry.build_checks` returns it, the gate rows first. A row
     whose `gate` names a gate row that read down this cycle is not run: its gauge reads 0 and
@@ -92,18 +79,14 @@ def run_once(
         check body sends goes through it. A test hands in a fake holding canned answers.
       checks: The registry to evaluate, as `registry.build_checks()` returns it. A parameter
         rather than a module table so a test hands in the entries it means. A gate row must
-        come before the rows that name it; a gate the filter disables, or one absent from the
+        come before the rows that name it; a gate `only` leaves out, or one absent from the
         list, reads as up.
-      only: The enable-exactly-this-set filter `--check` builds. None reads cfg.CHECKS_ONLY,
-        which is what the pod runs with, so it must reach EVERY check_enabled call below — a
-        filter validated in main() and not passed here would print an enabled count it does
-        not honour.
-      export: Where each enabled row's verdict is recorded for Prometheus. A row skipped by a
+      only: The names `--check` gave, to run exactly those rows. Empty runs every row, which is
+        what the pod does.
+      export: Where each selected row's verdict is recorded for Prometheus. A row skipped by a
         gate records 0 and its body is not called. Any other row records
         `_evaluate`'s verdict, and a down row its result's `details` as well. None records nothing, which is every caller but the looping pod.
     """
-    only = cfg.CHECKS_ONLY if only is None else only
-    skip = cfg.CHECKS_SKIP
     # A routine verdict is logged only on a narrowed run; ~50 OK lines per cycle would bury DOWN
     # ones. A SKIP line is counted, not logged, since its gate's DOWN line says it.
     log_all = bool(only)
@@ -112,7 +95,7 @@ def run_once(
 
     for entry in checks:
         name = entry.name
-        if not check_enabled(name, only, skip):
+        if only and name not in only:
             continue
         exported = False
         details: tuple[str, ...] = ()

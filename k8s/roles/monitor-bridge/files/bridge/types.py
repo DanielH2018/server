@@ -89,7 +89,7 @@ class Check:
     """One entry in the check registry `registry.build_checks` returns.
 
     Attributes:
-      name: The check's own name — what CHECKS_ONLY/CHECKS_SKIP and the gate sets refer to.
+      name: The check's own name — what `--check` and the gate sets refer to.
       fn: The check body. Takes the frozen `Config` and the `Sources`, and returns (ok, msg).
       gate: The row's `gate` column. A reachability gate's name (`b2_reachable`, `wan_reachable`)
         skips this row while that gate row reads down, and any other value skips nothing.
@@ -111,7 +111,7 @@ class PushCheck:
     one it drops.
 
     Attributes:
-      name: The check's own name — what CHECKS_ONLY/CHECKS_SKIP and the gate sets refer to.
+      name: The check's own name — what `--check` and the gate sets refer to.
       fn: The check body, or the gate's probe for a row with `is_gate`.
       gate: The gate whose outage suppresses this check (`b2_reachable`, `wan_reachable`),
         or `startup_grace` for a reach-out check with no gate. The rules of `startup_grace`

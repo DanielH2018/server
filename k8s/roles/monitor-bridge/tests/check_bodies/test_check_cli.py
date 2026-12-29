@@ -165,11 +165,12 @@ def test_check_flag_names_one_row_without_its_gate():
     assert ran == ["b2_storage"]
 
 
-def test_an_unknown_name_in_the_env_filter_exits_two_without_running_anything():
+def test_an_unknown_check_name_exits_two_without_running_anything(capsys):
     ran = []
-    wired = _silence(ran, CHECKS_SKIP="no_such_check")
-    assert cli.main(["--once"], **wired) == 2
+    wired = _silence(ran)
+    assert cli.main(["--once", "--check", "no_such_check"], **wired) == 2
     assert ran == []
+    assert "unknown check name: no_such_check" in capsys.readouterr().err
 
 
 def test_a_rendered_key_missing_from_the_env_is_recorded_rather_than_defaulted():

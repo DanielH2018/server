@@ -15,7 +15,7 @@ access survives: `config_host` (disks, SMART, temperatures, the UPS, the Pi), `c
 webhooks).
 Each declares a frozen dataclass and a builder taking `load_config`'s parsers as arguments, so
 a leaf never imports this facade. What stays HERE is the loop and endpoint fields every domain
-needs and the check filter.
+needs.
 
 BUILDING THIS MUST NOT RAISE. A ValueError on one malformed number would kill the pod during
 import, before the heartbeat file existed and before any monitor could be told. `_int`/`_num`
@@ -70,8 +70,6 @@ class Config(HostConfig, ServiceConfig, IoConfig):
     HEARTBEAT_FILE: str
     PROM_URL: str
     LOKI_URL: str
-    CHECKS_ONLY: frozenset[str]
-    CHECKS_SKIP: frozenset[str]
     CONFIG_PROBLEMS: tuple[str, ...] = ()
 
 
@@ -151,10 +149,6 @@ def load_config(env: Mapping[str, str], problems: list[str] | None = None) -> Co
                 pass
         return _env(name, default)
 
-    def _name_set(value: str) -> frozenset[str]:
-        """A comma-separated check-name list as a set, tolerating spaces and empty entries."""
-        return frozenset(n for n in value.replace(" ", "").split(",") if n)
-
     # Read ahead of the Config() call because B2_TRANSPORT_RETRY_S defaults to INTERVAL.
     INTERVAL = _int("INTERVAL")
     PROM_URL = _env("PROMETHEUS_URL").rstrip("/")
@@ -169,11 +163,5 @@ def load_config(env: Mapping[str, str], problems: list[str] | None = None) -> Co
         HEARTBEAT_FILE=_env("HEARTBEAT_FILE", "/tmp/heartbeat"),
         PROM_URL=PROM_URL,
         LOKI_URL=_env("LOKI_URL").rstrip("/"),
-        # CHECKS_ONLY enables exactly that set and CHECKS_SKIP drops names; the three reachability
-        # gates take the names their monitors push as, and a gate the filter leaves out reads as up.
-        # cli.py's main() refuses to start on an unknown name, so a mistyped filter is loud.
-        # `check.py --check <name>` overrides CHECKS_ONLY for a hand run.
-        CHECKS_ONLY=_name_set(_env("CHECKS_ONLY", "")),
-        CHECKS_SKIP=_name_set(_env("CHECKS_SKIP", "")),
         CONFIG_PROBLEMS=tuple(problems),
     )

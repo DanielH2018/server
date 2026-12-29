@@ -15,11 +15,6 @@ import os
 import time
 from collections.abc import Iterable
 
-# Pod-side twin of host_lib's `DISCORD_MAX` and `clamp_discord`; the two ship by different
-# mechanisms and cannot share a module, so edit both together.
-DISCORD_MAX = 1900
-DISCORD_TRUNCATED = "\n…(truncated)"
-
 
 def _env(name: str, default: str) -> str:
     return os.environ.get(name, default)
@@ -77,17 +72,6 @@ def touch_heartbeat(path: str) -> None:
             fh.write("%s\n" % time.time())
     except OSError as e:  # best-effort like push(); never crash the loop
         log("WARN: heartbeat write failed:", e)
-
-
-def clamp_discord(content: str, limit: int = DISCORD_MAX) -> str:
-    """`content` verbatim when it fits `limit`, else cut so it ENDS in the truncation marker.
-
-    A message over Discord's cap is rejected outright, so an uncapped report is lost rather
-    than shortened. The marker tells a reader the message was cut.
-    """
-    if len(content) <= limit:
-        return content
-    return content[: limit - len(DISCORD_TRUNCATED)].rstrip() + DISCORD_TRUNCATED
 
 
 def sanitize(s: object, maxlen: int = 120) -> str:

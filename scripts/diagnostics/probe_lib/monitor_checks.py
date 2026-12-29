@@ -19,7 +19,7 @@ its value, the age of its last run, and its notes:
   lacks. The rules file is read from the same checkout, which predates the row, so its rule
   is unknown here rather than absent.
 
-A table row with no series reads `not exported` (disabled by `CHECKS_ONLY` or `CHECKS_SKIP`).
+A table row with no series reads `not exported`.
 Exit 1 when a row is down or stale (a skipped row is its gate's page), 75 when Prometheus could
 not be read or holds no check series. An unread Loki prints `streak notes unread` and leaves the
 code alone, because a held row exports 1 either way.
