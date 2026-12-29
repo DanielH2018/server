@@ -239,8 +239,7 @@ def verdict_in(log: Path) -> str | None:
 def result_in(log: Path) -> dict[str, str] | None:
     """The fields of the landing's `LAND-RESULT:` line in `log`, or None when it has none.
 
-    A log written before land.sh printed the line has none, so a reader falls back to the
-    `VERDICT:` line.
+    A landing that stopped without naming a verdict has none, such as one a signal stopped.
     """
     try:
         return result_fields(log.read_text(errors="replace"))

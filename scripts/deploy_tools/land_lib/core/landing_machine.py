@@ -138,7 +138,6 @@ def _on_start(s: LandingState, a: Observation) -> Step:
         s,
         updated_from=a.updated_from,
         in_turn=a.in_turn and a.holds_turn,
-        queued=a.in_line,
         waited=a.in_line,
         asked=s.asked or a.asked,
         tested_head=a.tested_head,
@@ -190,7 +189,6 @@ def _on_restart(s: LandingState, a: Observation) -> Step:
         s,
         updated_from=a.updated_from or s.updated_from,
         in_turn=a.in_turn and a.holds_turn,
-        queued=s.queued + a.in_line,
         waited=waited,
         wait_ends_at=_bounded(s, waited),
         asked=s.asked or a.asked,
@@ -276,9 +274,7 @@ def _on_ask(s: LandingState, a: Observation) -> Step:
         return _merge(s)
     # The PR may have moved while this landing stood in line, so it is read again.
     waited = s.waited + a.in_line
-    s = replace(
-        s, queued=s.queued + a.in_line, waited=waited, wait_ends_at=_bounded(s, waited)
-    )
+    s = replace(s, waited=waited, wait_ends_at=_bounded(s, waited))
     p = s.poll
     # DECIDED: a ready head master moved past while it waited gives the turn back and rejoins
     # the line as a draft (the operator, 2026-11-15; docs/deploy/ci/ci-throughput.md,

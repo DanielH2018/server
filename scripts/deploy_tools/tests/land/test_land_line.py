@@ -59,22 +59,20 @@ def test_a_stand_reads_every_other_fresh_waiting_place_with_its_ticket(
     the_line("join", "8", line.NO_HEAD, "4")
     the_line("join", "6", HEAD, "2")
     the_line("answer", "6", HEAD, line.MERGED)
-    # A place a landing on older code wrote: a head and no ticket.
-    (tmp_path / "line" / "10").write_text(f"{HEAD}\n")
     # A place whose landing stopped refreshing it more than `FRESH_S` ago.
     the_line("join", "11", HEAD, "1")
     os.utime(tmp_path / "line" / "11", (0, 0))
     reply = the_line("stand", "7", HEAD, "5").splitlines()
     assert reply[0] == "5"
-    assert sorted(reply[1:]) == ["10 0", "8 4", "9 3"]
-    # A holder stacks the drafts alone, and reads the older landing's place as the oldest.
-    assert _waiting(the_line) == [f"10 {HEAD} 0", f"7 {HEAD} 5", f"9 {MOVED} 3"]
+    assert sorted(reply[1:]) == ["8 4", "9 3"]
+    # A holder stacks the drafts alone.
+    assert _waiting(the_line) == [f"7 {HEAD} 5", f"9 {MOVED} 3"]
 
 
 def test_a_bulk_place_keeps_its_mark_through_a_stand_and_an_answer(the_line, tmp_path):
     the_line("join", "9", MOVED, "3", line.BULK)
     the_line("join", "8", HEAD, "4")
-    # A landing on older code reads the first `@` word as the ticket, and no answer.
+    # The ticket comes before the lane.
     assert (tmp_path / "line" / "9").read_text().split() == [MOVED, "@3", line.BULK]
     _, others = line.Place(the_line, "7", print).stand(HEAD)
     assert {(p.pr, p.ticket, p.bulk) for p in others} == {

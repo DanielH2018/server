@@ -177,7 +177,7 @@ def cli(
     flag, and no gate script has one, so it is usage rather than a positional.
 
     `--help` is the exception, and it comes first: these scripts printed `doc` on stderr and
-    exited 64 for it, so asking one of the five what it gates read as a usage error.
+    exited 64 for it, so asking a gate script what it gates read as a usage error.
     """
     argv = sys.argv[1:] if argv is None else argv
     answer_help(doc, argv)

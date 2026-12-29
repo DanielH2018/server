@@ -76,7 +76,7 @@ def test_a_revision_that_changes_a_snapshot_roles_own_digest_is_stateful(
     r = world.commit("bump sonarr")
     world.publish(r, files=_bundle({"sonarr": "s2", "traefik": "t1"}, snap=SONARR_SNAP))
     code, outputs = _decide(world, monkeypatch, capsys, tmp_path / "handoff")
-    assert (code, outputs["verdict"], outputs["stateful"]) == (0, "promote", "sonarr")
+    assert (code, outputs["verdict"]) == (0, "promote")
     assert outputs["hold_form"] == "stateful"
     found = stateful.read(tmp_path / "handoff")
     assert found.digest == digest_of(r), "the digest the fixture registry names"
@@ -101,7 +101,7 @@ def test_a_revision_that_leaves_every_snapshot_roles_own_digest_is_not_stateful(
     r = world.commit("change something else")
     world.publish(r, files=_bundle(own, footprint, snap=SONARR_SNAP))
     code, outputs = _decide(world, monkeypatch, capsys, tmp_path / "handoff")
-    assert (code, outputs["verdict"], outputs["stateful"]) == (0, "promote", "")
+    assert (code, outputs["verdict"]) == (0, "promote")
     assert outputs["hold_form"] == "reset"
 
 

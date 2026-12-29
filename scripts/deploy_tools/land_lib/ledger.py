@@ -32,6 +32,7 @@ from deploy_tools.land_lib.outcome import (
     Ending,
     Next,
     Outcome,
+    RESULT_PREFIX,
     next_action,
 )
 
@@ -108,8 +109,6 @@ class Ledger:
 
 # The event of the annotation line, which the Landings board selects with `|= "event=landing"`.
 EVENT = "landing"
-# The machine line land.sh prints just above its `VERDICT:` line. `detach.result_in` reads it.
-RESULT_PREFIX = "LAND-RESULT:"
 
 
 def result_line(ledger: Ledger, outcome: Outcome) -> str:
