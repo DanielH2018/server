@@ -34,7 +34,6 @@ from pathlib import Path
 import jinja2
 
 from renderer.renderer_lib.targets import render_targets, vendored_paths
-from lib.guard_jinja_env import ansible_bool
 from lib.estate import REPO_INVENTORY, Inventory, shared_vars
 from lib.k8s_roles import (
     carries_prune_label,
@@ -56,7 +55,6 @@ from renderer.renderer_lib.context import template_context
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.key_models import key_errors, keys_model
 from renderer.renderer_lib.ordering import Ordering
-from renderer.renderer_lib.suspension import SYNC_SUSPEND_KEY, sync_suspend_refusal
 from renderer.renderer_lib.task_inputs import (
     BUILT_IMAGE_TAGS,
     built_image_tags,
@@ -283,9 +281,6 @@ def render_tag(
     role_dir = roles / tag
     ctx = role_context(tag, stubs, built, roles, inventory)
     entry = ctx["container_item"]
-    refusal = sync_suspend_refusal(tag, ansible_bool(ctx.get(SYNC_SUSPEND_KEY, False)))
-    if refusal:
-        raise RenderError(refusal)
     files = resolved_manifest_files(tag, roles, entry=entry)
     secrets = secret_entries(tag, ctx.get("render_secrets"), stubs)
     if has_builder(role_dir):

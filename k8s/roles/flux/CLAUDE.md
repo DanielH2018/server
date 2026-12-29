@@ -27,14 +27,11 @@ which is the operator's view.
   reaches `flux` alone (`scripts/renderer/renderer_lib/bundle.py:flux_files`, its decision
   marker), so a sync object the render drops is pruned.
 
-## The renderer refuses `flux_sync_suspend: true`, so the operator suspends by hand
+## To stop everything, the operator suspends by hand
 
-The renderer refuses `flux_sync_suspend: true` (`scripts/renderer/renderer_lib/suspension.py`),
-and the builder's `sync.yaml` holds no `spec.suspend`. Flux applies these objects itself, so a suspend
-from the render would stop the OCIRepository that has to fetch the commit clearing it. An
-explicit `false` would take the field back from a hand suspend at the next reconcile of
-`flux-deferred`. To stop everything, the operator suspends the OCIRepository `homelab` by hand,
-with its resume beside it: `docs/deploy/flux-deploy-plane.md`, *Recovering Flux by hand*.
+The builder's `sync.yaml` holds no `spec.suspend`, so to stop everything, suspend the
+`OCIRepository` `homelab` by hand, with its resume beside it:
+`docs/deploy/flux-deploy-plane.md`, *Recovering Flux by hand*.
 
 ## No agent token ever carries `write:packages`
 
@@ -101,8 +98,8 @@ The role's builder passes the file through `flux_components`
   refuses a volume the map does not name, so a regeneration that adds one fails the render;
 - sets each flag `flux_controller_args` names on its controller, replacing upstream's value
   for that flag. kustomize-controller's `--concurrent` is `k8s_rollout_batch_width` plus one,
-  so Flux reconciles as many tags at once as the deploy play rolls workloads, and the
-  soak holds the extra worker from the start of a rollout.
+  so Flux reconciles `k8s_rollout_batch_width` tags at once, and the soak holds the extra worker
+  from the start of a rollout.
   `scripts/deploy_tools/chained_timeout.py:CONCURRENT` sizes `verify`'s queueing term from
   the width alone. Its `--requeue-dependency` equals
   `scripts/deploy_tools/chained_timeout.py:REQUEUE_DEPENDENCY_S`, so move the two together;
@@ -131,7 +128,7 @@ The role's builder passes the file through `flux_components`
   process start, so the variable adds no new network dependency.
 
 **This role reads `containers_list`.** The `tier_priority_class` call above makes it one, so
-an added, removed or reordered entry reaches `flux` through the GitOps broad plane, whatever
+an added, removed or reordered entry changes the `flux` render, and Flux applies it whatever
 `k8s_autodeploy` says. `docs/deploy/flux-deploy-plane.md` has what that means for a PR that changes
 an entry.
 
@@ -189,17 +186,10 @@ statuses. `docs/deploy/flux-deploy-plane.md` describes each object.
 
 ## The verify drill
 
-`flux_verify_drill: true` renders a second OCIRepository, `verify-drill`, which follows the
-unsigned tag that a `verify_drill` dispatch of `promote` pushes. It must read Ready=False with
-a verification error. The way out
-is the lever set back to `false`: the render drops the document
-(`tests/k8s/flux/test_flux_sync.py::test_verify_drill_renders_only_while_its_lever_is_on`), and
-`flux-deferred`'s prune deletes `ocirepository/verify-drill` at its next reconcile after the
-promotion.
-
-`flux-deferred` renders `wait: true`, so the check after a Flux upgrade does not use the lever.
-It applies the object by hand: `docs/deploy/flux-deploy-plane.md`, *After each Flux upgrade,
-run the signature drill*.
+A `verify_drill` dispatch of `promote` pushes an unsigned bundle to the tag `verify-drill`. The
+check after a Flux upgrade points a hand-applied OCIRepository at it, which must read
+Ready=False with a verification error: `docs/deploy/flux-deploy-plane.md`, *After each Flux
+upgrade, run the signature drill*.
 
 **What the dispatch checks.** `publish` pushes with `--reproducible`, so a drill at the commit
 `prod` already carries would reuse `prod`'s signed digest. The drill push therefore carries the

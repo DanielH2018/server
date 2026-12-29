@@ -10,19 +10,6 @@ longhorn_vendored_manifests:
     fetched_url: "https://raw.githubusercontent.com/longhorn/longhorn/v1.13.1/deploy/longhorn.yaml"
     sha256: "6838d79cf6ceee1a075e821cd55f078bb55b22122519494760bb4e3b200e594d"
 
-# Request only: upstream's empty resources give BestEffort and oom_score_adj 1000, and a limit would
-# add a cgroup-cap kill path.
-# The patch holds the literal; tests/longhorn/test_longhorn_control_plane_resources.py holds the two
-# equal.
-k3s_longhorn_manager_memory_request: 256Mi
-
-# Request only, for the manager's reasons above; a test holds the patch equal to this key.
-k3s_longhorn_global_manager_memory_request: 64Mi
-
-# Anti-affinity is only preferred, so a third replica adds no failover on two nodes; a test holds
-# the patch equal to this key.
-k3s_longhorn_global_manager_replicas: 2
-
 # Memory REQUEST only (no limit) for the four csi-* sidecar Deployments (csi-attacher,
 # csi-provisioner, csi-resizer, csi-snapshotter), applied through the
 # `system-managed-csi-components-resource-limits` Setting (builder.py).
@@ -41,21 +28,6 @@ k3s_longhorn_csi_sidecar_memory_request: 96Mi
 k3s_longhorn_csi_plugin_memory_request: 64Mi
 k3s_longhorn_csi_node_sidecar_memory_request: 32Mi
 
-# Each memory limit is at least 3x its peak, since an OOMKill restarts the container like an
-# eviction; a test holds each patch equal to its key.
-k3s_longhorn_ui_resources:
-  requests: {cpu: 10m, memory: 16Mi}
-  limits: {cpu: 200m, memory: 64Mi}
-k3s_longhorn_driver_deployer_resources:
-  requests: {cpu: 10m, memory: 32Mi}
-  limits: {cpu: 200m, memory: 128Mi}
-k3s_longhorn_driver_deployer_wait_resources:
-  requests: {cpu: 10m, memory: 16Mi}
-  limits: {cpu: 100m, memory: 32Mi}
-k3s_longhorn_share_manager_pre_pull_resources:
-  requests: {cpu: 5m, memory: 8Mi}
-  limits: {cpu: 50m, memory: 32Mi}
-
 # The engine-image DaemonSet (`engine-image-ei-<hash>`) has no key here, and its pods run
 # BestEffort. longhorn-manager builds it at runtime with no `resources`, and no Longhorn Setting
 # sets them.
@@ -69,11 +41,6 @@ k3s_longhorn_share_manager_pre_pull_resources:
 # "true" or "false" and a bare YAML false renders "False". To turn it on, set "true": under
 # prune: false a removed Setting keeps its last value.
 k3s_longhorn_usage_metrics: "false"
-
-# Pods in each of the four csi-* sidecar Deployments, instead of upstream's three. A second pod
-# covers the failure of one; the anti-affinity is only preferred, so both can share a node.
-# The driver deployer reads it from the patch, and a test holds the patch equal to this key.
-k3s_longhorn_csi_sidecar_replicas: 2
 
 # Two replicas, one per node: more than nodes would leave every volume degraded.
 # Reaches volumes through the Setting only because the replaced StorageClass omits numberOfReplicas.
