@@ -184,6 +184,9 @@ _STDLIB_ONLY = [
     "python3 - <<'EOF'\nimport tomllib\nprint(tomllib)\nEOF",
     "python3 <<EOF\nimport csv\nEOF",
     "python3 -c 'import os'; python3 - <<'EOF' > out.txt\nimport re\nEOF",
+    # A script no checkout holds runs as typed, whether or not it exists yet.
+    "python3 /tmp/scratch/check.py --verbose > out.txt",
+    "cat > /tmp/x.py <<'EOF'\nimport yaml\nEOF\npython3 -u '/tmp/x.py'",
 ]
 
 
@@ -204,6 +207,9 @@ def test_outside_auto_mode_a_standard_library_program_is_still_rewritten(command
         "python3 -V",
         "python3 -m json.tool x.json",
         "python3 scripts/diagnostics/probe.py targets",
+        f"python3 {__file__}",
+        "python3 /tmp/scratch/check.py && pytest",
+        'python3 "/tmp/$NAME.py"',
         "python -c 'import json'",
         "python3 -c 'import yaml'",
         "python3 -c 'from . import x'",
