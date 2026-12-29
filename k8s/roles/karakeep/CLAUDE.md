@@ -51,7 +51,8 @@ loop to auto-tag bookmarks
   `k8s/roles/karakeep/builder.py:deployment`). The operator ruled that screenshots cost more backup storage than they are worth. No mount could keep
   them alone out of the weekly backup. The `karakeep-trusts-only-cloudflare-and-stores-no-screenshots` row of
   `tests/k8s/rendered_properties/_image_property_rows.py` is the guard. The archive pruner
-  detaches the screenshots stored earlier, 30 days after each bookmark is archived.
+  detaches a screenshot stored earlier on its first run after the bookmark is archived
+  (`karakeep_k8s_pruner_screenshot_days`).
 - **`karakeep-archive-pruner`** (CronJob) prunes archived bookmarks by age. Setting
   `karakeep_k8s_pruner_apply` to false makes it log a dry run instead. Rules: `files/karakeep_archive_pruner.py`.
 
