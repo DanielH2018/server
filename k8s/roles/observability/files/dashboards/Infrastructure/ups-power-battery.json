@@ -1,24 +1,6 @@
 {
   "annotations": {
-    "list": [
-      {
-        "datasource": {
-          "type": "loki",
-          "uid": "bf4q19tuivta8e"
-        },
-        "enable": true,
-        "hide": false,
-        "iconColor": "purple",
-        "name": "Deploys",
-        "target": {
-          "expr": "{job=\"syslog\"} |= \"event=deploy\" | logfmt",
-          "queryType": "range",
-          "refId": "DeployAnno"
-        },
-        "textFormat": "{{services}}",
-        "titleFormat": "deploy {{result}}"
-      }
-    ]
+    "list": []
   },
   "description": "The APC UPS. Every panel reads nut-exporter's direct scrape of upsd first and falls back to Home Assistant's re-export of the same UPS (issue #1548). Observability's UPS* alert rules read the nut-exporter series alone. The fallback is what keeps history readable across 2026-09-10, when the NUT series begin.",
   "id": null,

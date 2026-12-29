@@ -16,8 +16,8 @@ the operator's view.
   Kustomization never returns. A name R lists and the cluster lacks stays pending, as does every
   absent name while R's file is missing, unreadable or malformed. A removed tag leaves
   `WaitResult.tags` too, so the gate never asks about it.
-- The deploy tags of that changed set, joined with `--services`, are the PR's tags: the
-  annotation names them, and `WaitResult.tags` hands them to the landing's health gate.
+- The deploy tags of that changed set, joined with `--services`, are the PR's tags:
+  `WaitResult.tags` hands them to the landing's health gate.
   `land.sh` derives no k8s tag from paths since D6.12, so the changed set alone names them.
   D3.4's `--also` went in the same PR: a `cluster-vars` change moves the footprint of every
   substituting tag, so the changed set already holds them.
@@ -25,7 +25,7 @@ the operator's view.
     settled        Every expected Kustomization is Ready, and its
                    `status.lastAppliedOriginRevision` names a commit R that is M or descends
                    from it. When the set holds `soak`, R also carries a `flux/soak` `success`
-                   (D5.3b3). One `deploy-annotation` line records it.
+                   (D5.3b3).
     deploy-failed  DEPLOY_HOLD holds a value other than `none`. Cause `promote-held`. Or
                    R carries a `flux/soak` `failure` or `error`, read before `verify` writes
                    the hold. Cause `soak-failed`. Two failures keep the wait going instead.
@@ -88,7 +88,6 @@ from deploy_tools.chained_timeout import (
     REQUEUE_DEPENDENCY_S,
     seconds,
 )
-from renderer.job_files.deploy_event import deploy_event
 from renderer.renderer_lib.bundle import FLUX_NAMESPACE, SHARED_KINDS
 from lib.tag_kinds import split_kind
 from deploy_tools.changed_set import (
@@ -145,7 +144,6 @@ LAND_WAIT_TIMEOUT_S = 2 * PROMOTE_TIMEOUT_S
 ANCESTOR_WALK_MAX = 50
 
 DIGESTS_FILE = "digests.json"
-ANNOTATION_TAG = "deploy-annotation"
 HOLD_CAUSE = "promote-held"
 TIMEOUT_CAUSE = "promote-timeout"
 SUSPENDED_CAUSE = "promote-suspended"
@@ -182,7 +180,6 @@ class WaitReads:
         soak: the state of the newest `flux/soak` status on commit R, or None when R has
             none.
         reboot_window: `(seconds left, end)` while inside the reboot's no-promotion window.
-        annotate: writes one syslog line under ANNOTATION_TAG and ignores any failure.
         sleep: waits the given seconds.
         clock: monotonic seconds.
     """
@@ -195,7 +192,6 @@ class WaitReads:
     in_flight: Callable[[], str | None]
     soak: Callable[[str], str | None]
     reboot_window: Callable[[], tuple[int, datetime] | None]
-    annotate: Callable[[str], None]
     sleep: Callable[[float], None]
     clock: Callable[[], float]
 
@@ -455,7 +451,7 @@ def land_wait(
         reads: the facts it reads.
         merge: M, the merge commit the landing waits on.
         services: tags the landing names on its own, such as `land.sh --tags`'s. The
-            changed set's tags join them (`changed_tags`), and the annotation names both.
+            changed set's tags join them (`changed_tags`).
         timeout_s: the seconds after which it gives up.
         poll_s: the seconds between polls.
         cap_s: the seconds after which it gives up whatever an in-flight verification says,
@@ -542,9 +538,6 @@ def land_wait(
                 elif soak != "success":
                     waiting = f"{SOAK_CONTEXT} on {revision[:8]} ({soak})"
             if not waiting and not all_paused:
-                # A PR that moved no bundle tag deployed nothing, so it marks no dashboard.
-                if tags:
-                    annotate_promotion(reads.annotate, tags, revision)
                 gone = (
                     f"; its bundle no longer lists {', '.join(sorted(removed))}"
                     if removed
@@ -684,16 +677,3 @@ def _reboot_window(reads: WaitReads) -> tuple[int | None, str]:
     return found[
         0
     ], f"; promotions wait for the reboot window's end, {found[1]:%a %H:%M} UTC"
-
-
-def annotate_promotion(
-    annotate: Callable[[str], None], services: list[str], revision: str
-) -> None:
-    """Record a settled promotion as a deploy annotation.
-
-    `promote` runs on a GitHub runner, and the line reaches Grafana only through the host's
-    syslog, so `land-wait` writes it on the host. `deploy-failed` and `gave-up` write none: a
-    failed soak is annotated by the soak Job itself (`flux_soak.py`, `result=fail`), and a hold
-    or a timeout is not a deploy that ran.
-    """
-    annotate(deploy_event(",".join(services), revision, source="promote"))

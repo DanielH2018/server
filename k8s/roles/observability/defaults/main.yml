@@ -186,12 +186,8 @@ observability_dashboard_folders:
 
 # The deploy markers read the datasource `k8s_loki_homelab_uid` (k8s/vars.yml) names. No Grafana
 # API call, so no standing write credential.
-# `|= "event=deploy"` before `| logfmt`: the line filter is far cheaper than parsing every syslog
-# line.
-observability_deploy_annotation_expr: '{job="syslog"} |= "event=deploy" | logfmt'
-# A LogQL log query has one stream selector, so the soak Job's deploy line needs a second annotation
-# query.
-observability_flux_deploy_annotation_expr: >-
+# `|= "event=deploy"` before `| logfmt`: the line filter is far cheaper than parsing every line.
+observability_deploy_annotation_expr: >-
   {job="k8s", namespace="flux-system", container="soak"} |= "event=deploy" | logfmt
 
 observability_prometheus_retention: 30d

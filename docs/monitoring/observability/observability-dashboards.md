@@ -115,7 +115,7 @@ All three leave a healthy pod, a passing `-m ui` suite and a blank panel.
   refuses a panel with a shorter minimum or none.
 - **The right data in the wrong Loki.** Claude Code's logs are in the `loki` datasource (the collector
   exports to `http://loki:3100`), not `loki-homelab` (uid `bf4q19tuivta8e`). The deploy annotation on
-  those boards reads `{job="syslog"}` and stays on `loki-homelab`, so one file holds both UIDs.
+  those boards reads the soak Job's log on `loki-homelab`, so one file holds both UIDs.
 
 **A panel that is empty because nothing happened is not a defect.** CrowdSec emits `cs_buckets`,
 `cs_bucket_instantiation_total` and `cs_bucket_overflowed_total` only once a bucket exists. To tell

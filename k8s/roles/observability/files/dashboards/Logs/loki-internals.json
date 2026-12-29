@@ -1,24 +1,6 @@
 {
   "annotations": {
-    "list": [
-      {
-        "datasource": {
-          "type": "loki",
-          "uid": "bf4q19tuivta8e"
-        },
-        "enable": true,
-        "hide": false,
-        "iconColor": "purple",
-        "name": "Deploys",
-        "target": {
-          "expr": "{job=\"syslog\"} |= \"event=deploy\" | logfmt",
-          "queryType": "range",
-          "refId": "DeployAnno"
-        },
-        "textFormat": "{{services}}",
-        "titleFormat": "deploy {{result}}"
-      }
-    ]
+    "list": []
   },
   "description": "Loki's own /metrics (scraped into Prometheus, job=loki): ingestion rate, request rate/latency/errors and chunk flushes. The trend history the monitor-bridge loki_ingestion check + /ready probe don't retain.",
   "id": null,

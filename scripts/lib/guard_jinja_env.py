@@ -192,7 +192,7 @@ def register_ansible_filters(env: Environment) -> Environment:
     ``longhorn_weekly_claims`` and ``longhorn_nobackup_claims``, which raise on a shard outside
     0-6 or a claim declared twice.
     observability's dashboard
-    ConfigMaps inject the deploy-annotation queries into each board through
+    ConfigMaps inject the deploy-annotation query into each board through
     ``grafana_deploy_annotated``, which raises on a board that is not a JSON object.
     Registering the real ones makes
     those failures reach the guard.

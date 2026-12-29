@@ -16,8 +16,8 @@ def dashboards(ctx: Context) -> list[Manifest]:
     object caps at 1 MiB and the Infrastructure folder alone is about 600 KB.
     tests/services/dashboards/test_dashboard_configmaps.py holds every one under the cap.
 
-    Each board passes through `grafana_deploy_annotated`, which adds the two
-    deploy-annotation queries and writes the JSON with sorted keys, so an unchanged board
+    Each board passes through `grafana_deploy_annotated`, which adds the
+    deploy-annotation query and writes the JSON with sorted keys, so an unchanged board
     renders the same bytes.
 
     Flux applies these server-side, which writes no `last-applied-configuration` annotation.
@@ -32,7 +32,6 @@ def dashboards(ctx: Context) -> list[Manifest]:
                     role_file(ctx, f"files/dashboards/{folder}/{board}"),
                     ctx["k8s_loki_homelab_uid"],
                     ctx["observability_deploy_annotation_expr"],
-                    ctx["observability_flux_deploy_annotation_expr"],
                 )
                 for board in boards
             },

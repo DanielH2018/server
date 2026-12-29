@@ -139,7 +139,7 @@ datasources are not in `templates/config/grafana-datasources.yaml.j2`. `Warehous
 
 **The dashboard ConfigMaps are a render.** `builder_lib/grafana.py:dashboards` renders one
 per folder and passes each board through the `grafana_deploy_annotated` filter, which adds the
-two deploy-annotation queries. The file joins the `observability` bundle, and Flux applies it
+deploy-annotation query. The file joins the `observability` bundle, and Flux applies it
 server-side, which the 262144-byte annotation cap on a client-side apply of the Infrastructure
 folder needs. `tests/services/dashboards/test_dashboard_configmaps.py` renders the role and holds
 every ConfigMap under the 1 MiB object cap.

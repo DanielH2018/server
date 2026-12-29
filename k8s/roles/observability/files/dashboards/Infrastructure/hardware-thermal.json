@@ -1,24 +1,6 @@
 {
   "annotations": {
-    "list": [
-      {
-        "datasource": {
-          "type": "loki",
-          "uid": "bf4q19tuivta8e"
-        },
-        "enable": true,
-        "hide": false,
-        "iconColor": "purple",
-        "name": "Deploys",
-        "target": {
-          "expr": "{job=\"syslog\"} |= \"event=deploy\" | logfmt",
-          "queryType": "range",
-          "refId": "DeployAnno"
-        },
-        "textFormat": "{{services}}",
-        "titleFormat": "deploy {{result}}"
-      }
-    ]
+    "list": []
   },
   "description": "Temperature, clock speed and thermal throttling for all three homelab hosts on one board. node-exporter is the only source. daniel-pi0 scrapes under job=node-pi and the two cluster nodes under job=node, so no panel here filters on job. The GPU row reads its drm and hwmon collectors. The drm collector reads amdgpu cards alone, so the row shows daniel-box.",
   "editable": true,

@@ -92,3 +92,11 @@ def test_a_failed_kubectl_exec_names_the_path_and_the_error():
 def test_a_json_reply_is_parsed():
     proc = subprocess.CompletedProcess([], 0, stdout='[{"uid": "a"}]', stderr="")
     assert eg.parse_reply("/api/search", proc) == [{"uid": "a"}]
+
+
+def test_normalize_drops_the_annotation_the_render_adds_and_keeps_the_others():
+    board = {
+        "annotations": {"list": [{"name": "Annotations & Alerts"}, {"name": "Deploys"}]}
+    }
+    eg.normalize(board)
+    assert board["annotations"]["list"] == [{"name": "Annotations & Alerts"}]
