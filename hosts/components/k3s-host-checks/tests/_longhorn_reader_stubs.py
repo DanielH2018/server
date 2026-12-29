@@ -267,7 +267,7 @@ def _green_path_stub_kubectl(tmp_path, snapshot_ts: str) -> Path:
     exact flags the reader passes: without `--tail=-1` kubectl returns 10 lines per pod, and a
     reader that dropped it would pass every test while reading nothing in production.
 
-    `STUB_BACKUPS` replaces the backup list.
+    `STUB_BACKUPS` replaces the backup list, and `STUB_FAILED_JOBS` the empty Job list.
 
     The restore drill's stamp ConfigMap answers `STUB_DRILL_CM`, and only under
     `DRILL_NAMESPACE`; empty is how `--ignore-not-found` reports an absent ConfigMap. The trim
@@ -308,7 +308,7 @@ elif args == ["get", "recurringjobs.longhorn.io", "-o", "json"]:
 elif args == ["get", "backups.longhorn.io", "-o", "json"]:
     branch, body = "backups", os.environ.get("STUB_BACKUPS", BACKUP_LIST)
 elif args[:2] == ["get", "jobs.batch"] and args[-1] == "json":
-    branch, body = "failed-jobs", '{"items": []}'
+    branch, body = "failed-jobs", os.environ.get("STUB_FAILED_JOBS", '{"items": []}')
 elif args == [
     "logs", "-l", "recurring-job.longhorn.io", "--prefix", "--tail=-1", "--ignore-errors"
 ]:

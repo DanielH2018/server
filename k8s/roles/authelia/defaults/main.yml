@@ -131,21 +131,25 @@ authelia_k8s_manage_claude_user: true
 authelia_claude_password_argon2: ''
 authelia_claude_totp_secret: ''
 
-# The agent user's own identity for the homelab-ui MCP server (docs/claude/sessions/claude-agent-user.md).
-# Every Claude session logs in to the LAN portal as this account instead of
-# borrowing the operator's login. The username, `authelia_k8s_agent_user`, is in estate/vars.yml,
-# because the host writes it into the agent's login file. Its password,
-# `authelia_agent_password`, is a SOPS value the host decrypts as root, so
-# the agent never holds the age key. This role reads only its digest,
-# `authelia_agent_password_argon2`, as it does for claude-ui.
+# The two accounts the homelab-ui MCP server logs in to the LAN portal as, instead of borrowing
+# the operator's login (docs/claude/sessions/claude-agent-user.md, *The homelab-ui login*). Both
+# usernames are in estate/vars.yml, because the host writes the second into a login file:
+#   - `authelia_k8s_agent_user`, for a session that runs as the operator. It reads the
+#     password, `authelia_agent_password`, from SOPS.
+#   - `authelia_k8s_claude_unix_user`, for a session that runs as the UNIX user `claude`. The
+#     host decrypts the password, `authelia_claude_unix_password`, as root, so that user never
+#     holds the age key.
+# This role reads only their digests, as it does for claude-ui. Each entry's `claude_access` says
+# which of the accounts read the app.
 #
-# It has no TOTP registration, so a `two_factor` route refuses it at the second factor.
+# Neither has a TOTP registration, so a `two_factor` route refuses both at the second factor.
 # DECIDED: no groups, unlike claude-ui, which copies the operator's two. Grafana maps `admins` to
-# its Admin role and Headlamp binds `oidc:admins` to the cluster's read RBAC, and this account only
-# has to render a service page.
+# its Admin role and Headlamp binds `oidc:admins` to the cluster's read RBAC, and these accounts
+# only have to render a service page.
 authelia_k8s_agent_groups: []
 
-# A user whose password is the empty string must never be rendered.
+# Both accounts. A user whose password is the empty string must never be rendered, so
+# `authelia_claude_unix_password_argon2` has no stand-in here: a render without the secret fails.
 authelia_k8s_manage_agent_user: "{{ authelia_k8s_manage_claude_user }}"
 
 # Empty stand-in, NOT a value, for the reason authelia_claude_password_argon2's is.

@@ -9,7 +9,8 @@ services is derived from it. Three consumers read it:
   tier_priority_class('<role>')` to `pod_shell(...)` instead of a literal PriorityClass.
 - `in_service_tier`: observability's `blackbox-ingress` and `blackbox-extra` probe jobs give a
   home-critical service's target `page_tier: critical`, so its page reaches email as well as
-  Discord and the email tier follows the tier field.
+  Discord and the email tier follows the tier field. An ingress probe behind SSO never
+  reaches its service, so it stays `warning` in every tier.
 
 `scripts/lib/service_tiers.py` and the docs generators read the same functions the
 renderer runs. `lib.guard_jinja_env` registers each so a `ValueError` reaches the operator as a

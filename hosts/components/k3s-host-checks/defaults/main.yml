@@ -27,6 +27,7 @@ k3s_longhorn_backup_max_age_hours: 30
 
 # An Error Backup is immortal once its job is gone: retain prunes only Completed ones.
 # Bounded to one daily cycle (24h), so one bad night pages through its retry window, then clears.
+# A newer completed backup of the same volume clears it sooner.
 k3s_longhorn_backup_error_max_age_hours: 24
 
 # Weekly tier: 8 days plus 6h. Without its own bound the daily 30h never applies, and these volumes

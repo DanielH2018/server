@@ -35,10 +35,3 @@ k3s_host_dns_max_fails: 2
 # Cached answers never reach an upstream, so this bounds how stale a Pi-hole blocklist change can
 # be.
 k3s_host_dns_cache_ttl: 30
-
-# systemd-resolved would also list these links' lease servers: six nameservers against the 3 a pod
-# gets.
-# Only eno1 carries a lease with DNS; the down USB NIC is left alone so the override cannot outlive
-# it.
-k3s_node_dns_dhcp_links:
-  - eno1

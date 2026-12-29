@@ -17,8 +17,6 @@ k3s_readonly_crd_api_groups:
   # credential.
   - upgrade.cattle.io
 
-cluster_base_skip_probe_name: cluster-base-skip-probe
-
 # The pre-merge dry-run identity (`builder.py:dryrun_rbac`). `scripts/validate/cluster_dry_run.py`
 # applies a stub render as it, and the admission policy beside its RBAC refuses every request it
 # makes that is not a dry run.

@@ -305,6 +305,15 @@ BROKEN_TOO: dict[str, tuple[str, list[Row]]] = {
         + [state("13:10", FAN_MANUAL, "on"), state("14:00", SLEEP_MODE, "off")]
         + [state("22:00", SLEEP_MODE, "on")],
     ),
+    "the 09:00 reset ends a fan setting made after the wake": (
+        "a_hand_set_fan_is_kept",
+        [
+            state("05:00", "input_datetime.bedroom_last_wake", "2027-02-08 05:00:00"),
+            act("08:00", "fan_remote", 5),
+            fan("08:00", 5),
+            fan("09:00:01", 2),
+        ],
+    ),
     "a second Sleep in one night ends an off that held": (
         "a_hand_set_fan_is_kept",
         [fan("15:00", 2), act("20:50", "dial", "button_3_hold_release")]

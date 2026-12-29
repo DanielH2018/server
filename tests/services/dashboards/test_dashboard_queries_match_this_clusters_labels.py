@@ -228,7 +228,10 @@ STEP_WINDOW = re.compile(r"\[\$(?:__interval|\{__interval\})\]")
 
 @functools.cache
 def scrape_interval_s() -> float:
-    """The Prometheus data source's `timeInterval`, in seconds."""
+    """The `timeInterval` every Prometheus data source states, in seconds.
+
+    A source without one steps at Grafana's 15s, so its rate panels draw empty.
+    """
     [text] = [
         doc["data"]["datasources.yaml"]
         for _role, _template, doc in rendered_role_docs("observability")
@@ -236,11 +239,11 @@ def scrape_interval_s() -> float:
         and doc["metadata"]["name"] == "grafana-provisioning"
     ]
     doc: dict = as_object(yaml_fast.safe_load(text), "datasources.yaml")
-    [interval] = [
+    [interval] = {
         source["jsonData"]["timeInterval"]
         for source in doc["datasources"]
-        if source["type"] == "prometheus" and "timeInterval" in source["jsonData"]
-    ]
+        if source["type"] == "prometheus"
+    }
     seconds = prom_duration.seconds(interval)
     assert seconds, f"not a Prometheus duration: {interval!r}"
     return seconds

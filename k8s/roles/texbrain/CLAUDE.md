@@ -51,7 +51,9 @@ symptom shows up in this cluster, not in that repo:
 - **The pod dials nothing, but the app reaches the internet.** jsDelivr serves on-demand TeX
   packages beyond the 86 MB subset baked into the image, and a CORS proxy carries git
   push/pull. Both are the *browser's* fetches, from the reader's machine. That is why
-  the baseline fence needs no exception for texbrain.
+  the baseline fence needs no exception for texbrain, and why the `texbrain-egress` policy
+  admits DNS alone
+  (`tests/k8s/edge/test_app_egress.py::test_an_app_without_the_internet_has_no_address_rule`).
 - **An expired Authelia session can leave the app serving HTML as JavaScript.** The service
   worker's `handleImmutable` caches any 200 under a content-hashed name and treats it as
   permanent, so a chunk fetch that follows the redirect to the login page caches the portal.

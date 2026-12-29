@@ -1,13 +1,12 @@
-"""The weekly worktree sweep tells Healthchecks.io its exit code, and reaps on one host.
+"""The weekly worktree sweep exits with its failure, and reaps on one host.
 
 The pruner is the dotfiles repo's `~/.claude/hooks/prune-worktrees.py`. It exits 1 when a
 removal or a branch deletion failed, and exits another non-zero code when the host's copy is
-missing or older than this repo needs. The exit code reaches anyone only through the ping
-URL. These tests run the rendered `worktree-sweep` script of the `worktree-sweep` component
-with the pruner, `uv`, `curl`, `hostname` and `date` stubbed, so they read what the timer
-runs rather than a pattern over its text. The key arrives as systemd hands it over: a
-`healthchecks_ping_key` file under `$CREDENTIALS_DIRECTORY`. The checkout is a real git
-repository, so the leftover-stash drop runs against real stashes.
+missing or older than this repo needs. The script's exit code is what fails its unit. These
+tests run the rendered `worktree-sweep` script of the `worktree-sweep` component with the
+pruner, `uv`, `hostname` and `date` stubbed, so they read what the timer runs rather than a
+pattern over its text. The checkout is a real git repository, so the leftover-stash drop runs
+against real stashes.
 
 Run: uv run pytest hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py
 """
@@ -33,7 +32,6 @@ REMOVED_NONE = "PRUNE-RESULT: removed=0 failed=0 in_use=0 branches=0"
 def _run(
     tmp_path: Path,
     sweep_rc: int,
-    key: str = "k3y",
     host: str = "daniel-box",
     pruner: str | None = "",
     said: str = REMOVED_NONE,
@@ -44,7 +42,7 @@ def _run(
     policy: bool = True,
     user: str = "home",
 ):
-    """Run `host`'s script with the pruner exiting `sweep_rc`; return its result and the ping URL.
+    """Run `host`'s script with the pruner exiting `sweep_rc`, and return its result.
 
     The pruner stub writes its arguments to `pruner-args` under `tmp_path`, prints `said`
     and exits `sweep_rc`. A `pruner` body replaces that stub, and None leaves the host with
@@ -76,16 +74,11 @@ def _run(
         f"if [ \"$1\" = cache ]; then echo '{prune_said}'; exit {prune_rc}; fi\n"
         f"exit {reap_rc}\n",
     )
-    pinged = tmp_path / "pinged"
     stubs = fake_bin(
         tmp_path / "bin",
-        curl=f'for a; do last="$a"; done; echo "$last" > {pinged}\n',
         hostname="echo daniel-box\n",
         date=f"echo {NOW}\n",
     )
-    credentials = tmp_path / "credentials"
-    credentials.mkdir()
-    (credentials / "healthchecks_ping_key").write_text(key)
     body = render_shell_script(
         "components",
         "worktree-sweep",
@@ -93,19 +86,17 @@ def _run(
         overrides={"sys_user": SYS_USER, "inventory_hostname": host},
     )
     body = body.replace(f"/home/{SYS_USER}", str(tmp_path / "home"))
-    # The script pins PATH, so the stubbed curl and hostname go in front of it there.
+    # The script pins PATH, so the stubbed hostname goes in front of it there.
     body = body.replace("export PATH=", f"export PATH={stubs}:")
     assert "{{" not in body, body
     script = tmp_path / "worktree-sweep"
     script.write_text(body)
     env = {
         **(scrubbed_env() if env is None else env),
-        "CREDENTIALS_DIRECTORY": str(credentials),
         "HOME": str(home),
         "HOMELAB_LIB_DIR": str(REPO / "hosts/components/check-lib/files"),
     }
-    result = run(["bash", str(script)], env=env)
-    return result, pinged.read_text().strip() if pinged.exists() else ""
+    return run(["bash", str(script)], env=env)
 
 
 def _uv_calls(tmp_path: Path) -> list[list[str]]:
@@ -119,9 +110,8 @@ def _reaped(tmp_path: Path) -> list[str] | None:
     return next((call for call in _uv_calls(tmp_path) if call[0] == "run"), None)
 
 
-def test_a_failed_sweep_pings_its_exit_code_and_fails(tmp_path):
-    result, url = _run(tmp_path, 1)
-    assert url == "https://hc-ping.com/k3y/daniel-box-worktree-sweep/1"
+def test_a_failed_sweep_exits_with_the_pruners_code(tmp_path):
+    result = _run(tmp_path, 1)
     assert result.returncode == 1
 
 
@@ -132,23 +122,21 @@ def test_the_sweep_requires_the_interface_this_repo_was_written_for(tmp_path):
     assert args == ["--require", str(REQUIRED_INTERFACE), "--prune", "--brief"]
 
 
-def test_a_host_with_no_pruner_fails_the_run_and_pings_the_failure(tmp_path):
+def test_a_host_with_no_pruner_fails_the_run(tmp_path):
     # The RED half of "nothing to remove": a missing copy must never read as a clean sweep.
-    result, url = _run(tmp_path, 0, pruner=None)
+    result = _run(tmp_path, 0, pruner=None)
 
     assert result.returncode == 127
-    assert url == "https://hc-ping.com/k3y/daniel-box-worktree-sweep/127"
 
 
-def test_a_checkout_with_no_policy_file_fails_the_run_and_pings_the_failure(tmp_path):
+def test_a_checkout_with_no_policy_file_fails_the_run(tmp_path):
     # fact: hosts/components/worktree-sweep/CLAUDE.md#Autonomous-role contract (the timer removes worktrees and branches with no human in the loop)
     # Without the policy the pruner keeps every fan-out tree and exits 0, a false "nothing to remove".
-    result, url = _run(tmp_path, 0, policy=False)
+    result = _run(tmp_path, 0, policy=False)
 
     assert not (tmp_path / "pruner-args").exists()
     assert "no .claude/prune-worktrees.json" in result.stdout
     assert result.returncode == 66
-    assert url == "https://hc-ping.com/k3y/daniel-box-worktree-sweep/66"
 
 
 def test_the_ops_cron_host_reaps_claims_after_a_removal(tmp_path):
@@ -172,7 +160,7 @@ def test_a_sweep_on_another_host_does_not_reap_claims(tmp_path):
 def test_a_sweep_as_the_agent_prunes_its_own_clone_and_does_not_reap(tmp_path):
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-worktree-sweep`, the agent's merged worktrees)
     # The agent's clone cannot see the operator's fan-out trees, so its reap would free live claims.
-    result, _ = _run(tmp_path, 0, said=REMOVED_ONE, user="agent")
+    result = _run(tmp_path, 0, said=REMOVED_ONE, user="agent")
 
     assert result.returncode == 0
     assert (tmp_path / "pruner-args").exists()
@@ -182,11 +170,10 @@ def test_a_sweep_as_the_agent_prunes_its_own_clone_and_does_not_reap(tmp_path):
 
 def test_a_failed_uv_cache_prune_is_flagged_and_fails_the_run(tmp_path):
     # fact: hosts/components/worktree-sweep/CLAUDE.md#Autonomous-role contract (the timer removes worktrees and branches with no human in the loop)
-    result, url = _run(tmp_path, 0, prune_rc=2)
+    result = _run(tmp_path, 0, prune_rc=2)
 
     assert "uv cache not pruned: uv cache prune exited 2" in result.stdout
     assert result.returncode == 2
-    assert url == "https://hc-ping.com/k3y/daniel-box-worktree-sweep/2"
 
 
 def test_a_prune_a_running_uv_held_off_is_skipped_and_leaves_the_exit_code(tmp_path):
@@ -196,11 +183,10 @@ def test_a_prune_a_running_uv_held_off_is_skipped_and_leaves_the_exit_code(tmp_p
         "error: Timeout (300s) when waiting for lock on `/home/u/.cache/uv` at "
         "`.cache/uv/.lock`, is another uv process running?"
     )
-    result, url = _run(tmp_path, 0, prune_rc=2, prune_said=held)
+    result = _run(tmp_path, 0, prune_rc=2, prune_said=held)
 
     assert "uv cache not pruned this week" in result.stdout
     assert result.returncode == 0
-    assert url == "https://hc-ping.com/k3y/daniel-box-worktree-sweep/0"
 
 
 def _stash(
@@ -233,11 +219,11 @@ def test_a_stale_stash_of_a_deleted_session_branch_is_dropped_and_named(tmp_path
     gone = _stash(server, "worktree-fanout-9628", 30)
     newer = _stash(server, "worktree-live", 1, keep_branch=True)
 
-    result, url = _run(tmp_path, 0)
+    result = _run(tmp_path, 0)
 
     assert _stashes(server) == [newer, live]
     assert f"stash dropped: {gone} On worktree-fanout-9628: " in result.stdout
-    assert url == "https://hc-ping.com/k3y/daniel-box-worktree-sweep/0"
+    assert result.returncode == 0
 
 
 def test_a_young_stash_of_a_deleted_session_branch_is_kept(tmp_path):
@@ -281,7 +267,7 @@ def _own_processes_only(tmp_path: Path) -> dict[str, str]:
     return env
 
 
-def test_a_sweep_that_skips_a_worktree_a_live_process_holds_pings_0(tmp_path):
+def test_a_sweep_that_skips_a_worktree_a_live_process_holds_exits_0(tmp_path):
     # The real pruner over a checkout whose one merged worktree a live process holds.
     server = tmp_path / "home" / "server"
     init_repo(server)
@@ -294,7 +280,7 @@ def test_a_sweep_that_skips_a_worktree_a_live_process_holds_pings_0(tmp_path):
     git(server, "update-ref", "refs/remotes/origin/master", landed)
     holder = subprocess.Popen(["sleep", "120"], cwd=held)
     try:
-        result, url = _run(
+        result = _run(
             tmp_path,
             0,
             pruner=f'exec python3 {_launcher()} "$@"\n',
@@ -311,7 +297,7 @@ def test_a_sweep_that_skips_a_worktree_a_live_process_holds_pings_0(tmp_path):
     assert f"in use by a live process: pid {holder.pid}" in result.stderr
     assert held.is_dir()
     assert str(held) in (config / "logs/sessions.log").read_text()
-    assert url == "https://hc-ping.com/k3y/daniel-box-worktree-sweep/0", result.stderr
+    assert result.returncode == 0, result.stderr
 
 
 def _daemons_on_the_shared_uv_cache(units: dict[str, str]) -> set[str]:

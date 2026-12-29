@@ -105,6 +105,8 @@ _TRAEFIK_MUST_FIND = frozenset(
         "Middleware/traefik/crowdsec",
         "Middleware/traefik/default-headers",
         "Middleware/traefik/rate-limit",
+        "Middleware/traefik/rate-limit-login",
+        "Middleware/traefik/rate-limit-login-proxied",
         "Middleware/traefik/rate-limit-proxied",
         "Middleware/traefik/rate-limit-public-livesync",
         "Middleware/traefik/rate-limit-public-livesync-proxied",
@@ -171,7 +173,6 @@ def _host_ip(host: str) -> str:
 # IngressRoute to the host its ClientIP match admits.
 _ADMITTED_HOST = {
     "loki-homelab-push-monitoring": "daniel-pi0",
-    "loki-homelab-monitoring": "daniel-server",
 }
 
 
@@ -246,29 +247,36 @@ def _requires_the_pi5_offence(role: str, pod: dict) -> str | None:
     return "requires daniel-pi5, so its rollout stays unfinished while the Pi is off"
 
 
-# Sources that load or send nothing on another host.
-_OWN_PAGE_SOURCES = frozenset({"'self'", "'none'", "'unsafe-inline'", "data:", "blob:"})
+def _policy_directives(middleware: dict) -> dict[str, list[str]]:
+    """Directive name -> its sources, from the policy a headers Middleware sets."""
+    headers = middleware["spec"]["headers"]["customResponseHeaders"]
+    policy = headers.get("Content-Security-Policy", "")
+    return {p.split()[0]: p.split()[1:] for p in policy.split(";") if p.split()}
 
 
-def _artifacts_edge(role: str, tpl: str, doc: dict):
-    if role == "artifacts" and doc.get("kind") in ("IngressRoute", "Middleware"):
-        yield doc["metadata"]["name"], doc
+def _karakeep_stored_files(role: str, tpl: str, doc: dict):
+    name = doc["metadata"]["name"]
+    if role == "karakeep" and name in ("karakeep-assets", "csp-karakeep-assets"):
+        yield name, doc
 
 
-def _own_host_policy_offence(role: str, doc: dict) -> str | None:
-    spec = doc["spec"]
+def _stored_file_policy_offence(role: str, doc: dict) -> str | None:
     if doc["kind"] == "IngressRoute":
-        for route in spec["routes"]:
-            if {"name": "csp-artifacts"} not in route.get("middlewares", []):
-                return f"the route {route['match']} does not carry csp-artifacts"
+        wanted = ["rate-limit", "authelia", "csp-karakeep-assets"]
+        for route in doc["spec"]["routes"]:
+            names = [m["name"] for m in route.get("middlewares", [])]
+            if names != wanted:
+                return f"the route {route['match']} carries {names}, not {wanted}"
         return None
-    policy = spec["headers"]["customResponseHeaders"].get("Content-Security-Policy", "")
-    directives = {p.split()[0]: p.split()[1:] for p in policy.split(";") if p.split()}
-    missing = {"default-src", "base-uri", "form-action"} - directives.keys()
-    if missing:
-        return f"the policy sets no {', '.join(sorted(missing))}"
-    others = sorted({s for v in directives.values() for s in v} - _OWN_PAGE_SOURCES)
-    return f"the policy admits {', '.join(others)}" if others else None
+    directives = _policy_directives(doc)
+    if "sandbox" in directives:
+        return "the policy sets sandbox, which can blank a PDF or a video"
+    open_ = [
+        d
+        for d in ("script-src", "connect-src", "form-action")
+        if directives.get(d) != ["'none'"]
+    ]
+    return f"the policy does not set {', '.join(open_)} to 'none'" if open_ else None
 
 
 def _csp(policy: str) -> dict:
@@ -290,40 +298,62 @@ def _route(*middlewares: str) -> dict:
     }
 
 
+def _disk_backed_seed_offence(role: str, pod: dict) -> str | None:
+    volumes = {v["name"]: v for v in pod.get("volumes") or []}
+    for container in [*(pod.get("initContainers") or []), *pod["containers"]]:
+        mounted = [volumes[m["name"]] for m in container.get("volumeMounts") or []]
+        if not any("secret" in v for v in mounted):
+            continue
+        for v in mounted:
+            if "emptyDir" in v and v["emptyDir"].get("medium") != "Memory":
+                return f"{container['name']} writes {v['name']}, which is not memory"
+    return None
+
+
+def _seeding_pod(empty_dir: dict) -> dict:
+    mounts = [{"name": "secret"}, {"name": "live"}]
+    return {
+        "initContainers": [{"name": "seed", "volumeMounts": mounts}],
+        "containers": [],
+        "volumes": [
+            {"name": "secret", "secret": {"secretName": "x"}},
+            {"name": "live", "emptyDir": empty_dir},
+        ],
+    }
+
+
 EDGE_PROPERTIES = (
     Property(
-        name="artifacts-pages-load-and-send-on-their-own-host",
+        name="karakeep-stored-files-get-a-policy-with-no-script",
         reason=(
-            "The reports the artifacts host serves are self-contained, so both of its "
-            "routes send a Content-Security-Policy that keeps each page's requests, forms "
-            "and loads on that host."
+            "A file Karakeep stores is a document to look at. Its `.local.` route keeps the "
+            "rate limit and the sign-in and sends a policy with no script, no request and no "
+            "form. It has no sandbox, which can blank a PDF or a video."
         ),
-        select=_artifacts_edge,
-        offence=_own_host_policy_offence,
-        red=("artifacts", _route("rate-limit", "authelia")),
-        green=("artifacts", _route("rate-limit", "authelia", "csp-artifacts")),
+        select=_karakeep_stored_files,
+        offence=_stored_file_policy_offence,
+        red=("karakeep", _route("rate-limit", "authelia", "csp-karakeep")),
+        green=("karakeep", _route("rate-limit", "authelia", "csp-karakeep-assets")),
         more_red=(
-            ("artifacts", _csp("base-uri 'self'; form-action 'self'")),
-            ("artifacts", _csp("default-src 'self'; form-action 'self'")),
-            ("artifacts", _csp("default-src 'self'; base-uri 'self'")),
+            ("karakeep", _route("rate-limit", "csp-karakeep-assets")),
             (
-                "artifacts",
+                "karakeep",
+                _csp("script-src 'self'; connect-src 'none'; form-action 'none'"),
+            ),
+            (
+                "karakeep",
                 _csp(
-                    "default-src 'self'; img-src https:; base-uri 'self'; "
-                    "form-action 'self'"
+                    "sandbox; script-src 'none'; connect-src 'none'; form-action 'none'"
                 ),
             ),
         ),
         more_green=(
             (
-                "artifacts",
-                _csp(
-                    "default-src 'self' data:; object-src 'none'; base-uri 'self'; "
-                    "form-action 'self'"
-                ),
+                "karakeep",
+                _csp("script-src 'none'; connect-src 'none'; form-action 'none'"),
             ),
         ),
-        must_find=frozenset({"artifacts", "artifacts-public", "csp-artifacts"}),
+        must_find=frozenset({"karakeep-assets", "csp-karakeep-assets"}),
     ),
     Property(
         name="traefik-crds-carry-no-inline-credential",
@@ -490,9 +520,21 @@ EDGE_PROPERTIES = (
         must_find=frozenset({"homepage"}),
     ),
     Property(
+        name="pi5-secret-seed-volumes-are-memory",
+        reason=(
+            "A Secret mount is memory. On daniel-pi5, whose disk is an SD card, a container "
+            "that mounts one writes only `medium: Memory` emptyDirs."
+        ),
+        select=_pods_admitted_to_the_pi5,
+        offence=_disk_backed_seed_offence,
+        red=("homepage", _seeding_pod({})),
+        green=("homepage", _seeding_pod({"medium": "Memory", "sizeLimit": "64Mi"})),
+        must_find=frozenset({"homepage"}),
+    ),
+    Property(
         name="hostvars-addresses-are-the-hosts-own",
         reason=(
-            "loki-homelab's two route grants and each host-backed EndpointSlice "
+            "loki-homelab's push-route grant and each host-backed EndpointSlice "
             "(scripts/renderer/builders/edge.py:host_service) take a host's address from "
             "server_ip through hostvars. A hostvars without the host's entry renders `None` "
             "with every validator green, so the row compares each with the host's own literal."

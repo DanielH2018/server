@@ -55,9 +55,10 @@
 # With no arguments the script provisions the four other tools and exits 0. That is how CI
 # provisions before the hooks run. With `promtool ...`, `amtool ...`, `pint ...`,
 # `lokitool ...`, `alloy ...` or `otelcol-contrib ...` it provisions, then runs that tool with
-# the remaining arguments.
+# the remaining arguments. With `--cache-key` it fetches nothing and prints the four other
+# tools' versions, which CI keys its cache of them on.
 #
-# Run: scripts/validate/alert_tools.sh [promtool|amtool|pint|lokitool|alloy|otelcol-contrib [arg ...]]
+# Run: scripts/validate/alert_tools.sh [--cache-key|promtool|amtool|pint|lokitool|alloy|otelcol-contrib [arg ...]]
 set -euo pipefail
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
@@ -201,6 +202,11 @@ pint_version="0.91.0"
 prometheus_version="$(image_version "$defaults" observability_k8s_prometheus_image)"
 alertmanager_version="$(image_version "$defaults" observability_k8s_alertmanager_image)"
 loki_version="$(image_version "$repo/k8s/vars.yml" k8s_loki_image)"
+# CI keys its cache of these four tools on this line, so the key moves only when a pin does.
+if [[ "${1:-}" == "--cache-key" ]]; then
+  echo "prometheus-$prometheus_version-alertmanager-$alertmanager_version-pint-$pint_version-loki-$loki_version"
+  exit 0
+fi
 prometheus_base="prometheus-$prometheus_version.linux-$arch"
 alertmanager_base="alertmanager-$alertmanager_version.linux-$arch"
 provision prometheus "$prometheus_version" \

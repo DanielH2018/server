@@ -97,6 +97,11 @@ trust in Authelia (`hosts/components/k3s-server/`), the Authelia client, and the
   readinessProbe and a digest-pinned image.
 - The `headlamp-verify` Job, `k8s/roles/headlamp/builder.py:verify`, is a **negative** self-test: it must FAIL to
   reach headlamp from a non-traefik pod, proving the builder's `networkpolicy.yaml` fences it.
+- **The pod reaches the Kubernetes API, DNS and the internet, and no other private address**,
+  through the `headlamp-egress` policy
+  (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
+  The internet carries the public OIDC issuer and the plugin download. The policy has a file of
+  its own, `networkpolicy-egress.yaml`, so a change to it does not rerun `headlamp-verify`.
 - The observability RBAC is the `headlamp-deferred` document, which depends on `headlamp` and
   `observability`.
 - `k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md`, *The negative self-test and the deferred

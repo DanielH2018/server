@@ -10,22 +10,30 @@ import pytest
 from validate.validate_lib import log_forwarder_check as check
 
 CONFIG, SHADOW = check.OFF_LIMITS
-HELD = {check.LOG: True, CONFIG: False, SHADOW: False}
+HELD = {check.LOG: True, check.AUDIT_LOG: True, CONFIG: False, SHADOW: False}
+PUSHED = check.LINE + check.SIGN_IN
 
 
 def test_a_confined_forwarder_that_pushed_its_line_is_clean():
-    assert check.problems(check.LINE, f"{check.PROFILE} (enforce)\n", HELD) == []
+    assert check.problems(PUSHED, f"{check.PROFILE} (enforce)\n", HELD) == []
 
 
 @pytest.mark.parametrize(
     ("pushed", "label", "opened", "problem"),
     [
-        ("", check.PROFILE, HELD, "pushed no line of"),
-        (check.LINE, "unconfined\n", HELD, "runs as 'unconfined'"),
-        (check.LINE, check.PROFILE, HELD | {check.LOG: False}, "refuses"),
-        (check.LINE, check.PROFILE, HELD | {CONFIG: True}, "admits"),
+        (check.SIGN_IN, check.PROFILE, HELD, f"pushed no line of {check.LOG}"),
+        (check.LINE, check.PROFILE, HELD, f"pushed no line of {check.AUDIT_LOG}"),
+        (PUSHED, "unconfined\n", HELD, "runs as 'unconfined'"),
+        (PUSHED, check.PROFILE, HELD | {check.LOG: False}, "refuses"),
+        (PUSHED, check.PROFILE, HELD | {CONFIG: True}, "admits"),
     ],
-    ids=["nothing-pushed", "unconfined", "log-refused", "off-limits-admitted"],
+    ids=[
+        "no-host-line",
+        "no-sign-in",
+        "unconfined",
+        "log-refused",
+        "off-limits-admitted",
+    ],
 )
 def test_a_forwarder_outside_its_sandbox_is_flagged(pushed, label, opened, problem):
     [found] = check.problems(pushed, label, opened)

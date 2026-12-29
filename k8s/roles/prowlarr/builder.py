@@ -6,6 +6,7 @@ from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import digest_job, verify_sa
 from renderer.template_filters.homepage_tiles import netpol_callers
+from renderer.template_filters.scrape_jobs import entry_port
 
 FLARESOLVERR = "flaresolverr"
 RUN = "prowlarr-run"
@@ -29,20 +30,36 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment-flaresolverr.yaml": [flaresolverr(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
         # Host traffic to the VIP arrives from cni0 on traefik's node or flannel.1 from the
-        # other. The bridge's address never arrives here; only postflight reads this route.
+        # other. Only postflight reads this route.
         "ingressroute-monitoring.yaml": [
             edge.monitoring_route(
                 ctx,
                 "/api/v1/indexer",
                 [*ctx["k3s_cni0_gateways"], *ctx["k3s_flannel_node_ips"]],
-                include_bridge_ip=False,
             )
         ],
-        "networkpolicy-flaresolverr.yaml": [flaresolverr_fence(ctx)],
+        "networkpolicy-flaresolverr.yaml": [
+            flaresolverr_fence(ctx),
+            # It opens whatever page an indexer names.
+            edge.egress(ctx, FLARESOLVERR),
+        ],
         # Keep traefik, which covers a pod lacking the baseline label, and prowlarr-verify,
         # the verify Job's control leg. prowlarr-verify must never join flaresolverr's fence.
         "networkpolicy-prowlarr.yaml": [
-            edge.networkpolicy(ctx, entry["name"], entry["port"], netpol_callers(entry))
+            edge.networkpolicy(
+                ctx, entry["name"], entry["port"], netpol_callers(entry)
+            ),
+            edge.egress(
+                ctx,
+                entry["name"],
+                [
+                    *(
+                        edge.app_rule(app, entry_port(ctx["services"], app))
+                        for app in SYNCED_APPS
+                    ),
+                    edge.app_rule(FLARESOLVERR, fs_port),
+                ],
+            ),
         ],
         "service.yaml": [edge.default_service(ctx)],
         # The name is load-bearing: prowlarr's seeded database stores http://flaresolverr:8191.

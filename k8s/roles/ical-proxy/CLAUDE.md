@@ -43,7 +43,9 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
 ## Notable
 
 - Aggregates Google + Obsidian ICS URLs (`calendar_1/2/4` from secrets, rendered by
-  `k8s/roles/ical-proxy/defaults/main.yml:render_secrets`), refreshing every 15 min
+  `k8s/roles/ical-proxy/defaults/main.yml:render_secrets`, and the public US holidays address,
+  `k8s/roles/ical-proxy/builder.py:HOLIDAYS_ICS_URL`, served at `/calendar3.ics`),
+  refreshing every 15 min
   (`REFRESH_INTERVAL` in `k8s/roles/ical-proxy/builder.py:deployment`, read by
   `k8s/roles/ical-proxy/files/ical_proxy.py:refresh_loop`). Not exposed publicly — Homepage
   consumes it over the private network (`k8s/roles/ical-proxy/builder.py:manifests`).

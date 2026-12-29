@@ -44,9 +44,9 @@ install -d -o "$ctl" -g "$agent" -m 2750 {{ pins.exchange_dir }}
 install -d -o "$ctl" -g "$agent" -m 2750 "$tools" "$clone"
 
 # Change the toolchain and clone only while no run holds the lock: a refresh under a live session
-# resets its tree.
-exec 9>>"$ctl_home/run.lock"
-chown "$ctl:$ctl" "$ctl_home/run.lock"
+# resets its tree. The controller makes the file, and root only opens it to read.
+as_ctl touch "$ctl_home/run.lock"
+exec 9<"$ctl_home/run.lock"
 if ! flock -n 9; then
   echo "renovate-agent-setup: a run holds the lock; leaving the toolchain and the clone as they are"
   exit 0

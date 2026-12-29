@@ -1,4 +1,4 @@
-"""The rendered Alloy drops of the Flux controllers' and the CrowdSec LAPI's routine info lines.
+"""The rendered Alloy drops of routine lines: Flux, the CrowdSec LAPI, zot and Traefik's access log.
 
 A drop fails silently in both directions, so each case is a real line shape that must drop or
 must ship. Addresses and names in the lines are documentation values.
@@ -10,6 +10,8 @@ from _alloy_pods_pipeline import dropped_by
 
 _FLUX = ("manager", "flux-system")
 _CROWDSEC = ("crowdsec", "homelab")
+_ACCESS_LOG = ("access-log-rotate", "homelab")
+_ZOT = ("zot", "homelab")
 
 _KUSTOMIZATION = (
     '"controller":"kustomization","controllerGroup":"kustomize.toolkit.fluxcd.io",'
@@ -57,7 +59,36 @@ def _waf_skip(level: str = "info") -> str:
     )
 
 
+def _access(method: str, path: str) -> str:
+    return (
+        '{"ClientHost":"203.0.113.7","DownstreamStatus":200,"Duration":4100000,'
+        f'"RequestHost":"auth.example.com","RequestMethod":"{method}","RequestPath":"{path}"}}'
+    )
+
+
+def _zot(method: str, status: int, level: str = "info", user: str | None = None) -> str:
+    username = f'"username":"{user}",' if user else ""
+    return (
+        f'{{"time":"2026-12-28T15:15:12.9Z","level":"{level}","message":"HTTP API",'
+        f'"module":"http",{username}"component":"session","clientIP":"10.42.0.9:49637",'
+        f'"method":"{method}","path":"/v2/ghcr/example/app/manifests/sha-615ea0b4f97f",'
+        f'"statusCode":{status},"latency":"0s","bodySize":1093,'
+        '"headers":{"User-Agent":["Wget"]},"goroutine":1264}'
+    )
+
+
+def _zot_event(message: str, module: str) -> str:
+    return (
+        f'{{"time":"2026-12-28T15:14:55.3Z","level":"info","message":"{message}",'
+        f'"module":"{module}","goroutine":221}}'
+    )
+
+
 DROPPED = {
+    "zot-probe-get": (_ZOT, _zot("GET", 200)),
+    "zot-head": (_ZOT, _zot("HEAD", 200)),
+    "zot-authenticated-get": (_ZOT, _zot("GET", 200, user="writer")),
+    "access-log-fast-200": (_ACCESS_LOG, _access("GET", "/api/state")),
     "flux-reconciliation-finished": (
         _FLUX,
         _flux("Reconciliation finished in 168.879179ms, next run in 10m0s"),
@@ -104,6 +135,23 @@ DROPPED = {
 }
 
 SHIPPED = {
+    "zot-tag-put": (_ZOT, _zot("PUT", 201, user="writer")),
+    "zot-tag-delete": (_ZOT, _zot("DELETE", 202, user="writer")),
+    "zot-missing-manifest": (_ZOT, _zot("GET", 404)),
+    "zot-read-at-warning": (_ZOT, _zot("GET", 200, level="warn")),
+    "zot-gc-pass": (
+        _ZOT,
+        _zot_event("gc successfully completed for /var/lib/zot/dockerhub/x", "gc"),
+    ),
+    "zot-sync": (_ZOT, _zot_event("successfully synced image", "sync")),
+    "access-log-password-accepted": (
+        _ACCESS_LOG,
+        _access("POST", "/api/firstfactor"),
+    ),
+    "access-log-code-accepted": (
+        _ACCESS_LOG,
+        _access("POST", "/api/secondfactor/totp"),
+    ),
     "flux-apply-that-created-an-object": (
         _FLUX,
         _apply(

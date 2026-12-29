@@ -36,20 +36,29 @@ repo owns it: `DanielH2018/dotfiles`, under `home/private_dot_claude/hooks/artif
 - **Every request must carry an allowed Host.** The server refuses any `Host` or `Origin` not in
   `artifacts_allowed_origins`, so both probes send `artifacts.local.<domain>`. Traefik passes
   the client's Host through unchanged.
+- **The pod dials nothing.** It serves files from its mounts, and the hosts bring every file
+  to it. The `artifacts-egress` policy admits DNS alone
+  (`tests/k8s/edge/test_app_egress.py::test_an_app_without_the_internet_has_no_address_rule`).
 - **The pod never enables a workstation write path.** Trash, bare-path links and the
   repository facet stay off, and every artifact tree mounts read-only
   (`tests/services/apps/test_artifacts_manifests.py::test_the_deployment_keeps_the_pod_read_only_is_clean`).
 
-## Both routes send a Content-Security-Policy, so a report carries what it shows
+## The server sends the Content-Security-Policy, so a report carries what it shows
 
-`k8s/roles/artifacts/builder.py:csp_middleware` sends it
-(`tests/k8s/rendered_properties/test_rendered_properties.py::test_property_holds_on_the_render`,
-row `artifacts-pages-load-and-send-on-their-own-host`).
+`k8s/roles/artifacts/builder.py:CONTENT_SECURITY_POLICY` is the policy, and the server sends it on
+every response
+(`tests/services/apps/test_artifacts_manifests.py::test_a_page_loads_and_sends_on_its_own_host_alone`).
+A Traefik header would replace the server's own, so the routes set none.
 
 - A page takes scripts, styles, images and fonts from the artifacts host, from inline code or
   from `data:` and `blob:` URIs. It sends requests and forms to the artifacts host alone.
 - A report that names a CDN, a remote image or a live API renders without it, and `eval` does
   not run. Embed the image or the data in the file. A link to another site still opens.
+- **An agent's report opens in an origin of its own.** `ARTIFACTS_SANDBOXED_HOSTS` names the agent
+  user's tree and triage's
+  (`tests/services/apps/test_artifacts_manifests.py::test_the_agents_reports_open_in_an_origin_of_their_own`).
+  Such a page cannot call the server, so it has no star button and its contents panel marks no
+  section as changed. Star it from the index.
 - The workstation's loopback server sends no such header, so a page can work there and not
   here.
 
@@ -160,9 +169,9 @@ Consequences worth knowing before debugging a missing artifact:
   verdict means an old peer artifact really is the newest one the peer has. The script's `DECIDED:`
   comment carries the reasoning.
 
-## Pruning deletes an artifact after 30 days; a generated script must be `chmod +x` or it ages out
+## Pruning deletes an artifact after 90 days; a generated script must be `chmod +x` or it ages out
 
-Artifacts age out after 30 days without an update, so a doc that keeps being refreshed as work
+Artifacts age out after 90 days without an update, so a doc that keeps being refreshed as work
 lands stays put and an abandoned one clears itself. **Executable files are never pruned** — a
 generated script is a tool, not a report. If a session writes one here it must be `chmod +x` or
 it ages out with the docs.
