@@ -279,7 +279,7 @@ def test_alerts_over_a_window_past_retention_warns_on_stderr_not_stdout(
     assert "22.6d old" in out.err
 
 
-def test_a_log_rule_alert_only_alertmanager_holds_is_listed_as_firing_now(capsys):
+def test_an_alert_only_alertmanager_holds_is_listed_under_the_history(capsys):
     body = {
         "status": "success",
         "data": {"result": [_series("PiMemoryLow", "daniel-pi0", [NOW])]},
@@ -298,11 +298,27 @@ def test_a_log_rule_alert_only_alertmanager_holds_is_listed_as_firing_now(capsys
     client = _fetch_returns(body, alertmanager=(in_both, log_rule, watchdog))
     ns = subcommands.build_parser().parse_args(["alerts", "--days", "1"])
     assert alerts.run_alerts(ns, now=NOW, client=client) == 0
-    _, log_part = capsys.readouterr().out.split("log-rule alert(s) firing now")
-    assert log_part.splitlines()[1:] == ["  host-syslog/HostOutOfMemoryKill  warning"]
+    _, tail = capsys.readouterr().out.split("1 alert(s) Alertmanager holds")
+    assert tail.splitlines()[1:] == ["  host-syslog/HostOutOfMemoryKill  warning"]
 
 
-def test_an_unread_alertmanager_is_named_and_never_reads_as_no_log_rule_alerts(capsys):
+@pytest.mark.parametrize(("age_s", "unrecorded"), [(0, False), (7200, True)])
+def test_a_held_alert_is_unrecorded_only_when_its_series_is_not_live(
+    capsys, age_s, unrecorded
+):
+    series = _series("HostOutOfMemoryKill", "host-syslog", [NOW - age_s])
+    client = _fetch_returns(
+        {"status": "success", "data": {"result": [series]}},
+        alertmanager=(series["metric"],),
+    )
+    ns = subcommands.build_parser().parse_args(["alerts", "--days", "1"])
+    assert alerts.run_alerts(ns, now=NOW, client=client) == 0
+    out = capsys.readouterr().out
+    assert "1 firing episode(s)" in out
+    assert ("Alertmanager holds" in out) == unrecorded
+
+
+def test_an_unread_alertmanager_is_named(capsys):
     client = _fetch_returns(
         {"status": "success", "data": {"result": []}},
         alertmanager=observability.Unreadable("curl: (7) Failed to connect"),
@@ -310,5 +326,4 @@ def test_an_unread_alertmanager_is_named_and_never_reads_as_no_log_rule_alerts(c
     ns = subcommands.build_parser().parse_args(["alerts", "--days", "1"])
     assert alerts.run_alerts(ns, now=NOW, client=client) == 0
     out = capsys.readouterr().out
-    assert "log-rule alerts unknown" in out
-    assert "0 log-rule" not in out
+    assert "Alertmanager unread" in out

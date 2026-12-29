@@ -39,8 +39,8 @@ Subcommands:
                              the only home of `{service_name=~"claude-code.*"}`; that
                              selector routes there on its own, and is refused at an
                              explicit --loki homelab rather than answered empty)
-    alerts                   ALERTS firing history as episodes, then the log-rule alerts
-                             firing now; for what is firing use `monitors`
+    alerts                   firing history as episodes, metric and log rules alike; for
+                             what is firing use `monitors`
                              [--days N --check X --pi --all --json]
     cert <host[:port]>       Served TLS cert subj/dates [--sni NAME]
     stray-claims             live PersistentVolumeClaims that no role renders, such as
