@@ -82,31 +82,6 @@ def test_three_batches_pinned_to_one_host_cost_exactly_five_calls_there(tmp_path
     assert [c[0] for c in run.host_calls] == ["daniel-server"] * 5
 
 
-def test_four_batches_pinned_to_one_host_is_refused_before_any_launch(tmp_path, capsys):
-    issues = CLAIMED + [
-        labelled_issue(3, "three"),
-        labelled_issue(4, "four"),
-    ]
-    tools, run = fake_tools(answers={"daniel-server": ok(HEADROOM)}, issues=issues)
-    code = _launch(
-        tools,
-        tmp_path,
-        "--batch",
-        "1",
-        "--batch",
-        "2",
-        "--batch",
-        "3",
-        "--batch",
-        "4",
-        "--host",
-        "daniel-server",
-    )
-    assert code == 3
-    assert not any("worktree add" in c[1] for c in run.host_calls)
-    assert "split the fan-out" in capsys.readouterr().err
-
-
 def test_stop_stops_the_unit_and_names_clean_as_the_next_step(tmp_path, capsys):
     batch = Batch(
         "1",

@@ -110,7 +110,6 @@ def server(ctx: Context) -> Manifest:
 
     v15 reads almost no environment: the endpoint hostname, the UDP port, the keepalive and
     the client DNS live in the app's own SQLite DB, set through the Admin Panel.
-    `container_item.default_dns` records what the client DNS should be; nothing renders it.
     """
     port = ctx["container_item"]["port"]
     return {

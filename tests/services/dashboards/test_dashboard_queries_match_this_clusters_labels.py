@@ -165,7 +165,7 @@ def test_a_cost_panel_showing_part_of_the_cost_is_flagged(tmp_path):
                 "panels": [
                     {
                         "title": "Cost by node (USD, estimated)",
-                        "datasource": {"type": "prometheus", "uid": "EGdsQqhVk"},
+                        "datasource": {"type": "prometheus", "uid": "prometheus"},
                         "targets": [
                             {"expr": "sum by (node) (claude_code_cost_usage_USD_total)"}
                         ],

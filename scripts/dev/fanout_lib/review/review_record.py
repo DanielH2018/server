@@ -1,4 +1,4 @@
-"""What one `--review` batch records: its phases, the findings, and the PR comment built from them.
+"""What one batch records: its phases, the findings, and the PR comment built from them.
 
 Split from `review.py`, which runs the phases. `review.py` re-exports every name here.
 """

@@ -10,9 +10,8 @@ So each drop rule here is pinned by a pair: a name it MUST drop, and a name it M
 that fires on everything and a rule that fires on nothing are indistinguishable from the passing
 side alone, which is why neither half is sufficient by itself.
 
-The MUST NOT cases are not hypothetical. `container_memory_failcnt` is a live cross-estate
-signal that monitor-bridge reads (check.py:377) and it sits one prefix away from
-`container_memory_failures_total`, which this config drops. Any `container_memory_fail.*`
+The MUST NOT cases are not hypothetical. `container_memory_failcnt` sits one prefix away
+from `container_memory_failures_total`, which this config drops. Any `container_memory_fail.*`
 spelling would take both.
 
 Run: uv run pytest tests/services/scraping/test_metric_drop_regexes.py
@@ -71,7 +70,7 @@ MUST_KEEP = [
     (
         "kubernetes-cadvisor",
         "container_memory_failcnt",
-        "monitor-bridge reads it (check.py:377); one prefix from container_memory_failures_total",
+        "another family, one prefix from container_memory_failures_total",
     ),
     (
         "kubernetes-cadvisor",

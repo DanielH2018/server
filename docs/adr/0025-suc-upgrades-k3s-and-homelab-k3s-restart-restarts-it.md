@@ -46,7 +46,7 @@ unattended, and each runs only behind a gate and, for the restart unit, inside a
   promotion and pages.
 - **Configuration.** Each host package ships the k3s flags as a `config.yaml.d` drop-in and marks
   the k3s unit `windowed`, so reconcile never restarts it. A timer starts `homelab-k3s-restart` at
-  `k3s_restart_window`, a different slot on each host. The unit hashes the shipped files, runs the
+  `k3s_restart_window` on daniel-box, the one host that lists it. The unit hashes the shipped files, runs the
   same gates and restarts k3s once per changed hash. A killed attempt counts as that attempt.
 - **Mutual exclusion.** `prepare` refuses while the restart unit's runtime directory exists, and the
   unit refuses while a Plan is applying or a SUC Job runs. SUC and the unit never restart one node

@@ -17,23 +17,6 @@
           "type": "dashboard"
         },
         "type": "dashboard"
-      },
-      {
-        "datasource": {
-          "type": "loki",
-          "uid": "bf4q19tuivta8e"
-        },
-        "enable": true,
-        "hide": false,
-        "iconColor": "purple",
-        "name": "Deploys",
-        "target": {
-          "expr": "{job=\"syslog\"} |= \"event=deploy\" | logfmt",
-          "queryType": "range",
-          "refId": "DeployAnno"
-        },
-        "textFormat": "{{services}}",
-        "titleFormat": "deploy {{result}}"
       }
     ]
   },
@@ -47,7 +30,7 @@
       "collapsed": false,
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "gridPos": {
         "h": 1,
@@ -61,7 +44,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "refId": "A"
         }
@@ -72,7 +55,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Fraction of scraped CrowdSec targets that are up: 1 means every agent reports, whatever the fleet size (#1709). The upstream board plotted a raw count against thresholds sized for ten machines, so this tile read red on a healthy fleet of three and could never go green. Known blind spot: a job that DISAPPEARS from service discovery leaves the survivors at N/N, so this answers \"is an agent down\", not \"is an agent missing\".",
       "fieldConfig": {
@@ -138,7 +121,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "exemplar": true,
           "expr": "sum(up{job=~\"crowdsec.*\"}) / count(up{job=~\"crowdsec.*\"})",
@@ -159,7 +142,7 @@
       "dashes": false,
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "decimals": 1,
       "fieldConfig": {
@@ -211,7 +194,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "exemplar": true,
           "expr": "sum(increase(cs_filesource_hits_total[$__interval])) by (job)",
@@ -260,7 +243,7 @@
       "dashes": false,
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "decimals": 1,
       "fieldConfig": {
@@ -312,7 +295,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum(increase(cs_parser_hits_total[$__interval])) by (job)",
           "interval": "",
@@ -360,7 +343,7 @@
       "dashes": false,
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "decimals": 1,
       "fieldConfig": {
@@ -412,7 +395,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum(increase(cs_bucket_overflowed_total[$__interval])) by (job)",
           "interval": "",
@@ -456,7 +439,7 @@
       "collapsed": false,
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "gridPos": {
         "h": 1,
@@ -470,7 +453,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "refId": "A"
         }
@@ -481,7 +464,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -520,7 +503,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "exemplar": true,
           "expr": "sum(cs_active_decisions)",
@@ -535,7 +518,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -574,7 +557,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "exemplar": true,
           "expr": "sum(cs_alerts)",
@@ -589,7 +572,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -662,7 +645,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "exemplar": true,
           "expr": "sum(cs_active_decisions) by (reason)",
@@ -677,7 +660,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -750,7 +733,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "exemplar": true,
           "expr": "sum(cs_active_decisions) by (action)",
@@ -766,7 +749,7 @@
       "collapsed": true,
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "gridPos": {
         "h": 1,
@@ -779,7 +762,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "decimals": 1,
           "fieldConfig": {
@@ -829,7 +812,7 @@
             {
               "datasource": {
                 "type": "prometheus",
-                "uid": "EGdsQqhVk"
+                "uid": "prometheus"
               },
               "expr": "sum(increase(cs_node_hits_ok_total[$__interval])) by (name)",
               "format": "time_series",
@@ -847,7 +830,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "decimals": 1,
           "fieldConfig": {
@@ -897,7 +880,7 @@
             {
               "datasource": {
                 "type": "prometheus",
-                "uid": "EGdsQqhVk"
+                "uid": "prometheus"
               },
               "expr": "sum(increase(cs_node_hits_ko_total[$__interval])) by (name)",
               "interval": "",
@@ -915,7 +898,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "refId": "A"
         }
@@ -927,7 +910,7 @@
       "collapsed": true,
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "gridPos": {
         "h": 1,
@@ -940,7 +923,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "decimals": 1,
           "fieldConfig": {
@@ -990,7 +973,7 @@
             {
               "datasource": {
                 "type": "prometheus",
-                "uid": "EGdsQqhVk"
+                "uid": "prometheus"
               },
               "expr": "sum(increase(cs_bucket_instantiation_total[$__interval])) by (name)",
               "interval": "",
@@ -1006,7 +989,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "decimals": 1,
           "fieldConfig": {
@@ -1056,7 +1039,7 @@
             {
               "datasource": {
                 "type": "prometheus",
-                "uid": "EGdsQqhVk"
+                "uid": "prometheus"
               },
               "expr": "sum(increase(cs_bucket_overflowed_total[$__interval])) by (name)",
               "interval": "",
@@ -1072,7 +1055,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "decimals": 1,
           "fieldConfig": {
@@ -1121,7 +1104,7 @@
             {
               "datasource": {
                 "type": "prometheus",
-                "uid": "EGdsQqhVk"
+                "uid": "prometheus"
               },
               "expr": "sum(cs_buckets) by (name)",
               "interval": "",
@@ -1139,7 +1122,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "refId": "A"
         }

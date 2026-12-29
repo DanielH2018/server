@@ -1,9 +1,9 @@
 """Loki: the selector roster and the count helper.
 
 A LogQL selector naming a label Alloy does not ship matches no stream and reports "no events"
-forever. HA_BAN_SELECTOR shipped that way with app="home-assistant". A fail-open arm cannot tell
-"nothing to report" from "wrong question", so the selector labels are checked against the
-observed stream vocabulary rather than against the check's own verdict.
+forever. A check that reads no line as healthy cannot tell "nothing to report" from "wrong
+question", so the selector labels are checked against the observed stream vocabulary rather than
+against the check's own verdict.
 """
 
 import io
@@ -21,10 +21,6 @@ from _loki_streams import (
     _selector_labels,
 )
 
-# HA ip_ban arm
-# HA's ban middleware keys on the peer address, so a burst of bad /api/ calls can ban the node's
-# pod-network gateway. The probes exec curl to 127.0.0.1 and are immune; this arm is what
-# keeps the ban itself from being silent.
 # The selector guard has two limits:
 #   1. It reads each selector off the `cfg` fixture's string fields, so it misses a selector built
 #      at runtime from other values.
@@ -51,14 +47,12 @@ def test_the_alloy_config_is_actually_readable():
 def _logql_selector_names(cfg):
     """Every `Config` field that holds a LogQL stream selector, found by shape.
 
-    Derived rather than listed. A hardcoded list would let a later selector, such as
-    a later HA_BAN_SELECTOR, join unchecked. A selector this cannot see is a selector that can
-    name a label Alloy does not emit and go permanently green, which is the exact failure
-    the test exists for.
+    Derived rather than listed. A hardcoded list would let a later selector join unchecked. A
+    selector this cannot see is a selector that can name a label Alloy does not emit and go
+    permanently green, which is the exact failure the test exists for.
 
-    Matched on the LEADING `{...}` only, deliberately: a selector may carry line filters
-    after the closing brace (`{...} |~ "Banned IP"`), and requiring the string to END in `}`
-    silently drops HA_BAN_SELECTOR -- narrowing the roster while looking like it widened it.
+    Matched on the LEADING `{...}` only, deliberately: a selector may carry line filters after
+    the closing brace, and requiring the string to END in `}` would silently drop it.
     """
     return sorted(
         f.name
@@ -73,7 +67,7 @@ def test_loki_selectors_use_real_stream_labels(cfg):
     # fact: k8s/roles/monitor-bridge/CLAUDE.md#The Alloy k8s pod streams have no `app` label, so a fail-open arm reads a wrong selector as health
     names = _logql_selector_names(cfg)
     # A roster that matches nothing would pass every assertion below.
-    assert {"HA_BAN_SELECTOR", "MAINTAINERR_ERROR_SELECTOR"} <= set(names)
+    assert {"MAINTAINERR_ERROR_SELECTOR"} <= set(names)
     for name in names:
         selector = getattr(cfg, name)
         unknown = _selector_labels(selector) - LOKI_STREAM_LABELS

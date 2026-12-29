@@ -107,9 +107,9 @@ ruler's firing alerts each cycle and serves them as `homelab_log_alert`
 (`k8s/roles/monitor-bridge/files/log_alerts.py:firing`). The name is its own, so the escalation rule,
 the deploy soak and `probe.py health`, which read `ALERTS`, do not count them.
 
-## Host-plane rule tables
+## Wired-link and updater rules
 
-`WiredLinkDown` takes one copy per node whose host_vars set
+`WiredLinkDown` reads every node whose host_vars set
 `k3s_node_static_link`, reading that link's `carrier` and `operstate`.
 `WiredGatewayUnreachable` takes the same nodes and reads the `wired-gateway` check, which pings
 the gateway bound to that link, so a link that keeps carrier with no working path still pages.
@@ -229,7 +229,7 @@ values back from the packaged files, and fails when one differs from the entry.
 `hosts/tests/host_checks/test_expected_checks.py` fails a timer that writes a check no component
 lists.
 
-Two rules read the list, in `files/rule-tables/expected-checks.yaml`, and page every check on it:
+Two rules read the list, in `files/rules/expected-checks.yaml`, and page every check on it:
 
 - `CheckFailed` fires on a listed check whose last verdict is down. The rule has no `for:`, because
   the check took its second reading on the host before it wrote the verdict.
@@ -259,7 +259,7 @@ The list leaves these checks out:
 - `claude-triage-poll`: its rule holds 7 minutes so that the unit's own hook pages first.
 - The dotfiles user timers, the credential scan among them: chezmoi installs them, no host package
   knows them, and a missing file is legitimate. The scan's severity follows its exit status.
-- `iscsi-sessions`, `ghcr-mirror-pull` and `dockerhub-mirror-pull`: sidecars of the `node-exporter`
+- `iscsi-sessions` and `ghcr-mirror-pull`: sidecars of the `node-exporter`
   role write them, so no host package ships their producer.
 
 ## Timers that need no deadline of their own
@@ -349,11 +349,11 @@ one service join.
 
 ## hosts.yaml
 
-`files/rules/hosts.yaml` holds the host rules, one copy per host. Its disk, memory,
+`files/rules/hosts.yaml` holds the host rules. Its disk, memory,
 temperature and UPS rules cover the two cluster nodes, and its Pi pressure rules cover the Pi's
 memory and disk. `HostClockUnsynchronised` pages a host whose kernel reports its clock as
-not synchronized for 15 minutes. The generator renders each host its own copy, as for
-`host-checks`.
+not synchronized for 15 minutes. A rule about several hosts takes `service` from `origin`, as
+in `host-checks`.
 
 ## blackbox-ingress
 
@@ -489,21 +489,25 @@ rules, and fails an inhibit on a warning with no copy in
 `templates/config/alertmanager.yml.j2`. A warning from the log store escalates only when
 `homelab-logs.yaml` carries a copy of it (*Warning escalation*).
 
-## A new host is one host-table entry: edit `files/rule-tables/`, run the generator, commit both
+## A new host takes a host-table entry, then every rule the host check names
 
-`scripts/dev/gen_host_rules.py` writes `files/rules/host-checks.yaml` and `files/rules/hosts.yaml`
-from `files/rule-tables/`. Each rule there names its hosts with a selector: every host, a
-list, a scrape job, a host-package component or a host_vars key. The generator renders one
-copy per host, and each copy names its host as a literal `service`, because a node has no
-workload-service join. The host table is
-`k8s/roles/observability/defaults/main.yml:observability_expected_hosts`, which gives each host
-its scrape job and its `HostUpdateStale` limit. To change a host-plane rule, edit its table
-entry, run the generator, and commit the table and the rule file together. The
-`gen-host-rules` prek hook and
-`scripts/dev/tests/repo_tools/test_gen_host_rules.py::test_the_committed_rule_files_are_the_render_of_their_tables_is_clean`
-fail a rule file that differs from its table. The generator refuses to render while an
-inventory host has no host-table entry, so every host pages for its reconcile and its updates.
+A node has no workload-service join, so a rule about several hosts is written once and takes
+`service` from the series' `origin` label (`scripts/lib/host_alerts.py:HOST_SERVICE`). Its
+matchers pick the hosts, by scrape job where every host of a job runs the producer and by a list
+of names where only some do. A value that differs by host, such as a link name or an update limit,
+keeps a rule of its own with a literal `service`.
+
+A `# hosts:` comment above such a rule names the hosts it must reach: every host, a list, a scrape
+job, a host-package component or a host_vars key.
+`scripts/validate/validate_lib/host_rules.py:host_rule_problems` compares each comment with the
+rule's matchers, inside the `validate-alert-rules` hook. It fails a host the matchers skip, and a
+link device or an update limit that differs from the inventory. It also fails an inventory host
+that `k8s/roles/observability/defaults/main.yml:observability_expected_hosts` does not list, so
+every host pages for its reconcile and its updates.
 `docs/deploy/host-packages.md` is the runbook for both pages.
+
+The soak Job leaves a rule that takes `service` from `origin` out of every deploy's wait, because
+no deploy tag is a host.
 
 ## A new scrape job needs its owner in `homelab:scrape_job_service:info`
 

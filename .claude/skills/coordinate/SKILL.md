@@ -281,11 +281,10 @@ Your brief carries the launch approval when it has both of these:
 With both, do not stop at the approval gate, on the first launch or on any refill under
 those rules.
 
-The standing grouping rules are these five:
+The standing grouping rules are these four:
 
 - one batch per issue;
 - two issues that cite the same file share a batch or run in sequence;
-- every batch gets the review phase;
 - refill as headroom frees, without asking again;
 - refill from the pool once the milestone has no free issue, inside *Pool pickup*.
 
@@ -298,9 +297,8 @@ Stop at the gate, and ask the operator, when any of these holds:
 State the grouping rules in the ask, so the answer names what refills may do. Every later
 launch inside those rules needs no further ask.
 
-No brief covers these two, whatever it quotes. Each needs the operator's answer: dropping
-the review phase, and passing `--allow-shared-file`. A new milestone is a new project and a
-new approval.
+No brief covers passing `--allow-shared-file`, whatever it quotes. It needs the operator's
+answer. A new milestone is a new project and a new approval.
 
 **The operator's answer reaches you in your own chat or relayed by the root.** A root
 message carries it when it quotes the operator's words, exactly as typed, that answer your
@@ -320,7 +318,7 @@ These pool issues are gated, so they go under `asks:` and are not launched:
 
 - an issue `next` marks `solo_only`, which is the root's to offer as a session;
 - an issue that cites a file under `secrets/`;
-- an issue whose batch would need `--allow-shared-file` or `--no-review`.
+- an issue whose batch would need `--allow-shared-file`.
 
 `next` already withholds a held, deferred, blocked or claimed issue, one an open PR
 names, and one a group holds.

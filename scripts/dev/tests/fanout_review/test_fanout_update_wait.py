@@ -8,7 +8,6 @@ import os
 import pytest
 from _review_fakes import _pipeline, _report
 
-from dev.fanout_lib import telemetry
 from dev.fanout_lib.update_wait import POLL_S, UPDATE_LOCK, WAIT_S, wait_for_update
 from lib.flock import lock_file
 
@@ -24,22 +23,6 @@ def update_lock(tmp_path, monkeypatch):
     fd = lock_file(str(lock))
     assert fd is not None
     return fd
-
-
-def test_a_plain_batch_starts_once_the_update_ends(update_lock):
-    events = []
-
-    def sleep(_):
-        events.append("wait")
-        os.close(update_lock)
-
-    telemetry.main(
-        ["1345", "claude", "-p"],
-        lambda *_: events.append("start"),
-        sleep=sleep,
-        prove=lambda _: "",
-    )
-    assert events == ["wait", "start"]
 
 
 def test_a_review_phase_starts_once_the_update_ends(update_lock, tmp_path):

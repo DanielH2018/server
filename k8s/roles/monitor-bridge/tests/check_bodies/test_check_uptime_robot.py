@@ -10,7 +10,7 @@ from _fake_sources import FakeSources
 from bridge.streaks import ProbeCache
 from bridge.types import CheckResult
 import checks.uptime_robot as ur
-from diagnostics.probe_lib.uptime_robot import documented_monitors
+from lib.uptime_robot_testing import documented_monitors
 
 EXPECTED = (
     {"id": "803868101", "name": "Auth Health"},

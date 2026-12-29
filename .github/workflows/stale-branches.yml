@@ -1,9 +1,10 @@
 name: stale-branches
 
-# Lists the branches on origin that no open PR and no findings claim holds and that have had no
-# commit for a week, once a week (`scripts/dev/stale_branches.py` owns the rules). The report
-# deletes nothing. Its job goes red while it names a branch, or when it cannot read the open PRs,
-# the claims or origin's branches, and green once it names none.
+# Lists the branches on origin that no open PR, no findings claim and no Dependency Dashboard entry
+# holds and that have had no commit for a week, once a week (`scripts/dev/stale_branches.py` owns
+# the rules). The report deletes nothing. Its job goes red while it names a branch, or when it
+# cannot read the open PRs, the claims, origin's branches or the dashboard, and green once it names
+# none.
 #
 # The run reaches the operator through one GitHub issue, which `scripts/dev/scheduled_report.py`
 # opens on the first red run, comments on with each red run's branches, and closes on the next
@@ -32,7 +33,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      issues: read  # the findings register's claims
+      issues: read  # the findings register's claims and Renovate's Dependency Dashboard
       pull-requests: read  # the open PRs' head branches
     outputs:
       branches: ${{ steps.listed.outputs.branches }}

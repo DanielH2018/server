@@ -4,20 +4,18 @@ Reads the memory held, less the file cache, against MemoryHigh for BOTH cgroups 
 in — user.slice (the fleet) and the batch's user's user-<uid>.slice (the login plane) — on
 daniel-box and daniel-server, scores each host on the tighter of the two, picks the host with the most headroom per batch, creates a fresh
 worktree there, and starts a headless agent, at the rung `--size` names
-(`fanout_lib.sizing`), as a transient user service. The operator's daniel-box agents land their
-PR; any other agent stops at `gh pr create`.
+(`fanout_lib.sizing`), as a transient user service.
 `fanout_lib.routing` chooses the account each batch runs as: the `claude` agent user on a host in
 `fanout_lib.account.AGENT_HOSTS`, unless the batch needs something only the operator has or
 `--as-operator` is given.
-`launch` runs `fanout.py review` unless given `--no-review`: a review between each batch's PR
-and its landing. `fanout_lib/review/review.py` has the phases.
+Each unit runs `fanout.py review`: the agent stops at its PR, and a review comes between that
+PR and its landing. `fanout_lib/review/review.py` has the phases.
 
 Usage::
 
     fanout.py place read
-    fanout.py place launch --batch 1345,1386 [--batch 1288] [--host daniel-box] [--no-review]
+    fanout.py place launch --batch 1345,1386 [--batch 1288] [--host daniel-box]
     fanout.py place launch --repo DanielH2018/dotfiles --batch 763
-    fanout.py place claim --batch 1345,1386 [--batch 1288]
     fanout.py place status <run-id>
     fanout.py place stop <run-id> [batch]
     fanout.py place resume <run-id> <batch> [--log PATH]
@@ -35,8 +33,7 @@ conflict resume of `fanout_lib/review/conflict_resume.py`, or the CI resume of
 `fanout_lib/resume.py` has what it refuses and where it reads the verdict.
 
 `launch` claims this repo's issues itself, under the branch checked out where it runs, just
-before each batch's agent starts; `claim` takes the same claims and launches nothing.
-`fanout_lib/claims.py` has the rules.
+before each batch's agent starts. `fanout_lib/claims.py` has the rules.
 
 Exit codes (`lib.exit_codes`'s `FANOUT_PLACE_*`); `status` ranks its batches' tiers 5, 1, 75, 0:
 - 0: every batch launched with every issue claimed; `status`: none needs a hand.
@@ -48,8 +45,7 @@ Exit codes (`lib.exit_codes`'s `FANOUT_PLACE_*`); `status` ranks its batches' ti
   `no-pr`, `no-verdict` (land.sh printed no VERDICT) or `no-report`, or a `running` batch
   is throttled over its MemoryHigh.
 - 3: `launch` placed nothing: no host had headroom, a `fanout_lib.launch_gates` cap refused
-  (the per-host ssh budget, the live-batch memory cap across runs, or the landing queue's
-  depth), or every claim was.
+  (the live-batch memory cap across runs, or the landing queue's depth), or every claim was.
 - 4: no host readable.
 - 5: `status` only: a batch's unit exited non-zero or its session set `is_error`.
 - 6: no candidate host signs commits GitHub verifies, or the signing keys were unreadable.
@@ -64,9 +60,7 @@ A launch costs one ssh connection per account it reads on a host for headroom, a
 a host a batch is actually placed on (its session-health read), plus one
 per batch placed there — worktree add+lock, venv sync, brief write and systemd-run folded into one
 call. `--host` pins every batch to one host; leave it unset and placement reads both hosts
-and chooses per batch. Calls to the host this script itself runs on go over `bash -c`, not
-ssh, so they never count against `ufw limit ssh` — `fanout_lib.launch_gates` holds the cap
-that keeps a placement on an actual remote host under it.
+and chooses per batch. Calls to the host this script itself runs on go over `bash -c`, not ssh.
 
 `--repo` launches in another register `findings.py --repo` can judge claims for, such as the
 dotfiles repo. Its trees go in that repo's checkout, from its default branch. Its batches run
@@ -115,7 +109,6 @@ from dev.fanout_lib.launch_gates import (
     live_batch_slots,
     over_landing_queue,
     over_live_batch_cap,
-    over_ssh_budget,
     refuse_live_shared_files,
     refuse_shared_files,
     refuse_solo_only,
@@ -138,7 +131,6 @@ from dev.fanout_lib.target import (
     SERVER,
     for_launch,
     registered_repos,
-    resolve,
     server_target,
 )
 from dev.fanout_lib.transport import (
@@ -237,7 +229,6 @@ def placement(
     good: list[HostReading],
     pin: str | None,
     root: Path,
-    multiplexed: bool,
     user_of: Callable[[str, str], str],
     homes: Mapping[str, str] | None = None,
 ) -> list[tuple[str, str]] | None:
@@ -266,17 +257,9 @@ def placement(
         full = [h for h, n in slots.items() if n < len(batches) and h in reachable]
         over_live_batch_cap([(b, h) for h in sorted(full) for b in batches], root, good)
         return None
-    if over_ssh_budget(placed, multiplexed) or over_live_batch_cap(placed, root, good):
+    if over_live_batch_cap(placed, root, good):
         return None
     return placed
-
-
-def cmd_claim(args: argparse.Namespace, tools: Tools) -> int:
-    """Claim every batch's issues under the orchestrator's branch, launching nothing."""
-    batches = claims_mod.parse_batches(args.batch)
-    if batches is None:
-        return FANOUT_PLACE_BAD_ARGS
-    return claims_mod.claim_all(tools, batches, resolve(SERVER, tools.default_ref))
 
 
 def cmd_launch(args: argparse.Namespace, tools: Tools) -> int:
@@ -370,7 +353,6 @@ def _launch_locked(
         good,
         args.host,
         args.manifest_root,
-        tools.multiplexed(),
         routing.user_of,
         homes,
     )
@@ -412,9 +394,7 @@ def _launch_locked(
             if batch != asked:
                 launch_mod.refuse_to_orphan(tools, asked, target)
             pr = launch_mod.pr_to_continue(tools, batch, target)
-            brief = render_brief(
-                issues, host, batch, health, target, args.review, tracked, pr
-            )
+            brief = render_brief(issues, host, batch, health, target, tracked, pr)
             launched = launch_mod.launch(
                 tools,
                 host,
@@ -422,7 +402,6 @@ def _launch_locked(
                 brief,
                 numbers,
                 target,
-                args.review,
                 rung,
                 pr,
                 orchestrator=holder,
@@ -568,15 +547,6 @@ def build_parser() -> ArgumentParser:
         help=argparse.SUPPRESS,
     )
     launch_parser.add_argument(
-        "--review",
-        # DECIDED: on by default (#3675, operator 2026-10-09). `--no-review` is the way out,
-        # for a batch whose review would cost more than it can catch.
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="review each batch's PR in a separate session before it lands (the default; "
-        "--no-review skips it)",
-    )
-    launch_parser.add_argument(
         "--size",
         action="append",
         default=[],
@@ -585,14 +555,6 @@ def build_parser() -> ArgumentParser:
     )
     _add_manifest_root(launch_parser)
     launch_parser.set_defaults(fn=cmd_launch)
-    claim_parser = sub.add_parser("claim")
-    claim_parser.add_argument(
-        "--batch",
-        action="append",
-        required=True,
-        help="issue numbers joined by commas; repeatable",
-    )
-    claim_parser.set_defaults(fn=cmd_claim)
     run_parsers = {}
     for name, fn in (
         ("status", cmd_status),

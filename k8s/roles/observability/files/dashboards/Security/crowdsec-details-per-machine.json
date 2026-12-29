@@ -18,23 +18,6 @@
           "type": "dashboard"
         },
         "type": "dashboard"
-      },
-      {
-        "datasource": {
-          "type": "loki",
-          "uid": "bf4q19tuivta8e"
-        },
-        "enable": true,
-        "hide": false,
-        "iconColor": "purple",
-        "name": "Deploys",
-        "target": {
-          "expr": "{job=\"syslog\"} |= \"event=deploy\" | logfmt",
-          "queryType": "range",
-          "refId": "DeployAnno"
-        },
-        "textFormat": "{{services}}",
-        "titleFormat": "deploy {{result}}"
       }
     ]
   },
@@ -49,7 +32,7 @@
       "collapsed": true,
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "gridPos": {
         "h": 1,
@@ -62,7 +45,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "fieldConfig": {
             "defaults": {
@@ -112,7 +95,7 @@
             {
               "datasource": {
                 "type": "prometheus",
-                "uid": "EGdsQqhVk"
+                "uid": "prometheus"
               },
               "exemplar": true,
               "expr": "sum(cs_alerts)",
@@ -127,7 +110,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "fieldConfig": {
             "defaults": {
@@ -201,7 +184,7 @@
             {
               "datasource": {
                 "type": "prometheus",
-                "uid": "EGdsQqhVk"
+                "uid": "prometheus"
               },
               "exemplar": true,
               "expr": "cs_alerts",
@@ -218,7 +201,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "refId": "A"
         }
@@ -230,7 +213,7 @@
       "collapsed": true,
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "gridPos": {
         "h": 1,
@@ -243,7 +226,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "fieldConfig": {
             "defaults": {
@@ -292,7 +275,7 @@
             {
               "datasource": {
                 "type": "prometheus",
-                "uid": "EGdsQqhVk"
+                "uid": "prometheus"
               },
               "editorMode": "code",
               "expr": "cs_bucket_pour_seconds_bucket{job=\"crowdsec\"}",
@@ -310,7 +293,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "refId": "A"
         }

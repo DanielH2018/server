@@ -1,9 +1,8 @@
 """The read of a batch's systemd unit state, which rides a connection another read opened.
 
-`place read` makes one ssh call per host for headroom, and the ssh budget (`ufw limit ssh`
-allows 5 per 30s: two reads plus `MAX_BATCHES_PER_REMOTE_HOST` launches) leaves no room for
-a call of its own. `transport.read_host` therefore appends this read to the headroom command
-when a host holds uncleaned batches, behind `MARKER` so the headroom parse never sees it.
+`place read` makes one ssh call per host for headroom, and this read makes no call of its own.
+`transport.read_host` appends it to the headroom command when a host holds uncleaned batches,
+behind `MARKER` so the headroom parse never sees it.
 
 This module holds the command, the marker and `throttled_note`, which reads the memory
 properties the command adds. Deciding whether a unit has stopped stays with

@@ -31,8 +31,3 @@ ufw:
     - {id: deploy-ui-pods, spec: "allow from {{ k3s_pod_cidr }} to any port {{ deploy_ui_port }} proto tcp"}
     - {id: deploy-ui-daniel-box, spec: "allow from {{ server_ip }} to any port {{ deploy_ui_port }} proto tcp"}
     - {id: deploy-ui-daniel-server, spec: "allow from {{ hosts['daniel-server'].server_ip }} to any port {{ deploy_ui_port }} proto tcp"}
-  # The legacy rules carry the live rules' comment; the arm relabels each live rule in place.
-  legacy:
-    - {spec: "allow from {{ k3s_pod_cidr }} to any port {{ deploy_ui_port }} proto tcp", comment: deploy-ui from the k3s cluster, replaced_by: deploy-ui-pods}
-    - {spec: "allow from {{ server_ip }} to any port {{ deploy_ui_port }} proto tcp", comment: deploy-ui from the k3s cluster, replaced_by: deploy-ui-daniel-box}
-    - {spec: "allow from {{ hosts['daniel-server'].server_ip }} to any port {{ deploy_ui_port }} proto tcp", comment: deploy-ui from the k3s cluster, replaced_by: deploy-ui-daniel-server}

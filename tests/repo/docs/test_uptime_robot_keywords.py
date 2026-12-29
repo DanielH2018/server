@@ -1,15 +1,15 @@
 """Do the public endpoints still serve the keyword each Uptime Robot monitor is set to look for?
 
 `docs/monitoring/alerting/uptime-robot-monitors.md` is the only record of the monitors: they were created in the
-console by hand. `probe.py uptime-robot` reads the console back; this test cannot.
+console by hand. monitor-bridge's `uptime_robot_monitors` check reads the console back; this test
+cannot.
 What this test CAN check is the rule the console is meant to apply — that each documented
 URL serves its documented keyword, case-sensitively, the way the monitor reads it. A body
 that stops carrying the keyword pages Uptime Robot; a doc row that drifts from what the
 endpoint serves is caught here first.
 
 The rows are parsed from the doc's *What is configured* table by
-`scripts/diagnostics/probe_lib/uptime_robot.py`, the parser `probe.py uptime-robot` uses to
-check the same ids against the console. The doc is the oracle: changing a documented keyword
+`scripts/lib/uptime_robot_testing.py`. The doc is the oracle: changing a documented keyword
 to a string the endpoint does not serve turns this red, and adding a monitor to the table
 enrols it here without a code change.
 
@@ -26,7 +26,7 @@ import urllib.request
 
 import pytest
 
-from diagnostics.probe_lib.uptime_robot import documented_monitors
+from lib.uptime_robot_testing import documented_monitors
 
 pytestmark = pytest.mark.ui
 

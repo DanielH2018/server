@@ -284,7 +284,6 @@ def _render_unit(
     Files come from `directory`, from `lib`, from the `keys` directory beside `lib`, or from
     the `SHARED_FILES` under the repo root that holds `lib`'s parent.
     """
-    units_before, legacy_before = package.spec_units(), len(package.legacy)
     files = spec.get("files") or []
     add_credentials(package, directory, spec.get("credentials") or [], withheld)
     enable = spec.get("enable") or {}
@@ -408,7 +407,6 @@ def _render_unit(
         package.files[dst] = (content, mode)
     add_checks(package, directory, ctx.get("checks", {}))
     add_retry_reasons(package, directory, spec)
-    package.add_handoff(units_before, legacy_before)
 
 
 def host_context(

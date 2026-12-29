@@ -50,7 +50,7 @@ _DAYS = st.integers(-5, 5).map(lambda d: TODAY + timedelta(days=d))
 _LABEL = st.sampled_from(sorted(LABELS)) | st.text()
 _LABELS = st.frozensets(_LABEL, max_size=6)
 _HISTORY = st.sampled_from(
-    [(), (claim_comment(OTHER, None, "t"), release_comment(OTHER, "t", None))]
+    [(), (claim_comment(OTHER, "t"), release_comment(OTHER, "t", None))]
 )
 
 
@@ -178,7 +178,6 @@ def test_a_claim_then_its_release_restores_the_issue(
         claim = plan_claim(
             before,
             worktree=WT,
-            session=None,
             when="t",
             today=TODAY,
             milestone=session_milestone,
@@ -227,7 +226,6 @@ def test_a_project_admits_only_a_batch_its_own_branch_launched(
         claim = plan_claim(
             before,
             worktree=WT,
-            session=None,
             when="t",
             today=TODAY,
             milestone=session_milestone,
@@ -261,7 +259,6 @@ def test_only_an_open_pr_on_the_continued_branch_lets_a_claim_through(
         claim = plan_claim(
             before,
             worktree=WT,
-            session=None,
             when="t",
             today=TODAY,
             open_milestones=frozenset(),
@@ -281,7 +278,6 @@ _PLANNERS = {
         lambda issue: plan_claim(
             issue,
             worktree=WT,
-            session=None,
             when="t",
             today=TODAY,
             milestone=FOCUS,

@@ -39,6 +39,8 @@ TITLE_SUFFIXES = {
     "hooks": " hooks report errors past their weekly budget",
     "landings": " ends landings across PRs past its weekly budget",
     "sweep": " fails the nightly sweep past its weekly budget",
+    # No signal files this title. Its closed findings stay in the register, and without this row
+    # they would rule on another signal's gap.
     "triage": " keeps falling with no triage route",
 }
 

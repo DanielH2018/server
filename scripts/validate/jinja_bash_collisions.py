@@ -79,8 +79,8 @@ def find_collisions(text: str) -> list[tuple[int, str]]:
 
 
 def templates() -> list[Path]:
-    """Every tracked Jinja template under k8s/, sorted."""
-    return tracked_matching(REPO, "k8s/**/*.j2")
+    """Every tracked Jinja template in the repo, sorted."""
+    return tracked_matching(REPO, "**/*.j2")
 
 
 def main(argv: Sequence[str] = ()) -> int:

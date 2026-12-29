@@ -9,7 +9,8 @@ leaf, and an import back into `check.py` would make the two mutually dependent.
 `JsonValue` is the type of a parsed HTTP response. `bridge.net._get_json` returns it rather than
 `Any`, so a check must narrow (`as_object`, `as_list`, or its own `isinstance`) before it
 indexes, and a source that answers with the wrong shape fails where it is read. The alias is a
-copy of `scripts/lib/json_types.py`: this role ships only its own files/ into the pod.
+copy of `scripts/lib/json_types.py`: the pod can ship that module, but every edit to a shared
+module restarts the bridge.
 
 Stdlib only, like every module under files/.
 """
@@ -89,7 +90,7 @@ class Check:
     """One entry in the check registry `registry.build_checks` returns.
 
     Attributes:
-      name: The check's own name — what CHECKS_ONLY/CHECKS_SKIP and the gate sets refer to.
+      name: The check's own name — what `--check` and the gate sets refer to.
       fn: The check body. Takes the frozen `Config` and the `Sources`, and returns (ok, msg).
       gate: The row's `gate` column. A reachability gate's name (`b2_reachable`, `wan_reachable`)
         skips this row while that gate row reads down, and any other value skips nothing.
@@ -111,11 +112,10 @@ class PushCheck:
     one it drops.
 
     Attributes:
-      name: The check's own name — what CHECKS_ONLY/CHECKS_SKIP and the gate sets refer to.
+      name: The check's own name — what `--check` and the gate sets refer to.
       fn: The check body, or the gate's probe for a row with `is_gate`.
       gate: The gate whose outage suppresses this check (`b2_reachable`, `wan_reachable`),
-        `prometheus` for a row that reads Prometheus and sits under `EXPORTER_DEPENDENT`, or
-        `startup_grace` for a reach-out check with no gate. The rules of `startup_grace`
+        or `startup_grace` for a reach-out check with no gate. The rules of `startup_grace`
         rows, of both reachability gates and of their dependents carry `for: 10m`. One value
         per row.
       is_gate: This row is one of the two reachability gates, which `check.run_once`

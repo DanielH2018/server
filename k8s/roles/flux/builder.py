@@ -4,10 +4,8 @@
 installs, so the Kustomization `flux-deferred` applies it once `flux` reads Ready, and the
 root `homelab` applies `flux-deferred` in turn.
 
-No object renders `spec.suspend`. The renderer refuses `flux_sync_suspend: true`
-(`scripts/renderer/renderer_lib/suspension.py`), because Flux would suspend its own source
-and never fetch the commit that clears it. An explicit `suspend: false` would take the field
-back from an operator's hand suspend.
+No object renders `spec.suspend`: an explicit `suspend: false` would take the field back from
+an operator's hand suspend. To stop everything, suspend the OCIRepository `homelab` by hand.
 """
 
 from lib.guard_jinja_env import ansible_bool
@@ -248,18 +246,11 @@ def sync(ctx: Context) -> list[Manifest]:
         )
     else:
         homelab = _followed(ctx, "homelab", ctx["flux_artifact_tag"])
-    # While the lever is false the render drops `verify-drill`. No Kustomization reads it.
-    drill = (
-        [_followed(ctx, "verify-drill", "verify-drill")]
-        if ctx["flux_verify_drill"]
-        else []
-    )
     return [
         homelab,
         # `settle` moves the `last-good` tag to each verified commit. No Kustomization
         # reads it.
         _followed(ctx, "last-good", "last-good"),
-        *drill,
         {
             "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
             "kind": "Kustomization",

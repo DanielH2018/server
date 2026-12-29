@@ -42,8 +42,7 @@ the REST API, so `/api/v1/` stays behind Authelia.
 - `/api/version` stays behind Authelia, so the app's settings page cannot show the server version.
 - `/api/auth/*` (next-auth's password login) stays behind Authelia on both names. A bypass of all of
   `/api/` would put the app password alone in front of it on the internet.
-- The `.local` monitoring route, limited by ClientIP to the pod CIDR, bypasses
-  only `/api/v1/users/me/stats`, the one path homepage's widget reads.
+- Homepage's widget dials the Service inside the cluster, so it needs no route.
 
 In this list "Authelia" covers the UI. The bypass paths are what a client without a browser can
 reach.
@@ -110,7 +109,7 @@ which does not reach this role.
   `db.db`.
 - **`karakeep-meili`** (`longhorn-nobackup`, about 286M): the search index, with no backup, because a
   reindex rebuilds it from `db.db`.
-- **The snapshot and revert pair** (`k8s/volume-snapshot` and `scripts/backup/volume_revert.py`)
+- **The snapshot and revert pair** (`k8s/roles/volume-snapshot/` and `scripts/backup/volume_revert.py`)
   covers `karakeep-data` only. Reverting it alone leaves the search index out of step until a manual
   reindex.
 - **Secrets** (SOPS keys, not values): `karakeep_meili_master_key`, `karakeep_anthropic_api_key` (as

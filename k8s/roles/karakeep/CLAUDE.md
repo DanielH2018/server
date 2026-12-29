@@ -28,7 +28,7 @@ loop to auto-tag bookmarks
   for the mobile app's connection test. `/api/version` stays behind Authelia.
 - **The REST API, `/api/v1/`, stays behind Authelia on both names.** Its callers are
   workloads that reach `http://karakeep:3000` inside the cluster: the archive pruner, the
-  time tagger and FreshRSS's Karakeep button. A Bearer-key client outside the cluster
+  time tagger, FreshRSS's Karakeep button and homepage's widget. A Bearer-key client outside the cluster
   gets Authelia's redirect.
 - **The `/api/trpc/` bypass reaches `apiKeys.exchange`, which trades a password for an API
   key.** The app's limit on it keys on the client address only because `TRUSTED_PROXIES`
@@ -36,8 +36,6 @@ loop to auto-tag bookmarks
   each Cloudflare edge address is one shared bucket.
 - **`/api/auth/*` stays behind Authelia on both names.** A bypass of all of `/api/` would put
   the app password alone in front of next-auth's login on the internet.
-- **The `.local` monitoring route bypasses only `/api/v1/users/me/stats`**, the one path
-  homepage's widget reads.
 - **On the `.local` name, `/api/assets` has a route of its own**
   (`k8s/roles/karakeep/builder.py:assets_route`). It keeps the rate limit and Authelia, and it
   sends stored files a Content-Security-Policy with no script. That policy leaves out `sandbox`,

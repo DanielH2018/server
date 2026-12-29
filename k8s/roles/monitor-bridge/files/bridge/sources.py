@@ -11,10 +11,9 @@ stubbed `bridge.net.prom_vector` and its peers on the module, about 150 patches 
 files, each a process-wide mutation that a misspelt name turns into a silent no-op.
 
 The live methods delegate to `bridge.net`, which keeps the transport: the envelope parsing,
-the User-Agent, the HTTPError contract. They read `bridge.net.<name>` qualified at call time,
-so the Loki parsing tests can still patch `bridge.net._get_json` underneath a real `Sources`.
-`cfg` and the `opener` that sends each request are bound once here, so no method takes them; a
-test of the delegations hands in a fake opener rather than patching `urllib.request`.
+the User-Agent, the HTTPError contract. `cfg` and the `opener` that sends each request are bound
+once here, so no method takes them; a test of the delegations hands in a fake opener rather than
+patching `urllib.request`.
 
 Stdlib only, like every module under files/.
 """

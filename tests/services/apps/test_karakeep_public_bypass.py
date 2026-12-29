@@ -8,17 +8,13 @@ does not throttle) and the cookie-authenticated children beside it, leaving the 
 the only gate on the internet. The prefixes are an allow-list of the key-gated paths and the
 constant-body `/api/health`; this guard keeps `/api/auth/` out of it however the list is edited.
 
-Three invariants, each a predicate with a passing and a rejecting input, then applied to the
+These invariants, each a predicate with a passing and a rejecting input, then applied to the
 rendered routes behind a non-vacuity assertion:
 
 - **No bypass prefix covers `/api/auth/`.** Traefik's `PathPrefix` is a plain string prefix,
   so `/api/` covers it and `/api/trpc/` does not.
 - **The bypass still covers what the clients call.** Dropping one of its prefixes would gate the
   extension's tRPC calls or the mobile upload, which fail silently behind Authelia's 302.
-- **No monitoring prefix covers `/api/auth/` either.** The `.local` `karakeep-monitoring`
-  route (homepage's widget; ClientIP-gated to the bridge IP and the pod CIDR, no Authelia)
-  must not carry `/api/` either, or the password form stays open to every pod. The first
-  invariant reads the public routes only and cannot see it.
 - **The public tRPC procedures are closed and throttled.** `/api/trpc/` also reaches the app's
   public procedures: `users.create` (signup) and `apiKeys.exchange` (password in, API key out).
   The Deployment must set the names the app reads to close signup and enable its rate limiter;
@@ -70,46 +66,20 @@ def test_the_ignored_signup_variable_is_flagged():
     )
 
 
-MONITORING_ROUTE = "karakeep-monitoring"
-
-
-def _no_forward_auth_prefixes(*, client_ip_gated: bool) -> dict[str, str]:
-    """IngressRoute name -> its PathPrefix, for every karakeep route carrying no forward-auth.
-
-    `client_ip_gated` splits the two shapes: the public bypass has neither authelia nor a
-    source restriction; the monitoring route has a ClientIP() clause instead of authelia.
-    """
+@pytest.fixture(scope="module")
+def bypass_prefixes() -> dict[str, str]:
+    """IngressRoute name -> its PathPrefix, for every karakeep route carrying no forward-auth."""
     found: dict[str, str] = {}
     for role, _tpl, doc in rendered_docs():
         if role != "karakeep" or doc.get("kind") != "IngressRoute":
             continue
         for route in doc["spec"]["routes"]:
-            middlewares = {m["name"] for m in route.get("middlewares", [])}
-            if "authelia" in middlewares:
-                continue
-            if ("ClientIP(" in route["match"]) != client_ip_gated:
+            if "authelia" in {m["name"] for m in route.get("middlewares", [])}:
                 continue
             prefix = _PREFIX.search(route["match"])
             assert prefix, f"route {route['match']!r} carries no PathPrefix"
             found[doc["metadata"]["name"]] = prefix.group(1)
-    return found
-
-
-@pytest.fixture(scope="module")
-def bypass_prefixes() -> dict[str, str]:
-    """The public-host routes with neither authelia nor a source restriction."""
-    found = _no_forward_auth_prefixes(client_ip_gated=False)
     assert found, "no forward-auth-free karakeep route rendered — the bypass is gone"
-    return found
-
-
-@pytest.fixture(scope="module")
-def monitoring_prefixes() -> dict[str, str]:
-    """The .local routes gated by ClientIP() alone."""
-    found = _no_forward_auth_prefixes(client_ip_gated=True)
-    assert MONITORING_ROUTE in found, (
-        f"{MONITORING_ROUTE} did not render as a ClientIP-gated route; found {sorted(found)}"
-    )
     return found
 
 
@@ -118,13 +88,6 @@ def test_no_bypass_prefix_reaches_next_auth(bypass_prefixes):
         n: p for n, p in bypass_prefixes.items() if prefix_covers(p, NEXT_AUTH_PATH)
     }
     assert not covering, f"public karakeep route(s) reach next-auth: {covering}"
-
-
-def test_no_monitoring_prefix_reaches_next_auth(monitoring_prefixes):
-    covering = {
-        n: p for n, p in monitoring_prefixes.items() if prefix_covers(p, NEXT_AUTH_PATH)
-    }
-    assert not covering, f".local karakeep route(s) reach next-auth: {covering}"
 
 
 def test_the_bypass_still_covers_every_client_path(bypass_prefixes):

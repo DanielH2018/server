@@ -23,7 +23,6 @@ from deploy_tools import promotion_window
 from deploy_tools.promote_lib import reboot_window
 from deploy_tools.promote_lib.wait import (
     ANCESTOR_WALK_MAX,
-    ANNOTATION_TAG,
     DIGESTS_FILE,
     HOLD_VARIABLE,
     SOAK_CONTEXT,
@@ -121,7 +120,6 @@ def live_wait_reads(
         reboot_window=lambda: promotion_window.remaining(
             reboot_window.read_schedule(REPO), promotion_window.VERIFY_CAP_S, now()
         ),
-        annotate=lambda line: host.log(ANNOTATION_TAG, line),
         sleep=time.sleep,
         clock=time.monotonic,
     )

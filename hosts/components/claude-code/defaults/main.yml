@@ -12,16 +12,8 @@ claude_code_cgroup_metrics_unit: homelab-claude-cgroup-metrics.service
 claude_code_rc_alert_unit: homelab-claude-rc-alert.service
 claude_code_sync_alert_unit: homelab-retry@%n.service
 
-# Deliberately no default: a guessed uid would bind another account's runtime directory.
-claude_code_user: "{{ sys_user }}"
-
-# The agent's home is outside /home, so ProtectHome=tmpfs can hide human homes without hiding it.
-claude_code_user_home: >-
-  {{ claude_code_agent_user_home if claude_code_user == claude_code_agent_user
-  else '/home/' ~ claude_code_user }}
-
 # On-demand sessions get their own worktree under it; the pre-created session stays here.
-claude_code_rc_workdir: "{{ claude_code_user_home }}/server"
+claude_code_rc_workdir: "{{ claude_code_operator_checkout }}"
 
 # DECIDED: worktree, not same-dir. Concurrent sessions sharing one checkout is the exact
 # thing this repo's parallel-session rule forbids, and the worktree pruner already
@@ -108,17 +100,14 @@ claude_code_update_after: ""
 # claude-rc.service's caps bound only its own cgroup, not a session from an interactive SSH shell in
 # user-<uid>.slice; these caps render for claude_code_login_uids plus the agent user's.
 
-# The uid whose user-<uid>.slice gets the caps; claude-rc.service running as sys_user reads it too,
-# for XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS, never claude_code_user_uid (the agent's uid).
+# The uid whose user-<uid>.slice gets the caps; claude-rc.service reads it too, for
+# XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS.
 claude_code_login_uid: 1000
 
 # The agent's uid is not in it: each host's package.yml ships the agent's user-<uid>.slice.d cap
 # itself.
 # Drop 1000 only once no session still runs as sys_user.
 claude_code_login_uids: "{{ [claude_code_login_uid] }}"
-
-# Writes claude_uid_processes{uid} for each uid, 0 included; no alert rule reads the series.
-claude_code_watch_uids: []
 
 # Sessions read their own host's ~/.claude store, so this one-way overwriting copy keeps them in
 # step.
@@ -128,24 +117,16 @@ claude_code_memory_sync_enabled: false
 # The ssh destination the store is copied to, as this host's user resolves it.
 claude_code_memory_sync_target: daniel-server
 
-# Claude Code keys a project's store by its working directory with `/` turned into `-`.
-claude_code_memory_sync_dir: "{{ claude_code_user_home }}/.claude/projects/{{ claude_code_rc_workdir | replace('/', '-') }}/memory"
-
-# Target sessions run as sys_user in that checkout, so they read this store.
+# Target sessions run as sys_user in that checkout, so they read this store. Claude Code keys a
+# project's store by its working directory with `/` turned into `-`.
 claude_code_operator_checkout: "/home/{{ sys_user }}/server"
 claude_code_operator_memory_dir: >-
   /home/{{ sys_user }}/.claude/projects/{{
   claude_code_operator_checkout | replace('/', '-') }}/memory
 
-# DECIDED: the target path is its own variable, not "the same path" as the source. Once
-# claude_code_user is the agent, the source is under claude_code_agent_user_home, a path that
-# does not exist on claude_code_memory_sync_target, where sessions read the operator's store.
-claude_code_memory_sync_target_dir: "{{ claude_code_operator_memory_dir }}"
-
 # A dedicated Unix user for the operator's Claude sessions. A session running as
 # {{ sys_user }} reads everything that user can: the age key, the operator's gh token, ssh keys
-# and the primary checkout. This user reaches none of them. claude-rc.service runs as
-# {{ sys_user }} unless a host's vars.yml sets claude_code_user to this user.
+# and the primary checkout. This user reaches none of them.
 #
 # To start a session as it, open a login shell, which reads the .profile this component writes, then
 # run `claude` in ~/server. The first run needs `/login` and trusting the directory:
@@ -177,21 +158,8 @@ claude_code_agent_operator_read: true
 claude_code_agent_memory_dir: >-
   {{ claude_code_agent_user_home }}/.claude/projects/{{
   claude_code_agent_user_clone_dir | replace('/', '-') }}/memory
-# Copies while the agent's MEMORY.md is absent, and after an operator run if the stores differ.
-# Once the host runs as the agent, a later run never overwrites what the agent wrote.
-claude_code_agent_memory_seed: true
-# Set by each run as the operator, outside the agent's home so the agent cannot clear it.
-claude_code_agent_memory_seed_stale: /var/lib/homelab/claude-agent-memory-stale
-# Stripped from copied .md paths so `/home/ubuntu/server/docs/<page>.md` becomes the repo-relative
-# `docs/<page>.md`.
-claude_code_agent_memory_seed_strip: "{{ claude_code_operator_checkout }}/"
 
-# The agent gets no hooks. The subset is copied from the deployed ~/.claude, not chezmoi's source;
-# this flag gates only the operator import line in templates/agent-user-claude-md.j2.
-claude_code_agent_operator_config: true
-claude_code_agent_operator_config_src: /home/{{ sys_user }}/.claude
-
-# The agent takes the operator's dotfiles through chezmoi (`agent` flag), not the subset above.
+# The agent takes the operator's dotfiles through chezmoi (`agent` flag).
 # A dotfiles source without the flag is refused and the agent keeps what it had.
 claude_code_agent_dotfiles: true
 claude_code_agent_dotfiles_repo: https://github.com/DanielH2018/dotfiles.git
@@ -228,9 +196,6 @@ claude_code_agent_dryrun_enabled: false
 claude_code_agent_node_dir: "{{ claude_code_agent_user_home }}/.local/share/node"
 claude_code_agent_node_bin: "{{ claude_code_agent_node_dir }}/current/bin"
 
-# Whether the agent being rendered is the primary one, which alone gets the lander.
-claude_code_agent_is_primary: true
-
 # Lands PR <n> as sys_user; the agent user may start the unit and nothing else.
 # False removes the rule, the unit and the approval list; a landing already running finishes.
 claude_code_lander_enabled: true
@@ -242,38 +207,7 @@ claude_code_lander_enabled: true
 # page.
 # False removes the rule, units, code and config; the state directory and its records stay.
 claude_code_triage_enabled: false
-# Pinned again in templates/claude-triage-pins.j2, which wins over inventory; these are the
-# validator's values.
-claude_code_triage_state_dir: /var/lib/claude-triage-ctl/state
-claude_code_triage_model: opus
-# The budget to diagnose, in USD.
-claude_code_triage_budget_usd: 3
-claude_code_triage_max_turns: 60
-# The script's wall clock. The unit's TimeoutStartSec sits 10 minutes above it.
-claude_code_triage_run_timeout_s: 1800
-# The runner enforces the cap because polkit lets the agent start a run directly, not only via the
-# poller.
-claude_code_triage_daily_cap: 6
-# `off` reads nothing, `shadow` logs would-be runs to <state_dir>/shadow.jsonl, `armed` starts them.
-claude_code_triage_poll_mode: armed
-# A fall the table does not route is logged as skipped and opens no run.
-# The seed is the down class (`warning`, bar the `*Critical` twins): a `critical` floor misses down
-# services.
-claude_code_triage_poll_routes:
-  ExtraProbeFailed: triage
-  ExtraProbeFailedCritical: triage
-  IngressProbeFailed: triage
-  IngressProbeFailedCritical: triage
-  K8sDeploymentZeroAvailable: triage
-  K8sContainerCrashLooping: triage
-  ScrapeTargetDown: triage
-  SystemdUnitsFailed: none
-  ClaudeTriageNotDiagnosing: none
-  CheckFailed: none
-  CheckNotReporting: none
-  "ScrapeTargetDown:daniel-pi0": none
-  "ScrapeTargetFlapping:daniel-pi0": none
-  "HostCheckOverdue:daniel-pi0": none
+# The model, the caps, the poll mode and the routes are in templates/claude-triage-pins.j2.
 claude_code_triage_poll_interval: 2min
 # Loopback first, as Prometheus publishes loopback only on its node; the ClusterIP matches the k8s
 # key.
@@ -309,19 +243,16 @@ claude_code_pipeline_timeline_server_host: daniel-server
 # Below it each failure writes only its journal line, because daniel-server being off is ordinary.
 claude_code_artifacts_sync_alert_after_failures: 12
 
-# The operator's account, where fan-out batches and sessions run; not the agent user, whose
-# NoNewPrivileges stops sudo.
+# The operator's account, where fan-out batches and sessions run; not the agent user, which has
+# no sudo grant.
 claude_code_rootq_users:
   - "{{ sys_user }}"
 claude_code_rootq_script: /usr/local/sbin/homelab-rootq
-claude_code_rootq_shim: /usr/local/bin/rootq
 
-# `sudo` is no route for the agent (NoNewPrivileges=yes); a root helper per socket connection runs
-# the same script.
+# The agent has no sudo grant; a root helper per socket connection runs the same script.
 claude_code_rootq_socket_group: homelab-rootq
 claude_code_rootq_socket_path: /run/homelab-rootq.sock
 claude_code_rootq_socket_helper: /usr/local/libexec/homelab-rootq-socket
-claude_code_rootq_socket_client: /usr/local/bin/rootq-socket
 
 # A run, not a rules.d file: augenrules stops at the first watch whose directory is missing, taking
 # the host-hardening watches down. False removes the watches under the two keys on the next run.

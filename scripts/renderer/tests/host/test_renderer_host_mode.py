@@ -130,7 +130,7 @@ def test_a_static_file_is_copied_without_rendering(hosts):
         # The link path is derived from both names, so neither may leave its directory.
         ({"enable": {"../x.timer": "timers.target"}}, "is not a unit name"),
         ({"enable": {"homelab-u.timer": "../x"}}, "is not a unit name"),
-        ({"legacy": [{"cron": "x"}]}, "is not one of"),
+        ({"legacy": [{"unit": "x.service"}]}, "is not a map of one path"),
         ({"legacy": [{"path": "/etc/../x"}]}, "is malformed"),
         (
             {"files": [{"src": "a", "dst": MANIFEST}]},

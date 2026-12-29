@@ -2,7 +2,7 @@
 """Shared I/O-shell helpers for the host-run scripts.
 
 Used by the host components (checkout_sync.py, the builder, deploy_ui.py,
-the renovate agent, the triage poller and runner, the mkv attachment repair), by the repo's own
+the renovate agent, the triage poller and runner), by the repo's own
 tools (land_lib, promote_lib, longhorn_reap_lib, longhorn_lib). A host package installs it once,
 at /usr/lib/homelab/host_lib.py, through the ``host-lib`` component, and each importing script
 does a ``sys.path.append("/usr/lib/homelab")`` after its own directory. deploy-ui keeps a copy
@@ -46,8 +46,7 @@ LOCAL_BIN = "/usr/local/bin"
 KUBECTL_TIMEOUT_RC = 124
 KUBECTL_UNRUNNABLE_RC = 125
 
-# Discord rejects over 2000 characters with HTTP 400. monitor-bridge's bridge/common.py carries the
-# pod-side twin (`clamp_discord`); the two ship separately, so edit both together.
+# Discord rejects over 2000 characters with HTTP 400.
 DISCORD_MAX = 1900
 DISCORD_TRUNCATED = "\n…(truncated)"
 

@@ -96,7 +96,6 @@ class Sim:
     soak: dict = field(default_factory=dict)
     soak_reads: list = field(default_factory=list)
     reboot_window: list = field(default_factory=lambda: [None])
-    annotations: list = field(default_factory=list)
     sleeps: int = 0
     poll: int = 0
 
@@ -155,7 +154,6 @@ class Sim:
             reboot_window=lambda: self.reboot_window[
                 min(self.sleeps, len(self.reboot_window) - 1)
             ],
-            annotate=self.annotations.append,
             sleep=self._sleep,
             clock=lambda: float(self.sleeps * promote_wait.POLL_S),
         )

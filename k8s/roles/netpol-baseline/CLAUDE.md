@@ -95,8 +95,8 @@ needs, decides which one.
 - **As data on the `containers_list` entry**, when the fence is one port and a list of caller
   pods: `netpol_from: [apps]`, rendered through
   `scripts/renderer/builders/edge.py:networkpolicy`. The `callers` function of `builder.py` renders
-  `netpol_caller_fences`' fence for every entry carrying the key, behind the `netpol_baseline_enforced` lever. An entry
-  whose pod label is not its own name sets `netpol_app:` to the label. A sub-workload with no entry of its own is a `netpol_fences: [{app, port,
+  `netpol_caller_fences`' fence for every entry carrying the key, behind the `netpol_baseline_enforced` lever. A
+  sub-workload with no entry of its own is a `netpol_fences: [{app, port,
   from}]` item on its role's entry, carrying its own label and port (freshrss's feed cache).
   So is the fence of an entry with no `port` (mosquitto).
   An entry whose role renders its own copy also sets `netpol_role_owned: true`, and the loop skips it.

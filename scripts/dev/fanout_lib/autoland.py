@@ -11,8 +11,8 @@ package and the code in the checkout, so a rename would fail each pass between t
 THE RULE has two halves, both in `problems`. The review record the batch
 wrote (`~/.local/state/fanout-review/<batch>-<stamp>.json`, read in ONE ssh call per login in
 `LOGINS` because `ufw limit ssh` rejects 6 connections in 30 seconds) must show a batch that was reviewed, ended
-`pr`, passed its CI gate, and left no finding. A `--no-review` batch writes no record, so no pass
-names it. The PR read from GitHub must then still be the one the record reviewed: open, on
+`pr`, passed its CI gate, and left no finding. A batch that saved no record is named by no
+pass. The PR read from GitHub must then still be the one the record reviewed: open, on
 the batch's own branch, at the head the record names, with no operator step in its body. A PR
 that passes both halves is its coordinator's to land with no further check.
 
@@ -41,14 +41,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
-from dev.findings_lib.boundaries import FindingsTools
-from dev.findings_lib.gh_calls import load_issues
-from dev.findings_lib.issue_model import Issue
 from dev.fanout_lib import coordinators, operator_hold, operator_waits, own_surface
 from dev.fanout_lib.account import AGENT, AGENT_HOSTS
 from dev.fanout_lib.clean import sweep_runs
 from dev.fanout_lib.lander_read import ELIGIBLE, INELIGIBLE
-from dev.fanout_lib.launch_gates import LOCAL_HOST, live_batch_cap
 from dev.fanout_lib.status import held_batches
 from dev.fanout_lib.target import SERVER
 from dev.fanout_lib.transport import Tools
@@ -120,7 +116,6 @@ class Boundaries:
     local_records: Callable[[], list[dict]] = lambda: operator_waits.read_local_records(
         READER
     )
-    open_issues: Callable[[], list[Issue]] = lambda: read_open_issues()
     clock: Callable[[], float] = time.time
     testpaths_only: Callable[[str], bool] = lambda head: (
         own_surface.live_testpaths_only(head)
@@ -144,11 +139,6 @@ def read_open_prs() -> list[dict]:
     if not isinstance(data, list):
         raise ValueError("gh pr list did not print a list")
     return [p for p in data if isinstance(p, dict)]
-
-
-def read_open_issues() -> list[Issue]:
-    """Every open register issue as `findings.py` loads it, for the queue gauge; raises on a failed read."""
-    return load_issues(FindingsTools())
 
 
 def newest_per_pr(records: Sequence[dict]) -> dict[int, dict]:
@@ -327,14 +317,6 @@ def write_waits(
         [(b.judge(r, prs[n]), r) for n, r in box.items()],
     )
     body = operator_waits.render(starts, b.clock())
-    try:
-        today = time.strftime("%Y-%m-%d", time.gmtime(b.clock()))
-        states = operator_waits.issue_states(b.open_issues(), today)
-        capacity = {h: live_batch_cap(h) for h in (LOCAL_HOST, SERVER_HOST)}
-        body += operator_waits.render_queue(states, capacity)
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        # The waits still stand; the queue families stay absent rather than reading zero.
-        out(f"issue queue not read: {tail(str(exc))}")
     try:
         wrote = operator_waits.write(gauge, body)
     except OSError as exc:

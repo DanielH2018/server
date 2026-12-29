@@ -46,8 +46,8 @@ the per-user directory above the batch's as well. A directory that `--log-dir` o
 
 **`cc-wait` waits at most 570s, which fits a foreground Bash call.** It then exits 75 with the
 command that resumes the wait. Re-run that command, never `land.sh`: a live landing of the PR
-refuses a second one (*One landing of a PR at a time*). The predecessor, `--await-verdict`, waited up to 1200s, past the 600s foreground limit,
-so the harness moved it to the background, where fan-out `claude -p` agents never woke.
+refuses a second one (*One landing of a PR at a time*). A longer wait passes the 600s foreground limit
+and moves to the background, where a fan-out `claude -p` agent never wakes.
 
 **`--since` is the PRE-merge tip.** It bounds the range the truncated-list fallback derives tags
 from, so `--detach` resolves it before the arm. Reading it afterwards would capture the tip that
@@ -845,9 +845,8 @@ Instead it reads the cluster every 30 seconds:
   it. When the changed set holds `soak`, as it does whenever it holds a tag, R must also carry
   a `flux/soak` `success`. The tags read Ready before the soak Job reaches a verdict, so
   `land-wait` reads R's commit statuses on each poll until the soak has one. No
-  status, or a `pending` one, keeps the wait going. `land-wait` then writes one
-  `deploy-annotation` line with `source=promote`, and the landing goes on to the health gate
-  for each k8s tag.
+  status, or a `pending` one, keeps the wait going. The landing then goes on to the health
+  gate for each k8s tag.
 - **`deploy-failed`, cause `soak-failed`.** R carries a `flux/soak` `failure` or `error`.
   The wait ends at once rather than waiting for `verify` to write `DEPLOY_HOLD`. The line
   prints the read-only command that names the services the soak failed:

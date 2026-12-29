@@ -67,12 +67,7 @@ updates it.
   rule start them by name.
 - **Root writes nothing in the agent's home that the agent could have replaced with a link.**
   `claude-agent-setup` calls `claude-agent-home`, which writes the signing key, the
-  `allowed_signers` file, the peer key on `claude_agent_ssh_key_host`, and the memory seed, all
-  as the agent. The seed is the one step that reads as root: root copies the operator's store
-  into a private staging directory, and the agent copies it from there. Where `claude_code_user`
-  is the agent, it runs while the agent has no `MEMORY.md`, and on the first run after a run as
-  the operator if the stores differ; that copy replaces the agent's store. A run as the
-  operator sets `claude_code_agent_memory_seed_stale`, a root-owned flag outside the home. Root
+  `allowed_signers` file and the peer key on `claude_agent_ssh_key_host`, all as the agent. Root
   still has to set the operator's group and the `setgid` bit on the agent's directories and to
   place a few files, so
   `claude-agent-setup` opens each directory first (`pin`) and refuses unless the opened directory
@@ -163,22 +158,16 @@ It starts the session in `homelab-claude-triage-session.service` and waits for i
 `homelab-claude-triage-poll.timer` starts one when an alert that `poll_routes` names starts firing. The templates, runner and poller are on the lander approval list, and the caps and the poll mode are pinned in `hosts/components/claude-code/templates/claude-triage-pins.j2`. `docs/claude/sessions/claude-agent-user.md`,
 *Alert-triggered triage*, has the design.
 
-`claude_code_user` (default `sys_user`) is the account `homelab-claude-rc.service` runs as; its home and
-`claude_code_rc_workdir` follow it, and the unit is sandboxed only when it is not `sys_user`.
-The sandbox hides `/home`, `/root` and `/run/user`, then binds back `/run/user/<uid>` and points
-`XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` at it, so `systemd-run --user` works from a
-phone session. The uid is `claude_code_user_uid`, which has no default: a host that
-sets `claude_code_user` to the agent sets it in `hosts/<host>/vars.yml` to the uid its `package.yml` declares.
-`homelab-claude-dotfiles-sync.service` always runs as the agent, so it reads
-`hosts/components/claude-code/defaults/main.yml:claude_code_agent_user_uid` instead, for the
+`homelab-claude-rc.service` runs as `sys_user`. It sets `XDG_RUNTIME_DIR` and
+`DBUS_SESSION_BUS_ADDRESS` at `/run/user/<uid>` for `claude_code_login_uid`, so
+`systemd-run --user` works from a phone session. The unit has no `Wants=` on `user@<uid>.service`:
+it binds nothing, so a late manager fails nothing, and a `Wants=` would start the operator's
+manager on a host where the operator does not linger.
+`homelab-claude-dotfiles-sync.service` runs as the agent, so it reads
+`hosts/components/claude-code/defaults/main.yml:claude_code_agent_user_uid` for the
 `XDG_RUNTIME_DIR` that the dotfiles' `systemctl --user` calls need. The `%U` specifier cannot
 stand in for it, because in a system unit `%U` is the service manager's uid, 0, whatever
 `User=` says.
-The operator's unit carries no sandbox but sets the same two variables, at `/run/user/<uid>` for
-`claude_code_login_uid`. It reads that var rather than `claude_code_user_uid`, which
-daniel-box keeps at the agent's uid through a rollback to `ubuntu`. Only the agent's unit orders
-on `user@<uid>.service`: the operator's binds nothing, so a late manager fails nothing, and a
-`Wants=` would start the operator's manager on a host where the operator does not linger.
 
 ## The artifacts node's two timers
 
@@ -514,11 +503,11 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
 - **Mode:** `hosts/components/claude-code/defaults/main.yml:claude_code_triage_enabled`, false
   by default; false stops the poller, then removes
   the rule, the units, the code and the config, and keeps the records.
-  `claude_code_triage_poll_mode` is `off`, `shadow` or `armed`, pinned at `armed` in
+  `poll_mode` is `off`, `shadow` or `armed`, pinned at `armed` in
   `hosts/components/claude-code/templates/claude-triage-pins.j2`, so a change of mode needs
   the operator's approval
   (`hosts/tests/claude_code/test_claude_lander.py::test_a_pr_changing_the_lander_needs_the_operator`).
-  To disarm the trigger, land `shadow` there and in the default. To stop it before that lands,
+  To disarm the trigger, land `shadow` there. To stop it before that lands,
   run `sudo systemctl stop homelab-claude-triage-poll.timer` (**operator-only**).
 - **Authoritative sources:** the poller reads Prometheus's firing `ALERTS` and its
   `process_start_time_seconds`, never Alertmanager. The runner reads the episode file the
@@ -558,13 +547,8 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
   mode, `/var/lib/claude-triage-ctl/state/shadow.jsonl` and `journalctl -u homelab-claude-triage-poll` list each
   run the poller would have started
   (`hosts/components/claude-code/tests/test_claude_triage_poll.py::test_armed_mode_starts_a_run_and_shadow_mode_only_logs_it`). `claude-triage-poll.prom` pages a poller that stopped.
-  In shadow and armed mode alike, each poll writes `homelab_triage_unrouted_falls_total`, the
-  falls `poll_routes` has no key for, to the state directory, and the unit's `ExecStopPost=`
-  copies it to node_exporter through the builder component's `publish-textfile`
-  (`hosts/components/claude-code/tests/test_claude_triage_poll_unrouted.py::test_an_unlisted_fall_is_counted_in_shadow_and_armed_mode`).
-  `backprop.py triage` files an alert that keeps falling unrouted as a gap in the table.
-  Each poll also publishes `homelab_triage_undiagnosed_runs`, the newest runs in a row that ended
-  without a diagnosis
+  In shadow and armed mode alike, each poll publishes `homelab_triage_undiagnosed_runs`, the newest
+  runs in a row that ended without a diagnosis, through the builder component's `publish-textfile`
   (`hosts/components/claude-code/tests/test_claude_triage_poll_undiagnosed.py::test_the_count_is_the_newest_runs_in_a_row_without_a_diagnosis`).
   `ClaudeTriageNotDiagnosing` reads it, because a run that finds nothing still exits 0.
 - **Next-run review:** before widening the scope or a cap, read the last week's records for
@@ -641,7 +625,7 @@ the two.
   the head the review read, and `scripts/dev/fanout_lib/operator_hold.py:hold` does not
   hold it: no `operator_ruling` from its review, no unchecked box under an operator or
   before-merge heading, no hold wording in the body, and a body the pass could read. A
-  `--no-review` batch writes no record, so no pass names it. A PR is ineligible when it touches the landing path's code (`scripts/deploy_tools/`, `scripts/lib/`), the
+  batch that saved no record is named by no pass. A PR is ineligible when it touches the landing path's code (`scripts/deploy_tools/`, `scripts/lib/`), the
   fan-out tooling, `secrets/`, `.github/`, `.claude/` or `hosts/components/claude-code/`. One narrowing
   applies. A PR passes when its only `pyproject.toml` change is to
   `[tool.pytest.ini_options].testpaths`, judged by parsing the file at the merge base and at the
@@ -670,8 +654,8 @@ the two.
   paged is `~/.local/state/fanout-server-lander/coordinator-pages.json`. A failed read logs a
   line and never changes the exit status. `--dry-run` logs the page it would send.
 - **Checkout:** the unit's working directory is `claude_code_operator_checkout`,
-  which `ubuntu` owns. It is never `claude_code_rc_workdir`, the agent's clone on daniel-box:
-  git refuses that clone as dubious ownership, and `ubuntu` cannot write to it.
+  which `ubuntu` owns. It is never the agent's clone: git refuses that clone as dubious
+  ownership, and `ubuntu` cannot write to it.
 - **Mode:** `claude_code_fanout_server_lander_enabled`, true only in `hosts/daniel-box/vars.yml`.
   Setting it to false drops the timer and its units from the next package version. `place status` then
   names no reason for an unlanded server PR, nothing sweeps the worktrees, and no page names a

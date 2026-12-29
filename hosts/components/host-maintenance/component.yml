@@ -78,17 +78,6 @@ checks:
     on_calendar: "*:0/5"
     own_rule: SystemdUnitsFailed
     about: Counts the host's failed systemd units.
-legacy:
-  - {cron: "Weekly firmware update", user: root, when: has_fwupd}
-  # daniel-box keeps the key file because its k3s health crons and worktree sweep read it.
-  - {path: /etc/healthchecks/ping.env, when: "inventory_hostname != 'daniel-box'"}
-  - {path: /etc/healthchecks, when: "inventory_hostname != 'daniel-box'"}
-  # Obsolete conffile: logrotate rejects its duplicate /var/log/cloud-init.log stanza and fails
-  # daily.
-  - {path: /etc/logrotate.d/cloud-init}
-  # Unowned do-release-upgrade backups that apt ignores; a shared package lists no legacy entry.
-  - {path: /etc/apt/sources.list.d/homelab.sources.distUpgrade}
-  - {path: /etc/apt/sources.list.d/ubuntu.sources.distUpgrade}
 # These page on their first failure (host_retries.py).
 one_failure_pages:
   homelab-reboot.service: A second run would restart the host outside its window.

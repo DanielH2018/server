@@ -1,4 +1,4 @@
-"""node-exporter's manifests: the DaemonSet of the exporter and its three textfile sidecars."""
+"""node-exporter's manifests: the DaemonSet of the exporter and its two textfile sidecars."""
 
 from renderer.builders import workload
 from renderer.builders.payload import role_file
@@ -7,9 +7,8 @@ from renderer.builders.role import Context, Manifest
 # The mount each sidecar writes its `.prom` file to, which the exporter reads.
 ISCSI = "node-exporter-iscsi-textfile"
 GHCR = "node-exporter-ghcr-mirror-textfile"
-DOCKERHUB = "node-exporter-dockerhub-mirror-textfile"
 
-# The uid and gid of all four containers. The pod has a view of the host's processes, so no
+# The uid and gid of all three containers. The pod has a view of the host's processes, so no
 # other workload runs under this id.
 UID = 19100
 
@@ -31,10 +30,7 @@ def daemonset(ctx: Context) -> Manifest:
             },
         },
         # An emptyDir each, not the hostPath, so no sidecar needs write access to the host.
-        *(
-            {"name": name, "emptyDir": {"sizeLimit": "1Mi"}}
-            for name in (ISCSI, GHCR, DOCKERHUB)
-        ),
+        *({"name": name, "emptyDir": {"sizeLimit": "1Mi"}} for name in (ISCSI, GHCR)),
         # A directory mount, never a subPath, so the kubelet swaps in a new tag without a
         # roll. Optional: a missing ConfigMap reports down.
         {
@@ -62,8 +58,7 @@ def daemonset(ctx: Context) -> Manifest:
                     "containers": [
                         exporter(ctx),
                         iscsi_sessions(ctx),
-                        mirror_pull(ctx, "ghcr.io"),
-                        mirror_pull(ctx, "docker.io"),
+                        mirror_pull(ctx),
                     ],
                     "volumes": volumes,
                 },
@@ -91,7 +86,6 @@ def exporter(ctx: Context) -> Manifest:
             "--collector.textfile.directory=/textfile",
             "--collector.textfile.directory=/iscsi-textfile",
             "--collector.textfile.directory=/ghcr-mirror-textfile",
-            "--collector.textfile.directory=/dockerhub-mirror-textfile",
         ],
         "ports": [{"containerPort": 9100}],
         "securityContext": _security_context(),
@@ -136,11 +130,6 @@ def exporter(ctx: Context) -> Manifest:
             },
             {"name": ISCSI, "mountPath": "/iscsi-textfile", "readOnly": True},
             {"name": GHCR, "mountPath": "/ghcr-mirror-textfile", "readOnly": True},
-            {
-                "name": DOCKERHUB,
-                "mountPath": "/dockerhub-mirror-textfile",
-                "readOnly": True,
-            },
         ],
         # 1 core, not 200m: at 200m the exporter throttled on 42% of CFS periods, slowing
         # every scrape and probe.
@@ -189,27 +178,17 @@ def iscsi_sessions(ctx: Context) -> Manifest:
     }
 
 
-def mirror_pull(ctx: Context, upstream: str) -> Manifest:
-    """The sidecar that GETs one image through each node's zot mirror of `upstream`.
+def mirror_pull(ctx: Context) -> Manifest:
+    """The sidecar that GETs nut's image through each node's zot mirror of ghcr.io.
 
     It is here because this pod is hostNetwork on every node: its GET leaves the host netns
-    as containerd's pulls do, so the mirror's fence judges it by the same node grant.
-
-    The `ghcr.io` sidecar GETs nut's image, at the tag the `nut` role's
-    `nut-ghcr-mirror-probe` ConfigMap carries. The `docker.io` sidecar runs the same script
-    and writes `dockerhub-mirror-pull.prom`. It GETs this pod's own image by digest, which
-    Renovate moves with the exporter, so it needs no other role's ConfigMap. A digest GET is
-    served from the mirror's store once cached and spends none of Docker Hub's anonymous
-    pull limit.
-
-    Args:
-        ctx: The role's render context.
-        upstream: The `host` of a `k8s_zot_upstreams` entry: `ghcr.io` or `docker.io`.
+    as containerd's pulls do, so the mirror's fence judges it by the same node grant. It GETs
+    the tag the `nut` role's `nut-ghcr-mirror-probe` ConfigMap carries.
     """
     prefix = next(
         entry["prefix"]
         for entry in ctx["k8s_zot_upstreams"]
-        if entry["host"] == upstream
+        if entry["host"] == "ghcr.io"
     )
     port = ctx["k8s_zot_port"]
     # Every node pulls through zot, under its prefix for the upstream: the registry node on
@@ -221,44 +200,23 @@ def mirror_pull(ctx: Context, upstream: str) -> Manifest:
         },
         {"name": "REGISTRY_NODE", "value": ctx["k8s_zot_node"]},
         {"name": "LOCAL_ENDPOINT", "value": f"http://localhost:{port}"},
-        {"name": "LOCAL_PREFIX", "value": f"{prefix}/"},
         {
             "name": "REMOTE_ENDPOINT",
             "value": f"http://{ctx['k8s_zot_cluster_ip']}:{port}",
         },
-        {"name": "REMOTE_PREFIX", "value": f"{prefix}/"},
+        {"name": "PREFIX", "value": f"{prefix}/"},
     ]
-    if upstream == "ghcr.io":
-        return {
-            **_sidecar(ctx, "ghcr-mirror-pull", "ghcr-mirror-pull.sh"),
-            "env": endpoints,
-            "securityContext": _security_context(),
-            "volumeMounts": [
-                {
-                    "name": "node-exporter-ghcr-mirror-probe",
-                    "mountPath": "/ghcr-mirror-probe",
-                    "readOnly": True,
-                },
-                {"name": GHCR, "mountPath": "/ghcr-mirror-textfile"},
-            ],
-            "resources": _sidecar_resources(),
-        }
-    image, digest = ctx["node_exporter_k8s_image"].split("@")
-    repository = image.rsplit(":", 1)[0]
-    if "/" not in repository:
-        repository = f"library/{repository}"
     return {
-        **_sidecar(ctx, "dockerhub-mirror-pull", "ghcr-mirror-pull.sh"),
-        "env": [
-            {"name": "CHECK", "value": "dockerhub-mirror-pull"},
-            {"name": "REPOSITORY", "value": repository},
-            {"name": "REFERENCE", "value": digest},
-            {"name": "TEXTFILE_DIR", "value": "/dockerhub-mirror-textfile"},
-            *endpoints,
-        ],
+        **_sidecar(ctx, "ghcr-mirror-pull", "ghcr-mirror-pull.sh"),
+        "env": endpoints,
         "securityContext": _security_context(),
         "volumeMounts": [
-            {"name": DOCKERHUB, "mountPath": "/dockerhub-mirror-textfile"}
+            {
+                "name": "node-exporter-ghcr-mirror-probe",
+                "mountPath": "/ghcr-mirror-probe",
+                "readOnly": True,
+            },
+            {"name": GHCR, "mountPath": "/ghcr-mirror-textfile"},
         ],
         "resources": _sidecar_resources(),
     }

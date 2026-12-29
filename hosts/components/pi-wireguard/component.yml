@@ -30,7 +30,6 @@ files:
   - {src: pi-wireguard-device.j2, dst: /usr/lib/homelab/pi-wireguard-device, mode: "0755"}
   - {src: units/homelab-wireguard.service, dst: /usr/lib/systemd/system/homelab-wireguard.service}
   - {src: units/homelab-pi-wireguard-check.service, dst: /usr/lib/systemd/system/homelab-pi-wireguard-check.service}
-  - {src: units/homelab-pi-wireguard-check.timer.j2, dst: /usr/lib/systemd/system/homelab-pi-wireguard-check.timer}
 enable:
   homelab-wireguard.service: multi-user.target
   homelab-pi-wireguard-check.timer: timers.target

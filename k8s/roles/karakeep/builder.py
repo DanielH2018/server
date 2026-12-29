@@ -45,14 +45,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": [
             *edge.default_ingressroutes(ctx, extra_middlewares=["csp-karakeep"]),
-            # Homepage's karakeep widget is a session-less API-key caller, so it reaches the
-            # app through this ClientIP-gated route. The pod CIDR admits homepage in-cluster.
-            # The prefix is the one path the widget reads.
-            edge.monitoring_route(
-                ctx,
-                "/api/v1/users/me/stats",
-                client_cidrs=[ctx["k3s_pod_cidr"]],
-            ),
             assets_route(ctx),
         ],
         "middleware.yaml": [

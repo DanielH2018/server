@@ -1,6 +1,6 @@
 """Read-only RBAC: the ServiceAccount Claude uses, and the two dashboards that bind like it.
 
-The read-only ClusterRole is the reason Ansible is the only write path to this cluster, so a
+The read-only ClusterRole is what keeps `promote` and Flux the only write path to this cluster, so a
 widened verb or a binding to a writing role is a silent privilege grant. Headlamp and the
 homepage Kubernetes widget carry their own cluster identities and are held to the same rule.
 """

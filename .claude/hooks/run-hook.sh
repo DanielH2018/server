@@ -9,7 +9,7 @@
 #
 #   run-hook.sh session-health
 #       uv run --no-project, always exit 0. The posture for an observability hook that must
-#       never block: SessionStart, InstructionsLoaded, Stop. stdout passes through. stderr is
+#       never block: SessionStart, InstructionsLoaded. stdout passes through. stderr is
 #       dropped on success; on a non-zero exit its last line replaces stdout as one
 #       `{"systemMessage":"[<name>] failed: <line>"}`, so a crash is never silent.
 #
@@ -131,21 +131,6 @@ fi
 if [[ ! -f "$script" ]]; then
     did_not_run "guards did not run" "$script does not exist"
     exit 0
-fi
-
-# Walk for `.fanout/brief.md` here so an ordinary session's Stop starts no interpreter.
-if [[ "$name" == fanout-stop ]]; then
-    payload=$(cat)
-    cwd_re='"cwd"[[:space:]]*:[[:space:]]*"([^"\]*)"'
-    if [[ "$payload" =~ $cwd_re ]]; then
-        dir=${BASH_REMATCH[1]}
-        [[ "$dir" == /* ]] || dir=$PWD/$dir
-        while [[ ! -f "$dir/.fanout/brief.md" ]]; do
-            [[ -n "$dir" ]] || exit 0
-            dir=${dir%/*}
-        done
-    fi
-    exec <<<"$payload"
 fi
 
 # `--no-sync` keeps a venv whose interpreter mismatches the pin, but uv deletes and recreates one

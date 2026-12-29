@@ -11,7 +11,7 @@ answers only for the runs it names.
 ONE DEFINITION OF A PLACEMENT. This reads the hosts with `place.candidate_readings` and
 decides with `place.placement`, the two calls `launch` makes, over `--batches` placeholder
 names. So `room` here and `launch`'s exit 3 cannot disagree on memory headroom, the live-batch
-cap, the ssh budget or the signing gate. It reads `launch_gates.over_landing_queue` first, the
+cap or the signing gate. It reads `launch_gates.over_landing_queue` first, the
 one gate a drained landing queue clears, and a deep queue reads `full` before any ssh or
 `gh api` call. A landing count that cannot be read also reads `full`, with the read error as
 the detail: launch goes ahead without the gate then, but an unreadable count is no proof
@@ -105,7 +105,6 @@ def _decide(
             good,
             pin,
             root,
-            tools.multiplexed(),
             Routing(tools.agent_hosts).user_of,
         )
     return placed, _messages(err.getvalue(), "error")

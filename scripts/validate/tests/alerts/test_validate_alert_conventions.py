@@ -10,6 +10,7 @@ import pytest
 import yaml
 
 from lib import yaml_fast
+from lib.host_alerts import HOST_SERVICE
 
 from validate import alert_conventions
 
@@ -153,6 +154,14 @@ def test_a_rule_that_takes_service_from_its_join_needs_a_case_of_its_own_severit
     unasserted = alert_conventions.unasserted_rules
     assert unasserted([rule], {("Joined", "loki", "critical")}) == []
     assert unasserted([rule], {("Joined", "loki", "warning")}) == [rule]
+
+
+def test_a_rule_that_names_its_host_needs_a_case_asserting_some_host():
+    rule = _host_rule(HOST_SERVICE, "daniel-box")
+    unasserted = alert_conventions.unasserted_rules
+    assert unasserted([rule], {("HostDown", "daniel-box", "warning")}) == []
+    assert unasserted([rule], {("HostDown", "", "warning")}) == [rule]
+    assert unasserted([rule], {("HostDown", "daniel-box", "critical")}) == [rule]
 
 
 def test_a_group_stepping_weeks_at_one_minute_is_flagged(tmp_path):

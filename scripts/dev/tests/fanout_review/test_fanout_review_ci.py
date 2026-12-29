@@ -21,7 +21,7 @@ from _review_fakes import (
     _report,
     fixed_review,
 )
-from dev.fanout_lib.launch import REVIEW_RUNTIME_MAX_S, RUNTIME_MAX_S
+from dev.fanout_lib.launch import REVIEW_RUNTIME_MAX_S
 from dev.fanout_lib.review.review_ci import (
     CI_RECHECK_S,
     CI_SLICE_S,
@@ -184,8 +184,8 @@ def test_ci_still_running_at_the_cap_ends_needs_input_naming_the_time_waited(
 
 
 def test_two_full_ci_waits_fit_in_a_review_batchs_run_time_and_still_leave_room_to_land():
-    # The implementer can use RUNTIME_MAX_S; the CI waits and the landing share what is left.
-    slack = REVIEW_RUNTIME_MAX_S - RUNTIME_MAX_S
+    # The implementer can use 5 h; the CI waits and the landing share what is left.
+    slack = REVIEW_RUNTIME_MAX_S - 5 * 3600
     assert 2 * CI_WAIT_MAX_S + WAIT_MARGIN_S <= slack
     assert 2 * CI_WAIT_MAX_S + LAND_MARGIN_S <= slack
 

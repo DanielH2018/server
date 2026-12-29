@@ -104,8 +104,6 @@ def test_the_agent_deadline_covers_the_server_plus_longhorns_recovery():
     # The controller caps a Plan's deadline at the MAX, so the MAX must admit the agent's.
     assert int(env["SYSTEM_UPGRADE_JOB_ACTIVE_DEADLINE_SECONDS_MAX"]) >= agent
     assert int(env["SYSTEM_UPGRADE_JOB_ACTIVE_DEADLINE_SECONDS"]) == server
-    backoff_limit = DEFAULTS["system_upgrade_job_backoff_limit"]
-    assert int(env["SYSTEM_UPGRADE_JOB_BACKOFF_LIMIT"]) == backoff_limit
     assert (server, agent) == (
         DEFAULTS["system_upgrade_server_deadline_secs"],
         DEFAULTS["system_upgrade_agent_deadline_secs"],

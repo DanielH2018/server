@@ -486,19 +486,13 @@ jobs:
         timeout-minutes: 8
         run: uv run python scripts/validate/render_diff_gates.py --base HEAD^1
 
-      # Refuses a pin that decreases, a Longhorn bump that skips a minor release, or a bump touching
-      # more than the pin's role directory and docs.
+      # Refuses a pin that decreases, a Longhorn bump that skips a minor release, a bump touching
+      # more than the pin's role directory and docs, and a `k3s_version` move that keeps the old
+      # binary sum, which the `binary` gate mode compares each node with.
       - name: Cluster pin checks
         if: github.event_name == 'pull_request'
         timeout-minutes: 2
         run: uv run python scripts/validate/cluster_pins.py --base HEAD^1
-
-      # The `binary` gate mode compares each node's binary with the sum, so a bump keeping the old
-      # sum is refused.
-      - name: k3s binary sum co-change
-        if: github.event_name == 'pull_request'
-        timeout-minutes: 2
-        run: uv run python scripts/validate/k3s_binary_sum.py --base HEAD^1
 
   # GitHub fixes a matrix before any leg runs, so only a job ahead of it can leave unneeded legs
   # unstarted. It also fetches the test tables, once for the whole run, and hands them to the
@@ -1197,7 +1191,6 @@ jobs:
             scripts/validate/validate_lib/node_package_case.py
             scripts/validate/validate_lib/node_units_case.py
             scripts/validate/validate_lib/package_roots.py
-            scripts/validate/validate_lib/repos_case.py
             scripts/validate/validate_lib/scratch.py
             scripts/validate/validate_lib/scratch_clones.py
             scripts/validate/validate_lib/secrets_case.py
@@ -1368,13 +1361,12 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Run the type-config and maintainer-script lints over both renders and builds
+      - name: Run the conffile and maintainer-script lints over both builds
         if: >-
           github.event_name == 'workflow_dispatch' || steps.render.outputs.changed == 'true'
           || steps.render.outputs.cases == 'true'
         run: |
-          uv run python scripts/validate/host_packages.py lint \
-            "$RUNNER_TEMP/render" "$RUNNER_TEMP/debs"
+          uv run python scripts/validate/host_packages.py lint "$RUNNER_TEMP/debs"
 
       - name: Red-proof the lints on a package built from the red fixture
         if: >-

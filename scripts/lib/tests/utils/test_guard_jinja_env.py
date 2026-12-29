@@ -62,15 +62,3 @@ _TO_BOOL = [
 def test_ansible_bool_returns_what_ansible_core_to_bool_returned(value, expected: bool):
     """Includes the `== 1` fallback, which ansible-core 2.23 drops from its own filter."""
     assert aje.ansible_bool(value) is expected
-
-
-def test_template_env_reads_a_file_lookup_and_refuses_any_other_plugin(tmp_path):
-    """A setup template inlines a file with `lookup('file', ...)`; no other plugin has a stand-in."""
-    data = tmp_path / "data.txt"
-    data.write_text("line\n\n")
-    (tmp_path / "inline.j2").write_text("{{ lookup('file', path) }}|\n")
-    (tmp_path / "other.j2").write_text("{{ lookup('pipe', 'date') }}\n")
-    env = aje.template_env(tmp_path)
-    assert env.get_template("inline.j2").render(path=str(data)) == "line|\n"
-    with pytest.raises(ValueError, match="no stand-in"):
-        env.get_template("other.j2").render()

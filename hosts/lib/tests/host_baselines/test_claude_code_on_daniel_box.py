@@ -184,17 +184,6 @@ def render_box_with(tmp_path, **overrides) -> host_mode.Package:
     return host_mode.render_host("daniel-box", inventory=Inventory(host_vars=host_vars))
 
 
-def test_the_rc_host_rolled_back_to_the_operator_reaches_the_operators_bus(tmp_path):
-    # The rollback leaves claude_code_user_uid at the agent's 996, so the unit must take the uid
-    # from claude_code_login_uid.
-    rolled_back = render_box_with(tmp_path, claude_code_user="ubuntu")
-    unit = rolled_back.files[f"{UNITS}/homelab-claude-rc.service"][0].decode()
-    assert re.findall(r"^Environment=(XDG_RUNTIME_DIR=\S+)$", unit, re.M) == [
-        "XDG_RUNTIME_DIR=/run/user/1000"
-    ]
-    assert "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus\n" in unit
-
-
 def test_each_host_caps_its_own_agents_slice_and_the_operator_only_where_listed(
     box, server
 ):
@@ -229,14 +218,8 @@ TIMER_TEXTFILES = {
 }
 
 
-# Retired whatever the toggles say, because the job that wrote each one is deleted or paused.
-ALWAYS_RETIRED = {
-    f"{TEXTFILES}/gitops_tick.prom",
-    f"{TEXTFILES}/setup-drift-check.prom",
-    f"{TEXTFILES}/registry-gc.prom",
-    f"{TEXTFILES}/claude-weekly-summary.prom",
-    f"{TEXTFILES}/loki-read-route-health.prom",
-}
+# Retired whatever the toggles say, because the job that wrote it is deleted.
+ALWAYS_RETIRED = {f"{TEXTFILES}/homelab_triage_unrouted.prom"}
 
 
 def retired_textfiles(package) -> set[str]:

@@ -30,13 +30,20 @@ session's numeric uid, which hosts/daniel-box/package.yml declares. -#}
 {%- set clone_dir = "/var/lib/claude-triage-clone" -%}
 {%- set kubeconfig = "/etc/claude-triage/kubeconfig" -%}
 {%- set model = "opus" -%}
+{#- The budget to diagnose, in USD. -#}
 {%- set budget_usd = 3 -%}
 {%- set max_turns = 60 -%}
+{#- The script's wall clock. The unit's TimeoutStartSec sits 10 minutes above it. -#}
 {%- set run_timeout_s = 1800 -%}
+{#- The runner enforces the cap because polkit lets the agent start a run directly, not only via the
+    poller. -#}
 {%- set daily_cap = 6 -%}
-{#- Arming the poller is an operator decision too. -#}
+{#- Arming the poller is an operator decision too. `off` reads nothing, `shadow` logs would-be runs
+    to <state_dir>/shadow.jsonl, and `armed` starts them. -#}
 {%- set poll_mode = "armed" -%}
 {#- Key: an alert name, or `<alert>:<service>`, which wins; `none` or an unnamed alert opens nothing.
+   The seed is the down class (`warning`, bar the `*Critical` twins): a `critical` floor misses down
+   services.
    A routed alert's rule must not select on log text a session controls (a test enforces it).
    SystemdUnitsFailed routes to `none`: a failed claude-triage@ or session unit raises it, so a
    route would let one run open the next, and homelab-alert@ already pages the failed unit.

@@ -45,7 +45,7 @@ def _render(
                 "severity": severity,
             }
         }
-        timer = 'OnCalendar={{ checks["job"].on_calendar }}\n'
+        timer = 'OnCalendar={{ checks["job"].on_calendar }}\nPersistent=true\n'
     sources = {
         "unit": f"{unit}ExecStart=/usr/lib/homelab/job\n",
         "timer.j2": timer,

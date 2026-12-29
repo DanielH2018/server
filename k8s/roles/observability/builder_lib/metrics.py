@@ -273,7 +273,6 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
             "kube-state-metrics",
             8080,
             port_name="metrics",
-            extra_ports=[{"name": "telemetry", "port": 8081}],
             namespace=ctx["k8s_observability_namespace"],
         ),
     ]

@@ -1,6 +1,6 @@
-"""The group-label filters and the rendered BackupTargets carry the live names (#3946).
+"""The group-name helpers and the rendered BackupTargets carry the live names (#3946).
 
-The reconcile ConfigMap and the `longhorn-backup` builder call the filters. The expectations are
+The reconcile ConfigMap and the `longhorn-backup` builder call them. The expectations are
 typed out: one derived from the module's constants would follow a rename and pass.
 """
 
@@ -10,27 +10,22 @@ from _k8s_render import render_role_template
 from lib import yaml_fast
 from lib.json_types import as_object
 from renderer.template_filters.longhorn_groups import (
-    backup_group_label,
     longhorn_backup_name,
     longhorn_nobackup_claims,
     longhorn_weekly_claims,
     weekly_backup_group,
-    weekly_backup_shard,
 )
 
 
 def test_a_weekly_volume_shards_on_the_shard_its_entry_declares():
     entries = [
         {"name": "a", "weekly_backup_claims": {"a-config": 3, "a-data": 0}},
-        {"name": "b", "namespace": "media", "weekly_backup_claims": {"b-config": 6}},
+        {"name": "b", "weekly_backup_claims": {"b-config": 6}},
         {"name": "c", "no_backup_claims": ["c-cache"]},
     ]
     weekly = longhorn_weekly_claims(entries, "homelab")
-    assert weekly == {"homelab/a-config": 3, "homelab/a-data": 0, "media/b-config": 6}
-    assert weekly_backup_shard("homelab/a-config", weekly) == 3
+    assert weekly == {"homelab/a-config": 3, "homelab/a-data": 0, "homelab/b-config": 6}
     assert longhorn_nobackup_claims(entries, "homelab") == ["homelab/c-cache"]
-    with pytest.raises(ValueError, match="not a weekly-tier volume"):
-        weekly_backup_shard("homelab/c-cache", weekly)
 
 
 @pytest.mark.parametrize(
@@ -54,14 +49,6 @@ def test_a_weekly_volume_shards_on_the_shard_its_entry_declares():
 def test_a_shard_a_volume_cannot_be_placed_on_is_refused(entries, message):
     with pytest.raises(ValueError, match=message):
         longhorn_weekly_claims(entries, "homelab")
-
-
-def test_an_unknown_group_is_refused():
-    assert (
-        backup_group_label("no-backup") == "recurring-job-group.longhorn.io/no-backup"
-    )
-    with pytest.raises(ValueError, match="not a Longhorn backup group"):
-        backup_group_label("no_backup")
 
 
 def test_a_shard_outside_the_week_is_refused():
