@@ -8,7 +8,7 @@ import re
 
 from _k8s_render import pod_spec
 from _property_table import Property
-from _workload_property_rows import POD_KINDS
+from _workload_property_rows import OBSERVABILITY, POD_KINDS
 
 # Kubernetes IANA_SVC_NAME: at most 15 characters, lowercase alphanumerics and '-'.
 _PORT_NAME_MAX = 15
@@ -44,6 +44,24 @@ def _port_name_offence(role: str, port: dict) -> str | None:
     return None
 
 
+def _observability_host_ports(role: str, tpl: str, doc: dict):
+    if role != OBSERVABILITY or doc.get("kind") not in POD_KINDS:
+        return
+    pod = pod_spec(doc)
+    for container in (pod.get("initContainers") or []) + (pod.get("containers") or []):
+        for port in container.get("ports") or []:
+            if "hostPort" in port:
+                yield f"{doc['metadata']['name']}:{port['hostPort']}", port
+
+
+def _host_ip_offence(role: str, port: dict) -> str | None:
+    if port.get("hostIP") == "127.0.0.1":
+        return None
+    return (
+        f"hostPort {port['hostPort']} has hostIP {port.get('hostIP')!r}, not 127.0.0.1"
+    )
+
+
 def _load_balancers(role: str, tpl: str, doc: dict):
     if doc.get("kind") == "Service" and doc["spec"].get("type") == "LoadBalancer":
         yield doc["metadata"]["name"], doc["spec"]
@@ -58,6 +76,24 @@ def _node_port_allocation_offence(role: str, spec: dict) -> str | None:
 
 
 PORT_PROPERTIES = (
+    Property(
+        name="observability-host-ports-are-on-127-0-0-1",
+        reason=(
+            "Programs on the host dial the collector, Loki, Prometheus and Tempo at "
+            "127.0.0.1 through these hostPorts, so each names that address. The address is "
+            "written here, not read from the role's variables, so changing a variable cannot "
+            "move the expected value with it. A port that stops rendering fails too."
+        ),
+        select=_observability_host_ports,
+        offence=_host_ip_offence,
+        red=(OBSERVABILITY, {"hostPort": 4317}),
+        green=(OBSERVABILITY, {"hostPort": 4317, "hostIP": "127.0.0.1"}),
+        more_red=((OBSERVABILITY, {"hostPort": 3100, "hostIP": "0.0.0.0"}),),
+        min_matches=4,
+        must_find=frozenset(
+            {"otel-collector:4317", "loki:3100", "prometheus:9090", "tempo:3200"}
+        ),
+    ),
     Property(
         name="container-port-names-are-iana-svc-names",
         reason=(
