@@ -167,7 +167,7 @@ def service_resolution_errors(config: dict, known_services: set[str]) -> list[st
 
 
 # Declared, not regex-derived: a drifted constant fails SAFE (a newly valid reason false-fails
-# loudly). Mirror changes to lighting.jinja's light_decision and fan.yaml's bedroom_fan_set.
+# loudly). Mirror changes to lighting.jinja's light_decision.
 MEDIATOR_REASONS = {
     "script.bedroom_lights_set": {
         "presence",
@@ -175,7 +175,6 @@ MEDIATOR_REASONS = {
         "wake",
         "off",
     },
-    "script.bedroom_fan_set": {"auto", "off"},
 }
 
 

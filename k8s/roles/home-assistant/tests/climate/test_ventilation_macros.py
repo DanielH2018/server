@@ -5,49 +5,48 @@ from jinja_harness import render_macro
 VENT = "ventilation.jinja"
 
 
-def _advice(indoor_temp, outdoor_temp, indoor_pm, outdoor_pm, air_stale):
+def _advice(indoor_temp, outdoor_temp, outdoor_pm, air_stale):
     return render_macro(
         VENT,
         "ventilation_advice",
         indoor_temp,
         outdoor_temp,
-        indoor_pm,
         outdoor_pm,
         air_stale,
     )
 
 
-def test_safe_but_moderate_outdoor_ventilates_over_scrubbed_indoor():
-    assert _advice(75, 65, 2, 18, True) == "stale"
+def test_safe_but_moderate_outdoor_air_still_ventilates():
+    assert _advice(75, 65, 18, True) == "stale"
     # ... and free-cooling advice (warm inside, cooler + safe outside).
-    assert _advice(82, 70, 2, 18, False) == "cool"
+    assert _advice(82, 70, 18, False) == "cool"
 
 
 def test_smoke_guard_blocks_when_outdoor_pm10_unsafe():
-    assert _advice(75, 65, 8, 6, True) == "stale"  # baseline without PM10
+    assert _advice(75, 65, 6, True) == "stale"  # baseline without PM10
     assert (
-        render_macro(VENT, "ventilation_advice", 75, 65, 8, 6, True, outdoor_pm10=51)
+        render_macro(VENT, "ventilation_advice", 75, 65, 6, True, outdoor_pm10=51)
         == "none"
     )
 
 
 def test_free_cooling_needs_a_warm_room_and_air_5_degrees_cooler():
-    assert _advice(82, 70, 8, 6, False) == "cool"
-    assert _advice(80, 77, 8, 6, False) == "none"  # only 3°F cooler (< 5)
-    assert _advice(77, 60, 8, 6, False) == "none"  # 77 not > comfort_hi 78
+    assert _advice(82, 70, 6, False) == "cool"
+    assert _advice(80, 77, 6, False) == "none"  # only 3°F cooler (< 5)
+    assert _advice(77, 60, 6, False) == "none"  # 77 not > comfort_hi 78
 
 
 def test_comfort_band_edges_are_inclusive():
-    assert _advice(75, 55, 8, 6, True) == "stale"  # lower edge
-    assert _advice(75, 54, 8, 6, True) == "none"  # just past lower edge
-    assert _advice(75, 78, 8, 6, True) == "stale"  # upper edge
-    assert _advice(75, 79, 8, 6, True) == "none"  # just past upper edge
+    assert _advice(75, 55, 6, True) == "stale"  # lower edge
+    assert _advice(75, 54, 6, True) == "none"  # just past lower edge
+    assert _advice(75, 78, 6, True) == "stale"  # upper edge
+    assert _advice(75, 79, 6, True) == "none"  # just past upper edge
 
 
 def test_pm_safe_boundary():
     # ip high so the "dirtier than indoor" guard doesn't mask the cap test.
-    assert _advice(75, 65, 30, 25, True) == "stale"  # 25 is not > 25 (cap is strict >)
-    assert _advice(75, 65, 30, 26, True) == "none"  # 26 > 25 cap
+    assert _advice(75, 65, 25, True) == "stale"  # 25 is not > 25 (cap is strict >)
+    assert _advice(75, 65, 26, True) == "none"  # 26 > 25 cap
 
 
 def _close(indoor_temp, outdoor_temp, outdoor_pm, raining, outdoor_pm10: int | str = 0):

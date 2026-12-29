@@ -6,19 +6,17 @@
    so a caller may pass strings or numbers. Unavailable -> safe 'none'.
    Unit-tested in tests/climate/test_ventilation_macros.py. Tune the comfort band / cool delta / PM cap here.
    'stale' outranks 'cool' when both apply. #}
-{%- macro ventilation_advice(indoor_temp, outdoor_temp, indoor_pm, outdoor_pm, air_stale,
-                             outdoor_pm10=0, comfort_lo=55, comfort_hi=78, cool_delta=5,
-                             pm_safe=25, pm10_safe=50) -%}
+{%- macro ventilation_advice(indoor_temp, outdoor_temp, outdoor_pm, air_stale, outdoor_pm10=0,
+                             comfort_lo=55, comfort_hi=78, cool_delta=5, pm_safe=25, pm10_safe=50) -%}
 {%- set it = indoor_temp | float(0) -%}
 {%- set ot = outdoor_temp | float(999) -%}
-{%- set ip = indoor_pm | float(0) -%}
 {%- set op = outdoor_pm | float(999) -%}
 {%- set op10 = outdoor_pm10 | float(999) -%}
 {%- set stale = air_stale | bool -%}
 {# Smoke guard: block on fine PM2.5 over its cap OR coarse PM10 over its own (higher) cap — the two
    absolute air-quality gates. There is deliberately NO relative "outdoor dirtier than indoors"
    term: a HEPA purifier drives indoor PM near zero, so any such term vetoes CO2/cooling ventilation
-   on safe outdoor air. The indoor_pm arg does not gate. #}
+   on safe outdoor air. #}
 {%- if op > pm_safe or op10 > pm10_safe -%}none
 {%- elif stale and comfort_lo <= ot <= comfort_hi -%}stale
 {%- elif it > comfort_hi and (it - ot) >= cool_delta -%}cool
@@ -35,7 +33,7 @@
 {%- if none in [indoor_temp, outdoor_temp, outdoor_pm, outdoor_pm10] | map('float', none) | list -%}
 {{ held }}
 {%- else -%}
-{%- set verdict = ventilation_advice(indoor_temp, outdoor_temp, 0, outdoor_pm, air_stale, outdoor_pm10) -%}
+{%- set verdict = ventilation_advice(indoor_temp, outdoor_temp, outdoor_pm, air_stale, outdoor_pm10) -%}
 {{ verdict != 'none' and (held or can_open) }}
 {%- endif -%}
 {%- endmacro -%}

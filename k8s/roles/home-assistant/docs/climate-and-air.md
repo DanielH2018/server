@@ -35,7 +35,7 @@ advisor.
   an old "off" (below). **Button 3 (fan character): tap toggles oscillation
   (sweep↔fixed via `fan.oscillate` — orthogonal to speed, does not touch the override); hold
   force-stops the fan (engages `bedroom_fan_manual` first so the temp curve won't restart it, then
-  `bedroom_fan_set` off).** Tune the fan curve (start offset / slope / caps) in
+  `bedroom_fan_set`).** Tune the fan curve (start offset / slope / caps) in
   `bedroom_apply_fan` only.
   **Manual fan survives a restart (since 2026-06-21).** A hand-set fan speed used to be undone by a
   restart: an unclean shutdown can drop the `bedroom_fan_manual` +
