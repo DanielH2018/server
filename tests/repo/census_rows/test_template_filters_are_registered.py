@@ -1,6 +1,6 @@
 """Every filter and test name a tracked `*.j2` uses is registered in the renderer's strict
 environment: Jinja's built-ins, `renderer_lib/jinja_filters.py` and the repo's template
-filters. `_jinja_env.jinja_env` renders on that set.
+filters.
 
 Run: uv run pytest tests/repo/census_rows/test_template_filters_are_registered.py
 """

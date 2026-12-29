@@ -120,12 +120,16 @@ def test_a_second_run_changes_nothing(env, capsys):
             _volume("pvc-5", "homelab/traefik-acme", "default", target=""),
             _volume("pvc-6", "homelab/authelia-config", "default", target="r2"),
             _volume("pvc-7", "homelab/sonarr-config", "no-backup"),
+            _volume("pvc-8", "homelab/jellyfin-config", "default", size=8, limit="0"),
         ],
-        [_pvc(c, k) for c, k in PVC_CLASS.items()],
+        [_pvc(c, k) for c, k in PVC_CLASS.items()]
+        + [_pvc("homelab/jellyfin-config", "longhorn", volume="pvc-8")],
     )
+    env["RECONCILE_SNAPSHOT_LIMIT_CLAIMS"] = "homelab/jellyfin-config"
     assert lr.main([], env, world) == 0
-    # Four volumes move groups, two change target and pvc-4 does both in one patch.
-    assert len(world.writes()) == 7
+    # Four volumes move groups, two change target and pvc-4 does both in one patch. pvc-8 takes
+    # its snapshot limit.
+    assert len(world.writes()) == 8
     first = len(world.calls)
     assert lr.main([], env, world) == 0
     assert [c for c in world.calls[first:] if c[0] == "PATCH"] == []

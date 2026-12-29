@@ -20,11 +20,11 @@ from renderer.template_filters.longhorn_groups import (
 def test_a_weekly_volume_shards_on_the_shard_its_entry_declares():
     entries = [
         {"name": "a", "weekly_backup_claims": {"a-config": 3, "a-data": 0}},
-        {"name": "b", "namespace": "media", "weekly_backup_claims": {"b-config": 6}},
+        {"name": "b", "weekly_backup_claims": {"b-config": 6}},
         {"name": "c", "no_backup_claims": ["c-cache"]},
     ]
     weekly = longhorn_weekly_claims(entries, "homelab")
-    assert weekly == {"homelab/a-config": 3, "homelab/a-data": 0, "media/b-config": 6}
+    assert weekly == {"homelab/a-config": 3, "homelab/a-data": 0, "homelab/b-config": 6}
     assert longhorn_nobackup_claims(entries, "homelab") == ["homelab/c-cache"]
 
 

@@ -5,8 +5,8 @@
 - `FluxControllerDown` has one `absent()` arm per controller, because pod discovery leaves no
   `up` series for a controller with no pod. An arm the rule lacks leaves that controller's
   loss unpaged, so the arms must name every Deployment the role renders;
-- `FluxNotReady`'s OCIRepository arms name every OCIRepository `sync.yaml` holds with the
-  verify drill off: `homelab`, which the root Kustomization follows, and `last-good`, the soak's base.
+- `FluxNotReady`'s OCIRepository arms name every OCIRepository `sync.yaml` holds: `homelab`,
+  which the root Kustomization follows, and `last-good`, the soak's base.
 
 Run: uv run pytest tests/services/alert_rules/test_flux_rule_literals.py
 """
@@ -54,7 +54,7 @@ def rule_inputs() -> tuple[str, set[str], set[str]]:
         if doc["kind"] == "Deployment"
     }
     assert controllers == CONTROLLERS
-    sync = render_role_template("flux", "sync.yaml", {"flux_verify_drill": False})
+    sync = render_role_template("flux", "sync.yaml", {})
     docs: list[dict] = [d for d in yaml_fast.safe_load_all(sync) if isinstance(d, dict)]
     sources = {
         doc["metadata"]["name"] for doc in docs if doc.get("kind") == "OCIRepository"

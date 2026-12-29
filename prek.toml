@@ -368,8 +368,6 @@ files = '''(?x)^(
   | k8s/roles/game-stats/CLAUDE\.md
   | k8s/roles/ical-proxy/CLAUDE\.md
   | k8s/roles/ical-proxy/builder\.py
-  | k8s/roles/jellyfin/CLAUDE\.md
-  | k8s/roles/jellyfin/defaults/main\.yml
   | k8s/roles/loki-homelab/CLAUDE\.md
   | k8s/roles/loki-homelab/defaults/main\.yml
   | k8s/roles/loki-homelab/files/rules/homelab-logs\.yaml

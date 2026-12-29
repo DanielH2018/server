@@ -254,10 +254,6 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "a join of each Longhorn log rule's line filter, capture, grouping and "
             "summary against the lines longhorn-manager writes"
         ),
-        "tests/services/alert_rules/test_storage_rule_literals.py": (
-            "a join of storage.yaml against the Longhorn robustness allow-list, the "
-            "roles' snapshot caps and transients, and the host checks' disk floor"
-        ),
         "tests/deploy/test_channel_tag_digest_pins_stay_off_autodeploy.py": (
             "a join of the roles' channel-tag digest pins against the auto-deploy denylist"
         ),

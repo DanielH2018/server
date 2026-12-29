@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-29 17:49 UTC
-generated_sha: f869e4c5a2
+generated_at: 2026-12-29 18:28 UTC
+generated_sha: e3ae182580
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: f869e4c5a2
 
 # Decision Notes in the Code
 
-713 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+712 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 ## k8s/roles
 
@@ -84,7 +84,6 @@ generated_sha: f869e4c5a2
 | keep this server although sessions on daniel-box use probe.py and kubectl instead (operator ruling, 2026-12-22). Claude on the operator's desktop is registered with it. | `k8s/roles/homelab-mcp/builder.py` | 2026-12-23 |
 | a copy of monitor-bridge's envelope rule (`bridge/net.py:_query_result`), not an import: the image carries only this role's files and obs_api, and obs_api stays a transport. | `k8s/roles/homelab-mcp/files/safe_reads.py` | 2026-11-20 |
 | the app validates its own bearer; the Traefik Header() rule is defence in depth, not the only gate. | `k8s/roles/homelab-mcp/files/safe_reads.py` | 2026-09-30 |
-| state the floor instead of leaving it to the platform default. CodeQL's py/insecure-protocol reads a bare default context as permitting TLSv1 and TLSv1_1, and a hand-dismissal of that alert does not survive the next file move. ([Code Scanning on Default Setup](../adr/0016-code-scanning-stays-on-default-setup.md)) | `k8s/roles/homelab-mcp/files/safe_reads.py` | 2026-09-02 |
 | or vector(0) stays; every operand is KSM-sourced, so an outage zeros both counters and reads visibly broken, and observability's ScrapeTargetDown rule pages a dead KSM. | `k8s/roles/homepage/defaults/main.yml` | 2026-09-30 |
 | the second counter is named "Down" but matches Pending\|Failed\|Unknown, because one word fits the block and a pod stuck Pending is the failure it is most likely to catch. Every rollout briefly shows a non-zero count. | `k8s/roles/homepage/defaults/main.yml` | 2026-12-25 |
 | the tiles stay hand-placed here, and a services entry supplies only its | `k8s/roles/homepage/templates/config/services.yaml.j2` | 2026-11-13 |
@@ -93,7 +92,6 @@ generated_sha: f869e4c5a2
 | no Traefik route. Every caller reaches the Service in-cluster, where the pod-level NetworkPolicy tells callers apart; through Traefik every caller carries Traefik's identity, and the feeds are private and unauthenticated. | `k8s/roles/ical-proxy/builder.py` | 2026-12-10 |
 | no startupProbe; its case is a first-boot DOCKER_MODS install, which this image does not run, and the liveness initialDelaySeconds covers the boot. | `k8s/roles/jellyfin/builder.py` | 2026-12-25 |
 | no nodeSelector; the bound media-data local PV's nodeAffinity pins this pod to daniel-box, where the AMD VAAPI device is. | `k8s/roles/jellyfin/builder.py` | 2026-12-11 |
-| under Flux the cap runs in `jellyfin-verify`, after the claim applies. | `k8s/roles/jellyfin/builder.py` | 2026-12-25 |
 | keep this, do not "tidy it away" as dead code. A config volume can hold a copy in /config/plugins, which Jellyfin never scans, and nothing but this container reaches that path. | `k8s/roles/jellyfin/templates/config/install-ani-sync.py.j2` | 2026-12-25 |
 | an emptyDir alone, no env var. fontconfig needs the directory to be writable, not preserved, and it tries its other cache paths only when this one fails. | `k8s/roles/karakeep/builder.py` | 2026-12-25 |
 | a plain (non-subPath) ConfigMap mount under a re-exec loop, so an edited script takes effect after kubelet syncs, with no rollout. The script writes no log file, so the command has no rotated-log prune. | `k8s/roles/karakeep/builder.py` | 2026-12-10 |
@@ -117,6 +115,7 @@ generated_sha: f869e4c5a2
 | hourly, at minute 17. The interval bounds how long a PVC recreated from `longhorn` sits in the daily group after a deploy that put it on another tier. Minute 17 keeps the run clear of the :00 and :30 marks other jobs share. | `k8s/roles/longhorn-reconcile/defaults/main.yml` | 2026-12-25 |
 | refuse, rather than pick. A claim on both lists has no single desired group, and picking one here would hide a wrong `containers_list` entry. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-12-29 |
 | a volume in a backed-up group as well as `no-backup` keeps the backed-up group alone. `no-backup` runs no RecurringJob, so dropping it stops no backup; keeping it would. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-11-27 |
+| the hourly job sets the limit, and jellyfin has no Job of its own for it (operator, | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-12-29 |
 | `false`. The job is not idempotent under an extra run: every run names its restore `restore-drill-${PVC}` and `cleanup()` deletes that name, so a gate Job beside a scheduled run could tear the other's restore down. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-29 |
 | 4 GiB, raised from 2 GiB, because a 2 GiB cap excluded a backed-up volume, valheim-config. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-25 |
 | 2700s, raised from 1800s with the cap above. To raise it further, raise longhorn_restore_drill_deadline_seconds with it, or the Job dies before the restore times out. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-25 |
@@ -582,7 +581,7 @@ generated_sha: f869e4c5a2
 | this gate FAILS OPEN, as a gate in front of every snapshot role must never turn a bad read into a fleet-wide deploy stop. `"0"`, an absent field and a failed read all mean no cap. | `scripts/renderer/job_files/flux_snapshot.py` | 2026-12-25 |
 | W is this alone, by the operator, with no rule's `for:` in it. The accepted cost: a fault that starts after W pages but does not stop the deploy ([A Deploy Waits for Healthy Pods](../adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md)). | `scripts/renderer/job_files/flux_soak.py` | 2026-12-26 |
 | past W the soak waits only while a gated alert is pending, by the operator. The accepted cost is the one at SCRAPE_AND_EVAL_SECONDS ([A Deploy Waits for Healthy Pods](../adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md)). | `scripts/renderer/job_files/flux_soak.py` | 2026-12-24 |
-| `flux_prune` reaches `<tag>` alone, and `<tag>-deferred` keeps `prune: true`, because `flux-deferred`'s prune is what deletes `verify-drill` once the drill is off. | `scripts/renderer/renderer_lib/bundle.py` | 2026-10-23 |
+| `flux_prune` reaches `<tag>` alone, and `<tag>-deferred` keeps `prune: true`, because a sync object the render drops must leave the cluster, and `flux-deferred` holds no CRD. | `scripts/renderer/renderer_lib/bundle.py` | 2026-10-23 |
 | `CONTENT_DIGEST` carries `own`, not `footprint`, which covers the annotation's | `scripts/renderer/renderer_lib/bundle.py` | 2026-10-17 |
 | deferred, a documented cycle: soak.py builds on this module's writers, and SHARED_KINDS makes every bundle_files caller render soak (test_scripts_import_direction). | `scripts/renderer/renderer_lib/bundle.py` | 2026-10-17 |
 | no role default reads a derived fact, so one pass resolves the context. A builder names an image its role builds or uses with `workload.built_image`. | `scripts/renderer/renderer_lib/cluster.py` | 2026-12-22 |
