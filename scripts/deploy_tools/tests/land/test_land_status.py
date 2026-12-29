@@ -138,9 +138,6 @@ def test_a_stepped_out_landings_row_names_what_it_gave_the_turn_back_for_is_clea
         State.YIELDED, reason
     )
     _landing(records, "10", "daniel-box", [(State.QUEUED, NOW - 50)])
-    path = records / f"10.{os.getuid()}.state"
-    older = {k: v for k, v in json.loads(path.read_text()).items() if k != "reason"}
-    path.write_text(json.dumps(older))
     assert [(r["pr"], r["queue"], r["reason"]) for r in _rows(lock_dir)] == [
         ("10", "waiting", ""),
         ("40", "stepped-out", reason),

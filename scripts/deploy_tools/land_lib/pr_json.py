@@ -43,8 +43,6 @@ class CommitMessage(TypedDict, total=False):
 
 class ChangedFile(TypedDict, total=False):
     path: Required[str]
-    # `ADDED`, `MODIFIED`, `DELETED`, ...; absent when `gh` gave none.
-    changeType: str
 
 
 class PrView(TypedDict, total=False):
@@ -61,7 +59,6 @@ class PrView(TypedDict, total=False):
     isCrossRepository: bool
     isDraft: bool
     mergeCommit: Commit | None
-    mergeStateStatus: str
     mergeable: str
     milestone: Milestone | None
     reviewDecision: str
@@ -131,10 +128,7 @@ def _str(value: JsonValue, what: str) -> str:
 
 def _changed_file(value: JsonValue, i: int) -> ChangedFile:
     obj = as_object(value, f"files[{i}]")
-    out: ChangedFile = {"path": _str(obj.get("path"), f"files[{i}].path")}
-    if "changeType" in obj:
-        out["changeType"] = _str(obj.get("changeType"), f"files[{i}].changeType")
-    return out
+    return {"path": _str(obj.get("path"), f"files[{i}].path")}
 
 
 def _login(value: JsonValue, what: str) -> Login | None:
@@ -209,8 +203,6 @@ def parse_view(obj: JsonObject) -> PrView:
         view["headRefName"] = _str(obj["headRefName"], "headRefName")
     if "headRefOid" in obj:
         view["headRefOid"] = _str(obj["headRefOid"], "headRefOid")
-    if "mergeStateStatus" in obj:
-        view["mergeStateStatus"] = _str(obj["mergeStateStatus"], "mergeStateStatus")
     if "mergeable" in obj:
         view["mergeable"] = _str(obj["mergeable"], "mergeable")
     if "milestone" in obj:
