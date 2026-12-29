@@ -315,7 +315,24 @@ DOTFILES_ROWS = [
         rules=moved(DOTFILES_RULE, before="CI toolchain and docs-lint pins"),
     ),
 ]
-ROWS = [*HOST_ROWS, *IMAGE_ROWS, *DATED_ROWS, *FAST_LANE_ROWS, *DOTFILES_ROWS]
+
+ZENSICAL_ROWS = [
+    Row(
+        "zensical-opens-once-a-month",
+        Dep("zensical", "pyproject.toml", "pypi", manager="pep621"),
+        "patch",
+        "schedule",
+        ["before 6am on the first day of the month"],
+    )
+]
+ROWS = [
+    *HOST_ROWS,
+    *IMAGE_ROWS,
+    *DATED_ROWS,
+    *FAST_LANE_ROWS,
+    *DOTFILES_ROWS,
+    *ZENSICAL_ROWS,
+]
 
 
 @pytest.mark.parametrize("row", ROWS, ids=lambda r: r.id)

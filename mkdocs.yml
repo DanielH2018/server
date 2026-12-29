@@ -1,4 +1,7 @@
 ---
+# DECIDED: Zensical builds this site and reads this file in MkDocs' format. It drops a `hooks:` entry
+# or an unknown plugin silently, so extend the build in `markdown_extensions`. (ADR-0055)
+#
 # DECIDED: a hand-written page lives in the directory of its nav section, and a moved page keeps its
 # old URL through `redirect_maps` below. A generated page stays in `docs/reference/`, because the
 # docs-refresh cron and the hand-edit hook both key on that directory. (ADR-0044)
@@ -9,7 +12,8 @@ site_dir: site
 use_directory_urls: true
 
 theme:
-  name: material
+  # The look of Material for MkDocs, which built this site before. (ADR-0055)
+  variant: classic
   # The Docs tile's mdi icon and colour in homepage's services.yaml.j2.
   favicon: assets/favicon.svg
   icon:
@@ -47,6 +51,11 @@ markdown_extensions:
   - pymdownx.snippets:
       base_path: [docs]
       check_paths: true
+  # The repo's own two. They resolve at build time because a path to URL map is fully known then,
+  # and the page dates come from git, so nothing is committed. The leading underscore keeps them
+  # out of the Scripts reference.
+  - docs._repo_links:RepoLinksExtension
+  - docs._page_freshness:FreshnessExtension
 
 plugins:
   - search
@@ -171,14 +180,7 @@ extra_javascript:
   # The column names a phone shows beside each value of a wide table.
   - assets/stacked-rows.js
 
-# Resolves at build time because a path to URL map is fully known then; the leading underscore keeps
-# it out of the Scripts reference.
-hooks:
-  - scripts/docs/_mkdocs_repo_links.py
-  # Computed from git at build time, so nothing is committed.
-  - scripts/docs/_mkdocs_freshness.py
-
-# mkdocs serves everything under docs_dir, in the nav or not. `superpowers/` is untracked, but the
+# Zensical serves everything under docs_dir, in the nav or not. `superpowers/` is untracked, but the
 # build reads the working tree, so without this the internet-facing site serves it.
 exclude_docs: |
   superpowers/
@@ -279,6 +281,7 @@ nav:
           - How Design Findings Are Graded: adr/0051-a-design-finding-is-graded-by-what-leaving-it-costs.md
       - Docs and Facts:
           - This Docs Site: adr/0001-mkdocs-site-with-generated-reference.md
+          - Zensical Builds the Docs Site: adr/0055-zensical-builds-the-docs-site.md
           - Diagrams Drawn in D2: adr/0015-d2-for-hand-authored-diagrams.md
           - Fact Checks Cover Only the Repo: adr/0019-fact-support-stops-at-the-repo-store.md
           - Fact Checks Are a Notice on Each Change: adr/0023-fact-support-is-a-diff-notice.md

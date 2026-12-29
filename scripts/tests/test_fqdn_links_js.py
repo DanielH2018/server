@@ -1,7 +1,7 @@
 """Tests for docs/assets/fqdn-links.js — the browser half of the route links.
 
 The docs site answers on `docs.<domain>` and `docs.local.<domain>`, and the script recovers
-the domain from whichever one the reader arrived on. `mkdocs build --strict` does not check a
+the domain from whichever one the reader arrived on. `zensical build --strict` does not check a
 link assembled at runtime. The real script runs under node against a stubbed DOM.
 """
 

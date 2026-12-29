@@ -1,6 +1,6 @@
-# docs — the MkDocs site, and why the build does not happen here
+# docs — the docs site, and why the build does not happen here
 
-Serves the built MkDocs Material site over `docs/`
+Serves the site Zensical builds from `docs/`
 (`estate/vars.yml:docs_host_site_dir`), behind Traefik and Authelia
 (`scripts/renderer/builders/edge.py:default_ingressroutes`), so the repo's runbooks, design documents
 and generated reference pages are readable in a browser.
@@ -36,7 +36,7 @@ and generated reference pages are readable in a browser.
 ## The build runs on the host, never in the pod
 
 The pod holds no repo checkout, no `uv`, and no git credential. `scripts/docs/build_docs.py` runs the
-reference generators and `mkdocs build` on `daniel-box`, which already has all three.
+reference generators and `zensical build` on `daniel-box`, which already has all three.
 
 Getting the repo into a pod would mean either baking it into an image on every commit or giving
 a container a deploy key. Neither buys anything: the one host that must have the checkout already
@@ -53,9 +53,16 @@ after a deploy, the cron is what to check, not the rollout.
 inside that tree would mean a pull can replace files mid-request. The built site is derived
 output with no reason to live under version control, so it lives beside it instead.
 
-`scripts/docs/build_docs.py` also builds to a sibling directory and renames into place, because
-`mkdocs build` cleans its `--site-dir` first — building straight into the served path would blank
-the site for several seconds on every run and leave it blank after any failure.
+`scripts/docs/build_docs.py` builds into `site/` in its own checkout and syncs the result into place,
+because `zensical build` clears its output directory first. Building straight into the served path
+would blank the site on every run and leave it blank after any failure.
+
+## Zensical builds it, and drops what it does not support
+
+`docs/adr/0055-zensical-builds-the-docs-site.md` has the choice. Zensical reads `mkdocs.yml` and
+ignores a `hooks:` entry or an unknown plugin without a warning, so a new build step is a Markdown
+extension like `scripts/docs/_repo_links.py`. `scripts/docs/tests/test_site_extensions.py` builds
+the real site and checks what both extensions add.
 
 ## The node pin is load-bearing
 

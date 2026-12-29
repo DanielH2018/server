@@ -658,13 +658,13 @@ language = "system"
 # cost is that a Vale error in a fragment stops the cron until its generator is fixed.
 files = "^(docs/(?!(?:archive|reference|assets)/).+\\.md|docs/assets/generated/fragments/[^/]+\\.md)$"
 
-# A broken include, a nav entry pointing at a deleted page or a dead link is otherwise caught only
-# by the docs-refresh cron.
+# A broken include or a dead link is otherwise caught only by the docs-refresh cron. Zensical passes
+# a nav entry that names a deleted page; scripts/tests/test_mkdocs_config.py refuses that one.
 [[repos.hooks]]
-id = "mkdocs-strict"
+id = "docs-site-strict"
 priority = 100
-name = "Build the docs site (mkdocs --strict)"
-entry = "uv run --frozen mkdocs build --strict --site-dir .mkdocs-strict-check"
+name = "Build the docs site (zensical --strict)"
+entry = "uv run --frozen zensical build --clean --strict"
 language = "system"
 pass_filenames = false
 files = "^(docs/.*|mkdocs\\.yml|scripts/docs/.*\\.py|uv\\.lock)$"

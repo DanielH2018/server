@@ -326,7 +326,7 @@ runs saturate the CPU, etcd slows down and k3s loses its leader lease.
   sits directly under `user.slice`, beside the login slices.
 - **A weight on `k3s.service` alone ranks k3s only inside `system.slice`.** The k3s components
   set one too (`k3s_cpu_weight`), because units such as the docs-refresh run, with its
-  MkDocs build, are `system.slice` siblings of k3s.
+  docs build, are `system.slice` siblings of k3s.
 - **A weight on `k3s.service` does not rank `system.slice` against the pods.** At systemd's
   default of 100, busy pods outweighed the slice that holds etcd and the controllers about six
   to one. Both k3s components

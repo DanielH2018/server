@@ -1446,6 +1446,18 @@
       "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
+      "description": "The docs site's builder opens one PR a month. It releases about once a week and is pinned exactly, because scripts/docs/_site_page.py imports an undocumented module of it (docs/adr/0055-zensical-builds-the-docs-site.md). A security bump skips the schedule. ENFORCED: the `zensical-` row of scripts/tests/test_renovate_package_rules.py.",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchPackageNames": [
+        "zensical"
+      ],
+      "schedule": [
+        "before 6am on the first day of the month"
+      ]
+    },
+    {
       "description": "The fast lane, ruled by the operator on 2026-12-25: the sign-in, proxy, DNS, dashboard and notes database images wait 1 day and take any day's window. Under the 7-day soak and a weekly slot, a security fix to one of them took 8 to 14 days to reach a PR. A major keeps the 7-day soak. `traefik/traefik` is here because its CRD copy shares a PR with the image. It sets neither automerge nor groupName, so a person still merges each one. POSITION: after every rule that sets an age or a schedule for these images.",
       "matchPackageNames": [
         "authelia/authelia",

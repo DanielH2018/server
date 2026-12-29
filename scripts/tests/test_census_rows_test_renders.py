@@ -63,7 +63,7 @@ ROWS = (
                 "tests/longhorn/_restore_drill.py",
                 "tests/longhorn/test_longhorn_reap_guard.py",
                 "tests/staging/test_staging_network.py",
-                "scripts/docs/tests/test_mkdocs_repo_links.py",
+                "scripts/docs/tests/test_site_extensions.py",
             }
         ),
         allow={

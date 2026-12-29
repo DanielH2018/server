@@ -20,6 +20,9 @@ was.
 
 ## What changed since
 
+- **Zensical writes the redirects** (2026-12-29). It reads the same `redirect_maps`, and the
+  `mkdocs-redirects` package is gone. [Zensical Builds the Docs Site](0055-zensical-builds-the-docs-site.md)
+  has the reason.
 - **Generated pages can be listed under any section** (2026-12-16). *All hosts* opens Hosts, *All
   services* opens Services, *Decision markers* sits under Decisions, and *Scripts*, *Repo size* and
   *Doc freshness* sit under The Repo. Their files stay in `docs/reference/`, because the
@@ -63,7 +66,7 @@ Each top-level nav section has a directory under `docs/`, and each subgroup has 
 its section's directory. A hand-written page lives in the directory of the section that lists it.
 `docs/reference/` and `docs/adr/` were already their sections' directories, so they do not move.
 
-A moved page's old URL redirects to its new one through the `mkdocs-redirects` plugin's
+A moved page's old URL redirects to its new one through the `redirects` plugin's
 `redirect_maps` in `mkdocs.yml`.
 
 ## Consequences
@@ -72,8 +75,6 @@ A moved page's old URL redirects to its new one through the `mkdocs-redirects` p
   redirect. Regrouping the nav alone is no longer enough.
 - `redirect_maps` only grows. A stale entry costs one generated stub page. Removing an entry breaks
   any link still pointing at the old path, and nothing tracks those links.
-- `mkdocs-redirects` is pinned exactly in `pyproject.toml`. Release 1.2.3 depends on `properdocs`, a
-  second MkDocs fork, which the site does not use.
 - ADRs and archived pages keep their relative links working, but their prose may still name a page's
   path from before the move. The dead-mention row checks ADRs and skips `docs/archive/`.
 - To reverse this decision, move the pages back to `docs/` and keep the redirects. The old URLs then

@@ -1,4 +1,4 @@
-"""MkDocs hook: stamp every hand-written page with its age and its moved sources.
+"""Markdown extension: stamp every hand-written page with its age and its moved sources.
 
 The generated reference pages already say when they were built. This gives the other
 pages the equivalent, computed at build time from git so nothing is committed: the date of
@@ -14,10 +14,13 @@ The footer is appended as Markdown so the theme styles it like the rest of the p
 `assets/extra.css` mutes `.doc-freshness`.
 """
 
+import functools
 import posixpath
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
 
+from markdown import Extension, Markdown
+from markdown.preprocessors import Preprocessor
+
+from docs._site_page import current_page
 from lib.doc_freshness import (
     PageFreshness,
     is_hand_written,
@@ -26,13 +29,7 @@ from lib.doc_freshness import (
 )
 from lib.facts.citations import tracked_files
 
-if TYPE_CHECKING:
-    from mkdocs.config.defaults import MkDocsConfig
-    from mkdocs.structure.pages import Page
-
 TABLE = "reference/freshness.md"  # src_uri of the page reference/freshness.py writes
-
-_state: dict[str, Any] = {}
 
 
 def footer(fresh: PageFreshness, table_link: str) -> str:
@@ -55,18 +52,28 @@ def footer(fresh: PageFreshness, table_link: str) -> str:
     return '\n\n---\n\n<p class="doc-freshness" markdown>' + " ".join(parts) + "</p>\n"
 
 
-def on_config(config: MkDocsConfig) -> MkDocsConfig:
-    repo = Path(config.docs_dir).parent
-    _state["repo"] = repo
-    _state["tracked"] = tracked_files(repo)
-    _state["dates"] = last_change_dates(repo)
-    return config
+tracked_in = functools.cache(tracked_files)
+dates_in = functools.cache(last_change_dates)
 
 
-def on_page_markdown(markdown: str, page: Page, **_kwargs: object) -> str:
-    rel = f"docs/{page.file.src_uri}"
-    if not is_hand_written(rel, markdown):
-        return markdown
-    fresh = page_freshness(rel, markdown, _state["dates"], _state["tracked"])
-    link = posixpath.relpath(TABLE, posixpath.dirname(page.file.src_uri) or ".")
-    return markdown.rstrip("\n") + footer(fresh, link)
+class Freshness(Preprocessor):
+    """Append the stamp to one hand-written page's Markdown, before anything parses it."""
+
+    def run(self, lines: list[str]) -> list[str]:
+        site_page = current_page(self.md)
+        page = f"docs/{site_page.uri}"
+        # The file and not `lines`: Zensical strips the frontmatter that marks a generated page.
+        source = (site_page.docs / site_page.uri).read_text(encoding="utf-8")
+        if not is_hand_written(page, source):
+            return lines
+        repo = site_page.docs.parent
+        fresh = page_freshness(page, source, dates_in(repo), tracked_in(repo))
+        link = posixpath.relpath(TABLE, posixpath.dirname(site_page.uri) or ".")
+        body = "\n".join(lines).rstrip("\n")
+        return (body + footer(fresh, link)).split("\n")
+
+
+class FreshnessExtension(Extension):
+    def extendMarkdown(self, md: Markdown) -> None:
+        # Ahead of md_in_html, which parses the footer's `markdown` attribute.
+        md.preprocessors.register(Freshness(md), "page_freshness", 100)

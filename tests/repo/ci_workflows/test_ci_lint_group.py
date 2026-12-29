@@ -15,7 +15,7 @@ import tomllib
 from _helpers import REPO
 from _workflow_rows import CI, load
 
-LINT_TOOLS = {"actionlint-py", "zizmor", "pyright", "mkdocs-material", "ruff"}
+LINT_TOOLS = {"actionlint-py", "zizmor", "pyright", "ruff"}
 KNOWN_LINT_FREE = {
     ("ci.yml", "pytest"),
     ("ci.yml", "pr_gates"),
@@ -28,7 +28,7 @@ KNOWN_LINT_FREE = {
     ("prune-artifacts.yml", "prune"),
 }
 RUNS_A_HOOK = re.compile(
-    r"\bprek run\b|\buv run (?:--\S+ )*(?:ruff|pyright|zizmor|actionlint|mkdocs)\b"
+    r"\bprek run\b|\buv run (?:--\S+ )*(?:ruff|pyright|zizmor|actionlint)\b"
 )
 
 

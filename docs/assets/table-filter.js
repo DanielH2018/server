@@ -18,8 +18,8 @@
 // Identifier and prose columns are left to the text box, and number columns to sorting.
 //
 // THE QUERY STRING CARRIES THE FILTER, so a filtered view can be linked and survives a reload.
-// Not the hash: that belongs to the row anchors _mkdocs_repo_links.py injects. Other query
-// parameters are kept, including the `?h=` Material's search adds. A link into a row the
+// Not the hash: that belongs to the row anchors _repo_links.py injects. Other query
+// parameters are kept, including the `?h=` the site's search adds. A link into a row the
 // filter hides clears the filter, or the link would land on nothing.
 
 (function () {

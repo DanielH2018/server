@@ -1,7 +1,7 @@
-"""MkDocs hook: link a repo path in the prose to where this site documents it.
+"""Markdown extension: link a repo path in the prose to where this site documents it.
 
 A page that says `scripts/docs/service_catalog.py` names a thing this site already has a row
-about, and left as a bare code span the reader has to go and find it. This hook turns every
+about, and left as a bare code span the reader has to go and find it. This extension turns every
 such span into a link to the place the docs site documents that path.
 
 WHAT IT LINKS, AND WHY ONLY THAT. Two families, because those are the two the site documents
@@ -21,36 +21,38 @@ THE BARE FORM IS A FUNCTION OF THE TRACKED TREE. `ambiguous_basenames` reads git
 the disk, so an untracked file, a virtualenv or a second checkout below the repo never withdraws
 a script's bare-form link. A file named after a script is counted once it is staged.
 
-WHY A BUILD HOOK AND NOT A SCRIPT IN THE PAGE. `assets/fqdn-links.js` runs in the browser
+WHY AT BUILD TIME AND NOT A SCRIPT IN THE PAGE. `assets/fqdn-links.js` runs in the browser
 because the name it resolves depends on whether the reader is on the LAN or the public name,
 which nothing static can know. A path -> URL map has no such problem: both halves are known at build time. Resolving here produces real
 anchors in the HTML, costs the reader no JavaScript, and lets a test check every emitted href
 against the tree.
 
 WHERE THE ANCHORS COME FROM. The Scripts page is a set of tables and a Usage section; only 7
-of its 50 scripts have a heading of their own, so a heading id cannot be the target. This hook
+of its 50 scripts have a heading of their own, so a heading id cannot be the target. This module
 injects `id="script-<path>"` onto the Script cell of every row as it rewrites that page, and
 `assets/extra.css` highlights the targeted row. The generator is not involved -- one file owns
 both halves of the mapping, so an anchor cannot be emitted without a link that reaches it, or
 the other way round.
 
-`mkdocs build --strict` does NOT validate what this emits: mkdocs checks markdown links while
-rendering, and `on_page_content` runs after that. `test_mkdocs_repo_links.py` checks
-the anchors, and no test checks the links.
+THE LINKS ARE WRITTEN AS SOURCE PATHS. Zensical rewrites a relative `.md` link in the rendered HTML
+to the page's address, so this module emits `../reference/scripts.md#script-...` and computes no
+URL. `--strict` does NOT validate what it emits, because Zensical collects the links it checks from
+the Markdown source. `test_site_extensions.py` checks every emitted link on a real build.
 """
 
+import functools
 import html
+import posixpath
 import re
-from pathlib import Path
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
 
+from markdown import Extension, Markdown
+from markdown.postprocessors import Postprocessor
+from pathspec import GitIgnoreSpec
+
+from docs._site_page import current_page
 from lib.git import tracked_matching
-
-if TYPE_CHECKING:
-    from mkdocs.config.defaults import MkDocsConfig
-    from mkdocs.structure.files import Files
-    from mkdocs.structure.pages import Page
 
 SCRIPTS_PAGE = "reference/scripts.md"
 
@@ -62,7 +64,7 @@ _PROTECTED = re.compile(
     r"<pre\b[\s\S]*?</pre>|<a\b[\s\S]*?</a>|<h[1-6]\b[\s\S]*?</h[1-6]>", re.IGNORECASE
 )
 
-# Only an attribute-free code span is a candidate, which excludes the Script cells this hook just
+# Only an attribute-free code span is a candidate, which excludes the Script cells this module just
 # gave an id.
 _CODE = re.compile(r"<code>([^<]+)</code>")
 
@@ -172,49 +174,50 @@ def link_paths(page_html: str, resolve: Callable[[str], str | None]) -> str:
     return "".join(pieces)
 
 
-_state: dict[str, Any] = {}
+@functools.cache
+def _site_index(
+    docs: Path, exclude_docs: str
+) -> tuple[set[str], dict[str, tuple[str, str]]]:
+    """The documented script paths, and the path index over every page the site builds.
+
+    An excluded page is left out, because a link to it would reach nothing.
+    """
+    excluded = GitIgnoreSpec.from_lines(exclude_docs.splitlines())
+    doc_uris = {
+        uri
+        for page in docs.rglob("*.md")
+        if not excluded.match_file(uri := page.relative_to(docs).as_posix())
+    }
+    paths = script_paths((docs / SCRIPTS_PAGE).read_text(encoding="utf-8"))
+    return paths, build_index(doc_uris, paths, ambiguous_basenames(docs.parent, paths))
 
 
-def on_files(files: Files, config: MkDocsConfig) -> Files:
-    """Build the path index once per build, from the file set mkdocs is about to render."""
-    scripts_page = files.get_file_from_path(SCRIPTS_PAGE)
-    paths: set[str] = set()
-    if scripts_page is not None and scripts_page.abs_src_path is not None:
-        paths = script_paths(
-            Path(scripts_page.abs_src_path).read_text(encoding="utf-8")
-        )
-    # The repo is wherever docs_dir sits, not wherever this file was moved to.
-    repo = Path(config.docs_dir).parent
-    doc_uris = {file.src_uri for file in files.documentation_pages()}
-    _state["paths"] = paths
-    _state["index"] = build_index(doc_uris, paths, ambiguous_basenames(repo, paths))
-    return files
+class RepoLinks(Postprocessor):
+    """Rewrite the bare repo-path mentions of one rendered page into links."""
+
+    def run(self, text: str) -> str:
+        page = current_page(self.md)
+        paths, index = _site_index(page.docs, page.exclude_docs)
+
+        if page.uri == SCRIPTS_PAGE:
+            text = add_script_anchors(text, paths)
+
+        def resolve(span: str) -> str | None:
+            """The link for one code span, relative to the page's own source file."""
+            found = lookup(index, span)
+            if found is None:
+                return None
+            uri, anchor = found
+            # A page naming itself with nothing to jump to would link the reader nowhere.
+            if uri == page.uri:
+                return f"#{anchor}" if anchor else None
+            relative = posixpath.relpath(uri, posixpath.dirname(page.uri) or ".")
+            return f"{relative}#{anchor}" if anchor else relative
+
+        return link_paths(text, resolve)
 
 
-def on_page_content(page_html: str, page: Page, files: Files, **_kwargs: object) -> str:
-    """Rewrite bare repo-path mentions in `page_html` into links, using the `on_files` index."""
-    from mkdocs.utils import get_relative_url
-
-    index = _state.get("index")
-    if not index:
-        return page_html
-
-    if page.file.src_uri == SCRIPTS_PAGE:
-        page_html = add_script_anchors(page_html, _state["paths"])
-
-    def resolve(text: str) -> str | None:
-        """Look up `text` in the path index and return a URL relative to the current page."""
-        found = lookup(index, text)
-        if found is None:
-            return None
-        src_uri, anchor = found
-        # A page naming itself with nothing to jump to would link the reader nowhere.
-        if src_uri == page.file.src_uri and not anchor:
-            return None
-        target = files.get_file_from_path(src_uri)
-        if target is None:
-            return None
-        relative = get_relative_url(target.url, page.url)
-        return f"{relative}#{anchor}" if anchor else relative
-
-    return link_paths(page_html, resolve)
+class RepoLinksExtension(Extension):
+    def extendMarkdown(self, md: Markdown) -> None:
+        # After every other postprocessor, so code spans and raw HTML are already in place.
+        md.postprocessors.register(RepoLinks(md), "repo_links", -100)

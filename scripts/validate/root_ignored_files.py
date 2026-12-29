@@ -42,8 +42,9 @@ LOCAL_ONLY = frozenset(
         ".ansible",
         "ansible.log",
         ".remember",
-        ".mkdocs-strict-check",
+        # `zensical build` writes its output and its page cache here.
         "site",
+        ".cache",
         # The issue-fanout harness's per-batch brief and landing logs (`fanout.py place`).
         ".fanout",
         # A worktree's own label, from `scripts/dev/label_worktree.py`.

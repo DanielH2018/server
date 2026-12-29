@@ -20,8 +20,8 @@ YAML 1.1 safe schema `SafeLoader` implements: no arbitrary object construction, 
 keeps working.
 
 WHAT THIS MODULE IS NOT FOR. A caller that subclasses `yaml.SafeLoader` to add its own
-constructors — `HAConfigLoader` for HA's `!include`/`!secret`, the two mkdocs test
-loaders for `!!python/name:` — keeps doing that and does not come through here. Those
+constructors — `HAConfigLoader` for HA's `!include`/`!secret`, the mkdocs.yml test
+loader for `!!python/name:` — keeps doing that and does not come through here. Those
 already call `yaml.load(..., Loader=...)` with a loader of their own.
 
 NOT REACHABLE FROM A ROLE'S `files/`. A role ships only its own `files/` directory, so

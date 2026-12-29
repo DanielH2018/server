@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The two renderings of the service catalogue: the MkDocs page and the standalone HTML.
+"""The two renderings of the service catalogue: the docs page and the standalone HTML.
 
 Both read the same rows — ``build_rows`` in the generator stays the only place that reads the
 tree — so a fact can never differ between the page and the artifact. The provenance banner and
@@ -77,7 +77,7 @@ def _count_unknown(rows: list[ServiceRow], field: str) -> int:
 
 
 def render_markdown(rows: list[ServiceRow]) -> str:
-    """The service catalogue as a MkDocs page, one table sorted by service name.
+    """The service catalogue as a docs page, one table sorted by service name.
 
     A sibling of render_html over the same rows, not a second derivation: build_rows()
     stays the only place that reads the tree.

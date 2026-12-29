@@ -8,6 +8,7 @@ the site says how the thing works today, and links here for the reason.
 
 | Decision | What it says | Date |
 |---|---|---|
+| [Zensical Builds the Docs Site](0055-zensical-builds-the-docs-site.md) | Zensical builds this site in place of MkDocs, and the site keeps its look | 2026-12-29 |
 | [Each Secret Has Its Own File](0053-each-secret-has-one-file-encrypted-to-its-readers.md) | Each secret has one file, encrypted to the machines that read it | 2026-12-24 |
 | [daniel-pi0 Runs WireGuard Without Docker](0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) | daniel-pi0 runs its own WireGuard and no Docker, and stays out of the cluster | 2026-12-22 |
 | [How Design Findings Are Graded](0051-a-design-finding-is-graded-by-what-leaving-it-costs.md) | A design finding is graded by what it costs to leave the code as it is | 2026-12-18 |
@@ -42,7 +43,7 @@ the site says how the thing works today, and links here for the reason.
 | [What the Host Package Builder Trusts](0021-the-host-package-builder-trusts-master-plus-green-ci.md) | The host-package builder trusts master plus green CI, and checks no signature | 2026-10-14 |
 | [Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) | Flux applies the cluster from a promoted artifact | 2026-10-12 |
 | [Fact Checks Cover Only the Repo](0019-fact-support-stops-at-the-repo-store.md) | The fact checks read the repository's instruction files and not Claude's memory files | 2026-10-10 |
-| [This Docs Site](0001-mkdocs-site-with-generated-reference.md) | This site is built with MkDocs, and its reference tables are generated from the repository. [Docs Folders Match the Sidebar](0044-docs-pages-live-in-directories-that-mirror-the-nav.md) changes part of it | 2026-08-24 |
+| [This Docs Site](0001-mkdocs-site-with-generated-reference.md) | This site is static pages behind a login, and its reference tables are generated from the repository. [Docs Folders Match the Sidebar](0044-docs-pages-live-in-directories-that-mirror-the-nav.md) and [Zensical Builds the Docs Site](0055-zensical-builds-the-docs-site.md) change parts of it | 2026-08-24 |
 | [Diagrams Drawn in D2](0015-d2-for-hand-authored-diagrams.md) | A hand-drawn diagram is D2 source in the repo, not Mermaid in the page | 2026-08-24 |
 | [One Lock for Every Git Tree Write](0011-one-lock-serialises-every-deploy-path.md) | One lock serialises every path that writes the git tree | 2026-08-23 |
 | [A Deploy Waits for Healthy Pods](0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md) | A deploy is not finished until the rollout completes and the pod stays up | 2026-08-20 |

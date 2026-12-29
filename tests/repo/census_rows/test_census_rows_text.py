@@ -135,7 +135,7 @@ ROWS = (
     Census(
         name="markdown-carries-no-merge-conflict-marker",
         reason=(
-            "A conflict resolved by hand can leave a marker behind, and mkdocs renders it, "
+            "A conflict resolved by hand can leave a marker behind, and the docs site renders it, "
             "and the base section after a diff3 `|||||||` line, as prose (#6928). A reader "
             "cannot tell the stale copy from the live one. Delete the marker and the side "
             "master's later edits did not build on. A bare `=======` is left alone, because "
