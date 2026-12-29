@@ -406,7 +406,7 @@ monkeypatch
 [Ss]ubcommand
 [Ss]ubcommands
 
-# GPU metrics from the kernel DRM interface (k8s/roles/gpu-exporter)
+# GPU metrics from the kernel DRM interface (k8s/roles/node-exporter)
 sysfs
 amdgpu
 

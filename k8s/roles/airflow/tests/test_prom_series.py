@@ -2,7 +2,8 @@
 
 `fixtures/prom-2026-11-17-<metric>.json` are each `ROLLUPS` query's `result` list for
 2026-11-17 UTC, recorded from the live Prometheus with `prom_rollup.fetch_range`. The Pi carries
-the name it took on 2026-12-27. The two volume fixtures keep two claims of the 41 the day held.
+the name it took on 2026-12-27. The two volume fixtures keep two claims of the 41 the day held,
+and the GPU one keeps daniel-box, the one host with an amdgpu card.
 """
 
 import copy
@@ -46,8 +47,7 @@ def test_a_recorded_day_keys_each_metric_as_its_rollup_says():
         keys.setdefault(row["metric"], set()).add(row["key"])
 
     assert keys["node_load5"] == {"daniel-box", "daniel-server", "daniel-pi0"}
-    # daniel-box's from the amdgpu gauge, daniel-server's from the i915 RC6 counter.
-    assert keys["gpu_busy_pct"] == {"daniel-box", "daniel-server"}
+    assert keys["gpu_busy_pct"] == {"daniel-box"}
     assert keys["ups_battery_runtime_s"] == {"nut-exporter.homelab.svc:9199"}
     assert keys["volume_used_bytes"] == {
         "homelab/authelia-config",

@@ -20,7 +20,7 @@
       }
     ]
   },
-  "description": "Temperature, clock speed and thermal throttling for all three homelab hosts on one board. node-exporter's hwmon and thermal_zone collectors are the only source. daniel-pi0 scrapes under job=node-pi and the two cluster nodes under job=node, so no panel here filters on job. The GPU row reads gpu-exporter's homelab_gpu_* series (issue #1606) rather than node-exporter.",
+  "description": "Temperature, clock speed and thermal throttling for all three homelab hosts on one board. node-exporter is the only source. daniel-pi0 scrapes under job=node-pi and the two cluster nodes under job=node, so no panel here filters on job. The GPU row reads its drm and hwmon collectors. The drm collector reads amdgpu cards alone, so the row shows daniel-box.",
   "editable": true,
   "graphTooltip": 1,
   "panels": [
@@ -1037,23 +1037,11 @@
             "uid": "EGdsQqhVk"
           },
           "editorMode": "code",
-          "expr": "homelab_gpu_busy_percent{instance=~\"$instance\"} / 100",
+          "expr": "node_drm_gpu_busy_percent{instance=~\"$instance\"} / 100",
           "instant": false,
-          "legendFormat": "{{origin}} {{card}} ({{driver}})",
+          "legendFormat": "{{origin}} {{card}}",
           "range": true,
           "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "EGdsQqhVk"
-          },
-          "editorMode": "code",
-          "expr": "1 - rate(homelab_gpu_rc6_residency_seconds_total{instance=~\"$instance\"}[5m])",
-          "instant": false,
-          "legendFormat": "{{origin}} {{card}} ({{driver}})",
-          "range": true,
-          "refId": "B"
         }
       ],
       "title": "GPU utilization",
@@ -1064,7 +1052,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "Reported in MHz by gpu-exporter and scaled to Hz here, so it reads on the same axis as the CPU frequency panel above. A clock pinned at its floor under a busy GPU is the shape of a power or thermal limit.",
+      "description": "amdgpu's shader clock, reported in MHz and scaled to Hz here, so it reads on the same axis as the CPU frequency panel above. A clock pinned at its floor under a busy GPU is the shape of a power or thermal limit.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1146,9 +1134,9 @@
             "uid": "EGdsQqhVk"
           },
           "editorMode": "code",
-          "expr": "homelab_gpu_frequency_mhz{instance=~\"$instance\"} * 1e6",
+          "expr": "node_hwmon_freq_freq_mhz{sensor=\"sclk\",instance=~\"$instance\"} * 1e6",
           "instant": false,
-          "legendFormat": "{{origin}} {{card}} ({{driver}})",
+          "legendFormat": "{{origin}} {{sensor}}",
           "range": true,
           "refId": "A"
         }
@@ -1161,7 +1149,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "homelab_gpu_info is the series that says a node HAS a GPU at all, so a card listed here with no line on the utilization panel is present and reporting nothing (a driver or exporter fault) rather than absent.",
+      "description": "node_drm_card_info lists each amdgpu card, so a card listed here with no line on the utilization panel is present and reporting nothing (a driver or collector fault) rather than absent.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -1206,7 +1194,7 @@
             "uid": "EGdsQqhVk"
           },
           "editorMode": "code",
-          "expr": "homelab_gpu_info{instance=~\"$instance\"}",
+          "expr": "node_drm_card_info{instance=~\"$instance\"}",
           "format": "table",
           "instant": true,
           "range": false,

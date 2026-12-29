@@ -389,7 +389,7 @@ _SHELL = Census(
     must_find=frozenset(
         {
             "k8s/roles/airflow/builder.py",
-            "k8s/roles/gpu-exporter/builder.py",
+            "k8s/roles/node-exporter/builder.py",
             "scripts/renderer/builders/servarr.py",
         }
     ),

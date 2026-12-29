@@ -30,8 +30,6 @@ groups:
             or on(job)
               label_replace(last_over_time(up{job=~"node"}[30m]), "service", "node-exporter", "", "")
             or on(job)
-              label_replace(last_over_time(up{job=~"gpu"}[30m]), "service", "gpu-exporter", "", "")
-            or on(job)
               label_replace(last_over_time(up{job=~"smartctl"}[30m]), "service", "smartctl-exporter", "", "")
             or on(job)
               label_replace(last_over_time(up{job=~"deploy-pipeline|monitor-bridge"}[30m]), "service", "monitor-bridge", "", "")

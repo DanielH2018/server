@@ -45,6 +45,7 @@ SERIES_DDL = (
 )
 
 NODE_HOSTS = EXPECTED_HOSTS | {"daniel-pi0"}
+GPU_HOSTS = frozenset({"daniel-box"})
 
 
 @dataclass(frozen=True)
@@ -83,13 +84,12 @@ ROLLUPS = (
         bounds=(0.0, 100.0),
         expected=NODE_HOSTS,
     ),
-    # i915 exposes only an RC6 idle counter, whose complement is the busy fraction.
+    # node-exporter's drm collector reads amdgpu cards alone, and daniel-box has the only one.
     Rollup(
         "gpu_busy_pct",
-        "max by (instance) (homelab_gpu_busy_percent) or max by (instance) "
-        "(clamp(100 * (1 - rate(homelab_gpu_rc6_residency_seconds_total[5m])), 0, 100))",
+        "max by (instance) (node_drm_gpu_busy_percent)",
         bounds=(0.0, 100.0),
-        expected=EXPECTED_HOSTS,
+        expected=GPU_HOSTS,
     ),
     Rollup(
         "ups_battery_charge_pct",
