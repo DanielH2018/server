@@ -307,7 +307,7 @@ tests:
         exp_alerts: []
       - alertname: K8sContainerCrashLooping
         eval_time: 36m
-        exp_alerts:
+        exp_alerts: &crash_looping
           - exp_labels:
               job: kube-state-metrics
               instance: kube-state-metrics:8080
@@ -344,6 +344,11 @@ tests:
             exp_annotations:
               summary: 'homelab/qbittorrent-d4bf4c96d-425hp: container wireguard kept restarting.'
               description: wireguard restarted 3 or more times in the last hour, at least once in the last 30 minutes. Readiness can pass between restarts, so the replica alerts may stay quiet.
+      # 28 minutes after the last restart it still fires: the recency window is 30m, the
+      # floor the `DECIDED: 30m` marker derives.
+      - alertname: K8sContainerCrashLooping
+        eval_time: 62m
+        exp_alerts: *crash_looping
       - alertname: K8sContainerCrashLooping
         eval_time: 66m
         exp_alerts: []
@@ -816,85 +821,6 @@ tests:
       - alertname: K8sExtendedResourceMissing
         eval_time: 16m
         exp_alerts: []
-      - alertname: K8sNodeAllocatableMissing
-        eval_time: 6m
-        exp_alerts: []
-
-  # The census floors, at the floor: 5 Deployments and 9 DaemonSets page nothing.
-  - interval: 1m
-    input_series:
-      - &deploy1
-        series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="d1"}'
-        values: '0x10'
-      - &deploy2
-        series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="d2"}'
-        values: '0x10'
-      - &deploy3
-        series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="d3"}'
-        values: '0x10'
-      - &deploy4
-        series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="d4"}'
-        values: '0x10'
-      - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="d5"}'
-        values: '0x10'
-      - &ds1
-        series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="s1"}'
-        values: '0x10'
-      - &ds2
-        series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="s2"}'
-        values: '0x10'
-      - &ds3
-        series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="s3"}'
-        values: '0x10'
-      - &ds4
-        series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="s4"}'
-        values: '0x10'
-      - &ds5
-        series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="s5"}'
-        values: '0x10'
-      - &ds6
-        series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="s6"}'
-        values: '0x10'
-      - &ds7
-        series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="s7"}'
-        values: '0x10'
-      - &ds8
-        series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="s8"}'
-        values: '0x10'
-      - series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="s9"}'
-        values: '0x10'
-    alert_rule_test:
-      - alertname: K8sDeploymentSeriesMissing
-        eval_time: 6m
-        exp_alerts: []
-      - alertname: K8sDaemonSetSeriesMissing
-        eval_time: 6m
-        exp_alerts: []
-
-  # One under each floor: 4 Deployments and 8 DaemonSets page both.
-  - interval: 1m
-    input_series: [*deploy1, *deploy2, *deploy3, *deploy4, *ds1, *ds2, *ds3, *ds4, *ds5, *ds6, *ds7, *ds8]
-    alert_rule_test:
-      - alertname: K8sDeploymentSeriesMissing
-        eval_time: 6m
-        exp_alerts:
-          - exp_labels:
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: Prometheus holds fewer than 5 Deployments from kube-state-metrics.
-              description: The Deployment alerts in k8s-workloads read too little to be trusted. 5 is a fixed sanity floor, held 5 minutes where the bridge paged one sample. Check that kube-state-metrics is up and collects deployments.
-      - alertname: K8sDaemonSetSeriesMissing
-        eval_time: 6m
-        exp_alerts:
-          - exp_labels:
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: Prometheus holds fewer than 9 DaemonSets from kube-state-metrics.
-              description: "9 is the estate's DaemonSet count, fixed in the rule, so a DaemonSet has gone or kube-state-metrics stopped collecting daemonsets. Held 5 minutes where the bridge paged one sample."
 
   - interval: 1m
     input_series:
@@ -935,49 +861,48 @@ tests:
       - alertname: K8sStateSeriesMissing
         eval_time: 6m
         exp_alerts: []
-      - alertname: K8sNodeAllocatableMissing
-        eval_time: 6m
-        exp_alerts: []
       - alertname: K8sExtendedResourceMissing
         eval_time: 6m
         exp_alerts: []
 
-  # kube_deployment_status_replicas_unavailable has no series.
+  # Each case below drops one family, and the alert names it.
   - interval: 1m
     input_series: [*daemonset_unavailable, *allocatable, *spec, *available, *updated, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels]
     alert_rule_test:
-      - alertname: K8sDeploymentSeriesMissing
+      - alertname: K8sStateSeriesMissing
         eval_time: 6m
         exp_alerts:
-          - exp_labels: {service: observability, severity: warning}
+          - exp_labels: {family: kube_deployment_status_replicas_unavailable, service: observability, severity: warning}
             exp_annotations:
               summary: >-
-                observability: Prometheus holds fewer than 5 Deployments from kube-state-metrics.
-              description: The Deployment alerts in k8s-workloads read too little to be trusted. 5 is a fixed sanity floor, held 5 minutes where the bridge paged one sample. Check that kube-state-metrics is up and collects deployments.
+                observability: Prometheus holds no kube_deployment_status_replicas_unavailable series.
+              description: "An alert or mapping in k8s-workloads that reads kube_deployment_status_replicas_unavailable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
 
-  # kube_daemonset_status_number_unavailable has no series.
+  # No DaemonSet series.
   - interval: 1m
     input_series: [*unavailable, *allocatable, *spec, *available, *updated, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels]
     alert_rule_test:
-      - alertname: K8sDaemonSetSeriesMissing
+      - alertname: K8sStateSeriesMissing
         eval_time: 6m
         exp_alerts:
-          - exp_labels: {service: observability, severity: warning}
+          - exp_labels: {family: kube_daemonset_status_number_unavailable, service: observability, severity: warning}
             exp_annotations:
               summary: >-
-                observability: Prometheus holds fewer than 9 DaemonSets from kube-state-metrics.
-              description: "9 is the estate's DaemonSet count, fixed in the rule, so a DaemonSet has gone or kube-state-metrics stopped collecting daemonsets. Held 5 minutes where the bridge paged one sample."
+                observability: Prometheus holds no kube_daemonset_status_number_unavailable series.
+              description: "An alert or mapping in k8s-workloads that reads kube_daemonset_status_number_unavailable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
 
+  # No node series, which leaves K8sExtendedResourceMissing blind and quiet.
   - interval: 1m
     input_series: [*unavailable, *daemonset_unavailable, *spec, *available, *updated, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels]
     alert_rule_test:
-      - alertname: K8sNodeAllocatableMissing
+      - alertname: K8sStateSeriesMissing
         eval_time: 6m
         exp_alerts:
-          - exp_labels: {service: observability, severity: warning}
+          - exp_labels: {family: kube_node_status_allocatable, service: observability, severity: warning}
             exp_annotations:
-              summary: 'observability: Prometheus holds no kube_node_status_allocatable series.'
-              description: kube-state-metrics is not collecting nodes, so K8sExtendedResourceMissing cannot see the GPU resource. The bridge read this as INERT; this rule pages it.
+              summary: >-
+                observability: Prometheus holds no kube_node_status_allocatable series.
+              description: "An alert or mapping in k8s-workloads that reads kube_node_status_allocatable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
       - alertname: K8sExtendedResourceMissing
         eval_time: 6m
         exp_alerts: []
@@ -1079,29 +1004,6 @@ tests:
       - alertname: K8sDeploymentReplicasUnavailable
         eval_time: 6m
         exp_alerts: []
-      - alertname: K8sDeploymentSeriesMissing
-        eval_time: 6m
-        exp_alerts:
-          - exp_labels: {service: observability, severity: warning}
-            exp_annotations:
-              summary: >-
-                observability: Prometheus holds fewer than 5 Deployments from kube-state-metrics.
-              description: The Deployment alerts in k8s-workloads read too little to be trusted. 5 is a fixed sanity floor, held 5 minutes where the bridge paged one sample. Check that kube-state-metrics is up and collects deployments.
-      - alertname: K8sDaemonSetSeriesMissing
-        eval_time: 6m
-        exp_alerts:
-          - exp_labels: {service: observability, severity: warning}
-            exp_annotations:
-              summary: >-
-                observability: Prometheus holds fewer than 9 DaemonSets from kube-state-metrics.
-              description: "9 is the estate's DaemonSet count, fixed in the rule, so a DaemonSet has gone or kube-state-metrics stopped collecting daemonsets. Held 5 minutes where the bridge paged one sample."
-      - alertname: K8sNodeAllocatableMissing
-        eval_time: 6m
-        exp_alerts:
-          - exp_labels: {service: observability, severity: warning}
-            exp_annotations:
-              summary: 'observability: Prometheus holds no kube_node_status_allocatable series.'
-              description: kube-state-metrics is not collecting nodes, so K8sExtendedResourceMissing cannot see the GPU resource. The bridge read this as INERT; this rule pages it.
       - alertname: K8sStateSeriesMissing
         eval_time: 6m
         exp_alerts:
@@ -1140,6 +1042,21 @@ tests:
             exp_annotations:
               summary: 'observability: Prometheus holds no kube_daemonset_labels series.'
               description: "An alert or mapping in k8s-workloads that reads kube_daemonset_labels evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+          - exp_labels: {family: kube_deployment_status_replicas_unavailable, service: observability, severity: warning}
+            exp_annotations:
+              summary: >-
+                observability: Prometheus holds no kube_deployment_status_replicas_unavailable series.
+              description: "An alert or mapping in k8s-workloads that reads kube_deployment_status_replicas_unavailable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+          - exp_labels: {family: kube_daemonset_status_number_unavailable, service: observability, severity: warning}
+            exp_annotations:
+              summary: >-
+                observability: Prometheus holds no kube_daemonset_status_number_unavailable series.
+              description: "An alert or mapping in k8s-workloads that reads kube_daemonset_status_number_unavailable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+          - exp_labels: {family: kube_node_status_allocatable, service: observability, severity: warning}
+            exp_annotations:
+              summary: >-
+                observability: Prometheus holds no kube_node_status_allocatable series.
+              description: "An alert or mapping in k8s-workloads that reads kube_node_status_allocatable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
 
   # 180 Jobs an hour fires once it has held 2 hours; 30 an hour never does.
   - interval: 1m

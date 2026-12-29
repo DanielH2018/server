@@ -308,9 +308,6 @@ groups:
             describe node` shows requests under allocatable, follow the runbook before any k3s
             restart.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8spodunschedulable
-      # Per-workload rules are silent over an empty vector, so these page the input; 5 is a sanity
-      # floor.
-      # A dead kube-state-metrics fires all four with service="observability".
       # A controller that recreates its Job in a loop leaves each one completed, so no Job alert
       # fires. This counts the creations the apiserver accepts; the normal peak is 31 an hour.
       # `escalate: "false"` keeps it a warning.
@@ -328,44 +325,10 @@ groups:
             The apiserver has accepted more than 100 new Jobs an hour for 2 hours. Look for one
             name that keeps coming back.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8sjobcreationratehigh
-      - alert: K8sDeploymentSeriesMissing
-        expr: |
-          absent(kube_deployment_status_replicas_unavailable)
-          or
-          count(kube_deployment_status_replicas_unavailable) < 5
-        for: 5m
-        labels:
-          severity: warning
-          service: observability
-        annotations:
-          summary: >-
-            observability: Prometheus holds fewer than 5 Deployments from kube-state-metrics.
-          description: >-
-            The Deployment alerts in k8s-workloads read too little to be trusted. 5 is a fixed sanity
-            floor, held 5 minutes where the bridge paged one sample. Check that kube-state-metrics
-            is up and collects deployments.
-      # 9 mirrors the estate's DaemonSet count; the rule-literal test derives it and fails when it
-      # moves.
-      - alert: K8sDaemonSetSeriesMissing
-        expr: |
-          absent(kube_daemonset_status_number_unavailable)
-          or
-          count(kube_daemonset_status_number_unavailable) < 9
-        for: 5m
-        labels:
-          severity: warning
-          service: observability
-        annotations:
-          summary: >-
-            observability: Prometheus holds fewer than 9 DaemonSets from kube-state-metrics.
-          description: >-
-            9 is the estate's DaemonSet count, fixed in the rule, so a DaemonSet has gone or
-            kube-state-metrics stopped collecting daemonsets. Held 5 minutes where the bridge paged
-            one sample.
       # kube-state-metrics sanitises every character outside [a-zA-Z0-9_] in a resource name
       # into `_`: devic.es/dri, the name `kubectl describe node` prints, arrives as
       # resource="devic_es_dri", and the unsanitised name matches nothing, a false page on a
-      # healthy cluster. K8sNodeAllocatableMissing pages when no allocatable series exists at all.
+      # healthy cluster. K8sStateSeriesMissing pages when no allocatable series exists at all.
       # verify="true" makes this dri-device-plugin's soak verify.
       - alert: K8sExtendedResourceMissing
         expr: |
@@ -382,21 +345,10 @@ groups:
           description: >-
             No node reports allocatable resource="devic_es_dri" above 0 for 5 minutes, so jellyfin
             cannot schedule. Check the dri-device-plugin DaemonSet.
-      - alert: K8sNodeAllocatableMissing
-        expr: absent(kube_node_status_allocatable)
-        for: 5m
-        labels:
-          severity: warning
-          service: observability
-        annotations:
-          summary: 'observability: Prometheus holds no kube_node_status_allocatable series.'
-          description: >-
-            kube-state-metrics is not collecting nodes, so K8sExtendedResourceMissing cannot see the
-            GPU resource. The bridge read this as INERT; this rule pages it.
       # The nodes kube-state-metrics reports, unless daniel-server is among them and ready. That
       # covers Unknown, False and a vanished series under one label set, so a change from one to
       # another never restarts the hold. A dead kube-state-metrics leaves the count empty, which
-      # is K8sNodeAllocatableMissing's page.
+      # is K8sStateSeriesMissing's page.
       # DECIDED: no Alertmanager inhibit takes this alert as its source. Holding daniel-server's
       # other alerts back could hide a second fault.
       - alert: K8sNodeNotReady
@@ -469,6 +421,8 @@ groups:
             {{ $value | humanizePercentage }}. Kubernetes never moves a running pod back, so follow
             the runbook to restart the largest ones.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodesunbalanced
+      # Per-workload rules are silent over an empty vector, so this pages the input. A dead
+      # kube-state-metrics fires it with service="observability".
       # A literal `family` label keeps each arm under `or`. kube_statefulset_labels is left out: no
       # StatefulSet exists, so its absent() would fire forever.
       - alert: K8sStateSeriesMissing
@@ -481,6 +435,9 @@ groups:
           or label_replace(absent(kube_replicaset_owner), "family", "kube_replicaset_owner", "", "")
           or label_replace(absent(kube_deployment_labels), "family", "kube_deployment_labels", "", "")
           or label_replace(absent(kube_daemonset_labels), "family", "kube_daemonset_labels", "", "")
+          or label_replace(absent(kube_deployment_status_replicas_unavailable), "family", "kube_deployment_status_replicas_unavailable", "", "")
+          or label_replace(absent(kube_daemonset_status_number_unavailable), "family", "kube_daemonset_status_number_unavailable", "", "")
+          or label_replace(absent(kube_node_status_allocatable), "family", "kube_node_status_allocatable", "", "")
         for: 5m
         labels:
           severity: warning
