@@ -82,7 +82,7 @@ stages = ["pre-commit"]
 
 # Shell script linting. shellcheck-py ships a precompiled shellcheck binary via pip
 # (language = python) — no host apt package and no Docker, so it works unmodified on the
-# ubuntu-latest CI runner via prek's own hook-env bootstrap. All severities are on by
+# CI runner via prek's own hook-env bootstrap. All severities are on by
 # default (not just --severity=error): the repo's shell scripts are currently
 # shellcheck-clean, so there's nothing to suppress yet. OPTIONAL (off-by-default) rules
 # are a separate axis: the triaged accept/exclude policy for them lives in .shellcheckrc,
@@ -100,7 +100,7 @@ stages = ["pre-commit"]
 # reads it: every *.sh.j2 with bash -n
 # and shellcheck, every systemd unit (templates and the host packages' units) with
 # systemd-analyze verify and the polkit rules with node --check, and every other host component
-# template for a variable nothing defines. check-yaml, shellcheck and bash-syntax-check never see
+# template for a variable nothing defines. check-yaml and shellcheck never see
 # a `.j2`, so without this hook a broken render first fails on a host. shellcheck comes via the
 # `shellcheck-py` dev dependency, and the run fails closed when shellcheck or systemd-analyze is
 # missing. `scripts/validate/render_templates.py` names the families and their modules.
@@ -600,26 +600,6 @@ entry = "uv run --frozen pytest -q -n0 -p no:cacheprovider tests/repo/ci_workflo
 language = "system"
 pass_filenames = false
 files = "^(tests/repo/ci_workflows/test_rumdl_hook\\.py|scripts/lib/repo_paths\\.py|prek\\.toml|pyproject\\.toml|uv\\.lock)$"
-
-# Fast syntax-only gate: `bash -n` parses (doesn't run) every shell script. Catches the bug
-# class of an apostrophe inside a single-quoted `python3 -c '...'` block, which breaks bash's
-# own quote parsing. shellcheck
-# above would also catch this, but `bash -n` is near-free and independent of it — a belt-and-
-# suspenders backstop if the shellcheck-py hook is ever skipped/broken.
-# `types = ["shell"]` (identify's shebang-aware detection, same as the shellcheck hook above)
-# rather than a `.sh$` files regex — the NUT role's upssched-cmd (files/upssched-cmd, no
-# extension: the filename is fixed by upssched's own config) is a real bash script and would be
-# silently skipped by an extension-only match.
-# NB: `entry` loops over "$@" itself — pre-commit/prek batch every matched filename into ONE
-# invocation, and a bare `bash -n "$1" "$2"` silently only checks "$1" ($2+ become that
-# script's own positional params, not additional files to parse).
-[[repos.hooks]]
-id = "bash-syntax-check"
-priority = 100
-name = "bash -n (shell syntax check)"
-entry = "bash -c 'for f in \"$@\"; do bash -n \"$f\" || exit 1; done' --"
-language = "system"
-types = ["shell"]
 
 # Prose style for the hand-written docs the ADR set introduced. Google's published style
 # package plus two homelab rules; see .vale.ini for what is in scope and why.

@@ -24,7 +24,7 @@ A file that is missing or malformed counts as every name changed, and the result
 widened. Widening is the safe direction: a reader waits on more names than the commit moved,
 never on fewer.
 
-THREE CALLERS, ONE FUNCTION. `promote.py land-wait` reads it for C6's wait (D2.3). D2.5's
+THREE CALLERS, ONE FUNCTION. `promote_lib/wait.py:land_wait` reads it for C6's wait (D2.3). D2.5's
 `promote.py verify` and D4.3's timeout derivation call the same `changed_set`, and none of
 them derives the set a second time. It is pure: the callers read the files and the Kustomizations themselves.
 

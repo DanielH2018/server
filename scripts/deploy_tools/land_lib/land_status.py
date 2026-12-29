@@ -175,11 +175,9 @@ class Record:
     Attributes:
         history: Each state before `state`, oldest first, with the epoch second it began.
         since: The epoch second the landing entered `state`.
-        reason: What a landing in `yielded` gave the turn back to wait for, or "". A record
-            a landing on older code wrote has no such field, which reads as "".
+        reason: What a landing in `yielded` gave the turn back to wait for, or "".
         cause, tags, next: An ended landing's `transitions.Ending`, its verdict's cause, its
-            deploy tags and its `next` action. Each reads as "" or no tags before the verdict,
-            and in a record a landing on older code wrote.
+            deploy tags and its `next` action. Each reads as "" or no tags before the verdict.
         merged_at: The epoch second the landing first entered a state after the merge
             (`AFTER_MERGE`), no earlier than its merge, or None before it.
     """
@@ -219,10 +217,10 @@ class Record:
             if p
             else None,
             verdict=str(raw.get("verdict") or ""),
-            reason=str(raw.get("reason") or ""),
-            cause=str(raw.get("cause") or ""),
-            tags=tuple(str(t) for t in raw.get("tags") or ()),
-            next=str(raw.get("next") or ""),
+            reason=str(raw["reason"]),
+            cause=str(raw["cause"]),
+            tags=tuple(str(t) for t in raw["tags"]),
+            next=str(raw["next"]),
             merged_at=next(
                 (t for s, t in (*history, (state, since)) if s in _MERGED), None
             ),
@@ -326,8 +324,8 @@ def _places(directory: Path) -> dict[str, Place]:
     """Each landing's place in the line, by PR, with its ticket and its lane.
 
     A place holds its head, then `@<ticket>` in nanoseconds, then `@bulk` for a bulk
-    landing, then any answer (`line.py`). A place with no ticket reads as ticket 0, older
-    than every ticket, and one whose ticket is not a number is left out.
+    landing, then any answer (`line.py`). A place whose ticket is missing or not a number is
+    left out.
     """
     try:
         names = [p for p in directory.iterdir() if _PLACE_NAME.fullmatch(p.name)]
@@ -337,11 +335,7 @@ def _places(directory: Path) -> dict[str, Place]:
     for path in names:
         words = _words(path)
         tickets = [w[1:] for w in words[1:] if w.startswith("@")]
-        if not words:
-            continue
-        if not tickets:
-            found[path.name] = Place(path.name)
-        elif tickets[0].isascii() and tickets[0].isdigit():
+        if tickets and tickets[0].isascii() and tickets[0].isdigit():
             bulk = line.BULK in words[1:]
             found[path.name] = Place(path.name, ticket=int(tickets[0]), bulk=bulk)
     return found

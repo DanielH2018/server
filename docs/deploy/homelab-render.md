@@ -962,7 +962,9 @@ or JSON pair to `dyff`, which compares by structure. A reordered key therefore p
 and a changed field prints its path. Every other file gets a text diff, and a file in one tree
 alone is named. The subcommand skips `digests.json`, because its hashes cover raw bytes and
 move on a reorder; the digest step prints those bytes' hashes. When `dyff` fails on a pair, the
-subcommand prints the rest and exits 2. The job fetches `dyff` through
+subcommand prints the rest and exits 2. The job starts only for a change under
+`scripts/renderer/` or `scripts/lib/`, or to `uv.lock` or `pyproject.toml`, so a change to a
+role or to host vars prints no diff. The job fetches `dyff` through
 `.github/actions/pinned-tool`, pinned by version and sha256. The job sets
 `continue-on-error: true` and no ruleset requires it, so it blocks nothing. A reviewer reads
 the printed diff before merging a change to the renderer or to a package it imports.
