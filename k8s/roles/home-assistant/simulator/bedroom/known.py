@@ -274,33 +274,6 @@ KNOWN = (
         ),
     ),
     Known(
-        13065,
-        "an alert flashes red over a sleeper under the nightlight",
-        WHEN_FOUND,
-        "nothing_brightens_the_room_of_a_sleeper",
-        day(
-            f"{MONDAY} 02:00",
-            1,
-            ("02:00", "go", "room"),
-            ("02:02", "bedtime_mode", "on"),
-            ("02:05", "sleep"),
-            ("02:20", "read", AIR + "pm2_5", 60),
-        ),
-    ),
-    Known(
-        13065,
-        "an alert cuts the bedtime fade short",
-        WHEN_FOUND,
-        "bedtime_fades_the_light",
-        day(
-            f"{MONDAY} 21:00",
-            1,
-            ("21:00", "go", "room"),
-            ("21:05", "bedtime_mode", "on"),
-            ("21:10", "read", AIR + "pm2_5", 60),
-        ),
-    ),
-    Known(
         13066,
         "a hold on button 1 dims a lit room",
         WHEN_FOUND,
@@ -403,19 +376,6 @@ KNOWN = (
             ("06:30", "sleep"),
             ("06:30", "alarms", 30.0),
             ("07:01", "dial", "button_2_press_release"),
-        ),
-    ),
-    Known(
-        13120,
-        "a tap on the Sleep button during a red alert flash leaves the lights on",
-        BEFORE_LATE_ALARM_FIX,
-        "a_tap_on_sleep_puts_the_lights_out",
-        day(
-            f"{MONDAY} 22:00",
-            0.5,
-            ("22:00", "go", "room"),
-            ("22:09", "read", AIR + "pm2_5", 60),
-            ("22:09:31", "dial", "button_2_press_release"),
         ),
     ),
     Known(

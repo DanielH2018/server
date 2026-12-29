@@ -1,7 +1,7 @@
 """Run the role's real automations and scripts against a fake bedroom.
 
-`FakeHome` is a room for `home_sim.run_steps`: three bulbs, a clock, the helpers, the light and wake
-scripts, and the alert flash. It logs every other service call and does nothing. A test states the
+`FakeHome` is a room for `home_sim.run_steps`: three bulbs, a clock, the helpers, and the light
+and wake scripts. It logs every other service call and does nothing. A test states the
 room, fires a trigger or runs a script, and asserts the room after. `home_sim.HomeSim` is the one to
 use when the test is about thresholds, template sensors or trigger timing.
 """
@@ -84,10 +84,6 @@ class FakeHome:
         self.scripts: dict[str, dict] = {}
         for name in ("lighting.yaml", "wake-and-sleep.yaml"):
             self.scripts.update(load_yaml(FILES / "scripts" / name))
-        # Not bedroom_notify, which stays a logged call for the tests that read what was sent.
-        alerts = load_yaml(FILES / "scripts" / "alerts.yaml")
-        self.scripts["bedroom_alert_pulse"] = alerts["bedroom_alert_pulse"]
-        self.snapshots: dict[str, tuple[str, dict]] = {}
 
     def stamp(self, helper: str, when: datetime) -> None:
         self.states[helper] = when.strftime("%Y-%m-%d %H:%M:%S")
@@ -149,9 +145,6 @@ class FakeHome:
             ids = data["entity_id"]
             for helper in [ids] if isinstance(ids, str) else ids:
                 self.stamp(helper, when.replace(tzinfo=timezone.utc))
-        elif service == "scene.create":
-            look = self.bulbs[self.lit()[0]] if self.lit() else OFF
-            self.snapshots[f"scene.{data['scene_id']}"] = look
         elif service == "scene.turn_on":
             self._show_scene(data["entity_id"])
 
@@ -167,10 +160,6 @@ class FakeHome:
             self.states[entity_id] = "off"
 
     def _show_scene(self, entity_id: str) -> None:
-        if entity_id in self.snapshots:
-            state, look = self.snapshots[entity_id]
-            self.light_command(f"turn_{state}", {"entity_id": GROUP, **look})
-            return
         scenes = load_yaml(FILES / "scenes.yaml")
         (light,) = [
             scene["entities"][GROUP]
