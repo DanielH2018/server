@@ -26,16 +26,14 @@ CLI changes. `FLUX_KEEPS_BUT_REFUSED` in `renderer/renderer_lib/flux_probe.py` n
 corpus value, and CI's flux probe holds both readers to the pinned CLI.
 
 `secret.py set` refuses a value through this module, and the flux probe holds it to the pinned
-CLI. It imports the standard library and PyYAML only. `docs/deploy/homelab-render.md` is the
-operator's page.
+CLI. `docs/deploy/homelab-render.md` is the operator's page.
 """
 
 import re
 
 import yaml
 
-# Restated because the filter plugin loads this module by path and cannot import `lib`.
-_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+from lib import yaml_fast
 
 _FIELD_UNSAFE = frozenset(",[]{}?\t\r\n\x85\u2028\u2029")
 
@@ -86,11 +84,10 @@ def go_yaml_v2_types(text: str) -> bool:
 
 def yaml_1_1_keeps(text: str) -> bool:
     """Whether PyYAML's `safe_load` reads the bare text `text` back as exactly `text`."""
-    # libyaml's parser refuses a str subclass, which Ansible hands a filter, so the text is copied
-    # out.
+    # libyaml's parser refuses a str subclass, so the text is copied out.
     plain = str.__str__(text)
     try:
-        return yaml.load(plain, Loader=_LOADER) == plain
+        return yaml_fast.safe_load(plain) == plain
     except yaml.YAMLError, ValueError:
         return False
 
