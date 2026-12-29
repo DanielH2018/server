@@ -25,7 +25,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date, datetime, time, timedelta, timezone
 
 from airflow.providers.postgres.hooks.postgres import PostgresHook
-from airflow.sdk import Asset, dag, task
+from airflow.sdk import dag, task
 from airflow.sdk.exceptions import AirflowSkipException
 from airflow.timetables.interval import CronDataIntervalTimetable
 from kubernetes.client import models as k8s
@@ -33,6 +33,19 @@ from kubernetes.client import models as k8s
 from .warehouse import DayNotHeld, TableRows, check_day, interval_day, load_day
 
 WAREHOUSE_CONN = "warehouse"
+# An `executor_config` for a task that does not fit the pod template's memory limit.
+ONE_GIB_MEMORY = {
+    "pod_override": k8s.V1Pod(
+        spec=k8s.V1PodSpec(
+            containers=[
+                k8s.V1Container(
+                    name="base",
+                    resources=k8s.V1ResourceRequirements(limits={"memory": "1Gi"}),
+                )
+            ]
+        )
+    )
+}
 
 
 def secret_env(name: str, *, secret: str, key: str) -> dict[str, object]:
@@ -92,10 +105,7 @@ def daily_rollup(
         tags=["warehouse", tag],
     )
     def rollup() -> None:
-        @task(
-            outlets=[Asset(f"warehouse://{name.replace('.', '/')}") for name in tables],
-            executor_config=load_config or {},
-        )
+        @task(executor_config=load_config or {})
         def load(data_interval_start: datetime | None = None) -> dict:
             day = interval_day(data_interval_start)
             try:

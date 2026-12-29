@@ -14,7 +14,7 @@ import copy
 import functools
 import re
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import cast
 
 import jinja2
@@ -108,8 +108,9 @@ def used_builders(role_dir: Path) -> tuple[str, ...]:
 def image_users(path: str, roles: Path = K8S_ROLES) -> frozenset[str]:
     """The other roles whose pods run an image that the repo file `path` is an input of.
 
-    An input is the building role's `defaults/main.yml`, which holds the build's variables, or
-    a file its `image_builder_builds` reads through `role_file()`.
+    An input is the building role's `defaults/main.yml`, which holds the build's variables, a
+    file its `image_builder_builds` reads through `role_file()`, or a file under a folder one
+    of those names.
     """
     at = role_of(path)
     if at is None or not (roles / at.role / "defaults" / "main.yml").is_file():
@@ -119,7 +120,8 @@ def image_users(path: str, roles: Path = K8S_ROLES) -> frozenset[str]:
         for site in image_builder_sites(roles / at.role)
         for name in re.findall(r"role_file\('([^']+)'\)", str(site.vars))
     }
-    if path.removeprefix(f"k8s/roles/{at.role}/") not in inputs:
+    inside = PurePosixPath(path.removeprefix(f"k8s/roles/{at.role}/"))
+    if not inputs.intersection(map(str, (inside, *inside.parents))):
         return frozenset()
     return frozenset(
         role.name for role in roles.iterdir() if at.role in used_builders(role)

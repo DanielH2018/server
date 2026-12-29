@@ -39,10 +39,6 @@ def deployment(ctx: Context) -> Manifest:
         "HOMELAB_FILE_ROOT": SOURCE_ROOT,
         # Trusted host for the MCP transport's DNS-rebinding guard (else 421).
         "MCP_PUBLIC_HOST": f"mcp.local.{domain}",
-        # Only hostnames under the routed zone on Traefik's HTTPS port; unset, the tool
-        # refuses every target.
-        "CERT_EXPIRY_DOMAINS": domain,
-        "CERT_EXPIRY_PORTS": "443",
         "PORT": str(port),
         "PYTHONDONTWRITEBYTECODE": "1",
         "TZ": ctx["tz"],

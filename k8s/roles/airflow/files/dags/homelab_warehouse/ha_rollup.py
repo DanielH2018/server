@@ -57,8 +57,6 @@ DDL = (
     "PRIMARY KEY (day, entity_id))",
 )
 
-# kube-router admits a new pod's traffic a few seconds after the pod starts (ADR 0009).
-
 
 @dataclass(frozen=True)
 class Sensor:
