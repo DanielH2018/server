@@ -4,7 +4,8 @@ A CronJob in `longhorn-system` that labels Longhorn Volume CRs with the recurrin
 their tier names and sets each Volume's backup target
 (`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:plan`). It is the only writer of
 those labels. A patch that moves a volume into another tier also stamps the time it moved, which
-`longhorn-backup-health` reads.
+`longhorn-backup-health` reads. The job also holds a snapshot limit on the volume of each listed
+claim.
 
 It does not touch the CSI sidecar Deployments
 (`k8s/roles/longhorn-reconcile/tests/test_longhorn_reconcile_render.py::test_the_role_grants_nothing_on_deployments`).
@@ -42,9 +43,20 @@ gate Job in `longhorn-reconcile-verify`. It changes state with no human in the l
 authority is written here to keep a later edit from widening it.
 
 - **Writes, and nothing else.**
-  - A JSON merge patch on a `volumes.longhorn.io` object. It touches only the label keys
+  - A JSON merge patch of `spec.snapshotMaxSize` on the volume bound to a claim in
+    `k8s/roles/longhorn-reconcile/defaults/main.yml:longhorn_reconcile_k8s_snapshot_limit_claims`,
+    set to twice the volume's `spec.size`
+    (`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:hold_snapshot_limits`). It is a
+    patch of its own, sent after every tier patch, so a limit Longhorn refuses blocks no tier
+    change and still fails the run
+    (`tests/test_longhorn_reconcile_limit.py::test_a_refused_limit_blocks_no_tier_change_and_fails_the_run`).
+    No other volume's limit is written, and a claim with no bound volume gets none
+    (`tests/test_longhorn_reconcile_limit.py::test_only_the_volume_bound_to_a_listed_claim_takes_twice_its_size`).
+    The operator ruled on 2026-12-29 that this job sets the limit, so that a Job, its account and
+    its grants could go.
+  - A JSON merge patch on a `volumes.longhorn.io` object for its tier. It touches only the label keys
     `recurring-job-group.longhorn.io/{default, no-backup, weekly-backup-d0..d6}`,
-    `spec.backupTargetName` and the annotation below. One patch per volume that must move,
+    `spec.backupTargetName` and the annotation below. One tier patch per volume that must move,
     labels, target and annotation together.
   - The same patch carries the per-job label `recurring-job.longhorn.io/trim`. The
     script never writes a `recurring-job-group.longhorn.io/trim` key.
@@ -82,15 +94,15 @@ authority is written here to keep a later edit from widening it.
   prints `would patch ...` lines with no write. Run it with a read-only credential before a
   change to the script or to a tier list; on a converged cluster it prints no `would patch`
   line.
-- **RBAC is the verbs the script calls, and the target arm adds none.** `list` and `patch` on
+- **RBAC is the verbs the script calls. The target arm and the snapshot limit add none.**
+  `list` and `patch` on
   `volumes.longhorn.io`, and a ClusterRole with `list` on `persistentvolumeclaims`. No grant
   reaches a Deployment. `get` on volumes is absent because the script lists once and never
   reads a single volume. ENFORCED:
   `tests/k8s/rbac/test_rbac_against_rest_script.py::test_the_longhorn_reconcile_role_grants_every_call_its_script_makes`.
 - **An admission policy keeps a Volume's owner references out of the job's reach.**
-  `k8s/roles/longhorn-reconcile/builder.py:admission_policy` covers this job and
-  `jellyfin-snapshot-cap`, the two accounts that may patch every Volume. Another job that gains
-  that verb needs its account there:
+  `k8s/roles/longhorn-reconcile/builder.py:admission_policy` covers this job, which may patch
+  every Volume. Another job that gains that verb needs its account there:
   `tests/longhorn/test_longhorn_write_policies.py::test_no_job_that_may_patch_a_volume_can_give_it_an_owner`.
 - **A failed read writes nothing.** Both lists are read before the first patch. A refused patch
   fails the run (exit 1); the next hourly run retries.

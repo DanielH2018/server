@@ -105,7 +105,8 @@ Each installer also holds its own version at every start:
 ## Why the snapshot cap is 16 GiB and deliberately loose
 
 Longhorn accepts no cap smaller than twice the volume's size, and a full cap refuses a new
-snapshot rather than pruning an old one. The role doc has the rules. About 1.9 GiB of snapshots
+snapshot rather than pruning an old one. The hourly `longhorn-reconcile` job sets the cap. The
+role doc has the rules. About 1.9 GiB of snapshots
 sat against the cap on 2026-09-10.
 
 The cap can still fill over a long time. The copy from before the last image change has no age
@@ -149,7 +150,7 @@ inferred from the logs on 2026-12-28: `ffmpeg` runs to the end of a file without
 video copy carries `-readrate`. The hardware-decode codec list is not written down. Read all
 three under Dashboard > Playback > Transcoding.
 
-## What the verify Jobs check
+## What the verify Job checks
 
 `k8s/roles/jellyfin/builder.py:verify_job` runs `files/jellyfin_verify.py`, which makes two
 checks. The render node opens. The library sits at the depth Jellyfin's database expects, with a
@@ -162,8 +163,7 @@ API, so it needs no NetworkPolicy entry and no Role.
 No Job checks the VAAPI encode or HDR tone mapping. The Job image has no `ffmpeg`, and Jobs here
 may not spawn a process or open a socket. The operator ruled that both checks are dropped.
 
-`k8s/roles/jellyfin/builder.py:snapshot_cap_job` sets the snapshot cap. Every change that rolls
-Jellyfin renames both Jobs, so Flux runs them again.
+Every change that rolls Jellyfin renames the Job, so Flux runs it again.
 
 ## Why it works this way
 

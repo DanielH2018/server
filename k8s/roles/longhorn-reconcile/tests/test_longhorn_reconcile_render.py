@@ -12,6 +12,7 @@ import json
 import longhorn_reconcile as lr
 from _helpers import load_defaults
 from _k8s_render import render_role_template
+from _role_copy import env_of
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
@@ -44,6 +45,15 @@ def test_the_configmap_tiers_are_the_three_lists_of_the_role_defaults(tmp_path):
     # Non-vacuity: each list has members, so an equality of two empty lists cannot pass.
     assert tiers["r2"] and tiers["weekly"] and tiers["nobackup"]
     assert "homelab/traefik-acme" in tiers["r2"]
+
+
+def test_the_cronjob_limits_the_snapshots_of_jellyfins_claim_alone():
+    """Named member: a claim renamed in jellyfin's defaults would leave the job limiting nothing."""
+    # fact: k8s/roles/jellyfin/CLAUDE.md#The snapshot cap is deliberately loose and derived from the PVC size; keep the pre-apply snapshot armed
+    (cronjob,) = _docs("cronjob.yaml")
+    claim = load_defaults(K8S_ROLES / "jellyfin")["jellyfin_k8s_claim"]
+    env = env_of(cronjob["spec"]["jobTemplate"])
+    assert env["RECONCILE_SNAPSHOT_LIMIT_CLAIMS"] == f"homelab/{claim}"
 
 
 def test_the_role_grants_nothing_on_deployments():

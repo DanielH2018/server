@@ -21,56 +21,9 @@ from _script_rbac import (
 )
 from lib import yaml_fast
 from lib.json_types import as_object_list
-from lib.tag_kinds import PRECHECK, VERIFY
+from lib.tag_kinds import PRECHECK
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
-from renderer.renderer_lib.context import load_stubs
-
-
-def _jellyfin_cap_calls(monkeypatch) -> list[tuple[str, str]]:
-    """D5's jellyfin cap: the Job script's calls on an uncapped volume, its longest path.
-
-    The replies hold the claim bound and the cap unset, so the script goes on from the reads
-    to the patch and every call it can make is recorded.
-    """
-    script = role_script(monkeypatch, "jellyfin", "jellyfin_snapshot_cap")
-
-    def reply(_method: str, path: str) -> tuple[int, dict]:
-        if path.endswith("/jellyfin-config"):
-            return 200, {"spec": {"volumeName": "pvc-4f1c"}}
-        return 200, {"spec": {"snapshotMaxSize": "0"}}
-
-    kube, calls = recorder(script.Kube, reply)
-
-    env = {
-        "CAP_NAMESPACE": "homelab",
-        "CAP_CLAIM": "jellyfin-config",
-        "CAP_MAX_SIZE": "17179869184",
-    }
-    assert script.main([], env, kube) == 0
-    assert [method for method, _ in calls] == ["GET", "GET", "PATCH"]
-    return calls
-
-
-def _jellyfin_cap_rbac(tmp_path) -> list[dict]:
-    stubs = tmp_path / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(stubs)]) == 0
-    text = cluster.render_tag("jellyfin", load_stubs(stubs)).kinds[VERIFY]["rbac.yaml"]
-    return as_object_list(list(yaml_fast.safe_load_all(text)), "jellyfin rbac.yaml")
-
-
-def test_the_jellyfin_cap_role_grants_every_call_its_script_makes(
-    monkeypatch, tmp_path
-) -> None:
-    needs = rest_needs(_jellyfin_cap_calls(monkeypatch))
-    # The plan's grant set for the cap (*jellyfin's cap*).
-    assert needs == {
-        ("homelab", "", "persistentvolumeclaims", "get", "jellyfin-config"),
-        ("longhorn-system", "longhorn.io", "volumes", "get", "pvc-4f1c"),
-        ("longhorn-system", "longhorn.io", "volumes", "patch", "pvc-4f1c"),
-    }
-    granted = grants(_jellyfin_cap_rbac(tmp_path), "homelab", "jellyfin-snapshot-cap")
-    assert missing(needs, granted) == []
 
 
 def _pihole_guard_calls(monkeypatch) -> list[tuple[str, str]]:
@@ -142,8 +95,9 @@ def test_the_home_ips_role_grants_every_call_its_script_makes(monkeypatch) -> No
 def _reconcile_calls(monkeypatch, tmp_path) -> list[tuple[str, str]]:
     """H1.6: the longhorn-reconcile CronJob's calls on a run that has every write to make.
 
-    One volume sits in a group it must leave, so the run lists both collections and patches the
-    volume. It makes no Deployment call: the CSI request is a Longhorn Setting.
+    One volume sits in a group it must leave and lacks its claim's snapshot limit, so the run lists
+    both collections and sends both patches. It makes no Deployment call: the CSI request is a
+    Longhorn Setting.
     """
     script = role_script(monkeypatch, "longhorn-reconcile", "longhorn_reconcile")
     volume = {
@@ -154,13 +108,18 @@ def _reconcile_calls(monkeypatch, tmp_path) -> list[tuple[str, str]]:
         "status": {
             "kubernetesStatus": {"namespace": "homelab", "pvcName": "crowdsec-db"}
         },
+        "spec": {"size": "8589934592"},
+    }
+    claim = {
+        "metadata": {"namespace": "homelab", "name": "crowdsec-db"},
+        "spec": {"volumeName": "pvc-1"},
     }
 
     def reply(_method: str, path: str) -> tuple[int, dict]:
         if path.endswith("/volumes"):
             return 200, {"items": [volume]}
         if path == "/api/v1/persistentvolumeclaims":
-            return 200, {"items": []}
+            return 200, {"items": [claim]}
         return 200, {}
 
     kube, calls = recorder(script.Kube, reply)
@@ -172,9 +131,10 @@ def _reconcile_calls(monkeypatch, tmp_path) -> list[tuple[str, str]]:
     env = {
         "RECONCILE_NAMESPACE": "longhorn-system",
         "RECONCILE_TIERS_FILE": str(tiers),
+        "RECONCILE_SNAPSHOT_LIMIT_CLAIMS": "homelab/crowdsec-db",
     }
     assert script.main([], env, kube) == 0
-    assert [m for m, _ in calls].count("PATCH") == 1
+    assert [m for m, _ in calls].count("PATCH") == 2
     return calls
 
 
