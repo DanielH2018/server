@@ -5,7 +5,6 @@ status: Superseded by ADR-0024
 date: 2026-09-02
 governs:
   - "scripts/diagnostics/probe_lib/ha.py#state the floor instead of leaving it to the platform default"
-  - "k8s/roles/homelab-mcp/files/safe_reads.py#state the floor instead of leaving it to the platform default"
 ---
 
 # Code Scanning on Default Setup
