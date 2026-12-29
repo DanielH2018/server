@@ -85,15 +85,19 @@ def test_no_host_component_schedules_a_reaper() -> None:
     )
 
 
-@pytest.mark.parametrize("unit", ["templates/reap.service.j2", "units/reap.service"])
-def test_a_scratch_unit_naming_a_reaper_is_flagged(tmp_path: Path, unit: str) -> None:
+@pytest.mark.parametrize(
+    "relative", ["templates/reap.service.j2", "units/reap.service"]
+)
+def test_a_scratch_unit_naming_a_reaper_is_flagged(
+    tmp_path: Path, relative: str
+) -> None:
     """Red proof: a systemd service whose ExecStart is the reaper, templated or plain."""
-    path = tmp_path / "scratch" / unit
+    path = tmp_path / "scratch" / relative
     path.parent.mkdir(parents=True)
     path.write_text(
         "[Service]\nExecStart=/srv/server/scripts/backup/longhorn_reap.py backups --apply\n"
     )
-    assert scheduled_reapers(tmp_path) == [(f"scratch/{unit}", "longhorn_reap.py")]
+    assert scheduled_reapers(tmp_path) == [(f"scratch/{relative}", "longhorn_reap.py")]
 
 
 # A CronJob that mounts a script ConfigMap names the reaper only in that ConfigMap's data.
