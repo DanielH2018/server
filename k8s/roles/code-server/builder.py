@@ -100,11 +100,6 @@ def deployment(ctx: Context) -> Manifest:
             # .profile's owner differs from PUID, which defaults to 911.
             *workload.lsio_env(ctx),
             {"name": "S6_READ_ONLY_ROOT", "value": "1"},
-            {
-                "name": "EXTENSIONS_GALLERY",
-                "value": '{"serviceUrl": "https://open-vsx.org/vscode/gallery", '
-                '"itemUrl": "https://open-vsx.org/vscode/item"}',
-            },
         ],
         "envFrom": [{"secretRef": {"name": "code-server-env"}}],
         "volumeMounts": [
