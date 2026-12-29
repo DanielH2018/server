@@ -181,47 +181,102 @@ def test_a_pin_set_outside_its_role_file_is_flagged(repo, capsys, path, text):
 
 
 OLD_K3S, LOWER_K3S = "v1.37.1+k3s1", "v1.37.0+k3s1"
+SUM_A, SUM_B = "a" * 64, "b" * 64
+
+
+def _k3s(version: str | None, ack: str | None = None, digest: str | None = SUM_B):
+    return cluster_pins.K3sPin(version, ack, digest)
+
+
+def _k3s_file(version: str, digest: str = SUM_A) -> str:
+    return f"k3s_version: {version}\nk3s_binary_sha256_amd64: {digest}\n"
+
+
+OLD = _k3s(OLD_K3S, digest=SUM_A)
 
 
 def test_a_k3s_decrease_without_the_acknowledgement_is_flagged(repo, capsys):
-    base = _commit(repo, {K3S: f"k3s_version: {OLD_K3S}\n"})
-    head = _commit(repo, {K3S: f"k3s_version: {LOWER_K3S}\n"})
+    base = _commit(repo, {K3S: _k3s_file(OLD_K3S)})
+    head = _commit(repo, {K3S: _k3s_file(LOWER_K3S, SUM_B)})
     assert cluster_pins.check(base, head, repo) == cluster_pins.REFUSED
     err = capsys.readouterr().err
     assert "k3s_version decreases from v1.37.1+k3s1 to v1.37.0+k3s1" in err
 
 
 def test_a_k3s_decrease_acknowledged_at_the_new_pin_is_clean():
-    assert cluster_pins.k3s_problems(OLD_K3S, LOWER_K3S, LOWER_K3S) == []
+    assert cluster_pins.k3s_problems(OLD, _k3s(LOWER_K3S, LOWER_K3S)) == []
 
 
 def test_a_k3s_decrease_acknowledged_at_another_version_is_flagged():
-    assert len(cluster_pins.k3s_problems(OLD_K3S, LOWER_K3S, "v1.36.0+k3s1")) == 1
+    assert len(cluster_pins.k3s_problems(OLD, _k3s(LOWER_K3S, "v1.36.0+k3s1"))) == 1
 
 
 def test_a_k3s_suffix_decrease_is_a_decrease():
-    assert len(cluster_pins.k3s_problems("v1.37.1+k3s2", OLD_K3S, None)) == 1
+    assert (
+        len(
+            cluster_pins.k3s_problems(_k3s("v1.37.1+k3s2", digest=SUM_A), _k3s(OLD_K3S))
+        )
+        == 1
+    )
 
 
 def test_a_k3s_raise_that_leaves_the_key_set_is_flagged():
-    flagged = cluster_pins.k3s_problems(OLD_K3S, "v1.37.2+k3s1", OLD_K3S)
+    flagged = cluster_pins.k3s_problems(OLD, _k3s("v1.37.2+k3s1", OLD_K3S))
     assert len(flagged) == 1
     assert "Remove the key" in flagged[0]
 
 
 def test_a_k3s_pin_that_is_not_a_version_is_unjudged():
     with pytest.raises(cluster_pin.Unjudged):
-        cluster_pins.k3s_problems(OLD_K3S, "latest", None)
+        cluster_pins.k3s_problems(OLD, _k3s("latest"))
 
 
 def test_the_real_tree_holds_a_k3s_pin_the_check_can_read():
     """The subject the check reads exists at HEAD, so a moved file cannot silently skip it."""
-    pin, ack = cluster_pins.k3s_values_at("HEAD")
-    assert cluster_pins.K3S_VERSION.fullmatch(pin or "")
-    assert ack is None or ack == pin
+    pin = cluster_pins.k3s_values_at("HEAD")
+    assert cluster_pins.K3S_VERSION.fullmatch(pin.version or "")
+    assert cluster_pins.K3S_SUM.fullmatch(pin.binary_sum or "")
+    assert pin.ack is None or pin.ack == pin.version
 
 
 def test_a_k3s_pin_present_at_the_base_and_gone_at_the_head_is_flagged():
-    flagged = cluster_pins.k3s_problems(OLD_K3S, None, None)
+    flagged = cluster_pins.k3s_problems(OLD, _k3s(None, digest=None))
     assert len(flagged) == 1
     assert "is gone at the head" in flagged[0]
+
+
+@pytest.mark.parametrize(
+    ("version", "digest", "verdict", "said"),
+    [
+        pytest.param("v1.37.2+k3s1", SUM_B, cluster_pins.CLEAN, "", id="both-moved"),
+        pytest.param(OLD_K3S, SUM_B, cluster_pins.CLEAN, "", id="sum-alone"),
+        pytest.param(
+            "v1.37.2+k3s1",
+            SUM_A,
+            cluster_pins.REFUSED,
+            "k3s_binary_sha256_amd64 did not",
+            id="version-without-sum",
+        ),
+        pytest.param(
+            OLD_K3S,
+            "abc123",
+            cluster_pins.REFUSED,
+            "not 64 lowercase hex digits",
+            id="malformed-sum-alone",
+        ),
+    ],
+)
+def test_the_k3s_version_and_binary_sum_move_together(
+    repo, capsys, version, digest, verdict, said
+):
+    base = _commit(repo, {K3S: _k3s_file(OLD_K3S)})
+    head = _commit(repo, {K3S: _k3s_file(version, digest)})
+    assert cluster_pins.check(base, head, repo) == verdict
+    assert said in capsys.readouterr().err
+
+
+def test_a_k3s_sum_missing_at_the_head_is_unjudged(repo, capsys):
+    base = _commit(repo, {K3S: _k3s_file(OLD_K3S)})
+    head = _commit(repo, {K3S: f"k3s_version: {OLD_K3S}\n"})
+    assert cluster_pins.check(base, head, repo) == cluster_pins.UNJUDGED
+    assert "cannot judge" in capsys.readouterr().err

@@ -140,11 +140,12 @@ REPORTS = {
         workflow="stale-branches",
         title="Branches on origin are idle with no open PR and no claim",
         note=(
-            "Each branch listed has had no commit for a week, and no open PR or findings "
-            "claim holds it. Open a PR for it, or delete it with "
-            "`git push origin --delete <branch>`. An empty list means the report could not "
-            "read the open PRs, the claims or origin's branches; the step log names which. "
-            "`scripts/dev/stale_branches.py` has the rules."
+            "Each branch listed has had no commit for a week, and no open PR, findings claim "
+            "or Dependency Dashboard entry holds it. Open a PR for it, or delete it with "
+            "`git push origin --delete <branch>`. Delete a `renovate/*` branch only once "
+            "master has the version it writes. An empty list means the report could not read "
+            "the open PRs, the claims, origin's branches or the dashboard; the step log names "
+            "which. `scripts/dev/stale_branches.py` has the rules."
         ),
         cancel_is_timeout=True,
     ),

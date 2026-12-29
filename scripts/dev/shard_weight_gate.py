@@ -317,23 +317,6 @@ def runner_weights(reports: list[str]) -> dict[str, float]:
     return {m: round(statistics.median(v), 2) for m, v in sorted(seen.items())}
 
 
-def write_runner_weights(
-    reports: list[str], keep: list[str], path: Path = module_weights.PATH
-) -> dict[str, float]:
-    """Rewrite the runner table from `reports`, for the modules in `keep`; return it.
-
-    A run on a pull request also measures the modules that PR adds, which may never land.
-    """
-    kept = set(keep)
-    table = {m: s for m, s in runner_weights(reports).items() if m in kept}
-    if not table:
-        raise ValueError(
-            "no durations line in any report, so there is nothing to record"
-        )
-    _write_weights(table, path)
-    return table
-
-
 def _write_weights(table: dict[str, float], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(table, indent=1, sort_keys=True) + "\n")
@@ -344,8 +327,8 @@ def refresh_runner_weights(
 ) -> list[str]:
     """Merge the medians in `reports` into the runner table; return the modules it wrote.
 
-    A merge, not `write_runner_weights`'s rewrite: most of the runs it reads ran a selection,
-    so a rewrite would drop each module they did not measure. A module the table lacks is added, a present one is rewritten only when `drifted`
+    A merge, not a rewrite: most of the runs it reads ran a selection, so a rewrite would drop
+    each module they did not measure. A module the table lacks is added, a present one is rewritten only when `drifted`
     judges it out of band, and a module no longer in `keep` is dropped. A module the reports
     did not measure keeps its row, so a module that skipped on these runs is not packed cold.
     """

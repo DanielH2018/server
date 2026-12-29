@@ -113,8 +113,7 @@ For each test the operator agreed to:
 1. Delete it, or rewrite it against the behaviour. A parametrised rewrite of copies asserts
    the set of subjects it covers, so a subject that drops out fails the test.
 2. Delete any fixture, helper or constant that nothing else uses.
-3. Delete production code that only the removed test called. `uv run pytest
-   tests/repo/ratchets/test_vulture_test_only_names.py` names it.
+3. Delete production code that only the removed test called. `uv run --frozen vulture` names it.
 4. Find every document that cites the node id with `git grep -nF "<file>::<name>" -- '*.md'`.
    Re-point each one, or drop the citation.
    `tests/repo/docs/test_documented_paths_exist.py::test_every_cited_test_exists` fails on a cited

@@ -78,7 +78,7 @@ def test_the_read_only_check_rejects_a_write_verb():
 
 
 # Disabling a plugin removes its skills from every session in this repo, and nothing says so.
-PLUGINS_ALLOWED_TO_BE_DISABLED = frozenset({"superpowers@claude-plugins-official"})
+PLUGINS_ALLOWED_TO_BE_DISABLED: frozenset[str] = frozenset()
 
 
 def disabled_plugins(data: dict) -> set[str]:

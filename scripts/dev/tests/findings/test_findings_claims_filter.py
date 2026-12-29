@@ -13,7 +13,7 @@ DOTFILES = "DanielH2018/dotfiles"
 
 
 def _held(number: int, worktree: str) -> dict:
-    return make_issue(number, comments=[claim_comment(worktree, None, "t")])
+    return make_issue(number, comments=[claim_comment(worktree, "t")])
 
 
 def _batch(branch: str, *, repo: str = "DanielH2018/server", removed_at=None) -> Batch:

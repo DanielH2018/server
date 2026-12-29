@@ -1,10 +1,8 @@
-"""The filter census left from removing ansible-core (ADR-0029).
-
-Every filter and test name a tracked `*.j2` uses is registered in the renderer's strict
+"""Every filter and test name a tracked `*.j2` uses is registered in the renderer's strict
 environment: Jinja's built-ins, `renderer_lib/jinja_filters.py` and the repo's template
 filters.
 
-Run: uv run pytest tests/repo/census_rows/test_ansible_core_census.py
+Run: uv run pytest tests/repo/census_rows/test_template_filters_are_registered.py
 """
 
 from pathlib import Path
@@ -42,7 +40,7 @@ def test_every_filter_and_test_a_template_uses_is_registered():
 
 
 def test_the_filter_census_reads_a_template_that_uses_regex_replace():
-    """The plan names `b64encode`, which no tracked template uses."""
+    """A glob that matched no template would pass the census above."""
     env = strict_env(SHARED_TPL)
     assert any(
         node.name == "regex_replace"

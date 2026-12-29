@@ -57,7 +57,6 @@ def test_claim_refuses_a_blocked_issue_and_names_the_way_out():
         plan_claim(
             typed(blocked(7195, _blocker(7178))),
             worktree="wt",
-            session=None,
             when="now",
             today=TODAY,
             open_milestones=frozenset(),

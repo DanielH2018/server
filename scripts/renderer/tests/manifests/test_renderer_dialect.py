@@ -12,7 +12,7 @@ from pathlib import Path
 
 import jinja2
 import pytest
-from _dialect_cases import CASES, FIXTURES
+from _dialect_cases import CASES
 from _dialect_tree import TREE_LITERAL, write_tree
 
 from lib import yaml_fast
@@ -24,7 +24,6 @@ from lib.repo_paths import K8S_ROLES, REPO
 from renderer.renderer_lib.cluster import RenderError, render_tag
 from renderer.renderer_lib.dialect import (
     FILTERS,
-    LOOKUPS,
     TESTS,
     Construct,
     off_the_list,
@@ -36,8 +35,7 @@ ADR = REPO / "docs" / "adr" / "0028-the-renderer-supports-a-closed-jinja-subset.
 
 def _render(tmp_path: Path, template: str, variables: dict) -> str:
     (tmp_path / "case.j2").write_text(template)
-    ctx = {**variables, "lookup_dir": str(FIXTURES)}
-    return render_file(renderer_env(tmp_path), "case.j2", ctx)
+    return render_file(renderer_env(tmp_path), "case.j2", variables)
 
 
 def _tree_render(tmp_path: Path, stubs: dict | None = None, **kwargs) -> str:
@@ -55,9 +53,7 @@ def test_a_construct_renders_its_literal(tmp_path, case):
 
 def test_every_construct_on_the_list_has_a_spec_case():
     assert {(c.kind, c.name) for c in CASES} == (
-        {("filter", name) for name in FILTERS}
-        | {("test", name) for name in TESTS}
-        | {("lookup", name) for name in LOOKUPS}
+        {("filter", name) for name in FILTERS} | {("test", name) for name in TESTS}
     )
 
 
@@ -83,24 +79,6 @@ def test_an_off_the_list_filter_or_test_fails_the_render_and_the_census(
 ):
     assert off_the_list(source) == {Construct(kind, name)}
     with pytest.raises(jinja2.TemplateAssertionError, match=name):
-        _render(tmp_path, source, {})
-
-
-@pytest.mark.parametrize(
-    ("kind", "argument"),
-    [
-        ("env", "'HOME'"),
-        ("pipe", "'base64 -w0 ' ~ lookup_dir ~ '/text.txt'"),
-        ("ansible.builtin.template", "lookup_dir ~ '/inner.j2'"),
-        ("template", "lookup_dir ~ '/inner.j2'"),
-    ],
-)
-def test_an_off_the_list_lookup_fails_the_render_and_the_census(
-    tmp_path, kind, argument
-):
-    source = f"{{{{ lookup('{kind}', {argument}) }}}}"
-    assert off_the_list(source) == {Construct("lookup", kind)}
-    with pytest.raises(jinja2.TemplateRuntimeError, match=re.escape(kind)):
         _render(tmp_path, source, {})
 
 
@@ -172,4 +150,3 @@ def _adr_table(heading: str) -> set[str]:
 def test_the_adr_tables_name_the_literal_sets():
     assert _adr_table("Filters") == FILTERS
     assert _adr_table("Tests") == TESTS
-    assert _adr_table("Lookups") == LOOKUPS

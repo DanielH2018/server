@@ -54,8 +54,7 @@ so everything after it runs unchanged: the restart stamp, the prune label, place
 five secret rules, the bundle, the round trip and the render-diff gates.
 
 A role moved only when its render matched the Jinja render after YAML normalisation, in stub and
-placeholder mode. [`python-builders.retirements.yml`](background/python-builders.retirements.yml)
-lists the names the migration retired, and a test fails while any of them is still referenced. A
+placeholder mode. A retirement list held the names the migration retired until its work closed. A
 census row refuses a new manifest template.
 
 ## Consequences

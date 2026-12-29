@@ -1,7 +1,7 @@
 """Tests for `probe.py readonly-rbac`.
 
 The probe asserts that plain kubectl is still the read-only ServiceAccount. That guarantee is
-what every agent session leans on — Ansible is meant to be the only write path to this cluster —
+what every agent session leans on — `promote` and Flux are meant to be the only write path —
 and nothing else notices if the RBAC widens.
 
 The load-bearing case is `test_a_refused_control_is_inconclusive_not_a_pass`. A probe that only

@@ -8,7 +8,7 @@
   posts one comment on a fixed alert finding it filed, once a whole week after the fix shows
   the alert stayed under budget. It writes no code, closes no issue, changes no label it did
   not file, and writes nothing under the checkout. A finding about `authelia` or `crowdsec` is
-  filed `--manual`, so fan-out never claims it. A log alert on a security event
+  filed `--reserve`, so fan-out never claims it. A log alert on a security event
   (`scripts/dev/backprop_lib/alert_signal.py:UNFILED_ALERTS`) is never filed. `docs/claude/review/production-backprop.md`
   has each signal's budget and the decision table.
 - **Mode (explicit and reversible):** the timer's enable link in this package arms it.
@@ -22,8 +22,7 @@
   landing-verdicts`. The `sweep` signal reads the nightly sweep's check-run annotations through
   `gh api`. The `hooks` signal reads Claude Code's hook events in the telemetry Loki through
   `otelq`, and the `autofix` signal reads autofix-bridge's action lines in the homelab Loki.
-  The `triage` signal reads the triage poller's `homelab_triage_unrouted_falls_total` counter
-  from Prometheus. Every signal reads the register's search results for each subject's name, and the `hooks`
+  Every signal reads the register's search results for each subject's name, and the `hooks`
   signal files to the dotfiles register.
 - **Abort valves:** at most three register writes per signal (`--limit`), new findings before
   touches (`scripts/dev/backprop_lib/register.py:carry_out`), and at most 24
@@ -51,8 +50,7 @@
   targets` and `probe.py alerts` confirm. A `landings: unreadable` line names the host whose
   verdict log it could not read, which `probe.py landing-verdicts` confirms. A `sweep:
   unreadable` line means `gh api` failed or no sweep ran in a week; a `hooks:` or `autofix:`
-  one means that Loki did not answer or held no line in the window. A `triage: unreadable`
-  line means the Prometheus route did not answer. A `findings.py
+  one means that Loki did not answer or held no line in the window. A `findings.py
   history` line means gh or GitHub failed. To review what the loop filed, run `findings.py
   history backprop`, and close a wrong finding as refuted so the next run skips it.
 

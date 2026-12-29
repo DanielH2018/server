@@ -16,7 +16,6 @@ from pathlib import Path
 import pytest
 from _review_fakes import _pipeline, _report
 
-from dev.fanout_lib import telemetry
 from dev.fanout_lib.hook_proof import (
     ATTEMPTS,
     LOG_ENV,
@@ -140,21 +139,6 @@ def test_this_repos_instructions_hook_writes_the_row_the_check_reads():
             env={**os.environ, LOG_ENV: str(log)},
         )
         assert "CLAUDE.md" in log.read_text()
-
-
-def test_a_plain_batch_whose_hooks_did_not_load_reports_failed_and_starts_nothing(
-    capsys,
-):
-    started = []
-    with pytest.raises(SystemExit) as stopped:
-        telemetry.main(
-            ["1345", *ARGV],
-            execvp=lambda *argv: started.append(argv),
-            prove=lambda argv: f"{argv[0]} dropped a file",
-        )
-    assert stopped.value.code == 1 and started == []
-    report = json.loads(capsys.readouterr().out)
-    assert report["is_error"] and "claude dropped a file" in report["result"]
 
 
 def test_a_review_batch_whose_hooks_did_not_load_ends_at_its_first_phase(tmp_path):

@@ -21,7 +21,7 @@ from dev.findings_lib.board import (
 )
 
 BOARD_ID = "PVT_board"
-CLAIMED = (claim_comment("worktree-a", None, "2026-11-18T10:00Z"),)
+CLAIMED = (claim_comment("worktree-a", "2026-11-18T10:00Z"),)
 STATUS_FIELD = {
     "id": "F_status",
     "name": "Status",

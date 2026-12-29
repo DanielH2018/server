@@ -40,7 +40,7 @@ STALE = _facts()
 
 
 def _held_by_other(number=1132):
-    return make_issue(number, comments=[claim_comment(OTHER, None, "t")])
+    return make_issue(number, comments=[claim_comment(OTHER, "t")])
 
 
 def test_claim_reaps_a_stale_claim_and_then_takes_the_issue(capsys):
@@ -86,8 +86,8 @@ def test_claim_does_not_reap_when_the_git_read_fails(capsys):
 
 
 def test_reclaiming_an_issue_this_worktree_holds_exits_0_and_posts_nothing(capsys):
-    """`place launch` re-claims what `place claim` took, and drops an issue refused."""
-    issue = make_issue(1132, comments=[claim_comment(MINE, None, "t")])
+    """`place launch` re-claims what its worktree already holds, and drops an issue refused."""
+    issue = make_issue(1132, comments=[claim_comment(MINE, "t")])
     tools, calls = build_tools(Fakes(issues=[issue], view=issue, worktree_facts=STALE))
     assert main(["claim", "1132", "--worktree", MINE], tools) == 0
     assert f"already claimed by `{MINE}`" in capsys.readouterr().out

@@ -49,12 +49,11 @@ import re
 import subprocess
 import tempfile
 from collections.abc import Iterable, Mapping
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 
 from dev.fanout_lib import operator_hold
-from dev.findings_lib.issue_model import OPERATOR_ASSIST, OPERATOR_ONLY, Issue
 
 TEXTFILE = Path("/var/lib/node-exporter-textfile/fanout_operator_waits.prom")
 REASONS = (
@@ -212,62 +211,6 @@ def render(starts: Mapping[str, list[float]], now: float) -> str:
         lines.append(
             f'homelab_awaiting_operator_oldest_seconds{{reason="{r}"}} {max(0, int(now - oldest))}'
         )
-    return "\n".join(lines) + "\n"
-
-
-ISSUE_STATES = (
-    "free",
-    "claimed",
-    "deferred",
-    "blocked",
-    OPERATOR_ASSIST,
-    OPERATOR_ONLY,
-)
-
-
-def issue_states(issues: Iterable[Issue], today: str) -> dict[str, int]:
-    """How many open `claude` issues sit in each state, read from labels, blockers and claims.
-
-    An operator hold wins, then a Not Before date later than `today` (`deferred`), then an
-    open "blocked by" issue (`blocked`), then a held `Claim:` comment (`claimed`); the rest
-    are `free`. This is an
-    approximation of `findings.py next`, which needs ssh to each batch's host to judge a
-    claim and a PR read to withhold an issue an open PR closes. A stale claim counts as `claimed` here, so the count can read low, and an
-    issue an open PR closes counts as `free`, so it can read high. On 2026-10-18 it read 54
-    against `next`'s 56; the idle rule asks only whether the count is above 0.
-    """
-    out: dict[str, int] = dict.fromkeys(ISSUE_STATES, 0)
-    for issue in issues:
-        if issue.hold:
-            out[issue.hold] += 1
-        elif issue.deferred_on(date.fromisoformat(today)):
-            out["deferred"] += 1
-        elif issue.open_blockers:
-            out["blocked"] += 1
-        elif issue.holder:
-            out["claimed"] += 1
-        else:
-            out["free"] += 1
-    return out
-
-
-def render_queue(states: Mapping[str, int], capacity: Mapping[str, int]) -> str:
-    """The issue-queue and batch-capacity gauge families.
-
-    The live batch count is not written here: `claude_fanout_batch_pids_current`, from
-    `claude-cgroup-metrics.sh`, already has one series per running batch on each host.
-    """
-    lines = [
-        "# HELP findings_issues Open claude-labelled issues by state, from their labels and blockers.",
-        "# TYPE findings_issues gauge",
-        *(f'findings_issues{{state="{s}"}} {states.get(s, 0)}' for s in ISSUE_STATES),
-        "# HELP fanout_batch_capacity The live fan-out batches a host admits.",
-        "# TYPE fanout_batch_capacity gauge",
-        *(
-            f'fanout_batch_capacity{{host="{h}"}} {n}'
-            for h, n in sorted(capacity.items())
-        ),
-    ]
     return "\n".join(lines) + "\n"
 
 

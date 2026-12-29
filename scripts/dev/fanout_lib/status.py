@@ -37,11 +37,9 @@ from dev.fanout_lib.unit_state import (
 STATUS_TIMEOUT_S = 30.0
 # ssh's own exit code when it could not connect or authenticate.
 SSH_FAILED = 255
-# The brief's *Finishing* section names both prefixes. `.claude/hooks/fanout-stop.py` copies both
-# patterns (hooks stay stdlib-only); a test holds the copies equal.
+# The brief's *Finishing* section names both prefixes.
 BLOCKER = re.compile(r"(?im)^(?:needs input|failed):")
 # A batch that lands its own PR owes a VERDICT line: a PR URL alone never says it merged and deployed.
-# `.claude/hooks/fanout-stop.py` copies this pattern too.
 VERDICT = re.compile(r"(?m)^VERDICT:")
 RESULT_TYPE = "result"
 

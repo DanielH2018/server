@@ -58,13 +58,7 @@ from lib.time_limit import time_limit
 # Order is not significant. Every output must sit under docs/, which the hand-edit hook protects.
 GENERATORS: list[tuple[list[str], str]] = [
     (
-        [
-            "scripts/docs/service_catalog.py",
-            "--format",
-            "markdown",
-            "--out",
-            "docs/reference/services.md",
-        ],
+        ["scripts/docs/service_catalog.py", "--out", "docs/reference/services.md"],
         "docs/reference/services.md",
     ),
     (

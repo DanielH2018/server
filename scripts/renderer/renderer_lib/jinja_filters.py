@@ -11,19 +11,13 @@ Each filter covers what the tree's templates call, and refuses an argument they 
 
 Typical usage example:
 
-    env.filters["hash"] = filters.hash_text
+    env.filters["to_uuid"] = filters.to_uuid
 """
 
-import base64
-import hashlib
 import json
 import os
 import re
 import uuid
-
-import yaml
-
-from lib import yaml_fast
 
 # Ansible's fixed namespace for `to_uuid`. A template's stable id depends on this value.
 UUID_NAMESPACE = uuid.UUID("361E6D51-FAEC-444A-9079-341386DA8E2E")
@@ -39,74 +33,8 @@ def _text(value: object) -> str:
     return str(value)
 
 
-def _bytes(value: object, encoding: str = "utf-8") -> bytes:
-    if isinstance(value, bytes):
-        return value
-    return str(value).encode(encoding, "surrogateescape")
-
-
-def b64encode(value: object, encoding: str = "utf-8", urlsafe: bool = False) -> str:
-    """`value` as base64 text, in the URL-safe alphabet when `urlsafe` is set."""
-    encode = base64.urlsafe_b64encode if urlsafe else base64.b64encode
-    return encode(_bytes(value, encoding)).decode()
-
-
-def basename(path: str) -> str:
-    return os.path.basename(path)
-
-
 def dirname(path: str) -> str:
     return os.path.dirname(path)
-
-
-def comment(text: object, style: str = "plain") -> str:
-    """`text` as `#` comment lines, between a bare `#` line above and below.
-
-    Raises:
-        FilterRefused: `style` is not `plain`, the only one the tree uses.
-    """
-    if style != "plain":
-        raise FilterRefused(f"comment: style {style!r} is not supported")
-    *lines, last = str(text).split("\n")
-    body = [f"# {line}" if line else "#" for line in lines]
-    return "\n".join(["#", *body, f"# {last}", "#"])
-
-
-def from_json(value: str | bytes | bytearray) -> object:
-    return json.loads(value)
-
-
-def from_yaml(value: object) -> object:
-    """`value` parsed as YAML, and None or a non-string returned as it came.
-
-    Raises:
-        FilterRefused: `value` is not valid YAML.
-    """
-    if not isinstance(value, str):
-        return value
-    try:
-        return yaml_fast.safe_load(value)
-    except yaml.YAMLError as exc:
-        raise FilterRefused(f"from_yaml: {exc}") from exc
-
-
-def from_yaml_all(value: object) -> object:
-    """Every YAML document in `value`, as a list, and None or a non-string returned as it came.
-
-    Raises:
-        FilterRefused: `value` is not valid YAML.
-    """
-    if not isinstance(value, str):
-        return value
-    try:
-        return list(yaml_fast.safe_load_all(value))
-    except yaml.YAMLError as exc:
-        raise FilterRefused(f"from_yaml_all: {exc}") from exc
-
-
-def hash_text(value: object, hashtype: str = "sha1") -> str:
-    """The hex digest of `value`'s UTF-8 bytes under the hashlib algorithm `hashtype`."""
-    return hashlib.new(hashtype, _bytes(value)).hexdigest()
 
 
 def mandatory(value: object, _msg: str | None = None) -> object:

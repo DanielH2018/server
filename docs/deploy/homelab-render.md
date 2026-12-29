@@ -498,9 +498,9 @@ writer against the YAML 1.2 core schema's own resolution rules with generated st
 ## The Jinja dialect the renderer accepts
 
 [A Limited Jinja for Templates](../adr/0028-the-renderer-supports-a-closed-jinja-subset.md) specifies the Jinja subset
-the cluster render accepts: every filter, test and lookup, and the variable semantics.
-`scripts/renderer/renderer_lib/dialect.py` holds the three literal sets. `renderer_env` holds
-only those filters and tests and refuses any other lookup, so a template off the list fails the
+the cluster render accepts: every filter and test, and the variable semantics.
+`scripts/renderer/renderer_lib/dialect.py` holds the two literal sets. `renderer_env` holds
+only those filters and tests and defines no `lookup`, so a template off the list fails the
 render with an error naming the construct. To add a construct, add it to the literal, the ADR's
 table and a case in `scripts/renderer/tests/_dialect_cases.py`, in one PR.
 
@@ -508,7 +508,7 @@ table and a case in `scripts/renderer/tests/_dialect_cases.py`, in one PR.
 holds every template, variable value and render-key value of the k8s roles to the list. Host and package modes
 render through `strict_env`, which the subset does not bind.
 
-A template names a file it looks up from its role, never from the tree's root.
+A template or a role default names a file from its role, never from the tree's root.
 `role_file('files/x.py')` is the path of a file in the role being rendered, and
 `role_file('files/x.yaml', role='crowdsec')` is one in a sibling role.
 `repo_file('hosts/lib/host_lib.py')` is a path from the repository root, for a file no role
@@ -556,9 +556,6 @@ the map exists (`scripts/renderer/renderer_lib/cluster.py:role_context`).
 
 `scripts/deploy_tools/tests/release/test_ci_images.py` holds one tag as the literal ansible-core
 2.22 computed from the same files.
-
-`scripts/lib/k8s_yaml.py:make_lookup` implements `lookup` for the renderer, and the render guards under
-`scripts/validate/` read through it too, so a guard checks the bytes the renderer writes.
 
 ## Placeholder mode
 
@@ -608,8 +605,8 @@ substitute.
 ### Every tag renders in placeholder mode
 
 Placeholder mode renders every tag it is asked for, as stub mode does. It skips no tag, so a tag
-that cannot render with sentinels fails the render instead of being left out. A template that
-parses a JSON key with `from_json` fails this way, because a sentinel is not JSON.
+that cannot render with sentinels fails the render instead of being left out. A builder that
+parses a JSON key fails this way, because a sentinel is not JSON.
 
 A `<tag>-deferred` directory is a different thing: it holds the files a role's builder
 writes from `deferred(ctx)`.
@@ -907,14 +904,9 @@ stand-in. The stub file holds exactly the secret-key
 stub map plus the sentinel `homelab_secret_stubs`, and a placeholder render overrides only
 the secret keys.
 
-Two checks hold this:
-
-- `scripts/renderer/tests/bundle/test_renderer_stub_file.py` requires the stub file's key set to be
-  the secret keys plus the sentinel. A stub writer that adds one other key fails it.
-- `scripts/renderer/renderer_lib/dialect.py` refuses every lookup plugin but `file`,
-  `template` and `vars`, so a template cannot shell out with `pipe` or query the cluster
-  (`scripts/renderer/tests/manifests/test_renderer_dialect.py::test_an_off_the_list_lookup_fails_the_render_and_the_census`).
-  A `vars` lookup reads only the variable layers, and every layer comes from the tree.
+`scripts/renderer/tests/bundle/test_renderer_stub_file.py` requires the stub file's key set to
+be the secret keys plus the sentinel. A stub writer that adds one other key fails it. The
+renderer defines no `lookup`, so a template cannot shell out or query the cluster.
 
 A value a template needs from the cluster has no way in. Move it into the tree instead: a SOPS
 key, a committed file, or a value `task_inputs.built_image_tags` computes from the tree.
@@ -1000,8 +992,6 @@ installed in an xdist worker would outlive the test.
 
 The same subprocess sets `sys.modules['ansible'] = None`, so `import ansible` raises wherever the
 renderer reaches for it, and the four modules together render every tag that way.
-`tests/repo/census_rows/test_ansible_core_census.py` reads every tracked Python file for an import of
-`ansible`, executed or not, which holds the validator and the host packages to the same rule.
 
 In CI, each module writes one `digest_line` per directory it rendered to two places. Each
 pytest shard uploads a `render-digests-shard<n>` artifact holding each as a line

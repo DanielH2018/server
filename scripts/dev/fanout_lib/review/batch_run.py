@@ -22,7 +22,7 @@ from dev.fanout_lib.launch import (
     REVIEW_RUNTIME_MAX_S,
     SYSTEM_PROMPT_FILE,
 )
-from dev.fanout_lib.record_store import STATE_DIR
+from dev.fanout_lib.record_store import STATE_DIR, held_hook_root
 from dev.fanout_lib.review.base_check import BaseCheck, unproven_tests
 from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.review.held_hooks import (
@@ -50,9 +50,6 @@ from lib.static_test_hooks import static_test_hooks
 # implementer can write.
 SOURCE_ROOT = Path(__file__).resolve().parents[4]
 HEADLESS_PROMPT_FILE = SOURCE_ROOT / SYSTEM_PROMPT_FILE
-# The worktree's own copy of `fanout-stop.py` stands down while this file exists, so one Stop spends
-# the block cap once. `.claude/hooks/fanout-stop.py` mirrors the path.
-OWN_COPY = Path(".fanout") / "stop-hook"
 # prek reads it as a comma-separated list of exact hook ids to skip.
 PREK_SKIP_ENV = "SKIP"
 
@@ -63,8 +60,7 @@ def drops_hooks[**P, R](method: Callable[P, R]) -> Callable[P, R]:
     """Remove the run's held hook copy when `method`, a `BatchRun` run, ends.
 
     Each phase rewrites the copy before it runs, so nothing reads it after the last one, and
-    one batch leaves about 7 MB. The worktree's `OWN_COPY` marker stays: its hook still
-    stands down.
+    one batch leaves about 7 MB.
     """
 
     @functools.wraps(method)
@@ -159,7 +155,7 @@ class BatchRun:
         )
         # The merge base the review starts from; it fixes the range that selects the rules.
         self.range_base = ""
-        self.hook_root = state_dir / f"{batch}-stop-hook"
+        self.hook_root = held_hook_root(state_dir, batch)
 
     def save(self) -> None:
         """Write the batch's record, in place of the one this run saved before.
@@ -197,13 +193,10 @@ class BatchRun:
     def _claude(self, name: str, argv: list[str], stdin: str) -> Phase:
         fanout = self.worktree / ".fanout"
         fanout.mkdir(exist_ok=True)
-        (self.worktree / OWN_COPY).write_text(
-            f"{write_hooks(self.hooks, self.hook_root)}\n"
-        )
+        write_hooks(self.hooks, self.hook_root)
         (fanout / "phase").write_text(
             f"{'review' if name.startswith('review') else name}\n"
         )
-        (fanout / "stop-blocks").write_text("0\n")
         wait_for_update(self.sleep)
         started = self.clock()
         problem = self.prove(argv)
@@ -258,10 +251,10 @@ class BatchRun:
     def _batch_hooks(self) -> list[str]:
         """The prefix that runs `claude` under the held batch hooks and this host's pytest width.
 
-        The hooks are `hook_settings.batch_hook_settings`'s: the Stop hook, and another
-        repo's push guard. `launch.claude_args` names them inside a tree the agent can write,
-        so a later phase would run whatever the agent left there. It runs on the placing
-        host, which knows the wrong core count. `commit_skips` goes in as prek's `SKIP`.
+        The hooks are `hook_settings.batch_hook_settings`'s: another repo's push guard. They
+        come from `hook_root`, not the batch's snapshot, because the agent can write the
+        snapshot. The core count is read on the batch's own host.
+        `commit_skips` goes in as prek's `SKIP`.
         """
         hooks = batch_hook_settings(str(self.hook_root), self.target)
         settings = with_batch_env(hooks)
@@ -274,7 +267,6 @@ class BatchRun:
 
         For this repo's batch it loads no project or local settings file, and passes the
         project settings read at start, each hook command pointed at the copy in `hook_root`.
-        That set already registers `fanout-stop`, so the Stop hook is not added a second time.
         Another repo's batch keeps `_batch_hooks`'s prefix and its own project settings: the
         pipeline holds no copy of that repo's hooks, so dropping the source would drop them.
         """

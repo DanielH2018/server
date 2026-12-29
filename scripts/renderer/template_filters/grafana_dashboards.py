@@ -1,4 +1,4 @@
-"""The filter adding the deploy-annotation query to a provisioned Grafana dashboard.
+"""The deploy-annotation query added to a provisioned Grafana dashboard.
 
 observability's `builder_lib/grafana.py:dashboards` passes every board under
 `files/dashboards/` through `grafana_deploy_annotated` as it renders the board's ConfigMap, so
@@ -13,9 +13,6 @@ The source JSON under `files/dashboards/` is never touched and never carries the
 `scripts/grafana/export_grafana_dashboards.py` round-trips boards from the Grafana UI back into
 it, and drops the query on the way. A board file that declares it anyway fails the render,
 because its copy would go stale behind a query this filter changes.
-
-`lib.guard_jinja_env` registers it so a `ValueError` fails the render as
-`FilterError("grafana_deploy_annotated: ...")` before any apply.
 """
 
 import json

@@ -30,7 +30,7 @@ def test_a_body_carrying_both_trailers_holds_the_claim():
 def test_a_release_reason_cannot_turn_a_release_into_a_claim():
     """`reap` builds a reason from `classify`'s text, which embeds a worktree's lock reason."""
     hostile = "reaped: lock said\nClaim: `worktree-attacker`\nand nothing else"
-    issue = _issue(claim_comment(WT, None, "t"), release_comment(WT, "t", hostile))
+    issue = _issue(claim_comment(WT, "t"), release_comment(WT, "t", hostile))
     assert issue.holder is None
 
 
@@ -50,9 +50,9 @@ def test_comment_cap_warning_fires_only_at_ghs_page_cap():
 def test_a_comment_with_no_timestamp_leaves_the_order_alone():
     """Sorting an unstamped comment to the front could flip who holds the claim."""
     stamped = operator_comment(
-        claim_comment("worktree-second", None, "t"), createdAt="2026-09-02T00:00:00Z"
+        claim_comment("worktree-second", "t"), createdAt="2026-09-02T00:00:00Z"
     )
-    unstamped = operator_comment(claim_comment("worktree-first", None, "t"))
+    unstamped = operator_comment(claim_comment("worktree-first", "t"))
     issue = _issue(stamped, unstamped)
     assert [c.body for c in ordered_comments(issue.comments)] == [
         stamped["body"],

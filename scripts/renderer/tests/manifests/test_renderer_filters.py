@@ -2,26 +2,19 @@
 
 Each expected value was taken from ansible-core 2.22's own filter before H7 removed it. The
 inputs are those on which a naive implementation parts from ansible-core's: `bool` over the
-string `false`, a stable `to_uuid`, `hash` over a non-string, `from_yaml` over YAML 1.1
-scalars. ADR-0028's literals in `_dialect_cases.py` hold the cluster subset as templates.
+string `false` and a stable `to_uuid`. ADR-0028's literals in `_dialect_cases.py` hold the
+cluster subset as templates.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_filters.py
 """
 
-import datetime
 import json
 
 import pytest
 
 from renderer.renderer_lib import jinja_filters as filters
 from renderer.renderer_lib.jinja_filters import (
-    b64encode,
-    basename,
-    comment,
     dirname,
-    from_json,
-    from_yaml,
-    hash_text,
     mandatory,
     regex_replace,
     search,
@@ -30,87 +23,11 @@ from renderer.renderer_lib.jinja_filters import (
 
 # Each case: (our filter, args, kwargs, ansible-core's result).
 CASES = [
-    (b64encode, ("héllo",), {}, "aMOpbGxv"),
-    (b64encode, (b"raw",), {}, "cmF3"),
-    (b64encode, (12,), {}, "MTI="),
-    (b64encode, ("ÿ?>",), {"urlsafe": True}, "w78_Pg=="),
-    (b64encode, ("héllo",), {"encoding": "utf-16"}, "//5oAOkAbABsAG8A"),
-    (basename, ("/a/b.txt",), {}, "b.txt"),
     (dirname, ("/a/b.txt",), {}, "/a"),
-    (basename, ("/a/b/",), {}, ""),
     (dirname, ("/a/b/",), {}, "/a/b"),
-    (basename, ("b",), {}, "b"),
     (dirname, ("b",), {}, ""),
-    (basename, ("",), {}, ""),
     (dirname, ("",), {}, ""),
-    (basename, ("/",), {}, ""),
     (dirname, ("/",), {}, "/"),
-    (comment, ("one",), {}, "#\n# one\n#"),
-    (comment, ("two\nlines",), {}, "#\n# two\n# lines\n#"),
-    (comment, ("gap\n\nline",), {}, "#\n# gap\n#\n# line\n#"),
-    (comment, ("trailing\n",), {}, "#\n# trailing\n# \n#"),
-    (comment, ("",), {}, "#\n# \n#"),
-    (comment, ("\n",), {}, "#\n#\n# \n#"),
-    (from_json, ('{"a": [1, null, true]}',), {}, {"a": [1, None, True]}),
-    (from_json, ("1",), {}, 1),
-    (from_json, ('"s"',), {}, "s"),
-    (from_json, (b'{"a": 1}',), {}, {"a": 1}),
-    (from_yaml, ("a: [1, 2]",), {}, {"a": [1, 2]}),
-    (
-        from_yaml,
-        ("a: yes\nb: on\nc: off\nd: 'yes'",),
-        {},
-        {"a": True, "b": True, "c": False, "d": "yes"},
-    ),
-    (
-        from_yaml,
-        ("a: 010\nb: 0o10\nc: 1e3\nd: 1.5",),
-        {},
-        {"a": 8, "b": "0o10", "c": "1e3", "d": 1.5},
-    ),
-    (
-        from_yaml,
-        ("a: 2026-11-07\nb: 2026-11-07T01:02:03Z",),
-        {},
-        {
-            "a": datetime.date(2026, 11, 7),
-            "b": datetime.datetime(2026, 11, 7, 1, 2, 3, tzinfo=datetime.timezone.utc),
-        },
-    ),
-    (from_yaml, ("a: ~\nb: null",), {}, {"a": None, "b": None}),
-    (from_yaml, ("a: 1\na: 2",), {}, {"a": 2}),
-    (
-        from_yaml,
-        ("base: &b {x: 1}\nmerged:\n  <<: *b\n  y: 2",),
-        {},
-        {"base": {"x": 1}, "merged": {"x": 1, "y": 2}},
-    ),
-    (from_yaml, ("",), {}, None),
-    (from_yaml, ("- one\n- two",), {}, ["one", "two"]),
-    (from_yaml, (None,), {}, None),
-    (from_yaml, ({"already": "parsed"},), {}, {"already": "parsed"}),
-    (from_yaml, (7,), {}, 7),
-    (hash_text, ("text",), {}, "372ea08cab33e71c02c651dbc83a474d32c676ea"),
-    (
-        hash_text,
-        ("text", "sha256"),
-        {},
-        "982d9e3eb996f559e633f4d194def3761d909f5a3b647d1a851fead67c32c9d1",
-    ),
-    (
-        hash_text,
-        ("héllo", "sha256"),
-        {},
-        "3c48591d8d098a4538f5e013dfcf406e948eac4d3277b10bf614e295d6068179",
-    ),
-    (hash_text, (b"raw", "sha1"), {}, "ce15802a8c5e8e9db0ffaf10130ef265296e9ea4"),
-    (
-        hash_text,
-        (12, "sha256"),
-        {},
-        "6b51d431df5d7f141cbececcf79edf3dd861c3b4069f0b11661a3eefacbba918",
-    ),
-    (hash_text, ("text", "md5"), {}, "1cb251ec0d568de6a929b520c4aed8d1"),
     (mandatory, ("set",), {}, "set"),
     (mandatory, (0,), {}, 0),
     (mandatory, (None,), {}, None),
@@ -158,12 +75,10 @@ def test_a_filter_returns_what_ansible_core_returned(case):
 @pytest.mark.parametrize(
     "call",
     [
-        lambda: filters.from_yaml("a: [1"),
-        lambda: filters.comment("text", "xml"),
         lambda: filters.regex_replace("aaa", "a", "x", mandatory_count=2),
         lambda: filters.to_json(object()),
     ],
-    ids=["from_yaml", "comment", "regex", "to_json"],
+    ids=["regex", "to_json"],
 )
 def test_a_refusal_is_a_value_error_the_renderer_catches_is_flagged(call):
     with pytest.raises(filters.FilterRefused):

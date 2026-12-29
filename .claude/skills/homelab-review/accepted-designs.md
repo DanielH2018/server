@@ -14,8 +14,6 @@ that makes the trade-off. When an entry moves there, delete it here.
 - qBittorrent must bind to `wg0`; its TCP healthcheck blind spot is known.
 - meili stays pinned until karakeep bumps its own pin.
 - The LSIO "unable to set CAP_SETFCAP" warning is cosmetic.
-- A doubled `$$` in a compose `healthcheck` or `command` is CORRECT (Compose `$` escaping),
-  not a bug.
 
 ## cicd
 

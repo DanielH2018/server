@@ -1,12 +1,9 @@
-"""The dialect's spec fixtures for constructs: one literal per filter, test and lookup.
+"""The dialect's spec fixtures for constructs: one literal per filter and test.
 
 The PR that added them checked each literal once against ansible-core, so they need no oracle.
 """
 
-from pathlib import Path
 from typing import NamedTuple
-
-FIXTURES = Path(__file__).parent / "fixtures" / "dialect"
 
 ENTRIES = {
     "services": [
@@ -32,9 +29,9 @@ class Case(NamedTuple):
     """One construct's spec.
 
     Attributes:
-        kind: `filter`, `test` or `lookup`.
+        kind: `filter` or `test`.
         name: The construct's name.
-        template: The template text. It reads `lookup_dir`, the fixtures' directory, by name.
+        template: The template text.
         variables: The variables it renders with.
         expected: The text it renders to.
     """
@@ -54,7 +51,6 @@ CASES = (
         ENTRIES,
         '[{"domain": ["app.local.example.com"], "policy": "one_factor", "networks": ["10.0.0.0/8"]}]',
     ),
-    Case("filter", "basename", "{{ '/a/b.txt' | basename }}", {}, "b.txt"),
     Case(
         "filter",
         "bool",
@@ -79,13 +75,6 @@ CASES = (
     ),
     Case(
         "filter",
-        "entry_names",
-        "{{ services | entry_names | to_json }}",
-        ENTRIES,
-        '["app"]',
-    ),
-    Case(
-        "filter",
         "entry_port",
         "{{ services | entry_port('app') }}",
         ENTRIES,
@@ -93,34 +82,6 @@ CASES = (
     ),
     Case("filter", "first", "{{ [3, 4] | first }}", {}, "3"),
     Case("filter", "format", "{{ '%s-%d' | format('a', 1) }}", {}, "a-1"),
-    Case(
-        "filter",
-        "from_yaml",
-        "{{ ('a: [1, 2]' | from_yaml).a | to_json }}",
-        {},
-        "[1, 2]",
-    ),
-    Case(
-        "filter",
-        "from_yaml_all",
-        "{{ ('---\\na: 1\\n---\\nb: 2\\n' | from_yaml_all) | to_json }}",
-        {},
-        '[{"a": 1}, {"b": 2}]',
-    ),
-    Case(
-        "filter",
-        "grafana_deploy_annotated",
-        "{{ board | grafana_deploy_annotated('uid-1', 'expr-a') }}",
-        {"board": '{"b": 1, "annotations": {"list": []}, "a": 2}'},
-        '{\n  "a": 2,\n  "annotations": {\n    "list": [\n      {\n        "datasource": {\n          "type": "loki",\n          "uid": "uid-1"\n        },\n        "enable": true,\n        "hide": false,\n        "iconColor": "purple",\n        "name": "Deploys",\n        "target": {\n          "expr": "expr-a",\n          "queryType": "range",\n          "refId": "DeployAnno"\n        },\n        "textFormat": "{{services}}",\n        "titleFormat": "deploy {{result}}"\n      }\n    ]\n  },\n  "b": 1\n}\n',
-    ),
-    Case(
-        "filter",
-        "hash",
-        "{{ 'abc' | hash('sha256') }}",
-        {},
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-    ),
     Case(
         "filter",
         "homepage_href",
@@ -158,13 +119,6 @@ CASES = (
     ),
     Case("filter", "int", "{{ '12' | int + 1 }} {{ 'x' | int(7) }}", {}, "13 7"),
     Case("filter", "join", "{{ [1, 'a'] | join(',') }}", {}, "1,a"),
-    Case(
-        "filter",
-        "lan_hostnames",
-        "{{ services | lan_hostnames | to_json }}",
-        ENTRIES,
-        '["app"]',
-    ),
     Case("filter", "length", "{{ [1, 2] | length }} {{ 'abc' | length }}", {}, "2 3"),
     Case("filter", "list", "{{ 'ab' | list | to_json }}", {}, '["a", "b"]'),
     Case(
@@ -214,20 +168,6 @@ CASES = (
     Case("filter", "min", "{{ [2, 1, 3] | min }}", {}, "1"),
     Case(
         "filter",
-        "netpol_caller_fences",
-        "{{ services | netpol_caller_fences | to_json }}",
-        ENTRIES,
-        '[{"app": "app", "port": 8080, "callers": ["caller", "homepage"]}]',
-    ),
-    Case(
-        "filter",
-        "netpol_callers",
-        "{{ services[0] | netpol_callers | to_json }}",
-        ENTRIES,
-        '["caller", "homepage"]',
-    ),
-    Case(
-        "filter",
         "reject",
         "{{ ['a', 'b:c'] | reject('search', ':') | list | to_json }}",
         {},
@@ -265,13 +205,6 @@ CASES = (
     Case("filter", "string", "{{ 1 | string }}{{ true | string }}", {}, "1True"),
     Case(
         "filter",
-        "tier_priority_class",
-        "{{ services | tier_priority_class('app') }}",
-        ENTRIES,
-        "homelab-critical",
-    ),
-    Case(
-        "filter",
         "to_json",
         "{{ {'b': 'é<', 'a': [1, true, none]} | to_json }}",
         {},
@@ -288,13 +221,6 @@ CASES = (
     Case("filter", "unique", "{{ [1, 2, 1] | unique | list | to_json }}", {}, "[1, 2]"),
     Case("filter", "upper", "{{ 'aB' | upper }}", {}, "AB"),
     Case("filter", "urlencode", "{{ 'a b/c' | urlencode }}", {}, "a%20b/c"),
-    Case(
-        "filter",
-        "weekly_backup_group",
-        "{{ 3 | weekly_backup_group }}",
-        {},
-        "weekly-backup-d3",
-    ),
     Case(
         "test",
         "defined",
@@ -318,12 +244,4 @@ CASES = (
         {},
         "True False",
     ),
-    Case(
-        "lookup",
-        "file",
-        "[{{ lookup('file', lookup_dir ~ '/text.txt') }}]",
-        {},
-        "[plain line]",
-    ),
-    Case("lookup", "vars", "{{ lookup('vars', 'value') }}", {"value": "v"}, "v"),
 )
