@@ -68,7 +68,6 @@ def test_a_new_node_in_a_cluster_does_not_make_it_unknown():
 
 def test_cluster_for_host_names_the_cluster_a_node_stands_in():
     assert kubectl_lib.cluster_for_host("daniel-server") == "prod"
-    assert kubectl_lib.cluster_for_host("daniel-stage") == "stage"
     assert kubectl_lib.cluster_for_host("daniel-pi0") is None
 
 
@@ -90,18 +89,12 @@ def test_a_call_naming_the_served_cluster_runs(cluster):
     ]
 
 
-def test_a_call_naming_the_other_cluster_is_refused_before_it_runs(cluster):
-    with pytest.raises(kubectl_lib.WrongCluster, match="not stage"):
-        cluster.kubectl("stage", "get", "pods")
+def test_an_unrecognised_node_list_is_refused_before_the_call_runs(cluster):
+    cluster.nodes = {"items": [{"metadata": {"name": "elsewhere"}}]}
+    with pytest.raises(kubectl_lib.WrongCluster, match="cannot confirm"):
+        cluster.kubectl("prod", "get", "pods")
     # Only the identity read ran; the refused call never reached the runner.
     assert [argv[-4:] for argv in cluster.argvs] == [["get", "nodes", "-o", "json"]]
-
-
-def test_an_unrecognised_node_list_is_refused_for_every_cluster(cluster):
-    cluster.nodes = {"items": [{"metadata": {"name": "elsewhere"}}]}
-    for name in kubectl_lib.CLUSTER_NODES:
-        with pytest.raises(kubectl_lib.WrongCluster, match="cannot confirm"):
-            cluster.kubectl(name, "get", "pods")
 
 
 def test_the_identity_read_has_its_own_budget_not_the_callers(cluster):
@@ -267,18 +260,7 @@ def test_every_named_node_is_a_host_in_the_inventory():
     declared = set(host_names())
     named = set().union(*kubectl_lib.CLUSTER_NODES.values())
     assert named, "CLUSTER_NODES is empty — every cluster check would pass vacuously"
-    retired = kubectl_lib.RETIRED_CLUSTER_NODES
-    assert retired <= named, (
-        f"RETIRED_CLUSTER_NODES names {sorted(retired - named)}, which CLUSTER_NODES no longer "
-        "carries — the exemption outlived its subject and now licenses a typo"
-    )
-    assert not (retired & declared), (
-        f"{sorted(retired & declared)} is exempted as retired but IS an inventory host. Drop it "
-        "from RETIRED_CLUSTER_NODES so the drift check covers it again."
-    )
-    assert named - retired <= declared, (
-        f"CLUSTER_NODES names {sorted(named - retired - declared)}, which is in no inventory "
-        "host line; the identity check would call the real cluster unknown and refuse every "
-        "call. A deliberately retired name goes in RETIRED_CLUSTER_NODES, with the reason at "
-        "the constant."
+    assert named <= declared, (
+        f"CLUSTER_NODES names {sorted(named - declared)}, which is in no inventory host line; "
+        "the identity check would call the real cluster unknown and refuse every call."
     )

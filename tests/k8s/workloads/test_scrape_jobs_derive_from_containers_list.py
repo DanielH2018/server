@@ -28,7 +28,6 @@ _DERIVED = {
     "valheim-stats",
     "nut",
     "monitor-bridge",
-    "navidrome",
     "qui",
 }
 

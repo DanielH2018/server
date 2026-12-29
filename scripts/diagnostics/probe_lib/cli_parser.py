@@ -16,7 +16,6 @@ from collections.abc import Callable
 
 from lib.cli_help import ArgumentParser, VerdictHelp
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE, contract
-from lib.kubectl import CLUSTER_NODES, DEFAULT_CLUSTER
 
 # The key of probe.py's row in `lib.exit_codes.CONTRACTS`.
 ENTRY_POINT = "scripts/diagnostics/probe.py"
@@ -106,13 +105,5 @@ def root_parser() -> ArgumentParser:
         p,
         "--list",
         "list every subcommand with its description and exit; it needs no subcommand",
-    )
-    p.add_argument(
-        "--cluster",
-        choices=sorted(CLUSTER_NODES),
-        default=DEFAULT_CLUSTER,
-        help="which cluster every kubectl read is about (default: prod). A subcommand that "
-        "reads the cluster refuses rather than answering when the local kubectl serves a "
-        "different one (#1663). `health` also takes it after the subcommand.",
     )
     return p

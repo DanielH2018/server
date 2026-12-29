@@ -101,8 +101,8 @@ has no concurrency cap.
   bandwidth, not memory: the 7-day peak was 1112Mi with it on and 934Mi without. Its risk is that
   a challenge needing an image or stylesheet stops solving, and the `prowlarr_indexers` check
   pages. To revert, set it false, deploy, and record why beside the flag.
-- **Log churn drives the claim's growth.** `prowlarr_k8s_log_level` and `_log_rotate` lower
-  upstream's defaults. `k8s/roles/sonarr/defaults/main.yml` explains.
+- **Log churn drives the claim's growth.** `scripts/renderer/builders/servarr.py:log_env` lowers
+  upstream's defaults for all four *arr apps, and says why.
 
 ## Why it works this way
 

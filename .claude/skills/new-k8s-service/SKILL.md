@@ -86,10 +86,11 @@ service. A PVC is a `k8s_claims` entry and a Secret a `render_secrets` entry in
 `defaults/main.yml`, and the renderer writes each file. A NetworkPolicy is another file that
 `manifests` returns, from `edge.networkpolicy`.
 
-**Every pod in `homelab` or `observability` carries one of two fence labels**, and
-`tests/k8s/edge/test_netpol_baseline_labels.py` refuses a pod with neither. The scaffolded pod
-carries `netpol-baseline: enforced`, which admits Traefik and Prometheus. For a tighter fence,
-swap it for `netpol-baseline-exempt: "true"` and give the role its own NetworkPolicy.
+**The namespace baseline fences every pod in `homelab` and `observability`**, and admits
+Traefik and Prometheus to it. For a tighter fence, label the pod `netpol-baseline-exempt: "true"`,
+give the role its own NetworkPolicy and add the workload to
+`netpol_baseline_exempt_workloads`; `tests/k8s/edge/test_netpol_baseline_labels.py` holds the two
+equal.
 
 The new role moves the Renovate stance docs fragment. The `regen-doc-fragments` prek hook
 rewrites it on your commit and fails once, so stage what it wrote and commit again.

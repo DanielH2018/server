@@ -4,12 +4,14 @@
 # THE JOIN SHAPE. A per-workload alert takes its C7 `service` label from workload-service's
 # recording rules. Each one is written as
 #
-#   (EXPR * on(namespace, <kind>) group_left(service) <mapping>)
-#   or
-#   label_replace(EXPR unless on(namespace, <kind>) <mapping>, "service", "unmapped", "", "")
+#   EXPR * on(namespace, <kind>) group_left(service)
+#     (<mapping> or on(namespace, <kind>)
+#       label_replace(group by (namespace, <kind>) (<base>), "service", "unmapped", "", ""))
 #
 # so a missing or failed mapping changes the alert's service to `unmapped` and never removes
-# the alert. The mapping series have value 1, so the product keeps EXPR's value.
+# the alert. <base> is a family EXPR reads, so it has a series whenever EXPR does; the restart
+# counters are read over a window, so their base is kube_pod_info. Mapping and fallback have
+# value 1, so the product keeps EXPR's value.
 groups:
   - name: k8s-workloads
     rules:
@@ -17,18 +19,13 @@ groups:
       # old streak summed two workloads across cycles.
       - alert: K8sDeploymentReplicasUnavailable
         expr: |
-          (
-              (kube_deployment_status_replicas_unavailable > 0)
-            * on(namespace, deployment) group_left(service)
-              homelab:deployment_service:info
-          )
-          or
-          label_replace(
-              (kube_deployment_status_replicas_unavailable > 0)
-            unless on(namespace, deployment)
-              homelab:deployment_service:info,
-            "service", "unmapped", "", ""
-          )
+          (kube_deployment_status_replicas_unavailable > 0)
+          * on(namespace, deployment) group_left(service)
+            (
+                homelab:deployment_service:info
+              or on(namespace, deployment)
+                label_replace(group by (namespace, deployment) (kube_deployment_status_replicas_unavailable), "service", "unmapped", "", "")
+            )
         for: 15m
         labels:
           severity: warning
@@ -42,25 +39,16 @@ groups:
       - alert: K8sDeploymentZeroAvailable
         expr: |
           (
-              (
-                  kube_deployment_status_replicas_available == 0
-                and on(namespace, deployment)
-                  kube_deployment_spec_replicas > 0
-              )
-            * on(namespace, deployment) group_left(service)
-              homelab:deployment_service:info
+              kube_deployment_status_replicas_available == 0
+            and on(namespace, deployment)
+              kube_deployment_spec_replicas > 0
           )
-          or
-          label_replace(
-              (
-                  kube_deployment_status_replicas_available == 0
-                and on(namespace, deployment)
-                  kube_deployment_spec_replicas > 0
-              )
-            unless on(namespace, deployment)
-              homelab:deployment_service:info,
-            "service", "unmapped", "", ""
-          )
+          * on(namespace, deployment) group_left(service)
+            (
+                homelab:deployment_service:info
+              or on(namespace, deployment)
+                label_replace(group by (namespace, deployment) (kube_deployment_status_replicas_available), "service", "unmapped", "", "")
+            )
         for: 10m
         # A 2-minute good dip resets a bare `for:`; five minutes mirrors the bridge's cycle.
         keep_firing_for: 5m
@@ -124,25 +112,16 @@ groups:
       - alert: K8sDeploymentRolloutStalled
         expr: |
           (
-              (
-                  kube_deployment_status_replicas_updated
-                < on(namespace, deployment)
-                  kube_deployment_spec_replicas
-              )
-            * on(namespace, deployment) group_left(service)
-              homelab:deployment_service:info
+              kube_deployment_status_replicas_updated
+            < on(namespace, deployment)
+              kube_deployment_spec_replicas
           )
-          or
-          label_replace(
-              (
-                  kube_deployment_status_replicas_updated
-                < on(namespace, deployment)
-                  kube_deployment_spec_replicas
-              )
-            unless on(namespace, deployment)
-              homelab:deployment_service:info,
-            "service", "unmapped", "", ""
-          )
+          * on(namespace, deployment) group_left(service)
+            (
+                homelab:deployment_service:info
+              or on(namespace, deployment)
+                label_replace(group by (namespace, deployment) (kube_deployment_status_replicas_updated), "service", "unmapped", "", "")
+            )
         for: 15m
         labels:
           severity: warning
@@ -155,8 +134,8 @@ groups:
       # hold the alert, so it has no `for:`.
       #
       # A pod outside homelab:pod_service:info's domain, such as a Job's pod, fires with
-      # service="unmapped", which WorkloadServiceUnmapped does not flag. The unmapped arm also
-      # needs kube_pod_info: the windows outlast a deleted pod, and its mapping does not.
+      # service="unmapped", which WorkloadServiceUnmapped does not flag. The fallback is
+      # kube_pod_info: the windows outlast a deleted pod, and a deleted pod has no series there.
       #
       # A native sidecar (an initContainer with restartPolicy: Always) reports its restarts in the
       # init-container family, so the second arm counts those. A plain init container's
@@ -168,46 +147,25 @@ groups:
         expr: |
           (
               (
-                  (
-                      increase(kube_pod_container_status_restarts_total[1h]) > 3
-                    and
-                      increase(kube_pod_container_status_restarts_total[30m]) > 0
-                  )
-                or
-                  (
-                      increase(kube_pod_init_container_status_restarts_total[1h]) > 3
-                    and
-                      increase(kube_pod_init_container_status_restarts_total[30m]) > 0
-                    and on(namespace, pod, container)
-                      kube_pod_init_container_info{restart_policy="Always"}
-                  )
+                  increase(kube_pod_container_status_restarts_total[1h]) > 3
+                and
+                  increase(kube_pod_container_status_restarts_total[30m]) > 0
               )
-            * on(namespace, pod) group_left(service)
-              homelab:pod_service:info
-          )
-          or
-          label_replace(
+            or
               (
-                  (
-                      increase(kube_pod_container_status_restarts_total[1h]) > 3
-                    and
-                      increase(kube_pod_container_status_restarts_total[30m]) > 0
-                  )
-                or
-                  (
-                      increase(kube_pod_init_container_status_restarts_total[1h]) > 3
-                    and
-                      increase(kube_pod_init_container_status_restarts_total[30m]) > 0
-                    and on(namespace, pod, container)
-                      kube_pod_init_container_info{restart_policy="Always"}
-                  )
+                  increase(kube_pod_init_container_status_restarts_total[1h]) > 3
+                and
+                  increase(kube_pod_init_container_status_restarts_total[30m]) > 0
+                and on(namespace, pod, container)
+                  kube_pod_init_container_info{restart_policy="Always"}
               )
-            unless on(namespace, pod)
-              homelab:pod_service:info
-            and on(namespace, pod)
-              kube_pod_info,
-            "service", "unmapped", "", ""
           )
+          * on(namespace, pod) group_left(service)
+            (
+                homelab:pod_service:info
+              or on(namespace, pod)
+                label_replace(group by (namespace, pod) (kube_pod_info), "service", "unmapped", "", "")
+            )
         labels:
           severity: warning
         annotations:
@@ -221,18 +179,13 @@ groups:
       # Without the 5m hold, a DaemonSet rollout would page.
       - alert: K8sDaemonSetUnavailable
         expr: |
-          (
-              (kube_daemonset_status_number_unavailable > 0)
-            * on(namespace, daemonset) group_left(service)
-              homelab:daemonset_service:info
-          )
-          or
-          label_replace(
-              (kube_daemonset_status_number_unavailable > 0)
-            unless on(namespace, daemonset)
-              homelab:daemonset_service:info,
-            "service", "unmapped", "", ""
-          )
+          (kube_daemonset_status_number_unavailable > 0)
+          * on(namespace, daemonset) group_left(service)
+            (
+                homelab:daemonset_service:info
+              or on(namespace, daemonset)
+                label_replace(group by (namespace, daemonset) (kube_daemonset_status_number_unavailable), "service", "unmapped", "", "")
+            )
         for: 5m
         labels:
           severity: warning
@@ -240,8 +193,7 @@ groups:
           summary: >-
             {{ $labels.namespace }}/{{ $labels.daemonset }}: the DaemonSet has unavailable pods.
           description: >-
-            {{ $labels.daemonset }} has had {{ $value | printf "%.0f" }} unavailable pods for 5 minutes. The bridge
-            paged this on one 300s sample, and the hold keeps that span.
+            {{ $labels.daemonset }} has had {{ $value | printf "%.0f" }} unavailable pods for 5 minutes.
       # A ReplicaSet's Failed or Succeeded pod is a tombstone beside its replacement: the weekly
       # reboot's graceful node shutdown leaves one per pod, Succeeded when its containers exit 0.
       # The failed-pod-reaper role's CronJobs delete them every 15 minutes, so one that lasts an
@@ -252,18 +204,13 @@ groups:
       - alert: K8sFailedPodNotReaped
         expr: |
           (
-            (
-                (kube_pod_status_phase{phase=~"Failed|Succeeded"} == 1)
-              * on(namespace, pod) group_left(service)
-                homelab:pod_service:info
-            )
-            or
-            label_replace(
-                (kube_pod_status_phase{phase=~"Failed|Succeeded"} == 1)
-              unless on(namespace, pod)
-                homelab:pod_service:info,
-              "service", "unmapped", "", ""
-            )
+            (kube_pod_status_phase{phase=~"Failed|Succeeded"} == 1)
+            * on(namespace, pod) group_left(service)
+              (
+                  homelab:pod_service:info
+                or on(namespace, pod)
+                  label_replace(group by (namespace, pod) (kube_pod_status_phase), "service", "unmapped", "", "")
+              )
           )
           and on(namespace, pod)
             kube_pod_owner{owner_kind="ReplicaSet"}
@@ -308,9 +255,6 @@ groups:
             describe node` shows requests under allocatable, follow the runbook before any k3s
             restart.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8spodunschedulable
-      # Per-workload rules are silent over an empty vector, so these page the input; 5 is a sanity
-      # floor.
-      # A dead kube-state-metrics fires all four with service="observability".
       # A controller that recreates its Job in a loop leaves each one completed, so no Job alert
       # fires. This counts the creations the apiserver accepts; the normal peak is 31 an hour.
       # `escalate: "false"` keeps it a warning.
@@ -328,44 +272,10 @@ groups:
             The apiserver has accepted more than 100 new Jobs an hour for 2 hours. Look for one
             name that keeps coming back.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8sjobcreationratehigh
-      - alert: K8sDeploymentSeriesMissing
-        expr: |
-          absent(kube_deployment_status_replicas_unavailable)
-          or
-          count(kube_deployment_status_replicas_unavailable) < 5
-        for: 5m
-        labels:
-          severity: warning
-          service: observability
-        annotations:
-          summary: >-
-            observability: Prometheus holds fewer than 5 Deployments from kube-state-metrics.
-          description: >-
-            The Deployment alerts in k8s-workloads read too little to be trusted. 5 is a fixed sanity
-            floor, held 5 minutes where the bridge paged one sample. Check that kube-state-metrics
-            is up and collects deployments.
-      # 9 mirrors the estate's DaemonSet count; the rule-literal test derives it and fails when it
-      # moves.
-      - alert: K8sDaemonSetSeriesMissing
-        expr: |
-          absent(kube_daemonset_status_number_unavailable)
-          or
-          count(kube_daemonset_status_number_unavailable) < 9
-        for: 5m
-        labels:
-          severity: warning
-          service: observability
-        annotations:
-          summary: >-
-            observability: Prometheus holds fewer than 9 DaemonSets from kube-state-metrics.
-          description: >-
-            9 is the estate's DaemonSet count, fixed in the rule, so a DaemonSet has gone or
-            kube-state-metrics stopped collecting daemonsets. Held 5 minutes where the bridge paged
-            one sample.
       # kube-state-metrics sanitises every character outside [a-zA-Z0-9_] in a resource name
       # into `_`: devic.es/dri, the name `kubectl describe node` prints, arrives as
       # resource="devic_es_dri", and the unsanitised name matches nothing, a false page on a
-      # healthy cluster. K8sNodeAllocatableMissing pages when no allocatable series exists at all.
+      # healthy cluster. K8sStateSeriesMissing pages when no allocatable series exists at all.
       # verify="true" makes this dri-device-plugin's soak verify.
       - alert: K8sExtendedResourceMissing
         expr: |
@@ -382,21 +292,10 @@ groups:
           description: >-
             No node reports allocatable resource="devic_es_dri" above 0 for 5 minutes, so jellyfin
             cannot schedule. Check the dri-device-plugin DaemonSet.
-      - alert: K8sNodeAllocatableMissing
-        expr: absent(kube_node_status_allocatable)
-        for: 5m
-        labels:
-          severity: warning
-          service: observability
-        annotations:
-          summary: 'observability: Prometheus holds no kube_node_status_allocatable series.'
-          description: >-
-            kube-state-metrics is not collecting nodes, so K8sExtendedResourceMissing cannot see the
-            GPU resource. The bridge read this as INERT; this rule pages it.
       # The nodes kube-state-metrics reports, unless daniel-server is among them and ready. That
       # covers Unknown, False and a vanished series under one label set, so a change from one to
       # another never restarts the hold. A dead kube-state-metrics leaves the count empty, which
-      # is K8sNodeAllocatableMissing's page.
+      # is K8sStateSeriesMissing's page.
       # DECIDED: no Alertmanager inhibit takes this alert as its source. Holding daniel-server's
       # other alerts back could hide a second fault.
       - alert: K8sNodeNotReady
@@ -469,6 +368,8 @@ groups:
             {{ $value | humanizePercentage }}. Kubernetes never moves a running pod back, so follow
             the runbook to restart the largest ones.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodesunbalanced
+      # Per-workload rules are silent over an empty vector, so this pages the input. A dead
+      # kube-state-metrics fires it with service="observability".
       # A literal `family` label keeps each arm under `or`. kube_statefulset_labels is left out: no
       # StatefulSet exists, so its absent() would fire forever.
       - alert: K8sStateSeriesMissing
@@ -481,6 +382,9 @@ groups:
           or label_replace(absent(kube_replicaset_owner), "family", "kube_replicaset_owner", "", "")
           or label_replace(absent(kube_deployment_labels), "family", "kube_deployment_labels", "", "")
           or label_replace(absent(kube_daemonset_labels), "family", "kube_daemonset_labels", "", "")
+          or label_replace(absent(kube_deployment_status_replicas_unavailable), "family", "kube_deployment_status_replicas_unavailable", "", "")
+          or label_replace(absent(kube_daemonset_status_number_unavailable), "family", "kube_daemonset_status_number_unavailable", "", "")
+          or label_replace(absent(kube_node_status_allocatable), "family", "kube_node_status_allocatable", "", "")
         for: 5m
         labels:
           severity: warning

@@ -38,16 +38,3 @@ def bridge_service() -> dict:
 def test_the_job_targets_monitor_bridges_metrics_service():
     [static] = scrape_job()["static_configs"]
     assert static["targets"] == [service_address(bridge_service())]
-
-
-def test_the_job_carries_no_origin_label():
-    """No `origin`, so the job's `up` series stays out of `ScrapeTargetsMissing`'s server floor.
-
-    That rule floors `up{origin="daniel-server"}` at 1 and `up{origin!="daniel-server"}` at 3,
-    and a job carrying the first origin would add a series to that count and weaken its floor.
-    The label does not decide whether a failed scrape alerts. `ScrapeTargetDown` selects by
-    `job` and ignores `origin`, as the DeployPipelineExporterAbsent rule's `up == 1` conjunct
-    assumes.
-    """
-    [static] = scrape_job()["static_configs"]
-    assert "origin" not in static.get("labels", {})

@@ -268,8 +268,6 @@ def test_the_lapi_fence_admits_the_job_on_the_lapi_port_alone(flipped):
     admitted = _admitted(_policy("crowdsec"))
     assert (job_app, lapi) in admitted
     assert {port for app, port in admitted if app == job_app} == {lapi}
-    # traefik's rule also opens AppSec, which is why the Job's peer sits in another rule.
-    assert {port for app, port in admitted if app == "traefik"} > {lapi}
 
 
 def test_prometheus_admits_the_job_from_the_homelab_namespace_only(flipped):

@@ -6,7 +6,8 @@ qbittorrent, headlamp) renders it from its own template while its entry sets `ne
 An entry whose pod label is not its own name names the label in `netpol_app`, and the fence
 selects that label and takes its name. A sub-workload with no entry
 of its own is a `netpol_fences: [{app, port, from}]` item on its role's entry, rendered by the
-same template (freshrss -> freshrss-feed-cache), unless the item sets `role_owned: true` and
+same template (freshrss -> freshrss-feed-cache), as is the fence of an entry with no `port`
+(mosquitto), unless the item sets `role_owned: true` and
 its role renders it (authelia -> authelia-redis). Forgetting the `netpol_role_owned`
 flag renders one NetworkPolicy name from two roles, and whichever role deploys last silently
 wins. Rendering neither leaves the service with no caller fence, and every listed caller is
@@ -25,6 +26,8 @@ from _role_census import role_dirs
 from renderer.template_filters.homepage_tiles import netpol_callers
 from lib import yaml_fast
 from lib.json_types import as_object
+from lib.render_guard import load_yaml
+from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import PRECHECK, VERIFY
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -32,7 +35,7 @@ from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.ordering import ships_jobs
 
 KNOWN_FENCES = {
-    "authelia": "netpol-baseline",
+    "crowdsec": "netpol-baseline",
     "speedtest": "netpol-baseline",
     "ical-proxy": "netpol-baseline",
     "home-assistant": "netpol-baseline",
@@ -155,6 +158,52 @@ def test_each_homepage_widget_entry_admits_homepage():
     assert {
         n for n in HOMEPAGE_WIDGET_FENCES if "homepage" in fences[n]["callers"]
     } == (HOMEPAGE_WIDGET_FENCES)
+
+
+def repeated_baseline_peers(
+    baseline: dict, policies: list[dict], exempt: set[str]
+) -> set[str]:
+    """The names of the policies that admit a peer the namespace baseline already admits.
+
+    The baseline names no port, so such a peer grants nothing. A policy that selects an exempt
+    pod is not under the baseline, so it needs its own peers.
+    """
+    admitted_already = baseline["spec"]["ingress"][0]["from"]
+    return {
+        doc["metadata"]["name"]
+        for doc in policies
+        if doc["metadata"].get("namespace") == baseline["metadata"]["namespace"]
+        and doc["metadata"]["name"] != baseline["metadata"]["name"]
+        and doc["spec"]["podSelector"].get("matchLabels", {}).get("app") not in exempt
+        for rule in doc["spec"].get("ingress") or []
+        for peer in rule.get("from") or []
+        if peer in admitted_already
+    }
+
+
+def test_no_fence_repeats_a_baseline_peer():
+    policies = [doc for _role, doc in network_policies()]
+    (baseline,) = [d for d in policies if d["metadata"]["name"] == "baseline-ingress"]
+    defaults = load_yaml(K8S_ROLES / "netpol-baseline" / "defaults" / "main.yml")
+    exempt = set(defaults["netpol_baseline_exempt_workloads"])
+    assert repeated_baseline_peers(baseline, policies, exempt) == set()
+
+
+def test_a_fence_repeating_a_baseline_peer_is_flagged():
+    traefik = {"podSelector": {"matchLabels": {"app": "traefik"}}}
+
+    def policy(name: str, app: str) -> dict:
+        return {
+            "metadata": {"name": name, "namespace": "homelab"},
+            "spec": {
+                "podSelector": {"matchLabels": {"app": app}},
+                "ingress": [{"from": [traefik]}],
+            },
+        }
+
+    baseline = policy("baseline-ingress", "")
+    fences = [baseline, policy("sonarr", "sonarr"), policy("headlamp", "headlamp")]
+    assert repeated_baseline_peers(baseline, fences, {"headlamp"}) == {"sonarr"}
 
 
 def test_no_network_policy_renders_twice():

@@ -1,4 +1,4 @@
-"""The two host-side boundaries `promote.py land-wait` crosses on daniel-box.
+"""The two host-side boundaries `promote_lib/wait.py:land_wait` crosses on daniel-box.
 
 `FluxHost` reads the Flux Kustomizations with the read-only `kubectl`, and sends the syslog
 line that records a settled promotion as a deploy annotation. `promote_lib/wait.py` starts no
@@ -32,7 +32,7 @@ class KubectlSetupError(ForgeError):
 
 
 class FluxHost:
-    """The read-only `kubectl` and the syslog socket on the host that runs `promote.py land-wait`."""
+    """The read-only `kubectl` and the syslog socket on the host that runs `land_wait`."""
 
     def __init__(
         self,

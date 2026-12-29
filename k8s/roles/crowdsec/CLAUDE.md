@@ -331,6 +331,5 @@ also where the engine's `:6060` is defined. The sidecar jobs render one per entr
 Read the job before writing a CrowdSec query: `node` is not a CrowdSec label and no CrowdSec job
 attaches one, so a per-node selector matches nothing.
 
-**A sidecar job also needs the pod's containerPort and a :6060 grant**, which netpol-baseline's
-`k8s/roles/netpol-baseline/builder.py:crowdsec_sidecars` renders from the same map. ENFORCED by
-`tests/k8s/workloads/test_crowdsec_sidecars_are_scraped.py`.
+**A sidecar job also needs the pod's containerPort.** The namespace baseline admits `prometheus`
+to it. ENFORCED by `tests/k8s/workloads/test_crowdsec_sidecars_are_scraped.py`.

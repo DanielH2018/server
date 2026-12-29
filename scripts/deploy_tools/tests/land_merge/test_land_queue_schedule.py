@@ -33,17 +33,13 @@ def _stacked(queue: QueueState) -> list[str]:
     return [g.place.pr for g in queue_machine.schedule(queue) if isinstance(g, Stack)]
 
 
-def test_a_holder_stacks_the_oldest_ticket_first_and_a_place_with_none_before_it(
-    tmp_path,
-):
+def test_a_holder_stacks_the_oldest_ticket_first(tmp_path):
     places = line.here(tmp_path / "line")
     for pr, ticket in (("10465", "3"), ("9998", "1"), ("10458", "2")):
         places("join", pr, f"head-{pr}", ticket)
-    # A place a landing on older code wrote, with no ticket.
-    (tmp_path / "line" / "10470").write_text("head-10470\n")
     listed = tuple(replace(p, kind=Kind.K8S) for p in line.waiting(places, "1"))
     queue = QueueState(Place("1", "head-1", kind=Kind.K8S), Asks.MEMBERS, listed)
-    assert _stacked(queue) == ["10470", "9998", "10458", "10465"]
+    assert _stacked(queue) == ["9998", "10458", "10465"]
 
 
 @pytest.mark.parametrize(
@@ -53,7 +49,6 @@ def test_a_holder_stacks_the_oldest_ticket_first_and_a_place_with_none_before_it
         pytest.param(("8", 5), True, id="an-equal-ticket-of-a-later-pr-is_clean"),
         pytest.param(("6", 5), False, id="an-equal-ticket-of-an-earlier-pr-is_flagged"),
         pytest.param(("8", 4), False, id="an-older-ticket-is_flagged"),
-        pytest.param(("8", 0), False, id="a-place-with-no-ticket-is_flagged"),
     ],
 )
 def test_schedule_grants_the_turn_to_the_oldest_ticket(other, takes):

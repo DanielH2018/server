@@ -78,19 +78,17 @@ ones a reader asks about:
 OUTPUT. One line on stdout, `trigger=<sha> verdict=<verdict> target=<sha or empty>`, and any
 verdict's reason on stderr. `$GITHUB_OUTPUT` gets `verdict`, `target`, `digest`; `prior` and
 `prior_digest`, which `tag` re-reads before it moves anything; `reset_digest`, `last-good`'s
-digest, empty on the first run; `clears_hold`; `no_reset` and `stateful`,
-the forward-only tags and snapshot roles T changes; `hold_form`, the hold they make
-`verdict-status` record and `settle` write (`Decision.hold_form`); `suspended_hold`; and
+digest, empty on the first run; `clears_hold`; `hold_form`, the hold that T's forward-only
+tags and snapshot roles make `verdict-status` record and `settle` write (`Decision.hold_form`);
+`suspended_hold`; and
 `lost_settle` and `lost_settle_digest`, `prod`'s commit and digest when the run that moved it
-ended without its `settle`, on which the `reconcile` job runs. On that path `no_reset`,
-`stateful` and `hold_form` read what `prod` changes against `last-good`, and `hold_form` is
-the hold form `reconcile` falls back to.
+ended without its `settle`, on which the `reconcile` job runs. On that path `hold_form` reads
+what `prod` changes against `last-good`, and is the hold form `reconcile` falls back to.
 
 THE OTHER SUBCOMMANDS, each stated in its module's docstring:
   prune        deletes old artifact versions, daily from prune-artifacts.yml (`prune.py`).
   verify T     prints `good` or `failed` for `settle` (`verify_promotion.py`).
   ci-verdict   prints a commit's CI verdict, for render's re-check of a dispatched sha.
-  land-wait M  waits until a promotion covers merge commit M, for `land.sh` (`wait.py`).
   reset-check  the `reset_to_last_good` dispatch's read job (`reset.py`, D5.2b2).
 
 CHECK-BUNDLE. `check-bundle DIR` runs the publish census and the source, host and no-stub gates
@@ -101,22 +99,19 @@ passes, also runs the tag rule against the bundle at `prod`, and a failed pull i
 
 Exit codes:
   0   decide: promote, held, current or deferred. prune: every read, delete and verify succeeded.
-      land-wait: settled. check-bundle: the census passes. published-tags: printed.
+      check-bundle: the census passes. published-tags: printed.
       verify: good. ci-verdict: pass. hold: every message posted. reset-check: a move or none.
   1   decide: error, and nothing moves, a failed write of the gate's hold included. prune: a
-      read, a delete or a verify failed. land-wait: deploy-failed, a hold, or suspended.
+      read, a delete or a verify failed.
       check-bundle: the census, a gate or the tag rule failed, one line each.
       verify: failed, or no verdict. ci-verdict: anything but pass. hold: the record is
       unreadable, or a message was not posted. reset-check: a refusal.
   64  usage error
-  75  land-wait: gave-up, the wait reached its timeout, or this host has no kubectl or
-      readable kubeconfig.
 
 Every GitHub and GHCR call goes through `forge.py`, and this module starts no subprocess
 (scripts/deploy_tools/tests/promote/test_promote_forge_boundary.py).
 
 Run: uv run python scripts/deploy_tools/promote.py decide --trigger <sha>
-     uv run python scripts/deploy_tools/promote.py land-wait <sha> --services <tag,...>
      uv run python scripts/deploy_tools/promote.py check-bundle out
      uv run python scripts/deploy_tools/promote.py verify <sha> --bundle-dir <dir>
 """
@@ -141,7 +136,7 @@ from deploy_tools import object_loss
 from deploy_tools import tag_rule
 from deploy_tools.promote_lib import forward_only, known_digests, reset, stateful
 from deploy_tools.promote_lib import serial, supersede
-from deploy_tools.promote_lib import verify_promotion as verify, wait, wait_reads
+from deploy_tools.promote_lib import verify_promotion as verify
 from deploy_tools.promote_lib.decision import (
     Decision as Decision,
     _lost_settle,
@@ -454,8 +449,6 @@ def report(trigger: str, decision: Decision, github_output: str | None) -> int:
                 f"prior_digest={decision.prior_digest}\n"
                 f"reset_digest={decision.reset_digest}\n"
                 f"clears_hold={str(decision.clears_hold).lower()}\n"
-                f"no_reset={','.join(decision.no_reset)}\n"
-                f"stateful={','.join(decision.stateful)}\n"
                 f"hold_form={decision.hold_form}\n"
                 f"supersedes={decision.supersedes}\n"
                 f"hold_read={decision.hold_read}\n"
@@ -508,7 +501,6 @@ def build_parser() -> ArgumentParser:
     stateful.add_parser(commands)
     reset.add_parser(commands)
     known_digests.add_parser(commands)
-    wait.add_parser(commands, REPO)
     bundle_census.add_parsers(commands)
     return parser
 
@@ -533,11 +525,6 @@ def main(
         return stateful.run(args, post)
     if f is None:
         f = forge.connect(os.environ)
-    if args.command == "land-wait":
-        services = [tag for tag in args.services.split(",") if tag]
-        reads = wait_reads.live_wait_reads(f, args.repo)
-        result = wait.land_wait(reads, args.merge, services, args.timeout)
-        return wait.report_wait(args.merge, result)
     if args.command == "prune":
         return prune(
             f,

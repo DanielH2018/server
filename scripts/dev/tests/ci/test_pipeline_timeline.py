@@ -174,9 +174,7 @@ def test_a_batch_the_agent_user_ran_joins_its_pr_from_the_last_good_copy(
     assert "daniel-server reviews not pulled: exit 23" in capsys.readouterr().err
 
 
-def test_the_lander_journal_reads_the_packaged_unit_and_its_ansible_era_name(
-    monkeypatch,
-):
+def test_the_lander_journal_reads_the_packaged_unit(monkeypatch):
     seen = []
 
     def fake_run(cmd, **_):
@@ -187,7 +185,4 @@ def test_the_lander_journal_reads_the_packaged_unit_and_its_ansible_era_name(
 
     assert lander_journal("2026-10-28") == ["1 line"]
     assert seen[0][0] == "journalctl"
-    assert {
-        "--unit=homelab-claude-fanout-server-lander.service",
-        "--unit=claude-fanout-server-lander.service",
-    } <= set(seen[0])
+    assert "--unit=homelab-claude-fanout-server-lander.service" in seen[0]

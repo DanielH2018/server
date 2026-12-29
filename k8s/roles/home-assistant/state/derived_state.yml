@@ -120,7 +120,6 @@ writes:
     - automation.bedroom_color_tracking
     - automation.bedroom_lights_off_retry
     - automation.bedroom_tap_dial_control
-    - script.bedroom_alert_pulse
     - script.bedroom_apply_natural
     - script.bedroom_apply_natural_gated
     - script.bedroom_apply_wake
@@ -142,7 +141,6 @@ writes:
   switch.bedroom_adaptive_lighting_bedroom:
     - automation.bedroom_keep_al_pause_across_restarts
     - automation.bedroom_wake_ramp
-    - script.bedroom_alert_pulse
     - script.bedroom_bedtime
     - script.bedroom_clear_overrides
   timer.bedroom_light_dial:
