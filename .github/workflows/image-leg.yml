@@ -36,7 +36,6 @@ on:
       # What the image tests, their conftests and the `addopts` plugins import.
       # scripts/tests/test_image_leg_paths_cover_test_imports.py fails on a module missing here.
       - "k8s/conftest.py"
-      - "tests/conftest.py"
       - "tests/_helpers.py"
       - "tests/_k8s_render.py"
       - "tests/_role_census.py"

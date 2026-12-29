@@ -112,7 +112,7 @@ def test_the_census_reads_the_plugins_conftests_and_helpers_of_the_image_tests()
     files = loaded_files(tests)
     for module in (
         "tests/leakguard.py",
-        "tests/conftest.py",
+        "k8s/conftest.py",
         "tests/_helpers.py",
         "scripts/lib/yaml_fast.py",
     ):
