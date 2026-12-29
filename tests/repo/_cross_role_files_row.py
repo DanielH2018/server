@@ -32,6 +32,10 @@ BUILDERS_READ_ANOTHER_ROLES_FILE_ON_PURPOSE = Census(
     allow={
         "k8s/roles/authelia/builder.py": _SIDECAR_WHITELISTS,
         "k8s/roles/traefik/builder_lib/configs.py": _SIDECAR_WHITELISTS,
+        "k8s/roles/k3s-pi/builder.py": (
+            "its Plan upgrades daniel-pi5 to the k3s pin system-upgrade holds, so one pin "
+            "change moves every node's Plan"
+        ),
         "k8s/roles/slskd/builder.py": (
             "its WireGuard sidecar runs qbittorrent's netns reset, the one script both "
             "tunnelled pods share"

@@ -1,0 +1,7 @@
+---
+# The k3s pin and the arm64 sum are in k8s/roles/system-upgrade/defaults/main.yml, which the
+# builder reads, so one pin change moves all three Plans.
+
+# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
+k8s_autodeploy: false
+k8s_autodeploy_reason: "platform — renders one Plan and no workload, and pins no image; its version is system-upgrade's k3s pin, which only the operator merges"

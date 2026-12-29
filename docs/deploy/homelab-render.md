@@ -310,8 +310,8 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   or drops a file is a branch in `manifests`, as authelia's three are.
 - **The deferred files.** A builder that defines `deferred(ctx)` writes the role's
   `<tag>-deferred` files with it, in the shape `manifests` returns. The render refuses one
-  that returns no file, or a file `manifests` writes too. flux, headlamp, pihole,
-  netpol-baseline and system-upgrade defer files. A deferred file is the builder's YAML dump, as every other
+  that returns no file, or a file `manifests` writes too. flux, headlamp, pihole and
+  netpol-baseline defer files. A deferred file is the builder's YAML dump, as every other
   file is.
 - **The shared shapes.** `scripts/renderer/builders/workload.py` holds the workload shell,
   the hardened container security context, container resources, the node preference, the

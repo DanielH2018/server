@@ -3,33 +3,33 @@
 The script runs as its Job runs it, through `sh -c` with the rendered Plan's own arguments, over a
 fake host tree. `hosts/lib/tests/k3s/test_k3s_gates_checks.py` holds the windowed restart's half.
 
-Run: uv run pytest k8s/roles/system-upgrade/tests/test_k3s_pi_upgrade.py
+Run: uv run pytest k8s/roles/k3s-pi/tests/test_k3s_pi_upgrade.py
 """
 
 import hashlib
 import os
+import re
 import subprocess
 from pathlib import Path
 
 import pytest
-from _k8s_render import render_role_template
-from _role_copy import manifest_docs, render_role
+from _role_copy import manifest_docs, render_role, render_role_copy
 
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import role_defaults
 from lib.proc_testing import fake_bin, run, write_exec
-from lib.tag_kinds import DEFERRED, VERIFY
+from lib.repo_paths import SYSTEM_UPGRADE_DEFAULTS
+from lib.tag_kinds import VERIFY
 from renderer.renderer_lib.bundle import flux_files
 
-TAG = "system-upgrade"
+TAG = "k3s-pi"
+SERVERS = "system-upgrade"
 OLD, NEW = "v1.37.4+k3s1", "v1.37.5+k3s1"
 
 
-def _spec(nodes: list[str] | None = None) -> dict:
-    overrides = {} if nodes is None else {"system_upgrade_nodes": nodes}
-    text = render_role_template(TAG, "plan-k3s-pi.yaml", overrides)
-    plan: dict = as_object(yaml_fast.safe_load(text), "plan-k3s-pi.yaml")
+def _spec() -> dict:
+    [plan] = manifest_docs(render_role(TAG).files)
     return plan["spec"]
 
 
@@ -135,7 +135,7 @@ def test_a_half_written_binary_is_replaced(node):
     assert node.called.exists()
 
 
-def test_the_plan_selects_the_pi_alone_and_an_empty_node_list_pauses_it():
+def test_the_plan_selects_the_pi_alone_and_an_empty_node_list_pauses_it(tmp_path):
     def hostnames(spec: dict) -> list[str]:
         [clause] = [
             c
@@ -145,7 +145,18 @@ def test_the_plan_selects_the_pi_alone_and_an_empty_node_list_pauses_it():
         return clause["values"]
 
     assert hostnames(_spec()) == ["daniel-pi5"]
-    assert hostnames(_spec([])) == ["no-node-selected"]
+
+    def empty_the_list(role: Path) -> None:
+        servers = role.parent / SERVERS / "defaults"
+        servers.mkdir(parents=True)
+        text = SYSTEM_UPGRADE_DEFAULTS.read_text()
+        emptied = re.sub(
+            r"^system_upgrade_nodes: .*$", "system_upgrade_nodes: []", text, flags=re.M
+        )
+        (servers / "main.yml").write_text(emptied)
+
+    [paused] = manifest_docs(render_role_copy(tmp_path, TAG, empty_the_list).files)
+    assert hostnames(paused["spec"]) == ["no-node-selected"]
 
 
 def test_the_job_outlasts_a_pi_that_is_off():
@@ -166,19 +177,22 @@ def test_the_job_outlasts_a_pi_that_is_off():
 
 def test_no_kustomization_judges_the_pis_job():
     """Flux reads a Plan as healthy unless an expression judges it, and no other object is the Pi's."""
-    rendered = render_role(TAG)
-    own = [d["metadata"]["name"] for d in manifest_docs(rendered.files)]
-    assert {"k3s-server", "k3s-agent"} <= set(own)
-    assert "k3s-pi" not in own
-    [plan] = manifest_docs(rendered.kinds[DEFERRED])
+    [plan] = manifest_docs(render_role(TAG).files)
     assert plan["metadata"]["name"] == "k3s-pi"
-    assert "daniel-pi5" not in "".join(rendered.kinds[VERIFY].values())
+    servers = render_role(SERVERS)
+    names = {d["metadata"]["name"] for d in manifest_docs(servers.files)}
+    assert {"k3s-server", "k3s-agent"} <= names
+    assert "k3s-pi" not in names
+    assert "daniel-pi5" not in "".join(servers.kinds[VERIFY].values())
 
-    defaults, problems = role_defaults([TAG])
+    defaults, problems = role_defaults([TAG, SERVERS])
     assert problems == []
-    names = {TAG: False, DEFERRED.name(TAG): False}
-    flux = flux_files(names, "600s", defaults=defaults)[f"flux/{TAG}.yaml"]
-    docs: list[dict] = [as_object(d, TAG) for d in yaml_fast.safe_load_all(flux)]
-    specs = {d["metadata"]["name"]: d["spec"] for d in docs}
-    assert "healthCheckExprs" in specs[TAG]
-    assert "healthCheckExprs" not in specs[DEFERRED.name(TAG)]
+    flux = flux_files({TAG: False, SERVERS: False}, "600s", defaults=defaults)
+
+    def judged(tag: str) -> bool:
+        docs = yaml_fast.safe_load_all(flux[f"flux/{tag}.yaml"])
+        [spec] = [as_object(d, tag)["spec"] for d in docs]
+        return "healthCheckExprs" in as_object(spec, tag)
+
+    assert judged(SERVERS)
+    assert not judged(TAG)

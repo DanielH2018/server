@@ -1,7 +1,7 @@
-# system-upgrade — system-upgrade-controller and the three k3s Plans
+# system-upgrade — system-upgrade-controller and the servers' k3s Plans
 
-The controller (SUC), its Plan CRD and three Plans, `k3s-server`, `k3s-agent` and `k3s-pi`, in the
-`system-upgrade` namespace. SUC replaces the k3s binary on the nodes the Plans select, and
+The controller (SUC), its Plan CRD and two Plans, `k3s-server` and `k3s-agent`, in the
+`system-upgrade` namespace. The `k3s-pi` role adds daniel-pi5's Plan. SUC replaces the k3s binary on the nodes the Plans select, and
 nothing else upgrades k3s. The decision is
 `docs/adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md`.
 
@@ -14,21 +14,16 @@ nothing else upgrades k3s. The decision is
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Two Plans select the nodes in `system_upgrade_nodes`.** The list in `defaults/main.yml` holds
+- **The Plans select the nodes in `system_upgrade_nodes`.** The list in `defaults/main.yml` holds
   `daniel-box` and `daniel-server`. A node joins the list only after its
-  host package installs the `k3s-gates` component, because these Plans' `prepare` runs
-  `/host/usr/lib/homelab/k3s_gates.py`. All three Plans render an empty list as
+  host package installs the `k3s-gates` component, because each Plan's `prepare` runs
+  `/host/usr/lib/homelab/k3s_gates.py`. Both Plans, and `k3s-pi`, render an empty list as
   `no-node-selected`, a hostname no node carries, and setting the list back to empty is the
   durable pause.
   `k8s/roles/system-upgrade/tests/test_system_upgrade_role.py` holds that an empty
   list matches no node.
-- **`k3s-pi` upgrades daniel-pi5, and nothing waits for it.** `builder.py:deferred` puts it in
-  `system-upgrade-deferred`, which carries no health expressions, so Flux reads it as healthy
-  whatever its Job does. Never add daniel-pi5 to `system_upgrade_nodes`: each listed node gates
-  promotion. The Job runs `files/k3s_pi_upgrade.sh`, whose checks wait rather than fail, because
-  SUC does not run a failed Job again. It checks the new binary against
-  `k3s_binary_sha256_arm64` before the install, where the other nodes are checked after it.
-  `k8s/roles/system-upgrade/tests/test_k3s_pi_upgrade.py` holds all of this.
+- **Never add daniel-pi5 to `system_upgrade_nodes`.** Each listed node gates promotion, and nothing
+  may wait for the Pi. `k8s/roles/k3s-pi/CLAUDE.md` has its upgrade.
 - **The k3s pin lives in `defaults/main.yml`.** `k3s_version`, `k3s_install_script_url` and
   `k3s_install_script_sha256` live here, so a pin change routes to this Flux-owned tag.
   `hosts/bootstrap-host.sh` installs that version on a fresh host. `SYSTEM_UPGRADE_DEFAULTS` in
@@ -58,7 +53,7 @@ nothing else upgrades k3s. The decision is
   `kubectl -n system-upgrade delete plan <name>`.
 - **The tag is forward-only** (`flux_forward_only: true`). A failed or timed-out revision holds
   without a reset, so `promote` never lowers the Plans below a version a node already runs.
-- **The Kustomization judges the two gated Plans.** `flux_health_check_exprs` and `flux_timeout` in
+- **The Kustomization judges the Plans.** `flux_health_check_exprs` and `flux_timeout` in
   `defaults/main.yml` render as `spec.healthCheckExprs` and `spec.timeout`
   (`scripts/lib/k8s_roles.py:role_defaults`). The expressions compare `status.latestVersion` with the
   Plan's own `spec.version` after SUC's `+` to `-` mapping, because a Plan has no
@@ -77,7 +72,7 @@ nothing else upgrades k3s. The decision is
   (`k8s/roles/system-upgrade/builder.py:default_deny_ingress`). The controller
   declares no container port, so no netpol-baseline probe row can prove the policy live, and
   the render test is the whole proof.
-- **The gated Plans' `prepare` runs a script the host package ships.** `/host/usr/lib/homelab/k3s_gates.py`
+- **`prepare` runs a script the host package ships.** `/host/usr/lib/homelab/k3s_gates.py`
   comes from the `k3s-gates` component (`hosts/components/k3s-gates/component.yml`). A Plan
   that selects a node without it fails `prepare`, the closed direction.
 - **`system-upgrade-verify` compares each node's binary with the pin.** The renderer

@@ -1,4 +1,4 @@
-"""The `system-upgrade` role's render: the three Plans, the gate's grants, the pins (H6.1b).
+"""The `system-upgrade` role's render: the two Plans, the gate's grants, the pins (H6.1b).
 
 Run: uv run pytest k8s/roles/system-upgrade/tests/test_system_upgrade_role.py
 """
@@ -20,9 +20,7 @@ DEFAULTS: dict = as_object(
     yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text()),
     "defaults/main.yml",
 )
-GATED = ("plan-k3s-server.yaml", "plan-k3s-agent.yaml")
-PI_PLAN = "plan-k3s-pi.yaml"
-PLANS = (*GATED, PI_PLAN)
+PLANS = ("plan-k3s-server.yaml", "plan-k3s-agent.yaml")
 NO_NODE = "no-node-selected"
 GATES = "/host/usr/lib/homelab/k3s_gates.py"
 
@@ -70,7 +68,7 @@ def test_every_plan_renders_the_pin_and_names_the_gate_account(template):
     assert not {"cordon", "drain"} & set(plan["spec"])
 
 
-@pytest.mark.parametrize("template", GATED)
+@pytest.mark.parametrize("template", PLANS)
 def test_an_empty_node_list_selects_no_node_and_a_named_node_selects_it(template):
     assert _clause(_plan(template, []), "kubernetes.io/hostname")["values"] == [NO_NODE]
     assert _clause(_plan(template, ["daniel-box"]), "kubernetes.io/hostname")[
@@ -93,7 +91,7 @@ def test_the_server_selects_the_control_plane_and_the_agent_does_not():
 
 
 def test_the_two_plans_run_the_gate_in_their_own_mode():
-    for template, mode in zip(GATED, ("server", "agent"), strict=True):
+    for template, mode in zip(PLANS, ("server", "agent"), strict=True):
         prepare = _plan(template)["spec"]["prepare"]
         assert prepare["args"] == [GATES, mode, "--host-root", "/host"]
         # SUC mounts the host's root into this container.

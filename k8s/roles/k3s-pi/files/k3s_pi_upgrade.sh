@@ -1,7 +1,7 @@
 #!/bin/sh
 # The two steps of the `k3s-pi` Plan's Job, which upgrades k3s on daniel-pi5.
 #
-# Runs in the rancher/k3s-upgrade image. `builder.py:pi_plan` passes this text to `sh -c`, so the
+# Runs in the rancher/k3s-upgrade image. `builder.py:plan` passes this text to `sh -c`, so the
 # Pi needs no host package for it.
 #
 # Usage: k3s_pi_upgrade.sh prepare|upgrade

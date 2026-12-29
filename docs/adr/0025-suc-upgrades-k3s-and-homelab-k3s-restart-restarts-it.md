@@ -40,8 +40,8 @@ unattended, and each runs only behind a gate and, for the restart unit, inside a
   SUC upgrades the server first, because Kubernetes forbids a kubelet newer than its API server. The
   Plans neither cordon nor drain, which matches the runbook.
 - **daniel-pi5.** A third Plan, `k3s-pi`, upgrades daniel-pi5 after the other two. The Pi may be off
-  at any time, so nothing waits for it. The Plan ships in `system-upgrade-deferred`, which has no
-  health expressions, no verify Job covers the Pi, and `k3s_gates.py:check_suc_idle` leaves its Job
+  at any time, so nothing waits for it. The Plan is a role and a Flux tag of its own, which
+  has no health expressions, no verify Job covers the Pi, and `k3s_gates.py:check_suc_idle` leaves its Job
   out. The Job has no deadline, because SUC does not run a failed Job again. A Pi that comes back
   therefore finds its Job waiting. The Job's own script checks the node, its disk, the server's
   version and the new binary's sum, so the Pi needs no `k3s-gates` component.
