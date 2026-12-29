@@ -62,9 +62,7 @@ def test_health_resolves_a_vendored_workload_as_a_target(tmp_path):
 def test_health_fails_a_vendored_role_that_resolves_no_workload(tmp_path, capsys):
     """Exit 1, never the skip code: a vendored role with no workload is a failed gate."""
     _role(tmp_path, upstream={"app.yaml": _manifest("ConfigMap", "config")})
-    code = health.run_health(
-        _FIXTURE_ROLE, cluster="prod", served="prod", roles_dir=tmp_path
-    )
+    code = health.run_health(_FIXTURE_ROLE, served="prod", roles_dir=tmp_path)
     out = capsys.readouterr().out
     assert code == 1
     assert "resolve no Deployment, DaemonSet or StatefulSet" in out

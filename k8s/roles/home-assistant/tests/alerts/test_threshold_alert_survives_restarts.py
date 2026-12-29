@@ -132,7 +132,6 @@ def test_a_reading_that_cleared_while_ha_was_down_still_recovers(threshold: str)
 @pytest.mark.parametrize("threshold", SILENT)
 def test_moderate_co2_and_voc_do_nothing(threshold: str):
     row = Row(threshold)
-    row.home.set("light.bedroom_lights", "on", {"brightness": 90})
     row.read(row.bad)
     row.read(row.clear)
     assert row.home.calls == []
@@ -172,16 +171,3 @@ def test_a_spike_past_both_tiers_during_a_restart_sends_only_the_severe_alert():
     row = Row("binary_sensor.bedroom_pm2_5_severe")
     row.restart(row.bad)
     assert [push["tag"] for push in row.home.pushes()] == [row.tag]
-
-
-@pytest.mark.parametrize(
-    ("brightness", "pulses"),
-    [pytest.param(8, 0, id="nightlight"), pytest.param(90, 1, id="lit")],
-)
-def test_an_air_alert_flashes_only_a_room_lit_above_the_nightlight(brightness, pulses):
-    row = Row("binary_sensor.bedroom_pm2_5_high")
-    row.home.set("light.bedroom_lights", "on", {"brightness": brightness})
-    row.read(row.bad)
-    services = [service for service, _ in row.home.calls]
-    assert services.count("script.bedroom_alert_pulse") == pulses
-    assert row.alerts() == 1

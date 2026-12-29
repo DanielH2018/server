@@ -158,7 +158,7 @@ def test_the_gate_reads_only_the_pods_the_workload_itself_labels():
         asked.append(args)
         return _pihole("pihole-2") if "deploy" in args else {"items": []}
 
-    health._fetch_workload("pihole-2", "homelab", "prod", fake_kubectl(answer))
+    health._fetch_workload("pihole-2", "homelab", fake_kubectl(answer))
     assert "app=pihole,instance=pihole-2" in asked[-1]
 
 

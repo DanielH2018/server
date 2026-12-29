@@ -8,15 +8,16 @@
   posts one comment on a fixed alert finding it filed, once a whole week after the fix shows
   the alert stayed under budget. It writes no code, closes no issue, changes no label it did
   not file, and writes nothing under the checkout. A finding about `authelia` or `crowdsec` is
-  filed `--manual`, so fan-out never claims it. `docs/claude/review/production-backprop.md`
+  filed `--manual`, so fan-out never claims it. A log alert on a security event
+  (`scripts/dev/backprop_lib/alert_signal.py:UNFILED_ALERTS`) is never filed. `docs/claude/review/production-backprop.md`
   has each signal's budget and the decision table.
 - **Mode (explicit and reversible):** the timer's enable link in this package arms it.
   Dropping the link from a package version, or reverting this component, stops the timer on
   the install that drops it, and `systemctl stop homelab-backprop.timer` stops it until the
   next install. Running `backprop.py all` without `--file-findings` is a dry run that writes
   nothing.
-- **Authoritative sources:** the `alerts` signal reads Prometheus' `ALERTS` over the last 7
-  days through the `probe.py alerts` episode code. The `landings` signal reads each PR's
+- **Authoritative sources:** the `alerts` signal reads the firing alerts Prometheus
+  holds, metric and log rules alike, over the last 7 days through the `probe.py alerts` episode code. The `landings` signal reads each PR's
   newest landing record on daniel-box and, over ssh, daniel-server, through `probe.py
   landing-verdicts`. The `sweep` signal reads the nightly sweep's check-run annotations through
   `gh api`. The `hooks` signal reads Claude Code's hook events in the telemetry Loki through

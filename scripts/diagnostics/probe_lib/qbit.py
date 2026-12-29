@@ -12,10 +12,10 @@ import argparse
 
 from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import core
-from diagnostics.probe_lib.arr import curl_host, format_arr_response, resolve_arr_ip
+from diagnostics.probe_lib.arr import curl_host, format_arr_response
+from diagnostics.probe_lib.cluster_ip import resolve_service_ip
 from diagnostics.probe_lib.core import config_get, ha_curl_argv
 
-from lib.kubectl import DEFAULT_CLUSTER
 
 SERVICE = "qbittorrent"
 PORT = 8080
@@ -54,12 +54,11 @@ def run_qbit(ns: argparse.Namespace) -> int:
             + "   # + Authorization: Bearer <redacted> (via --config stdin)"
         )
         return 0
-    cluster = getattr(ns, "cluster", DEFAULT_CLUSTER)
-    url = qbit_url(resolve_arr_ip(SERVICE, cluster), ns.path)
+    url = qbit_url(resolve_service_ip(SERVICE), ns.path)
     body = config_get(
         url,
         qbit_curl_config(core.sops_extract(API_KEY_NAME)),
-        host=curl_host(SERVICE, cluster),
+        host=curl_host(SERVICE),
     )
     text, rc = format_arr_response(
         body, as_json=ns.json, show_secrets=getattr(ns, "show_secrets", False)

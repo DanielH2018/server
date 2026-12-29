@@ -343,17 +343,3 @@ out of step:
 {%- macro peer_was_settled(peer_changed_ts, rejoined_ts) -%}
 {{ rejoined_ts | float(0) - peer_changed_ts | float(0) >= 30 }}
 {%- endmacro -%}
-
-{# The adaptive_lighting.set_manual_control value that gives a bulb the same owner as the bulb it
-   copied: true = both attributes held by hand, false = Adaptive Lighting drives both. #}
-{%- macro manual_control_mode(brightness_manual, color_manual) -%}
-{%- if (brightness_manual | bool) and (color_manual | bool) -%}
-true
-{%- elif brightness_manual | bool -%}
-brightness
-{%- elif color_manual | bool -%}
-color
-{%- else -%}
-false
-{%- endif -%}
-{%- endmacro -%}

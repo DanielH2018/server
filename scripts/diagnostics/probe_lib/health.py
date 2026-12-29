@@ -89,7 +89,6 @@ from diagnostics.probe_lib.health_vendored import (
 from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_UNREADABLE
 from lib.json_types import JsonObject
 from lib.kubectl import (
-    CLUSTER_NODES,
     DEFAULT_CLUSTER,
     DEFAULT_TOOLS,
     Tools,
@@ -228,9 +227,7 @@ def format_role_health(
     return "\n".join([head, *lines]), 0
 
 
-def _read(
-    cluster: str, args: Sequence[str], tools: Tools = DEFAULT_TOOLS
-) -> JsonObject | None:
+def _read(args: Sequence[str], tools: Tools = DEFAULT_TOOLS) -> JsonObject | None:
     """`kubectl <args>` parsed as a JSON object, or None when the object does not exist.
 
     Only kubectl's own `(NotFound)` answer means absent. Any other failure (a timeout, an
@@ -243,7 +240,7 @@ def _read(
     """
     what = f"kubectl {' '.join(args)}"
     try:
-        proc = kubectl(cluster, *args, tools=tools)
+        proc = kubectl(DEFAULT_CLUSTER, *args, tools=tools)
     except subprocess.TimeoutExpired as exc:
         raise observability.Unreadable(
             f"{what} timed out after {exc.timeout}s"
@@ -264,7 +261,7 @@ def _read(
 
 
 def _fetch_workload(
-    name: str, namespace: str, cluster: str, tools: Tools = DEFAULT_TOOLS
+    name: str, namespace: str, tools: Tools = DEFAULT_TOOLS
 ) -> tuple[Workload | None, list[Pod]]:
     """(workload or None, its pods) for one name, tried across WORKLOAD_KINDS.
 
@@ -273,12 +270,10 @@ def _fetch_workload(
     `observability.Unreadable` through `_read`.
     """
     for kind in WORKLOAD_KINDS.values():
-        doc = _read(cluster, k8s_deploy_args(name, namespace, kind=kind), tools)
+        doc = _read(k8s_deploy_args(name, namespace, kind=kind), tools)
         if doc:
             workload = Workload.from_item(doc)
-            pods = _read(
-                cluster, k8s_pods_args(name, namespace, workload.pod_selector), tools
-            )
+            pods = _read(k8s_pods_args(name, namespace, workload.pod_selector), tools)
             return workload, parse_pods(pods)
     return None, []
 
@@ -295,7 +290,7 @@ def _with_alert_plane(
 
     A failed rollout returns unchanged, without the alert plane's waits. A failing alert plane
     puts its own head line first, because the notifier reports only the first line.
-    `read` is `_read` bound to the gate's cluster, for `health_plumbing.with_checks`.
+    `read` is `_read` bound to the gate's kubectl boundary, for `health_plumbing.with_checks`.
     """
     if not code:
         text, code = health_plumbing.with_checks(role, text, read)
@@ -310,7 +305,7 @@ def _with_alert_plane(
 
 
 def _fetch_cronjob(
-    role: str, name: str, namespace: str, cluster: str, tools: Tools = DEFAULT_TOOLS
+    role: str, name: str, namespace: str, tools: Tools = DEFAULT_TOOLS
 ) -> tuple[
     JsonObject | None,
     Mapping | None,
@@ -321,14 +316,14 @@ def _fetch_cronjob(
 
     The reference is `role`'s `health_cronjob.FluxRevision`.
     """
-    cronjob = _read(cluster, k8s_cronjob_args(name, namespace), tools)
-    jobs = _read(cluster, k8s_jobs_args(namespace), tools)
+    cronjob = _read(k8s_cronjob_args(name, namespace), tools)
+    jobs = _read(k8s_jobs_args(namespace), tools)
     latest_job = latest_owned_job(jobs, name)
     pods = None
     if latest_job:
         job_name = (latest_job.get("metadata") or {}).get("name", "")
-        pods = _read(cluster, k8s_job_pods_args(job_name, namespace), tools)
-    kustomization = _read(cluster, k8s_kustomization_args(role), tools)
+        pods = _read(k8s_job_pods_args(job_name, namespace), tools)
+    kustomization = _read(k8s_kustomization_args(role), tools)
     revision = health_cronjob.flux_revision(kustomization, jobs, name)
     return cronjob, latest_job, pods, revision
 
@@ -398,7 +393,6 @@ _UNSET = _Unset.UNSET
 
 def run_health(
     container: str,
-    cluster: str = DEFAULT_CLUSTER,
     served: str | None | _Unset = _UNSET,
     tools: Tools = DEFAULT_TOOLS,
     roles_dir: Path = K8S_ROLES,
@@ -420,7 +414,7 @@ def run_health(
     # Check first, so a wrong-cluster refusal is one line naming the container, not an exception
     # from the first fetch.
     served_name = served_cluster() if isinstance(served, _Unset) else served
-    refusal = cluster_refusal(cluster, served_name)
+    refusal = cluster_refusal(DEFAULT_CLUSTER, served_name)
     if refusal:
         # No workload was looked at: a read that did not happen, not a verdict.
         print(f"{container}: {refusal}", file=_sys.stderr)
@@ -432,7 +426,7 @@ def run_health(
         return PROBE_UNREADABLE
 
     ns = core.k8s_namespace()
-    read = functools.partial(_read, cluster, tools=tools)
+    read = functools.partial(_read, tools=tools)
     try:
         targets = role_workload_targets(container, ns, roles_dir)
     except Exception as exc:
@@ -443,7 +437,7 @@ def run_health(
         return 1
 
     if targets is None:
-        workload, pods = _fetch_workload(container, ns, cluster, tools)
+        workload, pods = _fetch_workload(container, ns, tools)
         text, code = format_k8s_health(
             workload, pods, container, datetime.now(timezone.utc)
         )
@@ -469,7 +463,7 @@ def run_health(
                 (
                     namespace,
                     name,
-                    *_fetch_cronjob(container, name, namespace, cluster, tools),
+                    *_fetch_cronjob(container, name, namespace, tools),
                 )
                 for namespace, name in cronjob_targets
             ]
@@ -502,7 +496,7 @@ def run_health(
 
     now = datetime.now(timezone.utc)
     checked = [
-        (namespace, kind, name, *_fetch_workload(name, namespace, cluster, tools))
+        (namespace, kind, name, *_fetch_workload(name, namespace, tools))
         for namespace, kind, name in targets
     ]
     text, code = format_role_health(container, checked, now)
@@ -514,15 +508,6 @@ def run_health(
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("container", help="service name, e.g. jellyfin")
-    parser.add_argument(
-        "--cluster",
-        choices=sorted(CLUSTER_NODES),
-        # SUPPRESS, not DEFAULT_CLUSTER: a subparser default overwrites the root's value, so
-        # `--cluster stage` would read prod.
-        default=argparse.SUPPRESS,
-        help="which cluster the verdict is about (default: prod). The gate refuses rather "
-        "than answering when the local kubectl serves a different one (#1663).",
-    )
 
 
 HEALTH = Subcommand(

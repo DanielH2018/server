@@ -2,9 +2,6 @@
 
 With `adapt_only_on_bare_turn_on`, a turn-on that names only one of the two pauses Adaptive Lighting
 for both, and the bulb keeps its last value for the other. So every script and scene names both.
-
-The red alert flash names both too, so afterwards the lights get back the owner they had before:
-Adaptive Lighting or a person.
 """
 
 from datetime import datetime, timezone
@@ -129,53 +126,3 @@ def test_clearing_the_night_pauses_adaptive_lighting_before_its_sleep_switch(lit
 
 
 NOON = datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
-AXES = ("manual_control_brightness", "manual_control_color")
-
-
-class FlashedRoom(FakeHome):
-    """A lit room with Adaptive Lighting's two lists of lights that a person has set."""
-
-    def __init__(self, brightness: list[str], color: list[str], switch: str = "on"):
-        super().__init__(NOON)
-        self.states[AL] = switch
-        self.light(brightness_pct=45, color_temp_kelvin=3000)
-        self._set_by_hand(brightness, color)
-
-    def _set_by_hand(self, brightness: list[str], color: list[str]) -> None:
-        for axis, lights in zip(AXES, (brightness, color), strict=True):
-            self.attributes[(AL, axis)] = lights
-
-    def by_hand(self) -> tuple[list[str], list[str]]:
-        brightness, color = (self.attributes[(AL, axis)] for axis in AXES)
-        return brightness, color
-
-    def light_command(self, name: str, data: dict, user_id: str | None = None) -> None:
-        super().light_command(name, data, user_id)
-        if name == "turn_on":
-            self._set_by_hand([BULB_GROUP], [BULB_GROUP])
-
-    def call(self, service: str, data: dict) -> None:
-        super().call(service, data)
-        if service == "adaptive_lighting.set_manual_control":
-            axes = {True: "bc", "true": "bc", "brightness": "b", "color": "c"}
-            owned = axes.get(data["manual_control"], "")
-            brightness, color = (
-                [data["lights"]] if axis in owned else [] for axis in "bc"
-            )
-            self._set_by_hand(brightness, color)
-
-
-@pytest.mark.parametrize(
-    ("brightness", "color"),
-    [
-        pytest.param([], [], id="Adaptive Lighting drives them"),
-        pytest.param([BULB_GROUP], [BULB_GROUP], id="set by hand"),
-        pytest.param([], [BULB_GROUP], id="color set by hand"),
-    ],
-)
-def test_the_lights_keep_their_owner_through_the_red_alert_flash(brightness, color):
-    room = FlashedRoom(brightness, color)
-    room.run_script("bedroom_alert_pulse")
-    assert "scene.turn_on" in [service for service, _ in room.calls]
-    assert room.levels() == [45, 45, 45]
-    assert room.by_hand() == (brightness, color)
