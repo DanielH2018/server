@@ -5,6 +5,7 @@ in its docstring. The forward-auth test exempts every `-monitoring` route from A
 so these rows hold the shape that makes that exemption safe.
 """
 
+import ipaddress
 import re
 
 from lib.estate import shared_vars
@@ -14,6 +15,8 @@ _CLIENT_IP = re.compile(r"ClientIP\(`([^`/]+)/(\d+)`\)")
 # The widest grant a monitoring route may carry; lan_subnet is a /24.
 _WIDEST_PREFIX = 16
 _LOCAL = f".local.{shared_vars()['domain']}"
+_PODS = ipaddress.ip_network(shared_vars()["k3s_pod_cidr"])
+_ONE_PATH = re.compile(r"(?<![A-Za-z])Path\(`")
 
 
 def _monitoring_routes(role: str, tpl: str, doc: dict):
@@ -81,6 +84,14 @@ def _monitoring_offence(role: str, route: dict) -> str | None:
             ]
             if wide:
                 return f"ClientIP grant(s) {wide} are wider than /{_WIDEST_PREFIX}"
+            pods = any(
+                _PODS.network_address in ipaddress.ip_network(f"{g[1]}/{g[2]}", False)
+                and int(g[2]) <= _PODS.prefixlen
+                for g in grants
+                if g is not None
+            )
+            if pods and not ("Method(`GET`)" in conjuncts and _ONE_PATH.search(match)):
+                return "every pod is admitted to more than a GET of one exact path"
             return None
     return "no top-level && clause made only of ClientIP grants"
 
@@ -92,7 +103,8 @@ MONITORING_PROPERTIES = (
             "test_every_served_route_carries_forward_auth_or_a_reason exempts every "
             "`-monitoring` IngressRoute from Authelia. That holds only while each one answers a "
             ".local. host and ANDs a narrow ClientIP clause; a public Host, a top-level ||, or a "
-            "0.0.0.0/0 grant would leave an unauthenticated route open."
+            "0.0.0.0/0 grant would leave an unauthenticated route open. A grant of the whole pod "
+            "range is for one read that no Service dial can reach, so it names a GET and one path."
         ),
         select=_monitoring_routes,
         offence=_monitoring_offence,
@@ -111,6 +123,13 @@ MONITORING_PROPERTIES = (
             ("ical-proxy", {"match": f"Host(`x{_LOCAL}`) || ClientIP(`10.0.0.5/32`)"}),
             ("ical-proxy", {"match": f"Host(`x{_LOCAL}`) && (ClientIP(`0.0.0.0/0`))"}),
             ("ical-proxy", {"match": f"Host(`x{_LOCAL}`) && PathPrefix(`/metrics`)"}),
+            (
+                "ical-proxy",
+                {
+                    "match": f"Host(`x{_LOCAL}`) && PathPrefix(`/api/`) && "
+                    f"(ClientIP(`{_PODS}`))"
+                },
+            ),
             (
                 "ical-proxy",
                 {
