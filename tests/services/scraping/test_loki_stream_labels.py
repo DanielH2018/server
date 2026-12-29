@@ -542,9 +542,10 @@ def test_a_host_silence_rule_judges_each_host_alone_is_clean(rule):
     assert not _hosts_without_their_own_arm(expr, hosts)
 
 
-def test_the_security_log_rule_judges_each_log_alone():
-    """One selector over both logs stays non-empty while either still ships."""
-    expr = _loki_rule_exprs()["homelab-logs.yaml LokiSecurityLogSilent"]
+@pytest.mark.parametrize("rule", ["LokiHostLogsSilent", "LokiSecurityLogSilent"])
+def test_a_host_silence_rule_judges_each_log_alone(rule):
+    """One selector over two logs stays non-empty while either still ships."""
+    expr = _loki_rule_exprs()[f"homelab-logs.yaml {rule}"]
     for selector in _stream_selectors(expr):
         jobs = {
             role
