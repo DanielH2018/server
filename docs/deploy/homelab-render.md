@@ -991,6 +991,7 @@ installed in an xdist worker would outlive the test.
 
 The same subprocess sets `sys.modules['ansible'] = None`, so `import ansible` raises wherever the
 renderer reaches for it, and the four modules together render every tag that way.
+
 In CI, each module writes one `digest_line` per directory it rendered to two places. Each
 pytest shard uploads a `render-digests-shard<n>` artifact holding each as a line
 `render digest at <sha> (position <k> of 4): <line>`, which `gh run download` fetches. The job

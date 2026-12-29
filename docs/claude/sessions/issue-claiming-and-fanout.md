@@ -235,7 +235,7 @@ each subcommand's declaration beside its handler.
 
 --8<-- "assets/generated/fragments/findings-subcommands.md"
 
-`docs/reference/scripts.md` maps the modules behind the CLI. The argv goes in
+Each module behind the CLI says what it holds in its docstring. The argv goes in
 `findings_lib/plans.py`, the parsing in `findings_lib/issue_model.py`, and the `gh` calls in
 `findings_lib/gh_calls.py`. Every write command has a dry-run mode that plans and writes nothing.
 
@@ -323,7 +323,7 @@ A migration that lands as many PRs leaves dead names behind, because no slice ca
 name that another slice still calls. So a project that retires names across several PRs
 declares them in its first slice. The list lives in a tracked `<migration>.retirements.yml`
 beside the migration's plan, and `scripts/lib/facts/retirements.py:Manifest` defines its
-four keys. `docs/adr/background/python-builders.retirements.yml` is the first one.
+four keys. A list is deleted when its migration's work closes.
 
 - `scripts/lib/facts/retirements.py:census` counts the references left to each name. It
   searches every tracked file and path, except the ADRs, the archive, the paths the
