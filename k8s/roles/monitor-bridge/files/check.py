@@ -28,8 +28,6 @@ to `cli.py` on stderr and exits 2. `-h` and `--help` print this text and exit 0.
 """
 
 import time
-from collections.abc import Mapping
-from types import MappingProxyType
 
 import bridge.common
 from bridge.config import Config
@@ -45,18 +43,11 @@ LOGGED_WHEN_UP = frozenset({"b2_storage", "r2_usage"})
 
 # A key is also how `run_once` tells a gate row from any other. A skipped dependent's body is not
 # called and its gauge reads 0.
-# No `prometheus` key: the Watchdog pages a dead Prometheus, which cannot evaluate a rule either.
+# No Prometheus gate: the Watchdog pages a dead Prometheus, which cannot evaluate a rule either.
 GATE_SKIP = {
     "b2_reachable": "skipped — B2 unreachable (see B2Unreachable)",
     "wan_reachable": "skipped — WAN unreachable (see WANUnreachable)",
 }
-
-# Prometheus `job` to the checks a dead exporter skips, so the row reading that exporter's series
-# pages once, not twice.
-# A MappingProxyType, so no test edits the table every other test reads.
-EXPORTER_DEPENDENT: Mapping[str, frozenset[str]] = MappingProxyType(
-    {"node": frozenset({"host_packages"})}
-)
 
 
 def check_enabled(name: str, only: frozenset[str], skip: frozenset[str]) -> bool:
@@ -84,43 +75,6 @@ def _evaluate(cfg: Config, src: Sources, name: str, fn: CheckFn) -> CheckResult:
         return CheckResult(False, "%s check error: %s" % (name, e))
 
 
-def down_exporters(
-    up_vector: list[tuple[dict[str, str], float]],
-    exporter_dependent: Mapping[str, frozenset[str]] = EXPORTER_DEPENDENT,
-) -> set[str]:
-    """Pure: which `exporter_dependent` jobs report up==0 in a Prometheus `up` vector.
-
-    Fed `src.prom_vector("up")` — [(labels, value), ...]. Returns the subset of
-    `exporter_dependent` keys whose Prometheus job is down.
-
-    Args:
-      up_vector: The Prometheus `up` vector as (labels, value) pairs.
-      exporter_dependent: The job -> dependents map to look jobs up in.
-    """
-    down_jobs = {m.get("job") for m, v in up_vector if v == 0}
-    return {job for job in exporter_dependent if job in down_jobs}
-
-
-def _exporter_suppressed(src: Sources) -> set[str]:
-    """The checks a dead exporter skips this cycle, or an empty set when the probe fails.
-
-    A BARE `up`, deliberately, with no `origin` matcher. The `node` job labels each target with
-    its own node name (daniel-box, daniel-server), so a probe pinned to origin="daniel-server"
-    sees one node exporter of three and misses a dead daniel-box one. A failure to DETERMINE
-    exporter health leaves the set empty: fail toward alerting, never masking.
-    """
-    # DECIDED: suppression stays keyed on the Prometheus `job`, so a dead exporter on ONE host
-    # holds the dependents' verdicts estate-wide. ScrapeTargetDown still names the dead target, so
-    # the outage itself is reported.
-    suppressed: set[str] = set()
-    try:
-        for job in down_exporters(src.prom_vector("up")):
-            suppressed |= EXPORTER_DEPENDENT[job]
-    except Exception as e:
-        bridge.common.log("WARN: exporter-health probe failed:", e)
-    return suppressed
-
-
 def run_once(
     cfg: Config,
     src: Sources,
@@ -132,8 +86,8 @@ def run_once(
 
     `checks` arrives in the order `registry.build_checks` returns it, the gate rows first. A row
     whose `gate` names a gate row that read down this cycle is not run: its gauge reads 0 and
-    Alertmanager's inhibit rule holds its page behind the gate's. A row under an exporter that
-    is down is skipped the same way. Every other row is evaluated and logged.
+    Alertmanager's inhibit rule holds its page behind the gate's. Every other row is evaluated and
+    logged.
 
     Args:
       cfg: The frozen config `main()` built — the ONLY source of configuration in a cycle.
@@ -148,7 +102,7 @@ def run_once(
         filter validated in main() and not passed here would print an enabled count it does
         not honour.
       export: Where each enabled row's verdict is recorded for Prometheus. A row skipped by a
-        gate or an exporter records 0 and its body is not called. Any other row records
+        gate records 0 and its body is not called. Any other row records
         `_evaluate`'s verdict, and a down row its result's `details` as well. None records nothing, which is every caller but the looping pod.
     """
     only = cfg.CHECKS_ONLY if only is None else only
@@ -158,20 +112,6 @@ def run_once(
     log_all = bool(only)
     counts = {"up": 0, "down": 0, "skipped": 0}
     down_gates: set[str] = set()
-    # DECIDED: the exporter probe runs once per cycle, before the first row, and only when an
-    # enabled row sits under `EXPORTER_DEPENDENT`. A probe that
-    # fails leaves the set empty, so the dependents run and fail toward alerting.
-    dependents = frozenset().union(*EXPORTER_DEPENDENT.values())
-    suppressed: set[str] = set()
-    if any(
-        entry.name in dependents and check_enabled(entry.name, only, skip)
-        for entry in checks
-    ):
-        suppressed = _exporter_suppressed(src)
-
-    def log_skip(name: str, msg: str) -> None:
-        if log_all:
-            bridge.common.log("SKIP", name, "-", msg)
 
     for entry in checks:
         name = entry.name
@@ -184,10 +124,8 @@ def run_once(
         # with a cap denial.
         if entry.gate in down_gates:
             ok, msg = True, GATE_SKIP[entry.gate]
-            log_skip(name, msg)
-        elif name in suppressed:
-            ok, msg = True, "skipped — exporter down (see ScrapeTargetDown)"
-            log_skip(name, msg)
+            if log_all:
+                bridge.common.log("SKIP", name, "-", msg)
         else:
             result = _evaluate(cfg, src, name, entry.fn)
             ok, msg = result

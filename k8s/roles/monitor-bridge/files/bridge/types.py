@@ -114,8 +114,7 @@ class PushCheck:
       name: The check's own name — what CHECKS_ONLY/CHECKS_SKIP and the gate sets refer to.
       fn: The check body, or the gate's probe for a row with `is_gate`.
       gate: The gate whose outage suppresses this check (`b2_reachable`, `wan_reachable`),
-        `prometheus` for a row that reads Prometheus and sits under `EXPORTER_DEPENDENT`, or
-        `startup_grace` for a reach-out check with no gate. The rules of `startup_grace`
+        or `startup_grace` for a reach-out check with no gate. The rules of `startup_grace`
         rows, of both reachability gates and of their dependents carry `for: 10m`. One value
         per row.
       is_gate: This row is one of the two reachability gates, which `check.run_once`

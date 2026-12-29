@@ -65,16 +65,6 @@ internals page lists which checks each gate suppresses.
     reads `up` with the error in its message, because `MaintainerrErrorsFound` has no `for:`.
   - The start time comes from `kube_pod_container_state_started`. The LogQL filter is a backtick raw
     string, because LogQL refuses `\[` in a double-quoted one.
-- **`host_packages`** watches the host-package builder's two textfile series from daniel-box's node
-  exporter.
-  - **Down on the fetch arm** when `homelab_builder_fetch_timestamp_seconds` is absent or older than
-    `BUILDER_MAX_FETCH_AGE_S` (1800 s): a dead timer, a missing token or a fetch that keeps failing.
-  - **Down on the lag arm** when `homelab_builder_unbuilt_since_timestamp_seconds` is non-zero and
-    older than `BUILDER_MAX_LAG_S` (7200 s), or absent. The builder then runs and exits 0 while no
-    host receives a change, so no unit failure reports it.
-  - **To fix:** the message names the `reason` and `sha`, and `docs/deploy/host-packages.md`, *The
-    builder's pages*, has the fix for each reason.
-  - A dead node exporter suppresses the row, so it pages once as `ScrapeTargetDown`.
 - **`b2_reachable`** is the gate for the B2 checks. It calls `b2_authorize_account` (a Class C
   transaction) and then `b2_download_file_by_name` for a name that does not exist (Class B), because
   B2 caps the two classes separately, and separately from storage.

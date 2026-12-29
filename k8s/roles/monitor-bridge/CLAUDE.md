@@ -86,10 +86,6 @@ and Alertmanager's inhibit rules hold its page behind the gate's. A row names it
 
 - **A gate has no gate of its own** — a gate that cannot go red is not coverage
   (`k8s/roles/monitor-bridge/files/check_table.py:CHECKS`).
-- **`EXPORTER_DEPENDENT`** suppresses a dead node-exporter's dependents, keyed by scrape job
-  (`k8s/roles/monitor-bridge/files/check.py:DECIDED: suppression stays keyed`). A new
-  node-exporter scrape job fails
-  `k8s/roles/monitor-bridge/tests/check_bodies/test_check_exporters.py::test_every_node_exporter_job_is_mapped_in_exporter_dependent`.
 - **A throttled row reads a first down verdict again on the next cycle**, before it caches it
   (`k8s/roles/monitor-bridge/files/bridge/streaks.py:confirmed`), so one refused request clears
   inside the rule's `for: 10m`

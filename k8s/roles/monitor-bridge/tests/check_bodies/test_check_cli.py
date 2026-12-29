@@ -22,7 +22,7 @@ from _deploy_pipeline_fakes import github
 from bridge.types import Check
 
 
-def _silence(ran, names=("host_packages",), **env):
+def _silence(ran, names=("n8n",), **env):
     """STATE the registry, the I/O and the environment, so main() runs touching nothing live.
 
     Returns the `checks=` / `sources=` / `env=` / `exposition=` keyword arguments to hand
@@ -38,8 +38,7 @@ def _silence(ran, names=("host_packages",), **env):
     return {
         "env": bridge_env(HEARTBEAT_FILE=os.devnull, **env),
         "checks": [Check(n, mk(ran, n)) for n in names],
-        # No exporter is down, so the exporter probe suppresses nothing.
-        "sources": FakeSources(prom_vector=lambda q: []),
+        "sources": FakeSources(),
         # Unserved, so a looping main() binds no port. The rendered token is blank, so the
         # family reads nothing either.
         "exposition": deploy_pipeline.Exposition(),
@@ -78,21 +77,21 @@ def test_no_arguments_means_loop_forever_and_export(cfg):
 
     with pytest.raises(_Slept):
         cli.main([], sleep=_sleep, **wired)
-    assert ran == ["host_packages"]
-    assert _gauge(wired, "host_packages") == 1.0
+    assert ran == ["n8n"]
+    assert _gauge(wired, "n8n") == 1.0
 
 
 def test_the_loop_publishes_the_deploy_pipeline_gauges_after_the_checks_run():
     """The family runs in the looping pod, after the cycle's checks, on the one `Sources`."""
     ran = []
     wired = _silence(ran, DEPLOY_PIPELINE_GITHUB_TOKEN="read-only-token")
-    wired["sources"] = github(prom_vector=lambda q: [])
+    wired["sources"] = github()
 
     class _Slept(Exception):
         pass
 
     def _sleep(seconds):
-        assert _gauge(wired, "host_packages") == 1.0
+        assert _gauge(wired, "n8n") == 1.0
         raise _Slept
 
     with pytest.raises(_Slept):
@@ -108,7 +107,7 @@ def test_once_publishes_nothing_and_reads_no_github():
     wired = _silence([], DEPLOY_PIPELINE_GITHUB_TOKEN="read-only-token")
     assert cli.main(["--once"], **wired) == 0
     assert wired["exposition"].body() == b""
-    assert [m for m, _ in wired["sources"].calls if m != "prom_vector"] == []
+    assert wired["sources"].calls == []
 
 
 def test_every_cycle_reads_the_one_state_main_built():
@@ -116,7 +115,7 @@ def test_every_cycle_reads_the_one_state_main_built():
 
     A `Sources` rebuilt per cycle would zero every hysteresis counter each INTERVAL, and no check
     test could see it, since each reuses one fake. `sources` is left to main() to build here, and
-    `--check counter` keeps the gates and the exporter probe from sending a live query. The
+    `--check counter` keeps the gates from sending a live query. The
     second cycle stops the loop with a BaseException, which `_evaluate` does not catch.
     """
     wired = _silence([], INTERVAL="0")

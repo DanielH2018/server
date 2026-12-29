@@ -5,19 +5,16 @@ The rules file is hand-written, and this test joins it to `check_table.CHECKS`. 
 - exactly one rule selects its `check` label, with no `shadow` label;
 - severity follows the `critical` column, and `service` names the thing checked, never the
   bridge (operator ruling 2026-10-23);
-- the rule has `for: 10m` exactly when the row is `startup_grace`, a reachability gate, a row
-  behind one, or one of `REBOOT_ROWS` (operator rulings 2026-10-31, 2026-11-02 and 2026-12-23).
+- the rule has `for: 10m` exactly when the row is `startup_grace`, a reachability gate or a row
+  behind one (operator rulings 2026-10-31 and 2026-11-02).
   An in-body streak (`arr_queue`, `ha_heartbeat`) holds one arm that a `for:` would widen to the
   whole row;
 - a row behind a reachability gate carries that gate's `requires` label and shares the gate
   rule's group, so the rendered Alertmanager inhibit rule reaches it;
-- a row under `EXPORTER_DEPENDENT["node"]` has a rule that excludes it while any `node` target
-  is down, the suppression the bridge applies, and no other row's rule carries that exclusion;
 - `runbook_url` links the page the `runbook` column names. On `alert-runbooks` the anchor is
   the alert name, lowercased.
 
-The rules that read no row (DomainRegistrationExpiring*, MonitorBridgeDown, BridgeCheckStale)
-are not checked here.
+The rules that read no row, such as MonitorBridgeDown and BridgeCheckStale, are not checked here.
 
 Run: uv run pytest k8s/roles/monitor-bridge/tests/bridge_core/test_bridge_row_rules.py
 """
@@ -28,7 +25,6 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 import pytest
-from check import EXPORTER_DEPENDENT
 from _k8s_render import render_role_template
 from check_table import CHECKS
 from lib import yaml_fast
@@ -40,11 +36,6 @@ DOCS = "https://docs.daniel-hunter.com"
 GRACE = "startup_grace"
 # Two bridge cycles (operator ruling): a one-cycle blip must not fire.
 GRACE_FOR = "10m"
-# The rows outside a gate family whose rules read 0 for two minutes at the weekly reboot,
-# and so carry `for: 10m` without being `startup_grace` rows (operator ruling).
-# Named, not derived: another row that wants a `for:` has to be added here in a reviewed PR.
-REBOOT_ROWS = frozenset({"host_packages"})
-EXPORTER_EXCLUSION = 'unless on() (up{job="node"} == 0)'
 EQUALITY = re.compile(r'^(\w+)="([^"]*)"$')
 
 
@@ -118,7 +109,7 @@ def row_problems(rule_groups: dict[str, list[dict]]) -> list[str]:
         # A dependent reads 0 whenever its gate does, so with a shorter hold it would page before
         # its inhibit source exists.
         in_gate_family = row.is_gate or row.gate in GATES
-        held = row.gate == GRACE or in_gate_family or row.name in REBOOT_ROWS
+        held = row.gate == GRACE or in_gate_family
         want_for = GRACE_FOR if held else None
         if rule.get("for") != want_for:
             problems.append(
@@ -132,12 +123,6 @@ def row_problems(rule_groups: dict[str, list[dict]]) -> list[str]:
         if row.is_gate and alert != GATES[row.name].alert:
             problems.append(
                 f"{row.name}: the gate's rule is {alert}, not {GATES[row.name].alert}"
-            )
-        node_dependent = row.name in EXPORTER_DEPENDENT["node"]
-        if node_dependent != (EXPORTER_EXCLUSION in rule["expr"]):
-            problems.append(
-                f"{row.name}: the rule must exclude a down node exporter exactly when "
-                "the row is under EXPORTER_DEPENDENT['node']"
             )
         url, want_url = (
             rule["annotations"].get("runbook_url"),
@@ -260,7 +245,6 @@ MUTATIONS = {
     "a grace rule loses its for": ("n8n", _drop("for")),
     "the WAN gate loses its for": ("wan_reachable", _drop("for")),
     "a WAN dependent gets a shorter for": ("discord", _set("for", "5m")),
-    "reboot row host_packages loses its for": ("host_packages", _drop("for")),
     "an ungated rule gains a for": ("ha_heartbeat", _set("for", "5m")),
     "an ungated rule gains requires": ("arr_queue", _label("requires", "wan")),
     "a dependent loses requires": ("b2_storage", _label("requires", None)),
@@ -268,14 +252,6 @@ MUTATIONS = {
     "severity ignores critical": ("discord", _label("severity", "warning")),
     "a rule gains shadow": ("speedtest", _label("shadow", "true")),
     "a gate's rule is renamed": ("b2_reachable", _set("alert", "B2Down")),
-    "the exporter exclusion is lost": (
-        "host_packages",
-        lambda rule: rule.update(expr=rule["expr"].replace(EXPORTER_EXCLUSION, "")),
-    ),
-    "a row outside the node exporter gains its exclusion": (
-        "maintainerr",
-        lambda rule: rule.update(expr=f"{rule['expr']} {EXPORTER_EXCLUSION}"),
-    ),
     "runbook_url links another page": (
         "healthchecks_drift",
         lambda rule: rule["annotations"].update(

@@ -203,8 +203,8 @@ changes. The grammar and the validations are the docstring of
 - **Drift is not a failure.** `homelab_host_reconcile_drift{host,arm}` counts items an arm
   left alone on purpose: UFW rules the floor kept, libvirt objects a running guest still
   references, and users the floor kept.
-  The run succeeds, so a revert still updates the host. The `host_packages` check names a
-  non-zero count in its message and does not go down. To retry the items before the host's next
+  The run succeeds, so a revert still updates the host. The host jobs board shows the count,
+  and no alert fires on it. To retry the items before the host's next
   package version, run `sudo systemctl start homelab-reconcile.service` on the host
   (**operator-only**).
 
@@ -1749,8 +1749,8 @@ such as a full disk while writing the metric, keeps them, because the live index
 
 The builder pages once per new failure through `homelab-alert@homelab-builder.service`, after a
 second run a minute later fails too.
-`HostPackageBuilderStalled` (monitor-bridge's `host_packages` row) pages on a condition that
-persists, in two cases:
+`HostPackageBuilderStalled`, a rule in observability's `bridge-exporter.yaml`, pages on a
+condition that persists, in two cases:
 
 - the builder's last good fetch of master is older than 30 minutes, or its series is absent.
   That covers a dead `homelab-builder.timer`, a missing token and a fetch that keeps failing;
@@ -1758,8 +1758,8 @@ persists, in two cases:
   exits 0 in each of these cases,
   so only the alert reports them.
 
-The check's message names the `reason` and `sha` labels of
-`homelab_builder_unbuilt_since_timestamp_seconds`, which name the case. The alert stays silent
+The alert's summary names the case from the `reason` and `sha` labels of
+`homelab_builder_unbuilt_since_timestamp_seconds`. The alert stays silent
 while daniel-box's node exporter is down, because Scrape Targets pages that instead. Every procedure below that
 edits the builder's state stops its timer first, so no run overwrites the edit:
 

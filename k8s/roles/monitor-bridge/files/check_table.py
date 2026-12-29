@@ -4,8 +4,6 @@ This table is the one place a check is declared. Everything else derives from it
 
 - `registry.build_checks` turns every row into a `Check` carrying its `gate`, the two gate
   rows first. `check.run_once` skips a row while the gate row it names reads down.
-  `EXPORTER_DEPENDENT` stays in `check.py`: it is keyed by scrape job, and one check can sit
-  under two jobs.
 - `cli.main` counts the table's enabled rows into `homelab_check_rows`, which `BridgeCheckStale`
   compares with the rows that export a verdict.
 - `scripts/docs/fragments_lib/fragments_bridge.py` reads it through
@@ -28,7 +26,6 @@ from checks import (
     ha_http,
     healthchecks,
     host_edge,
-    host_packages,
     notify,
     r2,
     service,
@@ -44,9 +41,7 @@ CHECKS: tuple[PushCheck, ...] = (
     # and compounding both would only delay a page.
     PushCheck(name="arr_queue", fn=service.check_arr_queue),
     PushCheck(name="prowlarr_indexers", fn=service.check_prowlarr_indexers, gate="startup_grace"),
-    PushCheck(name="maintainerr", fn=service.check_maintainerr, gate="prometheus"),
-    # Under EXPORTER_DEPENDENT["node"] in check.py as well.
-    PushCheck(name="host_packages", fn=host_packages.check_host_packages, gate="prometheus", runbook="deploy/host-packages"),
+    PushCheck(name="maintainerr", fn=service.check_maintainerr),
     PushCheck(name="ha_heartbeat", fn=service.check_ha_heartbeat),
     # Its own row, not an arm of cloudflare_ips_drift, whose failure would then hide behind the WAN gate.
     PushCheck(name="ha_trusted_proxies", fn=ha_http.check_ha_trusted_proxies, gate="startup_grace"),
@@ -56,7 +51,7 @@ CHECKS: tuple[PushCheck, ...] = (
     PushCheck(name="speedtest", fn=host_edge.check_speedtest, gate="startup_grace"),
     PushCheck(name="discord", fn=notify.check_discord, gate="wan_reachable", critical=True, runbook="monitoring/alerting/alert-runbooks"),
     # Posts its line itself, because a mute can cover any alert. Down only when that post fails.
-    PushCheck(name="long_mute", fn=notify.check_long_mute, gate="prometheus", runbook="monitoring/alerting/alert-runbooks"),
+    PushCheck(name="long_mute", fn=notify.check_long_mute, runbook="monitoring/alerting/alert-runbooks"),
     # WAN-gated rather than startup-graced: the WAN gate covers the reboot transient.
     PushCheck(name="r2_usage", fn=r2.check_r2_usage, gate="wan_reachable", critical=True, runbook="adr/background/longhorn-backup-tiering"),
     # Proves ADR-0041's R2 lock over etcd-snapshots/ with a daily canary; holds a verdict a day.
@@ -73,7 +68,7 @@ CHECKS: tuple[PushCheck, ...] = (
     PushCheck(name="b2_storage", fn=b2.check_b2_storage, gate="b2_reachable", critical=True, runbook="adr/background/longhorn-backup-tiering"),
     # Reads the bucket's Object Lock (ADR-0041) and holds a verdict a day, either outcome.
     PushCheck(name="b2_object_lock", fn=b2.check_b2_object_lock, gate="b2_reachable", runbook="adr/background/longhorn-backup-tiering"),
-    # A gate has no gate of its own: a gate that cannot go red is not coverage. No `prometheus`
+    # A gate has no gate of its own: a gate that cannot go red is not coverage. No Prometheus
     # gate, as the Watchdog covers it.
     PushCheck(name="b2_reachable", fn=b2.check_b2_reachable, is_gate=True, critical=True, runbook="adr/background/longhorn-backup-tiering"),
     PushCheck(name="wan_reachable", fn=wan.check_wan_reachable, is_gate=True, critical=True, runbook="monitoring/alerting/alert-runbooks"),

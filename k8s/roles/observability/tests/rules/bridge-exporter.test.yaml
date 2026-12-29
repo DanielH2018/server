@@ -1038,75 +1038,83 @@ tests:
         alertname: SpeedtestDegraded
         exp_alerts: []
 
-  # THE HOST-PACKAGES ROW (`for: 10m`). The gauge is 0
-  # and every `node` target is up, so the rule fires at the 10m evaluation and not before. It
-  # carries no `requires` label.
+  # THE BUILDER'S FETCH ARM (`for: 10m`). The fetch stamp stays at 0, so it is over 1800s old
+  # from the 31m evaluation and the alert fires 10m later. A caught-up builder reads 0 unbuilt.
   - interval: 1m
     input_series:
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="host_packages"}
-        values: "0x15"
+      - series: homelab_builder_fetch_timestamp_seconds{job="node",instance="daniel-box:9100"}
+        values: "0x200"
+      - series: homelab_builder_unbuilt_since_timestamp_seconds{job="node",instance="daniel-box:9100",reason="ok",sha="0123456789ab"}
+        values: "0x200"
       - series: up{job="node",instance="daniel-box:9100"}
-        values: "1x15"
+        values: "1x200"
       - series: up{job="node",instance="daniel-server:9100"}
-        values: "1x15"
+        values: "1x200"
     alert_rule_test:
-      - eval_time: 9m
+      - eval_time: 40m
         alertname: HostPackageBuilderStalled
         exp_alerts: []
-      - eval_time: 10m
+      - eval_time: 41m
         alertname: HostPackageBuilderStalled
         exp_alerts:
           - exp_labels:
-              job: monitor-bridge
-              instance: monitor-bridge.homelab.svc:9181
-              check: host_packages
+              job: node
+              arm: fetch stale
               severity: warning
               service: host-packages
             exp_annotations:
               summary: >-
-                host-packages: the builder has stopped fetching master or has left a commit unbuilt.
+                host-packages: the builder is stalled: fetch stale.
               description: >-
                 For reason=no-green: master CI has had no green commit, or a CI job was renamed.
                 Else the builder's fetch is over 30 minutes old or a commit has waited over 7200
-                seconds. docs/deploy/host-packages.md has each fix. `kubectl -n homelab logs
-                deploy/monitor-bridge | grep 'DOWN host_packages '`
+                seconds. docs/deploy/host-packages.md has each fix. `uv run python
+                scripts/diagnostics/probe.py builder` names the reason and the commit.
               runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
 
+  # A healthy builder: a fresh fetch and nothing unbuilt, long past both bounds.
   - interval: 1m
     input_series:
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="host_packages"}
-        values: "1x1 0x1 1x12"
+      - series: homelab_builder_fetch_timestamp_seconds{job="node",instance="daniel-box:9100"}
+        values: "0+60x200"
+      - series: homelab_builder_unbuilt_since_timestamp_seconds{job="node",instance="daniel-box:9100",reason="ok",sha="0123456789ab"}
+        values: "0x200"
       - series: up{job="node",instance="daniel-box:9100"}
-        values: "1x15"
+        values: "1x200"
       - series: up{job="node",instance="daniel-server:9100"}
-        values: "1x15"
+        values: "1x200"
     alert_rule_test:
-      - eval_time: 3m
+      - eval_time: 45m
         alertname: HostPackageBuilderStalled
         exp_alerts: []
-      - eval_time: 12m
+      - eval_time: 150m
         alertname: HostPackageBuilderStalled
         exp_alerts: []
 
-  # A `no-green` page names master's CI and the oldest unbuilt commit.
+  # THE LAG ARM. A commit from t=60 passes 7200s after 121m. Its `sha` and `reason` change at
+  # 126m, inside the hold, and the one alert still fires at 132m, naming what blocks now.
   - interval: 1m
     input_series:
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="host_packages"}
-        values: "0x15"
-      - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="host_packages",detail="master unbuilt, reason=no-green"}
-        values: "1x15"
+      - series: homelab_builder_fetch_timestamp_seconds{job="node",instance="daniel-box:9100"}
+        values: "0+60x200"
+      - series: homelab_builder_unbuilt_since_timestamp_seconds{job="node",instance="daniel-box:9100",reason="canary",sha="aaaaaaaaaaaa"}
+        values: "60x125 stale"
       - series: homelab_builder_unbuilt_since_timestamp_seconds{job="node",instance="daniel-box:9100",reason="no-green",sha="0123456789ab"}
-        values: "60x15"
+        values: "_x125 60x75"
       - series: up{job="node",instance="daniel-box:9100"}
-        values: "1x15"
+        values: "1x200"
+      - series: up{job="node",instance="daniel-server:9100"}
+        values: "1x200"
     alert_rule_test:
-      - eval_time: 10m
+      - eval_time: 131m
+        alertname: HostPackageBuilderStalled
+        exp_alerts: []
+      - eval_time: 132m
         alertname: HostPackageBuilderStalled
         exp_alerts:
           - exp_labels:
-              job: monitor-bridge
-              instance: monitor-bridge.homelab.svc:9181
-              check: host_packages
+              job: node
+              arm: master unbuilt
               severity: warning
               service: host-packages
             exp_annotations:
@@ -1115,65 +1123,109 @@ tests:
               description: >-
                 For reason=no-green: master CI has had no green commit, or a CI job was renamed.
                 Else the builder's fetch is over 30 minutes old or a commit has waited over 7200
-                seconds. docs/deploy/host-packages.md has each fix. `kubectl -n homelab logs
-                deploy/monitor-bridge | grep 'DOWN host_packages '`
+                seconds. docs/deploy/host-packages.md has each fix. `uv run python
+                scripts/diagnostics/probe.py builder` names the reason and the commit.
               runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
 
-  # Both arms at once keep the stale fetch beside the CI cause.
+  # Another reason reads as itself.
   - interval: 1m
     input_series:
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="host_packages"}
-        values: "0x15"
-      - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="host_packages",detail="fetch stale"}
-        values: "1x15"
-      - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="host_packages",detail="master unbuilt, reason=no-green"}
-        values: "1x15"
-      - series: homelab_builder_unbuilt_since_timestamp_seconds{job="node",instance="daniel-box:9100",reason="no-green",sha="0123456789ab"}
-        values: "60x15"
+      - series: homelab_builder_fetch_timestamp_seconds{job="node",instance="daniel-box:9100"}
+        values: "0+60x200"
+      - series: homelab_builder_unbuilt_since_timestamp_seconds{job="node",instance="daniel-box:9100",reason="canary",sha="0123456789ab"}
+        values: "60x200"
       - series: up{job="node",instance="daniel-box:9100"}
-        values: "1x15"
+        values: "1x200"
+      - series: up{job="node",instance="daniel-server:9100"}
+        values: "1x200"
     alert_rule_test:
-      - eval_time: 10m
+      - eval_time: 135m
         alertname: HostPackageBuilderStalled
         exp_alerts:
           - exp_labels:
-              job: monitor-bridge
-              instance: monitor-bridge.homelab.svc:9181
-              check: host_packages
+              job: node
+              arm: master unbuilt
               severity: warning
               service: host-packages
             exp_annotations:
               summary: >-
-                host-packages: the builder is stalled: fetch stale, master CI has had no green commit since 0123456789ab.
+                host-packages: the builder is stalled: master unbuilt, reason=canary.
               description: >-
                 For reason=no-green: master CI has had no green commit, or a CI job was renamed.
                 Else the builder's fetch is over 30 minutes old or a commit has waited over 7200
-                seconds. docs/deploy/host-packages.md has each fix. `kubectl -n homelab logs
-                deploy/monitor-bridge | grep 'DOWN host_packages '`
+                seconds. docs/deploy/host-packages.md has each fix. `uv run python
+                scripts/diagnostics/probe.py builder` names the reason and the commit.
               runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
 
-  # A dead `node` exporter keeps the rule quiet, as the bridge's suppression does today:
-  # ScrapeTargetDown names the dead exporter. The suppression is estate-wide, so a dead
-  # daniel-server exporter holds the rule while daniel-box's is up. The gauge is 0 throughout,
-  # which is what the bridge exports for a suppressed row, and the eval time is past the hold.
+  # MISSING NUMBERS. A live node exporter that publishes neither series pages both.
   - interval: 1m
     input_series:
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="host_packages"}
-        values: "0x15"
       - series: up{job="node",instance="daniel-box:9100"}
-        values: "1x15"
+        values: "1x200"
       - series: up{job="node",instance="daniel-server:9100"}
-        values: "0x15"
+        values: "1x200"
     alert_rule_test:
-      - eval_time: 12m
+      - eval_time: 9m
+        alertname: HostPackageBuilderStalled
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HostPackageBuilderStalled
+        exp_alerts:
+          - exp_labels:
+              job: node
+              arm: fetch series absent
+              severity: warning
+              service: host-packages
+            exp_annotations:
+              summary: >-
+                host-packages: the builder is stalled: fetch series absent.
+              description: >-
+                For reason=no-green: master CI has had no green commit, or a CI job was renamed.
+                Else the builder's fetch is over 30 minutes old or a commit has waited over 7200
+                seconds. docs/deploy/host-packages.md has each fix. `uv run python
+                scripts/diagnostics/probe.py builder` names the reason and the commit.
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+          - exp_labels:
+              job: node
+              arm: unbuilt-since series absent
+              severity: warning
+              service: host-packages
+            exp_annotations:
+              summary: >-
+                host-packages: the builder is stalled: unbuilt-since series absent.
+              description: >-
+                For reason=no-green: master CI has had no green commit, or a CI job was renamed.
+                Else the builder's fetch is over 30 minutes old or a commit has waited over 7200
+                seconds. docs/deploy/host-packages.md has each fix. `uv run python
+                scripts/diagnostics/probe.py builder` names the reason and the commit.
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+
+  # A dead `node` exporter keeps the rule quiet: ScrapeTargetDown names it. The `unless` is
+  # estate-wide, so a dead daniel-server exporter holds the rule while daniel-box's is up.
+  - interval: 1m
+    input_series:
+      - series: homelab_builder_fetch_timestamp_seconds{job="node",instance="daniel-box:9100"}
+        values: "0x200"
+      - series: homelab_builder_unbuilt_since_timestamp_seconds{job="node",instance="daniel-box:9100",reason="canary",sha="0123456789ab"}
+        values: "60x200"
+      - series: up{job="node",instance="daniel-box:9100"}
+        values: "1x200"
+      - series: up{job="node",instance="daniel-server:9100"}
+        values: "0x200"
+    alert_rule_test:
+      - eval_time: 150m
         alertname: HostPackageBuilderStalled
         exp_alerts: []
 
-  # The zero-series case: a missing row is BridgeCheckStale's page.
+  # daniel-box's own exporter down takes its series with it, and the absent arms stay quiet.
   - interval: 1m
-    input_series: []
+    input_series:
+      - series: up{job="node",instance="daniel-box:9100"}
+        values: "0x200"
+      - series: up{job="node",instance="daniel-server:9100"}
+        values: "1x200"
     alert_rule_test:
-      - eval_time: 5m
+      - eval_time: 20m
         alertname: HostPackageBuilderStalled
         exp_alerts: []
 

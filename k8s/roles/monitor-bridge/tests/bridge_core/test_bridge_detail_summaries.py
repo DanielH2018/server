@@ -28,7 +28,6 @@ DETAIL_ROWS = frozenset(
         "ha_repairs",
         "ha_trusted_proxies",
         "healthchecks_drift",
-        "host_packages",
         "n8n",
         "prowlarr_indexers",
         "r2_usage",

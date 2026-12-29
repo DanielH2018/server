@@ -1,6 +1,7 @@
 # The monitor-bridge check exporter's own rules. Plain YAML, never Jinja: builder.py:prometheus_rules
 # carries this file verbatim. The series come from the `monitor-bridge` scrape job, port 9181,
-# which monitor-bridge's files/verdict_export.py serves.
+# which monitor-bridge's files/verdict_export.py serves. A rule that selects no `check` label reads
+# its source's series directly, with no bridge row behind it.
 #
 # Most rules here are `for: 10m`, two INTERVALs of 300s. The pod has no readinessProbe, so a restart
 # reads `up == 0` for a scrape, and the first cycle after it has not yet set every row's gauge.
@@ -345,14 +346,33 @@ groups:
             Either HA is up with its automations not running, or HA banned an IP in the last
             hour. A ban of a cluster gateway locks out everything behind it, so read
             /config/ip_bans.yaml on a ban.
-      # HOST-PACKAGES ROW: `unless on() (up{job="node"} == 0)` keeps the bridge's suppression (its
-      # arms read series daniel-box's node exporter publishes), so no `requires` label or inhibit is
-      # needed.
-      # `for: 10m` keeps the weekly reboot's two-minute dip from paging; the row is not
-      # `startup_grace`.
+      # The builder runs on daniel-box every 2 minutes and publishes both series through that
+      # node exporter. A failed fetch writes nothing, so a dead timer, a missing token and a fetch
+      # that keeps failing all age the fetch stamp. The unbuilt stamp is the committer time of the
+      # oldest unbuilt commit and 0 when caught up. In each unbuilt case the builder exits 0, so no
+      # unit failure reports it. A missing series pages too. `max`/`min by (job)` keep one alert
+      # across a new `sha` or `reason`, so neither restarts the hold. `unless on() (up{job="node"}
+      # == 0)` leaves a dead exporter to ScrapeTargetDown.
+      # `for: 10m` keeps the weekly reboot's two-minute dip from paging.
       - alert: HostPackageBuilderStalled
         expr: |
-          homelab_check_success{job="monitor-bridge", check="host_packages"} == 0
+          (
+              label_replace(
+                time() - max by (job) (homelab_builder_fetch_timestamp_seconds{job="node"}) > 1800,
+                "arm", "fetch stale", "", "")
+            or
+              label_replace(
+                absent(homelab_builder_fetch_timestamp_seconds{job="node"}),
+                "arm", "fetch series absent", "", "")
+            or
+              label_replace(
+                time() - min by (job) (homelab_builder_unbuilt_since_timestamp_seconds{job="node"} > 0) > 7200,
+                "arm", "master unbuilt", "", "")
+            or
+              label_replace(
+                absent(homelab_builder_unbuilt_since_timestamp_seconds{job="node"}),
+                "arm", "unbuilt-since series absent", "", "")
+          )
           unless on() (up{job="node"} == 0)
         for: 10m
         labels:
@@ -360,20 +380,16 @@ groups:
           service: host-packages
         annotations:
           summary: >-
-            host-packages: {{ with query
-            "homelab_check_detail{job='monitor-bridge',check='host_packages'}" }}the builder is
-            stalled: {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }}, {{ end }}{{
-            if eq $s.Labels.detail "master unbuilt, reason=no-green" }}master CI has had no green
-            commit{{ with query
-            "homelab_builder_unbuilt_since_timestamp_seconds{job='node',reason='no-green'} > 0"
-            }} since {{ . | first | label "sha" }}{{ end }}{{ else }}{{
-            $s.Labels.detail }}{{ end }}{{ end }}.{{ else }}the builder has stopped fetching master
-            or has left a commit unbuilt.{{ end }}
+            host-packages: the builder is stalled: {{ if eq $labels.arm "master unbuilt" }}{{ with
+            query "bottomk(1, homelab_builder_unbuilt_since_timestamp_seconds{job='node'} > 0)" }}{{
+            if eq (. | first | label "reason") "no-green" }}master CI has had no green commit since {{
+            . | first | label "sha" }}{{ else }}master unbuilt, reason={{ . | first | label "reason"
+            }}{{ end }}{{ else }}master unbuilt{{ end }}{{ else }}{{ $labels.arm }}{{ end }}.
           description: >-
             For reason=no-green: master CI has had no green commit, or a CI job was renamed. Else
             the builder's fetch is over 30 minutes old or a commit has waited over 7200 seconds.
-            docs/deploy/host-packages.md has each fix. `kubectl -n homelab logs
-            deploy/monitor-bridge | grep 'DOWN host_packages '`
+            docs/deploy/host-packages.md has each fix. `uv run python scripts/diagnostics/probe.py
+            builder` names the reason and the commit.
           runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
       # `for: 10m` is the whole grace: a gauge at 0 for one 300s cycle spans 5-6 samples, so
       # `for: 5m`

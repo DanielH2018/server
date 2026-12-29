@@ -33,8 +33,6 @@ class ServiceConfig:
     PROWLARR_API_KEY: str = field(repr=False)
     PROWLARR_INDEXER_MIN_DOWN_MIN: float
     PROWLARR_INDEXER_IGNORE: str
-    BUILDER_MAX_LAG_S: float
-    BUILDER_MAX_FETCH_AGE_S: float
     HA_URL: str
     HA_TOKEN: str = field(repr=False)
     HA_HEARTBEAT_MAX_AGE_S: float
@@ -102,10 +100,6 @@ def service_config(
         # trackers that fail often while other indexers cover the same searches. The
         # ArrHealthFailing rule is the backstop if every indexer fails at once. Empty = ignore none.
         PROWLARR_INDEXER_IGNORE=_env("PROWLARR_INDEXER_IGNORE"),
-        # Seconds, from the role defaults. The lag bound exceeds the master CI run many times over;
-        # the fetch bound is 15 builder runs.
-        BUILDER_MAX_LAG_S=_num("BUILDER_MAX_LAG_S"),
-        BUILDER_MAX_FETCH_AGE_S=_num("BUILDER_MAX_FETCH_AGE_S"),
         # An HA automation stamps input_datetime.ha_heartbeat every minute, so a stale value catches
         # a wedged-but-running HA; 300s = 5 missed beats.
         # Plain float seconds because parse_duration belongs to the verdict layer. Empty URL/token
