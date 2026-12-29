@@ -43,7 +43,6 @@ REFUSED = [
     "manual:a b.service",
     "reboot:now",
     "",
-    "udev",
 ]
 
 

@@ -14,8 +14,7 @@ State keys:
     units: unit -> {"load": loaded|masked|not-found, "active": active|inactive|failed,
         "enabled": enabled|disabled|static}. A unit missing here is not loaded.
     fail: "<verb> <unit>" strings, each a systemctl call that exits 1, "daemon-reload", which
-        makes `systemctl daemon-reload` exit 1, "udevadm <subcommand>" strings, each a udevadm
-        call that exits 1, and "dpkg -S", which makes every `dpkg -S` exit 2. `systemctl show` refuses a whole call that names a template's own name, or a
+        makes `systemctl daemon-reload` exit 1, and "dpkg -S", which makes every `dpkg -S` exit 2. `systemctl show` refuses a whole call that names a template's own name, or a
         unit with a "show <unit>" string here.
     owned: paths `dpkg -S` reports a package owns.
     crontabs: user -> crontab text. A user missing here has no crontab.
@@ -274,13 +273,6 @@ def squid(state: dict, args: list[str]) -> int:
     return refusing(state, "squid")
 
 
-def udevadm(state: dict, args: list[str]) -> int:
-    if f"udevadm {args[0]}" in state["fail"]:
-        print(f"udevadm {args[0]} failed.", file=sys.stderr)
-        return 1
-    return 0
-
-
 def ufw(state: dict, args: list[str]) -> int:
     model = state["ufw"]
     rules = model["rules"]
@@ -387,6 +379,5 @@ HANDLERS = {
     "rsyslogd": rsyslogd,
     "ufw": ufw,
     "iptables": iptables,
-    "udevadm": udevadm,
     **arms.HANDLERS,
 }

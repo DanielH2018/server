@@ -14,7 +14,7 @@ and the renderer writes the entries into the manifest's `activations` map, path 
     reboot                       mark the host reboot-pending
     manual:<unit>                mark the unit pending and change nothing live
 
-A udev rule has an arm of its own (udev.py). A unit the manifest marks `manual` or
+A unit the manifest marks `manual` or
 `windowed` is never restarted here, so an action on one marks it pending, as `manual:` does.
 
 A validation failure leaves the live service untouched, writes /run/homelab/validate-failed, and
