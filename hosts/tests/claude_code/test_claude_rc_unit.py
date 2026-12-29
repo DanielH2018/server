@@ -118,3 +118,6 @@ def test_unit_runs_as_the_operator_and_reaches_the_operators_bus(unit: str) -> N
     env = directive(unit, "Environment")
     assert f"XDG_RUNTIME_DIR={runtime}" in env
     assert f"DBUS_SESSION_BUS_ADDRESS=unix:path={runtime}/bus" in env
+    # Wants= would start the operator's user manager at boot on a host with no linger.
+    ordering = directive(unit, "Wants") + directive(unit, "After")
+    assert [v for v in ordering if v.startswith("user@")] == []
