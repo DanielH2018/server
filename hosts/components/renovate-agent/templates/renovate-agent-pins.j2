@@ -3,8 +3,8 @@ names one imports these as `pins`. A template's own assignment outranks every in
 a PR that edits only host_vars cannot raise a run's PR count, spend or wall clock, widen its
 permission mode, or move what the controller trusts. The host package renderer puts the inventory above a component's
 defaults, so a component default would pin nothing. This file is on the lander's approval list.
-Each value is a literal. hosts/tests/repo_crons/test_renovate_agent_unit.py holds the caps equal to the
-component's defaults/main.yml, which the docs fragments read.
+Each value is a literal. scripts/docs/fragments_lib/fragments_hosts.py reads the four run bounds from
+here for the docs table.
 -#}
 {#- Both polkit rules key on these, so a host_vars edit cannot hand the session a start right. -#}
 {%- set user = "renovate-agent" -%}
@@ -21,10 +21,15 @@ component's defaults/main.yml, which the docs fragments read.
 {%- set dotfiles_repo = "DanielH2018/dotfiles" -%}
 {#- Both repositories' landings together. -#}
 {%- set max_prs = 3 -%}
+{#- `opus` rather than a pinned id so a model rename does not silently strand the timer. -#}
 {%- set model = "opus" -%}
 {%- set permission_mode = "auto" -%}
+{#- A runaway backstop, not a planned stop: stopping mid-landing leaves a merged-but-undeployed
+change. The PR cap is what bounds the run. -#}
 {%- set budget_usd = 25 -%}
-{#- The whole run: the session, then the landings it nominated, one after another. -#}
+{#- The whole run: the session, then the landings it nominated, one after another. It must outlast
+one landing of a tag Flux applies (the lander's whole TimeoutStartSec). The wrapper trips before
+systemd's `unit_timeout`, which posts no digest. -#}
 {%- set run_timeout_s = 67260 -%}
 {#- An assumption, not a measurement: it and one whole landing fit inside run_timeout_s. -#}
 {%- set session_timeout_s = 2700 -%}
