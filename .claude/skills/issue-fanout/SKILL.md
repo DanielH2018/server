@@ -94,7 +94,7 @@ has both rules and their limits.
 `[solo-only: cites fan-out tooling]` (`solo_only` under `--json`) when its body names any
 `fanout*.py` or a file under `fanout_lib/`, or its title or body uses the phrase
 `fan-out review`, and `launch` refuses a batch holding one before it touches a host. A batch
-that edits that code runs under its own edited reviewer and Stop hook, which makes its
+that edits that code runs under its own edited reviewer and hooks, which makes its
 review the least reliable. Work it in a session of its own: claim it and fix it as usual. The
 gate covers this repo's register only: a `--repo DanielH2018/dotfiles` batch cannot edit
 this repo's pipeline, so a dotfiles issue that merely mentions `fanout.py` is ordinary batch
@@ -250,7 +250,7 @@ daniel-box has no room. A `--host` pin overrides this.
 whose primary checkout lags `origin/master` still runs the current one. Another repo's batch
 runs the copy in its own snapshot of this repo's `origin/master`, which `launch` archives into
 the batch's `.fanout/server`. The snapshot also supplies that batch's system prompt and
-`fanout-stop` hook.
+push guard.
 The agent stops at its PR on every host, and the pipeline decides what happens next. In
 this repo the agent opens that PR as a draft, and `ci.yml` runs no job on a draft. On
 either host a PR the pipeline lands stays a draft until its landing. A PR held for a person
@@ -399,7 +399,7 @@ a count line (`3 running, 2 done, 1 needs-input`), then prints one line per batc
 appended when the agent hit classifier denials). `done` requires a PR URL in the agent's final
 text. A blocker line (`needs input:` or `failed:`) outranks a PR URL, so a held batch reads
 `needs-input` and carries its PR URL. A clean finish without a PR URL reads `no-pr`. `no-pr` means the agent stopped on a
-progress report and the Stop hook's three continuations ran out. Both print the final text
+progress report, and nothing sends it back to work. Both print the final text
 and exit 1, because there is no PR to land, or the PR is held. A host that could not be read, by a
 timeout or a refused ssh, reads `host not read` and exits 75
 unless another batch exits 1 or 5; `place.py`'s docstring has every tier. When GitHub cannot be

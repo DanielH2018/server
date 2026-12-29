@@ -236,8 +236,8 @@ Print the PR URL as the last line of your final message.
 FINISHING = """## Finishing
 The batch is finished when your final message ends with the PR URL, after `gh pr create`. If you
 cannot get there, end with one line starting `needs input:` or `failed:` that names the blocker.
-Any other final message is a progress report: a Stop hook sends you back to work, and
-`fanout.py place status` reports the batch `no-pr` rather than `done`.
+Any other final message is a progress report: the batch ends there, nothing sends you back to
+work, and `fanout.py place status` reports it `no-pr` rather than `done`.
 """
 
 FILE_IT = """File it with {findings} (flags: `findings.py open --help`) when it affects a service, its

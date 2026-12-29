@@ -33,8 +33,8 @@ such as a dotfiles one, has no `.claude/settings.json` registering that, so
 `hook_settings.batch_hook_settings` registers this arm alone through `--settings`, from the batch's
 snapshot of this repo.
 
-DECIDED: a PreToolUse arm, not a git pre-push hook or the Stop hook. A pre-push hook never sees
-a `gh pr create --head`, and the Stop hook fires after the stray branch and PR already exist.
+DECIDED: a PreToolUse arm, not a git pre-push hook or a Stop hook. A pre-push hook never sees
+a `gh pr create --head`, and a Stop hook fires after the stray branch and PR already exist.
 """
 
 import os

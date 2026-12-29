@@ -88,17 +88,6 @@
           }
         ]
       }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/run-hook.sh fanout-stop",
-            "timeout": 10
-          }
-        ]
-      }
     ]
   },
   "enabledPlugins": {

@@ -882,8 +882,8 @@ repo checkout's directory name, so a dotfiles batch `763` and a server batch `76
 a directory. `place clean` removes the worktree and leaves the directory, so the `merged after
 Ns, Ns of it waiting for the landing turn` line stays readable on the batch's host after the
 clean. A fan-out landing's `--log-dir` in the brief, in `review_land.land` and in the
-`apply_prompt` that resumes the implementer is that directory, and `status`, `resume`, `notify`
-and the `fanout-stop` hook read it. Each refuses a directory that is a symlink, not a
+`apply_prompt` that resumes the implementer is that directory, and `status`, `resume` and
+`notify` read it. Each refuses a directory that is a symlink, not a
 directory, or owned by another user, and checks the per-user directory above it the same way
 (`detach.batch_log_dir`).
 

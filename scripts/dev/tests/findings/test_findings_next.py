@@ -79,11 +79,11 @@ def test_fanout_tooling_paths_finds_bare_and_pathed_citations_only():
     body = (
         "`fanout_place.py status`, `fanout_lib/brief.py` and "
         "scripts/dev/fanout_lib/review/review.py:120, "
-        "the `.claude/hooks/fanout-stop.py` hook; not scripts/dev/tests/"
+        "the `.claude/hooks/fanout-example.py` hook; not scripts/dev/tests/"
         "test_fanout_review.py, the issue-fanout skill or ~/.claude/fanout/."
     )
     assert fanout_tooling_paths(body) == [
-        ".claude/hooks/fanout-stop.py",
+        ".claude/hooks/fanout-example.py",
         "fanout_lib/brief.py",
         "fanout_place.py",
         "scripts/dev/fanout_lib/review/review.py",

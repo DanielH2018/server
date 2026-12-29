@@ -300,7 +300,7 @@ def test_the_census_contains_the_modules_this_guard_exists_for():
     census = {p.relative_to(REPO).as_posix() for p in collect_test_modules()}
     required = frozenset(
         {
-            ".claude/hooks/tests/hook_contract/test_fanout_stop.py",
+            ".claude/hooks/tests/hook_contract/test_run_hook.py",
             "hosts/tests/claude_code/test_claude_lander.py",
             "tests/conftest.py",
             "tests/_k8s_render.py",

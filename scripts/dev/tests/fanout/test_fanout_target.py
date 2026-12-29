@@ -107,15 +107,6 @@ def _phase_hooks(tmp_path, target: Target) -> tuple[dict, str]:
     return settings["hooks"], str(pipeline.hook_root)
 
 
-def test_a_dotfiles_batch_registers_the_fanout_stop_hook_through_settings(tmp_path):
-    """The dotfiles worktree has no `.claude/settings.json`, so the hook must ride the argv."""
-    hooks, copy = _phase_hooks(tmp_path, DOTFILES)
-    [stop] = hooks["Stop"]
-    [hook] = stop["hooks"]
-    assert hook["command"] == f"{copy}/.claude/hooks/run-hook.sh fanout-stop"
-    assert (REPO_ROOT / ".claude" / "hooks" / "fanout-stop.py").is_file()
-
-
 def _push_guard_verdict(tmp_path, command: str) -> str:
     """What the dotfiles batch's registered PreToolUse hook prints for `command` in its tree.
 
@@ -235,7 +226,7 @@ def test_the_snapshot_holds_origin_master_while_the_primary_checkout_lags(
     server = tmp_path / "server"
     git(tmp_path, "clone", "-q", str(origin), str(server))
     script = "scripts/dev/fanout.py"
-    files = {script: "old\n", ".claude/hooks/fanout-stop.py": "hook\n", "README": "x"}
+    files = {script: "old\n", ".claude/hooks/run-hook.sh": "hook\n", "README": "x"}
     files |= {"pyproject.toml": "p\n", "uv.lock": "l\n", ".python-version": "3.14\n"}
     ledger = "hosts/components/gh-quota/files/gh_quota.py"
     host_lib = "hosts/lib/host_lib.py"
@@ -258,7 +249,7 @@ def test_the_snapshot_holds_origin_master_while_the_primary_checkout_lags(
     assert (server / script).read_text() == "old\n"  # the lagging checkout, untouched
     snap = wt / ".fanout" / "server"
     assert (snap / script).read_text() == "new\n"
-    assert (snap / ".claude/hooks/fanout-stop.py").read_text() == "hook\n"
+    assert (snap / ".claude/hooks/run-hook.sh").read_text() == "hook\n"
     # The brief's `uv run --project` names the snapshot, so uv needs its project files.
     assert (snap / "uv.lock").read_text() == "l\n"
     assert (snap / ".python-version").read_text() == "3.14\n"

@@ -128,7 +128,7 @@ def test_a_unit_state_that_cannot_be_read_counts_as_running(tmp_path, capsys):
 
 # Its body names the fan-out tooling, which refuses only an issue of this repo.
 DOTFILES_ISSUE = labelled_issue(
-    763, "dotfiles finding", body="like the counter in `fanout-stop.py`"
+    763, "dotfiles finding", body="like the counter in `fanout-example.py`"
 )
 
 

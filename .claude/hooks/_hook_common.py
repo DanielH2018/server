@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # gen-hooks: library
-#   reason: imported by every hook entry point here (bash-pretool.py and its arms, inject-nested-docs.py among them, auto-mode-bridge.py, block-protected-edits.py, fanout-stop.py, log-instructions.py, session-health.py)
+#   reason: imported by every hook entry point here (bash-pretool.py and its arms, inject-nested-docs.py among them, auto-mode-bridge.py, block-protected-edits.py, log-instructions.py, session-health.py)
 """Shared helpers for the hooks in this directory.
 
 Every hook runs standalone under the repo's uv python with the hooks dir as ``sys.path[0]`` (the

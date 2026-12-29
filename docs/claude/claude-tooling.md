@@ -1106,23 +1106,6 @@ other live sessions and the unlabelled-worktree prompt. `systemMessage` carries 
 housekeeping, which the model never sees: the removable worktrees and the fan-out section.
 A failed `hooklib` import is reported in the fan-out section, so it reaches the operator only.
 
-### `fanout-stop` (Stop)
-
-It keeps a headless fan-out batch working until the batch names a PR or a blocker. It acts only
-in a batch worktree, as `_hook_common.batch_tree` decides, and prints nothing everywhere else.
-A batch worktree is a `fanout-<batch>` worktree that holds `.fanout/brief.md` or that git locks
-with the batch's unit name; `fanout_lib/launch.py` writes both. The lock sits outside the
-worktree, so a batch that deletes its brief stays a batch. There it *blocks* a stop whose final message carries neither a PR URL
-nor a line starting `needs input:` or `failed:`, and its reason names the open item. A counter
-in `.fanout/stop-blocks` caps it at three blocks per batch.
-
-The cause is how `claude -p` ends: a turn that ends in text with no tool call ends the process,
-and Opus progress reports (for example, one announcing that the PR comes next) sometimes end
-the turn. Under `claude -p` the Stop hook fires, and a `block` continues the session.
-`fanout.py place status` reads the same two patterns from the
-same final text. A batch reads `done` only with a PR URL, `needs-input` with a blocker line and
-`no-pr` otherwise.
-
 ## Worktree sessions
 
 The long form of the worktree rules in `CLAUDE.md` → *Parallel Claude Sessions*.
