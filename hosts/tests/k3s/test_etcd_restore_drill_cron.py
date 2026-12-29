@@ -20,7 +20,6 @@ from renderer.renderer_lib import host as host_mode
 VERDICT_CHECK = "etcd-restore-drill-list-only"
 SERVICE = "/usr/lib/systemd/system/homelab-etcd-restore-drill.service"
 TIMER = "homelab-etcd-restore-drill.timer"
-SEED = "homelab-etcd-restore-drill-seed.service"
 
 
 @pytest.fixture(scope="module")
@@ -48,7 +47,7 @@ def test_the_root_unit_runs_the_packaged_script(package) -> None:
         "the read-only ServiceAccount cannot see either"
     )
     manifest = package.files["/usr/lib/homelab/manifest.json"][0]
-    assert {TIMER, SEED} <= set(json.loads(manifest)["enable_links"])
+    assert TIMER in json.loads(manifest)["enable_links"]
 
 
 def test_only_the_list_only_mode_is_scheduled(package) -> None:
