@@ -250,51 +250,6 @@ def test_a_unit_that_did_not_come_up_keeps_the_legacy_entry(
     assert f"{TIMER} failed to start" in result.stdout + result.stderr
 
 
-def test_a_legacy_cron_line_is_removed_and_the_rest_of_the_crontab_kept(node):
-    node.state["crontabs"]["ubuntu"] = (
-        "#Ansible: pi-sd-health\n*/5 * * * * /usr/local/bin/pi-sd-health.sh\n"
-        "#Ansible: other\n0 1 * * * /bin/true\n"
-    )
-    node.manifest["legacy"].append({"cron": "pi-sd-health", "user": "ubuntu"})
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert node.state["crontabs"]["ubuntu"] == "#Ansible: other\n0 1 * * * /bin/true\n"
-    assert len(node.applied()["retired"]) == 1
-
-
-def test_a_legacy_cron_on_a_host_without_crontab_counts_as_retired(node):
-    # PATH holds only the stubs, so this box's own /usr/bin/crontab cannot stand in for the missing
-    # one.
-    (node.bin / "crontab").unlink()
-    node.path = str(node.bin)
-    node.manifest["legacy"].append({"cron": "pi-sd-health", "user": "ubuntu"})
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert len(node.applied()["retired"]) == 1
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        # Present but failing with the shell's command-not-found code: not an absent binary.
-        pytest.param("exit 127", id="cannot-run"),
-        pytest.param("echo 'permission denied' >&2; exit 1", id="refused"),
-    ],
-)
-def test_a_crontab_that_will_not_run_leaves_the_cron_unretired(node, body):
-    (node.bin / "crontab").write_text(f"#!/bin/sh\n{body}\n")
-    node.manifest["legacy"].append({"cron": "pi-sd-health", "user": "ubuntu"})
-
-    result = node.run()
-
-    assert result.returncode != 0
-    assert node.applied()["retired"] == []
-
-
 def test_a_path_dpkg_reports_as_owned_is_never_removed_and_an_unowned_one_is(node):
     for name in ("owned", "stray"):
         path = node.root / "usr/local/bin" / name

@@ -144,7 +144,7 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   removes the directory by hand if it matters. `hosts/tests/host_config/test_legacy_cache_directories.py`
   refuses a `legacy:` path that is `/var/cache` or any `.cache` directory, such as
   `/var/lib/claude/.cache` in the agent user's home, or a directory directly inside one.
-- **No legacy unit.** A legacy entry is a `path` or a `cron`. Under `/etc/systemd/system` the
+- **No legacy unit.** A legacy entry is a `path`. Under `/etc/systemd/system` the
   render accepts only a drop-in: a `<unit>.d/<name>.conf` file or its `<unit>.d` directory,
   listed after its files. Reconcile retires those in step 1d, before it builds the restart set.
   It removes them, runs `daemon-reload`, and restarts the unit each one shadowed under the unit's
@@ -156,7 +156,7 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   owner for. An owner that lists the path as an `obsolete` conffile does not count, because
   `dpkg` never writes that file again. A release upgrade leaves such a file when it moves a
   conffile to another package: 26.04 moved `/etc/logrotate.d/cloud-init` to `cloud-init-base`,
-  and the `host-maintenance` component's legacy entry removes the leftover.
+  and a legacy entry removes such a leftover.
 - **The entry's state follows the owner's kind.** A path a package ships as a plain file
   retires the entry, because `dpkg` removes that file itself once the package drops it. A path
   a package ships as a live conffile keeps the entry pending without failing the run, so a

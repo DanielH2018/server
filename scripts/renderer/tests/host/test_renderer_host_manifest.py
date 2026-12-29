@@ -46,10 +46,7 @@ def test_a_host_manifest_lists_units_links_policies_and_legacy_entries(hosts):
         "one_failure_pages": {
             "homelab-beat.service": "The spec under test has no retry."
         },
-        "legacy": [
-            {"path": "/usr/local/bin/beat.sh"},
-            {"cron": "Beat heartbeat", "user": "{{ sys_user }}"},
-        ],
+        "legacy": [{"path": "/usr/local/bin/beat.sh"}],
     }
     root = hosts({"components": ["beat"]}, {"beat": component}, {"u": ""})
     updater = hosts(
@@ -63,10 +60,7 @@ def test_a_host_manifest_lists_units_links_policies_and_legacy_entries(hosts):
     text = package.files[MANIFEST][0].decode()
     reconcile = _reconcile()
     parsed = reconcile.parse_manifest(text)
-    legacy = (
-        reconcile.LegacyPath("/usr/local/bin/beat.sh"),
-        reconcile.LegacyCron("Beat heartbeat", "ubuntu"),
-    )
+    legacy = (reconcile.LegacyPath("/usr/local/bin/beat.sh"),)
     assert parsed == reconcile.Manifest(
         units={
             "homelab-beat.service": "manual",
@@ -243,13 +237,11 @@ def test_each_handoff_holds_only_its_own_specs_units_and_entries(hosts):
         {"path": "/etc/../x"},
         {"path": "rel"},
         {"path": "/a", "x": 1},
-        {"cron": "a\nb", "user": "u"},
-        {"cron": "", "user": "u"},
         {"path": "/a", "unit": "a.service"},
     ],
 )
-def test_reconcile_refuses_a_legacy_entry_of_no_known_kind(entry):
+def test_reconcile_refuses_a_legacy_entry_that_is_not_a_path(entry):
     reconcile = _reconcile()
 
-    with pytest.raises(reconcile.ManifestError, match="no known kind"):
+    with pytest.raises(reconcile.ManifestError, match="not a path"):
         reconcile.parse_manifest(json.dumps({"legacy": [entry]}))

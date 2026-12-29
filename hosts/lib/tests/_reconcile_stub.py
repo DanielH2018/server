@@ -17,7 +17,6 @@ State keys:
         makes `systemctl daemon-reload` exit 1, and "dpkg -S", which makes every `dpkg -S` exit 2. `systemctl show` refuses a whole call that names a template's own name, or a
         unit with a "show <unit>" string here.
     owned: paths `dpkg -S` reports a package owns.
-    crontabs: user -> crontab text. A user missing here has no crontab.
     effects: "<verb> <unit>" -> {"write": {absolute path: text}, "queue": [unit, ...],
         "pulls": [unit, ...]}, what a successful call of that verb leaves behind: the files it
         writes under HOMELAB_ROOT, the units it adds to /run/homelab-secrets/pending.json, and
@@ -108,18 +107,6 @@ def dpkg(state: dict, args: list[str]) -> int:
             print(f"dpkg-query: no path found matching pattern {path}", file=sys.stderr)
             code = 1
     return code
-
-
-def crontab(state: dict, args: list[str]) -> int:
-    user = args[args.index("-u") + 1]
-    if "-l" in args:
-        if user not in state["crontabs"]:
-            print(f"no crontab for {user}", file=sys.stderr)
-            return 1
-        print(state["crontabs"][user], end="")
-        return 0
-    state["crontabs"][user] = sys.stdin.read()
-    return 0
 
 
 def systemctl(state: dict, args: list[str]) -> int:
@@ -369,7 +356,6 @@ HANDLERS = {
     "hostname": hostname,
     "dpkg-query": dpkg_query,
     "dpkg": dpkg,
-    "crontab": crontab,
     "systemctl": systemctl,
     "sysctl": sysctl,
     "systemd-tmpfiles": systemd_tmpfiles,

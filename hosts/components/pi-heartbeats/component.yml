@@ -79,8 +79,3 @@ checks:
     on_calendar: "*:*:00"
     deadline_s: 900
     about: Copies the journal's warnings to Loki, where a hard reboot cannot erase them.
-# Each of these holds the last verdict of a job the package no longer ships, which would read as
-# overdue for as long as node_exporter serves the file.
-legacy:
-  - path: /var/lib/node-exporter-textfile/pi-recovery-health.prom
-  - path: /var/lib/node-exporter-textfile/homelab_compose.prom

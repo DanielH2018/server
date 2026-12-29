@@ -1093,9 +1093,8 @@ the manifest.
 - `units:` maps a unit to `{policy: manual}` or `{policy: windowed}`. Reconcile does not
   restart a unit with a policy when its file changes. The unit must be one the host package
   or `homelab-updater` installs, or one the host package drops in on.
-- `legacy:` lists the Ansible-era entries reconcile retires: `{path: ...}` or `{cron: NAME,
-  user: USER}`. Each value renders with the package's context, so
-  `user: "{{ sys_user }}"` becomes the user's name. The render refuses any other kind. Under
+- `legacy:` lists the entries reconcile retires: `{path: ...}`. Each value renders with the
+  package's context. The render refuses any other kind. Under
   `/etc/systemd/system` it accepts only a drop-in, `<unit>.d/<name>.conf` or the `<unit>.d`
   directory: reconcile removes one, runs `daemon-reload` and restarts the unit it shadowed, and
   has no such hand-off for a unit file there. A shared package refuses a legacy entry, because

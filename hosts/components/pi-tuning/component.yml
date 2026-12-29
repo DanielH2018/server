@@ -140,16 +140,6 @@ lines:
   # both hooks.
   - {path: /etc/apt/apt.conf.d/99update-notifier, line: "// DPkg::Post-Invoke hook removed by homelab-daniel-pi0: it ran apt-check", regexp: '^\s*(//\s*)?DPkg::Post-Invoke\b'}
   - {path: /etc/apt/apt.conf.d/99update-notifier, line: "// APT::Update::Post-Invoke-Success hook removed by homelab-daniel-pi0: it ran apt-check", regexp: '^\s*(//\s*)?APT::Update::Post-Invoke-Success\b'}
-legacy:
-  # The retired Ansible role's apt-timer drop-ins sort after 50-homelab.conf and override it.
-  # Each directory follows its file, because reconcile removes only an empty one.
-  - {path: /etc/systemd/system/apt-daily.timer.d/quiet-hour.conf}
-  - {path: /etc/systemd/system/apt-daily.timer.d}
-  - {path: /etc/systemd/system/apt-daily-upgrade.timer.d/quiet-hour.conf}
-  - {path: /etc/systemd/system/apt-daily-upgrade.timer.d}
-  - {path: /etc/apt/sources.list.d/azlux.sources}
-  - {path: /etc/apt/sources.list.d/azlux.sources.distUpgrade}
-  - {path: /usr/share/keyrings/azlux-archive-keyring.gpg}
 # These page on their first failure (host_retries.py).
 one_failure_pages:
   homelab-kernel-upgrade.service: A half-applied kernel upgrade is not repeated with nobody watching.

@@ -25,9 +25,6 @@ files:
   - {src: "component:templates/resolv.conf.j2", dst: /etc/resolv.conf}
   - {src: templates/host-corefile.j2, dst: /etc/coredns/Corefile, activate: "reload:coredns-host.service"}
   - {src: units/coredns-host.service.j2, dst: /usr/lib/systemd/system/coredns-host.service}
-# dpkg leaves a conffile a package drops. The next boot's netplan run goes without it.
-legacy:
-  - {path: /etc/netplan/99-homelab-dns.yaml}
 enable:
   coredns-host.service: multi-user.target
 defaults:

@@ -229,16 +229,6 @@ TIMER_TEXTFILES = {
 }
 
 
-# Retired whatever the toggles say, because the job that wrote each one is deleted or paused.
-ALWAYS_RETIRED = {
-    f"{TEXTFILES}/gitops_tick.prom",
-    f"{TEXTFILES}/setup-drift-check.prom",
-    f"{TEXTFILES}/registry-gc.prom",
-    f"{TEXTFILES}/claude-weekly-summary.prom",
-    f"{TEXTFILES}/loki-read-route-health.prom",
-}
-
-
 def retired_textfiles(package) -> set[str]:
     return {
         e["path"] for e in package.legacy if e.get("path", "").startswith(TEXTFILES)
@@ -249,4 +239,4 @@ def retired_textfiles(package) -> set[str]:
 def test_disarming_a_timer_retires_its_textfiles(tmp_path, toggle):
     off = render_box_with(tmp_path, **{toggle: False})
 
-    assert retired_textfiles(off) - ALWAYS_RETIRED == TIMER_TEXTFILES[toggle]
+    assert retired_textfiles(off) == TIMER_TEXTFILES[toggle]

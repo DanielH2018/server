@@ -29,8 +29,7 @@ The manifest, /usr/lib/homelab/manifest.json, which the host package ships:
 
     {"units": {"<unit>": {"policy": "manual" | "windowed"}, "<unit>": {}, ...},
      "enable_links": ["<unit>", ...],
-     "legacy": [{"path": "/abs/path; under /etc/systemd/system, only a <unit>.d drop-in"},
-                {"cron": "<name>", "user": "<user>"}],
+     "legacy": [{"path": "/abs/path; under /etc/systemd/system, only a <unit>.d drop-in"}],
      "handoffs": [{"units": ["<unit>", ...], "legacy": [<legacy entry>, ...]}, ...],
      "reconcilers": [] | ["libvirt", "lines", "ufw", "users"],
      "activations": {"<packaged path>": "<action>"},
@@ -105,7 +104,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import sys
 import time
 from dataclasses import asdict, dataclass
@@ -182,7 +180,7 @@ def load_json(path: Path) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-# The legacy entry kinds. Each field is named for its manifest key, which `legacy_key` reads.
+# A legacy entry. Its field is named for its manifest key, which `legacy_key` reads.
 @dataclass(frozen=True)
 class LegacyPath:
     path: str  # as written: `Path()` drops a trailing `/`, and legacy_key reads it
@@ -203,18 +201,9 @@ class LegacyPath:
 
 
 @dataclass(frozen=True)
-class LegacyCron:
-    cron: str
-    user: str
-
-
-Legacy = LegacyPath | LegacyCron
-
-
-@dataclass(frozen=True)
 class Handoff:
     units: tuple[str, ...]
-    legacy: tuple[Legacy, ...]
+    legacy: tuple[LegacyPath, ...]
 
 
 @dataclass(frozen=True)
@@ -223,7 +212,7 @@ class Manifest:
 
     units: dict[str, str | None]
     enable_links: frozenset[str]
-    legacy: tuple[Legacy, ...]
+    legacy: tuple[LegacyPath, ...]
     handoffs: tuple[Handoff, ...]
     unknown_arms: tuple[str, ...]  # listed in `reconcilers`, but not in ARMS
     activations: dict[str, str]
@@ -294,7 +283,7 @@ def parse_manifest(text: str) -> Manifest:
     entries = tuple(map(parse_legacy, legacy)) if isinstance(legacy, list) else (None,)
     if None in entries:
         raise ManifestError(
-            f"{MANIFEST}: legacy {legacy!r} holds an entry of no known kind"
+            f"{MANIFEST}: legacy {legacy!r} holds an entry that is not a path"
         )
     handoffs = manifest.get("handoffs", [])
     groups = (
@@ -332,8 +321,8 @@ def parse_manifest(text: str) -> Manifest:
     )
 
 
-def parse_legacy(entry: object) -> Legacy | None:
-    """The legacy entry as the record of its kind; None for an entry of no known kind."""
+def parse_legacy(entry: object) -> LegacyPath | None:
+    """The legacy entry as its record; None for one that is no path entry, or is refused."""
     match entry:
         case {"path": str(path)} if len(entry) == 1 and path.startswith("/"):
             parsed = LegacyPath(path)
@@ -341,9 +330,6 @@ def parse_legacy(entry: object) -> Legacy | None:
                 ETC_UNIT_DIR in Path(path).parents and parsed.shadows is None
             )
             return None if refused else parsed
-        case {"cron": str(cron), "user": str(user)} if len(entry) == 2:
-            valid = all(value and "\n" not in value for value in (cron, user))
-            return LegacyCron(cron, user) if valid else None
     return None
 
 
@@ -536,49 +522,12 @@ def retire_path(path: Path) -> bool | None:
     return True
 
 
-def retire_cron(name: str, user: str) -> bool:
-    if shutil.which("crontab") is None:
-        # No cron package means no crontab holding the entry. Only an absent binary counts:
-        # one that is present but will not run fails below, and the entry is retried.
-        log(f"crontab is not installed; no {name} to retire")
-        return True
-    listing = run("crontab", "-l", "-u", user)
-    if listing.returncode != 0:
-        return "no crontab for" in listing.stderr
-    lines = listing.stdout.splitlines(keepends=True)
-    marker = f"#Ansible: {name}"
-    if not any(line.rstrip("\n") == marker for line in lines):
-        return True
-    kept, skip = [], False
-    for line in lines:
-        if skip:
-            skip = False
-        elif line.rstrip("\n") == marker:
-            skip = True
-        else:
-            kept.append(line)
-    if run("crontab", "-u", user, "-", stdin="".join(kept)).returncode != 0:
-        log(f"cannot rewrite {user}'s crontab without {name}", ERR)
-        return False
-    log(f"removed cron {name} from {user}'s crontab")
-    return True
-
-
 def template_unit(unit: str) -> bool:
     """True for a template's own name, `x@.service`, which systemd refuses to start or stop."""
     return TEMPLATE_NAME.fullmatch(unit) is not None
 
 
-def retire(entry: Legacy) -> bool | None:
-    """Whether `entry` is retired; None while it waits on its path's owner, as retire_path says."""
-    match entry:
-        case LegacyCron(cron, user):
-            return retire_cron(cron, user)
-        case LegacyPath(path):
-            return retire_path(Path(path))
-
-
-def legacy_key(entry: Legacy) -> str:
+def legacy_key(entry: LegacyPath) -> str:
     """The entry as canonical JSON, the form `retired` records it in."""
     return json.dumps(asdict(entry), sort_keys=True)
 
@@ -841,15 +790,11 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
     # Step 1d: retire each legacy drop-in under /etc/systemd/system and reload systemd, so the
     # restart set below takes the unit it shadowed. A failed reload retires none of them.
     unretired = [e for e in manifest.legacy if legacy_key(e) not in prev.retired]
-    OWNERS.update(
-        lines.owners(
-            sorted({str(Path(e.path)) for e in unretired if isinstance(e, LegacyPath)})
-        )
-    )
+    OWNERS.update(lines.owners(sorted({str(Path(e.path)) for e in unretired})))
     early, shadowed = set(), set()
     for entry in unretired:
-        if isinstance(entry, LegacyPath) and entry.shadows:
-            outcome = retire(entry)
+        if entry.shadows:
+            outcome = retire_path(Path(entry.path))
             if outcome:
                 early.add(legacy_key(entry))
                 shadowed.add(entry.shadows)
@@ -933,7 +878,7 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
         if key in prev.retired or key in early:
             retired.append(key)
             continue
-        if isinstance(entry, LegacyPath) and entry.shadows:
+        if entry.shadows:
             continue
         if digest and waiting is None:
             waiting = not (secrets and secrets_ready(credentials, outputs))
@@ -943,7 +888,7 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
         elif key in kept_for:
             log(f"keeping {key}: {kept_for[key]} failed to start")
         else:
-            outcome = retire(entry)
+            outcome = retire_path(Path(entry.path))
             if outcome:
                 retired.append(key)
             elif outcome is False:

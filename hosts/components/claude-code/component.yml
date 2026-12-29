@@ -337,17 +337,12 @@ legacy:
     when: not claude_code_guardrail_ack_enabled
   - path: /var/lib/node-exporter-textfile/claude-dotfiles-mirror.prom
     when: not claude_code_dotfiles_mirror_enabled
-  # No unit writes it. A leftover copy pages CheckNotReporting once its deadline passes.
-  - path: /var/lib/node-exporter-textfile/claude-weekly-summary.prom
   - path: /var/lib/node-exporter-textfile/claude-update.prom
     when: not claude_code_update_enabled
   - path: /var/lib/node-exporter-textfile/homelab_triage_unrouted.prom
     when: not (claude_code_agent_user_enabled and claude_code_triage_enabled)
   - path: /var/lib/node-exporter-textfile/homelab_triage_undiagnosed.prom
     when: not (claude_code_agent_user_enabled and claude_code_triage_enabled)
-  # The restart helper's stop file, which root made by hand. dpkg removes neither it nor its directory.
-  - path: /etc/claude-restart/hold
-  - path: /etc/claude-restart
 lines:
   # Every ssh session of the operator starts in zsh, which inherits sshd's oom_score_adj of 0,
   # below every pod's. The desktop app's sessions start from a non-login `ssh host cmd`, which

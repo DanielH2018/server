@@ -20,7 +20,6 @@ COMMANDS = (
     "hostname",
     "dpkg-query",
     "dpkg",
-    "crontab",
     "systemctl",
     "sysctl",
     "systemd-tmpfiles",
@@ -91,7 +90,6 @@ class Node:
             "units": {},
             "fail": [],
             "owned": [],
-            "crontabs": {},
             "commands": {},
             "ufw": {"active": True, "rules": [], "fail": []},
         }
