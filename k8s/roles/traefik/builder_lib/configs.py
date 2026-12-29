@@ -27,23 +27,24 @@ def static_config(ctx: Context) -> Manifest:
     }
 
 
-def realip_plugin(ctx: Context) -> Manifest:
+def repo_plugin(ctx: Context, directory: str, source: str) -> Manifest:
+    """The ConfigMap of a plugin written in this repo: its one Go file and its manifest.
+
+    Args:
+        ctx: The role's render context.
+        directory: The plugin's directory under `files/`, which also names the ConfigMap.
+        source: The Go file's name.
+    """
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": {
-            "name": "traefik-cloudflare-realip",
+            "name": f"traefik-{directory}",
             "namespace": ctx["k8s_namespace"],
         },
         "data": {
-            "cloudflarerealip.go": role_file(
-                ctx, "files/cloudflare-realip/cloudflarerealip.go"
-            )
-            + "\n",
-            "traefik-plugin.yml": role_file(
-                ctx, "files/cloudflare-realip/traefik-plugin.yml"
-            )
-            + "\n",
+            name: role_file(ctx, f"files/{directory}/{name}") + "\n"
+            for name in (source, "traefik-plugin.yml")
         },
     }
 

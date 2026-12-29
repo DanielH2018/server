@@ -123,6 +123,30 @@ def test_every_vfat_path_skips_its_inode_and_its_ext4_neighbours_do_not():
     assert [p for p in INODE_CHECKED if _inode_skipped(p, conf)] == []
 
 
+def _attributes(path: str, conf: str) -> str:
+    """The attributes the first selection line in `conf` that matches `path` records for it."""
+    lines = [line for line in conf.splitlines() if line.startswith("/")]
+    return next(
+        line.split()[-1]
+        for line in lines
+        if re.match(line.split()[0].replace("\\\\", "\\"), path)
+    )
+
+
+def test_the_files_chrome_rewrites_skip_their_content_and_apts_own_keys_do_not():
+    conf = shipped_text("daniel-box", AIDE_CONF)
+    for path in (
+        "/usr/share/keyrings/google-chrome.gpg",
+        "/usr/share/icons/hicolor/48x48/apps/google-chrome.png",
+    ):
+        assert _attributes(path, conf) == "VarFile", path
+    for path in (
+        "/usr/share/keyrings/homelab-archive-keyring.gpg",
+        "/etc/apt/keyrings/homelab-google-chrome.gpg",
+    ):
+        assert _attributes(path, conf) == "Full", path
+
+
 def test_rkhunter_skips_account_changes_only_where_aide_judges_them():
     for host in HOSTS:
         files = package(host).files

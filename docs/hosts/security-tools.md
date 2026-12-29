@@ -145,8 +145,9 @@ file is the `aide-scan` component's own config, and AIDE reads nothing else: not
 
 It selects only the trees the check pages on: the system trees, `/etc`, `/var/spool/cron`, root's
 shell startup files and every `authorized_keys`. Homes, `/var`, `/run` and `/srv` are not scanned.
-Its groups and the few relaxed rules it carries are Debian's, copied verbatim, so the baseline's
-entries keep their attributes. `hosts/tests/host_checks/test_aide_config.py` holds the selection to
+Its groups and most of the few relaxed rules it carries are Debian's, copied verbatim, so the
+baseline's entries keep their attributes. Two rules are this repo's, for the key and the icons
+Google Chrome rewrites. `hosts/tests/host_checks/test_aide_config.py` holds the selection to
 the check's paged regexes. `aide --config=/usr/lib/homelab/aide.conf --path-check=f:<path>` shows
 whether a path is in.
 
@@ -233,7 +234,7 @@ Removing one pages too, and so does the removal of an enable link by `systemctl 
 **Units no package installs.** The host packages install their own units under
 `/usr/lib/systemd/system`, which a package owns. The script's `ROLE_WRITTEN` names the units left
 under `/etc/systemd/system` that no package installs: the k3s installer's `k3s.service` and
-`k3s-agent.service` with their `.env` files, and snapd's per-revision mount units. A file
+`k3s-agent.service` with their `.env` files. A file
 `ROLE_WRITTEN` matches is passed over while no package owns it, and is judged like any packaged
 file once one does. `hosts/tests/host_checks/test_aide_check_role_written.py` fails when the list
 omits one of those installer files, and `test_aide_check_classify.py` in the same directory fails
@@ -488,8 +489,8 @@ The `S` flag means the process ran with superuser privileges.
 
 **What it does:** Installs updates so a host does not fall behind on known-vulnerable packages. The
 distro's `50unattended-upgrades` enables the **security** origins. A local drop-in
-(`/etc/apt/apt.conf.d/52unattended-upgrades-local`) adds the release's regular updates and the
-GitHub CLI repo, turns **automatic reboot off** (the weekly restart timer owns reboots), and removes
+(`/etc/apt/apt.conf.d/52unattended-upgrades-local`) adds the release's regular updates, the
+GitHub CLI repo and Google's Chrome repo, turns **automatic reboot off** (the weekly restart timer owns reboots), and removes
 unused kernels and dependencies. `/etc/apt/apt.conf.d/20auto-upgrades` turns on the daily
 package-list update, download and unattended run, with an autoclean every 7 days.
 

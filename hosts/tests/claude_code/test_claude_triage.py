@@ -68,13 +68,14 @@ def pins() -> SimpleNamespace:
     return SimpleNamespace(**vars(module))
 
 
-# An alert triage raises itself, one a route would open for every host check, and the Pi's, which
-# the session does not reach.
+# An alert triage raises itself, one a route would open for every host check, one whose finding is a
+# credential, and the Pi's, which the session does not reach.
 NEVER_DIAGNOSED = (
     "SystemdUnitsFailed",
     "ClaudeTriageNotDiagnosing",
     "CheckFailed",
     "CheckNotReporting",
+    "ClaudeTranscriptScanFailed",
     "ScrapeTargetDown:daniel-pi0",
     "ScrapeTargetFlapping:daniel-pi0",
     "HostCheckOverdue:daniel-pi0",
@@ -188,6 +189,12 @@ def test_the_unit_runs_as_the_agent_with_its_own_credential_and_a_clean_stop() -
     assert directive(poll, "OnFailure") == ["homelab-claude-triage-poll-alert.service"]
     (start,) = directive(poll, "ExecStart")
     assert start.endswith("/opt/claude-triage/claude_triage_poll.py")
+
+
+def test_the_session_writes_its_instructions_log_outside_the_clone() -> None:
+    """The hook's default log is in the read-only clone, and a failed append drops the notes."""
+    session = render_component_text("claude-code", SESSION_UNIT)
+    assert "\nEnvironment=CLAUDE_INSTRUCTIONS_LOG=/tmp/instructions.log\n" in session
 
 
 def rule_patterns(rendered: str) -> list[re.Pattern]:

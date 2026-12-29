@@ -9,7 +9,8 @@
     End the night by clearing the overnight overrides. At the alarm, gently wake if home. With no wake
     ahead or running, do it at 09:00. Night mode lasts until a late alarm, so someone up before it gets
     no automatic light until then. Cancelling that alarm after 09:00 ends the night at that moment, which
-    also clears a manual-off or a fan override set that morning.
+    also clears a manual-off. Once a wake has run that day, 09:00 and the cancellation keep a fan setting
+    made by hand, until the next wake or the next day's 09:00.
   mode: single
   trigger:
     - platform: time
@@ -47,10 +48,17 @@
                   state_attr('light.bedroom_lights', 'brightness'),
                   now().timestamp() - state_attr('input_datetime.bedroom_last_wake', 'timestamp') | float(0)) | bool }}
         light_on: "{{ is_state('light.bedroom_lights', 'on') }}"
-    # Daily hygiene (BOTH triggers): clear every overnight override (3 booleans + AL sleep) via the
-    # shared script so sleep state / manual-off can't persist into the day.
+        # A wake clears the fan override as it starts, so one still on after today's wake was set since.
+        keep_fan: >-
+          {{ trigger.id == 'fallback'
+             and states('input_datetime.bedroom_last_wake')[:10] == now().strftime('%Y-%m-%d') }}
+    # Daily hygiene (BOTH triggers): clear the overnight overrides (the booleans, less a kept fan one,
+    # and AL sleep) via the shared script so sleep state / manual-off can't persist into the day.
     - service: script.bedroom_clear_overrides
-    - if: "{{ is_state('person.daniel', 'home') }}"
+      data:
+        keep_fan: "{{ keep_fan }}"
+    # An override that was kept also keeps the fan as it is.
+    - if: "{{ is_state('person.daniel', 'home') and is_state('input_boolean.bedroom_fan_manual', 'off') }}"
       then:
         - service: script.bedroom_apply_fan
     # Gate on person.daniel, not the FP300: it drops a motionless sleeper, so presence can read off

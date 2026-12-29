@@ -1,13 +1,27 @@
-"""maintainerr's manifests: its Deployment, and the Service and routes of its entry."""
+"""maintainerr's manifests: its Deployment, its outbound policy, and the Service and routes of its entry."""
 
 from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
+from renderer.template_filters.scrape_jobs import entry_port
+
+# The apps it reads and acts through. Each connection is in its database.
+CONNECTED_APPS = ("jellyfin", "sonarr", "radarr")
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "networkpolicy.yaml": [
+            edge.egress(
+                ctx,
+                "maintainerr",
+                [
+                    edge.app_rule(app, entry_port(ctx["services"], app))
+                    for app in CONNECTED_APPS
+                ],
+            )
+        ],
         "service.yaml": [edge.default_service(ctx)],
     }
 

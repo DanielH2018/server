@@ -49,6 +49,8 @@ _PANELS = frozenset(
         "Firing now",
     }
 )
+# The text panel that says which alerts the four query panels cannot show.
+_TITLES = _PANELS | {"Not on this board"}
 _BOARD_TERMS = (
     "ALERTS{",
     'alertstate="firing"',
@@ -65,7 +67,7 @@ _SERVICE_VARIABLE = {
 
 
 def _board(
-    titles: AbstractSet[str] = _PANELS,
+    titles: AbstractSet[str] = _TITLES,
     *,
     datasource="prometheus",
     expr=f"sum by (service) ({_FIRING})",
@@ -84,8 +86,8 @@ def _panel_titles_differ(subject: Subject) -> list[str]:
     titles = {panel["title"] for panel in json.loads(subject.text)["panels"]}
     return (
         []
-        if titles == _PANELS
-        else [f"panels are {sorted(titles)}, not the named four"]
+        if titles == _TITLES
+        else [f"panels are {sorted(titles)}, not the named five"]
     )
 
 
@@ -217,13 +219,13 @@ CONFIG_FILE_ROWS = (
     Census(
         name="alert-history-board-holds-the-named-panels",
         reason=(
-            "The Alert History board's four panels are named rather than counted. A dropped or "
+            "The Alert History board's five panels are named rather than counted. A dropped or "
             "retitled panel then fails here, instead of leaving the query row to pass over fewer "
             "panels."
         ),
         files=lambda: [BOARD],
         offence=_panel_titles_differ,
-        red=(_board(_PANELS - {"Firing now"}), _board(_PANELS | {"Down cycles"})),
+        red=(_board(_TITLES - {"Firing now"}), _board(_TITLES | {"Down cycles"})),
         green=(_board(),),
     ),
     Census(

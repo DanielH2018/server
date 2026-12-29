@@ -4,6 +4,7 @@ import json
 
 from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
+from renderer.template_filters.scrape_jobs import entry_port
 
 NAME = "vault-mcp"
 ALLOWLIST = "vault-mcp-anthropic-only"
@@ -31,6 +32,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "ingressroute.yaml": edge.default_ingressroutes(
             ctx, public_middlewares=[ALLOWLIST]
         ),
+        "networkpolicy.yaml": [outbound(ctx)],
         "passphrase-secret.yaml": [passphrase_secret(ctx)],
         "service.yaml": [edge.default_service(ctx)],
     }
@@ -56,6 +58,12 @@ def anthropic_allowlist(ctx: Context) -> Manifest:
             }
         },
     }
+
+
+def outbound(ctx: Context) -> Manifest:
+    """livesync-cli syncs with CouchDB, and the server reads Authelia's keys by LAN name."""
+    livesync = edge.app_rule("livesync", entry_port(ctx["services"], "livesync"))
+    return edge.egress(ctx, NAME, [livesync, edge.lan_route_rule()], internet=False)
 
 
 def configmap(ctx: Context) -> Manifest:

@@ -45,7 +45,11 @@ session's numeric uid, which hosts/daniel-box/package.yml declares. -#}
 
    ClaudeTriageNotDiagnosing routes to `none`, because triage cannot diagnose its own failure.
    CheckFailed and CheckNotReporting route to `none`: a key holds no check, so one route would
-   open a run for every host check. -#}
+   open a run for every host check.
+
+   ClaudeTranscriptScanFailed routes to `none`: its finding is a credential in a transcript, which a
+   session must not read, and it pages the operator. TraefikBackendSlow routes to `none`: a slow
+   spell clears by itself within minutes, before a run could look at it. -#}
 {%- set poll_routes = {
   "ExtraProbeFailed": "triage",
   "ExtraProbeFailedCritical": "triage",
@@ -58,6 +62,8 @@ session's numeric uid, which hosts/daniel-box/package.yml declares. -#}
   "ClaudeTriageNotDiagnosing": "none",
   "CheckFailed": "none",
   "CheckNotReporting": "none",
+  "ClaudeTranscriptScanFailed": "none",
+  "TraefikBackendSlow": "none",
   "ScrapeTargetDown:daniel-pi0": "none",
   "ScrapeTargetFlapping:daniel-pi0": "none",
   "HostCheckOverdue:daniel-pi0": "none",

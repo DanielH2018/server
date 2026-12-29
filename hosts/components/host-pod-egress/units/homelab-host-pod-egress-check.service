@@ -1,0 +1,13 @@
+# Shipped by the host package's host-pod-egress component. Started by
+# homelab-host-pod-egress-check.timer, and by homelab-host-pod-egress.service after it loads.
+[Unit]
+Description=Log new entries of table inet host_pod_egress and check that it is loaded
+
+[Service]
+Type=oneshot
+# This host's journald stores notice and above.
+SyslogLevel=notice
+SyslogIdentifier=host-pod-egress
+StateDirectory=homelab-host-pod-egress
+LogRateLimitIntervalSec=0
+ExecStart=/usr/lib/homelab/host-pod-egress-check

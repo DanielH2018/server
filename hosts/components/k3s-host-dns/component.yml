@@ -6,16 +6,15 @@
 #
 # A rebuilt host starts with the systemd-resolved stub symlink. dpkg replaces the link with the file
 # in step 5 of hosts/bootstrap-host.sh, the unit starts in the same step, and step 6 refuses to stop
-# systemd-resolved until the forwarder answers. Existing pods keep the old file: kubelet copies the
-# node's resolv.conf into a pod at creation, and no restart is forced, because restarting the
-# MetalLB speaker blacks out the ETP-Local VIPs it announces.
+# systemd-resolved until the forwarder answers.
 #
-# 99-homelab-dns.yaml carries `manual:systemd-networkd.service`, because `netplan apply`
-# reconfigures the link an SSH session rides on. A change goes live at the next boot.
+# No pod reads this file. It names only a loopback address, which k3s refuses to hand kubelet, so
+# k3s writes a resolv.conf of its own, naming 8.8.8.8 and its IPv6 twin, for the pods that take
+# the node's DNS: node-exporter, the MetalLB speaker and CoreDNS, which forwards to fixed
+# addresses.
 #
-# ENFORCED: hosts/lib/tests/host_baselines/test_box_k3s_host_half.py,
-# hosts/tests/host_config/test_node_resolv_order.py and
-# hosts/tests/host_config/test_netplan_dns_overrides.py.
+# ENFORCED: hosts/lib/tests/host_baselines/test_box_k3s_host_half.py and
+# hosts/tests/host_config/test_node_resolv_order.py.
 #
 # The Corefile reloads with SIGUSR1, which costs no gap. A new binary needs an exec, and
 # `homelab-tools` is a shared package that activates nothing.
@@ -26,7 +25,9 @@ files:
   - {src: "component:templates/resolv.conf.j2", dst: /etc/resolv.conf}
   - {src: templates/host-corefile.j2, dst: /etc/coredns/Corefile, activate: "reload:coredns-host.service"}
   - {src: units/coredns-host.service.j2, dst: /usr/lib/systemd/system/coredns-host.service}
-  - {src: templates/netplan-dns.yaml.j2, dst: /etc/netplan/99-homelab-dns.yaml, mode: "0600", activate: "manual:systemd-networkd.service"}
+# dpkg leaves a conffile a package drops. The next boot's netplan run goes without it.
+legacy:
+  - {path: /etc/netplan/99-homelab-dns.yaml}
 enable:
   coredns-host.service: multi-user.target
 defaults:

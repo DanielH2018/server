@@ -31,7 +31,8 @@ advisor.
   caught too (the fan reports app/panel/remote changes to the DREO cloud).
   **The Tap Dial's dial steps the fan ±1 level by default** (engaging `bedroom_fan_manual`).
   **Tap Dial button 4 = reset the fan to automatic** (clear `bedroom_fan_manual` + apply, night-cap
-  aware); the morning reset clears it too, and Sleep clears it for an old "off" (below). **Button 3 (fan character): tap toggles oscillation
+  aware); a wake clears it too, as does a 09:00 reset on a day with no wake, and Sleep clears it for
+  an old "off" (below). **Button 3 (fan character): tap toggles oscillation
   (sweep↔fixed via `fan.oscillate` — orthogonal to speed, does not touch the override); hold
   force-stops the fan (engages `bedroom_fan_manual` first so the temp curve won't restart it, then
   `bedroom_fan_set` off).** Tune the fan curve (start offset / slope / caps) in

@@ -8,6 +8,7 @@ import subprocess
 
 from _k8s_render import rendered_role_docs
 from lib import yaml_fast
+from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.proc_testing import fake_bin, run, write_exec
 
@@ -67,3 +68,23 @@ def test_the_task_pod_outlives_alloys_file_sync_after_the_task_exits(tmp_path):
 
     slept = int((tmp_path / "slept").read_text())
     assert slept > ALLOY_FILE_MATCH_SYNC_SECONDS
+
+
+def test_the_api_servers_log_link_names_grafanas_own_address_and_datasource():
+    [api] = next(
+        doc
+        for _, _, doc in rendered_role_docs("airflow")
+        if doc["kind"] == "Deployment" and doc["metadata"]["name"] == "airflow"
+    )["spec"]["template"]["spec"]["containers"]
+    [root_url] = [
+        env["value"]
+        for _, _, doc in rendered_role_docs("observability")
+        if doc["kind"] == "Deployment"
+        for container in doc["spec"]["template"]["spec"]["containers"]
+        for env in container.get("env", [])
+        if env["name"] == "GF_SERVER_ROOT_URL"
+    ]
+    env = {e["name"]: e.get("value") for e in api["env"]}
+
+    assert env["GRAFANA_URL"] + "/" == root_url
+    assert env["GRAFANA_LOKI_UID"] == shared_vars()["k8s_loki_homelab_uid"]

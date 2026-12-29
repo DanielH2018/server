@@ -39,7 +39,9 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "config-secret.yaml": [config_secret(ctx)],
         "deployment.yaml": [deployment(ctx)],
         "forwardauth-middleware.yaml": forwardauth_middlewares(ctx),
-        "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "ingressroute.yaml": edge.default_ingressroutes(
+            ctx, rate_limit="rate-limit-login"
+        ),
         "service.yaml": [edge.default_service(ctx)],
     }
     if ansible_bool(ctx["authelia_k8s_redis_sessions"]):
@@ -498,11 +500,12 @@ def crowdsec_secret(ctx: Context) -> Manifest:
 
 
 def forwardauth_middlewares(ctx: Context) -> list[Manifest]:
-    """The `authelia` chain every protected route names, after its two members.
+    """The `authelia` chain every protected route names, after the two members written here.
 
-    The observability role copies the same three into its namespace, and
-    tests/k8s/edge/test_forwardauth_rebuilds_request_target.py holds the copies equal. The
-    members come first because an apply walks the file top to bottom.
+    Its third member, `session-strip`, is the traefik role's. The observability role copies all
+    four into its namespace, and tests/k8s/edge/test_forwardauth_rebuilds_request_target.py
+    holds the copies equal. The members come first because an apply walks the file top to
+    bottom.
     """
     namespace = ctx["k8s_namespace"]
     port = ctx["container_item"]["port"]
@@ -561,6 +564,8 @@ def forwardauth_middlewares(ctx: Context) -> list[Manifest]:
                     "middlewares": [
                         {"name": "authelia-strip-forwarded-target"},
                         {"name": "authelia-forwardauth"},
+                        # After forwardAuth, which needs the cookie.
+                        {"name": "session-strip"},
                     ]
                 }
             },

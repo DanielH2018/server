@@ -12,7 +12,6 @@ import io
 import json
 import os
 import shutil
-from pathlib import Path
 
 import pytest
 
@@ -114,8 +113,8 @@ def test_main_emits_a_block_decision_on_stdout(tmp_path):
 def test_the_hook_and_status_read_the_same_patterns():
     """A stop the hook allows must read as `done` or `needs-input` in `status`, never `no-pr`.
 
-    The hook copies the patterns because the hooks stay stdlib-only and cannot import
-    `fanout_lib`. This holds the copies equal.
+    The hook copies the patterns, so a Stop loads no `fanout_lib` module. This holds the
+    copies equal.
     """
     assert _mod.PR_URL.pattern == status.PR_URL.pattern
     assert _mod.PR_URL.flags == status.PR_URL.flags
@@ -141,7 +140,7 @@ def test_a_landing_batch_is_allowed_once_a_verdict_exists(tmp_path):
 
 
 def _land_log(root, text):
-    logs = _mod.batch_log_dir(root)
+    logs = detach.batch_log_dir(root)
     logs.mkdir(parents=True, exist_ok=True)
     (logs / "land1.log").write_text(text)
 
@@ -159,33 +158,26 @@ def test_a_verdict_in_the_land_log_finishes_a_batch_that_reported_tersely(
     assert _stop(other, FINISHED) is not None
 
 
-@pytest.mark.parametrize(
-    "worktree",
-    [
-        "/home/ubuntu/server/.claude/worktrees/fanout-4602",
-        "/home/ubuntu/.local/share/chezmoi/.claude/worktrees/fanout-4602",
-    ],
-)
-def test_the_hook_reads_the_directory_the_landing_writes_to(worktree):
-    """The hook cannot import `detach`, so this holds its copy of `batch_log_path` equal."""
-    assert _mod.batch_log_path(Path(worktree)) == detach.batch_log_path(worktree)
-
-
-@pytest.mark.parametrize("kind", ["symlink", "foreign-owner"])
+@pytest.mark.parametrize("kind", ["symlink", "parent-symlink", "foreign-owner"])
 def test_a_log_directory_that_is_not_ours_is_refused_not_read(
     kind, tmp_path, monkeypatch
 ):
     monkeypatch.setenv(detach.LOG_ROOT_ENV, str(tmp_path / "landings"))
     root = batch_worktree(tmp_path / "fanout-1", brief=LANDING_BRIEF)
-    logs = _mod.batch_log_path(root)
-    logs.parent.mkdir(parents=True)
-    if kind == "symlink":
+    logs = detach.batch_log_path(root)
+    if kind == "parent-symlink":
+        planted = tmp_path / "planted" / logs.name
+        planted.mkdir(parents=True)
+        (planted / "land1.log").write_text("VERDICT: settled\n")
+        logs.parent.symlink_to(planted.parent)
+    elif kind == "symlink":
+        logs.parent.mkdir(parents=True)
         planted = tmp_path / "planted"
         planted.mkdir()
         (planted / "land1.log").write_text("VERDICT: settled\n")
         logs.symlink_to(planted)
     else:
-        logs.mkdir()
+        logs.mkdir(parents=True)
         (logs / "land1.log").write_text("VERDICT: settled\n")
         monkeypatch.setattr(os, "geteuid", lambda: os.stat(logs).st_uid + 1)
     reason = _stop(root, FINISHED)

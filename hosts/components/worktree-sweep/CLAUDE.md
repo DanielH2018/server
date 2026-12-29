@@ -35,12 +35,12 @@
   `.claude/prune-worktrees.json` in the primary checkout. The script passes `--require` with
   `scripts/lib/_claude_worktree.py:REQUIRED_INTERFACE`, so a host with no copy, or a copy older
   than this repo was written for, fails the run and pages
-  (`hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py::test_a_host_with_no_pruner_fails_the_run_and_pings_the_failure`).
+  (`hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py::test_a_host_with_no_pruner_fails_the_run`).
   On daniel-server, run `git pull --ff-only` in the dotfiles checkout before `chezmoi apply`, so the
   pruner copy meets `--require`.
 - **A checkout with no policy file fails the run.** Without `.claude/prune-worktrees.json` the
   pruner keeps every fan-out tree and exits 0, so the script skips the pruner and exits 66
-  (`hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py::test_a_checkout_with_no_policy_file_fails_the_run_and_pings_the_failure`).
+  (`hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py::test_a_checkout_with_no_policy_file_fails_the_run`).
   The cause is a stale primary checkout, which `CheckFailed` or
   `CheckNotReporting` pages first for check `checkout-sync` on a host that lists it. Clear what
   parks the sync, or run `git pull --ff-only` in `/home/<sys_user>/server`.
@@ -50,9 +50,10 @@
 - **Authoritative sources:** `git worktree list` and origin/master as the pruner reads them.
 - **Abort valves:** the pruner refuses a worktree it cannot prove merged, and keeps a
   fan-out tree whose unit is active or whose user manager it cannot ask.
-- **Required evidence, every run:** a ping to the `<host>-worktree-sweep` Healthchecks.io check with
-  the exit code, and the script's `--brief` lines in the journal under `worktree-sweep`.
-- **Next-run review:** a non-zero exit pages through Healthchecks.io. Read
+- **Required evidence, every run:** the script's `--brief` lines in the journal under
+  `worktree-sweep`, and after a clean run `worktree-sweep.prom` in the textfile directory, which
+  `CheckNotReporting` reads.
+- **Next-run review:** a non-zero exit pages through `homelab-alert@`. Read
   `journalctl -t worktree-sweep` for the removal or branch deletion that failed.
 
 ENFORCED: hosts/lib/tests/components/test_worktree_sweep_component.py, and

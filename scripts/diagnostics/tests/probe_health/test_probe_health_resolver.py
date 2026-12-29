@@ -47,7 +47,6 @@ _MULTI_WORKLOAD_ROLES = {
         "prometheus",
         "tempo",
     },
-    "cloudflare-ddns": {"cloudflare-ddns-direct", "cloudflare-ddns-proxied"},
     "freshrss": {"freshrss", "freshrss-feed-cache"},
     "karakeep": {
         "karakeep",

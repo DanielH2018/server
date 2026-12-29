@@ -38,6 +38,9 @@ def log(message: str) -> None:
     host_log(message, tag="homelab-builder")
 
 
+# DECIDED: shared packages, the updater among them, skip the canary (operator, 2026-12-28). A bad
+# updater could stop every host updating, but its cases run in systemd containers in CI, it has not
+# failed this way, and a real trial needs the gate to wait for its second run.
 def host_of(package: str) -> str | None:
     """The host a rendered package directory serves, None for a shared package.
 

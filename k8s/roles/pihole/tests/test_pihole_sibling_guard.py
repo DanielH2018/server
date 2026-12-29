@@ -18,6 +18,7 @@ import pihole_sibling_guard
 from _helpers import rotate_secret
 from _role_copy import env_of, manifest_docs, render_role_copy
 from renderer.renderer_lib import cluster
+from renderer.shadow_diff import stub_vars
 from lib.tag_kinds import PRECHECK, VERIFY
 
 TAG = "pihole"
@@ -276,3 +277,15 @@ def test_the_guard_renames_exactly_when_instance_1_rolls(case, guard_tag, tmp_pa
         != _jobs(guard_tag.kinds[PRECHECK])["pihole-sibling-guard"]["metadata"]["name"]
     )
     assert renamed is renames
+
+
+def test_a_new_web_page_leaves_the_dns_config_alone():
+    """A changed DNS config restarts both Pi-holes, and the `.local.` wildcard needs no list."""
+    stubs = stub_vars()
+    listed = cluster.role_context(TAG, stubs)["services"]
+    page = {"name": "another-page", "hostname": "another-page"}
+    before, after = (
+        cluster.render_tag(TAG, {**stubs, "services": services}).files["configmap.yaml"]
+        for services in (listed, [*listed, page])
+    )
+    assert before == after

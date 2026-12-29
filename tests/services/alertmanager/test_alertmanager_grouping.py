@@ -65,7 +65,7 @@ def on_the_pis_shared_message(labels: dict[str, str]) -> bool:
 HOST_PLANE = {
     name: labels
     for name, labels in {
-        **rule_sets("host-checks.yaml", shadow=False),
+        **rule_sets("host-checks.yaml"),
         **EXPECTED_CHECKS,
     }.items()
     if labels["service"] in host_names()

@@ -24,13 +24,15 @@ from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject
 
 
-def _svc(name, etp="Local", ip="10.0.0.240"):
+def _svc(name, etp="Local", ip="10.0.0.240", node_port=None):
+    port = {"port": 53} if node_port is None else {"port": 53, "nodePort": node_port}
     return {
         "metadata": {"namespace": "homelab", "name": name},
         "spec": {
             "type": "LoadBalancer",
             "externalTrafficPolicy": etp,
             "selector": {"app": name},
+            "ports": [port],
         },
         "status": {"loadBalancer": {"ingress": [{"ip": ip}]}},
     }
@@ -67,6 +69,17 @@ def test_a_vip_backed_on_the_announcing_node_passes():
         [_svc("traefik")], [_slice("traefik", "daniel-box")], _BOX
     )
     assert code == 0 and "OK:" in text
+
+
+def test_a_service_that_holds_a_node_port_fails():
+    text, code = ph.format_vip_placement(
+        [_svc("traefik"), _svc("pihole-dns", node_port=32581)],
+        [_slice("traefik", "daniel-box"), _slice("pihole-dns", "daniel-box")],
+        _BOX,
+    )
+    assert code == 1
+    assert "node ports" in text and "homelab/pihole-dns (32581)" in text
+    assert "homelab/traefik (" not in text
 
 
 def test_the_cold_boot_reschedule_is_the_red():

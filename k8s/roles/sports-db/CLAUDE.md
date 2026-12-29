@@ -48,8 +48,8 @@ the milestone's plan and the decisions behind this store.
   "Sports" datasource connected to it. The jupyterlab role's notebooks read it as
   `sports_reader`, the role Grafana reads with
   (`tests/services/apps/test_sports_db.py::test_the_fence_admits_airflow_tasks_notebooks_and_grafana_on_5432_only`).
-  The dbt task of `sports_dbt` runs on the `sports` image
-  but carries the same `app: airflow-task` label, so the fence admits it unchanged. A new
+  The dbt task of `sports_dbt` carries the same
+  `app: airflow-task` label as every task pod, so the fence admits it. A new
   caller is an `app` in the role's `builder.py`.
 - **The Postgres shape is shared with airflow's warehouse.**
   `scripts/renderer/builders/postgres.py:manifests` writes the init-script ConfigMap, the

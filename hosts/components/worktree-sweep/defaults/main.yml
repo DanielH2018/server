@@ -1,5 +1,0 @@
----
-# UTC. The timer holds the same slot as a literal; the deadman-cadences fragment reads these values.
-worktree_sweep_cron_minute: 20
-worktree_sweep_cron_hour: 4
-worktree_sweep_cron_weekday: 0  # Sunday

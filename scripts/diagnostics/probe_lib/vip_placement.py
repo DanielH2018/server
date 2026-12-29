@@ -1,4 +1,4 @@
-"""`probe.py vip-placement` — does every ETP=Local VIP have a Ready endpoint on an announcing node?
+"""`probe.py vip-placement` — is every ETP=Local VIP backed where it is announced, with no node port?
 
 `externalTrafficPolicy: Local` preserves the client IP (CrowdSec needs it) at the cost of a
 hard placement rule: kube-proxy programs the VIP on EVERY node, and a node with no local
@@ -17,6 +17,9 @@ trains its reader to ignore the red. The replica count is read LIVE (`kubectl ge
 deployments,statefulsets`) rather than from the rendered manifest: every other read here is
 live, and rendering would drag in the role-name resolution `health.py` needs and this does
 not.
+
+The same rows carry each Service's allocated `nodePort` values, because the render cannot show
+them: a port Kubernetes allocated stays on the Service when no manager owns the field.
 """
 
 import argparse
@@ -45,6 +48,7 @@ class EtpLocalService(TypedDict):
     name: str
     ip: str
     selector: JsonObject
+    node_ports: list[int]
 
 
 def etp_local_services(services: Iterable[JsonObject]) -> list[EtpLocalService]:
@@ -68,6 +72,11 @@ def etp_local_services(services: Iterable[JsonObject]) -> list[EtpLocalService]:
                 "name": text_or(meta.get("name")),
                 "ip": text_or(first.get("ip"), "none"),
                 "selector": object_or_empty(spec.get("selector")),
+                "node_ports": [
+                    node_port
+                    for port in as_object_list(spec.get("ports"), "ports")
+                    if isinstance(node_port := port.get("nodePort"), int) and node_port
+                ],
             }
         )
     return sorted(rows, key=lambda r: (r["namespace"], r["name"]))
@@ -194,6 +203,7 @@ def format_vip_placement(
 
     stranded = []
     parked = []
+    holding = []
     for row in rows:
         on = ready_endpoint_nodes(slices, row["name"])
         local = on & announcers
@@ -209,6 +219,9 @@ def format_vip_placement(
             f"  {row['namespace']}/{row['name']:<14} {row['ip']:<12} "
             f"endpoints={sorted(on) or '[]'} {flag}"
         )
+        if node_ports := row["node_ports"]:
+            ports = ", ".join(map(str, node_ports))
+            holding.append(f"{row['namespace']}/{row['name']} ({ports})")
 
     lines.append("")
     lines.append(f"announcing nodes: {sorted(announcers)}")
@@ -219,6 +232,12 @@ def format_vip_placement(
             "kube-proxy DROPs every forwarded packet to them at the announcer while the "
             "Service and pods read healthy: " + ", ".join(stranded)
         )
+    if holding:
+        lines.append(
+            "FAIL: these Services hold node ports, which no client uses: "
+            + ", ".join(holding)
+        )
+    if stranded or holding:
         return "\n".join(lines), 1
     checked = len(rows) - len(parked)
     if checked:
@@ -288,12 +307,16 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
 VIP_PLACEMENT = Subcommand(
     name="vip-placement",
     summary="assert every ETP=Local MetalLB VIP has a Ready endpoint on its announcing node "
-    "(exit 1 when one is stranded)",
+    "and its Service holds no node port (exit 1 when one fails)",
     help="assert every ETP=Local MetalLB VIP has a Ready endpoint on the node that "
     "announces it. A stranded VIP's announcer DROPs its traffic while the Service reads "
     "healthy, and a read that came back empty is the unreadable exit. A VIP whose "
-    "workloads all declare zero replicas is reported scaled-to-zero, not stranded.",
+    "workloads all declare zero replicas is reported scaled-to-zero, not stranded. A Service "
+    "that holds an allocated nodePort fails too.",
     arguments=_arguments,
     run=run_vip_placement,
-    exits=("every VIP is backed", "a VIP is stranded"),
+    exits=(
+        "every VIP is backed and holds no node port",
+        "a VIP is stranded, or its Service holds a node port",
+    ),
 )

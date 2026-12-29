@@ -20,6 +20,11 @@ concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
+env:
+  # A fetch that stalls for 20 seconds fails, and `actions/checkout` retries it twice.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "20"
+
 jobs:
   stale:
     name: list the stale branches on origin
@@ -36,6 +41,7 @@ jobs:
       UV_NO_GROUP: lint
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           persist-credentials: false  # the repo is public, so the report's fetch needs no token
       - uses: $/.github/actions/setup
@@ -71,6 +77,7 @@ jobs:
       actions: read  # the scheduled-run reads of the stopped-schedule watch
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           fetch-depth: 0 # the stopped-schedule watch reads when a workflow file was added
           filter: blob:none # added_at reads commits and trees, never file contents

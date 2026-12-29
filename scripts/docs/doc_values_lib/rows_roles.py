@@ -173,7 +173,7 @@ VALUES = rows(
         _role("loki-homelab", "files/rules/homelab-logs.yaml"): [
             (
                 _role("cloudflare-ddns", "CLAUDE.md"),
-                r"for (\d+) minutes\. The pod name",
+                r'"Added a new" for (\d+) minutes',
                 match(r"UpdateSilent\n.*\[(\d+)m\]"),
             ),
             (_LOKI, r"evaluates every (\w+)", match(r"^ +interval: (\S+)$")),

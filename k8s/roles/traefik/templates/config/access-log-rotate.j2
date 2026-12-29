@@ -4,17 +4,57 @@ set -u
 LOG=/var/log/traefik/access.log
 MAX_BYTES=$(( {{ traefik_k8s_access_log_rotate_mb }} * 1024 * 1024 ))
 KEEP={{ traefik_k8s_access_log_keep }}
+PIPE=$LOG.pipe
 ROTATE_DISABLED=0
 TAIL_PID=
+FILTER_PID=
 SLEEP_PID=
 
 log() { echo "access-log-rotate: $*"; }
 
+# Replaces two values in each line: the id after /api/webhook/ and an access_token parameter.
+# awk, because BusyBox sed holds its output back.
+REDACT='{
+  gsub(/\/api\/webhook\/[^\/?&"\\[:space:]]+/, "/api/webhook/<redacted>")
+  gsub(/[Aa][Cc][Cc][Ee][Ss][Ss]_[Tt][Oo][Kk][Ee][Nn]=[^&"\\[:space:]]+/, "access_token=<redacted>")
+  print
+  fflush()
+}'
+
 # BusyBox tail may not reseek after truncation, so it restarts on every rotation
-# (`-n +1`).
+# (`-n +1`). A named pipe, so that both PIDs are known.
 start_tail() {
-  tail -f -n +1 "$LOG" &
+  TAIL_PID=
+  FILTER_PID=
+  [ -p "$PIPE" ] || mkfifo "$PIPE"
+  # Without the pipe, tail would write a second copy of the log into the volume.
+  if ! [ -p "$PIPE" ]; then
+    log "could not make $PIPE, trying again on the next pass"
+    return
+  fi
+  # The C locale matches bytes, so one that is not UTF-8 does not stop a match.
+  LC_ALL=C awk "$REDACT" < "$PIPE" &
+  FILTER_PID=$!
+  tail -f -n +1 "$LOG" > "$PIPE" &
   TAIL_PID=$!
+}
+
+# The empty test comes first, because `kill -0 ""` succeeds in BusyBox.
+tail_runs() {
+  [ -n "$TAIL_PID" ] && kill -0 "$TAIL_PID" 2>/dev/null && kill -0 "$FILTER_PID" 2>/dev/null
+}
+
+# Both end before the next start, because two readers of one pipe split its lines.
+stop_tail() {
+  if [ -z "$TAIL_PID" ]; then
+    return
+  fi
+  kill "$TAIL_PID" 2>/dev/null
+  wait "$TAIL_PID" 2>/dev/null
+  # The filter ends by itself once it has read the rest of the pipe. The sleep bounds that.
+  sleep 1
+  kill "$FILTER_PID" 2>/dev/null
+  wait "$FILTER_PID" 2>/dev/null
 }
 
 # stat is O(1); wc -c re-reads the whole file. Falls back if stat lacks -c.
@@ -38,8 +78,7 @@ rotate() {
     log "could not truncate $LOG, trying again on the next pass"
     return
   fi
-  kill "$TAIL_PID" 2>/dev/null
-  wait "$TAIL_PID" 2>/dev/null
+  stop_tail
   start_tail
 
   # Without O_APPEND the file regrows to its old size, so fail loud and stop rotating.
@@ -55,7 +94,7 @@ rotate() {
 stop() {
   sleep 1
   # Unquoted, so a PID that is not set yet drops out.
-  kill $TAIL_PID $SLEEP_PID 2>/dev/null
+  kill $TAIL_PID $FILTER_PID $SLEEP_PID 2>/dev/null
   exit 0
 }
 trap stop TERM INT
@@ -67,8 +106,9 @@ while true; do
   sleep 60 &
   SLEEP_PID=$!
   wait "$SLEEP_PID"
-  if ! kill -0 "$TAIL_PID" 2>/dev/null; then
-    log "tail exited, restarting"
+  if ! tail_runs; then
+    log "tail or its filter exited, restarting"
+    stop_tail
     start_tail
   fi
   if [ "$ROTATE_DISABLED" -eq 1 ]; then

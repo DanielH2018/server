@@ -2,7 +2,7 @@
 
 The check pages on an unpackaged unit, apt source or key, MOTD script, init script or
 /usr/local/sbin entry (`PERSIST` in aide-check.sh.j2). `ROLE_WRITTEN` names the units the k3s
-installer and snapd write there, so an install does not page.
+installer writes there, so an install does not page.
 
 Run: uv run pytest hosts/tests/host_checks/test_aide_check_role_written.py
 """
@@ -12,14 +12,12 @@ import re
 from _aide_check_run import SCRIPT
 from _shell_render import render_shell_script
 
-# k3s-install.sh rewrites the unit and its environment file on every args or version change;
-# snapd adds a mount per snap revision.
+# k3s-install.sh rewrites the unit and its environment file on every args or version change.
 INSTALLER_WRITTEN = (
     "/etc/systemd/system/k3s.service",
     "/etc/systemd/system/k3s.service.env",
     "/etc/systemd/system/k3s-agent.service",
     "/etc/systemd/system/k3s-agent.service.env",
-    "/etc/systemd/system/snap-snapd-27738.mount",
 )
 
 

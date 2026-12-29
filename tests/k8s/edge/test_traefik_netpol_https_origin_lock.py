@@ -1,18 +1,19 @@
-"""traefik's :8443 admits Cloudflare, the LAN, the WireGuard clients and the pod CIDR, and nothing else.
+"""traefik's :8000 and :8443 admit Cloudflare, the LAN, the WireGuard clients and the pod CIDR only.
 
 Port 8443 is the https entrypoint's POD port, and a policy open to every source lets a client
 that resolved the origin IP and sent a public Host header reach the backend without passing
 Cloudflare's WAF, with no trusted X-Forwarded-For, sharing one rate-limit bucket keyed on ""
 with every other origin-direct request. The ipBlock list in
-the traefik policy in builder.py is the origin lock; `netpol_baseline_traefik_https_sources` in
-the role's defaults composes it from the four inventory ranges.
+the traefik policy in builder.py is the origin lock; `netpol_baseline_traefik_sources` in
+the role's defaults composes it from the four inventory ranges. Port 8000, the http->https
+redirect entrypoint's POD port, admits the same list.
 
 Four things have to hold, and each drops a different caller if it stops holding:
   - Cloudflare's IPv4 ranges, or the public names go dark.
   - `lan_subnet`, or every `.local.` route dies from a browser on the LAN.
   - `wg_client_subnet`, or a WireGuard client whose traffic is not masqueraded is locked out.
   - `k3s_pod_cidr`, or the blackbox exporter, monitor-bridge and homepage's widgets lose every
-    `.local.` name they reach through the VIP.
+    `.local.` name they reach through the VIP, and the verify Jobs lose their control, traefik:80.
 The rejecting half renders the policy with each source removed in turn and asserts the reader
 below names the missing one, so a policy that drops a source fails by name rather than by count.
 
@@ -35,7 +36,7 @@ from renderer.builders.isolation import BuilderError
 
 ROLE = "netpol-baseline"
 FILE = "networkpolicy-traefik.yaml"
-SOURCES_VAR = "netpol_baseline_traefik_https_sources"
+SOURCES_VAR = "netpol_baseline_traefik_sources"
 HTTPS_POD_PORT = 8443
 HTTP_POD_PORT = 8000
 
@@ -101,16 +102,16 @@ def _missing_sources(admitted: frozenset[str] | None) -> set[str]:
     return {name for name, cidrs in EXPECTED.items() if not cidrs <= admitted}
 
 
-def test_the_https_port_admits_exactly_the_four_sources_is_clean():
-    admitted = _sources_admitted(_policy({}), HTTPS_POD_PORT)
+@pytest.mark.parametrize("pod_port", [HTTP_POD_PORT, HTTPS_POD_PORT])
+def test_each_entrypoint_port_admits_exactly_the_four_sources_is_clean(pod_port: int):
+    admitted = _sources_admitted(_policy({}), pod_port)
     assert admitted is not None, (
-        f"pod port {HTTPS_POD_PORT} is open to every source again — the origin lock (#1974) "
-        "is gone"
+        f"pod port {pod_port} is open to every source, so it carries no origin lock"
     )
     assert not _missing_sources(admitted)
     extra = admitted - frozenset().union(*EXPECTED.values())
     assert not extra, (
-        f"the :{HTTPS_POD_PORT} rule admits ranges nothing in the inventory names: {extra}"
+        f"the :{pod_port} rule admits ranges nothing in the inventory names: {extra}"
     )
 
 
@@ -121,19 +122,6 @@ def test_a_render_that_drops_a_source_is_flagged(dropped: str):
     assert len(thinned) < len(CTX[SOURCES_VAR])
     admitted = _sources_admitted(_policy({SOURCES_VAR: thinned}), HTTPS_POD_PORT)
     assert _missing_sources(admitted) == {dropped}
-
-
-def test_the_http_port_stays_open_to_every_source():
-    """:8000 is the http->https redirect and the netpol probes' control target.
-
-    Fencing it with the https allow-list would break every probe's control leg (each dials
-    traefik:80 to prove it has a network) and turn the redirect into a timeout for the exact
-    origin-direct client the :8443 rule is meant to redirect-then-refuse.
-    """
-    assert _sources_admitted(_policy({}), HTTP_POD_PORT) is None, (
-        f"pod port {HTTP_POD_PORT} carries a `from:` — the redirect entrypoint and the netpol "
-        "probe control legs are fenced"
-    )
 
 
 def test_the_rollback_branch_still_renders_allow_all():

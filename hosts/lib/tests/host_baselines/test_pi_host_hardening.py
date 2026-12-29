@@ -1,7 +1,7 @@
 """The Pi's host baseline as the `host-hardening` component.
 
 These tests hold visudo's reading of the sudoers file, apt's reading of the conffile option and
-the packages the Pi depends on. `test_shared_host_baseline.py` holds the apport, fail2ban and
+the packages the Pi depends on. `test_shared_host_baseline.py` holds the apport and
 lxd drop-ins that every host ships.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_host_hardening.py

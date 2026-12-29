@@ -55,6 +55,11 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # A fetch that stalls for 20 seconds fails, and `actions/checkout` retries it twice.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "20"
+
 jobs:
   # Proves, on a push to master, that the pushed tree is one a green PR run already tested.
   # Most squash commits have the tree of their PR's head run. A PR run whose `pytest` legs ran
@@ -89,7 +94,7 @@ jobs:
   # A timed-out or failed `prove` falls back to the full sweep. Each dependent runs when
   # `prove` was cancelled or failed, whatever `proven` says, and the gate reads such a `prove` as
   # unproven, so every dependent must succeed. `tested_tree.py` exits 0 on every answer, so
-  # either conclusion comes from the runner (a timeout, a failed checkout, a lost runner) and
+  # either conclusion comes from the runner (a timeout, a lost runner) and
   # says nothing about the tree. A runner that hangs in teardown after `prove` set `proven=true`
   # would otherwise skip every dependent while the gate failed on `prove=cancelled`.
   #
@@ -127,11 +132,18 @@ jobs:
       proven: ${{ steps.prove.outputs.proven }}
       base: ${{ steps.prove.outputs.base }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      # A checkout that fails or hangs leaves `proven` empty and the job green, so the sweep runs in
+      # full. Past the job's own limit it would cancel the run, and `promote` skips a cancelled run.
+      - name: Check out the pushed tree
+        id: tree
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Compare the pushed tree with the tree a green PR run recorded
         id: prove
+        if: steps.tree.outcome == 'success'
         env:
           PYTHONPATH: scripts
           GITHUB_TOKEN: ${{ github.token }}
@@ -183,6 +195,7 @@ jobs:
       VALE_SHA256: 2ef171fe912ba94b3d0c41460920140484704c78d5fcb21207b7279938124252
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           fetch-depth: 0  # the merge-base diff below needs history
           persist-credentials: false  # nothing here pushes; the merge-base fetch carries its own token
@@ -206,8 +219,9 @@ jobs:
       # the hooks rather than inside them. It is the hook's own entry, so CI and a developer's
       # worktree provision through one path and both write the stamp the guard reads.
       #
-      # Each GitHub release download in this file sits behind an actions/cache keyed on its pin,
-      # so it runs once per version bump and a release outage fails only the bump's run.
+      # Each GitHub release download in this file sits behind an actions/cache keyed on its pin.
+      # A run reads its own ref's entries and master's, so a release outage fails a PR only until a
+      # master run has saved the pin's entry. A push of an already tested tree skips the job.
       # The cache holds the download, never the installed binary, and each run checks its digest
       # where it has one. A pinned binary with a sha256 comes through .github/actions/pinned-tool.
       # tests/repo/ci_workflows/test_release_fetches_use_pinned_tool.py holds a download in a step.
@@ -241,7 +255,15 @@ jobs:
       # collector stay out of the entry because they are large unpacked. The children are
       # listed, because a `!` pattern filters only paths the globs above it expand, never a
       # directory's contents.
-      # These five steps run only in the leg that runs `validate-alert-rules`, which reads them.
+      # These six steps run only in the leg that runs `validate-alert-rules`, which reads them.
+      - name: Read the pins of the cached alert tools
+        id: tool-pins
+        if: matrix.hooks == 'validate-alert-rules'
+        run: |
+          set -euo pipefail
+          key="$(scripts/validate/alert_tools.sh --cache-key)"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
       - name: Cache promtool, amtool, pint and lokitool
         if: matrix.hooks == 'validate-alert-rules'
         uses: actions/cache@v6.1.0
@@ -250,7 +272,7 @@ jobs:
             .git/alert-tools/*
             !.git/alert-tools/alloy-*
             !.git/alert-tools/otelcol-contrib-*
-          key: alert-tools-${{ runner.os }}-${{ hashFiles('scripts/validate/alert_tools.sh', 'k8s/roles/observability/defaults/main.yml', 'k8s/vars.yml') }}
+          key: alert-tools-${{ runner.os }}-${{ steps.tool-pins.outputs.key }}
 
       - name: Provision promtool, amtool, pint and lokitool
         if: matrix.hooks == 'validate-alert-rules'
@@ -429,6 +451,7 @@ jobs:
     steps:
       # The gates read HEAD^1 and the PR's commits, so the checkout keeps history.
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
@@ -509,6 +532,7 @@ jobs:
       # A pull request diffs against the merge commit's first parent; a push's green base can be any
       # ancestor.
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
           persist-credentials: false
@@ -595,6 +619,7 @@ jobs:
       UV_NO_GROUP: lint
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           fetch-depth: 0  # several tests read git history and worktree state
           persist-credentials: false
@@ -693,6 +718,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           persist-credentials: false  # nothing here pushes
 
@@ -722,6 +748,7 @@ jobs:
       FLUX_SHA256: bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           fetch-depth: 2  # the image build step renders HEAD^1
           persist-credentials: false
@@ -849,6 +876,7 @@ jobs:
       FLUX_SHA256: bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           fetch-depth: 0  # the merge-base diff below needs history
           persist-credentials: false  # nothing here pushes; pr_changed_files.sh's fetch carries its own token
@@ -863,6 +891,7 @@ jobs:
           set -euo pipefail
           "$GITHUB_WORKSPACE/scripts/dev/pr_changed_files.sh"
           if git diff --quiet "origin/$BASE_REF...HEAD" -- \
+              k8s/roles/flux/builder.py \
               k8s/roles/flux/defaults/main.yml \
               k8s/roles/flux/files/gotk-components.yaml \
               k8s/roles/zot/defaults/main.yml \
@@ -873,6 +902,7 @@ jobs:
               scripts/secrets_mgmt/secret.py \
               scripts/secrets_mgmt/tests/_secret_tree.py \
               scripts/secrets_mgmt/tests/_sops_type_proof.py \
+              scripts/renderer/template_filters/flux_components.py \
               .github/actions/pinned-tool/action.yml \
               .github/workflows/ci.yml; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -1037,12 +1067,72 @@ jobs:
               exit 1 ;;
           esac
 
+      # The steps above run upstream's install. This one applies the install as the role renders it,
+      # whose notification-controller holds a Role in place of upstream's ClusterRole. The
+      # listener's address is in a Secret alone, so a delivery proves the controller read the Alert,
+      # the Provider and the Secret. Deleting the applied Secret makes the next reconcile a change,
+      # which emits the event.
+      - name: Notification half — the rendered install delivers an event
+        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          uv run python scripts/renderer/homelab_render.py cluster --role flux --out "$RUNNER_TEMP/flux"
+          rendered="$RUNNER_TEMP/flux/cluster/flux"
+          class=$(awk '/priorityClassName:/ {print $2; exit}' "$rendered/components.yaml")
+          kubectl create priorityclass "$class" --value=1000
+          kubectl apply --server-side -f "$rendered/components.yaml" -f "$rendered/notification-rbac.yaml"
+          for d in source-controller kustomize-controller notification-controller; do
+            kubectl -n flux-system rollout status "deployment/$d" --timeout=180s
+          done
+          kubectl -n flux-system wait ocirepository/proof --for=condition=Ready --timeout=180s
+          got="$RUNNER_TEMP/notified"
+          python3 - "$got" <<'PY' &
+          import http.server, sys
+          class Handler(http.server.BaseHTTPRequestHandler):
+              def do_POST(self):
+                  with open(sys.argv[1], "ab") as out:
+                      out.write(self.rfile.read(int(self.headers["Content-Length"])))
+                  self.send_response(200)
+                  self.end_headers()
+          http.server.HTTPServer(("0.0.0.0", 8099), Handler).serve_forever()
+          PY
+          host=$(docker network inspect kind -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' | awk '/\./ && !ip {ip=$1} END {print ip}')
+          kubectl -n flux-system create secret generic listener --from-literal=address="http://$host:8099/"
+          kubectl apply -f - <<'YAML'
+          apiVersion: notification.toolkit.fluxcd.io/v1beta3
+          kind: Provider
+          metadata: {name: listener, namespace: flux-system}
+          spec: {type: generic, secretRef: {name: listener}}
+          ---
+          apiVersion: notification.toolkit.fluxcd.io/v1beta3
+          kind: Alert
+          metadata: {name: listener, namespace: flux-system}
+          spec:
+            providerRef: {name: listener}
+            eventSeverity: info
+            eventSources: [{kind: Kustomization, name: "*"}]
+          YAML
+          kubectl -n proof delete secret proof-green
+          kubectl -n flux-system annotate kustomization proof-green \
+            "reconcile.fluxcd.io/requestedAt=$(date +%s)" --overwrite
+          for _ in $(seq 60); do
+            grep -qs proof-green "$got" && break
+            sleep 2
+          done
+          grep -q proof-green "$got" || { echo "::error::NO EVENT reached the listener"; exit 1; }
+          if kubectl -n flux-system logs deployment/notification-controller | grep -i forbidden; then
+            echo "::error::notification-controller was refused a call it makes"
+            exit 1
+          fi
+          echo "DELIVERED: notification-controller posted proof-green's event"
+
       - name: Dump the Flux objects and controller logs
         if: failure() && (github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true')
         run: |
           kubectl -n flux-system get ocirepository,kustomization -o yaml || true
           kubectl -n flux-system logs deployment/source-controller --tail=100 || true
           kubectl -n flux-system logs deployment/kustomize-controller --tail=200 || true
+          kubectl -n flux-system logs deployment/notification-controller --tail=100 || true
 
   # The host packages, built and never signed, in two jobs. `host_packages_build` renders every package at the head and at
   # the merge base on every run, with no path filter, because a vars.yml edit can change a
@@ -1097,6 +1187,7 @@ jobs:
       UV_NO_DEV: "1"
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           fetch-depth: 0  # the merge-base render below needs history
           persist-credentials: false  # nothing here pushes or fetches
@@ -1405,6 +1496,7 @@ jobs:
       UV_NO_GROUP: lint
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           persist-credentials: false  # nothing here pushes or fetches
 
@@ -1514,6 +1606,7 @@ jobs:
       UV_NO_GROUP: lint
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           persist-credentials: false  # nothing here pushes or fetches
 
@@ -1622,6 +1715,7 @@ jobs:
       PYTHON: "3.14"
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           persist-credentials: false  # nothing here pushes or fetches
 
@@ -1679,6 +1773,7 @@ jobs:
       packages: read  # the pinned test image
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           persist-credentials: false  # nothing here pushes or fetches
 
@@ -1855,6 +1950,7 @@ jobs:
       UV_NO_GROUP: lint
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           fetch-depth: 0  # the merge-base diff below needs history
           persist-credentials: false  # nothing here pushes; the merge-base fetch carries its own token

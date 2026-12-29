@@ -10,6 +10,8 @@ from .configs import LOG_DIRECTORY, LOG_FILE, bouncer_files
 from .middlewares import bouncer_checksum
 
 LOG = crowdsec.AgentLog("traefik-logs", LOG_DIRECTORY, LOG_FILE)
+# Fixed in the Kubernetes client: the kubernetesCRD provider's in-cluster client reads no other.
+TOKEN_DIRECTORY = "/var/run/secrets/kubernetes.io/serviceaccount"
 
 
 def _mount(name: str, path: str, read_only: bool = False) -> Manifest:
@@ -46,8 +48,8 @@ def _startup_probe() -> Manifest:
     The target is the `traefik-edge-selfcheck` route: a router on the https entrypoint backed
     by `ping@internal`, so it carries the crowdsec middleware chain but depends on no other
     workload. Plugin missing: the router is rejected with all the others, the probe reads 404,
-    and kubelet restarts the container. Both plugins ship from ConfigMaps, so a restart does
-    not repair a broken one: the pod shows CrashLoopBackOff rather than green.
+    and kubelet restarts the container. Every plugin ships from a ConfigMap, so a restart
+    does not repair a broken one: the pod shows CrashLoopBackOff rather than green.
 
     A startupProbe rather than a liveness one: it is scoped to boot, when the plugins load, so
     a steady-state wobble in CrowdSec can never restart-loop the edge. It also
@@ -74,7 +76,12 @@ def _startup_probe() -> Manifest:
 def _edge_container(
     ctx: Context, acme: bool, crowdsec_on: bool, gate: bool
 ) -> Manifest:
-    mounts = [_mount("traefik-config", "/config", True)]
+    mounts = [
+        _mount("traefik-config", "/config", True),
+        _mount("traefik-api-token", TOKEN_DIRECTORY, True),
+        # Traefik resolves ./plugins-local/src/<moduleName>/ against its working directory, /.
+        _mount("traefik-plugins", "/plugins-local", True),
+    ]
     if gate:
         mounts.append(_mount("traefik-livesync-gate", "/etc/traefik-file", True))
     # Not /run/secrets: it holds the ServiceAccount token, and a Secret mount over it stops
@@ -82,11 +89,7 @@ def _edge_container(
     if acme:
         mounts.append(_mount("traefik-cloudflare", "/secrets", True))
     if crowdsec_on:
-        mounts += [
-            _mount("crowdsec-key", "/secrets/crowdsec", True),
-            # Traefik resolves ./plugins-local/src/<moduleName>/ against its working directory, /.
-            _mount("traefik-plugins", "/plugins-local", True),
-        ]
+        mounts.append(_mount("crowdsec-key", "/secrets/crowdsec", True))
     if acme:
         mounts.append(_mount("traefik-acme", "/data"))
     mounts += [
@@ -184,9 +187,61 @@ def _plugin_source(configmap: str, module: str, paths: dict[str, str]) -> Manife
     }
 
 
+def _plugins_volume(ctx: Context, crowdsec_on: bool) -> Manifest:
+    """Every plugin's source, in one volume.
+
+    One, because a second mount below a read-only one has no mount point.
+    """
+    # ConfigMap key is `traefik-plugin.yml`; only the projected name carries the leading dot.
+    manifest = {"traefik-plugin.yml": ".traefik.yml"}
+    sources = [
+        _plugin_source(
+            "traefik-sessionstrip",
+            "homelab/sessionstrip",
+            {"sessionstrip.go": "sessionstrip.go", **manifest},
+        )
+    ]
+    if crowdsec_on:
+        sources += [
+            _plugin_source(
+                "traefik-cloudflare-realip",
+                ctx["traefik_k8s_realip_plugin_module"],
+                {"cloudflarerealip.go": "cloudflarerealip.go", **manifest},
+            ),
+            _plugin_source(
+                "traefik-crowdsec-bouncer",
+                ctx["traefik_k8s_bouncer_plugin_module"],
+                {flat_key(path): path for path in bouncer_files(ctx)},
+            ),
+        ]
+    return {"name": "traefik-plugins", "projected": {"sources": sources}}
+
+
+def _api_token_volume() -> Manifest:
+    """The three files an automounted token volume holds, for the one container that mounts it."""
+    namespace = {"path": "namespace", "fieldRef": {"fieldPath": "metadata.namespace"}}
+    return {
+        "name": "traefik-api-token",
+        "projected": {
+            "sources": [
+                {"serviceAccountToken": {"path": "token", "expirationSeconds": 3607}},
+                {
+                    "configMap": {
+                        "name": "kube-root-ca.crt",
+                        "items": [{"key": "ca.crt", "path": "ca.crt"}],
+                    }
+                },
+                {"downwardAPI": {"items": [namespace]}},
+            ]
+        },
+    }
+
+
 def _volumes(ctx: Context, acme: bool, crowdsec_on: bool, gate: bool) -> list[Manifest]:
     volumes: list[Manifest] = [
-        {"name": "traefik-config", "configMap": {"name": "traefik-static"}}
+        {"name": "traefik-config", "configMap": {"name": "traefik-static"}},
+        _api_token_volume(),
+        _plugins_volume(ctx, crowdsec_on),
     ]
     if gate:
         # LiveSync token gate: file-provider dynamic config.
@@ -226,29 +281,6 @@ def _volumes(ctx: Context, acme: bool, crowdsec_on: bool, gate: bool) -> list[Ma
                     "items": [{"key": "lapi_key", "path": "lapi_key"}],
                 },
             },
-            # One volume, because a second mount below a read-only one has no mount point.
-            {
-                "name": "traefik-plugins",
-                "projected": {
-                    "sources": [
-                        # ConfigMap key is `traefik-plugin.yml`; only the projected name
-                        # carries the leading dot.
-                        _plugin_source(
-                            "traefik-cloudflare-realip",
-                            ctx["traefik_k8s_realip_plugin_module"],
-                            {
-                                "cloudflarerealip.go": "cloudflarerealip.go",
-                                "traefik-plugin.yml": ".traefik.yml",
-                            },
-                        ),
-                        _plugin_source(
-                            "traefik-crowdsec-bouncer",
-                            ctx["traefik_k8s_bouncer_plugin_module"],
-                            {flat_key(path): path for path in bouncer_files(ctx)},
-                        ),
-                    ]
-                },
-            },
         ]
     volumes.append(
         {
@@ -284,12 +316,13 @@ def deployment(ctx: Context) -> Manifest:
         # load-bearing for client IPs, announcement and placement stay on one node as a
         # unit; this pin only ever moves together with the L2Advertisement nodeSelector.
         "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
-        # DECIDED: no automountServiceAccountToken: false here; the kubernetesCRD provider needs the
-        # token to reach the API server.
+        # DECIDED: the token is not automounted. `traefik-api-token` projects it into the traefik
+        # container alone, whose kubernetesCRD provider needs it to reach the API server.
         # Edge/auth/DNS eviction ordering — see k8s/roles/cluster-base/builder.py.
         **workload.pod_shell(
             tier_priority_class(ctx["services"], "traefik"),
             service_account="traefik-ingress-controller",
+            automount=False,
             run_as_user=uid,
             run_as_group=uid,
             fs_group=uid,

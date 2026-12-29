@@ -1140,3 +1140,32 @@ tests:
             exp_annotations:
               summary: 'observability: Prometheus holds no kube_daemonset_labels series.'
               description: "An alert or mapping in k8s-workloads that reads kube_daemonset_labels evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+
+  # 180 Jobs an hour fires once it has held 2 hours; 30 an hour never does.
+  - interval: 1m
+    input_series:
+      - series: 'apiserver_request_total{job="kubernetes-apiserver", resource="jobs", verb="POST", code="201"}'
+        values: '0+3x240'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: K8sJobCreationRateHigh
+        exp_alerts: []
+      - eval_time: 200m
+        alertname: K8sJobCreationRateHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, service: observability, escalate: "false"}
+            exp_annotations:
+              summary: 'observability: the cluster is starting more than 100 Jobs an hour.'
+              description: >-
+                The apiserver has accepted more than 100 new Jobs an hour for 2 hours. Look for
+                one name that keeps coming back.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8sjobcreationratehigh
+
+  - interval: 1m
+    input_series:
+      - series: 'apiserver_request_total{job="kubernetes-apiserver", resource="jobs", verb="POST", code="201"}'
+        values: '0+0.5x240'
+    alert_rule_test:
+      - eval_time: 200m
+        alertname: K8sJobCreationRateHigh
+        exp_alerts: []

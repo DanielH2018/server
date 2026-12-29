@@ -172,6 +172,28 @@ def app_rule(app: str, port: int, namespace: str | None = None) -> Manifest:
     return {"to": [peer], "ports": [{"protocol": "TCP", "port": port}]}
 
 
+def lan_route_rule() -> Manifest:
+    """A rule for `egress`: every `.local.` name, over HTTPS.
+
+    Those names resolve to Traefik's LAN address, and the pod's own node translates it to
+    the Traefik pod. The rule therefore admits every route Traefik serves, each behind its
+    own middlewares.
+    """
+    return app_rule("traefik", 8443)
+
+
+def api_server_rule(ctx: Context) -> Manifest:
+    """A rule for `egress`: the Kubernetes API server.
+
+    The `kubernetes` Service translates to the control-plane node's own address, which no
+    pod selector matches. The port keeps the node's other listeners out.
+    """
+    return {
+        "to": [{"ipBlock": {"cidr": f"{ctx['k8s_node_client_ip']}/32"}}],
+        "ports": [{"protocol": "TCP", "port": 6443}],
+    }
+
+
 def egress(
     ctx: Context, name: str, rules: Sequence[Manifest] = (), internet: bool = True
 ) -> Manifest:
@@ -282,12 +304,12 @@ def default_ingressroutes(
                         "kind": "Rule",
                         "match": f"Host(`{hostname}.{domain}`) && PathPrefix(`{prefix}`)",
                         "priority": 100,
-                        "middlewares": [{"name": proxied}],
+                        "middlewares": [{"name": proxied}, {"name": "session-strip"}],
                         "services": services,
                     }
                 ],
-                # The public host route's option: routers on one host that name different
-                # options fall back to the default, which requires no client certificate.
+                # The public host route's option: Traefik disables every router of a
+                # host whose routers name different options.
                 "tls": route_tls(ctx, "cloudflare-origin-pull"),
             },
         }
@@ -309,6 +331,7 @@ def ingressroutes(
     public_middlewares: Sequence[str] = (),
     pre_auth_middlewares: Sequence[str] = (),
     sticky: bool = False,
+    same_origin_only: bool = False,
 ) -> list[Manifest]:
     """The host routes to the Service `name`: the `.local.` route, then the public one.
 
@@ -338,6 +361,8 @@ def ingressroutes(
             Authelia's forward-auth would refuse.
         sticky: Set a cookie that keeps each browser on the pod that first answered it,
             until that pod stops serving. It has no effect with `native_lb`.
+        same_origin_only: Match a request only when it has no `Origin` header or its route's
+            own origin, WebSocket upgrades included.
     """
     domain = ctx["domain"]
     cookie = {"secure": True, "httpOnly": True, "sameSite": "lax"}
@@ -362,7 +387,7 @@ def ingressroutes(
     # retry replays a POST body a terminating backend already consumed.
     middlewares = [
         *({"name": middleware} for middleware in pre_auth_middlewares),
-        *([] if "auth_exempt" in ctx["container_item"] else [{"name": "authelia"}]),
+        *_session_middlewares(ctx["container_item"]),
         *({"name": middleware} for middleware in extra_middlewares),
     ]
     return [
@@ -375,7 +400,7 @@ def ingressroutes(
                 "routes": [
                     {
                         "kind": "Rule",
-                        "match": f"Host(`{host}`)",
+                        **_host_match(host, same_origin_only),
                         "middlewares": [
                             {"name": limiter},
                             *middlewares,
@@ -389,6 +414,35 @@ def ingressroutes(
         }
         for host, limiter, suffix, tls_option, host_only in routes
     ]
+
+
+def _session_middlewares(entry: Mapping[str, Any]) -> list[Manifest]:
+    """What a host route of `entry` does with the sign-in cookie.
+
+    A gated route names the `authelia` chain, which ends with `session-strip`. An
+    `auth_exempt` one names the strip alone. The portal's routes name neither, because
+    Authelia reads the cookie there.
+    """
+    if entry["name"] == "authelia":
+        return []
+    return [{"name": "session-strip" if "auth_exempt" in entry else "authelia"}]
+
+
+def same_origin_clause(host: str) -> str:
+    """The rule that matches a request with no `Origin` header, or with `host`'s own."""
+    return f"(!HeaderRegexp(`Origin`, `.*`) || Header(`Origin`, `https://{host}`))"
+
+
+def _host_match(host: str, same_origin_only: bool) -> Manifest:
+    """A host route's `match`, with the `priority` that keeps its rank.
+
+    Traefik ranks a route with no priority by the length of its rule, so the origin clause
+    would put the host route above a path route of the same host at priority 100.
+    """
+    rule = f"Host(`{host}`)"
+    if not same_origin_only:
+        return {"match": rule}
+    return {"match": f"{rule} && {same_origin_clause(host)}", "priority": len(rule)}
 
 
 def monitoring_route(
@@ -435,7 +489,7 @@ def monitoring_route(
                     "kind": "Rule",
                     "match": f"Host(`{host}`) && PathPrefix(`{path_prefix}`) && ({clients})",
                     "priority": 100,
-                    "middlewares": [{"name": "rate-limit"}],
+                    "middlewares": [{"name": "rate-limit"}, {"name": "session-strip"}],
                     "services": [{"name": name, "port": entry["port"]}],
                 }
             ],

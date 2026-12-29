@@ -126,7 +126,8 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
         "`rate-limit` is applied by the route builder in `edge.py` to every route. `authelia` is present "
         "unless the inventory entry sets `auth_exempt`, and it is what makes a request "
         "meet the SSO gate. A path listed as `not on public` skips that gate, because its callers "
-        "hold no session, and the app checks them itself. **An Authelia redirect fires in the middleware, before Traefik "
+        "hold no session, and the app checks them itself. The column leaves out `session-strip`, "
+        "which removes the sign-in cookies on every route but the portal's. **An Authelia redirect fires in the middleware, before Traefik "
         "proxies to the workload** — so a 302 from a route proves the edge is up, and "
         "nothing about whether the backend is healthy.\n"
     )

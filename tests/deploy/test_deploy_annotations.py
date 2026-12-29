@@ -20,6 +20,7 @@ import re
 from _helpers import REPO, load_defaults
 from _k8s_render import rendered_texts
 from lib import yaml_fast
+from lib.estate import shared_vars
 from lib.json_types import as_object
 from renderer.job_files.deploy_event import deploy_event
 from renderer.renderer_lib import soak
@@ -72,7 +73,7 @@ def test_the_datasource_uid_matches_the_provisioned_one():
     Same silent shape as the stale-uid class validate/grafana_dashboard_uids.py guards for panels —
     but an injected annotation never appears in the source JSON, so that validator cannot see it.
     """
-    uid = load_defaults(_ROLE)["observability_loki_homelab_uid"]
+    uid = shared_vars()["k8s_loki_homelab_uid"]
 
     grafana = next(
         text
@@ -93,7 +94,7 @@ def test_the_datasource_uid_matches_the_provisioned_one():
     provisioned = re.search(r"uid:\s*(\S+)", block[1])
     assert provisioned, "the loki-homelab datasource declares no uid"
     assert provisioned.group(1) == uid, (
-        f"observability_loki_homelab_uid ({uid}) and the provisioned datasource "
+        f"k8s_loki_homelab_uid ({uid}) and the provisioned datasource "
         f"({provisioned.group(1)}) have drifted"
     )
 

@@ -122,7 +122,7 @@ out and loses no data. The date there can be older than the last change, so read
 
 ## The `claude-ui` user
 
-The users database holds the operator, `claude-agent` and `claude-ui`. The headless UI checks sign in
+The users database holds the operator, `claude-agent`, `claude-unix` and `claude-ui`. The headless UI checks sign in
 as `claude-ui` to reach the `two_factor` services (code-server, n8n, longhorn) without a code from a
 phone. `scripts/diagnostics/ui_login.py` does that, and
 `k8s/roles/authelia/defaults/main.yml:authelia_k8s_claude_user` holds the reasoning.

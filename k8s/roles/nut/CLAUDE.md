@@ -46,12 +46,17 @@ the pin is physical and never unwinds (`k8s/roles/nut/builder.py:deployment`).
 - **privileged: true** — k8s has no compose `devices:` equivalent; a hostPath'd
   `/dev/bus/usb` is refused by a non-privileged device cgroup. See `k8s/roles/nut/builder.py:deployment`
   for the containment reasoning; a USB device plugin is the noted unprivileged follow-up.
+- **The UPS driver runs as root** (`user = root` in `templates/config/ups.conf.j2`), so opening
+  the UPS does not depend on the mode of the host's device node. upsd still runs as `nut`. The
+  driver gives its socket to the `nut` group, which is how upsd connects to it.
 
 ## Two-tier shutdown
 
 The pod's upsmon (primary) only **raises FSD** — it cannot power off the node. Each HOST
 runs `nut-client` with a `secondary`-mode upsmon (the `nut-secondary` component of the host's
-package) watching the same upsd; it performs the real `systemctl poweroff`.
+package) watching the same upsd; it performs the real `systemctl poweroff`. It passes
+`--check-inhibitors=no`, so a package install's block inhibitor cannot refuse the poweroff.
+kubelet's delay inhibitor still applies, so the pods stop in order.
 Sequence: 480 s on battery (upssched runs `upsmon -c fsd`), or a low battery while on battery
 (upsmon's own rule) → the pod's upsmon raises FSD → every armed host secondary powers off.
 
@@ -107,10 +112,23 @@ vanished. It confirmed every row except the last, which is read from the source.
 ### Timer vs. safety net
 
 `nut_onbatt_shutdown_delay` (480 s, `defaults/main.yml`) decides how long a blip is ridden out
-before a planned stop. The end of the battery is a *different* trigger, and no line in this role
-configures it: upsmon raises FSD by itself once the UPS reports on battery (OB) and low battery
-(LB) together. This UPS asserts LB at `battery.charge.low` 10 or `battery.runtime.low` 120. LB
-with mains on, such as on a battery that is recharging, raises nothing.
+before a planned stop. The end of the battery is a *different* trigger: upsmon raises FSD by
+itself once the driver reports on battery (OB) and low battery (LB) together. LB with mains on,
+such as on a battery that is recharging, raises nothing.
+
+`templates/config/ups.conf.j2` sets what LB means. `ignorelb` makes the driver drop the UPS's own
+low-battery flags and set LB when `battery.runtime` is under 270 s, or `battery.charge` is under
+the UPS's `battery.charge.low` of 10.
+
+- The driver keeps `override.battery.runtime.low` in its own state and writes nothing to the UPS.
+  `upsc` shows 270, and an `upsrw` of that variable is refused.
+- `ignorelb` also drops the UPS's shutdown-imminent and runtime-limit-expired flags as LB
+  triggers. A shutdown-imminent flag still shows as an `ALARM`, which raises no FSD here.
+- The driver can read `battery.runtime` up to 30 s late, so an FSD can leave only 240 s. The
+  value must stay at or above 261, which is the 231 s stop reserve below plus those 30 s, and at
+  or under 285, or low battery could beat the 480 s timer.
+- A second cut on a part-full battery therefore stops the nodes earlier. A node that stops in the
+  first 4 minutes of a cut is not woken by daniel-pi0.
 
 The lowest runtime the UPS reported in the 23 days to 2026-12-25 was 765 s, so 480 leaves 285 s
 for the poweroffs. The slowest poweroff on record took about 184 s, and the unmounts and the
@@ -143,8 +161,7 @@ list both rules read, so the change needs no rule of its own.
 - Config: `templates/config/*.j2`, one payload template per file of `/etc/nut`. The builder
   puts all six in the `nut-config` Secret.
 - Host half, one owner: the `nut-secondary` component (`hosts/components/nut-secondary/`) in
-  `homelab-daniel-server` and `homelab-daniel-box`. It ships the APC udev rule (also on daniel-box,
-  where no UPS matches it), the `nut-monitor` drop-in that points
+  `homelab-daniel-server` and `homelab-daniel-box`. It ships the `nut-monitor` drop-in that points
   upsmon at the rendered `/var/lib/homelab-secrets/etc/nut/upsmon.conf`, and the
   `homelab-ups-watchdog` timer. Edit the component, and the host picks the change up through
   `homelab-updater`. The component holds the templates and defaults it renders

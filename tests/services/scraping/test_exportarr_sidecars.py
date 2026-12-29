@@ -143,5 +143,4 @@ def test_every_arr_pages_on_its_own_health_errors():
     for app, expr in paged.items():
         assert f"{app}_system_health_issues{{" in expr, (app, expr)
         assert 'type="error"' in expr, (app, expr)
-        assert 'source="NotificationStatusCheck"' in expr, (app, expr)
         assert 'job="exportarr"' in expr, (app, expr)

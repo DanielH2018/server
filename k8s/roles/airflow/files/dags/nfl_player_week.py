@@ -7,11 +7,8 @@ operator triggers the DAG with `seasons` set to a list such as `[1999, 2000]`; n
 `catchup` from 1999. `check` reads each loaded season back and, once all of them pass, records
 the run's own UTC day in the warehouse, so the 06:00 UTC freshness ping sees yesterday's
 record in season and out.
-`drop_warehouse_copy` then drops the warehouse's `nfl` schema, the copy slice 1 loaded there,
-once the store holds every season; until then it logs the seasons the store lacks.
 """
 
-import logging
 from datetime import datetime, timedelta, timezone
 
 from airflow.providers.postgres.hooks.postgres import PostgresHook
@@ -21,8 +18,6 @@ from homelab_warehouse.warehouse import check_day, ensure_schema, replace_partit
 
 SPORTS_CONN = "sports"
 WAREHOUSE_CONN = "warehouse"
-
-log = logging.getLogger(__name__)
 
 
 @dag(
@@ -69,31 +64,7 @@ def nfl_player_week() -> None:
             record_in=PostgresHook(postgres_conn_id=WAREHOUSE_CONN).get_conn,
         )
 
-    @task
-    def drop_warehouse_copy() -> None:
-        store = PostgresHook(postgres_conn_id=SPORTS_CONN).get_conn()
-        try:
-            missing = nfl.missing_seasons(
-                nfl.loaded_seasons(store, nfl.TABLE), datetime.now(timezone.utc).date()
-            )
-        finally:
-            store.close()
-        if missing:
-            log.warning(
-                "kept the warehouse's %s schema: the store lacks seasons %s",
-                nfl.SCHEMA,
-                missing,
-            )
-            return
-        warehouse = PostgresHook(postgres_conn_id=WAREHOUSE_CONN).get_conn()
-        try:
-            with warehouse.cursor() as cursor:
-                cursor.execute(f"DROP SCHEMA IF EXISTS {nfl.SCHEMA} CASCADE")
-            warehouse.commit()
-        finally:
-            warehouse.close()
-
-    check(load()) >> drop_warehouse_copy()
+    check(load())
 
 
 nfl_player_week()

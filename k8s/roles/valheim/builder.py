@@ -62,6 +62,7 @@ def service(ctx: Context) -> Manifest:
             "externalTrafficPolicy": "Local",
             "externalIPs": [ctx["hosts"][ctx["k8s_primary_node"]]["server_ip"]],
             "selector": {"app": "valheim"},
+            "allocateLoadBalancerNodePorts": False,
             "ports": [
                 {"name": name, "port": port, "targetPort": port, "protocol": "UDP"}
                 for name, port in (("game", GAME_PORT), ("query", QUERY_PORT))

@@ -311,6 +311,23 @@ groups:
       # Per-workload rules are silent over an empty vector, so these page the input; 5 is a sanity
       # floor.
       # A dead kube-state-metrics fires all four with service="observability".
+      # A controller that recreates its Job in a loop leaves each one completed, so no Job alert
+      # fires. This counts the creations the apiserver accepts; the normal peak is 31 an hour.
+      # `escalate: "false"` keeps it a warning.
+      - alert: K8sJobCreationRateHigh
+        expr: |
+          sum(rate(apiserver_request_total{job="kubernetes-apiserver", resource="jobs", verb="POST", code=~"2.."}[1h])) * 3600 > 100
+        for: 2h
+        labels:
+          severity: warning
+          service: observability
+          escalate: "false"
+        annotations:
+          summary: 'observability: the cluster is starting more than 100 Jobs an hour.'
+          description: >-
+            The apiserver has accepted more than 100 new Jobs an hour for 2 hours. Look for one
+            name that keeps coming back.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8sjobcreationratehigh
       - alert: K8sDeploymentSeriesMissing
         expr: |
           absent(kube_deployment_status_replicas_unavailable)

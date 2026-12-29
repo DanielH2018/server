@@ -77,15 +77,18 @@ without a write.
 - **A revert also desyncs indexer IDs.** The other apps store the IDs Prowlarr assigned, so
   re-sync the indexers by hand.
 
-## FlareSolverr's NetworkPolicy
+## FlareSolverr's NetworkPolicies
 
 `k8s/roles/prowlarr/builder.py:flaresolverr_fence` admits only Prowlarr, because FlareSolverr
 renders attacker-supplied pages.
 
 `k8s/roles/prowlarr/builder.py:verify_job` runs `files/prowlarr_verify.py`. Prowlarr's port must
 answer, as the control, and FlareSolverr's must refuse. Its pod carries `app: prowlarr-verify`,
-which Prowlarr admits and FlareSolverr must never admit. An edit to FlareSolverr's NetworkPolicy
-or Deployment makes Flux run it again.
+which Prowlarr admits and FlareSolverr must never admit. An edit to that fence or to
+FlareSolverr's Deployment makes Flux run it again.
+
+The `flaresolverr-egress` policy admits the internet and DNS, and no private address. The Job
+does not test it, so an edit to it alone does not run the Job.
 
 ## FlareSolverr's memory
 

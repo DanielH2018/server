@@ -30,7 +30,7 @@ def dashboards(ctx: Context) -> list[Manifest]:
             {
                 board: grafana_deploy_annotated(
                     role_file(ctx, f"files/dashboards/{folder}/{board}"),
-                    ctx["observability_loki_homelab_uid"],
+                    ctx["k8s_loki_homelab_uid"],
                     ctx["observability_deploy_annotation_expr"],
                     ctx["observability_flux_deploy_annotation_expr"],
                 )
@@ -176,6 +176,7 @@ def grafana(ctx: Context) -> list[Manifest]:
             # is its way in and the break-glass path.
             env("GF_ANALYTICS_REPORTING_ENABLED", "false"),
             env("GF_ANALYTICS_CHECK_FOR_UPDATES", "false"),
+            env("GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES", "false"),
             # DECIDED: Grafana runs only the plugins its image carries (operator,
             # 2026-12-27), so a plugin changes only with a reviewed image bump. The
             # Drilldown, Advisor and Assistant pages are not in the image and are gone.
