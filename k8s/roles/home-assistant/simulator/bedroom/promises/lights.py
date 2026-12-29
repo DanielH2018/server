@@ -162,17 +162,12 @@ def a_hand_set_level_is_kept(trace: Trace) -> Iterator[Finding]:
         for at, _, new in trace.level().changes():
             if new > level and any(at in w for w in passable):
                 continue
-            if settled < at < end and abs(new - level) > 5 and not _is_flash(trace, at):
+            if settled < at < end and abs(new - level) > 5:
                 yield (
                     at,
                     f"{name} {args[0]} set {level}%, and it went to {new}% by itself",
                 )
                 break
-
-
-def _is_flash(trace: Trace, at: float) -> bool:
-    pulses = [t for t, _ in trace.entries("call", service="script.bedroom_alert_pulse")]
-    return any(0 <= at - t < 15 for t in pulses)
 
 
 @rule("bedroom_manual_light_detect's description; docs/lighting-and-presence.md, B1")
@@ -250,7 +245,7 @@ def a_tap_on_sleep_puts_the_lights_out(trace: Trace) -> Iterator[Finding]:
                 break
 
 
-@rule("SETUP.md and bedroom_alert_pulse: it never wakes you")
+@rule("SETUP.md: in sleep mode the room stays dark on its own")
 def nothing_brightens_the_room_of_a_sleeper(trace: Trace) -> Iterator[Finding]:
     """While the person sleeps, the light only rises for a wake or by their hand."""
     # From ten minutes in: nobody is asleep the moment they lie down.

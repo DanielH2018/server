@@ -59,10 +59,6 @@ def _light_dial(home: FakeHome) -> None:
     _press(home, "dial_rotate_right_step")
 
 
-def _air_alert(home: FakeHome) -> None:
-    home.run_script("bedroom_alert_pulse")
-
-
 def _bulb_rejoins(home: FakeHome) -> None:
     """The last write of bedroom_bulb_rejoin_sync, which copies a peer to the bulb that came back."""
     home.call("light.turn_on", {"entity_id": LAMP, "brightness": AMBER})
@@ -142,12 +138,10 @@ def test_a_light_chosen_during_the_fade_stays_on(acts):
         pytest.param(_tap, 25, id="a second tap"),
         pytest.param(_hold, 20, id="a hold"),
         pytest.param(_watch_bedtime, 20, id="the watch's Bedtime mode"),
-        pytest.param(_air_alert, 23, id="the restore of a red alert flash"),
         pytest.param(_bulb_rejoins, 20, id="the repair of a bulb that rejoins"),
     ],
 )
 def test_the_lights_still_go_out_after(act, off_after):
-    """FakeHome runs an act inside the wait, so the flash's own 3 s add to it."""
     home = _lit_room()
     _during_the_fade(home, act)
     assert home.lit() == []

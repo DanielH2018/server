@@ -8,15 +8,15 @@
 # source outage. An alert is `to: "on"` with no `from:`, because a held sensor HA has no saved state
 # for goes unknown -> on. A recovery is on -> off only, so it follows an alert. The category is
 # encoded in each trigger id (<category>_bad / <category>_ok); everything else is derived
-# generically from the triggering sensor. Per-category differences live in the `cfg` map: title, `pulse` (light flash, air quality
-# only), `watch` (wrist buzz), `pierce` (sound through DND — severe air quality only), `recovery`
+# generically from the triggering sensor. Per-category differences live in the `cfg` map: title,
+# `watch` (wrist buzz), `pierce` (sound through DND — severe air quality only), `recovery`
 # (whether to send an all-clear). All notify routes through script.bedroom_notify
 # (DND/sleep-aware channel + importance + watch mirroring). Adding a metric = one threshold sensor,
 # its `_held` sensor, and that sensor in its category's two trigger lists; a NEW category = two
 # trigger blocks + one `cfg` entry.
 - id: bedroom_threshold_alert
   alias: Bedroom threshold alert
-  description: Notify when an air-quality/battery/humidity threshold crosses (CO2 and VOC only when severe); recovery when it clears; pulse the lights for air quality only.
+  description: Notify when an air-quality/battery/humidity threshold crosses (CO2 and VOC only when severe); recovery when it clears.
   mode: queued
   max: 10
   trigger:
@@ -143,22 +143,21 @@
         unit_sp: "{{ ' ' ~ unit if unit else '' }}"
         # Same tag for bad + recovery → the recovery replaces the alert on the phone.
         tag: "threshold_alert_{{ threshold }}"
-        # Per-category routing flags. `pulse` = brief red light flash (air quality only). `watch` =
-        # also buzz the wrist (glanceable). `pierce` = sound even while quiet/DND (severe air quality
-        # only — the can't-miss tier). `alert_class` = what the alert is about, which decides whether
+        # Per-category routing flags. `watch` = also buzz the wrist (glanceable). `pierce` = sound
+        # even while quiet/DND (severe air quality only — the can't-miss tier). `alert_class` = what the alert is about, which decides whether
         # it is held while away (notify_route in custom_templates/notify.jinja; temperature is
         # `safety` because it is the net for an AC or heating failure in an empty home). `recovery` =
         # send an all-clear (a severe alert skips it where a moderate recovery follows, which CO2
         # and VOC do not have). All notify goes through script.bedroom_notify (DND-aware).
         cfg: >-
-          {{ {'airquality':       {'bad': '⚠️ Air quality', 'ok': '✅ Air quality', 'pulse': true,  'watch': true,  'pierce': false, 'alert_class': 'comfort', 'recovery': true},
-              'airqualitysevere': {'bad': '🚨 Air quality HIGH', 'ok': '✅ Air quality', 'pulse': true, 'watch': true, 'pierce': true, 'alert_class': 'safety', 'recovery': threshold in ['binary_sensor.bedroom_co2_severe', 'binary_sensor.bedroom_voc_severe']},
-              'battery':          {'bad': '🔋 Battery low', 'ok': '🔋 Battery OK', 'pulse': false, 'watch': false, 'pierce': false, 'alert_class': 'upkeep', 'recovery': true},
-              'humidity':         {'bad': '💧 Humidity', 'ok': '💧 Humidity OK', 'pulse': false, 'watch': false, 'pierce': false, 'alert_class': 'comfort', 'recovery': true},
-              'temperature':      {'bad': '🌡️ Temperature', 'ok': '🌡️ Temperature OK', 'pulse': false, 'watch': true,  'pierce': false, 'alert_class': 'safety', 'recovery': true},
-              'watch':            {'bad': '⌚ Pixel Watch not reporting', 'ok': '⌚ Pixel Watch reporting', 'pulse': false, 'watch': false, 'pierce': false, 'alert_class': 'alert_chain', 'recovery': true},
-              'airqualityoutdoor':       {'bad': '🌫️ Outdoor air', 'ok': '✅ Outdoor air', 'pulse': false, 'watch': true,  'pierce': false, 'alert_class': 'comfort', 'recovery': true},
-              'airqualityoutdoorsevere': {'bad': '🚨 Outdoor air HIGH', 'ok': '✅ Outdoor air', 'pulse': false, 'watch': true, 'pierce': true, 'alert_class': 'safety', 'recovery': false}}[category] }}
+          {{ {'airquality':       {'bad': '⚠️ Air quality', 'ok': '✅ Air quality', 'watch': true,  'pierce': false, 'alert_class': 'comfort', 'recovery': true},
+              'airqualitysevere': {'bad': '🚨 Air quality HIGH', 'ok': '✅ Air quality', 'watch': true, 'pierce': true, 'alert_class': 'safety', 'recovery': threshold in ['binary_sensor.bedroom_co2_severe', 'binary_sensor.bedroom_voc_severe']},
+              'battery':          {'bad': '🔋 Battery low', 'ok': '🔋 Battery OK', 'watch': false, 'pierce': false, 'alert_class': 'upkeep', 'recovery': true},
+              'humidity':         {'bad': '💧 Humidity', 'ok': '💧 Humidity OK', 'watch': false, 'pierce': false, 'alert_class': 'comfort', 'recovery': true},
+              'temperature':      {'bad': '🌡️ Temperature', 'ok': '🌡️ Temperature OK', 'watch': true,  'pierce': false, 'alert_class': 'safety', 'recovery': true},
+              'watch':            {'bad': '⌚ Pixel Watch not reporting', 'ok': '⌚ Pixel Watch reporting', 'watch': false, 'pierce': false, 'alert_class': 'alert_chain', 'recovery': true},
+              'airqualityoutdoor':       {'bad': '🌫️ Outdoor air', 'ok': '✅ Outdoor air', 'watch': true,  'pierce': false, 'alert_class': 'comfort', 'recovery': true},
+              'airqualityoutdoorsevere': {'bad': '🚨 Outdoor air HIGH', 'ok': '✅ Outdoor air', 'watch': true, 'pierce': true, 'alert_class': 'safety', 'recovery': false}}[category] }}
         # A reading clear of the severe tier can still be high.
         all_clear: "{{ 'no longer severe' if category.endswith('severe') else 'back to normal' }}"
         # A sudden spike can cross both _high and _severe within one 30s window and fire two alerts;
@@ -174,15 +173,6 @@
             # cannot fall through to the recovery default.
             - if: "{{ not severe_shadowed }}"
               then:
-                # Pulse only when the lights give more than the nightlight, so it never wakes you, cuts
-                # a bedtime fade short or fights Adaptive Lighting.
-                # Before the notify, which a renamed notify service aborts.
-                - if: >-
-                    {% from 'lighting.jinja' import brighter_than_nightlight %}
-                    {{ cfg.pulse and is_state('light.bedroom_lights', 'on')
-                       and brighter_than_nightlight(state_attr('light.bedroom_lights', 'brightness')) | bool }}
-                  then:
-                    - service: script.bedroom_alert_pulse
                 - service: script.bedroom_notify
                   data:
                     title: "{{ cfg.bad }}"

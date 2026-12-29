@@ -92,7 +92,6 @@ entities:
   - number.desk_surge_protector_strip_countdown_to_turn_on
   - number.desk_surge_protector_strip_led_brightness
   - person.daniel
-  - script.bedroom_alert_pulse
   - script.bedroom_apply_fan
   - script.bedroom_apply_natural
   - script.bedroom_apply_natural_gated
