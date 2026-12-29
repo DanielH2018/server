@@ -85,9 +85,10 @@ two lack, and name that rule as `own_rule` (`hosts/tests/host_checks/test_expect
 A new file in `files/rules/` needs a promtool test in `tests/rules/` and an
 `observability_rule_groups` entry.
 
-## `hosts.yaml` carries no `ScrapeTargetDown` inhibit, by decision, so a dead exporter pages once
+## Start a missing-data arm in `hosts.yaml` from `up == 1`, so a dead exporter pages once
 
-Do not add one; see the table header's `DECIDED:` marker.
+The arm then stays silent while the scrape fails, and `ScrapeTargetDown` pages alone with no
+Alertmanager inhibit (`k8s/roles/observability/files/rule-tables/hosts.yaml`, table header).
 
 ## A new routed entry reloads Prometheus, because `blackbox-ingress` renders one target per entry
 

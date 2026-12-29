@@ -87,9 +87,9 @@ later edit from widening it.
 - **Rate:** each upstream syncs at most `zot_k8s_tagger_new_per_run` digests zot lacks per
   run, because Docker Hub's anonymous limit is shared with the nodes' own pulls.
 - **Evidence:** each failure is a `failed:` line in the Job log, and the last line counts the
-  run. A run with any failure exits 1. Observability's `ZotTaggerFailed` pages on the newest
-  finished run failing, and `ZotTaggerStale` on no success in an hour, both in
-  `k8s/roles/observability/files/rules/registry.yaml`.
+  run. A run with any failure exits 1. Observability's `CronJobFailed` (`files/rules/pods.yaml`)
+  pages when no run has succeeded for 3 hours, and `ZotTaggerStale`
+  (`files/rules/registry.yaml`) on no success in an hour.
 - **Reverse:** a deleted `keep-` tag leaves its manifest untagged. zot removes it once it is
   outside the newest `zot_k8s_keep_versions` and the repository stored it more than
   `zot_k8s_retention_delay` ago, which for a long-held digest is at zot's next GC pass, within

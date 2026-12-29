@@ -278,7 +278,7 @@ gate.
   production runs whatever the tag names now. The 15 minutes cover the gap between a move and
   its write, plus one exporter cycle.
 - **`DeployPipelineExporterAbsent`, warning.** For 15 minutes, either the scrape job is gone
-  from `prometheus.yml`, or monitor-bridge is scraped without one of the five gauges. A read
+  from `prometheus.yml`, or monitor-bridge is scraped without a gauge the deploy alerts read. A read
   that fails exports no series for what it feeds, never a 0, and so does a deleted variable
   or an empty token. monitor-bridge logs one `deploy-pipeline:` line each cycle naming the
   read that failed. A failed scrape of the job pages as `ScrapeTargetDown`, so this rule leaves

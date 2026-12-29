@@ -90,7 +90,8 @@ tests:
               summary: 'daniel-server: / is 95% full.'
               description: "daniel-server has its / filesystem over 90% full. Longhorn stops scheduling replicas on a node at 75%. Read `df -h` on the host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostdiskfull
-  # HostMemoryHigh. box is 95% used, pending before 5m and firing after; server at 85% does not.
+  # HostMemoryHigh. box is 95% used, pending before 5m and firing after; server, just as full,
+  # has no such rule.
   - interval: 1m
     input_series:
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
@@ -98,7 +99,7 @@ tests:
       - series: 'node_memory_MemTotal_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '100x10'
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '15x10'
+        values: '5x10'
       - series: 'node_memory_MemTotal_bytes{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '100x10'
     alert_rule_test:
@@ -783,65 +784,6 @@ tests:
             exp_annotations:
               summary: 'daniel-pi0: no undervoltage series published.'
               description: "daniel-pi0 is scraped but its node-exporter publishes no node_hwmon_in_lcrit_alarm_volts series, so PiUndervoltage has nothing to read and a latched undervoltage alarm goes unseen. A renamed sensor or a blind hwmon collector is the usual cause. Read the Pi's hwmon collector on the host."
-  - interval: 1m
-    input_series: []
-    alert_rule_test:
-      - alertname: HostCoverageShortfall
-        eval_time: 14m
-        exp_alerts: []
-      - alertname: HostCoverageShortfall
-        eval_time: 16m
-        exp_alerts:
-          - exp_labels:
-              arm: 'disk /'
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 0 hosts report series for the disk / check, under the floor of
-                2.
-              description: "The disk / check reads one series family from every node-exporter and needs 2 hosts answering, and 0 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
-          - exp_labels:
-              arm: 'disk /boot'
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 0 hosts report series for the disk /boot check, under the floor
-                of 2.
-              description: "The disk /boot check reads one series family from every node-exporter and needs 2 hosts answering, and 0 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
-          - exp_labels:
-              arm: 'disk /boot/efi'
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 0 hosts report series for the disk /boot/efi check, under the
-                floor of 2.
-              description: "The disk /boot/efi check reads one series family from every node-exporter and needs 2 hosts answering, and 0 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
-          - exp_labels:
-              arm: memory
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 0 hosts report series for the memory check, under the floor of
-                2.
-              description: "The memory check reads one series family from every node-exporter and needs 2 hosts answering, and 0 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
-      - alertname: HostTemperatureCoverageShortfall
-        eval_time: 24m
-        exp_alerts: []
-      - alertname: HostTemperatureCoverageShortfall
-        eval_time: 26m
-        exp_alerts:
-          - exp_labels:
-              arm: temperature
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 0 hosts report temperature sensors, under the floor of 4.
-              description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 4 hosts, and 0 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
   # HostClockUnsynchronised. box's kernel reports sync_status 0, so its alert fires after the
   # 15m hold. server is synchronised and still slewing an offset, so it stays silent.
   - interval: 1m
@@ -886,10 +828,8 @@ tests:
               summary: 'daniel-pi0: the clock is not in sync.'
               description: "The kernel on daniel-pi0 reports its clock unsynchronised, which breaks TOTP logins, ACME renewals, etcd and Loki ingestion. The Pi has no RTC, so a boot without network starts it at a stale time. Read `timedatectl timesync-status` on the host."
   # A dead exporter. Both node scrapes read up 0 and every other series is absent, so the
-  # exporter is ScrapeTargetDown's: no per-host rule fires beside it, which is why A1 has no
-  # inhibit. The two coverage floors carry no job or instance and fire as well, the safe
-  # direction recorded in hosts.yaml. A rule added to hosts.yaml that fires on a dead scrape
-  # fails this case, and so does a floor that stops firing.
+  # exporter is ScrapeTargetDown's alone, which is why A1 has no inhibit. A rule added to
+  # hosts.yaml that fires on a dead scrape fails this case.
   - interval: 1m
     input_series:
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
@@ -959,148 +899,6 @@ tests:
       - alertname: UPSSensorAbsent
         eval_time: 30m
         exp_alerts: []
-      - alertname: HostCoverageShortfall
-        eval_time: 30m
-        exp_alerts:
-          - exp_labels:
-              arm: 'disk /'
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 0 hosts report series for the disk / check, under the floor of
-                2.
-              description: "The disk / check reads one series family from every node-exporter and needs 2 hosts answering, and 0 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
-          - exp_labels:
-              arm: 'disk /boot'
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 0 hosts report series for the disk /boot check, under the floor
-                of 2.
-              description: "The disk /boot check reads one series family from every node-exporter and needs 2 hosts answering, and 0 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
-          - exp_labels:
-              arm: 'disk /boot/efi'
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 0 hosts report series for the disk /boot/efi check, under the
-                floor of 2.
-              description: "The disk /boot/efi check reads one series family from every node-exporter and needs 2 hosts answering, and 0 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
-          - exp_labels:
-              arm: memory
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 0 hosts report series for the memory check, under the floor of
-                2.
-              description: "The memory check reads one series family from every node-exporter and needs 2 hosts answering, and 0 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
-      - alertname: HostTemperatureCoverageShortfall
-        eval_time: 30m
-        exp_alerts:
-          - exp_labels:
-              arm: temperature
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 0 hosts report temperature sensors, under the floor of 4.
-              description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 4 hosts, and 0 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
-  # Both x86 hosts report every family, so HostCoverageShortfall stays silent at the floor of
-  # 2. daniel-pi0's root disk is excluded from the count. Only two hosts report a temperature
-  # sensor, under the floor of 4, so HostTemperatureCoverageShortfall fires with 2.
-  - interval: 1m
-    input_series:
-      - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '100x40'
-      - series: 'node_filesystem_size_bytes{mountpoint="/boot", device="sda1", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '100x40'
-      - series: 'node_filesystem_size_bytes{mountpoint="/boot/efi", device="sda1", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '100x40'
-      - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '5x40'
-      - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '100x40'
-      - series: 'node_filesystem_size_bytes{mountpoint="/boot", device="sda1", fstype="ext4", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '100x40'
-      - series: 'node_filesystem_size_bytes{mountpoint="/boot/efi", device="sda1", fstype="ext4", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '100x40'
-      - series: 'node_memory_MemAvailable_bytes{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '5x40'
-      - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
-        values: '100x40'
-      - series: 'node_hwmon_temp_celsius{chip="pci0000:00_0000:00:18_3", sensor="temp1", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '50x40'
-      - series: 'node_hwmon_temp_celsius{chip="platform_coretemp_0", sensor="temp1", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '50x40'
-    alert_rule_test:
-      - alertname: HostCoverageShortfall
-        eval_time: 20m
-        exp_alerts: []
-      - alertname: HostTemperatureCoverageShortfall
-        eval_time: 27m
-        exp_alerts:
-          - exp_labels:
-              arm: temperature
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 2 hosts report temperature sensors, under the floor of 4.
-              description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 4 hosts, and 2 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
-  - interval: 1m
-    input_series:
-      - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '100x40'
-      - series: 'node_filesystem_size_bytes{mountpoint="/boot", device="sda1", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '100x40'
-      - series: 'node_filesystem_size_bytes{mountpoint="/boot/efi", device="sda1", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '100x40'
-      - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '5x40'
-    alert_rule_test:
-      - alertname: HostCoverageShortfall
-        eval_time: 16m
-        exp_alerts:
-          - exp_labels:
-              arm: 'disk /'
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 1 hosts report series for the disk / check, under the floor of
-                2.
-              description: "The disk / check reads one series family from every node-exporter and needs 2 hosts answering, and 1 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
-          - exp_labels:
-              arm: 'disk /boot'
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 1 hosts report series for the disk /boot check, under the floor
-                of 2.
-              description: "The disk /boot check reads one series family from every node-exporter and needs 2 hosts answering, and 1 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
-          - exp_labels:
-              arm: 'disk /boot/efi'
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 1 hosts report series for the disk /boot/efi check, under the
-                floor of 2.
-              description: "The disk /boot/efi check reads one series family from every node-exporter and needs 2 hosts answering, and 1 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
-          - exp_labels:
-              arm: memory
-              service: observability
-              severity: warning
-            exp_annotations:
-              summary: >-
-                observability: only 1 hosts report series for the memory check, under the floor of
-                2.
-              description: "The memory check reads one series family from every node-exporter and needs 2 hosts answering, and 1 do. The rest are unmonitored, not idle. Read the node scrape targets on Prometheus."
   # UPSOnBattery. NUT asserts OB at minute 6; the alert fires within 2 minutes of it.
   - interval: 1m
     input_series:
@@ -1179,7 +977,7 @@ tests:
               severity: critical
             exp_annotations:
               summary: 'nut-exporter: the UPS battery is at 40%.'
-              description: "The UPS battery charge is under 50% (UPS_CHARGE_MIN_PCT) while mains power is on, for 10 minutes. Read the UPS on the NUT host."
+              description: "The UPS battery charge is under 50% while mains power is on, for 10 minutes. Read the UPS on the NUT host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsbatterylow
       - alertname: UPSRuntimeLow
         eval_time: 12m

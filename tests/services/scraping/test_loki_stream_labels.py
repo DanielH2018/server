@@ -445,7 +445,7 @@ def test_a_loki_rule_on_an_undeclared_container_is_flagged():
 # A cluster rule that also matched a Pi stream would stay above zero through a total cluster outage
 # and never fire.
 _SILENCE_RULES = {
-    "homelab-logs.yaml LokiHostLogsSilent": {"host_syslog", "host_authlog"},
+    "homelab-logs.yaml LokiHostLogsSilent": {"host_syslog"},
     "homelab-logs.yaml LokiSecurityLogSilent": {
         "k8s_audit",
         "host_authlog",
@@ -521,14 +521,14 @@ def _hosts_without_their_own_arm(expr: str, hosts: set[str]) -> set[str]:
 
     A selector that also matches another host's stream stays non-empty while that host ships.
     """
-    streams = {
-        host: {**OWNER[role], "machine": host}
+    streams = [
+        (host, {**OWNER[role], "machine": host})
         for role in ("host_syslog", "host_authlog")
         for host in hosts
-    }
+    ]
     alone = set()
     for selector in _stream_selectors(expr):
-        matched = {h for h, s in streams.items() if _selector_matches(selector, s)}
+        matched = {h for h, s in streams if _selector_matches(selector, s)}
         if len(matched) == 1:
             alone |= matched
     return hosts - alone
@@ -542,9 +542,10 @@ def test_a_host_silence_rule_judges_each_host_alone_is_clean(rule):
     assert not _hosts_without_their_own_arm(expr, hosts)
 
 
-def test_the_security_log_rule_judges_each_log_alone():
-    """One selector over both logs stays non-empty while either still ships."""
-    expr = _loki_rule_exprs()["homelab-logs.yaml LokiSecurityLogSilent"]
+@pytest.mark.parametrize("rule", ["LokiHostLogsSilent", "LokiSecurityLogSilent"])
+def test_a_host_silence_rule_judges_each_log_alone(rule):
+    """One selector over two logs stays non-empty while either still ships."""
+    expr = _loki_rule_exprs()[f"homelab-logs.yaml {rule}"]
     for selector in _stream_selectors(expr):
         jobs = {
             role

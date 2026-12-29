@@ -25,10 +25,10 @@ tests:
               severity: warning
               service: deploy-pipeline
             exp_annotations: &absent
-              summary: 'deploy-pipeline: Prometheus has lost the job or one of its five gauges.'
+              summary: 'deploy-pipeline: Prometheus has lost the job or a gauge the deploy alerts read.'
               description: >-
                 Either no up{job="deploy-pipeline"} series exists (the job left prometheus.yml) or
-                monitor-bridge is scraped without one of the five homelab_deploy_* gauges. Its
+                monitor-bridge is scraped without a homelab_deploy_* gauge these alerts read. Its
                 deploy-pipeline log line names the failed read. DeployHoldActive,
                 PromotionStalled and ProdMovedOutsidePromote cannot fire meanwhile.
       - eval_time: 30m
