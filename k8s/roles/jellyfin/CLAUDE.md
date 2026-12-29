@@ -140,6 +140,6 @@ declares no limit and runs no Job for it. Longhorn's default is `"0"`, uncapped.
   jellyfin's rendered Deployment, so every change that rolls jellyfin renames it and Flux runs it
   again.
   `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`
-  runs the Job census over them.
+  runs the Job census over it.
   `docs/services/media/jellyfin-plugins.md`, *What the verify Job checks*, has the checks and
   why the VAAPI encode and the HDR tone-mapping check have no Job form.

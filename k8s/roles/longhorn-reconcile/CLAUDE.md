@@ -2,9 +2,10 @@
 
 A CronJob in `longhorn-system` that labels Longhorn Volume CRs with the recurring-job group
 their tier names and sets each Volume's backup target
-(`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:plan`). It also holds a snapshot limit
-on the volume of each listed claim. It is the only writer of those labels. A patch that moves a volume into another tier also stamps the time it moved, which
-`longhorn-backup-health` reads.
+(`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:plan`). It is the only writer of
+those labels. A patch that moves a volume into another tier also stamps the time it moved, which
+`longhorn-backup-health` reads. The job also holds a snapshot limit on the volume of each listed
+claim.
 
 It does not touch the CSI sidecar Deployments
 (`k8s/roles/longhorn-reconcile/tests/test_longhorn_reconcile_render.py::test_the_role_grants_nothing_on_deployments`).
@@ -93,7 +94,8 @@ authority is written here to keep a later edit from widening it.
   prints `would patch ...` lines with no write. Run it with a read-only credential before a
   change to the script or to a tier list; on a converged cluster it prints no `would patch`
   line.
-- **RBAC is the verbs the script calls. The target arm and the snapshot limit add none.** `list` and `patch` on
+- **RBAC is the verbs the script calls. The target arm and the snapshot limit add none.**
+  `list` and `patch` on
   `volumes.longhorn.io`, and a ClusterRole with `list` on `persistentvolumeclaims`. No grant
   reaches a Deployment. `get` on volumes is absent because the script lists once and never
   reads a single volume. ENFORCED:

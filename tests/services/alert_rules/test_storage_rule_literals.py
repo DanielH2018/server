@@ -9,12 +9,14 @@ Run: uv run pytest tests/services/alert_rules/test_storage_rule_literals.py
 """
 
 import re
+from pathlib import Path
 
 import pytest
 from _helpers import K8S_ROLES, load_defaults
+from _role_census import role_dirs
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS
+from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS, builder_files
 
 import k3s_gates
 
@@ -84,6 +86,36 @@ def valheim_floor_problems(text: str) -> list[str]:
 
 def test_the_valheim_floor_is_the_roles_own_transient():
     assert valheim_floor_problems(RULES.read_text()) == []
+
+
+def snapshot_limit_writers(roles_dir: Path = K8S_ROLES) -> set[str]:
+    """The k8s roles whose shipped code names `snapshotMaxSize`, the field a limit is written to.
+
+    The field name, not a patch payload, so a write in another syntax is found too.
+    """
+    return {
+        role.name
+        for role in role_dirs(roles_dir)
+        for path in (
+            *builder_files(role),
+            *role.glob("files/**/*.py"),
+            *role.glob("templates/**/*.j2"),
+        )
+        if "snapshotMaxSize" in path.read_text()
+    }
+
+
+def test_only_the_reconcile_job_writes_a_snapshot_limit():
+    """A role that caps a volume itself would miss the claim list the alerts are held to."""
+    assert snapshot_limit_writers() == {"longhorn-reconcile"}
+
+
+def test_a_second_role_writing_a_snapshot_limit_is_flagged(tmp_path):
+    (tmp_path / "widget" / "files").mkdir(parents=True)
+    (tmp_path / "widget" / "files" / "cap.py").write_text(
+        'BODY = {"spec": {"snapshotMaxSize": "1"}}\n'
+    )
+    assert snapshot_limit_writers(tmp_path) == {"widget"}
 
 
 def capped_claims() -> list[str]:
