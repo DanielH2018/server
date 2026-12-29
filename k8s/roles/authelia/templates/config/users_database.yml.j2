@@ -8,7 +8,6 @@ users:
       - 'admins'
       - 'dev'
   # Deleting this block and redeploying revokes the identity.
-{% if authelia_k8s_manage_claude_user %}
   {{ authelia_k8s_claude_user }}:
     disabled: false
     displayname: "{{ authelia_k8s_claude_user }}"
@@ -18,9 +17,7 @@ users:
 {% for group in authelia_k8s_claude_groups %}
       - '{{ group }}'
 {% endfor %}
-{% endif %}
   # Deleting this block and redeploying revokes the identity.
-{% if authelia_k8s_manage_agent_user %}
   {{ authelia_k8s_agent_user }}:
     disabled: false
     displayname: "{{ authelia_k8s_agent_user }}"
@@ -42,4 +39,3 @@ users:
     password: '{{ authelia_claude_unix_password_argon2 }}'
     email: "{{ authelia_k8s_claude_unix_user }}@{{ domain }}"
     groups: []
-{% endif %}

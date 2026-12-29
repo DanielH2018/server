@@ -8,7 +8,6 @@ presents as a failure. Both accounts log in, both render their UIs, and the oper
 password silently opens the tier that exists to be revocable on its own.
 """
 
-import pytest
 from lib import yaml_fast
 from _helpers import K8S_ROLES
 from _authelia_render import authelia_doc, pod_spec
@@ -83,8 +82,6 @@ def test_each_user_renders_the_digest_resolved_for_that_user():
                 "config-secret.yaml",
                 {
                     "authelia_user": operator,
-                    "authelia_k8s_manage_claude_user": True,
-                    "authelia_k8s_manage_agent_user": True,
                     "authelia_password_argon2": OPERATOR_PLACEHOLDER,
                     "authelia_claude_password_argon2": CLAUDE_PLACEHOLDER,
                     "authelia_agent_password_argon2": AGENT_PLACEHOLDER,
@@ -104,40 +101,22 @@ def test_each_user_renders_the_digest_resolved_for_that_user():
     }
 
 
-# The keys each manage flag adds to the operator's own digest.
-_CLAUDE_KEYS = {"authelia_claude_password_argon2", "authelia_claude_totp_secret"}
-_AGENT_KEYS = {
+_USER_KEYS = {
+    "authelia_password_argon2",
+    "authelia_claude_password_argon2",
+    "authelia_claude_totp_secret",
     "authelia_agent_password_argon2",
     "authelia_claude_unix_password_argon2",
 }
-_USER_KEYS = {"authelia_password_argon2"} | _CLAUDE_KEYS | _AGENT_KEYS
 
 
-@pytest.mark.parametrize(
-    ("manage_claude", "manage_agent"),
-    [(True, True), (False, True), (True, False), (False, False)],
-)
-def test_the_placeholder_render_places_a_managed_users_digest_only(
-    manage_claude, manage_agent
-):
-    """`secret.py set` checks a digest only when the placeholder render places it.
-
-    A cluster that manages no claude user must not need its digest or its TOTP secret.
-    """
-    flags = {
-        "authelia_k8s_manage_claude_user": manage_claude,
-        "authelia_k8s_manage_agent_user": manage_agent,
-    }
+def test_the_placeholder_render_places_every_users_digest():
+    """`secret.py set` checks a digest only when the placeholder render places it."""
     text = render_role_template(
-        "authelia",
-        "config-secret.yaml",
-        {**placeholder_vars(_USER_KEYS), **flags},
-    )
-    unplaced = (set() if manage_claude else _CLAUDE_KEYS) | (
-        set() if manage_agent else _AGENT_KEYS
+        "authelia", "config-secret.yaml", placeholder_vars(_USER_KEYS)
     )
     placed = Sentinels(_USER_KEYS).key_set({"config-secret.yaml": text})
-    assert placed == _USER_KEYS - unplaced
+    assert placed == _USER_KEYS
 
 
 def _seed_container() -> dict:

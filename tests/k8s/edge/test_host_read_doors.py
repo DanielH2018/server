@@ -132,7 +132,7 @@ def test_a_route_with_no_client_cidr_is_flagged():
     context = {
         "domain": "example.com",
         "k8s_namespace": "homelab",
-        "k8s_tls_cert_resolver": "",
+        "k8s_tls_cert_resolver": "cloudflare",
         "container_item": {"name": "freshrss", "hostname": "freshrss", "port": 8080},
     }
     with pytest.raises(ValueError, match="at least one client CIDR"):
