@@ -116,12 +116,12 @@ MUST_KEEP = [
     (
         "kube-state-metrics",
         "kube_job_status_completion_time",
-        "homelab:gate_job_duration_seconds in observability's files/rules/gate-jobs.yaml",
+        "ZotTaggerStale and ConfigarrSyncStale in observability's files/rules read it",
     ),
     (
         "kube-state-metrics",
         "kube_job_status_failed",
-        "a gate Job's outcome; the pod count, beside kube_job_failed's condition",
+        "ConfigarrSyncFailed reads the pod count, beside kube_job_failed's condition",
     ),
     (
         "kube-state-metrics",

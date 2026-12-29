@@ -366,9 +366,8 @@ For `k8s/roles/observability/files/rules/workload-service.yaml`, kube-state-metr
 exports the `homelab/role` and `kustomize.toolkit.fluxcd.io/name` labels through its
 `--metric-labels-allowlist`. It collects ReplicaSets only for `kube_replicaset_owner`, the hop
 from a pod to its Deployment, and the `kube-state-metrics` scrape job drops the other
-`kube_replicaset_*` families. It collects Jobs for `homelab:gate_job_duration_seconds`, the
-duration of each soak, snapshot and verify Job a landing waits on, and the scrape job keeps five
-`kube_job_*` families of the seventeen.
+`kube_replicaset_*` families. It collects Jobs for the configarr and zot-tagger rules and for
+`K3sUpgradeJobFailed`, and the scrape job keeps five `kube_job_*` families of the seventeen.
 
 ## The role doc's alert-plane rules in full
 
