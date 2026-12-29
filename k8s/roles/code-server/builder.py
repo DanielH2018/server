@@ -9,37 +9,6 @@ RUN = "code-server-run"
 TMP = "code-server-tmp"
 
 
-# Runs before the subPath mounts shadow /config/workspace, .ssh and .config. It deletes
-# nothing, and a marker file makes every later start a no-op.
-def seed_script(puid: int, pgid: int) -> str:
-    return f"""\
-set -eu
-if [ -e /keep/.migrated ]; then
-  echo "workspace claim already migrated"
-  exit 0
-fi
-mkdir -p /keep/workspace /keep/ssh /keep/config
-cp -a /config/workspace/. /keep/workspace/ || true
-cp -a /config/.ssh/. /keep/ssh/ || true
-cp -a /config/.config/. /keep/config/ || true
-# The git identity rides inside .config at git's XDG path: a subPath mount on
-# ~/.gitconfig breaks `git config --global`, whose rename() onto a bind-mounted file
-# fails EBUSY.
-if [ -f /config/.gitconfig ] && [ ! -f /keep/config/git/config ]; then
-  mkdir -p /keep/config/git
-  cp -a /config/.gitconfig /keep/config/git/config
-fi
-# ~/.gitconfig outranks the XDG path, so it must stop existing; renamed, not removed.
-if [ -f /config/.gitconfig ]; then
-  mv /config/.gitconfig /config/.gitconfig.pre-split
-fi
-chown -R {puid}:{pgid} /keep
-touch /keep/.migrated
-chown {puid}:{pgid} /keep/.migrated
-echo "migrated workspace, .ssh, .config and the git identity"
-"""
-
-
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
@@ -51,6 +20,8 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def deployment(ctx: Context) -> Manifest:
     image = workload.built_image(ctx, "code-server")
     health = {"path": "/healthz/", "port": ctx["container_item"]["port"]}
+    # The main container mounts these by subPath, so they must exist and belong to the pod uid.
+    folders = "/keep/workspace /keep/ssh /keep/config"
     seed = {
         "name": "seed-workspace-claim",
         "image": image,
@@ -58,7 +29,7 @@ def deployment(ctx: Context) -> Manifest:
         "command": [
             "/bin/sh",
             "-c",
-            seed_script(ctx["puid"], ctx["pgid"]),
+            f"set -eu\nmkdir -p {folders}\nchown {ctx['puid']}:{ctx['pgid']} {folders}\n",
         ],
         "securityContext": {
             "runAsUser": 0,
@@ -66,16 +37,13 @@ def deployment(ctx: Context) -> Manifest:
             "readOnlyRootFilesystem": True,
             "capabilities": {
                 "drop": ["ALL"],
-                # A fresh claim's root is root:root and the files are the pod uid's:
-                # DAC_OVERRIDE to read, CHOWN to hand back. Root without DAC_OVERRIDE is
-                # weaker than the pod uid.
+                # A fresh claim's root is root:root and may later be the pod uid's:
+                # DAC_OVERRIDE to create in it, CHOWN to hand the folders over. Root without
+                # DAC_OVERRIDE is weaker than the pod uid.
                 "add": ["CHOWN", "DAC_OVERRIDE", "FOWNER"],
             },
         },
-        "volumeMounts": [
-            {"name": CONFIG, "mountPath": "/config"},
-            {"name": WORKSPACE, "mountPath": "/keep"},
-        ],
+        "volumeMounts": [{"name": WORKSPACE, "mountPath": "/keep"}],
         "resources": workload.container_resources(
             cpu_limit="1", mem_limit="128Mi", cpu_request="10m", mem_request="32Mi"
         ),
