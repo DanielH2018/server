@@ -514,11 +514,11 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
 - **Mode:** `hosts/components/claude-code/defaults/main.yml:claude_code_triage_enabled`, false
   by default; false stops the poller, then removes
   the rule, the units, the code and the config, and keeps the records.
-  `claude_code_triage_poll_mode` is `off`, `shadow` or `armed`, pinned at `armed` in
+  `poll_mode` is `off`, `shadow` or `armed`, pinned at `armed` in
   `hosts/components/claude-code/templates/claude-triage-pins.j2`, so a change of mode needs
   the operator's approval
   (`hosts/tests/claude_code/test_claude_lander.py::test_a_pr_changing_the_lander_needs_the_operator`).
-  To disarm the trigger, land `shadow` there and in the default. To stop it before that lands,
+  To disarm the trigger, land `shadow` there. To stop it before that lands,
   run `sudo systemctl stop homelab-claude-triage-poll.timer` (**operator-only**).
 - **Authoritative sources:** the poller reads Prometheus's firing `ALERTS` and its
   `process_start_time_seconds`, never Alertmanager. The runner reads the episode file the

@@ -342,10 +342,10 @@ enabled timer again, so mask it. After a rollback on daniel-box, mask it on dani
   `claude-triage`, has no GitHub token and no start right, and reaches the network only through
   `hosts/components/t2-egress/`
   (`hosts/lib/tests/components/test_t2_egress_component.py::test_each_session_unit_checks_its_own_uid_is_fenced_before_it_starts`).
-- **Mode:** `claude_code_triage_enabled`, and `claude_code_triage_poll_mode`, whose pin is in
+- **Mode:** `claude_code_triage_enabled`, and `poll_mode`, whose pin is in
   `hosts/components/claude-code/templates/claude-triage-pins.j2`, on the lander's approval list
   (`hosts/tests/claude_code/test_claude_lander.py::test_a_pr_changing_the_lander_needs_the_operator`).
-  To disarm the trigger, land `shadow` in both places. To stop it before that lands, run
+  To disarm the trigger, land `shadow` there. To stop it before that lands, run
   `sudo systemctl stop homelab-claude-triage-poll.timer` (**operator-only**).
 - **Authoritative sources:** Prometheus's firing `ALERTS`, never Alertmanager. The session's result is
   untrusted data.

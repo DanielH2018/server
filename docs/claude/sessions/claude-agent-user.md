@@ -821,7 +821,8 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   that ended without a diagnosis, and `ClaudeTriageNotDiagnosing` fires at three. The units exit 0
   on such a run, so no other alert reports it.
 
-`claude_code_triage_poll_mode` picks what an episode does:
+`poll_mode` in `hosts/components/claude-code/templates/claude-triage-pins.j2` picks what an episode
+does:
 
 - `off` reads nothing.
 - `shadow` logs `would queue <episode>` to the journal and appends the episode to

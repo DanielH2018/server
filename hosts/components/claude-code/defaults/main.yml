@@ -242,38 +242,7 @@ claude_code_lander_enabled: true
 # page.
 # False removes the rule, units, code and config; the state directory and its records stay.
 claude_code_triage_enabled: false
-# Pinned again in templates/claude-triage-pins.j2, which wins over inventory; these are the
-# validator's values.
-claude_code_triage_state_dir: /var/lib/claude-triage-ctl/state
-claude_code_triage_model: opus
-# The budget to diagnose, in USD.
-claude_code_triage_budget_usd: 3
-claude_code_triage_max_turns: 60
-# The script's wall clock. The unit's TimeoutStartSec sits 10 minutes above it.
-claude_code_triage_run_timeout_s: 1800
-# The runner enforces the cap because polkit lets the agent start a run directly, not only via the
-# poller.
-claude_code_triage_daily_cap: 6
-# `off` reads nothing, `shadow` logs would-be runs to <state_dir>/shadow.jsonl, `armed` starts them.
-claude_code_triage_poll_mode: armed
-# A fall the table does not route is logged as skipped and opens no run.
-# The seed is the down class (`warning`, bar the `*Critical` twins): a `critical` floor misses down
-# services.
-claude_code_triage_poll_routes:
-  ExtraProbeFailed: triage
-  ExtraProbeFailedCritical: triage
-  IngressProbeFailed: triage
-  IngressProbeFailedCritical: triage
-  K8sDeploymentZeroAvailable: triage
-  K8sContainerCrashLooping: triage
-  ScrapeTargetDown: triage
-  SystemdUnitsFailed: none
-  ClaudeTriageNotDiagnosing: none
-  CheckFailed: none
-  CheckNotReporting: none
-  "ScrapeTargetDown:daniel-pi0": none
-  "ScrapeTargetFlapping:daniel-pi0": none
-  "HostCheckOverdue:daniel-pi0": none
+# The model, the caps, the poll mode and the routes are in templates/claude-triage-pins.j2.
 claude_code_triage_poll_interval: 2min
 # Loopback first, as Prometheus publishes loopback only on its node; the ClusterIP matches the k8s
 # key.
