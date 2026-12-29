@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-29 13:42 UTC
-generated_sha: d8d875ac0
+generated_at: 2026-12-29 16:40 UTC
+generated_sha: aac9d6905
 ---
 
 ??? note "Generated page: how to change it"
@@ -409,7 +409,7 @@ generated_sha: d8d875ac0
 | the token is not automounted. `traefik-api-token` projects it into the traefik container alone, whose kubernetesCRD provider needs it to reach the API server. Edge/auth/DNS eviction ordering — see k8s/roles/cluster-base/builder.py. | `k8s/roles/traefik/builder_lib/deployment.py` | 2026-12-28 |
 | a dead LAPI turns into a blanket 403 after an hour, so the pages used for the repair stay up. The default 0 closes at one missed poll, which every roll causes, and -1 never closes. | `k8s/roles/traefik/builder_lib/middlewares.py` | 2026-12-27 |
 | no usage-metrics ticker. Nothing here reads the bouncer's usage metrics, and 0 is the value that starts no ticker. | `k8s/roles/traefik/builder_lib/middlewares.py` | 2026-12-12 |
-| (2026-08-24) split upstream's single ClusterRole into a cluster-scoped role holding only what is genuinely cluster-scoped, plus one namespaced Role per watched namespace, because a cluster-wide `secrets` grant lets this internet-facing pod read every Secret. | `k8s/roles/traefik/builder_lib/rbac.py` | 2026-12-12 |
+| (2026-08-24) split upstream's single ClusterRole into one Role per watched namespace and grant nothing cluster-wide, because a cluster-wide `secrets` grant lets this internet-facing pod read every Secret. | `k8s/roles/traefik/builder_lib/rbac.py` | 2026-12-29 |
 | these are one-way for a cluster that has already deployed with them on. traefik's tag prunes, so dropping a name from the file lists makes Flux delete the live object at the next promotion. | `k8s/roles/traefik/defaults/main.yml` | 2026-11-12 |
 | role-local, and paired with authelia_k8s_manage_crowdsec rather than shared, because Traefik enforces bans, where Authelia only produces the failed-login lines the scenarios read. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-25 |
 | the Job and its fence peer land in separate revisions, the peer first. In one revision the fence refuses the Job, the failed Job holds `traefik`, and netpol-baseline, which applies after `traefik`, never applies the peer. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-25 |
@@ -685,7 +685,6 @@ generated_sha: d8d875ac0
 | the budget lives in the wrappers that already run gh, not in a shim ahead of gh on PATH: GitHub has one shim, ghread, and a second is a second thing to understand. ([A GitHub API Budget per Session](../adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md)) | `scripts/lib/gh.py` | 2026-11-14 |
 | lazy, not registered with `register_ansible_filters` at the top of this module, because the heavy tier imports every template filter, and this module stays light for `probe.py monitors`. | `scripts/lib/k8s_context.py` | 2026-12-25 |
 | a lookup into a DECLARED role is an edge too (authelia and traefik -> crowdsec), because filtering it out would need the walked tree's host_vars, which the throwaway tree a test walks does not have. | `scripts/lib/k8s_role_callers.py` | 2026-12-25 |
-| `stage` stays after daniel-stage was retired (#2941). A `--cluster stage` request against this prod kubectl has to REFUSE rather than answer a healthy prod verdict for the wrong cluster, and with one entry `cluster_of` could never name another cluster. | `scripts/lib/kubectl.py` | 2026-12-25 |
 | a shared module keeps its own insert of `hosts/lib`. On a host the directory does not exist and host_lib sits beside the reader; `lib.host_modules` is not shipped. ([How Scripts Import Each Other](../adr/0039-scripts-is-installed-in-place.md)) | `scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py` | 2026-12-23 |
 | only weekly-tier volumes are checked. A daily volume a job skipped gets its next chance the following night, inside check 4's daily limit. A weekly volume waits seven days for its next run. | `scripts/lib/longhorn_lib/longhorn_skipped_volumes_logic.py` | 2026-10-09 |
 | secret values render as stubs, so a rendered-manifest guard must key on field names and assert a non-empty denominator, never on credential-shaped values. | `scripts/lib/render_guard.py` | 2026-09-30 |
@@ -839,6 +838,7 @@ generated_sha: d8d875ac0
 | cni0 alone, for netpol_baseline_node_cidrs. The censused host caller has a fallback. Adding the flannel pair below would re-scope every pod the namespace-scoped baseline selects, to buy a path no host caller needs. Contradict this with a named host caller that needs it. | `k8s/vars.yml` | 2026-09-11 |
 | 40x CPU / 32x memory default-to-request, two namespaces only; do not tighten it, and do not extend it to longhorn-system (instance-manager already peaks near a 2Gi limit). | `k8s/vars.yml` | 2026-09-30 |
 | off, and the DB-size risk is covered by a proxy instead. The flag opens an unauthenticated :2381, and the `EtcdDBNearQuota` rule reads the DB size without it, from `apiserver_storage_size_bytes`. | `k8s/vars.yml` | 2026-12-25 |
+| Zensical builds this site and reads this file in MkDocs' format. It drops a `hooks:` entry or an unknown plugin silently, so extend the build in `markdown_extensions`. ([Zensical Builds the Docs Site](../adr/0055-zensical-builds-the-docs-site.md)) | `mkdocs.yml` | 2026-12-29 |
 | a hand-written page lives in the directory of its nav section, and a moved page keeps its old URL through `redirect_maps` below. A generated page stays in `docs/reference/`, because the docs-refresh cron and the hand-edit hook both key on that directory. ([Docs Folders Match the Sidebar](../adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md)) | `mkdocs.yml` | 2026-12-25 |
 | the finished target-architecture plans are deleted, and each rule still in force has a live page; the rest of docs/archive stays. The `archive-2026-12` git tag keeps the plans searchable offline, and docs/archive/README.md says how (operator, 2026-12-22). | `mkdocs.yml` | 2026-12-23 |
 | scoped to CLAUDE.md and .claude/rules/; widening it to docs/ is the operator's call. | `prek.toml` | 2026-12-02 |
