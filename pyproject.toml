@@ -260,8 +260,6 @@ ignore_imports = [
   # template filters these read out of `renderer`.
   "lib.guard_jinja_env -> renderer.renderer_lib.jinja_filters",
   "lib.guard_jinja_env -> renderer.template_filters.authelia_access",
-  "lib.guard_jinja_env -> renderer.template_filters.entry_fields",
-  "lib.guard_jinja_env -> renderer.template_filters.grafana_dashboards",
   "lib.guard_jinja_env -> renderer.template_filters.homepage_tiles",
   "lib.guard_jinja_env -> renderer.template_filters.ingress_probes",
   "lib.guard_jinja_env -> renderer.template_filters.longhorn_groups",

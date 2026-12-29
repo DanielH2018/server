@@ -1,27 +1,21 @@
-"""Filters rendering the Longhorn RecurringJob group labels from `longhorn_backups`.
+"""Filters and builder helpers naming the Longhorn backup groups from `longhorn_backups`.
 
 `scripts/lib/longhorn_lib/longhorn_backups.py` names the backup groups once for every Python
-reader. The k3s role's label tasks and RecurringJob template used to spell the same
-names out, and a one-byte difference renames a live group: its volumes drop out of their
-RecurringJob and nothing fails. These filters let the tasks take each name from the module
-instead.
+reader. A one-byte difference renames a live group: its volumes drop out of their
+RecurringJob and nothing fails, so a renderer takes each name from here.
 
-- `backup_group_label`: the volume label key for a group, `recurring-job-group.longhorn.io/<group>`.
-- `weekly_backup_group`: the group of weekly shard N, `weekly-backup-d<N>`.
-- `weekly_backup_shard`: the shard a weekly-tier volume belongs to, as its entry declares it.
-- `longhorn_r2_claims`, `longhorn_weekly_claims` and `longhorn_nobackup_claims`: the k3s
-  role's R2, weekly and no-backup volume sets, derived from each `containers_list` entry.
+- `weekly_backup_group`: the group of weekly shard N, `weekly-backup-d<N>`, for the
+  `longhorn-backup` builder.
+- `longhorn_r2_claims`, `longhorn_weekly_claims` and `longhorn_nobackup_claims`: the R2,
+  weekly and no-backup volume sets, derived from each `containers_list` entry.
 - `longhorn_backup_name`: a bare name by key — the label prefix, a group or a BackupTarget —
   for a template that matches on a name rather than writing one label, such as the restore
-  drill's jq selector and `seed_volume_backup.yml`.
+  drill's jq selector.
 
-DECIDED: a task names a group by its own spelling, `'no-backup' | backup_group_label`, not by
-a key. The filter refuses any group the module does not define, so a typo fails the render the
-same way a key would, and the task still reads as the label it writes.
-
-Each raises `ValueError` on a group or shard the module does not define, so a typo fails the
-render instead of writing a label no RecurringJob selects. `lib.guard_jinja_env` registers each
-so the `ValueError` reaches the operator as `FilterError("<filter>: ...")`.
+Each raises `ValueError` on a shard or a key the module does not define, so a typo fails the
+render instead of writing a label no RecurringJob selects. `lib.guard_jinja_env` registers
+the ones a template calls, so the `ValueError` reaches the operator as
+`FilterError("<filter>: ...")`.
 """
 
 from collections.abc import Mapping, Sequence
@@ -35,23 +29,6 @@ R2_TIER = HOME_CRITICAL
 
 
 _SHARDS = range(longhorn_backups.WEEKLY_SHARDS)
-KNOWN_GROUPS = frozenset(
-    {
-        longhorn_backups.DEFAULT_GROUP,
-        longhorn_backups.NO_BACKUP_GROUP,
-        *(longhorn_backups.weekly_shard_group(shard) for shard in _SHARDS),
-    }
-)
-
-
-def backup_group_label(group: str) -> str:
-    """The label key that puts a volume in `group`, refusing a group the module does not name."""
-    if group not in KNOWN_GROUPS:
-        raise ValueError(
-            f"{group!r} is not a Longhorn backup group; "
-            f"known: {', '.join(sorted(KNOWN_GROUPS))}"
-        )
-    return longhorn_backups.group_label(group)
 
 
 def weekly_backup_group(shard: int) -> str:
@@ -59,16 +36,6 @@ def weekly_backup_group(shard: int) -> str:
     if int(shard) not in _SHARDS:
         raise ValueError(f"shard {shard!r} is outside 0-{len(_SHARDS) - 1}")
     return longhorn_backups.weekly_shard_group(int(shard))
-
-
-def weekly_backup_shard(pvc: str, weekly_volumes: dict) -> int:
-    """The weekday shard of `pvc` in `weekly_volumes`, the map `longhorn_weekly_claims` returns.
-
-    Raises `ValueError` when `pvc` is not in the map, as the list lookup this replaced did.
-    """
-    if pvc not in weekly_volumes:
-        raise ValueError(f"{pvc!r} is not a weekly-tier volume")
-    return weekly_volumes[pvc]
 
 
 def longhorn_r2_claims(

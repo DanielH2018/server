@@ -1,4 +1,4 @@
-"""The filter adding the deploy-annotation queries to a provisioned Grafana dashboard.
+"""The deploy-annotation queries added to a provisioned Grafana dashboard.
 
 observability's `builder_lib/grafana.py:dashboards` passes every board under
 `files/dashboards/` through `grafana_deploy_annotated` as it renders the board's ConfigMap, so
@@ -17,9 +17,6 @@ The source JSON under `files/dashboards/` is never touched, which matters becaus
 it. An injected annotation must not become something a UI export commits back as source, so
 the injection is idempotent by name as well: a board that already declares an annotation with
 a given name keeps it exactly as it is.
-
-`lib.guard_jinja_env` registers it so a `ValueError` fails the render as
-`FilterError("grafana_deploy_annotated: ...")` before any apply.
 """
 
 import json

@@ -15,8 +15,8 @@ cannot disagree.
 `homepage_href` builds a tile's link from the entry's `hostname`, so a renamed route moves the
 tile with it.
 
-`lib.guard_jinja_env` registers each so a `ValueError` fails the render as a `FilterError` prefixed
-with the filter's name, before any apply.
+`lib.guard_jinja_env` registers the two a template calls, so a `ValueError` fails the render as a
+`FilterError` prefixed with the filter's name, before any apply.
 """
 
 from collections.abc import Mapping, Sequence

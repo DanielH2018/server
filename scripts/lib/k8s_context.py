@@ -40,7 +40,6 @@ _DEFAULTS_PLUGIN_FILTERS = (
     "longhorn_r2_claims",
     "longhorn_weekly_claims",
     "longhorn_nobackup_claims",
-    "basename",
     "dirname",
 )
 

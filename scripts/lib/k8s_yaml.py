@@ -1,23 +1,16 @@
 #!/usr/bin/env python3
 """YAML parsing for rendered k8s manifests, and the PVC names they declare and reference.
 
-The module holds the strict loaders, the ``lookup()`` stub and the PersistentVolumeClaim
-helpers. The validator cross-references declared and referenced claim names across the whole tree,
+The module holds the strict loaders and the PersistentVolumeClaim helpers. The validator cross-references declared and referenced claim names across the whole tree,
 which is why ``find_pvc_names`` and ``find_claim_name_refs`` are separate functions rather
 than one walk.
 """
 
 import json
-from collections.abc import Callable, Hashable
-from pathlib import Path
-from typing import Any, cast
+from collections.abc import Hashable
 
 import yaml
 import yaml.constructor
-from jinja2 import Environment, pass_context
-from jinja2.runtime import Context
-from jinja2.utils import missing
-
 from lib import yaml_fast
 
 __all__ = [
@@ -25,8 +18,6 @@ __all__ = [
     "StrictKeyLoader",
     "find_claim_name_refs",
     "find_pvc_names",
-    "install_lookup",
-    "make_lookup",
     "parse_docs",
     "to_json_stub",
     "yaml_error",
@@ -113,57 +104,6 @@ def to_json_stub(value: object, **kwargs) -> str:
     passes them.
     """
     return json.dumps(value, default=str, **kwargs)
-
-
-def install_lookup(env: Environment) -> None:
-    """Set `env`'s ``lookup`` global to `make_lookup()`."""
-    # jinja2 leaves `Environment.globals` unannotated, so the cast is needed.
-    cast(dict[str, Any], env.globals)["lookup"] = make_lookup()
-
-
-def make_lookup() -> Callable[..., Any]:
-    """The renderer's ``lookup``: ``file`` and ``vars``.
-
-    A ConfigMap that embeds a file a role ships reads it with a lookup rather than keeping a
-    second copy. Stubbing the result would let a malformed embed through, so the real file is
-    read here — the whole point of this guard is that what renders in CI is what a deploy
-    renders.
-
-    ``vars`` reads a variable named at render time from the calling template's own context, so
-    an undefined one comes back as that environment's undefined (``STUB``, or a named stub), the
-    way a plain ``{{ name }}`` would.
-    """
-
-    @pass_context
-    def lookup(context: Context, kind: str, *args: str, **kwargs) -> object:
-        """Resolve one `lookup()` call: `file` or `vars`.
-
-        Args:
-            kind: The lookup plugin name.
-            args: The plugin's positional arguments; `args[0]` is always a path or a variable name.
-            kwargs: Plugin options. Only `file`'s `rstrip` is recognised (default `True`,
-                which strips all trailing whitespace, as Ansible's own `file` lookup
-                does). A verify Job's script passes `rstrip=False` so its ConfigMap holds
-                the file's exact bytes.
-
-        Raises:
-            ValueError: `kind` is not one of the two supported plugins.
-        """
-        if kind == "vars":
-            value = context.resolve_or_missing(args[0])
-            if value is missing:
-                return context.environment.undefined(name=args[0])
-            return value
-        path = Path(args[0])
-        if kind == "file":
-            text = path.read_text()
-            # ansible-core's `file` lookup strips all trailing whitespace, not only newlines.
-            return text.rstrip() if kwargs.get("rstrip", True) else text
-        raise ValueError(
-            f"lib.k8s_yaml implements lookup('file') and lookup('vars'), got {kind!r}"
-        )
-
-    return lookup
 
 
 def parse_docs(rendered: str) -> list:
