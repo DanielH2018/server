@@ -1,6 +1,6 @@
-"""The qBittorrent preferences this repo holds, for the hand run, the drift check and the Flux Job.
+"""The qBittorrent preferences this repo holds, which the prefs Job of `qbittorrent_job.py` applies.
 
-A module of its own because the Job census refuses the cookie jar and opener of `apply_prefs.py`.
+They live in `qBittorrent.conf` on the `qbittorrent-config` claim, which no render writes.
 """
 
 # The patterns behind `excluded_file_names` below; that key's comment says why each is here.
