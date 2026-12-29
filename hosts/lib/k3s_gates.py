@@ -61,6 +61,9 @@ SETTLED_BACKUP = frozenset({"Completed", "Error", "Unknown"})
 PLAN_NAMESPACE = "system-upgrade"
 SERVER_PLAN = "k3s-server"
 AGENT_PLAN = "k3s-agent"
+PI_PLAN = "k3s-pi"
+# SUC puts its Plan's name on each Job under this label.
+PLAN_LABEL = "upgrade.cattle.io/plan"
 CONTROL_PLANE_LABEL = "node-role.kubernetes.io/control-plane"
 
 # Recent when the Lease was acquired under 15 minutes ago; a renewTime older than the lease duration
@@ -322,7 +325,11 @@ def check_server_plan_done(get: Getter, version: str | None) -> list[str]:
 
 
 def check_suc_idle(get: Getter) -> list[str]:
-    """Host mode: refuse while a Plan is applying or a SUC Job has not finished."""
+    """Host mode: refuse while a Plan is applying or a SUC Job has not finished.
+
+    DECIDED: daniel-pi5's Plan and its Job are left out. That Job waits for as long as the Pi is
+    off, and a restart of daniel-box's k3s does not harm it.
+    """
     refusals = []
     for plan_name in (SERVER_PLAN, AGENT_PLAN):
         applying = K8sObject.from_item(get(f"{PLANS_PATH}/{plan_name}")).status.get(
@@ -331,6 +338,8 @@ def check_suc_idle(get: Getter) -> list[str]:
         if applying:
             refusals.append(f"plan {plan_name} is applying to {applying}")
     for job in _items(get(JOBS_PATH)):
+        if job.labels.get(PLAN_LABEL) == PI_PLAN:
+            continue
         if ConditionStatus.TRUE not in (
             job.condition(k) for k in ("Complete", "Failed")
         ):

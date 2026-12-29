@@ -1,8 +1,10 @@
-"""The `system-upgrade` role's render: two Plans that select no node, the gate's grants, the pins (H6.1b).
+"""The `system-upgrade` role's render: the two Plans, the gate's grants, the pins (H6.1b).
 
 Run: uv run pytest k8s/roles/system-upgrade/tests/test_system_upgrade_role.py
 """
 
+import hashlib
+import json
 import re
 
 import pytest
@@ -101,8 +103,8 @@ def test_the_agent_deadline_covers_the_server_plus_longhorns_recovery():
     agent = _plan(PLANS[1])["spec"]["jobActiveDeadlineSecs"]
     env = _patch("system-upgrade-controller-env.yaml")["data"]
     assert agent >= server + 1800
-    # The controller caps a Plan's deadline at the MAX, so the MAX must admit the agent's.
-    assert int(env["SYSTEM_UPGRADE_JOB_ACTIVE_DEADLINE_SECONDS_MAX"]) >= agent
+    # 0 is no cap. A cap would also end daniel-pi5's Job, whose Plan asks for no deadline.
+    assert env["SYSTEM_UPGRADE_JOB_ACTIVE_DEADLINE_SECONDS_MAX"] == "0"
     assert int(env["SYSTEM_UPGRADE_JOB_ACTIVE_DEADLINE_SECONDS"]) == server
     assert (server, agent) == (
         DEFAULTS["system_upgrade_server_deadline_secs"],
@@ -213,3 +215,10 @@ def test_the_controller_patch_holds_the_image_pin():
     assert upstream_container["image"].split(":")[1] == tag
     # The patch replaces the vendored tag-only image only while the container names match.
     assert upstream_container["name"] == container["name"]
+
+
+def test_a_change_to_the_controllers_environment_rolls_its_pod():
+    data = _patch("system-upgrade-controller-env.yaml")["data"]
+    template = _patch("system-upgrade-controller.yaml")["spec"]["template"]
+    digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+    assert template["metadata"]["annotations"]["checksum/controller-env"] == digest

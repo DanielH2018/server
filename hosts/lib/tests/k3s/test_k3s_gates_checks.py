@@ -65,6 +65,7 @@ REFUSED = [
     ("agent-version-unset", k3s_gates.check_server_plan_done, healthy(), (None,)),
     ("suc-plan-applying", k3s_gates.check_suc_idle, {**healthy(), AGENT_PLAN: plan("a", applying=["daniel-server"])}, ()),
     ("suc-job-running", k3s_gates.check_suc_idle, with_routes(jobs=listing(job("a"), job("b", None))), ()),
+    ("suc-agent-job-running", k3s_gates.check_suc_idle, with_routes(jobs=listing(job("a", None, "k3s-agent"))), ()),
     ("flux-not-ready", k3s_gates.check_flux_settled, with_routes(kustomizations=listing(kustomization("homelab", status={"observedGeneration": 3, "lastAppliedRevision": "prod@sha256:aaa", "conditions": [{"type": "Ready", "status": "False"}]}))), ()),
     ("flux-generation-behind", k3s_gates.check_flux_settled, with_routes(kustomizations=listing(kustomization("homelab", metadata={"name": "homelab", "namespace": "flux-system", "generation": 4}))), ()),
     ("flux-behind-its-source", k3s_gates.check_flux_settled, {**healthy(), SOURCE_PATH: {"status": {"artifact": {"revision": "prod@sha256:bbb"}}}}, ()),
@@ -92,6 +93,7 @@ CLEAN = [
     ("agent-version-in-munged-form", k3s_gates.check_server_plan_done, healthy(), (MUNGED,)),
     ("suc-no-jobs", k3s_gates.check_suc_idle, with_routes(jobs=listing()), ()),
     ("suc-failed-job-is-finished", k3s_gates.check_suc_idle, with_routes(jobs=listing(job("a", "Failed"))), ()),
+    ("suc-pi-job-never-finishes", k3s_gates.check_suc_idle, with_routes(jobs=listing(job("a"), job("b", None, "k3s-pi"))), ()),
     ("flux-settled", k3s_gates.check_flux_settled, healthy(), ()),
 ]  # fmt: skip
 

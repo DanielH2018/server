@@ -25,6 +25,7 @@ _ROLES_WITH_NO_WORKLOAD = {
     "configarr": "a CronJob and its Secret; the sync runs to completion, nothing stays up",
     "deploy-ui": "a selector-less Service, its EndpointSlice and an IngressRoute onto deploy-ui.service on daniel-box",
     "failed-pod-reaper": "two CronJobs, their ConfigMaps and their RBAC; each run completes, nothing stays up",
+    "k3s-pi": "daniel-pi5's k3s upgrade Plan; its Job runs to completion, and no deploy waits for it",
     "longhorn-backup": "two Secrets, two BackupTargets and the RecurringJobs; `probe.py health` reads the targets' availability instead (health_backup_targets.py)",
     "longhorn-reconcile": "a CronJob, its ConfigMap and its RBAC; the reconcile runs to completion, nothing stays up",
     "longhorn-seed": "a CronJob, its ConfigMap and its RBAC; each seed run completes, nothing stays up",

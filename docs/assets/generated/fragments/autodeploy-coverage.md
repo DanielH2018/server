@@ -2,7 +2,7 @@
 | Renovate automerge stance | Roles |
 |---|---|
 | Eligible | 28 |
-| Denied | 48 |
+| Denied | 49 |
 | Not declaring | 0 |
 
-Denylisted (`k8s_autodeploy: false`): `airflow`, `artifacts`, `authelia`, `autofix-bridge`, `blackbox-exporter`, `cloudflare-ddns`, `cluster-base`, `code-server`, `configarr`, `coredns`, `crowdsec`, `deploy-ui`, `dri-device-plugin`, `flux`, `game-stats`, `homepage`, `image-builder`, `jellyfin`, `jupyterlab`, `karakeep`, `livesync`, `loki-homelab`, `longhorn`, `longhorn-backup`, `longhorn-restore-drill`, `longhorn-ui`, `maintainerr`, `metallb`, `monitor-bridge`, `mosquitto`, `n8n`, `nut`, `observability`, `pihole`, `qbittorrent`, `slskd`, `smartctl-exporter`, `sports-db`, `system-upgrade`, `tft-dev`, `traefik`, `traefik-crds`, `valheim`, `vault-mcp`, `volume-snapshot`, `wg-easy`, `zigbee2mqtt`, `zot`.
+Denylisted (`k8s_autodeploy: false`): `airflow`, `artifacts`, `authelia`, `autofix-bridge`, `blackbox-exporter`, `cloudflare-ddns`, `cluster-base`, `code-server`, `configarr`, `coredns`, `crowdsec`, `deploy-ui`, `dri-device-plugin`, `flux`, `game-stats`, `homepage`, `image-builder`, `jellyfin`, `jupyterlab`, `k3s-pi`, `karakeep`, `livesync`, `loki-homelab`, `longhorn`, `longhorn-backup`, `longhorn-restore-drill`, `longhorn-ui`, `maintainerr`, `metallb`, `monitor-bridge`, `mosquitto`, `n8n`, `nut`, `observability`, `pihole`, `qbittorrent`, `slskd`, `smartctl-exporter`, `sports-db`, `system-upgrade`, `tft-dev`, `traefik`, `traefik-crds`, `valheim`, `vault-mcp`, `volume-snapshot`, `wg-easy`, `zigbee2mqtt`, `zot`.

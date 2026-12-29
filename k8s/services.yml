@@ -455,6 +455,8 @@ containers_list:
     tier: platform
   - name: system-upgrade
     tier: platform
+  - name: k3s-pi
+    depends_on: [system-upgrade]  # daniel-pi5's upgrade starts once the other two are Complete
   - name: blackbox-exporter
     port: 9115
   - name: karma

@@ -185,11 +185,16 @@ SUM_A, SUM_B = "a" * 64, "b" * 64
 
 
 def _k3s(version: str | None, ack: str | None = None, digest: str | None = SUM_B):
-    return cluster_pins.K3sPin(version, ack, digest)
+    return cluster_pins.K3sPin(
+        version, ack, dict.fromkeys(cluster_pins.K3S_SUMS, digest)
+    )
 
 
-def _k3s_file(version: str, digest: str = SUM_A) -> str:
-    return f"k3s_version: {version}\nk3s_binary_sha256_amd64: {digest}\n"
+def _k3s_file(version: str, amd64: str = SUM_A, arm64: str | None = None) -> str:
+    return (
+        f"k3s_version: {version}\nk3s_binary_sha256_amd64: {amd64}\n"
+        f"k3s_binary_sha256_arm64: {arm64 or amd64}\n"
+    )
 
 
 OLD = _k3s(OLD_K3S, digest=SUM_A)
@@ -235,7 +240,8 @@ def test_the_real_tree_holds_a_k3s_pin_the_check_can_read():
     """The subject the check reads exists at HEAD, so a moved file cannot silently skip it."""
     pin = cluster_pins.k3s_values_at("HEAD")
     assert cluster_pins.K3S_VERSION.fullmatch(pin.version or "")
-    assert cluster_pins.K3S_SUM.fullmatch(pin.binary_sum or "")
+    assert set(pin.sums) == {"k3s_binary_sha256_amd64", "k3s_binary_sha256_arm64"}
+    assert all(cluster_pins.K3S_SUM.fullmatch(s or "") for s in pin.sums.values())
     assert pin.ack is None or pin.ack == pin.version
 
 
@@ -246,19 +252,31 @@ def test_a_k3s_pin_present_at_the_base_and_gone_at_the_head_is_flagged():
 
 
 @pytest.mark.parametrize(
-    ("version", "digest", "verdict", "said"),
+    ("version", "amd64", "arm64", "verdict", "said"),
     [
-        pytest.param("v1.37.2+k3s1", SUM_B, cluster_pins.CLEAN, "", id="both-moved"),
-        pytest.param(OLD_K3S, SUM_B, cluster_pins.CLEAN, "", id="sum-alone"),
+        pytest.param(
+            "v1.37.2+k3s1", SUM_B, SUM_B, cluster_pins.CLEAN, "", id="all-moved"
+        ),
+        pytest.param(OLD_K3S, SUM_B, SUM_A, cluster_pins.CLEAN, "", id="sum-alone"),
         pytest.param(
             "v1.37.2+k3s1",
             SUM_A,
+            SUM_B,
             cluster_pins.REFUSED,
             "k3s_binary_sha256_amd64 did not",
-            id="version-without-sum",
+            id="version-without-amd64-sum",
+        ),
+        pytest.param(
+            "v1.37.2+k3s1",
+            SUM_B,
+            SUM_A,
+            cluster_pins.REFUSED,
+            "k3s_binary_sha256_arm64 did not",
+            id="version-without-arm64-sum",
         ),
         pytest.param(
             OLD_K3S,
+            SUM_A,
             "abc123",
             cluster_pins.REFUSED,
             "not 64 lowercase hex digits",
@@ -266,11 +284,11 @@ def test_a_k3s_pin_present_at_the_base_and_gone_at_the_head_is_flagged():
         ),
     ],
 )
-def test_the_k3s_version_and_binary_sum_move_together(
-    repo, capsys, version, digest, verdict, said
+def test_the_k3s_version_and_binary_sums_move_together(
+    repo, capsys, version, amd64, arm64, verdict, said
 ):
     base = _commit(repo, {K3S: _k3s_file(OLD_K3S)})
-    head = _commit(repo, {K3S: _k3s_file(version, digest)})
+    head = _commit(repo, {K3S: _k3s_file(version, amd64, arm64)})
     assert cluster_pins.check(base, head, repo) == verdict
     assert said in capsys.readouterr().err
 

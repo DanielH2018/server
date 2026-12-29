@@ -28,11 +28,13 @@ while the role file stays put. That scan matches the key at any indent, as YAML 
 There is no bypass. docs/deploy/landing/landing.md, *A cluster pin moves forward, one step, alone in
 its PR*, says what to do with a refused PR.
 
-- **A k3s version without its binary sum.** `k3s_binary_sha256_amd64` sits beside
-  `k3s_version`, and the `system-upgrade-verify` Jobs compare each node's k3s binary with it: the
-  `k3s` line of the release's `sha256sum-amd64.txt`. A move of the version that keeps the old sum
-  would turn those Jobs red on every healthy node, so it is refused (H6.3e). So is a sum that is
-  not 64 lowercase hex digits, whether or not the version moved. The sum may move alone.
+- **A k3s version without its binary sums.** `k3s_binary_sha256_amd64` and
+  `k3s_binary_sha256_arm64` sit beside `k3s_version`. The `system-upgrade-verify` Jobs compare
+  each amd64 node's k3s binary with the first, the `k3s` line of the release's
+  `sha256sum-amd64.txt`. daniel-pi5's upgrade Job compares the binary it installs with the
+  second, the `k3s-arm64` line of `sha256sum-arm64.txt`. A move of the version that keeps an old
+  sum would fail those Jobs, so it is refused (H6.3e). So is a sum that is not 64 lowercase hex
+  digits, whether or not the version moved. A sum may move alone.
 
 - **A k3s downgrade.** `k3s_version` is a forward-only pin of its own kind (H6.3c). A decrease
   is refused unless `k3s_downgrade_acknowledged` in the same file equals the new pin, and a
@@ -73,16 +75,26 @@ CLEAN, REFUSED, UNJUDGED = 0, 1, 2
 K3S_DEFAULTS = "k8s/roles/system-upgrade/defaults/main.yml"
 K3S_KEY, K3S_ACK_KEY = "k3s_version", "k3s_downgrade_acknowledged"
 K3S_VERSION = re.compile(r"v(\d+)\.(\d+)\.(\d+)\+k3s(\d+)")
-K3S_SUM_KEY = "k3s_binary_sha256_amd64"
+# Each sum's key, and where its value comes from.
+K3S_SUMS = {
+    "k3s_binary_sha256_amd64": "the `k3s` line of that release's sha256sum-amd64.txt",
+    "k3s_binary_sha256_arm64": "the `k3s-arm64` line of that release's sha256sum-arm64.txt",
+}
 K3S_SUM = re.compile(r"[0-9a-f]{64}")
 
 
 class K3sPin(NamedTuple):
-    """The k3s keys of one side of a PR, each None where the file or the key is absent."""
+    """The k3s keys of one side of a PR, each None where the file or the key is absent.
+
+    Attributes:
+        version: `k3s_version`.
+        ack: `k3s_downgrade_acknowledged`.
+        sums: The value of each key in `K3S_SUMS`.
+    """
 
     version: str | None
     ack: str | None
-    binary_sum: str | None
+    sums: Mapping[str, str | None]
 
 
 def problems(
@@ -159,18 +171,20 @@ def k3s_problems(base: K3sPin, head: K3sPin) -> list[str]:
             f"{K3S_DEFAULTS}: {K3S_KEY} is gone at the head, so no later PR can be "
             "checked against it"
         ]
-    if head.binary_sum is None:
-        raise Unjudged(f"{K3S_DEFAULTS}: {K3S_SUM_KEY} is absent at the head")
     found = []
-    if not K3S_SUM.fullmatch(head.binary_sum):
-        found.append(f"{K3S_DEFAULTS}: {K3S_SUM_KEY} is not 64 lowercase hex digits")
+    for key, source in K3S_SUMS.items():
+        digest = head.sums.get(key)
+        if digest is None:
+            raise Unjudged(f"{K3S_DEFAULTS}: {key} is absent at the head")
+        if not K3S_SUM.fullmatch(digest):
+            found.append(f"{K3S_DEFAULTS}: {key} is not 64 lowercase hex digits")
+        if old not in (None, new) and digest == base.sums.get(key):
+            found.append(
+                f"{K3S_DEFAULTS}: {K3S_KEY} moved {old} -> {new} and {key} did not. "
+                f"Take {source}."
+            )
     if old is None or old == new:
         return found
-    if head.binary_sum == base.binary_sum:
-        found.append(
-            f"{K3S_DEFAULTS}: {K3S_KEY} moved {old} -> {new} and {K3S_SUM_KEY} did not. "
-            "Take the `k3s` line of that release's sha256sum-amd64.txt."
-        )
     parsed = []
     for value in (old, new):
         match = K3S_VERSION.fullmatch(value)
@@ -197,7 +211,7 @@ def k3s_values_at(sha: str, repo: Path = REPO) -> K3sPin:
     """The k3s keys at `sha`."""
     shown = git("show", f"{sha}:{K3S_DEFAULTS}", cwd=repo, check=False)
     if shown.returncode != 0:
-        return K3sPin(None, None, None)
+        return K3sPin(None, None, {})
     data = yaml_fast.safe_load(shown.stdout)
     if not isinstance(data, dict):
         raise Unjudged(f"{K3S_DEFAULTS} is not a mapping at {sha[:9]}")
@@ -207,8 +221,8 @@ def k3s_values_at(sha: str, repo: Path = REPO) -> K3sPin:
         if value is not None and not isinstance(value, str):
             raise Unjudged(f"{K3S_DEFAULTS}: {key} is not a string at {sha[:9]}")
         values.append(value)
-    digest = data.get(K3S_SUM_KEY)
-    return K3sPin(values[0], values[1], None if digest is None else str(digest))
+    sums = {key: None if data.get(key) is None else str(data[key]) for key in K3S_SUMS}
+    return K3sPin(values[0], values[1], sums)
 
 
 # A quote opens a scalar after whitespace or `{[,:`; a quote inside a bare word, as in `x's`,
