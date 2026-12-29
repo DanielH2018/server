@@ -87,9 +87,12 @@ def test_a_base_that_cannot_be_used_widens_the_scope_to_the_fleet(
     assert run(world, tmp_path) == (1, "failed-services: sonarr\n")
 
 
-def test_an_empty_changed_set_exits_0_at_once(world, tmp_path):
+def test_an_empty_changed_set_exits_0_at_once_and_marks_no_deploy(
+    world, tmp_path, capsys
+):
     world.new = world.old
     assert run(world, tmp_path) == (0, "")
+    assert "event=deploy" not in capsys.readouterr().out
     assert world.sleeps == []
     assert not any(path.endswith("/pods") for path in world.reads_of)
 

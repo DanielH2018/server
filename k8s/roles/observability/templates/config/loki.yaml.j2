@@ -43,8 +43,3 @@ compactor:
   # Without retention_enabled, retention_period is inert and the volume grows without bound.
   retention_enabled: true
   delete_request_store: filesystem
-ruler:
-  storage:
-    type: local
-    local:
-      directory: /loki/rules

@@ -34,8 +34,9 @@ notification-controller posts as `flux/soak`. In order, it:
 5. passes at W when no such alert is pending. Otherwise it reads the alerts every poll until
    one fires, none is pending or `wait_limit` is reached, then judges the pods once more.
 
-A pass prints the services it judged, then one `event=deploy` logfmt line, the cluster's deploy
-annotation. A failure prints the same line with `result=fail` and `duration_s`, writes
+A pass that judged a service names the judged services, then prints one `event=deploy` logfmt
+line naming them, the deploy annotation. A pass that judged none prints no such line. A failure
+prints that line with `result=fail` and `duration_s`, writes
 `failed-services: <service>,...` to the termination message and exits 1. Every read is
 `soak_reads.py`'s, whose connections go through `flux_job_connect.open_url`, which the Job
 census requires.
@@ -768,11 +769,7 @@ def main(argv: list[str] | None = None, reads: Reads | None = None) -> int:
         print(f"soak: {err}", file=sys.stderr)
         args.termination_log.write_text(f"error: {err}\n")
         took = time.monotonic() - started
-        print(
-            deploy_event(
-                "flux", inputs.revision, "fail", duration_s=took, source="flux"
-            )
-        )
+        print(deploy_event("flux", inputs.revision, "fail", duration_s=took))
         return 1
     for advisory in verdict.advisories:
         print(f"soak: advisory: {advisory}", file=sys.stderr)
@@ -783,17 +780,16 @@ def main(argv: list[str] | None = None, reads: Reads | None = None) -> int:
                 f"soak: {inputs.revision[:8]} judged {', '.join(verdict.judged)} over "
                 f"{verdict.window:.0f}s; pass"
             )
-        # `observability_flux_deploy_annotation_expr` reads this line from Loki.
-        print(deploy_event("flux", inputs.revision, source="flux"), flush=True)
+            # `observability_deploy_annotation_expr` reads this line from Loki.
+            judged = ",".join(verdict.judged)
+            print(deploy_event(judged, inputs.revision), flush=True)
         return 0
     for service, why in verdict.failures:
         print(f"soak: {service}: {why}", file=sys.stderr)
     # The failure's annotation names the failed services.
     took = time.monotonic() - started
     services = ",".join(verdict.services())
-    print(
-        deploy_event(services, inputs.revision, "fail", duration_s=took, source="flux")
-    )
+    print(deploy_event(services, inputs.revision, "fail", duration_s=took))
     args.termination_log.write_text(f"failed-services: {services}\n")
     return 1
 

@@ -383,21 +383,15 @@ scrape_configs:
         regex: >-
           (longhorn_rest_client_rate_limiter_latency_seconds|longhorn_rest_client_request_latency_seconds|longhorn_workqueue_queue_duration_seconds|longhorn_workqueue_work_duration_seconds)_bucket
   # This stack's OWN Loki/Tempo internals, distinct from the loki-homelab job above
-  # (that one is the general-purpose homelab log store). instance_role separates the
-  # two so a dashboard/alert query doesn't accidentally blend observability's internal
-  # health series with the homelab's.
+  # (that one is the general-purpose homelab log store). The `job` label separates the two.
   - job_name: loki-internal
     scrape_interval: 1m
     static_configs:
       - targets: ['loki.{{ k8s_observability_namespace }}.svc:3100']
-        labels:
-          instance_role: observability
   - job_name: tempo-internal
     scrape_interval: 1m
     static_configs:
       - targets: ['tempo.{{ k8s_observability_namespace }}.svc:3200']
-        labels:
-          instance_role: observability
   # Alertmanager has no route, so this job is how readers see whether it is up and delivering.
   - job_name: alertmanager
     scrape_interval: 1m
@@ -416,8 +410,8 @@ scrape_configs:
     bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
     kubernetes_sd_configs:
       - role: node
-    # NAMED EXPLICITLY, never a glob: container_memory_failcnt is a different family check.py
-    # reads, and `container_memory_fail.*` would swallow it.
+    # NAMED EXPLICITLY, never a glob: `container_memory_fail.*` would also swallow
+    # container_memory_failcnt, a different family.
     metric_relabel_configs:
       - source_labels: [__name__]
         action: drop
@@ -487,6 +481,4 @@ scrape_configs:
     scrape_interval: 30s
     static_configs:
       - targets: ['{{ hosts[k8s_primary_node].server_ip }}:2381']
-        labels:
-          instance_role: control-plane
 {% endif %}
