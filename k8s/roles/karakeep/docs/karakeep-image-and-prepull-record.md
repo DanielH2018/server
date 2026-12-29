@@ -127,7 +127,7 @@ which does not reach this role.
   `db.db`.
 - **`karakeep-meili`** (`longhorn-nobackup`, about 286M): the search index, with no backup, because a
   reindex rebuilds it from `db.db`.
-- **The snapshot and revert pair** (`k8s/volume-snapshot` and `scripts/backup/volume_revert.py`)
+- **The snapshot and revert pair** (`k8s/roles/volume-snapshot/` and `scripts/backup/volume_revert.py`)
   covers `karakeep-data` only. Reverting it alone leaves the search index out of step until a manual
   reindex.
 - **Secrets** (SOPS keys, not values): `karakeep_meili_master_key`, `karakeep_anthropic_api_key` (as
