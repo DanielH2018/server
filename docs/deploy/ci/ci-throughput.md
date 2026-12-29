@@ -31,7 +31,9 @@ skipped required job as a pass.
 
 **`host_packages_build` decides whether a case has anything to run.** Its `run-cases` output is
 true on a `workflow_dispatch` run, and when the render reports `changed` or `cases`. The cases
-legs and `k3s_download` skip at job level on it. On a push, the render compares the head with the
+legs skip at job level on it. `k3s_download` skips on `k3s-download` instead, which is true on a
+dispatch and when the diff changes `hosts/bootstrap-host.sh`, where the k3s version is pinned. A
+change to the case's own code starts no run of it. On a push, the render compares the head with the
 same green ancestor the `pytest` legs select against, so a package that a red parent broke still
 shows as a change. That ancestor can be several commits back, and the upgrade cases then start
 from an older package version. A push with no green ancestor in reach reports `cases` whatever

@@ -1164,10 +1164,12 @@ jobs:
     name: build the host packages (render, nfpm, lint)
     runs-on: ubuntu-26.04
     timeout-minutes: 15
-    # `run-cases` is the one answer to whether a cases job has anything to run; the `prek` gate
-    # reads it to pass a job that skipped for that.
+    # `run-cases` is the one answer to whether a gating cases job has anything to run; the `prek`
+    # gate reads it to pass a job that skipped for that. `k3s-download` answers it for the one
+    # case the gate does not read.
     outputs:
       run-cases: ${{ github.event_name == 'workflow_dispatch' || steps.render.outputs.changed == 'true' || steps.render.outputs.cases == 'true' }}
+      k3s-download: ${{ github.event_name == 'workflow_dispatch' || steps.render.outputs.k3s-download == 'true' }}
       upgrade: ${{ steps.render.outputs.upgrade }}
       tools-key: ${{ steps.tools-key.outputs.key }}
       arm64-tools: ${{ steps.arm64.outputs.built }}
@@ -1279,6 +1281,11 @@ jobs:
             "$RUNNER_TEMP/base-tree" --inputs "$CASE_INPUTS")
           if [ "$EVENT" = push ] && [ -z "$GREEN_BASE" ]; then cases=true; fi
           echo "cases=$cases" >> "$GITHUB_OUTPUT"
+          # bootstrap-host.sh names the k3s release and the installer the download case fetches.
+          k3s_download=true
+          if git diff --quiet "$base" HEAD -- hosts/bootstrap-host.sh; then k3s_download=false; fi
+          if [ "$EVENT" = push ] && [ -z "$GREEN_BASE" ]; then k3s_download=true; fi
+          echo "k3s-download=$k3s_download" >> "$GITHUB_OUTPUT"
 
       # The two scans read the head render's package roots alone, so they sit here, after
       # the render and ahead of every step that stands down when the tree is unchanged. Neither
@@ -1692,15 +1699,16 @@ jobs:
   # step shows as an annotation instead. `test_every_ci_job_is_gated.py` lists the job in
   # NON_GATING_JOBS. The id does not start with `host_packages`, for the reason above.
   #
-  # The job skips when the build has no work for it (`run-cases`), so it takes no runner on a PR
-  # that touches no host input. A full run is more jobs than the account's 20-job cap, and a
-  # job that only skips its steps still waits for a slot (docs/deploy/ci/ci-throughput.md).
+  # The job runs on a dispatch and when the diff changes hosts/bootstrap-host.sh, which pins the
+  # k3s release (`k3s-download`). Otherwise it skips at job level and takes no runner: a full run
+  # is more jobs than the account's 20-job cap, and a job that only skips its steps still waits
+  # for a slot (docs/deploy/ci/ci-throughput.md).
   #
   # The budget matches the legs', because a Dockerfile PR builds the image here too.
   k3s_download:
     name: k3s release download case (does not gate)
     needs: [prove, host_packages_build]
-    if: ${{ (needs.prove.result == 'cancelled' || needs.prove.result == 'failure' || (!cancelled() && needs.prove.outputs.proven != 'true')) && github.event.pull_request.draft != true && needs.host_packages_build.result == 'success' && needs.host_packages_build.outputs.run-cases == 'true' }}
+    if: ${{ (needs.prove.result == 'cancelled' || needs.prove.result == 'failure' || (!cancelled() && needs.prove.outputs.proven != 'true')) && github.event.pull_request.draft != true && needs.host_packages_build.result == 'success' && needs.host_packages_build.outputs.k3s-download == 'true' }}
     continue-on-error: true
     runs-on: ubuntu-26.04
     timeout-minutes: 60
