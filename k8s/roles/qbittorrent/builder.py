@@ -96,18 +96,7 @@ def pod_secret(ctx: Context, name: str) -> Manifest:
 def deployment(ctx: Context) -> Manifest:
     port = ctx["qbittorrent_k8s_webui_port"]
     torrenting = ctx["qbittorrent_k8s_torrenting_port"]
-    sidecar = wireguard.sidecar(
-        ctx,
-        "qbittorrent",
-        mod=ctx["qbittorrent_k8s_mullvad_mod"],
-        secret_mount=ctx["qbittorrent_k8s_secret_mount"],
-        location=ctx["qbittorrent_k8s_mullvad_location"],
-        lan_networks=ctx["qbittorrent_k8s_lan_networks"],
-        cpu_limit=ctx["qbittorrent_k8s_wg_cpu_limit"],
-        mem_limit=ctx["qbittorrent_k8s_wg_mem_limit"],
-        cpu_request=ctx["qbittorrent_k8s_wg_cpu_request"],
-        mem_request=ctx["qbittorrent_k8s_wg_mem_request"],
-    )
+    sidecar = wireguard.sidecar(ctx, "qbittorrent")
     container = {
         "name": "qbittorrent",
         "image": workload.built_image(ctx, "qbittorrent"),

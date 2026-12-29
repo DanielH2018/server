@@ -48,8 +48,6 @@ def deployment(ctx: Context) -> Manifest:
         ctx,
         "lidarr",
         rollout_timeout=ROLLOUT_TIMEOUT,
-        log_level=ctx["lidarr_k8s_log_level"],
-        log_rotate=ctx["lidarr_k8s_log_rotate"],
         # The seeded database's root folder is `/data/media/music`, under this claim's mount.
         config_claim=ctx["lidarr_k8s_claim"],
         media_claim=ctx["lidarr_k8s_media_claim"],

@@ -106,7 +106,7 @@ may write a volume the sidecar mounts
 (`tests/k8s/rendered_properties/_volume_property_rows.py:the-tunnel-sidecar-shares-no-writable-volume`). `docker-mods.v3` falls
 back to a cached tarball when the registry lookup fails. **A cold cache still fetches over
 the network** — survivable, not impossible. The cache file's name holds the mod's pinned digest
-(`qbittorrent_k8s_mullvad_mod`), so the first start after that digest changes is a cold one.
+(`k8s_wireguard_mod` in `k8s/vars.yml`), so the first start after that digest changes is a cold one.
 
 Its one failure mode: a pod killed mid-download leaves `/modcache/<name>.lock` behind, and later
 starts **wait on it and then skip the mod** — *the same symptom as the outage this cache prevents*.

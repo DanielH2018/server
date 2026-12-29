@@ -37,9 +37,6 @@ lidarr_k8s_mem_limit: 1024Mi
 lidarr_k8s_cpu_request: "100m"
 lidarr_k8s_mem_request: 128Mi
 
-lidarr_k8s_log_level: info
-lidarr_k8s_log_rotate: "10"
-
 # The image's s6 init drops to PUID 1000 (lsio_env).
 lidarr_k8s_uid: 1000
 
