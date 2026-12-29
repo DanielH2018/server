@@ -7,8 +7,8 @@ such file, gets none but these. A probe confirmed a `--settings` Stop hook fires
 `.claude/settings.json` uses `$CLAUDE_PROJECT_DIR`: the hook's cwd follows the agent's `cd`,
 and `$CLAUDE_PROJECT_DIR` in another repo's batch names that repo.
 
-`launch.claude_args` passes these from the batch's snapshot of this repo, and the review
-pipeline from the copy it holds outside the worktree (`review.held_hooks`).
+The review pipeline passes these from the copy it holds outside the worktree
+(`review.held_hooks`).
 """
 
 from dev.fanout_lib.target import Target

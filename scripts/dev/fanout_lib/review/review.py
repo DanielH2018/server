@@ -1,4 +1,4 @@
-"""The review pipeline a `launch --review` batch runs in place of a single `claude -p`.
+"""The review pipeline a fan-out batch runs.
 
 WHY. Without this module a fan-out batch implements, tests, opens its PR and lands it in one
 context, and no other context reads the change (`docs/claude/review/failure-classes.md` class 1, "Findings get an
@@ -8,7 +8,7 @@ slow model review moves here.
 
 THE PHASES, each one `claude -p` in the batch's worktree:
 
-1. implement — the brief on stdin. A `--review` brief stops the agent at its PR, a draft here.
+1. implement — the brief on stdin. The brief stops the agent at its PR, a draft here.
 2. review — a fresh session with the issue text and the diff only, never the implementer's
    transcript. Edit and Write are denied to it, and it returns findings as structured output.
    Before it, this repo's batch runs `base_check`, and the reviewer is told which of the PR's

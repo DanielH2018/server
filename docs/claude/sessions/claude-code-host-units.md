@@ -641,7 +641,7 @@ the two.
   the head the review read, and `scripts/dev/fanout_lib/operator_hold.py:hold` does not
   hold it: no `operator_ruling` from its review, no unchecked box under an operator or
   before-merge heading, no hold wording in the body, and a body the pass could read. A
-  `--no-review` batch writes no record, so no pass names it. A PR is ineligible when it touches the landing path's code (`scripts/deploy_tools/`, `scripts/lib/`), the
+  batch that saved no record is named by no pass. A PR is ineligible when it touches the landing path's code (`scripts/deploy_tools/`, `scripts/lib/`), the
   fan-out tooling, `secrets/`, `.github/`, `.claude/` or `hosts/components/claude-code/`. One narrowing
   applies. A PR passes when its only `pyproject.toml` change is to
   `[tool.pytest.ini_options].testpaths`, judged by parsing the file at the merge base and at the

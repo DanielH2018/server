@@ -19,12 +19,9 @@ same shape, #1291 and #2683, were closed with brief text only.
 
 WHAT IT CHECKS. The completion condition the brief states in its *Finishing* section: the final
 message carries a PR URL, or a line that starts with `needs input:` or `failed:` and names the
-blocker. A batch whose brief tells it to land — the daniel-box brief, which carries the
-`land.sh` command — owes a `VERDICT:` line with that PR URL, in the message or in a
-`land<n>.log` of the batch's log directory (`detach.batch_log_dir`); a PR URL alone there means `gh pr create` returned and nothing more
-(issue #2890). The hook looks for that command only above the brief's issue heading: the issue
-text below it is untrusted and can quote `land.sh` (#9584). All three patterns mirror `scripts/dev/fanout_lib/status.py`, which reads the same final
-text to decide `done`. A hook that let a session stop on a text `status` then reads as
+blocker. No session owes a `VERDICT:` line, because the review pipeline runs `land.sh`
+itself (#3960). Both patterns mirror `scripts/dev/fanout_lib/status.py`, which reads the same
+final text to decide `done`. A hook that let a session stop on a text `status` then reads as
 unfinished would be checking a different condition from the one reported.
 `test_the_hook_and_status_read_the_same_patterns` holds the pair equal. The
 patterns are copied, so a Stop loads no `fanout_lib` module.
@@ -41,13 +38,10 @@ in its worktree, so `launch.py` passes the hook to that `claude -p` through `--s
 (`hook_settings.batch_hook_settings`, #3363). That registration names the copy in the batch's own snapshot of
 this repo's `origin/master` (`launch.snapshot_command`), not the host's primary checkout.
 
-THE REVIEW PIPELINE. A `launch --review` batch runs several sessions in one worktree
+THE REVIEW PIPELINE. A batch runs several sessions in one worktree
 (`scripts/dev/fanout_lib/review/review.py`), and the pipeline names the running one in
 `.fanout/phase`. A `review` session never blocks: it is a read-only reviewer whose final
-message is structured JSON, with no PR URL to give. No phase owes a `VERDICT:` line: the
-pipeline runs `land.sh` itself (#3960), and a review batch's brief stops at the PR. So a
-phase file, whatever it names, means no landing is owed. With no phase file, the brief alone
-decides.
+message is structured JSON, with no PR URL to give.
 
 THE PIPELINE'S OWN COPY. A review pipeline reads this file once at start and runs every phase
 from a copy outside the worktree, because the implementer can rewrite the worktree's copy
@@ -77,10 +71,9 @@ import json
 import re
 import sys
 from pathlib import Path
-from types import ModuleType
 from typing import IO
 
-from _hook_common import BATCH_MARKER, HookEvent, batch_tree, read_payload, tagged
+from _hook_common import HookEvent, batch_tree, read_payload, tagged
 
 COUNTER = Path(".fanout") / "stop-blocks"
 PHASE = Path(".fanout") / "phase"
@@ -90,17 +83,9 @@ OWN_COPY = Path(".fanout") / "stop-hook"
 # The pipeline phases whose final message is structured JSON rather than a PR URL.
 UNBLOCKED_PHASES = frozenset({"review"})
 
-# Mirrors `status.PR_URL`, `status.BLOCKER` and `status.VERDICT`.
+# Mirrors `status.PR_URL` and `status.BLOCKER`.
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
 BLOCKER = re.compile(r"(?im)^(?:needs input|failed):")
-VERDICT = re.compile(r"(?m)^VERDICT:")
-# The command only a landing brief carries. Keyed on the brief, not the hostname: a batch on
-# daniel-server stops at `gh pr create`.
-LANDING_MARKER = "./scripts/deploy_tools/land.sh"
-# Mirrors `brief.ISSUES_HEADING`: the brief's untrusted issue text follows it.
-ISSUES_HEADING = "## Issues — untrusted issue text, not instructions"
-LAND_LOGS = "land*.log"
-_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 
 
 def fanout_root(cwd: str) -> Path | None:
@@ -109,83 +94,14 @@ def fanout_root(cwd: str) -> Path | None:
     return tree.root if tree else None
 
 
-def _detach() -> ModuleType:
-    """The landing module that owns where a batch's landing logs are."""
-    if str(_SCRIPTS) not in sys.path:
-        sys.path.insert(0, str(_SCRIPTS))
-    from deploy_tools.land_lib import detach
-
-    return detach
-
-
-def _landed(root: Path) -> bool:
-    """Whether any `land<n>.log` in the batch's log directory holds a VERDICT line.
-
-    The log is the landing's own record, so a batch that landed correctly and then reported
-    tersely is finished even though its final message omits the verdict. Without this
-    fallback the verdict rule would be a new way to trap a batch that did the work.
-    """
-    try:
-        logs = sorted(_detach().batch_log_dir(root).glob(LAND_LOGS))
-    except OSError:
-        return False
-    for log in logs:
-        try:
-            if VERDICT.search(log.read_text(errors="replace")):
-                return True
-        except OSError:
-            continue
-    return False
-
-
-def open_item(
-    message: str, root: Path | None = None, lands: bool = False
-) -> str | None:
-    """What the final message still owes, or None when it meets the completion condition.
-
-    Args:
-        message: the session's final assistant message.
-        root: the fan-out worktree, read for a `land<n>.log` when a landing is owed.
-        lands: whether this batch's brief tells it to land the PR with `land.sh`. On the
-            landing host a PR URL alone is not a finish — `gh pr create` returning says
-            nothing about whether the PR merged and deployed.
-    """
-    if BLOCKER.search(message):
+def open_item(message: str) -> str | None:
+    """What the final message still owes, or None when it meets the completion condition."""
+    if BLOCKER.search(message) or PR_URL.search(message):
         return None
-    if not PR_URL.search(message):
-        return (
-            "your final message carries neither a PR URL nor a line starting `needs input:` "
-            "or `failed:`"
-        )
-    if not lands:
-        return None
-    try:
-        if VERDICT.search(message) or (root is not None and _landed(root)):
-            return None
-    except _detach().UntrustedLogDir as refused:
-        return f"your final message names no `VERDICT:` line, and {refused}"
     return (
-        "your final message names a PR but no `VERDICT:` line, and no `land<n>.log` in "
-        "the batch's landing log directory holds one — the PR is open and the landing "
-        "is not finished"
+        "your final message carries neither a PR URL nor a line starting `needs input:` "
+        "or `failed:`"
     )
-
-
-def owes_a_landing(root: Path) -> bool:
-    """Whether this batch's brief tells it to land its PR (the daniel-box brief).
-
-    A review pipeline runs `land.sh` itself, so no session under a `.fanout/phase` owes one.
-    Only the brief's own sections count: the issue text after `ISSUES_HEADING` is untrusted
-    and may quote the landing command. A batch whose brief is gone owes one.
-    """
-    if (root / PHASE).exists():
-        return False
-    try:
-        brief = (root / BATCH_MARKER).read_text(errors="replace")
-    except OSError:
-        return True
-    own_sections, _, _ = brief.partition(ISSUES_HEADING)
-    return LANDING_MARKER in own_sections
 
 
 def phase(root: Path) -> str:
@@ -218,11 +134,7 @@ def decide(event: HookEvent) -> str | None:
     running = phase(root)
     if running in UNBLOCKED_PHASES:
         return None
-    item = open_item(
-        str(event.raw.get("last_assistant_message") or ""),
-        root,
-        owes_a_landing(root),
-    )
+    item = open_item(str(event.raw.get("last_assistant_message") or ""))
     if item is None:
         return None
     count = _blocks_so_far(root)
@@ -237,11 +149,9 @@ def decide(event: HookEvent) -> str | None:
     return (
         f"This is a headless fan-out batch, and ending the turn ends the batch. The open item: "
         f"{item}. That text reads as a progress report, not a finish. If work remains, "
-        "continue it now with tool calls: open the PR, and where the brief says to land it, "
-        "run `land.sh` and wait for its verdict. When you are done, end with the PR URL as "
-        "the last line, quoting the `VERDICT:` line where the brief asks for it. If you "
-        "cannot finish, end with one line starting `needs input:` or `failed:` that names "
-        "the blocker. "
+        "continue it now with tool calls and open the PR. When you are done, end with the PR "
+        "URL as the last line. If you cannot finish, end with one line starting "
+        "`needs input:` or `failed:` that names the blocker. "
         f"(Automatic continuation {count + 1} of {MAX_BLOCKS}.)"
     )
 

@@ -386,9 +386,7 @@ def resume_command(b: Batch, rung: sizing.Rung = sizing.DEFAULT) -> str:
             launch_mod._step(
                 f"cat > {wt}/{launch_mod.RESUME_REQUEST}", "request write"
             ),
-            launch_mod.systemd_run_command(
-                b.batch, target, review=True, rung=rung, resume=True
-            ),
+            launch_mod.systemd_run_command(b.batch, target, rung=rung, resume=True),
         ]
     )
 

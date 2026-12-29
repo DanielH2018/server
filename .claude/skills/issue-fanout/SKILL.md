@@ -245,8 +245,8 @@ Verify-by of `pytest -m ui`, logs in through `scripts/diagnostics/ui_login.py`, 
 the credentials with the key. Such a batch is refused rather than sent to daniel-server when
 daniel-box has no room. A `--host` pin overrides this.
 
-**Every batch gets a separate review unless `launch` is given `--no-review`.** The unit runs
-`scripts/dev/fanout.py review` in place of one `claude -p`, the batch worktree's copy, so a host
+**Every batch gets a separate review.** The unit runs
+`scripts/dev/fanout.py review`, the batch worktree's copy, so a host
 whose primary checkout lags `origin/master` still runs the current one. Another repo's batch
 runs the copy in its own snapshot of this repo's `origin/master`, which `launch` archives into
 the batch's `.fanout/server`. The snapshot also supplies that batch's system prompt and
@@ -290,7 +290,7 @@ landing's log. A landing that ends `merge-conflict` resumes the agent once to re
 branch onto master, a fresh reviewer reads the resolution, and the pipeline lands the PR
 again (`docs/claude/sessions/issue-claiming-and-fanout.md`, *A batch whose landing conflicts with master*).
 Any other verdict ends the batch. Nothing lands a daniel-server PR that its pipeline did not
-land, `--no-review` batches included: the orchestrator runs `land.sh` on it. `place status` names each one and its next step. `land.sh` refuses a
+land: the orchestrator runs `land.sh` on it. `place status` names each one and its next step. `land.sh` refuses a
 second landing of a PR while one is live. A red CI verdict resumes the agent once on either host, with
 each failed check's name and the end of its job's log, and the pipeline waits again on the new
 head, or lands again on daniel-box. When the resume pushed nothing, the pipeline first re-runs the failed jobs once, because
@@ -419,7 +419,7 @@ failure, then fix the branch or re-run the CI before landing. When your own `lan
 finished batch's PR ends `pr-ci-red`, run `fanout.py place resume <run-id> <batch>`: it
 hands the failed checks to the batch's implementer, reviews every commit the last review did
 not read, the fix included, and lands the PR again. It runs nothing for a batch with no
-reviewed head on record, a `--no-review` batch included. A batch whose landing
+reviewed head on record. A batch whose landing
 conflicted with master a second time, or with too little run time left for its one resume,
 reads `needs-input` with the conflicting files named. Run
 `fanout.py place resume <run-id> <batch>`, which restarts the batch's implementer to

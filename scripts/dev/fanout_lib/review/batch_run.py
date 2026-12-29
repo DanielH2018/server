@@ -259,9 +259,9 @@ class BatchRun:
         """The prefix that runs `claude` under the held batch hooks and this host's pytest width.
 
         The hooks are `hook_settings.batch_hook_settings`'s: the Stop hook, and another
-        repo's push guard. `launch.claude_args` names them inside a tree the agent can write,
-        so a later phase would run whatever the agent left there. It runs on the placing
-        host, which knows the wrong core count. `commit_skips` goes in as prek's `SKIP`.
+        repo's push guard. They come from `hook_root`, not the batch's snapshot, because the
+        agent can write the snapshot. The core count is read on the batch's own host.
+        `commit_skips` goes in as prek's `SKIP`.
         """
         hooks = batch_hook_settings(str(self.hook_root), self.target)
         settings = with_batch_env(hooks)

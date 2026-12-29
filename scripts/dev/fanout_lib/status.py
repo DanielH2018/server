@@ -41,7 +41,6 @@ SSH_FAILED = 255
 # patterns (hooks stay stdlib-only); a test holds the copies equal.
 BLOCKER = re.compile(r"(?im)^(?:needs input|failed):")
 # A batch that lands its own PR owes a VERDICT line: a PR URL alone never says it merged and deployed.
-# `.claude/hooks/fanout-stop.py` copies this pattern too.
 VERDICT = re.compile(r"(?m)^VERDICT:")
 RESULT_TYPE = "result"
 

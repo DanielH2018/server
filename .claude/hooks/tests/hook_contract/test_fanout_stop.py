@@ -10,25 +10,17 @@ Run: uv run pytest .claude/hooks/tests/hook_contract/test_fanout_stop.py
 
 import io
 import json
-import os
 import shutil
 
 import pytest
 
 from _hook_testing import batch_worktree, load_hook, parse_payload
-from deploy_tools.land_lib import detach
 from dev.fanout_lib import status
-from dev.fanout_lib.brief import render_brief
-from dev.findings_lib.issue_model import Issue, IssueState
 
 _mod = load_hook("fanout-stop")
 
 PROGRESS = "Tests pass. Next I will open the PR."
 FINISHED = "Opened https://github.com/DanielH2018/server/pull/2900 and landed it."
-
-
-LANDING_BRIEF = "# Fan-out batch\n./scripts/deploy_tools/land.sh --pr 1 --arm-merge\n"
-LANDED = FINISHED + "\nVERDICT: settled"
 
 
 def _lock(root, reason):
@@ -55,8 +47,6 @@ def test_a_blocker_line_is_allowed_but_the_same_words_mid_sentence_are_not(tmp_p
     )
     assert _stop(root, "Summary.\nfailed: the render test needs a live cluster") is None
     assert _stop(root, "The render step failed: retrying it next.") is not None
-    landing = batch_worktree(tmp_path / "landing", brief=LANDING_BRIEF)
-    assert _stop(landing, "needs input: master CI is red") is None
 
 
 def test_it_blocks_three_times_then_lets_the_session_stop(tmp_path):
@@ -120,77 +110,6 @@ def test_the_hook_and_status_read_the_same_patterns():
     assert _mod.PR_URL.flags == status.PR_URL.flags
     assert _mod.BLOCKER.pattern == status.BLOCKER.pattern
     assert _mod.BLOCKER.flags == status.BLOCKER.flags
-    assert _mod.VERDICT.pattern == status.VERDICT.pattern
-    assert _mod.VERDICT.flags == status.VERDICT.flags
-
-
-def test_a_landing_batch_that_names_a_pr_but_no_verdict_is_blocked(tmp_path):
-    """On daniel-box `gh pr create` returning is not the finish the brief asks for."""
-    root = batch_worktree(tmp_path, brief=LANDING_BRIEF)
-    reason = _stop(root, FINISHED)
-    assert reason and "no `VERDICT:` line" in reason
-    # The clean half: the same message on a batch not told to land is a finish.
-    assert _stop(batch_worktree(tmp_path / "other"), FINISHED) is None
-
-
-def test_a_landing_batch_is_allowed_once_a_verdict_exists(tmp_path):
-    root = batch_worktree(tmp_path, brief=LANDING_BRIEF)
-    assert _stop(root, LANDED) is None
-    assert not (root / ".fanout" / "stop-blocks").exists()
-
-
-def _land_log(root, text):
-    logs = detach.batch_log_dir(root)
-    logs.mkdir(parents=True, exist_ok=True)
-    (logs / "land1.log").write_text(text)
-
-
-def test_a_verdict_in_the_land_log_finishes_a_batch_that_reported_tersely(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setenv(detach.LOG_ROOT_ENV, str(tmp_path / "landings"))
-    root = batch_worktree(tmp_path / "fanout-1", brief=LANDING_BRIEF)
-    _land_log(root, "deploying...\nVERDICT: settled\n")
-    assert _stop(root, FINISHED) is None
-    # The rejecting half: a log with no verdict in it leaves the batch owing one.
-    other = batch_worktree(tmp_path / "fanout-2", brief=LANDING_BRIEF)
-    _land_log(other, "deploying...\n")
-    assert _stop(other, FINISHED) is not None
-
-
-@pytest.mark.parametrize("kind", ["symlink", "parent-symlink", "foreign-owner"])
-def test_a_log_directory_that_is_not_ours_is_refused_not_read(
-    kind, tmp_path, monkeypatch
-):
-    monkeypatch.setenv(detach.LOG_ROOT_ENV, str(tmp_path / "landings"))
-    root = batch_worktree(tmp_path / "fanout-1", brief=LANDING_BRIEF)
-    logs = detach.batch_log_path(root)
-    if kind == "parent-symlink":
-        planted = tmp_path / "planted" / logs.name
-        planted.mkdir(parents=True)
-        (planted / "land1.log").write_text("VERDICT: settled\n")
-        logs.parent.symlink_to(planted.parent)
-    elif kind == "symlink":
-        logs.parent.mkdir(parents=True)
-        planted = tmp_path / "planted"
-        planted.mkdir()
-        (planted / "land1.log").write_text("VERDICT: settled\n")
-        logs.symlink_to(planted)
-    else:
-        logs.mkdir(parents=True)
-        (logs / "land1.log").write_text("VERDICT: settled\n")
-        monkeypatch.setattr(os, "geteuid", lambda: os.stat(logs).st_uid + 1)
-    reason = _stop(root, FINISHED)
-    assert reason and "not a directory this user owns" in reason
-
-
-def test_the_landing_marker_is_a_line_the_real_daniel_box_brief_carries():
-    """Non-vacuity: a reworded brief would silently stop the hook asking for a verdict."""
-    issues = [Issue(1, "one", IssueState.OPEN, body="body")]
-    box = render_brief(issues, "daniel-box", "1", [])
-    server = render_brief(issues, "daniel-server", "1", [])
-    assert _mod.LANDING_MARKER in box
-    assert _mod.LANDING_MARKER not in server
 
 
 def test_a_review_phase_may_stop_on_its_json_but_the_same_text_outside_one_is_blocked(
@@ -201,28 +120,6 @@ def test_a_review_phase_may_stop_on_its_json_but_the_same_text_outside_one_is_bl
     (root / ".fanout" / "phase").write_text("review\n")
     assert _stop(root, '{"summary": "sound", "findings": []}') is None
     assert _stop(batch_worktree(tmp_path / "other"), '{"findings": []}') is not None
-
-
-def test_land_sh_quoted_in_the_issue_text_owes_no_verdict(tmp_path):
-    quoting = Issue(
-        1, "one", IssueState.OPEN, body="./scripts/deploy_tools/land.sh --pr 9457"
-    )
-    for brief in (
-        render_brief([quoting], "daniel-box", "1", [], review=True),
-        render_brief([quoting], "daniel-server", "1", []),
-    ):
-        root = batch_worktree(tmp_path / str(len(brief)), brief=brief)
-        assert _stop(root, FINISHED) is None
-    landing = render_brief([quoting], "daniel-box", "1", [])
-    assert (
-        _stop(batch_worktree(tmp_path / "landing", brief=landing), FINISHED) is not None
-    )
-
-
-def test_a_landing_brief_owes_no_verdict_once_a_pipeline_phase_runs(tmp_path):
-    root = batch_worktree(tmp_path, brief=LANDING_BRIEF)
-    (root / ".fanout" / "phase").write_text("implement\n")
-    assert _stop(root, FINISHED) is None
 
 
 def test_the_worktrees_copy_stands_down_while_the_pipeline_runs_its_own_and_no_other_does(

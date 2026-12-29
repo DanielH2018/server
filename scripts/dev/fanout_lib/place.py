@@ -4,18 +4,17 @@ Reads the memory held, less the file cache, against MemoryHigh for BOTH cgroups 
 in — user.slice (the fleet) and the batch's user's user-<uid>.slice (the login plane) — on
 daniel-box and daniel-server, scores each host on the tighter of the two, picks the host with the most headroom per batch, creates a fresh
 worktree there, and starts a headless agent, at the rung `--size` names
-(`fanout_lib.sizing`), as a transient user service. The operator's daniel-box agents land their
-PR; any other agent stops at `gh pr create`.
+(`fanout_lib.sizing`), as a transient user service.
 `fanout_lib.routing` chooses the account each batch runs as: the `claude` agent user on a host in
 `fanout_lib.account.AGENT_HOSTS`, unless the batch needs something only the operator has or
 `--as-operator` is given.
-`launch` runs `fanout.py review` unless given `--no-review`: a review between each batch's PR
-and its landing. `fanout_lib/review/review.py` has the phases.
+Each unit runs `fanout.py review`: the agent stops at its PR, and a review comes between that
+PR and its landing. `fanout_lib/review/review.py` has the phases.
 
 Usage::
 
     fanout.py place read
-    fanout.py place launch --batch 1345,1386 [--batch 1288] [--host daniel-box] [--no-review]
+    fanout.py place launch --batch 1345,1386 [--batch 1288] [--host daniel-box]
     fanout.py place launch --repo DanielH2018/dotfiles --batch 763
     fanout.py place status <run-id>
     fanout.py place stop <run-id> [batch]
@@ -395,9 +394,7 @@ def _launch_locked(
             if batch != asked:
                 launch_mod.refuse_to_orphan(tools, asked, target)
             pr = launch_mod.pr_to_continue(tools, batch, target)
-            brief = render_brief(
-                issues, host, batch, health, target, args.review, tracked, pr
-            )
+            brief = render_brief(issues, host, batch, health, target, tracked, pr)
             launched = launch_mod.launch(
                 tools,
                 host,
@@ -405,7 +402,6 @@ def _launch_locked(
                 brief,
                 numbers,
                 target,
-                args.review,
                 rung,
                 pr,
                 orchestrator=holder,
@@ -549,15 +545,6 @@ def build_parser() -> ArgumentParser:
         type=float,
         default=launch_lock.WAIT_S,
         help=argparse.SUPPRESS,
-    )
-    launch_parser.add_argument(
-        "--review",
-        # DECIDED: on by default (#3675, operator 2026-10-09). `--no-review` is the way out,
-        # for a batch whose review would cost more than it can catch.
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="review each batch's PR in a separate session before it lands (the default; "
-        "--no-review skips it)",
     )
     launch_parser.add_argument(
         "--size",

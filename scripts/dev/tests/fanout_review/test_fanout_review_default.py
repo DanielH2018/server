@@ -1,4 +1,4 @@
-"""Which unit `launch` starts: the review pipeline by default.
+"""Which unit `launch` starts: the review pipeline.
 
 Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review_default.py
 """
@@ -11,7 +11,7 @@ from _fanout_fakes import HOST_KEY, fake_tools, ok
 HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 
 
-def test_a_launch_with_no_review_flag_runs_the_review_unit(tmp_path):
+def test_a_launch_runs_the_review_unit(tmp_path):
     labels = frozenset({"claude"})
     tools, run = fake_tools(
         answers={"daniel-box": ok(HEADROOM)},

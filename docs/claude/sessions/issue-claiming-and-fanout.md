@@ -791,8 +791,7 @@ person. A second red landing ends `needs input:` with the failed checks named.
   (`scripts/dev/fanout_lib/review/review_record.py:Reviewed.landed_since`).
 - **A PR with no reviewed head.** When no record of the batch names a head, or git cannot read
   the one it names, the unit runs nothing and leaves the PR to a person, whichever verdict it
-  answers. A `--no-review` batch saves no record, so review its diff and land it by hand
-  (`scripts/dev/fanout_lib/review/review.py:Pipeline.run_resume`).
+  answers (`scripts/dev/fanout_lib/review/review.py:Pipeline.run_resume`).
 - **Where it reads the verdict.** `land.sh --detach` writes `land<pr>-<stamp>.log`, and
   the newest stamp is the PR's last landing. The command reads the batch's own log in its
   landing log directory (*A batch's landing log*), the logs in the directory this session's
@@ -871,8 +870,8 @@ While its implementer writes code, a review batch of this repo on daniel-server 
 313 minutes on 81 commits, and `scripts/dev/repo_guards.py` ran the same tests again before each
 PR. With the skip, that run is the first one, so a failure shows up a few minutes later.
 
-Every other hook stays on. The review and fix phases, a daniel-box batch, a `--no-review` batch
-and another repo's batch skip nothing. `scripts/lib/static_test_hooks.py:static_test_hooks` reads
+Every other hook stays on. The review and fix phases, a daniel-box batch and another repo's
+batch skip nothing. `scripts/lib/static_test_hooks.py:static_test_hooks` reads
 the ids from `prek.toml` by prefix, so a sibling hook is skipped too, and `repo_guards.py` runs its tests.
 
 ### A batch's landing log
@@ -945,7 +944,7 @@ These still page when the unit stops:
 - a `needs-input` batch with no open PR, or of another repo;
 - a batch that ends `operator ruling asked`, because the operator must act on it;
 - a `needs-input` batch the ruling timer does not count, because no alert would follow: a
-  `--no-review` batch, which writes no record, and an agent user's batch on a host outside
+  batch that saved no review record, and an agent user's batch on a host outside
   `AGENT_HOSTS`, whose records the timer does not read
   (`scripts/dev/fanout_lib/notify.py:gauge_counts`);
 - a batch whose PR GitHub could not be asked about.
@@ -973,7 +972,7 @@ journal in one call to daniel-box.
   CI gate that did not pass, a review that did not complete, and a batch that ran as an agent
   user.
 - A PR the newest pass did not name has no ruling. No pass has run since the PR opened, or the
-  PR has no review record, as after `--no-review`. The step is to read the PR for an operator
+  PR has no review record. The step is to read the PR for an operator
   step before `land.sh`.
 
 `cc-wait fanout` names such a batch as one that needs a hand. `place runs` never asks GitHub
@@ -1121,7 +1120,6 @@ command.
 | A PR whose CI gate did not pass | The sub-coordinator. It reads the PR's checks, then lands the PR with `land.sh` once they pass. |
 | A PR whose review did not complete, on either host | The sub-coordinator. The batch ends `needs input: the review did not complete` and leaves the PR a draft with no CI. The sub-coordinator reviews the diff, then lands the PR with `land.sh`, which marks it ready at its turn. |
 | A PR its coordinator landed by hand | Nobody. `place status` reads `landed`. |
-| A `--no-review` batch | The sub-coordinator. It reads the PR for an operator step, then lands it with `land.sh`. |
 
 `land.sh` refuses a second landing of a PR while one is live
 (`docs/deploy/landing/landing.md`, *One landing of a PR at a time*).
@@ -1245,14 +1243,11 @@ which tests still pass, and the PR comment counts them.
 
 **Telemetry labels.** Each phase's Claude Code telemetry carries `session_kind`, `fanout_batch`
 and `fanout_phase` labels in Prometheus (`scripts/dev/fanout_lib/telemetry.py:otel_attributes`),
-so spend per batch and phase is one query across both hosts. A plain batch carries
-`session_kind="fanout-batch"` and `fanout_batch`
-(`scripts/dev/fanout_lib/telemetry.py:batch_attributes`), and a review phase carries
-`session_kind="fanout-review"`. Both keep the unit user's own attributes, such as the agent
+so spend per batch and phase is one query across both hosts. Each phase carries
+`session_kind="fanout-review"`. It keeps the unit user's own attributes, such as the agent
 user's `process.owner=claude`, ahead of the batch's
 (`scripts/dev/fanout_lib/telemetry.py:merged_attributes`). The placing host cannot read that
-user's settings, so a plain unit runs `claude -p` through `telemetry.py`, which merges them at
-unit start.
+user's settings, so the pipeline merges them on the batch's host.
 
 **The local leg's environment.** The batch placed on the host the orchestrator runs from runs
 its `systemd-run --user` and `systemctl --user` under a pinned `XDG_RUNTIME_DIR` and
@@ -1310,7 +1305,7 @@ to retry, not a failure to report.
       The first claim wins, because `launch` runs one at a time, a claim is read back, and the
       winning claim files the issue in the winner's project. No project owns the pool.
     - A pool issue that is `solo_only`, cites a file under `secrets/`, or needs
-      `--allow-shared-file` or `--no-review` still goes to the operator. The root offers a
+      `--allow-shared-file` still goes to the operator. The root offers a
       solo-only issue as a session.
     - The milestone wait also watches the pool, by the set of pool issues it has read, free or
       not. So an issue a closed milestone returns to the pool ends the wait too.

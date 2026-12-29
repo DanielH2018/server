@@ -1,6 +1,5 @@
 """Create the worktree, write the brief, start the transient service — spec §3."""
 
-import json
 import re
 import shlex
 import subprocess
@@ -15,7 +14,6 @@ from dev.fanout_lib.claims import claim_batch_branch, release_batch_branch
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.notify import stop_post
 from dev.fanout_lib.placement import RESERVATION_BYTES
-from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.sizing import DEFAULT, Rung
 from dev.fanout_lib.target import (
     HEADLESS_PYTHON,
@@ -27,32 +25,18 @@ from dev.fanout_lib.transport import Tools
 
 LAUNCH_TIMEOUT_S = 120.0
 # Tells a headless run that a text-only end of turn is a progress report and the brief's completion
-# condition ends the run. The path is relative to the worktree, the unit's WorkingDirectory.
+# condition ends the run. The path is relative to a checkout of this repo.
 SYSTEM_PROMPT_FILE = "scripts/dev/fanout_lib/headless_system_prompt.md"
 # Nobody can answer a headless session's permission prompt. Claude Code refuses the call and
 # tells the session not to retry it.
 PROMPTS_OFF = ("--permission-prompts", "none")
 
 
-def claude_prefix(rung: Rung, prompt: str) -> str:
-    """The `claude -p` command line at `rung`, reading its system prompt from `prompt`.
-
-    `rung.budget_usd` is a runaway bound. A spent budget ends the session with `is_error: true`
-    and `terminal_reason: budget_exhausted`, which `status` reports as `failed`.
-    """
-    return (
-        f"claude -p --model {rung.model} --permission-mode auto {' '.join(PROMPTS_OFF)}"
-        " --output-format json"
-        f" --max-budget-usd {rung.budget_usd} --append-system-prompt-file {prompt}"
-        f" --effort {rung.effort}"
-    )
-
+# A batch runs up to six sessions, two CI waits and a second landing under one unit.
+# `review_land.LAND_MARGIN_S` skips a landing started too close to this cap.
 
 # DECIDED: `RuntimeMaxSec=` here, where `claude-rc-restart.service.j2` rejects it: systemd records its
 # expiry as a failure, and for a batch that ran out of time that is the verdict `status` should print.
-RUNTIME_MAX_S = 5 * 3600
-# A `--review` batch runs up to six sessions, two CI waits and a second landing under one unit.
-# `review_land.LAND_MARGIN_S` skips a landing started too close to this cap.
 REVIEW_RUNTIME_MAX_S = 8 * 3600 + 30 * 60
 # DECIDED: each batch gets its own runaway limits, on its host's cgroups rather than in a k8s
 # pod (ADR-0027). They are multiples of the placement reservation, so they never bind a normal
@@ -63,10 +47,8 @@ BATCH_MEMORY_MAX = 3 * RESERVATION_BYTES
 BATCH_MEMORY_HIGH = 2 * RESERVATION_BYTES
 BATCH_SWAP_MAX = "512M"
 BATCH_TASKS_MAX = 1024
-# The script a `--review` unit runs as `<it> review`, relative to a checkout; see `review_script`.
+# The script a unit runs as `<it> review`, relative to a checkout; see `review_script`.
 REVIEW_SCRIPT = "scripts/dev/fanout.py"
-# The script a plain unit runs `claude -p` through, relative to a checkout; see `claude_args`.
-TELEMETRY_SCRIPT = "scripts/dev/fanout_lib/telemetry.py"
 # Another repo's batch runs this repo's code from a snapshot of `origin/master` under `.fanout/`,
 # never from the primary checkout, which can lag. `clean` removes it with the worktree.
 SNAPSHOT_DIR = ".fanout/server"
@@ -355,37 +337,6 @@ def write_brief_command(batch: str, target: Target = SERVER_TARGET) -> str:
     return _step(f"mkdir -p {wt}/.fanout && cat > {wt}/.fanout/brief.md", "brief write")
 
 
-def claude_args(
-    target: Target,
-    batch: str,
-    rung: Rung = DEFAULT,
-) -> str:
-    """The `claude -p` command line `batch` in `target` runs at `rung`.
-
-    The system prompt file is relative to the worktree for this repo, whose worktree always
-    carries it. Another repo's worktree does not, so there it is read from the batch's
-    snapshot of this repo (`snapshot_root`). Another repo's batch also gets the
-    `batch_hook_settings` hooks through `--settings`, because its worktree carries no
-    `.claude/settings.json` to register them. This repo's batch gets none there: a second
-    `fanout-stop` would fire twice per stop and spend its block cap at double speed.
-
-    The unit runs `claude -p` through `TELEMETRY_SCRIPT`, from the same tree as the prompt. It
-    adds the batch's OTEL labels at unit start, merged with the unit user's own, which the
-    placing host cannot read (`telemetry.merged_attributes`).
-    """
-    wt = worktree_path(batch, target)
-    tree = wt if target.is_server else snapshot_root(wt)
-    settings: dict = {}
-    prompt = SYSTEM_PROMPT_FILE
-    if not target.is_server:
-        prompt = f"{tree}/{SYSTEM_PROMPT_FILE}"
-        settings = batch_hook_settings(tree, target)
-    return (
-        f"{unit_python(f'{tree}/scripts', f'{tree}/{TELEMETRY_SCRIPT}')} {batch} "
-        f"{claude_prefix(rung, prompt)} --settings {shlex.quote(json.dumps(settings))}"
-    )
-
-
 def unit_python(scripts: str, script: str) -> str:
     """The unit command that runs `script` on `HEADLESS_PYTHON`, importing from `scripts`.
 
@@ -400,7 +351,7 @@ def unit_python(scripts: str, script: str) -> str:
 def review_script(
     batch: str, target: Target = SERVER_TARGET, resume: bool = False
 ) -> str:
-    """The `fanout.py` path a `--review` unit in `target` runs `review` through.
+    """The `fanout.py` path a unit in `target` runs `review` through.
 
     A `resume` unit runs the snapshot's copy for every repo. Its worktree is as old as the
     batch's branch and holds what the implementer left, so its copy of the pipeline may
@@ -419,13 +370,15 @@ def review_script(
     return f"{snapshot_root(worktree_path(batch, target))}/{REVIEW_SCRIPT}"
 
 
+# DECIDED: every batch is reviewed (operator, 2026-12-29), and no launch flag skips the review.
+# Do work that needs none in a normal session.
 def review_command(
     batch: str,
     target: Target = SERVER_TARGET,
     rung: Rung = DEFAULT,
     resume: bool = False,
 ) -> str:
-    """The unit's command for a `--review` batch: `fanout.py review` in place of `claude -p`.
+    """The unit's command for a batch: `fanout.py review`, which runs each `claude -p`.
 
     It imports from the `scripts/` of the copy `review_script` names. `resume` adds
     `RESUME_FLAG`, for the unit `resume.resume_command` starts.
@@ -443,16 +396,11 @@ def review_command(
 def systemd_run_command(
     batch: str,
     target: Target = SERVER_TARGET,
-    review: bool = False,
     rung: Rung = DEFAULT,
     resume: bool = False,
 ) -> str:
     """The `systemd-run` step, which starts the batch's unit as `target.account`."""
     wt = worktree_path(batch, target)
-    command = claude_args(target, batch, rung)
-    if review:
-        command = review_command(batch, target, rung, resume)
-    runtime = REVIEW_RUNTIME_MAX_S if review else RUNTIME_MAX_S
     run = (
         f"env PATH={unit_path(target.account.home)} systemd-run --user --unit {unit_name(batch, target)} "
         f"-p WorkingDirectory={wt} "
@@ -460,11 +408,11 @@ def systemd_run_command(
         f"-p StandardOutput=file:{wt}/.fanout/report.json "
         f"-p StandardError=file:{wt}/.fanout/stderr.log "
         f"{unit_environment(target.account)} "
-        f"-p RuntimeMaxSec={runtime} -p {stop_post(batch, target)} "
+        f"-p RuntimeMaxSec={REVIEW_RUNTIME_MAX_S} -p {stop_post(batch, target)} "
         f"-p MemoryHigh={BATCH_MEMORY_HIGH} -p MemoryMax={BATCH_MEMORY_MAX} "
         f"-p MemorySwapMax={BATCH_SWAP_MAX} "
         f"-p TasksMax={BATCH_TASKS_MAX} "
-        f"{command}"
+        f"{review_command(batch, target, rung, resume)}"
     )
     return _step(run, "systemd-run")
 
@@ -485,7 +433,6 @@ def prepare_command(
 def launch_command(
     batch: str,
     target: Target = SERVER_TARGET,
-    review: bool = False,
     rung: Rung = DEFAULT,
     origin: OriginBranch = OriginBranch.ABSENT,
 ) -> str:
@@ -502,7 +449,7 @@ def launch_command(
             create_worktree_command(batch, target, origin),
             venv_sync_command(batch, target),
             write_brief_command(batch, target),
-            systemd_run_command(batch, target, review=review, rung=rung),
+            systemd_run_command(batch, target, rung=rung),
         ]
     )
 
@@ -595,7 +542,6 @@ def _launch_elsewhere(
     target: Target,
     origin: OriginBranch,
     orchestrator: str | None,
-    review: bool = False,
     rung: Rung = DEFAULT,
 ) -> None:
     """Launch a batch in another repo: prepare the tree, claim, then start the agent.
@@ -626,7 +572,7 @@ def _launch_elsewhere(
         proc = _run(
             tools,
             host,
-            systemd_run_command(batch, target, review=review, rung=rung),
+            systemd_run_command(batch, target, rung=rung),
             None,
             "systemd-run",
         )
@@ -678,7 +624,6 @@ def launch(
     brief_text: str,
     issues: list[int],
     target: Target = SERVER_TARGET,
-    review: bool = False,
     rung: Rung = DEFAULT,
     continues: OpenPr | None = None,
     orchestrator: str | None = None,
@@ -715,7 +660,6 @@ def launch(
             removes the half-made tree and its branch before raising, folding a cleanup
             failure into the same message; so does a refused `systemd-run`. A `fetch` or
             `brief write` failure, or one this can't attribute, leaves the tree in place.
-        review: start `fanout_lib.review.review`'s pipeline instead of one `claude -p`.
         rung: the model and effort the implementer runs at (`fanout_lib.sizing`).
         continues: the open PR `pr_to_continue` found. The tree then checks out its head,
             the batch's branch on `origin`, instead of a new branch from the target's base.
@@ -738,7 +682,6 @@ def launch(
             target,
             origin,
             orchestrator,
-            review,
             rung,
         )
     else:
@@ -746,7 +689,7 @@ def launch(
             proc = _run(
                 tools,
                 login,
-                launch_command(batch, target, review, rung, origin),
+                launch_command(batch, target, rung, origin),
                 brief_text,
                 "launch",
             )
