@@ -111,6 +111,7 @@ def _dependent_runs(condition: str, prove: str, proven: str, cancelled: bool) ->
         .replace("needs.prove.outputs.proven", repr(proven))
         .replace("needs.host_packages_build.result", repr("success"))
         .replace("needs.host_packages_build.outputs.run-cases", repr("true"))
+        .replace("needs.host_packages_build.outputs.k3s-download", repr("true"))
         .replace("needs.host_packages_build.outputs.arm64-tools", repr("true"))
         .replace("github.event_name", repr("push"))
         .replace("!cancelled()", str(not cancelled))

@@ -236,7 +236,6 @@
       "customType": "regex",
       "description": "CI test-runner Python pin (`python-version:` in .github/actions/setup/action.yml, #3733), which helpers:pinGitHubActionDigests does not track. The literal is three-part (#2152) while `.python-version` stays two-part, and tests/repo/ci_workflows/test_python_version_consistency.py compares them on major.minor. `host_python_version` in estate/vars.yml is the hosts' interpreter, held equal to the CI pin by the same test, so one branch moves both.",
       "managerFilePatterns": [
-        "/(^|/)\\.github/workflows/[^/]+\\.yml$/",
         "/(^|/)\\.github/actions/[^/]+/action\\.yml$/",
         "/^estate/vars\\.yml$/"
       ],
@@ -251,7 +250,6 @@
       "customType": "regex",
       "description": "CI Node pin (`node-version:` in .github/actions/setup/action.yml, #3724), which feeds only renovate-config-validator. The literal is three-part (`24.21.0`), and a `\\d+` matchString would read the major alone and go inert.",
       "managerFilePatterns": [
-        "/(^|/)\\.github/workflows/[^/]+\\.yml$/",
         "/(^|/)\\.github/actions/[^/]+/action\\.yml$/"
       ],
       "matchStrings": [
@@ -543,7 +541,7 @@
       "enabled": false
     },
     {
-      "description": "The CI runner image (`runs-on: ubuntu-24.04` in every workflow). NO automerge: a workflow-only diff matches no prek hook's `files` regex, so the PR's green run never exercises the hooks that use the image's tools (#2366). Before merging, run `gh workflow run ci.yml --ref <branch>`; the `renovate-prs` skill §3 has the commands.",
+      "description": "The CI runner image (the `runs-on:` label of every workflow job). NO automerge: a workflow-only diff matches no prek hook's `files` regex, so the PR's green run never exercises the hooks that use the image's tools (#2366). Before merging, run `gh workflow run ci.yml --ref <branch>`; the `renovate-prs` skill §3 has the commands.",
       "matchDatasources": [
         "github-runners"
       ],

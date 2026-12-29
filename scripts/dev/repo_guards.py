@@ -92,7 +92,6 @@ LISTED = (
     "scripts/renderer/tests/bundle/test_renderer_standalone_map.py",
     "scripts/renderer/tests/manifests/test_renderer_task_inputs.py",
     "scripts/deploy_tools/tests/land/test_land_imports.py",
-    "scripts/tests/test_image_leg_paths_cover_test_imports.py",
     "scripts/tests/test_mkdocs_config.py",
     "scripts/tests/test_renovate_cosign_release.py",
     "scripts/tests/test_renovate_flux_cli.py",
