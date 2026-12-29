@@ -149,6 +149,7 @@ def test_a_failed_sign_in_makes_no_reload_loop(answer):
     ("health", "widget", "shown"),
     [
         ("down", "down", "error"),
+        ("slow", "down", "error"),
         ("502", "502", 502),
         ("ok", "down", "error"),
         ("ok", "401", 401),

@@ -27,7 +27,7 @@
   - A redirect or a 401 is Authelia's, so the tab goes to the sign-in page, once. The mark that
     stops a second trip outlives the reload, and a signed-in answer clears it.
   - Homepage answers, so the request is sent once more, and a second failure is shown.
-  - Homepage still refuses after HOLD_FOR_MS, which is an outage, and the failure is shown.
+  - Nothing answers within HOLD_FOR_MS, which is an outage, and the failure is shown.
 
   Homepage's own requests follow Authelia's redirect to another origin and fail exactly as they do
   in an outage, and a widget passes on its service's 401, so neither says who refused. A service
@@ -132,28 +132,38 @@
       leave();
     }
 
-    function askHealth(triesLeft) {
+    // A deadline, not a count of tries: a hung Homepage refuses nothing for minutes.
+    function askHealth() {
+      var over = false;
+      function attempt() {
+        return ask("/api/healthcheck", { redirect: "manual", cache: "no-store" }).then(
+          function (response) {
+            if (response.type === "opaqueredirect" || response.status === 401) return "signed out";
+            return response.ok ? "signed in" : noAnswer();
+          },
+          noAnswer
+        );
+      }
       function noAnswer() {
-        if (triesLeft === 0) return "unreachable";
         return new Promise(function (resolve) {
           win.setTimeout(resolve, ASK_AGAIN_MS);
         }).then(function () {
-          return askHealth(triesLeft - 1);
+          return over ? "unreachable" : attempt();
         });
       }
-      return ask("/api/healthcheck", { redirect: "manual", cache: "no-store" }).then(
-        function (response) {
-          if (response.type === "opaqueredirect" || response.status === 401) return "signed out";
-          return response.ok ? "signed in" : noAnswer();
-        },
-        noAnswer
-      );
+      var deadline = new Promise(function (resolve) {
+        win.setTimeout(function () {
+          over = true;
+          resolve("unreachable");
+        }, HOLD_FOR_MS);
+      });
+      return Promise.race([attempt(), deadline]);
     }
 
     // Requests that fail together share one answer.
     function whoAnswers() {
       if (!asking) {
-        asking = askHealth(HOLD_FOR_MS / ASK_AGAIN_MS).then(function (answer) {
+        asking = askHealth().then(function (answer) {
           asking = null;
           if (answer === "signed in") win.sessionStorage.removeItem(SIGN_IN_KEY);
           if (answer === "signed out") signInOnce();
