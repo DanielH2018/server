@@ -84,6 +84,7 @@ def lan_service(ctx: Context) -> Manifest:
             # Preserves the real client address in broker logs.
             "externalTrafficPolicy": "Local",
             "selector": {"app": "mosquitto"},
+            "allocateLoadBalancerNodePorts": False,
             "ports": [port],
         },
     }

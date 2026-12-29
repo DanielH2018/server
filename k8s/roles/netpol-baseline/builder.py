@@ -431,20 +431,19 @@ def tft_assistant(ctx: Context) -> Manifest:
 
 
 def traefik(ctx: Context) -> Manifest:
-    # DECIDED: traefik's fence is an ipBlock origin lock on :8443, a from-less :8000 and a
+    # DECIDED: traefik's fence is an ipBlock origin lock on :8000 and :8443 and a
     # cross-namespace prometheus grant on :8080, so it stays bespoke.
     return homelab_fence(
         ctx,
         "traefik",
         [
-            # The http->https redirect entrypoint. These are pod ports, not Service ports,
-            # because a NetworkPolicy matches after DNAT.
-            rule(ports=[port(8000)]),
             # The origin lock: a client that knows the origin's address cannot skip
-            # Cloudflare's WAF.
+            # Cloudflare's WAF. The http->https redirect entrypoint admits the same sources.
+            # These are pod ports, not Service ports, because a NetworkPolicy matches after
+            # DNAT.
             rule(
-                fence_cidrs(ctx, "netpol_baseline_traefik_https_sources"),
-                [port(8443)],
+                fence_cidrs(ctx, "netpol_baseline_traefik_sources"),
+                [port(8000), port(8443)],
             ),
             rule(
                 [namespaced(OBSERVABILITY, app_selector("prometheus"))],

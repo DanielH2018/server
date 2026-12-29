@@ -109,7 +109,50 @@ def _scheduler_container(probe: dict, enabled: str = "True") -> tuple[str, dict]
     }
 
 
+def _wg_easy_containers(role: str, tpl: str, doc: dict):
+    if doc.get("kind") == "Deployment" and doc["metadata"]["name"] == "wg-easy":
+        yield "wg-easy", pod_spec(doc)["containers"][0]
+
+
+def _wg_easy_probe_offence(role: str, container: dict) -> str | None:
+    probe = container.get("livenessProbe", {})
+    if probe.get("exec", {}).get("command") != ["wg", "show", "wg0"]:
+        return "liveness does not ask for wg0, so a lost tunnel is never restarted"
+    if probe.get("timeoutSeconds", 1) < 5:
+        return "the exec timeout is under 5s, so a busy node can restart a working VPN"
+    if "exec" in container.get("readinessProbe", {}):
+        return (
+            "readiness runs a command, which can take the admin UI out of its Service"
+        )
+    return None
+
+
+def _wg_easy_container(liveness: dict, readiness: dict | None = None):
+    ready = readiness or {"tcpSocket": {"port": 51821}}
+    return "wg-easy", {"livenessProbe": liveness, "readinessProbe": ready}
+
+
+_WG_SHOW = {"exec": {"command": ["wg", "show", "wg0"]}}
+
+
 RESTART_PROPERTIES = (
+    Property(
+        name="wg-easy-restarts-when-its-tunnel-is-gone",
+        reason=(
+            "The admin UI keeps answering after wg0 is gone, so only a liveness command that "
+            "asks for the interface restarts the VPN. A readiness command would instead hide "
+            "the page that holds Restart Interface."
+        ),
+        select=_wg_easy_containers,
+        offence=_wg_easy_probe_offence,
+        red=_wg_easy_container({"tcpSocket": {"port": 51821}}),
+        green=_wg_easy_container({**_WG_SHOW, "timeoutSeconds": 5}),
+        more_red=(
+            _wg_easy_container(_WG_SHOW),
+            _wg_easy_container({**_WG_SHOW, "timeoutSeconds": 5}, _WG_SHOW),
+        ),
+        must_find=frozenset({"wg-easy"}),
+    ),
     Property(
         name="zigbee2mqtt-restarts-in-process-on-a-coordinator-reset",
         reason=(

@@ -76,6 +76,10 @@ A bad apply here detaches volumes under every stateful service while host probes
     `defaults/main.yml`, and
     `tests/k8s/workloads/test_namespace_resource_defaults.py::test_every_vendored_container_sets_requests_and_limits_or_is_exempt`
     fails a render that leaves an upstream container without a request or a limit and not exempt.
+    `longhorn-driver-deployer.yaml` also sets the four `CSI_*_REPLICA_COUNT` variables, which
+    the deployer reads to size the four csi-* sidecar Deployments.
+    `tests/longhorn/test_longhorn_control_plane_resources.py::test_the_driver_deployer_patch_sets_every_csi_sidecar_replica_count`
+    holds them equal to `k3s_longhorn_csi_sidecar_replicas`.
   - `longhorn-manager-update-strategy.yaml` rolls the manager DaemonSet one pod at a time
     instead of upstream's `maxUnavailable: 100%`. The manager pods serve the
     admission webhook every claim's dry run calls, so one pod keeps serving it through a
@@ -107,7 +111,7 @@ A bad apply here detaches volumes under every stateful service while host probes
 - **The builder writes the Settings, the no-backup class, two NetworkPolicies and one admission
   policy with its binding**
   (`k8s/roles/longhorn/builder.py`; `docs/deploy/homelab-render.md`, *A role's builder*).
-  - `settings` writes the nine `Setting` objects, each from one
+  - `settings` writes the ten `Setting` objects, each from one
     `k3s_longhorn_*` key in `defaults/main.yml`. Flux owns each Setting's `value`. longhorn-manager keeps its own
     annotation and status on the object, and the render declares neither, so Flux never takes
     them.
@@ -116,9 +120,16 @@ A bad apply here detaches volumes under every stateful service while host probes
     an immutable parameter changes.
   - `metrics_policy` writes the policy that admits Prometheus to
     the manager's metrics port.
-  - `ui_policy` writes the policy that admits Traefik and homepage's
-    Longhorn widget to the UI, and nothing else.
+  - `ui_policy` writes the policy that admits Traefik to the UI, and nothing else.
   - `instance_manager_tolerations` writes the admission policy of the next section.
+  - `longhorn_images` writes the admission policy that holds every EngineImage and every
+    `*-image` Setting to `docker.io/longhornio/`
+    (`tests/longhorn/test_longhorn_write_policies.py::test_longhorn_takes_no_other_image`).
+    A release that publishes under another prefix fails
+    `tests/longhorn/test_longhorn_write_policies.py::test_longhorn_takes_every_image_its_manifest_names`,
+    so change `IMAGE_PREFIX` in the same PR as the bump. To remove the policy, land the
+    revert, then the operator deletes the binding and the policy (**operator-only**):
+    `sudo k3s kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy longhorn-images`.
 - **A DataEngineSpecific Setting's value is a JSON map serialised as a string.**
   `default-replica-count` and both `snapshot-data-integrity` Settings render
   `{"v1":"...","v2":"..."}` in the compact form the manager stores, so the render equals the

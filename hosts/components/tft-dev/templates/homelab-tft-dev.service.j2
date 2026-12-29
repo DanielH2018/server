@@ -10,14 +10,23 @@ ConditionPathExists={{ tft_dev_checkout }}/pyproject.toml
 Type=simple
 User={{ sys_user }}
 WorkingDirectory={{ tft_dev_checkout }}
-Environment=PATH=/home/{{ sys_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=KUBECONFIG=/home/{{ sys_user }}/.kube/config
 # A daemon holds a lock on its uv cache, which would stop the weekly prune of the user's own.
 CacheDirectory=tft-dev
 Environment=UV_CACHE_DIR=/var/cache/tft-dev/uv
+Environment=UV_PROJECT_ENVIRONMENT=/var/cache/tft-dev/venv
+# The page takes requests, so it sees these three paths of the home directory and writes none.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivatePIDs=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindReadOnlyPaths={{ tft_dev_checkout }}
+BindReadOnlyPaths=/home/{{ sys_user }}/.local/share/uv/python
+BindReadOnlyPaths=/home/{{ sys_user }}/.kube/config
 # The host resolves no cluster name, so the read-only kubectl looks up the Service's address.
 # A lookup inside the --source argument would lose its exit status, and Restart= needs it.
-ExecStart=/bin/sh -c 'ip=$$(kubectl -n {{ k8s_namespace }} get service tft-assistant -o jsonpath={.spec.clusterIP}) && exec /usr/bin/uv run tft dev --host {{ server_ip }} --port {{ tft_dev_port }} --source "http://$$ip:8080"'
+ExecStart=/bin/sh -c 'ip=$$(kubectl -n {{ k8s_namespace }} get service tft-assistant -o jsonpath={.spec.clusterIP}) && exec /usr/bin/uv run --frozen tft dev --host {{ server_ip }} --port {{ tft_dev_port }} --source "http://$$ip:8080"'
 Restart=on-failure
 RestartSec=5
 # `uv run` exits 143 when systemd stops the unit.

@@ -10,6 +10,8 @@ module(load="omprog")
 
 input(type="imfile" file="/var/log/pi-health/*.log" tag="pi-health"
       ruleset="pi-health" addMetadata="on" persistStateInterval="20")
+input(type="imfile" file="/var/log/audit/audit.log" tag="audit"
+      ruleset="pi-logins" addMetadata="on" persistStateInterval="20")
 
 template(name="escaped" type="list") { property(name="msg" format="json") }
 template(name="entry" type="string" string="%$.entry%\n")
@@ -19,7 +21,19 @@ template(name="entry" type="string" string="%$.entry%\n")
 ruleset(name="pi-health") {
   set $.line = exec_template("escaped");
   set $.time = re_extract($msg, '^([-0-9T:+.Z]+) ', 0, 1, "");
+  set $.seconds = parse_time($.time);
   set $.stream = '{"job":"{{ loki_streams.pi_health.job }}","machine":"{{ loki_streams.pi_health.machine }}","filename":"' & $!metadata!filename & '"}';
+  call push
+}
+
+# auditd writes one USER_START record for each session sshd opens, with the account, the address and
+# the time in epoch seconds. Every other record stays on the Pi.
+ruleset(name="pi-logins") {
+  if not ($msg startswith "type=USER_START " and $msg contains 'exe="/usr/lib/openssh/sshd-session"') then stop
+  set $.line = exec_template("escaped");
+  set $.time = re_extract($msg, ' msg=audit\\(([0-9]+\\.[0-9]+):', 0, 1, "");
+  set $.seconds = cnum($.time);
+  set $.stream = '{"job":"{{ loki_streams.pi_audit.job }}","machine":"{{ loki_streams.pi_audit.machine }}","filename":"' & $!metadata!filename & '"}';
   call push
 }
 
@@ -31,7 +45,6 @@ ruleset(name="push" queue.type="LinkedList" queue.size="2000" queue.dequeueBatch
         queue.minDequeueBatchSize="200" queue.minDequeueBatchSize.timeout="15000"
         queue.filename="push" queue.maxFileSize="1m" queue.maxDiskSpace="8m"
         queue.saveOnShutdown="on") {
-  set $.seconds = parse_time($.time);
   if $.seconds == 0 then set $.seconds = $$now-unixtimestamp;
   # Loki discards a line far behind its stream, and LokiDiscardingEntries counts it.
   if $.seconds < $$now-unixtimestamp - 86400 then stop

@@ -107,9 +107,9 @@ k3s_system_slice_memory_low: 3G
 # system-cluster-critical; system-node-critical (2000001000) lands in that last group.
 # ENFORCED: hosts/tests/k3s/test_k3s_server_component.py.
 #
-# DECIDED: 90 seconds in total, because the UPS chain cannot give more: an FSD raised by
-# `battery.runtime.low` leaves about two minutes of battery. A group's seconds are its ceiling,
-# because kubelet moves on once the group's pods have stopped.
+# DECIDED: 90 seconds in total, because the UPS chain cannot give more: an FSD at low runtime (nut
+# `ups.conf.j2`) can leave only four minutes, and a slow stop waits two more after the pods. A
+# group's seconds are its ceiling, because kubelet moves on once the group's pods have stopped.
 k3s_graceful_shutdown:
   - {priority: 0, seconds: 45}
   - {priority: 1000000000, seconds: 30}

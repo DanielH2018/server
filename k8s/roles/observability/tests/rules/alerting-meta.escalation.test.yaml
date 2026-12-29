@@ -175,7 +175,7 @@ tests:
         values: '1x60'
       - series: 'ALERTS{alertname="SomeInfo", alertstate="firing", severity="info", service="observability"}'
         values: '1x60'
-      - series: 'ALERTS{alertname="TextfileCollectorError", alertstate="firing", severity="warning", service="daniel-box", shadow="true"}'
+      - series: 'ALERTS{alertname="ParallelTrialRule", alertstate="firing", severity="warning", service="daniel-box", shadow="true"}'
         values: '1x60'
       - series: 'ALERTS{alertname="HealthGateDrill", alertstate="firing", severity="warning", service="observability", drill="true"}'
         values: '1x60'

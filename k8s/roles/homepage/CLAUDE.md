@@ -31,7 +31,7 @@ reads as `/app/config` (`k8s/roles/homepage/builder.py:deployment`):
   `tests/services/homepage/test_homepage_reload_on_return.py`. Flux substitutes `${…}` in this
   Secret, so the script holds no dollar-brace, and the renderer refuses one
   (`scripts/renderer/renderer_lib/secret_checks.py:NO_BARE_DOLLAR_BRACE`).
-- **`custom.js` fires a `focus` event every 5 minutes, which refreshes every widget.** Eight
+- **`custom.js` fires a `focus` event every 5 minutes, which refreshes every widget.** Four
   tiles and the weather have no timer of their own. ENFORCED by
   `tests/services/homepage/test_homepage_refreshes_widgets.py`. Keep the weather's `cache:` in
   `widgets.yaml.j2` below that interval.
@@ -52,8 +52,10 @@ Edit the `.j2` files, never the live config: the emptyDir is reseeded from the S
 pod start, so a live edit is lost at the next restart.
 
 The container runs on a read-only root. It writes only to the `/app/config` emptyDir (its
-config skeleton and `logs/homepage.log`) and the `/tmp` emptyDir. A path it starts writing
+config skeleton) and the `/tmp` emptyDir. A path it starts writing
 goes into `WRITABLE_PATHS` in `tests/k8s/rendered_properties/_read_only_path_property_rows.py`.
+The `/app/config` emptyDir is memory, so `LOG_TARGETS=stdout` turns off the `logs/homepage.log`
+file.
 
 ## A config edit alone triggers these: a credential in `key:`, `ingress: false`, `homepage_widget: true`, group names
 
@@ -69,11 +71,21 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
   `tests/k8s/rbac/test_k8s_manifests_rbac.py::test_homepage_cluster_identity_stays_read_only`
   holds the grant to reads.
 - **A widget dialling a ClusterIP needs `homepage_widget: true` on the target's entry**, which
-  adds homepage to the target's fence and builds the URL
+  adds homepage to the target's fence, adds the target to homepage's outbound policy, and builds
+  the URL
   (`scripts/renderer/template_filters/homepage_tiles.py`). ENFORCED by
-  `tests/services/homepage/test_homepage_tiles_filter.py`. Headlamp's and Pi-hole's
-  widgets are the exceptions: they read Prometheus, whose fence names homepage itself
+  `tests/services/homepage/test_homepage_tiles_filter.py`. The Headlamp, Pi-hole, Home
+  Assistant, qBittorrent, Lidarr, Radarr and Sonarr widgets are the exceptions: they read
+  Prometheus, whose fence names homepage itself
   (`k8s/roles/netpol-baseline/builder.py:prometheus_callers`).
+- **The pod reaches the widget apps, Prometheus, every `.local.` route, the Kubernetes API, DNS
+  and the internet, and no other private address**, through the `homepage-egress` policy
+  (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
+  A widget that reads another namespace by Service name needs a rule in
+  `k8s/roles/homepage/builder.py:outbound`.
+- **A widget reads Prometheus when an exporter has its numbers.** Homepage then holds no login
+  for that service. A secret a config file names goes in `CONFIG_SECRETS` in
+  `tests/services/homepage/test_homepage_widget_urls_carry_no_credentials.py`.
 - **A `layout:` key in `settings.yaml.j2` matches a group in `services.yaml.j2` by NAME.** An
   unmatched one is silently dead, so edit both files together.
 - **`fields:` takes upstream's block names, and drops an unknown name silently.**
@@ -90,7 +102,8 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
   (`tests/services/homepage/test_homepage_karma_tile.py::test_each_tile_request_sends_karmas_default_filters`).
 - **The Longhorn widget's `url` goes in `providers.longhorn.url` in
   `templates/config/settings.yaml.j2`.** A `url:` in `widgets.yaml.j2` is ignored and the tile
-  renders empty.
+  renders empty. The URL is the Longhorn UI's LAN name, whose route admits `GET /v1/nodes` alone
+  with no sign-in (`k8s/roles/longhorn-ui/builder.py:nodes_read_route`).
 
 ## Two copies: one browser stays on one copy, and neither node is required
 

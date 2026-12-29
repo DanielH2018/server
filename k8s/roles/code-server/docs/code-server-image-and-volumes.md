@@ -21,16 +21,13 @@ The affinity is required (operator ruling, 2026-10-18), so the Job lands on dani
 runs, and completes once the kubelet holds the image. A cordoned daniel-box leaves the pod
 unschedulable instead of moving it to daniel-server.
 
-## How the image, snapshot and rollout fit together
+## How the image and rollout fit together
 
 Both containers name `ghcr.io/danielh2018/code-server` at its content tag and pull it with
 `imagePullPolicy: IfNotPresent`.
 
-The role declares `k8s_autodeploy_snapshot_pvcs`, so the render adds the `code-server-snapshot`
-Kustomization, and `code-server` depends on it. Its Job, `snapshot-code-server-<digest8>`, snapshots
-`code-server-config` and `code-server-workspace` and must pass before `code-server` applies
-(`docs/deploy/flux-deploy-plane.md`, *The snapshot Job*). The `code-server` Kustomization's `wait`
-holds the rollout.
+The `code-server` Kustomization's `wait` holds the rollout. No claim is snapshotted before a
+deploy.
 
 ## The two claims
 

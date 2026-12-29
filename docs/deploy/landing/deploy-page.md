@@ -529,7 +529,8 @@ The index holds two kinds of file, written in the last 24 hours,
 named like a landing log, and regular files rather than symlinks:
 
 - every log in `/tmp/homelab-landings-<user>`, where
-  `land.sh --detach` writes when no session dir is set (`scripts/deploy_tools/land_lib/detach.py`);
+  `land.sh --detach` writes when no session dir is set (`scripts/deploy_tools/land_lib/detach.py`),
+  while that directory is a plain one the daemon's user owns;
 - the stdout of each `land` row the in-flight panel listed. A session's landing logs under its
   own `$CLAUDE_JOB_DIR/tmp` or `--log-dir`, which no fixed list of directories covers. A
   foreground landing's stdout is a terminal, which fails the regular-file check.

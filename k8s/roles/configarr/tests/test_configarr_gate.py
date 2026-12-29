@@ -357,6 +357,26 @@ def test_the_anime_entry_restates_the_baseline_profile(rendered):
     }
 
 
+def test_an_english_sub_group_copy_meets_the_anime_cutoff_and_a_title_tag_does_not(
+    rendered,
+):
+    config = _config(rendered)
+    series = config["sonarr"]["series"]
+    [anime] = [p for p in series["quality_profiles"] if p["name"] == "Anime"]
+    scores = {
+        trash_id: target["score"]
+        for entry in series["custom_formats"]
+        for trash_id in entry["trash_ids"]
+        for target in entry["assign_scores_to"]
+        if target["name"] == "Anime"
+    }
+    assert (
+        scores["local-anime-multisub-tags"]
+        < anime["upgrade"]["until_score"]
+        <= scores["local-anime-english-sub-groups"]
+    )
+
+
 def test_a_custom_format_scored_twice_in_one_profile_is_flagged(rendered):
     config = _config(rendered)
     config["sonarr"]["series"]["custom_formats"].append(

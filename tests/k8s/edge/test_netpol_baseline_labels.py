@@ -156,8 +156,8 @@ def test_an_exempt_workload_only_the_baseline_selects_is_flagged() -> None:
     assert unselected([("chrome", pod)], [baseline, own]) == set()
 
 
-def test_only_traefik_and_homepage_reach_the_longhorn_ui() -> None:
-    """Traefik serves the route; homepage's Longhorn widget reads `/v1/nodes` through it."""
+def test_only_traefik_reaches_the_longhorn_ui() -> None:
+    """Traefik serves both routes, the one homepage's Longhorn widget reads included."""
     (policy,) = [
         doc
         for _role, _tpl, doc in rendered_role_docs("longhorn")
@@ -172,5 +172,5 @@ def test_only_traefik_and_homepage_reach_the_longhorn_ui() -> None:
         )
         for peer in rule["from"]
     }
-    assert peers == {("homelab", "traefik"), ("homelab", "homepage")}
+    assert peers == {("homelab", "traefik")}
     assert rule["ports"] == [{"protocol": "TCP", "port": 8000}]

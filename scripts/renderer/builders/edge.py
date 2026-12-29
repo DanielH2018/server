@@ -1,7 +1,6 @@
 """The Services, IngressRoutes and caller fences of a role."""
 
 from collections.abc import Mapping, Sequence
-from types import MappingProxyType
 from typing import Any
 
 from renderer.builders.role import Context, Manifest
@@ -153,27 +152,78 @@ def networkpolicy(
     }
 
 
-def internet_only_egress(
-    ctx: Context, name: str, to_apps: Mapping[str, int] = MappingProxyType({})
-) -> Manifest:
-    """An outbound policy: pods labelled `app: <name>` reach the public internet and DNS.
+def app_rule(app: str, port: int, namespace: str | None = None) -> Manifest:
+    """A rule for `egress`: the pods labelled `app: <app>`, on one TCP port.
 
-    The policy leaves out every private range, so the LAN, the nodes, the pods and the
-    Services are out of reach, except each app of `to_apps` on its TCP port. It is separate
+    Args:
+        app: The `app` label of the pods to reach.
+        port: The pod port, not the Service port.
+        namespace: The pods' namespace. None is the policy's own.
+    """
+    peer: Manifest = {"podSelector": {"matchLabels": {"app": app}}}
+    if namespace is not None:
+        # Both selectors in one peer, so they AND; two peers would OR.
+        peer = {
+            "namespaceSelector": {
+                "matchLabels": {"kubernetes.io/metadata.name": namespace}
+            },
+            **peer,
+        }
+    return {"to": [peer], "ports": [{"protocol": "TCP", "port": port}]}
+
+
+def lan_route_rule() -> Manifest:
+    """A rule for `egress`: every `.local.` name, over HTTPS.
+
+    Those names resolve to Traefik's LAN address, and the pod's own node translates it to
+    the Traefik pod. The rule therefore admits every route Traefik serves, each behind its
+    own middlewares.
+    """
+    return app_rule("traefik", 8443)
+
+
+def api_server_rule(ctx: Context) -> Manifest:
+    """A rule for `egress`: the Kubernetes API server.
+
+    The `kubernetes` Service translates to the control-plane node's own address, which no
+    pod selector matches. The port keeps the node's other listeners out.
+    """
+    return {
+        "to": [{"ipBlock": {"cidr": f"{ctx['k8s_node_client_ip']}/32"}}],
+        "ports": [{"protocol": "TCP", "port": 6443}],
+    }
+
+
+def egress(
+    ctx: Context, name: str, rules: Sequence[Manifest] = (), internet: bool = True
+) -> Manifest:
+    """An outbound policy: the only addresses pods labelled `app: <name>` can dial.
+
+    The pods reach DNS, each of `rules`, and the public internet while `internet` is on.
+    The internet rule leaves out every private range, so the LAN, the nodes, the pods and
+    the Services need a rule of their own. kube-router matches a packet after it has
+    translated a Service address, so a rule names pods and pod ports. The policy is separate
     from the pod's caller fence, because policies add up. kube-router starts to enforce it a
     few seconds after the pod starts (docs/adr/0009-networkpolicy-default-deny-ingress.md).
 
     Args:
         ctx: The role's render context.
         name: The `app` label of the pods, which also names the policy.
-        to_apps: The pod port of each in-namespace app the pods dial, by `app` label.
+        rules: The private targets, each an egress rule such as `app_rule` returns.
+        internet: Whether the pods reach public addresses, on every port.
     """
     dns = {
-        "namespaceSelector": {
-            "matchLabels": {"kubernetes.io/metadata.name": "kube-system"}
-        },
-        "podSelector": {"matchLabels": {"k8s-app": "kube-dns"}},
+        "to": [
+            {
+                "namespaceSelector": {
+                    "matchLabels": {"kubernetes.io/metadata.name": "kube-system"}
+                },
+                "podSelector": {"matchLabels": {"k8s-app": "kube-dns"}},
+            }
+        ],
+        "ports": [{"protocol": protocol, "port": 53} for protocol in ("UDP", "TCP")],
     }
+    public = {"to": [{"ipBlock": {"cidr": "0.0.0.0/0", "except": PRIVATE_RANGES}}]}
     return {
         "apiVersion": "networking.k8s.io/v1",
         "kind": "NetworkPolicy",
@@ -181,23 +231,7 @@ def internet_only_egress(
         "spec": {
             "podSelector": {"matchLabels": {"app": name}},
             "policyTypes": ["Egress"],
-            "egress": [
-                {
-                    "to": [dns],
-                    "ports": [
-                        {"protocol": protocol, "port": 53}
-                        for protocol in ("UDP", "TCP")
-                    ],
-                },
-                *(
-                    {
-                        "to": [{"podSelector": {"matchLabels": {"app": app}}}],
-                        "ports": [{"protocol": "TCP", "port": port}],
-                    }
-                    for app, port in to_apps.items()
-                ),
-                {"to": [{"ipBlock": {"cidr": "0.0.0.0/0", "except": PRIVATE_RANGES}}]},
-            ],
+            "egress": [dns, *rules, *([public] if internet else [])],
         },
     }
 
@@ -274,8 +308,8 @@ def default_ingressroutes(
                         "services": services,
                     }
                 ],
-                # The public host route's option: routers on one host that name different
-                # options fall back to the default, which requires no client certificate.
+                # The public host route's option: Traefik disables every router of a
+                # host whose routers name different options.
                 "tls": route_tls(ctx, "cloudflare-origin-pull"),
             },
         }
@@ -297,6 +331,7 @@ def ingressroutes(
     public_middlewares: Sequence[str] = (),
     pre_auth_middlewares: Sequence[str] = (),
     sticky: bool = False,
+    same_origin_only: bool = False,
 ) -> list[Manifest]:
     """The host routes to the Service `name`: the `.local.` route, then the public one.
 
@@ -326,6 +361,8 @@ def ingressroutes(
             Authelia's forward-auth would refuse.
         sticky: Set a cookie that keeps each browser on the pod that first answered it,
             until that pod stops serving. It has no effect with `native_lb`.
+        same_origin_only: Match a request only when it has no `Origin` header or its route's
+            own origin, WebSocket upgrades included.
     """
     domain = ctx["domain"]
     cookie = {"secure": True, "httpOnly": True, "sameSite": "lax"}
@@ -363,7 +400,7 @@ def ingressroutes(
                 "routes": [
                     {
                         "kind": "Rule",
-                        "match": f"Host(`{host}`)",
+                        **_host_match(host, same_origin_only),
                         "middlewares": [
                             {"name": limiter},
                             *middlewares,
@@ -377,6 +414,23 @@ def ingressroutes(
         }
         for host, limiter, suffix, tls_option, host_only in routes
     ]
+
+
+def same_origin_clause(host: str) -> str:
+    """The rule that matches a request with no `Origin` header, or with `host`'s own."""
+    return f"(!HeaderRegexp(`Origin`, `.*`) || Header(`Origin`, `https://{host}`))"
+
+
+def _host_match(host: str, same_origin_only: bool) -> Manifest:
+    """A host route's `match`, with the `priority` that keeps its rank.
+
+    Traefik ranks a route with no priority by the length of its rule, so the origin clause
+    would put the host route above a path route of the same host at priority 100.
+    """
+    rule = f"Host(`{host}`)"
+    if not same_origin_only:
+        return {"match": rule}
+    return {"match": f"{rule} && {same_origin_clause(host)}", "priority": len(rule)}
 
 
 def monitoring_route(

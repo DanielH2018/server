@@ -28,6 +28,22 @@
   "links": [],
   "panels": [
     {
+      "gridPos": {
+        "h": 3,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 5,
+      "options": {
+        "content": "**Alerts from the log store are not on this board.** `loki-homelab`'s ruler evaluates them and never writes `ALERTS`, the series every panel here reads. [Karma](https://karma.daniel-hunter.com/) and `probe.py monitors` list the ones firing.",
+        "mode": "markdown"
+      },
+      "title": "Not on this board",
+      "transparent": true,
+      "type": "text"
+    },
+    {
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -56,7 +72,7 @@
         "h": 9,
         "w": 8,
         "x": 0,
-        "y": 0
+        "y": 3
       },
       "id": 1,
       "options": {
@@ -161,7 +177,7 @@
         "h": 9,
         "w": 16,
         "x": 8,
-        "y": 0
+        "y": 3
       },
       "id": 2,
       "options": {
@@ -252,7 +268,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 9
+        "y": 12
       },
       "id": 3,
       "options": {
@@ -334,7 +350,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 21
+        "y": 24
       },
       "id": 4,
       "options": {

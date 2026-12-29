@@ -1,8 +1,8 @@
-"""Authelia's users database holds three users, and one bug would make them the same account.
+"""Authelia's users database holds four users, and one bug would make them the same account.
 
 `claude-ui` is the identity the headless UI tier logs in as, so it can reach the
 `two_factor` services (code-server, n8n, longhorn) without a code typed off a phone. Each
-user's argon2 digest is its own SOPS key, `authelia_password_argon2` and its two siblings. A
+user's argon2 digest is its own SOPS key, `authelia_password_argon2` and its three siblings. A
 template line that reads the wrong key hands two users one password, and nothing about that
 presents as a failure. Both accounts log in, both render their UIs, and the operator's
 password silently opens the tier that exists to be revocable on its own.
@@ -20,6 +20,7 @@ from renderer.renderer_lib.placeholders import Sentinels, placeholder_vars
 OPERATOR_PLACEHOLDER = "$argon2id$v=19$m=65536,t=3,p=4$operator"
 CLAUDE_PLACEHOLDER = "$argon2id$v=19$m=65536,t=3,p=4$claudeui"
 AGENT_PLACEHOLDER = "$argon2id$v=19$m=65536,t=3,p=4$claudeagent"
+UNIX_PLACEHOLDER = "$argon2id$v=19$m=65536,t=3,p=4$claudeunix"
 
 
 def users_database(secret: dict) -> dict:
@@ -41,26 +42,27 @@ def test_a_user_in_a_privileged_group_is_flagged():
 ROLE = K8S_ROLES / "authelia"
 
 
-def test_the_claude_agent_user_is_rendered_in_none_of_the_operators_groups():
+def test_the_browser_accounts_are_rendered_in_none_of_the_operators_groups():
     """Grafana maps `admins` to Admin and Headlamp binds `oidc:admins`; see the role defaults.
 
     The groups to keep it out of are the operator's own, read from the render, so a group
     added to the operator later is covered without editing this test.
     """
     live_users = users_database(authelia_doc("Secret", "authelia-config"))
-    agent = render_context(ROLE, strict=True)["authelia_k8s_agent_user"]
-    assert agent in live_users, (
-        f"the homelab-ui login the agent user holds needs this account; found "
-        f"{sorted(live_users)}"
+    ctx = render_context(ROLE, strict=True)
+    browsers = {ctx["authelia_k8s_agent_user"], ctx["authelia_k8s_claude_unix_user"]}
+    assert browsers <= live_users.keys(), (
+        f"a homelab-ui login needs each of these accounts; found {sorted(live_users)}"
     )
     operator_groups = {
         g
         for name, u in live_users.items()
-        if name != agent
+        if name not in browsers
         for g in u.get("groups") or []
     }
     assert "admins" in operator_groups, "the operator is no longer in `admins`"
-    assert carries_none_of(live_users[agent], operator_groups), live_users[agent]
+    for name in browsers:
+        assert carries_none_of(live_users[name], operator_groups), live_users[name]
 
 
 def test_each_user_renders_the_digest_resolved_for_that_user():
@@ -73,6 +75,7 @@ def test_each_user_renders_the_digest_resolved_for_that_user():
     operator = "operator"
     ctx = render_context(ROLE, strict=True)
     claude, agent = ctx["authelia_k8s_claude_user"], ctx["authelia_k8s_agent_user"]
+    unix = ctx["authelia_k8s_claude_unix_user"]
     secret: dict = as_object(
         yaml_fast.safe_load(
             render_role_template(
@@ -85,6 +88,7 @@ def test_each_user_renders_the_digest_resolved_for_that_user():
                     "authelia_password_argon2": OPERATOR_PLACEHOLDER,
                     "authelia_claude_password_argon2": CLAUDE_PLACEHOLDER,
                     "authelia_agent_password_argon2": AGENT_PLACEHOLDER,
+                    "authelia_claude_unix_password_argon2": UNIX_PLACEHOLDER,
                 },
             )
         ),
@@ -96,12 +100,16 @@ def test_each_user_renders_the_digest_resolved_for_that_user():
         operator: OPERATOR_PLACEHOLDER,
         claude: CLAUDE_PLACEHOLDER,
         agent: AGENT_PLACEHOLDER,
+        unix: UNIX_PLACEHOLDER,
     }
 
 
 # The keys each manage flag adds to the operator's own digest.
 _CLAUDE_KEYS = {"authelia_claude_password_argon2", "authelia_claude_totp_secret"}
-_AGENT_KEYS = {"authelia_agent_password_argon2"}
+_AGENT_KEYS = {
+    "authelia_agent_password_argon2",
+    "authelia_claude_unix_password_argon2",
+}
 _USER_KEYS = {"authelia_password_argon2"} | _CLAUDE_KEYS | _AGENT_KEYS
 
 

@@ -36,8 +36,9 @@ qbittorrent_k8s_mullvad_location: us-qas
 qbittorrent_k8s_mullvad_mod: linuxserver/mods:wireguard-mullvad@sha256:a4e68adaad6595913e3a9af9c2807b4ff4e32dbeef956d5ea43a7e79a98d8649
 
 # One /15 on purpose: the mod adds a route per entry, and 10.42.0.0/16 duplicates flannel's route,
-# which makes wg-quick tear the tunnel down. The /15 covers the pod and Service CIDRs.
-qbittorrent_k8s_lan_networks: "192.168.0.0/24,{{ lan_subnet }},172.16.0.0/12,10.42.0.0/15"
+# which makes wg-quick tear the tunnel down. The /15 covers the pod and Service CIDRs, and
+# nothing else stays off the tunnel.
+qbittorrent_k8s_lan_networks: "10.42.0.0/15"
 
 qbittorrent_k8s_secret_mount: /mullvad
 
@@ -54,3 +55,8 @@ k8s_claims:
   - name: "{{ qbittorrent_k8s_claim }}"
     storage_class: "{{ qbittorrent_k8s_storage_class }}"
     size: "{{ qbittorrent_k8s_size }}"
+  # The sidecar's mod cache (scripts/renderer/builders/wireguard.py), a few MB.
+  - name: qbittorrent-modcache
+    storage_class: longhorn-nobackup
+    no_backup_reason: a cache of the Mullvad mod, which any start downloads again
+    size: 128Mi

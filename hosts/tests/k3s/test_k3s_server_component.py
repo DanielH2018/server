@@ -10,10 +10,12 @@ The renders read the tracked secrets, as `test_host_package_two_writers.py` does
 credential another component adds to the package cannot refuse them.
 """
 
+import re
 import shutil
 
 import pytest
 from _helpers import load_yaml
+from _k8s_render import render_role_template
 from lib import yaml_fast
 from lib.estate import host_vars
 from lib.json_types import as_object
@@ -227,8 +229,15 @@ def test_shutdown_stops_workloads_before_longhorn_and_longhorn_before_system_pod
 
 
 def test_the_whole_shutdown_fits_inside_the_ups_low_battery_margin(node_package):
-    """An FSD raised at battery.runtime.low leaves 120 s, and poweroff waits on kubelet's lock."""
-    assert sum(shutdown_groups(node_package).values()) < 120
+    """An FSD at low runtime leaves only that much battery, and poweroff waits on kubelet's lock."""
+    [runtime_low] = re.findall(
+        r"override\.battery\.runtime\.low = (\d+)",
+        render_role_template("nut", "config-secret.yaml"),
+    )
+    # Out of it: a reading up to 30 s old, and the 120 s a slow stop can wait on a lost iSCSI
+    # disk after the pods.
+    room = int(runtime_low) - 30 - 120
+    assert sum(shutdown_groups(node_package).values()) < room
 
 
 def test_logind_lets_kubelet_delay_the_shutdown_for_every_group(node_package):

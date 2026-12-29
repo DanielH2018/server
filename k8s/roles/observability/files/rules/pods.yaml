@@ -1,4 +1,4 @@
-# The pod producers: autofix-bridge, the two cloudflare-ddns Deployments, the n8n-export
+# The pod producers: autofix-bridge, the cloudflare-ddns Deployment, the n8n-export
 # CronJob's freshness, and the karakeep-archive-pruner and longhorn-seed CronJobs' runs.
 # Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim. A pod exports
 # its verdict through a metrics endpoint rather than a textfile or a Pushgateway. This file's
@@ -8,7 +8,7 @@
 # - autofix-bridge serves `homelab_check_*` on the `autofix-bridge` scrape job, the series shape
 #   of monitor-bridge's check exporter (bridge-exporter.yaml) and of the crowdsec sidecar's. Its
 #   one `check` is `arr-autoblock`.
-# - favonia's cloudflare-ddns image serves no metrics, so the Deployments' availability is the
+# - favonia's cloudflare-ddns image serves no metrics, so the Deployment's availability is the
 #   Prometheus half. The update-line half is a LogQL rule in loki-homelab's homelab-logs.yaml,
 #   which never reaches `ALERTS`, so nothing here can see it.
 # - kube-state-metrics exports each CronJob's `kube_cronjob_status_last_successful_time`, which
@@ -93,11 +93,9 @@ groups:
       - alert: CloudflareDdnsUnavailable
         expr: |
           (
-              kube_deployment_status_replicas_available{namespace="homelab", deployment=~"cloudflare-ddns-(direct|proxied)"} == 0
+              kube_deployment_status_replicas_available{namespace="homelab", deployment="cloudflare-ddns"} == 0
             or
-              absent(kube_deployment_status_replicas_available{namespace="homelab", deployment="cloudflare-ddns-direct"})
-            or
-              absent(kube_deployment_status_replicas_available{namespace="homelab", deployment="cloudflare-ddns-proxied"})
+              absent(kube_deployment_status_replicas_available{namespace="homelab", deployment="cloudflare-ddns"})
           )
           unless on () (up{job="kube-state-metrics"} == 0)
         for: 10m

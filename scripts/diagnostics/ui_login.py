@@ -30,9 +30,9 @@ Usage:
     uv run python scripts/diagnostics/ui_login.py --domain         # print the domain (ui_mcp.sh reads it)
 
 The two tiers log in as DIFFERENT users, and neither is the operator. The one_factor tier is
-`claude-agent`. The two_factor tier is `claude-ui`, an Authelia identity that exists
-only for this script — its password and its TOTP shared secret are both SOPS values, and
-the code is derived here rather than typed.
+`claude-agent`, or `claude-unix` for the UNIX user `claude`. The two_factor tier is `claude-ui`,
+an Authelia identity that exists only for this script — its password and its TOTP shared secret
+are both SOPS values, and the code is derived here rather than typed.
 
 That split is what makes the two_factor tier unattended. code-server, n8n and longhorn are
 `two_factor` (`k8s/roles/authelia/templates/config/configuration.yml.j2`), so a one_factor cookie
@@ -50,15 +50,21 @@ long form.
 drifted from the row in Authelia's database.
 
 The agent user `claude` has no age key, so it reads none of those SOPS values. Where
-`~/.config/homelab-ui/credentials.json` exists, the one_factor tier takes the `claude-agent` login
-and the domain from it: the `claude-code` host component writes it as a 0600 file. The file wins
-over SOPS, where every other account reads `authelia_agent_password`. The two_factor tier
-never reads the file, because that account has no TOTP registration.
+`~/.config/homelab-ui/credentials.json` exists, the one_factor tier takes the username, the
+password and the domain from it: daniel-box's host package writes it as a 0600 file for
+`claude-unix`. The file wins over SOPS, where every other UNIX user reads
+`authelia_agent_password`. The two_factor tier never reads the file, because that account has no
+TOTP registration.
+
+A refused password is not posted again for REFUSED_HOLD seconds, and one UNIX user posts one
+password at a time. Authelia bans an address after three refused passwords, and every session on
+a host shares an address.
 
 Exit 0 = a usable state file is on disk. Exit 1 = it is missing, expired or rejected.
 """
 
 import base64
+import fcntl
 import hashlib
 import hmac
 import json
@@ -135,16 +141,19 @@ def one_factor_login(
 ) -> tuple[str, str]:
     """(username, password) for the one_factor tier: the agent's file wins over SOPS.
 
-    Both sources hold the `claude-agent` account. No tier signs in as the operator.
+    The file holds `claude-unix`, and SOPS `claude-agent`. No tier signs in as the operator.
     """
     if creds is not None:
         return creds["username"], creds["password"]
     return AGENT_USER, read_secret("authelia_agent_password")
 
 
-def tier_user(two_factor: bool) -> str:
+def tier_user(two_factor: bool, creds_path: str = AGENT_CREDENTIALS_PATH) -> str:
     """The Authelia account a tier's state file must hold."""
-    return CLAUDE_USER if two_factor else AGENT_USER
+    if two_factor:
+        return CLAUDE_USER
+    creds = agent_credentials(creds_path)
+    return creds["username"] if creds else AGENT_USER
 
 
 def derive_totp(
@@ -201,6 +210,11 @@ FIRST_FACTOR_LIFETIME = 29 * 24 * 3600
 TWO_FACTOR_LIFETIME = 3600
 
 TIMEOUT = 15
+
+# Longer than Authelia's `regulation.find_time`, so one UNIX user has at most one refused password
+# in a window; test_ui_login.py compares the two.
+REFUSED_HOLD = 300
+REFUSED_FILE = "authelia-refused-at"
 
 
 def state_path(two_factor: bool = False, state_dir: str = STATE_DIR) -> str:
@@ -317,6 +331,54 @@ def post_json(host: str, path: str, body: str, cookie: str | None = None) -> str
             return f.read()
 
 
+def first_factor(
+    host: str,
+    user: str,
+    password: str,
+    remember: bool,
+    state_dir: str,
+    post: Callable[[str, str, str], str] = post_json,
+    clock: Callable[[], float] = time.time,
+) -> str:
+    """Post one password to the portal and return the session cookie.
+
+    REFUSED_FILE holds the time of the last refused password. Its lock makes sessions that
+    start together take turns, so the second one reads what the first one recorded.
+
+    Raises:
+        SystemExit: Authelia issued no cookie, or refused a password less than REFUSED_HOLD
+            seconds ago, in which case nothing is posted.
+    """
+    fd = os.open(os.path.join(state_dir, REFUSED_FILE), os.O_RDWR | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "r+") as refused_at:
+        fcntl.flock(refused_at, fcntl.LOCK_EX)
+        wait = float(refused_at.read() or 0) + REFUSED_HOLD - clock()
+        if wait > 0:
+            raise SystemExit(
+                f"authelia refused a login from this account, so none was tried; retry in "
+                f"{int(wait) + 1}s"
+            )
+        body = json.dumps(
+            {
+                "username": user,
+                "password": password,
+                "keepMeLoggedIn": remember,
+                "targetURL": f"https://{host}/",
+            }
+        )
+        cookie = parse_set_cookie(post(host, "/api/firstfactor", body))
+        if cookie is None:
+            refused_at.seek(0)
+            refused_at.truncate()
+            refused_at.write(str(clock()))
+            raise SystemExit(
+                f"authelia issued no session cookie — check {user}'s password "
+                "in secrets/values/ (a wrong password still answers HTTP 200). A password "
+                f"change that is still deploying refuses it too; retry in {REFUSED_HOLD}s"
+            )
+        return cookie
+
+
 def mint(
     two_factor: bool = False, totp_code: str | None = None, state_dir: str = STATE_DIR
 ) -> str:
@@ -340,22 +402,9 @@ def mint(
         user, password = one_factor_login(agent_credentials(), core.sops_extract)
     host = portal_host(domain)
 
-    body = json.dumps(
-        {
-            "username": user,
-            "password": password,
-            # A two_factor session is deliberately short-lived; see TWO_FACTOR_LIFETIME.
-            "keepMeLoggedIn": not two_factor,
-            "targetURL": f"https://{host}/",
-        }
-    )
-
-    cookie = parse_set_cookie(post_json(host, "/api/firstfactor", body))
-    if cookie is None:
-        raise SystemExit(
-            f"authelia issued no session cookie — check {user}'s password "
-            "in secrets/values/ (a wrong password still answers HTTP 200)"
-        )
+    os.makedirs(state_dir, mode=0o700, exist_ok=True)
+    # A two_factor session is deliberately short-lived; see TWO_FACTOR_LIFETIME.
+    cookie = first_factor(host, user, password, not two_factor, state_dir)
 
     if two_factor:
         answer = post_json(
@@ -377,7 +426,6 @@ def mint(
     lifetime = TWO_FACTOR_LIFETIME if two_factor else FIRST_FACTOR_LIFETIME
     state = build_storage_state(cookie, domain, int(time.time()) + lifetime)
     path = state_path(two_factor, state_dir)
-    os.makedirs(state_dir, mode=0o700, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         json.dump(state, f, indent=2)

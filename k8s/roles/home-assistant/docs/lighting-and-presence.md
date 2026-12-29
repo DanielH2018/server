@@ -61,7 +61,8 @@ and the bedtime/wake routines that drive them.
   accumulator stale. So the first turn after 30 s without a nudge re-seeds it from the live fan
   level; 30 s outlasts the ~6 s DREO ack, so a burst never re-seeds from its own echo. A turn
   engages `bedroom_fan_manual` and ignores the night/sleep caps — you are in control until a B4
-  tap or the morning reset clears the override. That includes a bump of the dial in bed at night.
+  tap, a wake, or a 09:00 reset on a day with no wake clears the override. That includes a bump of
+  the dial in bed at night.
   `fan_nudge_level` clamp math is a tested macro.
 - **Stale override restore after an unclean shutdown.** HA then restores a STALE
   `input_boolean` snapshot, so a node power-off can resurrect an overnight override until the
@@ -435,10 +436,12 @@ and the bedtime/wake routines that drive them.
   `alarm`). Everything else reads it together with the `input_datetime.bedroom_last_wake` stamp,
   through `wake_elapsed` (see *One anchor drives every wake* below). `bedroom_morning_reset` also has a `fallback` trigger at 09:00 that clears the
   overnight overrides (sleep mode, AL sleep, manual-off, fan-manual) on no-alarm days; only the
-  `alarm` trigger runs the ramp. **The fallback does not end a night whose wake is still to come or
+  `alarm` trigger runs the ramp. Once a wake has run that day, the fallback keeps fan-manual and does
+  not re-apply the fan, so a fan setting made after the wake stays. The next wake clears it, and so
+  does the next day's 09:00 if no wake ran that day. **The fallback does not end a night whose wake is still to come or
   running** (`night_ends_without_a_wake`), so night mode lasts until a late alarm. Someone up before
   that alarm gets no automatic light until it. Cancelling the alarm after 09:00 ends the night at that
-  moment, which also clears a manual-off or a fan override set that morning. No fallback follows a ramp
+  moment, which also clears a manual-off set that morning. No fallback follows a ramp
   that runs past 09:00, so an "off" or a B2 press during it lasts until button 1 or the next wake.
   The fallback re-applies natural lighting in ONE case — the night was
   still running and the lights were still on when it fired, so the

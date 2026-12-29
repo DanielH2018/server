@@ -30,6 +30,7 @@ rather than made byte-identical:
 
 import datetime as _dt
 import re
+from collections.abc import Collection, Mapping
 
 from lib.k8s_conditions import NO_CONDITION, ConditionStatus, parse_conditions
 
@@ -129,10 +130,24 @@ def check_freshness(
 # ── check 3: did a backup reach Error state? ─────────────────────────────────────────────────
 
 
+def _newest_completed(backup_items: list[dict]) -> dict[str, float]:
+    """Each volume's newest completed backup, as the epoch its snapshot was taken."""
+    newest: dict[str, float] = {}
+    for backup in longhorn_backups.completed(longhorn_backups.from_items(backup_items)):
+        at_s = rfc3339_to_epoch(backup.created)
+        if at_s is not None:
+            newest[backup.volume] = max(at_s, newest.get(backup.volume, at_s))
+    return newest
+
+
 def check_errored_backups(
     backup_items: list[dict], cutoff_s: float, error_max_age_hours: int
 ) -> tuple[int, str] | None:
-    """`backup_items` is `.items` of the backup list (`longhorn_backups.LIST_ARGS`)."""
+    """`backup_items` is `.items` of the backup list (`longhorn_backups.LIST_ARGS`).
+
+    A failed backup is not reported once a newer backup of its volume completed.
+    """
+    newest = _newest_completed(backup_items)
     names = []
     for item in backup_items:
         status = item.get("status") or {}
@@ -144,8 +159,10 @@ def check_errored_backups(
         if created_s is None or not (created_s > cutoff_s):
             continue
         meta = item.get("metadata") or {}
-        vol = (meta.get("labels") or {}).get("backup-volume") or "volume unknown"
-        names.append(f"{meta.get('name')} ({vol})")
+        vol = (meta.get("labels") or {}).get("backup-volume")
+        if vol and newest.get(vol, 0.0) > created_s:
+            continue
+        names.append(f"{meta.get('name')} ({vol or 'volume unknown'})")
     if not names:
         return None
     return 2, f"backups that failed in the last {error_max_age_hours}h: " + ", ".join(
@@ -302,10 +319,24 @@ def check_recent_budget(
 # ── check 6: did the JOB fail, rather than the backup? ───────────────────────────────────────
 
 
+# Longhorn labels each RecurringJob's Jobs with the job's name.
+_RECURRING_JOB_LABEL = "recurring-job.longhorn.io"
+
+
 def check_failed_jobs(
-    job_items: list[dict], cutoff_s: float, error_max_age_hours: int
+    job_items: list[dict],
+    backup_items: list[dict],
+    volumes_by_job: Mapping[str, Collection[str]],
+    cutoff_s: float,
+    error_max_age_hours: int,
 ) -> tuple[int, str] | None:
-    """`job_items` is `.items` from `kubectl get jobs.batch -o json`."""
+    """`job_items` is `.items` from `kubectl get jobs.batch -o json`.
+
+    A failed job is not reported once every volume of its RecurringJob has a backup that
+    completed after the failure. `volumes_by_job` maps a backup RecurringJob to its volumes;
+    a job it does not name, such as the trim, is reported.
+    """
+    newest = _newest_completed(backup_items)
     names = []
     for item in job_items:
         failed = parse_conditions(item).get("Failed", NO_CONDITION)
@@ -319,7 +350,12 @@ def check_failed_jobs(
         at_s = rfc3339_to_epoch(at)
         if at_s is None or not (at_s > cutoff_s):
             continue
-        names.append((item.get("metadata") or {}).get("name") or "")
+        meta = item.get("metadata") or {}
+        job = (meta.get("labels") or {}).get(_RECURRING_JOB_LABEL, "")
+        volumes = volumes_by_job.get(job)
+        if volumes and all(newest.get(vol, 0.0) > at_s for vol in volumes):
+            continue
+        names.append(meta.get("name") or "")
     if not names:
         return None
     return (

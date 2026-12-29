@@ -4,6 +4,9 @@ from renderer.builders import edge, workload
 from renderer.builders.payload import payload, role_file
 from renderer.builders.role import Context, Manifest
 
+# The positions volume, at the same path on the host and in the container.
+ALLOY_STORAGE = "/var/lib/alloy-positions"
+
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
@@ -55,7 +58,8 @@ def read_route(ctx: Context) -> Manifest:
     # The sources are the nodes' cni0 gateways and flannel.1 addresses. A host process
     # arrives as its node's cni0 gateway when Traefik's pod is on that node, and as its
     # flannel.1 address when it is on the other, so both lists are needed. The prefix still
-    # admits push and delete, because PathPrefix cannot exclude.
+    # admits push, because PathPrefix cannot exclude. Loki refuses a delete itself
+    # (`deletion_mode`).
     # DECIDED 2026-08-24: was PathPrefix(`/`) with the pod range 10.42.0.0/16 admitted,
     # which gave every pod the whole API of a Loki with no login. A NetworkPolicy cannot contain
     # it, because a request through this route carries Traefik's identity, not the sender's.
@@ -67,7 +71,7 @@ def read_route(ctx: Context) -> Manifest:
 
 
 def push_route(ctx: Context) -> Manifest:
-    """daniel-pi0's push-only door, a router of its own so the Pi gets no query and no delete.
+    """daniel-pi0's push-only door, a router of its own so the Pi gets no query.
 
     Push is a write to a store with no login, trusted by source address. Replace the trust
     with a credential if Loki gains auth.
@@ -181,8 +185,9 @@ def alloy(ctx: Context) -> list[Manifest]:
             "/etc/alloy/config.alloy",
             # Alloy binds 127.0.0.1 by default; the probes and the scrape need the pod IP.
             "--server.http.listen-addr=0.0.0.0:12345",
-            # The tailing cursor, on the positions volume.
-            "--storage.path=/var/lib/alloy/data",
+            # The tailing cursor, on the positions volume. Not below /var/lib/alloy, which the
+            # image keeps at 770 for its own user, so root with no capability cannot enter it.
+            f"--storage.path={ALLOY_STORAGE}",
             # Pi-hole blocks stats.grafana.org, so each report would spend its retries on
             # a name that never resolves.
             "--disable-reporting",
@@ -218,7 +223,7 @@ def alloy(ctx: Context) -> list[Manifest]:
         "volumeMounts": [
             {"name": "alloy-config", "mountPath": "/etc/alloy"},
             {"name": "alloy-varlog", "mountPath": "/var/log", "readOnly": True},
-            {"name": "alloy-positions", "mountPath": "/var/lib/alloy/data"},
+            {"name": "alloy-positions", "mountPath": ALLOY_STORAGE},
             {"name": "alloy-tmp", "mountPath": "/tmp"},
             *(
                 [{"name": "k8s-audit", "mountPath": audit_dir, "readOnly": True}]
@@ -296,7 +301,7 @@ def alloy(ctx: Context) -> list[Manifest]:
                                 # A directory of its own: Alloy cannot read Promtail's
                                 # positions.yaml.
                                 "hostPath": {
-                                    "path": "/var/lib/alloy-positions",
+                                    "path": ALLOY_STORAGE,
                                     "type": "DirectoryOrCreate",
                                 },
                             },

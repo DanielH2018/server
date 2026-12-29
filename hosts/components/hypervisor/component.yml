@@ -29,6 +29,7 @@ files:
   - {src: templates/etcd-drill-meta-data.j2, dst: /usr/lib/homelab/etcd-drill/meta-data}
   - {src: templates/etcd-drill-user-data.j2, dst: /usr/lib/homelab/etcd-drill/user-data.in}
   - {src: units/homelab-etcd-restore-drill.service.j2, dst: /usr/lib/systemd/system/homelab-etcd-restore-drill.service}
+  - {src: files/libvirtd-socket.conf, dst: /usr/lib/systemd/system/libvirtd.socket.d/50-homelab.conf}
 outputs:
   # The R2 bucket also holds every Longhorn backup, so the file is root-only (tmpfs between runs).
   - src: templates/etcd-drill-s3.env.j2

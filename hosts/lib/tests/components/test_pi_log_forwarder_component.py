@@ -31,6 +31,7 @@ UNITS = "/usr/lib/systemd/system"
 CONFIG = "/usr/lib/homelab/homelab-log-forwarder.conf"
 PUSH = "/usr/lib/homelab/log-forwarder-push"
 HOST_LOGS = "/var/log/pi-health"
+AUDIT_LOGS = "/var/log/audit"
 RSYSLOGD = shutil.which("rsyslogd", path="/usr/sbin:/sbin:/usr/bin")
 needs_rsyslogd = pytest.mark.skipif(
     RSYSLOGD is None, reason="rsyslogd is not installed"
@@ -95,9 +96,10 @@ class Pi:
     def __init__(self, root: Path, package: host_mode.Package):
         self.root = root
         self.loki = Loki([])
-        for name in ("state", "health"):
+        for name in ("state", "health", "audit"):
             (root / name).mkdir(parents=True)
         self.health = root / "health/health.log"
+        self.audit = root / "audit/audit.log"
         write_exec(root / "push", _text(package, PUSH))
         # A bare `logger` would write to this host's journal.
         (root / "bin").mkdir()
@@ -122,6 +124,7 @@ class Pi:
         for live, scratch in (
             ("/var/lib/homelab-log-forwarder", "state"),
             (HOST_LOGS, "health"),
+            (AUDIT_LOGS, "audit"),
         ):
             assert live in text, live
             text = text.replace(live, str(self.root / scratch))
@@ -178,6 +181,36 @@ def test_a_host_log_line_takes_the_time_it_starts_with_and_its_file_as_a_label(p
     }
     assert (when, text) == (f"{int(now.timestamp())}000000000", line)
     assert int(untimed) >= int(before) * 10**9
+
+
+@needs_rsyslogd
+def test_an_ssh_sign_in_is_the_only_audit_record_shipped(pi):
+    now = int(time.time()) - 60
+
+    def record(kind: str, exe: str, serial: int) -> str:
+        return (
+            f"type={kind} msg=audit({now}.582:{serial}): pid=1 auid=1000 msg='op=PAM:session_open "
+            f'acct="ubuntu" exe="{exe}" addr=192.0.2.7 res=success\'\x1dUID="root"'
+        )
+
+    sshd = "/usr/lib/openssh/sshd-session"
+    sign_in = record("USER_START", sshd, 3)
+    pi.audit.write_text(
+        "\n".join(
+            [
+                record("USER_START", "/usr/sbin/cron", 1),
+                record("USER_END", sshd, 2),
+                sign_in,
+                "",
+            ]
+        )
+    )
+    pi.health.write_text(f"{datetime.now(UTC).isoformat()} h t: other\n")
+    pi.start()
+    _wait_for(lambda: len(pi.loki.entries) >= 2, "the sign-in and the host line")
+    [shipped] = [entry for entry in pi.loki.entries if entry[0]["job"] == "audit"]
+    labels = {"job": "audit", "machine": "daniel-pi0", "filename": str(pi.audit)}
+    assert shipped == (labels, f"{now}582000000", sign_in)
 
 
 @needs_rsyslogd

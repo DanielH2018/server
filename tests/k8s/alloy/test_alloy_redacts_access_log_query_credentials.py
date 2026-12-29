@@ -9,16 +9,20 @@ The redaction has two ways to be wrong, and each has a test below:
   whole record does, and a count by parameter name stops working.
 
 The stages are READ OUT of the rendered config by `_alloy_pods_pipeline`. `probe.py` redacts the
-records already in Loki with the same names (`redact_log_secrets`), so the last two tests hold the
-two implementations equal: a name added to one and not the other fails here.
+records already in Loki with the same names (`redact_log_secrets`), so two tests hold the
+two implementations equal: a name added to one and not the other fails here. The sidecar replaces
+two of the values before they reach its stdout, and the last test holds it to these stages.
 """
 
 import re
+import shutil
 
 import pytest
 
 from _alloy_pods_pipeline import expressions_for, ship
+from _k8s_render import pod_spec, rendered_role_docs
 from diagnostics.probe_lib import core
+from lib.proc_testing import run
 
 SCOPED_CONTAINER = "access-log-rotate"
 
@@ -122,3 +126,40 @@ def test_probe_redacts_every_generic_name_alloy_does() -> None:
     for name in names:
         out = core.redact_log_secrets(f"/api/items?{name}={FAKE}")
         assert FAKE not in out, f"probe prints a {name}= value Alloy redacts"
+
+
+def _sidecar(lines: list[str]) -> list[str]:
+    """The lines as the sidecar prints them: its filter program, run by busybox's awk."""
+    script = next(
+        container["command"][-1]
+        for _role, _tpl, doc in rendered_role_docs("traefik")
+        if doc["kind"] == "Deployment"
+        for container in pod_spec(doc)["containers"]
+        if container["name"] == SCOPED_CONTAINER
+    )
+    program = re.search(r"^REDACT='(.*?)'$", script, re.MULTILINE | re.DOTALL)
+    assert program, "the sidecar's script defines no REDACT program"
+    busybox = shutil.which("busybox")
+    assert busybox is not None, "this test needs busybox, for its awk"
+    return run(
+        [busybox, "awk", program.group(1)],
+        input="\n".join(lines) + "\n",
+        check=True,
+    ).stdout.splitlines()
+
+
+def test_the_sidecar_replaces_its_two_values_as_alloy_does() -> None:
+    value = "f" * 64
+    lines = [
+        _access_line(path)
+        for path in (
+            f"/api/webhook/{value}",
+            f"/api/webhook/{value}/x?a=1",
+            f"/x?access_token={value}",
+            f"/x?a=1\\u0026access_token={value}/+=.\\u0026b=2",
+            "/api/webhooks?page=2",
+        )
+    ]
+    shipped = [_ship(line) for line in lines]
+    assert value not in "".join(shipped)
+    assert _sidecar(lines) == shipped
