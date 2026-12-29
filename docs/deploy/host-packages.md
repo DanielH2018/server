@@ -1102,6 +1102,24 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     ~/.local/bin/prek install
     ```
 
+1. Log the `claude` user in, and register its new signing key. A rebuilt host holds neither, and
+   `fanout.py place launch` refuses a host whose key is not registered. Open a shell as `claude`,
+   start `claude`, run `/login`, then exit:
+
+    ```bash
+    sudo machinectl shell claude@ /bin/bash -l
+    claude
+    ```
+
+    Then print the public key, and add it to the agent's GitHub account as a Signing Key:
+
+    ```bash
+    sudo cat /var/lib/claude/.ssh/git_signing_ed25519.pub
+    ```
+
+    The same two steps are part of
+    [bringing a peer up](../claude/sessions/claude-agent-user.md#the-fan-out-agent-on-daniel-server).
+
 The agent keeps the server token, because k3s documents no switch to an agent-scoped token for an
 agent that has already joined.
 

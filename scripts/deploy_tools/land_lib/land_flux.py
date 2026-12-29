@@ -4,7 +4,7 @@
 other boundary. `promotion.split_k8s` and the gate read which tags have a k8s entry, each one
 Flux applies (`k8s_tags_at`).
 `promotion.wait_on_promotion` runs
-`promote.py land-wait` in process (`run_land_wait`).
+`promote_lib/wait.py:land_wait` (`run_land_wait`).
 docs/deploy/landing/landing.md, *Which landings wait on promotion*, describes the wait. `pins` holds the reads
 the pin gate makes before a forward-only pin bump merges (`pin_reads.py`, `pin_gate.py`): Flux
 applies those pins on promotion, so their gate sits with the other Flux boundaries.
@@ -56,7 +56,7 @@ def run_land_wait(
     on_root_alone: Callable[[], None],
     on_ready: Callable[[int, int], None],
 ) -> WaitResult:
-    """`promote.py land-wait`, in process. Its ancestry reads run in `primary`."""
+    """`land_wait` against the live reads. Its ancestry reads run in `primary`."""
     reads = live_wait_reads(forge.connect(os.environ), primary)
     return land_wait(
         reads,

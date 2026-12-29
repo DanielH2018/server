@@ -89,7 +89,6 @@ def test_the_restore_drills_render_runs_and_a_suspending_render_names_its_cronjo
 def test_run_health_fails_the_drill_suspended_live_when_its_render_runs(capsys):
     code = health.run_health(
         "longhorn-restore-drill",
-        cluster="prod",
         served="prod",
         tools=fake_kubectl(lambda args: _cronjob(True) if "cronjob" in args else None),
         prom=QUIET,

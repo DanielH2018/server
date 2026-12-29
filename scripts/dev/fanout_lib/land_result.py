@@ -28,9 +28,9 @@ TRANSIENT_CAUSES = frozenset(
 )
 HOLD_OWN = "own"
 HOLD_OTHER = "other"
-# The verdicts whose `NEXT` row is `done`, for a reader that has a `VERDICT:` line and no
-# `LAND-RESULT:` line with a `next` field. `deferred` is finished: a host's updater applies
-# its package, and cc-wait ends it with exit 4, not 0.
+# The verdicts whose `NEXT` row is `done`, for a reader that goes by the verdict alone.
+# `deferred` is finished: a host's updater applies its package, and cc-wait ends it with exit 4,
+# not 0.
 FINISHED_VERDICTS = frozenset(
     verdict
     for (verdict, cause), action in NEXT.items()
@@ -64,15 +64,9 @@ def last_verdict(text: str) -> tuple[str, str]:
     return (matches[-1].group(1), matches[-1].group(0)) if matches else ("", "")
 
 
-def finished(result: Mapping[str, str], verdict: str = "") -> bool:
-    """Whether the landing left nothing to do: its `next` is `done`.
-
-    A `LAND-RESULT:` line from before land.sh printed `next`, or no line at all, falls back to
-    `FINISHED_VERDICTS` over the line's verdict, else over `verdict`.
-    """
-    if "next" in result:
-        return result["next"] == NEXT_DONE
-    return (result.get("verdict") or verdict) in FINISHED_VERDICTS
+def finished(result: Mapping[str, str]) -> bool:
+    """Whether the landing left nothing to do: its `next` is `done`."""
+    return result.get("next") == NEXT_DONE
 
 
 def another_has_it(result: Mapping[str, str]) -> bool:

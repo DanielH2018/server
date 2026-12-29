@@ -3,8 +3,9 @@
 `next_action` is total: it never raises for any verdict, cause and exit code, because
 `result_line` calls it just above the `VERDICT:` line. It returns None only for a landing that
 named no verdict. A cause the table does not name decides nothing, so it reads as no cause.
-A `VerdictFile` reads back the cause it was written with, whatever the detail holds, and the
-line too, with any character UTF-8 cannot hold read back as its `\\uXXXX` escape.
+A `VerdictFile` reads back the cause and the `LAND-RESULT:` line it was written with, whatever
+the detail holds, and the line too, with any character UTF-8 cannot hold read back as its
+`\\uXXXX` escape.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_outcome_properties.py
@@ -41,16 +42,17 @@ def test_next_action_names_a_row_exactly_when_the_landing_named_a_verdict(
     st.text(st.characters(exclude_characters="\r")),
     st.one_of(st.just(""), st.sampled_from(list(Cause))),
     st.sampled_from([1, 75]),
+    st.sampled_from(["", "LAND-RESULT: verdict=refused pr=7"]),
 )
-@example(verdict=Verdict.REFUSED, detail="\ud800", cause="", rc=1)
+@example(verdict=Verdict.REFUSED, detail="\ud800", cause="", rc=1, result="")
 def test_a_verdict_file_reads_back_the_line_and_cause_it_was_written_with(
-    tmp_path_factory, verdict, detail, cause, rc
+    tmp_path_factory, verdict, detail, cause, rc, result
 ):
     """A detail of any text, a newline, a `cause=` line or a lone surrogate included, never shifts the cause."""
     path = tmp_path_factory.mktemp("verdict") / "7.verdict"
     line = Outcome(rc, detail, verdict).file_line()
-    VerdictFile(line, cause).write(str(path))
+    VerdictFile(line, cause, result).write(str(path))
     utf8_line = line.encode("utf-8", "backslashreplace").decode("utf-8")
     assert VerdictFile.parse(path.read_text(encoding="utf-8")) == VerdictFile(
-        utf8_line, cause
+        utf8_line, cause, result
     )

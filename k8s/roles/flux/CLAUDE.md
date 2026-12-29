@@ -211,7 +211,8 @@ that the digest has no referrer and no legacy `.sig` tag
 (`tests/repo/ci_workflows/test_promote_drill_workflow.py::test_the_refusal_step_passes_only_on_a_registry_that_holds_no_signature`). GHCR serves no referrers API, so
 cosign keeps a digest's bundle in the referrers tag `sha256-<hex>`.
 
-The first drill's record, a false green and its re-dispatch, is in `docs/deploy/flux-deploy-plane.md`, *The first verify drill*.
+`docs/deploy/flux-deploy-plane.md`, *Why it works this way*, records the first dispatch's
+false green.
 
 ## `PROMOTE_TOKEN` and the GitHub App credentials rotate operator-only, and each reaches the cluster differently
 

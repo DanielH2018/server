@@ -33,8 +33,6 @@ from pathlib import Path
 from _hook_common import primary_checkout
 
 GATE_SUBCOMMANDS = frozenset({"health"})
-# The root options of `probe_lib/cli_parser.py:root_parser` that take a separate value.
-_VALUED_ROOT_OPTIONS = frozenset({"--cluster"})
 _READ_PATHS = ("k8s", "estate", "scripts")
 # How many stale files the denial lists by name.
 _SHOWN = 3
@@ -56,23 +54,6 @@ def _git(tree: Path, *args: str) -> subprocess.CompletedProcess | None:
         return None
 
 
-def _subcommand(args: Sequence[str]) -> str | None:
-    """The probe subcommand in `args`, the words after `probe.py`, or None when there is none.
-
-    Skips the root options, and the separate value of each one in `_VALUED_ROOT_OPTIONS`, so
-    `--cluster stage health x` reads as `health` rather than `stage`.
-    """
-    skip = False
-    for word in args:
-        if skip:
-            skip = False
-        elif word in _VALUED_ROOT_OPTIONS:
-            skip = True
-        elif not word.startswith("-"):
-            return word
-    return None
-
-
 def _gate_run(words: Sequence[str], cwd: Path) -> tuple[Path, Sequence[str]] | None:
     """The probe's checkout and its arguments, when this stage is a gate run; else None.
 
@@ -86,7 +67,9 @@ def _gate_run(words: Sequence[str], cwd: Path) -> tuple[Path, Sequence[str]] | N
     at = names.index("probe.py")
     if at and names[0] not in ("uv", "python", "python3"):
         return None
-    if _subcommand(words[at + 1 :]) not in GATE_SUBCOMMANDS:
+    # No root option of probe.py takes a value, so the first non-flag word is the subcommand.
+    subcommand = next((w for w in words[at + 1 :] if not w.startswith("-")), None)
+    if subcommand not in GATE_SUBCOMMANDS:
         return None
     script = cwd / Path(words[at]).expanduser()
     return script.resolve().parents[2], words[at + 1 :]

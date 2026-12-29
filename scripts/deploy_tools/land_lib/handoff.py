@@ -3,8 +3,8 @@
 The `claude` agent user's login profile sets `LAND_HANDOFF_UNIT=homelab-claude-land`. That user
 has no sudo, so a landing it ran itself would fail at the deploy. Instead `land.sh` starts `<unit>@<pr>.service`, which runs land.sh as the
 operator under the landing policy (`policy.py`), and reports that landing's result as its own:
-the line and cause the unit wrote to its `--verdict-file`, and land.sh's exit code
-(`landing_code`).
+the `LAND-RESULT:` line, the result line and the cause the unit wrote to its `--verdict-file`,
+and land.sh's exit code (`landing_code`).
 `land.py` runs the handoff inside the same `--detach` fork as a landing, so
 `land.sh ... --detach && cc-wait land <pr>` works unchanged for that user.
 
@@ -16,8 +16,8 @@ headers to the unit's journal, and `systemctl start` blocks for the whole landin
 relay, a detached handoff's log held one `== handing ...` line for the whole run, so `cc-wait
 land` reported no progress until the verdict. `land_through_unit` follows the journal while the
 start blocks and copies each `== ` line, which `land_probe.read` reports as the landing's phase.
-It copies nothing else: a relayed `VERDICT:` or `land:` line would displace the one this module
-prints, because `detach.verdict_in` reads the first `VERDICT:` and `detach.error_in` the last
+It copies nothing else: a relayed `VERDICT:`, `LAND-RESULT:` or `land:` line would displace the
+one this module prints, because `detach` reads the first `VERDICT:` and `LAND-RESULT:` and the last
 `land:`.
 """
 
@@ -31,6 +31,7 @@ from pathlib import Path as _Path
 
 from deploy_tools.land_lib import verdict_map
 from deploy_tools.land_lib.core.landing_state import State
+from deploy_tools.land_lib.ledger import Ledger, result_line
 from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.outcome import (
     PENDING,
@@ -167,9 +168,9 @@ def land_through_unit(
     gives it and the unit's cause, which `land.py` records in this user's `verdict_log`. A
     landing that stopped before the unit wrote a cause has none.
 
-    Prints the unit's `VERDICT:` line to stdout. When the landing stopped without one, prints
-    `land: <why>` to stderr and a `VERDICT:` line of its own for an exit 1 or 75, as a landing
-    run here would. A verdict file the unit did not write during this start is an
+    Prints the unit's `LAND-RESULT:` and `VERDICT:` lines to stdout. When the landing stopped
+    without a verdict, prints `land: <why>` to stderr, and a `LAND-RESULT:` line and a
+    `VERDICT:` line of its own for an exit 1 or 75, as a landing run here would. A verdict file the unit did not write during this start is an
     earlier landing's, and is never reported as this one's.
 
     `follow` starts a reader of the unit's journal from a given epoch second; while the start
@@ -218,6 +219,8 @@ def land_through_unit(
             stopped.group(2),
             cause=written.cause,
         )
+    if written.result:
+        print(written.result)
     print(line)
     recorded = _status(systemctl, instance).get("ExecMainStatus", "")
     return landing_code(written.cause, recorded), written
@@ -226,11 +229,13 @@ def land_through_unit(
 def _stopped(
     pr: str, rc: int, msg: str, verdict: str | None = None, cause: str = ""
 ) -> tuple[int, VerdictFile]:
-    """Print the line `Outcome` gives `rc` for `msg`, as `Landing.die` does; `cause` is the unit's."""
+    """Print the lines a landing that ended `rc` for `msg` prints; `cause` is the unit's."""
     # A STOPPED line from the unit names the PR already.
     detail = msg if msg.startswith(f"PR #{pr} ") else f"PR #{pr} — {msg}"
     outcome = Outcome(rc, detail, verdict, error=msg)
     # This process has no `Landing`: the unit's landing writes the PR's states.
     verdict_map.check(State.HANDED_OFF, outcome.verdict)
+    result = result_line(Ledger(pr=pr, t_start=0.0, cause=cause), outcome)
+    print(result)
     outcome.emit()
-    return rc, VerdictFile(outcome.file_line(), cause)
+    return rc, VerdictFile(outcome.file_line(), cause, result)

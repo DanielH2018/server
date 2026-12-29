@@ -188,7 +188,6 @@ def flux_args() -> list[str]:
 
 
 def read_flux(
-    cluster: str = DEFAULT_CLUSTER,
     read: Callable[..., JsonObject | None] = kubectl_json,
 ) -> list[dict]:
     """Every Kustomization and OCIRepository in `flux-system`.
@@ -197,10 +196,10 @@ def read_flux(
       FluxUnreadable: kubectl failed, timed out or is missing, or listed no Kustomization at all. Flux
         always holds the root `homelab`, so an empty list is a failed read, never "nothing
         to report".
-      lib.kubectl.WrongCluster: the local kubectl serves another cluster.
+      lib.kubectl.WrongCluster: the local kubectl cannot be confirmed to serve our cluster.
     """
     try:
-        doc = read(cluster, *flux_args())
+        doc = read(DEFAULT_CLUSTER, *flux_args())
     except MissingKubectl as exc:
         raise FluxUnreadable(str(exc)) from exc
     except subprocess.TimeoutExpired as exc:
@@ -473,7 +472,7 @@ def run_flux(
         print(" ".join(kubectl_argv(*flux_args())))
         return 0
     try:
-        items = read_flux(getattr(ns, "cluster", DEFAULT_CLUSTER), read=read)
+        items = read_flux(read=read)
     except FluxUnreadable as exc:
         print(f"flux: {exc}", file=_sys.stderr)
         return PROBE_UNREADABLE

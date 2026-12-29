@@ -61,7 +61,7 @@ class Cause(StrEnum):
     The verdict alone cannot tell a tag nothing applies from a held promotion or a failed soak,
     and each of those needs a different next action.
 
-    PROMOTE_* NAME HOW A WAIT ON PROMOTION ENDED (`promote.py land-wait`), for a PR whose tag
+    PROMOTE_* NAME HOW A WAIT ON PROMOTION ENDED (`promote_lib/wait.py:land_wait`), for a PR whose tag
     Flux applies. `promote-held` is DEPLOY_HOLD holding, beside `deploy-failed`.
     `soak-failed` is R's `flux/soak` reading a `failure` that the `soak` Kustomization
     confirms, beside `deploy-failed`, read before `verify` writes the hold that would end the
@@ -412,6 +412,8 @@ class Outcome(Exception):
         return f"STOPPED: rc={self.rc} {self.recorded}"
 
 
+# The machine line land.sh prints just above its `VERDICT:` line (`ledger.result_line`).
+RESULT_PREFIX = "LAND-RESULT:"
 # Opens a verdict file's last line, which holds the landing's `Cause`.
 _CAUSE_PREFIX = "cause="
 # A verdict file's whole text while its landing runs.
@@ -420,27 +422,34 @@ PENDING = "PENDING"
 
 @dataclass(frozen=True)
 class VerdictFile:
-    """What `--verdict-file` holds: the landing's result line, then its cause.
+    """What `--verdict-file` holds: the result line, the `LAND-RESULT:` line, then the cause.
 
     A lander unit hands this file to the agent that started it, instead of the landing's whole
-    output, as renovate-agent's lander does with its own verdict file. The cause rides along
-    because the unit records it in the operator's verdict log, which the agent cannot read.
+    output, as renovate-agent's lander does with its own verdict file. The `LAND-RESULT:` line
+    rides along for the programs that read a landing's log, and the cause because the unit
+    records it in the operator's verdict log, which the agent cannot read.
 
     Attributes:
         line: `PENDING` while the landing runs, then `Outcome.file_line`.
         cause: The landing's `Cause`, or "" for none.
+        result: The `LAND-RESULT:` line the landing printed, or "" for one that printed none.
     """
 
     line: str
     cause: str = ""
+    result: str = ""
 
     @classmethod
     def parse(cls, text: str) -> "VerdictFile":
-        """The file's `text` read back; a file with no cause line reads as no cause."""
+        """The file's `text` read back; a line the file lacks reads as ""."""
         body, _, last = text.rstrip("\n").rpartition("\n")
-        if last.startswith(_CAUSE_PREFIX):
-            return cls(body.strip(), last.removeprefix(_CAUSE_PREFIX))
-        return cls(text.strip())
+        if not last.startswith(_CAUSE_PREFIX):
+            return cls(text.strip())
+        cause = last.removeprefix(_CAUSE_PREFIX)
+        line, _, result = body.rpartition("\n")
+        if result.startswith(RESULT_PREFIX):
+            return cls(line.strip(), cause, result)
+        return cls(body.strip(), cause)
 
     def write(self, path: str) -> None:
         """Replace `path` with this, whole: a reader sees the old file or the new one, never half.
@@ -451,9 +460,15 @@ class VerdictFile:
         target = Path(path)
         tmp = target.with_name(target.name + ".tmp")
         # A one-line PENDING keeps a reader that predates the cause line on its no-verdict path.
-        cause = "" if self.line == PENDING else f"{_CAUSE_PREFIX}{self.cause}\n"
+        # The cause stays last: the unit and its reader run from different checkouts.
+        lines = [self.line]
+        if self.line != PENDING:
+            lines += [self.result] if self.result else []
+            lines.append(f"{_CAUSE_PREFIX}{self.cause}")
         tmp.write_text(
-            f"{self.line}\n{cause}", encoding="utf-8", errors="backslashreplace"
+            "".join(f"{each}\n" for each in lines),
+            encoding="utf-8",
+            errors="backslashreplace",
         )
         tmp.replace(target)
 

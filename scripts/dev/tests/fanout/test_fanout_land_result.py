@@ -36,4 +36,4 @@ def test_a_refusal_before_the_merge_parks_with_the_command_that_re_lands_it():
 def test_a_deferral_the_gate_gave_up_on_is_not_finished_though_its_verdict_is():
     result = {"verdict": "deferred", "cause": "gate-unreadable", "next": "rerun"}
     assert not land_result.finished(result)
-    assert land_result.finished({"verdict": "deferred"})
+    assert land_result.finished({"verdict": "deferred", "next": "done"})
