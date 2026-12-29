@@ -13,11 +13,10 @@ See repo-root `CLAUDE.md`.
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-## Edit the cluster identity and the Prometheus proxy Role in the builder, and the OIDC secret in the defaults
+## Edit the cluster identity in the builder, and the OIDC secret in the defaults
 
-- Manifests: `k8s/roles/headlamp/builder.py`. Three carry a rule of their own.
-  `k8s/roles/headlamp/builder.py:cluster_rbac` holds the cluster identity,
-  `k8s/roles/headlamp/builder.py:prometheus_proxy_rbac` holds the Prometheus proxy Role, and
+- Manifests: `k8s/roles/headlamp/builder.py`. Two carry a rule of their own.
+  `k8s/roles/headlamp/builder.py:cluster_rbac` holds the cluster identity, and
   `k8s/roles/headlamp/defaults/main.yml:render_secrets` holds the OIDC client secret.
 - **A CRD group missing from `headlamp_k8s_crd_api_groups` degrades silently.** The UI loads and
   that resource list is just empty. `cluster_rbac` grants the built-in `view`
@@ -27,17 +26,17 @@ See repo-root `CLAUDE.md`.
   found" but not "forbidden". Flux's six groups stay off the list, because the vendored
   `flux-view-flux-system` aggregates them into `view`
   (`tests/k8s/rbac/test_aggregated_clusterroles.py` pins them).
-- **The observability-namespace Prometheus proxy grant is deferred**: `builder.py:deferred`
-  writes it, so the Kustomization `headlamp-deferred` applies it.
+- **`builder.py:deferred` writes an empty document**, so `headlamp-deferred` prunes what it
+  applied before. Remove the function only after that prune.
 
 ## Keep the ServiceAccount and the OIDC Group bound together in every binding
 
-Each binding in the builder's `rbac.yaml` and `rbac-observability.yaml` names two
+Each binding in the builder's `rbac.yaml` names two
 subjects: the ServiceAccount, and the `headlamp_k8s_oidc_group` Group. They are deliberately the same grant twice.
 
 - **A binding the Group is missing from is an empty resource list**, behind a login that
   succeeded, with nothing logged. `test_headlamp_oidc_group_is_bound_wherever_the_serviceaccount_is`
-  in `tests/k8s/rbac/test_k8s_manifests_rbac.py` is the guard; adding a fourth binding for
+  in `tests/k8s/rbac/test_k8s_manifests_rbac.py` is the guard; adding a binding for
   the SA alone is what it exists to catch.
 - **The SA is bound beside the Group.** A signed-in browser uses the Group's grants, not the
   SA's. Dropping the SA's bindings is a separate change.
@@ -71,20 +70,17 @@ A login stands on three live pieces: the API server's trust in Authelia
 - **`headlamp_k8s_oidc_scopes` omits `openid` on purpose**; Headlamp prepends it. `groups` is
   the scope that carries the RBAC subject.
 
-## Read GET /plugins before adding a plugin; the Prometheus charts reading No Data is known
+## Read GET /plugins before adding a plugin
 
-`k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md` is the full account. Three rules stay here:
+`k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md` is the full account. Two rules stay here:
 
 - **The image bundles the Prometheus plugin.** Read `GET /plugins` on the live pod before
   adding one; the first cut of this role installed a second copy of a plugin already shipped.
 - **Extra plugins are one entry each in `headlamp_k8s_plugins`** (name, version, sha256,
   optional `asset_prefix`). Flux is the one entry; its writes fail as Forbidden by design. A
   bad digest or an unreachable GitHub fails the pod rather than starting a plugin-less dashboard.
-- **The Prometheus charts read `No Data` for CPU, network and filesystem; memory works.** The
-  plugin's `rate(...[1m])` meets a 1m cadvisor scrape. Charts are off per browser; no IaC can
-  pre-enable them.
 
-## Flux applies the role with a negative self-test; the observability RBAC is the `headlamp-deferred` document
+## Flux applies the role with a negative self-test
 
 - Flux applies the role (its entry is in `k8s/services.yml`). Renovate may automerge its image
   bumps (`k8s_autodeploy: true`): it is a stateless RollingUpdate Deployment with a
@@ -96,7 +92,4 @@ A login stands on three live pieces: the API server's trust in Authelia
   (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
   The internet carries the public OIDC issuer and the plugin download. The policy has a file of
   its own, `networkpolicy-egress.yaml`, so a change to it does not rerun `headlamp-verify`.
-- The observability RBAC is the `headlamp-deferred` document, which depends on `headlamp` and
-  `observability`.
-- `k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md`, *The negative self-test and the deferred
-  observability RBAC*, has the rest.
+- `k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md`, *The negative self-test*, has the rest.

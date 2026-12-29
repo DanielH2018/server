@@ -1,6 +1,6 @@
 """The first PR of *Retiring a flux-owned service* in docs/deploy/flux-deploy-plane.md, rendered.
 
-headlamp stands in for a retiring service with a deferred file. `<tag>-deferred` keeps
+netpol-baseline stands in for a retiring service with a deferred file. `<tag>-deferred` keeps
 `deletionPolicy: Orphan`, so only its inventory prune deletes its objects, and that needs the
 Kustomization to outlive them.
 
@@ -15,9 +15,9 @@ from lib.git import extract
 from lib.repo_paths import REPO
 from validate import render_diff_gates as gate
 
-ROLES = ("headlamp",)
-ROLE = "k8s/roles/headlamp"
-DEFERRED = "headlamp-deferred"
+ROLES = ("netpol-baseline",)
+ROLE = "k8s/roles/netpol-baseline"
+DEFERRED = "netpol-baseline-deferred"
 
 
 def _rewrite_deferred_files(tree: Path, statement: str) -> None:
@@ -45,10 +45,13 @@ def test_an_emptied_deferred_file_keeps_the_kustomization_and_drops_every_object
     _rewrite_deferred_files(tmp_path, "files = {name: [] for name in files}")
     head = gate.snapshot(tmp_path, ROLES)
     assert head.deferred[DEFERRED].keys() == head_snapshot.deferred[DEFERRED].keys()
-    lost = set(head_snapshot.objects["headlamp"]) - set(head.objects["headlamp"])
+    before, after = head_snapshot.objects[ROLES[0]], head.objects[ROLES[0]]
+    lost = set(before) - set(after)
     assert {(i.split("/")[0], i.split("/")[-1]) for i in lost} == {
-        ("Role", "headlamp-prometheus-proxy"),
-        ("RoleBinding", "headlamp-prometheus-proxy"),
+        ("NetworkPolicy", "alertmanager-callers"),
+        ("NetworkPolicy", "loki-callers"),
+        ("NetworkPolicy", "netpol-baseline-observability"),
+        ("NetworkPolicy", "prometheus-callers"),
     }
     problems = gate.removal_problems(head_snapshot, head, set())
     assert len(problems) == len(lost) and all(p.startswith("arm 3:") for p in problems)

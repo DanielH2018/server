@@ -58,9 +58,13 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     }
 
 
-def deferred(ctx: Context) -> dict[str, list[Manifest]]:
-    """The RBAC in the observability namespace."""
-    return {"rbac-observability.yaml": prometheus_proxy_rbac(ctx)}
+def deferred(_ctx: Context) -> dict[str, list[Manifest]]:
+    """An empty document, so `headlamp-deferred` prunes the objects it applied.
+
+    Removing the function instead would delete the Kustomization, whose `deletionPolicy: Orphan`
+    leaves its objects live.
+    """
+    return {"rbac-observability.yaml": []}
 
 
 def verify(ctx: Context) -> dict[str, list[Manifest]]:
@@ -183,35 +187,6 @@ def cluster_rbac(ctx: Context) -> list[Manifest]:
         _binding(
             ctx, "ClusterRoleBinding", "headlamp-cluster-read", "headlamp-cluster-read"
         ),
-    ]
-
-
-def prometheus_proxy_rbac(ctx: Context) -> list[Manifest]:
-    """The grant the Prometheus plugin reads through, a deferred file in `observability`.
-
-    The plugin asks the API server to proxy each query to the `prometheus` Service, so the
-    grant is `services/proxy` on that one Service. The authoriser checks the resource name
-    with its port, and an unpinned call is refused as `services "prometheus:9090" is
-    forbidden`. Pinned to that name, the account cannot proxy to Loki, Tempo or the collector.
-    """
-    name, namespace = "headlamp-prometheus-proxy", ctx["k8s_observability_namespace"]
-    binding = _binding(ctx, "RoleBinding", name, name)
-    binding["metadata"]["namespace"] = namespace
-    return [
-        {
-            "apiVersion": f"{RBAC}/v1",
-            "kind": "Role",
-            "metadata": {"name": name, "namespace": namespace},
-            "rules": [
-                {
-                    "apiGroups": [""],
-                    "resources": ["services/proxy"],
-                    "resourceNames": ["prometheus:9090"],
-                    "verbs": ["get"],
-                }
-            ],
-        },
-        binding,
     ]
 
 
