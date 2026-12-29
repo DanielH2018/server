@@ -1,4 +1,4 @@
-"""Properties of check 4's first-run grace and of check 9's standing verdict.
+"""Properties of check 4's first-run grace.
 
 Run: uv run pytest scripts/lib/tests/longhorn/test_longhorn_backup_health_properties.py
 """
@@ -9,7 +9,6 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from lib.longhorn_lib import longhorn_backup_health_logic as logic
-from lib.longhorn_lib import longhorn_cron_evidence_logic as cron_evidence
 
 HOUR_S = 3600
 JOINED_S = int(datetime(2026, 12, 20, 12, 0, tzinfo=UTC).timestamp())
@@ -61,19 +60,3 @@ def test_a_volume_with_another_jobs_copy_is_graced_until_its_shard_runs(shard, a
     waits = JOINED_S + age_s < first_run_s + logic.GRACE_SLACK_S
     assert result.graced_seeded == int(waits)
     assert bool(result.uncovered) is not waits
-
-
-_SWEPT = "b2-retention: extended 3 of 3 objects to 2027-01-04T07:35Z, 0 gone, 3 Class C"
-_REFUSED = f"{_SWEPT}; FAILED 1: a/pvc-a/x.blk"
-_NO_SWEEP = [
-    "b2-retention: declined: Object Lock is off",
-    "b2-retention: blocked: the key lacks writeFileRetentions",
-    "b2-retention: error: HTTP 403 from b2_list_file_names",
-]
-
-
-@given(st.lists(st.sampled_from([_SWEPT, _REFUSED, *_NO_SWEEP])))
-def test_a_refusal_stands_exactly_while_the_last_sweep_is_the_refused_one(lines):
-    sweeps = [line for line in lines if line not in _NO_SWEEP]
-    problems = cron_evidence.check_cron_evidence("b2-retention", lines, 26)
-    assert bool(problems) == (sweeps[-1:] == [_REFUSED])

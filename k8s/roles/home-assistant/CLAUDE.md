@@ -46,7 +46,7 @@ See repo-root `CLAUDE.md` for shared conventions, and
   its subcommands. `ha verify-automations` is the post-deploy gate
   (`scripts/diagnostics/probe_lib/ha.py:automation_load_errors`). Prefer it over recorder-DB
   reads.
-- **The derived state model** (`state/STATE.md`, `state/derived_state.yml`) is generated and
+- **The derived state model** (`state/STATE.md`) is generated and
   freshness-gated by the `validate-ha-config` hook
   (`scripts/home_assistant/tests/test_ha_state_checks.py::test_freshness_errors_flag_stale_committed_file`)
   — never hand-edit it. The one hand-maintained file is

@@ -97,14 +97,18 @@ def content_tag(data: dict[str, str]) -> str:
 def read_context(context: Path) -> dict[str, str]:
     """The `data` a context directory holds, each file name mapped to its text, byte for byte.
 
+    A file in a subfolder is named by its path from `context`, such as `dags/a.py`.
+
     Raises:
-        Refused: The directory holds something other than files, or no Dockerfile.
+        Refused: The directory holds a symlink or another non-file, or no Dockerfile.
     """
     data = {}
-    for path in sorted(context.iterdir()):
+    for path in sorted(context.rglob("*")):
+        if path.is_dir() and not path.is_symlink():
+            continue
         if not path.is_file() or path.is_symlink():
             raise Refused(f"{path} is not a regular file")
-        data[path.name] = path.read_bytes().decode("utf-8")
+        data[path.relative_to(context).as_posix()] = path.read_bytes().decode("utf-8")
     if "Dockerfile" not in data:
         raise Refused(f"{context} holds no Dockerfile")
     return data

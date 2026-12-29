@@ -170,10 +170,6 @@ _ARG_CALLS = 'import sys\n\nfrom foo import main\n\nif __name__ == "__main__":\n
 
 _SYS_PATH = {"sys.path", "_sys.path"}
 _REACHES_TESTS = "reaches the repo's tests/, which is outside the scripts/ import root"
-_SHARED_LONGHORN = (
-    "k3s-host-checks copies it beside host_lib.py, where no lib/host_modules ships "
-    "(docs/adr/0039-scripts-is-installed-in-place.md)"
-)
 SYS_PATH_WRITERS = {
     "scripts/lib/host_modules.py": "the one module that adds hosts/lib, gh-quota and the "
     "role modules for its callers",
@@ -183,7 +179,6 @@ SYS_PATH_WRITERS = {
     "scripts/dev/pytest_shard.py": _REACHES_TESTS,
     "scripts/dev/shard_prebuild.py": _REACHES_TESTS,
     "scripts/dev/tighten_ratchets.py": _REACHES_TESTS,
-    "scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py": _SHARED_LONGHORN,
 }
 _LIST_WRITES = {"insert", "append", "extend", "remove", "pop", "clear"}
 

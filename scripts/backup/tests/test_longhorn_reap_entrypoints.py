@@ -29,6 +29,9 @@ BOTH_REAPERS = pytest.mark.parametrize(
     ("entry", "null_kind", "named"),
     [
         pytest.param(BACKUPS_ENTRY, "volumes", "volume list", id="backups-volumes"),
+        pytest.param(
+            BACKUPS_ENTRY, "recurringjobs", "RecurringJob list", id="backups-jobs"
+        ),
         pytest.param(BACKUPS_ENTRY, "backups", "backup list", id="backups-backups"),
         pytest.param(
             SNAPSHOTS_ENTRY, "recurringjobs", "RecurringJob list", id="snapshots-jobs"

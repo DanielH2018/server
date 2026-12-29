@@ -72,6 +72,6 @@ def test_the_report_of_our_own_fan_off_is_not_manual():
         sensors=(),
         scripts=("bedroom_fan_set",),
     )
-    home.call("script.bedroom_fan_set", {"reason": "off"})
+    home.call("script.bedroom_fan_set", {})
     assert home.state(FAN) == "off"
     assert home.manual is False

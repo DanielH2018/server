@@ -29,8 +29,6 @@
               data:
                 reason: "off"
             - service: script.bedroom_fan_set
-              data:
-                reason: "off"
             # Routine notify (you're not quiet when leaving) — one notify path for the whole system.
             - service: script.bedroom_notify
               data:

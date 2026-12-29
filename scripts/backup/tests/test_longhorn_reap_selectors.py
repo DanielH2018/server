@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Tests for longhorn_reap_lib/selection.py, the migrated-chain, seeds and hand-made selections.
+"""Tests for longhorn_reap_lib/selection.py, the hand-made selection.
 
-These selectors read the backups `classify_backups` drops: Completed, with no RecurringJob label.
+It reads the backups `classify_backups` drops: Completed, with no RecurringJob label.
 
 Run: uv run pytest scripts/backup/tests/test_longhorn_reap_selectors.py
 """
@@ -15,42 +15,6 @@ def _claimed(name, vol, created, job, pvc, state="Completed"):
     return _backup(name, vol, created, job, state=state, pvc=pvc)
 
 
-def test_migrated_chain_refuses_a_volume_list_without_the_claims_own_volume():
-    """An empty or mis-parsed list makes every backup stranded and deletes a live chain."""
-    chain = selectors.select_migrated_chain(
-        [_claimed("live-0", "pvc-new", "2026-08-20T00:00:00Z", "", "sonarr-config")],
-        set(),
-        claim="sonarr-config",
-        current_volume="pvc-new",
-    )
-    assert "does not contain sonarr-config's own volume" in (chain.refusal or "")
-
-
-def test_migrated_chain_takes_only_this_claims_backups():
-    """The PVC is compared as a parsed field, so `n8n-data` cannot select `n8n-data-something`."""
-    chain = selectors.select_migrated_chain(
-        [
-            _claimed("mine", "pvc-gone", "2026-08-14T00:00:00Z", "", "n8n-data"),
-            _claimed(
-                "longer", "pvc-gone-2", "2026-08-14T00:00:00Z", "", "n8n-data-something"
-            ),
-            _claimed("live", "pvc-new", "2026-08-20T00:00:00Z", "", "n8n-data"),
-            _claimed(
-                "errored",
-                "pvc-gone",
-                "2026-08-13T00:00:00Z",
-                "",
-                "n8n-data",
-                state="Error",
-            ),
-        ],
-        {"pvc-new"},
-        claim="n8n-data",
-        current_volume="pvc-new",
-    )
-    assert [name for name, *_ in chain.stranded] == ["mine"]
-
-
 def test_a_claim_no_backup_records_is_refused_not_narrowed_to_nothing():
     """A volume name passed where a claim name belongs must not read as "already retired"."""
     backups = [
@@ -58,9 +22,9 @@ def test_a_claim_no_backup_records_is_refused_not_narrowed_to_nothing():
         _backup("rot-a1", "pvc-a", "2026-08-20T00:00:00Z", "weekly-backup-d2"),
         _backup("rot-a2", "pvc-a", "2026-08-19T00:00:00Z", "weekly-backup-d2"),
     ]
-    seeds = selectors.select_seeds(backups, {"pvc-a"}, claim="pvc-a")
-    assert seeds.superseded == []
-    assert "no Completed backup records the PVC pvc-a" in (seeds.refusal or "")
+    selected = selectors.select_hand_made(backups, {"pvc-a"}, claim="pvc-a")
+    assert selected.superseded == []
+    assert "no Completed backup records the PVC pvc-a" in (selected.refusal or "")
 
 
 def _hand_made_store(*rotation_stamps):
