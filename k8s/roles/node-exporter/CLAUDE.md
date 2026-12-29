@@ -81,7 +81,7 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   reaches both nodes through `promote`. observability's `IscsiSessionStale` pages on a session
   that is not `LOGGED_IN` for 15 minutes, and `IscsiSessionsNotReporting` pages on a file
   older than the script's `DEADLINE_S`.
-  `k8s/roles/node-exporter/tests/test_iscsi_sessions.py::test_both_not_reporting_rules_carry_the_scripts_deadline`
+  `k8s/roles/node-exporter/tests/test_iscsi_sessions.py::test_the_not_reporting_rule_carries_the_scripts_deadline`
   pins the rule literals to it. `docs/recovery/longhorn-disaster-recovery.md` has the cleanup.
 - **The sidecar producer: `ghcr-mirror-pull`.** The container of that name
   runs `k8s/roles/node-exporter/files/ghcr-mirror-pull.sh`, inlined the same

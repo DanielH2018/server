@@ -42,6 +42,10 @@ THE RULE CONVENTIONS. `scripts/validate/alert_conventions.py:rule_problems` hold
 files to the conventions promtool does not check, before the tools run. This script supplies
 the rule groups and the rendered `prometheus-rules` keys from the role's render.
 
+THE HOST RULES. A rule about several hosts takes `service` from `origin`, and
+`scripts/validate/validate_lib/host_rules.py:host_rule_problems` holds such rules to the
+inventory, so a new host that a matcher skips is flagged.
+
 THE SECOND READING. `scripts/validate/validate_lib/alert_retries.py:retry_problems` refuses an alert, in either
 rule plane, that posts on one bad reading and is not named there with its reason.
 
@@ -156,6 +160,7 @@ from lib.render_context import render_context
 from lib.repo_paths import K8S_ROLES, REPO
 from validate.notification_renders import RENDER_CASES, render_problems
 from validate.validate_lib.alert_retries import retry_problems
+from validate.validate_lib.host_rules import host_rule_problems
 from validate.validate_lib.rule_test_parts import split_rule_test
 from validate.validate_lib.rule_test_passes import RuleTestPasses
 from validate.validate_lib.scratch import SCRATCH_ROOT
@@ -637,6 +642,7 @@ def check_tree(
         tests_dir,
         prometheus_yml=found.get("prometheus.yml"),
     )
+    problems += host_rule_problems(rules_dir)
     problems += loki_group_problems(loki_groups, loki_keys, loki_rules_dir)
     # Over part of the tree, a row whose rule is in the other part would read as stale.
     whole_tree = (rules_dir, loki_rules_dir) == (RULES_DIR, LOKI_RULES_DIR)

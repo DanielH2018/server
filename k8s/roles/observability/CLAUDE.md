@@ -63,10 +63,11 @@ Make a rule that reports one event critical, or give it a window well over that 
 A new route for a non-critical alert takes the `discord-warnings` receiver
 (`tests/services/alertmanager/test_alertmanager_routing.py::test_only_a_critical_posts_that_it_cleared`).
 
-## A new host is one host-table entry: edit `files/rule-tables/`, run the generator, commit both
+## A new host takes a host-table entry, then every rule the host check names
 
-Run `scripts/dev/gen_host_rules.py`, never a hand edit of the rule files
-(`scripts/dev/tests/repo_tools/test_gen_host_rules.py::test_the_committed_rule_files_are_the_render_of_their_tables_is_clean`).
+Add it to `observability_expected_hosts`. A rule that selects by scrape job then reaches it. A
+rule that lists hosts needs an edit, and `validate-alert-rules` names each one
+(`scripts/validate/tests/alerts/test_host_rules.py::test_a_new_host_that_no_rule_matcher_admits_is_flagged`).
 
 ## A new scrape job needs its owner in `homelab:scrape_job_service:info`
 
@@ -88,7 +89,7 @@ A new file in `files/rules/` needs a promtool test in `tests/rules/` and an
 ## Start a missing-data arm in `hosts.yaml` from `up == 1`, so a dead exporter pages once
 
 The arm then stays silent while the scrape fails, and `ScrapeTargetDown` pages alone with no
-Alertmanager inhibit (`k8s/roles/observability/files/rule-tables/hosts.yaml`, table header).
+Alertmanager inhibit (`k8s/roles/observability/files/rules/hosts.yaml`, file header).
 
 ## A new routed entry reloads Prometheus, because `blackbox-ingress` renders one target per entry
 
