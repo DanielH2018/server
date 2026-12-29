@@ -100,10 +100,10 @@ def get_via_service(
     The ClusterIP is one hop with no TLS and no edge, so it stays the fast path. It only answers
     a caller on the node the pod is scheduled on, though: each workload's NetworkPolicy admits
     specific pod selectors and no ipBlock for the node. postflight runs on daniel-box and
-    nowhere else, so without this fallback every check below would be structurally SKIP whenever
-    its pod sat on daniel-server — a check that never runs rather than a false alarm. The route
-    reaches either node, pinned to the MetalLB ingress VIP because this host's resolver does not
-    answer `.local` names with the cluster edge.
+    nowhere else, so without this fallback the check would be structurally SKIP whenever its pod
+    sat on daniel-server — a check that never runs rather than a false alarm. The route reaches
+    either node, pinned to the MetalLB ingress VIP because this host's resolver does not answer
+    `.local` names with the cluster edge.
 
     Returns (status, body). status 0 means curl failed on BOTH paths — then the pod really is
     unreachable from here. Raises Skip when there is no Service at all, which means the
@@ -125,11 +125,6 @@ def _forward_auth_intercepted(app: str, status: int) -> tuple[str, str]:
     doesn't match` would send someone to rotate a key that is fine, which is strictly worse
     than the SKIP this replaces. Keyed on the response rather than on the inventory flag, so it
     still holds if a service gains or drops `auth_exempt` later.
-
-    The *arr monitoring routes carry no forward-auth and admit daniel-box as well as
-    daniel-server, so a 3xx from one of those three means the request missed that route's
-    PathPrefix and fell through to the app's own Authelia'd route — check `ARR_MONITORED_PATH`
-    against the role's `ingressroute-monitoring.yaml.j2`.
     """
     return SKIP, (
         f"{app}'s route answered HTTP {status} — Authelia forward-auth intercepted it, so the "
@@ -189,51 +184,38 @@ def check_alert_plane() -> tuple[str, str]:
 
 
 def _unreachable(app: str, detail: str) -> tuple[str, str]:
-    """A ClusterIP that does not answer the host is a placement fact, not a bad credential.
+    """An app that does not answer is a placement or transport fact, not a bad credential.
 
-    `core.get_status()` returns status 0 when curl itself failed. Reporting that as "the key doesn't
-    match" sends someone to rotate a key that is fine. Each *arr's NetworkPolicy admits specific pod
-    selectors and no ipBlock for the node, so a host-originated GET only reaches an app scheduled on
-    THIS node.
-
-    This is the LAST resort rather than the first: `get_via_service` tries the service's Traefik
-    route before a caller gets here, so reaching this means neither the ClusterIP nor the edge
-    answered.
+    `core.get_status()` returns status 0 when curl or ssh itself failed. Reporting that as "the
+    key doesn't match" sends someone to rotate a key that is fine.
     """
     return SKIP, f"{app} unreachable from this host (pod on another node?) — {detail}"
-
-
-# `/api/<ver>/system/status` is on no route's PathPrefix, so the fallback would 302 into Authelia.
-# This is the path each `-monitoring` IngressRoute admits.
-ARR_MONITORED_PATH = {
-    "sonarr": "/api/v3/queue",
-    "radarr": "/api/v3/queue",
-    "prowlarr": "/api/v1/indexer",
-}
 
 
 def check_arr_key(app: str) -> tuple[str, str]:
     """§9.3 — verify ``app``'s SOPS-held API key authenticates against its own instance.
 
+    The request goes to the app's Service from the node that holds its pod, over ssh when that
+    is another node, as `probe.py arr` does (`arr.curl_host` says why).
+
     Args:
-        app: The *arr app name (``sonarr``, ``radarr`` or ``prowlarr``), used both as the
-            secret name prefix and to select the path in ``ARR_MONITORED_PATH``.
+        app: The *arr app name (``sonarr``, ``radarr`` or ``prowlarr``), used as the secret
+            name prefix.
     """
     key, err = secret(f"{app}_api_key")
     if not key:
         return FAIL, err
-    status, body = get_via_service(
-        app,
-        ARR_MONITORED_PATH[app],
-        arr.ARR_PORTS[app],
+    name, pin = cluster_ip.service_name_pin(app, arr.ARR_PORTS[app], service_ip(app))
+    status, body = core.get_status(
+        arr.arr_url(name, app, "system/status"),
         arr.arr_curl_config(key),
+        resolve=pin,
+        host=arr.curl_host(app),
     )
     if status == 200:
         return OK, f"{app}_api_key authenticates"
     if status == 0:
         return _unreachable(app, body or "curl failed")
-    if 300 <= status < 400:
-        return _forward_auth_intercepted(app, status)
     return FAIL, f"HTTP {status} — {app}_api_key doesn't match the app's own key"
 
 
