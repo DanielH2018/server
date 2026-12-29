@@ -33,8 +33,8 @@ ROWS = (
             "A bare `jinja2.Environment()` has none of Ansible's whitespace flags or filters, "
             "so a `{% for %}` leaves a blank line per iteration and `| bool` fails or means "
             "Python's `bool()`. Use `lib.guard_jinja_env.register_ansible_filters(make_env())` "
-            "(pass `make_env` `undefined_cls=` for a strict render) or `_jinja_env.jinja_env` for a "
-            "structure-valued expression. `liquid.Environment` is another language."
+            "(pass `make_env` `undefined_cls=` for a strict render). `liquid.Environment` is another "
+            "language."
         ),
         files=pytest_only_modules,
         offence=lambda s: bare_jinja_envs(s.text),
@@ -67,10 +67,6 @@ ROWS = (
             }
         ),
         allow={
-            "tests/_jinja_env.py": (
-                "the sanctioned expression helper itself: `jinja_env` is the "
-                "NativeEnvironment every other test borrows"
-            ),
             "k8s/roles/home-assistant/tests/jinja_harness.py": (
                 "renders Home Assistant's Jinja, not Ansible's; Ansible's filters would be "
                 "wrong there"
