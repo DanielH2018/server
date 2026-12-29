@@ -80,7 +80,7 @@ from lib.detach_fork import (  # noqa: F401 -- the record readers are this modul
 # operator's 0007 umask shut the `claude` user out.
 LOG_DIR_ENV = "CLAUDE_JOB_DIR"
 FALLBACK_LOG_DIR = Path("/tmp/homelab-landings")
-# Replaces the per-user fallback directory; the tests set it, and fanout-stop.py reads it too.
+# Replaces the per-user fallback directory; the tests set it.
 LOG_ROOT_ENV = "LAND_LOG_ROOT"
 
 _VERDICT_LINE = re.compile(r"^VERDICT:.*$", re.MULTILINE)
