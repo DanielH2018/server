@@ -7,9 +7,11 @@ alerts, which inhibits mute which alerts, and how a host check reports.
 
 ## Alertmanager and kube-state-metrics wiring
 
-kube-state-metrics collects CronJobs for their two run clocks, which the `pods` rule group reads
-beside the autofix-bridge exporter and the cloudflare-ddns Deployment's availability. The
-Prometheus job drops every other CronJob family. The `pod-producers` group judges
+kube-state-metrics collects CronJobs for their two run clocks. The Prometheus job drops every
+other CronJob family. `CronJobFailed` and `CronJobStale`, in the `pods` rule group, read the two
+clocks of every CronJob that no other rule judges, so a new CronJob needs no rule of its own. The
+`pods` group also reads the autofix-bridge exporter and the cloudflare-ddns Deployment's
+availability. The `pod-producers` group judges
 configarr's sync Jobs from `kube_job_status_*`, selecting them by name, because
 kube-state-metrics exports no Job labels.
 
@@ -547,9 +549,12 @@ a hostname.
 ## A per-workload alert takes its `service` label from a recording rule, and Jobs run `restartPolicy: Never`
 
 `k8s/roles/observability/files/rules/workload-service.yaml` records one series per
-Deployment, DaemonSet and pod, each carrying the deploy tag as `service`. A workload with no
-label resolves through a literal override
-table in the rule, then to `k3s` in the add-on namespaces, then to `unmapped`.
+Deployment, DaemonSet, pod and CronJob, each carrying the deploy tag as `service`. A Deployment
+or DaemonSet with no label resolves through a literal override table in the rule, then to `k3s`
+in the add-on namespaces, then to `unmapped`. A CronJob's tag is its name less the suffix that
+names the job, which
+`tests/services/alert_rules/test_pods_rule_literals.py::test_every_rendered_cronjob_fits_the_two_cronjob_rules`
+holds to the role that renders it.
 `tests/k8s/workloads/test_workload_service_overrides.py` derives the table from the render. The
 pod mapping leaves out Job-owned and ownerless pods outside the add-on namespaces. That holds
 only while every rendered Job runs under `restartPolicy: Never`, which the

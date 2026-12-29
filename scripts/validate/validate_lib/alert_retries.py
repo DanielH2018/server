@@ -83,7 +83,6 @@ CONFIRMED: dict[str, str] = {
     "TftAssistantCrawlFailing": "Counts more than one failed hourly crawl.",
     "WarningUnresolved": "Its warning has been firing for 48 hours.",
     "WorkloadLogErrors": "Counts more than 20 lines.",
-    "ZotTaggerFailed": "The tagger runs again every 10 minutes, inside the 15-minute wait.",
 }
 
 SINGLE_READING: dict[str, str] = {

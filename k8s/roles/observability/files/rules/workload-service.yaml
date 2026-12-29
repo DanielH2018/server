@@ -84,3 +84,14 @@ groups:
             or on(namespace, pod)
               label_replace(kube_pod_owner{owner_kind=~"ReplicaSet|DaemonSet|StatefulSet"}, "service", "unmapped", "", "")
           )
+      # A CronJob's deploy tag is its name less the suffix that names the job.
+      # tests/services/alert_rules/test_pods_rule_literals.py holds each rendered CronJob's tag to
+      # the role that renders it.
+      - record: homelab:cronjob_service:info
+        expr: |
+          group by (namespace, cronjob, service) (
+            label_replace(
+              kube_cronjob_status_last_schedule_time,
+              "service", "$1", "cronjob", "(.+?)(?:-(?:addons|app-keys|archive-pruner|export|home-ips|tagger))?"
+            )
+          )

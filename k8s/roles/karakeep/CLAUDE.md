@@ -75,17 +75,16 @@ loop to auto-tag bookmarks
 ## A failed or missing nightly pruner run pages
 
 The gate Job proves one run per revision, so two rules in the observability role's
-`k8s/roles/observability/files/rules/pods.yaml` watch the nightly runs.
+`k8s/roles/observability/files/rules/pods.yaml` watch the nightly runs. Both cover every CronJob.
 
-- **`KarakeepArchivePrunerFailed`** fires an hour after a scheduled run that has not
-  succeeded. The Job runs a failed prune once more, which recomputes the list, so one refused API
-  call pages nobody. The hold outlasts `karakeep_k8s_pruner_deadline_seconds`, so a run in progress
-  stays quiet.
-- **`KarakeepArchivePrunerNotReporting`** fires when the CronJob has not succeeded in three
-  schedule periods. It covers a CronJob that is suspended, gone or no longer scheduling.
+- **`CronJobFailed`** fires 3 hours after a scheduled run that has not succeeded. The Job runs a
+  failed prune once more, which recomputes the list, so one refused API call pages nobody. The
+  hold outlasts `karakeep_k8s_pruner_deadline_seconds`, so a run in progress stays quiet.
+- **`CronJobStale`** fires when the CronJob has not succeeded in 72 hours. It covers a CronJob
+  that is suspended or no longer scheduling.
 
-`tests/services/alert_rules/test_pods_rule_literals.py::test_the_rules_name_what_the_roles_and_the_script_render`
-holds both rules to the CronJob's rendered name, schedule and deadline.
+`tests/services/alert_rules/test_pods_rule_literals.py::test_every_rendered_cronjob_fits_the_two_cronjob_rules`
+holds the CronJob's schedule, deadline and deploy tag to what both rules assume.
 
 ## AI tagging calls Claude through the OpenAI-compatible endpoint, and repeated failures page
 

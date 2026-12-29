@@ -73,7 +73,7 @@ SEVERITIES = frozenset({"critical", "warning", "info"})
 # workload or scrape job the mapping misses; without it the alert is dropped.
 SERVICE_JOIN = re.compile(
     r"group_left\s*\(\s*service\s*\)[\s(]*"
-    r"homelab:(?:deployment|daemonset|pod|scrape_job)_service:info\b"
+    r"homelab:(?:cronjob|deployment|daemonset|pod|scrape_job)_service:info\b"
 )
 SERVICE_FALLBACK = re.compile(r'"service"\s*,\s*"unmapped"\s*,\s*""\s*,\s*""')
 WATCHDOG = "Watchdog"

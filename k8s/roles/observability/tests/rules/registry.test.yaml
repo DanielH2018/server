@@ -219,42 +219,6 @@ tests:
               summary: 'daniel-box: the docker.io mirror pull check has stopped reporting.'
               description: "No dockerhub-mirror-pull verdict newer than 50 minutes reached Prometheus from daniel-box's textfile collector, so nothing is watching whether the node's docker.io mirror endpoint serves pulls. Read the log of the node-exporter pod's `dockerhub-mirror-pull` container on daniel-box."
 
-  # The newest finished tagger run failed after an older success: ZotTaggerFailed fires.
-  - interval: 1m
-    input_series:
-      - series: kube_job_status_start_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940050"}
-        values: 100x20
-      - series: kube_job_status_succeeded{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940050"}
-        values: 1x20
-      - series: kube_job_status_start_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940060"}
-        values: 200x20
-      - series: kube_job_status_failed{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940060"}
-        values: 1x20
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: ZotTaggerFailed
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              service: zot
-            exp_annotations:
-              summary: 'zot: the newest keep-set tagger run failed.'
-              description: "The newest finished zot-tagger Job failed, so a live image may have no keep- tag and zot's retention can delete it. Read `kubectl -n homelab get jobs -l app=zot-tagger`, then the `failed:` lines in `kubectl -n homelab logs job/<that Job>`."
-  # A success newer than the failure keeps ZotTaggerFailed quiet.
-  - interval: 1m
-    input_series:
-      - series: kube_job_status_start_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940050"}
-        values: 100x20
-      - series: kube_job_status_failed{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940050"}
-        values: 1x20
-      - series: kube_job_status_start_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940060"}
-        values: 200x20
-      - series: kube_job_status_succeeded{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",job_name="zot-tagger-29940060"}
-        values: 1x20
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: ZotTaggerFailed
-        exp_alerts: []
   # A success at the evaluation time stays quiet; one an hour old fires after its hold.
   - interval: 1m
     input_series:

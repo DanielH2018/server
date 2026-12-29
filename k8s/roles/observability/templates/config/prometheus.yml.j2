@@ -100,8 +100,8 @@ scrape_configs:
         action: drop
         regex: kube_job_(annotations|complete|created|info|labels|owner|spec_active_deadline_seconds|spec_completions|spec_parallelism|status_ready|status_suspended)
       # CronJobs are collected for two run clocks: kube_cronjob_status_last_successful_time
-      # and kube_cronjob_status_last_schedule_time, which KarakeepArchivePrunerFailed and
-      # LonghornSeedFailed in files/rules/pods.yaml compare with it.
+      # and kube_cronjob_status_last_schedule_time, which CronJobFailed and CronJobStale in
+      # files/rules/pods.yaml read.
       # The other eleven families have no reader.
       - source_labels: [__name__]
         action: drop
