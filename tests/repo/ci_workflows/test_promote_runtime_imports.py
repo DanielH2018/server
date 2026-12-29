@@ -36,7 +36,6 @@ KNOWN_ENTRIES = {
     "scripts/secrets_mgmt/secret.py",
     "scripts/validate/render_diff_gates.py",
     "scripts/validate/cluster_pins.py",
-    "scripts/validate/k3s_binary_sum.py",
     "scripts/renderer/shadow_diff.py",
     "scripts/validate/host_packages.py",
     "scripts/secrets_mgmt/tests/_sops_type_proof.py",
