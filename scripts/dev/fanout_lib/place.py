@@ -17,7 +17,6 @@ Usage::
     fanout.py place read
     fanout.py place launch --batch 1345,1386 [--batch 1288] [--host daniel-box] [--no-review]
     fanout.py place launch --repo DanielH2018/dotfiles --batch 763
-    fanout.py place claim --batch 1345,1386 [--batch 1288]
     fanout.py place status <run-id>
     fanout.py place stop <run-id> [batch]
     fanout.py place resume <run-id> <batch> [--log PATH]
@@ -35,8 +34,7 @@ conflict resume of `fanout_lib/review/conflict_resume.py`, or the CI resume of
 `fanout_lib/resume.py` has what it refuses and where it reads the verdict.
 
 `launch` claims this repo's issues itself, under the branch checked out where it runs, just
-before each batch's agent starts; `claim` takes the same claims and launches nothing.
-`fanout_lib/claims.py` has the rules.
+before each batch's agent starts. `fanout_lib/claims.py` has the rules.
 
 Exit codes (`lib.exit_codes`'s `FANOUT_PLACE_*`); `status` ranks its batches' tiers 5, 1, 75, 0:
 - 0: every batch launched with every issue claimed; `status`: none needs a hand.
@@ -134,7 +132,6 @@ from dev.fanout_lib.target import (
     SERVER,
     for_launch,
     registered_repos,
-    resolve,
     server_target,
 )
 from dev.fanout_lib.transport import (
@@ -264,14 +261,6 @@ def placement(
     if over_live_batch_cap(placed, root, good):
         return None
     return placed
-
-
-def cmd_claim(args: argparse.Namespace, tools: Tools) -> int:
-    """Claim every batch's issues under the orchestrator's branch, launching nothing."""
-    batches = claims_mod.parse_batches(args.batch)
-    if batches is None:
-        return FANOUT_PLACE_BAD_ARGS
-    return claims_mod.claim_all(tools, batches, resolve(SERVER, tools.default_ref))
 
 
 def cmd_launch(args: argparse.Namespace, tools: Tools) -> int:
@@ -579,14 +568,6 @@ def build_parser() -> ArgumentParser:
     )
     _add_manifest_root(launch_parser)
     launch_parser.set_defaults(fn=cmd_launch)
-    claim_parser = sub.add_parser("claim")
-    claim_parser.add_argument(
-        "--batch",
-        action="append",
-        required=True,
-        help="issue numbers joined by commas; repeatable",
-    )
-    claim_parser.set_defaults(fn=cmd_claim)
     run_parsers = {}
     for name, fn in (
         ("status", cmd_status),
