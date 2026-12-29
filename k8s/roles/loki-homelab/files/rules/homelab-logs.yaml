@@ -318,7 +318,7 @@ groups:
       # to 2026-12-28, which held a k3s upgrade.
       - alert: KubernetesCredentialTaken
         expr: >-
-          sum(count_over_time({job="k8s-audit"} |~ `"objectRef":\{"resource":"secrets"` |~ `"verb":"(get|list|watch)"` |~ `"code":2[0-9][0-9]\b` !~ `"user":\{"username":"system:(k3s-supervisor|kube-controller-manager|serviceaccount:(flux-system:(kustomize|notification)-controller|kube-system:(generic-garbage-collector|helm-gateway-api-crd)|longhorn-system:longhorn-service-account|metallb-system:controller|system-upgrade:system-upgrade))"` !~ `"verb":"watch","user":\{"username":"system:serviceaccount:(homelab:traefik-ingress-controller|metallb-system:speaker)"` [15m])) > 0
+          sum(count_over_time({job="k8s-audit"} |~ `"objectRef":\{"resource":"secrets"` |~ `"verb":"(get|list|watch)"` |~ `"code":2[0-9][0-9]\b` !~ `"user":\{"username":"system:(k3s-supervisor|kube-controller-manager|serviceaccount:(flux-system:(kustomize|notification)-controller|kube-system:generic-garbage-collector|longhorn-system:longhorn-service-account|metallb-system:controller|system-upgrade:system-upgrade))"` !~ `"verb":"watch","user":\{"username":"system:serviceaccount:(homelab:traefik-ingress-controller|metallb-system:speaker)"` [15m])) > 0
           or
           sum(count_over_time({job="k8s-audit"} |~ `"objectRef":\{"resource":"(serviceaccounts|certificatesigningrequests)"[^}]*"subresource":"(token|approval)"` |~ `"code":2[0-9][0-9]\b` !~ `"user":\{"username":"system:(kube-controller-manager|node:daniel-(box|server|pi5))"` [15m])) > 0
         labels:
