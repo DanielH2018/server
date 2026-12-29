@@ -40,16 +40,12 @@ files:
   # A plain file at the path optimize_pi wrote, so dpkg takes it over on unpack.
   - {src: templates/pi-health.logrotate.j2, dst: /etc/logrotate.d/pi-health}
   - {src: units/homelab-pi-sd-health.service.j2, dst: /usr/lib/systemd/system/homelab-pi-sd-health.service}
-  - {src: units/homelab-pi-sd-health.timer.j2, dst: /usr/lib/systemd/system/homelab-pi-sd-health.timer}
   - {src: units/homelab-pi-gz-integrity.service.j2, dst: /usr/lib/systemd/system/homelab-pi-gz-integrity.service}
   - {src: units/homelab-pi-gz-integrity.timer, dst: /usr/lib/systemd/system/homelab-pi-gz-integrity.timer}
   - {src: units/homelab-pi-watchdog-health.service.j2, dst: /usr/lib/systemd/system/homelab-pi-watchdog-health.service}
-  - {src: units/homelab-pi-watchdog-health.timer.j2, dst: /usr/lib/systemd/system/homelab-pi-watchdog-health.timer}
   - {src: units/homelab-pi-watchdog-log.service.j2, dst: /usr/lib/systemd/system/homelab-pi-watchdog-log.service}
   - {src: units/homelab-pi-audit-health.service.j2, dst: /usr/lib/systemd/system/homelab-pi-audit-health.service}
-  - {src: units/homelab-pi-audit-health.timer.j2, dst: /usr/lib/systemd/system/homelab-pi-audit-health.timer}
   - {src: units/homelab-pi-journal-warnings.service.j2, dst: /usr/lib/systemd/system/homelab-pi-journal-warnings.service}
-  - {src: units/homelab-pi-journal-warnings.timer.j2, dst: /usr/lib/systemd/system/homelab-pi-journal-warnings.timer}
 enable:
   homelab-pi-sd-health.timer: timers.target
   homelab-pi-gz-integrity.timer: timers.target
@@ -73,7 +69,9 @@ checks:
     on_calendar: "*:0/5"
     own_rule: PiAuditFailed
     about: Watches auditd and its log.
-  # The verdict is written every 5 minutes, so the deadline is two of those writes plus 300s.
+  # The copier runs every minute, so a hard reboot loses at most the last minute of warnings plus
+  # homelab-log-forwarder's 15s batch wait. The verdict is written every 5 minutes, so the deadline
+  # is two of those writes plus 300s.
   pi-journal-warnings-health:
     timer: homelab-pi-journal-warnings.timer
     on_calendar: "*:*:00"
