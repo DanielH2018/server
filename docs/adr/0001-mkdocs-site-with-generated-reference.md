@@ -8,14 +8,16 @@ governs: []
 
 # This Docs Site
 
-This site is built with MkDocs Material. Some pages are generated from the repo and the rest are
-written by hand. The decision holds. Its hand-written pages sit in folders that match the sidebar.
+Some pages of this site are generated from the repo and the rest are written by hand. The decision
+holds, except that Zensical builds the site in place of MkDocs Material. Its hand-written pages sit in folders that match the sidebar.
 
 ## Status
 
 Accepted on 2026-08-24.
 [Docs Folders Match the Sidebar](0044-docs-pages-live-in-directories-that-mirror-the-nav.md) changed
-where the hand-written pages live on 2026-12-02, and the rest stands.
+where the hand-written pages live on 2026-12-02.
+[Zensical Builds the Docs Site](0055-zensical-builds-the-docs-site.md) changed the builder on
+2026-12-29. The rest stands.
 
 ## Context
 

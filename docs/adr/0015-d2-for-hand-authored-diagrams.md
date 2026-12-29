@@ -25,7 +25,7 @@ The site has three kinds of diagram:
 | Someone draws it | a checked-in source file | the subject of this record |
 | Neither | a committed SVG | an escape hatch |
 
-Only the middle kind needed a decision. Mermaid was the obvious candidate, because MkDocs Material
+Only the middle kind needed a decision. Mermaid was the obvious candidate, because the site's theme
 renders it from a fenced block with no extra binary or CI step.
 
 Mermaid was tried on the backup chain, which has nested containers, two storage tiers and edges that

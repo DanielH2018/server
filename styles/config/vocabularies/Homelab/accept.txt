@@ -33,6 +33,7 @@ Grafana
 [Ll]onghorn
 Loki
 MkDocs
+Zensical
 Portainer
 Pylance
 Prometheus

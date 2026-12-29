@@ -33,8 +33,8 @@ source are recorded so the next reader can check whether the reason still holds.
 `uv.lock`. The project pins its dependencies and the pytest config. `[project]
 dependencies` holds only what the renderer imports at runtime, `pyyaml` and `jinja2`. The
 `lint` group holds the tools that only prek hooks and hand-run commands call: ruff, `pyright`,
-`actionlint-py`, `zizmor` and `mkdocs-material`. The `dev` group holds everything else, which is
-the test deps. `[tool.uv] default-groups` names both groups, so `uv run` installs both. `promote.yml` sets
+`actionlint-py` and `zizmor`. The `dev` group holds everything else, which is the test deps and
+`zensical`, whose docs build a test runs. `[tool.uv] default-groups` names both groups, so `uv run` installs both. `promote.yml` sets
 `UV_NO_DEV` and `UV_NO_GROUP=lint`, so a promotion installs those two packages and no tool. A
 dependency that a promote job imports therefore goes in `[project] dependencies`. The four
 `ci.yml` validator jobs (`pr_gates`, `flux_roundtrip`, `host_packages_build` and

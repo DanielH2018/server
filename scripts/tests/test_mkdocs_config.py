@@ -27,7 +27,7 @@ def _nav_paths(nav: object) -> list[str]:
 
 
 def _load_config() -> dict:
-    # MkDocs uses `!!python/name:` tags for extensions, which safe_load rejects; unknown tags are
+    # A MkDocs config may use `!!python/name:` tags for extensions, which safe_load rejects; unknown tags are
     # read as plain scalars.
     class _Loader(yaml.SafeLoader):
         pass
@@ -42,7 +42,7 @@ def _load_config() -> dict:
 def _is_external(value: str) -> bool:
     """A nav entry that is a link off the site rather than a document in the tree.
 
-    MkDocs passes an absolute URL through as a nav heading that is only a link. The
+    Zensical passes an absolute URL through as a nav heading that is only a link. The
     artifacts browser is one, and its host is a sentinel resolved in the browser --
     see mkdocs.yml and docs/assets/fqdn-links.js.
     """
@@ -58,7 +58,7 @@ def _exclude_patterns(config):
     """Both ways a page can be accounted for without a nav entry.
 
     `exclude_docs` means "do not build it"; `not_in_nav` means "build and serve it, but do
-    not link it". They are different decisions and mkdocs treats them differently — what
+    not link it". They are different decisions and Zensical treats them differently — what
     matters to this test is only that SOMEONE made one of them.
     """
     return _patterns(config, "exclude_docs") + _patterns(config, "not_in_nav")
@@ -72,7 +72,7 @@ def _excluded(rel: str, patterns) -> bool:
 
 
 def test_every_doc_is_either_in_the_nav_or_explicitly_excluded():
-    """mkdocs serves an unlinked page and logs it at INFO, so `--strict` does not fail.
+    """Zensical serves an unlinked page and `--strict` does not fail.
 
     This walks the checkout, so the gitignored `superpowers/` pages are absent in CI; the next
     test holds their `exclude_docs` entry.
@@ -108,7 +108,7 @@ def test_the_untracked_plans_directory_is_excluded():
 
 
 def test_the_archive_stays_out_of_the_search():
-    """Material reads `.meta.yml` only through the `meta` plugin, and ignores the file without it."""
+    """Zensical reads `.meta.yml` only through the `meta` plugin, and ignores the file without it."""
     config = _load_config()
     meta = yaml_fast.safe_load((REPO / "docs/archive/.meta.yml").read_text())
     assert "meta" in config["plugins"]

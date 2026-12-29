@@ -66,9 +66,8 @@ dev = [                              # `dev` is uv's default group for `uv run`/
   "shellcheck-py==0.12.0.1",        # validate.render_lib.shell; pinned to match prek.toml's shellcheck-py rev
   "pytest-xdist",                   # -n auto in addopts below; pytest was 13.5s of CI's hook budget
   "jsonschema",                     # validate.render_lib.k8s checks every object against the
-  "mkdocs",                         # test_mkdocs_repo_links renders with mkdocs.yml's extensions
-  "pymdown-extensions",             # through the hook module, which imports mkdocs.utils.
-  "pygments",
+  "zensical==0.1.7",                # builds the docs site; test_site_extensions.py runs a real build.
+  # Exact: scripts/docs/_site_page.py imports a Zensical module that its docs do not describe.
   "lxml",                           # scripts/freshrss/scrape_feed.py runs XPath 1.0 with functions
   "lxml-stubs",                     # lxml.etree is a C extension; pyright resolves it only from these
   "loguru",                         # karakeep's test_time_tagger_logging.py runs the tagger's real handler setup
@@ -94,9 +93,6 @@ lint = [
   "ruff>=0.16",                     # first-party Python lint gate (prek hook); pinned via uv.lock.
   # The floor is the version the [tool.ruff] `*.md` exclusion was written against.
   "actionlint-py",                  # workflow lint gate (prek hook); its build fetches the actionlint binary
-  "mkdocs-material>=9.5",           # the docs site; `uv run mkdocs build` renders docs/ into site/
-  "mkdocs-redirects==1.2.3",        # keeps a moved page's old URL answering (`redirect_maps` in mkdocs.yml).
-  # Exact: 1.2.3 depends on properdocs, a second MkDocs fork the site does not use.
   "zizmor>=1.0",
   "pyright[nodejs]==1.1.414",       # first-party Python type gate (the `pyright` prek hook). Pinned
   # exactly, not `>=`, because any pyright bump can add a rule or change an inference and turn
@@ -424,7 +420,7 @@ ignore_names = [
   # The names of `lib/repo_paths.py` that a render or a reader looks up in a role's builder.py.
   "deferred", "NO_RESTART", "OMITTED_DEFAULTS", "OUTSIDE_SECRETS", "PRUNE_LABEL", "ROLLOUT_TIMEOUT",
   # Hooks and handlers a framework calls by name.
-  "do_*", "on_config", "on_files", "on_page_content", "on_page_markdown", "pytest_*", "_missing_",
+  "do_*", "extendMarkdown", "RepoLinksExtension", "FreshnessExtension", "pytest_*", "_missing_",
   # A Hypothesis state machine's TestCase, which pytest collects by name.
   "TestClaimLifecycle", "TestFanLoop", "TestHeldStore",
   # The method that TestCase runs after each example.

@@ -2,7 +2,7 @@
 """Generates docs/reference/freshness.md, ranking hand-written pages by source staleness.
 
 Each page is ranked by how far the files it names have moved since it was last changed.
-The per-page stamp `_mkdocs_freshness.py` appends answers "how old is this page". This
+The per-page stamp `_page_freshness.py` appends answers "how old is this page". This
 table answers "which page should someone reread next": pages with the most moved sources
 first, then the oldest. `scripts/lib/doc_freshness.py` defines both numbers.
 

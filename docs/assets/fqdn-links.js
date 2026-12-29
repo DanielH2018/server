@@ -18,7 +18,7 @@
   // Dropping the first label, and "local" if it follows, leaves the domain.
   function domainFromLocation(hostname) {
     // An IP literal has no domain to recover, and dropping its first octet would produce a
-    // plausible-looking string ("0.0.1") rather than an obvious failure. mkdocs serve and a
+    // plausible-looking string ("0.0.1") rather than an obvious failure. zensical serve and a
     // direct ClusterIP dial both land here.
     if (/^[0-9.]+$/.test(hostname) || hostname.indexOf(":") !== -1) {
       return null;

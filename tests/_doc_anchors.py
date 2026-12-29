@@ -8,7 +8,7 @@ _ID = re.compile(r"""\bid=["']([^"']+)["']""")
 
 
 def anchors(page: Path) -> set[str]:
-    """Each heading's anchor as MkDocs' toc extension writes it, and each explicit HTML id.
+    """Each heading's anchor as Python-Markdown's toc extension writes it, and each explicit HTML id.
 
     A heading that repeats takes `_1`, `_2` and so on, as the extension numbers it.
     """

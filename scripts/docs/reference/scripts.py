@@ -254,7 +254,7 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
         if not section:
             parts.append("None.\n")
             continue
-        # Script stays the first cell: _mkdocs_repo_links.py finds each row's anchor target there.
+        # Script stays the first cell: _repo_links.py finds each row's anchor target there.
         parts.append(
             "| Script | Directory | What it does | Reached by | Tests | Exit codes |"
         )

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate the reference pages, then build the MkDocs site.
+"""Regenerate the reference pages, then build the docs site with Zensical.
 
 WHY ONE SCRIPT. The docs-refresh cron calls this and nothing else. Every decision about
 what to generate, in what order, and what to do when one fails lives here in Python,
@@ -37,7 +37,6 @@ import datetime as dt
 import importlib
 import json
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -136,7 +135,7 @@ GENERATORS: list[tuple[list[str], str]] = [
 
 
 GENERATOR_TIMEOUT = 300
-MKDOCS_TIMEOUT = 600
+SITE_BUILD_TIMEOUT = 600
 RSYNC_TIMEOUT = 300
 
 
@@ -232,29 +231,37 @@ def run_generators() -> list[str]:
     return failed
 
 
-MKDOCS_LOG = Path(tempfile.gettempdir()) / "build_docs-mkdocs.log"
-_MKDOCS_FINDING = re.compile(r"\s*(ERROR|WARNING|CRITICAL|Aborted)\b")
+SITE_BUILD_LOG = Path(tempfile.gettempdir()) / "build_docs-site.log"
+# Zensical colours its output even when it is piped.
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+# A finding's title, the `file:line:column` line under it, and the exception that ends the build.
+_FINDING = re.compile(r"\s*(?:(?:warning|error)\b|╭─\[|\w+Error:)", re.IGNORECASE)
 DECIDING_LINES = 20
+# `site_dir` of mkdocs.yml.
+BUILT_SITE = REPO / "site"
 
 
 def deciding_lines(stderr: str) -> str:
-    """The lines of mkdocs' stderr that fail the build, or its last few when none match.
+    """The lines of Zensical's stderr that fail the build, or its last few when none match.
 
-    `--strict` turns each warning into the failure, so those lines and mkdocs' closing
-    `Aborted` line are the whole diagnosis. The rest is progress output.
+    `--strict` turns each warning into the failure, so those lines, where each one is, and the
+    closing exception are the whole diagnosis. The rest is source excerpts and a traceback.
     """
-    lines = stderr.strip().splitlines()
-    found = [ln for ln in lines if _MKDOCS_FINDING.match(ln)]
+    lines = _ANSI.sub("", stderr).strip().splitlines()
+    found = [ln for ln in lines if _FINDING.match(ln)]
     return "\n".join((found or lines)[-DECIDING_LINES:])
 
 
-def report_failed_build(stderr: str, returncode: int, log: Path = MKDOCS_LOG) -> None:
-    """Print the deciding lines of a failed mkdocs build, and save the whole log to `log`."""
+def report_failed_build(
+    stderr: str, returncode: int, log: Path = SITE_BUILD_LOG
+) -> None:
+    """Print the deciding lines of a failed site build, and save the whole log to `log`."""
     log.write_text(stderr)
     print(deciding_lines(stderr), file=sys.stderr)
     print(
-        f"build_docs: mkdocs build FAILED rc={returncode}; the previous site is left "
-        f"serving. The full log is {log}; reproduce it with `uv run mkdocs build --strict`.",
+        f"build_docs: site build FAILED rc={returncode}; the previous site is left "
+        f"serving. The full log is {log}; reproduce it with "
+        f"`uv run zensical build --clean --strict`.",
         file=sys.stderr,
     )
 
@@ -262,7 +269,7 @@ def report_failed_build(stderr: str, returncode: int, log: Path = MKDOCS_LOG) ->
 def stderr_tail(text: str, limit: int) -> str:
     """The last `limit` characters of `text`, cut at a line start.
 
-    mkdocs and rsync print the error that decides a failure last, so a cap keeps the tail.
+    rsync prints the error that decides a failure last, so a cap keeps the tail.
     The head that it replaced dropped exactly that line on a long log.
     """
     text = text.strip()
@@ -292,17 +299,21 @@ def _write_build_stamp(site: Path, generators: str = "ok") -> None:
     )
 
 
-def build_site(site_dir: str, generators: str = "ok") -> bool:
-    """`mkdocs build --strict`, swapped into place atomically. True on success.
+def build_site(site_dir: str, generators: str = "ok", built: Path = BUILT_SITE) -> bool:
+    """`zensical build --strict`, synced into place. True on success.
 
     --strict turns a broken internal link into a build failure. A docs site that silently
     serves dead links is the failure this whole system exists to prevent, so the
     strictness is not negotiable here.
 
-    WHY NOT BUILD STRAIGHT INTO site_dir. mkdocs cleans its --site-dir first, so a direct
-    build empties the tree the docs pod is serving and refills it over several seconds,
-    and leaves it empty for good if the build then fails. So the build goes to a sibling
-    and only replaces the live tree once it has succeeded.
+    --clean drops the page cache. A page's freshness footer depends on git history as well as on
+    its own text, so a cached page would keep an old footer.
+
+    WHY NOT BUILD STRAIGHT INTO site_dir. Zensical clears its output directory first, so a
+    direct build empties the tree the docs pod is serving, and leaves it empty for good if the
+    build then fails. So the build goes to `site_dir` of mkdocs.yml, inside this checkout, and
+    only replaces the live tree once it has succeeded. Zensical has no option that names another
+    output directory.
 
     WHY THE CONTENTS ARE SYNCED RATHER THAN THE DIRECTORY RENAMED. site_dir is a hostPath
     mount, and a bind mount follows the directory INODE, not the path. Renaming a fresh
@@ -319,32 +330,30 @@ def build_site(site_dir: str, generators: str = "ok") -> bool:
     A failed build leaves the previous site serving, untouched.
     """
     final = Path(site_dir)
-    staging = final.parent / f"{final.name}.new"
 
     result = subprocess.run(
-        ["uv", "run", "mkdocs", "build", "--strict", "--site-dir", str(staging)],
+        ["uv", "run", "zensical", "build", "--clean", "--strict"],
         cwd=REPO,
         capture_output=True,
         text=True,
-        timeout=MKDOCS_TIMEOUT,
+        timeout=SITE_BUILD_TIMEOUT,
         check=False,
     )
     if result.returncode != 0:
         report_failed_build(result.stderr, result.returncode)
-        shutil.rmtree(staging, ignore_errors=True)
         return False
 
-    _write_build_stamp(staging, generators)
+    _write_build_stamp(built, generators)
     final.mkdir(parents=True, exist_ok=True)
 
-    # Trailing slash on the source: copy the CONTENTS of staging, not staging as a subdirectory.
+    # Trailing slash on the source: copy the CONTENTS, not the directory as a subdirectory.
     synced = subprocess.run(
         [
             "rsync",
             "-a",
             "--delete",
             "--chmod=D755,F644",
-            f"{staging}/",
+            f"{built}/",
             f"{final}/",
         ],
         capture_output=True,
@@ -352,7 +361,6 @@ def build_site(site_dir: str, generators: str = "ok") -> bool:
         timeout=RSYNC_TIMEOUT,
         check=False,
     )
-    shutil.rmtree(staging, ignore_errors=True)
     if synced.returncode != 0:
         print(stderr_tail(synced.stderr, 2000), file=sys.stderr)
         print(
@@ -367,7 +375,7 @@ def build_site(site_dir: str, generators: str = "ok") -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Regenerate the reference pages, then build and swap in the MkDocs site.
+    """Regenerate the reference pages, then build the site and sync it into place.
 
     Runs every generator (unless `--skip-generators`), builds the site with a
     generators-status string embedded, and returns a distinct exit code for each failure mode
@@ -381,7 +389,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--site-dir",
         default=str(Path.home() / "docs-site"),
-        help="where mkdocs writes the built site (the hostPath the docs pod serves)",
+        help="where to put the built site (the hostPath the docs pod serves)",
     )
     parser.add_argument(
         "--skip-generators",

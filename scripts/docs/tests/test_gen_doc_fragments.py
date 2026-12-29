@@ -21,7 +21,7 @@ INCLUDE = re.compile(
 
 
 def _includes() -> dict[str, list[Path]]:
-    """fragment name -> the pages that include it. Walks every page mkdocs would build."""
+    """fragment name -> the pages that include it. Walks every page the site build would render."""
     found: dict[str, list[Path]] = {}
     for page in DOCS.rglob("*.md"):
         if "assets/generated" in page.as_posix():

@@ -11,7 +11,6 @@ import importlib.util
 import json
 import subprocess
 import time
-from pathlib import Path
 
 import pytest
 
@@ -145,30 +144,53 @@ def test_skip_generators_runs_none(monkeypatch):
     assert (ran, sites) == ([], [("/tmp/x", "skipped")])
 
 
-def _fake_build(monkeypatch, failing=None):
-    """Stand in for mkdocs, which fills its staging directory, and rsync, which copies nothing."""
+def _fake_build(monkeypatch, built, failing=None):
+    """Stand in for zensical, which fills the checkout's `site/`, and rsync, which copies nothing."""
 
     def fake_run(argv, **kwargs):
-        if "mkdocs" in argv:
-            staging = Path(argv[argv.index("--site-dir") + 1])
-            staging.mkdir(parents=True, exist_ok=True)
-            (staging / "index.html").write_text("new")
+        if "zensical" in argv:
+            built.mkdir(exist_ok=True)
+            (built / "index.html").write_text("new")
         return subprocess.CompletedProcess(argv, int(failing in argv), "", "error")
 
     monkeypatch.setattr(build_docs.subprocess, "run", fake_run)
 
 
-@pytest.mark.parametrize("failing", ["mkdocs", "rsync"])
+@pytest.mark.parametrize("failing", ["zensical", "rsync"])
 def test_a_failed_build_leaves_the_previous_site_in_place(
     tmp_path, monkeypatch, failing
 ):
-    """The pod serves this directory, and mkdocs empties its --site-dir before it writes."""
+    """The pod serves this directory, and zensical empties its output directory before it writes."""
     final = tmp_path / "site"
     final.mkdir()
     (final / "index.html").write_text("previous")
-    _fake_build(monkeypatch, failing)
-    assert build_docs.build_site(str(final)) is False
+    built = tmp_path / "built"
+    _fake_build(monkeypatch, built, failing)
+    assert build_docs.build_site(str(final), built=built) is False
     assert (final / "index.html").read_text() == "previous"
+
+
+# Two findings of a zensical 0.1.7 strict build, with the source excerpts and traceback cut short.
+STRICT_STDERR = """\
+\x1b[33mWarning:\x1b[0m page does not exist
+     \x1b[38;5;246m╭─\x1b[0m\x1b[38;5;246m[\x1b[0m deploy/deploying.md:162:5 \x1b[38;5;246m]\x1b[0m
+ \x1b[38;5;246m162 │\x1b[0m [a](nope.md)
+WARNING -  Redirect target 'gone.md' does not exist!
+2 issues found
+Traceback (most recent call last):
+    build(os.path.abspath(config_file), kwargs)
+RuntimeError: Aborted because --strict flag is set
+"""
+
+
+def test_a_failed_build_reports_each_finding_and_its_place():
+    """The docs cron's alert carries only these lines."""
+    assert build_docs.deciding_lines(STRICT_STDERR).splitlines() == [
+        "Warning: page does not exist",
+        "     ╭─[ deploy/deploying.md:162:5 ]",
+        "WARNING -  Redirect target 'gone.md' does not exist!",
+        "RuntimeError: Aborted because --strict flag is set",
+    ]
 
 
 def test_the_served_directory_keeps_its_inode(tmp_path, monkeypatch):
@@ -180,8 +202,9 @@ def test_the_served_directory_keeps_its_inode(tmp_path, monkeypatch):
     final = tmp_path / "site"
     final.mkdir()
     inode_before = final.stat().st_ino
-    _fake_build(monkeypatch)
-    assert build_docs.build_site(str(final)) is True
+    built = tmp_path / "built"
+    _fake_build(monkeypatch, built)
+    assert build_docs.build_site(str(final), built=built) is True
     assert final.stat().st_ino == inode_before
 
 
