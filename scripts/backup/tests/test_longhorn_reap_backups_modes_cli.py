@@ -105,7 +105,7 @@ def test_hand_made_claim_narrows_the_apply_to_one_pvc(tmp_path):
 def _stray_fixtures():
     """One stray kept as the newest, FLOOR 2, and an older one that is reapable."""
     return {
-        "volumes": [_volume("vol-a", "daily-backup")],
+        "volumes": [_volume("vol-a", "default")],
         "backups": [
             _backup("current", "vol-a", "2026-08-20T00:00:00Z", "daily-backup"),
             _backup("stray-2", "vol-a", "2026-08-15T00:00:00Z", "weekly-backup"),

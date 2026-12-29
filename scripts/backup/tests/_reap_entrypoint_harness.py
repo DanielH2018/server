@@ -80,6 +80,21 @@ def _lh_volume(name, group=None, state="attached"):
     return LonghornVolume.from_item(_volume(name, group, state))
 
 
+def _recurringjob(name, *groups):
+    return {"metadata": {"name": name}, "spec": {"groups": list(groups)}}
+
+
+# The cluster's backup jobs: `daily-backup` owns the `default` group, and each weekly job owns
+# the group of its own name.
+BACKUP_JOBS = [
+    _recurringjob("daily-backup", "default"),
+    *(
+        _recurringjob("weekly-backup-d%d" % day, "weekly-backup-d%d" % day)
+        for day in range(7)
+    ),
+]
+
+
 def _backup(name, vol, created, job, state="Completed", pvc=None):
     labels = {"RecurringJob": job} if job else {}
     if pvc:
@@ -126,7 +141,7 @@ def _run(
     env = dict(os.environ)
     env["PATH"] = path_with(stub_dir, env=env)
     env["STUB_CALLS_LOG"] = str(calls_log)
-    env["STUB_FIXTURES"] = json.dumps(fixtures)
+    env["STUB_FIXTURES"] = json.dumps({"recurringjobs": BACKUP_JOBS} | fixtures)
     env["STUB_FAIL_DELETE_NAMES"] = json.dumps(list(fail_delete_names))
     env["STUB_NULL_KINDS"] = json.dumps(list(null_kinds))
     env["LONGHORN_REAP_KUBECTL"] = "k3s kubectl"

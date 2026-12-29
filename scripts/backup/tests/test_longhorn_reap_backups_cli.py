@@ -17,6 +17,7 @@ from _reap_entrypoint_harness import (
     BACKUPS_ENTRY,
     _backup,
     _delete_names,
+    _recurringjob,
     _run,
     _volume,
 )
@@ -31,6 +32,49 @@ def test_backups_abort_on_unresolvable_ownership_makes_no_delete_call(tmp_path):
     assert proc.returncode == 1
     assert "ABORT" in proc.stderr
     assert not any("delete" in c for c in calls)
+    assert not any(tok == "backups.longhorn.io" for c in calls for tok in c)
+
+
+def test_backups_count_the_daily_jobs_copies_for_a_default_group_volume(tmp_path):
+    """The `default` group's job is `daily-backup`, so its copies are the current tier's."""
+    fixtures = {
+        "volumes": [_volume("vol-a", "default")],
+        "backups": [
+            _backup("current-1", "vol-a", "2026-08-20T00:00:00Z", "daily-backup")
+        ],
+    }
+    proc, _calls = _run(BACKUPS_ENTRY, [], fixtures, tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    assert "current-1" not in proc.stdout
+    assert "0 stray(s) and 0 orphan(s)" in proc.stdout
+
+
+def test_backups_of_a_group_no_job_claims_are_kept_not_offered(tmp_path):
+    fixtures = {
+        "recurringjobs": [_recurringjob("daily-backup", "default")],
+        "volumes": [_volume("vol-a", "weekly-backup-d3")],
+        "backups": [
+            _backup("own-2", "vol-a", "2026-08-20T00:00:00Z", "weekly-backup-d3"),
+            _backup("own-1", "vol-a", "2026-08-13T00:00:00Z", "weekly-backup-d3"),
+        ],
+    }
+    proc, calls = _run(
+        BACKUPS_ENTRY, ["--apply"], fixtures, tmp_path, admin_readable=True
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.count("current tier has produced no backup") == 2
+    assert _delete_names(calls) == []
+
+
+def test_backups_abort_on_an_empty_recurringjob_list(tmp_path):
+    fixtures = {
+        "recurringjobs": [],
+        "volumes": [_volume("vol-a", "default")],
+        "backups": [],
+    }
+    proc, calls = _run(BACKUPS_ENTRY, [], fixtures, tmp_path)
+    assert proc.returncode == 1
+    assert "no RecurringJob CRs" in proc.stderr
     assert not any(tok == "backups.longhorn.io" for c in calls for tok in c)
 
 
@@ -96,7 +140,7 @@ def test_backups_apply_deleted_volumes_only_deletes_the_orphaned_bucket(tmp_path
     fixtures = {
         # An empty volume list means the volume read returned nothing, not that every volume was
         # deleted.
-        "volumes": [_volume("live-vol", "daily-backup")],
+        "volumes": [_volume("live-vol", "default")],
         "backups": [
             _backup("stray", "gone-vol", "2026-08-14T00:00:00Z", "daily-backup")
         ],
@@ -156,7 +200,7 @@ def test_backups_apply_deleted_volumes_refuses_on_an_empty_volume_list(tmp_path)
 def test_backups_apply_deleted_volumes_never_runs_after_a_failed_apply(tmp_path):
     # If the stray bucket fails, the orphaned bucket must never be touched.
     fixtures = {
-        "volumes": [_volume("vol-a", "daily-backup")],
+        "volumes": [_volume("vol-a", "default")],
         "backups": [
             # A current backup so CURRENT_TIER_COUNT > 0 -- otherwise FLOOR 1 keeps every stray.
             _backup("current-1", "vol-a", "2026-08-20T00:00:00Z", "daily-backup"),

@@ -289,6 +289,18 @@ def main(argv: list[str]) -> int:
 
     kubectl = host_lib.kubectl_runner(KUBECTL_BIN, NAMESPACE, config.kubectl_timeout_s)
 
+    rj_rc, rj_out = kubectl("get", "recurringjobs.longhorn.io", "-o", "json")
+    if rj_rc != 0:
+        print(
+            "ABORT: could not read RecurringJobs: %s" % rj_out.strip()[:200],
+            file=sys.stderr,
+        )
+        return 1
+    recurringjobs, err = logic.parse_kubectl_json_items(rj_out, "RecurringJob list")
+    if err:
+        print("ABORT: %s" % err, file=sys.stderr)
+        return 1
+
     vol_rc, vol_out = kubectl("get", "volumes.longhorn.io", "-o", "json")
     if vol_rc != 0:
         print(
@@ -301,10 +313,16 @@ def main(argv: list[str]) -> int:
         return 1
 
     volumes = [LonghornVolume.from_item(item) for item in volume_items]
-    owner = logic.backup_owner_map(volumes)
+    group_job = logic.recurringjob_group_to_job(recurringjobs)
+    owner = logic.job_owner_map(volumes, group_job)
     existing = logic.existing_volume_set(volumes)
 
-    abort = logic.abort_reason(len(volumes), len(owner))
+    abort = logic.abort_reason(
+        len(volumes),
+        len(owner),
+        recurringjob_count=len(recurringjobs),
+        volumes_with_group_label=logic.volumes_with_group_label(volumes),
+    )
     if abort:
         print(abort, file=sys.stderr)
         return 1
