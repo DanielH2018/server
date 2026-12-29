@@ -115,17 +115,6 @@ def render_gate_sets(rows: list[dict]) -> str:
                 members.get(gate, []),
             )
         )
-    # A gate value with members and no gate row is the exporter suppression
-    # (`check.EXPORTER_DEPENDENT`).
-    for gate in members:
-        if gate not in gate_rows and gate not in (STARTUP_GRACE_GATE, None):
-            lines.append(
-                line(
-                    f"`{gate}`",
-                    "the exporter-health probe, which suppresses them while an exporter is down",
-                    members[gate],
-                )
-            )
     lines.append(
         line(
             f"`{STARTUP_GRACE_GATE}`",
