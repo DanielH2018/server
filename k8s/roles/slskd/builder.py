@@ -19,6 +19,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
                 ctx,
                 "slskd",
                 role_file(ctx, "files/netns-reset.sh", role="qbittorrent"),
+                role_file(ctx, "files/mullvad-address.sh", role="qbittorrent"),
             )
         ],
         "configmap-options.yaml": [options_configmap(ctx)],

@@ -53,6 +53,21 @@ claim `<app>-modcache`, so a registry outage does not stop the tunnel. LinuxServ
 A pod killed mid-download leaves the lock behind. Later starts wait on it, then skip the mod. If
 no other container is using the mod, delete `/modcache/<name>.lock`.
 
+## The saved tunnel address
+
+At every start the mod asks Mullvad's API for the tunnel address of the pod's key. The mod's `curl`
+does not check the HTTP status, so an error answer lands in `wg0.conf` as the address, and
+`wg-quick` refuses it. Mullvad gives each key one fixed address, so
+`k8s/roles/qbittorrent/files/mullvad-address.sh` saves it in `/modcache/mullvad-address` at each
+good start. After a bad answer it writes the saved address into `wg0.conf`. The sidecar's log names
+which of the two happened, on a line that starts with `[mullvad-address]`.
+
+- The saved address counts only for the key it was saved with, so a rotated key never gets it.
+- With nothing saved for the key, the tunnel start fails, and the startup probe restarts the
+  sidecar about 5 minutes later. The gate holds meanwhile.
+- If Mullvad has dropped the key itself, the saved address brings up a tunnel that passes no
+  traffic. Nothing leaks. The liveness probe restarts the sidecar, which asks the API again.
+
 ## How the preferences are applied
 
 `k8s/roles/qbittorrent/files/desired_prefs.py:DESIRED` holds the values. Flux applies them

@@ -78,7 +78,10 @@ def webui_service(ctx: Context, name: str, port: int) -> Manifest:
 
 def netns_reset(ctx: Context) -> Manifest:
     return wireguard.netns_reset_configmap(
-        ctx, "qbittorrent", role_file(ctx, "files/netns-reset.sh")
+        ctx,
+        "qbittorrent",
+        role_file(ctx, "files/netns-reset.sh"),
+        role_file(ctx, "files/mullvad-address.sh"),
     )
 
 
