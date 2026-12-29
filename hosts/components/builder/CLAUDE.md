@@ -46,9 +46,8 @@ home with no signing key removes the file and exits 0, so the builder then refus
 `reason="keyring"`. A home with two keys fails the run. A restored key therefore regenerates the file
 on the builder's next run.
 
-**The three tools come from packages.** nfpm and uv are pinned in `hosts/packages/homelab-tools/`, and
-`hosts/lib/tests/package_builder/test_builder_component.py::test_the_nfpm_pin_is_ci_s` holds nfpm equal to CI's
-pin. The unit's second
+**The three tools come from packages.** nfpm and uv are pinned in `hosts/packages/homelab-tools/`,
+and CI's `host_packages_build` job reads the same nfpm pin. The unit's second
 `ExecStartPre=` installs the pinned `host_python_version` into the state directory. Only
 `ExecStart=` sets `UV_PYTHON_DOWNLOADS=never`, through `env`, because the install itself downloads.
 
