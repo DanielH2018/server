@@ -185,3 +185,18 @@ def test_cmd_refresh_writes_both_snapshots(tmp_path, monkeypatch, capsys):
     entities = (tmp_path / "external_entities.yml").read_text()
     assert ha.snapshot_entity_ids(entities) == {"sensor.outdoor_pm2_5"}
     assert "  timer.removed" in capsys.readouterr().out.splitlines()
+
+
+def test_state_md_lists_the_writers_of_a_target_that_is_no_actuator():
+    model = {
+        "cells": {},
+        "actuators": ["light.a"],
+        "writes": {"input_boolean.b": ["automation.x"], "light.a": ["script.y"]},
+        "dynamic_writes": {},
+    }
+
+    actuators, others = hsm.render_state_md(model).split("## Other write targets")
+
+    assert "- **`light.a`** ← `script.y`" in actuators
+    assert "- **`input_boolean.b`** ← `automation.x`" in others
+    assert "light.a" not in others

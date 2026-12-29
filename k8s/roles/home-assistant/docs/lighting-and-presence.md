@@ -19,7 +19,7 @@ and the bedtime/wake routines that drive them.
     `scene.bedroom_nightlight` and clears manual-off. So a hold after a press brings the amber light
     back. The bedtime routine is on the press because it is the nightly gesture.
   - **B3 (Fan character):** a press toggles fan oscillation (sweep↔fixed via `fan.oscillate`). A
-    hold stops the fan — engages fan-manual and sets `bedroom_fan_set` off.
+    hold stops the fan — engages fan-manual and calls `bedroom_fan_set`.
   - **B4 (Fan):** a press sets auto — clears fan-manual, calls `bedroom_apply_fan`, and closes the
     light-dial window. A hold opens or closes the light-dial window (`timer.bedroom_light_dial`).
 
@@ -211,14 +211,14 @@ and the bedtime/wake routines that drive them.
     `on` in a dark room. The `lights_lit` macro does not believe an `on` above 10% that has not changed
     for 3 min while the FP300 reads under 1 lx.
 - **Light/fan mediator — single guarded writer (Phase 2, since 2026-06-22).** AUTO/programmatic
-  writes of `light.bedroom_lights` go through `script.bedroom_lights_set(reason)` and of
-  `fan.tower_fan` through `script.bedroom_fan_set(reason)`. The light gate is the tested
+  writes of `light.bedroom_lights` go through `script.bedroom_lights_set(reason)`, and a fan-off
+  goes through `script.bedroom_fan_set`. The light gate is the tested
   `light_decision(reason, …)` macro in `lighting.jinja`: `presence` is GATED (manual_off/sleep/home/
   presence/lux/light-off — the conditions that used to live on `bedroom_presence_on`); `wake` yields to a
   level set by hand (*A level set by hand wins over the wake light* below); `natural`/`off` are
   pass-through (the caller pre-gates). The mediator DELEGATES to the existing
   primitives (`apply_natural`/`apply_wake`/`light.turn_off`) — it does not reimplement them.
-  `bedroom_fan_set` is `auto`→`apply_fan` / `off`→arms `expected_level=0`, then `fan.turn_off`. **The manual Tap Dial is a DECLARED EXEMPTION** (writes directly, by design —
+  `bedroom_fan_set` arms `expected_level=0`, then calls `fan.turn_off`. **The manual Tap Dial is a DECLARED EXEMPTION** (writes directly, by design —
   intentional/ungated, and its brightness dial is a latency-sensitive relative step), as are
   `apply_natural_gated`, `bedroom_blip`, `bedroom_color_tracking`,
   `bedroom_bulb_rejoin_sync`, `bedroom_lights_off_retry`, and `bedroom_fan_startup_reconcile`. The allowed writer set is enforced **HARD** by the
@@ -227,7 +227,7 @@ and the bedtime/wake routines that drive them.
   declare it in `sanctioned_writers.yml`.** `reason: "off"` MUST stay quoted (unquoted `off` is YAML
   `false` → silent no-op). It shipped in commit `d87841da7`.
   The mediator's `reason` is contract-checked by `validate-ha-config` (`mediator_reason_errors`
-  in `ha_state_model.py`): every `bedroom_lights_set`/`bedroom_fan_set` call must pass a quoted
+  in `ha_state_model.py`): every `bedroom_lights_set` call must pass a quoted
   `reason` from the declared vocabulary (`MEDIATOR_REASONS`) — a missing/typo'd reason or the
   unquoted-`off`→YAML-`false` no-op fails CI. Add a new reason to `MEDIATOR_REASONS` when you add
   one to the mediator.
