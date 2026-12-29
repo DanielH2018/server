@@ -35,12 +35,8 @@ defaults:
   common_resolver_options: "{{ k3s_node_dns_options }}"
   common_resolver_timeout: "{{ k3s_node_dns_timeout }}"
 # Pod-to-host traffic meets UFW's default-deny INPUT. The second rule admits the other node's
-# scrape, because flannel masquerades pod traffic outside the pod CIDR. The arm adopts live rules by
-# re-appending.
+# scrape, because flannel masquerades pod traffic outside the pod CIDR.
 ufw:
   rules:
     - {id: coredns-host-metrics-pods, spec: "allow from {{ k3s_pod_cidr }} to any port {{ k8s_node_dns_metrics_port }} proto tcp"}
     - {id: coredns-host-metrics-agent, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port {{ k8s_node_dns_metrics_port }} proto tcp"}
-  legacy:
-    - {spec: "allow from {{ k3s_pod_cidr }} to any port {{ k8s_node_dns_metrics_port }} proto tcp", comment: "", replaced_by: coredns-host-metrics-pods}
-    - {spec: "allow from {{ k3s_agent_node_ips[0] }} to any port {{ k8s_node_dns_metrics_port }} proto tcp", comment: "", replaced_by: coredns-host-metrics-agent}

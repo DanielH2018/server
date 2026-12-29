@@ -231,9 +231,8 @@ The measurement did not cover exit codes, and it did not cover the `Status: inac
 `ufw status numbered`, which needs root and iptables. The container case that records both is an
 open follow-up. The stub in `hosts/lib/tests/_reconcile_stub.py` replays the table above.
 
-So the arm adopts a rule that predates it, such as the live hosts' `limit 22/tcp` with no comment, by
-appending it again, and it uses `insert 1` only for a spec that is missing. A legacy entry that
-names a spec a declaration shares never deletes it, because that rule is the adopted one.
+So the arm adopts a rule that predates it, such as a hand-added `limit 22/tcp` with no comment, by
+appending it again, and it uses `insert 1` only for a spec that is missing.
 
 A rule may carry `when:`, and ships only while it holds. The k3s join rules for a node's WiFi
 address use it, because a node may declare none.

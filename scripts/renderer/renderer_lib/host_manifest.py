@@ -80,7 +80,6 @@ class Package(Protocol):
     secrets_inputs_sha256: str | None
     activations: dict[str, str]
     ufw_rules: list[dict]
-    ufw_legacy: list[dict]
     libvirt: dict[str, list[dict]]
     users: list[dict]
     lines: list[dict]

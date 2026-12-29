@@ -34,7 +34,7 @@ The manifest, /usr/lib/homelab/manifest.json, which the host package ships:
      "handoffs": [{"units": ["<unit>", ...], "legacy": [<legacy entry>, ...]}, ...],
      "reconcilers": [] | ["libvirt", "lines", "ufw", "users"],
      "activations": {"<packaged path>": "<action>"},
-     "ufw": {"rules": [...], "legacy": [...]}, "libvirt": {...}, "users": {...},
+     "ufw": {"rules": [...]}, "libvirt": {...}, "users": {...},
      "lines": {...},
      "secrets_inputs_sha256": "<hex>"}
 

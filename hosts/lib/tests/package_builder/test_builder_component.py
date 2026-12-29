@@ -239,9 +239,8 @@ def test_the_alert_template_reads_the_webhook_credential_the_package_declares(pa
     assert "discord_alert_webhook" in package.credentials
 
 
-def test_each_ansible_era_ufw_rule_is_replaced_by_a_declared_rule(package):
-    declared = {r["id"]: r["spec"] for r in package.ufw_rules}
-    assert set(declared) == {
+def test_the_apt_repository_rules_open_its_port_to_each_other_host(package):
+    assert {r["id"] for r in package.ufw_rules} == {
         "apt-repo-daniel-server",
         "apt-repo-daniel-pi0",
         "apt-repo-daniel-pi5",
@@ -249,12 +248,6 @@ def test_each_ansible_era_ufw_rule_is_replaced_by_a_declared_rule(package):
     assert all(
         r["spec"].endswith("to any port 8791 proto tcp") for r in package.ufw_rules
     )
-    assert len(package.ufw_legacy) == 2
-    for entry in package.ufw_legacy:
-        assert entry["comment"] == "homelab apt repository"
-        assert declared[entry["replaced_by"]] == entry["spec"]
-    # A quote would fail the grammar, which is why the comment sits in its own key.
-    assert not any("'" in r["spec"] for r in package.ufw_rules)
 
 
 def test_the_tmpfiles_file_gives_the_directories_the_roles_modes(package):

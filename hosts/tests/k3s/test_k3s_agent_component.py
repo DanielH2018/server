@@ -101,7 +101,6 @@ def test_the_join_rules_are_kept_and_match_the_ports_the_server_side_mirrors(pac
     join = [r for r in package.ufw_rules if f"from {server} " in r["spec"]]
     assert {r["spec"] for r in join} == want
     assert all(r["keep"] for r in join)
-    assert {r["spec"] for r in package.ufw_legacy} >= want
 
 
 def test_the_longhorn_packages_and_the_inotify_key_ship_in_the_package(package):

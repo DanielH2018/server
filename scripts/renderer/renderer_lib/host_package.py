@@ -62,7 +62,6 @@ class Package:
         secrets_inputs_sha256: The hash reconcile compares, set only when `secrets-unit` is.
         activations: Each file whose change reconcile activates, mapped to the action.
         ufw_rules: The ufw rules the package declares, each with its values rendered.
-        ufw_legacy: The Ansible-era ufw rules reconcile deletes once replaced.
         libvirt: The networks and nwfilters the package declares, each with the path of its XML.
         users: The system users the package declares, each with its fixed uid.
         lines: The line and block edits the package declares in files dpkg does not overwrite.
@@ -88,7 +87,6 @@ class Package:
     secrets_inputs_sha256: str | None = None
     activations: dict[str, str] = field(default_factory=dict)
     ufw_rules: list[dict] = field(default_factory=list)
-    ufw_legacy: list[dict] = field(default_factory=list)
     libvirt: dict[str, list[dict]] = field(
         default_factory=lambda: {"networks": [], "nwfilters": []}
     )
