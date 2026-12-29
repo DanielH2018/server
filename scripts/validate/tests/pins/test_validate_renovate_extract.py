@@ -44,7 +44,7 @@ K8S_TEMPLATE = next(
 DIGEST_PAIRS = [
     (
         "regex",
-        ".github/workflows/ci.yml",
+        "hosts/packages/homelab-tools/package.yml",
         "goreleaser/nfpm",
         "github-release-attachments",
     ),
