@@ -27,9 +27,9 @@ alerting:
 rule_files:
   - /etc/prometheus-rules/*.yaml
 scrape_configs:
-  # Prometheus scraping itself. Its ingestion rate, TSDB footprint and remote-write receive
-  # errors are unreadable without it, and monitor-bridge depends on this instance, so "how
-  # full is it and is it keeping up" has to be answerable from inside it.
+  # Prometheus scraping itself. Its ingestion rate and TSDB footprint are unreadable without
+  # it, and monitor-bridge depends on this instance, so "how full is it and is it keeping up"
+  # has to be answerable from inside it.
   - job_name: prometheus
     static_configs:
       - targets: ['localhost:9090']
@@ -126,7 +126,7 @@ scrape_configs:
       - source_labels: [__name__]
         action: drop
         regex: .+_bucket
-  # The deploy-pipeline exporter's five homelab_deploy_* gauges, which monitor-bridge serves and
+  # The deploy-pipeline exporter's homelab_deploy_* gauges, which monitor-bridge serves and
   # refreshes once per 300s cycle, so 1m loses nothing. Hand-written rather than a `metrics`
   # item on monitor-bridge's entry, because the deploy tags derive a change to that field
   # onto every role that reads it.

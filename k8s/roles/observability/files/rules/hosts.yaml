@@ -749,8 +749,8 @@ groups:
     annotations:
       summary: 'nut-exporter: the UPS battery is at {{ $value | printf "%.0f" }}%.'
       description: >-
-        The UPS battery charge is under 50% (UPS_CHARGE_MIN_PCT) while mains power is on, for 10 minutes.
-        Read the UPS on the NUT host.
+        The UPS battery charge is under 50% while mains power is on, for 10 minutes. Read the UPS on the
+        NUT host.
       runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsbatterylow
   - alert: UPSRuntimeLow
     expr: |

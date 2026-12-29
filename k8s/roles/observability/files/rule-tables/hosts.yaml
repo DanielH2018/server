@@ -18,8 +18,8 @@
 groups:
   - name: hosts
     rules:
-      # The bridge's check_disk for daniel-box: any of /, /boot and /boot/efi over DISK_MAX_PCT
-      # (90). Percentage per series, so avail and size come from the same device.
+      # daniel-box: any of /, /boot and /boot/efi over 90%. Percentage per series, so avail and
+      # size come from the same device.
       # DECIDED: over 90% of /, /boot or /boot/efi, the bridge's value kept as is.
       - alert: HostDiskFull
         hosts: {job: node}
@@ -44,8 +44,7 @@ groups:
             {{ $labels.origin }} has its {{ $labels.mountpoint }} filesystem over 90% full. Longhorn
             stops scheduling replicas on a node at 75%. Read `df -h` on the host.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostdiskfull
-      # The bridge's check_mem host arm: MemAvailable under 100 - 90 percent of
-      # MemTotal.
+      # MemAvailable under 10 percent of MemTotal.
       # DECIDED: 90% used, the bridge's value kept as is, and a warning.
       # daniel-box alone: on daniel-server HostMemoryAvailableLow fires at 8 GiB available, long
       # before 90% of its memory is used.
@@ -109,7 +108,6 @@ groups:
             {{ $labels.origin }}/{{ $labels.cgroup }} had {{ $value | printf "%.0f" }} `{{
             $labels.event }}` memory events in the last hour. The kernel killed something in
             that cgroup or a hard cap was hit.
-      # `for: 10m` is CLAUDE_CGROUP_CONSECUTIVE (2) x 300s.
       - alert: ClaudeCgroupMemoryStalled
         hosts: {component: claude-code}
         expr: |
@@ -283,9 +281,7 @@ groups:
             {{ $labels.origin }} is scraped but its node-exporter publishes no
             node_hwmon_temp_celsius series outside the NVMe drives, so nothing is checking its
             temperature. Read the hwmon collector on the host.
-      # The missing-series arms of check_disk (`metric unavailable for <mount>`), check_mem and
-      # HostClockUnsynchronised's `clock`, one `arm` label each. `for: 15m` is
-      # HOST_ORIGINS_CONSECUTIVE (3) x 300s.
+      # A host that is scraped but publishes no disk, memory or clock series, one `arm` label each.
       - alert: HostMetricsMissing
         hosts: {job: node}
         expr: |
@@ -511,7 +507,6 @@ groups:
             NUT reports ups.status OB for 1 minute: mains power is gone and the UPS is carrying
             the load. Read the UPS on the NUT host.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsonbattery
-      # Charge under UPS_CHARGE_MIN_PCT (50), strict as the bridge's `<`.
       # DECIDED: under 50% charge on mains, the bridge's value kept as is.
       # DECIDED: `for: 10m`, the bridge's 2-cycle UPS streak kept as is.
       - alert: UPSBatteryLow
@@ -526,7 +521,7 @@ groups:
         annotations:
           summary: 'nut-exporter: the UPS battery is at {{ $value | printf "%.0f" }}%.'
           description: >-
-            The UPS battery charge is under 50% (UPS_CHARGE_MIN_PCT) while mains power is on, for 10
+            The UPS battery charge is under 50% while mains power is on, for 10
             minutes. Read the UPS on the NUT host.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsbatterylow
       # DECIDED: under 720s of runtime, just above the 711s a clean stop can take: 480s on battery

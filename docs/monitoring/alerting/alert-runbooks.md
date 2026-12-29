@@ -931,7 +931,7 @@ NUT reports `ups.status` OB for 1 minute: mains power is gone and the UPS carrie
 
 ### `UPSBatteryLow`
 
-The battery charge is under 50% (`UPS_CHARGE_MIN_PCT`) with mains power on, for 10 minutes.
+The battery charge is under 50% with mains power on, for 10 minutes.
 
 - Read the charge history in Prometheus. A charge that does not recover over a few hours
   means the battery is failing.

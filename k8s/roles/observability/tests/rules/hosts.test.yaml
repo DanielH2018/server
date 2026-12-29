@@ -977,7 +977,7 @@ tests:
               severity: critical
             exp_annotations:
               summary: 'nut-exporter: the UPS battery is at 40%.'
-              description: "The UPS battery charge is under 50% (UPS_CHARGE_MIN_PCT) while mains power is on, for 10 minutes. Read the UPS on the NUT host."
+              description: "The UPS battery charge is under 50% while mains power is on, for 10 minutes. Read the UPS on the NUT host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsbatterylow
       - alertname: UPSRuntimeLow
         eval_time: 12m
