@@ -22,7 +22,7 @@ from dev.fanout_lib.launch import (
     REVIEW_RUNTIME_MAX_S,
     SYSTEM_PROMPT_FILE,
 )
-from dev.fanout_lib.record_store import STATE_DIR
+from dev.fanout_lib.record_store import STATE_DIR, held_hook_root
 from dev.fanout_lib.review.base_check import BaseCheck, unproven_tests
 from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.review.held_hooks import (
@@ -159,7 +159,7 @@ class BatchRun:
         )
         # The merge base the review starts from; it fixes the range that selects the rules.
         self.range_base = ""
-        self.hook_root = state_dir / f"{batch}-stop-hook"
+        self.hook_root = held_hook_root(state_dir, batch)
 
     def save(self) -> None:
         """Write the batch's record, in place of the one this run saved before.
