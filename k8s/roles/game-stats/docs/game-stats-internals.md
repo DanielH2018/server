@@ -16,7 +16,7 @@ The dashboard shows two metrics that expose a mismatch:
   10 minutes, and the count from tracked sessions. The second is capped at the first. If it reads
   lower, a spawn line was missed or reworded.
 
-A start reads at most 28 days of Loki (`BACKFILL_DAYS=28`), because Loki refuses a query longer
+A start reads at most 28 days of Loki (`BACKFILL_DAYS`), because Loki refuses a query longer
 than 721 hours. After a longer stop, the exporter skips the older lines.
 
 ## The console lines
