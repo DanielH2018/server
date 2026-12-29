@@ -62,15 +62,14 @@ The API server trusts both Authelia issuers, so the issuer choice cannot lock yo
 (`getOidcCallbackURL` reads the request host and `X-Forwarded-Proto`). One instance then serves both
 hostnames. The Authelia client registers both URIs to match.
 
-## Why the switch replaces the ServiceAccount identity
+## Why the ServiceAccount identity is not used
 
-The Deployment has two alternative argument sets. With OIDC on, the `-oidc-*` flags render and
-`-unsafe-use-service-account-token` is gone. Headlamp accepts both at once, and the result is that
-the ServiceAccount still authorises every API call behind a sign-in button. The builder therefore
-chooses one set and never appends.
+The Deployment passes the `-oidc-*` flags and never `-unsafe-use-service-account-token`. Headlamp
+accepts both at once, and the result is that the ServiceAccount authorises every API call behind a
+sign-in button.
 
-`automountServiceAccountToken` stays true without that flag. `-in-cluster` reads the API server
-address and the cluster CA from the same mount, and Headlamp errors without it.
+`automountServiceAccountToken` stays true. `-in-cluster` reads the API server address and the
+cluster CA from the same mount, and Headlamp errors without it.
 
 ## Why the client secret is an env var, and why `openid` is omitted
 

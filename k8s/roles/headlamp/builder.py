@@ -1,9 +1,9 @@
 """headlamp's manifests: the Deployment, its policies, its identity, and its entry's Service and routes.
 
-The ServiceAccount's ceiling is the dashboard's security boundary. With OIDC off the pod runs
-`-unsafe-use-service-account-token`, so anything that reaches port 4466 acts as that account.
-Authelia guards the IngressRoute, and the ClusterIP Service does not pass through Traefik, so
-the fence admits Traefik alone and the grants are read-only.
+A browser signs in through OIDC, and each API call carries its identity. The pod still mounts
+its ServiceAccount's token, so the account's grants are read-only. Authelia guards the
+IngressRoute, and the ClusterIP Service does not pass through Traefik, so the fence admits
+Traefik alone.
 """
 
 from renderer.builders import edge, workload
@@ -216,16 +216,11 @@ def prometheus_proxy_rbac(ctx: Context) -> list[Manifest]:
 
 
 def _identity_args(ctx: Context) -> list[str]:
-    """The flags that choose whose identity an API call carries: the browser's or the pod's.
+    """The flags that sign a browser in through OIDC, so each API call carries its identity.
 
-    The two are alternatives. Both set would keep the ServiceAccount's identity for API calls
-    beside a sign-in button.
+    Never add `-unsafe-use-service-account-token`. Headlamp accepts both, and then authorises
+    every call as the ServiceAccount behind a sign-in button.
     """
-    if not ctx["headlamp_k8s_oidc_enabled"]:
-        # Headlamp uses its own mounted token and asks for none per session. Upstream names
-        # the flag unsafe because it removes Headlamp's authentication. Authelia
-        # forward-auth is the perimeter, and the account is read-only.
-        return ["-unsafe-use-service-account-token"]
     # Each value agrees with something outside the role: the client id with Authelia's client
     # and the API server's `audiences`, the issuer with one of its `jwt` issuers.
     args = [
@@ -280,7 +275,7 @@ def deployment(ctx: Context) -> Manifest:
             f"-session-ttl={ctx['headlamp_k8s_session_ttl']}",
             *_identity_args(ctx),
         ],
-        **({"env": [client_secret]} if ctx["headlamp_k8s_oidc_enabled"] else {}),
+        "env": [client_secret],
         "ports": [{"containerPort": port}],
         "securityContext": workload.hardened_security_context(),
         "volumeMounts": [

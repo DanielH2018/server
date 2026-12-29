@@ -137,11 +137,9 @@ def _headlamp_rbac_docs() -> list[dict]:
 
 
 def test_headlamp_cluster_identity_stays_read_only():
-    """Headlamp runs with `-unsafe-use-service-account-token`, so it never asks the browser
-    for a credential — every request that gets past Authelia acts as this ServiceAccount, and
-    the ClusterIP Service is reachable from any pod besides. The SA's ceiling is therefore the
-    dashboard's security boundary, not a defence-in-depth layer, and it gets the same guard as
-    the shell's homelab-readonly identity above."""
+    """The pod mounts its ServiceAccount's token and the OIDC Group gets the same grants, so
+    this ceiling bounds both a signed-in browser and whatever reads that token. It gets the same
+    guard as the shell's homelab-readonly identity above."""
     rules = [
         rule
         for doc in _headlamp_rbac_docs()

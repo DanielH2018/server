@@ -39,27 +39,22 @@ subjects: the ServiceAccount, and the `headlamp_k8s_oidc_group` Group. They are 
   succeeded, with nothing logged. `test_headlamp_oidc_group_is_bound_wherever_the_serviceaccount_is`
   in `tests/k8s/rbac/test_k8s_manifests_rbac.py` is the guard; adding a fourth binding for
   the SA alone is what it exists to catch.
-- **Keep the SA bound.** It is the fallback the other branch uses: with
-  `headlamp_k8s_oidc_enabled: false`, `-unsafe-use-service-account-token` makes the pod browse
-  as its own account and the Authelia forward-auth Middleware on the IngressRoute is the
-  perimeter in front of it. The Prometheus proxy Role is the SA's.
+- **The SA is bound beside the Group.** A signed-in browser uses the Group's grants, not the
+  SA's. Dropping the SA's bindings is a separate change.
 - **The Group is what the dashboard uses under OIDC**, and `headlamp_k8s_oidc_group` is the API
   server's groups prefix plus the Authelia group, so it is not a free choice.
   `k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md`, *Why the dashboard uses the OIDC Group*, has why.
 
-## OIDC is on: never flip it, and verify a changed value by logging in, not by a healthy pod
+## Sign-in is OIDC: verify a changed value by logging in, not by a healthy pod
 
-`headlamp_k8s_oidc_enabled: true`, on three live pieces: the API server's
-trust in Authelia (`hosts/components/k3s-server/`), the Authelia client, and these defaults.
+A login stands on three live pieces: the API server's trust in Authelia
+(`hosts/components/k3s-server/`), the Authelia client, and these defaults.
 `k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md` has the measurements behind each rule.
 
-- **This switch is not independently safe to flip.** It depends on state in the `homelab-daniel-box`
-  package (`hosts/components/k3s-server/`), which the k8s deploy play never runs. Turning
-  it on without that trust leaves a dashboard that logs in and Forbids every call; if the trust
-  is ever removed, turn this off in the same change.
-- **On REPLACES the ServiceAccount identity, it does not add to it.** The Deployment branches
-  between the two argument sets, because Headlamp accepts both at once and then authorises
-  every call as the SA behind a sign-in button.
+- **The API server's trust lives in the `homelab-daniel-box` package**, which no k8s deploy
+  applies. Without it the dashboard logs in and Forbids every call.
+- **Never pass `-unsafe-use-service-account-token`.** Headlamp accepts it beside the OIDC
+  flags, and then authorises every call as the SA behind a sign-in button.
 - **A wrong value fails silently.** A bad issuer leaves the API server up and rejecting only
   OIDC logins. Verify a change here by logging in, not by a healthy pod.
 - **Three values must agree across three places**, and no disagreement errors: the client id

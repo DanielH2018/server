@@ -65,14 +65,10 @@ headlamp_k8s_plugins:
 # The Authelia group as the API server names it.
 headlamp_k8s_oidc_group: "{{ k3s_oidc_groups_prefix }}admins"
 
-# Turning it on REPLACES the ServiceAccount identity with the browser's: the API SERVER decides, so
-# this is only safe while daniel-box's apiserver trusts Authelia via authentication-config.yaml.j2
-# (host package homelab-daniel-box, loaded by one windowed k3s restart; `--oidc-*` flags and the
-# file are mutually exclusive).
-# If that trust is removed, turn this off in the same change: the dashboard would log in and Forbid
-# every call.
-# The Authelia client and credential render either way; an unused client authorises nobody.
-headlamp_k8s_oidc_enabled: true
+# The API SERVER decides what a signed-in browser may do, so the dashboard works only while
+# daniel-box's apiserver trusts Authelia via authentication-config.yaml.j2 (host package
+# homelab-daniel-box, loaded by one windowed k3s restart; `--oidc-*` flags and the file are
+# mutually exclusive). Without that trust it logs in and Forbids every call.
 # The public name. Headlamp reads `-oidc-idp-issuer-url` once, at server start, and builds one
 # `oidc.Provider` from it for every request, so this one value decides where every login goes, on
 # both hostnames. A browser off the LAN cannot resolve `auth.local.<domain>`, and a LAN browser
