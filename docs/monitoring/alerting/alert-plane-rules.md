@@ -98,7 +98,12 @@ and that no other alert escalates (`tests/services/alertmanager/test_log_warning
   carries labels, so every Loki restart would start the 48 hours again.
 - An inhibit holds the warning while its copy fires. The Prometheus escalation leaves its own
   warning posting.
-- The other log warnings do not escalate, and the Alert History board shows no log alert.
+- The other log warnings do not escalate.
+
+The Alert History board and `probe.py alerts` show log alerts all the same. monitor-bridge reads the
+ruler's firing alerts each cycle and serves them as `homelab_log_alert`
+(`k8s/roles/monitor-bridge/files/log_alerts.py:firing`). The name is its own, so the escalation rule,
+the deploy soak and `probe.py health`, which read `ALERTS`, do not count them.
 
 ## Host-plane rule tables
 
@@ -386,7 +391,7 @@ seven alert groups with the text each body must render for them.
 text, edit the template, run `uv run python scripts/validate/alert_rules.py --write-renders`,
 and review the rewritten `.txt` files.
 
-## The weekly reboot mutes every paging route, never the Watchdog, and the Pi has an earlier mute
+## The weekly reboot mutes every page but the Watchdog and a rule that carries `mute: "false"`, and the Pi has an earlier mute
 
 The `weekly-reboot` time
 interval derives from the reboot cron's `weekly_reboot_*` values and the mute's lead and
@@ -394,8 +399,14 @@ recovery allowance in `estate/vars.yml`. A schedule written here as a literal wo
 following the reboot.
 `tests/services/alertmanager/test_alertmanager_reboot_mute.py::test_moving_the_reboot_moves_the_mute`
 holds the interval to that sum, and
-`tests/services/alertmanager/test_alertmanager_routing.py::test_every_route_a_paging_alert_reaches_is_muted`
+`tests/services/alertmanager/test_alertmanager_routing.py::test_every_route_a_paging_alert_reaches_is_muted_unless_it_opts_out`
 walks the routing tree to prove the alerts reach the mute.
+
+A rule that carries `mute: "false"` posts when it fires, reboot or not. The label is for a critical
+on one event, which clears with its window. A fault that stays needs no label, because an alert
+still firing when the mute ends posts then. The rules that carry it are in `homelab-logs.yaml`, and
+`tests/services/alertmanager/test_alertmanager_routing.py::test_only_the_named_rules_post_through_the_reboot`
+names them.
 
 daniel-pi0's alerts are also muted from its kernel install to the reboot. The Pi installs
 kernel packages `pi_kernel_upgrade_lead_minutes` before the reboot's cron, and the install

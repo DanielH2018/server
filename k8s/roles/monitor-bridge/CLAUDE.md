@@ -142,8 +142,8 @@ Every other row reads.
 
 ## The two exporters
 
-`files/verdict_export.py` serves the check verdicts, each down row's failing members and the
-domain registration's days left
+`files/verdict_export.py` serves the check verdicts, each down row's failing members, the
+domain registration's days left and the log alerts Loki's ruler holds firing
 (`k8s/roles/monitor-bridge/files/verdict_export.py:CheckExposition`), and
 `files/deploy_pipeline.py` serves seven `homelab_deploy_*` gauges from the `promote` workflow's
 state
@@ -158,6 +158,8 @@ internals page has their series and wiring.
   (`k8s/roles/monitor-bridge/tests/check_bodies/test_deploy_pipeline.py::test_a_failed_read_drops_only_the_gauges_it_feeds`).
   Its token (`DEPLOY_PIPELINE_GITHUB_TOKEN`) is read-only on Actions and Variables, so the
   family can neither clear a hold nor move a tag.
+- **A failed read of the ruler exports no `homelab_log_alert`** and logs one line
+  (`k8s/roles/monitor-bridge/tests/check_bodies/test_log_alerts.py::test_a_failed_read_serves_no_alert_and_is_logged`).
 - **`--once` and `--check` serve nothing**, so a hand-run beside the pod never contends for a
   port
   (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_cli.py::test_once_publishes_nothing_and_reads_no_github`).

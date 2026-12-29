@@ -116,7 +116,7 @@ is the source, and its docstring lists which readings keep the wait open.
 
 ### `alerts [--days N --check X]`
 
-Reads firing-alert history from Prometheus' `ALERTS` over `--days`, one row per firing
+Reads firing-alert history from Prometheus over `--days`, one row per firing
 episode. One `query_range` returns a sample for every step an alert fired. A series' samples
 within two steps of each other are one episode, and `--gap-min` pins that gap by hand. The step
 is 60 seconds and widens past about a week to stay under Prometheus' per-series point cap.
@@ -128,11 +128,15 @@ sample's age.
 `journalctl --utc` output. Shadow alerts are listed and marked `shadow`, because Alertmanager
 routes them to its `blackhole` receiver and they page nobody. Watchdog fires always and is left out.
 
-**The `loki-homelab` ruler's alerts have no history here.** The ruler sends them to Alertmanager
-directly, so they never reach `ALERTS`, and Alertmanager keeps none. The command reads
-Alertmanager and lists the ones firing now under the history; for an older episode, query the
-rule's LogQL with `probe.py loki-query`. `--json` prints the episodes alone. A history read that
-fails exits 75 rather than printing an all-clear, and an unread Alertmanager prints a line.
+**The history covers both rule planes.** `ALERTS` holds the metric rules' alerts. The
+`loki-homelab` ruler writes no `ALERTS`, so monitor-bridge reads its firing alerts every five
+minutes and serves them as `homelab_log_alert`, which the command reads in the same query. A log
+alert therefore reaches the history up to seven minutes after it fires. It has no history from before 2026-12-29;
+for such an episode, query the rule's LogQL with `probe.py loki-query`. The command also reads
+Alertmanager, and lists any alert it holds that the history does not show firing. A log alert that
+stays on that list means monitor-bridge stopped copying. `--json` prints the episodes alone. A
+history read that fails exits 75 rather than printing an all-clear, and an unread Alertmanager
+prints a line.
 
 ### `arr <app> <api-path>` redacts the credentials it reads
 

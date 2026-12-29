@@ -49,25 +49,27 @@ _PANELS = frozenset(
         "Firing now",
     }
 )
-# The text panel that says which alerts the four query panels cannot show.
-_TITLES = _PANELS | {"Not on this board"}
 _BOARD_TERMS = (
-    "ALERTS{",
+    "ALERTS",
+    "homelab_log_alert",
     'alertstate="firing"',
     'alertname!="Watchdog"',
     'service=~"$service"',
 )
-_FIRING = 'ALERTS{alertstate="firing",alertname!="Watchdog",service=~"$service"}'
+_BOTH_PLANES = '__name__=~"ALERTS|homelab_log_alert"'
+_FIRING = (
+    f'{{{_BOTH_PLANES},alertstate="firing",alertname!="Watchdog",service=~"$service"}}'
+)
 _SERVICE_VARIABLE = {
     "name": "service",
-    "definition": "label_values(ALERTS, service)",
+    "definition": f"label_values({{{_BOTH_PLANES}}}, service)",
     "includeAll": True,
     "allValue": ".*",
 }
 
 
 def _board(
-    titles: AbstractSet[str] = _TITLES,
+    titles: AbstractSet[str] = _PANELS,
     *,
     datasource="prometheus",
     expr=f"sum by (service) ({_FIRING})",
@@ -86,8 +88,8 @@ def _panel_titles_differ(subject: Subject) -> list[str]:
     titles = {panel["title"] for panel in json.loads(subject.text)["panels"]}
     return (
         []
-        if titles == _TITLES
-        else [f"panels are {sorted(titles)}, not the named five"]
+        if titles == _PANELS
+        else [f"panels are {sorted(titles)}, not the named four"]
     )
 
 
@@ -114,7 +116,7 @@ def _service_variable_drift(subject: Subject) -> list[str]:
     [variable] = json.loads(subject.text)["templating"]["list"]
     holds = (
         variable["name"] == "service"
-        and variable["definition"] == "label_values(ALERTS, service)"
+        and variable["definition"] == _SERVICE_VARIABLE["definition"]
         and variable.get("includeAll")
         and variable.get("allValue") == ".*"
     )
@@ -219,22 +221,23 @@ CONFIG_FILE_ROWS = (
     Census(
         name="alert-history-board-holds-the-named-panels",
         reason=(
-            "The Alert History board's five panels are named rather than counted. A dropped or "
+            "The Alert History board's four panels are named rather than counted. A dropped or "
             "retitled panel then fails here, instead of leaving the query row to pass over fewer "
             "panels."
         ),
         files=lambda: [BOARD],
         offence=_panel_titles_differ,
-        red=(_board(_TITLES - {"Firing now"}), _board(_TITLES | {"Down cycles"})),
+        red=(_board(_PANELS - {"Firing now"}), _board(_PANELS | {"Down cycles"})),
         green=(_board(),),
     ),
     Census(
         name="alert-history-queries-read-firing-alerts-by-service",
         reason=(
-            "The board reads Prometheus's `ALERTS`, grouped by `service` (M6 B-5), because M6 "
-            "retires Uptime Kuma. A panel left on a Loki query, or one that drops the `$service` "
-            "filter, renders without error and answers a different question than its title. So "
-            "each query is held to the Prometheus datasource, `ALERTS`, firing state only and the "
+            "The board reads both alert planes from Prometheus, grouped by `service`: `ALERTS` "
+            "for the metric rules and `homelab_log_alert` for the log rules. A panel left on a "
+            "Loki query, one that reads a single plane, or one that drops the `$service` filter "
+            "renders without error and answers a different question than its title. So each query "
+            "is held to the Prometheus datasource, both series, firing state only and the "
             "`$service` variable. `Watchdog` always fires, so the board leaves it out."
         ),
         files=lambda: [BOARD],
@@ -244,6 +247,10 @@ CONFIG_FILE_ROWS = (
             _board(
                 expr='sum by (service) (ALERTS{alertstate="firing",alertname!="Watchdog"})'
             ),
+            _board(
+                expr='sum by (service) (ALERTS{alertstate="firing",alertname!="Watchdog",'
+                'service=~"$service"})'
+            ),
             _board(expr=f"sum by (name) ({_FIRING})"),
             _board({"Firing now"}),
         ),
@@ -252,7 +259,7 @@ CONFIG_FILE_ROWS = (
     Census(
         name="alert-history-service-variable-lists-alerts-service-values",
         reason=(
-            "The `$service` variable lists the `service` label values of `ALERTS` and offers "
+            "The `$service` variable lists the `service` label values of both alert series and offers "
             "All as `.*`. The query row filters every panel on it, so a variable fed from "
             "another series leaves the filter choosing among names no alert carries."
         ),

@@ -289,6 +289,7 @@ groups:
         labels:
           severity: critical
           service: k3s
+          mute: "false"
         annotations:
           summary: 'k3s: a shell, attach or port-forward opened into a pod.'
           description: >-
@@ -304,6 +305,7 @@ groups:
         labels:
           severity: critical
           service: k3s
+          mute: "false"
         annotations:
           summary: 'k3s: something other than Flux changed a role or a role binding.'
           description: >-
@@ -323,6 +325,7 @@ groups:
         labels:
           severity: critical
           service: k3s
+          mute: "false"
         annotations:
           summary: 'k3s: an unlisted account read a Secret or made a login token.'
           description: >-
@@ -338,6 +341,7 @@ groups:
         labels:
           severity: critical
           service: '{{ $labels.machine }}'
+          mute: "false"
         annotations:
           summary: '{{ $labels.machine }}: someone logged in over ssh with an unlisted key.'
           description: >-
@@ -352,6 +356,7 @@ groups:
         labels:
           severity: critical
           service: '{{ $labels.machine }}'
+          mute: "false"
         annotations:
           summary: '{{ $labels.machine }}: the sudo or ssh rules changed outside a package.'
           description: >-
@@ -367,6 +372,7 @@ groups:
         labels:
           severity: critical
           service: vault-mcp
+          mute: "false"
         annotations:
           summary: 'vault-mcp: someone answered the page that gives an app your notes.'
           description: >-

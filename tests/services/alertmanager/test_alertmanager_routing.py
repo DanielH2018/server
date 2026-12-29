@@ -5,7 +5,8 @@ the alerts reach it: it walks the rendered routing tree of `alertmanager.yml` th
 Alertmanager does, children in order, stopping at the first match unless `continue: true`,
 and reads each route the walk ends on. Each label set carries one expected outcome:
 
-- `muted` (`PAGING`): every route the set reaches carries the `weekly-reboot` mute. `ROUTED`
+- `muted` (`PAGING`): every route the set reaches carries the `weekly-reboot` mute, unless the
+  set carries `mute="false"`, which `THROUGH_THE_REBOOT` names. `ROUTED`
   names every rules file whose rules page this way, with its critical alerts, which also mail.
 - `blackhole` (`SHADOW`, `DRILL`): neither set pages anybody. `DRILL` must reach the blackhole
   ahead of both critical routes.
@@ -26,6 +27,15 @@ from _k8s_render import render_role_template
 
 MUTE = "weekly-reboot"
 BLACKHOLE = "blackhole"
+# Criticals on one event, which post when they fire.
+THROUGH_THE_REBOOT = {
+    "HostAccessRulesChanged",
+    "HostLoginWithUnknownKey",
+    "KubernetesCredentialTaken",
+    "KubernetesPodSessionOpened",
+    "KubernetesRbacChangedOutsideFlux",
+    "NotesAccessAnswered",
+}
 # Any other matcher operator raises in `_matches` rather than reading as no match.
 MATCHER = re.compile(r'^(\w+)(=~|=)"([^"]*)"$')
 
@@ -381,11 +391,18 @@ def unmuted(labels: dict[str, str], tree: dict | None = None) -> list[str]:
 
 
 @pytest.mark.parametrize("severity", sorted(PAGING))
-def test_every_route_a_paging_alert_reaches_is_muted(severity):
-    # fact: k8s/roles/observability/CLAUDE.md#The weekly reboot mutes every paging route, never the Watchdog, and the Pi has an earlier mute
+def test_every_route_a_paging_alert_reaches_is_muted_unless_it_opts_out(severity):
+    # fact: k8s/roles/observability/CLAUDE.md#The weekly reboot mutes every page but the Watchdog and a rule that carries `mute: "false"`, and the Pi has an earlier mute
     labels, receivers = PAGING[severity]
     assert [r["receiver"] for r in reached(route_tree(), labels)] == receivers
-    assert unmuted(labels) == []
+    assert unmuted(labels) == (receivers if labels.get("mute") == "false" else [])
+
+
+def test_only_the_named_rules_post_through_the_reboot():
+    posts = {
+        labels["alertname"] for labels, _ in PAGING.values() if unmuted(labels) != []
+    }
+    assert posts == THROUGH_THE_REBOOT
 
 
 def not_blackholed(labels: dict[str, str], tree: dict | None = None) -> list[str]:
