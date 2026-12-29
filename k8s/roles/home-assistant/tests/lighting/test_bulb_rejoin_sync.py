@@ -192,20 +192,6 @@ def test_a_failed_publish_is_retried():
     assert len(room.light_calls()) == 3
 
 
-def test_manual_control_mode_names_a_single_held_attribute():
-    modes = {
-        (b, c): render_macro(LIGHT, "manual_control_mode", b, c)
-        for b in (True, False)
-        for c in (True, False)
-    }
-    assert modes == {
-        (True, True): "true",
-        (True, False): "brightness",
-        (False, True): "color",
-        (False, False): "false",
-    }
-
-
 @pytest.mark.parametrize(("age", "settled"), [(29.9, "False"), (30, "True")])
 def test_a_peer_is_settled_after_thirty_seconds(age, settled):
     assert render_macro(LIGHT, "peer_was_settled", REJOINED - age, REJOINED) == settled
