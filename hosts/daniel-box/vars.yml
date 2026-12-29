@@ -16,12 +16,6 @@ has_fwupd: true
 claude_code_memory_sync_enabled: true
 claude_code_fanout_server_lander_enabled: true
 claude_code_pipeline_timeline_enabled: true
-# Switching to `claude_code_agent_user` restarts the host on first apply, dropping live sessions,
-# copies the memory store once and needs one interactive `/login` as `claude`.
-claude_code_user: ubuntu
-# Must equal the `claude` entry in hosts/daniel-box/package.yml `users:`; no default, a mismatch
-# fails the render.
-claude_code_user_uid: 900
 # Needs the secret claude_code_triage_claude_oauth_token.
 claude_code_triage_enabled: true
 claude_code_config_render_enabled: true

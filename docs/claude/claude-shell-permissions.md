@@ -57,8 +57,8 @@ path to this cluster.**
 holds. A session that runs as the `claude` user holds neither the age key nor the repo owner's
 `gh` token (`docs/claude/sessions/claude-agent-user.md`, *What the `claude` user cannot do*). A
 session that runs as `sys_user` holds both, and that user can read everything under its home. A
-plain `claude` runs as the user who types it, and `claude-rc.service` runs as the user
-`claude_code_user` names. With the age key, a `sys_user` session can decrypt every
+plain `claude` runs as the user who types it, and `claude-rc.service` runs as `sys_user`.
+With the age key, a `sys_user` session can decrypt every
 secret in `secrets/values/`. With the token, it can merge its own PR through the
 REST endpoint, which is how `land.sh` merges every landing.
 The master CI gate's `pull_request` rule refuses a direct push to master from any token, so

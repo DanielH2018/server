@@ -183,16 +183,12 @@ resume it with `claude --resume <id>`, then `/remote-control`.
 `docs/claude/sessions/claude-agent-user.md` has its design. `claude` lands a PR through
 `homelab-claude-land@<n>.service`.
 
-- `claude_code_user` (default `sys_user`) is the account `homelab-claude-rc.service` runs as, and the
-  unit is sandboxed only when it is not `sys_user`. `claude_code_user_uid` has no default: a host that
-  sets `claude_code_user` to the agent sets the uid too, to the one its `package.yml` declares.
 - Never use `%U` for the agent's uid. In a system unit `%U` is the service manager's uid, 0,
   whatever `User=` says. `homelab-claude-dotfiles-sync.service` reads
   `hosts/components/claude-code/defaults/main.yml:claude_code_agent_user_uid` instead.
-- The operator's unit reads `claude_code_login_uid`, not `claude_code_user_uid`, which daniel-box
-  keeps at the agent's uid through a rollback to `ubuntu`. That unit has no `Wants=` on
-  `user@<uid>.service`, because that would start the operator's manager where the operator does not
-  linger.
+- `homelab-claude-rc.service` reads `claude_code_login_uid` for the operator's bus paths. It has
+  no `Wants=` on `user@<uid>.service`, because that would start the operator's manager where the
+  operator does not linger.
 
 ## The artifacts node's two timers
 
@@ -317,8 +313,7 @@ enabled timer again, so mask it. After a rollback on daniel-box, mask it on dani
 
 ## Autonomous-role contract (`claude-memory-sync` overwrites a store on another host)
 
-- **Scope:** `rsync --delete` of `claude_code_memory_sync_dir` (follows `claude_code_user`) to
-  `claude_code_memory_sync_target_dir` (the operator's store)
+- **Scope:** `rsync --delete` of `claude_code_operator_memory_dir` to the same path
   on `claude_code_memory_sync_target`, one-way, by the operator's decision. The copy
   strips every write bit from the target (`--chmod=a-w`), so a memory a daniel-server session
   tries to write fails at once;
@@ -406,8 +401,8 @@ enabled timer again, so mask it. After a rollback on daniel-box, mask it on dani
   host may be off for maintenance. An unreadable GitHub exits 1 and pages.
 - **Next-run review:** before widening the rule, read a week of `ineligible` reasons.
 
-The unit's working directory is `claude_code_operator_checkout`, never `claude_code_rc_workdir`:
-git refuses the agent's clone as dubious ownership, and `ubuntu` cannot write to it.
+The unit's working directory is `claude_code_operator_checkout`, never the agent's clone:
+git refuses that clone as dubious ownership, and `ubuntu` cannot write to it.
 
 ## Autonomous-role contract (`claude-pipeline-timeline`, a daily snapshot of the PR timeline)
 
