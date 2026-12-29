@@ -197,10 +197,6 @@ error: `kubectl -n homelab logs -l app=smartctl-exporter --prefix`.
 The exporter has no pod on the node, or `smartctl` has failed since the pod started. A target
 that fails its scrape is `ScrapeTargetDown` instead.
 
-### `DriveExporterAbsent`
-
-Prometheus discovers no exporter pod on any node, so no other `Drive*` alert can fire.
-
 ### `NvmeTemperatureHot`
 
 It reads `node_exporter`, not the exporter. A sensor that declares no maximum is not read.

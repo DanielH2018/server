@@ -13,9 +13,6 @@
 # fires only while the scrape succeeds and the series is absent, so a dead exporter pages
 # once through ScrapeTargetDown and these arms stay silent.
 #
-# DECIDED: no Alertmanager inhibit for A1. Only the two coverage floors fire beside
-# ScrapeTargetDown, and an inhibit on those would mute the census while a renamed series empties
-# another host's vector.
 # DECIDED: a Claude Code process running as a retired uid never pages. An alert on it fired almost
 # all the time and masked real memory pages.
 groups:
@@ -329,60 +326,6 @@ groups:
             {{ $labels.origin }} is scraped but its node-exporter publishes no series for the {{
             $labels.arm }} check, so that check is not looking at the host. Read the matching
             collector on the host.
-      # The estate-wide floors, and the zero-series case: a vanished scrape target leaves every
-      # per-host arm above with nothing to read, and `or vector(0)` turns an empty count into 0
-      # under the floor. The alert carries no `job` or `instance`, so no inhibit can hold it: a dead
-      # exporter pages here as well as through ScrapeTargetDown, the safe direction.
-      # DECIDED: the floor on every arm is every `node`-job host, so a k3s node added to the host
-      # table raises it.
-      - alert: HostCoverageShortfall
-        expr: |
-          label_replace(
-            (count(count by (origin) (node_filesystem_size_bytes{mountpoint="/", job="node"})) or vector(0)) < ${count_node},
-            "arm", "disk /", "", "")
-          or
-          label_replace(
-            (count(count by (origin) (node_filesystem_size_bytes{mountpoint="/boot", job="node"})) or vector(0)) < ${count_node},
-            "arm", "disk /boot", "", "")
-          or
-          label_replace(
-            (count(count by (origin) (node_filesystem_size_bytes{mountpoint="/boot/efi", job="node"})) or vector(0)) < ${count_node},
-            "arm", "disk /boot/efi", "", "")
-          or
-          label_replace(
-            (count(count by (origin) (node_memory_MemAvailable_bytes{job="node"})) or vector(0)) < ${count_node},
-            "arm", "memory", "", "")
-        for: 15m
-        labels:
-          severity: warning
-          service: observability
-        annotations:
-          summary: >-
-            observability: only {{ $value | printf "%.0f" }} hosts report series for the {{
-            $labels.arm }} check, under the floor of ${count_node}.
-          description: >-
-            The {{ $labels.arm }} check reads one series family from every node-exporter and needs
-            ${count_node} hosts answering, and {{ $value | printf "%.0f" }} do. The rest are unmonitored, not
-            idle. Read the node scrape targets on Prometheus.
-      # Counts the hosts that publish a temperature sensor outside the NVMe drives.
-      # DECIDED: the floor is every host, so a host added to the host table raises it.
-      - alert: HostTemperatureCoverageShortfall
-        expr: |
-          label_replace(
-            (count(count by (origin) (node_hwmon_temp_celsius{chip!~".*nvme_.*"})) or vector(0)) < ${host_count},
-            "arm", "temperature", "", "")
-        for: 25m
-        labels:
-          severity: warning
-          service: observability
-        annotations:
-          summary: >-
-            observability: only {{ $value | printf "%.0f" }} hosts report temperature sensors, under
-            the floor of ${host_count}.
-          description: >-
-            The host temperature check needs a non-NVMe hwmon sensor from each of the ${host_count}
-            hosts, and {{ $value | printf "%.0f" }} answer. The rest are unmonitored, not cool. Read the
-            node scrape targets on Prometheus.
       # Clock skew breaks TOTP logins, ACME, etcd and Loki ingestion, and none of those failures
       # names the clock. A host with no timex series is the `clock` arm of HostMetricsMissing or
       # PiMetricsMissing. node_timex_offset_seconds cannot stand in for the clock's error: it is

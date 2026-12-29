@@ -528,13 +528,11 @@ expression in it sits in a Jinja raw block. Each rule group is a plain-YAML file
 `files/rules/` with a promtool test in `tests/rules/`, and ships only once
 `observability_rule_groups` names it.
 
-## `hosts.yaml` carries no `ScrapeTargetDown` inhibit, by decision, so a dead exporter pages once
+## A dead node exporter pages once, through `ScrapeTargetDown`
 
-The `hosts.yaml` rules have no Alertmanager inhibit on
-`ScrapeTargetDown`, by the `DECIDED:` marker in its table's header. A missing-data arm starts from
-`up == 1`, so it fires only while the scrape succeeds and the series is absent. A dead exporter
-pages once, through `ScrapeTargetDown`. The two coverage-floor rules count hosts, so they carry
-neither `job` nor `instance`, and a dead exporter also pages through them.
+A missing-data arm in `hosts.yaml` starts from `up == 1`, so it fires only while the scrape
+succeeds and the series is absent. No Alertmanager inhibit is needed. A node target that leaves
+discovery has no `up` series, and `CheckNotReporting` fires for that host as a critical.
 
 ## A new routed entry reloads Prometheus, because `blackbox-ingress` renders one target per entry
 

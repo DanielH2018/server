@@ -37,6 +37,8 @@ Prometheus. `rule_problems` holds the role's rule files to these conventions:
 - each test file whose rule file holds an alert has a case with no input series that fires an
   alert other than the Watchdog. A family whose series vanish otherwise evaluates to nothing
   and stays quiet, and the Watchdog fires on any input, so it proves nothing about the family.
+  A file in `ZERO_SERIES_COVER` has no such case; the alert the table names, in another file,
+  fires on no input in its place.
 
 `scripts/validate/alert_rules.py` runs `rule_problems` before its tool phase, with the rule
 groups, the ConfigMap keys and `prometheus.yml` it reads from the role's render. This module
@@ -77,6 +79,14 @@ SERVICE_FALLBACK = re.compile(r'"service"\s*,\s*"unmapped"\s*,\s*""\s*,\s*""')
 WATCHDOG = "Watchdog"
 WATCHDOG_GROUP = "alerting-meta"
 WATCHDOG_EXPR = "vector(1)"
+# The rule files with no alert that fires on no input, each with the rule file and alert that
+# do it for them. A lost host takes its expected-check list with it, so CheckNotReporting fires
+# as a critical and names the host.
+ZERO_SERIES_COVER = {
+    "hosts": ("expected-checks", "CheckNotReporting"),
+    "scrape-targets": ("expected-checks", "CheckNotReporting"),
+    "smart": ("expected-checks", "CheckNotReporting"),
+}
 
 # These files must hold no `${`: Flux's substitution would rewrite it, so the rendered ConfigMap
 # would differ from what promtool checked.
@@ -512,6 +522,44 @@ def unasserted_rules(
     return [rule for rule in rules if (rule["alert"], rule_shape(rule)) not in covered]
 
 
+def zero_series_alerts(tests: object) -> set[str]:
+    """The alerts, bar the Watchdog, that a case with no input series fires."""
+    cases = (tests.get("tests") if isinstance(tests, dict) else None) or []
+    return {
+        check.get("alertname")
+        for case in cases
+        if isinstance(case, dict) and not case.get("input_series")
+        for check in case.get("alert_rule_test") or []
+        if check.get("exp_alerts")
+    } - {WATCHDOG}
+
+
+def zero_series_cover_problems(
+    tests: Mapping[str, object], cover: Mapping[str, tuple[str, str]]
+) -> list[str]:
+    """A problem for each `ZERO_SERIES_COVER` row that does not hold, or is not needed.
+
+    Args:
+        tests: Each rule file's cases by stem. A row whose stem is not here is skipped.
+        cover: Each exempt stem with the stem and alert that fire on no input for it.
+    """
+    problems = []
+    for stem, (other, alert) in cover.items():
+        if stem not in tests:
+            continue
+        if zero_series_alerts(tests[stem]):
+            problems.append(
+                f"tests/rules/{stem}{RULE_TEST_SUFFIX}: fires an alert on no input, so delete "
+                "its ZERO_SERIES_COVER row"
+            )
+        if alert not in zero_series_alerts(tests.get(other)):
+            problems.append(
+                f"ZERO_SERIES_COVER[{stem!r}]: {other}/{alert} has no case with empty "
+                f"input_series that fires it, so nothing covers {stem}'s lost series"
+            )
+    return problems
+
+
 def rule_test_problems(
     stem: str, rules: list[dict], tests: object, from_job: frozenset[str] = frozenset()
 ) -> list[str]:
@@ -539,7 +587,6 @@ def rule_test_problems(
     fired = set()
     asserted = set()
     unasserted_job_service = set()
-    zero_series = False
     for case in cases:
         for check in case.get("alert_rule_test") or []:
             expected = check.get("exp_alerts") or []
@@ -556,8 +603,6 @@ def rule_test_problems(
                     asserted.add(
                         (check.get("alertname"), labels["service"], labels["severity"])
                     )
-            if not case.get("input_series") and check.get("alertname") != WATCHDOG:
-                zero_series = True
     alerts = [rule["alert"] for rule in rules]
     problems = [
         f"{stem}/{name}: no test case fires it" for name in alerts if name not in fired
@@ -576,7 +621,7 @@ def rule_test_problems(
         for name in alerts
         if name in from_job and name in unasserted_job_service
     ]
-    if not zero_series:
+    if not zero_series_alerts(tests) and stem not in ZERO_SERIES_COVER:
         problems.append(
             f"tests/rules/{stem}{RULE_TEST_SUFFIX}: no case with empty input_series fires an "
             f"alert other than the {WATCHDOG}. A family whose series vanish otherwise "
@@ -689,4 +734,5 @@ def rule_problems(
             and service_from_job(str(rule.get("expr", "")), jobs)[0]
         )
         problems += rule_test_problems(stem, rules, tests.get(stem), from_job)
+    problems += zero_series_cover_problems(tests, ZERO_SERIES_COVER)
     return problems

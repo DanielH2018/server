@@ -243,8 +243,7 @@ scrape_configs:
         target_label: instance
       - target_label: __address__
         replacement: 'blackbox-exporter.{{ k8s_namespace }}.svc:{{ services | entry_port('blackbox-exporter') }}'
-  # One pod per node, each reading a different drive, so per-pod discovery and not a Service. No
-  # `origin` label: ScrapeTargetsMissing counts the `origin="daniel-server"` series against a floor.
+  # One pod per node, each reading a different drive, so per-pod discovery and not a Service.
   - job_name: smartctl
     scrape_interval: 1m
     kubernetes_sd_configs:
@@ -293,8 +292,6 @@ scrape_configs:
         target_label: node
   # Discover by port 9707, not the `app` label: the sidecar shares the *arr's pod, so the label
   # would also match the *arr's own port and scrape an HTML page.
-  # DECIDED: no `origin` label here. `ScrapeTargetsMissing` counts `up{origin="daniel-server"}`
-  # against a floor of 1, and more series behind that floor would weaken it.
   - job_name: exportarr
     scrape_interval: 1m
     kubernetes_sd_configs:

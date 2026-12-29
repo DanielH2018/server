@@ -481,52 +481,6 @@ groups:
       description: >-
         {{ $labels.origin }} is scraped but its node-exporter publishes no series for the {{ $labels.arm
         }} check, so that check is not looking at the host. Read the matching collector on the host.
-  - alert: HostCoverageShortfall
-    expr: |
-      label_replace(
-        (count(count by (origin) (node_filesystem_size_bytes{mountpoint="/", job="node"})) or vector(0)) < 2,
-        "arm", "disk /", "", "")
-      or
-      label_replace(
-        (count(count by (origin) (node_filesystem_size_bytes{mountpoint="/boot", job="node"})) or vector(0)) < 2,
-        "arm", "disk /boot", "", "")
-      or
-      label_replace(
-        (count(count by (origin) (node_filesystem_size_bytes{mountpoint="/boot/efi", job="node"})) or vector(0)) < 2,
-        "arm", "disk /boot/efi", "", "")
-      or
-      label_replace(
-        (count(count by (origin) (node_memory_MemAvailable_bytes{job="node"})) or vector(0)) < 2,
-        "arm", "memory", "", "")
-    for: 15m
-    labels:
-      severity: warning
-      service: observability
-    annotations:
-      summary: >-
-        observability: only {{ $value | printf "%.0f" }} hosts report series for the {{ $labels.arm }}
-        check, under the floor of 2.
-      description: >-
-        The {{ $labels.arm }} check reads one series family from every node-exporter and needs 2 hosts
-        answering, and {{ $value | printf "%.0f" }} do. The rest are unmonitored, not idle. Read the node
-        scrape targets on Prometheus.
-  - alert: HostTemperatureCoverageShortfall
-    expr: |
-      label_replace(
-        (count(count by (origin) (node_hwmon_temp_celsius{chip!~".*nvme_.*"})) or vector(0)) < 4,
-        "arm", "temperature", "", "")
-    for: 25m
-    labels:
-      severity: warning
-      service: observability
-    annotations:
-      summary: >-
-        observability: only {{ $value | printf "%.0f" }} hosts report temperature sensors, under the floor
-        of 4.
-      description: >-
-        The host temperature check needs a non-NVMe hwmon sensor from each of the 4 hosts, and {{ $value
-        | printf "%.0f" }} answer. The rest are unmonitored, not cool. Read the node scrape targets on
-        Prometheus.
   - alert: HostClockUnsynchronised
     expr: |
       max by (origin, job, instance) (node_timex_sync_status{job="node", origin="daniel-box"}) == 0
