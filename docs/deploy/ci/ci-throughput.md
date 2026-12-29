@@ -222,8 +222,9 @@ the module gained, which no selected run is told to run. It has a 90-minute `tim
   report job, so the other workflows' report jobs watch it. GitHub's 60-day inactivity rule
   disables every schedule in the repository at once, and then no report job runs to say so.
 - **It runs the tests marked `image` too.** `addopts` deselects them from every pytest run, and
-  `image-leg.yml` runs them only on a pull request whose diff matches its `paths:` list, which
-  misses modules the image tests import. A second step in the sweep runs `-m image` over the whole
+  `image-leg.yml` runs them only on a pull request whose diff matches its `paths:` list. That list
+  names the two roles under test, their tests and the image pins, and no shared helper the tests
+  import. A second step in the sweep runs `-m image` over the whole
   tree after the suite, red or green, and appends to the log the sweep issue reads its failed
   modules from. The step needs Docker, so the sweep stays on a hosted runner (the
   `pytest-sweep-runs-the-image-tests` row of
