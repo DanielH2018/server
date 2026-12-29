@@ -229,7 +229,6 @@ observability_rule_groups:
   - host-checks
   - expected-checks
   - deploy-pipeline
-  - gate-jobs
   - registry
   - bridge-exporter
   - container-checks

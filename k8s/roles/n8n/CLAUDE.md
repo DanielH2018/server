@@ -158,8 +158,9 @@ git repository.
 - **Its pod sets `fsGroup: 1000`.** The fresh `n8n-export` claim needs it to be writable.
   The kubelet applies no fsGroup to the read-only `n8n-data` volume.
 - **It logs only a file count.** The CLI's own output names workflows and webhook paths.
-- **`N8nExportNotReporting` reports a stale export.** The rule in the observability role's
-  `files/rules/pods.yaml` fires when the CronJob has not succeeded in 72 hours.
+- **A failed or stale export alerts.** In the observability role's `files/rules/pods.yaml`,
+  `CronJobFailed` fires 3 hours after a scheduled run that has not succeeded, and `CronJobStale`
+  fires when the CronJob has not succeeded in 72 hours.
 
 ## Every digest bump appends a row to `base-pin-history.tsv`
 

@@ -60,7 +60,7 @@ groups:
             or on(job)
               label_replace(last_over_time(up{job=~"exportarr"}[30m]), "service", "exportarr", "", "")
             or on(job)
-              label_replace(last_over_time(up{job=~"kubernetes-cadvisor|kubernetes-kubelet|kubernetes-kubelet-resource|kubernetes-apiserver|etcd"}[30m]), "service", "k3s", "", "")
+              label_replace(last_over_time(up{job=~"kubernetes-cadvisor|kubernetes-kubelet|kubernetes-apiserver|etcd"}[30m]), "service", "k3s", "", "")
             or on(job)
               label_replace(last_over_time(up{job=~"blackbox-ingress|blackbox-extra"}[30m]), "service", "blackbox-exporter", "", "")
             or on(job)
@@ -133,21 +133,3 @@ groups:
             over 30 minutes, failing at least twice and answering in between, so it flaps
             rather than staying down.
             Read the host's load and memory, then the exporter pod's restarts and log.
-      # Floors on the visible series, outside daniel-server and on it. A Prometheus that answers
-      # while its `up` vector has emptied makes every rule above evaluate to nothing, which this
-      # rule reads as a fault. `or vector(0)` turns an empty count into 0, so the empty-input case
-      # fires. The 10m hold matches ScrapeTargetDown's, so a rolling pod's scrape gap pages neither.
-      - alert: ScrapeTargetsMissing
-        expr: >-
-          (count(up{origin!="daniel-server"}) or vector(0)) < 3
-          or (count(up{origin="daniel-server"}) or vector(0)) < 1
-        for: 10m
-        labels:
-          severity: warning
-          service: observability
-        annotations:
-          summary: 'observability: Prometheus sees too few scrape targets.'
-          description: >-
-            Fewer than 3 scrape targets outside daniel-server, or none on it, have reported for
-            10 minutes. The metrics estate is missing, so target health is unknown rather than
-            fine. Read prometheus_tsdb_head_series, then daniel-server's remote write.

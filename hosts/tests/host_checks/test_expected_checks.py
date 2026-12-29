@@ -51,6 +51,7 @@ LISTED = {
     "aide-check": Listed(NODES, 626400, own_rule="AideCheckFailed"),
     "apt-autoremove": Listed(EVERY, 612000),
     "apt-stamps": Listed(EVERY, 10800),
+    "b2-retention": Listed(BOX, 93600, "critical"),
     "checkout-sync": Listed(NODES, 7200),
     "claude-clone-sync": Listed(NODES, 2100),
     "claude-config-render": Listed(BOX, 2700),

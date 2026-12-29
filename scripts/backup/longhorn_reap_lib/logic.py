@@ -221,7 +221,7 @@ def abort_reason(
        lands in `.orphaned` and `--apply-deleted-volumes` deletes it with no floor. Zero
        volumes AND zero backups is the only honestly empty cluster, and stays clean.
     3. Volumes carry a group label but no RecurringJob CRs exist (`recurringjob_count`,
-       `volumes_with_group_label`). `snapshot_owner_map` records an entry for every volume that
+       `volumes_with_group_label`). `job_owner_map` records an entry for every volume that
        carries a group label REGARDLESS of whether that group resolved to a real RecurringJob,
        so an empty RecurringJob list (owner_count == volume count, every value "") passes rule
        1 silently while every current-tier snapshot reads as stranded.
@@ -339,17 +339,6 @@ def newest_first[R: Dated](records: list[R]) -> list[R]:
     return sorted(by_time, key=lambda r: r.volume)
 
 
-def backup_owner_map(volumes: list[LonghornVolume]) -> dict[str, str]:
-    """Volume name -> the recurring-job GROUP its label names.
-
-    For the backups reaper the group name IS what a Backup's own RecurringJob label carries
-    (daily-backup, weekly-backup-d3, ...), so no RecurringJob-CR indirection is needed here —
-    unlike the snapshots reaper below, whose labels are truncated. The group comes from the
-    parsed label map, never from a jsonpath `{range}` over it — see the module docstring.
-    """
-    return {v.name: v.group for v in volumes if v.name and v.group is not None}
-
-
 def existing_volume_set(volumes: list[LonghornVolume]) -> set[str]:
     return {v.name for v in volumes if v.name}
 
@@ -367,6 +356,9 @@ def classify_backups(
     backups: list[dict], owner: dict[str, str], existing_volumes: set[str]
 ) -> BackupClassification:
     """Sort backups into kept-by-a-floor, reapable, and orphaned (volume deleted).
+
+    `owner` is `job_owner_map`'s volume -> job. A volume whose group names no job holds `""` or
+    `OWNER_NO_JOB_BY_DESIGN`, which no backup's label equals, so FLOOR 1 keeps all its backups.
 
     A `Completed` backup with no RecurringJob label is a hand-triggered probe: it is neither
     current nor stranded, so BOTH the counting pass and the classification pass skip it
@@ -431,7 +423,7 @@ def classify_backups(
 
 
 def recurringjob_group_to_job(recurringjobs: list[dict]) -> dict[str, str]:
-    """RecurringJob CR group -> job name, e.g. `weekly-backup-d3` -> `weekly-backup`."""
+    """RecurringJob CR group -> job name, e.g. `default` -> `daily-backup`."""
     mapping: dict[str, str] = {}
     for rj in recurringjobs:
         job = (rj.get("metadata") or {}).get("name")
@@ -442,15 +434,15 @@ def recurringjob_group_to_job(recurringjobs: list[dict]) -> dict[str, str]:
     return mapping
 
 
-def snapshot_owner_map(
+def job_owner_map(
     volumes: list[LonghornVolume], group_job: dict[str, str]
 ) -> dict[str, str]:
     """Volume name -> the job that owns it now, via its group label and the RecurringJob CR.
 
-    The indirection is load-bearing. A volume's label records its GROUP (`weekly-backup-d3`);
-    a snapshot records the JOB that made it (`weekly-backup`, truncated by Longhorn). Those
-    strings differ for every weekly shard, so comparing label-suffix to job name directly would
-    report every weekly-tier volume's own current snapshots as stranded.
+    The indirection is load-bearing. A volume's label records its GROUP; a backup and a snapshot
+    record the JOB that made them, a snapshot with the name truncated by Longhorn. The `default`
+    group's job is `daily-backup`, so comparing label-suffix to job name directly would report
+    every daily-tier volume's own current backups as stranded.
 
     Three owner states, not two. A volume with no group label is ABSENT from this map. A group
     naming no RecurringJob CR gets `""`, which `unresolved_owner_count` counts so
@@ -467,7 +459,7 @@ def snapshot_owner_map(
 
 
 def unresolved_owner_count(owner: dict[str, str]) -> int:
-    """How many volumes in a `snapshot_owner_map` resolved to no job.
+    """How many volumes in a `job_owner_map` resolved to no job.
 
     Feeds `abort_reason`'s rule 4. Derived from the map rather than counted while building it,
     so it stays a property of the value the classifier reads. An opt-out volume holds the
@@ -479,7 +471,7 @@ def unresolved_owner_count(owner: dict[str, str]) -> int:
 def volumes_with_group_label(volumes: list[LonghornVolume]) -> int:
     """How many volumes carry a recurring-job group label at all.
 
-    Feeds `abort_reason`'s RecurringJob-list check (rule 3): `snapshot_owner_map` records an
+    Feeds `abort_reason`'s RecurringJob-list check (rule 3): `job_owner_map` records an
     entry for every one of these volumes even when `group_job` is empty (the value is just
     `""`), so `owner_count` alone can't tell "the RecurringJob list came back empty" from
     "every group resolved fine".

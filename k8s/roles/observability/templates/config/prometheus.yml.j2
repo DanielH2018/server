@@ -27,9 +27,9 @@ alerting:
 rule_files:
   - /etc/prometheus-rules/*.yaml
 scrape_configs:
-  # Prometheus scraping itself. Its ingestion rate, TSDB footprint and remote-write receive
-  # errors are unreadable without it, and monitor-bridge depends on this instance, so "how
-  # full is it and is it keeping up" has to be answerable from inside it.
+  # Prometheus scraping itself. Its ingestion rate and TSDB footprint are unreadable without
+  # it, and monitor-bridge depends on this instance, so "how full is it and is it keeping up"
+  # has to be answerable from inside it.
   - job_name: prometheus
     static_configs:
       - targets: ['localhost:9090']
@@ -100,8 +100,8 @@ scrape_configs:
         action: drop
         regex: kube_job_(annotations|complete|created|info|labels|owner|spec_active_deadline_seconds|spec_completions|spec_parallelism|status_ready|status_suspended)
       # CronJobs are collected for two run clocks: kube_cronjob_status_last_successful_time
-      # and kube_cronjob_status_last_schedule_time, which KarakeepArchivePrunerFailed and
-      # LonghornSeedFailed in files/rules/pods.yaml compare with it.
+      # and kube_cronjob_status_last_schedule_time, which CronJobFailed and CronJobStale in
+      # files/rules/pods.yaml read.
       # The other eleven families have no reader.
       - source_labels: [__name__]
         action: drop
@@ -126,7 +126,7 @@ scrape_configs:
       - source_labels: [__name__]
         action: drop
         regex: .+_bucket
-  # The deploy-pipeline exporter's five homelab_deploy_* gauges, which monitor-bridge serves and
+  # The deploy-pipeline exporter's homelab_deploy_* gauges, which monitor-bridge serves and
   # refreshes once per 300s cycle, so 1m loses nothing. Hand-written rather than a `metrics`
   # item on monitor-bridge's entry, because the deploy tags derive a change to that field
   # onto every role that reads it.
@@ -241,8 +241,7 @@ scrape_configs:
         target_label: instance
       - target_label: __address__
         replacement: 'blackbox-exporter.{{ k8s_namespace }}.svc:{{ services | entry_port('blackbox-exporter') }}'
-  # One pod per node, each reading a different drive, so per-pod discovery and not a Service. No
-  # `origin` label: ScrapeTargetsMissing counts the `origin="daniel-server"` series against a floor.
+  # One pod per node, each reading a different drive, so per-pod discovery and not a Service.
   - job_name: smartctl
     scrape_interval: 1m
     kubernetes_sd_configs:
@@ -291,8 +290,6 @@ scrape_configs:
         target_label: node
   # Discover by port 9707, not the `app` label: the sidecar shares the *arr's pod, so the label
   # would also match the *arr's own port and scrape an HTML page.
-  # DECIDED: no `origin` label here. `ScrapeTargetsMissing` counts `up{origin="daniel-server"}`
-  # against a floor of 1, and more series behind that floor would weaken it.
   - job_name: exportarr
     scrape_interval: 1m
     kubernetes_sd_configs:
@@ -431,9 +428,9 @@ scrape_configs:
   # slow to start pods or is quietly evicting them reads as a perfectly Ready node until
   # one of these series is available to look at.
   #
-  # Same host, same auth, same RBAC as cadvisor: the kubelet authorizer maps /metrics and
-  # /metrics/resource onto `nodes/metrics` exactly as it maps /metrics/cadvisor, so this
-  # needs no new grant. insecure_skip_verify is on for the reason stated above.
+  # Same host, same auth, same RBAC as cadvisor: the kubelet authorizer maps /metrics onto
+  # `nodes/metrics` exactly as it maps /metrics/cadvisor, so this needs no new grant.
+  # insecure_skip_verify is on for the reason stated above.
   # 1m, not the 15s global — see the interval note at the kube-state-metrics job.
 {# On daniel-box this job also carries kube-scheduler's `scheduler_*` families, cache size
    included, so a separate scrape of the scheduler's :10259 would be a second copy. #}
@@ -462,18 +459,6 @@ scrape_configs:
         separator: ';'
         action: drop
         regex: 'true;(apiserver|etcd)_.+'
-  # Names collide with the cadvisor job and monitor-bridge's cadvisor_sel() is not job-pinned,
-  # so check_restarts spans both. 1m stays safe: that arm's crash-loop spacing is 15-19 minutes.
-  - job_name: kubernetes-kubelet-resource
-    scrape_interval: 1m
-    scheme: https
-    metrics_path: /metrics/resource
-    tls_config:
-      ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
-      insecure_skip_verify: true
-    bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
-    kubernetes_sd_configs:
-      - role: node
   # API server /metrics is a non-resource URL: `nodes/metrics` does not cover it; the
   # ClusterRole below needs a `nonResourceURLs` rule, else this scrape 403s while every other
   # job stays green.

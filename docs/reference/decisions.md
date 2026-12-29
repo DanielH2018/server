@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-29 16:20 UTC
-generated_sha: 10c293e71
+generated_at: 2026-12-29 17:32 UTC
+generated_sha: 3777974937
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 10c293e71
 
 # Decision Notes in the Code
 
-723 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+716 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 !!! warning "Possible duplicates"
     Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
@@ -215,10 +215,9 @@ generated_sha: 10c293e71
 | `Standard` takes 16-bit FLAC as a fallback, because some albums have almost no lossy release to fetch. | `k8s/roles/lidarr/defaults/main.yml` | 2026-12-25 |
 | `Standard`'s cutoff is FLAC, the lowest rank, with upgrades off. Every file then meets the cutoff, so Soularr does not fetch a complete FLAC album again. | `k8s/roles/lidarr/defaults/main.yml` | 2026-12-25 |
 | each term is a `/pattern/i` regex that needs no letter or digit on either side, not a plain term. Lidarr matches a plain term as a case-insensitive substring, so a plain `Atmos` would also refuse every release by the band Atmosphere. | `k8s/roles/lidarr/defaults/main.yml` | 2026-12-04 |
-| each release is the one with the track count most of the album's releases share, then official, then from Japan for a Japanese artist (the US, the UK or worldwide otherwise), then CD or digital. | `k8s/roles/lidarr/defaults/main.yml` | 2026-12-05 |
 | Lidarr runs the v4 develop channel (operator, 2026-12-18). 3.1.6.5079 compares a torrent's info hash against the blocklist case-sensitively, so it re-grabs what autofix-bridge blocklisted; the fix (Lidarr PR 6190) ships only in pre-releases. renovate.json's Lidarr rule offers only develop-4 tags. The lidarr CLAUDE.md, *Rolling back Lidarr*, has the way back to 3.x. | `k8s/roles/lidarr/templates/Dockerfile.j2` | 2026-12-18 |
 | soularr's threshold is 60. It prints a `Traceback` header line for each Soulseek peer that is offline or refuses a browse, up to 46 an hour, and the 404 that would identify those is on a different log line, so no line filter can drop them. | `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` | 2026-12-25 |
-| the generic threshold stays at 20, and home-assistant stays OUT of any ignore list. That container is normally silent, so an ignore would blind the rule to a real burst. reason to call it ordinary. | `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` | 2026-12-25 |
+| the generic threshold stays at 20, and home-assistant stays OUT of any ignore list. That container is normally silent, so an ignore would blind the rule to a real burst. | `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` | 2026-12-25 |
 | a `list` by Traefik or the MetalLB speaker pages. Each only watches, over the 7 days to 2026-12-28, which held a k3s upgrade. | `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` | 2026-12-28 |
 | the offsets, not `for: 48h`. Loki 3.7.11's ruler cannot restore the `for:` state of a rule that carries labels, so every Loki restart would start the 48 hours again. | `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` | 2026-12-28 |
 | the k8s-audit stream keeps 7 days, not the default window. It is about 40 percent of ingest on a small volume. Nothing older survives: k3s_audit_log_maxsize holds the apiserver's own files on daniel-box to about a day. | `k8s/roles/loki-homelab/templates/config/loki.yaml.j2` | 2026-12-10 |
@@ -228,9 +227,9 @@ generated_sha: 10c293e71
 | never pruned. Under prune: true, a render that dropped a BackupTarget would make Flux delete it. An object removed here stays live until the operator deletes it (**operator-only**): a lingering RecurringJob keeps running with its own `retain`. | `k8s/roles/longhorn-backup/defaults/main.yml` | 2026-10-22 |
 | `true`, as configarr's CronJob does. The image carries a stdlib script and no state, and every bump runs the reconcile once as a gate Job in `longhorn-reconcile-verify`, which fails the revision on a read or a write that errors. | `k8s/roles/longhorn-reconcile/defaults/main.yml` | 2026-10-22 |
 | hourly, at minute 17. The interval bounds how long a PVC recreated from `longhorn` sits in the daily group after a deploy that put it on another tier. Minute 17 keeps the run clear of the :00 and :30 marks other jobs share. | `k8s/roles/longhorn-reconcile/defaults/main.yml` | 2026-12-25 |
-| refuse, where the Ansible tasks did not. A claim on both lists has no single desired group, and picking one here would hide a wrong `containers_list` entry. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-10-22 |
+| refuse, rather than pick. A claim on both lists has no single desired group, and picking one here would hide a wrong `containers_list` entry. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-12-29 |
 | a volume in a backed-up group as well as `no-backup` keeps the backed-up group alone. `no-backup` runs no RecurringJob, so dropping it stops no backup; keeping it would. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-11-27 |
-| `false`. The job is not idempotent under an extra run: both runners name their restore `restore-drill-${PVC}` and `cleanup()` deletes that name, so a gate Job beside a scheduled run could tear the other's restore down. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-10-24 |
+| `false`. The job is not idempotent under an extra run: every run names its restore `restore-drill-${PVC}` and `cleanup()` deletes that name, so a gate Job beside a scheduled run could tear the other's restore down. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-29 |
 | 4 GiB, raised from 2 GiB, because a 2 GiB cap excluded a backed-up volume, valheim-config. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-25 |
 | 2700s, raised from 1800s with the cap above. To raise it further, raise longhorn_restore_drill_deadline_seconds with it, or the Job dies before the restore times out. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-25 |
 | 1 GiB, under B2's daily download cap, which the account cannot raise. MEASURED at daniel-box's instance-manager pod: 1.31 GB received on 2026-12-26 passed, 1.78 GB on 2026-12-27 spent the cap. 0.1 to 0.2 GB per restore was other traffic. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-27 |
@@ -249,7 +248,6 @@ generated_sha: 10c293e71
 | never pruned. Under prune: true, a render that dropped a Longhorn CRD would make Flux delete it with every Volume, Engine and Replica CR of its kind, so every PVC detaches at once. An object removed here stays live until the operator deletes it (**operator-only**). | `k8s/roles/longhorn/defaults/main.yml` | 2026-12-25 |
 | upstream's 100% is a default, not a requirement of the upgrade path. The chart's `longhornManager.updateStrategy` comment says to override it for a rolling update. | `k8s/roles/longhorn/files/patches/longhorn-manager-update-strategy.yaml` | 2026-12-25 |
 | this ConfigMap patch is the only home of the class text, because longhorn-manager writes the class from it. | `k8s/roles/longhorn/files/patches/longhorn-storageclass.yaml` | 2026-12-25 |
-| the spec embeds a digest of the rendered PersistentVolume and StorageClass, | `k8s/roles/media-volume/builder.py` | 2026-12-17 |
 | the media library has no ceiling, accepted by the operator, because two critical alerts (CheckFailed for disk-health, HostDiskFull) fire before daniel-box's root filesystem fills. | `k8s/roles/media-volume/defaults/main.yml` | 2026-12-25 |
 | `k8s_primary_node`, not the literal `daniel-box` because the workload pins this must stay in step with read the same variable. | `k8s/roles/metallb/builder.py` | 2026-12-25 |
 | never pruned. Under prune: true, a render that dropped a CRD would make Flux delete it with every IPAddressPool or L2Advertisement, and every VIP goes down at once. An object removed here stays live until the operator deletes it (**operator-only**). | `k8s/roles/metallb/defaults/main.yml` | 2026-12-25 |
@@ -305,10 +303,9 @@ generated_sha: 10c293e71
 | one page per fault. A poll that fails pages through its own OnFailure hook, and its SystemdUnitsFailed inhibits this rule. `for: 7m` lets that source fire first at every phase of the 5-minute systemd-units check, where `for: 5m` could page twice. | `k8s/roles/observability/files/rule-tables/host-checks.yaml` | 2026-12-25 |
 | only a later run clears this alert, and a quiet week opens none, so it carries escalate: "false" and Alertmanager repeats it daily. A triage drill clears it on demand. | `k8s/roles/observability/files/rule-tables/host-checks.yaml` | 2026-12-21 |
 | `service` names the thing checked, not the host that runs the check: the GitHub verdicts are about the repository's settings and the Renovate ones about an app on it. CheckNotReporting names the host, whose timer is at fault when a check stops reporting. | `k8s/roles/observability/files/rule-tables/host-checks.yaml` | 2026-12-25 |
-| no Alertmanager inhibit for A1. Only the two coverage floors fire beside ScrapeTargetDown, and an inhibit on those would mute the census while a renamed series empties another host's vector. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
 | a Claude Code process running as a retired uid never pages. An alert on it fired almost all the time and masked real memory pages. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
 | over 90% of /, /boot or /boot/efi, the bridge's value kept as is. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
-| 90% used, the bridge's value kept as is, and a warning. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
+| 90% used, the bridge's value kept as is, and a warning. daniel-box alone: on daniel-server HostMemoryAvailableLow fires at 8 GiB available, long before 90% of its memory is used. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
 | no low-memory alert on daniel-box (operator ruling, 2026-12-25). Its 8 GiB floor is a typical-day floor that a busy day breaks with nothing to act on. HostOutOfMemoryKill, ContainerOOMKilled and the Claude cgroup rules report a shortage that stopped something. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
 | HostTemperatureHot holds for 1h (12 x 300s), not 15 minutes, because daniel-box's k10temp/Tctl passes 90C for up to 40 minutes as ordinary workload. An hour above it is the shape of a cooling fault. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
 | a declared hwmon max or crit is sanity-bounded (20..150C), not trusted. Some sensors declare 65261.85, a 0xFFFF sentinel, and a ratio of it is unreachable. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
@@ -317,8 +314,6 @@ generated_sha: 10c293e71
 | no separate alert for CPU thermal throttling. This rule reads the CPU sensor of both x86 hosts, and the time lost to throttling is small. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-23 |
 | daniel-server's thermal_zone0 is left out. It is the firmware's (acpitz) copy of the CPU temperature and declares no limit, so the flat 85C judged it 5C below the limit coretemp declares for the same CPU. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
 | `for: 25m`, the bridge's 5-cycle streak kept as is. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
-| the floor on every arm is every `node`-job host, so a k3s node added to the host table raises it. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
-| the floor is every host, so a host added to the host table raises it. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-25 |
 | no load alert on daniel-pi0 (operator ruling, 2026-12-25). Its load rises during its own scheduled jobs and leaves nothing to act on. Available memory under 50 MB. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-12-27 |
 | 50 MB available, the bridge's value kept as is. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
 | over 90% of a block device, the bridge's value kept as is. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
@@ -366,7 +361,6 @@ generated_sha: 10c293e71
 | `for: 5m`, one bridge cycle, so a single scrape does not page. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | etcd_request_duration_seconds_bucket is kept, although it is the largest family in | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-10 |
 | 15s, by the operator. Each deploy's soak waits two of these. The accepted cost: an alert with no `for:` can page on a mismatch between two series that lasts under a minute. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-24 |
-| no `origin` label here. `ScrapeTargetsMissing` counts `up{origin="daniel-server"}` against a floor of 1, and more series behind that floor would weaken it. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-25 |
 | one copy of the server node's registry. k3s serves the apiserver, etcd client, scheduler and kubelet from one process, so the server node's kubelet /metrics returns the same series as the kubernetes-apiserver job. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-25 |
 | this role stays, because Homepage's Pi-hole tile reads its series through Prometheus. No alert or dashboard names a `pihole_*` metric, so a search of those alone finds no reader. | `k8s/roles/pihole-exporter/builder.py` | 2026-12-24 |
 | permanent posture (operator 2026-08-14) — with ETP Local load-bearing for client IPs, announcement and placement stay on one node as a unit; this pin moves only together with the L2Advertisement nodeSelector. | `k8s/roles/pihole/builder.py` | 2026-12-12 |
@@ -678,7 +672,6 @@ generated_sha: 10c293e71
 | the budget lives in the wrappers that already run gh, not in a shim ahead of gh on PATH: GitHub has one shim, ghread, and a second is a second thing to understand. ([A GitHub API Budget per Session](../adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md)) | `scripts/lib/gh.py` | 2026-11-14 |
 | lazy, not registered with `register_ansible_filters` at the top of this module, because the heavy tier imports every template filter, and this module stays light for `probe.py monitors`. | `scripts/lib/k8s_context.py` | 2026-12-25 |
 | a lookup into a DECLARED role is an edge too (authelia and traefik -> crowdsec), because filtering it out would need the walked tree's host_vars, which the throwaway tree a test walks does not have. | `scripts/lib/k8s_role_callers.py` | 2026-12-25 |
-| `stage` stays after daniel-stage was retired (#2941). A `--cluster stage` request against this prod kubectl has to REFUSE rather than answer a healthy prod verdict for the wrong cluster, and with one entry `cluster_of` could never name another cluster. | `scripts/lib/kubectl.py` | 2026-12-25 |
 | a shared module keeps its own insert of `hosts/lib`. On a host the directory does not exist and host_lib sits beside the reader; `lib.host_modules` is not shipped. ([How Scripts Import Each Other](../adr/0039-scripts-is-installed-in-place.md)) | `scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py` | 2026-12-23 |
 | only weekly-tier volumes are checked. A daily volume a job skipped gets its next chance the following night, inside check 4's daily limit. A weekly volume waits seven days for its next run. | `scripts/lib/longhorn_lib/longhorn_skipped_volumes_logic.py` | 2026-10-09 |
 | secret values render as stubs, so a rendered-manifest guard must key on field names and assert a non-empty denominator, never on credential-shaped values. | `scripts/lib/render_guard.py` | 2026-09-30 |
