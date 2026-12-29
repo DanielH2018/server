@@ -84,7 +84,8 @@ def extra_middlewares(role_dir: Path) -> dict[str, bool]:
     """The role's own Middlewares on the routes that serve its page, by name.
 
     The value says whether every such route carries the Middleware. False means the public
-    route alone does. The rate limit and Authelia are on every route and are left out.
+    route alone does. The rate limit, Authelia and the cookie strip are the route builder's own
+    and are left out.
     """
     if not has_builder(role_dir):
         return {}
@@ -93,7 +94,8 @@ def extra_middlewares(role_dir: Path) -> dict[str, bool]:
         name: all(name in page.middlewares for page in pages)
         for page in pages
         for name in page.middlewares
-        if name != "authelia" and not name.startswith("rate-limit")
+        if name not in ("authelia", "session-strip")
+        and not name.startswith("rate-limit")
     }
 
 

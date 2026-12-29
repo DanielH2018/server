@@ -116,6 +116,8 @@ def route_copies(ctx: Context, namespace: str, public: bool) -> list[Manifest]:
                     "middlewares": [
                         {"name": "authelia-strip-forwarded-target"},
                         {"name": "authelia-forwardauth"},
+                        # After forwardAuth, which needs the cookie.
+                        {"name": "session-strip"},
                     ]
                 }
             },

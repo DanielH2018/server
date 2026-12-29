@@ -60,6 +60,11 @@ The pod's crowdsec-agent sidecar restarts its agent inside the container, so ver
 - **`auth_exempt` on its own entry**, since it is the middleware every other route calls.
   Gating the login portal behind a login would be a redirect loop. The route is built by
   `scripts/renderer/builders/edge.py:default_ingressroutes`, so `rate-limit` still applies.
+- **Traefik removes the sign-in cookies from every request it passes to an app, so only the portal
+  receives them.** The strip is the last member of the `authelia` chain, because forwardAuth needs
+  the cookie, and a route with no forward-auth names `session-strip` itself. The portal's two
+  routes must never name it, or no sign-in holds. ENFORCED:
+  `tests/k8s/edge/test_route_gates.py::test_every_router_strips_the_sign_in_cookies_after_the_gate`.
 - **`authelia-config` is on the daily R2 tier.** Sessions live in redis, not on the claim.
 - **Routes name the `authelia` Middleware, which is a chain, not the forwardAuth.** Its first member
   clears X-Forwarded-Host/-Uri/-Method so forwardAuth rebuilds them, and no route names

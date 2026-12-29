@@ -68,7 +68,7 @@ def nodes_read_route(ctx: Context) -> Manifest:
                         f" && ClientIP(`{ctx['k3s_pod_cidr']}`)"
                     ),
                     "priority": 100,
-                    "middlewares": [{"name": "rate-limit"}],
+                    "middlewares": [{"name": "rate-limit"}, {"name": "session-strip"}],
                     "services": [{"name": entry["name"], "port": entry["port"]}],
                 }
             ],
