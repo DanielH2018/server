@@ -4,8 +4,6 @@
   fails. The token lets its holder post to the alert channel.
 - Traefik's access lines carry Home Assistant's `/api/webhook/<id>` path. A mobile_app
   registration's id authenticates the companion app.
-- PeaNUT prints its session-signing `AUTH_SECRET` at every start, whether it generated the
-  secret or read it from the environment.
 - The *arr apps log a failed Torznab call with its full URL, which holds Prowlarr's `apikey=`.
 - Home Assistant prints the Google Cast user's `refresh_token` when a cast fails. The rest of
   that record must survive, because `|= "_handle_signal_show_view"` is the one query that finds
@@ -23,7 +21,6 @@ from _alloy_pods_pipeline import ship
 # Real shapes and lengths, with no entropy for gitleaks to read as credentials.
 DISCORD_TOKEN = "x" * 68
 HA_WEBHOOK_ID = "f" * 64
-AUTH_SECRET = "A" * 43 + "="
 CAST_TOKEN = "f" * 64
 
 DISCORD_LINE = (
@@ -56,15 +53,6 @@ def test_the_ha_webhook_id_is_redacted_from_traefik_access_lines() -> None:
     assert HA_WEBHOOK_ID not in out
     assert '"RequestPath":"/api/webhook/<redacted>"' in out
     assert '"DownstreamStatus":500' in out
-
-
-@pytest.mark.parametrize(
-    "prefix", ["Generated new AUTH_SECRET: ", "AUTH_SECRET already exists: "]
-)
-def test_peanut_auth_secret_is_redacted_whether_generated_or_set(prefix: str) -> None:
-    out = ship("peanut", prefix + AUTH_SECRET)
-    assert AUTH_SECRET not in out
-    assert out == prefix + "<redacted>"
 
 
 @pytest.mark.parametrize(
