@@ -32,8 +32,6 @@ DESIRED: dict[str, bool | int | str] = {
     "announce_to_all_trackers": True,
     # Burst capacity, not reserved cores: the CPU limit is 2 and the request 100m.
     "hashing_threads": 2,
-    # Inert on Linux: only persisted, never applied; the cgroup limit is the only memory bound.
-    "memory_working_set_limit": 1024,
     # MiB held while hash-checking, on top of the session; raised so hashing is not window-bound.
     "checking_memory_use": 128,
     "preallocate_all": True,

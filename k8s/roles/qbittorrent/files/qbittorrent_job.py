@@ -3,7 +3,7 @@
 `k8s/roles/qbittorrent/builder.py:verify` builds both Jobs, which the renderer emits into `qbittorrent-verify` (target
 slice D5). `QBT_JOB` picks the Job:
 
-- `verify` replaced the three proofs of the Ansible verify tasks without an exec into the pod:
+- `verify` runs three proofs without an exec into the pod:
     - reach: the WebUI answers this pod, which sits in the pod CIDR as Traefik and the
       kubelet's probes do. The Mullvad kill-switch rejects everything that does not leave
       through wg0, except the ranges the role lists, so a refusal that outlasts the helper's

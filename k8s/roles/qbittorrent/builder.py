@@ -130,7 +130,6 @@ def deployment(ctx: Context) -> Manifest:
             # Still read: the sidecar's egress gate fences PUID, and the init re-owns /config.
             *workload.lsio_env(ctx),
             {"name": "S6_READ_ONLY_ROOT", "value": "1"},
-            {"name": "UMASK_SET", "value": "022"},
             {"name": "WEBUI_PORT", "value": str(port)},
             {"name": "TORRENTING_PORT", "value": str(torrenting)},
         ],

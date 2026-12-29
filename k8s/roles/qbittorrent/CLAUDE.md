@@ -117,9 +117,9 @@ logs a skip or a lock timeout rather than `Downloading` or `found in modcache`, 
 ## Throughput settings live on the PVC, not in this role
 
 Of qBittorrent's own settings, the role sets only `WEBUI_PORT` and `TORRENTING_PORT`
-(`k8s/roles/qbittorrent/builder.py:deployment`), beside the LinuxServer user and umask
-env. No throughput setting reaches the container from the role. Connection limits, hashing
-threads and the libtorrent working-set bound live in `qBittorrent.conf` on the `qbittorrent-config`
+(`k8s/roles/qbittorrent/builder.py:deployment`), beside the LinuxServer user
+env. No throughput setting reaches the container from the role. Connection limits and hashing
+threads live in `qBittorrent.conf` on the `qbittorrent-config`
 PVC, so **a WebUI change to any of them is live state no render reproduces and a volume restore
 silently reverts.**
 

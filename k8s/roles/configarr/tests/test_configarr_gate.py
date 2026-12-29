@@ -155,7 +155,7 @@ def test_the_reconcile_gate_is_a_rerun_safe_mutation_the_sync_rules_count(render
 
 
 def test_the_reconcile_waits_for_both_arrs_to_read_ready(tmp_path):
-    """The barrier the Ansible drain was: configarr applies only after sonarr and radarr do.
+    """configarr applies only after sonarr and radarr do.
 
     configarr's gate reconciles against both *arrs over HTTP. Rendered with the live
     ordering, so the edge exists only while sonarr and radarr are flux-owned as well; Flux
