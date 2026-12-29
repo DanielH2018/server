@@ -302,7 +302,7 @@ def test_the_census_contains_the_modules_this_guard_exists_for():
         {
             ".claude/hooks/tests/hook_contract/test_run_hook.py",
             "hosts/tests/claude_code/test_claude_lander.py",
-            "tests/conftest.py",
+            "tests/k8s/conftest.py",
             "tests/_k8s_render.py",
             # Imports its role's `files/` module through k8s/conftest.py alone.
             "k8s/roles/crowdsec/tests/test_bouncer_prune.py",

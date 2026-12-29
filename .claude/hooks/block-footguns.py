@@ -605,8 +605,7 @@ def decide(
 def decision(call: BashCall) -> tuple[str, str] | None:
     """The `(decision, reason)` pair `decide` returns for this call, or None.
 
-    The arm entry point `bash-pretool.py` calls. `main()` below is the same arm run as its
-    own process, which is what the tests and a hand invocation use.
+    The arm entry point `bash-pretool.py` calls.
     """
     verdict, reason = decide(call.command, cwd=str(call.cwd))
     return (verdict, reason) if verdict and reason else None

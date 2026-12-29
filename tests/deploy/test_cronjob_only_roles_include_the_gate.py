@@ -12,9 +12,8 @@ Run: uv run pytest tests/deploy/test_cronjob_only_roles_include_the_gate.py
 
 from functools import cache
 
-from _autodeploy import _K8S_ROLES
+from _autodeploy import _K8S_ROLES, flux_gated_names
 from _role_census import role_dirs
-from _autodeploy_batch import flux_gated_names
 from _k8s_render import sharing_tag_renders
 from diagnostics.probe_lib import health
 from diagnostics.probe_lib.health_cronjob import declared_schedule_gated
@@ -73,7 +72,7 @@ def test_census_matches_the_known_cronjob_only_roles():
 def test_every_cronjob_only_role_is_gated_at_deploy_time():
     """Each CronJob-only role names every CronJob its own manifests declare in
     `flux_cronjob_gates`, and Flux runs the gate Job in `<tag>-verify`
-    (`_autodeploy_batch.flux_gated_names`)."""
+    (`_autodeploy.flux_gated_names`)."""
     for role, targets in _cronjob_only_census().items():
         if role in UNGATED_BY_DESIGN:
             continue
