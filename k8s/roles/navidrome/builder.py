@@ -35,9 +35,6 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "ND_ENABLEEXTERNALSERVICES", "value": "true"},
             {"name": "ND_ENABLEINSIGHTSCOLLECTOR", "value": "false"},
             {"name": "ND_LASTFM_ENABLED", "value": "false"},
-            # No password: the fence admits only traefik and prometheus, and the route keeps
-            # the path behind Authelia.
-            {"name": "ND_PROMETHEUS_ENABLED", "value": "true"},
             {"name": "TZ", "value": ctx["tz"]},
         ],
         "volumeMounts": [
