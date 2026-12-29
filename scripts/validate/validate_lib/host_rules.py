@@ -22,9 +22,12 @@ A problem comes back for:
 - a `device` matcher that differs from the host's link variable;
 - a `HostUpdateStale` threshold that differs from the host's `limit_seconds`;
 - a `HOST_SERVICE` rule whose join or aggregation drops `origin`, which would let one host's
-  series answer for another's.
+  series answer for another's;
+- two rules of one alert, each with a host as its `service`, that differ only in the host they
+  name, which one rule taking `service` from `origin` replaces.
 """
 
+import json
 import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -174,12 +177,24 @@ def _limit_problems(where: str, rules: list[dict], hosts: dict[str, Host]) -> li
     return problems
 
 
+def _copy_problems(where: str, rules: list[dict], hosts: dict[str, Host]) -> list[str]:
+    names = re.compile("|".join(map(re.escape, hosts)))
+    own = [r for r in rules if (r.get("labels") or {}).get("service") in hosts]
+    shapes = {names.sub("<host>", json.dumps(rule, sort_keys=True)) for rule in own}
+    if len(shapes) == len(own):
+        return []
+    return [
+        f"{where}: two of its rules differ only in the host they name; write one that "
+        "takes service from origin"
+    ]
+
+
 def alert_problems(
     stem: str, name: str, rules: list[dict], comments: list[str], hosts: dict[str, Host]
 ) -> list[str]:
     """What one alert's rules get wrong about the hosts it covers."""
     where = f"{stem}/{name}"
-    problems = []
+    problems = _copy_problems(where, rules, hosts)
     templated = []
     for rule in rules:
         service = str((rule.get("labels") or {}).get("service", ""))

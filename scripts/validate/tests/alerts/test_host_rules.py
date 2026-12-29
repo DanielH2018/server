@@ -72,6 +72,15 @@ def test_another_hosts_link_device_is_flagged():
     ]
 
 
+def test_a_rule_copied_once_per_host_is_flagged():
+    rules = [
+        _rule(f'up{{origin="{host}"}} == 0', host)
+        for host in ("daniel-box", "daniel-pi0")
+    ]
+    [problem] = alert_problems("f", "A", rules, [], HOSTS)
+    assert "differ only in the host they name" in problem
+
+
 def test_a_service_template_other_than_the_host_one_is_flagged():
     rule = _rule("up == 0", "{{ $labels.machine }}")
     [problem] = alert_problems("f", "A", [rule], [], HOSTS)
