@@ -138,14 +138,13 @@ def test_the_daemonset_runs_the_script_and_the_exporter_reads_its_directory():
 # it, and sets node_textfile_scrape_error. Every check-file producer shares the
 # homelab_check_* families, so each must write the same HELP string for each of them.
 # The text ends at the quote, the `\n` escape or the line end that closes it, never at an
-# apostrophe, which disk-health.sh's text carries.
+# apostrophe, which the check library's text carries.
 HELP_LINE = re.compile(r'# HELP (homelab_check_\w+) ([^"\\\n]+)')
 PRODUCERS = frozenset(
     {
         "k8s/roles/node-exporter/files/ghcr-mirror-pull.sh",
         "k8s/roles/node-exporter/files/iscsi-sessions.sh",
         "hosts/components/check-lib/files/homelab-check-lib.sh",
-        "hosts/components/k3s-host-checks/templates/disk-health.sh.j2",
     }
 )
 
@@ -176,6 +175,23 @@ def test_every_check_file_producer_writes_the_same_help_text():
     texts = _producer_texts()
     assert PRODUCERS <= texts.keys()
     assert help_conflicts(texts) == []
+
+
+def test_no_host_script_writes_the_check_series_without_the_library():
+    """A host script loads homelab-check-lib.sh, so a second writer there is a copy."""
+    shared = {
+        "homelab_check_success",
+        "homelab_check_last_run_timestamp_seconds",
+        "homelab_check_deadline_seconds",
+    }
+    writers = {
+        path
+        for path, text in _producer_texts().items()
+        if path.startswith("hosts/")
+        and not path.endswith(".prom")
+        and shared & {family for family, _ in HELP_LINE.findall(text)}
+    }
+    assert writers == {"hosts/components/check-lib/files/homelab-check-lib.sh"}
 
 
 def test_a_producer_with_a_different_help_text_is_flagged():
