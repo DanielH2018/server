@@ -708,9 +708,8 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     - the name in two tests that fail otherwise,
       `hosts/lib/tests/host_baselines/test_box_k3s_host_half.py` and
       `hosts/tests/host_config/test_netplan_static_address.py`;
-    - the wired-link alerts, which are generated from `k3s_node_static_link`. Once that variable is
-      changed, run `uv run python scripts/dev/gen_host_rules.py` and commit the rule files it
-      rewrites. Never edit them by hand;
+    - the wired-link alerts, which name the link in `k8s/roles/observability/files/rules/host-checks.yaml`.
+      `uv run python scripts/validate/alert_rules.py` fails a rule that names another device;
     - the alerts' test cases in `k8s/roles/observability/tests/rules/host-checks.test.yaml`, which
       you edit by hand.
 
@@ -942,9 +941,8 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
       `hosts/daniel-server/package.yml`. The file matches the card by PCI path, so compare that
       path too;
     - `hosts/tests/k3s/test_k3s_agent_component.py`, which fails otherwise;
-    - the wired-link alerts, which `uv run python scripts/dev/gen_host_rules.py` rewrites once the
-      variable is changed, and their test cases in
-      `k8s/roles/observability/tests/rules/host-checks.test.yaml`, which you edit by hand.
+    - the wired-link alerts in `k8s/roles/observability/files/rules/host-checks.yaml`, which name the
+      link, and their test cases in `k8s/roles/observability/tests/rules/host-checks.test.yaml`.
 
     Merge the PR, and wait until `uv run python scripts/diagnostics/probe.py builder` lists a
     `homelab-daniel-server` version built from the merge, before you run the script.
@@ -1223,10 +1221,9 @@ arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. T
       decides whether the host becomes a canary;
     - an `apt-repo-<host>` rule under `ufw:` in `hosts/components/builder/component.yml`, or
       daniel-box's firewall refuses the host's `apt-get update` in step 6;
-    - an `observability_expected_hosts` entry, described below, because
-      `scripts/dev/gen_host_rules.py --check` fails an inventory host without one. The
-      generator renders the host's `HostReconcileFailed` rule, and every other host-plane rule
-      whose selector takes it, from that entry.
+    - an `observability_expected_hosts` entry, described below, because the `validate-alert-rules`
+      hook fails an inventory host without one. The same hook names every host-plane rule whose
+      matchers must take the new host.
 
     `secret.py check` finds the host from `hosts/<host>/package.yml`, so it takes no edit.
 
@@ -1238,8 +1235,8 @@ arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. T
     - add `<host>: {job: <scrape job>, limit_seconds: <seconds>}` to `observability_expected_hosts` in
       `k8s/roles/observability/defaults/main.yml`, with the limit above the host's longest
       updater gap;
-    - run `uv run python scripts/dev/gen_host_rules.py` and commit the rule files it rewrites,
-      which carry the host's `HostUpdateStale` rule.
+    - run `uv run python scripts/validate/alert_rules.py` and edit each rule it names. Name the
+      scrape job `node-<name>`, so the rules that select `node.*` take the host with no edit.
 
     A new cluster node needs a k3s mode in `hosts/bootstrap-host.sh`. Leave it out of
     `NODES` in `hosts/lib/k3s_gates.py` unless it holds Longhorn replicas or runs the control
@@ -1261,7 +1258,7 @@ arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. T
     the four metrics steps above, as daniel-pi5 does. Any other node needs only the last two, with
     job `node`: every host
     whose package enables `homelab-updater.timer` needs an `observability_expected_hosts` entry,
-    and `scripts/dev/gen_host_rules.py --check` fails a host that has none.
+    and the `validate-alert-rules` hook fails a host that has none.
 1. **Operator-only**, after the merge: once the builder has published `homelab-<host>` and
    `homelab_host_applied_info{host="daniel-box"}` names the merge commit or a descendant, run
    the script to the end. daniel-box's firewall then holds the rule. To confirm the rule, check

@@ -18,7 +18,10 @@ Prometheus. `rule_problems` holds the role's rule files to these conventions:
       names one job by equality, every target of that job in the rendered `prometheus.yml`
       sets `service` in its `labels` (`service_jobs`), and every `exp_alerts` entry for the
       alert lists `service` in `exp_labels`. promtool compares whole label sets, so the last
-      condition fails an expression that aggregates `service` away;
+      condition fails an expression that aggregates `service` away.
+  A literal label may be `lib.host_alerts.HOST_SERVICE`, which renders the alerting series'
+  `origin`, so a case that asserts any host asserts it. `validate_lib.host_rules` holds such a
+  rule to the inventory;
 - exactly one rule is named `Watchdog`, in `alerting-meta`, with the expression `vector(1)`.
   The C7 health gate excludes that name, so a second one would be hidden from every gate, and
   with none nothing pings the `alertmanager-watchdog` check on Healthchecks.io. Every other
@@ -52,6 +55,7 @@ from pathlib import Path
 import yaml
 
 from lib import prom_duration, yaml_fast
+from lib.host_alerts import HOST_SERVICE
 from lib.json_types import object_or_empty
 from lib.repo_paths import K8S_ROLES
 from validate.validate_lib.rule_test_parts import group_cost
@@ -514,7 +518,7 @@ def unasserted_rules(
         service = labels.get("service")
         return any(
             (name, severity) == (rule["alert"], labels.get("severity"))
-            and service in (None, found)
+            and (service in (None, found) or (service == HOST_SERVICE and found))
             for name, found, severity in asserted
         )
 

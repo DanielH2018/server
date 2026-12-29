@@ -96,7 +96,7 @@ def test_logged_in_sessions_and_a_missing_connection_keep_the_check_green(dirs):
     assert series['homelab_check_success{check="iscsi-sessions"}'] == "1"
 
 
-def test_both_not_reporting_rules_carry_the_scripts_deadline(dirs):
+def test_the_not_reporting_rule_carries_the_scripts_deadline(dirs):
     # fact: k8s/roles/node-exporter/CLAUDE.md#The textfile collector directory
     sysfs, out = dirs
     deadline = _write_once(sysfs, out)[
@@ -104,15 +104,13 @@ def test_both_not_reporting_rules_carry_the_scripts_deadline(dirs):
     ]
     rule_file: dict = as_object(yaml_fast.safe_load(RULES.read_text()), RULES.name)
     [group] = rule_file["groups"]
-    exprs = [
+    [expr] = [
         r["expr"]
         for r in group["rules"]
         if r.get("alert") == "IscsiSessionsNotReporting"
     ]
-    assert len(exprs) == 2
-    for expr in exprs:
-        assert re.findall(r"> (\d+)", expr) == [deadline]
-        assert re.findall(r"\[(\d+)s\]", expr) == [deadline]
+    assert set(re.findall(r"> (\d+)", expr)) == {deadline}
+    assert set(re.findall(r"\[(\d+)s\]", expr)) == {deadline}
 
 
 def test_the_daemonset_runs_the_script_and_the_exporter_reads_its_directory():

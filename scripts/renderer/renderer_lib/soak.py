@@ -19,7 +19,8 @@ docs/deploy/flux-deploy-plane.md, *The soak Job*, is the operator's view. The bu
 `services.json` maps each published tag to the longest `for:` among the Prometheus rules that
 can page for it, critical or `verify="true"` and neither `shadow` nor `soak: "false"`, and to
 the namespaces its tag renders into. A rule whose `service` label is absent or templated counts
-for every tag, since any service's series can carry it.
+for every tag, since any service's series can carry it. A rule whose `service` is
+`lib.host_alerts.HOST_SERVICE` counts for none: that label names a host, and no tag is a host.
 
 The Job's spec embeds R's SHA, so its name moves on every commit. `digests.json` therefore
 records `soak` over a render at `NORMALISED_REVISION` (C1), and a commit that moves nothing
@@ -39,6 +40,7 @@ import yaml
 from renderer.renderer_lib.manifest_yaml import dump, dump_all
 
 from lib import prom_duration, yaml_fast
+from lib.host_alerts import HOST_SERVICE
 from lib.json_types import as_object, as_object_list
 from lib.git import git_stdout
 from renderer.renderer_lib.documents import parse_documents
@@ -128,6 +130,7 @@ def longest_for(rules: Path = RULES) -> dict[str | None, int]:
     `shadow: "true"`, not `soak: "false"`, and not the Watchdog: the filter
     `flux_soak.ALERT_FILTER` reads ALERTS through. A rule with no `for:` counts 0. The key None
     collects every rule whose `service` label is absent or templated, which any service can fire.
+    A rule that names a host (`HOST_SERVICE`) is left out, since no tag is a host.
 
     Raises:
         ValueError: a rule file is not YAML or a `for:` is not a duration.
@@ -155,6 +158,8 @@ def longest_for(rules: Path = RULES) -> dict[str | None, int]:
                 ):
                     continue
                 service = labels.get("service")
+                if service == HOST_SERVICE:
+                    continue
                 key = None if service is None or "{{" in str(service) else str(service)
                 wait = prometheus_seconds(str(rule["for"])) if "for" in rule else 0
                 found[key] = max(found.get(key, 0), wait)

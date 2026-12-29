@@ -239,10 +239,10 @@ observability_rule_groups:
   - arr-apps
 
 # The host table: every host, each with the scrape job that reads its node exporter and the age
-# in seconds past which its last successful update pages. scripts/dev/gen_host_rules.py renders
-# the rule groups in files/rule-tables/ over these hosts, one literal copy per host a rule's
-# selector takes. A limit must exceed the longest gap between two of the host's updater fires plus
-# the updater's TimeoutStartSec.
+# in seconds past which its last successful update pages.
+# scripts/validate/validate_lib/host_rules.py holds the host rules in files/rules/ to these hosts.
+# A limit must exceed the longest gap between two of the host's updater fires plus the updater's
+# TimeoutStartSec.
 observability_expected_hosts:
   daniel-box: {job: node, limit_seconds: 3600}
   daniel-pi0: {job: node-pi, limit_seconds: 90000}
