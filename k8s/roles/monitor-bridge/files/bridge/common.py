@@ -1,37 +1,9 @@
-"""Helpers shared verbatim between monitor-bridge's check.py and autofix-bridge's autofix.py.
+"""Helpers shared verbatim between monitor-bridge and autofix-bridge.
 
 Both bridges are stdlib-only Python loops that read config from the environment and export
-each verdict to Prometheus; Alertmanager delivers a firing alert to Discord. They grew as separate files and drifted into their own copies of the
-same few pure helpers — this module is the one place those bodies live now.
-
-WHAT MAY LIVE HERE, AND WHY SOME DUPLICATION STAYS
-===========================================================
-This module is imported by check.py, so bridge/parsing.py's rule binds here too, in a form the
-`scripts/diagnostics/tests/probe_cli/test_probe_boundaries.py` precedent widens rather than a strict ban: a helper the test
-suites patch directly may still live here, PROVIDED every caller reaches it *qualified* —
-`bridge.common.log(...)`, never `from bridge.common import log` — since `monkeypatch.setattr`
-rebinds the attribute on this module object, and only a qualified lookup re-reads that attribute
-at call time. A from-import binds its own reference at import time and never sees the patch. This
-is enforced by `tests/services/monitor_bridge/test_bridge_patch_boundary.py`, which AST-walks every test suite for
-`setattr(bridge.common, "X", ...)` and asserts no non-test module reaches `X` via a from-import.
-Likewise a helper that reads a module-level constant either suite patches (e.g. `HEARTBEAT_FILE`)
-may live here if the constant is taken as an **argument** rather than read as a global — the
-caller still defines and patches its own constant, and passes it in at call time, so the existing
-`monkeypatch.setattr(check, "HEARTBEAT_FILE", ...)` keeps working. `log` and `touch_heartbeat(path)`
-are the two helpers here that rely on this: `log` is qualified everywhere, and `touch_heartbeat`
-takes its heartbeat path as an argument instead of reading a module-global.
-
-`_env` and `sanitize` need neither device — they are never patched by either suite, so a plain
-from-import is fine and preferred (churn-free; `_env` alone has 145 call sites in check.py).
-
-Everything else on the surface duplication list stays duplicated because unifying it is a
-behaviour change, not a patching-boundary problem: `push`, the urllib wrapper
-(`_get_json`/`_post_json` vs `_request`), and each file's `main()` sleep loop have genuinely
-drifted signatures (`check.push(token, ok, msg)` vs `autofix.push(ok, msg)`) and dozens of direct
-patch sites apiece. See bridge/parsing.py's header for the full argument on why a patched name
-can't just move without qualification or argument-passing.
-
-ENFORCED by tests/services/monitor_bridge/test_bridge_patch_boundary.py, across both bridges.
+each verdict to Prometheus; Alertmanager delivers a firing alert to Discord. This module holds
+the bodies both use: the env readers, `log`, `touch_heartbeat`, `sanitize`, and the helpers
+that read a Sonarr or Radarr queue.
 
 Ship path: this file is monitor-bridge's canonical copy. autofix-bridge stages a copy of it onto
 the node from here (`role_file('files/bridge/common.py', role='monitor-bridge')`), the
@@ -42,11 +14,6 @@ consumer scripts — never fork a second edited copy under autofix-bridge/files/
 import os
 import time
 from collections.abc import Iterable
-
-# Pod-side twin of host_lib's `DISCORD_MAX` and `clamp_discord`; the two ship by different
-# mechanisms and cannot share a module, so edit both together.
-DISCORD_MAX = 1900
-DISCORD_TRUNCATED = "\n…(truncated)"
 
 
 def _env(name: str, default: str) -> str:
@@ -90,8 +57,6 @@ def log(*args: object) -> None:
     A `time.strftime` stamp with no offset would render the container's local America/Chicago
     wall clock while looking like an ISO instant, and reading it as UTC shifts an event five
     hours. One stamp from the runtime beats two that disagree.
-
-    Callers must reach this qualified as `bridge.common.log(...)`; see this module's header.
     """
     print(*args, flush=True)
 
@@ -99,26 +64,14 @@ def log(*args: object) -> None:
 def touch_heartbeat(path: str) -> None:
     """Write the current time to `path`, the liveness-probe heartbeat file.
 
-    Takes the path as an argument rather than reading a module-level constant, so each caller's
-    own `HEARTBEAT_FILE` (which its test suite patches) still governs where this writes — see
-    this module's header.
+    Takes the path as an argument, so each caller's own `HEARTBEAT_FILE` governs where this
+    writes.
     """
     try:
         with open(path, "w") as fh:
             fh.write("%s\n" % time.time())
     except OSError as e:  # best-effort like push(); never crash the loop
         log("WARN: heartbeat write failed:", e)
-
-
-def clamp_discord(content: str, limit: int = DISCORD_MAX) -> str:
-    """`content` verbatim when it fits `limit`, else cut so it ENDS in the truncation marker.
-
-    A message over Discord's cap is rejected outright, so an uncapped report is lost rather
-    than shortened. The marker tells a reader the message was cut.
-    """
-    if len(content) <= limit:
-        return content
-    return content[: limit - len(DISCORD_TRUNCATED)].rstrip() + DISCORD_TRUNCATED
 
 
 def sanitize(s: object, maxlen: int = 120) -> str:

@@ -4,7 +4,7 @@ Flux applies every k8s `containers_list` entry once `promote` moves `prod`. `spl
 takes every such tag out of `resolved_tags`. A tag `--tags` named is kept for the
 wait, and a tag this PR's paths named is dropped. `deploy.py` decides whether the landing waits
 at all. For one that does, land-wait's changed set, read from the two `digests.json` files,
-names the tags the health gate and the `source=promote` marker read (`WaitResult.tags`). A PR
+names the tags the health gate reads (`WaitResult.tags`). A PR
 that changes the promotion's code and no bundle file waits on `homelab` alone and gates no tag.
 docs/deploy/landing/landing.md, *Which landings wait on promotion*, is the operator's view.
 

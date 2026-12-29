@@ -5,8 +5,8 @@ entry, holding the boards that entry lists, each passed through `grafana_deploy_
 
 - The lists must match the files. A board on disk that no list names reaches no Grafana, and a
   listed board with no file fails the render.
-- Each rendered key is the filter's output for its file, so both deploy-annotation queries
-  reach every board.
+- Each rendered key is the filter's output for its file, so the deploy-annotation query
+  reaches every board.
 - Each ConfigMap is under the API server's 1 MiB object cap.
 
 Run: uv run pytest tests/services/dashboards/test_dashboard_configmaps.py
@@ -105,11 +105,10 @@ def test_each_folder_renders_one_configmap_holding_its_annotated_boards(rendered
                 (DASHBOARDS_DIR / folder / board).read_text(),
                 shared_vars()["k8s_loki_homelab_uid"],
                 defaults["observability_deploy_annotation_expr"],
-                defaults["observability_flux_deploy_annotation_expr"],
             )
             assert configmap["data"][board] == expected, f"{folder}/{board}"
             names = [e["name"] for e in json.loads(expected)["annotations"]["list"]]
-            assert {"Deploys", "Flux deploys"} <= set(names), f"{folder}/{board}"
+            assert "Deploys" in names, f"{folder}/{board}"
 
 
 def test_every_configmap_is_under_the_object_cap(rendered):

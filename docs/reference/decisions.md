@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-29 18:30 UTC
-generated_sha: a86580002f
+generated_at: 2026-12-29 18:44 UTC
+generated_sha: 8bfa6af552
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: a86580002f
 
 # Decision Notes in the Code
 
-707 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+705 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 ## k8s/roles
 
@@ -34,7 +34,7 @@ generated_sha: a86580002f
 | failed imports drain up to the cap like dead torrents, because neither clears itself. | `k8s/roles/autofix-bridge/files/autofix.py` | 2026-12-04 |
 | Lidarr drains up to the cap each cycle instead of holding every item over it. A dead torrent never clears itself, so a hold would never release, and the DHT refusal is this actuator's check for a systemic cause. | `k8s/roles/autofix-bridge/files/autofix.py` | 2026-12-04 |
 | the actuator reads qBittorrent for `time_active`, not Lidarr's queue alone. Lidarr's `added` is the grab time, and a torrent can wait hours in qBittorrent's queue before it starts, so a Lidarr-only rule would remove a magnet in its first minutes of fetching metadata. | `k8s/roles/autofix-bridge/files/lidarr_stalls.py` | 2026-12-04 |
-| a removal re-searches even when the same release died before. Lidarr 3.1.6 stores the blocklist hash uppercase and compares it case-sensitively (Lidarr/Lidarr#6187), so it re-grabs that release; the cure is a Lidarr pin past #6190, not a skip here (#11532). | `k8s/roles/autofix-bridge/files/lidarr_stalls.py` | 2026-12-10 |
+| a removal re-searches even when the same release died before. Lidarr 4 refuses a blocklisted info hash (Lidarr/Lidarr#6190, #11532), so the same hash grabbed again is a new fault to look at, not a case to skip here. A skip would save one search and free no album. | `k8s/roles/autofix-bridge/files/lidarr_stalls.py` | 2026-12-29 |
 | no `globalDefault: false` on any of these, though it is the default: the API server drops the field when it is false, so the applied manifest would never match the live object. | `k8s/roles/cluster-base/builder.py` | 2026-12-25 |
 | no PodDisruptionBudgets; nearly every Deployment is single-replica, where a PDB blocks node drains permanently. | `k8s/roles/cluster-base/builder.py` | 2026-12-26 |
 | the identity may `create` a ValidatingAdmissionPolicy, and nothing more on admissionregistration, so that `cluster_dry_run.py` can have the API server compile each policy's CEL with `kubectl create --dry-run=server`. | `k8s/roles/cluster-base/builder.py` | 2026-12-10 |
@@ -139,15 +139,12 @@ generated_sha: a86580002f
 | `k8s_primary_node`, not the literal `daniel-box` because the workload pins this must stay in step with read the same variable. | `k8s/roles/metallb/builder.py` | 2026-12-25 |
 | never pruned. Under prune: true, a render that dropped a CRD would make Flux delete it with every IPAddressPool or L2Advertisement, and every VIP goes down at once. An object removed here stays live until the operator deletes it (**operator-only**). | `k8s/roles/metallb/defaults/main.yml` | 2026-12-25 |
 | both outcomes cache for B2_PROBE_INTERVAL_S, and only a genuinely successful auth clears a DOWN, because this gate detects a transaction cap, which an uncached probe would itself spend. | `k8s/roles/monitor-bridge/files/bridge/config_io.py` | 2026-09-30 |
-| suppression stays keyed on the Prometheus `job`, so a dead exporter on ONE host holds the dependents' verdicts estate-wide. ScrapeTargetDown still names the dead target, so the outage itself is reported. | `k8s/roles/monitor-bridge/files/check.py` | 2026-10-31 |
-| the exporter probe runs once per cycle, before the first row, and only when an enabled row sits under `EXPORTER_DEPENDENT`. A probe that fails leaves the set empty, so the dependents run and fail toward alerting. | `k8s/roles/monitor-bridge/files/check.py` | 2026-11-02 |
 | the gate skip stays in the bridge, ahead of the body, though Alertmanager owns the paging suppression. A rule cannot stop a call, and B2 bills each call it answers with a cap denial. | `k8s/roles/monitor-bridge/files/check.py` | 2026-10-31 |
 | the bridge keeps this client rather than using scripts/lib/b2.py's `B2Session`, | `k8s/roles/monitor-bridge/files/checks/b2.py` | 2026-12-25 |
 | an undocumented console check is named but does not page. Adding a check cannot silence a documented dead-man, and this tile answers whether those are configured as the doc says; a console experiment would otherwise page until the doc caught up. | `k8s/roles/monitor-bridge/files/checks/healthchecks.py` | 2026-09-25 |
 | the verdict reads the REST API, not Prometheus, although Prometheus scrapes the same app. The scrape carries no timestamp, so the staleness arm, which alone catches a dead scheduler behind a Ready pod, could only be inferred from it. | `k8s/roles/monitor-bridge/files/checks/host_edge.py` | 2026-10-01 |
 | the check cannot tell a failing Ookla run from a stopped scheduler, and this repo accepts that, because speedtest-tracker writes no row for a failed run. | `k8s/roles/monitor-bridge/files/checks/host_edge.py` | 2026-09-10 |
 | fails OPEN on a Prometheus or Loki error. MaintainerrErrorsFound has no `for:`, so a failing read would page a Loki or Prometheus outage as a Maintainerr fault; those outages page through their own rules, and the window re-counts the missed lines once Loki answers. | `k8s/roles/monitor-bridge/files/checks/service.py` | 2026-12-04 |
-| fails OPEN on a Loki error rather than gating ha_heartbeat on Loki, because a Loki | `k8s/roles/monitor-bridge/files/checks/service.py` | 2026-12-25 |
 | these workflow runs stay raw objects, not `ci_verdict.WorkflowRun`. The pod ships no `ci_verdict`, and the read needs the push and green times that type lacks. | `k8s/roles/monitor-bridge/files/deploy_pipeline.py` | 2026-11-22 |
 | name both hypotheses, assert neither (#1483). A failed Ookla run writes no row and a stopped scheduler writes no row, so this arm cannot tell them apart — evidence in test_speedtest_stale_message_names_both_causes_and_asserts_neither. | `k8s/roles/monitor-bridge/files/verdicts/host.py` | 2026-09-10 |
 | two MQTT users. The shared `mqtt_username` serves zigbee2mqtt and Home Assistant with every topic, because a wrong ACL silently drops every Zigbee entity. `mqtt_agent_username` serves scripts/z2m/set_device_option.sh with only the topics it needs. | `k8s/roles/mosquitto/builder.py` | 2026-12-18 |
@@ -213,6 +210,7 @@ generated_sha: a86580002f
 | `for: 10m`, the bridge's 2-cycle UPS streak kept as is. | `k8s/roles/observability/files/rule-tables/hosts.yaml` | 2026-11-19 |
 | `service` names the thing checked, not the bridge that evaluates it, so a page points the operator at the broken component. Only MonitorBridgeDown and BridgeCheckStale keep `service: monitor-bridge`, because the bridge itself is what they report on. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-25 |
 | the warning fires only once auto-renew is overdue. Cloudflare Registrar first tries to renew about 30 days before expiry, so a renewed domain never reaches 25 days. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-07 |
+| `unless on() (up{job="node"} == 0)` keys on the job, so a dead exporter on any one host holds this alert. ScrapeTargetDown still names that target. `for: 10m` keeps the weekly reboot's two-minute dip from paging. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-29 |
 | cAdvisor metrics are never pinned to an `origin`. The kubernetes-cadvisor job sets none, so an origin-pinned query selects the empty vector and every rule built on it reads green. | `k8s/roles/observability/files/rules/container-checks.yaml` | 2026-12-25 |
 | floor 20 pods, from measurement rather than intuition. The smallest vector, the cpu arm's, holds about 70, so a deploy draining pods cannot reach 20, while a broken selector lands at 0. | `k8s/roles/observability/files/rules/container-checks.yaml` | 2026-12-25 |
 | 14 days, the bridge's floor kept as is. | `k8s/roles/observability/files/rules/edge.yaml` | 2026-11-19 |

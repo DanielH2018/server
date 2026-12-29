@@ -20,7 +20,8 @@ listed, or while the list cannot be read.
 this row red too once the list is updated, until the store follows.
 
 The WebSocket client is a minimal copy of `scripts/diagnostics/probe_lib/ha.py`'s, over plain
-`ws://` to the in-cluster Service: this role ships only its own files/ into the pod, stdlib only.
+`ws://` to the in-cluster Service. It is a copy rather than an import because every edit to a
+module the pod shares with `scripts/` restarts the bridge.
 `read` is each check's seam, so a test hands in a canned answer rather than patching this module.
 """
 

@@ -2082,9 +2082,9 @@ from. The Job's exit is the `flux/soak` status.
   it, and widens to the fleet when it cannot.
 - **It gates promotion.** A `failure` holds, and for a revision with no snapshot role resets
   `prod` (*Verification*). To read why a soak failed, read the failed Job's termination
-  message, its `failed-services:` line. A pass prints the revision, the services it judged
-  and the seconds from T0 to the last alert read, then the cluster's `event=deploy` annotation
-  line, which Grafana reads through `observability_flux_deploy_annotation_expr`.
+  message, its `failed-services:` line. A pass that judged a service prints the revision, the
+  services and the seconds from T0 to the last alert read, then the `event=deploy` annotation
+  line, which Grafana reads through `observability_deploy_annotation_expr`.
 
 #### Ending a stuck soak
 

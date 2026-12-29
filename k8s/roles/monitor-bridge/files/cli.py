@@ -78,8 +78,8 @@ def main(
     """Validates the configuration and the check filter, then runs the check loop.
 
     Returns 2 without running any check if bridge/config.py could not parse an env value, or if
-    CHECKS_ONLY/CHECKS_SKIP or `--check` names an unknown check. A gate row the filter leaves
-    out reads as up, so a filter may name a check without its gate. Otherwise loops
+    `--check` names an unknown check. A gate row `--check` leaves out reads as up, so it may
+    name a check without its gate. Otherwise loops
     check.run_once() at cfg.INTERVAL seconds, touching the heartbeat file after every cycle,
     forever unless --once was given.
 
@@ -120,23 +120,20 @@ def main(
     checks = registry.build_checks() if checks is None else checks
     sources = Sources(cfg) if sources is None else sources
     sleep = time.sleep if sleep is None else sleep
-    only = frozenset(args.checks) if args.checks else cfg.CHECKS_ONLY
-    unknown = sorted((only | cfg.CHECKS_SKIP) - {c.name for c in checks})
+    only = frozenset(args.checks)
+    unknown = sorted(only - {c.name for c in checks})
     if unknown:
         for name in unknown:
             print(
-                "FATAL: bad CHECKS_ONLY/CHECKS_SKIP: unknown check name:",
+                "FATAL: bad --check: unknown check name:",
                 name,
                 file=sys.stderr,
                 flush=True,
             )
         return 2
-    enabled = [
-        c.name for c in checks if check.check_enabled(c.name, only, cfg.CHECKS_SKIP)
-    ]
     bridge.common.log(
         "monitor-bridge starting (interval=%ss, once=%s, checks=%d/%d)"
-        % (cfg.INTERVAL, args.once, len(enabled), len(checks))
+        % (cfg.INTERVAL, args.once, len(only) or len(checks), len(checks))
     )
     if args.once or args.checks:
         exposition = None
@@ -148,9 +145,7 @@ def main(
         if check_exposition is None:
             check_exposition = verdict_export.CheckExposition(cfg.INTERVAL)
             check_exposition.serve(cfg.CHECK_EXPORTER_PORT)
-        check_exposition.set_rows(
-            sum(check.check_enabled(row.name, only, cfg.CHECKS_SKIP) for row in CHECKS)
-        )
+        check_exposition.set_rows(len(CHECKS))
     while True:
         check.run_once(
             cfg,

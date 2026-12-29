@@ -65,16 +65,6 @@ internals page lists which checks each gate suppresses.
     reads `up` with the error in its message, because `MaintainerrErrorsFound` has no `for:`.
   - The start time comes from `kube_pod_container_state_started`. The LogQL filter is a backtick raw
     string, because LogQL refuses `\[` in a double-quoted one.
-- **`host_packages`** watches the host-package builder's two textfile series from daniel-box's node
-  exporter.
-  - **Down on the fetch arm** when `homelab_builder_fetch_timestamp_seconds` is absent or older than
-    `BUILDER_MAX_FETCH_AGE_S` (1800 s): a dead timer, a missing token or a fetch that keeps failing.
-  - **Down on the lag arm** when `homelab_builder_unbuilt_since_timestamp_seconds` is non-zero and
-    older than `BUILDER_MAX_LAG_S` (7200 s), or absent. The builder then runs and exits 0 while no
-    host receives a change, so no unit failure reports it.
-  - **To fix:** the message names the `reason` and `sha`, and `docs/deploy/host-packages.md`, *The
-    builder's pages*, has the fix for each reason.
-  - A dead node exporter suppresses the row, so it pages once as `ScrapeTargetDown`.
 - **`b2_reachable`** is the gate for the B2 checks. It calls `b2_authorize_account` (a Class C
   transaction) and then `b2_download_file_by_name` for a name that does not exist (Class B), because
   B2 caps the two classes separately, and separately from storage.
@@ -193,19 +183,6 @@ internals page lists which checks each gate suppresses.
     `DomainRegistrationExpiringSoon` warns at 25 days, when Cloudflare's auto-renew at about 30 days
     is overdue, and `DomainRegistrationExpiring` pages at 14.
   - A success is cached for a day. Behind `wan_reachable`. An empty URL disables it.
-- **`ha_heartbeat`** watches Home Assistant's automation scheduler. An HA automation stamps
-  `input_datetime.ha_heartbeat` every minute, and the check reads it over HA's REST API.
-  - **Down** when the stamp is older than `HA_HEARTBEAT_MAX_AGE` (300 s) or the API is unreachable,
-    for `HA_CONSECUTIVE` (2) cycles, because a redeploy takes HA away for about 120 s. This catches
-    an HA that answers HTTP while its scheduler is stuck.
-  - **It also goes down on a `Banned IP` log line** in the last `HA_BAN_WINDOW` (1h), with no streak.
-    HA bans the peer address, so a burst from inside the cluster bans an infrastructure IP, and
-    whatever shares it is locked out while HA keeps serving.
-  - **Limit: green means no ban was issued in the window, not that no IP is banned.** HA logs a ban
-    once, and a ban reloaded at restart logs nothing. When `HomeAssistantAutomationsStalled` fires
-    for a ban, read `/config/ip_bans.yaml` by hand. Do not wait for the alert to clear.
-  - The check is not gated on Loki, so a Loki outage cannot silence the heartbeat. The ban arm reads
-    a Loki error as no ban. An empty `HA_URL` or `HA_TOKEN` disables the check.
 - **`speedtest`** reads speedtest-tracker's `/api/v1/results`.
   - **Down** in this order: a failed newest result; a newest result older than
     `SPEEDTEST_MAX_AGE_H` (14h, against a 6h schedule), which is the only sign of a dead scheduler;
@@ -259,6 +236,9 @@ Checks on host files, metrics and logs are not bridge rows. These rules cover th
 | Volumes, snapshots, read-only mounts, etcd size | the `storage` rule group (`files/rules/storage.yaml`) |
 | Disk, memory, temperature, UPS and the Pi's pressure | the `hosts` rule group (`files/rules/hosts.yaml`) |
 | Error lines in workload logs | `WorkloadLogErrors` in `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` |
+| The host-package builder stops fetching, or a commit of master is not built | `HostPackageBuilderStalled` in `files/rules/bridge-exporter.yaml` |
+| Home Assistant's automations stop running | `HomeAssistantAutomationsStalled` in `files/rules/bridge-exporter.yaml` |
+| Home Assistant bans an address | `HomeAssistantBannedAnAddress` in `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` |
 
 The rule files' comments and `DECIDED:` markers hold the reason for each threshold. `WorkloadLogErrors`
 is a Loki rule, so it never appears in Prometheus `ALERTS` and `probe.py health` cannot see it. Read
