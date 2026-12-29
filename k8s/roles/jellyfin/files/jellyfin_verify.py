@@ -45,8 +45,7 @@ READ_BYTES = 1024
 def check_device(device: Path) -> str:
     """Open `device` read-only and close it without reading.
 
-    A read blocks forever on a DRM render node once `open()` succeeds, which is why the
-    Ansible task it replaces ran `: < dev`.
+    A read blocks forever on a DRM render node once `open()` succeeds, so this never reads.
     """
     try:
         fd = os.open(device, os.O_RDONLY)

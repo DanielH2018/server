@@ -33,18 +33,11 @@ No route — infra role, no Deployment of its own.
 
 ## Notable
 
-- **The hardlink check is the Job in `media-volume-verify`.** The renderer writes the Jobs of
-  `k8s/roles/media-volume/builder.py:verify` into that Kustomization, which Flux applies once
-  `media-volume` reads Ready. The Job runs `k8s/roles/media-volume/files/media_volume_verify.py`,
-  which links a file in `torrents/` into `media/` with `os.link` and fails unless the link count
-  reads 2
-  (`k8s/roles/media-volume/tests/test_media_volume_verify.py::test_a_wrong_link_count_fails_the_job`).
-  It also proves the claim binds: with `WaitForFirstConsumer`, a pod that stays
-  `Pending` until its 300s deadline means the PV's node pin is wrong, not the hardlinks. Its name
-  embeds a digest of the rendered PV and StorageClass, so Flux re-runs it only when those change;
-  `k8s/roles/media-volume/builder.py:DECIDED: the spec embeds a digest` has why.
-  The Job census reads its directory in
-  `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`.
+- **Every app that mounts the library mounts this one claim.** An app on a volume of its own
+  copies on import instead of hardlinking
+  (`tests/k8s/rendered_properties/_volume_property_rows.py:every-app-on-the-media-tree-mounts-one-claim`).
+- **A mounter that stays `Pending` means the PV's node pin is wrong**, because the claim binds
+  only once a pod schedules (`WaitForFirstConsumer`).
 - Directory `mode:` is deliberately unset on the host paths
   (`hosts/daniel-box/tmpfiles.d/homelab-media-volume.conf.j2`): the library keeps the modes it
   came with from daniel-server, and pinning one would flip them on every apply.

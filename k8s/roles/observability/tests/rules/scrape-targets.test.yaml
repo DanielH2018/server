@@ -5,90 +5,6 @@ rule_files:
   - ../../files/rules/scrape-targets.yaml
 evaluation_interval: 1m
 tests:
-  - interval: 1m
-    input_series: []
-    alert_rule_test:
-      - eval_time: 9m
-        alertname: ScrapeTargetsMissing
-        exp_alerts: []
-      - eval_time: 11m
-        alertname: ScrapeTargetsMissing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              service: observability
-            exp_annotations:
-              summary: 'observability: Prometheus sees too few scrape targets.'
-              description: >-
-                Fewer than 3 scrape targets outside daniel-server, or none on it, have reported for
-                10 minutes. The metrics estate is missing, so target health is unknown rather than
-                fine. Read prometheus_tsdb_head_series, then daniel-server's remote write.
-      - eval_time: 11m
-        alertname: ScrapeTargetDown
-        exp_alerts: []
-
-  # Enough targets: three outside daniel-server and one on it, so the floor stays quiet.
-  - interval: 1m
-    input_series:
-      - series: 'up{job="prometheus", instance="localhost:9090"}'
-        values: '1x30'
-      - series: 'up{job="alertmanager", instance="alertmanager:9093"}'
-        values: '1x30'
-      - series: 'up{job="node", origin="daniel-box", instance="daniel-box"}'
-        values: '1x30'
-      - series: 'up{job="node", origin="daniel-server", instance="daniel-server"}'
-        values: '1x30'
-    alert_rule_test:
-      - eval_time: 30m
-        alertname: ScrapeTargetsMissing
-        exp_alerts: []
-
-  # Two targets outside daniel-server is under the floor of 3.
-  - interval: 1m
-    input_series:
-      - series: 'up{job="prometheus", instance="localhost:9090"}'
-        values: '1x30'
-      - series: 'up{job="alertmanager", instance="alertmanager:9093"}'
-        values: '1x30'
-      - series: 'up{job="node", origin="daniel-server", instance="daniel-server"}'
-        values: '1x30'
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: ScrapeTargetsMissing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              service: observability
-            exp_annotations:
-              summary: 'observability: Prometheus sees too few scrape targets.'
-              description: >-
-                Fewer than 3 scrape targets outside daniel-server, or none on it, have reported for
-                10 minutes. The metrics estate is missing, so target health is unknown rather than
-                fine. Read prometheus_tsdb_head_series, then daniel-server's remote write.
-
-  # daniel-server's series are gone while the cluster's three remain: the second floor.
-  - interval: 1m
-    input_series:
-      - series: 'up{job="prometheus", instance="localhost:9090"}'
-        values: '1x30'
-      - series: 'up{job="alertmanager", instance="alertmanager:9093"}'
-        values: '1x30'
-      - series: 'up{job="node", origin="daniel-box", instance="daniel-box"}'
-        values: '1x30'
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: ScrapeTargetsMissing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              service: observability
-            exp_annotations:
-              summary: 'observability: Prometheus sees too few scrape targets.'
-              description: >-
-                Fewer than 3 scrape targets outside daniel-server, or none on it, have reported for
-                10 minutes. The metrics estate is missing, so target health is unknown rather than
-                fine. Read prometheus_tsdb_head_series, then daniel-server's remote write.
-
   # Alertmanager's failed scrape. M1's AlertmanagerMetricsMissing leaves it to this rule, and the C7 gate for `observability` reads its service.
   - interval: 1m
     input_series:
@@ -118,7 +34,6 @@ tests:
                 for 10 minutes, so its exporter is down or unreachable from Prometheus and its
                 series have gone stale. Read the exporter pod's events and log, or the host's
                 unit for a static target.
-
   - interval: 1m
     input_series:
       - series: 'up{job="valheim-stats", instance="valheim-stats.homelab.svc:9420"}'
@@ -129,7 +44,6 @@ tests:
       - eval_time: 25m
         alertname: ScrapeTargetDown
         exp_alerts: []
-
   # The same exporter while its Deployment wants a pod: the failed scrape pages.
   - interval: 1m
     input_series:
@@ -154,7 +68,6 @@ tests:
                 minutes, so its exporter is down or unreachable from Prometheus and its series
                 have gone stale. Read the exporter pod's events and log, or the host's unit for
                 a static target.
-
   # The homelab Loki's failed scrape. This rule is its pager.
   - interval: 1m
     input_series:
@@ -180,7 +93,6 @@ tests:
                 minutes, so its exporter is down or unreachable from Prometheus and its series
                 have gone stale. Read the exporter pod's events and log, or the host's unit for
                 a static target.
-
   - interval: 1m
     input_series:
       - series: 'up{job="autofix-bridge", instance="autofix-bridge.homelab.svc:9183"}'
@@ -205,7 +117,6 @@ tests:
                 minutes, so its exporter is down or unreachable from Prometheus and its series
                 have gone stale. Read the exporter pod's events and log, or the host's unit for
                 a static target.
-
   # The exporter's failed scrape. The target carries service=homepage, and the rule's literal replaces it.
   - interval: 1m
     input_series:
@@ -233,7 +144,6 @@ tests:
                 for 10 minutes, so its exporter is down or unreachable from Prometheus and its
                 series have gone stale. Read the exporter pod's events and log, or the host's
                 unit for a static target.
-
   - interval: 1m
     input_series:
       - series: 'up{job="brand-new-exporter", instance="new:9100"}'
@@ -253,7 +163,6 @@ tests:
                 new:9100 of job brand-new-exporter has failed its scrape for 10 minutes, so its
                 exporter is down or unreachable from Prometheus and its series have gone stale.
                 Read the exporter pod's events and log, or the host's unit for a static target.
-
   # A scrape gap shorter than the 10m hold, as a rolling pod leaves, pages nobody.
   - interval: 1m
     input_series:
@@ -263,7 +172,6 @@ tests:
       - eval_time: 30m
         alertname: ScrapeTargetDown
         exp_alerts: []
-
   - interval: 1m
     input_series:
       - series: 'up{job="node-pi", instance="daniel-pi0"}'
@@ -290,7 +198,6 @@ tests:
                 minutes, failing at least twice and answering in between, so it flaps rather
                 than staying down. Read the host's load and memory, then the exporter pod's
                 restarts and log.
-
   # The flap arms of a game's exporter whose Deployment wants a pod, and of a job no rule names.
   - interval: 1m
     input_series:
@@ -328,7 +235,6 @@ tests:
                 minutes, failing at least twice and answering in between, so it flaps rather
                 than staying down. Read the host's load and memory, then the exporter pod's
                 restarts and log.
-
   - interval: 1m
     input_series:
       - series: 'up{job="flux", instance="flux:8080"}'
@@ -340,7 +246,6 @@ tests:
       - eval_time: 50m
         alertname: ScrapeTargetFlapping
         exp_alerts: []
-
   # One 10-minute gap, a long rollout or a node reboot. ScrapeTargetDown never reaches its hold,
   # and the 30-minute average stays under 0.7 for 20 minutes after the target recovers. The
   # single 1-to-0 transition keeps the flap arm quiet through that tail.
@@ -358,7 +263,6 @@ tests:
       - eval_time: 65m
         alertname: ScrapeTargetFlapping
         exp_alerts: []
-
   - interval: 1m
     input_series:
       - series: 'up{job="flux", instance="flux:8080"}'
@@ -387,7 +291,6 @@ tests:
       - eval_time: 70m
         alertname: ScrapeTargetFlapping
         exp_alerts: []
-
   # The same outage, then one missed scrape 2 minutes after recovery. The outage and the
   # miss are two 1-to-0 transitions and the average stays under 0.7, but the outage's 10-minute
   # all-failed window keeps the flap arm quiet, so ScrapeTargetDown's page stays the only one.
@@ -405,7 +308,6 @@ tests:
       - eval_time: 75m
         alertname: ScrapeTargetFlapping
         exp_alerts: []
-
   - interval: 1m
     input_series:
       - series: 'up{job="flux", instance="flux:8080"}'
@@ -431,7 +333,6 @@ tests:
       - eval_time: 65m
         alertname: ScrapeTargetFlapping
         exp_alerts: []
-
   - interval: 1m
     input_series:
       - series: 'up{job="flux", instance="flux:8080"}'

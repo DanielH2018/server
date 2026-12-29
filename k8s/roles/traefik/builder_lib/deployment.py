@@ -1,6 +1,5 @@
 """traefik's Deployment: the edge container, its CrowdSec agent and the access-log rotator."""
 
-from lib.guard_jinja_env import ansible_bool
 from renderer.builders import crowdsec, workload
 from renderer.builders.payload import flat_key, payload
 from renderer.builders.role import Context, Manifest
@@ -73,26 +72,18 @@ def _startup_probe() -> Manifest:
     }
 
 
-def _edge_container(
-    ctx: Context, acme: bool, crowdsec_on: bool, gate: bool
-) -> Manifest:
+def _edge_container(ctx: Context) -> Manifest:
     mounts = [
         _mount("traefik-config", "/config", True),
         _mount("traefik-api-token", TOKEN_DIRECTORY, True),
         # Traefik resolves ./plugins-local/src/<moduleName>/ against its working directory, /.
         _mount("traefik-plugins", "/plugins-local", True),
-    ]
-    if gate:
-        mounts.append(_mount("traefik-livesync-gate", "/etc/traefik-file", True))
-    # Not /run/secrets: it holds the ServiceAccount token, and a Secret mount over it stops
-    # runc.
-    if acme:
-        mounts.append(_mount("traefik-cloudflare", "/secrets", True))
-    if crowdsec_on:
-        mounts.append(_mount("crowdsec-key", "/secrets/crowdsec", True))
-    if acme:
-        mounts.append(_mount("traefik-acme", "/data"))
-    mounts += [
+        _mount("traefik-livesync-gate", "/etc/traefik-file", True),
+        # Not /run/secrets: it holds the ServiceAccount token, and a Secret mount over it stops
+        # runc.
+        _mount("traefik-cloudflare", "/secrets", True),
+        _mount("crowdsec-key", "/secrets/crowdsec", True),
+        _mount("traefik-acme", "/data"),
         # Shared with the crowdsec-agent sidecar, which tails access.log.
         _mount("traefik-logs", LOG_DIRECTORY),
         _mount("traefik-tmp", "/tmp"),
@@ -107,18 +98,15 @@ def _edge_container(
             {"name": "https", "containerPort": ctx["traefik_k8s_https_port"]},
             {"name": "ping", "containerPort": ctx["traefik_k8s_ping_port"]},
         ],
-    }
-    if acme:
-        # The whole env key is gated: an empty env parses as null, which the API server rejects.
-        container["env"] = [
+        "env": [
             # Not sensitive — the token itself is file-mounted.
             {"name": "CF_API_EMAIL", "value": ctx["email"]},
             {"name": "CF_DNS_API_TOKEN_FILE", "value": "/secrets/cf_dns_token"},
-        ]
-    container["securityContext"] = workload.hardened_security_context(non_root=True)
-    container["volumeMounts"] = mounts
-    if crowdsec_on:
-        container["startupProbe"] = _startup_probe()
+        ],
+        "securityContext": workload.hardened_security_context(non_root=True),
+        "volumeMounts": mounts,
+        "startupProbe": _startup_probe(),
+    }
     container["readinessProbe"] = {
         "httpGet": {"path": "/ping", "port": "ping"},
         "initialDelaySeconds": 5,
@@ -187,7 +175,7 @@ def _plugin_source(configmap: str, module: str, paths: dict[str, str]) -> Manife
     }
 
 
-def _plugins_volume(ctx: Context, crowdsec_on: bool) -> Manifest:
+def _plugins_volume(ctx: Context) -> Manifest:
     """Every plugin's source, in one volume.
 
     One, because a second mount below a read-only one has no mount point.
@@ -199,21 +187,18 @@ def _plugins_volume(ctx: Context, crowdsec_on: bool) -> Manifest:
             "traefik-sessionstrip",
             "homelab/sessionstrip",
             {"sessionstrip.go": "sessionstrip.go", **manifest},
-        )
+        ),
+        _plugin_source(
+            "traefik-cloudflare-realip",
+            ctx["traefik_k8s_realip_plugin_module"],
+            {"cloudflarerealip.go": "cloudflarerealip.go", **manifest},
+        ),
+        _plugin_source(
+            "traefik-crowdsec-bouncer",
+            ctx["traefik_k8s_bouncer_plugin_module"],
+            {flat_key(path): path for path in bouncer_files(ctx)},
+        ),
     ]
-    if crowdsec_on:
-        sources += [
-            _plugin_source(
-                "traefik-cloudflare-realip",
-                ctx["traefik_k8s_realip_plugin_module"],
-                {"cloudflarerealip.go": "cloudflarerealip.go", **manifest},
-            ),
-            _plugin_source(
-                "traefik-crowdsec-bouncer",
-                ctx["traefik_k8s_bouncer_plugin_module"],
-                {flat_key(path): path for path in bouncer_files(ctx)},
-            ),
-        ]
     return {"name": "traefik-plugins", "projected": {"sources": sources}}
 
 
@@ -237,80 +222,64 @@ def _api_token_volume() -> Manifest:
     }
 
 
-def _volumes(ctx: Context, acme: bool, crowdsec_on: bool, gate: bool) -> list[Manifest]:
-    volumes: list[Manifest] = [
+def _volumes(ctx: Context) -> list[Manifest]:
+    return [
         {"name": "traefik-config", "configMap": {"name": "traefik-static"}},
         _api_token_volume(),
-        _plugins_volume(ctx, crowdsec_on),
-    ]
-    if gate:
+        _plugins_volume(ctx),
         # LiveSync token gate: file-provider dynamic config.
-        volumes.append(
-            {
-                "name": "traefik-livesync-gate",
-                "secret": {"secretName": "traefik-livesync-gate"},
-            }
-        )
-    if acme:
-        volumes += [
-            {
-                "name": "traefik-cloudflare",
-                "secret": {
-                    "secretName": "traefik-cloudflare",
-                    # 0440, not 0400: the container user reads secret files through the group
-                    # bit.
-                    "defaultMode": 0o440,
-                },
+        {
+            "name": "traefik-livesync-gate",
+            "secret": {"secretName": "traefik-livesync-gate"},
+        },
+        {
+            "name": "traefik-cloudflare",
+            "secret": {
+                "secretName": "traefik-cloudflare",
+                # 0440, not 0400: the container user reads secret files through the group
+                # bit.
+                "defaultMode": 0o440,
             },
-            {
-                "name": "traefik-acme",
-                "persistentVolumeClaim": {"claimName": "traefik-acme"},
+        },
+        {
+            "name": "traefik-acme",
+            "persistentVolumeClaim": {"claimName": "traefik-acme"},
+        },
+        {"name": "traefik-tmp", "emptyDir": {}},
+        *crowdsec.volumes("traefik"),
+        # The traefik container gets only the key file; the sidecar's seed gets the whole
+        # Secret.
+        {
+            "name": "crowdsec-key",
+            "secret": {
+                "secretName": "traefik-crowdsec",
+                "defaultMode": 0o440,
+                "items": [{"key": "lapi_key", "path": "lapi_key"}],
             },
-        ]
-    volumes.append({"name": "traefik-tmp", "emptyDir": {}})
-    if crowdsec_on:
-        volumes += [
-            *crowdsec.volumes("traefik"),
-            # The traefik container gets only the key file; the sidecar's seed gets the whole
-            # Secret.
-            {
-                "name": "crowdsec-key",
-                "secret": {
-                    "secretName": "traefik-crowdsec",
-                    "defaultMode": 0o440,
-                    "items": [{"key": "lapi_key", "path": "lapi_key"}],
-                },
-            },
-        ]
-    volumes.append(
+        },
         {
             "name": "traefik-logs",
             "emptyDir": {"sizeLimit": ctx["traefik_k8s_access_log_size"]},
-        }
-    )
-    return volumes
+        },
+    ]
 
 
 def deployment(ctx: Context) -> Manifest:
     uid = ctx["traefik_k8s_uid"]
-    acme = ansible_bool(ctx["traefik_k8s_manage_acme"])
-    crowdsec_on = ansible_bool(ctx["traefik_k8s_manage_crowdsec"])
-    gate = ansible_bool(ctx["traefik_k8s_manage_livesync_gate"])
-    # Gated so the key is absent, not empty, when neither ACME nor CrowdSec is on.
-    init = []
-    if acme:
+    init = [
         # kubelet's fsGroup makes acme.json 0660 at every mount; Traefik then drops the whole
         # resolver and nothing serves TLS while the deploy stays green. Runs every start: the
         # mount widens it.
-        init.append(_fix_acme_permissions(ctx))
-    if crowdsec_on:
-        init.append(crowdsec.config_install(ctx, LOG))
-    containers = [_edge_container(ctx, acme, crowdsec_on, gate)]
-    if crowdsec_on:
+        _fix_acme_permissions(ctx),
+        crowdsec.config_install(ctx, LOG),
+    ]
+    containers = [
+        _edge_container(ctx),
         # Traefik leaves its Service while any container here is down, so the agent restarts
         # inside its own.
-        containers.append(_agent_sidecar(ctx))
-    containers.append(_access_log_rotate(ctx))
+        _agent_sidecar(ctx),
+        _access_log_rotate(ctx),
+    ]
     pod: Manifest = {
         # DECIDED: permanent posture (operator 2026-08-14) — with ETP Local
         # load-bearing for client IPs, announcement and placement stay on one node as a
@@ -328,15 +297,13 @@ def deployment(ctx: Context) -> Manifest:
             fs_group=uid,
         ),
     }
-    if init:
-        pod["initContainers"] = init
+    pod["initContainers"] = init
     pod["containers"] = containers
-    pod["volumes"] = _volumes(ctx, acme, crowdsec_on, gate)
+    pod["volumes"] = _volumes(ctx)
     template_metadata: Manifest = {
-        "labels": {"app": "traefik", "netpol-baseline": "enforced"}
+        "labels": {"app": "traefik", "netpol-baseline": "enforced"},
+        "annotations": {"checksum/bouncer": bouncer_checksum(ctx)},
     }
-    if crowdsec_on:
-        template_metadata["annotations"] = {"checksum/bouncer": bouncer_checksum(ctx)}
     return {
         "apiVersion": "apps/v1",
         "kind": "Deployment",

@@ -114,7 +114,6 @@ def test_a_failed_critical_probe_waits_two_minutes_longer_than_another_critical(
 
 
 WORKLOAD_WARNINGS = [
-    "ContainerRestartLoop",
     "K8sContainerCrashLooping",
     "K8sDaemonSetUnavailable",
     "K8sDeploymentReplicasUnavailable",
@@ -124,7 +123,7 @@ WORKLOAD_WARNINGS = [
 
 @pytest.mark.parametrize("name", WORKLOAD_WARNINGS)
 def test_the_workload_warnings_share_one_message(name):
-    declared = rules_of("k8s-workloads.yaml") + rules_of("container-checks.yaml")
+    declared = rules_of("k8s-workloads.yaml")
     assert name in {rule.get("alert") for rule in declared}
     warning = {"alertname": name, "service": STAND_IN_SERVICE, "severity": "warning"}
     assert inherited("group_by", warning) == [["severity"]]

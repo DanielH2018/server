@@ -149,7 +149,7 @@ route:
         {{ paging_routes() | indent(8) }}
     # A node or storage fault breaks many workloads at once, and one broken workload fires several
     # of these, so they share one message.
-    - matchers: ['alertname=~"ContainerRestartLoop|K8sContainerCrashLooping|K8sDaemonSetUnavailable|K8sDeploymentReplicasUnavailable|K8sDeploymentZeroAvailable"']
+    - matchers: ['alertname=~"K8sContainerCrashLooping|K8sDaemonSetUnavailable|K8sDeploymentReplicasUnavailable|K8sDeploymentZeroAvailable"']
       routes:
         {{ paging_routes(warning_group_by=["severity"]) | indent(8) }}
     # One stalled Kustomization holds back the ones that depend on it, and they turn not ready one

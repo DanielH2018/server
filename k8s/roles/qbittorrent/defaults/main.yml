@@ -29,23 +29,6 @@ qbittorrent_k8s_torrents_subpath: torrents
 qbittorrent_k8s_webui_port: 8080
 qbittorrent_k8s_torrenting_port: 6881
 
-qbittorrent_k8s_mullvad_location: us-qas
-# Pinned like an image, by the manifest digest, which is not the layer digest the sidecar logs.
-# Renovate does not track it: to update it, set the digest the registry gives for the
-# `wireguard-mullvad` tag here and in slskd's defaults. A new digest downloads at the next start.
-qbittorrent_k8s_mullvad_mod: linuxserver/mods:wireguard-mullvad@sha256:a4e68adaad6595913e3a9af9c2807b4ff4e32dbeef956d5ea43a7e79a98d8649
-
-# One /15 on purpose: the mod adds a route per entry, and 10.42.0.0/16 duplicates flannel's route,
-# which makes wg-quick tear the tunnel down. The /15 covers the pod and Service CIDRs, and
-# nothing else stays off the tunnel.
-qbittorrent_k8s_lan_networks: "10.42.0.0/15"
-
-qbittorrent_k8s_secret_mount: /mullvad
-
-qbittorrent_k8s_wg_cpu_limit: "1"
-qbittorrent_k8s_wg_mem_limit: 256Mi
-qbittorrent_k8s_wg_cpu_request: "50m"
-qbittorrent_k8s_wg_mem_request: 32Mi
 qbittorrent_k8s_cpu_limit: "2"
 qbittorrent_k8s_mem_limit: 2048Mi
 qbittorrent_k8s_cpu_request: "100m"

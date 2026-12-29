@@ -1,10 +1,10 @@
-"""`pods.yaml` names the objects the B7 roles render, at the limit their schedule implies.
+"""`pods.yaml` names the objects the roles render, and its CronJob rules fit every CronJob.
 
-The rule file is plain YAML, so each `check` label, Deployment name, CronJob name and age
-limit is a literal that mirrors a role default, a rendered manifest or a constant in a script. A
-Deployment that changed name or a retuned schedule would leave a shadow rule reading an object that no longer exists
-and staying quiet. M6 batch B7. `test_pod_producer_rule_literals.py` does the same for B6b's
-`pod-producers.yaml`.
+The rule file is plain YAML, so each `check` label and Deployment name is a literal that mirrors
+a rendered manifest or a constant in a script. A Deployment that changed name would leave a rule
+reading an object that no longer exists and staying quiet. CronJobFailed and CronJobStale read
+every CronJob, so each rendered one must run daily, end inside the hold, and map to its role.
+`test_pod_producer_rule_literals.py` does the same for `pod-producers.yaml`.
 
 Run: uv run pytest tests/services/alert_rules/test_pods_rule_literals.py
 """
@@ -13,14 +13,15 @@ import re
 
 import pytest
 from _helpers import K8S_ROLES
-from _k8s_render import render_role_template
+from _k8s_render import render_role_template, rendered_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "pods.yaml"
 AUTOFIX = K8S_ROLES / "autofix-bridge" / "files" / "autofix.py"
-PERIODS = (
-    3  # one missed run is slow, two is hung, the third is the first that is not noise
+MAPPING = K8S_ROLES / "observability" / "files" / "rules" / "workload-service.yaml"
+MUST_FIND = frozenset(
+    {"karakeep-archive-pruner", "longhorn-seed", "n8n-export", "zot-tagger"}
 )
 
 
@@ -36,13 +37,6 @@ def rendered(role: str, template: str) -> list[dict]:
         for d in yaml_fast.safe_load_all(render_role_template(role, template))
         if d
     ]
-
-
-def daily_period_seconds(schedule: str) -> int:
-    """Seconds between runs of a `M H * * *` schedule, the only shape these CronJobs use."""
-    minute, hour, *rest = schedule.split()
-    assert minute.isdigit() and hour.isdigit() and rest == ["*"] * 3, schedule
-    return 86400
 
 
 def expr(rules: dict[str, dict], alert: str) -> str:
@@ -75,58 +69,6 @@ def object_problems(rules: dict[str, dict]) -> list[str]:
     ]
     need("CloudflareDdnsUnavailable", [f'deployment="{updater}"'])
 
-    # n8n-export: the CronJob and its age limit.
-    [export] = [
-        d for d in rendered("n8n", "cronjob-export.yaml") if d["kind"] == "CronJob"
-    ]
-    limit = PERIODS * daily_period_seconds(export["spec"]["schedule"])
-    need(
-        "N8nExportNotReporting",
-        [
-            f'cronjob="{export["metadata"]["name"]}"',
-            f"> {limit}",
-            f"[{limit // 3600}h]",
-        ],
-    )
-
-    # karakeep-archive-pruner: the CronJob, its age limit, and a Failed hold past its deadline.
-    [pruner] = [
-        d
-        for d in rendered("karakeep", "cronjob-archive-pruner.yaml")
-        if d["kind"] == "CronJob"
-    ]
-    selector = f'cronjob="{pruner["metadata"]["name"]}"'
-    limit = PERIODS * daily_period_seconds(pruner["spec"]["schedule"])
-    need("KarakeepArchivePrunerFailed", [selector])
-    need(
-        "KarakeepArchivePrunerNotReporting",
-        [selector, f"> {limit}", f"[{limit // 3600}h]"],
-    )
-    deadline = pruner["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"]
-    hold = rules["KarakeepArchivePrunerFailed"]["for"]
-    if hold_seconds(hold) <= deadline:
-        problems.append(
-            f"KarakeepArchivePrunerFailed: hold {hold} does not outlast the "
-            f"{deadline}s deadline"
-        )
-
-    # longhorn-seed: the CronJob in its namespace, and a Failed hold past one run's deadline.
-    [seed] = [
-        d for d in rendered("longhorn-seed", "cronjob.yaml") if d["kind"] == "CronJob"
-    ]
-    need(
-        "LonghornSeedFailed",
-        [
-            f'namespace="{seed["metadata"]["namespace"]}", '
-            f'cronjob="{seed["metadata"]["name"]}"'
-        ],
-    )
-    deadline = seed["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"]
-    hold = rules["LonghornSeedFailed"]["for"]
-    if hold_seconds(hold) <= deadline:
-        problems.append(
-            f"LonghornSeedFailed: hold {hold} does not outlast the {deadline}s deadline"
-        )
     return problems
 
 
@@ -138,8 +80,78 @@ def hold_seconds(hold: str) -> int:
     return int(number) * {"s": 1, "m": 60, "h": 3600}[unit]
 
 
-def test_the_rules_name_what_the_roles_and_the_script_render():
+def rendered_cronjobs() -> dict[str, tuple[str, dict]]:
+    """Each CronJob the roles render, by name, with its role and spec."""
+    return {
+        doc["metadata"]["name"]: (role, doc["spec"])
+        for role, _, doc in rendered_docs()
+        if doc.get("kind") == "CronJob"
+    }
+
+
+def cronjob_problems(
+    rules: dict[str, dict], mapping: str, cronjobs: dict[str, tuple[str, dict]]
+) -> list[str]:
+    """Each CronJob that CronJobFailed or CronJobStale would judge wrongly."""
+    skipped = re.search(r'cronjob!~"([^"]+)"', expr(rules, "CronJobFailed"))
+    suffix = re.search(r'"service", "\$1", "cronjob", "([^"]+)"', mapping)
+    assert skipped and suffix, "the exclusion list or the mapping regex cannot be read"
+    hold = hold_seconds(rules["CronJobFailed"]["for"])
+    problems = []
+    for name, (role, spec) in sorted(cronjobs.items()):
+        if re.fullmatch(skipped[1], name):
+            continue
+        if spec["schedule"].split()[2:] != ["*"] * 3:
+            problems.append(f"{name}: does not run daily, so CronJobStale would fire")
+        deadline = spec["jobTemplate"]["spec"].get("activeDeadlineSeconds")
+        if deadline is None or deadline >= hold:
+            problems.append(
+                f"{name}: deadline {deadline} is not inside the {hold}s hold"
+            )
+        found = re.fullmatch(suffix[1], name)
+        if not found or found[1] != role:
+            problems.append(f"{name}: its service is not its role {role!r}")
+    return problems
+
+
+def cronjob_mapping() -> str:
+    doc: dict = as_object(yaml_fast.safe_load(MAPPING.read_text()), MAPPING.name)
+    [rule] = [
+        r
+        for r in doc["groups"][0]["rules"]
+        if r["record"] == "homelab:cronjob_service:info"
+    ]
+    return " ".join(rule["expr"].split())
+
+
+def test_every_rendered_cronjob_fits_the_two_cronjob_rules():
     # fact: k8s/roles/karakeep/CLAUDE.md#A failed or missing nightly pruner run pages
+    cronjobs = rendered_cronjobs()
+    assert MUST_FIND <= set(cronjobs), sorted(cronjobs)
+    rules = rules_by_name(RULES.read_text())
+    assert cronjob_problems(rules, cronjob_mapping(), cronjobs) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "role", "schedule", "deadline", "flagged"),
+    [
+        ("n8n-export", "n8n", "0 2 * * 0", 900, "does not run daily"),
+        ("n8n-export", "n8n", "0 2 * * *", None, "deadline None"),
+        ("n8n-export", "n8n", "0 2 * * *", 14400, "deadline 14400"),
+        ("n8n-backup", "n8n", "0 2 * * *", 900, "its service is not its role"),
+    ],
+)
+def test_a_cronjob_the_rules_would_misjudge_is_flagged(
+    name, role, schedule, deadline, flagged
+):
+    job = {"spec": {"activeDeadlineSeconds": deadline}}
+    cronjobs = {name: (role, {"schedule": schedule, "jobTemplate": job})}
+    rules = rules_by_name(RULES.read_text())
+    [problem] = cronjob_problems(rules, cronjob_mapping(), cronjobs)
+    assert flagged in problem, problem
+
+
+def test_the_rules_name_what_the_roles_and_the_script_render():
     assert object_problems(rules_by_name(RULES.read_text())) == []
 
 
@@ -226,16 +238,6 @@ def test_the_cloudflare_ddns_failure_rule_matches_favonia_failures_on_the_update
     ("old", "new", "alert"),
     [
         ('check="arr-autoblock"', 'check="arr-auto-block"', "ArrAutoBlockFailing"),
-        ("> 259200", "> 172800", "N8nExportNotReporting"),
-        ("for: 1h", "for: 5m", "KarakeepArchivePrunerFailed"),
-        (
-            'cronjob="karakeep-archive-pruner"',
-            'cronjob="karakeep-pruner"',
-            "KarakeepArchivePrunerNotReporting",
-        ),
-        ("[72h]", "[48h]", "KarakeepArchivePrunerNotReporting"),
-        ('namespace="longhorn-system"', 'namespace="homelab"', "LonghornSeedFailed"),
-        ("for: 3h", "for: 5m", "LonghornSeedFailed"),
         (
             'deployment="cloudflare-ddns"',
             'deployment="cloudflare-dns"',
