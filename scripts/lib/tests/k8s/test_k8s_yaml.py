@@ -14,12 +14,9 @@ whole tree.
 Run: uv run pytest scripts/lib/tests/k8s/test_k8s_yaml.py
 """
 
-from lib.guard_jinja_env import make_env, register_ansible_filters
-
 from lib.k8s_yaml import (
     find_claim_name_refs,
     find_pvc_names,
-    install_lookup,
     parse_docs,
     yaml_error,
 )
@@ -143,16 +140,3 @@ spec:
 """
     doc = list(parse_docs(rendered))[0]
     assert sorted(find_claim_name_refs(doc)) == ["claim-a", "claim-b"]
-
-
-def _guard_lookup(expression: str) -> str:
-    env = register_ansible_filters(make_env())
-    install_lookup(env)
-    return env.from_string(expression).render()
-
-
-def test_a_file_lookup_strips_all_trailing_whitespace_as_ansible_does(tmp_path):
-    src = tmp_path / "tail.txt"
-    src.write_text("x \t\n\n")
-    expression = f"{{{{ lookup('file', '{src}') }}}}"
-    assert _guard_lookup(expression) == "x"

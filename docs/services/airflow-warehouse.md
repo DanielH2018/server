@@ -91,10 +91,8 @@ Healthchecks.io when a DAG did not pass yesterday.
   `controller_busy_time`, `critical_comp_time`, `host_reads`, `host_writes`, `unsafe_shutdowns` and
   `warning_temp_time`.
 - **`dns_daily_rollup`** loads `dns.counts_daily` from both Pi-hole instances' query databases, which
-  keep 91 days. It holds each day's total, blocked and client counts, every client's queries,
-  permitted and blocked summed, and the top
-  `k8s/roles/airflow/files/dags/homelab_warehouse/dns_history.py:TOP_DOMAINS` permitted and blocked
-  domains, per instance. Task pods reach the API through netpol-baseline's `pihole` fence. Pi-hole
+  keep 91 days. It holds each day's total, blocked and client counts, and every client's queries,
+  permitted and blocked summed, per instance. Task pods reach the API through netpol-baseline's `pihole` fence. Pi-hole
   v6 has no read-only credential, so only the `load` task holds the admin password, read from
   `pihole-env` by its `executor_config`. It logs out every session it opens, because Pi-hole caps
   open sessions.
@@ -148,7 +146,7 @@ Healthchecks.io when a DAG did not pass yesterday.
 - **Task logs live in `loki-homelab`, not in an object store.** Each task pod writes its log to
   stdout and lingers 15 seconds after the task, so Alloy reads the file before the scheduler deletes
   the pod. Task state still comes from Airflow. A task instance's page in Airflow has a
-  `Logs in Grafana` button that opens the attempt's lines.
+  `Logs in Grafana` button, under *Details* in *Extra Links*, that opens the attempt's lines.
 - **Airflow upgrades are schema migrations.** The base image is pinned by digest with
   `k8s_autodeploy: false`, and the scheduler's init container migrates before anything else starts.
 

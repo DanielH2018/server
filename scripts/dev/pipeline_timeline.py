@@ -96,7 +96,7 @@ from pathlib import Path
 
 from deploy_tools.land_lib.outcome import Verdict
 from dev.ci_slot_cost import JobTimes, job_times, read_jobs
-from dev.fanout_lib import operator_waits
+from dev.fanout_lib import lander_read, operator_waits
 from dev.fanout_lib.account import AGENT, AGENT_HOSTS
 from dev.fanout_lib.ci_reruns import NO_RERUN, rerun_fields, rerun_line
 from dev.fanout_lib.review.api import RECORD_NAME, SAVED_FORMAT
@@ -121,10 +121,6 @@ WAITS_FILE = (
 REMOTE_REVIEWS = ".local/state/fanout-review/"
 PULL_TIMEOUT_S = 120
 LEDGER_TAG = "landing-annotation"
-LANDER_UNITS = (
-    "homelab-claude-fanout-server-lander.service",
-    "claude-fanout-server-lander.service",
-)
 # How far before --since an issue may have been filed and still be joined to a PR after it.
 ISSUE_LOOKBACK = timedelta(days=21)
 GAPS = ("issue_to_batch", "batch_to_pr", "pr_to_land", "land_to_merge", "merge_to_done")
@@ -512,8 +508,8 @@ def _journal_lines(*selector: str, since: str) -> list[str]:
 
 
 def lander_journal(since: str) -> list[str]:
-    """The server-batch ruling timer's journal lines since `since`, under each of `LANDER_UNITS`."""
-    return _journal_lines(*(f"--unit={unit}" for unit in LANDER_UNITS), since=since)
+    """The server-batch ruling timer's journal lines since `since`."""
+    return _journal_lines(f"--unit={lander_read.UNIT}", since=since)
 
 
 def pulled_reviews(logins: Iterable[str], out: Path) -> list[Path]:
@@ -567,21 +563,9 @@ def build_parser() -> ArgumentParser:
     )
     parser.add_argument("--out", type=Path, default=OUT_DIR, help="snapshot directory")
     parser.add_argument(
-        "--review-dir",
-        type=Path,
-        action="append",
-        help=f"fan-out review records, once per host's copy (default {REVIEW_DIR})",
-    )
-    parser.add_argument(
         "--pull-reviews",
         metavar="HOST",
         help="rsync HOST's review records into <out>/reviews-<HOST>/ first, and join that copy too",
-    )
-    parser.add_argument(
-        "--waits-file",
-        type=Path,
-        default=WAITS_FILE,
-        help="the lander's operator-wait stamps (default %(default)s)",
     )
     parser.add_argument(
         "--json", action="store_true", help="print the rows, not the summary"
@@ -629,7 +613,7 @@ def main(argv: list[str] | None = None) -> int:
     ))  # fmt: skip
     landings = parse_landings(_journal_lines("-t", LEDGER_TAG, since=args.since))
     holds = parse_holds(lander_journal(args.since))
-    directories = list(args.review_dir or [REVIEW_DIR])
+    directories = [REVIEW_DIR]
     logins = [AGENT.login(host) for host in AGENT_HOSTS]
     if args.pull_reviews:
         logins.append(args.pull_reviews)
@@ -639,7 +623,7 @@ def main(argv: list[str] | None = None) -> int:
     for directory in directories:
         reviews |= load_reviews(directory)
         stops += load_stops(directory, since)
-    waits = operator_waits.read_stamps(args.waits_file)
+    waits = operator_waits.read_stamps(WAITS_FILE)
     rows = join(prs, issues, landings, holds, reviews, ci, jobs, waits)
 
     args.out.mkdir(parents=True, exist_ok=True)

@@ -85,8 +85,8 @@ RUNNER = "run-hook.sh"
 # name. The suffix denies only when the runner is not executable; every other exit passes through.
 # Written for `/bin/sh` (dash on these hosts), so no `[[` and no `$(...)`.
 #
-# DECIDED: guards only. On `Stop`, exit 2 means "keep working", so a missing `fanout-stop`
-# would trap the session in a loop it cannot leave.
+# DECIDED: guards only. On `Stop`, exit 2 means "keep working", so a missing script would
+# trap the session in a loop it cannot leave.
 GUARD_SUFFIX = (
     ' || {{ rc=$?; [ -x "$CLAUDE_PROJECT_DIR"/.claude/hooks/run-hook.sh ] && exit $rc;'
     ' echo "[{name}] $CLAUDE_PROJECT_DIR/.claude/hooks/run-hook.sh is missing'

@@ -268,8 +268,8 @@ def home_ips_cronjob(ctx: Context) -> Manifest:
                         "metadata": {
                             "labels": {
                                 **labels,
-                                # Inert on the host network, but every pod of a fenced
-                                # role carries it (test_netpol_baseline_labels.py).
+                                # Inert: nothing selects this label, and the host
+                                # network is outside NetworkPolicy selection anyway.
                                 "netpol-baseline": "enforced",
                             }
                         },

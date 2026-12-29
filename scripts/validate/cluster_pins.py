@@ -28,6 +28,12 @@ while the role file stays put. That scan matches the key at any indent, as YAML 
 There is no bypass. docs/deploy/landing/landing.md, *A cluster pin moves forward, one step, alone in
 its PR*, says what to do with a refused PR.
 
+- **A k3s version without its binary sum.** `k3s_binary_sha256_amd64` sits beside
+  `k3s_version`, and the `system-upgrade-verify` Jobs compare each node's k3s binary with it: the
+  `k3s` line of the release's `sha256sum-amd64.txt`. A move of the version that keeps the old sum
+  would turn those Jobs red on every healthy node, so it is refused (H6.3e). So is a sum that is
+  not 64 lowercase hex digits, whether or not the version moved. The sum may move alone.
+
 - **A k3s downgrade.** `k3s_version` is a forward-only pin of its own kind (H6.3c). A decrease
   is refused unless `k3s_downgrade_acknowledged` in the same file equals the new pin, and a
   raise must leave that key absent. The acknowledged decrease is the H6.6 rollback, which
@@ -44,6 +50,7 @@ import re
 import sys
 from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import NamedTuple
 
 from lib import yaml_fast
 from lib.cli_help import ArgumentParser
@@ -66,6 +73,16 @@ CLEAN, REFUSED, UNJUDGED = 0, 1, 2
 K3S_DEFAULTS = "k8s/roles/system-upgrade/defaults/main.yml"
 K3S_KEY, K3S_ACK_KEY = "k3s_version", "k3s_downgrade_acknowledged"
 K3S_VERSION = re.compile(r"v(\d+)\.(\d+)\.(\d+)\+k3s(\d+)")
+K3S_SUM_KEY = "k3s_binary_sha256_amd64"
+K3S_SUM = re.compile(r"[0-9a-f]{64}")
+
+
+class K3sPin(NamedTuple):
+    """The k3s keys of one side of a PR, each None where the file or the key is absent."""
+
+    version: str | None
+    ack: str | None
+    binary_sum: str | None
 
 
 def problems(
@@ -127,12 +144,14 @@ def problems(
     return found
 
 
-def k3s_problems(old: str | None, new: str | None, ack: str | None) -> list[str]:
-    """Each refusal for a `k3s_version` move from `old` to `new`, given the head's `ack` value.
+def k3s_problems(base: K3sPin, head: K3sPin) -> list[str]:
+    """Each refusal for the k3s keys moving from `base` to `head`.
 
     Raises:
-        Unjudged: a version is not `vX.Y.Z+k3sN`.
+        Unjudged: the head holds a version and no sum, or a version that moved is not
+            `vX.Y.Z+k3sN`.
     """
+    old, new = base.version, head.version
     if new is None:
         if old is None:
             return []
@@ -140,8 +159,18 @@ def k3s_problems(old: str | None, new: str | None, ack: str | None) -> list[str]
             f"{K3S_DEFAULTS}: {K3S_KEY} is gone at the head, so no later PR can be "
             "checked against it"
         ]
+    if head.binary_sum is None:
+        raise Unjudged(f"{K3S_DEFAULTS}: {K3S_SUM_KEY} is absent at the head")
+    found = []
+    if not K3S_SUM.fullmatch(head.binary_sum):
+        found.append(f"{K3S_DEFAULTS}: {K3S_SUM_KEY} is not 64 lowercase hex digits")
     if old is None or old == new:
-        return []
+        return found
+    if head.binary_sum == base.binary_sum:
+        found.append(
+            f"{K3S_DEFAULTS}: {K3S_KEY} moved {old} -> {new} and {K3S_SUM_KEY} did not. "
+            "Take the `k3s` line of that release's sha256sum-amd64.txt."
+        )
     parsed = []
     for value in (old, new):
         match = K3S_VERSION.fullmatch(value)
@@ -149,26 +178,26 @@ def k3s_problems(old: str | None, new: str | None, ack: str | None) -> list[str]
             raise Unjudged(f"{K3S_DEFAULTS}: {value!r} is not a vX.Y.Z+k3sN version")
         parsed.append(tuple(int(g) for g in match.groups()))
     if parsed[1] < parsed[0]:
-        if ack == new:
-            return []
-        return [
-            f"{K3S_DEFAULTS}: {K3S_KEY} decreases from {old} to {new}. SUC's upgrade.sh "
-            f"refuses an older binary, so set {K3S_ACK_KEY}: {new} in the same "
-            "file after the hand downgrade (docs/recovery/upgrades/k3s-upgrade.md, Rollback)"
-        ]
-    if ack is not None:
-        return [
+        if head.ack != new:
+            found.append(
+                f"{K3S_DEFAULTS}: {K3S_KEY} decreases from {old} to {new}. SUC's "
+                f"upgrade.sh refuses an older binary, so set {K3S_ACK_KEY}: {new} in the "
+                "same file after the hand downgrade "
+                "(docs/recovery/upgrades/k3s-upgrade.md, Rollback)"
+            )
+    elif head.ack is not None:
+        found.append(
             f"{K3S_DEFAULTS}: {K3S_KEY} rises from {old} to {new} while {K3S_ACK_KEY} "
             "is set. Remove the key in the bump"
-        ]
-    return []
+        )
+    return found
 
 
-def k3s_values_at(sha: str, repo: Path = REPO) -> tuple[str | None, str | None]:
-    """`k3s_version` and `k3s_downgrade_acknowledged` at `sha`; None where the file or key is absent."""
+def k3s_values_at(sha: str, repo: Path = REPO) -> K3sPin:
+    """The k3s keys at `sha`."""
     shown = git("show", f"{sha}:{K3S_DEFAULTS}", cwd=repo, check=False)
     if shown.returncode != 0:
-        return None, None
+        return K3sPin(None, None, None)
     data = yaml_fast.safe_load(shown.stdout)
     if not isinstance(data, dict):
         raise Unjudged(f"{K3S_DEFAULTS} is not a mapping at {sha[:9]}")
@@ -178,7 +207,8 @@ def k3s_values_at(sha: str, repo: Path = REPO) -> tuple[str | None, str | None]:
         if value is not None and not isinstance(value, str):
             raise Unjudged(f"{K3S_DEFAULTS}: {key} is not a string at {sha[:9]}")
         values.append(value)
-    return values[0], values[1]
+    digest = data.get(K3S_SUM_KEY)
+    return K3sPin(values[0], values[1], None if digest is None else str(digest))
 
 
 # A quote opens a scalar after whitespace or `{[,:`; a quote inside a bare word, as in `x's`,
@@ -289,12 +319,10 @@ def check(base: str, head: str, repo: Path = REPO) -> int:
         "diff", "--no-renames", "--name-only", base, head, cwd=repo
     ).split()
     try:
-        old_k3s, _ = k3s_values_at(base, repo)
-        new_k3s, ack = k3s_values_at(head, repo)
         found = (
             overrides(head, repo)
             + problems(pins_at(base, repo), pins_at(head, repo), paths)
-            + k3s_problems(old_k3s, new_k3s, ack)
+            + k3s_problems(k3s_values_at(base, repo), k3s_values_at(head, repo))
         )
     except Unjudged as exc:
         print(f"[FAIL] cluster-pins: cannot judge. {exc}", file=sys.stderr)

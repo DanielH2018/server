@@ -52,7 +52,7 @@ volume that holds only unwanted data goes to `no-backup`.
 - `zigbee2mqtt-data` (daily): `log/` is an emptyDir.
 - `n8n-data`, `n8n-files`: `.cache/` is an emptyDir. The database's write-ahead log (WAL) churn is
   accepted.
-- `karakeep-data`: `uv-cache/` is an emptyDir in the time-tagger pod. Karakeep takes no screenshots
+- `karakeep-data`: Karakeep takes no screenshots
   (`CRAWLER_STORE_SCREENSHOT=false`), because screenshots cannot be split from the other assets by
   path. With screenshots on, new and pruned assets uploaded 0.28 to 0.36 GB a week.
 - `freshrss-config`: `data/cache/` is an emptyDir.
@@ -120,13 +120,16 @@ removes them. It does a dry run by default.
 | Backups no job prunes | Reaper mode |
 |---|---|
 | Left behind when a volume changes tier | `--mode strays` (the default), once the volume has weekly backups |
-| Seeds made without a `RecurringJob` label | `--mode seeds` |
-| Backups made by hand | `--mode hand-made` |
+| Backups with no job label: made by hand, or seeded without one | `--mode hand-made` |
 
-The seeds and hand-made modes wait until the volume holds `--seed-floor` (default 2) completed
-backups that carry a job label. They take `--claim`, which spends Class C one volume at a time. The
-hand-made mode keeps a backup taken after the job rotation started, as a deliberate recovery point.
+The hand-made mode waits until the volume holds `--seed-floor` (default 2) completed backups that
+carry a job label. It takes `--claim`, which spends Class C one volume at a time. It keeps a backup
+taken after the job rotation started, as a deliberate recovery point.
 `scripts/backup/seed_volume_backup.py` labels its seeds with the owning job, so the job prunes them.
+
+A rebuilt volume leaves its old chain on a deleted volume. `--apply-deleted-volumes` deletes the
+labelled backups of every deleted volume. It does not check that the new volume has a backup, so
+check that first. It skips a backup with no job label, and no mode deletes that one.
 
 To drain by hand, list with `b2_list_file_versions`, **not** `b2_list_file_names`. Deleting one
 version of an object promotes the older one, so the backup's blocks are gone but the backup stays.
@@ -351,13 +354,12 @@ however old their upload.
   `b2_object_lock` row reports both. A bucket default retention does not stop the sweep, but
   the row reports it, because it breaks every backup.
 - **It is blocked** once the bucket is locked but the key lacks `writeFileRetentions`. It
-  prints `b2-retention: blocked: the key lacks writeFileRetentions` and exits 1, and backup health
-  reports the sweep as not completing until either key from step 2b is in place.
-- **Backup health watches it.** `longhorn-backup-health` reads the `b2-retention` journal
-  tag, and reports `down` on a `FAILED` line that no later full sweep follows, or on a day with
-  no completed run. The
-  `b2_object_lock` row does not read the sweep, because the pod cannot read daniel-box's
-  journal and backup health already owns that signal.
+  prints `b2-retention: blocked: the key lacks writeFileRetentions` and exits 1, so every run
+  fails until either key from step 2b is in place.
+- **The `b2-retention` host check watches it.** A run that exits non-zero runs once more a
+  minute later and then posts to Discord. Only a good run writes the check's verdict, so
+  `CheckNotReporting` pages a sweep with no good run for 26 hours. The `b2_object_lock` row
+  does not read the sweep.
 
 Longhorn's `full-backup-interval` was the other candidate, and [Locked Backup Buckets](../0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) records why it was
 rejected: a full backup re-uploads every block as a new version, and the replaced versions

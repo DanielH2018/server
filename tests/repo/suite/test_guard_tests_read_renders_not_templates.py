@@ -44,12 +44,6 @@ TEMPLATE_SOURCE_READERS = {
         "which ROLES name `nut_monitor_password` — every render of that secret is the same "
         "`STUB`, so the census has to key on the variable name"
     ),
-    "deploy/_autodeploy.py": (
-        "the fallback for a role no render reaches: the synthetic `widget_role` trees under "
-        "`tmp_path` the derivation's unit tests build, and the caller-rendered roles "
-        "`_k8s_render` skips, all denylisted. Every role the render reaches reads its render, "
-        "and `test_the_render_reaches_every_auto_deployable_role` holds the denylisted half"
-    ),
     "hosts/tests/host_checks/test_homelab_check_lib.py": (
         "whether each `source` of the check library carries a failing guard, a literal line no "
         "role default supplies, across every role's `.j2` and `.sh` at once, which no single "
@@ -76,7 +70,7 @@ KNOWN_MEMBERS = frozenset(
         "k8s/_manifest_guards.py",
         "k8s/workloads/test_root_needs_dac_capability.py",
         "k8s/workloads/test_volume_names_descriptive.py",
-        "k8s/edge/test_tls_cert_resolver_optional.py",
+        "k8s/edge/test_tls_cert_resolver.py",
         "k8s/edge/test_vip_pins.py",
         "staging/_fence_probe.py",
         "staging/test_etcd_drill_vm.py",

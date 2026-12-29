@@ -46,7 +46,7 @@ def _metadata(ctx: Context) -> Manifest:
 def cronjob(ctx: Context) -> Manifest:
     """The daily drill, whose scheduled run is the post-deploy gate.
 
-    `concurrencyPolicy: Forbid`: both runners name their restore `restore-drill-${PVC}` and
+    `concurrencyPolicy: Forbid`: every run names its restore `restore-drill-${PVC}` and
     `cleanup()` deletes it, so two runs would tear down each other's. `homelab/gate:
     schedule` makes the scheduled run the gate, and with no Job yet it passes for one
     schedule period.

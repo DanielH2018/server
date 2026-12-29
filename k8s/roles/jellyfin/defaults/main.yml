@@ -49,23 +49,6 @@ k8s_claims:
     storage_class: "{{ jellyfin_k8s_storage_class }}"
     size: "{{ jellyfin_k8s_size }}"
 
-# Cap on the AGGREGATE size of this volume's snapshots, in bytes — Longhorn's
-# `Volume.Spec.snapshotMaxSize`. `"0"`, the fleet-wide default, means uncapped, and this role
-# takes a pre-apply Longhorn snapshot on every deploy (k8s_autodeploy_snapshot_pvcs above), so
-# the backend could grow without bound behind a PVC that is itself capped at 8Gi.
-#
-# Longhorn accepts "0" or a value no smaller than twice `Volume.Spec.Size`, so this is the smallest
-# legal cap. It is derived from jellyfin_k8s_size, because a raise of the PVC size past half of a
-# hardcoded cap would make Longhorn refuse the patch on every deploy.
-#
-# The render has no `human_to_bytes` filter, so the arithmetic is plain Jinja. The slice assumes the
-# `Gi` suffix.
-#
-# A cap that is reached does not prune, it refuses: Longhorn accepts no new snapshot until some are
-# deleted, and k8s/volume-snapshot snapshots before it prunes. A tight cap would fail every jellyfin
-# deploy and the weekly backup job with it.
-jellyfin_k8s_snapshot_max_size: "{{ (jellyfin_k8s_size[:-2] | int) * 2 * 1024 * 1024 * 1024 }}"
-
 # READ-ONLY, and mounted TWICE — see the deployment template. Not a tidy-up target.
 jellyfin_k8s_media_claim: media-data
 
@@ -94,7 +77,7 @@ jellyfin_k8s_published_url: "http://{{ jellyfin_k8s_lan_ip }}:8096"
 # 12.4. Raise this and the image together, never the plugin alone. The Renovate PR for
 # this pin is deliberately manual (renovate.json names it): Renovate can bump the version but
 # not the image, the asset filename (it leads with the targetAbi) or the MD5.
-# tests/services/jellyfin/test_anisync_pin_matches_server.py refuses the mismatch.
+# tests/repo/_config_file_rows.py refuses the mismatch.
 jellyfin_k8s_anisync_version: "4.7.0.0"
 # URL and checksum both come from the plugin's published manifest.json.
 jellyfin_k8s_anisync_url: "https://github.com/vosmiic/jellyfin-ani-sync/releases/download/v4.7/12.4.0.-.ani-sync_4.7.0.0.zip"

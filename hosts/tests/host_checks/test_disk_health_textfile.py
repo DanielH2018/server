@@ -2,13 +2,14 @@
 
 ADR-0026 records the producer metric contract: three `homelab_check_*` series in an atomic 0644
 write. A boot-grace run writes nothing and pings nothing. The real template runs under bash with
-its check library stubbed, and `df`, `curl` and `date` stubbed on PATH, so neither the runner's
-uptime, its disk nor its clock decides a case.
+the real check library, two of its functions overridden, and `df`, `curl` and `date` stubbed on
+PATH, so neither the runner's uptime, its disk nor its clock decides a case.
 """
 
 import re
 
 from lib.proc_testing import fake_bin, run, write_exec
+from _setup_render import COMPONENTS
 from _shell_render import render_shell_script
 
 TEMPLATE = ("components", "k3s-host-checks", "disk-health.sh.j2")
@@ -17,9 +18,11 @@ PROM = "disk-health.prom"
 # What the stub `date +%s` prints, so the timestamp assertion reads no live clock.
 EPOCH = 1760000000
 
-LIB_STUB = """\
-boot_grace_active() { [[ "$BOOT_GRACE" == "1" ]]; }
-recheck_if_down() { :; }
+CHECK_LIB = COMPONENTS / "check-lib" / "files" / "homelab-check-lib.sh"
+LIB_STUB = f"""\
+source "{CHECK_LIB}"
+boot_grace_active() {{ [[ "$BOOT_GRACE" == "1" ]]; }}
+recheck_if_down() {{ :; }}
 """
 PING_URL = "https://hc-ping.com/test-ping-key/daniel-box-disk-health"
 

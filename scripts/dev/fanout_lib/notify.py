@@ -172,7 +172,7 @@ def gauge_counts(
 
     The gauge reads the operator's review records, the agent user's on each of `AGENT_HOSTS`, and
     the open PRs. So it misses a batch of another repo, an agent user's batch on another host, a
-    `--no-review` batch, and a batch whose PR is not open. A batch that waits for an operator ruling is counted, but it is the operator's at
+    batch that saved no record, and a batch whose PR is not open. A batch that waits for an operator ruling is counted, but it is the operator's at
     once, so it reads as False too. So does a PR list GitHub did not return.
     """
     if b.repo != SERVER or (branch_prefix(b.branch) and b.host not in AGENT_HOSTS):

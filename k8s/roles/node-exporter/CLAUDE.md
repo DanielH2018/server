@@ -81,7 +81,7 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   reaches both nodes through `promote`. observability's `IscsiSessionStale` pages on a session
   that is not `LOGGED_IN` for 15 minutes, and `IscsiSessionsNotReporting` pages on a file
   older than the script's `DEADLINE_S`.
-  `k8s/roles/node-exporter/tests/test_iscsi_sessions.py::test_both_not_reporting_rules_carry_the_scripts_deadline`
+  `k8s/roles/node-exporter/tests/test_iscsi_sessions.py::test_the_not_reporting_rule_carries_the_scripts_deadline`
   pins the rule literals to it. `docs/recovery/longhorn-disaster-recovery.md` has the cleanup.
 - **The sidecar producer: `ghcr-mirror-pull`.** The container of that name
   runs `k8s/roles/node-exporter/files/ghcr-mirror-pull.sh`, inlined the same
@@ -96,20 +96,12 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   fence from the node grant containerd's pulls use, where a pod-network check is refused.
   `NODE_NAME`, from the downward API, picks the endpoint: zot's loopback hostPort on
   `k8s_zot_node`, and zot's pinned ClusterIP elsewhere. zot serves each upstream under a
-  prefix, so the sidecar prepends `LOCAL_PREFIX` or `REMOTE_PREFIX`, the prefix
-  `k8s/vars.yml:k8s_zot_upstreams` gives ghcr.io or docker.io. The tag comes from nut's
+  prefix, so the sidecar prepends `PREFIX`, the prefix
+  `k8s/vars.yml:k8s_zot_upstreams` gives ghcr.io. The tag comes from nut's
   `nut-ghcr-mirror-probe` ConfigMap, the one ConfigMap this pod names from another role's
   render. It is mounted as an optional directory, so a new tag arrives without a roll and a
   missing ConfigMap writes a down verdict. observability's `GhcrMirrorPullFailed` and
   `GhcrMirrorPullNotReporting` page on it.
-- **The sidecar producer: `dockerhub-mirror-pull.prom`.** The `dockerhub-mirror-pull`
-  container runs the same script against the node's docker.io mirror endpoint, zot under
-  its docker.io prefix. It sets `CHECK`, `REPOSITORY` and `REFERENCE` in its
-  environment, so it reads no ConfigMap: it GETs the exporter's own image,
-  `node_exporter_k8s_image`, by digest. A digest GET is served from the mirror's store once
-  cached, so the check spends none of Docker Hub's anonymous pull limit. It writes into the
-  `node-exporter-dockerhub-mirror-textfile` emptyDir, a fourth textfile directory.
-  observability's `DockerhubMirrorPullFailed` and `DockerhubMirrorPullNotReporting` page on it.
 - **The producer metric contract governs every file here**
   (`docs/monitoring/alerting/alert-plane-rules.md`, *The producer metric
   contract*). A *check file* carries a verdict and follows the whole contract. A *gauge set*,

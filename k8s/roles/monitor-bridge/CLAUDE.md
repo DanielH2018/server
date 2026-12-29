@@ -41,8 +41,7 @@ often, such as `scripts/lib/exit_codes.py`.
 
 Unit tests are `uv run pytest k8s/roles/monitor-bridge/tests`, one file per domain.
 Every `.py` in `files/` is
-production code to `tests/services/monitor_bridge/test_bridge_patch_boundary.py:_runtime_modules`. Smoke test
-one pass with
+production code. Smoke test one pass with
 `sudo k3s kubectl -n homelab exec deploy/monitor-bridge -- python /app/cli.py --once`
 (**operator-only**); `--check <name>` runs a gated check without its gate, which reads as up
 (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_cli.py::test_check_flag_names_one_row_without_its_gate`).
@@ -86,10 +85,6 @@ and Alertmanager's inhibit rules hold its page behind the gate's. A row names it
 
 - **A gate has no gate of its own** — a gate that cannot go red is not coverage
   (`k8s/roles/monitor-bridge/files/check_table.py:CHECKS`).
-- **`EXPORTER_DEPENDENT`** suppresses a dead node-exporter's dependents, keyed by scrape job
-  (`k8s/roles/monitor-bridge/files/check.py:DECIDED: suppression stays keyed`). A new
-  node-exporter scrape job fails
-  `k8s/roles/monitor-bridge/tests/check_bodies/test_check_exporters.py::test_every_node_exporter_job_is_mapped_in_exporter_dependent`.
 - **A throttled row reads a first down verdict again on the next cycle**, before it caches it
   (`k8s/roles/monitor-bridge/files/bridge/streaks.py:confirmed`), so one refused request clears
   inside the rule's `for: 10m`
@@ -110,8 +105,8 @@ Three conventions hold across all of them:
   own configuration
   (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_domain_registration.py::test_an_empty_url_disables_the_check_without_a_read`).
 - An unreachable source pages through `k8s/roles/monitor-bridge/files/check.py:_evaluate` unless
-  the check names a streak or fails open at a `DECIDED:` marker, as the HA ip_ban arm and
-  `k8s/roles/monitor-bridge/files/checks/service.py:check_maintainerr` do.
+  the check names a streak or fails open at a `DECIDED:` marker, as
+  `k8s/roles/monitor-bridge/files/checks/service.py:check_maintainerr` does.
 - Every threshold, window and streak is an env var in `templates/config/env.yaml.j2`; read the
   template, not the constant
   (`k8s/roles/monitor-bridge/tests/bridge_core/test_config_reads_the_rendered_env.py::test_no_rendered_key_carries_a_second_default_in_python`).

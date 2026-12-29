@@ -200,8 +200,8 @@ the caps or the schedule cannot quietly widen it.
 - **When it runs:** once a day, at the `renovate-agent` check's `on_calendar` in `component.yml`: after
   Renovate's nightly window, and on Sunday after the weekly reboot's no-promotion window closes
   (`hosts/tests/repo_crons/test_renovate_agent_unit.py::test_the_daily_run_starts_after_renovates_window_and_the_reboots`).
-- **Abort valves:** `renovate_agent_max_prs`, `renovate_agent_run_timeout_s`, the systemd
-  `renovate_agent_unit_timeout` backstop, and `renovate_agent_budget_usd` as a runaway catch.
+- **Abort valves:** `max_prs`, `run_timeout_s`, the systemd
+  `unit_timeout` backstop, and `budget_usd` as a runaway catch.
   The templates read each cap, and the permission mode, from the literals in
   `templates/renovate-agent-pins.j2`, which is on the lander's approval list, so an edit
   to the host's `vars.yml` moves none of them. The same file pins both users, the controller's home and the

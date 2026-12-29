@@ -1,9 +1,8 @@
-"""`promote.py decide`'s half of verification: the pulls, the wait and the revert rule.
+"""`promote.py decide`'s half of verification: the pulls and the wait.
 
 The tests run `decide` against the real forge clients over the fake transport in
-`_promote_fakes.py`, as `test_promote_decide.py` does. The in-flight wait and the revert rule
-call `promote.decide` directly, with a fake clock in `Reads` and the rule passed as an
-argument rather than patched.
+`_promote_fakes.py`, as `test_promote_decide.py` does. The in-flight wait calls
+`promote.decide` directly, with a fake clock in `Reads`.
 
 Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_decide_verification.py
 """
@@ -294,69 +293,6 @@ def test_a_404_on_a_manifest_whose_digest_was_read_is_an_error(
     assert decision.verdict == "error"
     assert reason in decision.reason
     assert GHCR_404_TRACE_TEXT in decision.reason
-
-
-def _held_world(world, revert_files: dict[str, bytes]) -> tuple[str, str]:
-    """T failed on bento-pdf and `prod` was reset to `last-good`; U is the revert after T."""
-    good, _, t, u = world.commits
-    world.set_prod(good, files=_digests(bento_pdf="a"))
-    world.set_last_good(good)
-    world.publish(t, files=_digests(bento_pdf="b"))
-    world.publish(u, files=revert_files)
-    world.run.hold = f"{t} failed=bento-pdf"
-    return t, u
-
-
-def test_with_the_flag_off_a_failed_hold_holds_a_matching_revert(world):
-    _held_world(world, _digests(bento_pdf="a"))
-    assert promote.REVERT_RULE is False
-    decision = promote.decide(_reads(world))
-    assert decision.verdict == "held"
-    assert world.transport.registry_requests() == [], "a held run reads nothing else"
-
-
-def test_with_the_flag_on_a_revert_matching_last_good_promotes_and_clears(world):
-    _, u = _held_world(world, _digests(bento_pdf="a"))
-    decision = promote.decide(_reads(world), revert_rule=True)
-    assert (decision.verdict, decision.target, decision.clears_hold) == (
-        "promote",
-        u,
-        True,
-    )
-
-
-def test_with_the_flag_on_a_candidate_whose_failed_footprint_differs_stays_held(world):
-    _held_world(world, _digests(bento_pdf="c"))
-    decision = promote.decide(_reads(world), revert_rule=True)
-    assert decision.verdict == "held"
-    assert "no descendant of it matches" in decision.reason
-
-
-@pytest.mark.parametrize(
-    "hold",
-    ["{t} broke the drill", "{t} failed=soak", "{t} unverified"],
-    ids=["free-text", "soak", "unverified"],
-)
-def test_with_the_flag_on_a_hold_in_another_form_stays_held(world, hold):
-    t, _ = _held_world(world, _digests(bento_pdf="a"))
-    world.run.hold = hold.format(t=t)
-    assert promote.decide(_reads(world), revert_rule=True).verdict == "held"
-
-
-@pytest.mark.parametrize(
-    ("failed", "revert_files"),
-    [
-        ("homelab", _digests(bento_pdf="a")),
-        ("bento-pdf", _digests(unclassified="u2", bento_pdf="a")),
-    ],
-    ids=["unkeyed-name", "unclassified-differs"],
-)
-def test_with_the_flag_on_a_failed_name_no_footprint_clears_stays_held(
-    world, failed, revert_files
-):
-    t, _ = _held_world(world, revert_files)
-    world.run.hold = f"{t} failed={failed}"
-    assert promote.decide(_reads(world), revert_rule=True).verdict == "held"
 
 
 MOVED_AT = datetime(2026, 10, 15, 1, 0, tzinfo=UTC)

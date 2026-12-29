@@ -63,10 +63,11 @@ Make a rule that reports one event critical, or give it a window well over that 
 A new route for a non-critical alert takes the `discord-warnings` receiver
 (`tests/services/alertmanager/test_alertmanager_routing.py::test_only_a_critical_posts_that_it_cleared`).
 
-## A new host is one host-table entry: edit `files/rule-tables/`, run the generator, commit both
+## A new host takes a host-table entry, then every rule the host check names
 
-Run `scripts/dev/gen_host_rules.py`, never a hand edit of the rule files
-(`scripts/dev/tests/repo_tools/test_gen_host_rules.py::test_the_committed_rule_files_are_the_render_of_their_tables_is_clean`).
+Add it to `observability_expected_hosts`. A rule that selects by scrape job then reaches it. A
+rule that lists hosts needs an edit, and `validate-alert-rules` names each one
+(`scripts/validate/tests/alerts/test_host_rules.py::test_a_new_host_that_no_rule_matcher_admits_is_flagged`).
 
 ## A new scrape job needs its owner in `homelab:scrape_job_service:info`
 
@@ -85,9 +86,10 @@ two lack, and name that rule as `own_rule` (`hosts/tests/host_checks/test_expect
 A new file in `files/rules/` needs a promtool test in `tests/rules/` and an
 `observability_rule_groups` entry.
 
-## `hosts.yaml` carries no `ScrapeTargetDown` inhibit, by decision, so a dead exporter pages once
+## Start a missing-data arm in `hosts.yaml` from `up == 1`, so a dead exporter pages once
 
-Do not add one; see the table header's `DECIDED:` marker.
+The arm then stays silent while the scrape fails, and `ScrapeTargetDown` pages alone with no
+Alertmanager inhibit (`k8s/roles/observability/files/rules/hosts.yaml`, file header).
 
 ## A new routed entry reloads Prometheus, because `blackbox-ingress` renders one target per entry
 
@@ -138,7 +140,7 @@ datasources are not in `templates/config/grafana-datasources.yaml.j2`. `Warehous
 
 **The dashboard ConfigMaps are a render.** `builder_lib/grafana.py:dashboards` renders one
 per folder and passes each board through the `grafana_deploy_annotated` filter, which adds the
-two deploy-annotation queries. The file joins the `observability` bundle, and Flux applies it
+deploy-annotation query. The file joins the `observability` bundle, and Flux applies it
 server-side, which the 262144-byte annotation cap on a client-side apply of the Infrastructure
 folder needs. `tests/services/dashboards/test_dashboard_configmaps.py` renders the role and holds
 every ConfigMap under the 1 MiB object cap.
@@ -202,18 +204,15 @@ The `validate-alert-rules` hook runs `otelcol-contrib validate`, at the tag of
 `config.yaml` (`scripts/validate/alert_rules.py`). A key the new release refuses fails the PR,
 not the DaemonSet.
 
-The `observability-verify` Job reads the pin back from the live DaemonSet and fails without it.
-It is `k8s/roles/observability/builder.py:verify`, which digests the collector's documents and
-runs `files/observability_verify.py` with `get` on the `otel-collector` DaemonSet and no other
-grant. `k8s/roles/observability/tests/test_observability_verify.py` renders it through the Job
-census and fails it on the collector render with its `hostIP` removed.
-
 ## Loki, Prometheus and Tempo bind loopback hostPorts, and Tempo's 4317 skips the pin
 
 Claude Code runs on the **host**, not in a container, and exports to `127.0.0.1:4317` — a
 `hostPort` bound to loopback, so the collector never becomes LAN-reachable. Loki, Prometheus
 and Tempo carry the same `hostIP` pin on 3100/9090/3200 for `otelq`, another host process.
 Tempo's otlp-grpc 4317 skips the pin: two hostPorts on one number wedge a pod in `Pending`.
+One render check holds all four hostPorts to `127.0.0.1`
+(`tests/k8s/rendered_properties/_port_property_rows.py`, the
+`observability-host-ports-are-on-127-0-0-1` row).
 
 ## Alertmanager has no UI route; Karma is the alert UI, and one GET-only read door stays
 

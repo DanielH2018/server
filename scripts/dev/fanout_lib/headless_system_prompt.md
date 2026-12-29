@@ -14,8 +14,8 @@ The run is finished when one of these is true, and not before:
 - You cannot finish. Your final message then carries one line that starts with `needs input:`
   or `failed:` and names what blocks you.
 
-Any other ending reads as unfinished. A Stop hook sends you back to work up to three times,
-and after that the batch is reported as stopped without a PR.
+Any other ending reads as unfinished. The batch is reported as stopped without a PR, and
+nothing sends you back to work.
 
 # Finishing work
 

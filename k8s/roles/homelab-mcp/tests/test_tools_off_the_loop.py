@@ -31,7 +31,6 @@ TOOL_CALLS = {
     "list_nodes": {},
     "pod_logs": {"name": "p"},
     "disk_health": {},
-    "cert_expiry": {"host": "n8n.example.com"},
     "ha_state": {"entity_id": "light.desk"},
     "host_overview": {},
     "top_containers": {},
@@ -52,7 +51,6 @@ def app():
         env.setitem(sys.modules, "obs_api", obs_api)
         env.setenv("HOMELAB_MCP_TOKEN", "t" * 32)
         env.setenv("CLAUDE_LOKI_URL", "http://claude-loki:3100")
-        env.setenv("CERT_EXPIRY_DOMAINS", "example.com")
         sys.modules.pop("app", None)
         yield importlib.import_module("app")
     sys.modules.pop("app", None)
@@ -91,7 +89,6 @@ def test_a_tool_waits_on_its_backend_off_the_event_loop(app, monkeypatch, tool):
     monkeypatch.setattr(app.obs_api, "get_json", slow_backend)
     monkeypatch.setattr(app, "_kube_get", slow_backend)
     monkeypatch.setattr(app._client, "get", slow_backend)
-    monkeypatch.setattr(app.socket, "create_connection", slow_backend)
     monkeypatch.setattr(app.safe_reads, "resolve_within_jail", slow_backend)
 
     async def call_while_the_loop_ticks():

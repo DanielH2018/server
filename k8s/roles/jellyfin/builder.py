@@ -1,4 +1,4 @@
-"""jellyfin's manifests, and the verify and snapshot-cap Jobs Flux runs in `jellyfin-verify`."""
+"""jellyfin's manifests, and the verify Job Flux runs in `jellyfin-verify`."""
 
 from renderer.builders import edge, workload
 from renderer.builders.payload import public_payload, role_scripts
@@ -14,7 +14,6 @@ PLUGIN_INIT = (
     "install-intro-skipper",
 )
 VERIFY_SA = "jellyfin-verify"
-CAP_SA = "jellyfin-snapshot-cap"
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
@@ -30,16 +29,14 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def verify(ctx: Context) -> dict[str, list[Manifest]]:
-    """The Jobs of `jellyfin-verify`, which Flux applies once `jellyfin` is Ready.
+    """The Job of `jellyfin-verify`, which Flux applies once `jellyfin` is Ready.
 
-    Each Job's spec carries a digest of jellyfin's Deployment, so every revision that rolls
+    The Job's spec carries a digest of jellyfin's Deployment, so every revision that rolls
     jellyfin renames the Job and Flux runs it again.
     """
-    digest = digest8([deployment(ctx)])
     return {
-        "cap.yaml": snapshot_cap_job(ctx, digest),
-        "job.yaml": verify_job(ctx, digest),
-        "rbac.yaml": rbac(ctx),
+        "job.yaml": verify_job(ctx, digest8([deployment(ctx)])),
+        "rbac.yaml": [verify_sa(ctx, VERIFY_SA)],
     }
 
 
@@ -243,112 +240,3 @@ def verify_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
             )
         ],
     )
-
-
-def snapshot_cap_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
-    """The mutation Job that holds `spec.snapshotMaxSize` on the volume behind jellyfin's claim.
-
-    It resolves the volume from the claim's `spec.volumeName` and patches only a differing
-    cap, so a re-run writes nothing.
-
-    The spec embeds a digest of jellyfin's rendered Deployment, so the cap is re-checked on
-    every revision that rolls jellyfin. A volume rebuilt under the same claim stays uncapped
-    until the next such revision.
-
-    DECIDED: under Flux the cap runs in `jellyfin-verify`, after the claim applies. The
-    `jellyfin-snapshot` Job skips a claim that does not exist yet, so the cap lands before a
-    new claim's first snapshot.
-    """
-    return digest_job(
-        ctx,
-        CAP_SA,
-        role_scripts(ctx, "files/jellyfin_snapshot_cap.py"),
-        {"backoffLimit": 1, "activeDeadlineSeconds": 300},
-        [
-            {"name": "CAP_NAMESPACE", "value": ctx["k8s_namespace"]},
-            {"name": "CAP_CLAIM", "value": ctx["jellyfin_k8s_claim"]},
-            # Longhorn stores the cap as a decimal string.
-            {
-                "name": "CAP_MAX_SIZE",
-                "value": str(ctx["jellyfin_k8s_snapshot_max_size"]),
-            },
-            {"name": "JELLYFIN_DEPLOYMENT_DIGEST8", "value": deployment_digest8},
-            {
-                "name": "SSL_CERT_FILE",
-                "value": "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt",
-            },
-        ],
-        container="cap",
-        # Its own ServiceAccount, so the verify Job's tokenless one never holds the patch
-        # grant.
-        token=True,
-        annotations={
-            "homelab/job-kind": "mutation",
-            "homelab/rerun-safe": "k8s/roles/jellyfin/tests/test_jellyfin_snapshot_cap.py"
-            "::test_a_second_run_changes_nothing",
-        },
-    )
-
-
-def rbac(ctx: Context) -> list[Manifest]:
-    """The identities of jellyfin's two Jobs.
-
-    `jellyfin-verify` has no Role and mounts no token. `jellyfin-snapshot-cap` reads the one
-    claim by name, then reads and patches its volume. The volume's name is Longhorn's
-    `pvc-<uid>`, generated when the claim binds, so the renderer cannot name it and the
-    `longhorn-system` Role covers every Longhorn volume.
-    """
-    namespace = ctx["k8s_namespace"]
-    subject = {"kind": "ServiceAccount", "name": CAP_SA, "namespace": namespace}
-
-    def grant(role_namespace: str, rules: list[Manifest]) -> list[Manifest]:
-        meta = {"name": CAP_SA, "namespace": role_namespace}
-        return [
-            {
-                "apiVersion": "rbac.authorization.k8s.io/v1",
-                "kind": "Role",
-                "metadata": meta,
-                "rules": rules,
-            },
-            {
-                "apiVersion": "rbac.authorization.k8s.io/v1",
-                "kind": "RoleBinding",
-                "metadata": dict(meta),
-                "roleRef": {
-                    "apiGroup": "rbac.authorization.k8s.io",
-                    "kind": "Role",
-                    "name": CAP_SA,
-                },
-                "subjects": [subject],
-            },
-        ]
-
-    return [
-        verify_sa(ctx, VERIFY_SA),
-        {
-            "apiVersion": "v1",
-            "kind": "ServiceAccount",
-            "metadata": {"name": CAP_SA, "namespace": namespace},
-        },
-        *grant(
-            namespace,
-            [
-                {
-                    "apiGroups": [""],
-                    "resources": ["persistentvolumeclaims"],
-                    "resourceNames": [ctx["jellyfin_k8s_claim"]],
-                    "verbs": ["get"],
-                }
-            ],
-        ),
-        *grant(
-            "longhorn-system",
-            [
-                {
-                    "apiGroups": ["longhorn.io"],
-                    "resources": ["volumes"],
-                    "verbs": ["get", "patch"],
-                }
-            ],
-        ),
-    ]

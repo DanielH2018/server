@@ -79,11 +79,11 @@ def test_fanout_tooling_paths_finds_bare_and_pathed_citations_only():
     body = (
         "`fanout_place.py status`, `fanout_lib/brief.py` and "
         "scripts/dev/fanout_lib/review/review.py:120, "
-        "the `.claude/hooks/fanout-stop.py` hook; not scripts/dev/tests/"
+        "the `.claude/hooks/fanout-example.py` hook; not scripts/dev/tests/"
         "test_fanout_review.py, the issue-fanout skill or ~/.claude/fanout/."
     )
     assert fanout_tooling_paths(body) == [
-        ".claude/hooks/fanout-stop.py",
+        ".claude/hooks/fanout-example.py",
         "fanout_lib/brief.py",
         "fanout_place.py",
         "scripts/dev/fanout_lib/review/review.py",
@@ -130,7 +130,7 @@ def test_next_text_render_marks_a_stale_claim_and_names_reap(capsys):
     stale_wt = "worktree-gone"
     free = make_issue(1140, title="nobody holds this")
     held = make_issue(
-        1132, title="stale claim on this", comments=[claim_comment(stale_wt, None, "t")]
+        1132, title="stale claim on this", comments=[claim_comment(stale_wt, "t")]
     )
     tools, _ = build_tools(Fakes(issues=[free, held], worktree_facts=facts()))
     assert main(["next"], tools) == 0
@@ -143,7 +143,7 @@ def test_next_text_render_marks_a_stale_claim_and_names_reap(capsys):
 def test_next_json_names_the_stale_claim_holder_and_null_for_a_free_issue(capsys):
     # The JSON consumer gets what the text render's `[stale claim by ...]` marker says.
     free = make_issue(1140)
-    held = make_issue(1132, comments=[claim_comment("worktree-gone", None, "t")])
+    held = make_issue(1132, comments=[claim_comment("worktree-gone", "t")])
     tools, _ = build_tools(Fakes(issues=[free, held], worktree_facts=facts()))
     assert main(["next", "--json"], tools) == 0
     rows = json.loads(capsys.readouterr().out)
@@ -243,7 +243,7 @@ def test_next_json_reads_no_file_of_this_repo_into_another_repos_issue(capsys):
 
 def test_next_withholds_a_live_claim_when_the_git_read_fails(capsys):
     """A failed git read must not read as "no claims are live"."""
-    held = make_issue(1132, comments=[claim_comment(WT, None, "t")])
+    held = make_issue(1132, comments=[claim_comment(WT, "t")])
     tools, _ = build_tools(Fakes(issues=[held], worktree_facts=facts(ok=False)))
     assert main(["next", "--json"], tools) == 0
     rows = json.loads(capsys.readouterr().out)
@@ -270,7 +270,7 @@ SHIPPED = {"title": "Shipped", "number": 4, "state": "closed"}
 
 def _next_in(milestone, capsys):
     """The numbers `next --milestone <milestone> --json` lists from a four-issue register."""
-    claim = claim_comment(WT, None, "2026-09-10T00:00:00Z")
+    claim = claim_comment(WT, "2026-09-10T00:00:00Z")
     issues = [
         {**make_issue(1), "milestone": BACKUPS},
         {**make_issue(2, comments=[claim]), "milestone": BACKUPS},

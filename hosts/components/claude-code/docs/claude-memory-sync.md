@@ -25,9 +25,7 @@ write bit starts and reads the index as usual.
 The contract (scope, mode, authoritative sources, abort valve, evidence and next-run review) is the
 *Autonomous-role contract (`claude-memory-sync` ...)* section of
 `hosts/components/claude-code/CLAUDE.md`. The unit runs as `sys_user`, so ssh uses that user's key
-and the far files keep their owner. The source is the agent's store when `claude_code_user` is the
-agent, as `docs/claude/sessions/claude-agent-user.md`, *The phone host and `claude_code_user`*,
-describes.
+and the far files keep their owner.
 
 ## Checking it
 
@@ -45,12 +43,8 @@ write bits by design.
 To write to daniel-server's store by hand, which only a repair needs, run
 `chmod -R u+w` on it first. The next run strips the write bits again.
 
-The source path is `claude_code_memory_sync_dir`, which follows `claude_code_user`.
-`hosts/daniel-box/vars.yml` sets `claude_code_user: ubuntu`, so the source is the store under `/home/ubuntu`. When
-`claude_code_user` names the agent, the source becomes
-`/var/lib/claude/.claude/projects/-var-lib-claude-server/memory/`. The target path is
-`claude_code_memory_sync_target_dir`, the operator's store, whichever user is set. To read
-both paths as the installed unit has them, run
+The source and the target are one path, `claude_code_operator_memory_dir`. To read it as the
+installed unit has it, run
 `systemctl cat homelab-claude-memory-sync.service`; its `ExecStart` names source, then target.
 
 To see what the last runs changed, run `journalctl -u homelab-claude-memory-sync -n 50`.

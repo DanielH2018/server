@@ -12,37 +12,25 @@ ssh_config_path: /etc/ssh/sshd_config.d/50-cloud-init.conf
 # peer's package pins it to server_ip with `from=`, so a copy taken off this host logs in nowhere.
 ssh_machine_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAININFnXfrEYt6NHTnBAUg8I38Mr7IcE6irEBYRFSVcN4
 has_fwupd: true
-
-# Developer environment, opted in (both default false in hosts/vars.yml).
-has_github_cli: true
-has_chezmoi: true
 # The only memory store sessions write; the timer copies it one-way, overwriting, to daniel-server.
 claude_code_memory_sync_enabled: true
 claude_code_fanout_server_lander_enabled: true
 claude_code_pipeline_timeline_enabled: true
-# Switching to `claude_code_agent_user` restarts the host on first apply, dropping live sessions,
-# copies the memory store once and needs one interactive `/login` as `claude`.
-claude_code_user: ubuntu
-# Must equal the `claude` entry in hosts/daniel-box/package.yml `users:`; no default, a mismatch
-# fails the render.
-claude_code_user_uid: 900
 # Needs the secret claude_code_triage_claude_oauth_token.
 claude_code_triage_enabled: true
 claude_code_config_render_enabled: true
 claude_code_agent_homelab_ui_enabled: true
 claude_code_agent_dryrun_enabled: true
 # Background jobs and fan-out still start as ubuntu; the login caps leave user-1000.slice.
-# claude-cgroup-metrics.sh counts uid-1000 `claude` processes; no alert rule reads that count.
 claude_code_login_uids: []
-claude_code_watch_uids: ["{{ claude_code_login_uid }}"]
-# `has_igpu` is deliberately unset: it is the Docker-side switch; k8s workloads use render_gid.
+# `has_igpu` is deliberately unset, so no i915 option ships; k8s workloads use render_gid.
 # The `render` group GID on this host; a wrong value gives EACCES on open (EPERM is the cgroup
 # filter).
 render_gid: 993
 
 # The unattended Renovate agent (hosts/components/renovate-agent). The timer fires
 # daily and spends one headless session over the open Renovate PRs, landing up
-# to renovate_agent_max_prs of them through the renovate-agent-land@ lander. Setting this back
+# to `max_prs` of them through the renovate-agent-land@ lander. Setting this back
 # to false stops and disables the timer; that is the rollback.
 #
 # Armed only while both guardrails hold: the session runs with a read-only token and its GitHub

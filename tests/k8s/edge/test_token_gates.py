@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""The LiveSync and homelab-mcp token gates, and the portal's `auth` name.
+
+livesync's X-Sync-Token gate lives in a Secret-mounted file-provider config on the k8s edge
+(the readonly kubeconfig can read CRDs but is RBAC-denied Secrets, so that is the token's
+cluster-safe home). The failure modes this suite guards are:
+
+  * the livesync gate losing one of its routers -> tokened sync 404s, or the token gate
+    silently stops gating (a bare Host router would forward past the header check)
+  * the authelia entry losing the unsuffixed `auth` name -> the OIDC issuer the k3s API
+    server and the OIDC clients point at stops resolving to the portal
+
+Run: uv run pytest tests/k8s/edge/test_token_gates.py
+"""
+
+from lib.k8s_roles import resolved_manifest_files
+from lib import yaml_fast
+from lib.json_types import as_object
+from _k8s_render import render_role_template
+from lib.container_entry import ContainerEntry
+from lib.render_guard import k8s_services
+
+
+DOMAIN = "example.com"
+
+
+def _containers() -> tuple[ContainerEntry, ...]:
+    return k8s_services()
+
+
+def _gate_config() -> dict:
+    """The livesync token gate as rendered into the k8s traefik's file provider."""
+    rendered = render_role_template(
+        "traefik",
+        "livesync-gate-secret.yaml",
+        {
+            "domain": DOMAIN,
+            "livesync_sync_token": "TESTTOKEN",
+        },
+    )
+    manifest: dict = as_object(
+        yaml_fast.safe_load(rendered), "livesync-gate-secret.yaml"
+    )
+    return as_object(
+        yaml_fast.safe_load(manifest["stringData"]["livesync-gate.yml"]),
+        "livesync-gate.yml",
+    )
+
+
+def test_gate_serves_every_token_router():
+    """The gate must serve every token router, and every router must reach its service.
+
+    A token router per livesync name form, an Authelia'd /_utils carve-out on the LAN name, the
+    LAN-only probe router, and the homelab-mcp bearer router. Losing a token predicate would
+    forward PAST the gate.
+    """
+    gate = _gate_config()
+    routers = gate["http"]["routers"]
+    services = gate["http"]["services"]
+    expected = {
+        "livesync-sync-public",
+        "livesync-sync-local",
+        "livesync-utils-local",
+        "livesync-probe",
+        "homelab-mcp-local",
+        "homelab-mcp-probe",
+    }
+    assert set(routers) == expected, f"gate routers drifted: {sorted(routers)}"
+    for name, router in routers.items():
+        assert router["service"] in services, f"{name} references a missing service"
+        if name.startswith("livesync-sync"):
+            assert "Header(`X-Sync-Token`" in router["rule"], (
+                f"{name} lost the token predicate — the gate would forward ungated"
+            )
+        if name.startswith("livesync-utils"):
+            assert any("authelia" in m for m in router["middlewares"]), (
+                f"{name} lost its Authelia middleware"
+            )
+    # The probe stays LAN-only by construction: .local host, no public sibling.
+    assert ".local." in routers["livesync-probe"]["rule"]
+    assert f"Host(`livesync.{DOMAIN}`)" not in routers["livesync-probe"]["rule"]
+    # mcp: LAN-only AND bearer-gated — either predicate alone is a regression.
+    mcp_rule = routers["homelab-mcp-local"]["rule"]
+    assert f"Host(`mcp.local.{DOMAIN}`)" in mcp_rule
+    assert "Header(`Authorization`" in mcp_rule, (
+        "homelab-mcp-local lost the bearer predicate — the gate would forward ungated"
+    )
+    assert f"Host(`mcp.{DOMAIN}`)" not in mcp_rule
+    # The mcp probe router is the one ungated path: asserted exact Path (not a PathPrefix, which
+    # would open /health-anything) and LAN-only.
+    probe_rule = routers["homelab-mcp-probe"]["rule"]
+    assert "Path(`/health`)" in probe_rule
+    assert "PathPrefix" not in probe_rule, (
+        "homelab-mcp-probe must match one exact path — a prefix opens more than /health"
+    )
+    assert f"Host(`mcp.local.{DOMAIN}`)" in probe_rule
+    assert f"Host(`mcp.{DOMAIN}`)" not in probe_rule
+
+
+def test_gate_stays_out_of_crd_objects():
+    """The token's whole safety argument: it lives in a Secret, never in an IngressRoute.
+
+    That Secret is RBAC-denied to the readonly kubeconfig.
+
+    livesync therefore renders NO IngressRoute at all: a bare `Host(livesync…)` router beside the
+    gate's would break the gate's invariant — that a request without the token matches no router
+    and 404s before CouchDB.
+    """
+    files = resolved_manifest_files("livesync")
+    assert "ingressroute.yaml" not in files, (
+        "livesync's containers_list entry carries a hostname, which earns the shared route "
+        "unless its include excludes it"
+    )
+
+
+def test_the_k8s_portal_owns_the_unsuffixed_auth_name():
+    authelia = next(e for e in _containers() if e["name"] == "authelia")
+    assert authelia.get("hostname") == "auth", (
+        "the k8s portal must own the unsuffixed auth name — it is the OIDC issuer "
+        "the k3s API server and the OIDC clients point at"
+    )

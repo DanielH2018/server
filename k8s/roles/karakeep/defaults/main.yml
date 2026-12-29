@@ -13,17 +13,6 @@ karakeep_k8s_chrome_image: ghcr.io/karakeep-app/karakeep-chrome:release@sha256:2
 # and Flux applies karakeep on a later retry.
 flux_prepull_timeout: 4500s
 karakeep_k8s_meili_image: getmeili/meilisearch:v1.60.1@sha256:886ac790377daf1aa13a837c59591bd763c3d4917c22e098fa86d684dfdba9e3
-# The time-tagger script's runtime packages, which `templates/Dockerfile.j2` installs into the
-# image, so a bump moves the content tag and rebuilds it. Each must resolve wheel-only under the
-# base's interpreter: trixie-slim ships no compiler, so an sdist fails the build. Renovate's
-# custom manager reads every `name==version` in this file, so write that form nowhere else in it.
-karakeep_k8s_tagger_packages:
-  - karakeep-python-api==1.11.0
-  - fire==0.7.1
-  - tqdm==4.70.2
-  - beautifulsoup4==4.15.0
-  - loguru==0.8.0
-
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Three independent reasons: (1) stateful — a meilisearch bump migrates the index in
 # place (MEILI_UPGRADE_DB in builder.py's meilisearch_deployment), and upstream says that migration
@@ -59,7 +48,9 @@ karakeep_k8s_tagger_cpu_request: "50m"
 karakeep_k8s_tagger_mem_request: 64Mi
 
 karakeep_k8s_pruner_schedule: "15 5 * * *"
-karakeep_k8s_pruner_screenshot_days: 30
+# Karakeep takes no screenshots, so 0 removes each stored one from an archived bookmark on the
+# next run.
+karakeep_k8s_pruner_screenshot_days: 0
 karakeep_k8s_pruner_delete_days: 90
 # With it false the job logs what it would do and changes nothing, which is the way to pause it.
 karakeep_k8s_pruner_apply: true
@@ -84,10 +75,6 @@ karakeep_k8s_meili_claim: karakeep-meili
 karakeep_k8s_meili_storage_class: longhorn-nobackup
 karakeep_k8s_meili_size: 2Gi
 
-# The time-tagger's script is vendored at files/karakeep-time-tagger.py rather than downloaded,
-# because a ConfigMap must render from something that exists at render time.
-# Forked from https://raw.githubusercontent.com/thiswillbeyourgithub/karakeep_python_api/37fa33fdd62b2ee5275ce8cdc1c86d29d0ec4237/community_scripts/karakeep-time-tagger/karakeep-time-tagger.py
-
 # The claims the renderer emits for this role. The karakeep Kustomization applies them after the
 # karakeep-snapshot Job.
 # karakeep-meili is a plain claim on longhorn-nobackup: the Meilisearch index is derived from
@@ -110,10 +97,6 @@ flux_cronjob_gates:
   karakeep-archive-pruner:
     kind: mutation
     rerun_safe: k8s/roles/karakeep/tests/test_archive_pruner.py::test_a_second_run_changes_nothing
-
-image_builder_builds:
-  - image_builder_name: karakeep
-    image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
 
 render_secrets:
   # A fresh value on either reads as everyone logged out or broken search, not a config error.

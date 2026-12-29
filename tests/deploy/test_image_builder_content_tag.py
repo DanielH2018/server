@@ -76,3 +76,41 @@ def test_the_tag_moves_exactly_when_a_build_input_does(
     after = content_tag(context_data(variables))
     assert TAG_RE.match(before) and TAG_RE.match(after), (before, after)
     assert (after != before) is moves
+
+
+def test_a_folder_source_gives_its_code_files_and_leaves_a_checkouts_extras(
+    tmp_path: Path,
+):
+    variables = _build(tmp_path)
+    folder = tmp_path / "dbt"
+    for name in (
+        "models/team.sql",
+        "profiles.yml",
+        "models/__pycache__/team.py",
+        "target/compiled.sql",
+        "logs/run.yml",
+        ".user.yml",
+        "models/.team.sql",
+        "notes.md",
+    ):
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text("x\n")
+    variables["image_builder_context_files"] = {str(folder): "dbt"}
+
+    assert sorted(context_data(variables)) == [
+        "Dockerfile",
+        "dbt/models/team.sql",
+        "dbt/profiles.yml",
+        "extensions.sh",
+    ]
+
+
+def test_a_hidden_name_in_the_context_is_refused(tmp_path: Path):
+    """The `contexts` artifact drops hidden files, so the `images` job would refuse the tag."""
+    variables = _build(tmp_path)
+    variables["image_builder_context_files"] = {
+        str(tmp_path / "app.py"): "dags/.airflowignore"
+    }
+
+    with pytest.raises(ValueError, match=re.escape("hidden name dags/.airflowignore")):
+        context_data(variables)

@@ -36,7 +36,7 @@ from lib.cli_help import ArgumentParser
 from lib.container_entry import gated
 from lib.estate import REPO_INVENTORY, Estate, Inventory
 from lib.inventory_lists import K8S_HOST
-from lib.repo_paths import K8S_ROLES, K8S_SERVICES
+from lib.repo_paths import K8S_ROLES
 
 _ALWAYS = "rate-limit"
 
@@ -142,15 +142,12 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("--out", type=Path, required=True, help="output file path")
-    parser.add_argument("--services", type=Path, default=K8S_SERVICES)
-    parser.add_argument("--k8s-roles", type=Path, default=K8S_ROLES)
     args = parser.parse_args(argv)
 
     from lib.docs_provenance import finish_generator
 
-    rows = build_rows(Inventory(services=args.services), args.k8s_roles)
     return finish_generator(
-        "docs.reference.networking", args.out, rows, render_markdown, "route"
+        "docs.reference.networking", args.out, build_rows(), render_markdown, "route"
     )
 
 

@@ -15,10 +15,10 @@ files:
   - {src: templates/pi-power-wake.sh.j2, dst: /usr/lib/homelab/pi-power-wake, mode: "0755"}
   - {src: files/pi_wake_packet.py, dst: /usr/lib/homelab/pi-wake-packet, mode: "0755"}
   - {src: units/homelab-pi-power-wake.service.j2, dst: /usr/lib/systemd/system/homelab-pi-power-wake.service}
-  - {src: units/homelab-pi-power-wake.timer.j2, dst: /usr/lib/systemd/system/homelab-pi-power-wake.timer}
 enable:
   homelab-pi-power-wake.timer: timers.target
 checks:
+  # It runs at half past each minute, clear of the timers that fire on the minute.
   # The verdict is written every 5 minutes, so the deadline is two of those writes plus 300s.
   pi-power-wake:
     timer: homelab-pi-power-wake.timer

@@ -1,4 +1,4 @@
-"""The review pipeline a `launch --review` batch runs in place of a single `claude -p`.
+"""The review pipeline a fan-out batch runs.
 
 WHY. Without this module a fan-out batch implements, tests, opens its PR and lands it in one
 context, and no other context reads the change (`docs/claude/review/failure-classes.md` class 1, "Findings get an
@@ -8,7 +8,7 @@ slow model review moves here.
 
 THE PHASES, each one `claude -p` in the batch's worktree:
 
-1. implement — the brief on stdin. A `--review` brief stops the agent at its PR, a draft here.
+1. implement — the brief on stdin. The brief stops the agent at its PR, a draft here.
 2. review — a fresh session with the issue text and the diff only, never the implementer's
    transcript. Edit and Write are denied to it, and it returns findings as structured output.
    Before it, this repo's batch runs `base_check`, and the reviewer is told which of the PR's
@@ -64,15 +64,13 @@ DECIDED: the fix round resumes the implementer session rather than starting a fr
 implementer already holds the change's context, and the delta review is the independent check
 on the fix. A fresh fixer would re-read the whole change for no extra separation.
 
-THE STOP HOOK. `.claude/hooks/fanout-stop.py` fires in every session under the worktree. The
-pipeline writes the running phase to `.fanout/phase` and resets the hook's block counter before
-each call. The hook never blocks a `review` phase, whose final message is JSON. Every other
-phase owes a PR URL; the landing's `VERDICT:` line is in its log, which the pipeline wrote.
+THE PHASE FILE. The pipeline writes the running phase to `.fanout/phase` before each call.
+`fanout.py board` and the deploy page read it.
 
 WHAT THE IMPLEMENTER CAN WRITE. The worktree, and for another repo's batch the `.fanout/server`
 snapshot this module runs from. The pipeline therefore reads the review prompt, the headless
 system prompt, this repo's `.claude/settings.json` and every hook once, at start.
-Each phase gets the prompts as text and runs the Stop hook from a copy outside
+Each phase gets the prompts as text and runs the held hooks from a copy outside
 the worktree that is rewritten before every call. In this repo's batch, every phase after the
 implementer also loads no settings file from the worktree, and the reviewer gets the start-time
 `CLAUDE.md` as text; `held_hooks` says why. The pipeline kills whatever a test run it

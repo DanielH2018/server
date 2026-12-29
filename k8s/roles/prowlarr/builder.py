@@ -29,15 +29,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment.yaml": [deployment(ctx)],
         "deployment-flaresolverr.yaml": [flaresolverr(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
-        # Host traffic to the VIP arrives from cni0 on traefik's node or flannel.1 from the
-        # other. Only postflight reads this route.
-        "ingressroute-monitoring.yaml": [
-            edge.monitoring_route(
-                ctx,
-                "/api/v1/indexer",
-                [*ctx["k3s_cni0_gateways"], *ctx["k3s_flannel_node_ips"]],
-            )
-        ],
         "networkpolicy-flaresolverr.yaml": [
             flaresolverr_fence(ctx),
             # It opens whatever page an indexer names.
@@ -137,10 +128,7 @@ def deployment(ctx: Context) -> Manifest:
             # The image points TMPDIR at /run/prowlarr-temp, on the memory-backed /run. The
             # scheduled backup copies the whole database there before zipping it.
             {"name": "TMPDIR", "value": "/tmp"},
-            {"name": "PROWLARR__LOG__LEVEL", "value": ctx["prowlarr_k8s_log_level"]},
-            {"name": "PROWLARR__LOG__ROTATE", "value": ctx["prowlarr_k8s_log_rotate"]},
-            # Usage analytics to servarr.com, which are on by default.
-            {"name": "PROWLARR__LOG__ANALYTICSENABLED", "value": "false"},
+            *servarr.log_env(ctx),
             *servarr.login_env(ctx),
             servarr.allowed_hosts_env(ctx),
         ],

@@ -4,11 +4,7 @@ This is the transport. A check body never calls it: it queries through the `src`
 `bridge.sources.Sources`, whose live methods delegate here and whose fake answers in tests.
 Every function that sends a request takes an `opener`, the `urllib.request.urlopen`-shaped callable that sends it, so a
 transport test hands in a fake opener rather than patching `urllib.request`. None means
-the real `urlopen`, resolved at call time. What the suite still patches on this module is
-`_get_json` in the Loki parsing tests. Callers reach it as `bridge.net._get_json`, never by
-from-import, because a from-import would copy the function into the caller's globals at import
-time and the stub would change nothing that runs. That rule is enforced by
-tests/services/monitor_bridge/test_bridge_patch_boundary.py.
+the real `urlopen`, resolved at call time.
 
 CONFIGURATION IS A PARAMETER, NOT A GLOBAL. Every helper that reads a URL takes the frozen
 `Config` as its FIRST argument, so this module holds no env-derived state and a test states
@@ -206,35 +202,16 @@ def _instant_query(
     )
 
 
-def prom_scalar(
-    cfg: Config,
-    promql: str,
-    base: str | None = None,
-    source: str = "prometheus",
-    opener: Opener | None = None,
-) -> float | None:
-    """Run an instant query; return the first result's value as float, or None if empty.
-
-    `base` selects which Prometheus, and every caller in this tree leaves it unset: one
-    instance remains, and the `prometheus` gate watches it for every check. The parameter
-    exists because it is the seam a second
-    Prometheus would be reintroduced through — a caller that passes one also needs a
-    reachability gate watching that instance, or it pages beside the gate that already did.
-    """
-    result = _instant_query(
-        base or cfg.PROM_URL, "/api/v1/query", promql, source, opener
-    )
+def prom_scalar(cfg: Config, promql: str, opener: Opener | None = None) -> float | None:
+    """Run an instant query; return the first result's value as float, or None if empty."""
+    result = _instant_query(cfg.PROM_URL, "/api/v1/query", promql, "prometheus", opener)
     if not result:
         return None
     return _sample_value(result[0])
 
 
 def prom_vector(
-    cfg: Config,
-    promql: str,
-    base: str | None = None,
-    source: str = "prometheus",
-    opener: Opener | None = None,
+    cfg: Config, promql: str, opener: Opener | None = None
 ) -> list[tuple[dict[str, str], float]]:
     """Run an instant query; return [(labels: dict, value: float), ...] (empty if none).
 
@@ -244,7 +221,7 @@ def prom_vector(
     return [
         (_labels(series), _sample_value(series))
         for series in _instant_query(
-            base or cfg.PROM_URL, "/api/v1/query", promql, source, opener
+            cfg.PROM_URL, "/api/v1/query", promql, "prometheus", opener
         )
     ]
 

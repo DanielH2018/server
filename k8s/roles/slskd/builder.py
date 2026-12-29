@@ -83,19 +83,7 @@ def deployment(ctx: Context) -> Manifest:
         cpu_request=ctx["slskd_k8s_soularr_cpu_request"],
         mem_request=ctx["slskd_k8s_soularr_mem_request"],
     )
-    sidecar = wireguard.sidecar(
-        ctx,
-        "slskd",
-        mod=ctx["slskd_k8s_mullvad_mod"],
-        secret_mount=ctx["slskd_k8s_secret_mount"],
-        location=ctx["slskd_k8s_mullvad_location"],
-        lan_networks=ctx["slskd_k8s_lan_networks"],
-        dns=ctx["slskd_k8s_mullvad_dns"],
-        cpu_limit=ctx["slskd_k8s_wg_cpu_limit"],
-        mem_limit=ctx["slskd_k8s_wg_mem_limit"],
-        cpu_request=ctx["slskd_k8s_wg_cpu_request"],
-        mem_request=ctx["slskd_k8s_wg_mem_request"],
-    )
+    sidecar = wireguard.sidecar(ctx, "slskd", dns=ctx["slskd_k8s_mullvad_dns"])
     dirs = {
         # slskd refuses to start until both directories exist, and it never creates them. Root,
         # because a claim made anew belongs to root and slskd's uid could not write /app.

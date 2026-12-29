@@ -22,7 +22,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
-        "ingressroute-monitoring.yaml": [monitoring_route(ctx)],
         # The fence lists sonarr's direct pod-to-ClusterIP callers, from `netpol_from` on its
         # `k8s/services.yml` entry. Two of them are easy to drop by mistake:
         # - traefik looks redundant beside the baseline. It keeps this policy's caller set
@@ -57,8 +56,6 @@ def deployment(ctx: Context) -> Manifest:
         ctx,
         "sonarr",
         rollout_timeout=ROLLOUT_TIMEOUT,
-        log_level=ctx["sonarr_k8s_log_level"],
-        log_rotate=ctx["sonarr_k8s_log_rotate"],
         config_claim=ctx["sonarr_k8s_claim"],
         # The seeded database's root folder is `/data/media/tv`, under this claim's mount.
         media_claim=ctx["sonarr_k8s_media_claim"],
@@ -68,15 +65,6 @@ def deployment(ctx: Context) -> Manifest:
         mem_request=ctx["sonarr_k8s_mem_request"],
         # Only sonarr's episode collector has series to publish.
         additional_metrics=True,
-    )
-
-
-def monitoring_route(ctx: Context) -> Manifest:
-    # Host traffic arrives as a cni0 or flannel.1 address, depending on traefik's node.
-    return edge.monitoring_route(
-        ctx,
-        "/api/v3/queue",
-        [*ctx["k3s_cni0_gateways"], *ctx["k3s_flannel_node_ips"]],
     )
 
 

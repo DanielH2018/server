@@ -439,7 +439,6 @@ def test_the_engine_and_a_non_root_reader_start_and_parse_with_no_internet(
             **machine,
         },
         *("--cap-add=CHOWN", "--cap-add=DAC_OVERRIDE"),
-        *("--cap-add=SETUID", "--cap-add=SETGID"),
     )
     _wait_until(docker, "crowdsec", "cscli", "lapi", "status")
     _start_offline(

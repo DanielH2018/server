@@ -285,7 +285,7 @@ Examples:
   `/etc/homelab/mqtt-agent.json` on both hosts, so set it in the same PR as its hash.
 - **CrowdSec bouncer keys** (`crowdsec_k8s_bouncer_api_key`, the cluster edge's — the only
   bouncer) and the agent password
-  (`crowdsec_k8s_agent_password`, shared by all four agents and the `crowdsec-verify` machine).
+  (`crowdsec_k8s_agent_password`, shared by the traefik and authelia sidecar agents and the `crowdsec-verify` machine).
   The single LAPI lives in the cluster. Bouncer registration is DECLARATIVE —
   the engine reads `BOUNCER_KEY_*` from its env rather than running `cscli`. Agent
   registration is not: the LAPI pod's `lapi-register` initContainer runs `cscli machines add`

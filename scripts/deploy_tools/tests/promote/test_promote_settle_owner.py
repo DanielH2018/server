@@ -145,20 +145,6 @@ def test_a_failed_superseding_tag_moves_nothing(tmp_path, jobs):
     assert output == ""
 
 
-REVERT_HOLD = f"{T} failed=bento-pdf"
-
-
-def test_a_revert_rule_move_under_the_hold_decide_read_moves_prod_is_clean(
-    tmp_path, jobs
-):
-    """The revert rule promotes while a `failed=` hold stands, so that hold is not a refusal."""
-    result, calls, _ = _move(
-        tmp_path, jobs, FAKE_HOLD=REVERT_HOLD, HOLD_READ=REVERT_HOLD
-    )
-    assert result.returncode == 0, result.stderr
-    assert calls == [f"flux tag artifact {REPO_URL}@{DIGEST} --tag prod"]
-
-
 def test_a_superseding_move_after_last_good_moved_moves_nothing_is_flagged(
     tmp_path, jobs
 ):

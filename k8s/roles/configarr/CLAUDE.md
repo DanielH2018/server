@@ -19,11 +19,11 @@ profiles the retired `recyclarr` role synced, plus Sonarr's "Anime" profile
 - Sync config: `templates/config/config.yml.j2`. The hand-made anime formats and their scores are
   the `configarr_k8s_anime_formats` table in `defaults/main.yml`.
 
-- Refresh the Anime baseline snapshot:
+- Read the live Anime profile:
 
   ```bash
   uv run python scripts/diagnostics/probe.py arr sonarr "/api/v3/qualityprofile" --json \
-    | jq '.[]|select(.name=="Anime")' > k8s/roles/configarr/files/baseline/anime-profile.json
+    | jq '.[]|select(.name=="Anime")'
   ```
 
 - Deploy: merge the change. `promote` publishes the revision, and Flux runs the gate Job
@@ -86,18 +86,15 @@ not create.
   `cutoffFormatScore` of 300. A UI edit to the order, the groups, the cutoff or the cutoff
   score reverts on the next sync, so edit the template instead. The entry sets
   `reset_unmatched_scores: enabled: false`, so a score set in Sonarr on a format this config does
-  not name survives. `files/baseline/anime-profile.json` snapshots the live profile, scores
-  included, and
-  `k8s/roles/configarr/tests/test_configarr_gate.py::test_the_anime_entry_restates_the_baseline_profile`
-  fails if the entry or a score drifts from it.
+  not name survives
+  (`k8s/roles/configarr/tests/test_configarr_gate.py::test_the_anime_floor_rejects_a_negative_score_and_a_hand_set_score_survives`).
 
   **Configarr never writes an `allowed` flag on its own.** It rewrites the profile's items
   only when the quality order, names or group ids differ from Sonarr's, and it does not
   compare `allowed`. A quality ticked or unticked in the UI therefore stays as the UI left
   it, and an `enabled` change in the template alone never reaches Sonarr. To change which
-  qualities are allowed, make the same change in the Sonarr UI and in the template, then
-  refresh the baseline snapshot. A drift in order has the opposite effect: configarr
-  rewrites the items on every sync.
+  qualities are allowed, make the same change in the Sonarr UI and in the template. A drift in
+  order has the opposite effect: configarr rewrites the items on every sync.
 
   **`cutoffFormatScore` is 300; keep it there**, so the first copy from an English-sub group is
   kept, and a release that trips only the +100 title CF stays upgrade-eligible and keeps
@@ -111,8 +108,8 @@ truth, and this reaches only `WEB-1080p` and `HD Bluray + WEB`, never the Anime 
 
 **To extend the Anime defense:** add release groups to the `^(NTRX)$` alternation, or a new
 local CF, in `templates/config/config.yml.j2`. To change the profile's order or cutoff, edit
-its `quality_profiles` entry there and refresh the baseline snapshot in the same PR; an
-allowed-quality change also needs the edit in Sonarr, as above.
+its `quality_profiles` entry there; an allowed-quality change also needs the edit in Sonarr,
+as above.
 
 ## Why the Anime local CFs exist
 

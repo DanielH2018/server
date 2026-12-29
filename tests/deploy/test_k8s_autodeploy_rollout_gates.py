@@ -6,25 +6,26 @@ image exists and nothing else.
 """
 
 from _autodeploy import (
+    _K8S_ROLES,
     _auto_deployable,
-    _rendered_roles,
     _roles,
+    unprobed_workloads,
 )
-from _autodeploy_rollout import _deployments_missing_readiness_probe
+from _autodeploy_claims import _role_docs
+from _k8s_render import rendered_docs
+
+
+def _workload(kind: str, name: str, **container: object) -> dict:
+    spec = {"template": {"spec": {"containers": [{"name": name, **container}]}}}
+    return {"kind": kind, "metadata": {"name": name}, "spec": spec}
 
 
 def test_the_render_reaches_every_auto_deployable_role() -> None:
-    """The shape guards read renders, and `_k8s_render` skips caller-rendered roles.
-
-    `_template_texts` falls back to template source for a role the render does not reach, so
-    a guard over an auto-deployable role outside the render would judge source text again.
-    pihole is the member that must be reached: it names both Deployments through a macro
-    argument, which only a render resolves.
-    """
-    rendered = _rendered_roles()
-    assert "pihole" in rendered
+    """A role the render skips holds no document, so the gates below would pass it unseen."""
+    rendered = {role for role, _template, _doc in rendered_docs()}
+    assert {"pihole", "n8n"} <= rendered
     auto = {role.name for role in _roles() if _auto_deployable(role)}
-    assert sorted(auto - set(rendered)) == [], "auto-deployable roles the render skips"
+    assert sorted(auto - rendered) == [], "auto-deployable roles the render skips"
 
 
 def test_auto_deployable_roles_declare_a_readiness_probe() -> None:
@@ -32,8 +33,7 @@ def test_auto_deployable_roles_declare_a_readiness_probe() -> None:
     for role in _roles():
         if not _auto_deployable(role):
             continue
-        missing = _deployments_missing_readiness_probe(role)
-        if missing:
+        if missing := unprobed_workloads(_role_docs(role)):
             offenders.append(
                 f"{role.name}: {', '.join(missing)} has no readinessProbe — "
                 f"it reads Ready on Running"
@@ -46,16 +46,17 @@ def test_auto_deployable_roles_declare_a_readiness_probe() -> None:
     )
 
 
-def test_readiness_probe_check_covers_every_deployment(widget_role) -> None:
+def test_readiness_probe_check_covers_every_workload() -> None:
     """A probe on the primary Deployment excuses neither a second Deployment nor a DaemonSet."""
-    role = widget_role(
-        templates={
-            "deployment.yaml.j2": "kind: Deployment\nspec:\n  readinessProbe: {}\n",
-            "deployment-cache.yaml.j2": "kind: Deployment\n",
-            "daemonset.yaml.j2": "kind: DaemonSet\n",
-        },
-    )
-    assert _deployments_missing_readiness_probe(role) == [
-        "daemonset.yaml.j2",
-        "deployment-cache.yaml.j2",
+    docs = [
+        _workload("Deployment", "widget", readinessProbe={}),
+        _workload("Deployment", "widget-cache"),
+        _workload("DaemonSet", "widget-agent"),
     ]
+    assert unprobed_workloads(docs) == ["widget-cache", "widget-agent"]
+
+
+def test_the_probe_check_reads_both_of_piholes_deployments() -> None:
+    """The named member: pihole builds both Deployments through one builder helper."""
+    docs = _role_docs(_K8S_ROLES / "pihole")
+    assert len([doc for doc in docs if doc["kind"] == "Deployment"]) >= 2

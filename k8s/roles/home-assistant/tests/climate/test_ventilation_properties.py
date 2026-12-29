@@ -17,7 +17,6 @@ particulates = st.floats(0, 300, allow_nan=False)
 @given(
     indoor=temperatures,
     outdoor=temperatures,
-    indoor_pm=particulates,
     outdoor_pm=particulates,
     outdoor_pm10=particulates,
     stale=st.booleans(),
@@ -25,7 +24,7 @@ particulates = st.floats(0, 300, allow_nan=False)
     pm10_safe=st.floats(20, 150, allow_nan=False),
 )
 def test_a_window_opened_on_advice_is_not_told_to_close(
-    indoor, outdoor, indoor_pm, outdoor_pm, outdoor_pm10, stale, pm_safe, pm10_safe
+    indoor, outdoor, outdoor_pm, outdoor_pm10, stale, pm_safe, pm10_safe
 ):
     caps = {"outdoor_pm10": outdoor_pm10, "pm_safe": pm_safe, "pm10_safe": pm10_safe}
     opened = render_macro(
@@ -33,7 +32,6 @@ def test_a_window_opened_on_advice_is_not_told_to_close(
         "ventilation_advice",
         indoor,
         outdoor,
-        indoor_pm,
         outdoor_pm,
         stale,
         **caps,
@@ -73,7 +71,7 @@ def test_a_spell_ends_only_on_complete_readings_that_advise_nothing(day):
         on = render_macro(VENT, "open_window_spell", **now) == "True"
         if {"unavailable", "unknown", None} & set(reading.values()):
             assert on is was
-        elif render_macro(VENT, "ventilation_advice", indoor_pm=0, **reading) == "none":
+        elif render_macro(VENT, "ventilation_advice", **reading) == "none":
             assert not on
         else:
             assert on is (was or can_open)

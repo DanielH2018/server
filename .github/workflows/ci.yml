@@ -4,9 +4,6 @@ on:
   # Setting `types` replaces GitHub's default list, so the first three restate it.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  # Inert: merge queues are not offered on user-owned repositories, so the push run stays the only
-  # full sweep.
-  merge_group:
   # An on-demand full sweep, for a PR whose own diff selects few test modules, such as a
   # runner-image bump: a PR's `pytest` job runs only the modules its diff can affect.
   #
@@ -77,7 +74,7 @@ jobs:
   #
   # The job runs on a push, and on a pull request that carries the `landing-batch` label. On
   # every other event it is skipped, its output is empty, and every dependent runs: a
-  # dispatch, a merge_group run and an unlabelled PR run are never proven.
+  # dispatch and an unlabelled PR run are never proven.
   #
   # A landing batch tests up to six PRs stacked on master in one run, and that run records a
   # tested tree on each PR's head (`docs/deploy/ci/ci-throughput.md`, *How a batch forms and
@@ -185,14 +182,6 @@ jobs:
     # the `workflow-runners-are-pinned` row of tests/repo/census_rows/test_census_rows_workflows.py.
     runs-on: ubuntu-26.04
     timeout-minutes: 20  # cap a wedged network hook so it can't burn to the 6h default
-    env:
-      # The Vale release the `vale` hook runs. The custom manager in renovate.json reads this
-      # annotation and moves the version and the digest in one PR. The digest is the sha256 of
-      # vale_<version>_Linux_64-bit.tar.gz, equal to the amd64 `vale` pin in
-      # hosts/packages/homelab-tools/package.yml (tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py).
-      # renovate: datasource=github-release-attachments depName=vale-cli/vale
-      VALE_VERSION: v3.32.0
-      VALE_SHA256: 2ef171fe912ba94b3d0c41460920140484704c78d5fcb21207b7279938124252
     steps:
       - uses: actions/checkout@v7.0.1
         timeout-minutes: 2
@@ -210,9 +199,9 @@ jobs:
         run: systemd-analyze --version
 
       # The `vale` prek hook is `language = "system"`, so it runs whatever binary is on PATH
-      # and there is none on a fresh runner. Version-pinned to match the workstation, because
-      # a style package's rules change between releases and a gate that passes locally and
-      # fails in CI is one people route around.
+      # and there is none on a fresh runner. It is the hosts' pin, because a style package's
+      # rules change between releases and a gate that passes locally and fails in CI is one
+      # people route around.
       #
       # `scripts/validate/vale.sh` with no filenames fetches the Google package into styles/,
       # which .gitignore excludes on purpose — see the entry there. Provisioning runs before
@@ -230,8 +219,6 @@ jobs:
         uses: $/.github/actions/pinned-tool
         with:
           tool: vale
-          version: ${{ env.VALE_VERSION }}
-          sha256: ${{ env.VALE_SHA256 }}
 
       # vale.sh's stamp skips `vale sync` when the restored package matches .vale.ini's pin.
       - name: Cache the Vale style package
@@ -499,19 +486,13 @@ jobs:
         timeout-minutes: 8
         run: uv run python scripts/validate/render_diff_gates.py --base HEAD^1
 
-      # Refuses a pin that decreases, a Longhorn bump that skips a minor release, or a bump touching
-      # more than the pin's role directory and docs.
+      # Refuses a pin that decreases, a Longhorn bump that skips a minor release, a bump touching
+      # more than the pin's role directory and docs, and a `k3s_version` move that keeps the old
+      # binary sum, which the `binary` gate mode compares each node with.
       - name: Cluster pin checks
         if: github.event_name == 'pull_request'
         timeout-minutes: 2
         run: uv run python scripts/validate/cluster_pins.py --base HEAD^1
-
-      # The `binary` gate mode compares each node's binary with the sum, so a bump keeping the old
-      # sum is refused.
-      - name: k3s binary sum co-change
-        if: github.event_name == 'pull_request'
-        timeout-minutes: 2
-        run: uv run python scripts/validate/k3s_binary_sum.py --base HEAD^1
 
   # GitHub fixes a matrix before any leg runs, so only a job ahead of it can leave unneeded legs
   # unstarted. It also fetches the test tables, once for the whole run, and hands them to the
@@ -741,11 +722,6 @@ jobs:
       UV_NO_GROUP: lint
       # Its scripts import only [project] dependencies (test_promote_runtime_imports.py).
       UV_NO_DEV: "1"
-      # Equal to flux_version in k8s/roles/flux and the amd64 pin in homelab-tools/package.yml; env
-      # so the cache key reads it.
-      # renovate: datasource=github-release-attachments depName=fluxcd/flux2
-      FLUX_VERSION: v2.10.2
-      FLUX_SHA256: bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544
     steps:
       - uses: actions/checkout@v7.0.1
         timeout-minutes: 2
@@ -787,15 +763,13 @@ jobs:
         run: |
           "$RUNNER_TEMP/leaks/gitleaks" dir out --config .gitleaks.toml --no-banner --redact
 
-      # The same FLUX_* pin as promote.yml's, so the CLI that checks the round trip is the CLI
-      # that publishes and the controllers' release. scripts/tests/test_renovate_flux_cli.py
-      # fails a drift.
+      # The hosts' pin, which scripts/tests/test_renovate_flux_cli.py holds equal to
+      # promote.yml's, so the CLI that checks the round trip is the CLI that publishes and the
+      # controllers' release.
       - name: Fetch the pinned flux CLI and check its sha256
         uses: $/.github/actions/pinned-tool
         with:
           tool: flux
-          version: ${{ env.FLUX_VERSION }}
-          sha256: ${{ env.FLUX_SHA256 }}
 
       - name: Probe the pinned flux CLI's substitution on fixtures
         run: |
@@ -869,11 +843,6 @@ jobs:
       # renovate: datasource=github-release-attachments depName=kubernetes-sigs/kind
       KIND_VERSION: v0.33.0
       KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
-      # Equal to flux_version in k8s/roles/flux and the amd64 pin in homelab-tools/package.yml; env
-      # so the cache key reads it.
-      # renovate: datasource=github-release-attachments depName=fluxcd/flux2
-      FLUX_VERSION: v2.10.2
-      FLUX_SHA256: bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544
     steps:
       - uses: actions/checkout@v7.0.1
         timeout-minutes: 2
@@ -920,30 +889,12 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
         with:
           tool: flux
-          version: ${{ env.FLUX_VERSION }}
-          sha256: ${{ env.FLUX_SHA256 }}
-
-      # sops comes from the hosts' pin in homelab-tools' package.yml, so this job holds no drifting
-      # copy.
-      - name: Read the sops pin
-        id: sops
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
-        run: |
-          set -euo pipefail
-          tools=hosts/packages/homelab-tools/package.yml
-          sops_version=$(awk '/^  sops:/ {s=1} s && /version:/ {print $2; exit}' "$tools")
-          sops_sha256=$(awk '/^  sops:/ {s=1} s && /sha256:/ {print $2; exit}' "$tools")
-          [ -n "$sops_version" ] && [ -n "$sops_sha256" ]
-          echo "version=$sops_version" >> "$GITHUB_OUTPUT"
-          echo "sha256=$sops_sha256" >> "$GITHUB_OUTPUT"
 
       - name: Fetch the pinned sops and check its sha256
         uses: $/.github/actions/pinned-tool
         if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
         with:
           tool: sops
-          version: ${{ steps.sops.outputs.version }}
-          sha256: ${{ steps.sops.outputs.sha256 }}
 
       - name: Fetch the pinned kind and check its sha256
         uses: $/.github/actions/pinned-tool
@@ -1139,7 +1090,7 @@ jobs:
   # render. When no rendered tree differs, its build and lint steps skip and it ends green.
   # Otherwise it builds both renders with the pinned nfpm, lints them, and hands the build on:
   # the arm64 homelab-tools .deb to `host_tools_arm64`, and the render, the debs, nfpm and the
-  # actions/cache key of the verified homelab-tools downloads to `host_packages`. Each `host_packages` matrix leg pulls the pinned test image for its Ubuntu
+  # actions/cache key of the verified homelab-tools downloads to `host_packages`. Each `host_packages` matrix leg pulls the published test image for its Ubuntu
   # release, or builds it on a Dockerfile change, and runs the updater cases in it (steps 4 and 5).
   #
   # The build is a job of its own so that `host_tools_arm64` waits for the build alone, not for
@@ -1167,20 +1118,16 @@ jobs:
     name: build the host packages (render, nfpm, lint)
     runs-on: ubuntu-26.04
     timeout-minutes: 15
-    # `run-cases` is the one answer to whether a cases job has anything to run; the `prek` gate
-    # reads it to pass a job that skipped for that.
+    # `run-cases` is the one answer to whether a gating cases job has anything to run; the `prek`
+    # gate reads it to pass a job that skipped for that. `k3s-download` answers it for the one
+    # case the gate does not read.
     outputs:
       run-cases: ${{ github.event_name == 'workflow_dispatch' || steps.render.outputs.changed == 'true' || steps.render.outputs.cases == 'true' }}
+      k3s-download: ${{ github.event_name == 'workflow_dispatch' || steps.render.outputs.k3s-download == 'true' }}
       upgrade: ${{ steps.render.outputs.upgrade }}
       tools-key: ${{ steps.tools-key.outputs.key }}
       arm64-tools: ${{ steps.arm64.outputs.built }}
     env:
-      # The custom manager in renovate.json reads this annotation and moves the version and the
-      # digest in one PR. The digest is the sha256 of nfpm_<version>_Linux_x86_64.tar.gz, which
-      # Renovate reads from the release's checksums.txt.
-      # renovate: datasource=github-release-attachments depName=goreleaser/nfpm
-      NFPM_VERSION: v2.49.2
-      NFPM_SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
       # Skips pyproject.toml's `lint` group, which no step here runs (test_ci_lint_group.py).
       UV_NO_GROUP: lint
       # Its scripts import only [project] dependencies (test_promote_runtime_imports.py).
@@ -1198,8 +1145,6 @@ jobs:
         uses: $/.github/actions/pinned-tool
         with:
           tool: nfpm
-          version: ${{ env.NFPM_VERSION }}
-          sha256: ${{ env.NFPM_SHA256 }}
 
       # Each side renders with the renderer in its own tree, so a renderer change that alters a
       # render shows as a diff. The base tree is a worktree at the merge base.
@@ -1246,7 +1191,6 @@ jobs:
             scripts/validate/validate_lib/node_package_case.py
             scripts/validate/validate_lib/node_units_case.py
             scripts/validate/validate_lib/package_roots.py
-            scripts/validate/validate_lib/repos_case.py
             scripts/validate/validate_lib/scratch.py
             scripts/validate/validate_lib/scratch_clones.py
             scripts/validate/validate_lib/secrets_case.py
@@ -1282,6 +1226,11 @@ jobs:
             "$RUNNER_TEMP/base-tree" --inputs "$CASE_INPUTS")
           if [ "$EVENT" = push ] && [ -z "$GREEN_BASE" ]; then cases=true; fi
           echo "cases=$cases" >> "$GITHUB_OUTPUT"
+          # bootstrap-host.sh names the k3s release and the installer the download case fetches.
+          k3s_download=true
+          if git diff --quiet "$base" HEAD -- hosts/bootstrap-host.sh; then k3s_download=false; fi
+          if [ "$EVENT" = push ] && [ -z "$GREEN_BASE" ]; then k3s_download=true; fi
+          echo "k3s-download=$k3s_download" >> "$GITHUB_OUTPUT"
 
       # The two scans read the head render's package roots alone, so they sit here, after
       # the render and ahead of every step that stands down when the tree is unchanged. Neither
@@ -1412,13 +1361,12 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Run the type-config and maintainer-script lints over both renders and builds
+      - name: Run the conffile and maintainer-script lints over both builds
         if: >-
           github.event_name == 'workflow_dispatch' || steps.render.outputs.changed == 'true'
           || steps.render.outputs.cases == 'true'
         run: |
-          uv run python scripts/validate/host_packages.py lint \
-            "$RUNNER_TEMP/render" "$RUNNER_TEMP/debs"
+          uv run python scripts/validate/host_packages.py lint "$RUNNER_TEMP/debs"
 
       - name: Red-proof the lints on a package built from the red fixture
         if: >-
@@ -1479,7 +1427,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      packages: read  # the pinned test image
+      packages: read  # the published test image
     strategy:
       # Each leg reports its own conclusion, so one release's failure does not hide another's.
       fail-fast: false
@@ -1594,7 +1542,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      packages: read  # the pinned test image
+      packages: read  # the published test image
     strategy:
       fail-fast: false
       matrix:
@@ -1695,21 +1643,22 @@ jobs:
   # step shows as an annotation instead. `test_every_ci_job_is_gated.py` lists the job in
   # NON_GATING_JOBS. The id does not start with `host_packages`, for the reason above.
   #
-  # The job skips when the build has no work for it (`run-cases`), so it takes no runner on a PR
-  # that touches no host input. A full run is more jobs than the account's 20-job cap, and a
-  # job that only skips its steps still waits for a slot (docs/deploy/ci/ci-throughput.md).
+  # The job runs on a dispatch and when the diff changes hosts/bootstrap-host.sh, which pins the
+  # k3s release (`k3s-download`). Otherwise it skips at job level and takes no runner: a full run
+  # is more jobs than the account's 20-job cap, and a job that only skips its steps still waits
+  # for a slot (docs/deploy/ci/ci-throughput.md).
   #
   # The budget matches the legs', because a Dockerfile PR builds the image here too.
   k3s_download:
     name: k3s release download case (does not gate)
     needs: [prove, host_packages_build]
-    if: ${{ (needs.prove.result == 'cancelled' || needs.prove.result == 'failure' || (!cancelled() && needs.prove.outputs.proven != 'true')) && github.event.pull_request.draft != true && needs.host_packages_build.result == 'success' && needs.host_packages_build.outputs.run-cases == 'true' }}
+    if: ${{ (needs.prove.result == 'cancelled' || needs.prove.result == 'failure' || (!cancelled() && needs.prove.outputs.proven != 'true')) && github.event.pull_request.draft != true && needs.host_packages_build.result == 'success' && needs.host_packages_build.outputs.k3s-download == 'true' }}
     continue-on-error: true
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     permissions:
       contents: read
-      packages: read  # the pinned test image
+      packages: read  # the published test image
     env:
       UV_NO_GROUP: lint
       PYTHON: "3.14"
@@ -1770,7 +1719,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      packages: read  # the pinned test image
+      packages: read  # the published test image
     steps:
       - uses: actions/checkout@v7.0.1
         timeout-minutes: 2
@@ -1935,8 +1884,7 @@ jobs:
     name: renovate config validator
     # Not on push: the merge-to-master run is a daily schedule in
     # renovate-config-canary.yml. This job is the required merge context,
-    # so it stays on every PR and self-scopes below; merge_group is treated like a PR whose
-    # scope step found nothing to diff, the same as every other job here.
+    # so it stays on every PR and self-scopes below.
     if: github.event_name != 'push' && github.event.pull_request.draft != true
     runs-on: ubuntu-26.04
     timeout-minutes: 20  # six install attempts at 60s, plus a wedged fetch

@@ -7,9 +7,11 @@ alerts, which inhibits mute which alerts, and how a host check reports.
 
 ## Alertmanager and kube-state-metrics wiring
 
-kube-state-metrics collects CronJobs for their two run clocks, which the `pods` rule group reads
-beside the autofix-bridge exporter and the cloudflare-ddns Deployment's availability. The
-Prometheus job drops every other CronJob family. The `pod-producers` group judges
+kube-state-metrics collects CronJobs for their two run clocks. The Prometheus job drops every
+other CronJob family. `CronJobFailed` and `CronJobStale`, in the `pods` rule group, read the two
+clocks of every CronJob that no other rule judges, so a new CronJob needs no rule of its own. The
+`pods` group also reads the autofix-bridge exporter and the cloudflare-ddns Deployment's
+availability. The `pod-producers` group judges
 configarr's sync Jobs from `kube_job_status_*`, selecting them by name, because
 kube-state-metrics exports no Job labels.
 
@@ -105,9 +107,9 @@ ruler's firing alerts each cycle and serves them as `homelab_log_alert`
 (`k8s/roles/monitor-bridge/files/log_alerts.py:firing`). The name is its own, so the escalation rule,
 the deploy soak and `probe.py health`, which read `ALERTS`, do not count them.
 
-## Host-plane rule tables
+## Wired-link and updater rules
 
-`WiredLinkDown` takes one copy per node whose host_vars set
+`WiredLinkDown` reads every node whose host_vars set
 `k3s_node_static_link`, reading that link's `carrier` and `operstate`.
 `WiredGatewayUnreachable` takes the same nodes and reads the `wired-gateway` check, which pings
 the gateway bound to that link, so a link that keeps carrier with no working path still pages.
@@ -227,7 +229,7 @@ values back from the packaged files, and fails when one differs from the entry.
 `hosts/tests/host_checks/test_expected_checks.py` fails a timer that writes a check no component
 lists.
 
-Two rules read the list, in `files/rule-tables/expected-checks.yaml`, and page every check on it:
+Two rules read the list, in `files/rules/expected-checks.yaml`, and page every check on it:
 
 - `CheckFailed` fires on a listed check whose last verdict is down. The rule has no `for:`, because
   the check took its second reading on the host before it wrote the verdict.
@@ -257,7 +259,7 @@ The list leaves these checks out:
 - `claude-triage-poll`: its rule holds 7 minutes so that the unit's own hook pages first.
 - The dotfiles user timers, the credential scan among them: chezmoi installs them, no host package
   knows them, and a missing file is legitimate. The scan's severity follows its exit status.
-- `iscsi-sessions`, `ghcr-mirror-pull` and `dockerhub-mirror-pull`: sidecars of the `node-exporter`
+- `iscsi-sessions` and `ghcr-mirror-pull`: sidecars of the `node-exporter`
   role write them, so no host package ships their producer.
 
 ## Timers that need no deadline of their own
@@ -347,11 +349,11 @@ one service join.
 
 ## hosts.yaml
 
-`files/rules/hosts.yaml` holds the host rules, one copy per host. Its disk, memory,
+`files/rules/hosts.yaml` holds the host rules. Its disk, memory,
 temperature and UPS rules cover the two cluster nodes, and its Pi pressure rules cover the Pi's
 memory and disk. `HostClockUnsynchronised` pages a host whose kernel reports its clock as
-not synchronized for 15 minutes. The generator renders each host its own copy, as for
-`host-checks`.
+not synchronized for 15 minutes. A rule about several hosts takes `service` from `origin`, as
+in `host-checks`.
 
 ## blackbox-ingress
 
@@ -364,9 +366,8 @@ For `k8s/roles/observability/files/rules/workload-service.yaml`, kube-state-metr
 exports the `homelab/role` and `kustomize.toolkit.fluxcd.io/name` labels through its
 `--metric-labels-allowlist`. It collects ReplicaSets only for `kube_replicaset_owner`, the hop
 from a pod to its Deployment, and the `kube-state-metrics` scrape job drops the other
-`kube_replicaset_*` families. It collects Jobs for `homelab:gate_job_duration_seconds`, the
-duration of each soak, snapshot and verify Job a landing waits on, and the scrape job keeps five
-`kube_job_*` families of the seventeen.
+`kube_replicaset_*` families. It collects Jobs for the configarr and zot-tagger rules and for
+`K3sUpgradeJobFailed`, and the scrape job keeps five `kube_job_*` families of the seventeen.
 
 ## The role doc's alert-plane rules in full
 
@@ -437,8 +438,8 @@ The Pi's critical alerts keep the root pace. No message announces an alert that 
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_the_pis_warnings_share_one_message_at_a_slower_pace`
 holds the pace.
 
-The five warnings for a pod, a Deployment or a DaemonSet that is not running share one message,
-whatever the workload: `ContainerRestartLoop`, `K8sContainerCrashLooping`, `K8sDaemonSetUnavailable`,
+The four warnings for a pod, a Deployment or a DaemonSet that is not running share one message,
+whatever the workload: `K8sContainerCrashLooping`, `K8sDaemonSetUnavailable`,
 `K8sDeploymentReplicasUnavailable` and `K8sDeploymentZeroAvailable`. One node or storage fault fires
 several of them on many workloads.
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_the_workload_warnings_share_one_message`
@@ -488,21 +489,25 @@ rules, and fails an inhibit on a warning with no copy in
 `templates/config/alertmanager.yml.j2`. A warning from the log store escalates only when
 `homelab-logs.yaml` carries a copy of it (*Warning escalation*).
 
-## A new host is one host-table entry: edit `files/rule-tables/`, run the generator, commit both
+## A new host takes a host-table entry, then every rule the host check names
 
-`scripts/dev/gen_host_rules.py` writes `files/rules/host-checks.yaml` and `files/rules/hosts.yaml`
-from `files/rule-tables/`. Each rule there names its hosts with a selector: every host, a
-list, a scrape job, a host-package component or a host_vars key. The generator renders one
-copy per host, and each copy names its host as a literal `service`, because a node has no
-workload-service join. The host table is
-`k8s/roles/observability/defaults/main.yml:observability_expected_hosts`, which gives each host
-its scrape job and its `HostUpdateStale` limit. To change a host-plane rule, edit its table
-entry, run the generator, and commit the table and the rule file together. The
-`gen-host-rules` prek hook and
-`scripts/dev/tests/repo_tools/test_gen_host_rules.py::test_the_committed_rule_files_are_the_render_of_their_tables_is_clean`
-fail a rule file that differs from its table. The generator refuses to render while an
-inventory host has no host-table entry, so every host pages for its reconcile and its updates.
+A node has no workload-service join, so a rule about several hosts is written once and takes
+`service` from the series' `origin` label (`scripts/lib/host_alerts.py:HOST_SERVICE`). Its
+matchers pick the hosts, by scrape job where every host of a job runs the producer and by a list
+of names where only some do. A value that differs by host, such as a link name or an update limit,
+keeps a rule of its own with a literal `service`.
+
+A `# hosts:` comment above such a rule names the hosts it must reach: every host, a list, a scrape
+job, a host-package component or a host_vars key.
+`scripts/validate/validate_lib/host_rules.py:host_rule_problems` compares each comment with the
+rule's matchers, inside the `validate-alert-rules` hook. It fails a host the matchers skip, and a
+link device or an update limit that differs from the inventory. It also fails an inventory host
+that `k8s/roles/observability/defaults/main.yml:observability_expected_hosts` does not list, so
+every host pages for its reconcile and its updates.
 `docs/deploy/host-packages.md` is the runbook for both pages.
+
+The soak Job leaves a rule that takes `service` from `origin` out of every deploy's wait, because
+no deploy tag is a host.
 
 ## A new scrape job needs its owner in `homelab:scrape_job_service:info`
 
@@ -528,13 +533,11 @@ expression in it sits in a Jinja raw block. Each rule group is a plain-YAML file
 `files/rules/` with a promtool test in `tests/rules/`, and ships only once
 `observability_rule_groups` names it.
 
-## `hosts.yaml` carries no `ScrapeTargetDown` inhibit, by decision, so a dead exporter pages once
+## A dead node exporter pages once, through `ScrapeTargetDown`
 
-The `hosts.yaml` rules have no Alertmanager inhibit on
-`ScrapeTargetDown`, by the `DECIDED:` marker in its table's header. A missing-data arm starts from
-`up == 1`, so it fires only while the scrape succeeds and the series is absent. A dead exporter
-pages once, through `ScrapeTargetDown`. The two coverage-floor rules count hosts, so they carry
-neither `job` nor `instance`, and a dead exporter also pages through them.
+A missing-data arm in `hosts.yaml` starts from `up == 1`, so it fires only while the scrape
+succeeds and the series is absent. No Alertmanager inhibit is needed. A node target that leaves
+discovery has no `up` series, and `CheckNotReporting` fires for that host as a critical.
 
 ## A new routed entry reloads Prometheus, because `blackbox-ingress` renders one target per entry
 
@@ -549,9 +552,12 @@ a hostname.
 ## A per-workload alert takes its `service` label from a recording rule, and Jobs run `restartPolicy: Never`
 
 `k8s/roles/observability/files/rules/workload-service.yaml` records one series per
-Deployment, DaemonSet and pod, each carrying the deploy tag as `service`. A workload with no
-label resolves through a literal override
-table in the rule, then to `k3s` in the add-on namespaces, then to `unmapped`.
+Deployment, DaemonSet, pod and CronJob, each carrying the deploy tag as `service`. A Deployment
+or DaemonSet with no label resolves through a literal override table in the rule, then to `k3s`
+in the add-on namespaces, then to `unmapped`. A CronJob's tag is its name less the suffix that
+names the job, which
+`tests/services/alert_rules/test_pods_rule_literals.py::test_every_rendered_cronjob_fits_the_two_cronjob_rules`
+holds to the role that renders it.
 `tests/k8s/workloads/test_workload_service_overrides.py` derives the table from the render. The
 pod mapping leaves out Job-owned and ownerless pods outside the add-on namespaces. That holds
 only while every rendered Job runs under `restartPolicy: Never`, which the

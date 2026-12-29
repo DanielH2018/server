@@ -138,7 +138,6 @@ from dev.shard_weight_gate import (
     green_pytest_legs,
     leg_spread,
     refresh_runner_weights,
-    write_runner_weights,
 )
 
 # How many legs CI's `pytest` matrix splits a full census across. ci.yml's matrix falls back
@@ -356,7 +355,6 @@ class ShardArgs:
     out: Path | None
     changed_since: str | None
     summary: bool
-    record_runner: list[Path] | None
     refresh_runner: int | None
     leg_spread: int | None
     check_durations: Path | None
@@ -417,13 +415,6 @@ def parse_args(argv: Sequence[str] | None) -> ShardArgs:
         "--summary", action="store_true", help="print the projected balance"
     )
     parser.add_argument(
-        "--record-runner",
-        nargs="+",
-        type=Path,
-        metavar="LOG",
-        help="rewrite the runner table from CI shard logs, each module at its median",
-    )
-    parser.add_argument(
         "--refresh-runner",
         type=int,
         metavar="RUNS",
@@ -456,7 +447,6 @@ def parse_args(argv: Sequence[str] | None) -> ShardArgs:
         parser.error("--plan needs --changed-since")
     if not (
         ns.check_durations
-        or ns.record_runner
         or ns.refresh_runner is not None
         or ns.leg_spread is not None
         or ns.summary
@@ -465,7 +455,7 @@ def parse_args(argv: Sequence[str] | None) -> ShardArgs:
         or ns.shard is not None
     ):
         parser.error(
-            "one of --shard, --plan, --fetch, --summary, --record-runner, "
+            "one of --shard, --plan, --fetch, --summary, "
             "--refresh-runner, --leg-spread or --check-durations is required"
         )
     return ShardArgs(
@@ -476,7 +466,6 @@ def parse_args(argv: Sequence[str] | None) -> ShardArgs:
         out=ns.out,
         changed_since=ns.changed_since,
         summary=ns.summary,
-        record_runner=ns.record_runner,
         refresh_runner=ns.refresh_runner,
         leg_spread=ns.leg_spread,
         check_durations=ns.check_durations,
@@ -524,11 +513,6 @@ def main(
             )
         return 0
 
-    if args.record_runner:
-        reports = [log.read_text(errors="replace") for log in args.record_runner]
-        written = write_runner_weights(reports, census())
-        print(f"recorded {len(written)} runner weights to {module_weights.PATH}")
-        return 0
     if args.refresh_runner is not None:
         reports = fetch_runner_logs(args.refresh_runner)
         moved = refresh_runner_weights(reports, census())

@@ -1,7 +1,7 @@
 """Every landing reaches land-wait, and the changed set names the tags it gates (D6.12).
 
-Each PR here must reach `land_wait`, and the tags its `source=promote` annotation
-and its health gate name come from the two `digests.json` files, not from the PR's paths.
+Each PR here must reach `land_wait`, and the tags its health gate names come from the two
+`digests.json` files, not from the PR's paths.
 
 Every boundary is a `_land_fakes.py` fake except land-wait, which is the real
 `promote_wait.land_wait` over `_land_wait_fakes.Sim`. The classifier answers what the real
@@ -83,21 +83,15 @@ def _gated(calls) -> list:
     return [c[1][0] for c in calls if c[0] == "gate"]
 
 
-def _annotation(tags: str) -> list[str]:
-    return [f"event=deploy services={tags} sha={M[:8]} result=ok source=promote"]
-
-
-def test_a_pr_that_moves_no_bundle_tag_waits_on_homelab_and_writes_no_annotation(
+def test_a_pr_that_moves_no_bundle_tag_waits_on_homelab_and_gates_nothing(
     land_run_main,
 ):
-    """The empty changed set: a deploy annotation would name no service."""
     same = digests(authelia="a", bento_pdf="b", texbrain="t")
     sim = Sim(polls=[at(M)], published={M: same, P: same})
     rc, out, calls = _land(land_run_main, ["scripts/dev/fanout.py"], sim)
     assert "VERDICT: nothing-to-deploy" in out, out
     assert rc == 0
     assert [c[1] for c in calls if c[0] == "land_wait"] == [(MERGE_SHA, [])]
-    assert sim.annotations == []
     assert _gated(calls) == []
 
 
@@ -118,7 +112,6 @@ def test_a_service_manifest_pr_reaches_land_wait_and_settles_on_its_verdict(
     assert "VERDICT: settled" in out, out
     assert rc == 0
     assert [c[1] for c in calls if c[0] == "land_wait"] == [(MERGE_SHA, [])]
-    assert sim.annotations == _annotation("bento-pdf")
     assert _gated(calls) == [["bento-pdf"]]
 
 
@@ -139,7 +132,6 @@ def test_a_shared_builder_pr_reaches_land_wait_and_gates_the_changed_set(
     assert "VERDICT: settled" in out, out
     assert rc == 0
     assert [c[1] for c in calls if c[0] == "land_wait"] == [(MERGE_SHA, [])]
-    assert sim.annotations == _annotation("authelia,bento-pdf")
     assert _gated(calls) == [["authelia", "bento-pdf"]]
 
 

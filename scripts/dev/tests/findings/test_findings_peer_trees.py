@@ -62,7 +62,7 @@ def test_a_failed_or_empty_peer_read_is_none_not_an_empty_list():
 
 def _tools(trees, *held: tuple[int, str]):
     """Tools and calls for one issue per (number, holder), whose peer host registers ``trees``."""
-    issues = [make_issue(n, comments=[claim_comment(wt, None, "t")]) for n, wt in held]
+    issues = [make_issue(n, comments=[claim_comment(wt, "t")]) for n, wt in held]
     view = {i["number"]: i for i in issues}
     tools, calls = build_tools(
         Fakes(issues=issues, view=view, worktree_facts=facts([MINE_TREE]))

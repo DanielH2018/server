@@ -1,6 +1,6 @@
 """Read-only RBAC: the ServiceAccount Claude uses, and the two dashboards that bind like it.
 
-The read-only ClusterRole is the reason Ansible is the only write path to this cluster, so a
+The read-only ClusterRole is what keeps `promote` and Flux the only write path to this cluster, so a
 widened verb or a binding to a writing role is a silent privilege grant. Headlamp and the
 homepage Kubernetes widget carry their own cluster identities and are held to the same rule.
 """
@@ -128,20 +128,14 @@ def test_the_lease_role_grants_one_named_lease_to_the_readonly_account():
 
 
 def _headlamp_rbac_docs() -> list[dict]:
-    """Both of headlamp's RBAC files: the cluster identity and the observability proxy grant."""
-    return [
-        doc
-        for name in ("rbac.yaml", "rbac-observability.yaml")
-        for doc in role_docs("headlamp", name)
-    ]
+    """headlamp's cluster identity."""
+    return list(role_docs("headlamp", "rbac.yaml"))
 
 
 def test_headlamp_cluster_identity_stays_read_only():
-    """Headlamp runs with `-unsafe-use-service-account-token`, so it never asks the browser
-    for a credential — every request that gets past Authelia acts as this ServiceAccount, and
-    the ClusterIP Service is reachable from any pod besides. The SA's ceiling is therefore the
-    dashboard's security boundary, not a defence-in-depth layer, and it gets the same guard as
-    the shell's homelab-readonly identity above."""
+    """The pod mounts its ServiceAccount's token and the OIDC Group gets the same grants, so
+    this ceiling bounds both a signed-in browser and whatever reads that token. It gets the same
+    guard as the shell's homelab-readonly identity above."""
     rules = [
         rule
         for doc in _headlamp_rbac_docs()
@@ -156,8 +150,7 @@ def test_headlamp_binds_only_to_read_only_cluster_roles():
     """A roleRef pointing anywhere else routes around the rule audit above.
 
     Upstream's Helm chart binds `cluster-admin` — copying a fragment of it back in is the realistic
-    mistake. The one namespaced binding is the Prometheus proxy grant, audited above like the
-    ClusterRoles; a second RoleBinding needs its own reason here.
+    mistake. Headlamp holds no namespaced binding; one needs its own reason here.
     """
     allowed = {"view", "headlamp-cluster-read"}
     bindings = [d for d in _headlamp_rbac_docs() if d["kind"] == "ClusterRoleBinding"]
@@ -165,18 +158,12 @@ def test_headlamp_binds_only_to_read_only_cluster_roles():
     for binding in bindings:
         name = binding["roleRef"]["name"]
         assert name in allowed, f"{binding['metadata']['name']} binds to '{name}'"
-    role_bindings = [d for d in _headlamp_rbac_docs() if d["kind"] == "RoleBinding"]
-    assert [b["roleRef"]["name"] for b in role_bindings] == [
-        "headlamp-prometheus-proxy"
-    ]
-    assert role_bindings[0]["roleRef"]["kind"] == "Role"
+    assert not [d for d in _headlamp_rbac_docs() if d["kind"] == "RoleBinding"]
 
 
 # Named, not counted: the failure is a binding that keeps the ServiceAccount and loses the Group,
 # which a count would not show.
-HEADLAMP_BINDINGS = frozenset(
-    {"headlamp-view", "headlamp-cluster-read", "headlamp-prometheus-proxy"}
-)
+HEADLAMP_BINDINGS = frozenset({"headlamp-view", "headlamp-cluster-read"})
 
 
 def _bindings_missing_the_oidc_group(docs: list[dict], group: str) -> list[str]:

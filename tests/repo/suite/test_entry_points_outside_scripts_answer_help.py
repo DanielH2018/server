@@ -50,7 +50,6 @@ HELP_TIMEOUT_S = 30
 # Entry points that answer `--help` where they run but cannot here, each with the reason.
 EXEMPT = {
     # Vendored byte-for-byte and pinned by sha256, so a guard would break the pin.
-    "k8s/roles/karakeep/files/karakeep-time-tagger.py",
 }
 
 

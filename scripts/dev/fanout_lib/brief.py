@@ -7,7 +7,6 @@ The issue-fanout skill's required-contents list (its step 3) is the source; keep
 import re
 from collections.abc import Collection, Sequence
 
-from deploy_tools.land_lib import detach
 from dev.fanout_lib.account import Account
 from dev.fanout_lib.branch_pr import OpenPr
 from dev.fanout_lib.target import (
@@ -130,8 +129,6 @@ def lands(host: str, repo: str, account: Account) -> bool:
     Only the operator's batches of this repo on the landing host do. `land.sh` serves this
     repo alone, and another repo lands through its own tooling, run by the orchestrator. Every
     other batch of this repo lands only a PR `review_ci.pipeline_lands` passes.
-    `status` and `.claude/hooks/fanout-stop.py` read the same answer: the first from this
-    function, the second from whether the brief carries the `land.sh` command.
     """
     return repo == SERVER and host == LANDS and not account.prefix
 
@@ -203,43 +200,6 @@ other closing keyword (close, fixes, resolved and the rest) in front of an issue
 """
 
 
-def _landing(host: str, batch: str, target: Target = SERVER_TARGET) -> str:
-    if not target.is_server:
-        return f"""## Landing
-This repo is {target.repo}, which lands through its own tooling, one PR at a time. Open the
-PR with `gh pr create` and STOP there: **do not merge**, and do not run the repo's landing
-script. Run no command that closes an issue: the orchestrator lands each PR in turn and
-records its issues as fixed once it has landed. Print the PR URL as the last line of your final message.
-"""
-    if lands(host, target.repo, target.account):
-        # `--log-dir`, not $CLAUDE_JOB_DIR, which may be unset for a headless `claude -p` under
-        # systemd-run. The directory outlives the worktree, and `status.py` greps it for the verdict.
-        log_dir = detach.batch_log_path(_worktree_path(batch, target))
-        return f"""## Landing
-Land with ONE command (the `land-after-merge` skill); do not hand-poll CI. `land.sh --detach`
-forks the landing into its own logfile and returns, and `cc-wait land` waits on it:
-
-```bash
-./scripts/deploy_tools/land.sh --pr <n> --arm-merge --await-merge --detach \\
-  --log-dir "{log_dir}" && cc-wait land <n> --log-dir "{log_dir}"
-```
-Run it in the foreground with the Bash tool's `timeout: 600000`, do not redirect it, and do not
-end your turn on it: `cc-wait` prints the landing's `VERDICT:` line and exits with the landing's
-own code. It waits at most 570s. Exit 75 means the landing is still running: re-run ONLY
-`cc-wait land <n> --log-dir "{log_dir}"`, never `land.sh`, which a live landing of the PR refuses.
-State `gave-up` (exit 3) is land.sh's own give-up, a resume point: re-run the whole command.
-State `deferred` (exit 4) is not: the PR landed, and a host's updater applies its package.
-Close a fixed issue with exactly `findings.py close <n> --fixed --pr <n>`; `--refuted` and
-`--accepted` are operator-only.
-
-{APPLY_OWED}"""
-    return """## Landing
-Another session lands this batch's PR. Open the PR with `gh pr create --draft` and STOP there:
-**do not merge**, do not deploy, do not run the land script, and run no command that closes an
-issue. Print the PR URL as the last line of your final message.
-"""
-
-
 def drafts_pr(target: Target) -> bool:
     """Whether a review batch opens its PR as a draft, which stays one through the review.
 
@@ -265,35 +225,20 @@ def _review_landing(target: Target) -> str:
         else ""
     )
     return f"""## Landing
-This batch has a review phase. Open the PR with {create} and STOP there: **do not
-merge**, do not run the land script, and run no command that closes an issue. A separate reviewer reads
-the PR next, and this session is resumed with its findings. The pipeline then lands the PR
-itself, and resumes this session again only for a verdict that needs a decision.
+This batch has a review phase. Open the PR with {create} and STOP there:
+**do not merge**, do not run the land script, and run no command that closes an issue. A separate
+reviewer reads the PR next, and this session is resumed with its findings. The pipeline then lands
+the PR itself, and resumes this session again only for a verdict that needs a decision.
 Print the PR URL as the last line of your final message.
 {draft}"""
 
 
-def _finishing(host: str, target: Target = SERVER_TARGET, review: bool = False) -> str:
-    # Only the landing host can owe a host apply, so only its brief names the heading; a review
-    # batch's pipeline runs `land.sh` itself.
-    if lands(host, target.repo, target.account) and not review:
-        # The landing host owes a VERDICT line as well as a PR; the hook and `status` both check for
-        # it.
-        after = (
-            "after the landing steps above, with any `MANUAL APPLY PENDING` heading above "
-            "it. Quote `land.sh`'s `VERDICT:` line in that message as well — a PR URL with "
-            "no verdict reads as `no-verdict`, not `done`, and the Stop hook sends you back "
-            "to wait for it"
-        )
-    else:
-        after = "after `gh pr create`"
-    return f"""## Finishing
-The batch is finished when your final message ends with the PR URL, {after}. If you cannot
-get there, end with one line starting `needs input:` or `failed:` that names the blocker. Any
-other final message is a progress report: a Stop hook sends you back to work, and
-`fanout.py place status` reports the batch `no-pr` rather than `done`.
+FINISHING = """## Finishing
+The batch is finished when your final message ends with the PR URL, after `gh pr create`. If you
+cannot get there, end with one line starting `needs input:` or `failed:` that names the blocker.
+Any other final message is a progress report: the batch ends there, nothing sends you back to
+work, and `fanout.py place status` reports it `no-pr` rather than `done`.
 """
-
 
 FILE_IT = """File it with {findings} (flags: `findings.py open --help`) when it affects a service, its
 data, access, security or something the operator sees or uses, or when it stopped a deploy or a
@@ -539,7 +484,6 @@ def render_brief(
     batch: str,
     health: Sequence[str],
     target: Target = SERVER_TARGET,
-    review: bool = False,
     tracked: Collection[str] = (),
     continues: OpenPr | None = None,
 ) -> str:
@@ -551,14 +495,12 @@ def render_brief(
 
     Args:
         issues: the batch's issues, in claim order.
-        host: the host the agent runs on — governs the landing instructions.
+        host: the host the agent runs on, named in the brief's title.
         batch: the batch id (issue numbers joined by `-`), used to derive the worktree branch.
         health: SessionStart-banner-style health lines to carry through, or empty.
         target: the repo the batch works. Another repo's batch is claimed under its own
             branch, names that repo on every `gh` and `findings.py` call, and stops at
             the PR.
-        review: the batch runs `fanout_lib.review.review`'s pipeline. The agent stops at the PR
-            on every host, and the pipeline hands it the landing after the review.
         tracked: the target repo's tracked files, which the cited paths resolve against.
         continues: the open PR on the batch's branch, which the agent finishes instead of
             opening a new one (`launch.pr_to_continue`).
@@ -616,8 +558,8 @@ has posted the `Worked by` comment naming your branch on each of them.
 {_test_proof_step(target)}
 {guards}
 {ISSUE_REFS}
-{_review_landing(target) if review else _landing(host, batch, target)}
-{_finishing(host, target, review)}
+{_review_landing(target)}
+{FINISHING}
 ## Anything you do not fix
 {LIST_IT if target.account.prefix else FILE_IT.format(findings=findings)}
 A closing keyword before an issue number, such as close, fixes or resolved, with or without a

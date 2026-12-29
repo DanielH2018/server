@@ -62,7 +62,6 @@ observability_ksm_flux_resource_state:
               suspended: [spec, suspend]
               revision: [status, lastAppliedOriginRevision]
               content_digest: [metadata, annotations, homelab/content-digest]
-              source_name: [spec, sourceRef, name]
       - groupVersionKind: {group: source.toolkit.fluxcd.io, version: v1, kind: OCIRepository}
         metricNamePrefix: gotk
         metrics:
@@ -78,7 +77,6 @@ observability_ksm_flux_resource_state:
               ready: [status, conditions, "[type=Ready]", status]
               suspended: [spec, suspend]
               revision: [status, artifact, revision]
-              url: [spec, url]
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
@@ -186,12 +184,8 @@ observability_dashboard_folders:
 
 # The deploy markers read the datasource `k8s_loki_homelab_uid` (k8s/vars.yml) names. No Grafana
 # API call, so no standing write credential.
-# `|= "event=deploy"` before `| logfmt`: the line filter is far cheaper than parsing every syslog
-# line.
-observability_deploy_annotation_expr: '{job="syslog"} |= "event=deploy" | logfmt'
-# A LogQL log query has one stream selector, so the soak Job's deploy line needs a second annotation
-# query.
-observability_flux_deploy_annotation_expr: >-
+# `|= "event=deploy"` before `| logfmt`: the line filter is far cheaper than parsing every line.
+observability_deploy_annotation_expr: >-
   {job="k8s", namespace="flux-system", container="soak"} |= "event=deploy" | logfmt
 
 observability_prometheus_retention: 30d
@@ -229,7 +223,6 @@ observability_rule_groups:
   - host-checks
   - expected-checks
   - deploy-pipeline
-  - gate-jobs
   - registry
   - bridge-exporter
   - container-checks
@@ -246,10 +239,10 @@ observability_rule_groups:
   - arr-apps
 
 # The host table: every host, each with the scrape job that reads its node exporter and the age
-# in seconds past which its last successful update pages. scripts/dev/gen_host_rules.py renders
-# the rule groups in files/rule-tables/ over these hosts, one literal copy per host a rule's
-# selector takes. A limit must exceed the longest gap between two of the host's updater fires plus
-# the updater's TimeoutStartSec.
+# in seconds past which its last successful update pages.
+# scripts/validate/validate_lib/host_rules.py holds the host rules in files/rules/ to these hosts.
+# A limit must exceed the longest gap between two of the host's updater fires plus the updater's
+# TimeoutStartSec.
 observability_expected_hosts:
   daniel-box: {job: node, limit_seconds: 3600}
   daniel-pi0: {job: node-pi, limit_seconds: 90000}

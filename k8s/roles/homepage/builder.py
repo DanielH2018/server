@@ -208,8 +208,8 @@ def deployment(ctx: Context) -> Manifest:
         "env": [
             *workload.lsio_env(ctx),
             # Homepage rejects any Host header not listed: the public host and the .local
-            # host over WireGuard. The list holds each twice.
-            {"name": "HOMEPAGE_ALLOWED_HOSTS", "value": f"{hosts},{hosts}"},
+            # host over WireGuard.
+            {"name": "HOMEPAGE_ALLOWED_HOSTS", "value": hosts},
             # No logs/homepage.log: /app/config is memory, and the file logger's rotations
             # would fill it.
             {"name": "LOG_TARGETS", "value": "stdout"},

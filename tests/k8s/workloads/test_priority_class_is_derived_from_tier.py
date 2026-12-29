@@ -80,18 +80,24 @@ def test_in_service_tier_selects_by_tier_group():
             "in_service_tier",
             ([{"name": "a", "tier": "home-edge"}], "a", "no-such-tier"),
         ),
-        ("tier_priority_class", ([{"name": "a", "tier": "platform"}], "b")),
-        ("tier_priority_class", ([{"name": "a"}], "a")),
     ],
-    ids=[
-        "in-tier-missing",
-        "in-tier-unknown-tier",
-        "class-missing",
-        "class-untiered",
-    ],
+    ids=["in-tier-missing", "in-tier-unknown-tier"],
 )
 def test_a_refusal_is_a_filter_error_named_for_its_filter(name, args):
-    """A render failure names the filter that refused, through the filter Ansible calls."""
+    """A render failure names the filter that refused, through the filter a template calls."""
     with pytest.raises(FilterError) as caught:
         repo_filters()[name](*args)
     assert str(caught.value).startswith(f"{name}: "), str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("entries", "name", "message"),
+    [
+        ([{"name": "a", "tier": "platform"}], "b", "no containers_list entry"),
+        ([{"name": "a"}], "a", "declares no tier"),
+    ],
+    ids=["class-missing", "class-untiered"],
+)
+def test_an_entry_with_no_class_to_derive_is_refused(entries, name, message):
+    with pytest.raises(ValueError, match=message):
+        tier_priority_class(entries, name)

@@ -101,7 +101,6 @@ def test_the_join_rules_are_kept_and_match_the_ports_the_server_side_mirrors(pac
     join = [r for r in package.ufw_rules if f"from {server} " in r["spec"]]
     assert {r["spec"] for r in join} == want
     assert all(r["keep"] for r in join)
-    assert {r["spec"] for r in package.ufw_legacy} >= want
 
 
 def test_the_longhorn_packages_and_the_inotify_key_ship_in_the_package(package):
@@ -198,7 +197,7 @@ def _run_wifi_copy(tmp_path, get_rc: int = 0, generate_rc: int = 0):
     argv = tmp_path / "generate.argv"
     write_exec(generate, f'#!/bin/sh\necho "$0 $*" > {argv}\nexit {generate_rc}\n')
     return run(
-        [str(COMPONENT / "files" / "homelab-netplan-wifi")],
+        [str(K3S_SERVER / "files" / "homelab-netplan-wifi")],
         env={
             **os.environ,
             "HOMELAB_ROOT": str(tmp_path),
@@ -235,19 +234,6 @@ def test_a_rendered_file_netplan_refuses_leaves_the_old_one(
     assert (
         tmp_path / "etc/netplan/80-homelab-wifi-fallback.yaml"
     ).read_text() == "old\n"
-
-
-# Each node's package ships its own copy of the wifi installer; a fix to one must reach both.
-WIFI_COPIES = (
-    "files/homelab-netplan-wifi",
-    "units/homelab-netplan-wifi.service",
-    "templates/netplan-wifi-fallback.json.j2",
-)
-
-
-def test_the_server_and_agent_wifi_copies_are_equal():
-    for name in WIFI_COPIES:
-        assert (K3S_SERVER / name).read_bytes() == (COMPONENT / name).read_bytes(), name
 
 
 def test_emptying_the_wifi_link_drops_the_units_and_retires_both_copies(tmp_path):

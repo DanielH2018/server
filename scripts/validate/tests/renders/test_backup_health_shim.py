@@ -22,9 +22,9 @@ BACKUP_HEALTH_READER = K3S_FILES / "longhorn_backup_health.py"
 def test_backup_health_shim_exports_every_env_var_the_reader_requires():
     """LONGHORN_* names are derived from the reader's OWN source, not hardcoded here.
 
-    Every LONGHORN_* var the reader reads is REQUIRED — `_require_env`/`_require_int_env`/
-    `_require_bool_env`, no hardcoded fallback (a fallback would let a shim that stopped exporting
-    one var substitute a stale constant silently). The two sides must therefore agree exactly:
+    Every LONGHORN_* var the reader reads is REQUIRED — `_require_env`/`_require_int_env`, no
+    hardcoded fallback (a fallback would let a shim that stopped exporting one var substitute a
+    stale constant silently). The two sides must therefore agree exactly:
     this derives the required set straight from longhorn_backup_health.py's source so a var added
     to one side without the other is caught here, rather than by the reader exiting nonzero in
     production naming the var nobody remembered to export.
@@ -33,7 +33,7 @@ def test_backup_health_shim_exports_every_env_var_the_reader_requires():
     required = set(
         re.findall(r'_require_\w*env\("(LONGHORN_[A-Z0-9_]+)"\)', reader_source)
     )
-    assert len(required) >= 13, (
+    assert len(required) >= 10, (
         f"the derivation found suspiciously few required vars: {required} — "
         "did _require_env's call shape change?"
     )
@@ -221,9 +221,7 @@ def test_backup_health_a_verdict_split_across_lines_still_names_its_cause(tmp_pa
 
 
 def test_backup_health_pings_only_its_own_healthchecks_slug(tmp_path):
-    """M6 batch B1's Cutover-2 removed the second ping, so the
-    script sends the one `longhorn-backup-health` ping and nothing that names `uptime-kuma-alive`
-    or reads `KUMA_PUSH_OK`."""
+    """A healthy run sends one success ping, to `longhorn-backup-health`."""
     proc, verdict, curl_calls = _run_rendered_shim(
         tmp_path, "printf 'up\\tall clean\\n'\n"
     )
@@ -232,4 +230,3 @@ def test_backup_health_pings_only_its_own_healthchecks_slug(tmp_path):
     assert len(curl_calls) == 1
     assert "longhorn-backup-health" in curl_calls[0]
     assert "/fail" not in curl_calls[0]
-    assert not [c for c in curl_calls if "uptime-kuma-alive" in c]

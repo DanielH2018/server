@@ -1,7 +1,7 @@
 # Shipped by homelab-{{ inventory_hostname }}. Started by homelab-k3s-restart.timer inside the host's
 # window. component.yml carries the contract.
 [Unit]
-Description=Restart {{ k3s_restart_unit }} once for a changed k3s configuration, behind the gates
+Description=Restart k3s.service once for a changed k3s configuration, behind the gates
 Wants=homelab-secrets.service
 After=homelab-secrets.service
 
@@ -17,7 +17,6 @@ SyslogLevel=notice
 # AIDE pages on a cache file rewritten with no package run since its baseline.
 Environment=PYTHONDONTWRITEBYTECODE=1
 LoadCredential=k3s_readonly_token:/run/credstore/k3s_readonly_token
-ExecStart=/usr/lib/homelab/homelab-k3s-restart --host {{ inventory_hostname }} --unit {{ k3s_restart_unit }} --server {{ k3s_restart_server }} --ca-file {{ k3s_restart_ca_file }}{% if k3s_restart_guard_server_restart %} --guard-server-restart{% endif %}
-
+ExecStart=/usr/lib/homelab/homelab-k3s-restart --host {{ inventory_hostname }} --unit k3s.service --server https://127.0.0.1:6443 --ca-file /var/lib/rancher/k3s/agent/server-ca.crt
 # A run killed after it restarted k3s records its attempt as failed at once, not at the next window.
 ExecStopPost=/usr/lib/homelab/homelab-k3s-restart --stop-post --host {{ inventory_hostname }}

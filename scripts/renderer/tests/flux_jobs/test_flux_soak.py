@@ -27,7 +27,7 @@ from _soak_world import (
 
 # The pass line and the deploy annotation, both on stdout.
 
-ANNOTATION = f"event=deploy services=flux sha={R[:8]} result=ok source=flux"
+ANNOTATION = f"event=deploy services=authelia,sonarr sha={R[:8]} result=ok source=flux"
 
 
 def test_a_judged_pass_names_its_revision_each_service_and_the_window(

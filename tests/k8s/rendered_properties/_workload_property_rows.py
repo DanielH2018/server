@@ -14,9 +14,7 @@ POD_KINDS = frozenset({"Deployment", "DaemonSet", "StatefulSet", "CronJob", "Job
 OBSERVABILITY = "observability"
 
 
-OBSERVABILITY_MACRO_SERVICES = frozenset(
-    {"grafana", "kube-state-metrics", "otel-collector"}
-)
+OBSERVABILITY_MACRO_SERVICES = frozenset({"grafana", "kube-state-metrics"})
 
 
 def _macro_services(role: str, tpl: str, doc: dict):
@@ -267,7 +265,7 @@ WORKLOAD_PROPERTIES = (
     Property(
         name="service-macro-places-the-namespace",
         reason=(
-            "observability's grafana, kube-state-metrics and otel-collector Services were "
+            "observability's grafana and kube-state-metrics Services were "
             "hand-written only because the `service()` macro hard-coded `k8s_namespace` "
             "(#3355). They now call it with `namespace=k8s_observability_namespace`, and nut "
             "and karakeep pass no namespace, so they keep `homelab`. A Service in the wrong "

@@ -1,7 +1,7 @@
 # HAND-MAINTAINED — per-actuator sanctioned writers for the Phase-2 single-writer invariant.
 # `module` = the mediator + its delegated primitives; `exemptions` = declared special-purpose
 # writers (manual surface / transient effects / narrow drift / boot recovery). CI fails if the
-# DERIVED writer set of an actuator (from derived_state.yml) is not a subset of module ∪ exemptions.
+# DERIVED writer set of an actuator (listed in STATE.md) is not a subset of module ∪ exemptions.
 # A write to light.bedroom_bulbs, the group's member, counts as a write to the group. A write to one bulb does
 # not, so each bulb has its own row.
 light.bedroom_lights:

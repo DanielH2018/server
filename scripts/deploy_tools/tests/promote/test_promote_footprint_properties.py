@@ -1,9 +1,7 @@
-"""The two promotion footprint readers agree over generated `digests.json` files.
+"""`forward_only.changed_tags` over generated `digests.json` files.
 
-`forward_only.changed_tags` decides whether a failed revision resets `prod`, and
-`verify_promotion.footprints_match` decides whether a held candidate may pass. Both read the
-same bundles, so a tag the first calls unchanged must match under the second. The seed and the
-example count come from `tests/hypothesis_profiles.py`.
+It decides whether a failed revision resets `prod`. The seed and the example count come from
+`tests/hypothesis_profiles.py`.
 
 Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_footprint_properties.py
 """

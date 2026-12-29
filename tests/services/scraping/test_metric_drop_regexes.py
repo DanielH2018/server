@@ -10,9 +10,8 @@ So each drop rule here is pinned by a pair: a name it MUST drop, and a name it M
 that fires on everything and a rule that fires on nothing are indistinguishable from the passing
 side alone, which is why neither half is sufficient by itself.
 
-The MUST NOT cases are not hypothetical. `container_memory_failcnt` is a live cross-estate
-signal that monitor-bridge reads (check.py:377) and it sits one prefix away from
-`container_memory_failures_total`, which this config drops. Any `container_memory_fail.*`
+The MUST NOT cases are not hypothetical. `container_memory_failcnt` sits one prefix away
+from `container_memory_failures_total`, which this config drops. Any `container_memory_fail.*`
 spelling would take both.
 
 Run: uv run pytest tests/services/scraping/test_metric_drop_regexes.py
@@ -71,7 +70,7 @@ MUST_KEEP = [
     (
         "kubernetes-cadvisor",
         "container_memory_failcnt",
-        "monitor-bridge reads it (check.py:377); one prefix from container_memory_failures_total",
+        "another family, one prefix from container_memory_failures_total",
     ),
     (
         "kubernetes-cadvisor",
@@ -116,12 +115,12 @@ MUST_KEEP = [
     (
         "kube-state-metrics",
         "kube_job_status_completion_time",
-        "homelab:gate_job_duration_seconds in observability's files/rules/gate-jobs.yaml",
+        "ZotTaggerStale and ConfigarrSyncStale in observability's files/rules read it",
     ),
     (
         "kube-state-metrics",
         "kube_job_status_failed",
-        "a gate Job's outcome; the pod count, beside kube_job_failed's condition",
+        "ConfigarrSyncFailed reads the pod count, beside kube_job_failed's condition",
     ),
     (
         "kube-state-metrics",
@@ -132,8 +131,8 @@ MUST_KEEP = [
     (
         "kube-state-metrics",
         "kube_cronjob_status_last_schedule_time",
-        "KarakeepArchivePrunerFailed and LonghornSeedFailed in observability's "
-        "files/rules/pods.yaml compare it with kube_cronjob_status_last_successful_time",
+        "CronJobFailed in observability's files/rules/pods.yaml compares it with "
+        "kube_cronjob_status_last_successful_time",
     ),
     (
         "kube-state-metrics",
@@ -180,19 +179,13 @@ def test_the_drop_rule_does_not_reach_a_metric_something_reads(job, metric, why)
 
 
 def test_the_kubelet_family_all_scrapes_at_one_minute():
-    """Every job in the family sets its own 1m interval, because the retention cap is on BYTES.
-
-    kubelet-resource is in the family because it is a kubelet endpoint on the same node SD, and it emits
-    container_* names that collide with the cadvisor job — so an interval mismatch here shows up
-    as uneven sampling on series a consumer cannot tell apart.
-    """
+    """Every job in the family sets its own 1m interval, because the retention cap is on BYTES."""
     jobs = scrape_jobs()
 
     family = [
         "kube-state-metrics",
         "kubernetes-cadvisor",
         "kubernetes-kubelet",
-        "kubernetes-kubelet-resource",
         "kubernetes-apiserver",
     ]
 
@@ -233,17 +226,12 @@ def test_the_node_jobs_copy_only_the_node_label_a_drop_rule_reads():
             for rule in scrape_jobs()[job].get("relabel_configs") or []
             if rule.get("action") == "labelmap"
         ]
-        for job in (
-            "kubernetes-cadvisor",
-            "kubernetes-kubelet",
-            "kubernetes-kubelet-resource",
-        )
+        for job in ("kubernetes-cadvisor", "kubernetes-kubelet")
     }
     [label] = SERVER
     assert copied == {
         "kubernetes-cadvisor": [],
         "kubernetes-kubelet": [f"__meta_kubernetes_node_label_({label})"],
-        "kubernetes-kubelet-resource": [],
     }
 
 

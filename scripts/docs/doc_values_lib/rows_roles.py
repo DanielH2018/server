@@ -1,11 +1,8 @@
 """The value rows whose docs are a k8s role's `CLAUDE.md`."""
 
-import json
 import re
 from pathlib import Path as _Path
 
-from lib import yaml_fast
-from lib.json_types import as_object
 from docs.doc_values_lib.readers import (
     Reader,
     cardinal,
@@ -54,15 +51,6 @@ def _startup_window_minutes(path: _Path) -> str:
     return cardinal(per(60)(str(int(period) * int(threshold))))
 
 
-def _snapshot_cap_gib(path: _Path) -> str:
-    defaults = as_object(yaml_fast.safe_load(path.read_text()), path.name)
-    factor = _captured(
-        r"\* (\d+) \* 1024", str(defaults["jellyfin_k8s_snapshot_max_size"])
-    )
-    size = str(defaults["jellyfin_k8s_size"])
-    return str(int(size.removesuffix("Gi")) * int(factor))
-
-
 # source -> (doc, pattern, read) for each sentence that states a value from that source.
 VALUES = rows(
     {
@@ -101,12 +89,10 @@ VALUES = rows(
                 r"\*\*([-+]\d+)\*\* \| milder",
                 _cf_score("local-anime-multisub-tags"),
             ),
-        ],
-        _role("configarr", "files/baseline/anime-profile.json"): [
             (
                 _CONFIGARR,
                 r"`cutoffFormatScore` is (\d+)",
-                lambda path: str(json.loads(path.read_text())["cutoffFormatScore"]),
+                match(r"until_score: (\d+)"),
             ),
         ],
         _SERVICES: [
@@ -253,13 +239,6 @@ VALUES = rows(
                 match(r"fs_group=(\d+)"),
             ),
         ],
-        _role("media-volume", "builder.py"): [
-            (
-                _role("media-volume", "CLAUDE.md"),
-                r"until its (\d+)s deadline",
-                match(r'"activeDeadlineSeconds": (\d+)'),
-            ),
-        ],
         "scripts/lib/longhorn_lib/longhorn_backups.py": [
             (
                 _role("longhorn-backup", "CLAUDE.md"),
@@ -288,13 +267,6 @@ VALUES = rows(
                 _role("slskd", "CLAUDE.md"),
                 r"albums every (\d+) minutes",
                 key("slskd_k8s_soularr_interval", per(60)),
-            ),
-        ],
-        _role("jellyfin", "defaults/main.yml"): [
-            (
-                _role("jellyfin", "CLAUDE.md"),
-                r"jellyfin_k8s_size`, (\d+) GiB",
-                _snapshot_cap_gib,
             ),
         ],
         _role("bento-pdf", "defaults/main.yml"): [

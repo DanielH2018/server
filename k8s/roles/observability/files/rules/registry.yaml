@@ -59,99 +59,10 @@ groups:
             textfile collector, so nothing is watching whether the node's ghcr.io mirror
             endpoint serves pulls. Read the log of the node-exporter pod's `ghcr-mirror-pull`
             container on daniel-server.
-      # containerd falls back to Docker Hub past a broken zot; the 45m hold is
-      # GhcrMirrorPullFailed's.
-      - alert: DockerhubMirrorPullFailed
-        expr: homelab_check_success{check="dockerhub-mirror-pull"} == 0
-        for: 45m
-        labels:
-          severity: warning
-          service: registry
-        annotations:
-          summary: >-
-            {{ $labels.origin }}: cannot pull a manifest through its docker.io mirror endpoint.
-          description: >-
-            The dockerhub-mirror-pull check on {{ $labels.origin }} has failed for 45 minutes:
-            a manifest GET via the node's docker.io mirror failed. Read the
-            `dockerhub-mirror-pull` log of the node-exporter pod on {{ $labels.origin }}, then
-            zot's log and the node's registries.yaml.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#dockerhubmirrorpullfailed
-      # The 3000s literals equal DEADLINE_S in ghcr-mirror-pull.sh, which this sidecar also runs
-      # (test_dockerhub_mirror_pull.py).
-      - alert: DockerhubMirrorPullNotReporting
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="dockerhub-mirror-pull",origin="daniel-box"} > 3000
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="dockerhub-mirror-pull",origin="daniel-box"}[3000s])
-          )
-          unless on (origin) (up{job="node"} == 0)
-        labels:
-          severity: warning
-          service: registry
-        annotations:
-          summary: 'daniel-box: the docker.io mirror pull check has stopped reporting.'
-          description: >-
-            No dockerhub-mirror-pull verdict newer than 50 minutes reached Prometheus from
-            daniel-box's textfile collector, so nothing is watching whether the node's docker.io
-            mirror endpoint serves pulls. Read the log of the node-exporter pod's
-            `dockerhub-mirror-pull` container on daniel-box.
-      - alert: DockerhubMirrorPullNotReporting
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="dockerhub-mirror-pull",origin="daniel-server"} > 3000
-            or
-              absent_over_time(homelab_check_last_run_timestamp_seconds{check="dockerhub-mirror-pull",origin="daniel-server"}[3000s])
-          )
-          unless on (origin) (up{job="node"} == 0)
-        labels:
-          severity: warning
-          service: registry
-        annotations:
-          summary: 'daniel-server: the docker.io mirror pull check has stopped reporting.'
-          description: >-
-            No dockerhub-mirror-pull verdict newer than 50 minutes reached Prometheus from
-            daniel-server's textfile collector, so nothing is watching whether the node's docker.io
-            mirror endpoint serves pulls. Read the log of the node-exporter pod's
-            `dockerhub-mirror-pull` container on daniel-server.
       # zot's keep-set tagger (k8s/roles/zot/files/zot_tagger.py). Its CronJob's Jobs are
-      # `zot-tagger-<minutes>`; kube-state-metrics exports no Job labels, so the rules select by
-      # name. A run exits 1 on any failed ref, read or delete. No `for:` on the failed rule: the
-      # newest finished run failing is a verdict.
-      - alert: ZotTaggerFailed
-        expr: |
-          (
-              max(
-                kube_job_status_start_time{namespace="homelab", job_name=~"zot-tagger-[0-9]+"}
-                and on (namespace, job_name)
-                (kube_job_status_failed{namespace="homelab", job_name=~"zot-tagger-[0-9]+"} > 0)
-              )
-            >
-              max(
-                kube_job_status_start_time{namespace="homelab", job_name=~"zot-tagger-[0-9]+"}
-                and on (namespace, job_name)
-                (kube_job_status_succeeded{namespace="homelab", job_name=~"zot-tagger-[0-9]+"} > 0)
-              )
-          )
-          or
-          (
-              max(
-                kube_job_status_start_time{namespace="homelab", job_name=~"zot-tagger-[0-9]+"}
-                and on (namespace, job_name)
-                (kube_job_status_failed{namespace="homelab", job_name=~"zot-tagger-[0-9]+"} > 0)
-              )
-            unless on ()
-              (kube_job_status_succeeded{namespace="homelab", job_name=~"zot-tagger-[0-9]+"} > 0)
-          )
-        labels:
-          severity: warning
-          service: zot
-        annotations:
-          summary: 'zot: the newest keep-set tagger run failed.'
-          description: >-
-            The newest finished zot-tagger Job failed, so a live image may have no keep- tag and
-            zot's retention can delete it. Read `kubectl -n homelab get jobs -l app=zot-tagger`,
-            then the `failed:` lines in `kubectl -n homelab logs job/<that Job>`.
+      # `zot-tagger-<minutes>`; kube-state-metrics exports no Job labels, so the rule selects by
+      # name. A failed run is CronJobFailed's, in pods.yaml. This rule keeps its own short limit:
+      # zot may delete an unprotected image after a day.
       # 3600s is six of the tagger's 10-minute periods. Only a succeeded Job has a completion time.
       # The absent arm is no succeeded Job left; `unless` leaves a dead kube-state-metrics to
       # ScrapeTargetDown.

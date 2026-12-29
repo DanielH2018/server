@@ -2,7 +2,7 @@
 """Longhorn backup-plane heartbeat — the cluster-reading half of longhorn-backup-health.sh.
 
 Reads the cluster through the read-only ServiceAccount kubeconfig, the restore drill's stamp
-ConfigMap among it, the journal of the B2 Object Lock sweep, and k3s's config drop-in. Then prints one tab-separated line, `up<TAB>msg` or `down<TAB>msg`, for the
+ConfigMap among it, and k3s's config drop-in. Then prints one tab-separated line, `up<TAB>msg` or `down<TAB>msg`, for the
 wrapper to write as its check textfile, which a Prometheus rule reads. It never exits nonzero on a bad verdict: a DOWN is data to
 report, not a crash. This file does the I/O,
 longhorn_backup_health_logic.py holds every threshold and decides up-or-down, and the split is
@@ -19,7 +19,7 @@ templates/longhorn-backup-health.sh.j2, a timer every 10 minutes) exports every 
 calls it. It refuses to start unless the shim exported all of them: LONGHORN_BACKUP_NAMESPACE,
 LONGHORN_BACKUP_KUBECTL, LONGHORN_BACKUP_KUBECTL_TIMEOUT_S, the LONGHORN_*_MAX_AGE_HOURS and
 LONGHORN_DAILY_BACKUP_BUDGET thresholds, LONGHORN_RESTORE_DRILL_* (namespace and ages),
-LONGHORN_B2_RETENTION_CRON_* (timer file, expected flag, fired stamp), LONGHORN_ETCD_DROP_IN, LONGHORN_JOURNALCTL, LONGHORN_JOURNAL_TIMEOUT_S and LONGHORN_CRON_EVIDENCE_WINDOW_HOURS.
+and LONGHORN_ETCD_DROP_IN.
 
 It takes no arm flag and no schedule from the shim. Each backup target's arm state comes from the
 cluster: a blank `spec.backupTargetURL` is a disarmed target. The daily and weekly run
@@ -88,23 +88,6 @@ def _require_int_env(name: str) -> int:
         raise SystemExit(f"env var {name}={raw!r} is not an integer") from None
 
 
-def _require_bool_env(name: str) -> bool:
-    """Parses a Jinja `{{ var | bool }}` render, which Python's str() spells "True"/"False".
-
-    Refuses anything it doesn't recognize rather than defaulting to False.
-    LONGHORN_B2_RETENTION_CRON_EXPECTED routes through this, and False means the timer is not
-    expected, so its absence goes unreported. A typo'd or truncated export (a template change that renders
-    `Tru` instead of `True`, say) would fold silently into False here, the same wrong-default
-    direction `_require_env` above exists to close for a missing var entirely.
-    """
-    raw = _require_env(name).strip().lower()
-    if raw in ("true", "1", "yes"):
-        return True
-    if raw in ("false", "0", "no"):
-        return False
-    raise SystemExit(f"env var {name}={raw!r} is not a recognized boolean")
-
-
 NAMESPACE = _require_env("LONGHORN_BACKUP_NAMESPACE")
 KUBECTL_BIN = _require_env("LONGHORN_BACKUP_KUBECTL")
 TIMEOUT = _require_int_env("LONGHORN_BACKUP_KUBECTL_TIMEOUT_S")
@@ -122,24 +105,8 @@ DRILL_MAX_AGE_DAYS = _require_int_env("LONGHORN_RESTORE_DRILL_MAX_AGE_DAYS")
 DRILL_COVERAGE_SLACK_DAYS = _require_int_env(
     "LONGHORN_RESTORE_DRILL_COVERAGE_SLACK_DAYS"
 )
-CRON_EVIDENCE_WINDOW_HOURS = _require_int_env("LONGHORN_CRON_EVIDENCE_WINDOW_HOURS")
-# Shim-exported: a value only the shim knows must not sit here as a default a wrong export would
-# shadow.
-B2_RETENTION_CRON = cron_evidence.cron_state(
-    "b2-retention",
-    _require_env("LONGHORN_B2_RETENTION_CRON_FILE"),
-    _require_bool_env("LONGHORN_B2_RETENTION_CRON_EXPECTED"),
-    _require_env("LONGHORN_B2_RETENTION_CRON_FIRED_STAMP"),
-)
 # Check 12's drop-in. The schedule and the arm state are read from it each run.
 ETCD_DROP_IN = Path(_require_env("LONGHORN_ETCD_DROP_IN"))
-
-# Its own deadline, not TIMEOUT: journalctl reads a local file in milliseconds.
-journal = host_lib.journal_reader(
-    _require_env("LONGHORN_JOURNALCTL"),
-    CRON_EVIDENCE_WINDOW_HOURS,
-    _require_int_env("LONGHORN_JOURNAL_TIMEOUT_S"),
-)
 
 MAX_AGE_S = MAX_AGE_HOURS * 3600
 WEEKLY_MAX_AGE_S = WEEKLY_MAX_AGE_HOURS * 3600
@@ -606,12 +573,6 @@ def main(now: float | None = None) -> int:
             (4, "could not read the trim CronJob — a trim failure has no reader")
         )
     classes.close("trim")
-    problems.extend(
-        cron_evidence.check_cron(
-            journal, CRON_EVIDENCE_WINDOW_HOURS, B2_RETENTION_CRON, now_s
-        )
-    )
-    classes.close("b2-timers")
 
     if backup_list is not None and pod_log is not None:
         skipped_problem = skipped.check_skipped_weekly_volumes(

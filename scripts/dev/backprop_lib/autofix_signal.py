@@ -69,14 +69,11 @@ DEAD_TORRENT = Source(
     f"{_FILES}/lidarr_stalls.py",
     r"^    def reason\(",
     "This reason is the Lidarr actuator removing a torrent whose swarm sent no data, so "
-    "Lidarr blocklists it and searches again. A release that repeats in the list below is "
-    "Lidarr grabbing the release it just blocklisted: Lidarr 3.1.6 compares info hashes "
-    "case-sensitively ([Lidarr/Lidarr#6187](https://github.com/Lidarr/Lidarr/issues/6187)), "
-    "and the fix is a lidarr pin that includes "
-    "[Lidarr/Lidarr#6190](https://github.com/Lidarr/Lidarr/pull/6190). "
-    "`docs/monitoring/alerting/autofix-bridge-actuators.md` records the ruling to wait for it "
-    "rather than change the bridge. Many different releases mean the indexers keep offering "
-    "torrents with no seeders.",
+    "Lidarr blocklists it and searches again. Lidarr 4 refuses a blocklisted info hash "
+    "([Lidarr/Lidarr#6190](https://github.com/Lidarr/Lidarr/pull/6190)), so a title that "
+    "repeats in the list below can be another torrent of the same name. Check whether the info "
+    "hash is the same: the same hash twice is a new fault to look at. Many different releases "
+    "mean the indexers keep offering torrents with no seeders.",
 )
 FAILED_IMPORT = Source(
     f"{_FILES}/lidarr_imports.py",

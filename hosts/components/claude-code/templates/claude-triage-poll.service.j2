@@ -19,7 +19,7 @@ Environment=UV_PYTHON_INSTALL_DIR={{ pins.ctl_home }}/python
 SyslogLevel=notice
 TimeoutStartSec=2min
 NoNewPrivileges=yes
-# DECIDED: UMask=0027, as claude-rc.service.j2 sets it. The operator's group can traverse the state
+# DECIDED: UMask=0027. The operator's group can traverse the state
 # directory, so under systemd's default 0022 it could read a file there by its fixed name.
 UMask=0027
 ProtectHome=yes
@@ -31,9 +31,8 @@ ExecStartPre=+/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/homelab-cla
 ExecStartPre=/usr/lib/homelab/bin/uv python install --no-bin {{ host_python_version }}
 ExecStart=/usr/lib/homelab/bin/uv run --no-project --no-python-downloads \
   --python {{ host_python_version }} /opt/claude-triage/claude_triage_poll.py
-# Root copies both metric files into node_exporter's directory, which this user cannot write. A
+# Root copies the metric file into node_exporter's directory, which this user cannot write. A
 # missing file, as in `off` mode, fails nothing.
-ExecStopPost=-+/bin/sh /usr/lib/homelab/publish-textfile homelab_triage_unrouted_ {{ pins.state_dir }}/homelab_triage_unrouted.prom
 ExecStopPost=-+/bin/sh /usr/lib/homelab/publish-textfile homelab_triage_undiagnosed_ {{ pins.state_dir }}/homelab_triage_undiagnosed.prom
 {% from 'templates/timer-textfile.j2' import timer_textfile with context %}
 {#- Two timer periods, the two minutes a poll may take, and 300s. No package lists this check, so

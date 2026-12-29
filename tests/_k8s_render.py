@@ -269,14 +269,14 @@ def render_role_template(
 ) -> str:
     """One role's template rendered as text, with `overrides` laid over the role's context.
 
-    For a guard that flips one variable, such as a `manage_*` flag, and asserts
+    For a guard that flips one variable, such as a subsystem switch, and asserts
     on what changes. `rendered_docs()` is the whole tree at inventory values; this is one
     template at values the inventory does not hold, so it is not cached and each call renders.
 
     The context is `role_context`'s, the one `render_tag` renders with. Role defaults go under
     the inventory, which is Ansible's own precedence. `overrides` go in before anything
-    resolves, so a default derived from an overridden flag (traefik's `k8s_claims` from
-    `traefik_k8s_manage_acme`) follows the flag. A name no layer supplies fails the render, so
+    resolves, so a default derived from an overridden flag (netpol-baseline's
+    `netpol_baseline_probe_active` from `netpol_baseline_enforced`) follows the flag. A name no layer supplies fails the render, so
     a guard passes every variable a caller role hands over.
 
     A `template` that does not end in `.j2` names a manifest file of a role with a builder,
@@ -392,7 +392,6 @@ BUILD_ROLES = frozenset(
         "code-server",
         "homelab-mcp",
         "ical-proxy",
-        "karakeep",
         "n8n",
         "nut",
         "valheim",

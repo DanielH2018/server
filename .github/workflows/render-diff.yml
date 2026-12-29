@@ -14,12 +14,6 @@ on:
     paths:
       - scripts/renderer/**
       - scripts/lib/**
-      - k8s/roles/**
-      - hosts/vars.yml
-      - hosts/*/vars.yml
-      - estate/**
-      - k8s/vars.yml
-      - k8s/services.yml
       - uv.lock
       - pyproject.toml
 
@@ -55,25 +49,11 @@ jobs:
 
       - uses: $/.github/actions/setup
 
-      # The dyff release `shadow_diff.py diff` compares rendered YAML with: the hosts' amd64 pin in
-      # homelab-tools' package.yml, which Renovate moves, so CI holds no second copy of it.
-      - name: Read the dyff pin
-        id: dyff
-        run: |
-          set -euo pipefail
-          tools=hosts/packages/homelab-tools/package.yml
-          dyff_version=$(awk '/^  dyff:/ {s=1} s && /version:/ {print $2; exit}' "$tools")
-          dyff_sha256=$(awk '/^  dyff:/ {s=1} s && /sha256:/ {print $2; exit}' "$tools")
-          [ -n "$dyff_version" ] && [ -n "$dyff_sha256" ]
-          echo "version=$dyff_version" >> "$GITHUB_OUTPUT"
-          echo "sha256=$dyff_sha256" >> "$GITHUB_OUTPUT"
-
+      # The dyff release `shadow_diff.py diff` compares rendered YAML with: the hosts' pin.
       - name: Fetch the pinned dyff and check its sha256
         uses: $/.github/actions/pinned-tool
         with:
           tool: dyff
-          version: ${{ steps.dyff.outputs.version }}
-          sha256: ${{ steps.dyff.outputs.sha256 }}
 
       - name: Render the merge base and the head with one commit value
         env:

@@ -1,6 +1,6 @@
 """The review pipeline's public surface: what code outside `fanout_lib/review/` may import.
 
-The package runs a `launch --review` batch: the implementer, the review, the fix round and
+The package runs a fan-out batch: the implementer, the review, the fix round and
 the landing (`review.py` has the phases and why). Everything else under this
 directory serves `Pipeline` and is private to the package.
 The `protected` import-linter contract in `pyproject.toml` refuses a production module outside

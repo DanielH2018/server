@@ -40,7 +40,6 @@ LOCAL_ONLY = frozenset(
         ".import_linter_cache",
         ".hypothesis",
         ".ansible",
-        "ansible.log",
         ".remember",
         # `zensical build` writes its output and its page cache here.
         "site",

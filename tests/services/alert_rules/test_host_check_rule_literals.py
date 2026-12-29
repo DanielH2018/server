@@ -1,14 +1,14 @@
 """The `ClaudeCgroupNotReporting` pairs in hosts.yaml follow the inventory.
 
-A rule file is never Jinja, so each host and cgroup the rule expects is a literal. The
+A rule file is never Jinja, so the hosts and cgroups the rule expects are its matchers. The
 thresholds beside them carry their reasons as `DECIDED:` markers in `hosts.yaml` itself.
 
 Run: uv run pytest tests/services/alert_rules/test_host_check_rule_literals.py
 """
 
-import re
-
 from lib.estate import host_vars
+from lib.host_alerts import selectors
+from validate.validate_lib.host_rules import inventory_hosts, jobs_of
 from _helpers import K8S_ROLES
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -29,7 +29,7 @@ def rules_named(alert: str) -> list[dict]:
 def test_the_cgroup_pairs_follow_the_inventory():
     """Every host listing claude-code requires fleet, and claude-rc only where its RC unit runs.
 
-    The pairs in `ClaudeCgroupNotReporting` are literals, so this is what makes them follow the
+    `ClaudeCgroupNotReporting` names its pairs in matchers, so this is what makes them follow the
     inventory: a host that gains Claude Code without a rule is a writer nothing checks, and a host
     whose RC unit is switched off would page for a cgroup it legitimately lacks.
     """
@@ -51,10 +51,10 @@ def test_the_cgroup_pairs_follow_the_inventory():
         ("daniel-server", "fleet"),
     }
     got = {
-        (m.group(1), m.group(2))
+        (host, selector.value("cgroup"))
         for rule in rules_named("ClaudeCgroupNotReporting")
-        for m in re.finditer(
-            r'origin="([^"]+)", kind="full", cgroup="([^"]+)"', rule["expr"]
-        )
+        for selector in selectors(rule["expr"])
+        if selector.value("cgroup")
+        for host in selector.hosts(jobs_of(inventory_hosts()))
     }
     assert got == derived

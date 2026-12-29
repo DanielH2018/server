@@ -1,17 +1,14 @@
 name: host-test-image
 
 # Publishes the test images ci.yml's host_packages and host_tools_arm64 jobs pull, so a PR run
-# with an unchanged Dockerfile fetches nothing from snapshot.ubuntu.com. Those jobs pull
-# the digest hosts/lib/tests/container/image.pins names, or this Dockerfile's tag while the pin is
-# stale, and build from the Dockerfile when neither pulls.
+# with an unchanged Dockerfile fetches nothing from snapshot.ubuntu.com. Those jobs pull this
+# Dockerfile's tag, and build from the Dockerfile when it does not pull.
 #
 # Each image is tagged `<release>-<arch>-<inputs>` and written once: a run that finds the tag
 # already on GHCR rebuilds nothing. A build that needs the mirror therefore runs here, off every
-# PR's path, and a mirror outage delays only the publish. The summary prints the image.pins lines
-# to commit after a Dockerfile change merges.
+# PR's path, and a mirror outage delays only the publish.
 #
-# The weekly run republishes a tag that went missing. The pinned digest went with it, so the legs
-# pull the republished tag, and the summary prints the new pin.
+# The weekly run republishes a tag that went missing.
 #
 # A red run on master reaches the operator through one GitHub issue, which
 # `scripts/dev/scheduled_report.py` opens on a red run and closes on the next green one.
@@ -63,7 +60,7 @@ jobs:
         with:
           persist-credentials: false  # the push uses the token below, not git
 
-      - name: Publish the test image and print its pin
+      - name: Publish the test image
         env:
           RELEASE: ${{ matrix.release }}
           GHCR_USER: ${{ github.actor }}
@@ -71,14 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           docker logout  # promote.yml's `images` job has the reason
-          line=$(hosts/lib/tests/container/build-image.sh "$RELEASE" --publish | tail -n 1)
-          {
-            echo "### image.pins, ubuntu:$RELEASE amd64"
-            echo '```'
-            echo "inputs $(sha256sum hosts/lib/tests/container/Dockerfile | cut -c1-64)"
-            echo "$line"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          hosts/lib/tests/container/build-image.sh "$RELEASE" --publish
 
   arm64:
     if: github.ref == 'refs/heads/master'
@@ -93,21 +83,14 @@ jobs:
         with:
           persist-credentials: false  # the push uses the token below, not git
 
-      - name: Publish the test image and print its pin
+      - name: Publish the test image
         env:
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           docker logout  # promote.yml's `images` job has the reason
-          line=$(hosts/lib/tests/container/build-image.sh 26.04 --publish | tail -n 1)
-          {
-            echo "### image.pins, ubuntu:26.04 arm64"
-            echo '```'
-            echo "inputs $(sha256sum hosts/lib/tests/container/Dockerfile | cut -c1-64)"
-            echo "$line"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          hosts/lib/tests/container/build-image.sh 26.04 --publish
 
   report:
     needs: [amd64, arm64]

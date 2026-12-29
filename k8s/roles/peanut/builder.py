@@ -9,10 +9,7 @@ NAME = "peanut"
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
-        "ingressroute.yaml": [
-            *edge.default_ingressroutes(ctx),
-            edge.monitoring_route(ctx, "/api/", [ctx["k3s_pod_cidr"]]),
-        ],
+        "ingressroute.yaml": edge.default_ingressroutes(ctx),
         "secret.yaml": [secret(ctx)],
         "service.yaml": [edge.default_service(ctx)],
     }

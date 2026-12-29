@@ -9,7 +9,7 @@
 # commit-signing key, the operator's read-only kubeconfig and, where the dry run is on, its
 # dry-run copy, its dotfiles source and its clone. On
 # the peers' key host it also names each peer in the agent's ssh config. claude-agent-home writes
-# the keys and the memory seed as the agent.
+# the keys as the agent.
 # The users arm creates the user itself (/usr/lib/sysusers.d/homelab.conf). The dotfiles sync
 # installs its tooling (uv, Python, prek, Claude Code) once the dotfiles source exists, and the
 # clone sync keeps its clone, venv and collections current.
@@ -152,7 +152,7 @@ put {{ '0640' if claude_code_agent_operator_read else '0600' }} chezmoi-seed.tom
 # chezmoi's first init needs the answers in its config; later runs render the config themselves.
 [ -e "$home/.config/chezmoi/chezmoi.toml" ] || put 0600 chezmoi-seed.toml .config/chezmoi/chezmoi.toml
 
-# The signing key, the peer key and the memory seed, each written as the agent.
+# The signing key and the peer key, each written as the agent.
 /usr/lib/homelab/claude-agent-home
 {% if inventory_hostname == claude_agent_ssh_key_host %}
 # The ssh config naming each peer's agent user, beside the peer key claude-agent-home generates.

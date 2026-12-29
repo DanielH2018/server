@@ -407,7 +407,8 @@ C-4b waits on D6, but nothing from C-1 to C-7 waits on C-4b.
   operator's decision. An agent runs that command only through the permission prompt the
   agent hook raises for it, so the operator approves each clear (D1). *The revert rule* below
   is the one exception.
-- **The revert rule.** The operator adopted this rule on 2026-10-16, with the `soak`
+- **The revert rule.** The operator withdrew this rule on 2026-12-29, and its code is removed.
+  The operator adopted this rule on 2026-10-16, with the `soak`
   exclusion below (D5 Open question 17).
     - While `DEPLOY_HOLD` reads `<T> failed=<names>`, `decide` may promote a candidate U that
       descends from T. For every name in `<names>`, U's `footprint` digest must equal

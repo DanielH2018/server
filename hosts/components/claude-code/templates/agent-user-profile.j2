@@ -13,7 +13,7 @@ export RUN_HOOK_UV={{ claude_code_agent_user_home }}/.local/bin/uv
 export CLAUDE_WORKTREE_PREFIX={{ claude_code_agent_worktree_prefix }}
 # An ssh login inherits sshd's oom_score_adj of 0, below every pod's; raising it needs no privilege.
 echo {{ claude_code_fleet_oom_score_adjust }} > /proc/self/oom_score_adj 2>/dev/null
-{% if claude_code_lander_enabled and claude_code_agent_is_primary %}
+{% if claude_code_lander_enabled %}
 {% import 'templates/claude-land-pins.j2' as pins with context %}
 # This user has no sudo, so a landing of its own would fail at the deploy; land.sh hands off.
 export LAND_HANDOFF_UNIT={{ pins.unit }}

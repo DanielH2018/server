@@ -24,17 +24,18 @@ does not meter.
 EXIT CODES. 0 after a sweep or a decline, 1 when B2 refused an update or the key cannot extend
 a retention, 75 when the credentials,
 the authorize, the bucket read or the listing failed, or an update got no answer from B2. A run
-stops at the first unanswered call rather than wait out the timeout on every object. Checks 9 and 10
-of longhorn-backup-health read the summary line, not the code.
+stops at the first unanswered call rather than wait out the timeout on every object. The timer's
+unit reads the code: only 0 writes the `b2-retention` check's verdict, and any other code runs the
+sweep once more and then posts to Discord.
 
 WHEN IT DECLINES. It changes nothing, prints a `declined:` line and exits 0 while the bucket's
-lock is off or unreadable. monitor-bridge's `b2_object_lock` row reports both, so check 10
-counts the run as completed. A bucket default retention does not stop the sweep, because the
-period is the sweep's own; the row reports the default as the fault.
+lock is off or unreadable. monitor-bridge's `b2_object_lock` row reports both, so the run counts
+as a good one. A bucket default retention does not stop the sweep, because the period is the
+sweep's own; the row reports the default as the fault.
 
 WHEN IT IS BLOCKED. With the bucket locked but a key that lacks `writeFileRetentions`, it
-prints a `blocked:` line and exits 1. Check 10 does not count that line as a completed run, so
-longhorn-backup-health reports the sweep until a key that can extend retention is in place.
+prints a `blocked:` line and exits 1, so every run fails until a key that can extend retention
+is in place.
 
 Usage (the homelab-b2-retention timer runs it from the primary checkout):
     uv run python scripts/backup/b2_extend_retention.py

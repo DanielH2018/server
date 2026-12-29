@@ -41,7 +41,7 @@ _RENOVATE = REPO / "renovate.json"
 DENYLIST_MARKER = "k8s_autodeploy: false"
 
 KNOWN_DENIED_PER_PACKAGE_GROUPS = frozenset(
-    {"crowdsec bouncer plugin", "meilisearch", "karakeep time-tagger pip deps", "n8n"}
+    {"crowdsec bouncer plugin", "meilisearch", "n8n"}
 )
 
 
@@ -93,7 +93,7 @@ def pin_owner_roles(
 
     `datasources` is the rule's `matchDatasources`: a dep in a datasource the rule never
     matches is not its pin, whatever its name. Without it, a github-releases rule for
-    `astral-sh/uv` read as karakeep's, whose `_image:` names `ghcr.io/astral-sh/uv`, a
+    `astral-sh/uv` reads as the role's whose `_image:` names `ghcr.io/astral-sh/uv`, a
     different package in a different datasource. None means the rule matches every
     datasource.
 
@@ -228,8 +228,8 @@ def _dep(
 
 
 def test_a_dep_in_another_datasource_does_not_own_the_pin() -> None:
-    """karakeep's `_image:` names ghcr.io/astral-sh/uv; a github-releases rule for
-    astral-sh/uv is initial-setup's alone. A rule names a pin by depName or by packageName."""
+    """A github-releases rule for astral-sh/uv is initial-setup's alone, though another role's
+    `_image:` names ghcr.io/astral-sh/uv. A rule names a pin by depName or by packageName."""
     deps = [
         _dep("k8s/roles/karakeep/defaults/main.yml", "astral-sh/uv"),
         _dep(

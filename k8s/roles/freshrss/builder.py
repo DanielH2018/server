@@ -26,10 +26,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "configmap.yaml": configmaps(ctx),
         "deployment-feed-cache.yaml": [feed_cache_deployment(ctx)],
         "deployment.yaml": [deployment(ctx)],
-        "ingressroute.yaml": [
-            *edge.default_ingressroutes(ctx),
-            edge.monitoring_route(ctx, "/api/greader.php", [ctx["k3s_pod_cidr"]]),
-        ],
+        "ingressroute.yaml": edge.default_ingressroutes(ctx),
         "networkpolicy.yaml": [
             edge.egress(
                 ctx,

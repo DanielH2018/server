@@ -5,7 +5,13 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 
-STATE_DIR = Path.home() / ".local" / "state" / "fanout-review"
+STATE_SUBDIR = Path(".local") / "state" / "fanout-review"
+STATE_DIR = Path.home() / STATE_SUBDIR
+
+
+def held_hook_root(state_dir: Path, batch: str) -> Path:
+    """Where `batch`'s copy of the hooks sits, outside its worktree."""
+    return state_dir / f"{batch}-stop-hook"
 
 
 def saved_records(state_dir: Path, batch: str) -> Iterator[tuple[str, dict]]:

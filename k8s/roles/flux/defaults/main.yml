@@ -36,7 +36,7 @@ flux_volume_suffixes:
   temp: tmp
 
 # A worker on a health-waiting Kustomization is held until the check settles: the rollout batch
-# width keeps the play's concurrency, and one more worker is the soak's.
+# width is how many tags roll at once, and one more worker is the soak's.
 # chained_timeout.py's CONCURRENT is the width alone; tests/k8s/workloads/test_flux_role.py fails a drift
 # between the three.
 # A Kustomization whose dependency is not Ready looks again after `--requeue-dependency`. A shorter
@@ -100,17 +100,6 @@ render_sops_manifests: [github-status-secret.yaml]
 
 # The repository notification-controller posts commit statuses to.
 flux_github_repository_url: https://github.com/DanielH2018/server
-
-# Refused when true. Flux applies its own sync objects, so a suspend rendered on
-# the OCIRepository `homelab` would stop the source that has to fetch the commit clearing it,
-# and the renderer fails the render instead (scripts/renderer/renderer_lib/suspension.py). To
-# stop everything, suspend that OCIRepository by hand, with its resume beside it:
-# docs/deploy/flux-deploy-plane.md, *Recovering Flux by hand*. The builder's sync.yaml holds no suspend.
-flux_sync_suspend: false
-
-# True renders `verify-drill`, which follows an unsigned tag and must read Ready=False. False drops
-# it and `flux-deferred`'s prune deletes it, so that Kustomization keeps prune: true.
-flux_verify_drill: false
 
 # The flux-deletion drill pulls each fresh-cluster kit image with it; no workload runs it.
 flux_drill_crane_image: gcr.io/go-containerregistry/crane:v0.22.1@sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1

@@ -12,6 +12,7 @@ CENSUS_MEMBERS = frozenset(
     {
         "k8s/roles/traefik/templates/config/traefik.yml.j2",
         "k8s/templates/Dockerfile-sports-python.j2",
+        "hosts/components/host-maintenance/templates/systemd-units-check.sh.j2",
     }
 )
 

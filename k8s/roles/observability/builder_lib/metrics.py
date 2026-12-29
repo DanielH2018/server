@@ -273,7 +273,6 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
             "kube-state-metrics",
             8080,
             port_name="metrics",
-            extra_ports=[{"name": "telemetry", "port": 8081}],
             namespace=ctx["k8s_observability_namespace"],
         ),
     ]
@@ -439,11 +438,6 @@ def prometheus(ctx: Context) -> list[Manifest]:
     service = _pinned_service(
         ctx, "prometheus", ctx["observability_prometheus_cluster_ip"], [9090]
     )
-    # Headlamp's Prometheus plugin finds its backend by this label and queries it through
-    # the API server's service proxy; k8s/roles/headlamp/builder.py:prometheus_proxy_rbac holds the
-    # matching grant. Without the label the plugin loads and every chart is empty, with no
-    # error.
-    service["metadata"]["labels"] = {"headlamp-prometheus": "true"}
     return [
         _configmap(ctx, "prometheus-config", {"prometheus.yml": config}),
         *_rbac(ctx, "prometheus", rules),

@@ -11,15 +11,15 @@ SyslogLevel=notice
 User={{ sys_user }}
 # DECIDED: one-way and overwriting (operator, issue #3123). This host is the only writer that
 # counts, so --delete makes the far store match it.
-ExecCondition=/usr/bin/test -s {{ claude_code_memory_sync_dir }}/MEMORY.md
+ExecCondition=/usr/bin/test -s {{ claude_code_operator_memory_dir }}/MEMORY.md
 # --itemize-changes puts every changed or deleted file in the journal.
 #
 # DECIDED: the far store is read-only (operator, ADR-0031). --chmod=a-w makes a session's write
 # there fail at once instead of vanishing on the next run.
 ExecStart=/usr/bin/rsync -a --delete --mkpath --itemize-changes --chmod=a-w \
   -e "ssh -o BatchMode=yes -o ConnectTimeout=20" \
-  {{ claude_code_memory_sync_dir }}/ \
-  {{ claude_code_memory_sync_target }}:{{ claude_code_memory_sync_target_dir }}/
+  {{ claude_code_operator_memory_dir }}/ \
+  {{ claude_code_memory_sync_target }}:{{ claude_code_operator_memory_dir }}/
 # A run the ExecCondition skips writes nothing, so an empty store reads as a stopped timer: an empty
 # store is not healthy.
 {% from 'templates/timer-textfile.j2' import timer_textfile with context %}

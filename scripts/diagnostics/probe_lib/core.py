@@ -240,19 +240,23 @@ def get_status(
     config_body: str | None = None,
     timeout: float = observability.DEFAULT_TIMEOUT,
     resolve: str | None = None,
+    host: str | None = None,
 ) -> tuple[int, str]:
     """GET `url`, returning (http_status, body) instead of raising.
 
     For a caller that judges the status itself, such as postflight, which reports a 401 as a
     stale credential rather than a crash. `config_body` is a full `curl --config` body (e.g.
     `header = "X-Api-Key: ..."`) fed via stdin, so credentials stay out of argv. `resolve` is
-    a curl --resolve pin (k8s_endpoint's second element). Status 0 means curl itself failed:
-    connection refused, DNS, or a timeout.
+    a curl --resolve pin (k8s_endpoint's second element). `host` runs curl on that host over
+    ssh, as `config_get` does. Status 0 means curl itself failed: connection refused, DNS, a
+    timeout, or an ssh that did not connect.
     """
     argv = observability.curl_argv(url, timeout=timeout, resolve=resolve)
     argv[-1:-1] = ["-o", "-", "-w", "\n%{http_code}"]
     if config_body:
         argv[-1:-1] = ["--config", "-"]
+    if host:
+        argv = ssh_argv(host, shlex.join(argv))
     # `--max-time` bounds the transfer; the subprocess timeout backstops a curl that never starts
     # (wedged DNS, stalled TLS).
     try:

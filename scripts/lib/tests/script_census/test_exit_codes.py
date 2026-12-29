@@ -96,7 +96,6 @@ def _declared_values(prefix: str | tuple[str, ...]) -> set[int]:
         ("scripts/deploy_tools/runbook_gates.py", "RUNBOOK_GATES_"),
         ("scripts/secrets_mgmt/secret_rotation.py", "SECRET_ROTATION_"),
         ("scripts/dev/renovate_rebase.py", "RENOVATE_REBASE_"),
-        ("scripts/dev/renovate_branch_sweep.py", "RENOVATE_SWEEP_"),
         ("scripts/renderer/homelab_render.py", "RENDER_"),
         ("scripts/renderer/shadow_diff.py", "SHADOW_"),
         # `publish` and `unlanded` reuse 0-3 deliberately, so their rows are merged.

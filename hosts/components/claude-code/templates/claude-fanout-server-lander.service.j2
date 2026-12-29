@@ -9,8 +9,8 @@ Type=oneshot
 # The operator's user, because the batches' PRs are this account's, and review records are read
 # from its state directory on daniel-server.
 User={{ sys_user }}
-# DECIDED: the operator's checkout, not `claude_code_rc_workdir`. That is the agent's clone
-# wherever claude_code_user is the agent, and {{ sys_user }} cannot write there, nor use git in it.
+# DECIDED: the operator's checkout, not the agent's clone
+# (`claude_code_agent_user_clone_dir`): {{ sys_user }} cannot write there, nor use git in it.
 WorkingDirectory={{ claude_code_operator_checkout }}
 Environment=HOME=/home/{{ sys_user }}
 Environment=PATH=/home/{{ sys_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin

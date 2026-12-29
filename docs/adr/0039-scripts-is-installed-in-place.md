@@ -5,7 +5,6 @@ status: Accepted
 date: 2026-11-19
 governs:
   - ".claude/hooks/run-hook.sh#the hook's own scripts/ goes ahead of the venv's .pth"
-  - "scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py#a shared module keeps its own insert of `hosts/lib`"
 ---
 
 # How Scripts Import Each Other
@@ -86,10 +85,9 @@ first, and a module that tree lacks falls through to the venv's checkout. The op
   directory among its import roots. The landing gate therefore reads more paths as gate code, never
   fewer.
 - A module a host package copies (a `shared:` entry, such as `scripts/lib/longhorn_lib/`) is the
-  exception. No `lib` ships beside it, so it cannot import `lib.host_modules`. It keeps its own
-  insert of `hosts/lib`, which names a directory that does not exist on the host, and imports its
-  own package's siblings relatively (`from . import longhorn_backups`), which resolves the same on
-  the host and in the checkout.
+  exception. No `lib` ships beside it, so it cannot import `lib.host_modules`. It imports its own
+  package's siblings relatively (`from . import longhorn_backups`), which resolves the same on the
+  host and in the checkout.
 - A file a Job stages beside its siblings keeps the staged layout's bare import, as the
   `longhorn_lib` modules do on a host. The soak Job mounts `changed_set.py` beside `flux_soak.py`,
   and `scripts/renderer/tests/conftest.py` binds the bare name to the `deploy_tools.changed_set`
@@ -106,5 +104,3 @@ first, and a module that tree lacks falls through to the venv's checkout. The op
 
 - `.claude/hooks/run-hook.sh`, the `--project` leg's `PYTHONPATH`. That leg is the runner
   every session's guards go through, so it is where the running tree's root has to come first.
-- `scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py`, the shared module's own insert of
-  `hosts/lib`.

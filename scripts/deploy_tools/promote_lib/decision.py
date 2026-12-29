@@ -33,7 +33,6 @@ class Decision:
         prior_digest: `prod`'s digest before the move, empty on the first run.
         reset_digest: what a failed verification resets `prod` to: `last-good`'s digest.
             Empty on the first run.
-        clears_hold: the revert rule chose T, so a good verdict sets DEPLOY_HOLD to `none`.
         no_reset: the forward-only tags T changes against `last-good`. When any is named, a
             failed verification writes DEPLOY_HOLD as T's SHA alone and leaves `prod` on T.
         stateful: the snapshot roles T changes against `last-good`. When any is named, a
@@ -51,8 +50,6 @@ class Decision:
             commit when T supersedes.
         supersedes: P, `prod`'s commit, when T is promoted over P's verification in flight
             (D7.5); `tag` then tags T `superseding` before it moves `prod`. Else empty.
-        hold_read: the DEPLOY_HOLD value `decide` read: `none`, or the `failed=` hold the
-            revert rule passed. `tag` moves `prod` only while DEPLOY_HOLD still reads it.
         lost_settle: `prod`'s commit when the run that moved it ended without its `settle`,
             for the `reconcile` job. Else empty.
         lost_settle_digest: `prod`'s digest in that case, which `reconcile` requires `prod`
@@ -66,7 +63,6 @@ class Decision:
     prior: str = ""
     prior_digest: str = ""
     reset_digest: str = ""
-    clears_hold: bool = False
     no_reset: tuple[str, ...] = ()
     stateful: tuple[str, ...] = ()
     stateful_record: dict = field(default_factory=dict)
@@ -74,7 +70,6 @@ class Decision:
     bundles: dict[str, dict[str, bytes] | None] = field(default_factory=dict)
     recorded: Mapping[str, str] = field(default_factory=dict)
     supersedes: str = ""
-    hold_read: str = "none"
     lost_settle: str = ""
     lost_settle_digest: str = ""
 
@@ -100,12 +95,10 @@ def _promotion(
     prod_digest: str | None,
     last_good: str | None,
     lower: str | None,
-    held: tuple | None,
     target_bundle: dict[str, bytes] | None,
     prod_bundle: dict[str, bytes] | None,
     last_good_bundle: dict[str, bytes] | None = None,
     supersedes: str = "",
-    hold_read: str = "none",
 ) -> Decision:
     """The `promote` decision for T, with the two bundle pulls `verify` reuses.
 
@@ -176,14 +169,12 @@ def _promotion(
         prior=prod or "",
         prior_digest=prod_digest or "",
         reset_digest=last_good or "",
-        clears_hold=held is not None,
         no_reset=tuple(sorted(no_reset)),
         stateful=tuple(record["stateful"]),
         stateful_record=record,
         bundles={"prod": against, "target": target_bundle, "last-good": soak_base},
         recorded=recorded,
         supersedes=supersedes,
-        hold_read=hold_read,
     )
 
 

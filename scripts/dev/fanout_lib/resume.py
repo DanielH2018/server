@@ -386,9 +386,7 @@ def resume_command(b: Batch, rung: sizing.Rung = sizing.DEFAULT) -> str:
             launch_mod._step(
                 f"cat > {wt}/{launch_mod.RESUME_REQUEST}", "request write"
             ),
-            launch_mod.systemd_run_command(
-                b.batch, target, review=True, rung=rung, resume=True
-            ),
+            launch_mod.systemd_run_command(b.batch, target, rung=rung, resume=True),
         ]
     )
 
@@ -484,9 +482,7 @@ def _resume_locked(
     good = readings(tools, registered, [b.host], root)
     if isinstance(good, int):
         return good
-    placed = placement(
-        [b.batch], good, b.host, root, tools.multiplexed(), lambda *_: b.user
-    )
+    placed = placement([b.batch], good, b.host, root, lambda *_: b.user)
     if placed is None:
         return FANOUT_PLACE_NOTHING_PLACED
     try:

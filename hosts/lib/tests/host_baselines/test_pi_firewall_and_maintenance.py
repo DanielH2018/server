@@ -164,21 +164,19 @@ def test_the_weekly_reboot_refuses_while_reconcile_validation_failed(package, tm
     assert calls == []
 
 
-def test_reconcile_adopts_the_pis_ansible_era_rules_and_deletes_the_stale_allows(
+def test_reconcile_adopts_the_pis_ansible_era_rules_in_place(
     package, tmp_path, context
 ):
     node = seeded_pi(package, tmp_path)
     lan = context["lan_subnet"]
     hosts = context["hosts"]
     metrics = "allow from {} to any port 9100 proto tcp"
-    # The Pi's rules as the Ansible tasks wrote them, plus the WireGuard allow added by hand.
+    # The Pi's ssh rules as the Ansible tasks wrote them, plus the WireGuard allow added by hand.
     node.state["ufw"] = {
         "active": True,
         "rules": [
             [LAN.format(lan=lan), ""],
             ["limit 22/tcp", ""],
-            [metrics.format(lan), "optimize_pi: node_exporter"],
-            ["allow 51820/udp", ""],
             ["allow 51822/udp", ""],
         ],
         "fail": [],

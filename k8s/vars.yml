@@ -65,6 +65,12 @@ k8s_loki_image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb99
 # that Alpine release. The next hand change here takes the plain `-alpine` tag instead.
 k8s_postgres_image: postgres:19.0-alpine3.24@sha256:aa5f1dbf672ed8bedc75f350272ce9614808adb0891aeed17ddcc7178b210cb4
 k8s_wireguard_image: lscr.io/linuxserver/wireguard:1.0.20260223-r0-ls134@sha256:8788ed1dbd7987b8bd2bf099bc0b5fe575d6ed3182001ffd9f8bd04b99911f0b
+# The Mullvad mod and relay location of every `wireguard` sidecar. The mod is pinned like an
+# image, by the manifest digest, which is not the layer digest the sidecar logs. Renovate does not
+# track it: to update it, set the digest the registry gives for the `wireguard-mullvad` tag here.
+# A new digest downloads at the next start.
+k8s_wireguard_mod: linuxserver/mods:wireguard-mullvad@sha256:a4e68adaad6595913e3a9af9c2807b4ff4e32dbeef956d5ea43a7e79a98d8649
+k8s_wireguard_location: us-qas
 # Four readers derive from this map: sidecar username, machine registration, scrape jobs, netpol
 # :6060.
 crowdsec_k8s_sidecar_agents:
@@ -180,11 +186,8 @@ k8s_ghcr_pull_host: ghcr.io/danielh2018
 # nodes is accepted (own hosts, own switch); zot's own node reaches the loopback hostPort instead.
 k8s_zot_cluster_ip: 10.43.51.15
 k8s_zot_port: 5006
-# The node zot runs on, whose containerd reaches it on the loopback hostPort. Follows the
-# cluster so staging never pulls from the prod zot.
+# The node zot runs on, whose containerd reaches it on the loopback hostPort.
 k8s_zot_node: "{{ k8s_primary_node }}"
-# Loopback only: zot serves plain HTTP.
-k8s_zot_host_ip: 127.0.0.1
 # The upstreams zot syncs on demand, each served under `<prefix>/`: zot ignores containerd's
 # `ns=` parameter, so one zot cannot tell two registries' same-named repositories apart
 # otherwise. `host` is the registry name an image ref carries. zot's sync config, its tagger

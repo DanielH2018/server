@@ -6,7 +6,6 @@ transport, so the apply gate is checked where a DELETE would actually be sent.
 Run: uv run pytest k8s/roles/karakeep/tests
 """
 
-import ast
 import io
 import json
 import urllib.parse
@@ -18,6 +17,7 @@ import pytest
 import yaml
 
 import karakeep_archive_pruner
+import karakeep_time_tagger
 
 ROLE = Path(__file__).resolve().parents[1]
 NOW = datetime(2026, 10, 12, 12, 0, tzinfo=UTC)
@@ -163,19 +163,7 @@ def test_a_bookmark_of_the_wrong_shape_aborts_before_any_change(malform):
 
 
 def test_the_auto_tag_default_names_every_tag_the_time_tagger_attaches():
-    tree = ast.parse((ROLE / "files" / "karakeep-time-tagger.py").read_text())
-    attached = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and any(
-            getattr(t, "id", None) == "TIME_TAGS" for t in node.targets
-        ):
-            attached |= set(ast.literal_eval(node.value))
-        if isinstance(node, ast.FunctionDef) and node.name == "estimate_reading_time":
-            attached |= {
-                r.value.value
-                for r in ast.walk(node)
-                if isinstance(r, ast.Return) and isinstance(r.value, ast.Constant)
-            }
-    assert {"0-1m", "0-5m", "30m+"} <= attached  # Both name sets were read.
     defaults = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())
-    assert set(defaults["karakeep_k8s_pruner_auto_tags"]) == attached
+    assert set(defaults["karakeep_k8s_pruner_auto_tags"]) == set(
+        karakeep_time_tagger.TIME_TAGS
+    )

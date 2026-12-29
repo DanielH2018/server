@@ -3,7 +3,8 @@
 Each caller role lists its builds in an `image_builder_builds` default
 (`scripts/renderer/renderer_lib/task_inputs.py:image_contexts`).
 `scripts/renderer/builders/image_context.py:context_data` turns each build into its context:
-the rendered `Dockerfile` plus the files it COPYs. The renderer writes those contexts
+the rendered `Dockerfile` plus the files it COPYs. A source in `image_builder_context_files`
+may be a folder, which goes into the context whole. The renderer writes those contexts
 and their content tags, and promote's `images` job
 (`scripts/deploy_tools/ci_images.py`) builds each one and pushes it to GHCR. A build's
 variables hold no secret key (`scripts/renderer/renderer_lib/task_inputs.py:site_variables`),

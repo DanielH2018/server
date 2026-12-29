@@ -35,7 +35,6 @@ BUILT_IMAGES = frozenset(
         "homelab-mcp",
         "ical-proxy",
         "jupyterlab",
-        "karakeep",
         "lidarr",
         "n8n",
         "n8n-runners",

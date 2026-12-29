@@ -30,7 +30,8 @@ name one timer, one of them holds the schedule and the deadline, and the other r
 The component's templates read `checks["<check>"].on_calendar`, `.every` and `.deadline_s`. A
 component that borrows another through `component:` also has each of its checks whose timer it
 enables. A timer the component's `files:` does not ship is written here, with the schedule and
-nothing else; a timer with a setting of its own, such as `Persistent=`, keeps its file.
+nothing else; a timer with a setting of its own, such as `Persistent=`, keeps its file, and the
+render refuses a shipped file that holds no such setting.
 
 The deadline is then read back from the producer: the timer's service, and the packaged files
 that service names. The render fails when they do not name the check, or when what the timer or
@@ -65,6 +66,8 @@ _EVERY = re.compile(r"([1-9]\d*)min")
 # An `OnCalendar=` that repeats every N minutes of each hour, as `*:0/5` or `*-*-* *:07/15:00`.
 _MINUTE_STEP = re.compile(r"(?:\*-\*-\* )?\*:(\d{1,2})/([1-9]\d?)(?::00)?")
 _SCHEDULE = ("on_calendar", "every", "deadline_s")
+# Every setting a timer `_timer` writes holds.
+_WRITTEN_KEYS = frozenset({"Description", "OnCalendar", "AccuracySec", "WantedBy"})
 _DEADLINES = (
     r"^\s*(?:Environment=)?(?:DEADLINE_S|deadline_s)\s*=\s*(\d+)$",
     r'"deadline_s":\s*(\d+)',
@@ -174,6 +177,7 @@ def add_checks(package: Package, directory: Path, checks: dict[str, dict]) -> No
         RenderRefused: Another component of the package lists one of the checks.
     """
     enabled = package.enable_links()
+    written = set()
     for name, entry in checks.items():
         check = Check(**entry)
         if check.timer not in enabled:
@@ -184,6 +188,24 @@ def add_checks(package: Package, directory: Path, checks: dict[str, dict]) -> No
         unit = str(UNIT_DIR / check.timer)
         if unit not in package.files:
             package.files[unit] = (_timer(directory.name, check).encode(), 0o644)
+            written.add(unit)
+        elif unit not in written and _holds_only_a_schedule(
+            package.files[unit][0].decode()
+        ):
+            raise RenderRefused(
+                f"{directory.name}: {check.timer} holds only a schedule, which its `checks:` "
+                "entry gives, so delete the file and its `files:` entry"
+            )
+
+
+def _holds_only_a_schedule(unit: str) -> bool:
+    """Whether `unit` is an `OnCalendar=` timer with no setting `_timer` would not write."""
+    keys = {
+        line.partition("=")[0].strip()
+        for line in unit.splitlines()
+        if "=" in line and not line.startswith(("#", ";"))
+    }
+    return "OnCalendar" in keys and keys <= _WRITTEN_KEYS
 
 
 def _timer(component: str, check: Check) -> str:
