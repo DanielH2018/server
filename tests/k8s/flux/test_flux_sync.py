@@ -1,7 +1,6 @@
-"""The flux role's sync objects (the builder's `sync.yaml`): no suspend, the drill, the signer.
+"""The flux role's sync objects (the builder's `sync.yaml`): no suspend and the signer.
 
 - the sync render carries no `suspend` key;
-- the `verify-drill` OCIRepository renders only with its lever on, and is no Discord source;
 - the OCIRepository admits exactly the signer `promote.py` verifies;
 - the break-glass lever moves `homelab` to zot and leaves `last-good`, the soak Job's base, alone.
 
@@ -70,23 +69,6 @@ def test_suspend_offences_is_flagged_on_a_rendered_suspend():
         "OCIRepository/homelab suspend=True",
         "OCIRepository/last-good suspend=False",
     ]
-
-
-def _names(docs: list[dict], kind: str) -> set[str]:
-    return {d["metadata"]["name"] for d in docs if d["kind"] == kind}
-
-
-def test_verify_drill_renders_only_while_its_lever_is_on():
-    # fact: k8s/roles/flux/CLAUDE.md#The verify drill
-    assert _names(_sync_docs(flux_verify_drill=False), "OCIRepository") == {
-        "homelab",
-        "last-good",
-    }
-    assert _names(_sync_docs(flux_verify_drill=True), "OCIRepository") == {
-        "homelab",
-        "last-good",
-        "verify-drill",
-    }
 
 
 def identity_admits(docs: list[dict], subject: str, issuer: str) -> bool:

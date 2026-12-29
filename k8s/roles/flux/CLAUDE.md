@@ -186,17 +186,10 @@ statuses. `docs/deploy/flux-deploy-plane.md` describes each object.
 
 ## The verify drill
 
-`flux_verify_drill: true` renders a second OCIRepository, `verify-drill`, which follows the
-unsigned tag that a `verify_drill` dispatch of `promote` pushes. It must read Ready=False with
-a verification error. The way out
-is the lever set back to `false`: the render drops the document
-(`tests/k8s/flux/test_flux_sync.py::test_verify_drill_renders_only_while_its_lever_is_on`), and
-`flux-deferred`'s prune deletes `ocirepository/verify-drill` at its next reconcile after the
-promotion.
-
-`flux-deferred` renders `wait: true`, so the check after a Flux upgrade does not use the lever.
-It applies the object by hand: `docs/deploy/flux-deploy-plane.md`, *After each Flux upgrade,
-run the signature drill*.
+A `verify_drill` dispatch of `promote` pushes an unsigned bundle to the tag `verify-drill`. The
+check after a Flux upgrade points a hand-applied OCIRepository at it, which must read
+Ready=False with a verification error: `docs/deploy/flux-deploy-plane.md`, *After each Flux
+upgrade, run the signature drill*.
 
 **What the dispatch checks.** `publish` pushes with `--reproducible`, so a drill at the commit
 `prod` already carries would reuse `prod`'s signed digest. The drill push therefore carries the

@@ -70,9 +70,6 @@ in every case:
 sudo k3s kubectl -n flux-system delete ocirepository verify-drill
 ```
 
-Do not use the `flux_verify_drill` lever for this check. `flux-deferred` waits on each object
-it applies, so a `verify-drill` that reads Ready=False there holds that Kustomization not Ready.
-
 A regenerated `k8s/roles/flux/files/gotk-components.yaml` also runs CI's
 `sops-manifest-type-proof` job, which applies the file to a kind cluster. The bump PR shows
 whether the new controllers still deliver a whole secret byte for byte
@@ -633,7 +630,7 @@ step 1, or run them from another logged-in machine.
 
     Once the hold is settled, read `prod`'s commit without the cluster, from the
     `org.opencontainers.image.revision` key of `prod`'s manifest in GHCR. Render at that
-    commit, in placeholder mode, with `flux_verify_drill` false. Name every published tag with
+    commit, in placeholder mode. Name every published tag with
     `--role`, as `promote`'s *Build the bundle* step does: a render without `--role` writes
     `cluster/` alone, and steps 6 and 9 need its `flux/` files.
 

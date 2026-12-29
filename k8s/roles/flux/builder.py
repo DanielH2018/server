@@ -246,18 +246,11 @@ def sync(ctx: Context) -> list[Manifest]:
         )
     else:
         homelab = _followed(ctx, "homelab", ctx["flux_artifact_tag"])
-    # While the lever is false the render drops `verify-drill`. No Kustomization reads it.
-    drill = (
-        [_followed(ctx, "verify-drill", "verify-drill")]
-        if ctx["flux_verify_drill"]
-        else []
-    )
     return [
         homelab,
         # `settle` moves the `last-good` tag to each verified commit. No Kustomization
         # reads it.
         _followed(ctx, "last-good", "last-good"),
-        *drill,
         {
             "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
             "kind": "Kustomization",

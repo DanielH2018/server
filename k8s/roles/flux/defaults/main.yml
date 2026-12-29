@@ -101,9 +101,5 @@ render_sops_manifests: [github-status-secret.yaml]
 # The repository notification-controller posts commit statuses to.
 flux_github_repository_url: https://github.com/DanielH2018/server
 
-# True renders `verify-drill`, which follows an unsigned tag and must read Ready=False. False drops
-# it and `flux-deferred`'s prune deletes it, so that Kustomization keeps prune: true.
-flux_verify_drill: false
-
 # The flux-deletion drill pulls each fresh-cluster kit image with it; no workload runs it.
 flux_drill_crane_image: gcr.io/go-containerregistry/crane:v0.22.1@sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1
