@@ -15,7 +15,7 @@ register does not read. This tool counts what recurs and files it.
 
 ## Alert recurrence
 
-`backprop.py alerts` reads 7 days of `ALERTS` through
+`backprop.py alerts` reads 7 days of firing alerts, metric and log rules alike, through
 `scripts/diagnostics/probe_lib/alerts.py:alert_episodes`, the code behind
 `probe.py alerts`. An alert is a gap when its cleared episodes reach its budget:
 
@@ -23,6 +23,8 @@ register does not read. This tool counts what recurs and files it.
   (`EPISODE_BUDGET`).
 - A one-step episode does not count.
 - A shadow alert is left out, because it pages nobody.
+- A log alert on a security event (`UNFILED_ALERTS`) is left out, because the register is public.
+  Each one already posts when it fires.
 - An alert firing now is left out whole. A live incident belongs to the pager and the
   triage poller.
 
