@@ -1,13 +1,10 @@
 """Service checks for monitor-bridge.
 
-Covers n8n, the *arrs, Prowlarr, Maintainerr and the Home Assistant
-heartbeat with its ip_ban arm.
+Covers n8n, the *arrs, Prowlarr and Maintainerr.
 
 Slice 7 of the check.py split. Reads config as `cfg.X`, queries through its `src` argument
 (`bridge.sources.Sources`, which a test replaces with a fake) and reads its streak counters as
-`src.state` (`bridge.streaks.State`), which every fake carries zeroed; the verdicts it
-from-imports from verdicts.service are patched on THIS module, where they are bound. Rule
-and enforcement: bridge/config.py's header.
+`src.state` (`bridge.streaks.State`), which every fake carries zeroed.
 """
 
 from datetime import datetime, timezone
@@ -18,10 +15,8 @@ from bridge.sources import Sources
 import bridge.streaks
 from bridge.common import sanitize
 from bridge.parsing import parse_duration
-from bridge.types import CheckResult, as_object, as_object_list, optional_object
+from bridge.types import CheckResult, as_object, as_object_list
 from verdicts.service import (
-    ha_ban_verdict,
-    ha_heartbeat_fresh,
     indexers_down,
     maintainerr_errors,
     maintainerr_window_s,
@@ -243,70 +238,3 @@ def check_prowlarr_indexers(cfg: Config, src: Sources) -> tuple[bool, str]:
         len(name_by_id),
         cfg.PROWLARR_INDEXER_MIN_DOWN_MIN,
     )
-
-
-def with_ha_ban(cfg: Config, src: Sources, ok: bool, msg: str) -> CheckResult:
-    """Fold the ip_ban arm into a heartbeat verdict, ban winning the message.
-
-    Folded into this check rather than given its own: a ban is an HA fault, which is what this
-    check already reports.
-
-    The ban arm skips down_streak, because a ban is a discrete event that a second cycle cannot
-    confirm. It reports the ban EVENT, not the ban STATE: it self-clears HA_BAN_WINDOW after the
-    ban, although the entry survives in /config/ip_bans.yaml.
-
-    DECIDED: fails OPEN on a Loki error rather than gating ha_heartbeat on Loki, because a Loki
-    gate would blind the real heartbeat during a Loki outage.
-    """
-    arms = [] if ok else ["heartbeat"]
-    try:
-        banned = src.loki_count(cfg.HA_BAN_SELECTOR, cfg.HA_BAN_WINDOW)
-    except Exception as e:
-        return CheckResult(ok, "%s, ip_ban arm unavailable (%s)" % (msg, e), arms)
-    ban_ok, ban_msg = ha_ban_verdict(banned, cfg.HA_BAN_WINDOW)
-    if ban_ok:
-        return CheckResult(ok, "%s, %s" % (msg, ban_msg), arms)
-    return CheckResult(False, "%s | %s" % (ban_msg, msg), arms + ["ip_ban"])
-
-
-def check_ha_heartbeat(
-    cfg: Config, src: Sources, now: datetime | None = None
-) -> CheckResult:
-    """Poll HA's automation-driven heartbeat over the apps network (Bearer token).
-
-    Empty HA_URL/HA_TOKEN -> disabled (stays up), like check_n8n.
-
-    Hysteresis (HA_CONSECUTIVE, like DISCORD_CONSECUTIVE): a planned redeploy takes HA's REST
-    API unreachable for ~120s and then leaves the automation scheduler a beat behind, so a
-    single cycle can read unreachable OR stale — a transient that should NOT page. Only the
-    HA_CONSECUTIVE'th consecutive down cycle pushes `down`; earlier ones push `up` with a
-    "streak n/N" msg, and one fresh read resets the streak. A genuinely wedged or auth-broken
-    HA stays bad across cycles and still pages. The unreachable-API exception is caught HERE
-    (not left to run_once) so the recreate-window connection error rides the same grace as
-    staleness — both are the deploy, not a wedge.
-    """
-    if not cfg.HA_URL or not cfg.HA_TOKEN:
-        return CheckResult(True, "HA heartbeat monitoring disabled (no URL/token)")
-    try:
-        state = optional_object(
-            src.get_json(
-                cfg.HA_URL + "/api/states/" + cfg.HA_HEARTBEAT_ENTITY,
-                headers={"Authorization": "Bearer " + cfg.HA_TOKEN},
-            ),
-            "HA heartbeat state",
-        )
-        ok, msg = ha_heartbeat_fresh(state, cfg.HA_HEARTBEAT_MAX_AGE_S, now=now)
-    except (
-        Exception
-    ) as e:  # unreachable/auth -> route through the streak, don't page yet
-        ok, msg = False, "HA API unreachable: %s" % e
-    if ok:
-        src.state.down_streaks["ha"] = 0
-        return with_ha_ban(cfg, src, True, msg)
-    src.state.down_streaks["ha"], ok, msg = bridge.streaks.down_streak(
-        src.state.down_streaks.get("ha", 0),
-        cfg.HA_CONSECUTIVE,
-        msg,
-        "deploy/restart grace",
-    )
-    return with_ha_ban(cfg, src, ok, msg)

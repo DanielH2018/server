@@ -55,14 +55,13 @@ through Lidarr's `/api/v1/queue/bulk` with `removeFromClient`, `blocklist` and
   `GRACE_CYCLES`. Past `MAX_ACTIONS_PER_CYCLE` such torrents, the cycle removes the longest idle
   and leaves the rest to the next cycle. A dead torrent never clears itself, so a hold would never
   release.
-- **A dead release can come back.** Lidarr 3.1.6 grabs a release again after it is on the blocklist, because it
-  compares info hashes case-sensitively
-  ([Lidarr/Lidarr#6187](https://github.com/Lidarr/Lidarr/issues/6187)). A dead torrent can
-  therefore loop every two to three hours. The operator ruled on 2026-12-06 to wait for the
-  upstream fix, [Lidarr/Lidarr#6190](https://github.com/Lidarr/Lidarr/pull/6190), rather than skip
-  the new search. A skip saves one search per loop and frees no album, because Lidarr still ranks
-  the same release first. [The Lidarr pin bump](https://github.com/DanielH2018/server/issues/11532)
-  is an open issue.
+- **A release on the blocklist is refused.** Lidarr 4 compares info hashes without regard to case
+  ([Lidarr/Lidarr#6190](https://github.com/Lidarr/Lidarr/pull/6190)), and
+  [the Lidarr pin bump](https://github.com/DanielH2018/server/issues/11532) records such a
+  release refused on build `4.0.0.5292`. A title can still repeat as another torrent. When one repeats,
+  check whether the info hash is the same, because the same hash twice is a new fault. The actuator
+  searches again after every removal, by the operator's ruling of 2026-12-06: a skip would save one
+  search and free no album.
 - **Its own failure.** An unreachable Lidarr or qbittorrent fails the cycle's verdict, and the
   message still carries the Sonarr and Radarr verdict beside the error. An unreachable Sonarr or
   Radarr does not stop this actuator.

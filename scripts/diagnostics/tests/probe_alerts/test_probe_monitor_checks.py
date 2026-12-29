@@ -1,7 +1,7 @@
 """Tests for `probe.py monitors --checks`, the per-check verdict view.
 
-The series are in the shape Prometheus returns for `monitor_checks.CHECK_QUERY`; the streak
-line is one monitor-bridge logged on 2026-11-15.
+The series are in the shape Prometheus returns for `monitor_checks.CHECK_QUERY`, and the streak
+line in the shape monitor-bridge logs.
 """
 
 import argparse
@@ -13,8 +13,8 @@ from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
 
 NOW = 1794777200.0
 STREAK = (
-    "OK   ha_heartbeat - down streak 1/2 (deploy/restart grace): HA API unreachable: "
-    "home-assistant.homelab.svc.cluster.local:8123: <urlopen error timed out>"
+    "OK   arr_queue - down streak 1/3 (deploy/restart grace): sonarr: "
+    "<urlopen error timed out>"
 )
 
 
@@ -33,9 +33,7 @@ def _check(name, value=1, age=60, deadline=900, details=()):
     return out + [s("homelab_check_detail", 1, detail=d) for d in details]
 
 
-def _report(
-    series, held=None, gates=None, names=None, rules=None, only="", suppressed=None
-):
+def _report(series, held=None, gates=None, names=None, rules=None, only=""):
     rows = monitor_checks.rows_of(series)
     return monitor_checks.report(
         rows,
@@ -43,7 +41,6 @@ def _report(
         table_names=list(rows) if names is None else list(names),
         rules={n: [] for n in rows} if rules is None else rules,
         held={} if held is None else held,
-        suppressed={} if suppressed is None else suppressed,
         now=NOW,
         only=only,
     )
@@ -91,16 +88,16 @@ def test_a_run_older_than_its_deadline_is_stale_and_fails():
 
 
 def test_a_streak_line_from_the_rows_newest_cycle_is_its_note():
-    rows = monitor_checks.rows_of(_check("ha_heartbeat", age=60))
+    rows = monitor_checks.rows_of(_check("arr_queue", age=60))
     held = monitor_checks.streaks([(int((NOW - 62) * 1e9), STREAK)], rows)
-    assert held == {"ha_heartbeat": "down streak 1/2"}
-    text, code = _report(_check("ha_heartbeat", age=60), held=held)
+    assert held == {"arr_queue": "down streak 1/3"}
+    text, code = _report(_check("arr_queue", age=60), held=held)
     assert code == PROBE_OK
-    assert _line(text, "ha_heartbeat").endswith("down streak 1/2")
+    assert _line(text, "arr_queue").endswith("down streak 1/3")
 
 
 def test_a_streak_line_from_an_older_cycle_is_dropped():
-    rows = monitor_checks.rows_of(_check("ha_heartbeat", age=60))
+    rows = monitor_checks.rows_of(_check("arr_queue", age=60))
     assert monitor_checks.streaks([(int((NOW - 360) * 1e9), STREAK)], rows) == {}
 
 
@@ -149,25 +146,3 @@ def test_no_check_series_is_unreadable():
             argparse.Namespace(dry_run=False, checks=""), fetch=empty
         )
     assert exc.value.code == PROBE_UNREADABLE
-
-
-def test_a_row_behind_a_dead_exporter_is_skipped_not_down():
-    up = [{"metric": {"job": "node", "instance": "daniel-box"}, "value": [NOW, "0"]}]
-    suppressed = monitor_checks.suppressed_checks(up, {"node": {"host_packages"}})
-    text, code = _report(_check("host_packages", 0), suppressed=suppressed)
-    assert code == PROBE_OK
-    assert _line(text, "host_packages").endswith("skipped: exporter node down")
-
-
-def test_an_unread_up_leaves_the_row_down_and_says_why():
-    text, code = _report(_check("host_packages", 0), suppressed="curl: timed out")
-    assert code == PROBE_FAILED
-    assert (
-        "exporter state unread, so no row reads skipped by one: curl: timed out" in text
-    )
-    assert _line(text, "host_packages").endswith("down")
-
-
-def test_the_real_exporter_map_names_host_packages_under_node():
-    source = monitor_checks.CHECK_MODULE.read_text()
-    assert "host_packages" in monitor_checks.exporter_dependent(source)["node"]

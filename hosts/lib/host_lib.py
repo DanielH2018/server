@@ -46,8 +46,7 @@ LOCAL_BIN = "/usr/local/bin"
 KUBECTL_TIMEOUT_RC = 124
 KUBECTL_UNRUNNABLE_RC = 125
 
-# Discord rejects over 2000 characters with HTTP 400. monitor-bridge's bridge/common.py carries the
-# pod-side twin (`clamp_discord`); the two ship separately, so edit both together.
+# Discord rejects over 2000 characters with HTTP 400.
 DISCORD_MAX = 1900
 DISCORD_TRUNCATED = "\n…(truncated)"
 
