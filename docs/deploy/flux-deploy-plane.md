@@ -377,9 +377,7 @@ that the flux role's builder writes (`k8s/roles/flux/builder.py:sync`), after `f
 
 A renderer test pins the two `OCIRepository` objects' URL, `ref` and `verify` block to these values
 (`scripts/renderer/tests/manifests/test_renderer_bootstrap_documents.py`), so a change to them fails CI
-rather than cutting Flux off from its source. The renderer refuses `flux_sync_suspend: true`:
-Flux would apply the suspend to its own source and could never fetch the commit that clears
-it. To stop all reconciliation, suspend the `OCIRepository` `homelab` by hand, as *Recovering
+rather than cutting Flux off from its source. To stop all reconciliation, suspend the `OCIRepository` `homelab` by hand, as *Recovering
 Flux by hand* says, with its resume beside it.
 
 The signature drill applies `verify-drill` by hand, as *After each Flux upgrade, run the
@@ -486,9 +484,7 @@ components. The restored controller would re-apply them from `prod` at its next 
 Suspend the `OCIRepository` `homelab`. Every Kustomization reads its revision from that one
 source, so none gets a new revision. Each still corrects drift at its interval against the
 revision it holds. Suspending the root alone would not stop anything, because each child
-reconciles its own source revision. The renderer refuses `flux_sync_suspend: true`, because
-Flux would apply that suspend to its own source and never fetch the commit that clears it, so
-this hand suspend is the only stop:
+reconciles its own source revision. This hand suspend is the only stop:
 
 ```bash
 sudo k3s kubectl -n flux-system patch ocirepository homelab --type merge --field-manager=homelab-operator -p '{"spec":{"suspend":true}}'
@@ -768,8 +764,7 @@ condition and the recorded exception.
 ### Why the root is withheld, not suspended
 
 The root comes
-from a hand apply of its render, which carries no `spec.suspend`: the renderer refuses a
-suspended sync render, and it never renders `suspend: false`. A root applied and then
+from a hand apply of its render, which carries no `spec.suspend`. A root applied and then
 suspended with the `homelab-operator` patch could reconcile between the two commands and
 provision empty PVCs under the backed-up names. A root that does not exist cannot. Step 9's
 apply is the resume.

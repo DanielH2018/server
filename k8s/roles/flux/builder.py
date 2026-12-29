@@ -4,10 +4,8 @@
 installs, so the Kustomization `flux-deferred` applies it once `flux` reads Ready, and the
 root `homelab` applies `flux-deferred` in turn.
 
-No object renders `spec.suspend`. The renderer refuses `flux_sync_suspend: true`
-(`scripts/renderer/renderer_lib/suspension.py`), because Flux would suspend its own source
-and never fetch the commit that clears it. An explicit `suspend: false` would take the field
-back from an operator's hand suspend.
+No object renders `spec.suspend`: an explicit `suspend: false` would take the field back from
+an operator's hand suspend. To stop everything, suspend the OCIRepository `homelab` by hand.
 """
 
 from lib.guard_jinja_env import ansible_bool

@@ -101,13 +101,6 @@ render_sops_manifests: [github-status-secret.yaml]
 # The repository notification-controller posts commit statuses to.
 flux_github_repository_url: https://github.com/DanielH2018/server
 
-# Refused when true. Flux applies its own sync objects, so a suspend rendered on
-# the OCIRepository `homelab` would stop the source that has to fetch the commit clearing it,
-# and the renderer fails the render instead (scripts/renderer/renderer_lib/suspension.py). To
-# stop everything, suspend that OCIRepository by hand, with its resume beside it:
-# docs/deploy/flux-deploy-plane.md, *Recovering Flux by hand*. The builder's sync.yaml holds no suspend.
-flux_sync_suspend: false
-
 # True renders `verify-drill`, which follows an unsigned tag and must read Ready=False. False drops
 # it and `flux-deferred`'s prune deletes it, so that Kustomization keeps prune: true.
 flux_verify_drill: false

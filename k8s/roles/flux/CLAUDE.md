@@ -27,14 +27,11 @@ which is the operator's view.
   reaches `flux` alone (`scripts/renderer/renderer_lib/bundle.py:flux_files`, its decision
   marker), so a sync object the render drops is pruned.
 
-## The renderer refuses `flux_sync_suspend: true`, so the operator suspends by hand
+## To stop everything, the operator suspends by hand
 
-The renderer refuses `flux_sync_suspend: true` (`scripts/renderer/renderer_lib/suspension.py`),
-and the builder's `sync.yaml` holds no `spec.suspend`. Flux applies these objects itself, so a suspend
-from the render would stop the OCIRepository that has to fetch the commit clearing it. An
-explicit `false` would take the field back from a hand suspend at the next reconcile of
-`flux-deferred`. To stop everything, the operator suspends the OCIRepository `homelab` by hand,
-with its resume beside it: `docs/deploy/flux-deploy-plane.md`, *Recovering Flux by hand*.
+The builder's `sync.yaml` holds no `spec.suspend`, so to stop everything, suspend the
+`OCIRepository` `homelab` by hand, with its resume beside it:
+`docs/deploy/flux-deploy-plane.md`, *Recovering Flux by hand*.
 
 ## No agent token ever carries `write:packages`
 
