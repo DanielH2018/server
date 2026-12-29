@@ -189,7 +189,6 @@ claude_code_agent_memory_seed_strip: "{{ claude_code_operator_checkout }}/"
 # The agent gets no hooks. The subset is copied from the deployed ~/.claude, not chezmoi's source;
 # this flag gates only the operator import line in templates/agent-user-claude-md.j2.
 claude_code_agent_operator_config: true
-claude_code_agent_operator_config_src: /home/{{ sys_user }}/.claude
 
 # The agent takes the operator's dotfiles through chezmoi (`agent` flag), not the subset above.
 # A dotfiles source without the flag is refused and the agent keeps what it had.
@@ -283,14 +282,12 @@ claude_code_artifacts_sync_alert_after_failures: 12
 claude_code_rootq_users:
   - "{{ sys_user }}"
 claude_code_rootq_script: /usr/local/sbin/homelab-rootq
-claude_code_rootq_shim: /usr/local/bin/rootq
 
 # `sudo` is no route for the agent (NoNewPrivileges=yes); a root helper per socket connection runs
 # the same script.
 claude_code_rootq_socket_group: homelab-rootq
 claude_code_rootq_socket_path: /run/homelab-rootq.sock
 claude_code_rootq_socket_helper: /usr/local/libexec/homelab-rootq-socket
-claude_code_rootq_socket_client: /usr/local/bin/rootq-socket
 
 # A run, not a rules.d file: augenrules stops at the first watch whose directory is missing, taking
 # the host-hardening watches down. False removes the watches under the two keys on the next run.

@@ -12,10 +12,6 @@ ssh_config_path: /etc/ssh/sshd_config.d/50-cloud-init.conf
 # peer's package pins it to server_ip with `from=`, so a copy taken off this host logs in nowhere.
 ssh_machine_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAININFnXfrEYt6NHTnBAUg8I38Mr7IcE6irEBYRFSVcN4
 has_fwupd: true
-
-# Developer environment, opted in (both default false in hosts/vars.yml).
-has_github_cli: true
-has_chezmoi: true
 # The only memory store sessions write; the timer copies it one-way, overwriting, to daniel-server.
 claude_code_memory_sync_enabled: true
 claude_code_fanout_server_lander_enabled: true
@@ -35,7 +31,7 @@ claude_code_agent_dryrun_enabled: true
 # claude-cgroup-metrics.sh counts uid-1000 `claude` processes; no alert rule reads that count.
 claude_code_login_uids: []
 claude_code_watch_uids: ["{{ claude_code_login_uid }}"]
-# `has_igpu` is deliberately unset: it is the Docker-side switch; k8s workloads use render_gid.
+# `has_igpu` is deliberately unset, so no i915 option ships; k8s workloads use render_gid.
 # The `render` group GID on this host; a wrong value gives EACCES on open (EPERM is the cgroup
 # filter).
 render_gid: 993
