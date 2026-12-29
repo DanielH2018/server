@@ -800,8 +800,8 @@ C-4b waits on D6, but nothing from C-1 to C-7 waits on C-4b.
 - **Operator-only steps.** Any step that decrypts, approves an ADR, or changes GitHub
   settings is marked **operator-only**.
 - **No stage cluster.** The `daniel-stage` guest was retired on 2026-09-29
-  ([the archived staging page](../archive/staging-cluster.md);
-  `scripts/lib/kubectl.py:RETIRED_CLUSTER_NODES`). No step may gate on a stage run. A proof
+  ([the archived staging page](../archive/staging-cluster.md)). No step may gate on a stage
+  run. A proof
   that needs a running cluster names one of three substitutes and says why it suffices:
   - a throwaway kind or k3d cluster in a CI job, for a proof that needs only the Kubernetes
     API, the pinned Flux controllers and a local-path volume;
