@@ -278,7 +278,7 @@ gate.
   production runs whatever the tag names now. The 15 minutes cover the gap between a move and
   its write, plus one exporter cycle.
 - **`DeployPipelineExporterAbsent`, warning.** For 15 minutes, either the scrape job is gone
-  from `prometheus.yml`, or monitor-bridge is scraped without one of the five gauges. A read
+  from `prometheus.yml`, or monitor-bridge is scraped without a gauge the deploy alerts read. A read
   that fails exports no series for what it feeds, never a 0, and so does a deleted variable
   or an empty token. monitor-bridge logs one `deploy-pipeline:` line each cycle naming the
   read that failed. A failed scrape of the job pages as `ScrapeTargetDown`, so this rule leaves
@@ -1967,7 +1967,7 @@ to `cluster/<tag>/` renames the Job and Flux runs it again before the change app
 - **One copy is from before the app's last update.** Each snapshot records the app image of the
   revision it precedes in the annotation `homelab/app-image`, and the prune spares the copy at
   the last change of it. `k8s/roles/volume-snapshot/CLAUDE.md` has the rule and how the app's
-  image is chosen. A kept snapshot that lacks the annotation gets it.
+  image is chosen.
 - **The checks.** The Job resolves every claim, and reads the snapshot-space cap of each one
   that needs a snapshot, before it creates any. A cap fails the Job only when the volume's
   numbers say it is full; an empty or `"0"` cap, or a failed read, counts as uncapped. Then,

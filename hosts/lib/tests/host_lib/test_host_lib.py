@@ -3,7 +3,6 @@
 test_host_lib_discord_spool.py holds discord_post, and test_host_lib_log.py the log helpers.
 """
 
-import os
 import shutil
 import subprocess
 import sys
@@ -99,39 +98,6 @@ def test_local_bin_is_prepended_when_the_path_omits_it(monkeypatch):
     assert env["PATH"].split(":")[0] == host_lib.LOCAL_BIN
     # KUBECONFIG is the caller's job, so the runner must not drop it.
     assert env["KUBECONFIG"] == "/home/ubuntu/.kube/config"
-
-
-# journal_reader: a cron's `logger` line is only evidence once something reads it back
-
-
-def test_journal_reader_returns_the_windows_messages_one_per_line():
-    reader = host_lib.journal_reader("/bin/echo", 26, 10)
-    lines = reader("b2-retention")
-    assert lines is not None
-    # /bin/echo prints the argv back, which is enough to assert the tag and the window reach it.
-    assert "-t b2-retention" in lines[0]
-    assert "--since -26h" in lines[0]
-    assert "--output=cat" in lines[0]
-
-
-def test_journal_reader_returns_none_when_the_read_itself_failed():
-    """None and [] are different answers: a broken journalctl must not read as a quiet cron."""
-    assert host_lib.journal_reader("/bin/false", 26, 10)("b2-retention") is None
-    assert host_lib.journal_reader("/nonexistent/journalctl", 26, 10)("x") is None
-
-
-# file_mtime: "the file is gone" and "I could not look" are different answers
-
-
-def test_file_mtime_separates_a_missing_file_from_one_it_cannot_stat(tmp_path):
-    """A missing cron entry is a fault; an unstattable one is a permissions problem."""
-    assert host_lib.file_mtime(str(tmp_path / "no-such-cron")) == (None, False)
-    # A path under a non-directory: the stat raises ENOTDIR, not FileNotFoundError.
-    not_a_dir = tmp_path / "file"
-    not_a_dir.write_text("")
-    os.utime(not_a_dir, (1_700_000_000, 1_700_000_000))
-    assert host_lib.file_mtime(str(not_a_dir)) == (1_700_000_000, False)
-    assert host_lib.file_mtime(str(not_a_dir / "child")) == (None, True)
 
 
 def test_an_exported_transcript_is_cut_at_the_cap(tmp_path):

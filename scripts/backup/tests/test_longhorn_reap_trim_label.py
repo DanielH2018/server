@@ -3,10 +3,10 @@
 
 A volume joins Longhorn's `trim` RecurringJob with the per-job label
 `recurring-job.longhorn.io/trim`, never with a `recurring-job-group.longhorn.io/trim` group
-label. `LonghornVolume.group`, which `backup_owner_map` reads, takes only group keys, so a default-tier volume that carries
-the trim label keeps `default` as its owner. A reader widened to per-job keys, or an arm that
-writes the group form, would make `trim` the owner, and `classify_backups` would then see no
-current-tier backup and keep every stray under FLOOR 1.
+label. `LonghornVolume.group`, which `job_owner_map` reads, takes only group keys, so a
+default-tier volume that carries the trim label keeps `daily-backup` as its owner. A reader
+widened to per-job keys, or an arm that writes the group form, would leave no job as the owner,
+and `classify_backups` would then see no current-tier backup and keep every stray under FLOOR 1.
 
 Each fixture writes its labels in sorted key order, the order kubectl's JSON emits, because
 `LonghornVolume.group` keeps the last group key it meets. The red half's `trim` therefore sorts
@@ -41,16 +41,20 @@ def _labelled_volume(name: str, labels: list[str]) -> LonghornVolume:
 def _backups() -> list[dict]:
     """One current `default` backup and two older strays from a tier the volume left."""
     return [
-        _backup("current", "app-data", "2026-08-20T00:00:00Z", "default"),
+        _backup("current", "app-data", "2026-08-20T00:00:00Z", "daily-backup"),
         _backup("stray-new", "app-data", "2026-08-17T00:00:00Z", "weekly-backup-d3"),
         _backup("stray-old", "app-data", "2026-08-10T00:00:00Z", "weekly-backup-d3"),
     ]
 
 
-def test_a_default_volume_with_the_trim_label_keeps_default_as_its_owner():
+def _owner(volume: LonghornVolume) -> dict[str, str]:
+    return logic.job_owner_map([volume], {"default": "daily-backup"})
+
+
+def test_a_default_volume_with_the_trim_label_keeps_daily_backup_as_its_owner():
     volume = _labelled_volume("app-data", [GROUP + "default", TRIM_JOB_LABEL])
-    owner = logic.backup_owner_map([volume])
-    assert owner == {"app-data": "default"}
+    owner = _owner(volume)
+    assert owner == {"app-data": "daily-backup"}
 
     result = logic.classify_backups(_backups(), owner, existing_volumes={"app-data"})
     assert [n for n, *_ in result.candidates] == ["stray-old"]
@@ -58,10 +62,10 @@ def test_a_default_volume_with_the_trim_label_keeps_default_as_its_owner():
 
 
 def test_a_trim_group_label_is_misread_as_the_volumes_tier():
-    """Red half: the group form makes `trim` the owner, and the current backups stop counting."""
+    """Red half: the group form names no job, and the current backups stop counting."""
     volume = _labelled_volume("app-data", [GROUP + "default", GROUP + "trim"])
-    owner = logic.backup_owner_map([volume])
-    assert owner == {"app-data": "trim"}
+    owner = _owner(volume)
+    assert owner == {"app-data": ""}
 
     result = logic.classify_backups(_backups(), owner, existing_volumes={"app-data"})
     assert result.candidates == []

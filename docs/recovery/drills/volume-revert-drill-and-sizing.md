@@ -1,13 +1,9 @@
 # Volume Revert Timing
 
-`scripts/backup/volume_revert.py` reverts a service's Longhorn volumes to a snapshot. The
-Ansible-era role this page describes, `k8s/volume-revert`, was deleted after the 2026-11-08 drill
-passed through the script.
-The script's module docstring holds the caller contract and the sequence. This page keeps the
-2026-08-21 drill timings, the timeout derivation behind
-`volume_revert_state_timeout` and `volume_revert_api_timeout`, the longhorn-manager behaviour the
-attach and detach were written against, the hand-recovery steps for a partial revert, and what no
-test in this repo covers.
+`scripts/backup/volume_revert.py` reverts a service's Longhorn volumes to a snapshot. Its module
+docstring holds the caller contract and the sequence. This page holds the hand recovery for a run
+that stops partway, the rules the attach and the detach rest on, and the reason for the script's
+two time limits.
 
 ## Hand-recovery after a partial revert
 
@@ -43,157 +39,38 @@ ticket, the ticket the script creates is removed by its own detach, and the pod'
 afterwards is an ordinary one. A **failed** revert can leave the flag set, because the detach is
 the last step.
 
-## The ninth step, removed 2026-09-01
+## A revert needs maintenance mode
 
-**HISTORY — the sequence's ninth step was removed on 2026-09-01.** It stripped the PVC's
-`homelab.daniel-hunter.com/seeded` annotation. `k8s/volume-claim` had stopped seeding, and
-nothing read that key.
+These facts come from longhorn-manager v1.12.1. The cluster ran v1.13.1 on 2026-12-29.
 
-## The dry-run guard is per-task, not tag-keyed
+- **A revert needs the volume attached with `disableFrontend`.** Longhorn answers 500 to a revert
+  on a volume with its frontend enabled, and on a detached one.
+- **The attach and the detach both omit `attachmentID`.** Longhorn stores the attachment ticket
+  under that key, and the detach deletes the ticket under it and ignores `hostId`. An
+  `attachmentID` on the attach alone would make the detach delete nothing and still return HTTP
+  200, which leaves the volume attached with its frontend disabled.
+- **The wait for `detached` is the only check that the detach worked.** Never swallow its failure.
+- **A 200 from `snapshotRevert` means the engine performed the revert**, so no state check follows
+  it.
+- **The Longhorn API answers only from the node-local manager pod.** The longhorn-manager
+  NetworkPolicy admits only pod selectors, so host traffic reaches no other.
 
-Every mutating task and every wait carries `when: not (k8s_no_mutate | bool)`, because this role
-is reached as a dependency and no tag-keyed refusal could cover it.
-[`volume-snapshot-drills.md`](volume-snapshot-drills.md), *The internal `k8s_no_mutate` guards are
-defence in depth*, holds the reasoning that both roles share.
+## Why the time limits are 90s and 30s
 
-Both halves of the pair stay in `claim.yml`: `Fail when no snapshot matches this deploy` under
-`when: not (k8s_no_mutate | bool)`, and `Report a dry run with nothing to revert` under the
-opposite guard. Nothing in this repo exercised the `k8s_no_mutate: true` branch, so the role's
-tests pinned the branch's own correctness in isolation, not that anything reached it.
+`STATE_TIMEOUT_S` bounds each wait for a volume state, and `API_TIMEOUT_S` bounds each API call.
+The 2026-08-21 drill set both:
 
-## The attach and the detach pair on an empty ticket key
+- The worst wait for a state was **40.80s**, a detach after a revert. A detach that follows a
+  scale-down is mostly the pod's `terminationGracePeriodSeconds` of **30s**. 90s is about 2.2
+  times the worst wait.
+- No API call took more than 0.41s. 30s is about 70 times that. The calls update CRs and return
+  without waiting for the state change.
 
-Read from longhorn-manager v1.12.1: `manager.Attach` stores the attachment ticket under whatever
-`attachmentID` the caller sends, and `manager.Detach` does `delete(tickets, attachmentID)` and
-**ignores `hostId` entirely**. So:
+One claim's worst case is 360s. The drill used a 1Gi volume, so a larger volume is unmeasured.
 
-- neither call sends an `attachmentID`, both therefore key the ticket `""`, and the detach removes
-  the ticket the attach created;
-- adding an `attachmentID` to the attach alone would make the detach delete nothing **and return
-  HTTP 200 while doing it**, leaving the volume attached with its frontend disabled and the
-  workload at zero;
-- the detach does not send `hostId`, because the server never reads it and sending it would
-  document a guarantee that does not exist.
+## History
 
-The wait on `state: detached` after the detach is the only check that a 200 detach actually
-detached. Its failure must never be swallowed.
-
-**Why the revert needs no equivalent state check.** `api.SnapshotRevert` calls
-`manager.RevertSnapshot`, which talks to the running engine through the proxy and returns the
-engine's error — so a 200 there means the engine performed the revert, where a 200 from the detach
-only means a map delete was accepted. The same handler is where the frontend-enabled 500 comes from, and
-where the server refuses a snapshot it sees as `Removed`.
-
-## `gitops-deploy`'s rollback passed a fixed 8-character slice
-
-**HISTORY — the tick's rollback, the one caller that passed a slice, is deleted.** The role's
-rule is that `volume_revert_sha` is `k8s/volume-snapshot`'s own string, used verbatim.
-`gitops_deploy.py` passed `restore_sha=origin[:8]`, a fixed 8-character slice of the FULL 40-char
-SHA, not `git rev-parse --short=8`'s own (possibly longer) output. A collision made the prefix
-fail to match, and "no snapshot matches this deploy" fired before anything moved.
-
-## Measured cycle time (task-6 drill, 2026-08-21)
-
-The drill ran the role against `speedtest` / `speedtest-config` — 1Gi RWO on `longhorn-nobackup`,
-roughly 382 MB in the snapshot chain — on daniel-box, Longhorn v1.12.1. Marker files proved the
-data moved: a marker written before the snapshot survived, a marker written after it was gone.
-Per-phase numbers come from the `profile_tasks` callback.
-
-| Phase | Task | Measured |
-|---|---|---|
-| scale-down | Scale the Deployment to zero replicas | 0.29s |
-| wait-for-detach | Wait for the detach that precedes the attach | **36.27s** |
-| maintenance attach | Attach the volume in maintenance mode (POST) | 0.41s |
-| wait-for-attach | Wait for the maintenance-mode attach | 2.53s |
-| the revert itself | Revert the volume to the pre-deploy snapshot (POST) | 0.24s |
-| detach | Detach the volume (POST) | 0.34s |
-| wait-for-detach | Wait for the detach after the revert | 2.53s |
-| | **whole role, one claim** | **42.6s** |
-
-The rollout back up — which the role never performs — took **32.46s** separately.
-
-**The dominant term is the pod's termination grace period, not the data.** `speedtest`,
-`home-assistant` and the since-retired `tdarr` all set `terminationGracePeriodSeconds: 30`, which accounts for
-roughly 30 of that 36.27s; the Longhorn detach itself is the remaining 6s or so. A second,
-independent measurement of the same transition (scaling to zero outside the role) gave **34.04s**,
-consistent. So the cycle cost is close to fixed per claim, and what varies with the volume is only
-the few seconds Longhorn spends coalescing the delta written since the snapshot.
-
-**This measurement is on a 1Gi volume and is not the worst case.** The largest volume that
-auto-deploy promotion covered at the time of the drill is `home-assistant-config` at 4Gi; `code-server`'s 10Gi stays blocked on
-an immutable image tag. The media-adjacent volumes — `jellyfin-config`, the *-arr configs — are **unmeasured**, and nothing here should be read as covering them. The
-grace-period finding is what makes 4Gi a reasonable extrapolation rather than a guess, but it is
-still an extrapolation.
-
-## What the numbers say about the defaults — sized, task 6b
-
-Worst case per claim is `3 x volume_revert_state_timeout + 3 x volume_revert_api_timeout`, because
-the role makes three state waits and three API calls. At the original 180/60 that was **720s per
-claim, 1440s for a two-claim service** — and `tft-assistant` holds two claims and declares
-`k8s_autodeploy_snapshot_pvcs`, so this is not hypothetical.
-
-The manifests-level rehearsal in the 2026-08-21 drill is the number this sizing uses,
-because a rollback redeploy paid the snapshot wait AND the full revert cycle, not the revert
-alone. That run measured the detach wait after the revert at
-**40.80s** (worst observed state wait) and every API call under **0.41s**. Set, with the headroom
-each keeps:
-
-- `volume_revert_state_timeout: 180 -> 90` — roughly 2.2x the worst observed wait, and still
-  roughly 3x the fixed 30s grace period that dominates it.
-- `volume_revert_api_timeout: 60 -> 30` — roughly 70x the worst observed call. These three calls
-  update CRs and return; they do not wait for the state change.
-
-That puts one claim's worst case at 360s and a two-claim role's at 720s. The **realistic**
-case is much smaller: the drill's own two-claim-shaped numbers (one claim's 47s or so
-manifests-level cycle) put a real two-claim revert closer to **150s**, not 720s — the 720s figure
-is a ceiling sized for a stalled Longhorn API, not the expected run.
-
-**HISTORY — the tick's rollback and the budget below are deleted.**
-`gitops_deploy_k8s_rollback_timeout_s` (`K8S_ROLLBACK_TIMEOUT_S`) stayed at **900s** when this was
-sized, its own budget rather than sharing the forward deploy's. That covered the 720s worst-case revert with 180s left for
-the rest of the SAME playbook run — the pre-revert snapshot wait and the post-apply rollout — at
-their REALISTIC cost (the drill measured 38s or so combined for one claim), not at their own
-ceiling. **720s is reached by every wait and call succeeding right at its own ceiling, or by the
-very last one failing after everything before it also succeeded slowly — a failure anywhere stops
-the play immediately (no `ignore_errors`, no `failed_when`), so a snapshot-phase failure and a
-revert-phase failure can never both consume their own worst case in one run.** The real residual is
-narrower than a compounding-failure scenario: a two-claim service's snapshot phase, succeeding but
-slowly, can still cost up to 240s (`volume_snapshot_timeout` x 2 claims) ADDITIVE to a
-slow-but-successful 720s revert on one continuous timeline where nothing fails — and that combined
-slow-success total is not proven to fit in the 180s left. That was an accepted residual risk (a slow
-full success getting cut short), not a proven-safe one. The unit's `TimeoutStartSec` was raised from
-25 minutes to 35 minutes to fit `K8S_DEPLOY_TIMEOUT_S` (900s, the forward attempt) plus
-`K8S_ROLLBACK_TIMEOUT_S` (900s) plus the flock wait.
-
-## Things measured rather than assumed
-
-- The Longhorn API answers only from the **node-local** manager pod: the longhorn-manager
-  NetworkPolicy's `from:` is all pod selectors, so host-originated traffic reaches no other. The
-  revert resolves that pod once per run, before the first claim is touched, through
-  `longhorn_manager.ready_manager_ip`.
-- `kubectl`'s `jsonpath` has **no `&&`** — `unrecognized character in action: U+0026`, verified
-  2026-08-21. The snapshot listing filters on `spec.volume` alone and does the name prefix and
-  `markRemoved` in Jinja. Do not fold them back together.
-- An **indexed** `jsonpath` (`{.items[0]...}`) against a zero-match query returns rc=1 with
-  `array index out of bounds`, which aborts the task before any guard runs. `{range .items[…]}`
-  returns rc=0 and empty stdout, which is what makes the failure message reachable.
-- `argv:`, never a folded `cmd:` string. `ansible.builtin.command` shlex-splits a `cmd`, so an
-  argument containing a space is torn in half — one change shipped that and made a branch dead code
-  for a round.
-- `snapshotRevert` takes a `snapshotInput`, whose only field this needs is `name` — read from the
-  server's own schema at `/v1/schemas/snapshotInput`, not from memory.
-
-## What is not covered by tests
-
-`kubectl` in a Claude session authenticates as a read-only ServiceAccount and `sudo` is denied, so
-**no test in this repo drives this sequence against a real Longhorn volume**. The tests pin the
-order, the guards, the request bodies and the snapshot selection. That the Longhorn API performs
-the revert is proven by the drill of 2026-08-21, which ran the Ansible-era role against
-`speedtest-config` and verified the outcome with marker files.
-
-That drill also found what source-text tests structurally cannot. The role's input guard wrote its
-SHA check as a bare `regex_search`, which returns the matched STRING; ansible-core 2.21 refuses a
-non-boolean conditional, so **the assert aborted on every invocation, with a valid SHA, before the
-role did anything** — the rollback path could never have run. Every test of that guard read its
-source text and passed throughout. A test that ran the guard would have caught it, and the
-role's input-guard test did so until the role was deleted.
+The 2026-08-21 drill ran this sequence against `speedtest-config` through the Ansible-era role
+`k8s/volume-revert`, and marker files proved the data moved. The 2026-11-08 drill passed through
+`volume_revert.py`, and the role was deleted after it. No test in this repo drives the sequence
+against a real Longhorn volume, so those drills are the proof.

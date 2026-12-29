@@ -7,37 +7,22 @@ state this script can check but cannot guarantee will still hold a week from now
 logic.py beside it for FLOOR 1 (never delete a volume's last recovery point) and why it
 shipped inoperative the first time.
 
-FOUR MODES, ONE SELECTION LAYER. Every Backup CR deletion in this repo selects in
-longhorn_reap_lib/logic.py (the strays mode) or longhorn_reap_lib/selection.py (the other three), where
-each selection is a plain function over parsed JSON and each floor is provable against a
-fixture.
+TWO MODES, ONE SELECTION LAYER. Every Backup CR deletion in this repo selects in
+longhorn_reap_lib/logic.py (the strays mode) or longhorn_reap_lib/selection.py (the hand-made
+mode), where each selection is a plain function over parsed JSON and each floor is provable
+against a fixture.
 
   --mode strays          (the default) backups some job made that no job will prune now, because
                          the volume changed tier. FLOOR 1 keeps a volume's last recovery point,
                          FLOOR 2 the newest stray per volume.
-  --mode migrated-chain  the chain a volume left behind when the block-size migration rebuilt
-                         it, for one --claim. Needs the claim's replacement volume to hold a
-                         Completed backup of its own, and the live-volume list to contain that
-                         volume.
-  --mode seeds           the pre-label seeds, which `scripts/backup/seed_volume_backup.py` made
-                         before it labelled seeds, once the rotation covers their volume: at
-                         least --seed-floor Completed backups carrying a RecurringJob label.
-                         Narrow with --claim to pace the spend.
-  --mode hand-made       backups made by hand, with no job label and no `seed-` prefix, that are
-                         older than their volume's oldest labelled backup. Same floor and
-                         --claim as the seeds mode.
+  --mode hand-made       backups with no job label, made by hand or seeded without one, that
+                         are older than their volume's oldest labelled backup, once the volume
+                         holds at least --seed-floor Completed backups that carry a
+                         RecurringJob label. Narrow with --claim to pace the spend.
 
-WHY THE OPERATOR MODES ARE NOT THE STRAYS MODE. The strays mode is all-or-nothing: it reaps
-every stray it finds, and at the per-block cost below the full backlog from a 20-volume
-migration is roughly 13,900 Class C against a 2,100/day budget -- the transaction-cap event the
-migration exists to prevent. The migrated-chain mode deletes one claim's chain, so the spend can
-be paced.
-
-WHY A PRE-LABEL SEED NEEDS RETIRING. It carries no RecurringJob label, so no job's `retain`
-counts it and no job prunes it. The strays mode leaves it alone too: a backup
-with no job label reads as the current tier's own. A labelled seed is its job's to prune. Eleven
-seeds from the 16 MiB migration held 5.4 G nominal against a 10 G B2 storage cap,
-valheim-config's alone 1.76 G. Retiring those eleven came to ~880 blocks, ~1,130 Class C.
+WHY AN UNLABELLED BACKUP NEEDS A MODE OF ITS OWN. It carries no RecurringJob label, so no job's
+`retain` counts it and no job prunes it. The strays mode leaves it alone too: a backup with no
+job label reads as the current tier's own. A labelled seed is its job's to prune.
 
 THE PROBLEM. Longhorn enforces a RecurringJob's `retain: N` only as a side effect of that job
 executing against a volume currently in its `groups:`. When a volume moves tier -- the daily
@@ -59,9 +44,9 @@ re-decides against the day's headroom instead of discovering the cap as a wall o
 mid-loop. A large backlog is meant to be reaped across several days.
 
 ONE CAP FOR EVERY MODE, CALIBRATED ON THE MOST EXPENSIVE. MAX_DELETIONS_DEFAULT comes from the
-strays mode's ~520 Class C per deletion. A seed is cheaper -- about
-~103 each -- so a seeds sweep that would fit inside a day's cap still refuses at four and asks
-for `--max-deletions 11` deliberately. A per-mode cap table would be the wrong trade: the cap
+strays mode's ~520 Class C per deletion. A small backup is cheaper, so a sweep of small ones
+that would fit inside a day's cap still refuses at four and asks for a higher `--max-deletions`
+deliberately. A per-mode cap table would be the wrong trade: the cap
 exists so a human reads the day's headroom before a bulk deletion, and the refusal prints the
 Class C estimate it is refusing.
 
@@ -83,12 +68,10 @@ of silently reclassifying every backup as belonging to a deleted volume.
 Run from the repo root on a k3s host. The dry run reads through the read-only kubeconfig:
     LONGHORN_REAP_READONLY_KUBECONFIG=~/.kube/config \
         uv run python scripts/backup/longhorn_reap.py backups
-        [--mode migrated-chain --claim sonarr-config]
-        [--mode seeds [--claim valheim-config] [--seed-floor 2]]
         [--mode hand-made [--claim wg-easy-config] [--seed-floor 2]]
 Deleting needs the root-only admin kubeconfig, so run the same interpreter under sudo:
     sudo .venv/bin/python -B scripts/backup/longhorn_reap.py backups --apply
-        [--mode seeds|hand-made] [--apply-deleted-volumes] [--max-deletions N]
+        [--mode hand-made] [--apply-deleted-volumes] [--max-deletions N]
 
 Read the dry run, then re-run the same command with --apply.
 """
@@ -113,13 +96,8 @@ MAX_DELETIONS_DEFAULT = 4
 CLASS_C_PER_DELETION = 520
 
 STRAYS_MODE = "strays"
-MIGRATED_CHAIN_MODE = "migrated-chain"
-SEEDS_MODE = "seeds"
 HAND_MADE_MODE = "hand-made"
-MODES = (STRAYS_MODE, MIGRATED_CHAIN_MODE, SEEDS_MODE, HAND_MADE_MODE)
-# The modes that take --seed-floor: both select unlabelled backups once the rotation covers them.
-FLOOR_MODES = (SEEDS_MODE, HAND_MADE_MODE)
-CLAIM_NAMESPACE = os.environ.get("LONGHORN_REAP_CLAIM_NAMESPACE", "homelab")
+MODES = (STRAYS_MODE, HAND_MADE_MODE)
 
 # Env override so a test can point at a fixture.
 ADMIN_KUBECONFIG = os.environ.get(
@@ -177,12 +155,10 @@ class Args:
       apply: delete the mode's own bucket.
       apply_deleted: delete the strays mode's orphaned bucket as well.
       max_deletions: the cap across both buckets.
-      claim: the PVC a mode selects within. Required by migrated-chain, optional for seeds and
-        hand-made.
-      seed_floor: how many job-labelled Completed backups a volume must hold before its seed or
-        hand-made backup is surplus. None until a FLOOR_MODES mode resolves it to
-        SEED_FLOOR_DEFAULT, so an
-        explicitly-passed floor can be refused in a mode that has no floor.
+      claim: the PVC the hand-made mode selects within.
+      seed_floor: how many job-labelled Completed backups a volume must hold before its
+        hand-made backup is surplus. None until the hand-made mode resolves it to
+        SEED_FLOOR_DEFAULT, so an explicitly-passed floor can be refused in the strays mode.
     """
 
     mode: str = STRAYS_MODE
@@ -219,7 +195,7 @@ def _parse_args(argv: list[str]) -> Args:
     parser = ArgumentParser(
         prog="longhorn_reap.py backups",
         allow_abbrev=False,
-        example="longhorn_reap.py backups --mode migrated-chain --claim sonarr-config",
+        example="longhorn_reap.py backups --mode hand-made --claim wg-easy-config",
     )
     parser.add_argument("--apply", action="store_true")
     parser.add_argument(
@@ -235,20 +211,17 @@ def _parse_args(argv: list[str]) -> Args:
     if args.apply_deleted and args.mode != STRAYS_MODE:
         parser.error(
             "--apply-deleted-volumes is the %s mode's flag: it deletes backups whose volume no "
-            "longer exists, which in the %s mode is the selection itself. Pass --apply."
-            % (STRAYS_MODE, args.mode)
+            "longer exists, and this run is --mode %s" % (STRAYS_MODE, args.mode)
         )
     if args.claim and args.mode == STRAYS_MODE:
         parser.error(
-            "--claim selects within the %s, %s and %s modes; the %s mode reaps every stray it "
-            "finds." % (MIGRATED_CHAIN_MODE, SEEDS_MODE, HAND_MADE_MODE, STRAYS_MODE)
+            "--claim selects within the %s mode; the %s mode reaps every stray it finds."
+            % (HAND_MADE_MODE, STRAYS_MODE)
         )
-    if args.mode == MIGRATED_CHAIN_MODE and not args.claim:
-        parser.error("--mode %s needs --claim <pvc>" % MIGRATED_CHAIN_MODE)
-    if args.seed_floor is not None and args.mode not in FLOOR_MODES:
+    if args.seed_floor is not None and args.mode != HAND_MADE_MODE:
         parser.error(
-            "--seed-floor is the %s and %s modes' floor; this run is --mode %s"
-            % (SEEDS_MODE, HAND_MADE_MODE, args.mode)
+            "--seed-floor is the %s mode's floor; this run is --mode %s"
+            % (HAND_MADE_MODE, args.mode)
         )
     return args
 
@@ -316,6 +289,18 @@ def main(argv: list[str]) -> int:
 
     kubectl = host_lib.kubectl_runner(KUBECTL_BIN, NAMESPACE, config.kubectl_timeout_s)
 
+    rj_rc, rj_out = kubectl("get", "recurringjobs.longhorn.io", "-o", "json")
+    if rj_rc != 0:
+        print(
+            "ABORT: could not read RecurringJobs: %s" % rj_out.strip()[:200],
+            file=sys.stderr,
+        )
+        return 1
+    recurringjobs, err = logic.parse_kubectl_json_items(rj_out, "RecurringJob list")
+    if err:
+        print("ABORT: %s" % err, file=sys.stderr)
+        return 1
+
     vol_rc, vol_out = kubectl("get", "volumes.longhorn.io", "-o", "json")
     if vol_rc != 0:
         print(
@@ -328,10 +313,16 @@ def main(argv: list[str]) -> int:
         return 1
 
     volumes = [LonghornVolume.from_item(item) for item in volume_items]
-    owner = logic.backup_owner_map(volumes)
+    group_job = logic.recurringjob_group_to_job(recurringjobs)
+    owner = logic.job_owner_map(volumes, group_job)
     existing = logic.existing_volume_set(volumes)
 
-    abort = logic.abort_reason(len(volumes), len(owner))
+    abort = logic.abort_reason(
+        len(volumes),
+        len(owner),
+        recurringjob_count=len(recurringjobs),
+        volumes_with_group_label=logic.volumes_with_group_label(volumes),
+    )
     if abort:
         print(abort, file=sys.stderr)
         return 1
@@ -364,56 +355,19 @@ def main(argv: list[str]) -> int:
         ]
         selection_refusal = None
 
-    elif args.mode == MIGRATED_CHAIN_MODE:
-        # Read the PVC collection, not `get pvc <name>`: a missing claim is then an empty selection,
-        # not an exit code.
-        claims = host_lib.kubectl_runner(
-            KUBECTL_BIN, CLAIM_NAMESPACE, config.kubectl_timeout_s
-        )
-        pvc_rc, pvc_out = claims("get", "persistentvolumeclaims", "-o", "json")
-        if pvc_rc != 0:
-            print(
-                "ABORT: could not read PVCs in %s: %s"
-                % (CLAIM_NAMESPACE, pvc_out.strip()[:200]),
-                file=sys.stderr,
-            )
-            return 1
-        pvcs, err = logic.parse_kubectl_json_items(pvc_out, "PVC list")
-        if err:
-            print("ABORT: %s" % err, file=sys.stderr)
-            return 1
-        current_volume, err = selection.claim_volume(pvcs, args.claim, CLAIM_NAMESPACE)
-        if err:
-            print(err, file=sys.stderr)
-            return 1
-
-        chain = selection.select_migrated_chain(
-            backups, existing, claim=args.claim, current_volume=current_volume
-        )
-        logic.print_bucket(
-            "%s's replacement volume %s, Completed backups"
-            % (args.claim, current_volume),
-            chain.current,
-        )
-        logic.print_bucket("stranded chain of %s" % args.claim, chain.stranded)
-        buckets = [("stranded backup(s)", chain.stranded, args.apply)]
-        selection_refusal = chain.refusal
-
     else:
         floor = (
             selection.SEED_FLOOR_DEFAULT if args.seed_floor is None else args.seed_floor
         )
-        if args.mode == SEEDS_MODE:
-            select, label = selection.select_seeds, "superseded seed(s)"
-        else:
-            select, label = selection.select_hand_made, "superseded hand-made backup(s)"
-        seeds = select(backups, existing, claim=args.claim, floor=floor)
-        logic.print_bucket("kept", seeds.kept)
-        logic.print_bucket(
-            "superseded by %d rotation backup(s)" % floor, seeds.superseded
+        hand_made = selection.select_hand_made(
+            backups, existing, claim=args.claim, floor=floor
         )
-        buckets = [(label, seeds.superseded, args.apply)]
-        selection_refusal = seeds.refusal
+        logic.print_bucket("kept", hand_made.kept)
+        logic.print_bucket(
+            "superseded by %d rotation backup(s)" % floor, hand_made.superseded
+        )
+        buckets = [("superseded hand-made backup(s)", hand_made.superseded, args.apply)]
+        selection_refusal = hand_made.refusal
 
     # A floor refuses in a dry run too, so the dry run says whether an apply would be allowed.
     if selection_refusal:

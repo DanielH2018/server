@@ -81,8 +81,8 @@ groups:
             Bytes written has not moved, so smartctl is failing and every reading of this drive is
             old. Read the exporter pod's log on the node.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivereadingsfrozen
-      # Anchored on the node job, so a node with no exporter pod counts. A failing scrape is
-      # ScrapeTargetDown's.
+      # Anchored on the node job, so a node with no exporter pod counts, and so does a missing
+      # smartctl job. A failing scrape is ScrapeTargetDown's.
       - alert: DriveReadingsMissing
         expr: >-
           up{job="node"} == 1
@@ -98,16 +98,3 @@ groups:
             The node is scraped but has no drive series, so nothing here checks its drive. Read
             the exporter's DaemonSet and its pod log on the node.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivereadingsmissing
-      # No target at all: the job is gone, or no node schedules the pod.
-      - alert: DriveExporterAbsent
-        expr: absent(up{job="smartctl"})
-        for: 30m
-        labels:
-          severity: warning
-          service: smartctl-exporter
-        annotations:
-          summary: 'smartctl-exporter: Prometheus has no smartctl target.'
-          description: >-
-            No up{job="smartctl"} series exists, so no drive's SMART readings are collected. Read
-            the DaemonSet and the smartctl job in prometheus.yml.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#driveexporterabsent

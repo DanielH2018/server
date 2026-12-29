@@ -53,7 +53,6 @@ CONFIRMED: dict[str, str] = {
     "CloudflareDdnsUpdateFailing": "Counts more than one failed update in three cycles.",
     "ConfigarrSyncLoggedError": "Counts two pods, and a failed sync's Job runs a second.",
     "ConfigarrSyncFailed": "The Job runs a second pod, whose success clears the alert inside its `for: 10m`.",
-    "ContainerRestartLoop": "Counts more than three restarts.",
     "CrowdSecAppSecVerifyFailed": "The crowdsec-jobs sidecar runs a failed job again before it exports.",
     "CrowdSecHomeAllowlistFailed": "The crowdsec-jobs sidecar runs a failed job again before it exports.",
     "CrowdSecRemoteAllowlistFailed": "The crowdsec-jobs sidecar runs a failed job again before it exports.",
@@ -84,7 +83,6 @@ CONFIRMED: dict[str, str] = {
     "TftAssistantCrawlFailing": "Counts more than one failed hourly crawl.",
     "WarningUnresolved": "Its warning has been firing for 48 hours.",
     "WorkloadLogErrors": "Counts more than 20 lines.",
-    "ZotTaggerFailed": "The tagger runs again every 10 minutes, inside the 15-minute wait.",
 }
 
 SINGLE_READING: dict[str, str] = {

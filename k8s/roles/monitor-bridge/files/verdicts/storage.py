@@ -295,7 +295,7 @@ def b2_lock_verdict(bucket: dict, capabilities: list[str]) -> tuple[bool, str]:
     sets each object's governance retention, and a writer key that cannot bypass governance. Any
     default retention is flagged, because B2 then refuses every upload that carries no
     Content-MD5, which is every Longhorn upload. The row reads the bucket, not the sweep:
-    longhorn-backup-health's checks 9 and 10 own whether the sweep ran.
+    the `b2-retention` host check owns whether the sweep ran.
 
     Args:
       bucket: One entry of a `b2_list_buckets` response.

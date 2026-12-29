@@ -111,7 +111,7 @@ internals page lists which checks each gate suppresses.
   - **Down** when Object Lock is off or unreadable (the key lacks `readBucketRetentions`). Down when
     the bucket has a default retention, because Longhorn sends no Content-MD5 header and every weekly
     backup then fails. Down when the key Longhorn writes with holds `bypassGovernance`.
-  - **`up` does not mean any object is locked.** longhorn-backup-health's checks 9 and 10 report
+  - **`up` does not mean any object is locked.** The `b2-retention` host check on daniel-box reports
     whether the daily lock sweep ran.
   - Every answer from B2 is cached: `up` for `B2_LOCK_PROBE_INTERVAL_S` (a day), `down` for an hour
     once confirmed. Behind `b2_reachable`.
