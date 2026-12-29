@@ -20,8 +20,12 @@ INTERNET = {
     "headlamp": {API_SERVER},
     "homepage": {
         API_SERVER,
+        (None, "freshrss", 80),
         (None, "ical-proxy", 5000),
+        (None, "karakeep", 3000),
         (None, "karma", 8080),
+        (None, "peanut", 8080),
+        (None, "speedtest", 80),
         (None, "traefik", 8443),
         ("observability", "prometheus", 9090),
     },

@@ -33,8 +33,9 @@ def stub_host(monkeypatch):
     """
     monkeypatch.setattr(socket, "gethostname", lambda: "daniel-box")
     resolve_services(monkeypatch, lambda name, cluster: "10.0.0.1")
-    monkeypatch.setattr(postflight, "secret", lambda name: (f"<{name}>", ""))
+    stub_secrets(monkeypatch)
     monkeypatch.setattr(postflight.core, "ha_base", lambda: "https://ha.test")
+    place_app(monkeypatch, None)
     monkeypatch.setattr(
         observability,
         "k8s_endpoint",
@@ -53,9 +54,16 @@ def respond(monkeypatch, status, body=""):
     monkeypatch.setattr(postflight.core, "get_status", reply)
 
 
-def missing_secret(monkeypatch, name):
-    """Every secret decrypts except `name`, which is absent."""
-    monkeypatch.setattr(postflight, "secret", lambda n: ("" if n == name else "x", ""))
+def stub_secrets(monkeypatch, absent=None):
+    """Every secret decrypts to a placeholder except `absent`."""
+    monkeypatch.setattr(
+        postflight, "secret", lambda n: ("" if n == absent else f"<{n}>", "")
+    )
+
+
+def place_app(monkeypatch, node):
+    """Each app's pod is on `node`, or on this host for None."""
+    monkeypatch.setattr(postflight.arr, "curl_host", lambda app: node)
 
 
 def _alert_plane(monkeypatch, up, watchdog):
@@ -114,7 +122,6 @@ FAIL, SKIP = postflight.FAIL, postflight.SKIP
     [
         pytest.param(_arr, 401, FAIL, "prowlarr_api_key", id="arr-refuses-the-key"),
         pytest.param(_arr, 0, SKIP, "unreachable", id="arr-on-the-other-node"),
-        pytest.param(_arr, 302, SKIP, "forward-auth", id="arr-behind-the-portal"),
         pytest.param(_ha, 401, FAIL, "re-mint", id="ha-refuses-the-token"),
         pytest.param(_ha, 403, FAIL, "re-mint", id="ha-forbids-the-token"),
         pytest.param(_ha, 0, FAIL, "token not checked", id="ha-unreachable"),
@@ -138,23 +145,24 @@ def test_a_credential_check_reads_a_response_status(
     assert result == FAIL or not re.search("api_key|not serving", detail)
 
 
-def test_the_arr_key_check_asks_for_the_path_its_route_admits_is_clean(monkeypatch):
-    """Any other path falls through to the app's Authelia'd route, so the check always SKIPs.
-
-    tests/k8s/edge/test_host_read_doors.py holds the paths themselves.
-    """
+def test_the_arr_key_check_asks_the_service_from_the_node_holding_its_pod_is_clean(
+    monkeypatch,
+):
+    """No *arr fence admits a host request that crosses nodes, so the curl moves instead."""
+    place_app(monkeypatch, "daniel-server")
     seen = []
 
-    def record(url, header=None, timeout=None, resolve=None):
-        seen.append((url, resolve))
+    def record(url, header=None, timeout=None, resolve=None, host=None):
+        seen.append((url, resolve, host))
         return 200, "{}"
 
     respond(monkeypatch, record)
     assert postflight.check_arr_key("sonarr")[0] == postflight.OK
     # The Service name, not the bare ClusterIP: Allowed Hosts answers 400 to an IP as Host.
-    host = "sonarr.homelab.svc.cluster.local:8989"
-    path = postflight.ARR_MONITORED_PATH["sonarr"]
-    assert seen == [(f"http://{host}{path}", f"{host}:10.0.0.1")]
+    name = "sonarr.homelab.svc.cluster.local:8989"
+    assert seen == [
+        (f"http://{name}/api/v3/system/status", f"{name}:10.0.0.1", "daniel-server")
+    ]
 
 
 @pytest.mark.parametrize(
@@ -177,7 +185,7 @@ def test_only_a_service_that_does_not_exist_skips(monkeypatch, answer, raised):
 def test_authelia_oidc_material_is_checked_on_a_node_it_cannot_reach(monkeypatch):
     """The SOPS read needs no network, so the unreachable arm must not skip past it."""
     respond(monkeypatch, 0, "curl: (7) Failed to connect")
-    missing_secret(monkeypatch, "authelia_oidc_hmac_secret")
+    stub_secrets(monkeypatch, absent="authelia_oidc_hmac_secret")
     status, detail = postflight.check_authelia()
     assert status == postflight.FAIL
     assert "authelia_oidc_hmac_secret" in detail
@@ -198,8 +206,8 @@ def test_an_unanswered_clusterip_falls_back_to_the_traefik_route(monkeypatch):
     """Postflight runs on daniel-box only, so a pod on daniel-server had no asker.
 
     The ClusterIP answers only a caller on the pod's own node — each workload's NetworkPolicy
-    admits pod selectors and no ipBlock for the node — which made §9.5 and §9.3 structurally
-    SKIP rather than ever reporting. The route reaches either node.
+    admits pod selectors and no ipBlock for the node — which made §9.5 structurally SKIP rather
+    than ever reporting. The route reaches either node.
     """
     seen = []
 
