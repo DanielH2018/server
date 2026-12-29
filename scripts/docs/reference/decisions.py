@@ -19,7 +19,7 @@ DECIDED: keep `enabled`.").
 
 Anything else is prose about the convention: a comment saying
 "see the DECIDED: marker", a CLAUDE.md telling a reviewer to grep `` `# DECIDED:` ``, or a
-test fixture's quoted string. Counting those would fill the "Possible duplicates" block with
+test fixture's quoted string. Counting those would fill the page with
 near-identical prose.
 
 STATIC TEXT SCAN, NOT A PARSER. Every line of every file `git ls-files` tracks that carries
@@ -42,19 +42,14 @@ that each regenerated it conflicted on it. Without them the body changes only wh
 marker is added, removed, reworded or moved to another file. `.claude/rules/facts.md` rejects
 a `file:line` citation for the same reason.
 
-POSSIBLE DUPLICATES. Two markers whose first sentence normalises (lowercased, whitespace
-collapsed) to a near-identical string are flagged at the top of the page. A near-duplicate
-usually means the same trade-off was re-decided in two places, or a marker was copied and
-never specialised — either way it is worth a human's second look, not a generator's verdict.
-
 UNRESOLVED POINTERS. A marker block is a pointer as often as it is an argument: "full analysis
 in this role's CLAUDE.md", "see ADR-0017", "docs/recovery/k3s-etcd-restore.md has the procedure". A
 pointer at a file that does not exist sends the reviewer the marker is written for to a dead
 end, and nothing else in the tree reads a marker's prose. `find_unresolved_pointers` extracts
 three pointer shapes from each row's text — a repo-relative path with a source or doc
 extension, the phrase "this role's CLAUDE.md", and an `ADR-NNNN` token — and resolves each
-against the tree. The unresolved ones are flagged at the top of the page beside the possible
-duplicates, and `test_gen_reference_decisions.py` asserts the live tree has none.
+against the tree. The unresolved ones are flagged at the top of the page, and
+`test_gen_reference_decisions.py` asserts the live tree has none.
 
 Usage::
 
@@ -62,7 +57,6 @@ Usage::
 """
 
 import datetime as dt
-import difflib
 import os
 import re
 from collections.abc import Iterator
@@ -110,9 +104,6 @@ _PLANES: list[tuple[str, str]] = [
     ("scripts/", "scripts"),
     ("docs/", "docs"),
 ]
-
-# Looser than exact so a marker copied and lightly edited still surfaces.
-_DUPLICATE_THRESHOLD = 0.90
 
 # The top-level directory must exist under `root`, so a stray `foo/bar.md` is no repo path.
 # The lookahead takes `foo.sh.j2` whole but still matches a sentence-ending `foo.md.`
@@ -320,34 +311,6 @@ def build_rows(root: Path = REPO, repo: Path = REPO) -> list[dict[str, str]]:
     return rows
 
 
-def _normalise(text: str) -> str:
-    return re.sub(r"\s+", " ", text.strip().lower())
-
-
-def find_possible_duplicates(
-    rows: list[dict[str, str]],
-) -> list[tuple[dict[str, str], dict[str, str]]]:
-    """Pairs of rows whose normalised first sentence is near-identical.
-
-    O(n^2) over the marker count (~150 today); fine at this size, and simple enough that a
-    reviewer can re-derive what it does without reading a second helper.
-    """
-    pairs = []
-    normalised = [
-        (_normalise(r["first_sentence"]), r) for r in rows if r["first_sentence"]
-    ]
-    for i in range(len(normalised)):
-        norm_a, row_a = normalised[i]
-        for j in range(i + 1, len(normalised)):
-            norm_b, row_b = normalised[j]
-            if row_a["path"] == row_b["path"] and row_a["line"] == row_b["line"]:
-                continue
-            ratio = difflib.SequenceMatcher(None, norm_a, norm_b).ratio()
-            if ratio >= _DUPLICATE_THRESHOLD:
-                pairs.append((row_a, row_b))
-    return pairs
-
-
 def _pointers_in(row: dict[str, str], root: Path) -> list[str]:
     """Every pointer a marker's text carries, as the literal token found.
 
@@ -409,7 +372,7 @@ def find_unresolved_pointers(
 
 
 def render_markdown(rows: list[dict[str, str]], root: Path = REPO) -> str:
-    """Render `rows` as the "Decision markers" reference page, banner and duplicate flags included.
+    """Render `rows` as the "Decision markers" reference page, banner and pointer flags included.
 
     Args:
         rows: Marker rows as returned by `build_rows`.
@@ -432,21 +395,6 @@ def render_markdown(rows: list[dict[str, str]], root: Path = REPO) -> str:
         "can browse the same set instead of guessing a phrase to grep. Each row names its "
         "file, not its line; `rg -n` on the marker text finds the line.\n"
     )
-
-    duplicates = find_possible_duplicates(rows)
-    if duplicates:
-        parts.append('!!! warning "Possible duplicates"')
-        parts.append(
-            "    Two markers below have a near-identical first sentence once case and "
-            "whitespace are normalised — usually the same trade-off decided twice, or a "
-            "marker copied and never specialised. Worth a look, not a verdict.\n"
-        )
-        for row_a, row_b in duplicates:
-            parts.append(
-                f"    * `{row_a['path']}` and `{row_b['path']}`: "
-                f"{md_cell(plain(row_a['first_sentence'], root))}"
-            )
-        parts.append("")
 
     unresolved = find_unresolved_pointers(rows, root)
     if unresolved:

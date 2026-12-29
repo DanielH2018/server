@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-29 13:42 UTC
-generated_sha: d8d875ac0
+generated_at: 2026-12-29 16:57 UTC
+generated_sha: 1e7eb7030
 ---
 
 ??? note "Generated page: how to change it"
@@ -13,118 +13,6 @@ generated_sha: d8d875ac0
 # Decision Notes in the Code
 
 729 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
-
-!!! warning "Possible duplicates"
-    Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
-
-    * `.claude/hooks/_claude_guard.py` and `scripts/lib/_claude_worktree.py`: no fallback to a stale local copy when the deploy is missing.
-    * `.claude/hooks/hooklib/service_lines.py` and `k8s/roles/game-stats/files/stats_lib.py`: a copy of monitor-bridge's envelope rule (`bridge/net.py:_query_result`), not an
-    * `.claude/hooks/hooklib/service_lines.py` and `k8s/roles/homelab-mcp/files/safe_reads.py`: a copy of monitor-bridge's envelope rule (`bridge/net.py:_query_result`), not an
-    * `.github/actions/gitleaks/action.yml` and `.github/actions/host-packages-handoff/action.yml`: the step below names actions/cache by version tag with `zizmor: ignore[unpinned-uses]`,
-    * `.github/actions/gitleaks/action.yml` and `.github/actions/pinned-tool/action.yml`: the step below names actions/cache by version tag with `zizmor: ignore[unpinned-uses]`,
-    * `.github/actions/gitleaks/action.yml` and `.github/actions/pytest-tools/action.yml`: the step below names actions/cache by version tag with `zizmor: ignore[unpinned-uses]`,
-    * `.github/actions/gitleaks/action.yml` and `.github/actions/setup/action.yml`: the step below names actions/cache by version tag with `zizmor: ignore[unpinned-uses]`,
-    * `.github/actions/host-packages-handoff/action.yml` and `.github/actions/pinned-tool/action.yml`: the steps below name actions by version tag with `zizmor: ignore[unpinned-uses]`,
-    * `.github/actions/host-packages-handoff/action.yml` and `.github/actions/pytest-tools/action.yml`: the steps below name actions by version tag with `zizmor: ignore[unpinned-uses]`,
-    * `.github/actions/host-packages-handoff/action.yml` and `.github/actions/setup/action.yml`: the steps below name actions by version tag with `zizmor: ignore[unpinned-uses]`,
-    * `.github/actions/pinned-tool/action.yml` and `.github/actions/pytest-tools/action.yml`: the step below names actions/cache by version tag with `zizmor: ignore[unpinned-uses]`,
-    * `.github/actions/pinned-tool/action.yml` and `.github/actions/setup/action.yml`: the step below names actions/cache by version tag with `zizmor: ignore[unpinned-uses]`,
-    * `.github/actions/pytest-tools/action.yml` and `.github/actions/setup/action.yml`: the steps below name actions by version tag with `zizmor: ignore[unpinned-uses]`,
-    * `docs/adr/template.md` and `docs/archive/docs-ui-and-adrs/2-adrs-and-style.md`: 8 chars, not 12 — minimum-not-width, and the assert fires before the
-    * `hosts/components/claude-code/templates/claude-triage-poll.service.j2` and `hosts/components/claude-code/templates/claude-triage@.service.j2`: UMask=0027, as claude-rc.service.j2 sets it.
-    * `hosts/components/claude-code/templates/claude-triage-setup.sh.j2` and `hosts/components/renovate-agent/templates/renovate-agent-setup.sh.j2`: the install script is fetched unpinned, as the operator's install is.
-    * `hosts/components/claude-code/units/homelab-claude-guardrail-ack.service.j2` and `hosts/components/claude-code/units/homelab-claude-guardrail-audit.service.j2`: the tag stays `claude-guardrail-ack`.
-    * `hosts/components/k3s-agent/component.yml` and `hosts/components/k3s-server/component.yml`: the wifi fallback reaches /etc/netplan through a copy, never an output's symlink.
-    * `k8s/roles/cluster-base/defaults/main.yml` and `k8s/roles/coredns/defaults/main.yml`: never pruned.
-    * `k8s/roles/cluster-base/defaults/main.yml` and `k8s/roles/longhorn/defaults/main.yml`: never pruned.
-    * `k8s/roles/cluster-base/defaults/main.yml` and `k8s/roles/longhorn-backup/defaults/main.yml`: never pruned.
-    * `k8s/roles/cluster-base/defaults/main.yml` and `k8s/roles/metallb/defaults/main.yml`: never pruned.
-    * `k8s/roles/cluster-base/defaults/main.yml` and `k8s/roles/traefik-crds/defaults/main.yml`: never pruned.
-    * `k8s/roles/coredns/defaults/main.yml` and `k8s/roles/longhorn/defaults/main.yml`: never pruned.
-    * `k8s/roles/coredns/defaults/main.yml` and `k8s/roles/longhorn-backup/defaults/main.yml`: never pruned.
-    * `k8s/roles/coredns/defaults/main.yml` and `k8s/roles/metallb/defaults/main.yml`: never pruned.
-    * `k8s/roles/coredns/defaults/main.yml` and `k8s/roles/traefik-crds/defaults/main.yml`: never pruned.
-    * `k8s/roles/coredns/defaults/main.yml` and `k8s/roles/longhorn-backup/defaults/main.yml`: forward-only.
-    * `k8s/roles/failed-pod-reaper/defaults/main.yml` and `k8s/roles/longhorn-seed/defaults/main.yml`: `true`, as longhorn-reconcile's CronJob does.
-    * `k8s/roles/game-stats/files/stats_lib.py` and `k8s/roles/homelab-mcp/files/safe_reads.py`: a copy of monitor-bridge's envelope rule (`bridge/net.py:_query_result`), not an
-    * `k8s/roles/home-assistant/files/automations/wake-and-sleep.yaml` and `k8s/roles/home-assistant/files/scripts/wake-and-sleep.yaml`: the release does NOT arm input_number.bedroom_light_expected_color_temp.
-    * `k8s/roles/homelab-mcp/files/safe_reads.py` and `scripts/diagnostics/probe_lib/ha.py`: state the floor instead of leaving it to the platform default.
-    * `k8s/roles/longhorn/defaults/main.yml` and `k8s/roles/longhorn-backup/defaults/main.yml`: never pruned.
-    * `k8s/roles/longhorn/defaults/main.yml` and `k8s/roles/metallb/defaults/main.yml`: never pruned.
-    * `k8s/roles/longhorn/defaults/main.yml` and `k8s/roles/traefik-crds/defaults/main.yml`: never pruned.
-    * `k8s/roles/longhorn-backup/defaults/main.yml` and `k8s/roles/metallb/defaults/main.yml`: never pruned.
-    * `k8s/roles/longhorn-backup/defaults/main.yml` and `k8s/roles/traefik-crds/defaults/main.yml`: never pruned.
-    * `k8s/roles/metallb/defaults/main.yml` and `k8s/roles/traefik-crds/defaults/main.yml`: never pruned.
-    * `k8s/roles/observability/files/rule-tables/hosts.yaml` and `k8s/roles/observability/files/rule-tables/hosts.yaml`: `for: 25m`, the bridge's 5-cycle streak kept as is.
-    * `k8s/roles/observability/files/rule-tables/hosts.yaml` and `k8s/roles/observability/files/rule-tables/hosts.yaml`: `for: 25m`, the bridge's 5-cycle streak kept as is.
-    * `k8s/roles/observability/files/rule-tables/hosts.yaml` and `k8s/roles/observability/files/rule-tables/hosts.yaml`: `for: 25m`, the bridge's 5-cycle streak kept as is.
-    * `k8s/roles/observability/files/rule-tables/hosts.yaml` and `k8s/roles/observability/files/rules/storage.yaml`: `for: 25m`, the bridge's 5-cycle streak kept as is.
-    * `k8s/roles/observability/files/rule-tables/hosts.yaml` and `k8s/roles/observability/files/rule-tables/hosts.yaml`: `for: 10m`, the bridge's 2-cycle UPS streak kept as is.
-    * `k8s/roles/observability/files/rule-tables/hosts.yaml` and `k8s/roles/observability/files/rule-tables/hosts.yaml`: `for: 10m`, the bridge's 2-cycle UPS streak kept as is.
-    * `k8s/roles/observability/files/rule-tables/hosts.yaml` and `k8s/roles/observability/files/rules/storage.yaml`: `for: 10m`, the bridge's 2-cycle UPS streak kept as is.
-    * `k8s/roles/observability/files/rule-tables/hosts.yaml` and `k8s/roles/observability/files/rule-tables/hosts.yaml`: `for: 10m`, the bridge's 2-cycle UPS streak kept as is.
-    * `k8s/roles/observability/files/rule-tables/hosts.yaml` and `k8s/roles/observability/files/rules/storage.yaml`: `for: 10m`, the bridge's 2-cycle UPS streak kept as is.
-    * `k8s/roles/observability/files/rule-tables/hosts.yaml` and `k8s/roles/observability/files/rules/storage.yaml`: `for: 10m`, the bridge's 2-cycle UPS streak kept as is.
-    * `k8s/roles/observability/files/rules/edge.yaml` and `k8s/roles/observability/files/rules/storage.yaml`: 90%, the bridge's value kept as is.
-    * `k8s/roles/observability/files/rules/storage.yaml` and `k8s/roles/observability/files/rules/storage.yaml`: `for: 5m`, one bridge cycle, so a single scrape does not page.
-    * `k8s/roles/observability/files/rules/storage.yaml` and `k8s/roles/observability/files/rules/storage.yaml`: `for: 5m`, one bridge cycle, so a single scrape does not page.
-    * `k8s/roles/observability/files/rules/storage.yaml` and `k8s/roles/observability/files/rules/storage.yaml`: `for: 5m`, one bridge cycle, so a single scrape does not page.
-    * `k8s/roles/observability/files/rules/storage.yaml` and `k8s/roles/observability/files/rules/storage.yaml`: `for: 5m`, one bridge cycle, so a single scrape does not page.
-    * `k8s/roles/observability/files/rules/storage.yaml` and `k8s/roles/observability/files/rules/storage.yaml`: `for: 5m`, one bridge cycle, so a single scrape does not page.
-    * `k8s/roles/observability/files/rules/storage.yaml` and `k8s/roles/observability/files/rules/storage.yaml`: `for: 5m`, one bridge cycle, so a single missed scrape does not page.
-    * `k8s/roles/observability/files/rules/storage.yaml` and `k8s/roles/observability/files/rules/storage.yaml`: `for: 15m`, the bridge's 3-cycle snapshot-cap streak kept as is.
-    * `k8s/roles/pihole/builder.py` and `k8s/roles/traefik/builder_lib/deployment.py`: permanent posture (operator 2026-08-14) — with ETP Local
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-25; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-25; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-25; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-25; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-25; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-25; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-25; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `k8s/services.yml` and `k8s/services.yml`: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    * `scripts/deploy_tools/land_lib/core/queue_machine.py` and `scripts/deploy_tools/land_lib/core/queue_machine.py`: 6.
-    * `scripts/dev/fanout_lib/brief.py` and `scripts/dev/findings_lib/history_cli.py`: a call-time import.
-    * `scripts/dev/findings_lib/claim_cli.py` and `scripts/dev/findings_lib/export_cli.py`: imported as `dev.findings_lib.<leaf>`, never as bare siblings — see the marker in findings.py.
-    * `scripts/dev/findings_lib/claim_cli.py` and `scripts/dev/findings_lib/history_cli.py`: imported as `dev.findings_lib.<leaf>`, never as bare siblings — see the marker in findings.py.
-    * `scripts/dev/findings_lib/export_cli.py` and `scripts/dev/findings_lib/history_cli.py`: imported as `dev.findings_lib.<leaf>`, never as bare siblings — see the marker in findings.py.
-    * `tests/_ratchet.py` and `tests/_ratchet.py`: an entry has to MATCH its file, not merely bound it.
 
 ## k8s/roles
 
@@ -685,7 +573,6 @@ generated_sha: d8d875ac0
 | the budget lives in the wrappers that already run gh, not in a shim ahead of gh on PATH: GitHub has one shim, ghread, and a second is a second thing to understand. ([A GitHub API Budget per Session](../adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md)) | `scripts/lib/gh.py` | 2026-11-14 |
 | lazy, not registered with `register_ansible_filters` at the top of this module, because the heavy tier imports every template filter, and this module stays light for `probe.py monitors`. | `scripts/lib/k8s_context.py` | 2026-12-25 |
 | a lookup into a DECLARED role is an edge too (authelia and traefik -> crowdsec), because filtering it out would need the walked tree's host_vars, which the throwaway tree a test walks does not have. | `scripts/lib/k8s_role_callers.py` | 2026-12-25 |
-| `stage` stays after daniel-stage was retired (#2941). A `--cluster stage` request against this prod kubectl has to REFUSE rather than answer a healthy prod verdict for the wrong cluster, and with one entry `cluster_of` could never name another cluster. | `scripts/lib/kubectl.py` | 2026-12-25 |
 | a shared module keeps its own insert of `hosts/lib`. On a host the directory does not exist and host_lib sits beside the reader; `lib.host_modules` is not shipped. ([How Scripts Import Each Other](../adr/0039-scripts-is-installed-in-place.md)) | `scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py` | 2026-12-23 |
 | only weekly-tier volumes are checked. A daily volume a job skipped gets its next chance the following night, inside check 4's daily limit. A weekly volume waits seven days for its next run. | `scripts/lib/longhorn_lib/longhorn_skipped_volumes_logic.py` | 2026-10-09 |
 | secret values render as stubs, so a rendered-manifest guard must key on field names and assert a non-empty denominator, never on credential-shaped values. | `scripts/lib/render_guard.py` | 2026-09-30 |
@@ -839,6 +726,7 @@ generated_sha: d8d875ac0
 | cni0 alone, for netpol_baseline_node_cidrs. The censused host caller has a fallback. Adding the flannel pair below would re-scope every pod the namespace-scoped baseline selects, to buy a path no host caller needs. Contradict this with a named host caller that needs it. | `k8s/vars.yml` | 2026-09-11 |
 | 40x CPU / 32x memory default-to-request, two namespaces only; do not tighten it, and do not extend it to longhorn-system (instance-manager already peaks near a 2Gi limit). | `k8s/vars.yml` | 2026-09-30 |
 | off, and the DB-size risk is covered by a proxy instead. The flag opens an unauthenticated :2381, and the `EtcdDBNearQuota` rule reads the DB size without it, from `apiserver_storage_size_bytes`. | `k8s/vars.yml` | 2026-12-25 |
+| Zensical builds this site and reads this file in MkDocs' format. It drops a `hooks:` entry or an unknown plugin silently, so extend the build in `markdown_extensions`. ([Zensical Builds the Docs Site](../adr/0055-zensical-builds-the-docs-site.md)) | `mkdocs.yml` | 2026-12-29 |
 | a hand-written page lives in the directory of its nav section, and a moved page keeps its old URL through `redirect_maps` below. A generated page stays in `docs/reference/`, because the docs-refresh cron and the hand-edit hook both key on that directory. ([Docs Folders Match the Sidebar](../adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md)) | `mkdocs.yml` | 2026-12-25 |
 | the finished target-architecture plans are deleted, and each rule still in force has a live page; the rest of docs/archive stays. The `archive-2026-12` git tag keeps the plans searchable offline, and docs/archive/README.md says how (operator, 2026-12-22). | `mkdocs.yml` | 2026-12-23 |
 | scoped to CLAUDE.md and .claude/rules/; widening it to docs/ is the operator's call. | `prek.toml` | 2026-12-02 |
