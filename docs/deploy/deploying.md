@@ -148,8 +148,7 @@ kubectl -n longhorn-system get backupvolumes.longhorn.io | grep <pvc-name>
    page. A deletion through Longhorn costs about 1.28 Class C per stored block.
 1. Run it again with `--apply-deleted-volumes`, which deletes them through Longhorn, at most
    `--max-deletions` a run.
-1. Delete the BackupVolume by hand. It outlives its backups, and the reaper skips a backup that
-   carries no `RecurringJob` label.
+1. Delete the BackupVolume by hand. It outlives its backups.
 
 ## The deploy queue page
 

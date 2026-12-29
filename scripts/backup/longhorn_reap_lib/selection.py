@@ -4,9 +4,9 @@ Companion to logic.py beside it, which holds the strays classifier and the share
 both reapers use. The selection has exactly one implementation, and it is this one.
 
 It answers a different question from `classify_backups`, over a population that function
-deliberately never sees. `classify_backups` works on Completed backups that CARRY a
-RecurringJob label, because its subject is a tier move: a backup some job made, which no job
-will prune now. This reads the Completed set WHOLE, because its subject is a backup no job
+deliberately skips on a live volume. There `classify_backups` works on Completed backups that
+CARRY a RecurringJob label, because its subject is a tier move: a backup some job made, which
+no job will prune now. This reads the Completed set WHOLE, because its subject is a backup no job
 made: one triggered by hand from the Longhorn UI or kubectl, or a seed made without a label.
 No job's `retain` counts it, and the strays mode reads it as the current tier's own.
 
@@ -121,7 +121,11 @@ def select_hand_made(
         name, vol = b.name, b.volume
         if vol not in existing_volumes:
             result.kept.append(
-                (name, vol, "volume no longer exists — no mode deletes it")
+                (
+                    name,
+                    vol,
+                    "volume no longer exists — --apply-deleted-volumes takes it",
+                )
             )
             continue
         held = rotation_count.get(vol, 0)
