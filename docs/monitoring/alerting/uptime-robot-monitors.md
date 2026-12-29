@@ -82,30 +82,27 @@ Two checks read the monitor table above.
 
 A monitor that is down is not a failure to the API checks, because Uptime Robot pages on that itself.
 
-**`uv run python scripts/diagnostics/probe.py uptime-robot` asks on demand.** It exits 1 when a
-documented id is missing or paused, and 75 when it could not read the API or got a partial page. It
-decrypts the key itself, so only the operator can run it.
-
 To read the scheduled check's last verdict, run
-`uv run python scripts/diagnostics/probe.py monitors --checks uptime_robot_monitors`.
+`uv run python scripts/diagnostics/probe.py monitors --checks uptime_robot_monitors`. A success
+behind that verdict can be up to a day old, and Uptime Robot's own dashboard shows the live state.
 
 ### The table and its copy
 
-The table above is the source of truth. `scripts/diagnostics/probe_lib/uptime_robot.py` parses it,
-and the keyword test reads the same rows. The bridge pod carries no checkout, so it reads the ids and
-names from `monitor_bridge_uptime_robot_monitors`, rendered into its environment.
+The table above is the source of truth. `scripts/lib/uptime_robot_testing.py` parses it for the
+tests. The bridge pod carries no checkout, so it reads the ids and names from
+`monitor_bridge_uptime_robot_monitors`, rendered into its environment.
 `k8s/roles/monitor-bridge/tests/check_bodies/test_check_uptime_robot.py::test_the_rendered_monitor_list_is_the_docs_table`
 fails when that list and the table differ.
 
 ### The key
 
-Both API readers use the SOPS key `uptimerobot_api_key`. The bridge reads it from a file mounted from
-the `monitor-bridge-credentials` Secret and sends it in the POST body, and the probe feeds it to curl
-on stdin, so it reaches neither a URL nor argv.
+The bridge check uses the SOPS key `uptimerobot_api_key`. It reads it from a file mounted from the
+`monitor-bridge-credentials` Secret and sends it in the POST body, so it reaches neither a URL nor
+argv.
 
 **It is the read-only key** (Dashboard → Integrations & API → API → Read-Only API Key). It serves
 every `get*` method and changes nothing. The account's main key can edit and delete monitors, which
-neither reader needs. To rotate it (**operator-only**), follow `docs/deploy/secret-rotation.md`,
+the check does not need. To rotate it (**operator-only**), follow `docs/deploy/secret-rotation.md`,
 *Rotating a value the cluster reads*. Landing the PR rolls monitor-bridge.
 
 ## Why it works this way
