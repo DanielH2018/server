@@ -66,14 +66,8 @@ def _rate_limits(ctx: Context) -> list[Manifest]:
     return documents
 
 
-def edge_middlewares(ctx: Context, with_crowdsec: bool) -> list[Manifest]:
-    """The Middlewares and TLSOptions of the `dynamic.yaml` file, in the order Flux reads them.
-
-    Args:
-        ctx: The role's render context.
-        with_crowdsec: Whether the bouncer and the real-IP plugin run, which adds their two
-            Middlewares.
-    """
+def edge_middlewares(ctx: Context) -> list[Manifest]:
+    """The Middlewares and TLSOptions of the `dynamic.yaml` file, in the order Flux reads them."""
     headers = _middleware(
         ctx,
         "default-headers",
@@ -122,7 +116,7 @@ def edge_middlewares(ctx: Context, with_crowdsec: bool) -> list[Manifest]:
             }
         },
     )
-    documents = [
+    return [
         headers,
         *_rate_limits(ctx),
         compress,
@@ -132,10 +126,9 @@ def edge_middlewares(ctx: Context, with_crowdsec: bool) -> list[Manifest]:
         # Referenced by name from every route; test_k8s_manifests_routes.py catches a mismatch.
         _copy(ctx, "TLSOption", "modern"),
         _copy(ctx, "TLSOption", "cloudflare-origin-pull"),
+        _bouncer(ctx),
+        _realip(ctx),
     ]
-    if with_crowdsec:
-        documents += [_bouncer(ctx), _realip(ctx)]
-    return documents
 
 
 def _bouncer(ctx: Context) -> Manifest:

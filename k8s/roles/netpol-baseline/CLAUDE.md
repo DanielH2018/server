@@ -20,12 +20,12 @@ tighter or looser allow-list than the baseline
   target table `netpol_baseline_probe_targets` in `defaults/main.yml`. Add a target as a row
   there, never as a second Job.
 - **Pins no image.** The Job runs `k8s_python_image`, the image every verify Job runs.
-- **`netpol_baseline_scope: namespace`** — the baseline selects every pod in the namespace
-  EXCEPT one carrying `netpol-baseline-exempt` (a workload with its own, tighter policy). Set
-  to `label` to scope to opt-in pods only; `netpol_baseline_enforced: false` disables
-  enforcement entirely without deleting the rendered policy.
+- **The baseline selects every pod in the namespace** EXCEPT one carrying
+  `netpol-baseline-exempt` (a workload with its own, tighter policy).
+  `netpol_baseline_enforced: false` disables enforcement entirely without deleting the rendered
+  policy.
 - **Observability namespace has its own levers** (`netpol_baseline_obs_enforced`,
-  `netpol_baseline_obs_scope`, own node-CIDR list) — rolled out and back independently of
+  own node-CIDR list) — rolled out and back independently of
   `homelab`'s.
 - **The probe also tests the `flux-system` fence**, which the flux role owns. Its table rows
   carry plane `flux-system`, which has no lever, so they run whatever
@@ -43,7 +43,7 @@ tighter or looser allow-list than the baseline
 
 - **Both boolean levers coerce oddly.** They go through `ansible_bool` in the builder, so a typo
   like `fasle` is silently `False`: the allow-all body renders and the deploy reports green
-  while nothing is fenced. A scope typo falls through to the label selector. The role's tasks
+  while nothing is fenced. The role's tasks
   asserted the values before they applied anything. Flux runs no task, so `LEVER_ASSERTS` in
   `tests/test_netpol_baseline_flux_gates.py` holds the same predicates and applies them to the
   render context, which CI runs before a typo can merge.
@@ -51,7 +51,7 @@ tighter or looser allow-list than the baseline
   is a widening about to happen; a cluster workload missing from the list is fenced by
   nothing. The `exempt` check of the verify
   Job's `gate` initContainer lists the `netpol-baseline-exempt` pods in each
-  namespace-scoped baseline's namespace. It runs after the apply, so drift fails the Job and
+  namespace that has a baseline. It runs after the apply, so drift fails the Job and
   the revision's soak acts on it.
   `tests/k8s/edge/test_netpol_baseline_labels.py` pins the set against the policies.
 - **`netpol_baseline_node_cidrs` are `/32` host addresses on purpose** — a `/16` here would
@@ -65,7 +65,7 @@ tighter or looser allow-list than the baseline
 - **A failed workload change leaves these policies unapplied.** The role depends on every
   other tag, so a revision whose workload change fails its `wait` never reaches
   `netpol-baseline` or its verify Job.
-- `defaults/main.yml` holds the deferred file list.
+- `builder.py:deferred` holds the deferred file list.
 - **`k8s/roles/netpol-baseline/builder.py:verify` is the probe's Flux form.** The Job runs
   `files/netpol_baseline_verify.py` twice. Its `gate` initContainer reads the targets'
   EndpointSlices through the API server and runs the `exempt` check, and its main container
@@ -98,6 +98,7 @@ needs, decides which one.
   `netpol_caller_fences`' fence for every entry carrying the key, behind the `netpol_baseline_enforced` lever. An entry
   whose pod label is not its own name sets `netpol_app:` to the label. A sub-workload with no entry of its own is a `netpol_fences: [{app, port,
   from}]` item on its role's entry, carrying its own label and port (freshrss's feed cache).
+  So is the fence of an entry with no `port` (mosquitto).
   An entry whose role renders its own copy also sets `netpol_role_owned: true`, and the loop skips it.
   `homepage_widget: true` on an entry adds `homepage` to its callers, because homepage's
   dashboard widget dials that ClusterIP. Every renderer reads the callers through the

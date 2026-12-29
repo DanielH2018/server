@@ -131,16 +131,10 @@ The command returns nothing while the fix holds.
 
 ## What a sidecar scrape job needs, and three dashboard findings
 
-A third protected app needs both of these, or its job finds nothing or reads `up == 0` forever:
-
-- **A declared `containerPort` 6060 on the sidecar.** Prometheus discovers one target per declared
-  port.
-- **A NetworkPolicy that admits `prometheus` to that port.**
-  `k8s/roles/netpol-baseline/builder.py:crowdsec_sidecars` renders one policy per entry of
-  `crowdsec_k8s_sidecar_agents`.
-
-Write that grant as its own `from` item. A rule ANDs its `from` with its `ports`, so adding 6060 to
-an existing rule admits that rule's caller and not `prometheus`.
+A third protected app needs a declared `containerPort` 6060 on its sidecar, or its job finds
+nothing: Prometheus discovers one target per declared port. It needs no NetworkPolicy grant,
+because the sidecar carries its host pod's labels and the namespace baseline admits `prometheus`
+to every port.
 
 Three rules for the CrowdSec dashboards:
 

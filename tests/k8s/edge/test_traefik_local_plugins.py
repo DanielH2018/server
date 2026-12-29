@@ -23,7 +23,6 @@ from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 
 from _k8s_render import (
-    render_texts,
     rendered_role_docs,
     rendered_role_texts,
     traefik_static_config,
@@ -38,18 +37,10 @@ _IMPORT = re.compile(
 )
 
 
-@cache
-def _texts(crowdsec: bool) -> tuple[tuple[str, str, str], ...]:
-    if crowdsec:
-        return rendered_role_texts("traefik")
-    off = {"traefik_k8s_manage_crowdsec": False}
-    return render_texts(off, only=frozenset({"traefik"}))
-
-
-def _docs(kind: str, crowdsec: bool = True) -> dict[str, dict]:
+def _docs(kind: str) -> dict[str, dict]:
     docs: list[dict] = [
         as_object(doc, "traefik's render")
-        for _role, _file, text in _texts(crowdsec)
+        for _role, _file, text in rendered_role_texts("traefik")
         for doc in yaml_fast.safe_load_all(text)
         if doc is not None
     ]
@@ -57,9 +48,9 @@ def _docs(kind: str, crowdsec: bool = True) -> dict[str, dict]:
 
 
 @cache
-def _plugins_local(crowdsec: bool = True) -> dict[PurePosixPath, bytes]:
+def _plugins_local() -> dict[PurePosixPath, bytes]:
     """Each file below the traefik container's `/plugins-local`, by its path there."""
-    pod = _docs("Deployment", crowdsec)["traefik"]["spec"]["template"]["spec"]
+    pod = _docs("Deployment")["traefik"]["spec"]["template"]["spec"]
     edge = next(c for c in pod["containers"] if c["name"] == "traefik")
     volume = next(
         m["name"] for m in edge["volumeMounts"] if m["mountPath"] == "/plugins-local"
@@ -67,7 +58,7 @@ def _plugins_local(crowdsec: bool = True) -> dict[PurePosixPath, bytes]:
     sources = next(v for v in pod["volumes"] if v["name"] == volume)["projected"][
         "sources"
     ]
-    configmaps = _docs("ConfigMap", crowdsec)
+    configmaps = _docs("ConfigMap")
     tree = {}
     for source in (s["configMap"] for s in sources):
         configmap = configmaps[source["name"]]
@@ -111,18 +102,6 @@ def test_every_middleware_plugin_ships_with_the_pod() -> None:
         "sessionstrip": STRIP_MODULE,
     }
     assert used == set(local)
-
-
-def test_without_crowdsec_the_cookie_strip_still_ships() -> None:
-    """A route that names a plugin Traefik did not load answers 404, whatever the switch."""
-    static = traefik_static_config({"traefik_k8s_manage_crowdsec": False})
-    assert static["experimental"]["localPlugins"] == {
-        "sessionstrip": {"moduleName": STRIP_MODULE}
-    }
-    assert "session-strip" in _docs("Middleware", crowdsec=False)
-    assert {path.parent for path in _plugins_local(crowdsec=False)} == {
-        PurePosixPath("src") / STRIP_MODULE
-    }
 
 
 @pytest.mark.parametrize("module", [BOUNCER_MODULE, REALIP_MODULE, STRIP_MODULE])

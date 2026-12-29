@@ -1,11 +1,4 @@
-"""traefik's manifests: the ingress edge, its RBAC, its config and its own route.
-
-Three switches choose the files. `traefik_k8s_manage_crowdsec` adds the bouncer's Secret, the
-source of the bouncer and real-IP plugins, and the edge self-check route,
-`traefik_k8s_manage_acme` the Cloudflare token Secret, and `traefik_k8s_manage_livesync_gate` the
-file-provider gate Secret. The tag prunes, so a switch turned off makes Flux delete the objects
-it stopped writing.
-"""
+"""traefik's manifests: the ingress edge, its RBAC, its config and its own route."""
 
 from lib.guard_jinja_env import ansible_bool
 from renderer.builders import workload
@@ -37,13 +30,12 @@ from .builder_lib.routes import (
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
-    with_crowdsec = ansible_bool(ctx["traefik_k8s_manage_crowdsec"])
-    files = {
+    return {
         # One file, so a single apply moves the cluster and namespaced halves together.
         "rbac.yaml": watched_rbac(ctx),
         "rbac-binding.yaml": service_account_and_binding(ctx),
         "static-config.yaml": [static_config(ctx)],
-        "dynamic.yaml": edge_middlewares(ctx, with_crowdsec),
+        "dynamic.yaml": edge_middlewares(ctx),
         "deployment.yaml": [deployment(ctx)],
         "service.yaml": [service(ctx)],
         "metrics-service.yaml": [metrics_service(ctx)],
@@ -52,21 +44,15 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         ],
         # A Secret: the only shape `clientAuth.secretNames` reads. The CA content is public.
         "origin-pull-secret.yaml": [origin_pull_ca_secret(ctx, ctx["k8s_namespace"])],
+        "edge-selfcheck-ingressroute.yaml": [edge_selfcheck_route(ctx)],
+        "cloudflare-realip-plugin.yaml": [
+            repo_plugin(ctx, "cloudflare-realip", "cloudflarerealip.go")
+        ],
+        "crowdsec-bouncer-plugin.yaml": [bouncer_plugin(ctx)],
+        "crowdsec-secret.yaml": [crowdsec_secret(ctx)],
+        "cf-token-secret.yaml": [cloudflare_token(ctx)],
+        "livesync-gate-secret.yaml": [livesync_gate(ctx)],
     }
-    if with_crowdsec:
-        files |= {
-            "edge-selfcheck-ingressroute.yaml": [edge_selfcheck_route(ctx)],
-            "cloudflare-realip-plugin.yaml": [
-                repo_plugin(ctx, "cloudflare-realip", "cloudflarerealip.go")
-            ],
-            "crowdsec-bouncer-plugin.yaml": [bouncer_plugin(ctx)],
-            "crowdsec-secret.yaml": [crowdsec_secret(ctx)],
-        }
-    if ansible_bool(ctx["traefik_k8s_manage_acme"]):
-        files["cf-token-secret.yaml"] = [cloudflare_token(ctx)]
-    if ansible_bool(ctx["traefik_k8s_manage_livesync_gate"]):
-        files["livesync-gate-secret.yaml"] = [livesync_gate(ctx)]
-    return files
 
 
 def precheck(ctx: Context) -> dict[str, list[Manifest]]:
@@ -92,10 +78,7 @@ def precheck(ctx: Context) -> dict[str, list[Manifest]]:
     """
     name = "traefik-precheck"
     sa = [verify_sa(ctx, name)]
-    if not (
-        ansible_bool(ctx["traefik_k8s_bouncer_key_precheck"])
-        and ansible_bool(ctx["traefik_k8s_manage_crowdsec"])
-    ):
+    if not ansible_bool(ctx["traefik_k8s_bouncer_key_precheck"]):
         return {"rbac.yaml": sa}
     namespace = ctx["k8s_namespace"]
     secret = {

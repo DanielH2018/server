@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-29 13:42 UTC
-generated_sha: d8d875ac0
+generated_at: 2026-12-29 16:20 UTC
+generated_sha: 10c293e71
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: d8d875ac0
 
 # Decision Notes in the Code
 
-729 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+723 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 !!! warning "Possible duplicates"
     Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
@@ -139,11 +139,10 @@ generated_sha: d8d875ac0
 | the pod names none of the portal's ConfigMaps or Secrets, because each one it | `k8s/roles/authelia/builder.py` | 2026-12-24 |
 | forwardAuth keeps `trustForwardHeader: true`, and the request-target headers are cleared ahead of it instead, because without it Authelia sees every public client as its Cloudflare edge address. | `k8s/roles/authelia/builder.py` | 2026-12-10 |
 | Claude's accounts read the apps on the LAN names and change nothing in them (operator, 2026-12-28). Authelia matches a WebSocket upgrade as a GET, so an app that writes over a socket is `closed`. | `k8s/roles/authelia/builder_lib/claude_rules.py` | 2026-12-28 |
-| separate from traefik_k8s_manage_crowdsec rather than one shared variable, because this pod carries only an agent and produces signals, where Traefik also enforces bans. | `k8s/roles/authelia/defaults/main.yml` | 2026-12-25 |
 | a second user rather than putting the OPERATOR's TOTP secret in SOPS, because deleting one block from `users_database.yml` then revokes Claude's reach and leaves the operator's login untouched. | `k8s/roles/authelia/defaults/main.yml` | 2026-12-25 |
-| no groups, unlike claude-ui, which copies the operator's two. Grafana maps `admins` to its Admin role and Headlamp binds `oidc:admins` to the cluster's read RBAC, and these accounts only have to render a service page. | `k8s/roles/authelia/defaults/main.yml` | 2026-12-25 |
 | a public client, with no secret (operator, 2026-11-28). claude.ai posted a secret other than the registered one, and it uses the client ID alone when the secret is left blank. The evidence is in k8s/roles/authelia/CLAUDE.md, "OIDC clients". | `k8s/roles/authelia/templates/config/configuration.yml.j2` | 2026-12-10 |
 | the SMTP startup check stays OFF. Authelia refuses to start when the probe fails, so a Gmail blip would take SSO down for the whole fleet. monitor-bridge's `email_backstop` pages when the credential is revoked. | `k8s/roles/authelia/templates/config/configuration.yml.j2` | 2026-12-25 |
+| no groups for this user or the next, unlike claude-ui, which copies the operator's two. | `k8s/roles/authelia/templates/config/users_database.yml.j2` | 2026-12-29 |
 | failed imports drain up to the cap like dead torrents, because neither clears itself. | `k8s/roles/autofix-bridge/files/autofix.py` | 2026-12-04 |
 | Lidarr drains up to the cap each cycle instead of holding every item over it. A dead torrent never clears itself, so a hold would never release, and the DHT refusal is this actuator's check for a systemic cause. | `k8s/roles/autofix-bridge/files/autofix.py` | 2026-12-04 |
 | the actuator reads qBittorrent for `time_active`, not Lidarr's queue alone. Lidarr's `added` is the grab time, and a torrent can wait hours in qBittorrent's queue before it starts, so a Lidarr-only rule would remove a magnet in its first minutes of fetching metadata. | `k8s/roles/autofix-bridge/files/lidarr_stalls.py` | 2026-12-04 |
@@ -274,16 +273,13 @@ generated_sha: d8d875ac0
 | the spec embeds a digest of n8n's rendered NetworkPolicy and Deployment, not only | `k8s/roles/n8n/builder.py` | 2026-12-11 |
 | no node affinity; the bound media-data local PV's nodeAffinity pins this pod to daniel-box, where the library lives, and a preference for any other node is dead. | `k8s/roles/navidrome/builder.py` | 2026-12-11 |
 | an entry with `netpol_role_owned: true` is skipped here, because its own role renders the policy. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
-| the CrowdSec agent sidecars' :6060 grant admits prometheus from the observability namespace, so it stays off the callers model. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
-| crowdsec admits traefik on two ports (LAPI and AppSec) and prometheus from another namespace, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | jellyfin's :8096 is open to every source for its LAN clients, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | loki-homelab admits grafana from the observability namespace, so this fence stays bespoke, and whole: a split would give one pod's fence two owners. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
-| mosquitto admits the host-side kubelet probes through netpol_baseline_node_cidrs ipBlocks, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | the sentinel admits pods by the `netpol-probe: control` label, not by an `app:` label, and its name differs from the app it selects, so it stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
-| nut admits daniel-server's host-side shutdown chain through node-CIDR and flannel.1 ipBlocks, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
+| nut admits daniel-server's host-side shutdown chain through flannel.1 ipBlocks, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-29 |
 | pihole's :53 is open to every source over UDP and TCP, so this fence stays bespoke, and whole: a split would give one pod's fence two owners. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | tft-assistant admits daniel-box's host through its flannel.1 ipBlock, so this fence stays bespoke. `tft dev` there reads the live page through the Service, and any process on that host can also PUT the notes, a cost the operator accepted. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
-| traefik's fence is an ipBlock origin lock on :8000 and :8443 and a cross-namespace prometheus grant on :8080, so it stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-28 |
+| traefik's fence is an ipBlock origin lock on :8000 and :8443, so it stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-29 |
 | valheim opens two UDP ports to every source, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | wg-easy's 51820/UDP listener is open to the internet, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | the observability baseline selects a whole other namespace and admits traefik across namespaces plus node ipBlocks, so it stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
@@ -410,10 +406,7 @@ generated_sha: d8d875ac0
 | a dead LAPI turns into a blanket 403 after an hour, so the pages used for the repair stay up. The default 0 closes at one missed poll, which every roll causes, and -1 never closes. | `k8s/roles/traefik/builder_lib/middlewares.py` | 2026-12-27 |
 | no usage-metrics ticker. Nothing here reads the bouncer's usage metrics, and 0 is the value that starts no ticker. | `k8s/roles/traefik/builder_lib/middlewares.py` | 2026-12-12 |
 | (2026-08-24) split upstream's single ClusterRole into a cluster-scoped role holding only what is genuinely cluster-scoped, plus one namespaced Role per watched namespace, because a cluster-wide `secrets` grant lets this internet-facing pod read every Secret. | `k8s/roles/traefik/builder_lib/rbac.py` | 2026-12-12 |
-| these are one-way for a cluster that has already deployed with them on. traefik's tag prunes, so dropping a name from the file lists makes Flux delete the live object at the next promotion. | `k8s/roles/traefik/defaults/main.yml` | 2026-11-12 |
-| role-local, and paired with authelia_k8s_manage_crowdsec rather than shared, because Traefik enforces bans, where Authelia only produces the failed-login lines the scenarios read. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-25 |
 | the Job and its fence peer land in separate revisions, the peer first. In one revision the fence refuses the Job, the failed Job holds `traefik`, and netpol-baseline, which applies after `traefik`, never applies the peer. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-25 |
-| a flag, not generated staging tokens, because the routers name backends a staging cluster does not run. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-25 |
 | the request is `HEAD /v1/decisions` with `X-Api-Key`, never a GET. | `k8s/roles/traefik/files/traefik_bouncer_key_precheck.py` | 2026-12-25 |
 | CouchDB's admin page is LAN-only by operator ruling 2026-12-24. | `k8s/roles/traefik/templates/config/livesync-gate.yml.j2` | 2026-12-24 |
 | /api is deliberately NOT routed, and with no `api:` block Traefik serves none: `/api/http/routers` prints the livesync and homelab-mcp tokens of the file-provider rules. | `k8s/roles/traefik/templates/config/traefik.yml.j2` | 2026-12-28 |
@@ -839,6 +832,7 @@ generated_sha: d8d875ac0
 | cni0 alone, for netpol_baseline_node_cidrs. The censused host caller has a fallback. Adding the flannel pair below would re-scope every pod the namespace-scoped baseline selects, to buy a path no host caller needs. Contradict this with a named host caller that needs it. | `k8s/vars.yml` | 2026-09-11 |
 | 40x CPU / 32x memory default-to-request, two namespaces only; do not tighten it, and do not extend it to longhorn-system (instance-manager already peaks near a 2Gi limit). | `k8s/vars.yml` | 2026-09-30 |
 | off, and the DB-size risk is covered by a proxy instead. The flag opens an unauthenticated :2381, and the `EtcdDBNearQuota` rule reads the DB size without it, from `apiserver_storage_size_bytes`. | `k8s/vars.yml` | 2026-12-25 |
+| Zensical builds this site and reads this file in MkDocs' format. It drops a `hooks:` entry or an unknown plugin silently, so extend the build in `markdown_extensions`. ([Zensical Builds the Docs Site](../adr/0055-zensical-builds-the-docs-site.md)) | `mkdocs.yml` | 2026-12-29 |
 | a hand-written page lives in the directory of its nav section, and a moved page keeps its old URL through `redirect_maps` below. A generated page stays in `docs/reference/`, because the docs-refresh cron and the hand-edit hook both key on that directory. ([Docs Folders Match the Sidebar](../adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md)) | `mkdocs.yml` | 2026-12-25 |
 | the finished target-architecture plans are deleted, and each rule still in force has a live page; the rest of docs/archive stays. The `archive-2026-12` git tag keeps the plans searchable offline, and docs/archive/README.md says how (operator, 2026-12-22). | `mkdocs.yml` | 2026-12-23 |
 | scoped to CLAUDE.md and .claude/rules/; widening it to docs/ is the operator's call. | `prek.toml` | 2026-12-02 |

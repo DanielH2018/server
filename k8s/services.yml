@@ -35,6 +35,10 @@ containers_list:
       - job: crowdsec-jobs
         port: 9182
         interval: 1m
+    netpol_from:  # the LAPI; the baseline admits traefik, on this port and on AppSec's
+      - authelia  # its crowdsec-agent sidecar; refused, every sign-in route goes down
+      - crowdsec-verify
+      - traefik-precheck  # holds `traefik` until it reaches the LAPI
   - name: cluster-base
   - name: metallb
   - name: coredns
@@ -67,8 +71,6 @@ containers_list:
     auth_exempt: the SSO portal itself, which cannot sit behind its own forward-auth
     tier: home-edge
     backup_claims: [authelia-config]
-    netpol_from:
-      - traefik  # the forwardAuth Middleware in authelia's builder.py
     netpol_fences:
       - app: authelia-redis
         port: 6379
@@ -127,7 +129,6 @@ containers_list:
         port: 9707
     netpol_role_owned: true
     netpol_from:
-      - traefik
       - configarr
       - monitor-bridge
       - autofix-bridge
@@ -145,7 +146,6 @@ containers_list:
     auth_tier: one_factor
     netpol_role_owned: true
     netpol_from:
-      - traefik
       - sonarr
       - radarr
       - lidarr
@@ -165,7 +165,6 @@ containers_list:
         port: 9707
     netpol_role_owned: true
     netpol_from:
-      - traefik
       - configarr
       - monitor-bridge
       - autofix-bridge
@@ -185,7 +184,6 @@ containers_list:
         port: 9707
     netpol_role_owned: true
     netpol_from:
-      - traefik
       - monitor-bridge
       - sonarr
       - radarr
@@ -329,6 +327,12 @@ containers_list:
   # longhorn-nobackup class, so the broker is tiered for placement and alerting only.
   - name: mosquitto
     tier: home-automation
+    # No `port:`, so the fence is an item here rather than `netpol_from`.
+    netpol_fences:
+      - app: mosquitto
+        port: 1883
+        # blackbox-exporter probes the mosquitto-lan VIP, and arrives as its own pod IP.
+        from: [zigbee2mqtt, home-assistant, blackbox-exporter]
 
   - name: zigbee2mqtt
     depends_on: [mosquitto]
@@ -474,7 +478,6 @@ containers_list:
         port: 9707
     netpol_role_owned: true
     netpol_from:
-      - traefik
       - prowlarr
       - slskd
       - lidarr-verify
