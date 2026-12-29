@@ -68,13 +68,14 @@ def pins() -> SimpleNamespace:
     return SimpleNamespace(**vars(module))
 
 
-# An alert triage raises itself, one a route would open for every host check, and the Pi's, which
-# the session does not reach.
+# An alert triage raises itself, one a route would open for every host check, one whose finding is a
+# credential, and the Pi's, which the session does not reach.
 NEVER_DIAGNOSED = (
     "SystemdUnitsFailed",
     "ClaudeTriageNotDiagnosing",
     "CheckFailed",
     "CheckNotReporting",
+    "ClaudeTranscriptScanFailed",
     "ScrapeTargetDown:daniel-pi0",
     "ScrapeTargetFlapping:daniel-pi0",
     "HostCheckOverdue:daniel-pi0",

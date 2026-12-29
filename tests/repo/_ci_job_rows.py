@@ -31,6 +31,7 @@ SWEEP = ".github/workflows/pytest-sweep.yml"
 # The steps of a gating job that report only, so their failure is not a verdict.
 SOFT_STEPS = frozenset(
     {
+        "Check out the pushed tree",
         "Notice: CLAUDE.md sections citing atoms this PR moved",
         "Notice step failed",
         "Upload notice failure",
