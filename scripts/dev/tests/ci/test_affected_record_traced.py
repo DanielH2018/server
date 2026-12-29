@@ -23,7 +23,7 @@ from _helpers import REPO
 TRACE_TEST = "scripts/dev/tests/ci/test_affected_trace.py"
 TABLE_TEST = "scripts/dev/tests/ci/test_affected_table.py"
 # Imports `_k8s_render` and renders traefik's templates alone.
-RENDERS_ONE_ROLE = "tests/services/traefik/test_traefik_acme_optional.py"
+RENDERS_ONE_ROLE = "tests/services/traefik/test_traefik_acme_permissions.py"
 # Reads the cluster pins with `git grep` and `git show` at HEAD.
 READS_HEAD = "scripts/validate/tests/pins/test_validate_cluster_pins.py"
 

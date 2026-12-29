@@ -311,7 +311,7 @@ def report(pr: str, landing: Landing) -> dict:
             f"needs input: land.sh printed no VERDICT for {pr} (exit {landing.rc}):\n"
             f"{landing.tail}"
         )
-    elif not finished(landing.result, landing.verdict):
+    elif not finished(landing.result):
         text = f"needs input: the landing of {pr} stopped short.\n{landing.line}"
     else:
         text = landing.line

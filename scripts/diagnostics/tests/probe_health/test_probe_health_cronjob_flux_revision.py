@@ -92,7 +92,6 @@ def _verdict(jobs, kustomization=_KUSTOMIZATION, restarts=0):
         "longhorn-reconcile",
         "longhorn-reconcile",
         NS,
-        "prod",
         _tools(jobs, kustomization, restarts),
     )
     checked = [(NS, "longhorn-reconcile", *fetched)]
@@ -239,6 +238,6 @@ def test_the_kustomization_is_read_by_role_and_not_by_cronjob_name():
     ]
     tools = fake_kubectl(lambda args: _KUSTOMIZATION if args == asked else None)
     *_, revision = health._fetch_cronjob(
-        "failed-pod-reaper", "failed-pod-reaper-addons", "kube-system", "prod", tools
+        "failed-pod-reaper", "failed-pod-reaper-addons", "kube-system", tools
     )
     assert revision == health_cronjob.FluxRevision(CURRENT, None)

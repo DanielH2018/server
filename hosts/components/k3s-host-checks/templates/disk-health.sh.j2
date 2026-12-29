@@ -19,8 +19,9 @@
 # normally sees this filesystem — but a one-directional UFW rule can make daniel-box unscrapable
 # for hours while this cron is the only thing still watching its root disk. Covers /
 # ONLY; memory and the boot partitions have no such fallback, which is why a host that stops
-# reporting pages through ScrapeTargetDown and HostCoverageShortfall (observability's
-# hosts.yaml). Those page the lost coverage, not the disk. Do not delete this as redundant.
+# reporting pages through ScrapeTargetDown, or through CheckNotReporting when its target is gone
+# (observability's files/rules/). Those page the lost coverage, not the disk. Do not delete this
+# as redundant.
 #
 # The threshold is Longhorn's, not the fleet's 90%: with storageMinimalAvailablePercentage=25
 # (Longhorn default) replica scheduling stops once the disk passes 75% used, so paging at 90

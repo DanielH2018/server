@@ -31,7 +31,9 @@ skipped required job as a pass.
 
 **`host_packages_build` decides whether a case has anything to run.** Its `run-cases` output is
 true on a `workflow_dispatch` run, and when the render reports `changed` or `cases`. The cases
-legs and `k3s_download` skip at job level on it. On a push, the render compares the head with the
+legs skip at job level on it. `k3s_download` skips on `k3s-download` instead, which is true on a
+dispatch and when the diff changes `hosts/bootstrap-host.sh`, where the k3s version is pinned. A
+change to the case's own code starts no run of it. On a push, the render compares the head with the
 same green ancestor the `pytest` legs select against, so a package that a red parent broke still
 shows as a change. That ancestor can be several commits back, and the upgrade cases then start
 from an older package version. A push with no green ancestor in reach reports `cases` whatever
@@ -222,8 +224,9 @@ the module gained, which no selected run is told to run. It has a 90-minute `tim
   report job, so the other workflows' report jobs watch it. GitHub's 60-day inactivity rule
   disables every schedule in the repository at once, and then no report job runs to say so.
 - **It runs the tests marked `image` too.** `addopts` deselects them from every pytest run, and
-  `image-leg.yml` runs them only on a pull request whose diff matches its `paths:` list, which
-  misses modules the image tests import. A second step in the sweep runs `-m image` over the whole
+  `image-leg.yml` runs them only on a pull request whose diff matches its `paths:` list. That list
+  names the two roles under test, their tests and the image pins, and no shared helper the tests
+  import. A second step in the sweep runs `-m image` over the whole
   tree after the suite, red or green, and appends to the log the sweep issue reads its failed
   modules from. The step needs Docker, so the sweep stays on a hosted runner (the
   `pytest-sweep-runs-the-image-tests` row of
@@ -349,7 +352,7 @@ therefore only the part of the pull left after the restore.
 
 - **The image's large layer stays whole.** One 565 MB layer takes nearly all of the pull.
   Splitting it would not obviously help, and a change to the image costs a cold build of up to 40
-  minutes on the first pull request, then new digests in `image.pins`.
+  minutes on the first pull request.
 - **A stalled cache segment ends as a miss after 2 minutes.** The hand-off action's restore sets
   `SEGMENT_DOWNLOAD_TIMEOUT_MINS` to 2, and the bootstrap cases then download each pin.
 

@@ -1,6 +1,6 @@
-"""The qBittorrent preferences this repo holds, for the hand run, the drift check and the Flux Job.
+"""The qBittorrent preferences this repo holds, which the prefs Job of `qbittorrent_job.py` applies.
 
-A module of its own because the Job census refuses the cookie jar and opener of `apply_prefs.py`.
+They live in `qBittorrent.conf` on the `qbittorrent-config` claim, which no render writes.
 """
 
 # The patterns behind `excluded_file_names` below; that key's comment says why each is here.
@@ -32,8 +32,6 @@ DESIRED: dict[str, bool | int | str] = {
     "announce_to_all_trackers": True,
     # Burst capacity, not reserved cores: the CPU limit is 2 and the request 100m.
     "hashing_threads": 2,
-    # Inert on Linux: only persisted, never applied; the cgroup limit is the only memory bound.
-    "memory_working_set_limit": 1024,
     # MiB held while hash-checking, on top of the session; raised so hashing is not window-bound.
     "checking_memory_use": 128,
     "preallocate_all": True,

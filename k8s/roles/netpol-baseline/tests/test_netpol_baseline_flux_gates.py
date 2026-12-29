@@ -32,16 +32,13 @@ from renderer.renderer_lib import cluster
 from renderer.shadow_diff import stub_vars
 
 DEFAULTS = K8S_ROLES / TAG / "defaults" / "main.yml"
-LEVER = re.compile(r"^netpol_baseline_(?:\w+_)?(?:enforced|scope)$")
+LEVER = re.compile(r"^netpol_baseline_(?:\w+_)?enforced$")
 
 
 # `| bool` levers: a typo such as `fasle` is False, so the allow-all renders behind a green deploy.
-# Scope levers are compared with `== 'namespace'`, so any other value skips the default-deny.
 LEVER_ASSERTS = [
     "netpol_baseline_enforced | string | lower in ['true', 'false']",
-    "netpol_baseline_scope in ['label', 'namespace']",
     "netpol_baseline_obs_enforced | string | lower in ['true', 'false']",
-    "netpol_baseline_obs_scope in ['label', 'namespace']",
 ]
 
 
@@ -69,7 +66,7 @@ def test_every_lever_default_is_asserted():
     """A lever the assert does not name would reach a Flux render unchecked."""
     defaults = as_object(yaml_fast.safe_load(DEFAULTS.read_text()), "defaults/main.yml")
     levers = {k for k in defaults if LEVER.match(k)}
-    assert "netpol_baseline_obs_scope" in levers
+    assert "netpol_baseline_obs_enforced" in levers
     assert levers == {expr.split()[0] for expr in LEVER_ASSERTS}
 
 
@@ -82,8 +79,6 @@ def test_the_rendered_levers_are_clean():
     [
         ("netpol_baseline_enforced", "fasle"),
         ("netpol_baseline_obs_enforced", "yes"),
-        ("netpol_baseline_scope", "Namespace"),
-        ("netpol_baseline_obs_scope", "all"),
     ],
 )
 def test_a_mistyped_lever_is_flagged(lever, value):
@@ -232,7 +227,7 @@ def _exempt_sets(rendered_docs) -> list[dict]:
 
 
 def test_the_flipped_job_checks_each_namespace_scoped_baseline():
-    """One exempt-set row per namespace-scoped lever."""
+    """One exempt-set row per namespace with a baseline."""
     sets = _exempt_sets(verify_docs())
     assert sets == [
         {
@@ -247,19 +242,6 @@ def test_the_flipped_job_checks_each_namespace_scoped_baseline():
         },
     ]
     assert "zot" in sets[0]["apps"]
-
-
-def test_a_label_scoped_baseline_drops_its_check_and_its_pod_grant():
-    rendered = verify_docs({"netpol_baseline_obs_scope": "label"})
-    assert [row["namespace"] for row in _exempt_sets(rendered)] == ["homelab"]
-    observability = next(
-        doc
-        for doc in rendered
-        if doc["kind"] == "Role" and doc["metadata"]["namespace"] == "observability"
-    )
-    assert [rule["resources"] for rule in observability["rules"]] == [
-        ["endpointslices"]
-    ]
 
 
 def _legs_container(docs) -> dict:

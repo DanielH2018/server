@@ -5,23 +5,14 @@ from renderer.template_filters.scrape_jobs import entry_port
 
 
 def exempt_sets(ctx: Context) -> list[Manifest]:
-    """One row per namespace whose baseline is namespace-scoped, for the exempt-set check."""
+    """One row per namespace with a baseline, for the exempt-set check."""
     levers = [
-        (
-            "netpol_baseline_scope",
-            ctx["k8s_namespace"],
-            "netpol_baseline_exempt_workloads",
-        ),
-        (
-            "netpol_baseline_obs_scope",
-            ctx["k8s_observability_namespace"],
-            "netpol_baseline_obs_exempt_workloads",
-        ),
+        (ctx["k8s_namespace"], "netpol_baseline_exempt_workloads"),
+        (ctx["k8s_observability_namespace"], "netpol_baseline_obs_exempt_workloads"),
     ]
     return [
         {"namespace": namespace, "variable": variable, "apps": sorted(ctx[variable])}
-        for scope, namespace, variable in levers
-        if ctx[scope] == "namespace"
+        for namespace, variable in levers
     ]
 
 
@@ -58,8 +49,8 @@ def probe_rows(ctx: Context) -> tuple[list[Manifest], list[Manifest]]:
                 else "netpol_baseline_obs_enforced"
             )
             hint = (
-                f"Either {lever} is false, the netpol-baseline label is missing from the "
-                "target's POD TEMPLATE (spec.template.metadata.labels), or "
+                f"Either {lever} is false, the target's POD TEMPLATE "
+                "(spec.template.metadata.labels) carries netpol-baseline-exempt, or "
                 f"{target['policy']} admits too much."
             )
         leg_rows.append(
@@ -77,8 +68,8 @@ def verify_rbac(ctx: Context) -> list[Manifest]:
     """The verify Job's identity, and its read grant in each namespace the gate reads.
 
     The gate lists EndpointSlices in every namespace the target table dials, by label
-    selector and never by name, so `list` alone. A namespace whose baseline is
-    namespace-scoped also grants `list` on `pods`, for the exempt-set check. A `pods` list can
+    selector and never by name, so `list` alone. A namespace with a baseline also
+    grants `list` on `pods`, for the exempt-set check. A `pods` list can
     return whole pod specs, env values included, and RBAC cannot narrow it to metadata. The
     script asks the API server for metadata only
     (`k8s/roles/netpol-baseline/files/netpol_baseline_verify.py:METADATA_ONLY`); the grant

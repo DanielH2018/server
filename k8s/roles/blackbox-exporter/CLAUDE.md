@@ -38,7 +38,7 @@ conventions.
 - **Renovate does not automerge its image bumps** (`k8s_autodeploy: false`), because this role
   is the ingress pager. `/-/healthy` proves the process answers, not that a module still probes correctly.
   The PR is reviewed and merged by hand, and `promote` applies it after the merge.
-- **`netpol-baseline: enforced`, with no route.** Its only caller is the `prometheus` pod,
+- **No route.** Its only caller is the `prometheus` pod,
   which the baseline admits. The probes are egress, which the baseline does not fence. The
   targets of the `blackbox-extra` job are ingress to the probed pods, so
   mosquitto's and nut's policies and ical-proxy's `netpol_from` admit `blackbox-exporter`.

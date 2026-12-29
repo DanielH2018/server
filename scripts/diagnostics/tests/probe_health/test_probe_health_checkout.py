@@ -17,7 +17,6 @@ def test_a_role_only_on_origin_is_unreadable_not_a_failure(tmp_path, capsys):
     """Exit 75 before any kubectl read, with a line the deploy notifier cannot read as a skip."""
     code = health.run_health(
         "metallb",
-        cluster="prod",
         served="prod",
         roles_dir=tmp_path,
         on_origin=lambda role: role == "metallb",

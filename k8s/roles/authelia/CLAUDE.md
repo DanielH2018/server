@@ -28,10 +28,9 @@ the builder embeds in the `authelia-config` Secret.
   `tests/services/alertmanager/test_smtp_wiring.py`.
 - **With OIDC on, the config file is a Go template, so it may hold one `{{` only.** A secret value
   holding `{{` would stop Authelia starting. `secret.py set` refuses a `{{` in any value the
-  cluster reads, naming the key and never the value. `builder.py` writes `oidc-jwk-secret.yaml` only while
-  `authelia_k8s_manage_oidc` is on. Log level `trace` writes each filtered config, the key
-  included, to the log as base64. ENFORCED:
-  `tests/services/authelia/test_authelia_oidc_jwk_secret.py`.
+  cluster reads, naming the key and never the value. Log level `trace` writes each filtered
+  config, the key included, to the log as base64. ENFORCED:
+  `tests/services/authelia/test_authelia_config_schema.py`.
 - **The `local.` cookie must stay first in `session.cookies`.** Authelia takes the first cookie
   domain that matches the request, so with the public entry first a `.local` login lands on the
   public cookie. Each entry needs its own `name`, or the two sessions overwrite each other.
@@ -106,7 +105,7 @@ the wildcard by omission. ENFORCED:
 
 ## OIDC clients: Grafana stays `one_factor` on the LAN, and `vault-mcp` is a public client
 
-The relying parties are in `templates/config/configuration.yml.j2` behind `authelia_k8s_manage_oidc`:
+The relying parties are in `templates/config/configuration.yml.j2`:
 `grafana`, `headlamp`, `qui` and `vault-mcp`. The `qui` client's policy admits the
 operator alone (`k8s/roles/qui/CLAUDE.md`). **Headlamp takes the
 `lan_one_factor` policy**: `one_factor` from RFC1918 and `two_factor` elsewhere, as its route does.
@@ -172,7 +171,7 @@ The signing key has a Secret of its own, `authelia-oidc-jwk`, which `builder.py`
 `oidc-jwk-secret.yaml`, because Flux strips the newlines from a placeholder's value. The role
 lists that file in `render_sops_manifests`, so a placeholder render leaves it out. The Deployment mounts it at `/oidc-jwk`, and `jwks[].key` reads it with a
 `secret` expression under Authelia's `template` config filter, which `X_AUTHELIA_CONFIG_FILTERS`
-turns on. All three sit behind the lever.
+turns on.
 
 ## Sessions live in redis; verify by surviving a restart, not by a health gate
 
@@ -206,8 +205,8 @@ a phone. The other two are logins for the homelab-ui MCP server, with no groups 
 `claude-agent` for a session that runs as the operator, and `claude-unix` for one that runs as the
 UNIX user `claude`. daniel-box's host package writes the `claude-unix` password into a file for that
 user, so its rotation also needs the next package version there.
-The comments above `authelia_k8s_agent_groups` and `authelia_k8s_claude_user` in
-`defaults/main.yml` have the reasoning, and the TOTP registration
+The comment above `authelia_k8s_claude_user` in `defaults/main.yml` and the `DECIDED: no groups`
+comment in `templates/config/users_database.yml.j2` have the reasoning. The TOTP registration
 lives in Authelia's SQLite database rather than the rendered `users_database.yml`. The
 `seed-claude-totp` init container re-seeds it from the fixed `authelia_claude_totp_secret` on every
 pod start, and fails open so a seed failure never takes SSO down; the `DECIDED:` marker sits at
@@ -224,7 +223,7 @@ the container in `builder.py`. ENFORCED:
   at a time, so it does not catch two users holding one digest. ENFORCED, with the `{{` refusal:
   `scripts/secrets_mgmt/tests/test_secret.py::test_set_refuses_what_cannot_be_written_and_leaves_no_file`.
   A digest checks only when the placeholder render places it, which
-  `tests/services/authelia/test_authelia_claude_ui_user.py` holds to the manage flags.
+  `tests/services/authelia/test_authelia_claude_ui_user.py` holds for all five keys.
 - A rotation lands without `--tags`, as step 4 of *Authelia user passwords* in
   `docs/deploy/secret-rotation.md` describes.
 - **The hashing block must render the nested form with `variant: argon2id`** — the legacy flat form

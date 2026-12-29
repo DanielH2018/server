@@ -1,6 +1,6 @@
 """Every landing reaches land-wait, and the changed set names the tags it gates (D6.12).
 
-Each PR here must reach `promote.py land-wait`, and the tags its `source=promote` annotation
+Each PR here must reach `land_wait`, and the tags its `source=promote` annotation
 and its health gate name come from the two `digests.json` files, not from the PR's paths.
 
 Every boundary is a `_land_fakes.py` fake except land-wait, which is the real

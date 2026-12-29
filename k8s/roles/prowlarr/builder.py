@@ -137,10 +137,7 @@ def deployment(ctx: Context) -> Manifest:
             # The image points TMPDIR at /run/prowlarr-temp, on the memory-backed /run. The
             # scheduled backup copies the whole database there before zipping it.
             {"name": "TMPDIR", "value": "/tmp"},
-            {"name": "PROWLARR__LOG__LEVEL", "value": ctx["prowlarr_k8s_log_level"]},
-            {"name": "PROWLARR__LOG__ROTATE", "value": ctx["prowlarr_k8s_log_rotate"]},
-            # Usage analytics to servarr.com, which are on by default.
-            {"name": "PROWLARR__LOG__ANALYTICSENABLED", "value": "false"},
+            *servarr.log_env(ctx),
             *servarr.login_env(ctx),
             servarr.allowed_hosts_env(ctx),
         ],

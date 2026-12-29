@@ -4,6 +4,8 @@ import json
 import subprocess
 
 from deploy_tools.land_lib.detach import batch_log_dir
+from deploy_tools.land_lib.ledger import Ledger, result_line
+from deploy_tools.land_lib.outcome import Outcome
 from dev.fanout_lib.review.base_check import BaseCheck
 from dev.fanout_lib.brief import render_brief
 from dev.findings_lib.issue_model import Issue, IssueState
@@ -28,6 +30,14 @@ LANDABLE = {
     "body": "",
 }
 OWN_SURFACE = {**LANDABLE, "files": [{"path": "scripts/deploy_tools/land.sh"}]}
+
+
+def _landing_output(verdict):
+    """`verdict` under the `LAND-RESULT:` line land.sh prints above it, unless it has one."""
+    if "LAND-RESULT:" in verdict:
+        return verdict
+    outcome = Outcome(1, "", verdict.split()[1])
+    return f"{result_line(Ledger(pr='4000', t_start=0.0), outcome)}\n{verdict}"
 
 
 def _report(result="", session="sid-1", structured=None, is_error=False, cost=1.0):
@@ -329,7 +339,7 @@ class FakeRunner:
                 logs.mkdir(parents=True, exist_ok=True)
                 log = logs / "land4000-20261010T000000Z.log"
                 verdict = self.verdicts.pop(0) if self.verdicts else self.verdict
-                log.write_text(f"  waiting for CI\n{verdict}\n")
+                log.write_text(f"  waiting for CI\n{_landing_output(verdict)}\n")
             return subprocess.CompletedProcess(
                 argv,
                 self.land_rc,

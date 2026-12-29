@@ -70,7 +70,7 @@ class Place:
         head: The head of its draft that has had no CI run, which a holder can stack, or ""
             for a landing with nothing to stack.
         ticket: When its landing first asked for the turn, in nanoseconds on the turn host's
-            clock. 0 for a place a landing on older code wrote, which holds no ticket.
+            clock. 0 before the landing first stands.
         kind: What its PR changes, or None while its files are not read.
         bulk: Whether its landing is one of the many a fan-out or a milestone lands
             (`lane.py`). A bulk place ranks behind every single-task place that asked

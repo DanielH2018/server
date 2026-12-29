@@ -395,7 +395,7 @@ the daemon, then restart the host:
 
 ```bash
 sudo pkill -u claude -f 'claude daemon run'
-sudo systemctl restart claude-rc.service
+sudo systemctl restart homelab-claude-rc.service
 ```
 
 A daemon is not a problem in itself: a `claude-agents` session's daemon runs as `claude` beside
@@ -408,7 +408,7 @@ From the phone, a session prints `id` (it must show `claude`), names the entries
 `/a/daniel-box-claude/`, which proves the artifacts pod can traverse to the file. As `ubuntu`,
 `cat` of both new files succeeds. A permission error on the memory file means Claude Code created
 it `0600`, which `UMask=0027` cannot widen, so file a finding with `findings.py open`.
-`journalctl -u claude-memory-sync` shows a run that copied the file to daniel-server.
+`journalctl -u homelab-claude-memory-sync` shows a run that copied the file to daniel-server.
 
 To roll back, set `claude_code_user: ubuntu`. A `User=` change restarts the host and drops its
 live sessions.
@@ -489,7 +489,6 @@ generate the peer key, apply it on daniel-server, run one interactive `/login` a
 and register daniel-server's `~claude/.ssh/git_signing_ed25519.pub` on the agent's GitHub account
 as a Signing Key. `fanout.py place launch` refuses a host whose key is not registered.
 
-`k8s/roles/qbittorrent/files/apply_prefs.py` stays operator-run.
 `scripts/z2m/set_device_option.sh` runs as the agent: it logs in to the broker as the scoped
 `mqtt_agent_username`, whose password the claude-code host component renders into
 `/etc/homelab/mqtt-agent.json`, and decrypts nothing. The `z2m-device-setting` skill has the
@@ -931,45 +930,10 @@ not against a hostile session, as the copied skills already did.
 
 ## More than one agent
 
-The host packages build one agent, `claude`. The `claude-code` host component's
-`claude-agent-setup`, its GitHub token output and its clone and dotfiles sync units all read
-the `claude_code_agent_*` scalars, so they serve that one user.
-
-A further agent's account is two entries:
-
-1. A `users:` entry in the host's `package.yml`, with the uid the host gives it. The users
-   arm creates the account.
-1. The same name and its clone directory in `worktree_holders_agents_by_host` in
-   `hosts/components/worktree-holders/component.yml`, so the worktree holder scan answers
-   it. `hosts/tests/repo_crons/test_worktree_holders_install.py` fails while a host's
-   `users:` names an agent its list does not.
-
-Everything that gives the account an identity is still the primary's alone: the setup script,
-the token, the signing key, the clone and the syncs. A second agent that opens PRs therefore
-needs the component to render those per user first. That is its own change. It has to keep
-this rule: a further agent never inherits the primary's GitHub login,
-id or token, so it cannot push as `claudemachineacct1` by omission. No two agents may share a
-name, home or worktree prefix either.
-
-Only the primary agent gets the lander, the peer ssh login, the homelab-ui browser and login,
-the artifacts mount and the memory seed. Each of those is a host-wide object named after
-`claude` or a single Authelia account, and the lander is on the approval floor, so widening any
-of them is its own change.
-
-Outside the repo, each further agent needs:
-
-1. Its own GitHub machine account, made a write collaborator.
-1. Its classic `public_repo` token, stored with `secret.py set`.
-1. `refs/heads/worktree-<prefix>+**` in the "agent branch fence" ruleset's excludes, and
-   the same pattern in `github-ruleset-drift.sh`'s declaration. A ruleset cannot tell two bot
-   accounts apart, so each can push to the other's prefix. The primary agent's lander lands
-   only `worktree-claude+` branches, so it never lands another agent's work.
-1. One login as the agent, with `sudo machinectl shell <name>@ /bin/bash -l`, to run
-   `/login`.
-1. Its signing key's `.pub` added to its account as a Signing Key.
-
-To retire one, delete its `users:` entry and its worktree holder entry in the same change. The
-users arm expires the account, and the holder scan refuses its uid at the next apply.
+The host packages build one agent, `claude`, and its setup script, token, signing key, clone
+and syncs all serve that one user. A second agent is its own change. It first has to render
+those per user. It must never inherit the primary's GitHub login, id or token, and no two agents
+may share a name, home or worktree prefix.
 
 ## Checking and rolling back
 

@@ -15,10 +15,14 @@ from pathlib import Path
 import pytest
 
 from deploy_tools import land
-from deploy_tools.land_lib import handoff
+from deploy_tools.land_lib import handoff, land_probe
+from deploy_tools.land_lib.detach import result_fields
+from deploy_tools.land_lib.ledger import Ledger, result_line
 from deploy_tools.land_lib.options import HANDOFF_ENV, PRIMARY_ENV
-from deploy_tools.land_lib.outcome import Cause, VerdictFile
+from deploy_tools.land_lib.outcome import Cause, Outcome, Verdict, VerdictFile
 from deploy_tools.land_lib.tools import Tools
+from deploy_tools.promote_lib.wait import HOLD_OWN
+from dev.fanout_lib import land_result
 from lib.exit_codes import LAND_BAD_ARGS, LAND_GAVE_UP, LAND_NEEDS_APPROVAL
 
 UNIT = "homelab-claude-land"
@@ -28,14 +32,25 @@ LANDED = "VERDICT: settled (PR #3633, tags: none)"
 
 
 class FakeSystemctl:
-    """`systemctl start` writes `line` and `cause` (None writes nothing); `show` answers `status`."""
+    """`systemctl start` writes `line`, `cause` and `result` (no `line` writes nothing).
+
+    `show` answers `status`.
+    """
 
     def __init__(
-        self, verdict: Path, line=None, status=None, stderr="", raises=None, cause=""
+        self,
+        verdict: Path,
+        line=None,
+        status=None,
+        stderr="",
+        raises=None,
+        cause="",
+        result="",
     ):
         self.verdict = verdict
         self.line = line
         self.cause = cause
+        self.result = result
         self.status = status or {"Result": "success", "ExecMainStatus": "0"}
         self.stderr = stderr
         self.raises = raises
@@ -48,7 +63,8 @@ class FakeSystemctl:
                 raise self.raises
             if self.line is not None:
                 self.verdict.parent.mkdir(parents=True, exist_ok=True)
-                VerdictFile(self.line, self.cause).write(str(self.verdict))
+                written = VerdictFile(self.line, self.cause, self.result)
+                written.write(str(self.verdict))
             return subprocess.CompletedProcess(
                 args, 1 if self.stderr else 0, "", self.stderr
             )
@@ -277,7 +293,9 @@ def test_a_start_that_outlasts_the_wait_is_a_handoff_timeout(tmp_path, capsys):
     """Its own verdict, not one naming a cause the handoff cannot know (#4451)."""
     rc, _ = _hand_off(tmp_path, raises=subprocess.TimeoutExpired("systemctl", 1))
     assert rc == LAND_GAVE_UP
-    assert _printed_verdicts(capsys.readouterr().out) == ["handoff-timeout"]
+    out = capsys.readouterr().out
+    assert _printed_verdicts(out) == ["handoff-timeout"]
+    assert (result_fields(out) or {})["next"] == "rerun"
 
 
 @pytest.mark.parametrize(
@@ -303,3 +321,51 @@ def test_a_handed_off_landing_records_the_units_cause_in_this_users_verdict_log(
     [entry] = verdict_log.latest()
     recorded = (entry["pr"], entry["rc"], entry["line"], entry["cause"])
     assert recorded == (PR, rc, printed, Cause.NEEDS_APPROVAL)
+
+
+def _unit_landing(
+    tmp_path, capsys, verdict: Verdict, rc: int, cause: str, owner: str = ""
+) -> tuple[int, str]:
+    """The exit code and output of a handoff whose unit landed to `verdict` and `cause`."""
+    ledger = Ledger(pr=PR, t_start=0.0, cause=cause, hold_owner=owner)
+    outcome = Outcome(rc, "what happened", verdict)
+    code, _ = _hand_off(
+        tmp_path,
+        line=outcome.file_line(),
+        cause=cause,
+        result=result_line(ledger, outcome),
+        status={"Result": "exit-code", "ExecMainStatus": str(rc)},
+    )
+    return code, capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("cause", "state"),
+    [
+        ("", land_probe.State.DEFERRED),
+        (Cause.GATE_UNREADABLE, land_probe.State.GAVE_UP),
+    ],
+    ids=["a host applies it later", "nothing gates it again"],
+)
+def test_a_handed_off_deferral_reads_as_the_units_cause_says(
+    tmp_path, capsys, cause, state
+):
+    rc, out = _unit_landing(tmp_path, capsys, Verdict.DEFERRED, LAND_GAVE_UP, cause)
+    log = tmp_path / f"land{PR}-20261004-120000.log"
+    log.write_text(out)
+    log.with_suffix(".rc").write_text(f"{rc}\n")
+    assert land_probe.read(log).state == state
+
+
+def test_a_handed_off_landing_held_by_its_own_service_goes_back_to_its_author(
+    tmp_path, capsys
+):
+    _, out = _unit_landing(
+        tmp_path, capsys, Verdict.DEPLOY_FAILED, 1, Cause.PROMOTE_HELD, HOLD_OWN
+    )
+    assert land_result.park_line(result_fields(out) or {}) == ""
+
+
+def test_a_handed_off_refusal_that_clears_by_itself_is_landed_again(tmp_path, capsys):
+    _, out = _unit_landing(tmp_path, capsys, Verdict.REFUSED, 1, Cause.CHECKOUT_BEHIND)
+    assert land_result.clears_by_itself(result_fields(out) or {})

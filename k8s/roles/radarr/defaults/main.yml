@@ -33,9 +33,6 @@ radarr_k8s_mem_limit: 1024Mi
 radarr_k8s_cpu_request: "100m"
 radarr_k8s_mem_request: 128Mi
 
-radarr_k8s_log_level: info
-radarr_k8s_log_rotate: "10"
-
 k8s_claims:
   - name: "{{ radarr_k8s_claim }}"
     storage_class: "{{ radarr_k8s_storage_class }}"

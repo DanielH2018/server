@@ -45,7 +45,7 @@ from diagnostics.probe_lib.flux import (
 )
 from lib.cli_help import ArgumentParser, refuse_help_under_describe
 from lib.json_types import JsonObject
-from lib.kubectl import DEFAULT_CLUSTER, WrongCluster, kubectl_json
+from lib.kubectl import WrongCluster, kubectl_json
 
 TERMINAL: dict[WaitState, int] = {
     WaitState.READY: 0,
@@ -74,14 +74,13 @@ def main(
         default=None,
         help="the commit, or a prefix of it (default: the one the source serves)",
     )
-    parser.add_argument("--cluster", default=DEFAULT_CLUSTER)
     refuse_help_under_describe(parser, argv)
     ns = parser.parse_args(argv)
     if ns.describe:
         print(json.dumps(describe()))
         return 0
     try:
-        items = read_flux(ns.cluster, read=read)
+        items = read_flux(read=read)
     except (FluxUnreadable, WrongCluster) as exc:
         print(f"flux_wait: {exc}", file=sys.stderr)
         return 1

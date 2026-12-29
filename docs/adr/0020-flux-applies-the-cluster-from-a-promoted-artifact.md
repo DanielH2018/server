@@ -72,7 +72,7 @@ Host changes ship separately
 "Flux deploys" annotation reads from Loki, with `result=ok` or `result=fail`.
 
 **`land.sh` waits on the cluster, never on one `promote` run**, because GitHub can evict a queued
-run and a later run can promote a newer commit. `promote.py land-wait` ends one of three ways:
+run and a later run can promote a newer commit. `promote_lib/wait.py:land_wait` ends one of three ways:
 
 - `settled`: every Kustomization that the commit changed, and `homelab`, is Ready at that commit or a
   descendant, and `flux/soak` reads `success`.

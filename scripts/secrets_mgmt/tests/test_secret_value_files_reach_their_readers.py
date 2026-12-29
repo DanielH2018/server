@@ -16,8 +16,10 @@ import yaml
 
 from _secret_tree import HOST_KEYS, VALUES, make_secret_tree
 from diagnostics.probe_lib import core
+from lib import secret_store
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
+from secrets_mgmt.secret import encrypt_value
 
 SCRIPT = REPO / "hosts" / "lib" / "homelab-secrets"
 HOST = "daniel-server"
@@ -91,11 +93,18 @@ def test_a_key_two_files_define_fails_the_run_and_names_it(installed):
     assert not (root / "run/credstore").exists()
 
 
-def test_the_diagnostics_decrypt_a_secret(tmp_path, monkeypatch):
+@pytest.mark.parametrize("whole", [False, True], ids=["dotenv", "whole-file"])
+def test_the_diagnostics_decrypt_a_secret(tmp_path, monkeypatch, whole):
     fixture = make_secret_tree(tmp_path)
     for name in ("PATH", "SOPS_AGE_KEY_FILE", "XDG_CONFIG_HOME"):
         monkeypatch.setenv(name, fixture.run.keywords["env"][name])
     monkeypatch.delenv("SOPS_AGE_KEY", raising=False)
     monkeypatch.delenv("SOPS_AGE_KEY_CMD", raising=False)
-    value = core.sops_extract("cluster_token", fixture.tree.secrets_dir)
-    assert value == VALUES["cluster_token"]
+    secrets_dir = fixture.tree.secrets_dir
+    name, value = "cluster_token", VALUES["cluster_token"]
+    if whole:
+        name, value = "signing_key", "first fixture line\nsecond fixture line"
+        owners = {fixture.public["daniel-box"]}
+        sealed = encrypt_value(name, value, whole, owners, fixture.run)
+        secret_store.whole_file(name, secrets_dir).write_text(sealed)
+    assert core.sops_extract(name, secrets_dir) == value

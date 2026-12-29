@@ -135,14 +135,14 @@ def test_a_key_rotation_renames_the_job(switched_on, tmp_path):
 
 
 def test_the_lapi_fence_admits_the_precheck_on_the_lapi_port_alone():
-    """The peer the switched-on Job dials through; it must not share traefik's AppSec port."""
+    """The peer the switched-on Job dials through, on the LAPI port and not AppSec's."""
     policies: list[dict] = [
-        as_object(d, "networkpolicy-crowdsec.yaml")
+        as_object(d, "networkpolicy-callers.yaml")
         for d in yaml_fast.safe_load_all(
-            render_role_template("netpol-baseline", "networkpolicy-crowdsec.yaml")
+            render_role_template("netpol-baseline", "networkpolicy-callers.yaml")
         )
     ]
-    (policy,) = policies
+    (policy,) = [p for p in policies if p["metadata"]["name"] == "crowdsec"]
     rules = [
         rule
         for rule in policy["spec"]["ingress"]
