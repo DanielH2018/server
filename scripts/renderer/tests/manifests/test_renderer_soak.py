@@ -14,6 +14,7 @@ import yaml
 
 from deploy_tools.changed_set import changed_set
 from lib import yaml_fast
+from lib.host_alerts import HOST_SERVICE
 from lib.git import git_stdout
 from lib.json_types import as_object, as_object_list
 from lib.repo_paths import K8S_ROLES, REPO
@@ -140,6 +141,15 @@ def test_a_rule_with_no_static_service_counts_for_every_tag(tmp_path):
     )
     services = soak.service_map(TAGS, DIRECTORIES, soak.longest_for(rules))
     assert {entry["for"] for entry in services.values()} == {2400}
+
+
+def test_a_rule_that_names_a_host_lengthens_no_tags_wait(tmp_path):
+    rules = _rules(
+        tmp_path,
+        _alert("Host", "1h", severity="critical", service=HOST_SERVICE),
+        _alert("Quick", "5m", severity="critical", service="sonarr"),
+    )
+    assert soak.longest_for(rules) == {"sonarr": 300}
 
 
 def test_an_unreadable_for_fails_the_render(tmp_path):

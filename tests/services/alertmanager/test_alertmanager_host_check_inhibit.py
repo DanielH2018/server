@@ -24,10 +24,8 @@ from test_ups_on_battery_hold import scrape_and_evaluation, seconds
 
 OVERDUE = "HostCheckOverdue"
 MATCHER = re.compile(r'^(\w+)\s*(=~|!~|!=|=)\s*"([^"]*)"$')
-# The stale arm of a NotReporting rule names its check and origin as selector literals.
-STALE_ARM = re.compile(
-    r'homelab_check_last_run_timestamp_seconds\{check="([^"]+)",origin="([^"]+)"\}'
-)
+# The stale arm of a NotReporting rule names its check as a selector literal.
+STALE_ARM = re.compile(r'homelab_check_last_run_timestamp_seconds\{check="([^"]+)"')
 HOSTS = ("daniel-box", "daniel-server", "daniel-pi0")
 
 
@@ -114,7 +112,8 @@ def named_not_reporting() -> dict[str, dict[str, str]]:
             continue
         found = STALE_ARM.search(rule["expr"])
         assert found, rule["alert"]
-        named[f"{rule['alert']}/{found[2]}"] = _silent(rule["alert"], *found.groups())
+        origin = rule["labels"]["service"]
+        named[f"{rule['alert']}/{origin}"] = _silent(rule["alert"], found[1], origin)
     return named
 
 

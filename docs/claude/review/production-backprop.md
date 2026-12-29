@@ -28,9 +28,7 @@ register does not read. This tool counts what recurs and files it.
 - An alert firing now is left out whole. A live incident belongs to the pager and the
   triage poller.
 
-Each gap is attributed to the rule file that declares `alert: <Name>`. A file whose first
-line starts `# GENERATED` is cited only when no hand-written file declares the alert, so a
-host rule cites its table under `rule-tables/`.
+Each gap is attributed to the rule file that declares `alert: <Name>`.
 
 An alert that is meant to fire and clear often on one service gets its own budget in
 `scripts/dev/backprop_lib/alert_signal.py:BUDGET_OVERRIDES`, keyed by alert and service, with

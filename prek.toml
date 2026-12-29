@@ -169,7 +169,7 @@ name = "Validate the alert plane and the Alloy and collector configs with promto
 entry = "uv run --frozen python scripts/validate/alert_rules.py --skip-passed"
 language = "system"
 pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/validate/alert_.*|scripts/validate/pint/.*)$"
+files = "^(hosts/lib/host_lib\\.py|hosts/[^/]+/package\\.yml|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/validate/alert_.*|scripts/validate/pint/.*)$"
 
 # Flag bash's `${#var}` length expansion in a Jinja template, before anything renders it. `{#`
 # opens a Jinja comment, so a shell script inside a `.j2` that writes `${#var}` either fails the
@@ -507,17 +507,6 @@ entry = "uv run --frozen python scripts/dev/gen_hook_settings.py --check"
 language = "system"
 pass_filenames = false
 files = "^(\\.claude/hooks/[^/]+\\.(sh|py)|\\.claude/settings\\.json|scripts/dev/gen_hook_settings\\.py|scripts/lib/(cli_help|exit_codes|repo_paths)\\.py)$"
-
-# `--check` fails on a rule file edited by hand, a table edit committed without its render, and an
-# inventory host the table does not list.
-[[repos.hooks]]
-id = "gen-host-rules"
-priority = 100
-name = "The host rule groups match their tables"
-entry = "uv run --frozen python scripts/dev/gen_host_rules.py --check"
-language = "system"
-pass_filenames = false
-files = "^(k8s/roles/observability/(files/rule-tables/.*|files/rules/(host-checks|hosts|expected-checks)\\.yaml|defaults/main\\.yml)|hosts/[^/]+/package\\.yml|hosts/[^/]+/vars\\.yml|scripts/dev/gen_host_rules\\.py|scripts/lib/(cli_help|container_entry|estate|exit_codes|git|inventory_lists|json_types|render_guard|repo_paths|role_files|yaml_fast)\\.py)$"
 
 # `files` names pyproject.toml and uv.lock too: a commit that only enables a rule changes what every
 # .py must satisfy, and `uv run --frozen` runs the ruff pinned in the lock.

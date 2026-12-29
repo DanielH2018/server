@@ -10,11 +10,10 @@
 # labels, `job` and `instance` included. Its absent_over_time arm carries only the equality
 # matchers' `check` and `origin`. HostUpdateStale's two arms differ the same way.
 #
-# scripts/dev/gen_host_rules.py renders every host's copy of a rule from one entry of
-# files/rule-tables/host-checks.yaml, so a case exercises one host per entry. A second host
-# appears only to show that one host's series leave another's copy quiet, to keep the absent arm
-# of another host's copy quiet (promtool compares every alert an alertname fires), or to play a
-# scenario of its own.
+# A rule about several hosts is written once and takes `service` from `origin`, so a case
+# exercises one host per rule. A second host appears only to show that one host's series leave
+# another's alert quiet, to keep another host's absent arm quiet (promtool compares every alert an
+# alertname fires), or to play a scenario of its own.
 rule_files:
   - ../../files/rules/host-checks.yaml
 evaluation_interval: 1m
