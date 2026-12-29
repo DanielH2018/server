@@ -288,7 +288,7 @@ def main(argv: list[str] | None = None) -> int:
     `gate_runner.cli` reads any argument starting with `-` as usage, and says in its own
     docstring that no gate script has a flag. That stays true of the shared entry point: this
     script takes its one flag off the front and hands `cli` the positionals it expects, so the
-    other four gate scripts are untouched and `--bogus` is still usage here.
+    other gate scripts are untouched and `--bogus` is still usage here.
     """
     argv = sys.argv[1:] if argv is None else argv
     only: int | None = None

@@ -1,11 +1,9 @@
 """sonarr's verify Job: prove the library resolves inside sonarr's pod, read through its API.
 
 `k8s/roles/sonarr/builder.py:verify` builds the Job, and the renderer emits it into `sonarr-verify`
-(target slice D5, *A verify conversion lands as inert code*). It carries the same predicates as
-the two Ansible asserts it replaced, "Fail if a root folder does not resolve inside the pod" and
-"Fail if the cluster library is not intact", which sonarr's flip (D5.20) deleted with their API
-reads. Sonarr answers both from its own
-pod, so this Job checks the live pod and not a copy of its wiring.
+(target slice D5, *A verify conversion lands as inert code*). `check_rootfolders` fails when a root
+folder does not resolve inside the pod, and `check_series` when the library is not intact. Sonarr
+answers both from its own pod, so this Job checks the live pod and not a copy of its wiring.
 
 A third check, `check_maintainerr`, sends the reads Maintainerr sends sonarr and holds each
 answer to the fields Maintainerr reads. Maintainerr acts on its collections through sonarr's V3

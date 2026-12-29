@@ -505,8 +505,6 @@ def route_tls(ctx: Context, option: str) -> Manifest:
     certificate for each route's literal host.
     """
     resolver, domain = ctx["k8s_tls_cert_resolver"], ctx["domain"]
-    if not resolver:
-        return {"options": {"name": option}}
     return {
         "certResolver": resolver,
         # Never `default`, which Traefik reserves: naming it fails with `unknown TLS options`.

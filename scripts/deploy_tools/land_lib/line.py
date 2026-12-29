@@ -4,12 +4,10 @@ Every landing that waits for the turn holds a place: one file per PR on `turn.TU
 place holds the landing's ticket, the time on the turn host's clock when the landing first
 asked for the turn. A landing writes the same ticket back each time it stands again, after a
 step out of the turn too, so it keeps its order. As it stands it reads the other fresh
-tickets, and `queue_machine.schedule` defers it to one that ranks first. A place that a
-landing on older code wrote holds no ticket and reads as older than every ticket.
+tickets, and `queue_machine.schedule` defers it to one that ranks first.
 
 A bulk landing's place also holds `@bulk` after its ticket (`lane.py`), and ranks behind the
-single-task places that asked soon after it (`queue_machine.order`). A reader takes the first
-`@` word as the ticket, so a landing on older code reads the ticket and ignores the lane.
+single-task places that asked soon after it (`queue_machine.order`).
 
 A landing that waits with a draft that has had no CI run also names the head it would test.
 The landing that holds the turn can then test those heads with its own, stacked in one CI run,
@@ -84,7 +82,7 @@ class Answer:
     Attributes:
         word: `MERGED`, `ALONE`, `SPLIT` or `CONFLICT`; "" for no answer.
         batch_s: Beside `MERGED`, the seconds from the start of the batch run that tested the
-            place's head to its merge. None when the holder wrote none, as older code did.
+            place's head to its merge. None when the holder wrote none.
     """
 
     word: str = ""
@@ -112,8 +110,8 @@ def _op(directory: str, op: str, *args: str) -> str:
     Python 3.10, because `over_ssh` and `turn._POLL` run this source under the turn host's
     own `python3`.
 
-    A place holds its head, then `@<ticket>` when its landing has a ticket, then `@bulk` for
-    a bulk landing, then the answer, if any, then the words the holder wrote after it.
+    A place holds its head, then `@<ticket>`, then `@bulk` for a bulk landing, then the
+    answer, if any, then the words the holder wrote after it.
 
     - `join <pr> <head> <ticket> [@bulk]` writes the PR's place anew, with no answer. An
       empty ticket is replaced by the turn host's clock, in nanoseconds. `@bulk` marks the
@@ -123,8 +121,8 @@ def _op(directory: str, op: str, *args: str) -> str:
     - Both return `<ticket> <answer>` on the first line, the answer's later words after it,
       then a `<pr> <ticket> [@bulk]` line for each
       other PR's place, of any user, that is fresh within `FRESH_S` and whose landing still
-      waits. A place with no ticket reads as ticket 0, and one whose ticket is not a number is
-      left out, here and in `waiting`.
+      waits. A place whose ticket is missing or not a number is left out, here and in
+      `waiting`.
     - `leave <pr>` removes the place.
     - `waiting <fresh_s>` returns a `<pr> <head> <ticket> [@bulk]` line for each draft's
       place of this user that is fresh and has no answer, and removes this user's stale
@@ -203,10 +201,8 @@ def _op(directory: str, op: str, *args: str) -> str:
                 continue
             place = words(name, anyone=True)
             _, theirs, said, _ = parse(place)
-            if not place or said in ("merged", "conflict"):
-                continue
-            if not theirs or number(theirs):
-                rows.append(" ".join([name, theirs or "0", *lane_of(place)]))
+            if number(theirs) and said not in ("merged", "conflict"):
+                rows.append(" ".join([name, theirs, *lane_of(place)]))
         return "\n".join(rows)
 
     def replace(name: str, text: str) -> None:
@@ -269,19 +265,14 @@ def _op(directory: str, op: str, *args: str) -> str:
                 continue
             place = words(name)
             head, ticket, answer, _ = parse(place)
-            if (
-                head not in ("", NO_HEAD)
-                and not answer
-                and (not ticket or number(ticket))
-            ):
-                found.append(" ".join([name, head, ticket or "0", *lane_of(place)]))
+            if head not in ("", NO_HEAD) and not answer and number(ticket):
+                found.append(" ".join([name, head, ticket, *lane_of(place)]))
         return "\n".join(found)
     pr, head, *what = args
     place = words(pr)
     held, ticket, answer, _ = parse(place)
-    if held == head and answer in ("", "split"):
-        marks = [f"@{ticket}"] if ticket else []
-        write(pr, head, *marks, *lane_of(place), *(w for w in what if w))
+    if held == head and ticket and answer in ("", "split"):
+        write(pr, head, f"@{ticket}", *lane_of(place), *(w for w in what if w))
     return ""
 
 

@@ -78,9 +78,8 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
 - **`cloudflare-realip` is written in this repo** (`files/cloudflare-realip/`), and gated with
   the bouncer so the startupProbe covers it.
 - **`sessionstrip` is written in this repo** (`files/sessionstrip/`). It removes the sign-in
-  cookies from a request, and the `session-strip` Middleware names it. It ships whatever
-  `traefik_k8s_manage_crowdsec` says, because every app route reaches it and a route that names a
-  plugin Traefik did not load answers 404. A route written whole, not through
+  cookies from a request, and the `session-strip` Middleware names it. Every app route reaches
+  it, and a route that names a plugin Traefik did not load answers 404. A route written whole, not through
   `scripts/renderer/builders/edge.py`, names `authelia` or `session-strip` itself.
 - **A name mismatch disables EVERY plugin at startup**, across `experimental.localPlugins`, the
   Middleware, the volume's items and the manifest's `import`. So does an imported package that

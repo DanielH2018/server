@@ -288,10 +288,6 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         "tests/repo/census_rows/test_shared_values_have_one_home.py": (
             "a join of the values the shared vars, the k8s roles and the host files define"
         ),
-        "tests/k8s/flux/test_staging_opt_out_flags_render.py": (
-            "a table of opt-out flags over the parsed defaults of two roles, where one flag "
-            "set false drops ACME, the livesync gate or CrowdSec from prod"
-        ),
         "tests/k8s/edge/test_netpol_probe_targets.py": (
             "a join of netpol-baseline's probe targets against its map of plane to namespace"
         ),

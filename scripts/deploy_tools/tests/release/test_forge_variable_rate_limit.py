@@ -1,6 +1,6 @@
 """`GitHub.variable` waits out a rate-limit 403 instead of failing the DEPLOY_HOLD read (#7993).
 
-`promote.py land-wait` reads DEPLOY_HOLD on every poll, and on 2026-11-11 the shared token's
+`land_wait` reads DEPLOY_HOLD on every poll, and on 2026-11-11 the shared token's
 exhausted quota failed that read during PR 7984's promotion wait.
 
 Run: uv run pytest scripts/deploy_tools/tests/release/test_forge_variable_rate_limit.py

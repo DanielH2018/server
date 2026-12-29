@@ -40,7 +40,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "PSI memory.pressure, as the percent of wall time the cgroup spent stalled. `full` means EVERY task in the cgroup was stalled on memory — no forward progress at all; `some` means at least one was. monitor-bridge's check_mem arm pages when `full` holds over 10% for two consecutive cycles (CLAUDE_CGROUP_STALL_MAX_PCT). This is the signal that would have narrated the 2026-09-05 incident: the claude-rc cgroup stalled in reclaim for about ten minutes before anything downstream failed.",
+      "description": "PSI memory.pressure, as the percent of wall time the cgroup spent stalled. `full` means EVERY task in the cgroup was stalled on memory — no forward progress at all; `some` means at least one was. ClaudeCgroupMemoryStalled fires when `full` holds over 10% for 10 minutes. This is the signal that would have narrated the 2026-09-05 incident: the claude-rc cgroup stalled in reclaim for about ten minutes before anything downstream failed.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -100,7 +100,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "memory.events, as the increase over 10 minutes. `oom`, `oom_kill`, `oom_group_kill` and `max` page on ANY increase (CLAUDE_CGROUP_EVENTS) — they mean the kernel killed something or a hard cap was hit. `high` is graphed but NOT alerted on: MemoryHigh throttling is the cap working, and its value is owned by the claude-code host component (hosts/components/claude-code). A rising `high` with a flat `oom_kill` is the cgroup being held at its ceiling; that is the state to watch here rather than page on.",
+      "description": "memory.events, as the increase over 10 minutes. `oom`, `oom_kill`, `oom_group_kill` and `max` fire ClaudeCgroupMemoryEvent on ANY increase — they mean the kernel killed something or a hard cap was hit. `high` is graphed but NOT alerted on: MemoryHigh throttling is the cap working, and its value is owned by the claude-code host component (hosts/components/claude-code). A rising `high` with a flat `oom_kill` is the cgroup being held at its ceiling; that is the state to watch here rather than page on.",
       "fieldConfig": {
         "defaults": {
           "custom": {

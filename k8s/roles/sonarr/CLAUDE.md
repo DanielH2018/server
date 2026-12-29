@@ -40,9 +40,9 @@ conventions.
 
 ## Notable
 
-- `sonarr_k8s_log_level: info` / `rotate: "10"` overrides upstream's debug-level default
-  on purpose: Longhorn backs up allocated blocks, and a directory that rewrites 50MB of
-  debug logs in a rolling window ships that churn forever.
+- `scripts/renderer/builders/servarr.py:log_env` overrides upstream's debug-level default, at 10
+  log files, on purpose: Longhorn backs up allocated blocks, and a directory that rewrites 50MB
+  of debug logs in a rolling window ships that churn forever.
 - Sonarr is the only *arr whose sidecar gets `--enable-additional-metrics`
   (`additional_metrics=True` on `scripts/renderer/builders/servarr.py:exportarr`). The flag turns on the episode
   collector that publishes `sonarr_episode_monitored_total`, `_unmonitored_total` and

@@ -1,13 +1,15 @@
-# The `restarts`, `oom` and `cpu` checks, from cAdvisor and, for `oom`, kube-state-metrics too.
+# The `oom` and `cpu` checks, from cAdvisor and, for `oom`, kube-state-metrics too. Restarts are
+# K8sContainerCrashLooping's, in k8s-workloads.yaml.
 # Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim.
 #
-# THE JOIN. A per-pod alert takes its C7 `service` label from homelab:pod_service:info, in the
-# shape files/rules/k8s-workloads.yaml explains: a pod outside the mapping's domain fires with
-# service="unmapped" and is never dropped.
+# THE JOIN. A per-pod alert takes its C7 `service` label from homelab:pod_service:info, and a
+# pod outside the mapping's domain fires with service="unmapped" and is never dropped. The
+# expression is written twice, the fallback under `unless`, rather than joined to a base family
+# as files/rules/k8s-workloads.yaml does: these windows outlast a deleted pod, which has no
+# series left to join.
 #
-# The restart and OOM arms have no `for:`: their 15m and 1h windows already hold them. Every
-# range window is at least four scrape intervals, because the kubernetes-cadvisor job scrapes
-# every 1m.
+# The OOM arm has no `for:`: its 1h window already holds it. Every range window is at least four
+# scrape intervals, because the kubernetes-cadvisor job scrapes every 1m.
 #
 # THE SELECTOR. Every cAdvisor query selects `container!="", container!="POD"`.
 # DECIDED: cAdvisor metrics are never pinned to an `origin`. The kubernetes-cadvisor job sets none,
@@ -15,39 +17,6 @@
 groups:
   - name: container-checks
     rules:
-      # K8sContainerCrashLooping counts the kubelet's restart counter; this arm counts
-      # container_start_time_seconds changing, which also sees a recreated container.
-      - alert: ContainerRestartLoop
-        expr: |
-          (
-              (
-                sum by (namespace, pod) (
-                  changes(container_start_time_seconds{container!="", container!="POD"}[15m])
-                ) > 3
-              )
-            * on(namespace, pod) group_left(service)
-              homelab:pod_service:info
-          )
-          or
-          label_replace(
-              (
-                sum by (namespace, pod) (
-                  changes(container_start_time_seconds{container!="", container!="POD"}[15m])
-                ) > 3
-              )
-            unless on(namespace, pod)
-              homelab:pod_service:info,
-            "service", "unmapped", "", ""
-          )
-        labels:
-          severity: warning
-        annotations:
-          summary: >-
-            {{ $labels.namespace }}/{{ $labels.pod }}: restarted a container more than 3 times in 15
-            minutes.
-          description: >-
-            {{ $labels.pod }} had {{ $value | printf "%.0f" }} container starts in the last 15
-            minutes. Read `kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}` for the last state.
       # Resolves one hour after the kill, so read the notification for the evidence.
       # cAdvisor's counter belongs to one container id, so it sees only a kill the container
       # survives, such as a child process. The kube-state-metrics arm sees a kill that ends the
@@ -147,10 +116,6 @@ groups:
       - alert: CAdvisorCoverageShortfall
         expr: |
           label_replace(
-            (count(sum by (namespace, pod) (changes(container_start_time_seconds{container!="", container!="POD"}[15m]))) or vector(0)) < 20,
-            "arm", "restarts", "", "")
-          or
-          label_replace(
             (count(sum by (namespace, pod) (increase(container_oom_events_total{container!="", container!="POD"}[1h]))) or vector(0)) < 20,
             "arm", "oom", "", "")
           or
@@ -172,6 +137,6 @@ groups:
           description: >-
             The {{ $labels.arm }} check reads a cAdvisor vector that holds
             {{ $value | printf "%.0f" }} pods, not the usual 70 to 100. The kubernetes-cadvisor job
-            or a selector is broken, so the restart and CPU rules read green and the OOM rule misses
-            a kill its container survives. Read that job's targets.
+            or a selector is broken, so the CPU rule reads green and the OOM rule misses a kill its
+            container survives. Read that job's targets.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#cadvisorcoverageshortfall

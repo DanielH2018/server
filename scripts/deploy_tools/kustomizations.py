@@ -1,6 +1,6 @@
 """Fields of a Kustomization as `kubectl get -o json` lists it: origin commit, Ready, edges.
 
-`promote.py land-wait` reads them off the live list (`wait.py`), and `verify` and the chained
+`promote_lib/wait.py:land_wait` reads them off the live list, and `verify` and the chained
 timeout read the `dependsOn` graph off a bundle's documents in the same shape. Every reader
 tolerates a malformed item, because the list comes from the cluster.
 

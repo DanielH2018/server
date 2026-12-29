@@ -128,7 +128,7 @@ still running (`LAND_HANDOFF_UNIT` below); a re-run waits on it again. `unbuilt`
 host's `deferred` when the builder reports a failing reason and has published no package of
 that host at or after the merge, so no updater fire can apply it: fix the builder (`probe.py
 builder`), then re-run. Bad arguments (64) print no verdict.
-A PR whose tag Flux applies waits on `promote.py land-wait`, whose verdicts are settled |
+A PR whose tag Flux applies waits on `promote_lib/wait.py:land_wait`, whose verdicts are settled |
 deploy-failed | gave-up | suspended. A tag suspended at the merge commit applies nothing
 until a PR resumes it, so the wait and the gate leave it out. `suspended` means every such
 tag of the PR is suspended; the landing prints `nothing-to-deploy` and exits 0, unless a host
@@ -274,12 +274,19 @@ def _refuse_second(opts: Options, tools: Tools, holder: pr_lock.Holder) -> int:
     outcome = Outcome(
         LAND_GAVE_UP, holder.refusal(opts.pr, tools.hostname()), Verdict.REFUSED
     )
-    print(result_line(ledger, outcome))
-    outcome.emit()
+    written = _announce(ledger, outcome)
     if opts.verdict_file:
         with contextlib.suppress(OSError):
-            VerdictFile(outcome.file_line(), ledger.cause).write(opts.verdict_file)
+            written.write(opts.verdict_file)
     return outcome.rc
+
+
+def _announce(ledger: Ledger, outcome: Outcome) -> VerdictFile:
+    """Print a landing's `LAND-RESULT:` and `VERDICT:` lines, and return them for `--verdict-file`."""
+    result = result_line(ledger, outcome)
+    print(result)
+    outcome.emit()
+    return VerdictFile(outcome.file_line(), ledger.cause, result)
 
 
 def _regate(opts: Options, tools: Tools) -> int:
@@ -430,15 +437,15 @@ def _land(
         graded_here = False
 
     # PENDING first, so a reader never takes an earlier landing's line for this one's.
-    line = "STOPPED: rc=1 the landing raised before it reached a verdict"
+    written = VerdictFile(
+        "STOPPED: rc=1 the landing raised before it reached a verdict"
+    )
     if opts.verdict_file:
         VerdictFile(PENDING).write(opts.verdict_file)
     try:
         outcome = pipeline.run(ln)
         rc = outcome.rc
-        print(result_line(ln.ledger, outcome))
-        outcome.emit()
-        line = outcome.file_line()
+        written = _announce(ln.ledger, outcome)
     except fresh.GradeFresh as moved:
         print(f"land: {moved}", file=sys.stderr)
         ln.transitions.enter(State.HANDED_OFF)
@@ -451,7 +458,7 @@ def _land(
             )
         except fresh.CheckoutFailed as failed:
             rerun = f"land.sh {shlex.join(moved.argv)} {fresh.FRESH_FLAG}"
-            rc, line = _refuse_unstarted(
+            rc, written = _refuse_unstarted(
                 ln,
                 f"{moved}, but {failed}; this landing graded nothing; re-run it as `{rerun}`",
             )
@@ -470,7 +477,7 @@ def _land(
                 on_start=child_records,
             )
         except fresh.CheckoutFailed as failed:
-            rc, line = _refuse_unstarted(
+            rc, written = _refuse_unstarted(
                 ln,
                 f"{moved}, but {failed}; nothing is merged; re-run the same land.sh command",
             )
@@ -484,34 +491,32 @@ def _land(
         # refusal.
         reason = " ".join(f"{type(exc).__name__}: {exc}".split())
         crashed = Outcome(1, f"PR #{opts.pr} — the landing raised {reason}")
-        print(result_line(ln.ledger, crashed))
-        crashed.emit()
-        line = crashed.file_line()
+        written = _announce(ln.ledger, crashed)
         raise
     finally:
         if graded_here:
-            _record(opts, tools, ln, rc, line)
+            _record(opts, tools, ln, rc, written)
     return rc
 
 
-def _refuse_unstarted(ln: Landing, why: str) -> tuple[int, str]:
+def _refuse_unstarted(ln: Landing, why: str) -> tuple[int, VerdictFile]:
     """End `ln` refused, because the landing its fresh checkout was to run never started.
 
     Prints the VERDICT line and the outcome's detail, and sets the ledger's verdict, so the
     annotation `_record` writes reads `refused`.
 
     Returns:
-      The exit code and the verdict-file line.
+      The exit code and what `--verdict-file` records.
     """
     refused = Outcome(1, f"PR #{ln.opts.pr} — {why}")
     verdict_map.check(ln.transitions.state, refused.verdict)
     ln.ledger.verdict = refused.verdict or ""
-    print(result_line(ln.ledger, refused))
-    refused.emit()
-    return refused.rc, refused.file_line()
+    return refused.rc, _announce(ln.ledger, refused)
 
 
-def _record(opts: Options, tools: Tools, ln: Landing, rc: int, line: str) -> None:
+def _record(
+    opts: Options, tools: Tools, ln: Landing, rc: int, written: VerdictFile
+) -> None:
     """Write the landing's verdict file, its verdict record, its last transition and its annotation.
 
     A landing stopped before it entered a state or read whether its PR merged writes no
@@ -519,10 +524,10 @@ def _record(opts: Options, tools: Tools, ln: Landing, rc: int, line: str) -> Non
     """
     if opts.verdict_file:
         with contextlib.suppress(OSError):
-            VerdictFile(line, ln.ledger.cause).write(opts.verdict_file)
+            dataclasses.replace(written, cause=ln.ledger.cause).write(opts.verdict_file)
     # `probe.py landing-verdicts` reads this, so a caller never greps a task's output.
     with contextlib.suppress(OSError):
-        tools.record_verdict(opts.pr, rc, line, ln.ledger.cause)
+        tools.record_verdict(opts.pr, rc, written.line, ln.ledger.cause)
     ledger = ln.ledger
     if (
         ledger.verdict

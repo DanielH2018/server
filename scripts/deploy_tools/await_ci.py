@@ -63,7 +63,6 @@ CI_REPO = "DanielH2018/server"
 # This must equal `ci_required_contexts` in estate/vars.yml, which every deploy path grades by, in
 # both directions; tests/repo/ci_workflows/test_ci_contexts_match_workflows.py pins it.
 # `renovate config validator` is in neither: its job skips push, so no master commit carries it.
-# directions.
 REQUIRED_CONTEXTS = frozenset({"prek (lint + validate + tests + secrets)"})
 
 

@@ -61,10 +61,6 @@ prowlarr_k8s_fs_mem_limit: 2048Mi
 prowlarr_k8s_fs_cpu_request: "100m"
 prowlarr_k8s_fs_mem_request: 512Mi
 
-# Upstream log defaults (debug, 50 files) churn the backup; see sonarr's defaults.
-prowlarr_k8s_log_level: info
-prowlarr_k8s_log_rotate: "10"
-
 k8s_claims:
   - name: "{{ prowlarr_k8s_claim }}"
     storage_class: "{{ prowlarr_k8s_storage_class }}"

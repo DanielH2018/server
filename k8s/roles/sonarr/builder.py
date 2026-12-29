@@ -57,8 +57,6 @@ def deployment(ctx: Context) -> Manifest:
         ctx,
         "sonarr",
         rollout_timeout=ROLLOUT_TIMEOUT,
-        log_level=ctx["sonarr_k8s_log_level"],
-        log_rotate=ctx["sonarr_k8s_log_rotate"],
         config_claim=ctx["sonarr_k8s_claim"],
         # The seeded database's root folder is `/data/media/tv`, under this claim's mount.
         media_claim=ctx["sonarr_k8s_media_claim"],

@@ -218,3 +218,39 @@ tests:
             value: 1
           - labels: 'homelab:pod_service:info{namespace="kube-system", pod="coredns-6799fbcd5-9tq2z", service="k3s"}'
             value: 1
+
+  # A CronJob's deploy tag: its name less the suffix that names the job.
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="crowdsec-home-ips"}
+        values: '100x10'
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="karakeep-archive-pruner"}
+        values: '100x10'
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="n8n-export"}
+        values: '100x10'
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="prowlarr-app-keys"}
+        values: '100x10'
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="zot-tagger"}
+        values: '100x10'
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="kube-system",cronjob="failed-pod-reaper-addons"}
+        values: '100x10'
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="longhorn-system",cronjob="longhorn-seed"}
+        values: '100x10'
+    promql_expr_test:
+      - expr: homelab:cronjob_service:info
+        eval_time: 5m
+        exp_samples:
+          - labels: 'homelab:cronjob_service:info{namespace="homelab", cronjob="crowdsec-home-ips", service="crowdsec"}'
+            value: 1
+          - labels: 'homelab:cronjob_service:info{namespace="homelab", cronjob="karakeep-archive-pruner", service="karakeep"}'
+            value: 1
+          - labels: 'homelab:cronjob_service:info{namespace="homelab", cronjob="n8n-export", service="n8n"}'
+            value: 1
+          - labels: 'homelab:cronjob_service:info{namespace="homelab", cronjob="prowlarr-app-keys", service="prowlarr"}'
+            value: 1
+          - labels: 'homelab:cronjob_service:info{namespace="homelab", cronjob="zot-tagger", service="zot"}'
+            value: 1
+          - labels: 'homelab:cronjob_service:info{namespace="kube-system", cronjob="failed-pod-reaper-addons", service="failed-pod-reaper"}'
+            value: 1
+          - labels: 'homelab:cronjob_service:info{namespace="longhorn-system", cronjob="longhorn-seed", service="longhorn-seed"}'
+            value: 1

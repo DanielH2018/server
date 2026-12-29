@@ -2,13 +2,12 @@
 
 import fnmatch
 
-import apply_prefs
 import desired_prefs
 import pytest
 
 
 def _int_pref(key: str) -> int:
-    value = apply_prefs.DESIRED[key]
+    value = desired_prefs.DESIRED[key]
     assert isinstance(value, int)
     return value
 
@@ -39,7 +38,7 @@ def test_excluded_file_names_skip_fakes_and_keep_real_releases(
     filename: str, excluded: bool
 ) -> None:
     # fact: k8s/roles/qbittorrent/CLAUDE.md#Throughput settings live on the PVC, not in this role
-    assert apply_prefs.DESIRED["excluded_file_names_enabled"] is True
+    assert desired_prefs.DESIRED["excluded_file_names_enabled"] is True
     patterns = desired_prefs.EXCLUDED_FILE_NAMES
     matched = any(fnmatch.fnmatchcase(filename.lower(), p.lower()) for p in patterns)
     assert matched is excluded
@@ -47,12 +46,12 @@ def test_excluded_file_names_skip_fakes_and_keep_real_releases(
 
 def test_a_dead_swarm_does_not_hold_a_download_slot() -> None:
     # fact: k8s/roles/qbittorrent/CLAUDE.md#Throughput settings live on the PVC, not in this role
-    assert apply_prefs.DESIRED["dont_count_slow_torrents"] is True
+    assert desired_prefs.DESIRED["dont_count_slow_torrents"] is True
     assert _int_pref("max_active_torrents") >= 4 * _int_pref("max_active_downloads")
 
 
 def test_a_finished_torrent_does_not_seed() -> None:
     # fact: k8s/roles/qbittorrent/CLAUDE.md#Throughput settings live on the PVC, not in this role
-    assert apply_prefs.DESIRED["max_ratio_enabled"] is True
+    assert desired_prefs.DESIRED["max_ratio_enabled"] is True
     assert _int_pref("max_ratio") == 0
     assert _int_pref("max_active_uploads") == 0
