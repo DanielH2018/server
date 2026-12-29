@@ -145,20 +145,17 @@ def fence_cidrs(
     return cidrs(addresses)
 
 
-def baseline_selector(scope: str) -> Manifest:
-    """The pods a namespace baseline selects.
+def baseline_selector() -> Manifest:
+    """The pods a namespace baseline selects: every pod EXCEPT the opt-outs.
 
-    `namespace` selects every pod EXCEPT the opt-outs: a bare `{}` would ADD this
-    allow-list to tighter policies. DoesNotExist, not `NotIn: ["true"]`, which reads two
-    ways for an absent key. Any other scope selects the pods that opt in.
+    A bare `{}` would ADD this allow-list to tighter policies. DoesNotExist, not
+    `NotIn: ["true"]`, which reads two ways for an absent key.
     """
-    if scope == "namespace":
-        return {
-            "matchExpressions": [
-                {"key": "netpol-baseline-exempt", "operator": "DoesNotExist"}
-            ]
-        }
-    return {"matchLabels": {"netpol-baseline": "enforced"}}
+    return {
+        "matchExpressions": [
+            {"key": "netpol-baseline-exempt", "operator": "DoesNotExist"}
+        ]
+    }
 
 
 HOMELAB_LEVER = "netpol_baseline_enforced"
@@ -182,7 +179,7 @@ def homelab_baseline(ctx: Context) -> Manifest:
     return policy(
         "baseline-ingress",
         ctx["k8s_namespace"],
-        baseline_selector(ctx["netpol_baseline_scope"]),
+        baseline_selector(),
         [
             rule(
                 [
@@ -497,7 +494,7 @@ def observability_baseline(ctx: Context) -> Manifest:
     return policy(
         "netpol-baseline-observability",
         ctx["k8s_observability_namespace"],
-        baseline_selector(ctx["netpol_baseline_obs_scope"]),
+        baseline_selector(),
         [
             rule(
                 [

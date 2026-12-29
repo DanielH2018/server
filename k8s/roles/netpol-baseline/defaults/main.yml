@@ -2,10 +2,6 @@
 # Turn enforcement off with this variable: Flux deletes a policy dropped from the render.
 netpol_baseline_enforced: true
 
-# `namespace` selects every pod except `netpol-baseline-exempt`, not a bare `podSelector: {}`.
-# Setting `label` is the rollback.
-netpol_baseline_scope: namespace
-
 # Workloads with a tighter own NetworkPolicy; policies are additive, so selecting one here would
 # widen it.
 # The verify Job's `exempt` check reads this as an exact set in both directions.
@@ -33,8 +29,6 @@ k8s_autodeploy_reason: "renders NetworkPolicies plus one verify Job and pins no 
 
 # Own flag and node-CIDR list, so a change here leaves the homelab baseline alone.
 netpol_baseline_obs_enforced: true
-
-netpol_baseline_obs_scope: namespace
 
 # Empty on purpose: exempting an observability workload leaves it unfenced, or for prometheus, loki
 # and alertmanager drops the baseline peers their callers need.
