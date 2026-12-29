@@ -120,18 +120,6 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   `systemctl restart homelab-secrets.service` before step 2. Legacy entries retire only once
   that unit is active and every credential and output in `secrets.json` exists. A package
   without the field makes no call that names `homelab-secrets`, as the Pi's once did.
-- **A legacy entry whose replacement failed to start.** Reconcile keeps the entry while a unit
-  the same component or package spec ships failed to start in that run, and logs
-  `keeping <entry>: <unit> failed to start`. The failed start already fails the run, so the host
-  holds, and the entry retires on the first run after the unit starts. A held host runs no
-  reconcile until a newer host package or `--clear-hold`. A unit reconcile did not try to start blocks nothing: a
-  `manual`, `windowed` or masked one.
-- **The overlap while a host holds.** The keep is per spec, so old and new schedulers can both run
-  until the hold clears. A failed timer keeps every cron of its spec, including one whose own timer
-  started: a failed `homelab-apt-autoremove.timer` keeps `Weekly system restart` beside a running
-  `homelab-reboot.timer`. A kept cron also overlaps its own timer once that timer starts outside
-  reconcile, by hand or at boot. The trade favours a job that runs twice over one that does not
-  run, and the hold pages the operator.
 - **A legacy directory.** A `path` entry naming a directory retires only once the directory is
   empty: reconcile runs `rmdir`, never a recursive delete. A non-empty one stays and fails the
   run. A package therefore lists the directory after the files in it, as the Pi's does for
@@ -144,7 +132,7 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   removes the directory by hand if it matters. `hosts/tests/host_config/test_legacy_cache_directories.py`
   refuses a `legacy:` path that is `/var/cache` or any `.cache` directory, such as
   `/var/lib/claude/.cache` in the agent user's home, or a directory directly inside one.
-- **No legacy unit.** A legacy entry is a `path` or a `cron`. Under `/etc/systemd/system` the
+- **No legacy unit.** A legacy entry is a `path`. Under `/etc/systemd/system` the
   render accepts only a drop-in: a `<unit>.d/<name>.conf` file or its `<unit>.d` directory,
   listed after its files. Reconcile retires those in step 1d, before it builds the restart set.
   It removes them, runs `daemon-reload`, and restarts the unit each one shadowed under the unit's
@@ -156,7 +144,7 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   owner for. An owner that lists the path as an `obsolete` conffile does not count, because
   `dpkg` never writes that file again. A release upgrade leaves such a file when it moves a
   conffile to another package: 26.04 moved `/etc/logrotate.d/cloud-init` to `cloud-init-base`,
-  and the `host-maintenance` component's legacy entry removes the leftover.
+  and a legacy entry removes such a leftover.
 - **The entry's state follows the owner's kind.** A path a package ships as a plain file
   retires the entry, because `dpkg` removes that file itself once the package drops it. A path
   a package ships as a live conffile keeps the entry pending without failing the run, so a
@@ -231,9 +219,8 @@ The measurement did not cover exit codes, and it did not cover the `Status: inac
 `ufw status numbered`, which needs root and iptables. The container case that records both is an
 open follow-up. The stub in `hosts/lib/tests/_reconcile_stub.py` replays the table above.
 
-So the arm adopts a rule that predates it, such as the live hosts' `limit 22/tcp` with no comment, by
-appending it again, and it uses `insert 1` only for a spec that is missing. A legacy entry that
-names a spec a declaration shares never deletes it, because that rule is the adopted one.
+So the arm adopts a rule that predates it, such as a hand-added `limit 22/tcp` with no comment, by
+appending it again, and it uses `insert 1` only for a spec that is missing.
 
 A rule may carry `when:`, and ships only while it holds. The k3s join rules for a node's WiFi
 address use it, because a node may declare none.
@@ -337,16 +324,6 @@ newer host package, once per version, until one reconciles.
 updater against the real reconcile through a uid mismatch. It proves that `--clear-hold` alone
 keeps the hold while the fault stands, and that a version which declares the live uid
 clears it, on a timer run and by hand. The commands are the ones in *Clearing a host's hold* (**operator-only**).
-
-## The `udev` arm
-
-Step 5 of reconcile reloads `udev` when a package's rule changes. A package ships a rule as
-`/usr/lib/udev/rules.d/NN-homelab-*.rules`. Reconcile hashes each such file and compares it with
-`udev` in `applied.json`. A rule that is new or whose hash differs runs
-`udevadm control --reload-rules` and then `udevadm trigger --subsystem-match=usb`. A host with no
-such rule, an unchanged rule and a dropped rule make no `udevadm` call. After a drop, a device
-keeps the mode of its last `udev` event until the next event, such as a re-plug, a trigger or a
-reboot. A failed call exits 1 and leaves the old hash, so the next run retries it.
 
 ## Host-plane pages
 

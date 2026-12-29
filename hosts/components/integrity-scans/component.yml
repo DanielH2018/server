@@ -1,6 +1,5 @@
 # The weekly rkhunter scan: this component ships rkhunter's files and runs its script from a
 # timer. AIDE is the aide-scan component, which a host package lists only where the scan fits.
-# The legacy entries below retire the old root crons for both scans on every host.
 #
 # No unit loads a credential: the scan writes a textfile, and that is its only verdict.
 #

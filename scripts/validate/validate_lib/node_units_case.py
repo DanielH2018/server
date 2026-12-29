@@ -43,7 +43,7 @@ NUT_PROPERTIES = (
 )
 START_SECONDS = 60
 WIFI_SCRIPT = "/usr/local/lib/node-units-case/homelab-netplan-wifi"
-WIFI_SCRIPT_SOURCE = REPO / "hosts/components/k3s-agent/files/homelab-netplan-wifi"
+WIFI_SCRIPT_SOURCE = REPO / "hosts/components/k3s-server/files/homelab-netplan-wifi"
 WIFI_NAME = "80-homelab-wifi-fallback.yaml"
 WIFI_OLD = "old\n"
 

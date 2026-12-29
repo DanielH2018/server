@@ -6,7 +6,7 @@ never restarts a `windowed` unit, so this oneshot, started by its timer inside t
 is the process that applies a k3s configuration change. SUC's upgrade container is the other.
 
     homelab-k3s-restart --unit k3s.service --host daniel-box --server https://127.0.0.1:6443 \\
-        --ca-file CA [--guard-server-restart]
+        --ca-file CA
     homelab-k3s-restart --stop-post --host daniel-box      (the unit's ExecStopPost=)
 
 Each run, in order:
@@ -265,7 +265,6 @@ def run(args: argparse.Namespace) -> int:
             str(ROOT),
             None,
             utcnow,
-            args.guard_server_restart,
             notes,
         )
         if k3s_gates.wait_for_pass(checks, notes, once=True, poll=0, max_wait=None):
@@ -332,7 +331,6 @@ def build_parser() -> argparse.ArgumentParser:
             "k3s_readonly_token",
         ),
     )
-    parser.add_argument("--guard-server-restart", action="store_true")
     parser.add_argument("--stop-post", action="store_true")
     return parser
 

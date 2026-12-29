@@ -5,7 +5,7 @@ The script runs in-process against a fake root, a stub `systemctl` and a stub AP
 """
 
 import pytest
-from _k3s_gates_fixtures import job, lease, listing
+from _k3s_gates_fixtures import job, listing
 from _k3s_restart_host import SCRIPT, Box
 
 import k3s_gates
@@ -75,13 +75,6 @@ def test_a_changed_hash_with_a_refusing_gate_writes_pending_and_restarts_nothing
     assert box.restarts() == 0
     assert box.metrics()["pending"] == 1
     assert box.state("applied.sha256") == "0" * 64
-
-
-def test_an_agent_host_run_refuses_on_a_recent_server_restart(box):
-    changed(box)
-    box.routes[k3s_gates.LEASE_PATH] = lease(acquired_s=300)
-    box.run("--guard-server-restart")
-    assert box.restarts() == 0 and box.metrics()["pending"] == 1
 
 
 def test_a_stale_ready_heartbeat_is_not_a_success(box):

@@ -4,8 +4,7 @@ The runbook is docs/deploy/host-packages.md, *The UFW arm*.
 A host package's manifest lists "ufw" in `reconcilers` and carries:
 
     "ufw": {"rules":  [{"id": "ssh-limit", "spec": "limit 22/tcp", "keep": true,
-                        "position": "last", "before": null}, ...],
-            "legacy": [{"spec": "allow 22/tcp", "comment": "", "replaced_by": "ssh-limit"}, ...]}
+                        "position": "last", "before": null}, ...]}
 
 The arm labels every rule it writes: `comment 'homelab:<id>'`, or `homelab:keep:<id>` for a rule
 it must never delete. A `spec` is the rule exactly as `ufw show added` prints it after `ufw `.
@@ -29,16 +28,14 @@ and the run succeeds, so that a revert still updates the host.
  2. Add or adopt each declared rule, then read `ufw show added` again; a rule that is not there
     with its label is a fault.
  3. Check each `before:` relation; a violated one is a fault, and the arm never repairs it.
- 4. Only after 1 to 3 succeeded: delete each legacy rule that no declaration shares, once the
-    rule that replaces it is present. A legacy rule is named by its exact spec and comment.
- 5. Delete the `homelab:` rules no longer declared, under a floor: none when the declared set is
-    empty, never a `homelab:keep:` rule, never more than MAX_DELETES in one run. A rule is
-    declared by its spec and its label together, so a new spec under an id retires the old one.
-    A rule the floor keeps is drift, and the log names it.
- 6. Enable ufw only when it reads `Status: inactive`, steps 1 to 3 succeeded, and the keep rules
+ 4. Only after 1 to 3 succeeded: delete the `homelab:` rules no longer declared, under a floor:
+    none when the declared set is empty, never a `homelab:keep:` rule, never more than
+    MAX_DELETES in one run. A rule is declared by its spec and its label together, so a new spec
+    under an id retires the old one. A rule the floor keeps is drift, and the log names it.
+ 5. Enable ufw only when it reads `Status: inactive`, steps 1 to 3 succeeded, and the keep rules
     named in REQUIRED_KEEP are declared and present. Then check the relations again on the
     active ruleset. A failed enable, or a relation violated after it, is a fault.
- 7. On an active ufw, read `iptables -S ufw-before-input` and fault when it lacks LOOPBACK, the
+ 6. On an active ufw, read `iptables -S ufw-before-input` and fault when it lacks LOOPBACK, the
     first rule before.rules loads. Its absence means the loaded ruleset diverged from the file,
     whoever caused it, and the host has no loopback DNS. The check only reads, so its fault
     holds the host and restarts nothing; the repair, `ufw reload`, is the operator's. It reads
@@ -73,35 +70,22 @@ def label(rule: dict) -> str:
 
 def valid(section: object) -> bool:
     """True when `section` is a well-formed manifest `ufw` object."""
-    if not isinstance(section, dict) or set(section) != {"rules", "legacy"}:
+    if not isinstance(section, dict) or set(section) != {"rules"}:
         return False
-    rules, legacy = section["rules"], section["legacy"]
-    if not isinstance(rules, list) or not isinstance(legacy, list):
+    rules = section["rules"]
+    if not isinstance(rules, list):
         return False
     ids = [r.get("id") for r in rules if isinstance(r, dict)]
-    return (
-        len(ids) == len(rules) == len(set(ids))
-        and all(
-            set(r) == {"id", "spec", "keep", "position", "before"}
-            and isinstance(r["id"], str)
-            and ID.fullmatch(r["id"])
-            and isinstance(r["spec"], str)
-            and SPEC.fullmatch(r["spec"])
-            and isinstance(r["keep"], bool)
-            and r["position"] in ("first", "last")
-            and (r["before"] is None or r["before"] in ids)
-            for r in rules
-        )
-        and all(
-            isinstance(e, dict)
-            and set(e) == {"spec", "comment", "replaced_by"}
-            and isinstance(e["spec"], str)
-            and SPEC.fullmatch(e["spec"])
-            and isinstance(e["comment"], str)
-            and "'" not in e["comment"]
-            and e["replaced_by"] in ids
-            for e in legacy
-        )
+    return len(ids) == len(rules) == len(set(ids)) and all(
+        set(r) == {"id", "spec", "keep", "position", "before"}
+        and isinstance(r["id"], str)
+        and ID.fullmatch(r["id"])
+        and isinstance(r["spec"], str)
+        and SPEC.fullmatch(r["spec"])
+        and isinstance(r["keep"], bool)
+        and r["position"] in ("first", "last")
+        and (r["before"] is None or r["before"] in ids)
+        for r in rules
     )
 
 
@@ -145,7 +129,7 @@ def set_defaults() -> bool:
 
 
 def before_chain_intact() -> bool:
-    """Step 7: False when an active ufw's ufw-before-input lacks the loopback accept."""
+    """Step 6: False when an active ufw's ufw-before-input lacks the loopback accept."""
     status = run("ufw", "status")
     if status.returncode != 0 or not status.stdout.startswith("Status: active"):
         return True
@@ -191,7 +175,7 @@ def put(rule: dict, current: list[tuple[str, str]]) -> bool:
 
 
 def delete(spec: str, comment: str) -> bool:
-    return ufw("delete", *spec.split(), *(("comment", comment) if comment else ()))
+    return ufw("delete", *spec.split(), "comment", comment)
 
 
 def reconcile(section: dict | None, prev: dict | None) -> tuple[bool, dict | None, int]:
@@ -199,7 +183,6 @@ def reconcile(section: dict | None, prev: dict | None) -> tuple[bool, dict | Non
     if section is None and prev is None:
         return True, None, 0
     rules = section["rules"] if section else []
-    legacy = section["legacy"] if section else []
     record = {"ids": sorted(r["id"] for r in rules)}
     ok = True
     if rules:
@@ -218,8 +201,6 @@ def reconcile(section: dict | None, prev: dict | None) -> tuple[bool, dict | Non
     for problem in problems:
         log(f"ufw order: {problem}", ERR)
     ok = ok and not missing and not problems
-    if ok:
-        ok = remove_legacy(rules, legacy, current)
     drift = 0
     if ok:
         drift, ok = remove_undeclared(rules, current)
@@ -230,24 +211,8 @@ def reconcile(section: dict | None, prev: dict | None) -> tuple[bool, dict | Non
     return ok, record, drift
 
 
-def remove_legacy(rules: list[dict], legacy: list[dict], current: list) -> bool:
-    """Step 4. A spec a declaration shares is the adopted rule itself, so it is never deleted."""
-    declared = {r["spec"] for r in rules}
-    ok = True
-    for entry in legacy:
-        if (
-            entry["spec"] in declared
-            or (entry["spec"], entry["comment"]) not in current
-        ):
-            continue
-        replacement = next(r for r in rules if r["id"] == entry["replaced_by"])
-        if (replacement["spec"], label(replacement)) in current:
-            ok = delete(entry["spec"], entry["comment"]) and ok
-    return ok
-
-
 def remove_undeclared(rules: list[dict], current: list) -> tuple[int, bool]:
-    """Step 5. Return the rules the floor kept, and whether every delete succeeded."""
+    """Step 4. Return the rules the floor kept, and whether every delete succeeded."""
     declared = {(r["spec"], label(r)) for r in rules}
     stale = [
         (spec, comment)
@@ -266,7 +231,7 @@ def remove_undeclared(rules: list[dict], current: list) -> tuple[int, bool]:
 
 
 def enable(rules: list[dict], present: list[str]) -> bool:
-    """Step 6: enable an inactive ufw once the keep rules that keep ssh reachable are in place."""
+    """Step 5: enable an inactive ufw once the keep rules that keep ssh reachable are in place."""
     status = run("ufw", "status")
     if status.returncode != 0:
         log(f"ufw status failed: {status.stderr.strip()}", ERR)

@@ -43,7 +43,6 @@ REFUSED = [
     "manual:a b.service",
     "reboot:now",
     "",
-    "udev",
 ]
 
 
@@ -115,7 +114,6 @@ UFW = {
             },
             {"id": "ssh-limit", "spec": "limit 22/tcp", "keep": True},
         ],
-        "legacy": [{"spec": "allow 22/tcp", "replaced_by": "ssh-limit"}],
     }
 }
 
@@ -135,9 +133,6 @@ def test_ufw_rules_render_with_the_host_context_and_reconcile_accepts_the_sectio
         "position": "last",
         "before": None,
     }
-    assert manifest["ufw"]["legacy"] == [
-        {"spec": "allow 22/tcp", "comment": "", "replaced_by": "ssh-limit"}
-    ]
     reconcile = _reconcile()
     assert reconcile.ufw.valid(manifest["ufw"])
     assert reconcile.parse_manifest(json.dumps(manifest)).arms["ufw"] == manifest["ufw"]
@@ -156,7 +151,7 @@ def test_a_ufw_rule_ships_only_while_its_when_holds(hosts):
 
 def _with(**changes) -> dict:
     rule = {"id": "r", "spec": "allow 80/tcp"} | changes
-    return {"ufw": {"rules": [rule], "legacy": []}}
+    return {"ufw": {"rules": [rule]}}
 
 
 @pytest.mark.parametrize(
@@ -171,15 +166,6 @@ def _with(**changes) -> dict:
         pytest.param(_with(before="ghost"), id="before-unknown-rule"),
         pytest.param(_with(extra=1), id="unknown-key"),
         pytest.param(_with(when=True), id="when-not-an-expression"),
-        pytest.param(
-            {
-                "ufw": {
-                    "rules": [],
-                    "legacy": [{"spec": "allow 1/tcp", "replaced_by": "ghost"}],
-                }
-            },
-            id="replaced-by-unknown-rule",
-        ),
         pytest.param(
             {"ufw": {"rules": [{"id": "a", "spec": "allow 1/tcp"}] * 2}},
             id="duplicate-id",

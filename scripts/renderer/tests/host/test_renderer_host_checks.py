@@ -17,7 +17,8 @@ from renderer.renderer_lib.host_sources import check_defaults
 UNITS = "/usr/lib/systemd/system"
 UNIT = "ExecStart=/usr/lib/homelab/beat --config /etc/homelab/beat.json\n"
 SCRIPT = "DEADLINE_S=900\nwrite_check_textfile beat 1 x $DEADLINE_S\n"
-TIMER = 'OnCalendar={{ checks["beat"].on_calendar }}\n'
+# `Persistent=` is a setting the render does not write, so the component ships this file.
+TIMER = 'OnCalendar={{ checks["beat"].on_calendar }}\nPersistent=true\n'
 NAME = "homelab-beat.timer"
 
 
@@ -107,12 +108,15 @@ def test_the_list_carries_each_checks_unit_and_what_it_is_about(hosts):
 def test_the_timer_and_the_script_read_what_the_entry_owns(hosts):
     script = SCRIPT.replace("900", '{{ checks["beat"].deadline_s }}')
     package = _render(hosts, BEAT, script=script)
-    assert package.files[f"{UNITS}/{NAME}"][0] == b"OnCalendar=*:0/5\n"
+    assert package.files[f"{UNITS}/{NAME}"][0] == b"OnCalendar=*:0/5\nPersistent=true\n"
     assert _series(package)[0].endswith(" 900")
 
 
 def test_a_timer_the_component_ships_no_file_for_is_written_with_its_schedule(hosts):
-    package = _render(hosts, BEAT, timer=None)
+    # A second check of the same timer must not read the written file as a shipped one.
+    package = _render(
+        hosts, BEAT | {"bea": SHARED}, script=SCRIPT + "# bea\n", timer=None
+    )
     text, mode = package.files[f"{UNITS}/{NAME}"]
     settings = [line for line in text.decode().splitlines() if not line.startswith("#")]
     assert settings == [
@@ -212,14 +216,27 @@ def test_a_borrower_has_each_lent_check_whose_timer_it_enables(tmp_path: Path):
             {"timer": None},
             "counts from its last run",
         ),
-        ({"pulse": ENTRY}, {"timer": "OnCalendar=*:0/5\n"}, "names check 'pulse'"),
+        (
+            {"pulse": ENTRY},
+            {"timer": "OnCalendar=*:0/5\nPersistent=true\n"},
+            "names check 'pulse'",
+        ),
         (BEAT, {"script": "beat\n"}, r"deadlines \[\], not exactly one"),
         (
             BEAT,
             {"script": SCRIPT, "config": '{"deadline_s": 60}'},
             r"deadlines \[60, 900\], not exactly one",
         ),
-        (BEAT, {"timer": "OnCalendar=hourly\n"}, "not the entry's '\\*:0/5'"),
+        (
+            BEAT,
+            {"timer": "OnCalendar=hourly\nPersistent=true\n"},
+            "not the entry's '\\*:0/5'",
+        ),
+        (
+            BEAT,
+            {"timer": "[Timer]\nOnCalendar=*:0/5\nAccuracySec=10s\n"},
+            "holds only a schedule",
+        ),
         (
             BEAT,
             {"script": SCRIPT.replace("900", "60")},

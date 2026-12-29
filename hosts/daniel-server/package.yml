@@ -86,11 +86,6 @@ units:
   k3s-agent.service: {policy: windowed}
 credentials:
   - healthchecks_ping_key
-# The last verdict and the rerun marker of the removed Loki read-route check.
-# HostCheckOverdue fires on the verdict once its deadline passes.
-legacy:
-  - {path: /var/lib/node-exporter-textfile/loki-read-route-health.prom}
-  - {path: /var/lib/homelab/check/loki-route-witness.down}
 maintainer_scripts: [preinst, postinst, prerm]
 enable:
   homelab-updater.timer: timers.target

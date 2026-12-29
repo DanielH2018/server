@@ -18,7 +18,7 @@
 #   - the artifacts node's peer sync and OTLP-door heartbeat timers with the directories the
 #     artifacts pod mounts;
 #   - alert-triggered triage, armed only in daniel-box's host_vars; the agent's peer key and ssh
-#     config on claude_agent_ssh_key_host and its one-time memory seed, both in
+#     config on claude_agent_ssh_key_host, both in
 #     claude-agent-setup; its homelab-ui login; and its homelab-ui browser oneshot, which ships
 #     wherever the agent exists so that switching homelab-ui off takes it back. The operator
 #     config subset is not shipped.
@@ -114,7 +114,6 @@ files:
   - {src: units/homelab-claude-agent-browser.timer, dst: /usr/lib/systemd/system/homelab-claude-agent-browser.timer, when: "claude_code_agent_user_enabled"}
   - {src: templates/claude-rc.service.j2, dst: /usr/lib/systemd/system/homelab-claude-rc.service}
   - {src: files/claude-rc-drop-redraw.sh, dst: /usr/lib/homelab/claude-rc/drop-redraw, mode: "0755"}
-  - {src: templates/claude-rc-settings.json.j2, dst: /usr/lib/homelab/claude-rc/settings.json, when: "claude_code_user != sys_user"}
   - {src: units/homelab-claude-rc-alert.service, dst: /usr/lib/systemd/system/homelab-claude-rc-alert.service}
   - {src: templates/claude-rc-restart.service.j2, dst: /usr/lib/systemd/system/homelab-claude-rc-restart.service}
   - {src: templates/claude-rc-restart.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-rc-restart.timer}
@@ -137,7 +136,6 @@ files:
   - {src: files/claude_config_render.py, dst: /usr/lib/homelab/claude-config-render/claude_config_render.py, when: "claude_code_config_render_enabled"}
   - {src: files/claude-config-render-chezmoi.toml, dst: /usr/lib/homelab/claude-config-render/chezmoi.toml, when: "claude_code_config_render_enabled"}
   - {src: units/homelab-claude-config-render.service.j2, dst: /usr/lib/systemd/system/homelab-claude-config-render.service, when: "claude_code_config_render_enabled"}
-  - {src: units/homelab-claude-config-render.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-config-render.timer, when: "claude_code_config_render_enabled"}
   # Textfiles keep the names `claude-clone-sync` and `claude-dotfiles-sync`, which host-checks rules
   # read.
   - {src: files/claude-clone-sync.sh, dst: /usr/local/bin/claude-clone-sync.sh, mode: "0755", when: "claude_code_agent_user_enabled"}
@@ -274,7 +272,8 @@ checks:
     deadline_s: 612000
     about: The weekly Claude Code update. Down means it failed or the new version does not start. On daniel-server, also no good daniel-box run.
   # Four minutes after each run of claude-dotfiles-mirror. A run may take 10 minutes, on top of
-  # the 2100s a check every 15 minutes gets.
+  # the 2100s a check every 15 minutes gets. A run whose render matches what is published writes
+  # nothing, so the period only bounds how long a newly verified tag or a changed overlay waits.
   claude-config-render:
     timer: homelab-claude-config-render.timer
     on_calendar: "*-*-* *:11/15:00"
@@ -337,17 +336,14 @@ legacy:
     when: not claude_code_guardrail_ack_enabled
   - path: /var/lib/node-exporter-textfile/claude-dotfiles-mirror.prom
     when: not claude_code_dotfiles_mirror_enabled
-  # No unit writes it. A leftover copy pages CheckNotReporting once its deadline passes.
-  - path: /var/lib/node-exporter-textfile/claude-weekly-summary.prom
   - path: /var/lib/node-exporter-textfile/claude-update.prom
     when: not claude_code_update_enabled
   # No unit writes it. A leftover copy keeps publishing a counter nothing reads.
   - path: /var/lib/node-exporter-textfile/homelab_triage_unrouted.prom
   - path: /var/lib/node-exporter-textfile/homelab_triage_undiagnosed.prom
     when: not (claude_code_agent_user_enabled and claude_code_triage_enabled)
-  # The restart helper's stop file, which root made by hand. dpkg removes neither it nor its directory.
-  - path: /etc/claude-restart/hold
-  - path: /etc/claude-restart
+  # The flag file of the agent's one-time memory copy, which `claude-agent-home` wrote.
+  - path: /var/lib/homelab/claude-agent-memory-stale
 lines:
   # Every ssh session of the operator starts in zsh, which inherits sshd's oom_score_adj of 0,
   # below every pod's. The desktop app's sessions start from a non-login `ssh host cmd`, which

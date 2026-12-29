@@ -39,10 +39,9 @@ package back, and the line must survive to the next reconcile (`validate_lib/con
 Another holds a host on a package whose
 unit cannot start, and the updater then tries each newer version once
 (`validate_lib/hold_case.py`).
-Another installs the apt-source component over seeded copies of the files the role
-wrote, with no conffile prompt (H7.24a; `validate_lib/repos_case.py`). Another installs the
-Ubuntu packages that daniel-server's and daniel-box's units override, puts each shipped override
-on them, and starts it (`validate_lib/node_units_case.py`). Another installs daniel-server's
+Another installs the Ubuntu packages that daniel-server's
+and daniel-box's units override, puts each shipped override on them, and starts it
+(`validate_lib/node_units_case.py`). Another installs daniel-server's
 and daniel-box's real packages, each sealed as the Pi's is, on a container named after the node,
 and asserts no unit failed (`validate_lib/node_package_case.py`). The last cases run
 `hosts/bootstrap-host.sh --local-build` on a container named after each host, then the offline

@@ -37,7 +37,7 @@ ENV container=docker
 # install (`pi_host_seed`), so the container has no DNS and an apt that needs a fetch retries
 # until the case's 900 second timeout (run 41153975441). It also Depends on auditd, debsums, jq,
 # libpam-tmpdir, unattended-upgrades, unzip and update-notifier-common (H7.58), and daniel-server's
-# on rsyslog (H7.59). The apt-sources fixture's `apt-github-cli` component Depends on `gh`.
+# on rsyslog (H7.59). The nodes' `apt-github-cli` component Depends on `gh`.
 # `validate_lib/node_units_case.py` installs nut-client and netplan.io to run the files that override them.
 # They download in a transaction of their own: in the one above, netplan.io changes what apt
 # resolves, and the Pi package's makedev drops out of the cache.
@@ -79,7 +79,7 @@ RUN --mount=type=secret,id=runner-ca,target=/run/runner-ca.crt,mode=0444 \
             libvirt-clients libvirt-daemon-system multipath-tools netcat-openbsd nfs-common \
             open-iscsi qemu-system-x86 qemu-utils virtinst xorriso zsh; \
         apt-get install -y --no-install-recommends --download-only acl apparmor apt-utils bat \
-            btop chafa fd-find ffmpeg gron lua5.4 mkvtoolnix mosquitto-clients multipath-tools \
+            btop chafa fd-find gron lua5.4 mosquitto-clients multipath-tools \
             netcat-openbsd nfs-common nodejs open-iscsi shellcheck squid-openssl strace zsh \
             zsh-autosuggestions zsh-syntax-highlighting; \
     fi
@@ -128,10 +128,9 @@ RUN set -eu; \
         'Signed-By: /srv/repo/homelab-test-keyring.gpg' \
         > /etc/apt/sources.list.d/homelab.sources
 
-# Each source is diverted like homelab.sources so no case reaches the upstream hosts;
-# repos_case.py removes the diversions.
+# Each source is diverted like homelab.sources so no case reaches the upstream hosts.
 RUN set -eu; \
-    for source in docker github-cli homelab-google-chrome; do \
+    for source in github-cli homelab-google-chrome; do \
         dpkg-divert --local --no-rename \
             --divert "/var/lib/homelab-test/$source.sources.shipped" \
             --add "/etc/apt/sources.list.d/$source.sources"; \

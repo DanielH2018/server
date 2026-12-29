@@ -44,7 +44,6 @@ from validate.validate_lib import (
     hold_case,
     node_package_case,
     node_units_case,
-    repos_case,
     secrets_case,
 )
 from typing import TYPE_CHECKING
@@ -131,9 +130,8 @@ def groups(
         ("disarm", disarm_case.run),
         ("conffile_case", conffile_case.run),
         ("cold_install", cases_class.cold_install),
-        ("repos_case", repos_case.run),
-        ("upgrade_path", cases_class.upgrade_path),
         ("bootstrap_repo_case", bootstrap_repo_case.run),
+        ("upgrade_path", cases_class.upgrade_path),
         ("hold_case", hold_case.run),
     ]
     if shard is None:

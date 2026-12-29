@@ -109,18 +109,3 @@ def test_a_wait_unit_timeout_raised_to_10_minutes_is_flagged(
     # Reconcile's 30 minutes, the 600s install lock wait and 10 minutes fill the 50.
     raised = with_limit(wait_unit, "10min")
     assert not timeout_holds(package.files[SERVICE][0].decode(), reconcile_unit, raised)
-
-
-@pytest.mark.parametrize(
-    ("host", "leftovers"),
-    [
-        ("daniel-pi0", {"homelab", "ubuntu"}),
-        ("daniel-box", {"homelab", "ubuntu", "github-cli"}),
-        ("daniel-server", {"homelab", "ubuntu", "github-cli"}),
-    ],
-)
-def test_reconcile_retires_the_release_upgrade_s_apt_source_backups(host, leftovers):
-    legacy = {e["path"] for e in host_mode.render_host(host).legacy if "path" in e}
-    assert {
-        f"/etc/apt/sources.list.d/{name}.sources.distUpgrade" for name in leftovers
-    } <= legacy

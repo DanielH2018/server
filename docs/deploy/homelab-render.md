@@ -1083,9 +1083,8 @@ the manifest.
 - `units:` maps a unit to `{policy: manual}` or `{policy: windowed}`. Reconcile does not
   restart a unit with a policy when its file changes. The unit must be one the host package
   or `homelab-updater` installs, or one the host package drops in on.
-- `legacy:` lists the Ansible-era entries reconcile retires: `{path: ...}` or `{cron: NAME,
-  user: USER}`. Each value renders with the package's context, so
-  `user: "{{ sys_user }}"` becomes the user's name. The render refuses any other kind. Under
+- `legacy:` lists the entries reconcile retires: `{path: ...}`. Each value renders with the
+  package's context. The render refuses any other kind. Under
   `/etc/systemd/system` it accepts only a drop-in, `<unit>.d/<name>.conf` or the `<unit>.d`
   directory: reconcile removes one, runs `daemon-reload` and restarts the unit it shadowed, and
   has no such hand-off for a unit file there. A shared package refuses a legacy entry, because
@@ -1104,8 +1103,7 @@ documents. `units` lists every unit the host package and `homelab-updater` insta
 unit the host package drops a `50-homelab.conf` into, each with its policy or `{}`.
 `enable_links` lists each unit the host package's `enable:` maps link from a
 `/usr/lib/systemd/system/<target>.wants/` directory. `legacy` holds the rendered entries.
-`handoffs` pairs each spec's legacy entries with the units that spec ships, and reconcile keeps
-an entry while one of those units failed to start. `reconcilers` lists each arm the package
+`reconcilers` lists each arm the package
 declares state for. A spec file entry may not install the manifest's path.
 The render refuses any manifest that `homelab-reconcile:parse_manifest` would refuse: an enable
 link for a unit no package installs or drops in on, or a drop-in on a unit that is not a

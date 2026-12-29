@@ -128,8 +128,8 @@ before any merge, and starts no further landing in that repository after anythin
 that refusal, because land.sh prints `VERDICT: refused` for a PR that did merge too. The runner never
 reads the exit status for it: systemd unloads a unit that ended in success, and a later `systemctl
 show` reports status 0. It lands at most
-`renovate_agent_max_prs`, skips a PR the run closed, and starts nothing once
-`renovate_agent_run_timeout_s`, the deadline for the session and the landings together, has
+`max_prs`, skips a PR the run closed, and starts nothing once
+`run_timeout_s`, the deadline for the session and the landings together, has
 passed. A wait cut short by that deadline leaves the landing running in its own unit. The
 digest names each nomination the runner did not land, with why, and each PR that landed on a retry.
 
@@ -277,7 +277,7 @@ a comment or a re-run is still carried out.
 (`templates/50-renovate-agent-session.rules.j2`), and waits for it through
 `hosts/lib/host_lib.py:start_unit`, the helper the landings use too. The unit runs
 `files/renovate_session.py`, which runs the headless session in the controller's clone.
-Its `TimeoutStartSec` is `renovate_agent_session_timeout_s`, so systemd stops a session at its
+Its `TimeoutStartSec` is `session_timeout_s`, so systemd stops a session at its
 wall clock and the runner reads `Result=timeout`. The script captures the session's output and
 writes it to `session.out` under the exchange directory's `out/`, so session text never reaches
 the journal. The runner's journal
@@ -424,15 +424,16 @@ what it costs:
 
 --8<-- "assets/generated/fragments/pr-agent-bounds.md"
 
-Why each bound is the var it is:
+Each pin is in `hosts/components/renovate-agent/templates/renovate-agent-pins.j2`. Why each bound
+is the one it is:
 
-- **`renovate_agent_max_prs`:** each landing is a CI wait plus a tick plus a deploy plus a
+- **`max_prs`:** each landing is a CI wait plus a tick plus a deploy plus a
   health gate. The cap fits the wall clock, and the rest wait for tomorrow.
-- **`renovate_agent_run_timeout_s`:** the wrapper's own kill, which still posts a digest naming
+- **`run_timeout_s`:** the wrapper's own kill, which still posts a digest naming
   the timeout.
-- **`renovate_agent_unit_timeout`:** systemd's backstop. It kills the whole cgroup and posts
+- **`unit_timeout`:** systemd's backstop. It kills the whole cgroup and posts
   only the `OnFailure` alert, so it must never trip first.
-- **`renovate_agent_budget_usd`:** a runaway backstop, not a planned stop. See below.
+- **`budget_usd`:** a runaway backstop, not a planned stop. See below.
 
 **The budget must not be the binding constraint.** The PR cap is what bounds a normal run; the
 budget only catches a loop. A session stopped at either limit loses its landings for the day.
@@ -574,7 +575,7 @@ traceback that says what broke. ENFORCED:
 The verdict's deadline is 28h, not the 25h the other daily checks use, because the verdict lands
 at the end of the run. A fast run followed by one that draws the full 10-minute jitter leaves the
 second run almost four hours before the deadline passes. The runs of December 2026 took 1 to 15
-minutes. The unit timeout, `renovate_agent_unit_timeout`, is far longer, because it has to outlast
+minutes. The unit timeout, `unit_timeout`, is far longer, because it has to outlast
 a landing that waits on the soak. A run that long raises `HostCheckOverdue` while it is still
 going.
 
