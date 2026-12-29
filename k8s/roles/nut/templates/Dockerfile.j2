@@ -15,8 +15,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # /etc/nut is NOT baked in: the image is public on GHCR and upsd.users carries passwords.
-# COPY . not per-file: the context is a ConfigMap mount of symlinks, and buildkit drops all but the
-# first.
 COPY . /build-context/
 RUN install -m 0755 /build-context/entrypoint.sh /entrypoint.sh \
     && install -m 0755 /build-context/upssched-cmd /usr/local/bin/upssched-cmd \
