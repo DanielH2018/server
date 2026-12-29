@@ -183,7 +183,7 @@ def deployment(ctx: Context) -> Manifest:
             "selector": {{"matchLabels": {{"app": "{name}"}}}},
             "template": {{
                 "metadata": {{
-                    "labels": {{"app": "{name}", "netpol-baseline": "enforced"}}
+                    "labels": {{"app": "{name}"}}
                 }},
                 "spec": {{
                     **workload.pod_shell(
@@ -436,8 +436,8 @@ def next_steps(args: argparse.Namespace, role: Path) -> str:
         f"`manifests` returns in {(role / 'builder.py').relative_to(REPO)}. A Secret is a "
         f"`render_secrets` entry and a PVC a `k8s_claims` entry, both in "
         f"{(role / 'defaults' / 'main.yml').relative_to(REPO)}.\n"
-        f"\nThe pod carries `netpol-baseline: enforced`, which admits Traefik and Prometheus. "
-        f"For a tighter fence, swap that label for `netpol-baseline-exempt` and write "
+        f"\nThe namespace baseline admits Traefik and Prometheus to the pod. "
+        f"For a tighter fence, label the pod `netpol-baseline-exempt` and write "
         f"{args.name} its own NetworkPolicy.\n"
         f"The regen-doc-fragments prek hook rewrites the Renovate stance fragment on "
         f"your commit and fails once: stage what it wrote and commit again."

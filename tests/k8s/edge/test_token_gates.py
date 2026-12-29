@@ -36,7 +36,6 @@ def _gate_config() -> dict:
         {
             "domain": DOMAIN,
             "livesync_sync_token": "TESTTOKEN",
-            "traefik_k8s_manage_livesync_gate": True,
         },
     )
     manifest: dict = as_object(

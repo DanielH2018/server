@@ -70,7 +70,7 @@ KNOWN_MEMBERS = frozenset(
         "k8s/_manifest_guards.py",
         "k8s/workloads/test_root_needs_dac_capability.py",
         "k8s/workloads/test_volume_names_descriptive.py",
-        "k8s/edge/test_tls_cert_resolver_optional.py",
+        "k8s/edge/test_tls_cert_resolver.py",
         "k8s/edge/test_vip_pins.py",
         "staging/_fence_probe.py",
         "staging/test_etcd_drill_vm.py",

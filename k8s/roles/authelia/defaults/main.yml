@@ -7,27 +7,12 @@ authelia_k8s_image: authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — SSO/OIDC gate; a failed deploy locks out access to everything behind it, including the tools to fix it"
 
-# The CrowdSec agent sidecar that parses this pod's auth log into the in-cluster LAPI, and
-# the init container that seeds its config. False for a cluster that does not run the
-# `crowdsec` role: `crowdsec:8080` does not resolve there, so every start of the agent fails.
-#
-# False does not stop Authelia writing /var/log/authelia/authelia.log, which its config names.
-# DECIDED: separate from traefik_k8s_manage_crowdsec rather than one shared variable, because
-# this pod carries only an agent and produces signals, where Traefik also enforces bans.
-authelia_k8s_manage_crowdsec: true
-
-# False for a cluster with no OIDC client: the block would demand four credentials it has no use
-# for.
-# It gates the config block and the signing-key Secret, not forward-auth, sessions or users.
-authelia_k8s_manage_oidc: true
-
 # The `vault-mcp` OIDC client, its authorization policy and its lifespan. False cuts claude.ai's
 # vault connector off: no new sign-in and no refresh. An access token already issued stays valid
 # for up to its 1h lifespan, because the vault-mcp server checks tokens offline against the JWKS.
 authelia_k8s_vault_mcp_client: true
 
-# A multi-line PEM no Flux placeholder can carry, so its Secret ships whole, applied when
-# authelia_k8s_manage_oidc is true.
+# A multi-line PEM no Flux placeholder can carry, so its Secret ships whole.
 render_sops_manifests: [oidc-jwk-secret.yaml]
 
 # False falls back to the filesystem notifier: break-glass for no usable smtp_notify_app_password.
@@ -114,19 +99,14 @@ authelia_k8s_claude_groups:
   - 'admins'
   - 'dev'
 
-# The claude-ui user, its TOTP registration, and the two credentials they need. False for a
-# cluster that does not run the headless UI tier — staging is one, and it holds neither
-# credential.
-#
-# The TOTP row lives in Authelia's SQLite database (a PVC), not in the rendered
+# claude-ui's TOTP row lives in Authelia's SQLite database (a PVC), not in the rendered
 # users_database.yml — Authelia keeps registrations there whatever the authentication
 # backend is. So the `seed-claude-totp` init container in builder.py seeds
 # it with `authelia storage user totp generate --force` on every pod start rather than
 # templating it: the secret is fixed in SOPS, so the row it writes is byte-identical each
 # time and the seed is idempotent in effect.
-authelia_k8s_manage_claude_user: true
 
-# Empty stand-ins, not values: SOPS supplies both where the user is managed.
+# Empty stand-ins, not values: SOPS supplies both.
 # `secret.py set` refuses an empty value.
 authelia_claude_password_argon2: ''
 authelia_claude_totp_secret: ''
@@ -143,14 +123,9 @@ authelia_claude_totp_secret: ''
 # which of the accounts read the app.
 #
 # Neither has a TOTP registration, so a `two_factor` route refuses both at the second factor.
-# DECIDED: no groups, unlike claude-ui, which copies the operator's two. Grafana maps `admins` to
-# its Admin role and Headlamp binds `oidc:admins` to the cluster's read RBAC, and these accounts
-# only have to render a service page.
-authelia_k8s_agent_groups: []
 
-# Both accounts. A user whose password is the empty string must never be rendered, so
+# A user whose password is the empty string must never be rendered, so
 # `authelia_claude_unix_password_argon2` has no stand-in here: a render without the secret fails.
-authelia_k8s_manage_agent_user: "{{ authelia_k8s_manage_claude_user }}"
 
 # Empty stand-in, NOT a value, for the reason authelia_claude_password_argon2's is.
 authelia_agent_password_argon2: ''
