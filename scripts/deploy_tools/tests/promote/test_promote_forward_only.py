@@ -274,6 +274,5 @@ def test_a_prod_under_the_held_tag_is_settled_and_any_other_difference_waits(
         lambda tag: f"no 404 on {tag}",
         sleep,
         lambda: clock[0],
-        revert_rule=False,
     )
     assert (settled.stop[0] if settled.stop else None) == stop

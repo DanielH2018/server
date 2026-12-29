@@ -58,9 +58,8 @@ THE CONTROLLER ROLLOUT. While `flux` is expected, a failure of `flux` or `soak` 
 a later `success` on the same name ends it. With none, `flux`'s turns final after a fixed grace
 and `soak`'s at the timeout (`controller_rollout.py`).
 
-THE OTHER TWO HALVES `decide` calls:
-  - `wait_settled`, the wait on a verification in flight (the DECIDED marker below);
-  - `revertible` and `footprints_match`, the revert rule, which `promote.REVERT_RULE` keeps off.
+THE OTHER HALF `decide` calls is `wait_settled`, the wait on a verification in flight (the
+DECIDED marker below).
 
 Like `promote.py`, this module reaches GitHub only through `forge.py`
 (scripts/deploy_tools/tests/promote/test_promote_forge_boundary.py).
@@ -103,7 +102,6 @@ from deploy_tools.chained_timeout import promote_timeout
 from deploy_tools.kustomizations import kustomization_graph
 from deploy_tools.promote_lib import (
     controller_rollout,
-    forward_only,
     storage_rollout,
     superseded,
 )
@@ -165,11 +163,6 @@ READ_ATTEMPTS = 3
 READ_RETRY_S = 10
 ABSENT_REREADS = 3
 _SERVER_ERROR = re.compile(r"\bHTTP 5\d\d\b")
-
-# `<T> failed=<names>`, the one hold form the revert rule may pass. `settle` writes it.
-_FAILED_HOLD = re.compile(r"([0-9a-f]{40}) failed=([a-z0-9-]+(?:,[a-z0-9-]+)*)")
-# A soak verdict covers every service in the changed set, so no footprint shows it reverted.
-SOAK = "soak"
 
 
 def bundle_digests(files: dict[str, bytes] | None) -> object | None:
@@ -557,49 +550,14 @@ def run(
     return report(args.target, verdict, github_output)
 
 
-def revertible(hold: str, enabled: bool) -> tuple[str, frozenset[str]] | None:
-    """The held commit and failed names of a hold the revert rule may pass, else None.
-
-    None while the rule is off, for a hold in any form but `<T> failed=<names>`, and for a
-    `failed=` hold that names SOAK.
-    """
-    match = _FAILED_HOLD.fullmatch(hold) if enabled else None
-    if match is None:
-        return None
-    names = frozenset(match.group(2).split(","))
-    return None if SOAK in names else (match.group(1), names)
-
-
-def footprints_match(
-    candidate: dict[str, bytes] | None,
-    last_good: dict[str, bytes] | None,
-    names: frozenset[str],
-) -> bool:
-    """Whether each name's `footprint` in the candidate's bundle equals `last-good`'s.
-
-    A per-tag kind such as `<tag>-verify` is judged by `<tag>`'s footprint, which counts its
-    files. A name that neither `digests.json` keys never matches. No name matches when
-    `_unclassified` differs, which `forward_only.changed_tags` counts as every name changed,
-    or when either bundle lacks a readable `digests.json`.
-    """
-    ours = bundle_digests(candidate)
-    changed = forward_only.changed_tags(ours, bundle_digests(last_good))
-    if changed is None or not isinstance(ours, Mapping):
-        return False
-    owners = {split_kind(name)[0] for name in names}
-    return owners <= ours.keys() - changed
-
-
 @dataclass(frozen=True)
 class Settled:
     """What `wait_settled` read once no verification was in flight, or why the run ends.
 
     Attributes:
         stop: `(verdict, reason)` when the run ends here, else None.
-        held: the revertible hold as `(commit, names)`, or None when DEPLOY_HOLD is `none`.
         prod: `prod`'s digest, or None on a first run, when neither tag exists.
         last_good: `last-good`'s digest, or None on a first run.
-        hold: the DEPLOY_HOLD value read, which `tag` compares before it moves `prod`.
         in_flight: `prod`'s run is still verifying, and `supersedable` let T take it over.
         lost_settle: `(commit, digest)` of `prod` when the run that moved it ended without its
             `settle`, for promote.yml's `reconcile` job. None otherwise, and None when
@@ -607,10 +565,8 @@ class Settled:
     """
 
     stop: tuple[str, str] | None = None
-    held: tuple[str, frozenset[str]] | None = None
     prod: str | None = None
     last_good: str | None = None
-    hold: str = "none"
     in_flight: bool = False
     lost_settle: tuple[str, str] | None = None
 
@@ -685,14 +641,13 @@ def wait_settled(
     not_found: Callable[[str], str],
     sleep: Callable[[float], None],
     clock: Callable[[], float],
-    revert_rule: bool,
     supersedable: Callable[[str], bool] | None = None,
     other_runs: Callable[[], list[WorkflowRun]] | None = None,
     prod_commit: Callable[[], str | None] | None = None,
 ) -> Settled:
     """Read DEPLOY_HOLD, then wait while `prod` and `last-good` name different digests.
 
-    Each poll re-reads the hold, so a `failed=` hold that a `settle` writes ends the wait. A
+    Each poll re-reads the hold, so a hold that a `settle` writes ends the wait. A
     `prod` that names the `held` tag's digest ends it too: a hold without a reset settled it.
     A read of the hold or a digest that fails with a 5xx is retried (`_read`) before it ends
     the run, and so is the `superseding` digest read that `supersedable` makes. A 404 on one
@@ -705,7 +660,6 @@ def wait_settled(
             error for a tag absent beside the other names.
         sleep: waits the given seconds.
         clock: monotonic seconds.
-        revert_rule: whether a `failed=` hold may be passed.
         supersedable: whether T may take over the run that `prod`'s digest names (D7). When
             it answers True under a `none` hold, the wait ends at once with `in_flight`.
         other_runs: the other promote runs in progress past their `promote` job, so not a
@@ -728,20 +682,17 @@ def wait_settled(
         value = read.value
         if not value:
             return Settled(("error", f"{forge_state.HOLD_VARIABLE} is empty"))
-        held = None if read.clear else revertible(value, revert_rule)
-        if not read.clear and held is None:
+        if not read.clear:
             return Settled(("held", f"{forge_state.HOLD_VARIABLE}={value}"))
         prod, last_good = _read_tags(digest, not_found, sleep)
         if last_good is None or prod is None or prod == last_good:
-            return Settled(None, held, prod, last_good, value)
+            return Settled(None, prod, last_good)
         if _read(lambda: digest(HELD_TAG), HELD_TAG, sleep) == prod:
-            return Settled(None, held, prod, last_good, value)
-        if (
-            supersedable is not None
-            and read.clear
-            and _read(functools.partial(supersedable, prod), SUPERSEDING_TAG, sleep)
+            return Settled(None, prod, last_good)
+        if supersedable is not None and _read(
+            functools.partial(supersedable, prod), SUPERSEDING_TAG, sleep
         ):
-            return Settled(None, held, prod, last_good, value, in_flight=True)
+            return Settled(None, prod, last_good, in_flight=True)
         if other_runs is not None:
             if _other_runs_live(other_runs, sleep):
                 idle_since = None
