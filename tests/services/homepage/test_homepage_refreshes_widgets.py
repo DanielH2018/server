@@ -17,11 +17,10 @@ _HARNESS = """
 const seen = { every_s: 0, focuses: 0, reloads: 0 };
 const win = new EventTarget();
 let clock = 0, tick;
-win.location = { reload: () => seen.reloads++ };
 win.setInterval = (f, ms) => { tick = f; seen.every_s = ms / 1000; };
 win.addEventListener("focus", () => seen.focuses++);
 const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
-m.exports.reloadOnReturn(doc, win, () => clock);
+m.exports.reloadOnReturn(doc, win, () => clock, () => seen.reloads++);
 m.exports.refreshWidgets(win);
 for (let i = 0; i < 3; i++) { clock += seen.every_s * 1000; tick(); }
 console.log(JSON.stringify(seen));

@@ -41,10 +41,14 @@ reads as `/app/config` (`k8s/roles/homepage/builder.py:deployment`):
   `tests/services/homepage/test_homepage_prefers_lan_links.py`. A service that works only on its
   public name goes in the script's `PUBLIC_ONLY`. Quicklaunch opens the configured `href`, so
   its links stay public.
-- **`custom.js` sends a signed-out tab to the sign-in page once.** A failed request prompts a
-  probe of `/api/healthcheck`, and only Authelia's redirect or 401 to that probe counts. A
-  widget's own 401 and an outage leave the page alone. ENFORCED by
-  `tests/services/homepage/test_homepage_signs_in_once.py`.
+- **`custom.js` draws no error on a page that is about to be replaced.** Firefox fails every
+  unfinished request when a reload starts, and a widget draws a failed request as an error until
+  the new page arrives. The script keeps such a request pending. Any other failed request prompts
+  a probe of `/api/healthcheck`. Authelia's redirect or 401 to that probe sends the tab to the
+  sign-in page once, and an answer from Homepage sends the request again. A widget's own 401 and
+  an outage keep the page, and an outage shows its errors after 10 seconds. ENFORCED by
+  `tests/services/homepage/test_homepage_guards_requests.py`. To check a change here, use Firefox:
+  Chromium keeps the requests alive until the new page arrives, so it never shows the fault.
 - `k8s/roles/homepage/builder.py:icons_configmap` — base64s the icons
   `k8s/roles/homepage/builder.py:ICONS` lists from `files/` into a ConfigMap.
 

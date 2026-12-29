@@ -17,8 +17,8 @@ _HARNESS = """
 const handlers = [];
 let clock = 0, reloads = 0;
 const doc = { visibilityState: "visible", addEventListener: (_, f) => handlers.push(f) };
-const win = { location: { reload: () => reloads++ }, addEventListener: (_, f) => handlers.push(f) };
-m.exports.reloadOnReturn(doc, win, () => clock);
+const win = { addEventListener: (_, f) => handlers.push(f) };
+m.exports.reloadOnReturn(doc, win, () => clock, () => reloads++);
 clock = Number(process.argv[1]) * 1000;
 handlers.forEach((f) => f({ isTrusted: true }));
 console.log(JSON.stringify(reloads));
