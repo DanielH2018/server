@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-29 16:07 UTC
-generated_sha: 40406d139
+generated_at: 2026-12-29 16:20 UTC
+generated_sha: 10c293e71
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 40406d139
 
 # Decision Notes in the Code
 
-726 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+723 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 !!! warning "Possible duplicates"
     Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
@@ -273,16 +273,13 @@ generated_sha: 40406d139
 | the spec embeds a digest of n8n's rendered NetworkPolicy and Deployment, not only | `k8s/roles/n8n/builder.py` | 2026-12-11 |
 | no node affinity; the bound media-data local PV's nodeAffinity pins this pod to daniel-box, where the library lives, and a preference for any other node is dead. | `k8s/roles/navidrome/builder.py` | 2026-12-11 |
 | an entry with `netpol_role_owned: true` is skipped here, because its own role renders the policy. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
-| the CrowdSec agent sidecars' :6060 grant admits prometheus from the observability namespace, so it stays off the callers model. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
-| crowdsec admits traefik on two ports (LAPI and AppSec) and prometheus from another namespace, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | jellyfin's :8096 is open to every source for its LAN clients, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | loki-homelab admits grafana from the observability namespace, so this fence stays bespoke, and whole: a split would give one pod's fence two owners. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
-| mosquitto admits the host-side kubelet probes through netpol_baseline_node_cidrs ipBlocks, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | the sentinel admits pods by the `netpol-probe: control` label, not by an `app:` label, and its name differs from the app it selects, so it stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
-| nut admits daniel-server's host-side shutdown chain through node-CIDR and flannel.1 ipBlocks, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
+| nut admits daniel-server's host-side shutdown chain through flannel.1 ipBlocks, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-29 |
 | pihole's :53 is open to every source over UDP and TCP, so this fence stays bespoke, and whole: a split would give one pod's fence two owners. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | tft-assistant admits daniel-box's host through its flannel.1 ipBlock, so this fence stays bespoke. `tft dev` there reads the live page through the Service, and any process on that host can also PUT the notes, a cost the operator accepted. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
-| traefik's fence is an ipBlock origin lock on :8000 and :8443 and a cross-namespace prometheus grant on :8080, so it stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-28 |
+| traefik's fence is an ipBlock origin lock on :8000 and :8443, so it stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-29 |
 | valheim opens two UDP ports to every source, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | wg-easy's 51820/UDP listener is open to the internet, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | the observability baseline selects a whole other namespace and admits traefik across namespaces plus node ipBlocks, so it stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |

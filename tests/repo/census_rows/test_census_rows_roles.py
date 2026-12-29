@@ -238,7 +238,7 @@ ROWS = (
         count=lambda s: len(_bespoke_policies(s.text)),
         red=(Subject("builder.py", _FENCE_WITHOUT_A_MARKER),),
         green=(Subject("builder.py", _FENCE_WITH_A_MARKER),),
-        min_matches=15,
+        min_matches=13,
         must_find=frozenset({"k8s/roles/netpol-baseline/builder.py"}),
     ),
     Census(

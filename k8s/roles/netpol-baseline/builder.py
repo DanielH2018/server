@@ -20,7 +20,6 @@ from renderer.renderer_lib.digest_job import (
     script_container,
 )
 from renderer.template_filters.homepage_tiles import netpol_caller_fences
-from renderer.template_filters.scrape_jobs import metrics_port
 
 from .builder_lib.verify import exempt_sets, probe_rows, verify_rbac
 
@@ -175,7 +174,10 @@ def homelab_fence(
 
 
 def homelab_baseline(ctx: Context) -> Manifest:
-    """Kubernetes admits every connection by default; this baseline makes the other policies mean something."""
+    """Kubernetes admits every connection by default; this baseline makes the other policies mean something.
+
+    A caller it admits needs no grant in any other `homelab` fence, on any port.
+    """
     return policy(
         "baseline-ingress",
         ctx["k8s_namespace"],
@@ -198,7 +200,7 @@ def homelab_baseline(ctx: Context) -> Manifest:
 def callers(ctx: Context) -> list[Manifest]:
     """One additive caller fence per services entry carrying `netpol_from`.
 
-    That covers authelia, speedtest, ical-proxy, home-assistant, karakeep and
+    That covers crowdsec, speedtest, ical-proxy, home-assistant, karakeep and
     livesync. Each admits its listed callers on the entry's `port`, and the reason for each
     caller sits beside it in k8s/services.yml. `edge.networkpolicy` says which fences fit
     this shape.
@@ -209,8 +211,8 @@ def callers(ctx: Context) -> list[Manifest]:
     and the entry's own name otherwise.
 
     An entry also lists `netpol_fences: [{app, port, from}]` for a sub-workload of its role
-    that has no entry of its own (freshrss's feed cache). Each item carries its own pod
-    label and port, because the entry's `port` describes the entry's workload, not the
+    that has no entry of its own (freshrss's feed cache), or for an entry with no `port`
+    (mosquitto). Each item carries its own pod label and port, because the entry's `port` describes the entry's workload, not the
     sub-workload. An item whose role renders it sets `role_owned: true`, and
     `netpol_caller_fences` skips it (authelia's session store, karakeep's backends).
 
@@ -227,63 +229,6 @@ def callers(ctx: Context) -> list[Manifest]:
             caller_fence["spec"]["ingress"] = [{}]
         fences.append(caller_fence)
     return fences
-
-
-def crowdsec_sidecars(ctx: Context) -> list[Manifest]:
-    """One additive policy per `crowdsec_k8s_sidecar_agents` entry; the sidecar carries its host pod's labels.
-
-    Only prometheus may reach :6060: agent metrics enumerate every parser and scenario.
-    Safe only for a pod another ingress policy already selects; otherwise this would isolate
-    it to :6060.
-    """
-    # DECIDED: the CrowdSec agent sidecars' :6060 grant admits prometheus from the
-    # observability namespace, so it stays off the callers model.
-    return [
-        homelab_fence(
-            ctx,
-            f"{agent}-crowdsec-agent-metrics",
-            [
-                rule(
-                    [namespaced(OBSERVABILITY, app_selector("prometheus"))],
-                    [port(6060)],
-                )
-            ],
-            app_label=agent,
-        )
-        for agent in ctx["crowdsec_k8s_sidecar_agents"]
-    ]
-
-
-def crowdsec(ctx: Context) -> Manifest:
-    # DECIDED: crowdsec admits traefik on two ports (LAPI and AppSec) and prometheus from
-    # another namespace, so this fence stays bespoke.
-    return homelab_fence(
-        ctx,
-        "crowdsec",
-        [
-            # LAPI (8080) and AppSec (7422): the Traefik bouncer plugin.
-            rule([app("traefik")], [port(8080), port(7422)]),
-            # Own `from` item: sibling peers share the rule's ports list, which would hand
-            # these callers AppSec.
-            rule(
-                [
-                    app("authelia"),
-                    app("crowdsec-verify"),
-                    app("traefik-precheck"),
-                ],
-                [port(8080)],
-            ),
-            rule(
-                [namespaced(OBSERVABILITY, app_selector("prometheus"))],
-                [
-                    port(metrics_port(ctx["services"], "crowdsec")),
-                    # The sidecar shares the pod's network identity, so its port needs its
-                    # own entry.
-                    port(metrics_port(ctx["services"], "crowdsec-jobs")),
-                ],
-            ),
-        ],
-    )
 
 
 def jellyfin(ctx: Context) -> Manifest:
@@ -324,28 +269,6 @@ def loki_homelab(ctx: Context) -> Manifest:
     )
 
 
-def mosquitto(ctx: Context) -> Manifest:
-    # DECIDED: mosquitto admits the host-side kubelet probes through
-    # netpol_baseline_node_cidrs ipBlocks, so this fence stays bespoke.
-    return homelab_fence(
-        ctx,
-        "mosquitto",
-        [
-            rule(
-                [
-                    app("zigbee2mqtt"),
-                    app("home-assistant"),
-                    *cidrs(ctx["netpol_baseline_node_cidrs"]),
-                ],
-                [port(1883)],
-            ),
-            # blackbox-exporter's tcp_connect to the mosquitto-lan VIP arrives as its real
-            # pod IP (ETP=Local).
-            rule([app("blackbox-exporter")], [port(1883)]),
-        ],
-    )
-
-
 def netpol_sentinel(ctx: Context) -> Manifest:
     """A positive control: a FENCED pod that admits the probe proves the admit path works, which an unfenced pod cannot.
 
@@ -369,8 +292,8 @@ def netpol_sentinel(ctx: Context) -> Manifest:
 
 
 def nut(ctx: Context) -> Manifest:
-    # DECIDED: nut admits daniel-server's host-side shutdown chain through node-CIDR and
-    # flannel.1 ipBlocks, so this fence stays bespoke.
+    # DECIDED: nut admits daniel-server's host-side shutdown chain through flannel.1 ipBlocks,
+    # so this fence stays bespoke.
     return homelab_fence(
         ctx,
         "nut",
@@ -381,7 +304,6 @@ def nut(ctx: Context) -> Manifest:
                     app("home-assistant"),
                     app("blackbox-exporter"),
                     app("nut-exporter"),
-                    *cidrs(ctx["netpol_baseline_node_cidrs"]),
                     *cidrs(ctx["k3s_flannel_node_ips"]),
                 ],
                 [port(3493)],
@@ -402,7 +324,6 @@ def pihole(ctx: Context) -> Manifest:
             rule(
                 [
                     app("airflow-task"),
-                    app("traefik"),
                     app("pihole-exporter"),
                     app("pihole-gravity"),
                 ],
@@ -428,8 +349,8 @@ def tft_assistant(ctx: Context) -> Manifest:
 
 
 def traefik(ctx: Context) -> Manifest:
-    # DECIDED: traefik's fence is an ipBlock origin lock on :8000 and :8443 and a
-    # cross-namespace prometheus grant on :8080, so it stays bespoke.
+    # DECIDED: traefik's fence is an ipBlock origin lock on :8000 and :8443, so it stays
+    # bespoke.
     return homelab_fence(
         ctx,
         "traefik",
@@ -441,10 +362,6 @@ def traefik(ctx: Context) -> Manifest:
             rule(
                 fence_cidrs(ctx, "netpol_baseline_traefik_sources"),
                 [port(8000), port(8443)],
-            ),
-            rule(
-                [namespaced(OBSERVABILITY, app_selector("prometheus"))],
-                [port(8080)],
             ),
         ],
     )
@@ -597,11 +514,8 @@ def prometheus_callers(ctx: Context) -> Manifest:
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "networkpolicy-callers.yaml": callers(ctx),
-        "networkpolicy-crowdsec-sidecars.yaml": crowdsec_sidecars(ctx),
-        "networkpolicy-crowdsec.yaml": [crowdsec(ctx)],
         "networkpolicy-jellyfin.yaml": [jellyfin(ctx)],
         "networkpolicy-loki-homelab.yaml": [loki_homelab(ctx)],
-        "networkpolicy-mosquitto.yaml": [mosquitto(ctx)],
         "networkpolicy-netpol-sentinel.yaml": [netpol_sentinel(ctx)],
         "networkpolicy-nut.yaml": [nut(ctx)],
         "networkpolicy-pihole.yaml": [pihole(ctx)],

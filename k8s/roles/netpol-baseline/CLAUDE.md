@@ -98,6 +98,7 @@ needs, decides which one.
   `netpol_caller_fences`' fence for every entry carrying the key, behind the `netpol_baseline_enforced` lever. An entry
   whose pod label is not its own name sets `netpol_app:` to the label. A sub-workload with no entry of its own is a `netpol_fences: [{app, port,
   from}]` item on its role's entry, carrying its own label and port (freshrss's feed cache).
+  So is the fence of an entry with no `port` (mosquitto).
   An entry whose role renders its own copy also sets `netpol_role_owned: true`, and the loop skips it.
   `homepage_widget: true` on an entry adds `homepage` to its callers, because homepage's
   dashboard widget dials that ClusterIP. Every renderer reads the callers through the
