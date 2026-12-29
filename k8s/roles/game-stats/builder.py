@@ -51,13 +51,7 @@ def deployment(ctx: Context, port: int) -> Manifest:
                 "name": "LOKI_URL",
                 "value": f"http://loki-homelab.{namespace}.svc.cluster.local:3100",
             },
-            {"name": "LOKI_QUERY", "value": '{container="valheim"}'},
-            {"name": "POLL_INTERVAL", "value": "20"},
             {"name": "METRICS_PORT", "value": str(port)},
-            {"name": "DB_PATH", "value": "/data/stats.db"},
-            # Keeps the first query after a fresh DB or a long stop under Loki's 721h
-            # max_query_length.
-            {"name": "BACKFILL_DAYS", "value": "28"},
         ],
         "ports": [{"containerPort": port}],
         "livenessProbe": {

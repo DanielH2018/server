@@ -231,9 +231,8 @@ The second shape, for a program whose boundary is configuration rather than I/O,
 **config as data**: `monitor-bridge` builds one frozen `Config` from the environment in
 `load_config(env)`, constructed once in `cli.py` and passed down. A test builds its own with `load_config({...})` or `dataclasses.replace(cfg,
 X=...)` rather than a fakes module, because the fields are values, not callables. The
-transport underneath (`bridge.net`) is still patched, which is why
-`tests/services/monitor_bridge/test_bridge_patch_boundary.py` stays and why that role's monkeypatch
-entries have not reached zero.
+transport underneath (`bridge.net`) takes the callable that sends a request, so no test patches it
+either.
 
 **Decision functions are pure.** A function that decides takes plain values and returns plain
 values. The transport that fetched them is a different function in a different module.

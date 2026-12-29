@@ -406,7 +406,6 @@ def checks_for(
     root: str,
     version: str | None,
     now: Callable[[], datetime],
-    guard_server_restart: bool,
     notes: list[str],
 ) -> list[Check]:
     """The ordered checks of one mode. Host mode skips the marker."""
@@ -436,7 +435,6 @@ def checks_for(
             *storage,
             ("suc idle", lambda: check_suc_idle(get)),
             ("flux settled", lambda: check_flux_settled(get, notes)),
-            *([guard] if guard_server_restart else []),
         ]
     raise ValueError(f"unknown mode {mode!r}")
 
@@ -514,11 +512,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--once", action="store_true", help="run one round (host mode always does)"
     )
-    parser.add_argument(
-        "--guard-server-restart",
-        action="store_true",
-        help="host mode: also run the server-restart guard (daniel-server)",
-    )
     return parser
 
 
@@ -537,7 +530,6 @@ def main(argv: list[str] | None = None) -> int:
         args.host_root,
         os.environ.get("SYSTEM_UPGRADE_PLAN_LATEST_VERSION"),
         lambda: datetime.now(timezone.utc),
-        args.guard_server_restart,
         notes,
     )
     return wait_for_pass(

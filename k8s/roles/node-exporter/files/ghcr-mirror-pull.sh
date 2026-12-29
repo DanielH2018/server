@@ -22,24 +22,17 @@
 # A mirror or relay that honours only the first Accept line answers it 404. containerd falls
 # back to the upstream past that 404, so only this request turns such a mirror red.
 #
-# The `dockerhub-mirror-pull` sidecar runs this same script against the docker.io mirror.
-# It sets CHECK, and names a fixed REPOSITORY and REFERENCE in place of TARGET_DIR's
-# files: the exporter's own image by digest. A digest GET is served from the mirror's store once
-# cached, so the check spends none of Docker Hub's anonymous pull limit, where a tag GET would.
-#
 # Environment:
 #   NODE_NAME       this node's name (the downward API's spec.nodeName)
 #   REGISTRY_NODE   the node that runs the mirror, which reaches it on the loopback hostPort
 #   LOCAL_ENDPOINT  the mirror endpoint on REGISTRY_NODE
 #   REMOTE_ENDPOINT the mirror endpoint on every other node, the pinned ClusterIP
-# Optional: LOCAL_PREFIX and REMOTE_PREFIX, prepended to the repository at that endpoint, with
-# its trailing slash: zot serves each upstream under a prefix, which containerd's registries.yaml
-# `rewrite` adds for its own pulls.
-# Optional: CHECK (the check's name and file name, default ghcr-mirror-pull), REPOSITORY and
-# REFERENCE (a tag or digest; when REPOSITORY is set, TARGET_DIR is not read), TARGET_DIR
-# (default /ghcr-mirror-probe), TEXTFILE_DIR (default /ghcr-mirror-textfile), INTERVAL_S
-# (default 600), TIMEOUT_S (default 30) and ONCE (set to 1 to write one file and exit, for the
-# test).
+# Optional: PREFIX, prepended to the repository at either endpoint, with its trailing slash: zot
+# serves each upstream under a prefix, which containerd's registries.yaml `rewrite` adds for its
+# own pulls.
+# Optional: TARGET_DIR (default /ghcr-mirror-probe), TEXTFILE_DIR (default
+# /ghcr-mirror-textfile), INTERVAL_S (default 600), TIMEOUT_S (default 30) and ONCE (set to 1 to
+# write one file and exit, for the test).
 # POSIX sh, because the image's shell is busybox ash, and its wget is busybox's.
 set -u
 
@@ -54,9 +47,9 @@ TEXTFILE_DIR=${TEXTFILE_DIR:-/ghcr-mirror-textfile}
 INTERVAL_S=${INTERVAL_S:-600}
 TIMEOUT_S=${TIMEOUT_S:-30}
 ONCE=${ONCE:-0}
-CHECK=${CHECK:-ghcr-mirror-pull}
-# Five intervals; the Ghcr/Dockerhub MirrorPullNotReporting rules carry it as a literal, pinned by
-# tests.
+CHECK=ghcr-mirror-pull
+PREFIX=${PREFIX:-}
+# Five intervals; the GhcrMirrorPullNotReporting rules carry it as a literal, pinned by tests.
 DEADLINE_S=$((INTERVAL_S * 5))
 # Every manifest type a registry can store, so a served reference never answers 404 for its type.
 TYPES="application/vnd.oci.image.index.v1+json application/vnd.oci.image.manifest.v1+json application/vnd.docker.distribution.manifest.list.v2+json application/vnd.docker.distribution.manifest.v2+json"
@@ -65,10 +58,8 @@ ACCEPT=$(echo $TYPES | tr ' ' ,)
 
 if [ "${NODE_NAME:-}" = "${REGISTRY_NODE:-}" ]; then
   ENDPOINT=${LOCAL_ENDPOINT:-}
-  PREFIX=${LOCAL_PREFIX:-}
 else
   ENDPOINT=${REMOTE_ENDPOINT:-}
-  PREFIX=${REMOTE_PREFIX:-}
 fi
 
 # The value of response header $2, named in lower case, in wget -S output $1, without its
@@ -83,20 +74,15 @@ header() {
 }
 
 verdict() {
-  if [ -n "${REPOSITORY:-}" ]; then
-    repository=$REPOSITORY
-    tag=${REFERENCE:-}
-  else
-    repository=$(head -n 1 "$TARGET_DIR/repository" 2>/dev/null) || repository=
-    tag=$(head -n 1 "$TARGET_DIR/tag" 2>/dev/null) || tag=
-  fi
+  repository=$(head -n 1 "$TARGET_DIR/repository" 2>/dev/null) || repository=
+  tag=$(head -n 1 "$TARGET_DIR/tag" 2>/dev/null) || tag=
   if [ -z "$ENDPOINT" ]; then
     echo "$CHECK: no mirror endpoint for node ${NODE_NAME:-unset}" >&2
     echo 0
     return
   fi
   if [ -z "$repository" ] || [ -z "$tag" ]; then
-    echo "$CHECK: no repository and reference, from the environment or $TARGET_DIR, so there is nothing to pull" >&2
+    echo "$CHECK: no repository and tag in $TARGET_DIR, so there is nothing to pull" >&2
     echo 0
     return
   fi

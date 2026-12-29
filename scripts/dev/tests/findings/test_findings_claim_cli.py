@@ -93,7 +93,7 @@ _CLAIM = ["claim", "1132", "--worktree", WT]
     ids=["claim", "claim-over-a-stale-claim", "release", "reap"],
 )
 def test_dry_run_prints_the_plan_and_writes_nothing(argv, holder, worktrees, capsys):
-    held = [claim_comment(holder, None, "t")] if holder else []
+    held = [claim_comment(holder, "t")] if holder else []
     issue = make_issue(1132, comments=held)
     tools, calls = build_tools(
         Fakes(issues=[issue], view=issue, worktree_facts=worktrees)
@@ -104,7 +104,7 @@ def test_dry_run_prints_the_plan_and_writes_nothing(argv, holder, worktrees, cap
 
 
 def test_release_posts_the_release_comment():
-    issue = make_issue(1132, comments=[claim_comment(WT, None, "t")])
+    issue = make_issue(1132, comments=[claim_comment(WT, "t")])
     tools, calls = build_tools(Fakes(issues=[issue], view=issue))
     assert main(["release", "1132", "--worktree", WT], tools) == 0
     assert _released(calls, "1132")
@@ -113,7 +113,7 @@ def test_release_posts_the_release_comment():
 def test_release_refuses_another_worktrees_claim_and_exits_3(capsys):
     issue = make_issue(
         1132,
-        comments=[claim_comment("worktree-someone-else", None, "t")],
+        comments=[claim_comment("worktree-someone-else", "t")],
     )
     tools, calls = build_tools(Fakes(issues=[issue], view=issue))
     assert main(["release", "1132", "--worktree", WT], tools) == 3
@@ -122,7 +122,7 @@ def test_release_refuses_another_worktrees_claim_and_exits_3(capsys):
 
 
 def test_claims_json_carries_every_field_of_a_row(capsys):
-    held = make_issue(1132, comments=[claim_comment(WT, None, "t")])
+    held = make_issue(1132, comments=[claim_comment(WT, "t")])
     tools, _ = build_tools(Fakes(issues=[held], worktree_facts=STALE))
     assert main(["claims", "--json"], tools) == 0
     rows = json.loads(capsys.readouterr().out)
@@ -139,8 +139,8 @@ def test_reap_releases_a_stale_claim_and_leaves_a_live_one():
     tree = Worktree(
         path="/w/1140", head="abc", branch=live_wt, locked=False, lock_reason=""
     )
-    stale = make_issue(1132, comments=[claim_comment(WT, None, "t")])
-    live = make_issue(1140, comments=[claim_comment(live_wt, None, "t")])
+    stale = make_issue(1132, comments=[claim_comment(WT, "t")])
+    live = make_issue(1140, comments=[claim_comment(live_wt, "t")])
     tools, calls = build_tools(
         Fakes(issues=[stale, live], worktree_facts=facts([tree], dirty=True))
     )
@@ -153,7 +153,7 @@ def test_claim_loses_a_race_and_reports_who_won(capsys):
     """The rival's claim shows only on the read-back: on the first read `plan_claim` would refuse."""
     rival = "worktree-issue-9999"
     before = make_issue(1132)
-    after_rival_won = make_issue(1132, comments=[claim_comment(rival, None, "t")])
+    after_rival_won = make_issue(1132, comments=[claim_comment(rival, "t")])
     tools, calls = build_tools(
         Fakes(
             issues=[before],
@@ -168,7 +168,7 @@ def test_claim_loses_a_race_and_reports_who_won(capsys):
 
 def test_reap_refuses_to_release_anything_when_git_fails():
     """A failed git read must not read as "every worktree is gone"."""
-    stale = make_issue(1132, comments=[claim_comment(WT, None, "t")])
+    stale = make_issue(1132, comments=[claim_comment(WT, "t")])
     tools, calls = build_tools(Fakes(issues=[stale], worktree_facts=facts(ok=False)))
     assert main(["reap"], tools) != 0
     assert not _released(calls, "1132")
@@ -176,7 +176,7 @@ def test_reap_refuses_to_release_anything_when_git_fails():
 
 def test_claims_warns_but_still_renders_when_git_fails(capsys):
     """An unflagged STALE row invites releasing by hand a claim that is live."""
-    held = make_issue(1132, comments=[claim_comment(WT, None, "t")])
+    held = make_issue(1132, comments=[claim_comment(WT, "t")])
     tools, _ = build_tools(Fakes(issues=[held], worktree_facts=facts(ok=False)))
     assert main(["claims"], tools) == 0
     captured = capsys.readouterr()
@@ -216,7 +216,7 @@ def test_claim_from_an_unlocked_tree_its_session_works_in_needs_no_force():
 
 def test_reap_keeps_a_claim_on_an_unlocked_tree_a_live_process_works_in():
     tree = Worktree(path="/w/wt", head="abc", branch=WT, locked=False, lock_reason="")
-    issue = make_issue(1132, comments=[claim_comment(WT, None, "t")])
+    issue = make_issue(1132, comments=[claim_comment(WT, "t")])
     tools, calls = build_tools(
         Fakes(
             issues=[issue],
@@ -239,7 +239,7 @@ def test_claim_force_overrides_the_stale_at_birth_refusal():
 def test_close_keeps_the_issue_in_its_session_milestone():
     issue = make_issue(
         1132,
-        comments=[claim_comment(WT, None, "t")],
+        comments=[claim_comment(WT, "t")],
     )
     issue["milestone"] = {"title": "Focus", "description": description_for(WT)}
     tools, calls = build_tools(Fakes(issues=[issue], view=issue))
@@ -277,10 +277,8 @@ def test_a_read_back_that_finds_no_claim_does_not_report_a_race(capsys):
 
 
 def test_release_all_releases_only_the_claims_that_worktree_holds(capsys):
-    mine = [
-        make_issue(n, comments=[claim_comment(WT, None, "t")]) for n in (1132, 1133)
-    ]
-    other = make_issue(1134, comments=[claim_comment("worktree-other", None, "t")])
+    mine = [make_issue(n, comments=[claim_comment(WT, "t")]) for n in (1132, 1133)]
+    other = make_issue(1134, comments=[claim_comment("worktree-other", "t")])
     tools, calls = build_tools(Fakes(issues=[*mine, other]))
     assert main(["release", "--all", "--worktree", WT], tools) == 0
     assert [n for n in ("1132", "1133", "1134") if _released(calls, n)] == [

@@ -107,12 +107,6 @@ _NO_READINESS = {
     ): "textfile-writing sidecar, no server to probe; readiness would let a broken mirror "
     "hold the exporter out of the Kustomization's wait, and GhcrMirrorPullNotReporting "
     "catches a loop that stops writing",
-    (
-        "node-exporter",
-        "dockerhub-mirror-pull",
-    ): "textfile-writing sidecar, no server to probe; readiness would let a broken mirror "
-    "hold the exporter out of the Kustomization's wait, and DockerhubMirrorPullNotReporting "
-    "catches a loop that stops writing",
     # A rule on the work they report catches running but not doing its job.
     (
         "cloudflare-ddns",
@@ -187,11 +181,6 @@ _NO_LIVENESS = {
         "ghcr-mirror-pull",
     ): "textfile-writing loop with no server to probe; GhcrMirrorPullNotReporting catches a "
     "loop that stops writing",
-    (
-        "node-exporter",
-        "dockerhub-mirror-pull",
-    ): "textfile-writing loop with no server to probe; DockerhubMirrorPullNotReporting "
-    "catches a loop that stops writing",
 }
 
 # Containers the liveness census must find WITH a probe, so a rename cannot empty it unnoticed.

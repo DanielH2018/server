@@ -33,15 +33,8 @@ class ServiceConfig:
     PROWLARR_API_KEY: str = field(repr=False)
     PROWLARR_INDEXER_MIN_DOWN_MIN: float
     PROWLARR_INDEXER_IGNORE: str
-    BUILDER_MAX_LAG_S: float
-    BUILDER_MAX_FETCH_AGE_S: float
     HA_URL: str
     HA_TOKEN: str = field(repr=False)
-    HA_HEARTBEAT_MAX_AGE_S: float
-    HA_HEARTBEAT_ENTITY: str
-    HA_CONSECUTIVE: int
-    HA_BAN_WINDOW: str
-    HA_BAN_SELECTOR: str
     HA_TRUSTED_PROXIES_EXPECTED: frozenset[str]
     MAINTAINERR_WINDOW_S: float
     MAINTAINERR_STARTUP_GRACE_S: float
@@ -102,34 +95,11 @@ def service_config(
         # trackers that fail often while other indexers cover the same searches. The
         # ArrHealthFailing rule is the backstop if every indexer fails at once. Empty = ignore none.
         PROWLARR_INDEXER_IGNORE=_env("PROWLARR_INDEXER_IGNORE"),
-        # Seconds, from the role defaults. The lag bound exceeds the master CI run many times over;
-        # the fetch bound is 15 builder runs.
-        BUILDER_MAX_LAG_S=_num("BUILDER_MAX_LAG_S"),
-        BUILDER_MAX_FETCH_AGE_S=_num("BUILDER_MAX_FETCH_AGE_S"),
-        # An HA automation stamps input_datetime.ha_heartbeat every minute, so a stale value catches
-        # a wedged-but-running HA; 300s = 5 missed beats.
-        # Plain float seconds because parse_duration belongs to the verdict layer. Empty URL/token
-        # disables.
+        # Empty URL/token disables both HA checks.
         HA_URL=_env("HA_URL").rstrip("/"),
         # File-mounted so the full-access long-lived token stays out of the env that envFrom cannot
         # filter; falls back to HA_TOKEN.
         HA_TOKEN=_env_file("HA_TOKEN", ""),
-        HA_HEARTBEAT_MAX_AGE_S=_num("HA_HEARTBEAT_MAX_AGE"),
-        HA_HEARTBEAT_ENTITY="input_datetime.ha_heartbeat",
-        # 2 down cycles before `down`, so a planned HA redeploy (~120s unreachable) does not page.
-        HA_CONSECUTIVE=_int("HA_CONSECUTIVE"),
-        # ip_ban arm: HA bans by peer address, so five bad calls from the pod-network gateway
-        # 10.42.0.1 ban it and crash-loop httpGet probes; the probes exec curl instead, which makes
-        # a ban SILENT.
-        # IT WATCHES THE BAN EVENT, NOT THE BAN STATE: `Banned IP` is logged once, so it pages for
-        # HA_BAN_WINDOW and self-clears while the entry stays in /config/ip_bans.yaml.
-        # A green check does not mean no IP is banned; the durable record is the Alertmanager
-        # Discord notification. When it fires, check /config/ip_bans.yaml by hand.
-        HA_BAN_WINDOW=_env("HA_BAN_WINDOW", "1h"),
-        # `container=`, NOT `app=`: the k8s log stream has no `app` label, so `app=` matches nothing
-        # and the arm reports no events forever.
-        # Verify the selector against live Loki over a window containing a KNOWN ban.
-        HA_BAN_SELECTOR='{namespace="homelab",container="home-assistant"} |~ "Banned IP"',
         # The pod CIDR plus cloudflare_ips; checks/ha_http.py compares HA's stored list with it.
         # Empty disables the check.
         HA_TRUSTED_PROXIES_EXPECTED=frozenset(

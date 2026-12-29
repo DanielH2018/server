@@ -4,8 +4,6 @@
 #   systemd-sysctl reads only the sysctl.d directories at boot, never /etc/sysctl.conf, and 90-
 #   sorts after every /usr/lib/sysctl.d file the distribution ships, so the file wins at boot and
 #   at every `sysctl --system`. The Pi's vm.swappiness and vm.page-cluster are pi-tuning's.
-# - The legacy entry deletes /etc/sysctl.conf. procps marks it remove-on-upgrade on 26.04, so no
-#   package owns it.
 # - /etc/ufw/sysctl.conf is ufw's conffile. Ubuntu ships `log_martians=0` uncommented there, and
 #   ufw re-applies the file on every enable and reload, so both log_martians lines must read 1 in
 #   both files. Reconcile runs the line arm before the ufw arm for the same reason. The
@@ -21,8 +19,6 @@ files:
   - {src: templates/50-homelab-journald.conf, dst: /etc/systemd/journald.conf.d/50-homelab.conf, activate: "try-restart:systemd-journald.service"}
   - {src: templates/50-homelab-limits.conf, dst: /etc/security/limits.d/50-homelab.conf}
   - {src: templates/90-homelab-host-tuning.conf, dst: /etc/sysctl.d/90-homelab-host-tuning.conf, activate: sysctl}
-legacy:
-  - {path: /etc/sysctl.conf}
 lines:
   - {path: /etc/ufw/sysctl.conf, line: "net/ipv4/conf/all/log_martians=1", regexp: '^#?net/ipv4/conf/all/log_martians='}
   - {path: /etc/ufw/sysctl.conf, line: "net/ipv4/conf/default/log_martians=1", regexp: '^#?net/ipv4/conf/default/log_martians='}

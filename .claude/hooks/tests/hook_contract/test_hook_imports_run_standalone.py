@@ -47,7 +47,6 @@ MUST_FIND = {
     "session-health.py": {"no-project"},
     "inject-nested-docs.py": {"project"},
     "log-instructions.py": {"no-project"},
-    "fanout-stop.py": {"no-project"},
     "bash-pretool.py": {"project"},
     "block-protected-bash.py": {"project"},
     "block-footguns.py": {"project"},

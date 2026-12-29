@@ -392,7 +392,6 @@ BUILD_ROLES = frozenset(
         "code-server",
         "homelab-mcp",
         "ical-proxy",
-        "karakeep",
         "n8n",
         "nut",
         "valheim",

@@ -7,22 +7,15 @@ a session, and `fanout_batch` and `fanout_phase` split a fan-out batch's further
 Claude Code applies a settings `env` over the process environment and replaces the whole
 `OTEL_RESOURCE_ATTRIBUTES` string, so each fan-out session gets the value both in the
 environment and in `--settings` (`labelled`). That value merges the user's own attributes in
-(`merged_attributes`), which only the host that runs the session can read. A plain batch's
-unit therefore runs this file as its command, in front of `claude -p`:
-
-    telemetry.py <batch> claude -p ...
+(`merged_attributes`), which only the host that runs the session can read, so the review
+pipeline builds it on the batch's own host.
 """
 
 import json
 import os
-import sys
-import time
-from collections.abc import Callable
 from enum import StrEnum
 
-from dev.fanout_lib.hook_proof import hook_problem, refusal, user_settings_file
-from dev.fanout_lib.update_wait import wait_for_update
-from lib.cli_help import answer_help
+from dev.fanout_lib.hook_proof import user_settings_file
 
 ATTRIBUTES_ENV = "OTEL_RESOURCE_ATTRIBUTES"
 
@@ -38,7 +31,6 @@ class SessionKind(StrEnum):
     `claude-settings-overlay.json`.
     """
 
-    FANOUT_BATCH = "fanout-batch"
     FANOUT_REVIEW = "fanout-review"
     REMOTE_CONTROL = "remote-control"
     TRIAGE = "triage"
@@ -71,13 +63,6 @@ def merged_attributes(*labels: str) -> str:
     return ",".join(f"{k}={v}" for k, v in attributes.items())
 
 
-def batch_attributes(batch: str) -> str:
-    """The `OTEL_RESOURCE_ATTRIBUTES=` assignment a plain batch's `claude -p` runs under."""
-    return f"{ATTRIBUTES_ENV}=" + merged_attributes(
-        f"session.kind={SessionKind.FANOUT_BATCH}", f"fanout.batch={batch}"
-    )
-
-
 def otel_attributes(batch: str, phase: str) -> str:
     """The `OTEL_RESOURCE_ATTRIBUTES=` assignment one review phase's `claude -p` runs under."""
     return f"{ATTRIBUTES_ENV}=" + merged_attributes(
@@ -102,28 +87,3 @@ def labelled(argv: list[str], assignment: str) -> list[str]:
     settings = json.loads(argv[at])
     settings["env"] = {**settings.get("env", {}), name: value}
     return ["env", assignment, *argv[:at], json.dumps(settings), *argv[at + 1 :]]
-
-
-def main(
-    argv: list[str],
-    execvp: Callable[[str, list[str]], object] = os.execvp,
-    sleep: Callable[[float], None] = time.sleep,
-    prove: Callable[[list[str]], str] = hook_problem,
-) -> None:
-    """Replace this process with `argv[1:]`, labelled as plain batch `argv[0]`.
-
-    It first waits out a Claude Code update (`update_wait.wait_for_update`). When `prove` says the
-    session would run without its hooks, it prints a failed report and exits 1 instead.
-    """
-    answer_help(__doc__, argv[:1])
-    batch, *command = argv
-    labelled_argv = labelled(command, batch_attributes(batch))
-    wait_for_update(sleep)
-    if problem := prove(command):
-        print(json.dumps(refusal(problem)))
-        sys.exit(1)
-    execvp(labelled_argv[0], labelled_argv)
-
-
-if __name__ == "__main__":
-    main(sys.argv[1:])

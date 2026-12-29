@@ -393,6 +393,21 @@ groups:
             {{ $value }} one-time codes or security keys were refused in an hour. If that was not you,
             change your Authelia password now. Read the authelia pod's log for the address.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#autheliarepeatedwrongcodes
+      # HA bans the peer address, so five bad calls from the pod-network gateway lock out whatever
+      # shares it while HA keeps serving, and its exec probes stay green. This reads the ban EVENT,
+      # not the ban state: HA logs a ban once and a reloaded one never, so the alert clears after an
+      # hour while the entry stays in /config/ip_bans.yaml.
+      - alert: HomeAssistantBannedAnAddress
+        expr: sum(count_over_time({namespace="homelab",container="home-assistant"} |~ "Banned IP" [1h])) > 0
+        labels:
+          severity: warning
+          service: home-assistant
+        annotations:
+          summary: 'home-assistant: banned an IP address in the last hour.'
+          description: >-
+            {{ $value }} ban lines in the last hour. A ban of a cluster gateway locks out everything
+            behind it. Read /config/ip_bans.yaml, because the ban stays after this alert clears, and
+            delete the address's entry to lift it.
       # The WarningUnresolved rule in the Prometheus rules reads ALERTS, which this ruler never
       # writes. So these log warnings turn critical through a copy here under the same alert name:
       # each needs a person to fix it, can stay true for days, and has no other alert that escalates

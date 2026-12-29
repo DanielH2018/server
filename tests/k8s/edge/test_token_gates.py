@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-state guards for the retired strangler bridge.
+"""The LiveSync and homelab-mcp token gates, and the portal's `auth` name.
 
 livesync's X-Sync-Token gate lives in a Secret-mounted file-provider config on the k8s edge
 (the readonly kubeconfig can read CRDs but is RBAC-denied Secrets, so that is the token's
@@ -7,10 +7,10 @@ cluster-safe home). The failure modes this suite guards are:
 
   * the livesync gate losing one of its routers -> tokened sync 404s, or the token gate
     silently stops gating (a bare Host router would forward past the header check)
-  * the authelia entry losing the unsuffixed `auth` name -> the OIDC issuer Jellyfin's SSO
-    plugin points at stops resolving to the portal
+  * the authelia entry losing the unsuffixed `auth` name -> the OIDC issuer the k3s API
+    server and the OIDC clients point at stops resolving to the portal
 
-Run: uv run pytest tests/services/monitor_bridge/test_strangler_bridge.py
+Run: uv run pytest tests/k8s/edge/test_token_gates.py
 """
 
 from lib.k8s_roles import resolved_manifest_files
@@ -117,5 +117,5 @@ def test_the_k8s_portal_owns_the_unsuffixed_auth_name():
     authelia = next(e for e in _containers() if e["name"] == "authelia")
     assert authelia.get("hostname") == "auth", (
         "the k8s portal must own the unsuffixed auth name — it is the OIDC issuer "
-        "Jellyfin's SSO plugin points at"
+        "the k3s API server and the OIDC clients point at"
     )

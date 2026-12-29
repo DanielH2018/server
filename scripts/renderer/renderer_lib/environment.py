@@ -2,7 +2,7 @@
 
 `builders.payload.payload` renders a role's payload template here, and
 `image_context.context_data` renders a build's context. Both read one environment, so the two
-see the same filters and the same `lookup`.
+see the same filters.
 
 Typical usage example:
 
@@ -11,19 +11,15 @@ Typical usage example:
 """
 
 import warnings
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
 import jinja2
-from jinja2 import pass_context
-from jinja2.runtime import Context
 
 from lib.guard_jinja_env import template_env
-from lib.k8s_yaml import make_lookup
 from lib.render_guard import StrictChainableUndefined, pad_to_source_newlines
 from renderer.renderer_lib import jinja_filters as filters
-from renderer.renderer_lib.dialect import FILTERS, LOOKUPS, TESTS
+from renderer.renderer_lib.dialect import FILTERS, TESTS
 
 
 class RenderError(RuntimeError):
@@ -49,16 +45,12 @@ def renderer_env(templates: Path) -> jinja2.Environment:
 
     The template census in `scripts/renderer/tests/` parses every template through this
     environment, so a filter or test the renderer lacks fails there before a render meets it.
-    Its `lookup` reads a file or a variable, the dialect's two lookups.
-
     It holds only the filters and tests in `dialect`, so a template that uses any other fails
     when it compiles, with Jinja's error naming the construct.
     """
     env = strict_env(templates)
     env.filters = {name: env.filters[name] for name in FILTERS}
     env.tests = {name: env.tests[name] for name in TESTS}
-    # jinja2 leaves `Environment.globals` unannotated, so its inferred type rejects a callable.
-    cast(dict[str, Any], env.globals)["lookup"] = _dialect_lookup()
     return env
 
 
@@ -66,21 +58,6 @@ def render_file(env: jinja2.Environment, name: str, variables: dict) -> str:
     """Template `name` on `env`'s loader, rendered to the text the `template` module writes."""
     source, _, _ = cast(jinja2.BaseLoader, env.loader).get_source(env, name)
     return pad_to_source_newlines(source, env.get_template(name).render(variables))
-
-
-def _dialect_lookup() -> Callable[..., object]:
-    """`make_lookup`, refusing a lookup the dialect does not name."""
-    base = make_lookup()
-
-    @pass_context
-    def lookup(context: Context, kind: str, *args, **kwargs) -> object:
-        if kind not in LOOKUPS:
-            raise jinja2.TemplateRuntimeError(
-                f"lookup {kind!r} is not in the renderer's dialect"
-            )
-        return base(context, kind, *args, **kwargs)
-
-    return lookup
 
 
 def lookup_render(env: jinja2.Environment, path: Path, variables: dict) -> str:

@@ -14,25 +14,13 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.sdk import Asset, dag, task
 from homelab_warehouse import nfl_stats as nfl
 from homelab_warehouse import sports_marts as marts
+from homelab_warehouse.airflow_dag import ONE_GIB_MEMORY
 from homelab_warehouse.warehouse import check_day
-from kubernetes.client import models as k8s
 
 SPORTS_CONN = "sports"
 WAREHOUSE_CONN = "warehouse"
 # The URI `nfl_pbp` names as its load's outlet.
 NFL_PLAY = Asset("sports://nfl/play")
-BUILD_MEMORY = {
-    "pod_override": k8s.V1Pod(
-        spec=k8s.V1PodSpec(
-            containers=[
-                k8s.V1Container(
-                    name="base",
-                    resources=k8s.V1ResourceRequirements(limits={"memory": "1Gi"}),
-                )
-            ]
-        )
-    )
-}
 
 
 @dag(
@@ -45,7 +33,7 @@ BUILD_MEMORY = {
     tags=["sports"],
 )
 def sports_dbt() -> None:
-    @task(executor_config=BUILD_MEMORY)
+    @task(executor_config=ONE_GIB_MEMORY)
     def build() -> None:
         marts.build(PostgresHook.get_connection(SPORTS_CONN))
 

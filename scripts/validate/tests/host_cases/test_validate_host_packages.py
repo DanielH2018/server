@@ -18,7 +18,6 @@ from lib import proc_testing, yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import REPO
 from validate import host_packages
-from validate.validate_lib.host_specs import load_nfpm
 
 RED = Path(__file__).resolve().parents[1] / "fixtures" / "host_packages" / "red"
 
@@ -50,19 +49,15 @@ def _deb(tmp_path: Path, scripts: dict[str, str], conffiles: str = "") -> Path:
 
 def test_every_shipped_render_is_clean(tmp_path):
     assert host_packages.render(REPO, tmp_path) == 0
-    # Named member: a glob that stopped finding the specs would lint nothing and pass.
-    assert (tmp_path / "packages" / "homelab-updater" / "nfpm.yaml").is_file()
-    assert host_packages.lint([tmp_path]) == []
-
-
-@pytest.mark.parametrize("kind", ["config|noreplace", "config"])
-def test_a_config_type_is_flagged(kind, tmp_path):
-    spec = tmp_path / "nfpm.yaml"
-    spec.write_text((RED / "nfpm.yaml").read_text().replace("config|noreplace", kind))
-    assert host_packages.lint_config_types(load_nfpm(spec)) == [
-        f"/etc/homelab-red.conf: type {kind!r} ships a conffile; "
-        "host packages ship plain files only"
+    scripts = sorted(tmp_path.glob("*/*/scripts/*"))
+    # Named member: a glob that stopped finding the scripts would lint nothing and pass.
+    assert tmp_path / "packages" / "homelab-updater" / "scripts" / "postinst" in scripts
+    problems = [
+        problem
+        for script in scripts
+        for problem in host_packages.lint_script(script.name, script.read_text())
     ]
+    assert problems == []
 
 
 def test_a_deb_with_plain_files_and_a_whitelisted_postinst_is_clean(tmp_path):
@@ -83,9 +78,7 @@ def test_a_deb_with_a_conffile_and_a_bad_postinst_is_flagged(tmp_path):
 
 
 def test_nothing_to_lint_is_flagged(tmp_path):
-    assert host_packages.lint([tmp_path]) == [
-        f"[FAIL] {tmp_path}: no nfpm.yaml or .deb to lint"
-    ]
+    assert host_packages.lint([tmp_path]) == [f"[FAIL] {tmp_path}: no .deb to lint"]
 
 
 def _write(directory: Path, files: dict[str, tuple[str, int]]) -> None:

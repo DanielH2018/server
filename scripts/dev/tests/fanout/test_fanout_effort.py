@@ -32,11 +32,9 @@ def test_a_leftover_batch_is_raised_to_its_floor_but_not_lowered_from_above_it()
     assert size({"review-leftover"}, TOP) == TOP
 
 
-def test_an_unreviewed_batch_pins_its_rungs_model_effort_and_budget():
+def test_a_unit_carries_its_rung_to_the_pipeline():
     argv = systemd_run_command("b", rung=TOP).split()
-    assert _flag(argv, "--model") == "fable"
-    assert _flag(argv, "--effort") == "xhigh"
-    assert _flag(argv, "--max-budget-usd") == str(TOP.budget_usd)
+    assert _flag(argv, "--rung") == TOP.name
 
 
 def test_every_implementer_phase_runs_at_the_rung_and_resume_keeps_its_model(tmp_path):

@@ -30,6 +30,7 @@ import pytest
 
 from dev.fanout_lib import clean
 from dev.fanout_lib.clean import live_process_scan, remote_clean_command
+from dev.fanout_lib.record_store import STATE_SUBDIR, held_hook_root
 from lib.git_testing import git, git_out, init_repo
 from lib.proc_testing import fake_bin
 from lib.socket_testing import listening, short_socket_path
@@ -93,6 +94,16 @@ def test_a_branch_inside_the_merged_pr_head_is_deleted(tmp_path):
     proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, gh_script=gh))
     assert proc.stdout.strip() == f"removed: {worktree} (already gone)"
     assert BRANCH not in _branches(repo)
+
+
+def test_a_cleaned_batch_loses_the_hook_copy_a_killed_run_left(tmp_path, monkeypatch):
+    repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    held = held_hook_root(tmp_path / "home" / STATE_SUBDIR, "x")
+    held.mkdir(parents=True)
+    proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, f"{tip}\n"))
+    assert proc.stdout.strip() == f"removed: {worktree} (already gone)"
+    assert not held.exists()
 
 
 def test_a_branch_with_commits_the_merged_pr_head_lacks_survives(tmp_path):

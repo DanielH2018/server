@@ -17,7 +17,7 @@
   install but one try at each newer host package.
 - **Required evidence, every run:** a `status=<up|down>` line tagged github-ruleset-drift or
   github-interaction-limit in the journal, and each check's .prom in node_exporter's textfile
-  directory, which the GitHub and Renovate rules in observability's `rule-tables/host-checks.yaml`
+  directory, which the GitHub and Renovate rules in observability's `files/rules/host-checks.yaml`
   and `CheckNotReporting` read. The Renovate check logs `check=<name> status=<up|down>` for
   renovate-running and renovate-lookups, each with its own .prom. A read of GitHub that fails writes
   neither, and four hours without one pages.

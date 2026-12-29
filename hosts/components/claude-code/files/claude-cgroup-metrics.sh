@@ -14,7 +14,7 @@
 # Usage: claude-cgroup-metrics.sh (no arguments)
 # Runs as claude-cgroup-metrics.service, fired by claude-cgroup-metrics.timer every 30 seconds,
 # and writes $TEXTFILE_DIR/claude_cgroup.prom. Environment, all optional: TEXTFILE_DIR (default
-# /var/lib/node-exporter-textfile), CGROOT (default /sys/fs/cgroup) and PROCROOT (default /proc).
+# /var/lib/node-exporter-textfile) and CGROOT (default /sys/fs/cgroup).
 # It exits 0 without writing when TEXTFILE_DIR does not exist.
 set -uo pipefail
 
@@ -27,7 +27,6 @@ done
 # Overridable so the paired test can point these at a fixture tree; defaults are the real paths.
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 CGROOT=${CGROOT:-/sys/fs/cgroup}
-PROCROOT=${PROCROOT:-/proc}
 OUT="$TEXTFILE_DIR/claude_cgroup.prom"
 
 # Skip silently on a host without the textfile hook (e.g. before node-exporter is deployed there).
@@ -177,22 +176,6 @@ trap 'rm -f "$TMP"' EXIT
     pids=$(cat "$d/pids.current" 2>/dev/null)
     [ -n "$pids" ] && printf 'claude_fanout_batch_pids_current{batch="%s"} %s\n' "$(batch_label "$d")" "$pids"
   done
-
-  # cat reads the files, not awk: a path that vanishes between glob and read is fatal to gawk, which
-  # made the count empty and the series a false 0. Name: is the first line, so it resets the record.
-  if [[ -n "${CLAUDE_WATCH_UIDS:-}" ]]; then
-    printf '# HELP claude_uid_processes Processes named claude whose real uid is this watched uid.\n'
-    printf '# TYPE claude_uid_processes gauge\n'
-    counts=$(cat "$PROCROOT"/[0-9]*/status 2>/dev/null | awk '
-      $1 == "Name:" { name = $2 }
-      $1 == "Uid:" && name == "claude" { n[$2]++ }
-      END { for (u in n) print u, n[u] }
-    ')
-    for uid in $CLAUDE_WATCH_UIDS; do
-      n=$(awk -v u="$uid" '$1 == u { print $2 }' <<< "$counts")
-      printf 'claude_uid_processes{uid="%s"} %s\n' "$uid" "${n:-0}"
-    done
-  fi
 } > "$TMP"
 
 # 0644: node-exporter's container reads this as a non-root user, and mktemp creates 0600.

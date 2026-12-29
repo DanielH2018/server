@@ -227,8 +227,8 @@ IMAGE_PROPERTIES = (
                 },
             ),
         ),
-        # 119 digest-pinned containers render. Close enough to notice a contraction.
-        min_matches=114,
+        # 113 digest-pinned containers render. Close enough to notice a contraction.
+        min_matches=108,
         must_find=frozenset(
             {
                 "qbittorrent:wireguard",

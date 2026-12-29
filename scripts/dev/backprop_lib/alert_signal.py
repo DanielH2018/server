@@ -107,27 +107,21 @@ def _by_alert(episodes: Sequence[Episode]) -> dict[tuple[str, str], list[Episode
 
 
 def rule_source(alertname: str, texts: dict[str, str]) -> str | None:
-    """The `path:line` that declares `alert: <alertname>`, preferring a hand-written file. Pure.
+    """The `path:line` that declares `alert: <alertname>`, from the first file by path. Pure.
 
-    A file whose first line starts `# GENERATED` is a fallback only: the fix belongs in the
-    table it was generated from. `texts` maps repo-relative paths to their contents. The check in
-    `CheckFailed/<check>` names no rule, so it is dropped.
+    `texts` maps repo-relative paths to their contents. The check in `CheckFailed/<check>` names no
+    rule, so it is dropped.
     """
     alertname, _, _ = alertname.partition("/")
     pattern = re.compile(
         rf"^[ \t]*-?[ \t]*alert:[ \t]*{re.escape(alertname)}[ \t]*$", re.MULTILINE
     )
-    generated = None
     for path in sorted(texts):
         text = texts[path]
         m = pattern.search(text)
-        if not m:
-            continue
-        cite = f"{path}:{text.count(chr(10), 0, m.start()) + 1}"
-        if not text.startswith("# GENERATED"):
-            return cite
-        generated = generated or cite
-    return generated
+        if m:
+            return f"{path}:{text.count(chr(10), 0, m.start()) + 1}"
+    return None
 
 
 def _detail(

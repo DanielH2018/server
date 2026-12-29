@@ -5,10 +5,6 @@
 # (tests/services/scraping/test_deploy_pipeline_scrape.py).
 monitor_bridge_deploy_pipeline_port: 9180
 
-# Lag: how long master may sit unbuilt before the tile pages; 2 hours covers every reason. Fetch
-# age: how old the last successful `git fetch` may be, 30 minutes (15 two-minute runs).
-monitor_bridge_builder_max_lag_s: 7200
-monitor_bridge_builder_max_fetch_age_s: 1800
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # FALSE: every threshold check in the fleet runs here, so a broken deploy cannot page about being

@@ -39,14 +39,13 @@ reads it through `k8s/roles/monitor-bridge/files/bridge/net.py:_query_result`.
 A gate is a check of a shared dependency, and a failed gate suppresses the checks behind it. Every
 gate's members derive from the `gate` column of
 `k8s/roles/monitor-bridge/files/check_table.py`, and each member's row carries the reason it is a
-member. `check.EXPORTER_DEPENDENT` is the one map the column does not hold, because it is keyed by
-scrape job. This table is generated from that column.
+member. This table is generated from that column.
 
 --8<-- "assets/generated/fragments/bridge-gate-sets.md"
 
 - **There is no Loki gate.** A Loki fault pages from the `loki-homelab` ruler's
-  `LokiHomelabMetricsMissing`. `ha_heartbeat` reads Loki and fails open on a Loki error, so it keeps
-  its own verdict and sits in no gate set.
+  `LokiHomelabMetricsMissing`. `maintainerr`, the one row that reads Loki, reads `up` on a Loki
+  error.
 - **`b2_reachable`**: the gate runs one `b2_authorize_account` (Class C) and one
   `b2_download_file_by_name` (Class B) per `B2_PROBE_INTERVAL_S` (1800 s) with a BILLED outcome
   cached, because the fault it detects is a transaction cap. The first refusal is probed again on the
@@ -57,8 +56,6 @@ scrape job. This table is generated from that column.
   dependents' rules carry `for: 10m`, two bridge cycles, because the first cycle after a daniel-box
   boot can run before DNS answers. It never probes a shared-anycast IP, because an outage can be DNS
   alone.
-- **`check.EXPORTER_DEPENDENT`** maps `node` to `host_packages`. A dead node exporter suppresses that
-  row, so the fault pages once, as `ScrapeTargetDown`.
 - **`startup_grace`** is one value of the same column as the gate names. The bridge does nothing for
   it: the row's rule in `bridge-exporter.yaml` carries `for: 10m`, which rides out the weekly reboot.
   The value stays so the rules and the table agree on which rows have that grace.
@@ -75,7 +72,7 @@ scrape job. This table is generated from that column.
   env and that parse. `tests/bridge_core/test_bridge_size_cap.py` holds the bridge's `files/` under
   8,000 lines.
 - **A table change deploys monitor-bridge alone.** `scripts/lib/k8s_lookups.py:k8s_lookup_map` finds
-  every k8s role that `lookup()`s another role's file.
+  every k8s role that reads another role's file.
 - **Fold an arm into an existing check** when it answers that check's existing question (`ip_ban` into
   HA). A new check costs a row, a body and a rule in `bridge-exporter.yaml`.
 - **File-mounted credentials** (`HA_TOKEN_FILE`, `B2_PROBE_APPLICATION_KEY_FILE` reusing
@@ -119,9 +116,8 @@ scrape job. This table is generated from that column.
 - **The deploy-pipeline scrape port is a literal in
   `k8s/roles/observability/templates/config/prometheus.yml.j2`.**
   `tests/services/scraping/test_deploy_pipeline_scrape.py` holds it to the role's default.
-- **The gates' labels.** The B2 and WAN gates skip the rows naming them. The `prometheus` gate value
-  suppresses no row in the bridge: it labels the rows `EXPORTER_DEPENDENT` holds and the rules that
-  carry the exporter inhibit. `registry.build_checks` hands each row's `gate` to `check.run_once`.
+- **The gates' labels.** The B2 and WAN gates skip the rows naming them. `registry.build_checks`
+  hands each row's `gate` to `check.run_once`.
 
 ## Module mounting
 
@@ -184,20 +180,20 @@ scrape job. This table is generated from that column.
 | module | holds |
 |---|---|
 | `cli.py` | the `argparse` front end and `main(argv, env, checks, sources) -> int`, which builds the `Config`, the registry and the `Sources`, refuses an unknown check name in the filter and loops `run_once` |
-| `check.py` | `run_once(cfg, src, checks, only, export)` — the run loop, with `GATE_SKIP` (the two gate rows and the message a skipped dependent logs), `EXPORTER_DEPENDENT`, `check_enabled`, `down_exporters` and `_evaluate` |
+| `check.py` | `run_once(cfg, src, checks, only, export)` — the run loop, with `GATE_SKIP` (the two gate rows and the message a skipped dependent logs) and `_evaluate` |
 | `check_table.py` | `CHECKS`, one `PushCheck` per check and gate: its body, gate, `critical` flag and runbook slug |
 | `registry.py` | `build_checks()`, a `Check` for every row of `CHECKS`, the two gate rows first, each with its row's `gate` |
 | `deploy_pipeline.py` | the deploy-pipeline exporter: `collect(cfg, src, now)` reads `promote`'s state with three `api.github.com` GETs, each conditional on its URL's last `ETag` (`Sources.get_json_cached`), and three `ghcr.io` GETs into five `homelab_deploy_*` gauges, adds `homelab_deploy_reboot_window_active` from the `WEEKLY_REBOOT_*` schedule and `homelab_deploy_read_timestamp_seconds` from the cycle's clock, and `Exposition` serves them on `DEPLOY_PIPELINE_PORT` through `check_exporter.MetricsEndpoint`'s daemon-thread listener. `cli.main()` starts the listener and calls `refresh` after each cycle |
 | `verdict_export.py` | the check exporter: `CheckExposition` (a `deploy_pipeline.Exposition` on its own port, `CHECK_EXPORTER_PORT`) serves `homelab_check_success`, `homelab_check_last_run_timestamp_seconds` and `homelab_check_deadline_seconds` per row, `homelab_check_rows` for the table, `homelab_domain_registration_expiry_days` and `homelab_log_alert`. `check.run_once` records each row's verdict through `export`; `cli.main()` sets the row count from `check_table.CHECKS` |
 | `log_alerts.py` | `firing(cfg, src)`, the label sets of the alerts Loki's ruler holds firing; a failed read logs a line and returns none |
 | `bridge/types.py` | `PushCheck`, `Check`, `CheckResult`, `CheckFn` — shared by `registry.py` and `check.py` without either importing the other |
-| `checks/<domain>.py` | the `check_*` bodies by domain: `service`, `host_packages`, `notify`, `host_edge`, `b2`, `r2`, `cloudflare_ips`, `ha_http` (HA's stored HTTP settings and Repairs list, over a minimal stdlib websocket client), `healthchecks`, `domain_registration`, `dotfiles_mac` (the dotfiles repo's Mac test on main), `uptime_robot`, `wan`. `host_edge`'s entry points take the probe function as `tcp_open` so a test injects a port map |
+| `checks/<domain>.py` | the `check_*` bodies by domain: `service`, `notify`, `host_edge`, `b2`, `r2`, `cloudflare_ips`, `ha_http` (HA's stored HTTP settings and Repairs list, over a minimal stdlib websocket client), `healthchecks`, `domain_registration`, `dotfiles_mac` (the dotfiles repo's Mac test on main), `uptime_robot`, `wan`. `host_edge`'s entry points take the probe function as `tcp_open` so a test injects a port map |
 | `bridge/config.py` + `config_{host,service,io}.py` | the `_env`/`_int`/`_num`/`_env_file` parsers, `class Config(HostConfig, ServiceConfig, IoConfig)`, `load_config(env)`; one builder per domain |
 | `bridge/net.py` | the transport: `_get_json`, `_get_json_conditional` (a GET answered from an `ETag` cache on a 304), `_get_bytes`, `_post_json`, `_request` (any method, raw body), `prom_scalar`, `prom_vector`, and `loki_count`. Every helper that reads a URL takes `cfg` FIRST. No check body calls its fetchers; they go through `bridge/sources.py` |
 | `bridge/sources.py` | `Sources(cfg)`, every query a gate or check body sends (`prom_scalar`, `prom_vector`, `loki_count`, `get_json`, `get_json_cached`, `get_bytes`, `post_json`, `send`). `cli.main()` builds one; `run_once` hands it to every body as `src`. |
 | `bridge/sigv4.py` | `sign()`, the AWS SigV4 headers for an S3 request, which the `r2_etcd_lock` row signs its R2 requests with. `tests/check_bodies/test_sigv4.py` holds it to signatures `curl --aws-sigv4` produced |
 | `bridge/streaks.py` | `State` (every streak counter and probe cache, carried as `src.state`), and `down_streak` (the consecutive-down step) |
-| `bridge/common.py` | `_env`, `sanitize` and `clamp_discord` (`DISCORD_MAX`) — the helpers shared verbatim with autofix-bridge's `autofix.py`; its header records what was considered and rejected |
+| `bridge/common.py` | the env readers, `log`, `touch_heartbeat`, `sanitize` and the Sonarr and Radarr queue helpers — shared verbatim with autofix-bridge's `autofix.py` |
 | `bridge/parsing.py` | duration/timestamp parsing, `endpoint_label`, `describe_fetch_failure` |
 | `verdicts/<domain>.py` | pure decisions taking every threshold as an argument: `host` (`speedtest_verdict`), `service`, `notify`, `storage` (the B2/R2 decisions with the R2 Class A/B/free ACTION LISTS beside them — policy, not configuration) |
 
@@ -221,11 +217,6 @@ scrape job. This table is generated from that column.
   `HEARTBEAT_FILE` at the null device through the env it hands `main`, so no test patches
   `time.sleep`, `bridge.common.touch_heartbeat` or `bridge.common.log`. No monitor-bridge test patches
   a runtime module, and `tests/repo/monkeypatch_allowlist.txt` has no row for this role.
-- **A test that does patch one must patch the module that READS the name, and a module reads it
-  qualified** (`bridge.net.prom_vector` at call time, never `from bridge.net import prom_vector`).
-  Getting it wrong is silent, so `tests/services/monitor_bridge/test_bridge_patch_boundary.py`
-  derives every patched `(module, name)` pair by AST, and fails a runtime module that from-imports a
-  patched name.
 - **Per-check state is a parameter too.** Every streak counter and probe cache is a field of
   `bridge.streaks.State`, which `Sources` builds once, so a check reads `src.state.down_streaks` and a
   fresh `FakeSources` starts zeroed. A test whose cycles each build their own fake hands them one
@@ -237,6 +228,5 @@ scrape job. This table is generated from that column.
 ## Why it works this way
 
 - **2026-08-14.** The Docker-era second Prometheus retired, and both Prometheus URLs named one
-  Service. A gate on the second URL could not go red on its own, so it was deleted on 2026-09-28 and
-  its members joined the `prometheus` gate.
+  Service. A gate on the second URL could not go red on its own, so it was deleted on 2026-09-28.
 - **2026-09-18.** An outage included DNS failure, so the WAN gate probes by hostname.

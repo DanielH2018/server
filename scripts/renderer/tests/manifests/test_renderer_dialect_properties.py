@@ -12,7 +12,6 @@ from hypothesis import strategies as st
 
 from renderer.renderer_lib.dialect import (
     FILTERS,
-    LOOKUPS,
     TESTS,
     Construct,
     constructs,
@@ -23,7 +22,7 @@ from renderer.renderer_lib.dialect import (
 _KEYWORDS = frozenset(
     {"and", "or", "not", "in", "is", "if", "else", "true", "false", "none"}
 )
-_ON_LIST = FILTERS | TESTS | LOOKUPS | _KEYWORDS
+_ON_LIST = FILTERS | TESTS | _KEYWORDS
 
 
 class Piece(NamedTuple):
@@ -40,12 +39,6 @@ def _filter(name: str) -> Piece:
 def _test(name: str) -> Piece:
     return Piece(
         f"{{% if x is {name} %}}y{{% endif %}}", frozenset({Construct("test", name)})
-    )
-
-
-def _lookup(name: str) -> Piece:
-    return Piece(
-        f"{{{{ lookup('{name}', 'p') }}}}", frozenset({Construct("lookup", name)})
     )
 
 
@@ -103,7 +96,6 @@ def _placed(positions: tuple, names: frozenset[str]) -> st.SearchStrategy[Piece]
 in_subset_pieces = st.one_of(
     _placed(_FILTER_POSITIONS, FILTERS),
     _placed(_TEST_POSITIONS, TESTS),
-    _placed((_lookup,), LOOKUPS),
 )
 
 off_names = st.from_regex(r"[a-z][a-z_]{0,11}", fullmatch=True).filter(
@@ -115,21 +107,19 @@ def _off_text(kind: str, name: str) -> st.SearchStrategy[str]:
     positions = {
         "filter": _FILTER_POSITIONS,
         "test": _TEST_POSITIONS,
-        "lookup": (_lookup,),
     }[kind]
     return st.sampled_from(positions).map(lambda place: place(name).text)
 
 
-off_by_name = st.tuples(
-    st.sampled_from(["filter", "test", "lookup"]), off_names
-).flatmap(lambda pair: st.tuples(st.just(Construct(*pair)), _off_text(*pair)))
+off_by_name = st.tuples(st.sampled_from(["filter", "test"]), off_names).flatmap(
+    lambda pair: st.tuples(st.just(Construct(*pair)), _off_text(*pair))
+)
 
 off_by_variable = st.sampled_from(
     [
         (Construct("filter", "<dynamic>"), "{{ xs | map(f) | list }}"),
         (Construct("test", "<dynamic>"), "{{ xs | reject(t) | list }}"),
         (Construct("test", "<dynamic>"), "{{ xs | selectattr('a', t) | list }}"),
-        (Construct("lookup", "<dynamic>"), "{{ lookup(kind, 'p') }}"),
     ]
 )
 

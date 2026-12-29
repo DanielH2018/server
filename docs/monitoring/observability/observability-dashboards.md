@@ -20,7 +20,7 @@ To save a board you edited in the Grafana UI back to the role's JSON, run
 
 `Apps/qui-overview.json` is a hand import of
 `https://getqui.com/examples/qui-grafana-dashboard.json`. To refresh it, download that file, drop
-`__inputs` and `__requires`, set `id` to null, replace `${DS_PROMETHEUS}` with `EGdsQqhVk`, and write
+`__inputs` and `__requires`, set `id` to null, replace `${DS_PROMETHEUS}` with `prometheus`, and write
 it with `export_grafana_dashboards.py:dump`. Then redo the one hand edit: the *Collection errors
 (5m)* panel reads `increase(...[5m])`, because upstream's `sum_over_time` adds up a cumulative
 counter. The four tracker panels can be empty without a fault when qBittorrent holds no torrents.
@@ -115,7 +115,7 @@ All three leave a healthy pod, a passing `-m ui` suite and a blank panel.
   refuses a panel with a shorter minimum or none.
 - **The right data in the wrong Loki.** Claude Code's logs are in the `loki` datasource (the collector
   exports to `http://loki:3100`), not `loki-homelab` (uid `bf4q19tuivta8e`). The deploy annotation on
-  those boards reads `{job="syslog"}` and stays on `loki-homelab`, so one file holds both UIDs.
+  those boards reads the soak Job's log on `loki-homelab`, so one file holds both UIDs.
 
 **A panel that is empty because nothing happened is not a defect.** CrowdSec emits `cs_buckets`,
 `cs_bucket_instantiation_total` and `cs_bucket_overflowed_total` only once a bucket exists. To tell

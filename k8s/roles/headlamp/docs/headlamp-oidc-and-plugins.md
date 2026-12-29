@@ -14,8 +14,8 @@ Headlamp sends the browser's `id_token` to the API server on every call. It requ
 `id_token` expires. Authelia's global `id_token` lifespan is 1h. The `headlamp` client therefore
 names the custom lifespan `headlamp` in
 `k8s/roles/authelia/templates/config/configuration.yml.j2`, which sets the `id_token` and access
-token to 18h. Headlamp's own `-session-ttl` (`headlamp_k8s_session_ttl`, 24h) is longer, so it does
-not cut the login short. The token grants only the read-only `view` binding, which bounds what a
+token to 18h. Headlamp's own session length is 24 hours by default, so it does not cut the login
+short. The token grants only the read-only `view` binding, which bounds what a
 leaked one is worth.
 
 An expired login sends the browser straight to Authelia and then back to the page you asked for,
@@ -58,19 +58,18 @@ The API server trusts both Authelia issuers, so the issuer choice cannot lock yo
 
 ## The callback is NOT pinned, and that is the working state
 
-`headlamp_k8s_oidc_callback_url` is empty, so Headlamp derives the `redirect_uri` from each request
-(`getOidcCallbackURL` reads the request host and `X-Forwarded-Proto`). One instance then serves both
+The Deployment passes no `-oidc-callback-url`, so Headlamp derives the `redirect_uri` from each
+request (`getOidcCallbackURL` reads the request host and `X-Forwarded-Proto`). One instance then serves both
 hostnames. The Authelia client registers both URIs to match.
 
-## Why the switch replaces the ServiceAccount identity
+## Why the ServiceAccount identity is not used
 
-The Deployment has two alternative argument sets. With OIDC on, the `-oidc-*` flags render and
-`-unsafe-use-service-account-token` is gone. Headlamp accepts both at once, and the result is that
-the ServiceAccount still authorises every API call behind a sign-in button. The builder therefore
-chooses one set and never appends.
+The Deployment passes the `-oidc-*` flags and never `-unsafe-use-service-account-token`. Headlamp
+accepts both at once, and the result is that the ServiceAccount authorises every API call behind a
+sign-in button.
 
-`automountServiceAccountToken` stays true without that flag. `-in-cluster` reads the API server
-address and the cluster CA from the same mount, and Headlamp errors without it.
+`automountServiceAccountToken` stays true. `-in-cluster` reads the API server address and the
+cluster CA from the same mount, and Headlamp errors without it.
 
 ## Why the client secret is an env var, and why `openid` is omitted
 
@@ -106,24 +105,7 @@ ServiceAccount can read Deployments.
   `headlamp_k8s_crd_api_groups` entry is needed. The plugin's sync, suspend and resume buttons fail
   as Forbidden, which is intended: writes to Flux go through git.
 
-## Prometheus charts
-
-- **The path to Prometheus.** The plugin finds Prometheus by the `headlamp-prometheus: "true"` label
-  on the Service in `k8s/roles/observability/`, and queries it through the API server's service
-  proxy. `k8s/roles/headlamp/builder.py:prometheus_proxy_rbac` writes a Role in `observability`
-  that grants `get` on `services/proxy` for `prometheus:9090` only. The API server makes the network
-  hop, so `netpol_baseline_obs_node_cidrs` admits it and nothing on the headlamp pod does.
-- **Empty charts with no error** mean the label, the Service name and port, and the Role's
-  `resourceNames` disagree. No test checks that they agree.
-- **Charts are off per browser.** The "Show Prometheus metrics" button on a workload's detail page
-  turns them on. The browser stores the choice, so the repo cannot pre-enable it.
-- **CPU, network and filesystem charts read `No Data`, and memory works.** The plugin hardcodes
-  `rate(...[1m])` for the pod counters, and the `kubernetes-cadvisor` job scrapes once a minute, so the
-  window holds one sample. Measured 2026-09-06: `[1m]` returned no series for the headlamp pod, and
-  `[2m]` and `[5m]` returned one. A 30s scrape interval would fix it, at 357 more samples a second
-  and about a fifth less retention.
-
-## The negative self-test and the deferred observability RBAC
+## The negative self-test
 
 The `headlamp-verify` Job proves that headlamp's `networkpolicy.yaml` fences it: a pod that is not
 Traefik must FAIL to reach headlamp. `k8s/roles/headlamp/builder.py:verify` builds the Job, and it
@@ -140,10 +122,3 @@ runs `files/headlamp_verify.py`.
 that headlamp's fence does not admit the pod.
 `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`
 runs the Job census over the Job.
-
-The observability RBAC is the `headlamp-deferred` document. The renderer emits
-`rbac-observability.yaml` into `headlamp-deferred`, whose Kustomization depends on `headlamp` and on
-`observability`.
-
-The session length, `headlamp_k8s_session_ttl`, is under
-*A login lasts 18 hours, and the `id_token` is what sets it*.

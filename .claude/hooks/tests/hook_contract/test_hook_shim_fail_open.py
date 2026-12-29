@@ -67,7 +67,6 @@ def test_the_registered_census_is_non_vacuous():
         "auto-mode-bridge",
         "bash-pretool",
         "block-protected-edits",
-        "fanout-stop",
         "log-instructions",
         "session-health",
     }
@@ -136,11 +135,9 @@ def _stub_checkout(tmp_path: Path) -> Path:
 
 
 def test_only_the_deny_guards_carry_the_missing_runner_suffix():
-    """`fanout-stop` must not: exit 2 on Stop keeps the session working, forever."""
     marker = GUARD_SUFFIX.split("{", 1)[0]
     suffixed = {name for name, command in COMMANDS.items() if marker in command}
     assert suffixed == ASKING
-    assert " || " not in COMMANDS["fanout-stop"]
 
 
 @pytest.mark.parametrize("name", sorted(ASKING))

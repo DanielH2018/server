@@ -47,9 +47,9 @@ def node(tmp_path) -> Node:
     return base(Node(tmp_path))
 
 
-def declare(node: Node, *rules: dict, legacy: tuple = ()) -> None:
+def declare(node: Node, *rules: dict) -> None:
     node.manifest["reconcilers"] = ["ufw"]
-    node.manifest["ufw"] = {"rules": list(rules), "legacy": list(legacy)}
+    node.manifest["ufw"] = {"rules": list(rules)}
 
 
 def have(node: Node, *rules: tuple[str, str], active: bool = True) -> None:
@@ -152,59 +152,16 @@ def test_an_allow_rule_below_its_before_rule_fails_the_run_on_an_inactive_host(n
     assert ["--force", "enable"] not in ufw_calls(node)
 
 
-# Step 4: legacy rules.
+# Step 4: the floor.
 
 
-LEGACY_WEB = {"spec": "allow 8080/tcp", "comment": "deploy_ui", "replaced_by": "web"}
-
-
-def test_a_legacy_rule_is_deleted_only_after_its_replacement_is_present(node):
-    have(node, ("allow 8080/tcp", "deploy_ui"))
-    declare(node, WEB, legacy=(LEGACY_WEB,))
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert added(node) == [("allow 80/tcp", "homelab:web")]
-
-
-def test_a_legacy_rule_stays_when_its_replacement_could_not_be_added(node):
-    have(node, ("allow 8080/tcp", "deploy_ui"))
-    node.state["ufw"]["fail"] = ["allow 80/tcp comment homelab:web"]
-    declare(node, WEB, legacy=(LEGACY_WEB,))
-
-    result = node.run()
-
-    assert result.returncode == 1
-    assert ("allow 8080/tcp", "deploy_ui") in added(node)
-
-
-def test_a_legacy_entry_naming_an_adopted_spec_never_deletes_the_keep_rule(node):
-    # Each legacy entry names the spec of the relabelled `limit 22/tcp`, so deleting it would
-    # delete the keep rule. The second names its label too, so only the declared spec saves it.
-    have(node, (LAN, ""), ("limit 22/tcp", ""))
-    legacy = tuple(
-        {"spec": "limit 22/tcp", "comment": comment, "replaced_by": "ssh-limit"}
-        for comment in ("", LABELS["limit 22/tcp"])
-    )
-    declare(node, LAN_SSH, SSH_LIMIT, legacy=legacy)
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert ("limit 22/tcp", "homelab:keep:ssh-limit") in added(node)
-
-
-def test_an_uncommented_rule_no_legacy_entry_names_is_left_alone(node):
+def test_a_rule_without_the_homelab_label_is_left_alone(node):
     have(node, ("allow 9/tcp", ""), ("allow 8080/tcp", "deploy_ui"))
-    declare(node, WEB, legacy=(LEGACY_WEB,))
+    declare(node, WEB)
 
     node.run()
 
-    assert ("allow 9/tcp", "") in added(node)
-
-
-# Step 5: the floor.
+    assert added(node)[:2] == [("allow 9/tcp", ""), ("allow 8080/tcp", "deploy_ui")]
 
 
 def stale(count: int, keep: bool = False) -> list[tuple[str, str]]:

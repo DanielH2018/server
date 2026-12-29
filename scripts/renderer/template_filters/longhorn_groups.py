@@ -1,27 +1,21 @@
-"""Filters rendering the Longhorn RecurringJob group labels from `longhorn_backups`.
+"""Filters and builder helpers naming the Longhorn backup groups from `longhorn_backups`.
 
 `scripts/lib/longhorn_lib/longhorn_backups.py` names the backup groups once for every Python
-reader. The k3s role's label tasks and RecurringJob template used to spell the same
-names out, and a one-byte difference renames a live group: its volumes drop out of their
-RecurringJob and nothing fails. These filters let the tasks take each name from the module
-instead.
+reader. A one-byte difference renames a live group: its volumes drop out of their
+RecurringJob and nothing fails, so a renderer takes each name from here.
 
-- `backup_group_label`: the volume label key for a group, `recurring-job-group.longhorn.io/<group>`.
-- `weekly_backup_group`: the group of weekly shard N, `weekly-backup-d<N>`.
-- `weekly_backup_shard`: the shard a weekly-tier volume belongs to, as its entry declares it.
-- `longhorn_r2_claims`, `longhorn_weekly_claims` and `longhorn_nobackup_claims`: the k3s
-  role's R2, weekly and no-backup volume sets, derived from each `containers_list` entry.
+- `weekly_backup_group`: the group of weekly shard N, `weekly-backup-d<N>`, for the
+  `longhorn-backup` builder.
+- `longhorn_r2_claims`, `longhorn_weekly_claims` and `longhorn_nobackup_claims`: the R2,
+  weekly and no-backup volume sets, derived from each `containers_list` entry.
 - `longhorn_backup_name`: a bare name by key — the label prefix, a group or a BackupTarget —
   for a template that matches on a name rather than writing one label, such as the restore
-  drill's jq selector and `seed_volume_backup.yml`.
+  drill's jq selector.
 
-DECIDED: a task names a group by its own spelling, `'no-backup' | backup_group_label`, not by
-a key. The filter refuses any group the module does not define, so a typo fails the render the
-same way a key would, and the task still reads as the label it writes.
-
-Each raises `ValueError` on a group or shard the module does not define, so a typo fails the
-render instead of writing a label no RecurringJob selects. `lib.guard_jinja_env` registers each
-so the `ValueError` reaches the operator as `FilterError("<filter>: ...")`.
+Each raises `ValueError` on a shard or a key the module does not define, so a typo fails the
+render instead of writing a label no RecurringJob selects. `lib.guard_jinja_env` registers
+the ones a template calls, so the `ValueError` reaches the operator as
+`FilterError("<filter>: ...")`.
 """
 
 from collections.abc import Mapping, Sequence
@@ -35,23 +29,6 @@ R2_TIER = HOME_CRITICAL
 
 
 _SHARDS = range(longhorn_backups.WEEKLY_SHARDS)
-KNOWN_GROUPS = frozenset(
-    {
-        longhorn_backups.DEFAULT_GROUP,
-        longhorn_backups.NO_BACKUP_GROUP,
-        *(longhorn_backups.weekly_shard_group(shard) for shard in _SHARDS),
-    }
-)
-
-
-def backup_group_label(group: str) -> str:
-    """The label key that puts a volume in `group`, refusing a group the module does not name."""
-    if group not in KNOWN_GROUPS:
-        raise ValueError(
-            f"{group!r} is not a Longhorn backup group; "
-            f"known: {', '.join(sorted(KNOWN_GROUPS))}"
-        )
-    return longhorn_backups.group_label(group)
 
 
 def weekly_backup_group(shard: int) -> str:
@@ -61,16 +38,6 @@ def weekly_backup_group(shard: int) -> str:
     return longhorn_backups.weekly_shard_group(int(shard))
 
 
-def weekly_backup_shard(pvc: str, weekly_volumes: dict) -> int:
-    """The weekday shard of `pvc` in `weekly_volumes`, the map `longhorn_weekly_claims` returns.
-
-    Raises `ValueError` when `pvc` is not in the map, as the list lookup this replaced did.
-    """
-    if pvc not in weekly_volumes:
-        raise ValueError(f"{pvc!r} is not a weekly-tier volume")
-    return weekly_volumes[pvc]
-
-
 def longhorn_r2_claims(
     containers_list: Sequence[Mapping[str, Any]] | None, namespace: str
 ) -> list[str]:
@@ -78,17 +45,17 @@ def longhorn_r2_claims(
 
     That is each `backup_claims` volume of an `R2_TIER` entry, then each entry's
     `r2_backup_claims`: a volume outside that tier whose loss is not recoverable from its
-    sources within a week. `namespace` is the default for an entry that names none; pass
-    `k8s_namespace`. Raises `ValueError` on a claim declared twice.
+    sources within a week. `namespace` is every claim's namespace; pass `k8s_namespace`. Raises
+    `ValueError` on a claim declared twice.
     """
     found = [
-        f"{entry.get('namespace') or namespace}/{claim}"
+        f"{namespace}/{claim}"
         for entry in tier_entries(containers_list, R2_TIER)
         for claim in entry.get("backup_claims") or []
     ]
     for entry in containers_list or []:
         for claim in entry.get("r2_backup_claims") or []:
-            pvc = f"{entry.get('namespace') or namespace}/{claim}"
+            pvc = f"{namespace}/{claim}"
             if pvc in found:
                 raise ValueError(f"{pvc} is declared twice")
             found.append(pvc)
@@ -104,13 +71,13 @@ def longhorn_weekly_claims(
     claim's index mod 7 in a hand list, so one deletion moved every volume below it to another
     weekday and could stack two heavy volumes on one B2 cap-day.
 
-    `namespace` is the default for an entry that names none; pass `k8s_namespace`. Raises
+    `namespace` is every claim's namespace; pass `k8s_namespace`. Raises
     `ValueError` on a shard outside 0 to 6 or a claim two entries declare.
     """
     found: dict[str, int] = {}
     for entry in containers_list or []:
         for claim, shard in (entry.get("weekly_backup_claims") or {}).items():
-            pvc = f"{entry.get('namespace') or namespace}/{claim}"
+            pvc = f"{namespace}/{claim}"
             # YAML's `true` is a bool and a bool is an int; not `type(shard) is int`, since Ansible
             # passes its own tagged int subclass.
             if (
@@ -133,10 +100,10 @@ def longhorn_nobackup_claims(
 ) -> list[str]:
     """`namespace/claim` for every entry's `no_backup_claims`, in list order.
 
-    `namespace` is the default for an entry that names none; pass `k8s_namespace`.
+    `namespace` is every claim's namespace; pass `k8s_namespace`.
     """
     return [
-        f"{entry.get('namespace') or namespace}/{claim}"
+        f"{namespace}/{claim}"
         for entry in containers_list or []
         for claim in entry.get("no_backup_claims") or []
     ]

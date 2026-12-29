@@ -1,4 +1,4 @@
-"""Headlamp's OIDC login: the branch, the flags, and the two hostnames it serves.
+"""Headlamp's OIDC login: the flags and the two hostnames it serves.
 
 Headlamp does not authorise anything under OIDC — it forwards the browser's `id_token` and the
 API SERVER decides — so every value here is correct only relative to something outside this
@@ -39,10 +39,8 @@ def _oidc_arg_names(args: list[str]) -> set[str]:
 
 
 def test_headlamp_browses_as_the_signed_in_user_not_its_serviceaccount():
-    """The role's own defaults, so a default turned off fails too.
-
-    Headlamp accepts both flag sets at once, and then the ServiceAccount token stays in force
-    for API calls behind a sign-in button, which is worse than either state alone.
+    """Headlamp accepts both flag sets at once, and then the ServiceAccount token stays in force
+    for API calls behind a sign-in button.
     """
     args = _headlamp_pod_spec()["containers"][0]["args"]
     assert "-unsafe-use-service-account-token" not in args

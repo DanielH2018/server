@@ -21,6 +21,8 @@ import re
 
 import pytest
 from lib import yaml_fast
+from lib.host_alerts import HOST_SERVICE, rule_hosts
+from validate.validate_lib.host_rules import inventory_hosts, jobs_of
 from lib.json_types import as_object
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
@@ -222,11 +224,26 @@ ROUTED = [
 ]
 
 
+def per_host(rules: list[dict]) -> list[dict]:
+    """`rules`, with each rule that takes `service` from `origin` once for each host it reaches."""
+    jobs = jobs_of(inventory_hosts())
+    found = []
+    for rule in rules:
+        if rule["labels"].get("service") != HOST_SERVICE:
+            found.append(rule)
+            continue
+        found += [
+            {**rule, "labels": {**rule["labels"], "service": host}}
+            for host in sorted(rule_hosts(rule["expr"], jobs))
+        ]
+    return found
+
+
 def rules_of(name: str) -> list[dict]:
-    """The alerting rules of rules file `name`."""
+    """The alerting rules of rules file `name`, a host rule once per host."""
     doc: dict = as_object(yaml_fast.safe_load(RULE_FILES[name].read_text()), name)
     [group] = doc["groups"]
-    return [rule for rule in group["rules"] if "alert" in rule]
+    return per_host([rule for rule in group["rules"] if "alert" in rule])
 
 
 def rule_sets(name: str) -> dict[str, dict[str, str]]:
@@ -241,7 +258,7 @@ def rule_sets(name: str) -> dict[str, dict[str, str]]:
     }
 
 
-# The two general check rules, one copy per host and severity.
+# The two general check rules, once per host and severity.
 EXPECTED_CHECKS = {
     f"{rule['alert']}/{'/'.join(rule['labels'].values())}": {
         "alertname": rule["alert"],

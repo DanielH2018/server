@@ -249,7 +249,7 @@ rules and routes, not tested.
 - **`WiredLinkDown`** is critical and pages Discord and email once the link that
   `k3s_node_static_link` names has had no carrier, or has been down, for 5 minutes. The node stays Ready on WiFi, so nothing else reports a pulled
   cable or a dead switch port. [Alert runbooks](../monitoring/alerting/alert-runbooks.md) says what
-  to do. `scripts/dev/gen_host_rules.py` renders one rule per node from `k3s_node_static_link`.
+  to do. The rule names each node's `k3s_node_static_link`.
 - **`WiredGatewayUnreachable`** pages once three minutes of pings to `lan_router_ip` over the wired
   link get no reply while the link keeps carrier. The fallback does not engage in that case,
   because the wired default route stays. Each node's `homelab-wired-gateway.timer` pings every

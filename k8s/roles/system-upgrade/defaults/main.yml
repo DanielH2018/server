@@ -54,8 +54,6 @@ system_upgrade_nodes: [daniel-box, daniel-server]
 system_upgrade_server_deadline_secs: 3600
 system_upgrade_agent_deadline_secs: 5400
 
-system_upgrade_job_backoff_limit: 2
-
 # A Plan removed from the render stays live and keeps selecting its nodes until the operator runs
 # `kubectl -n system-upgrade delete plan <name>` (**operator-only**).
 # DECIDED: this tag renders prune: false. Its render holds the Plan CRD, and deleting the CRD

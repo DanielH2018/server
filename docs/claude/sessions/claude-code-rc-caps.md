@@ -95,7 +95,7 @@ bring back a dependency-stopped unit. `user.slice` measures `StopWhenUnneeded=no
 **A system service in a user-tree slice is systemd's own pattern**, not a workaround: `user@.service`
 and `user-runtime-dir@.service` both ship `Slice=user-%i.slice`, and systemd.special(7) describes
 `user.slice` as holding "all user processes and services started on behalf of the user," which is
-what this unit is: a per-user install that runs as `claude_code_user`, with that user's `HOME` and
+what this unit is: a per-user install that runs as `sys_user`, with that user's `HOME` and
 OAuth token.
 
 **`memory.high` counts page cache**, so the fleet touches this bound during an ordinary multi-agent

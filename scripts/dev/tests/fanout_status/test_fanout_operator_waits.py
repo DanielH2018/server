@@ -9,57 +9,27 @@ Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_operator_waits.py
 import json
 import re
 import subprocess
-from dataclasses import replace
-
 from _fanout_fakes import fake_tools
-from _findings_fakes import operator_comment
 from test_fanout_autoland import _pr, _record
 
 from dev.fanout_lib import autoland, operator_waits
 from dev.fanout_lib.autoland import Boundaries
-from dev.findings_lib.issue_model import claim_comment, parse_issue
 
 # 2026-10-18T01:00:00Z, the stamp `_record` puts in every record's file name.
 SAVED = 1792285200.0
 NOW = SAVED + 3600
 SAMPLE = re.compile(
-    r"^(homelab_awaiting_operator(_oldest_seconds)?\{reason|findings_issues\{state"
-    r'|fanout_batch_capacity\{host)="[a-z-]+"\} \d+$'
+    r'^homelab_awaiting_operator(_oldest_seconds)?\{reason="[a-z-]+"\} \d+$'
 )
 
 
-def _issue_json(number, *labels, claimed=False):
-    comments = (
-        [operator_comment(claim_comment("worktree-a", None, "t"))] if claimed else []
-    )
-    return {
-        "number": number,
-        "title": f"issue {number}",
-        "state": "OPEN",
-        "body": "",
-        "labels": [{"name": n} for n in ("claude", *labels)],
-        "comments": comments,
-        "blockedBy": {"nodes": []},
-    }
-
-
-def _issue(number, *labels, claimed=False, not_before=None):
-    issue = parse_issue(_issue_json(number, *labels, claimed=claimed))
-    return replace(issue, fields={"Not Before": not_before} if not_before else {})
-
-
-def _no_issues():
-    return []
-
-
-def _gauge(tmp_path, server, prs, box=(), ssh=None, issues=_no_issues):
+def _gauge(tmp_path, server, prs, box=(), ssh=None):
     answer = ssh or subprocess.CompletedProcess([], 0, json.dumps(server), "")
     tools, _ = fake_tools(answers={autoland.SERVER_HOST: answer})
     b = Boundaries(
         tools=tools,
         open_prs=lambda: prs,
         local_records=lambda: list(box),
-        open_issues=issues,
         clock=lambda: NOW,
         clean=lambda *a: None,
         logins=(autoland.SERVER_HOST,),
@@ -130,61 +100,6 @@ def test_a_box_batch_counts_only_what_holds_its_own_landing(tmp_path):
     text = gauge.read_text()
     assert _count(text, "needs-input") == 1
     assert _count(text, "lander-surface") == 0
-
-
-def test_each_issue_lands_in_one_state_and_an_operator_hold_wins():
-    issues = [
-        _issue(1),
-        _issue(2, claimed=True),
-        _issue(3, not_before="2026-10-20"),
-        _issue(4, not_before="2026-10-17"),
-        _issue(5, "operator-assist", claimed=True),
-        _issue(6, "operator-only", not_before="2026-10-20"),
-        parse_issue(
-            {
-                **_issue_json(7, claimed=True),
-                "blockedBy": {"nodes": [{"number": 9, "state": "OPEN"}]},
-            }
-        ),
-        parse_issue(
-            {
-                **_issue_json(8),
-                "blockedBy": {"nodes": [{"number": 9, "state": "CLOSED"}]},
-            }
-        ),
-    ]
-    assert operator_waits.issue_states(issues, "2026-10-18") == {
-        "free": 3,
-        "claimed": 1,
-        "deferred": 1,
-        "blocked": 1,
-        "operator-assist": 1,
-        "operator-only": 1,
-    }
-
-
-def test_the_pass_writes_the_queue_and_each_hosts_capacity(tmp_path):
-    gauge, _ = _gauge(
-        tmp_path, [], [], issues=lambda: [_issue(1), _issue(2, claimed=True)]
-    )
-    text = gauge.read_text()
-    assert 'findings_issues{state="free"} 1' in text
-    assert 'findings_issues{state="claimed"} 1' in text
-    assert 'fanout_batch_capacity{host="daniel-box"} 6' in text
-    assert 'fanout_batch_capacity{host="daniel-server"} 6' in text
-
-
-def test_a_failed_issue_read_keeps_the_waits_and_drops_the_queue(tmp_path):
-    def broken():
-        raise OSError("gh: HTTP 502")
-
-    gauge, text = _gauge(
-        tmp_path, [_record(5001, outcome="needs-input")], [_pr(5001)], issues=broken
-    )
-    body = gauge.read_text()
-    assert "issue queue not read: gh: HTTP 502" in text
-    assert _count(body, "needs-input") == 1
-    assert "findings_issues" not in body
 
 
 def _stamps(tmp_path):

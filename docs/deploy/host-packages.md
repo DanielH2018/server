@@ -120,18 +120,6 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   `systemctl restart homelab-secrets.service` before step 2. Legacy entries retire only once
   that unit is active and every credential and output in `secrets.json` exists. A package
   without the field makes no call that names `homelab-secrets`, as the Pi's once did.
-- **A legacy entry whose replacement failed to start.** Reconcile keeps the entry while a unit
-  the same component or package spec ships failed to start in that run, and logs
-  `keeping <entry>: <unit> failed to start`. The failed start already fails the run, so the host
-  holds, and the entry retires on the first run after the unit starts. A held host runs no
-  reconcile until a newer host package or `--clear-hold`. A unit reconcile did not try to start blocks nothing: a
-  `manual`, `windowed` or masked one.
-- **The overlap while a host holds.** The keep is per spec, so old and new schedulers can both run
-  until the hold clears. A failed timer keeps every cron of its spec, including one whose own timer
-  started: a failed `homelab-apt-autoremove.timer` keeps `Weekly system restart` beside a running
-  `homelab-reboot.timer`. A kept cron also overlaps its own timer once that timer starts outside
-  reconcile, by hand or at boot. The trade favours a job that runs twice over one that does not
-  run, and the hold pages the operator.
 - **A legacy directory.** A `path` entry naming a directory retires only once the directory is
   empty: reconcile runs `rmdir`, never a recursive delete. A non-empty one stays and fails the
   run. A package therefore lists the directory after the files in it, as the Pi's does for
@@ -144,7 +132,7 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   removes the directory by hand if it matters. `hosts/tests/host_config/test_legacy_cache_directories.py`
   refuses a `legacy:` path that is `/var/cache` or any `.cache` directory, such as
   `/var/lib/claude/.cache` in the agent user's home, or a directory directly inside one.
-- **No legacy unit.** A legacy entry is a `path` or a `cron`. Under `/etc/systemd/system` the
+- **No legacy unit.** A legacy entry is a `path`. Under `/etc/systemd/system` the
   render accepts only a drop-in: a `<unit>.d/<name>.conf` file or its `<unit>.d` directory,
   listed after its files. Reconcile retires those in step 1d, before it builds the restart set.
   It removes them, runs `daemon-reload`, and restarts the unit each one shadowed under the unit's
@@ -156,7 +144,7 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   owner for. An owner that lists the path as an `obsolete` conffile does not count, because
   `dpkg` never writes that file again. A release upgrade leaves such a file when it moves a
   conffile to another package: 26.04 moved `/etc/logrotate.d/cloud-init` to `cloud-init-base`,
-  and the `host-maintenance` component's legacy entry removes the leftover.
+  and a legacy entry removes such a leftover.
 - **The entry's state follows the owner's kind.** A path a package ships as a plain file
   retires the entry, because `dpkg` removes that file itself once the package drops it. A path
   a package ships as a live conffile keeps the entry pending without failing the run, so a
@@ -203,8 +191,8 @@ changes. The grammar and the validations are the docstring of
 - **Drift is not a failure.** `homelab_host_reconcile_drift{host,arm}` counts items an arm
   left alone on purpose: UFW rules the floor kept, libvirt objects a running guest still
   references, and users the floor kept.
-  The run succeeds, so a revert still updates the host. The `host_packages` check names a
-  non-zero count in its message and does not go down. To retry the items before the host's next
+  The run succeeds, so a revert still updates the host. The host jobs board shows the count,
+  and no alert fires on it. To retry the items before the host's next
   package version, run `sudo systemctl start homelab-reconcile.service` on the host
   (**operator-only**).
 
@@ -231,9 +219,8 @@ The measurement did not cover exit codes, and it did not cover the `Status: inac
 `ufw status numbered`, which needs root and iptables. The container case that records both is an
 open follow-up. The stub in `hosts/lib/tests/_reconcile_stub.py` replays the table above.
 
-So the arm adopts a rule that predates it, such as the live hosts' `limit 22/tcp` with no comment, by
-appending it again, and it uses `insert 1` only for a spec that is missing. A legacy entry that
-names a spec a declaration shares never deletes it, because that rule is the adopted one.
+So the arm adopts a rule that predates it, such as a hand-added `limit 22/tcp` with no comment, by
+appending it again, and it uses `insert 1` only for a spec that is missing.
 
 A rule may carry `when:`, and ships only while it holds. The k3s join rules for a node's WiFi
 address use it, because a node may declare none.
@@ -337,16 +324,6 @@ newer host package, once per version, until one reconciles.
 updater against the real reconcile through a uid mismatch. It proves that `--clear-hold` alone
 keeps the hold while the fault stands, and that a version which declares the live uid
 clears it, on a timer run and by hand. The commands are the ones in *Clearing a host's hold* (**operator-only**).
-
-## The `udev` arm
-
-Step 5 of reconcile reloads `udev` when a package's rule changes. A package ships a rule as
-`/usr/lib/udev/rules.d/NN-homelab-*.rules`. Reconcile hashes each such file and compares it with
-`udev` in `applied.json`. A rule that is new or whose hash differs runs
-`udevadm control --reload-rules` and then `udevadm trigger --subsystem-match=usb`. A host with no
-such rule, an unchanged rule and a dropped rule make no `udevadm` call. After a drop, a device
-keeps the mode of its last `udev` event until the next event, such as a re-plug, a trigger or a
-reboot. A failed call exits 1 and leaves the old hash, so the next run retries it.
 
 ## Host-plane pages
 
@@ -731,9 +708,8 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     - the name in two tests that fail otherwise,
       `hosts/lib/tests/host_baselines/test_box_k3s_host_half.py` and
       `hosts/tests/host_config/test_netplan_static_address.py`;
-    - the wired-link alerts, which are generated from `k3s_node_static_link`. Once that variable is
-      changed, run `uv run python scripts/dev/gen_host_rules.py` and commit the rule files it
-      rewrites. Never edit them by hand;
+    - the wired-link alerts, which name the link in `k8s/roles/observability/files/rules/host-checks.yaml`.
+      `uv run python scripts/validate/alert_rules.py` fails a rule that names another device;
     - the alerts' test cases in `k8s/roles/observability/tests/rules/host-checks.test.yaml`, which
       you edit by hand.
 
@@ -965,9 +941,8 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
       `hosts/daniel-server/package.yml`. The file matches the card by PCI path, so compare that
       path too;
     - `hosts/tests/k3s/test_k3s_agent_component.py`, which fails otherwise;
-    - the wired-link alerts, which `uv run python scripts/dev/gen_host_rules.py` rewrites once the
-      variable is changed, and their test cases in
-      `k8s/roles/observability/tests/rules/host-checks.test.yaml`, which you edit by hand.
+    - the wired-link alerts in `k8s/roles/observability/files/rules/host-checks.yaml`, which name the
+      link, and their test cases in `k8s/roles/observability/tests/rules/host-checks.test.yaml`.
 
     Merge the PR, and wait until `uv run python scripts/diagnostics/probe.py builder` lists a
     `homelab-daniel-server` version built from the merge, before you run the script.
@@ -1246,10 +1221,9 @@ arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. T
       decides whether the host becomes a canary;
     - an `apt-repo-<host>` rule under `ufw:` in `hosts/components/builder/component.yml`, or
       daniel-box's firewall refuses the host's `apt-get update` in step 6;
-    - an `observability_expected_hosts` entry, described below, because
-      `scripts/dev/gen_host_rules.py --check` fails an inventory host without one. The
-      generator renders the host's `HostReconcileFailed` rule, and every other host-plane rule
-      whose selector takes it, from that entry.
+    - an `observability_expected_hosts` entry, described below, because the `validate-alert-rules`
+      hook fails an inventory host without one. The same hook names every host-plane rule whose
+      matchers must take the new host.
 
     `secret.py check` finds the host from `hosts/<host>/package.yml`, so it takes no edit.
 
@@ -1261,8 +1235,8 @@ arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. T
     - add `<host>: {job: <scrape job>, limit_seconds: <seconds>}` to `observability_expected_hosts` in
       `k8s/roles/observability/defaults/main.yml`, with the limit above the host's longest
       updater gap;
-    - run `uv run python scripts/dev/gen_host_rules.py` and commit the rule files it rewrites,
-      which carry the host's `HostUpdateStale` rule.
+    - run `uv run python scripts/validate/alert_rules.py` and edit each rule it names. Name the
+      scrape job `node-<name>`, so the rules that select `node.*` take the host with no edit.
 
     A new cluster node needs a k3s mode in `hosts/bootstrap-host.sh`. Leave it out of
     `NODES` in `hosts/lib/k3s_gates.py` unless it holds Longhorn replicas or runs the control
@@ -1284,7 +1258,7 @@ arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. T
     the four metrics steps above, as daniel-pi5 does. Any other node needs only the last two, with
     job `node`: every host
     whose package enables `homelab-updater.timer` needs an `observability_expected_hosts` entry,
-    and `scripts/dev/gen_host_rules.py --check` fails a host that has none.
+    and the `validate-alert-rules` hook fails a host that has none.
 1. **Operator-only**, after the merge: once the builder has published `homelab-<host>` and
    `homelab_host_applied_info{host="daniel-box"}` names the merge commit or a descendant, run
    the script to the end. daniel-box's firewall then holds the rule. To confirm the rule, check
@@ -1749,8 +1723,8 @@ such as a full disk while writing the metric, keeps them, because the live index
 
 The builder pages once per new failure through `homelab-alert@homelab-builder.service`, after a
 second run a minute later fails too.
-`HostPackageBuilderStalled` (monitor-bridge's `host_packages` row) pages on a condition that
-persists, in two cases:
+`HostPackageBuilderStalled`, a rule in observability's `bridge-exporter.yaml`, pages on a
+condition that persists, in two cases:
 
 - the builder's last good fetch of master is older than 30 minutes, or its series is absent.
   That covers a dead `homelab-builder.timer`, a missing token and a fetch that keeps failing;
@@ -1758,8 +1732,8 @@ persists, in two cases:
   exits 0 in each of these cases,
   so only the alert reports them.
 
-The check's message names the `reason` and `sha` labels of
-`homelab_builder_unbuilt_since_timestamp_seconds`, which name the case. The alert stays silent
+The alert's summary names the case from the `reason` and `sha` labels of
+`homelab_builder_unbuilt_since_timestamp_seconds`. The alert stays silent
 while daniel-box's node exporter is down, because Scrape Targets pages that instead. Every procedure below that
 edits the builder's state stops its timer first, so no run overwrites the edit:
 

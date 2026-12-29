@@ -8,7 +8,7 @@ never renders anything. Each one catches a different silent-failure mode the raw
 through uncaught: an unresolved entity or service (a typo), a mediator called with an
 out-of-vocabulary reason, an override cell or actuator with an undeclared writer, a half-wired
 threshold category, a duplicate automation alias, a `system_log_event` trigger with no
-`fire_event: true`, or a committed `derived_state.yml`/`STATE.md` gone stale. `check_errors`
+`fire_event: true`, or a committed `STATE.md` gone stale. `check_errors`
 aggregates all of them into the one list `validate_ha_config.py` fails CI on.
 
 They sit apart from extraction (`ha_state_model.py`) because extraction answers "what does this
@@ -20,7 +20,6 @@ they grow independently of each other and of the model they check.
 """
 
 import re
-import sys
 from collections import defaultdict
 from collections.abc import Iterator
 from pathlib import Path
@@ -33,7 +32,6 @@ from lib.json_types import as_object, JsonObject, as_list
 # the model, so this edge is the real dependency. The reverse edge, ha_state_model's `main()`
 # importing `check_errors`, is the deferred one.
 from home_assistant.ha_state_model import (
-    DERIVED_YAML,
     EXTERNAL_SERVICES_YAML,
     EXTERNAL_YAML,
     ROLE_DIR,
@@ -49,8 +47,6 @@ from home_assistant.ha_state_model import (
     config_services,
     extract_thresholds,
     load_role,
-    override_consistency_report,
-    render_derived_yaml,
     render_state_md,
 )
 
@@ -171,7 +167,7 @@ def service_resolution_errors(config: dict, known_services: set[str]) -> list[st
 
 
 # Declared, not regex-derived: a drifted constant fails SAFE (a newly valid reason false-fails
-# loudly). Mirror changes to lighting.jinja's light_decision and fan.yaml's bedroom_fan_set.
+# loudly). Mirror changes to lighting.jinja's light_decision.
 MEDIATOR_REASONS = {
     "script.bedroom_lights_set": {
         "presence",
@@ -179,7 +175,6 @@ MEDIATOR_REASONS = {
         "wake",
         "off",
     },
-    "script.bedroom_fan_set": {"auto", "off"},
 }
 
 
@@ -472,28 +467,20 @@ def system_log_fire_event_errors(config: dict) -> list[str]:
 
 
 def freshness_errors(role_dir: Path = ROLE_DIR) -> list[str]:
-    """List errors for any generated file that no longer matches the derived model.
+    """An error when the committed `STATE.md` no longer matches the derived model.
 
-    Rebuilds the model from `role_dir` and compares it against the committed
-    `DERIVED_YAML` and `STATE_MD`, both of which only `ha_state_model.py generate`
-    should update.
+    Rebuilds the model from `role_dir` and compares it against `STATE_MD`, which only
+    `ha_state_model.py generate` should update.
     """
     model = build_model(load_role(role_dir))
-    errs = []
-    for path, want in (
-        (DERIVED_YAML, render_derived_yaml(model)),
-        (STATE_MD, render_state_md(model)),
-    ):
-        have = path.read_text() if path.is_file() else ""
-        if have != want:
-            errs.append(
-                f"{path.name} is stale — run `ha_state_model.py generate` and commit"
-            )
-    return errs
+    have = STATE_MD.read_text() if STATE_MD.is_file() else ""
+    if have == render_state_md(model):
+        return []
+    return [f"{STATE_MD.name} is stale — run `ha_state_model.py generate` and commit"]
 
 
 def check_errors(role_dir: Path = ROLE_DIR) -> list[str]:
-    """All HARD checks, aggregated. Report-mode invariants are printed (stderr), not failed on."""
+    """All HARD checks, aggregated."""
     config = load_role(role_dir)
     model = build_model(config)
     known = (
@@ -511,6 +498,4 @@ def check_errors(role_dir: Path = ROLE_DIR) -> list[str]:
     errs += alias_collision_errors(config)
     errs += single_writer_errors(model["writes"], load_sanctioned_writers())
     errs += system_log_fire_event_errors(config)
-    for line in override_consistency_report(model["writes"]):
-        print(f"[state-model report] {line}", file=sys.stderr)
     return errs

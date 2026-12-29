@@ -8,11 +8,3 @@ max_http_request_size = 4294967296
    device read the whole history again. CouchDB generates one per start when none is set. #}
 uuid = f66ba5c9f5deb799dddc63117805f967
 max_document_size = 50000000
-
-# Smoosh ratio 2.0 (default 5.0): CouchDB is append-only, so compaction must run earlier to bound
-# .couch bloat.
-[smoosh.ratio_dbs]
-min_priority = 2.0
-
-[smoosh.ratio_views]
-min_priority = 2.0

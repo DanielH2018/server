@@ -70,12 +70,11 @@ dev = [                              # `dev` is uv's default group for `uv run`/
   # Exact: scripts/docs/_site_page.py imports a Zensical module that its docs do not describe.
   "lxml",                           # scripts/freshrss/scrape_feed.py runs XPath 1.0 with functions
   "lxml-stubs",                     # lxml.etree is a C extension; pyright resolves it only from these
-  "loguru",                         # karakeep's test_time_tagger_logging.py runs the tagger's real handler setup
   "hypothesis>=6.170",              # property tests; profiles in tests/hypothesis_profiles.py
   "icalendar",                      # ical-proxy ical_proxy.py parses and writes every feed with it (test_app.py)
   "import-linter>=2.17",            # [tool.importlinter] contracts (test_scripts_import_direction.py)
   "pyjwt[crypto]",                  # vault-mcp oauth_resource.py checks Authelia's RS256 tokens (test_oauth_resource.py)
-  "mcp>=2.3,<3",                    # the MCP servers' real ASGI apps (test_vault_server.py, homelab-mcp's test_cert_expiry_guard.py)
+  "mcp>=2.3,<3",                    # the MCP servers' real ASGI apps (test_vault_server.py, homelab-mcp's test_loki_reads.py)
   "httpx",                          # homelab-mcp app.py's own client; mcp 2.x brings httpx2, not httpx
   "common-expression-language>=0.10", # cel-rust; tests/_admission_cel.py runs the admission policies' CEL.
   # Not cel-python: it hard-imports google-re2, which has no Python 3.15 wheel.
@@ -260,8 +259,6 @@ ignore_imports = [
   # template filters these read out of `renderer`.
   "lib.guard_jinja_env -> renderer.renderer_lib.jinja_filters",
   "lib.guard_jinja_env -> renderer.template_filters.authelia_access",
-  "lib.guard_jinja_env -> renderer.template_filters.entry_fields",
-  "lib.guard_jinja_env -> renderer.template_filters.grafana_dashboards",
   "lib.guard_jinja_env -> renderer.template_filters.homepage_tiles",
   "lib.guard_jinja_env -> renderer.template_filters.ingress_probes",
   "lib.guard_jinja_env -> renderer.template_filters.longhorn_groups",
@@ -379,16 +376,6 @@ select = [
 # prefix makes ruff warn and silently drop one of each.
 
 [tool.ruff.lint.per-file-ignores]
-# Vendored upstream script, byte-pinned by sha256: a lint fix here is drift.
-"k8s/roles/karakeep/files/karakeep-time-tagger.py" = [
-  "RUF012",
-  "D205",
-  "D415",
-  "D212",
-  "D209",
-  "D210",
-]
-
 # The test-module exemption from two layout rules is load-bearing: removing it turns the gate into a
 # wall of errors.
 "**/tests/**" = ["D205", "D209", "ARG001", "ARG002", "ANN001", "ANN201", "ANN202", "ANN204"]
@@ -413,12 +400,13 @@ ignore_decorators = [
   "@rule",  # Hypothesis state-machine rules, called by the machine
   "@invariant",  # Hypothesis state-machine invariants, checked after every rule
   "@initialize",  # Hypothesis state-machine first steps, run before any rule
+  "@override",  # a method the base class calls
 ]
 ignore_names = [
   # The sys.path bootstraps ruff's `allowed-unused-imports` names, imported for their effect.
   "host_modules", "_claude_worktree", "_claude_guard",
   # The names of `lib/repo_paths.py` that a render or a reader looks up in a role's builder.py.
-  "deferred", "NO_RESTART", "OMITTED_DEFAULTS", "OUTSIDE_SECRETS", "PRUNE_LABEL", "ROLLOUT_TIMEOUT",
+  "NO_RESTART", "OMITTED_DEFAULTS", "OUTSIDE_SECRETS",
   # Hooks and handlers a framework calls by name.
   "do_*", "extendMarkdown", "RepoLinksExtension", "FreshnessExtension", "pytest_*", "_missing_",
   # A Hypothesis state machine's TestCase, which pytest collects by name.
@@ -427,14 +415,14 @@ ignore_names = [
   "teardown",
   # Enum members of a Kubernetes or Longhorn field's legal values, reached by value
   # through the enum's constructor, so a known state never reads as UNKNOWN.
-  "FALSE", "CREATING", "ATTACHING", "DETACHING", "DELETING",
+  "CREATING", "ATTACHING", "DETACHING", "DELETING",
   # `session.kind` values that a unit or a settings overlay writes as text.
   "REMOTE_CONTROL", "TRIAGE",
   # What Airflow reads from the role's plugin: the class it discovers, and the link's method.
   "LokiLogLinkPlugin", "get_link",
   "global_operator_extra_links",
-  # Class attributes a stdlib base class or jinja2.Environment reads.
-  "server_version", "protocol_version", "daemon_threads", "keep_trailing_newline",
+  # A class attribute jinja2.Environment reads.
+  "keep_trailing_newline",
   # The `sys` flag the interpreter reads before it writes a .pyc.
   "dont_write_bytecode",
   # `host_fixtures.VARIANTS`, read by the script `host_packages.py:_RENDER_FIXTURES` holds as text.
@@ -443,8 +431,8 @@ ignore_names = [
   "get_code",
   # A BaseHTTPRequestHandler override and the attribute its log methods read.
   "log_request", "log_message", "client_address",
-  # deploy-ui's App methods its READS and WRITES tables name as a string.
-  "cancel", "game_action", "game_servers",
+  # A deploy-ui App method its READS and WRITES tables name as a string.
+  "game_servers",
   # The option pytest-xdist reads for the run's id.
   "testrunuid",
   # Parameter of a yaml Dumper override, kept for the base signature.
@@ -463,9 +451,9 @@ ignore_names = [
   # A deploy-ui ChangeRow field serialised with asdict() into /api/changes.
   "in_state_s",
   # deploy-ui Gates fields serialised with asdict() into /api/inflight, which the page reads.
-  "master_ci", "master_ci_unavailable",
-  # `land.sh --status` fields serialised with asdict(), which only the deploy UI reads.
-  "turn_held", "promotion_causes",
+  "master_ci_unavailable",
+  # A `land.sh --status` field serialised with asdict(), which only the deploy UI reads.
+  "turn_held",
   # A Batch field the run manifest records for whoever reads the file; no code reads it back.
   "excused_paths",
   # The bedroom simulator: what asyncio's loop, Home Assistant's core and its entity classes read.
@@ -477,50 +465,17 @@ ignore_names = [
   "unraisablehook",
   # Read by test_host_census.py and named in docs/deploy/host-packages.md.
   "NEVER_CANARY",
-  # Validated with the other reboot keys; reboot_window.py says why the window ignores it.
-  "lead_min",
   # Collected by pytest: the `test` prefix matches without an underscore.
   "testworktree_*",
   # Module-level `pytestmark`, which pytest reads.
   "pytestmark",
   # Keyword a fake's signature accepts because the real call passes it.
-  "server_hostname", "ua",
+  "ua",
   # Fixtures a test requests for their effect and never reads.
   "restore_sigint", "ssh_here",
   # Read from the extensionless hosts/lib/homelab-reconcile and homelab-k3s-restart, which
   # vulture does not read.
   "refresh_pending", "last_heartbeat",
-  # Guard libraries: a guard under a tests/ directory is the designed caller.
-  # citations.py: the guards that read a citation out of a line of prose.
-  # test_documented_paths_exist.py.
-  "node_citations", "line_numbered_citations", "guard_path_citations",
-  "heading_pointers", "names_a_part",
-  # invocation_sites.py: the sources test_invoker_paths_resolve.py walks.
-  "prek_hook_entries", "workflow_run_steps", "systemd_exec_lines", "claude_settings_entries",
-  # systemd_timer.py: test_renderer_host_update_limits.py, test_updater_package.py.
-  "longest_gap_s", "timeout_start_s",
-  # cli_registry.py: test_probe_registry.py, test_runbook_gates_dispatch.py.
-  "assert_complete", "package_entry_points",
-  # stdlib_only.py: test_stdlib_only.py's census of every no-venv module.
-  "stdlib_only_set", "runtime_import",
-  # secret_registry.py: the live-registry check in test_secret_registry.py.
-  "record_names",
-  # dialect.py: test_renderer_dialect.py's census of every template and variable value.
-  "off_the_list",
-  # bundle.py: the census that every shared kind has a footprint rule.
-  "rules_missing",
-  # restart.py: the rendered-tree restart censuses under scripts/renderer/tests/.
-  "any_pod_template",
-  # land_lib/options.py: the deploy-tools conftest clears each knob before every test.
-  "ENV_KNOBS",
-  # reboot_window.py: the check that promote.yml's cron is the derived window end.
-  "end_cron",
-  # grafana_panel_report.py: the live Grafana smoke, test_ui_smoke_grafana.py.
-  "worth_renavigating",
-  # role_installs.py: test_host_python_invocations.py's shebang check.
-  "no_project_spans",
-  # render_lib/setup_plane.py: tests/_setup_render.py, which every setup-template census renders.
-  "standalone_templates",
   # Fields of a test dataclass, read through dataclasses.fields().
   "KUMA_URL", "NEW_SERVICE_TOKEN", "NEW_DISCORD_WEBHOOK_URL",
 ]
@@ -541,11 +496,9 @@ venvPath = "."
 venv = ".venv"
 include = ["scripts", ".claude", "k8s", "tests", "evals", "hosts"]
 # An explicit exclude replaces pyright's defaults, whose `**/.*` would drop `.claude/hooks`.
-# `.claude/worktrees` holds a full copy of every module per live session. The karakeep tagger is
-# vendored and byte-pinned, so no pyright diagnostic in it can be fixed.
+# `.claude/worktrees` holds a full copy of every module per live session.
 exclude = [
   ".claude/worktrees", "**/__pycache__", "**/node_modules", ".venv", ".git", "site",
-  "k8s/roles/karakeep/files/karakeep-time-tagger.py",
 ]
 # Without this list pyright reports reportMissingImports for first-party modules that resolve at
 # runtime. test_pyright_config_covers_the_repo.py holds `include` to the tree.

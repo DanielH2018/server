@@ -5,9 +5,9 @@ import pytest
 from _k3s_gates_fixtures import NOW, VERSION, fake_get, healthy
 
 
-def _round(mode, root, guard=False):
+def _round(mode, root):
     checks = k3s_gates.checks_for(
-        mode, fake_get(healthy()), str(root), VERSION, lambda: NOW, guard, []
+        mode, fake_get(healthy()), str(root), VERSION, lambda: NOW, []
     )
     return k3s_gates.run_round(checks)
 
@@ -22,12 +22,12 @@ def test_the_marker_refuses_both_prepare_modes_and_its_absence_passes(mode, tmp_
 
 def test_host_mode_passes_with_the_marker_present(tmp_path):
     (tmp_path / "run/homelab-k3s-restart").mkdir(parents=True)
-    assert _round("host", tmp_path, guard=True) == []
+    assert _round("host", tmp_path) == []
 
 
-def _names(mode, guard=False):
+def _names(mode):
     checks = k3s_gates.checks_for(
-        mode, fake_get(healthy()), "/", VERSION, lambda: NOW, guard, []
+        mode, fake_get(healthy()), "/", VERSION, lambda: NOW, []
     )
     return {name for name, _ in checks}
 
@@ -41,4 +41,3 @@ def test_each_mode_runs_the_checks_the_plan_names():
         "server restart",
     }
     assert _names("host") == storage | {"suc idle", "flux settled"}
-    assert _names("host", guard=True) == _names("host") | {"server restart"}

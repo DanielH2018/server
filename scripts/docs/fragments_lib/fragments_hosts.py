@@ -13,6 +13,8 @@ import re
 from collections.abc import Callable
 from pathlib import Path as _Path
 
+import jinja2
+
 from lib import yaml_fast
 from lib.estate import Estate
 from lib.json_types import as_object, as_object_list
@@ -271,32 +273,35 @@ def _valheim_mods() -> tuple[str, list[str]]:
 
 # pr-agent-bounds
 
-# (bound, var, unit suffix) in the order the page explains them.
+# (bound, pin, unit suffix) in the order the page explains them.
 _RENOVATE_BOUNDS = [
-    ("PRs per tick", "renovate_agent_max_prs", ""),
-    ("Wall clock", "renovate_agent_run_timeout_s", " s"),
-    ("Wall clock, backstop", "renovate_agent_unit_timeout", ""),
-    ("Spend", "renovate_agent_budget_usd", " USD"),
+    ("PRs per tick", "max_prs", ""),
+    ("Wall clock", "run_timeout_s", " s"),
+    ("Wall clock, backstop", "unit_timeout", ""),
+    ("Spend", "budget_usd", " USD"),
 ]
 
 
-def render_renovate_bounds(d: dict) -> str:
+def render_renovate_bounds(pins: str) -> str:
     """The Renovate agent's four run bounds with their values.
 
     Args:
-        d: the renovate_agent role's variables.
+        pins: the source of renovate-agent-pins.j2, whose assignments are literals.
+
+    Raises:
+        AttributeError: the pins file assigns no value to one of the four names.
     """
+    module = jinja2.Environment().from_string(pins).module
     rows = [
-        [bound, f"`{var}`", f"`{d[var]}{unit}`"]
-        for bound, var, unit in _RENOVATE_BOUNDS
+        [bound, f"`{pin}`", f"`{getattr(module, pin)}{unit}`"]
+        for bound, pin, unit in _RENOVATE_BOUNDS
     ]
-    return _table(["Bound", "Var", "Value"], rows)
+    return _table(["Bound", "Pin", "Value"], rows)
 
 
 def _renovate_bounds() -> tuple[str, list[str]]:
-    return render_renovate_bounds(Estate().role_vars(RENOVATE_AGENT_ROLE)), [
-        _rel(RENOVATE_AGENT_ROLE / "defaults" / "main.yml")
-    ]
+    pins = RENOVATE_AGENT_ROLE / "templates" / "renovate-agent-pins.j2"
+    return render_renovate_bounds(pins.read_text()), [_rel(pins)]
 
 
 # jellyfin-plugin-pins

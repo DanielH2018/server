@@ -11,8 +11,7 @@ the updater, which does fail on that, reports it.
     homelab_host_reconcile_drift{host,arm}        items an arm left alone this run
     homelab_host_unit_started_seconds{host,unit}  when reconcile last started or restarted the unit
 
-Drift is not a failure. monitor-bridge's `host_packages` check names a non-zero count in its
-message.
+Drift is not a failure. The host jobs board shows a non-zero count.
 
 `homelab-reconcile-metrics.service` rewrites the file at boot from the record, so the
 reboot-pending series reads 0 after the boot that cleared the flag (#6188). A unit's start time

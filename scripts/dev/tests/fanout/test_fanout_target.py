@@ -8,7 +8,6 @@ Run: uv run pytest scripts/dev/tests/fanout/test_fanout_target.py
 
 import dataclasses
 import json
-import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -16,7 +15,6 @@ from pathlib import Path
 import pytest
 
 from dev.fanout_lib.launch import (
-    SYSTEM_PROMPT_FILE,
     LaunchError,
     create_worktree_command,
     exclude_fanout_command,
@@ -36,6 +34,7 @@ from lib.git_testing import (
 from lib.proc_testing import run as proc_run
 from lib.repo_paths import PRIMARY_CHECKOUT, REPO as REPO_ROOT
 from _fanout_fakes import fake_tools, ok
+from _review_fakes import _pipeline
 
 DOTFILES = Target(
     "DanielH2018/dotfiles", "/home/ubuntu/.local/share/chezmoi", "origin/main"
@@ -100,36 +99,25 @@ def test_the_exclude_step_hides_fanout_in_a_linked_worktree_and_appends_once(
     assert exclude.count(".fanout/") == 1
 
 
-def _settings_arg(cmd: str) -> dict | None:
-    """The JSON `--settings` value in a systemd-run line, as the shell would hand it over."""
-    argv = shlex.split(cmd)
-    if "--settings" not in argv:
-        return None
-    return json.loads(argv[argv.index("--settings") + 1])
-
-
-def test_a_dotfiles_unit_registers_the_fanout_stop_hook_through_settings():
-    """The dotfiles worktree has no `.claude/settings.json`, so the hook must ride the argv."""
-    settings = _settings_arg(systemd_run_command("763", DOTFILES))
-    assert settings is not None
-    [stop] = settings["hooks"]["Stop"]
-    [hook] = stop["hooks"]
-    assert hook["command"] == f"{SNAPSHOT}/.claude/hooks/run-hook.sh fanout-stop"
-    assert (REPO_ROOT / ".claude" / "hooks" / "fanout-stop.py").is_file()
+def _phase_hooks(tmp_path, target: Target) -> tuple[dict, str]:
+    """The `--settings` hooks a batch's implementer runs with, and the copy they name."""
+    pipeline, _ = _pipeline(tmp_path, [], target=target)
+    argv = pipeline._implementer()
+    settings = json.loads(argv[argv.index("--settings") + 1])
+    return settings["hooks"], str(pipeline.hook_root)
 
 
 def _push_guard_verdict(tmp_path, command: str) -> str:
-    """What the dotfiles unit's registered PreToolUse hook prints for `command` in its tree.
+    """What the dotfiles batch's registered PreToolUse hook prints for `command` in its tree.
 
-    The registration names the snapshot; this runs the same command against this checkout,
-    which is what the snapshot copies.
+    The registration names the pipeline's copy; this runs the same command against this
+    checkout, which is what that copy holds.
     """
-    settings = _settings_arg(systemd_run_command("763", DOTFILES))
-    assert settings is not None
-    [group] = settings["hooks"]["PreToolUse"]
+    hooks, copy = _phase_hooks(tmp_path, DOTFILES)
+    [group] = hooks["PreToolUse"]
     assert group["matcher"] == "Bash"
     [hook] = group["hooks"]
-    registered = hook["command"].replace(SNAPSHOT, str(REPO_ROOT))
+    registered = hook["command"].replace(copy, str(REPO_ROOT))
     tree = init_repo(
         tmp_path / "chezmoi/.claude/worktrees/fanout-763", branch="worktree-fanout-763"
     )
@@ -150,7 +138,7 @@ def _push_guard_verdict(tmp_path, command: str) -> str:
     return done.stdout
 
 
-def test_a_dotfiles_unit_refuses_a_push_to_another_branch_through_settings(tmp_path):
+def test_a_dotfiles_batch_refuses_a_push_to_another_branch_through_settings(tmp_path):
     """Its worktree registers no hooks, so the push guard must ride the argv too."""
     verdict = json.loads(_push_guard_verdict(tmp_path, "git push origin HEAD:other"))
     decision = verdict["hookSpecificOutput"]
@@ -158,17 +146,14 @@ def test_a_dotfiles_unit_refuses_a_push_to_another_branch_through_settings(tmp_p
     assert "`other`" in decision["permissionDecisionReason"]
 
 
-def test_a_dotfiles_unit_lets_its_own_branch_push(tmp_path):
+def test_a_dotfiles_batch_lets_its_own_branch_push(tmp_path):
     assert _push_guard_verdict(tmp_path, "git push -u origin worktree-fanout-763") == ""
 
 
-def test_a_server_unit_takes_the_hook_from_its_project_settings_not_the_argv():
-    """A second registration would fire the hook twice per stop and halve its block cap."""
-    settings = _settings_arg(systemd_run_command("763", SERVER_TARGET))
-    assert settings is not None and "hooks" not in settings
-    project = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text())
-    commands = [h["command"] for s in project["hooks"]["Stop"] for h in s["hooks"]]
-    assert any(c.endswith("run-hook.sh fanout-stop") for c in commands)
+def test_a_server_batch_takes_the_push_guard_from_its_project_settings(tmp_path):
+    """A second registration would judge each call twice."""
+    hooks, _ = _phase_hooks(tmp_path, SERVER_TARGET)
+    assert "PreToolUse" not in hooks
 
 
 def test_a_dotfiles_launch_claims_between_the_tree_and_the_agent():
@@ -189,8 +174,8 @@ def test_a_dotfiles_launch_claims_between_the_tree_and_the_agent():
     )
     assert " systemd-run --user --unit fanout-dotfiles-763 " in start
     assert f"-p WorkingDirectory={DOT_WT} " in start
-    assert f"--append-system-prompt-file {SNAPSHOT}/{SYSTEM_PROMPT_FILE}" in start
-    assert (REPO_ROOT / SYSTEM_PROMPT_FILE).is_file()
+    # The dotfiles worktree carries no `fanout.py`, so the unit runs the snapshot's copy.
+    assert f" {SNAPSHOT}/scripts/dev/fanout.py review --batch 763 " in start
     assert batch.repo == "DanielH2018/dotfiles" and batch.worktree == DOT_WT
 
 
@@ -225,10 +210,9 @@ def test_a_refused_dotfiles_claim_releases_removes_the_tree_and_starts_nothing()
     assert f"worktree remove --force {DOT_WT}" in commands[3]
 
 
-def test_a_dotfiles_review_unit_runs_its_snapshots_script():
-    """The dotfiles worktree carries no `fanout.py`; the server batch's own test is
-    `test_a_review_unit_runs_the_pipeline_under_the_longer_cap_and_a_plain_one_does_not`."""
-    cmd = systemd_run_command("763", DOTFILES, review=True)
+def test_a_dotfiles_unit_runs_nothing_from_the_primary_checkout():
+    """A lagging checkout's review pipeline would run, and report nothing."""
+    cmd = systemd_run_command("763", DOTFILES)
     assert f" {SNAPSHOT}/scripts/dev/fanout.py review --batch 763 " in cmd
     assert "/home/ubuntu/server/" not in cmd
 
@@ -242,7 +226,7 @@ def test_the_snapshot_holds_origin_master_while_the_primary_checkout_lags(
     server = tmp_path / "server"
     git(tmp_path, "clone", "-q", str(origin), str(server))
     script = "scripts/dev/fanout.py"
-    files = {script: "old\n", ".claude/hooks/fanout-stop.py": "hook\n", "README": "x"}
+    files = {script: "old\n", ".claude/hooks/run-hook.sh": "hook\n", "README": "x"}
     files |= {"pyproject.toml": "p\n", "uv.lock": "l\n", ".python-version": "3.14\n"}
     ledger = "hosts/components/gh-quota/files/gh_quota.py"
     host_lib = "hosts/lib/host_lib.py"
@@ -265,7 +249,7 @@ def test_the_snapshot_holds_origin_master_while_the_primary_checkout_lags(
     assert (server / script).read_text() == "old\n"  # the lagging checkout, untouched
     snap = wt / ".fanout" / "server"
     assert (snap / script).read_text() == "new\n"
-    assert (snap / ".claude/hooks/fanout-stop.py").read_text() == "hook\n"
+    assert (snap / ".claude/hooks/run-hook.sh").read_text() == "hook\n"
     # The brief's `uv run --project` names the snapshot, so uv needs its project files.
     assert (snap / "uv.lock").read_text() == "l\n"
     assert (snap / ".python-version").read_text() == "3.14\n"

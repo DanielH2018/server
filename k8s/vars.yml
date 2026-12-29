@@ -186,11 +186,8 @@ k8s_ghcr_pull_host: ghcr.io/danielh2018
 # nodes is accepted (own hosts, own switch); zot's own node reaches the loopback hostPort instead.
 k8s_zot_cluster_ip: 10.43.51.15
 k8s_zot_port: 5006
-# The node zot runs on, whose containerd reaches it on the loopback hostPort. Follows the
-# cluster so staging never pulls from the prod zot.
+# The node zot runs on, whose containerd reaches it on the loopback hostPort.
 k8s_zot_node: "{{ k8s_primary_node }}"
-# Loopback only: zot serves plain HTTP.
-k8s_zot_host_ip: 127.0.0.1
 # The upstreams zot syncs on demand, each served under `<prefix>/`: zot ignores containerd's
 # `ns=` parameter, so one zot cannot tell two registries' same-named repositories apart
 # otherwise. `host` is the registry name an image ref carries. zot's sync config, its tagger

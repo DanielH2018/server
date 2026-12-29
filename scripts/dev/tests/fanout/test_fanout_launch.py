@@ -15,8 +15,6 @@ import pytest
 from dev.fanout_lib.account import AGENT, OWN, PROFILE_ENV
 from dev.fanout_lib.launch import (
     REVIEW_RUNTIME_MAX_S,
-    RUNTIME_MAX_S,
-    SYSTEM_PROMPT_FILE,
     LaunchError,
     create_worktree_command,
     launch,
@@ -37,6 +35,7 @@ from dev.fanout_lib.manifest import (
 )
 from dev.fanout_lib.target import server_target
 from _fanout_fakes import as_operator, fake_tools, ok
+from _review_fakes import _pipeline
 
 from lib.proc_testing import fake_bin
 
@@ -128,10 +127,10 @@ def test_the_systemd_run_command_is_a_transient_user_service_reading_the_brief()
         "StandardOutput=file:/home/ubuntu/server/.claude/worktrees/fanout-b/.fanout/report.json"
         in cmd
     )
-    assert (
-        "claude -p --model opus --permission-mode auto --permission-prompts none "
-        in cmd
-    )
+    # The worktree's script: the primary checkout can lag origin/master and predate it.
+    assert " scripts/dev/fanout.py review --batch b --repo DanielH2018/server" in cmd
+    assert f"-p RuntimeMaxSec={REVIEW_RUNTIME_MAX_S} " in cmd
+    assert (REPO_ROOT / "scripts/dev/fanout.py").is_file()
 
 
 def test_an_agent_unit_runs_under_the_agent_users_home_path_and_profile_exports():
@@ -141,35 +140,18 @@ def test_an_agent_unit_runs_under_the_agent_users_home_path_and_profile_exports(
     non-interactive ssh as the agent user has no ~/.local/bin.
     """
     assert {name for name, _ in AGENT.environment} == set(PROFILE_ENV)
-    for review in (False, True):
-        cmd = systemd_run_command("b", server_target(AGENT), review=review)
-        assert f"env PATH={unit_path('/var/lib/claude')} systemd-run " in cmd
-        assert "-p Environment=PATH=/var/lib/claude/.local/bin:" in cmd
-        for name, value in (("HOME", "/var/lib/claude"), *AGENT.environment):
-            assert f"-p Environment={name}={value} " in cmd
-        assert "/home/ubuntu/.local" not in cmd
+    cmd = systemd_run_command("b", server_target(AGENT))
+    assert f"env PATH={unit_path('/var/lib/claude')} systemd-run " in cmd
+    assert "-p Environment=PATH=/var/lib/claude/.local/bin:" in cmd
+    for name, value in (("HOME", "/var/lib/claude"), *AGENT.environment):
+        assert f"-p Environment={name}={value} " in cmd
+    assert "/home/ubuntu/.local" not in cmd
 
 
-def test_a_review_unit_runs_the_pipeline_under_the_longer_cap_and_a_plain_one_does_not():
-    review = systemd_run_command("b", review=True)
-    plain = systemd_run_command("b")
-    assert f"-p RuntimeMaxSec={REVIEW_RUNTIME_MAX_S} " in review
-    assert f"-p RuntimeMaxSec={RUNTIME_MAX_S} " in plain
-    # The worktree's script: the primary checkout can lag origin/master and predate it.
-    assert " scripts/dev/fanout.py review --batch b --repo DanielH2018/server" in review
-    assert " claude -p" not in review
-    assert "fanout.py review" not in plain and " claude -p" in plain
-    assert (REPO_ROOT / "scripts/dev/fanout.py").is_file()
-
-
-def test_the_appended_system_prompt_file_exists_where_the_unit_resolves_it():
-    """The path is relative to the unit's WorkingDirectory, the worktree root. A rename that
-    missed `SYSTEM_PROMPT_FILE` would make every launch fail at unit start."""
-    cmd = systemd_run_command("b")
-    assert f"--append-system-prompt-file {SYSTEM_PROMPT_FILE}" in cmd
-    prompt = REPO_ROOT / SYSTEM_PROMPT_FILE
-    assert prompt.is_file()
-    assert "needs input:" in prompt.read_text()
+def test_the_implementer_phase_carries_the_headless_system_prompt(tmp_path):
+    pipeline, _ = _pipeline(tmp_path, [])
+    argv = pipeline._implementer()
+    assert "needs input:" in argv[argv.index("--append-system-prompt") + 1]
 
 
 @pytest.mark.parametrize("uv_exit", [0, 1], ids=["synced", "failed"])

@@ -95,6 +95,25 @@ def test_a_build_context_template_naming_a_secret_is_refused(tmp_path):
         task_inputs.image_contexts(role, ctx)
 
 
+def test_a_file_under_a_folder_source_is_an_input_of_the_image(tmp_path):
+    role = _build_role(tmp_path, "FROM alpine:3.24\n")
+    (role / "defaults" / "main.yml").write_text(
+        "image_builder_builds:\n"
+        "  - image_builder_name: demo\n"
+        "    image_builder_context_files:\n"
+        "      \"{{ role_file('files/dags') }}\": dags\n"
+    )
+    user = tmp_path / "user" / "defaults"
+    user.mkdir(parents=True)
+    (user / "main.yml").write_text("image_builder_uses: [role]\n")
+
+    def users(path: str) -> frozenset[str]:
+        return task_inputs.image_users(f"k8s/roles/role/{path}", tmp_path)
+
+    assert users("files/dags/lib/a.py") == {"user"}
+    assert users("files/dags-old/a.py") == set()
+
+
 def test_the_trees_build_contexts_render_with_no_secret_in_reach_is_clean(stubs):
     secrets = {key: sentinel(key) for key in secret_store.names()}
     images = render_images({**stubs, **secrets})

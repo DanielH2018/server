@@ -17,12 +17,7 @@ _SEEDED = {STORAGE: "/app/www/storage", BOOTSTRAP_CACHE: "/app/www/bootstrap/cac
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
-        "ingressroute.yaml": [
-            *edge.default_ingressroutes(ctx),
-            # A separate /api/ route: Authelia on the main route would 401 homepage's
-            # session-less widget.
-            edge.monitoring_route(ctx, "/api/", [ctx["k3s_pod_cidr"]]),
-        ],
+        "ingressroute.yaml": edge.default_ingressroutes(ctx),
         "service.yaml": [edge.default_service(ctx)],
     }
 

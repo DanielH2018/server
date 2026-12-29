@@ -15,7 +15,7 @@ container image), so a second top-level ``registry`` would shadow one of them de
 
 Argparse still owns argument parsing in every caller. This module owns two things argparse
 does not: a `--list` renderer, and a completeness guard so a new entry point can't ship
-unregistered. It has no ``CHECKS_ONLY``/``CHECKS_SKIP`` selection; monitor-bridge keeps its own.
+unregistered.
 
 Import it from the installed root, as any other ``lib`` module::
 

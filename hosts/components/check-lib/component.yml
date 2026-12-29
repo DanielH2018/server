@@ -1,6 +1,6 @@
 # The host-check library the checkout timers source. Several daniel-box components ship
 # scripts that `source /usr/lib/homelab/homelab-check-lib.sh` to write their verdict as a
-# node_exporter textfile: secret-rotation, loki-route-witness and the other checkout timers. A
+# node_exporter textfile: secret-rotation and the other checkout timers. A
 # package that lists this component installs the one copy, so no other component of that package
 # ships the path. The renderer refuses a package in which two components install the same path.
 #

@@ -20,25 +20,13 @@ RUN python -m venv /opt/dbt \
     && PIP_USER=false /opt/dbt/bin/pip install --no-cache-dir "dbt-core==1.12.8" "dbt-postgres==1.11.0" \
     && chmod -R a+rX /opt/dbt
 
-{# The context's files are symlinks and a multi-file COPY drops all but the first, so COPY the whole
-   snapshot and place each file with `cp -L`. #}
-COPY . /opt/build-context/
-RUN mkdir -p /opt/dags/homelab_warehouse /opt/plugins \
-    && mkdir -p /opt/sports-dbt/models/staging /opt/sports-dbt/models/marts /opt/sports-dbt/macros /opt/sports-dbt/tests \
-    && cp -L /opt/build-context/prom_daily_rollup.py /opt/build-context/prom_series_rollup.py /opt/build-context/ha_daily_rollup.py /opt/build-context/claude_usage_rollup.py /opt/build-context/claude_decisions_rollup.py /opt/build-context/edge_daily_rollup.py /opt/build-context/smart_daily_rollup.py /opt/build-context/dns_daily_rollup.py /opt/build-context/github_daily_rollup.py /opt/build-context/nfl_player_week.py /opt/build-context/nfl_pbp.py /opt/build-context/sports_dbt.py /opt/build-context/nfl_win_probability.py /opt/build-context/warehouse_freshness.py /opt/dags/ \
-    && cp -L /opt/build-context/airflowignore /opt/dags/.airflowignore \
-    && cp -L /opt/build-context/warehouse.py /opt/build-context/airflow_dag.py /opt/build-context/prom_rollup.py /opt/build-context/prom_series.py /opt/build-context/ha_rollup.py /opt/build-context/claude_usage.py /opt/build-context/claude_decisions.py /opt/build-context/edge_counts.py /opt/build-context/smart_history.py /opt/build-context/dns_history.py /opt/build-context/github_history.py /opt/build-context/nfl_stats.py /opt/build-context/nfl_plays.py /opt/build-context/sports_marts.py /opt/build-context/sports_tables.py /opt/build-context/win_probability.py /opt/build-context/freshness.py /opt/build-context/log_link.py /opt/dags/homelab_warehouse/ \
-    && cp -L /opt/build-context/loki_log_link.py /opt/plugins/ \
-    && cp -L /opt/build-context/check_dags.py /opt/check_dags.py \
-    && cd /opt/build-context \
-    && cp -L dbt_project.yml profiles.yml /opt/sports-dbt/ \
-    && cp -L sources.yml staging.yml stg_nfl__plays.sql stg_nfl__player_weeks.sql /opt/sports-dbt/models/staging/ \
-    && cp -L marts.yml team_week_epa.sql qb_week.sql player_week_usage.sql /opt/sports-dbt/models/marts/ \
-    && cp -L generate_schema_name.sql grant_reader_usage.sql /opt/sports-dbt/macros/ \
-    && cp -L assert_usage_shares_are_fractions.sql /opt/sports-dbt/tests/ \
-    && cd / \
-    && rm -rf /opt/build-context \
-    && chmod -R a+rX /opt/dags /opt/plugins /opt/sports-dbt /opt/check_dags.py
+{# The build context's `dags/` and `dbt/` are the role's two folders, whole. #}
+COPY dags/ /opt/dags/
+COPY dbt/ /opt/sports-dbt/
+COPY airflowignore /opt/dags/.airflowignore
+COPY loki_log_link.py /opt/plugins/
+COPY check_dags.py /opt/check_dags.py
+RUN chmod -R a+rX /opt/dags /opt/plugins /opt/sports-dbt /opt/check_dags.py
 USER airflow
 
 {# Airflow 3 does not put the DAG folder on sys.path, so PYTHONPATH resolves `homelab_warehouse`. #}

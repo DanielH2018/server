@@ -83,7 +83,7 @@ def test_list_marks_only_what_withholds_an_issue(capsys, issue, make_tools):
 
     markers = {
         "#1": (issue(1, labels=("operator-only",)), ["operator-only"]),
-        "#2": (issue(2, comments=[claim_comment("wt", None, "t")]), ["claimed:wt"]),
+        "#2": (issue(2, comments=[claim_comment("wt", "t")]), ["claimed:wt"]),
         "#3": (blocked(3, "OPEN"), ["blocked by #9"]),
         "#4": (blocked(4, "CLOSED"), []),
         "#5": (

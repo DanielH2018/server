@@ -478,8 +478,7 @@ def run(
         )
     )
     if not (once or backfill):
-        # Threading server so a slow /metrics render cannot block the /healthz probe and trip
-        # autoheal.
+        # Threading server so a slow /metrics render cannot block the /healthz liveness probe.
         start_metrics_server(
             make_handler(poll_state, render_metrics, config.health_max_age),
             config.metrics_port,
