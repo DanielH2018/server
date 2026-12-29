@@ -85,8 +85,8 @@ def test_list_json_applies_the_filters_and_the_limit(capsys):
 
 def _claims():
     return [
-        make_issue(1, comments=[claim_comment(LIVE, None, "t")]),
-        make_issue(2, comments=[claim_comment(GONE, None, "t")]),
+        make_issue(1, comments=[claim_comment(LIVE, "t")]),
+        make_issue(2, comments=[claim_comment(GONE, "t")]),
     ]
 
 

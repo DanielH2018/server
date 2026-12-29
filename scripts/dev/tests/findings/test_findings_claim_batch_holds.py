@@ -34,7 +34,7 @@ DEAD_ORCH_FACTS = facts([MINE_TREE, DEAD_ORCH], merged=True)
 
 
 def _tools(holds):
-    issue = make_issue(1132, comments=[claim_comment(ORCH, None, "t")])
+    issue = make_issue(1132, comments=[claim_comment(ORCH, "t")])
     return build_tools(
         Fakes(
             issues=[issue],
@@ -80,7 +80,7 @@ def test_reap_leaves_a_claim_a_running_batch_holds_is_held(capsys):
 
 def test_claim_reads_the_batches_once_for_a_whole_batch_of_stale_claims(capsys):
     # One read per issue would spend an ssh connection each on a peer host's batches.
-    issues = [make_issue(n, comments=[claim_comment(ORCH, None, "t")]) for n in (1, 2)]
+    issues = [make_issue(n, comments=[claim_comment(ORCH, "t")]) for n in (1, 2)]
     tools, calls = build_tools(
         Fakes(
             issues=issues,
@@ -94,7 +94,7 @@ def test_claim_reads_the_batches_once_for_a_whole_batch_of_stale_claims(capsys):
 
 
 def test_claims_names_a_holder_the_batch_did_not_claim_under(capsys):
-    issue = make_issue(1132, comments=[claim_comment("worktree-gone", None, "t")])
+    issue = make_issue(1132, comments=[claim_comment("worktree-gone", "t")])
     tools, _ = build_tools(
         Fakes(issues=[issue], worktree_facts=DEAD_ORCH_FACTS, batch_holds=RUNNING)
     )

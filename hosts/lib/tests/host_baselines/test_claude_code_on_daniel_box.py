@@ -218,6 +218,10 @@ TIMER_TEXTFILES = {
 }
 
 
+# Retired whatever the toggles say, because the job that wrote it is deleted.
+ALWAYS_RETIRED = {f"{TEXTFILES}/homelab_triage_unrouted.prom"}
+
+
 def retired_textfiles(package) -> set[str]:
     return {
         e["path"] for e in package.legacy if e.get("path", "").startswith(TEXTFILES)
@@ -228,4 +232,4 @@ def retired_textfiles(package) -> set[str]:
 def test_disarming_a_timer_retires_its_textfiles(tmp_path, toggle):
     off = render_box_with(tmp_path, **{toggle: False})
 
-    assert retired_textfiles(off) == TIMER_TEXTFILES[toggle]
+    assert retired_textfiles(off) - ALWAYS_RETIRED == TIMER_TEXTFILES[toggle]

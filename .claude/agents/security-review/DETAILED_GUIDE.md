@@ -37,14 +37,13 @@ This guide defines the security standards for this homelab. The `security-review
 
 ### Remediation pattern
 
-```yaml
-# BAD — hardcoded in template
-environment:
-  - PASSWORD=mysecretpassword
+```python
+# BAD — the value is written into the builder
+{"name": "PASSWORD", "value": "mysecretpassword"}
 
-# GOOD — the Pi's Compose files read it from compose.env; a k8s builder reads it from ctx
-environment:
-  - PASSWORD=${my_service_password}
+# GOOD — the builder reads it from ctx into a Secret, and the container names the Secret
+opaque_secret(ctx, "my-service-env", {"PASSWORD": ctx["my_service_password"]})
+{"envFrom": [{"secretRef": {"name": "my-service-env"}}]}
 ```
 
 ---

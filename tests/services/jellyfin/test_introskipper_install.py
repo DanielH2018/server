@@ -14,8 +14,9 @@ the line names the server's major, not its minor. The second is the checksum: th
 own asset digest), where ani-sync pins the MD5 its manifest publishes.
 
 The install step is read out of the RENDERED Deployment (`_jellyfin_plugins`), so each assertion
-is about a value the pod receives rather than a line of its template. The URL and targetAbi pins
-are checked in `test_anisync_pin_matches_server.py`.
+is about a value the pod receives rather than a line of its template. The URL pin is checked in
+`test_anisync_pin_matches_server.py`, and the targetAbi by the
+`jellyfin-image-satisfies-every-plugin-target-abi` row of `tests/repo/_config_file_rows.py`.
 
 Run: uv run pytest tests/services/jellyfin/test_introskipper_install.py
 """

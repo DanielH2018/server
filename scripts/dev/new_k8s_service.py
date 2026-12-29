@@ -405,11 +405,6 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--force", action="store_true", help="overwrite an existing role directory"
     )
-    parser.add_argument(
-        "--skip-glance",
-        action="store_true",
-        help="do not run scripts/docs/gen_role_glance.py afterwards",
-    )
     args = parser.parse_args(argv)
     args.hostname = args.hostname or args.name
     if args.route and not args.auth_exempt:
@@ -484,11 +479,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     print(f"appended the containers_list entry to {K8S_SERVICES.relative_to(REPO)}")
 
-    if not args.skip_glance:
-        subprocess.run(
-            [sys.executable, str(REPO / "scripts" / "docs" / "gen_role_glance.py")],
-            check=True,
-        )
+    subprocess.run(
+        [sys.executable, str(REPO / "scripts" / "docs" / "gen_role_glance.py")],
+        check=True,
+    )
 
     print(next_steps(args, role))
     return 0

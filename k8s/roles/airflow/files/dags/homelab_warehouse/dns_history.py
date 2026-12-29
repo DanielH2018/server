@@ -1,8 +1,8 @@
 """Roll one day of each Pi-hole's query database up into `dns.counts_daily`, and check it.
 
 Both Pi-hole instances keep every query in their FTL database for 91 days. Each row is one
-count over the day, per instance: the day's total and blocked queries and client count, each
-client's queries, and the most-queried permitted and blocked domains.
+count over the day, per instance: the day's total and blocked queries and client count, and each
+client's queries.
 
 Pi-hole v6 has no read-only credential, so `PiholeSession` logs in with the admin password
 and always logs out, because Pi-hole caps how many sessions may be open at once.
@@ -29,7 +29,6 @@ INSTANCES = {
 }
 # FTL's default database.maxDBdays, which the pihole role does not change.
 PIHOLE_KEEP_DAYS = 91
-TOP_DOMAINS = 200
 TOP_CLIENTS = 1000
 MIN_DAILY_QUERIES = 1000
 
@@ -139,15 +138,6 @@ def instance_rows(
         (day, instance, "client", ip, label, n)
         for ip, (label, n) in _clients_by_address(clients).items()
     ]
-    for kind, blocked in (("domain", "false"), ("blocked_domain", "true")):
-        domains = get(
-            "stats/database/top_domains",
-            {**window, "blocked": blocked, "count": TOP_DOMAINS},
-        )
-        rows += [
-            (day, instance, kind, d["domain"], "", d["count"])
-            for d in domains["domains"]
-        ]
     return rows
 
 

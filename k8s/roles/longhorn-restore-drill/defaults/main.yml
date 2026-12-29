@@ -2,7 +2,7 @@
 
 # Auto-deploy stance. Flux applies the tag, so this gates no apply; the stance decides whether
 # Renovate automerges a bump of the runner image below.
-# DECIDED: `false`. The job is not idempotent under an extra run: both runners name their restore
+# DECIDED: `false`. The job is not idempotent under an extra run: every run names its restore
 # `restore-drill-${PVC}` and `cleanup()` deletes that name, so a gate Job beside a scheduled run
 # could tear the other's restore down.
 k8s_autodeploy: false

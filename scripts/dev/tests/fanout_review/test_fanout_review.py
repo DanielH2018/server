@@ -2,7 +2,7 @@
 
 Every process goes through one fake runner, `_review_fakes.FakeRunner`, which answers `git`,
 records `gh` and replays a scripted report per `claude` call. It also records `.fanout/phase`
-at each call, since the Stop hook reads that file to decide what a session owes.
+at each call, since `fanout.py board` and the deploy page read that file.
 
 Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review.py
 """
@@ -37,6 +37,16 @@ def test_a_batch_that_opens_no_pr_still_writes_a_record_naming_its_outcome(tmp_p
     assert record["blocker"] == "needs input: the brief names no SOPS key"
     assert record["permission_denials"] == {"implement": 1}
     assert set(record["durations"]) == {"implement"}
+
+
+def test_a_batch_that_stops_on_a_progress_report_ends_unfinished(tmp_path):
+    """Nothing sends the implementer back to work, so the record and `status` must both say
+    the batch opened no PR."""
+    report = _report("Next I will open the PR.")
+    pipeline, run = _pipeline(tmp_path, [report])
+    assert pipeline.run_all() == report
+    assert len(run.claude) == 1
+    assert _record(tmp_path)["outcome"] == "no-pr"
 
 
 def test_a_resumed_phase_records_only_what_it_added_to_the_session(tmp_path):
@@ -216,13 +226,13 @@ def test_every_phase_runs_the_prompt_and_hooks_read_at_start(tmp_path):
     pipeline, run = _pipeline(tmp_path, fixed_review())
     pipeline.headless_prompt = "PROMPT AT START"
     pipeline.hooks = dict(
-        pipeline.hooks, **{".claude/hooks/fanout-stop.py": b"HOOK AT START"}
+        pipeline.hooks, **{".claude/hooks/block-protected-edits.py": b"HOOK AT START"}
     )
     assert ".claude/hooks/hooklib/worktree_lines.py" in pipeline.hooks
     assert not [name for name in pipeline.hooks if "/tests/" in name]
 
     hooks = pipeline.hook_root / ".claude" / "hooks"
-    hook = hooks / "fanout-stop.py"
+    hook = hooks / "block-protected-edits.py"
     seen = []
 
     def agent_edits_the_hooks(argv, stdin):
@@ -239,13 +249,8 @@ def test_every_phase_runs_the_prompt_and_hooks_read_at_start(tmp_path):
     for argv in (run.claude[0][0], run.claude[2][0]):
         assert "--append-system-prompt-file" not in argv
         assert argv[argv.index("--append-system-prompt") + 1] == "PROMPT AT START"
-        settings = json.loads(argv[argv.index("--settings") + 1])
-        stops = [h for group in settings["hooks"]["Stop"] for h in group["hooks"]]
-        assert [h["command"] for h in stops] == [f"{hooks}/run-hook.sh fanout-stop"]
     # Every phase starts from the bytes read at start, not the last phase's edit or plant.
     assert seen == [(b"HOOK AT START", False)] * 4
-    # The worktree's own copy stands down on this marker; the snapshot path is the proof.
-    assert (tmp_path / ".fanout" / "stop-hook").read_text().strip() == str(hook)
 
 
 def _commands(hooks):

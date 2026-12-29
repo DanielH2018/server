@@ -75,7 +75,7 @@ scrape job. This table is generated from that column.
   env and that parse. `tests/bridge_core/test_bridge_size_cap.py` holds the bridge's `files/` under
   8,000 lines.
 - **A table change deploys monitor-bridge alone.** `scripts/lib/k8s_lookups.py:k8s_lookup_map` finds
-  every k8s role that `lookup()`s another role's file.
+  every k8s role that reads another role's file.
 - **Fold an arm into an existing check** when it answers that check's existing question (`ip_ban` into
   HA). A new check costs a row, a body and a rule in `bridge-exporter.yaml`.
 - **File-mounted credentials** (`HA_TOKEN_FILE`, `B2_PROBE_APPLICATION_KEY_FILE` reusing

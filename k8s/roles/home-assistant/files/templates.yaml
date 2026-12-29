@@ -69,12 +69,6 @@
         {% from 'lighting.jinja' import wake_elapsed, in_wake_window %}
         {{ in_wake_window(wake_elapsed(as_timestamp(states('sensor.bedroom_wake_start'), none),
              state_attr('input_datetime.bedroom_last_wake', 'timestamp'), now().timestamp())) }}
-      attributes:
-        elapsed_min: >-
-          {% from 'lighting.jinja' import wake_elapsed %}
-          {% set e = wake_elapsed(as_timestamp(states('sensor.bedroom_wake_start'), none),
-               state_attr('input_datetime.bedroom_last_wake', 'timestamp'), now().timestamp()) | float(-1) %}
-          {{ (e | round(1)) if 0 <= e < 90 else -1 }}
 
 # Auto-light gate: the SINGLE source of truth for "is it dark enough (or the morning wake window) to
 # put the bedroom lights on automatically" — T1 illuminance < 90 OR binary_sensor.bedroom_in_wake_window.

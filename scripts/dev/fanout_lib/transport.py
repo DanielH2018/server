@@ -63,11 +63,6 @@ def this_host() -> str:
     return socket.gethostname()
 
 
-def ssh_multiplexed() -> bool:
-    """Whether this user's ssh calls share one connection per host."""
-    return control_dir(dict(os.environ), os.getuid()) is not None
-
-
 def _argv(
     host: str, command: str, local_host: str, control: str | None = None
 ) -> list[str]:
@@ -399,8 +394,6 @@ class Tools:
         default_ref: read a checkout's remote default branch, for `target.resolve`.
         head_branch: read the orchestrator's own branch, which holds this repo's claims.
         comment: post a comment on an issue in a repo, for the `Worked by` record.
-        multiplexed: whether ssh calls share one connection per host, which lifts the
-            per-run ssh budget `launch_gates.over_ssh_budget` enforces.
         landings: how many landings are in flight, for `launch_gates.over_landing_queue`.
         tracked: this repo's tracked files, which an issue's cited paths resolve against.
         agent_hosts: the hosts whose ordinary batches `launch` starts as the agent user.
@@ -418,7 +411,6 @@ class Tools:
     default_ref: Callable[[str], str | None] = default_ref
     head_branch: Callable[[], str] = head_branch
     comment: Callable[[int, str, str], bool] = comment_issue
-    multiplexed: Callable[[], bool] = ssh_multiplexed
     landings: Callable[[], int] = landings_in_flight
     tracked: Callable[[], Collection[str]] = tracked_files
     agent_hosts: Collection[str] = () if OWN.prefix else AGENT_HOSTS

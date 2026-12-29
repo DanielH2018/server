@@ -65,7 +65,7 @@ def test_the_issue_fetch_carries_operator_decisions_and_drops_bookkeeping():
     """
     open_issue = Issue(7, "t", IssueState.OPEN)
     bookkeeping = [
-        claim_comment("worktree-orch", None, "2026-10-04T13:04:45+00:00"),
+        claim_comment("worktree-orch", "2026-10-04T13:04:45+00:00"),
         release_comment(
             "worktree-orch", "2026-10-04T13:13:46+00:00", "closed as fixed"
         ),

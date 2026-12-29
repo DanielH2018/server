@@ -24,13 +24,11 @@ Environment:
     HA_URL, PROMETHEUS_URL, LOKI_URL, CLAUDE_LOKI_URL, KUBE_API_URL
                         base URLs of the services the read tools query
     HOMELAB_FILE_ROOT   directory the file-read tool is jailed to (default /srv/homelab-src)
-    CERT_EXPIRY_DOMAINS, CERT_EXPIRY_PORTS   zone suffixes and ports the cert_expiry tool may dial
 """
 
 from __future__ import annotations
 
 import os
-import socket
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -78,12 +76,6 @@ FILE_MAX_BYTES = 256 * 1024
 # The external hostname Traefik forwards. Must be allowlisted or the MCP transport's
 # DNS-rebinding guard rejects the request with 421 before auth is ever checked.
 PUBLIC_HOST = os.environ.get("MCP_PUBLIC_HOST", "")
-# The zones cert_expiry may dial (comma-separated suffixes) and the ports it may use. Unset
-# admits nothing: the tool then refuses every target rather than becoming a TCP-connect
-# oracle sourced from the pod. builder.py:deployment sets both from `domain`.
-CERT_EXPIRY_DOMAINS = os.environ.get("CERT_EXPIRY_DOMAINS", "")
-CERT_EXPIRY_PORTS = os.environ.get("CERT_EXPIRY_PORTS", "443")
-
 _client = httpx.Client(timeout=httpx.Timeout(15.0))
 _hosts, _origins = safe_reads.allowed_hosts_and_origins(PUBLIC_HOST)
 mcp = RefusingServer("homelab", refusals=(ToolRefused,))
@@ -152,7 +144,10 @@ def _loki_range(base: str, logql: str, limit: int, hours: float) -> list[dict]:
 
 @mcp.tool()
 def query_metric(promql: str) -> list[dict]:
-    """Prometheus instant query. Returns {metric labels, value} rows."""
+    """Prometheus instant query. Returns {metric labels, value} rows.
+
+    `probe_ssl_earliest_cert_expiry` is when each probed TLS certificate ends, in Unix seconds.
+    """
     return _prom_rows(promql)
 
 
@@ -219,34 +214,6 @@ def pod_logs(name: str, namespace: str = "homelab", tail: int = 100) -> str:
 def disk_health() -> list[dict]:
     """SMART summary per drive: status, wear, temperature, hours and error counts."""
     return safe_reads.drive_summaries(_prom_rows(safe_reads.DRIVE_QUERY))
-
-
-@mcp.tool()
-def cert_expiry(host: str, port: int = 443) -> dict:
-    """TLS certificate expiry for host:port, for a hostname this homelab routes."""
-    if not safe_reads.cert_target_allowed(
-        host, port, CERT_EXPIRY_DOMAINS, CERT_EXPIRY_PORTS
-    ):
-        raise ToolRefused(
-            f"{host}:{port} is not a TLS endpoint this homelab routes; cert_expiry accepts "
-            f"a hostname under {CERT_EXPIRY_DOMAINS or '(no zone configured)'} "
-            f"on port {CERT_EXPIRY_PORTS}"
-        )
-    ctx = safe_reads.tls_context()
-    with socket.create_connection((host, port), timeout=10) as sock:
-        with ctx.wrap_socket(sock, server_hostname=host) as ss:
-            cert = ss.getpeercert()
-    not_after = cert.get("notAfter") if cert else None
-    if not isinstance(not_after, str):
-        raise ToolRefused(f"no notAfter date in the certificate for {host}")
-    expires = datetime.strptime(not_after, "%b %d %H:%M:%S %Y %Z").replace(
-        tzinfo=timezone.utc
-    )
-    return {
-        "host": host,
-        "not_after": not_after,
-        "days_remaining": (expires - datetime.now(timezone.utc)).days,
-    }
 
 
 @mcp.tool()

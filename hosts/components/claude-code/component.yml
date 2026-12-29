@@ -338,8 +338,8 @@ legacy:
     when: not claude_code_dotfiles_mirror_enabled
   - path: /var/lib/node-exporter-textfile/claude-update.prom
     when: not claude_code_update_enabled
+  # No unit writes it. A leftover copy keeps publishing a counter nothing reads.
   - path: /var/lib/node-exporter-textfile/homelab_triage_unrouted.prom
-    when: not (claude_code_agent_user_enabled and claude_code_triage_enabled)
   - path: /var/lib/node-exporter-textfile/homelab_triage_undiagnosed.prom
     when: not (claude_code_agent_user_enabled and claude_code_triage_enabled)
   # The flag file of the agent's one-time memory copy, which `claude-agent-home` wrote.

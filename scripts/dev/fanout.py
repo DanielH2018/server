@@ -4,7 +4,7 @@
 Usage::
 
     fanout.py place read
-    fanout.py place launch --batch 1345,1386 [--batch 1288] [--host daniel-box] [--no-review]
+    fanout.py place launch --batch 1345,1386 [--batch 1288] [--host daniel-box]
     fanout.py place status <run-id>
     fanout.py board
     fanout.py probe [--describe] <run-id>...
@@ -36,7 +36,7 @@ COMMANDS = (
     (
         "review",
         "review_unit",
-        "run one `launch --review` batch: implement, review, fix, land",
+        "run one launched batch: implement, review, fix, land",
     ),
     ("stats", "review_stats", "sum the fan-out review records"),
     (

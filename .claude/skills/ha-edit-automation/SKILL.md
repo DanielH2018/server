@@ -72,7 +72,7 @@ loads the file.
 
 ## 3b. Regenerate the state model if you changed who writes what
 
-Adding/moving a service call that writes an entity makes `state/derived_state.yml` + `state/STATE.md`
+Adding/moving a service call that writes an entity makes `state/STATE.md`
 stale, and `validate_ha_config.py` fails on it
 (`scripts/home_assistant/tests/test_ha_state_checks.py::test_freshness_errors_flag_stale_committed_file`):
 

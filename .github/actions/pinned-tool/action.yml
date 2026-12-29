@@ -6,9 +6,10 @@ description: >-
   place a workflow job fetches a release binary, so each fetch outlasts a release-host outage
   the same way.
 
-# The pins stay in each caller's `env:`, under the `# renovate:` annotation renovate.json's
-# custom managers match, and the caller passes them in. An input default would read as no pin
-# to Renovate, for the reason .github/actions/setup/action.yml gives.
+# A tool the hosts install has one pin, in hosts/packages/homelab-tools/package.yml, and this
+# action reads it from the checkout. A caller passes `version` and `sha256` only for a pin that
+# file does not hold, or in promote.yml, whose write jobs check out nothing and so keep pins of
+# their own. tests/repo/ci_workflows/test_release_fetches_use_pinned_tool.py holds that.
 #
 # The caller checks the repository out first, because a `$/` action resolves from the checkout.
 # The promote.yml jobs its header table marks "Checks out nothing" keep their fetch inline.
@@ -21,21 +22,53 @@ inputs:
     description: The tool to fetch. The fetch step's `case` names every tool it knows.
     required: true
   version:
-    description: The release tag, such as `v2.9.6`.
-    required: true
+    description: >-
+      The release tag, such as `v2.9.6`. Left out with `sha256`, both come from the hosts' pin.
+    required: false
   sha256:
     description: The sha256 of the release asset the fetch step downloads.
-    required: true
+    required: false
 
 runs:
   using: composite
   steps:
+    # A pin that is missing or malformed stops here, before anything is downloaded.
+    - name: Read the ${{ inputs.tool }} pin
+      id: pin
+      shell: bash
+      env:
+        TOOL: ${{ inputs.tool }}
+        VERSION: ${{ inputs.version }}
+        SHA256: ${{ inputs.sha256 }}
+      run: |
+        set -euo pipefail
+        if [[ -z "$VERSION$SHA256" ]]; then
+          # The sops and dyff URLs below name the runner's architecture; every other URL
+          # names amd64.
+          case "$TOOL" in
+            sops | dyff) arch=$(dpkg --print-architecture) ;;
+            *) arch=amd64 ;;
+          esac
+          read -r VERSION SHA256 < <(awk -v tool="  $TOOL:" -v arch="    $arch:" '
+            /^  [^ #]/ { in_tool = ($0 == tool); in_arch = 0 }
+            /^    [^ #]/ { in_arch = in_tool && ($0 == arch) }
+            in_arch && $1 == "version:" { version = $2 }
+            in_arch && $1 == "sha256:" { sha256 = $2 }
+            END { print version, sha256 }
+          ' hosts/packages/homelab-tools/package.yml)
+        fi
+        if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+          echo "::error::no $TOOL pin: version '$VERSION', sha256 '$SHA256'"
+          exit 1
+        fi
+        printf 'version=%s\nsha256=%s\n' "$VERSION" "$SHA256" >> "$GITHUB_OUTPUT"
+
     # The cache holds the download, never the binary, so the digest check runs on a hit too.
     - name: Cache the ${{ inputs.tool }} release
       uses: actions/cache@v6.1.0  # zizmor: ignore[unpinned-uses]
       with:
         path: ${{ runner.temp }}/pinned/${{ inputs.tool }}
-        key: ${{ inputs.tool }}-${{ runner.os }}-${{ inputs.version }}-${{ inputs.sha256 }}
+        key: ${{ inputs.tool }}-${{ runner.os }}-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.sha256 }}
 
     # 12 retries 30s apart outlast a release-host outage, the window
     # hosts/lib/homelab_tool_fetch.py:TOOL_RETRY_WINDOW_S gives the hosts' own fetches.
@@ -45,8 +78,8 @@ runs:
       shell: bash
       env:
         TOOL: ${{ inputs.tool }}
-        VERSION: ${{ inputs.version }}
-        SHA256: ${{ inputs.sha256 }}
+        VERSION: ${{ steps.pin.outputs.version }}
+        SHA256: ${{ steps.pin.outputs.sha256 }}
       run: |  # zizmor: ignore[github-env]
         set -euo pipefail
         member=""

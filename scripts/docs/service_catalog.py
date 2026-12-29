@@ -1,24 +1,19 @@
 #!/usr/bin/env python3
-"""Generate a single HTML page answering "what runs in this homelab".
+"""Generate docs/reference/services.md, the page answering "what runs in this homelab".
 
-THE PROBLEM. ~60 services are declared across two files
-(k8s/services.yml and hosts/daniel-pi0/vars.yml), and the only way to
-answer "what runs here, on which node, behind which auth, backed up how" is to read
-through 62 Ansible roles by hand. Every fact already lives in the repo — nothing
-assembles them into one place, so the answer drifts out of date the moment someone
-reads it instead of the current tree.
+THE PROBLEM. ~60 services are declared in k8s/services.yml, and the only way to answer "what
+runs here, on which node, behind which auth, backed up how" is to read through every role by
+hand. Every fact already lives in the repo — nothing assembles them into one place, so the
+answer drifts out of date the moment someone reads it instead of the current tree.
 
-WHAT THIS DOES. Statically parses containers_list, the per-role IngressRoute macro
-call and the k3s role's Longhorn backup-tier volume lists, then renders one self-contained HTML table, one row
-per service. A fact this cannot derive prints "unknown" (or a more
-specific reason) rather than a guess or a silently missing row: see FIELD NOTES below
-for exactly which facts that is, and why.
+WHAT THIS DOES. Reads containers_list, each role's render and the Longhorn backup-tier volume
+lists, then writes the docs site's Services page, one row per service. A fact this cannot derive
+prints "unknown" (or a more specific reason) rather than a guess or a silently missing row: see
+FIELD NOTES below for exactly which facts that is, and why.
 
-WHY STATIC PARSING ONLY. This must never shell out to ansible or kubectl. A fresh
-worktree has no Ansible collections installed (fresh-worktree-has-no-ansible-collections
-in project memory), and the vars files contain SOPS-lookup and other Jinja
-expressions that do not render outside a real deploy. Every value below is read with
-`yaml.safe_load` and plain regex over template text — never executed.
+WHY STATIC PARSING ONLY. This never shells out to `kubectl` or reads a live host, so it runs from
+a fresh worktree with no age key and no cluster credential. Each value comes from
+`yaml.safe_load`, plain text matching and the role's stub-mode render.
 
 FIELD NOTES (what is genuinely undecidable from the repo alone, and why):
 
@@ -48,7 +43,7 @@ FIELD NOTES (what is genuinely undecidable from the repo alone, and why):
     node label or affinity reads unknown. A claim a node-local dynamic provisioner would bind
     at run time is not in the render, so such a claim would read as free.
 
-Run: uv run python scripts/docs/service_catalog.py --out /tmp/service_catalog.html
+Run: uv run python scripts/docs/service_catalog.py --out docs/reference/services.md
 Tests: uv run pytest scripts/docs/tests/test_service_catalog.py
 """
 
@@ -66,10 +61,9 @@ from docs.catalog_lib.catalog_facts import (
     node_placement,
 )
 from docs.catalog_lib.catalog_model import K3S_DEFAULTS, K8S_ROLES, ServiceRow
-from docs.catalog_lib.catalog_render import render_html, render_markdown
+from docs.catalog_lib.catalog_render import render_markdown
 from lib.cli_help import ArgumentParser
 from lib.estate import REPO_INVENTORY, Estate, Inventory
-from lib.repo_paths import K8S_SERVICES
 
 
 # Assembly
@@ -120,60 +114,20 @@ def build_rows(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Build the service rows and write them as HTML or Markdown, per `--format`.
-
-    The Markdown path writes through `finish_generator` (only on a body change, for the
-    committed reference page); the HTML path writes unconditionally to the artifacts dir,
-    which is not committed.
+    """Build the service rows, render the reference page, and write it if the body changed.
 
     Returns:
-        0 on success.
+        The exit code from `finish_generator` (0 on success, non-zero on a write failure).
     """
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("--out", type=Path, required=True, help="output file path")
-    parser.add_argument(
-        "--format",
-        choices=("html", "markdown"),
-        default="html",
-        help="output format (default: html, for the standalone artifact page)",
-    )
-    parser.add_argument(
-        "--services",
-        type=Path,
-        default=K8S_SERVICES,
-        help="override k8s/services.yml (tests)",
-    )
-    parser.add_argument(
-        "--k8s-roles",
-        type=Path,
-        default=K8S_ROLES,
-        help="override k8s/roles dir (tests)",
-    )
-    parser.add_argument(
-        "--k3s-defaults",
-        type=Path,
-        default=K3S_DEFAULTS,
-        help="override k3s defaults/main.yml",
-    )
     args = parser.parse_args(argv)
 
-    rows = build_rows(
-        Inventory(services=args.services), args.k8s_roles, args.k3s_defaults
+    from lib.docs_provenance import finish_generator
+
+    return finish_generator(
+        "service_catalog", args.out, build_rows(), render_markdown, "service"
     )
-
-    if args.format == "markdown":
-        from lib.docs_provenance import finish_generator
-
-        # Not write_text: the banner timestamp moves every run, so an unconditional write would make
-        # docs-refresh commit each time.
-        return finish_generator(
-            "service_catalog", args.out, rows, render_markdown, "service"
-        )
-
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(render_html(rows))
-    print(f"service_catalog: wrote {len(rows)} service(s) to {args.out}")
-    return 0
 
 
 if __name__ == "__main__":

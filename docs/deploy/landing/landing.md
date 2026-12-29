@@ -46,8 +46,8 @@ the per-user directory above the batch's as well. A directory that `--log-dir` o
 
 **`cc-wait` waits at most 570s, which fits a foreground Bash call.** It then exits 75 with the
 command that resumes the wait. Re-run that command, never `land.sh`: a live landing of the PR
-refuses a second one (*One landing of a PR at a time*). The predecessor, `--await-verdict`, waited up to 1200s, past the 600s foreground limit,
-so the harness moved it to the background, where fan-out `claude -p` agents never woke.
+refuses a second one (*One landing of a PR at a time*). A longer wait passes the 600s foreground limit
+and moves to the background, where a fan-out `claude -p` agent never wakes.
 
 **`--since` is the PRE-merge tip.** It bounds the range the truncated-list fallback derives tags
 from, so `--detach` resolves it before the arm. Reading it afterwards would capture the tip that
@@ -979,12 +979,6 @@ and keeps the arm numbers its history gave them:
 The gate has no bypass, because a bypass would become the default route. A render that fails at
 either end exits 2, and the step fails without a verdict.
 
-**HISTORY — arm 1, plane order, is deleted.** Until every k8s role was flux-owned, arm 1
-refused a PR that changed two roles on different planes along one dependency edge, because
-`land.sh` applied the Ansible half and `promote` the Flux half in whichever order they
-finished. The module was `cross_plane_order.py`. No Ansible-owned k8s role remains, so the arm
-had no subject, and it was deleted with the replay script that measured its cost.
-
 ### A cluster pin moves forward, one step, alone in its PR
 
 Merging `k3s_longhorn_version` or `k3s_metallb_version` is the upgrade, and neither upgrade
@@ -1417,10 +1411,6 @@ CLAUDE.md, and asked for a full deploy of every role. `lib/role_paths.py:role_fo
 COMMIT (`land_tags.service_tags_at`), not from a checkout — a `containers_list` entry added by
 the same PR is absent from the primary checkout until `homelab-checkout-sync` fast-forwards it.
 
-**HISTORY —** `land.sh` used to report the new role as unregistered and ask for a full
-`ansible/deploy.yml`. PR [#1539](https://github.com/DanielH2018/server/pull/1539) landed that way and `./scripts/deploy.sh --tags pihole-exporter`
-deployed it a minute later.
-
 ## The annotation, and the Landings board
 
 Every run sends one logfmt line to syslog on exit, under the `landing-annotation` tag: the PR, the
@@ -1459,10 +1449,6 @@ member read `wait_merge=0` beside a full turn wait, and on 2026-12-03 the day's 
 summed to 224% of its `wait_merge`
 ([#9667](https://github.com/DanielH2018/server/issues/9667)). For those days, the
 `event=land_transition` lines below time each landing from its first ask to its merge.
-
-**HISTORY — the GitOps tick's fields.** Older lines also carry `tick`, `lock`,
-`holder` and `kick`, which described the GitOps deployer run that `land.sh` no longer starts.
-Loki keeps them until about 2026-12-07, and no panel reads them.
 
 Promtail ships it to Loki and the **Landings** Grafana board (Infrastructure folder) plots it, so
 "sessions wait too long" is answered by the phase medians there rather than by memory:

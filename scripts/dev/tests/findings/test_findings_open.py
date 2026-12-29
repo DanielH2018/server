@@ -139,7 +139,7 @@ def test_open_cli_reopen_releases_a_claim_the_closed_issue_still_carries(
     """A PR body's `Closes #<n>` closes the issue with no release comment, so the claim would
     come back live. The release goes first: a rerun on an issue already reopened posts none.
     """
-    held = [claim_comment(h, None, "t") for h in holders]
+    held = [claim_comment(h, "t") for h in holders]
     closed = issue(3, state="CLOSED", fp=_FP, comments=held)
     tools, calls = make_tools(Fakes(issues=[closed]))
     assert findings.main(open_argv(tmp_path, *_MATCHING), tools) == 0

@@ -149,7 +149,6 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
             plans = plan_claim(
                 issue,
                 worktree=args.worktree,
-                session=args.session,
                 when=now_iso(),
                 today=today_utc(),
                 # Only an issue in a milestone no branch owns spends the read.
@@ -375,9 +374,6 @@ def _claim_arguments(parser: argparse.ArgumentParser) -> None:
         type=worktree_name,
         help="the branch of the open PR this claim finishes; that PR closing the issue "
         "does not refuse the claim, and any other open PR that closes it still does",
-    )
-    parser.add_argument(
-        "--session", help="the Claude session id, for the thread to read"
     )
     parser.add_argument(
         "--force",

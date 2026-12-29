@@ -1,9 +1,8 @@
 """The claims a fan-out takes under the orchestrator's own branch, and the batch specs they cover.
 
 `fanout.py place launch` claims this repo's issues itself, batch by batch, immediately before
-each batch's agent starts; `fanout.py place claim` takes the same claims for an orchestrator
-that spawns its own subagents. Another repo's batches are claimed under their own
-branch instead, by `fanout_lib.launch` through `claim_batch_branch`.
+each batch's agent starts. Another repo's batches are claimed under their own branch instead,
+by `fanout_lib.launch` through `claim_batch_branch`.
 """
 
 import re
@@ -227,25 +226,6 @@ def release_batch_branch(
     if released.returncode != 0:
         return f"; release failed ({released.returncode})"
     return ""
-
-
-def claim_all(tools: Tools, batches: dict[str, list[int]], target: Target) -> int:
-    """Claim every batch's issues under HEAD, launching nothing; `fanout.py place claim`.
-
-    Returns:
-        The exit code: 0 when every issue was claimed, 3 when any was refused, 1 when HEAD
-        names no branch a claim can live under.
-    """
-    holder = orchestrator_branch(tools, target)
-    if holder is None:
-        return 1
-    numbers = [n for issues in batches.values() for n in issues]
-    claimed, refusals = claim_for_orchestrator(tools, numbers, holder)
-    for number in claimed:
-        print(f"#{number} claimed by `{holder}`")
-    for reason in refusals:
-        error(reason)
-    return 3 if refusals else 0
 
 
 def claim_batch(

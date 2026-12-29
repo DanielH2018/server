@@ -14,10 +14,8 @@ which takes one of the window's places (`retained`).
 
 A claim whose newest `autodeploy-<tag>-` snapshot is ready and carries this revision's
 `<digest8>` keeps it: the Job creates and prunes nothing for that claim, and no cap can fail it.
-So a run that only a change to this script or its image started costs no recovery point. A kept
-snapshot that does not record this revision's app image gets the annotation: the same
-`<digest8>` is the same manifests, so the image is known. When the snapshot list cannot be
-read, every claim takes a snapshot.
+So a run that only a change to this script or its image started costs no recovery point. When the
+snapshot list cannot be read, every claim takes a snapshot.
 
 A claim whose PVC is absent live is new in this revision when `<tag>`'s `status.inventory`
 does not list it, because `<tag>` has never applied it and it holds no data. The Job skips it
@@ -347,18 +345,6 @@ def create(kube: Kube, name: str, volume: str, image: str) -> None:
         )
 
 
-def record_image(kube: Kube, name: str, image: str, log: Callable[[str], None]) -> None:
-    """Write `image` on the snapshot `name`; a failure is logged and never stops the deploy."""
-    body = {"metadata": {"annotations": {IMAGE_ANNOTATION: image}}}
-    try:
-        status, _ = kube.call("PATCH", f"{LONGHORN}/snapshots/{name}", body)
-        failure = "" if status == 200 else f"HTTP {status}"
-    except Exception as err:
-        failure = repr(err)
-    if failure:
-        log(f"{name} does not record its app image: {failure}")
-
-
 def wait_ready(
     kube: Kube,
     name: str,
@@ -452,8 +438,6 @@ def run(
         kept = covering(snapshots, volume, cfg.tag, cfg.digest8, claim.name)
         if kept:
             log(f"{label}: kept {kept.name}, taken before this same version")
-            if kept.image != claim.image:
-                record_image(kube, kept.name, claim.image, log)
             continue
         check_cap(kube, volume, snapshots, label, log)
         planned.append((name, volume, claim.image, label))

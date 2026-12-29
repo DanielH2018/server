@@ -9,7 +9,7 @@ governs:
 
 # A Limited Jinja for Templates
 
-The renderer accepts a closed list of Jinja filters, tests and lookups, and a fixed order of
+The renderer accepts a closed list of Jinja filters and tests, and a fixed order of
 variable layers. It refuses everything else. This is in force today, for the text files that
 builders embed and for role defaults.
 
@@ -31,8 +31,8 @@ intended.
 The cluster render accepts the constructs and the variable semantics below, and nothing else. No
 cluster manifest is a Jinja template, because Python builders write them. The subset governs the
 text files a builder embeds and the expressions in role defaults.
-`scripts/renderer/renderer_lib/dialect.py` holds the list. `renderer_env` refuses any other filter,
-test or lookup with an error that names it, and a census holds every template and variable value of
+`scripts/renderer/renderer_lib/dialect.py` holds the list. `renderer_env` refuses any other filter
+or test with an error that names it, and a census holds every template and variable value of
 the k8s roles to the list. Each construct has a fixture and an expected output as a literal. Each
 literal was checked once against ansible-core.
 
@@ -41,19 +41,13 @@ literal was checked once against ansible-core.
 | Filter | Source | Note |
 |---|---|---|
 | `authelia_service_rules` | `scripts/renderer/template_filters/` | See the spec case. |
-| `basename` | `jinja_filters.py` | See the spec case. |
 | `bool` | `jinja_filters.py` | `'false'`, `'no'`, `'0'` and `0` read False. Not Python's `bool()`. |
 | `capitalize` | Jinja | See the spec case. |
 | `default` | Jinja | `default(x, true)` also replaces a falsy value. |
 | `dictsort` | Jinja | See the spec case. |
-| `entry_names` | `scripts/renderer/template_filters/` | See the spec case. |
 | `entry_port` | `scripts/renderer/template_filters/` | See the spec case. |
 | `first` | Jinja | See the spec case. |
 | `format` | Jinja | See the spec case. |
-| `from_yaml` | `jinja_filters.py` | See the spec case. |
-| `from_yaml_all` | `jinja_filters.py` | Every document as a list; an empty document reads as `null`. |
-| `grafana_deploy_annotated` | `scripts/renderer/template_filters/` | See the spec case. |
-| `hash` | `jinja_filters.py` | Takes the algorithm's name, such as `sha256`. |
 | `homepage_href` | `scripts/renderer/template_filters/` | See the spec case. |
 | `homepage_widget_url` | `scripts/renderer/template_filters/` | See the spec case. |
 | `in_service_tier` | `scripts/renderer/template_filters/` | See the spec case. |
@@ -61,7 +55,6 @@ literal was checked once against ansible-core.
 | `ingress_probe_targets` | `scripts/renderer/template_filters/` | See the spec case. |
 | `int` | Jinja | See the spec case. |
 | `join` | Jinja | See the spec case. |
-| `lan_hostnames` | `scripts/renderer/template_filters/` | See the spec case. |
 | `length` | Jinja | See the spec case. |
 | `list` | Jinja | See the spec case. |
 | `longhorn_backup_name` | `scripts/renderer/template_filters/` | See the spec case. |
@@ -73,8 +66,6 @@ literal was checked once against ansible-core.
 | `max` | Jinja | See the spec case. |
 | `metrics_port` | `scripts/renderer/template_filters/` | See the spec case. |
 | `min` | Jinja | See the spec case. |
-| `netpol_caller_fences` | `scripts/renderer/template_filters/` | See the spec case. |
-| `netpol_callers` | `scripts/renderer/template_filters/` | See the spec case. |
 | `reject` | Jinja | See the spec case. |
 | `replace` | Jinja | See the spec case. |
 | `reverse` | Jinja | See the spec case. |
@@ -82,14 +73,12 @@ literal was checked once against ansible-core.
 | `selectattr` | Jinja | See the spec case. |
 | `sort` | Jinja | See the spec case. |
 | `string` | Jinja | See the spec case. |
-| `tier_priority_class` | `scripts/renderer/template_filters/` | See the spec case. |
 | `to_json` | `jinja_filters.py` | Keeps key order and escapes non-ASCII to `\uXXXX`. No `<` escape, unlike `tojson`. |
 | `tojson` | Jinja | Sorts keys and escapes `<`, `>`, `&` and `'` for HTML. |
 | `trim` | Jinja | See the spec case. |
 | `unique` | Jinja | See the spec case. |
 | `upper` | Jinja | See the spec case. |
 | `urlencode` | Jinja | See the spec case. |
-| `weekly_backup_group` | `scripts/renderer/template_filters/` | See the spec case. |
 
 ### Tests
 
@@ -106,13 +95,8 @@ a filter named as an argument of `map` does.
 
 ### Lookups
 
-| Lookup | Note |
-|---|---|
-| `file` | Reads a path. Strips trailing whitespace unless `rstrip=False`. |
-| `vars` | Reads a variable named at render time. |
-
-A payload reads another template through its builder, never through a lookup: `template` left the
-list with the manifest templates that embedded payloads.
+The renderer defines no `lookup`. A payload reads another template or file through its
+builder, and a template that calls `lookup` fails the render.
 
 ### Variable semantics
 

@@ -55,9 +55,9 @@ only the nested subcommands `scripts/diagnostics/probe_lib/ha.py:VERDICT_HA_SUBC
 `scripts/diagnostics/tests/probe_landing/test_probe_registry.py` checks that every `probe_lib`
 module with a `run_*`/`main` entry point is registered.
 
-### Measurements and invariant checks: `usage`, `vip-placement`, `readonly-rbac`, `stray-claims`, `uptime-robot`
+### Measurements and invariant checks: `usage`, `vip-placement`, `readonly-rbac`, `stray-claims`
 
-Five subcommands turn a fact an operator once had to remember into one they can re-derive. Each
+Four subcommands turn a fact an operator once had to remember into one they can re-derive. Each
 has its own test under `scripts/diagnostics/tests/`.
 
 - **`usage [--all]`** prints four tables from Prometheus and the live IngressRoutes
@@ -86,10 +86,6 @@ has its own test under `scripts/diagnostics/tests/`.
   `get`/`list` on Secrets and `create`/`delete` on pods, and exits 1 naming any verb it gained
   (`probe_lib/readonly_rbac.py`). A refused control verb exits 75, because then the denials
   prove nothing. A verb that got no `yes` or `no` exits 75 too.
-- **`uptime-robot`** lists the account's Uptime Robot monitors through the API, and exits 1
-  naming any id `docs/monitoring/alerting/uptime-robot-monitors.md` documents that is missing or paused
-  (`probe_lib/uptime_robot.py`). Its key is the SOPS key `uptimerobot_api_key`, which the
-  operator holds, so an agent session gets exit 75.
 - **`stray-claims`** exits 1 naming each live PersistentVolumeClaim that no role renders,
   such as a claim a retired role left Bound (`probe_lib/stray_claims.py`). It renders every
   k8s tag and lists the claims with one `kubectl get pvc`. A claim a role creates at run
@@ -853,9 +849,10 @@ still reads the command the session typed.
 Auto mode takes no rewrite. Its classifier reviews the call before the hook runs and
 refuses any call whose input a hook then changed. So in auto mode a `uv-python` rewrite becomes a
 `deny` whose reason names the rewritten command. The retry sends that command, which `uv-python`
-leaves as it is. In auto mode `uv-python` leaves a command alone, with no `deny`, when every
-program it would route is `python3 -c` or a here-document on stdin that imports only the standard
-library (`.claude/hooks/uv-python.py:_runs_on_the_host`).
+leaves as it is. In auto mode `uv-python` leaves a command alone, with no `deny`, when the host
+interpreter can run every program it would route (`.claude/hooks/uv-python.py:_runs_on_the_host`).
+Such a program is `python3 -c` or a here-document on stdin that imports only the standard library,
+or `python3` on a script at a literal absolute path outside every checkout.
 
 The rewrite rides in the same `hookSpecificOutput` as the verdict. Per the Claude Code 2.1.267
 bundle, a `deny` drops the `updatedInput` and the call keeps the text as typed, an `ask`
@@ -1109,23 +1106,6 @@ The hook prints SessionStart's JSON form, which splits its output by reader.
 other live sessions and the unlabelled-worktree prompt. `systemMessage` carries the operator's
 housekeeping, which the model never sees: the removable worktrees and the fan-out section.
 A failed `hooklib` import is reported in the fan-out section, so it reaches the operator only.
-
-### `fanout-stop` (Stop)
-
-It keeps a headless fan-out batch working until the batch names a PR or a blocker. It acts only
-in a batch worktree, as `_hook_common.batch_tree` decides, and prints nothing everywhere else.
-A batch worktree is a `fanout-<batch>` worktree that holds `.fanout/brief.md` or that git locks
-with the batch's unit name; `fanout_lib/launch.py` writes both. The lock sits outside the
-worktree, so a batch that deletes its brief stays a batch. There it *blocks* a stop whose final message carries neither a PR URL
-nor a line starting `needs input:` or `failed:`, and its reason names the open item. A counter
-in `.fanout/stop-blocks` caps it at three blocks per batch.
-
-The cause is how `claude -p` ends: a turn that ends in text with no tool call ends the process,
-and Opus progress reports (for example, one announcing that the PR comes next) sometimes end
-the turn. Under `claude -p` the Stop hook fires, and a `block` continues the session.
-`fanout.py place status` reads the same two patterns from the
-same final text. A batch reads `done` only with a PR URL, `needs-input` with a blocker line and
-`no-pr` otherwise.
 
 ## Worktree sessions
 

@@ -182,14 +182,6 @@ jobs:
     # the `workflow-runners-are-pinned` row of tests/repo/census_rows/test_census_rows_workflows.py.
     runs-on: ubuntu-26.04
     timeout-minutes: 20  # cap a wedged network hook so it can't burn to the 6h default
-    env:
-      # The Vale release the `vale` hook runs. The custom manager in renovate.json reads this
-      # annotation and moves the version and the digest in one PR. The digest is the sha256 of
-      # vale_<version>_Linux_64-bit.tar.gz, equal to the amd64 `vale` pin in
-      # hosts/packages/homelab-tools/package.yml (tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py).
-      # renovate: datasource=github-release-attachments depName=vale-cli/vale
-      VALE_VERSION: v3.32.0
-      VALE_SHA256: 2ef171fe912ba94b3d0c41460920140484704c78d5fcb21207b7279938124252
     steps:
       - uses: actions/checkout@v7.0.1
         timeout-minutes: 2
@@ -207,9 +199,9 @@ jobs:
         run: systemd-analyze --version
 
       # The `vale` prek hook is `language = "system"`, so it runs whatever binary is on PATH
-      # and there is none on a fresh runner. Version-pinned to match the workstation, because
-      # a style package's rules change between releases and a gate that passes locally and
-      # fails in CI is one people route around.
+      # and there is none on a fresh runner. It is the hosts' pin, because a style package's
+      # rules change between releases and a gate that passes locally and fails in CI is one
+      # people route around.
       #
       # `scripts/validate/vale.sh` with no filenames fetches the Google package into styles/,
       # which .gitignore excludes on purpose — see the entry there. Provisioning runs before
@@ -227,8 +219,6 @@ jobs:
         uses: $/.github/actions/pinned-tool
         with:
           tool: vale
-          version: ${{ env.VALE_VERSION }}
-          sha256: ${{ env.VALE_SHA256 }}
 
       # vale.sh's stamp skips `vale sync` when the restored package matches .vale.ini's pin.
       - name: Cache the Vale style package
@@ -496,19 +486,13 @@ jobs:
         timeout-minutes: 8
         run: uv run python scripts/validate/render_diff_gates.py --base HEAD^1
 
-      # Refuses a pin that decreases, a Longhorn bump that skips a minor release, or a bump touching
-      # more than the pin's role directory and docs.
+      # Refuses a pin that decreases, a Longhorn bump that skips a minor release, a bump touching
+      # more than the pin's role directory and docs, and a `k3s_version` move that keeps the old
+      # binary sum, which the `binary` gate mode compares each node with.
       - name: Cluster pin checks
         if: github.event_name == 'pull_request'
         timeout-minutes: 2
         run: uv run python scripts/validate/cluster_pins.py --base HEAD^1
-
-      # The `binary` gate mode compares each node's binary with the sum, so a bump keeping the old
-      # sum is refused.
-      - name: k3s binary sum co-change
-        if: github.event_name == 'pull_request'
-        timeout-minutes: 2
-        run: uv run python scripts/validate/k3s_binary_sum.py --base HEAD^1
 
   # GitHub fixes a matrix before any leg runs, so only a job ahead of it can leave unneeded legs
   # unstarted. It also fetches the test tables, once for the whole run, and hands them to the
@@ -738,11 +722,6 @@ jobs:
       UV_NO_GROUP: lint
       # Its scripts import only [project] dependencies (test_promote_runtime_imports.py).
       UV_NO_DEV: "1"
-      # Equal to flux_version in k8s/roles/flux and the amd64 pin in homelab-tools/package.yml; env
-      # so the cache key reads it.
-      # renovate: datasource=github-release-attachments depName=fluxcd/flux2
-      FLUX_VERSION: v2.10.2
-      FLUX_SHA256: bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544
     steps:
       - uses: actions/checkout@v7.0.1
         timeout-minutes: 2
@@ -784,15 +763,13 @@ jobs:
         run: |
           "$RUNNER_TEMP/leaks/gitleaks" dir out --config .gitleaks.toml --no-banner --redact
 
-      # The same FLUX_* pin as promote.yml's, so the CLI that checks the round trip is the CLI
-      # that publishes and the controllers' release. scripts/tests/test_renovate_flux_cli.py
-      # fails a drift.
+      # The hosts' pin, which scripts/tests/test_renovate_flux_cli.py holds equal to
+      # promote.yml's, so the CLI that checks the round trip is the CLI that publishes and the
+      # controllers' release.
       - name: Fetch the pinned flux CLI and check its sha256
         uses: $/.github/actions/pinned-tool
         with:
           tool: flux
-          version: ${{ env.FLUX_VERSION }}
-          sha256: ${{ env.FLUX_SHA256 }}
 
       - name: Probe the pinned flux CLI's substitution on fixtures
         run: |
@@ -866,11 +843,6 @@ jobs:
       # renovate: datasource=github-release-attachments depName=kubernetes-sigs/kind
       KIND_VERSION: v0.33.0
       KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
-      # Equal to flux_version in k8s/roles/flux and the amd64 pin in homelab-tools/package.yml; env
-      # so the cache key reads it.
-      # renovate: datasource=github-release-attachments depName=fluxcd/flux2
-      FLUX_VERSION: v2.10.2
-      FLUX_SHA256: bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544
     steps:
       - uses: actions/checkout@v7.0.1
         timeout-minutes: 2
@@ -917,30 +889,12 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
         with:
           tool: flux
-          version: ${{ env.FLUX_VERSION }}
-          sha256: ${{ env.FLUX_SHA256 }}
-
-      # sops comes from the hosts' pin in homelab-tools' package.yml, so this job holds no drifting
-      # copy.
-      - name: Read the sops pin
-        id: sops
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
-        run: |
-          set -euo pipefail
-          tools=hosts/packages/homelab-tools/package.yml
-          sops_version=$(awk '/^  sops:/ {s=1} s && /version:/ {print $2; exit}' "$tools")
-          sops_sha256=$(awk '/^  sops:/ {s=1} s && /sha256:/ {print $2; exit}' "$tools")
-          [ -n "$sops_version" ] && [ -n "$sops_sha256" ]
-          echo "version=$sops_version" >> "$GITHUB_OUTPUT"
-          echo "sha256=$sops_sha256" >> "$GITHUB_OUTPUT"
 
       - name: Fetch the pinned sops and check its sha256
         uses: $/.github/actions/pinned-tool
         if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
         with:
           tool: sops
-          version: ${{ steps.sops.outputs.version }}
-          sha256: ${{ steps.sops.outputs.sha256 }}
 
       - name: Fetch the pinned kind and check its sha256
         uses: $/.github/actions/pinned-tool
@@ -1174,12 +1128,6 @@ jobs:
       tools-key: ${{ steps.tools-key.outputs.key }}
       arm64-tools: ${{ steps.arm64.outputs.built }}
     env:
-      # The custom manager in renovate.json reads this annotation and moves the version and the
-      # digest in one PR. The digest is the sha256 of nfpm_<version>_Linux_x86_64.tar.gz, which
-      # Renovate reads from the release's checksums.txt.
-      # renovate: datasource=github-release-attachments depName=goreleaser/nfpm
-      NFPM_VERSION: v2.49.2
-      NFPM_SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
       # Skips pyproject.toml's `lint` group, which no step here runs (test_ci_lint_group.py).
       UV_NO_GROUP: lint
       # Its scripts import only [project] dependencies (test_promote_runtime_imports.py).
@@ -1197,8 +1145,6 @@ jobs:
         uses: $/.github/actions/pinned-tool
         with:
           tool: nfpm
-          version: ${{ env.NFPM_VERSION }}
-          sha256: ${{ env.NFPM_SHA256 }}
 
       # Each side renders with the renderer in its own tree, so a renderer change that alters a
       # render shows as a diff. The base tree is a worktree at the merge base.
