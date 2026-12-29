@@ -335,8 +335,7 @@ scrape_configs:
           origin: daniel-box
           instance: daniel-box
   # The keep on containerPort 6060 selects the sidecar: pod-role SD emits one target per
-  # declared port. Needs the per-app grant k8s/roles/netpol-baseline/builder.py:crowdsec_sidecars writes; grant and
-  # job work as a pair.
+  # declared port.
 {% for app in crowdsec_k8s_sidecar_agents %}
   - job_name: crowdsec-{{ app }}-agent
     scrape_interval: 1m
