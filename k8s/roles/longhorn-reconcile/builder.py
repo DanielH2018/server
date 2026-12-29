@@ -52,7 +52,7 @@ def configmap(ctx: Context) -> Manifest:
 
 
 def cronjob(ctx: Context) -> Manifest:
-    """The hourly job, which merge-patches a Volume CR that must move and nothing else.
+    """The hourly job, which merge-patches a Volume CR's tier or snapshot limit and nothing else.
 
     `concurrencyPolicy: Forbid` keeps two scheduled runs off each other. The gate Job Flux
     copies from this jobTemplate (`flux_cronjob_gates`) has no ownerReference to the CronJob,
@@ -71,6 +71,10 @@ def cronjob(ctx: Context) -> Manifest:
         "env": [
             {"name": "RECONCILE_NAMESPACE", "value": ctx["k8s_longhorn_namespace"]},
             {"name": "RECONCILE_TIERS_FILE", "value": "/config/tiers.json"},
+            {
+                "name": "RECONCILE_SNAPSHOT_LIMIT_CLAIMS",
+                "value": " ".join(ctx["longhorn_reconcile_k8s_snapshot_limit_claims"]),
+            },
             # The API server's CA, which the automounted token volume carries.
             {
                 "name": "SSL_CERT_FILE",
@@ -214,19 +218,16 @@ def rbac(ctx: Context) -> list[Manifest]:
 
 
 def admission_policy(ctx: Context) -> list[Manifest]:
-    """Keeps a Longhorn Volume's owners out of reach of the two jobs that may patch it.
+    """Keeps a Longhorn Volume's owners out of reach of the job that may patch it.
 
-    An owner decides when Kubernetes deletes an object, and neither job holds `delete`. Longhorn
-    generates Volume names, so RBAC cannot narrow either grant by name.
+    An owner decides when Kubernetes deletes an object, and the job holds no `delete`. Longhorn
+    generates Volume names, so RBAC cannot narrow the grant by name.
 
     The policy names no other field. Longhorn's own webhook fills empty `spec` fields on every
     update, so a rule that lists the fields a job may change would refuse the job after an
     upgrade adds one.
     """
-    accounts = [
-        f"system:serviceaccount:{ctx['k8s_longhorn_namespace']}:{NAME}",
-        f"system:serviceaccount:{ctx['k8s_namespace']}:jellyfin-snapshot-cap",
-    ]
+    accounts = [f"system:serviceaccount:{ctx['k8s_longhorn_namespace']}:{NAME}"]
     name = "longhorn-volume-owners"
     policy = {
         "apiVersion": "admissionregistration.k8s.io/v1",

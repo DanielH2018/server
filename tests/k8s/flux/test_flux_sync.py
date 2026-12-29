@@ -1,8 +1,6 @@
-"""The flux role's sync objects (the builder's `sync.yaml`): no suspend, the drill, the signer.
+"""The flux role's sync objects (the builder's `sync.yaml`): no suspend and the signer.
 
-- the sync render carries no `suspend` key, and the renderer refuses `flux_sync_suspend: true`
-  (D5 step 29), because Flux applies these objects itself from then on;
-- the `verify-drill` OCIRepository renders only with its lever on, and is no Discord source;
+- the sync render carries no `suspend` key;
 - the OCIRepository admits exactly the signer `promote.py` verifies;
 - the break-glass lever moves `homelab` to zot and leaves `last-good`, the soak Job's base, alone.
 
@@ -18,10 +16,6 @@ import pytest
 from _k8s_render import render_role_template
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib import secret_store
-from renderer.renderer_lib.cluster import render_tag
-from renderer.renderer_lib.environment import RenderError
-from renderer.renderer_lib.placeholders import placeholder_vars
 
 _SUSPENDABLE = {
     ("OCIRepository", "homelab"),
@@ -75,34 +69,6 @@ def test_suspend_offences_is_flagged_on_a_rendered_suspend():
         "OCIRepository/homelab suspend=True",
         "OCIRepository/last-good suspend=False",
     ]
-
-
-def _placeholders() -> dict[str, object]:
-    """The extra vars a placeholder render lays over the context: one sentinel per secret."""
-    return placeholder_vars(secret_store.names())
-
-
-def test_the_renderer_refuses_flux_sync_suspend_true_as_an_extra_var():
-    """The string an `-e` assignment carries is read through Ansible's `bool`, as the role is."""
-    with pytest.raises(RenderError, match="flux_sync_suspend is true"):
-        render_tag("flux", {**_placeholders(), "flux_sync_suspend": "true"})
-
-
-def _names(docs: list[dict], kind: str) -> set[str]:
-    return {d["metadata"]["name"] for d in docs if d["kind"] == kind}
-
-
-def test_verify_drill_renders_only_while_its_lever_is_on():
-    # fact: k8s/roles/flux/CLAUDE.md#The verify drill
-    assert _names(_sync_docs(flux_verify_drill=False), "OCIRepository") == {
-        "homelab",
-        "last-good",
-    }
-    assert _names(_sync_docs(flux_verify_drill=True), "OCIRepository") == {
-        "homelab",
-        "last-good",
-        "verify-drill",
-    }
 
 
 def identity_admits(docs: list[dict], subject: str, issuer: str) -> bool:

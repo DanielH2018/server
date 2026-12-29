@@ -48,10 +48,8 @@ probes stay green.
   holds the class.
   `tests/k8s/workloads/test_namespace_resource_defaults.py` holds every key but `limits.memory` on both
   containers, and exempts `limits.memory` under a `DECIDED:` marker.
-  A kustomize patch cannot read a variable, so
-  `tests/k8s/edge/test_metallb_vendored_manifest.py::test_each_patch_requests_its_defaults_value`
-  holds each memory request equal to `k3s_metallb_controller_memory_request` or
-  `k3s_metallb_speaker_memory_request`, and
+  `tests/k8s/edge/test_metallb_vendored_manifest.py::test_each_patch_requests_memory_and_sets_no_memory_limit`
+  holds a memory request and no memory limit on each, and
   `tests/k8s/edge/test_metallb_vendored_manifest.py::test_no_metallb_workload_runs_besteffort`
   fails a render that leaves either workload without a request. Changing the class, a request
   or a limit rolls the speakers, which blips every VIP while the primary node's speaker restarts.

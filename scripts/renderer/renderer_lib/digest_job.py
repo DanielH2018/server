@@ -52,7 +52,6 @@ def digest_job(
     configmap: str | None = None,
     container: str = "verify",
     annotations: Mapping[str, str] | None = None,
-    token: bool = False,
     pod_security: Manifest | None = None,
     resources: Manifest | None = None,
     volumes: Sequence[tuple[Manifest, Manifest]] = (),
@@ -76,8 +75,6 @@ def digest_job(
         configmap: The ConfigMap's name before the digest. None for `name`.
         container: The container's name. The script mounts at `/<container>`.
         annotations: The Job's annotations, `homelab/job-kind` among them.
-        token: Mount the ServiceAccount's token, for a script that calls the Kubernetes
-            API with the grant its own `sa` holds.
         pod_security: The pod's `securityContext`. None runs it as nobody.
         resources: The container's `resources`.
         volumes: Each further pod volume, paired with the container's mount of it.
@@ -91,7 +88,7 @@ def digest_job(
             "metadata": {"labels": {"app": sa}},
             "spec": {
                 "serviceAccountName": sa,
-                **({} if token else {"automountServiceAccountToken": False}),
+                "automountServiceAccountToken": False,
                 "restartPolicy": "Never",
                 "enableServiceLinks": False,
                 "securityContext": copy.deepcopy(pod_security or NOBODY),

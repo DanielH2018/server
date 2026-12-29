@@ -393,7 +393,6 @@ containers_list:
     port: 51821
     udp_port: 51820
     auth_tier: one_factor
-    default_dns: "{{ dns_k8s_vip }}"
 
   - name: code-server
     weekly_backup_claims: {code-server-workspace: 0}  # Sun
@@ -463,7 +462,6 @@ containers_list:
     # fence also gives homepage a path to silence an alert.
     homepage_widget: true
   - name: lidarr
-    platform: k8s
     # DECIDED: the weekly tier stays; the operator accepted a ~9-day recovery point for lidarr.db on 2026-12-10.
     weekly_backup_claims: {lidarr-backups: 6}  # Sat, after Lidarr's Friday zip
     no_backup_claims:

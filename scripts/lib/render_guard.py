@@ -60,7 +60,6 @@ __all__ = [
     "StrictChainableUndefined",
     "StubUndefined",
     "dump_numbered",
-    "entry_tags",
     "host_files",
     "host_layer",
     "k8s_services",
@@ -252,17 +251,6 @@ HOST_VARS_IN_TREE = HOST_VARS.relative_to(REPO).as_posix()
 SERVICES_IN_TREE = K8S_SERVICES.relative_to(REPO).as_posix()
 
 
-def entry_tags(entry: dict) -> list[str]:
-    """The tags one service entry selects under.
-
-    An entry's own ``tags`` win, else its ``name`` alone. Every tag reader goes through here, or
-    an entry that overrides its tags is validated against a name that no longer selects it. One
-    definition, because ``deploy_tags.service_tags`` reads the working tree, and
-    ``service_tags_at`` below reads a git ref.
-    """
-    return list(entry.get("tags") or [entry["name"]])
-
-
 def k8s_services_at(ref: str, cwd: Path) -> tuple[ContainerEntry, ...]:
     """The entries of ``k8s/services.yml`` AT ``ref``, read with git.
 
@@ -283,4 +271,4 @@ def k8s_services_at(ref: str, cwd: Path) -> tuple[ContainerEntry, ...]:
 
 def service_tags_at(ref: str, cwd: Path) -> set[str]:
     """Every name that selects a service AT ``ref``."""
-    return {tag for entry in k8s_services_at(ref, cwd) for tag in entry_tags(entry)}
+    return {entry.name for entry in k8s_services_at(ref, cwd)}
