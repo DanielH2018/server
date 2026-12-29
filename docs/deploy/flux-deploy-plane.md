@@ -801,7 +801,7 @@ three checks hold it there:
   without one holds again at the next `decide`. `probe.py landing` prints the cause beside
   `DEPLOY_HOLD`. The `promote` job posts the hold to the `discord_alert_webhook` channel from a
   step after Decide, which holds the webhook and no token.
-- **`land-wait`.** `promote.py land-wait` leaves a tag suspended at the merge commit out of
+- **`land-wait`.** `promote_lib/wait.py:land_wait` leaves a tag suspended at the merge commit out of
   the wait, and `land.sh` leaves it out of the health gate. When every tag it waits on is
   suspended, it ends with the verdict `suspended` rather than polling to `gave-up`, and
   `land.sh` prints `nothing-to-deploy` for it (`docs/deploy/landing/landing.md`).

@@ -234,7 +234,7 @@ command once the rule clears. `queue_machine.schedule` owns the rules, as one pu
   another landing holds a slot, so one landing at a time waits out the window.
 
 The window's rule counts only the landings that hold a slot. A landing gives its slot up once
-`promote.py land-wait` reads its merge commit's `digests.json` and the changed set reads
+`promote_lib/wait.py:land_wait` reads its merge commit's `digests.json` and the changed set reads
 `homelab` alone, because it gates no tag. It waits on to its verdict without the slot, and
 still ends `deploy-failed` on a hold or a failed promotion. A landing whose changed set names
 a tag, or is not read yet, or is widened because a `digests.json` is missing or unreadable,
@@ -824,7 +824,7 @@ Four cases wait without a comparison, or whatever it says:
 A PR of documents and tests alone needs no render
 (`lib/path_kinds.py:moves_the_bundle`).
 
-`land.sh` runs `promote.py land-wait <merge commit>`. The wait never follows one
+`land.sh` runs `promote_lib/wait.py:land_wait` on the merge commit. The wait never follows one
 `promote` run, because GitHub may evict a queued run and a later run may promote a newer commit.
 Instead it reads the cluster every 30 seconds:
 
@@ -1248,7 +1248,7 @@ and the line names each input it saw. It ends `settled` when nothing failed. It 
 
 ### What the gate catches that promote's verdict and the soak do not
 
-The gate stays a separate step after `promote.py land-wait`, because it reads things the
+The gate stays a separate step after `land_wait`, because it reads things the
 soak never reads. Its probe half requires a fresh `probe_success` of 1 for each ingress route,
 and the soak sees only the probe of a home-critical route with no SSO in front, once
 `IngressProbeFailedCritical` fires. A warning-tier route's `IngressProbeFailed` is a warning,

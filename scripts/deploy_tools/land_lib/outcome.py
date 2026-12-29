@@ -61,7 +61,7 @@ class Cause(StrEnum):
     The verdict alone cannot tell a tag nothing applies from a held promotion or a failed soak,
     and each of those needs a different next action.
 
-    PROMOTE_* NAME HOW A WAIT ON PROMOTION ENDED (`promote.py land-wait`), for a PR whose tag
+    PROMOTE_* NAME HOW A WAIT ON PROMOTION ENDED (`promote_lib/wait.py:land_wait`), for a PR whose tag
     Flux applies. `promote-held` is DEPLOY_HOLD holding, beside `deploy-failed`.
     `soak-failed` is R's `flux/soak` reading a `failure` that the `soak` Kustomization
     confirms, beside `deploy-failed`, read before `verify` writes the hold that would end the

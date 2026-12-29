@@ -128,7 +128,7 @@ still running (`LAND_HANDOFF_UNIT` below); a re-run waits on it again. `unbuilt`
 host's `deferred` when the builder reports a failing reason and has published no package of
 that host at or after the merge, so no updater fire can apply it: fix the builder (`probe.py
 builder`), then re-run. Bad arguments (64) print no verdict.
-A PR whose tag Flux applies waits on `promote.py land-wait`, whose verdicts are settled |
+A PR whose tag Flux applies waits on `promote_lib/wait.py:land_wait`, whose verdicts are settled |
 deploy-failed | gave-up | suspended. A tag suspended at the merge commit applies nothing
 until a PR resumes it, so the wait and the gate leave it out. `suspended` means every such
 tag of the PR is suspended; the landing prints `nothing-to-deploy` and exits 0, unless a host
