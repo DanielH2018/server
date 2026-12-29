@@ -382,12 +382,8 @@ Flux would apply the suspend to its own source and could never fetch the commit 
 it. To stop all reconciliation, suspend the `OCIRepository` `homelab` by hand, as *Recovering
 Flux by hand* says, with its resume beside it.
 
-The signature drill uses a lever. `flux_verify_drill: true` renders an `OCIRepository`
-`verify-drill`, which follows the unsigned tag that a `verify_drill` dispatch of `promote`
-pushes, and must read Ready=False with a verification error. Setting the lever back to `false`
-drops the object from the render, and `flux-deferred`'s prune deletes it. `flux-deferred`
-renders `wait: true`, so the check after a Flux upgrade applies the object by hand instead:
-*After each Flux upgrade, run the signature drill* under *Upgrading Flux*.
+The signature drill applies `verify-drill` by hand, as *After each Flux upgrade, run the
+signature drill* under *Upgrading Flux* says.
 
 ## Recovering Flux by hand
 
@@ -767,9 +763,7 @@ without a conflict.
 The `bootstrap-*` rows of `tests/repo/census_rows/test_runbook_rules.py` fail this section when the
 root's apply comes before the restore step, when a hand apply lacks
 `--field-manager=kustomize-controller`, and when a step names `reset_to_last_good` without its
-condition and the recorded exception. They also refuse, on any line of the section, fenced
-lines included, these forms: a local deploy script, an `ansible-playbook` run, a hand suspend of the
-root and the `flux_sync_suspend` key set to `true`.
+condition and the recorded exception.
 
 ### Why the root is withheld, not suspended
 

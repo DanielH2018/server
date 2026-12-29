@@ -395,7 +395,7 @@ the daemon, then restart the host:
 
 ```bash
 sudo pkill -u claude -f 'claude daemon run'
-sudo systemctl restart claude-rc.service
+sudo systemctl restart homelab-claude-rc.service
 ```
 
 A daemon is not a problem in itself: a `claude-agents` session's daemon runs as `claude` beside
@@ -408,7 +408,7 @@ From the phone, a session prints `id` (it must show `claude`), names the entries
 `/a/daniel-box-claude/`, which proves the artifacts pod can traverse to the file. As `ubuntu`,
 `cat` of both new files succeeds. A permission error on the memory file means Claude Code created
 it `0600`, which `UMask=0027` cannot widen, so file a finding with `findings.py open`.
-`journalctl -u claude-memory-sync` shows a run that copied the file to daniel-server.
+`journalctl -u homelab-claude-memory-sync` shows a run that copied the file to daniel-server.
 
 To roll back, set `claude_code_user: ubuntu`. A `User=` change restarts the host and drops its
 live sessions.
