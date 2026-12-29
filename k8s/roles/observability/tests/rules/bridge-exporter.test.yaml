@@ -677,8 +677,6 @@ tests:
     input_series:
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="arr_queue"}
         values: "0x5"
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="ha_heartbeat"}
-        values: "0x5"
     alert_rule_test:
       - eval_time: 1m
         alertname: ArrQueueNeedsReview
@@ -697,29 +695,12 @@ tests:
                 An arr API that stays
                 unreachable past ARR_FETCH_CONSECUTIVE cycles pages the same way. The monitor-bridge
                 log in the homelab namespace names the release and the app.
-      - eval_time: 1m
-        alertname: HomeAssistantAutomationsStalled
-        exp_alerts:
-          - exp_labels:
-              job: monitor-bridge
-              instance: monitor-bridge.homelab.svc:9181
-              check: ha_heartbeat
-              severity: warning
-              service: home-assistant
-            exp_annotations:
-              summary: 'home-assistant: the scheduler heartbeat is stale, or HA banned an IP.'
-              description: >-
-                Either HA is up with its automations not running, or HA banned an IP in the last
-                hour. A ban of a cluster gateway locks out everything behind it, so read
-                /config/ip_bans.yaml on a ban.
 
-  # One ungated row down with the others up fires that row's rule alone, on its first 0 sample.
+  # The ungated row down fires its rule on its first 0 sample.
   - interval: 1m
     input_series:
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="arr_queue"}
         values: "1x2 0x3"
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="ha_heartbeat"}
-        values: "1x5"
     alert_rule_test:
       - eval_time: 2m
         alertname: ArrQueueNeedsReview
@@ -741,9 +722,6 @@ tests:
                 An arr API that stays
                 unreachable past ARR_FETCH_CONSECUTIVE cycles pages the same way. The monitor-bridge
                 log in the homelab namespace names the release and the app.
-      - eval_time: 5m
-        alertname: HomeAssistantAutomationsStalled
-        exp_alerts: []
 
   - interval: 1m
     input_series: []
@@ -751,7 +729,75 @@ tests:
       - eval_time: 5m
         alertname: ArrQueueNeedsReview
         exp_alerts: []
+
+  # THE HA HEARTBEAT (`for: 5m`). The stamp stops at t=0, passes 300s at the 6m evaluation
+  # and fires at 11m.
+  - interval: 1m
+    input_series:
+      - series: hass_last_updated_time_seconds{job="home-assistant",instance="home-assistant.homelab.svc:8123",entity="input_datetime.ha_heartbeat"}
+        values: "0x20"
+      - series: up{job="home-assistant",instance="home-assistant.homelab.svc:8123"}
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HomeAssistantAutomationsStalled
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: HomeAssistantAutomationsStalled
+        exp_alerts:
+          - exp_labels:
+              job: home-assistant
+              severity: warning
+              service: home-assistant
+            exp_annotations:
+              summary: 'home-assistant: the scheduler heartbeat is stale or missing.'
+              description: >-
+                Home Assistant answers its scrape, but input_datetime.ha_heartbeat, which its
+                automation stamps every minute, is over 5 minutes old or missing. Read
+                automation.ha_heartbeat's state and Home Assistant's log.
+
+  # A stamp written every minute stays quiet.
+  - interval: 1m
+    input_series:
+      - series: hass_last_updated_time_seconds{job="home-assistant",instance="home-assistant.homelab.svc:8123",entity="input_datetime.ha_heartbeat"}
+        values: "0+60x20"
+      - series: up{job="home-assistant",instance="home-assistant.homelab.svc:8123"}
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HomeAssistantAutomationsStalled
+        exp_alerts: []
+
+  # A missing stamp pages while HA answers its scrape.
+  - interval: 1m
+    input_series:
+      - series: up{job="home-assistant",instance="home-assistant.homelab.svc:8123"}
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HomeAssistantAutomationsStalled
+        exp_alerts: []
       - eval_time: 5m
+        alertname: HomeAssistantAutomationsStalled
+        exp_alerts:
+          - exp_labels:
+              job: home-assistant
+              severity: warning
+              service: home-assistant
+            exp_annotations:
+              summary: 'home-assistant: the scheduler heartbeat is stale or missing.'
+              description: >-
+                Home Assistant answers its scrape, but input_datetime.ha_heartbeat, which its
+                automation stamps every minute, is over 5 minutes old or missing. Read
+                automation.ha_heartbeat's state and Home Assistant's log.
+
+  # An HA that cannot be scraped loses the stamp too, and ScrapeTargetDown names it.
+  - interval: 1m
+    input_series:
+      - series: up{job="home-assistant",instance="home-assistant.homelab.svc:8123"}
+        values: "0x20"
+    alert_rule_test:
+      - eval_time: 15m
         alertname: HomeAssistantAutomationsStalled
         exp_alerts: []
 

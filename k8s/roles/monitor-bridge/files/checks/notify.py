@@ -134,7 +134,7 @@ def check_discord(
     empty URL is skipped; all empty -> disabled (stays up), like
     check_n8n. Also probes the alert-email 2nd channel (email_backstop) — the independent delivery
     path this same monitor relies on when its Discord webhook is dead — so a silently revoked SMTP
-    credential surfaces here too. Streak hysteresis (DISCORD_CONSECUTIVE, like check_ha_heartbeat):
+    credential surfaces here too. Streak hysteresis (DISCORD_CONSECUTIVE):
     this check reaches the public internet (webhooks + SMTP), so a single transient non-200 / network
     blip pushes `up` with a streak msg and only the Nth straight failure pages — a genuinely dead
     webhook or SMTP credential stays bad and pages. `smtp_login` is the email backstop's login,

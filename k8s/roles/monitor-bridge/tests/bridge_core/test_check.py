@@ -3,8 +3,7 @@
 A row that cannot reach B2 or the WAN must report "cannot tell", never "down" — otherwise one
 unreachable dependency fires every row that reads it at once. These tests drive `run_once()` end
 to end with a fake source and a fake export, so they fail when the wiring changes rather than
-when the logic does. The gate column's membership is `test_check_table.py`, and the exporter
-suppression is `test_check_exporters.py`.
+when the logic does. The gate column's membership is `test_check_table.py`.
 """
 
 from dataclasses import replace

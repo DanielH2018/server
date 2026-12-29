@@ -20,7 +20,7 @@ from verdicts.host import speedtest_verdict
 def check_speedtest(cfg: Config, src: Sources) -> tuple[bool, str]:
     """Judge speedtest-tracker's newest result row (the SPEEDTEST_* env block in bridge/config_host.py).
 
-    Empty URL/token -> disabled (stays up), like check_ha_heartbeat.
+    Empty URL/token -> disabled (stays up), like check_n8n.
 
     NO CONSECUTIVE-CYCLE HYSTERESIS ON THE VERDICT, deliberately. The app runs every 6h and
     this loop every 5 min, so a cycle streak would re-read the
@@ -31,8 +31,7 @@ def check_speedtest(cfg: Config, src: Sources) -> tuple[bool, str]:
     newest row on sight.
 
     The FETCH failure does ride a cycle streak, because the app restarting under a deploy is a
-    genuine transient — the same split check_ha_heartbeat draws, for the same reason. `speedtest`
-    is also in STARTUP_GRACE, which covers the post-reboot cycle where the app has not finished
+    genuine transient. `speedtest` is also in STARTUP_GRACE, which covers the post-reboot cycle where the app has not finished
     booting.
     """
     if not cfg.SPEEDTEST_URL or not cfg.SPEEDTEST_TOKEN:

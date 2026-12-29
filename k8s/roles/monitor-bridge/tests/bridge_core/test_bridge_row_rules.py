@@ -7,8 +7,7 @@ The rules file is hand-written, and this test joins it to `check_table.CHECKS`. 
   bridge (operator ruling 2026-10-23);
 - the rule has `for: 10m` exactly when the row is `startup_grace`, a reachability gate or a row
   behind one (operator rulings 2026-10-31 and 2026-11-02).
-  An in-body streak (`arr_queue`, `ha_heartbeat`) holds one arm that a `for:` would widen to the
-  whole row;
+  An in-body streak (`arr_queue`) holds one arm that a `for:` would widen to the whole row;
 - a row behind a reachability gate carries that gate's `requires` label and shares the gate
   rule's group, so the rendered Alertmanager inhibit rule reaches it;
 - `runbook_url` links the page the `runbook` column names. On `alert-runbooks` the anchor is
@@ -245,7 +244,7 @@ MUTATIONS = {
     "a grace rule loses its for": ("n8n", _drop("for")),
     "the WAN gate loses its for": ("wan_reachable", _drop("for")),
     "a WAN dependent gets a shorter for": ("discord", _set("for", "5m")),
-    "an ungated rule gains a for": ("ha_heartbeat", _set("for", "5m")),
+    "an ungated rule gains a for": ("arr_queue", _set("for", "5m")),
     "an ungated rule gains requires": ("arr_queue", _label("requires", "wan")),
     "a dependent loses requires": ("b2_storage", _label("requires", None)),
     "service names the bridge": ("arr_queue", _label("service", "monitor-bridge")),

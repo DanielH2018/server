@@ -11,7 +11,7 @@ an annotation query that matches nothing exactly as it renders one with no deplo
 So the things worth pinning are the joins, not the parts. A test that only checked "land-wait
 sends a line" would pass while the query looked for a different string.
 
-This is the same failure class as HA_BAN_SELECTOR, which shipped selecting on an `app` label
+This is the same failure class as a Loki selector that once shipped selecting on an `app` label
 the shipper does not emit and reported "no ip_ban events" through a window containing a real ban.
 """
 

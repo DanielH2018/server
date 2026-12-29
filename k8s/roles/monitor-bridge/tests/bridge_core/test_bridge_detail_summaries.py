@@ -24,7 +24,6 @@ DETAIL_ROWS = frozenset(
         "cloudflare_ips_drift",
         "discord",
         "dotfiles_mac_test",
-        "ha_heartbeat",
         "ha_repairs",
         "ha_trusted_proxies",
         "healthchecks_drift",

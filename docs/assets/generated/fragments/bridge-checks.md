@@ -5,7 +5,6 @@
 | `arr_queue` | none |  |  |
 | `prowlarr_indexers` | `startup_grace` |  |  |
 | `maintainerr` | none |  |  |
-| `ha_heartbeat` | none |  |  |
 | `ha_trusted_proxies` | `startup_grace` |  |  |
 | `ha_repairs` | `startup_grace` |  |  |
 | `speedtest` | `startup_grace` |  |  |

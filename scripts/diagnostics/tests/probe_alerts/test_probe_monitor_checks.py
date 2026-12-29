@@ -1,7 +1,7 @@
 """Tests for `probe.py monitors --checks`, the per-check verdict view.
 
-The series are in the shape Prometheus returns for `monitor_checks.CHECK_QUERY`; the streak
-line is one monitor-bridge logged on 2026-11-15.
+The series are in the shape Prometheus returns for `monitor_checks.CHECK_QUERY`, and the streak
+line in the shape monitor-bridge logs.
 """
 
 import argparse
@@ -13,8 +13,8 @@ from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
 
 NOW = 1794777200.0
 STREAK = (
-    "OK   ha_heartbeat - down streak 1/2 (deploy/restart grace): HA API unreachable: "
-    "home-assistant.homelab.svc.cluster.local:8123: <urlopen error timed out>"
+    "OK   arr_queue - down streak 1/3 (deploy/restart grace): sonarr: "
+    "<urlopen error timed out>"
 )
 
 
@@ -88,16 +88,16 @@ def test_a_run_older_than_its_deadline_is_stale_and_fails():
 
 
 def test_a_streak_line_from_the_rows_newest_cycle_is_its_note():
-    rows = monitor_checks.rows_of(_check("ha_heartbeat", age=60))
+    rows = monitor_checks.rows_of(_check("arr_queue", age=60))
     held = monitor_checks.streaks([(int((NOW - 62) * 1e9), STREAK)], rows)
-    assert held == {"ha_heartbeat": "down streak 1/2"}
-    text, code = _report(_check("ha_heartbeat", age=60), held=held)
+    assert held == {"arr_queue": "down streak 1/3"}
+    text, code = _report(_check("arr_queue", age=60), held=held)
     assert code == PROBE_OK
-    assert _line(text, "ha_heartbeat").endswith("down streak 1/2")
+    assert _line(text, "arr_queue").endswith("down streak 1/3")
 
 
 def test_a_streak_line_from_an_older_cycle_is_dropped():
-    rows = monitor_checks.rows_of(_check("ha_heartbeat", age=60))
+    rows = monitor_checks.rows_of(_check("arr_queue", age=60))
     assert monitor_checks.streaks([(int((NOW - 360) * 1e9), STREAK)], rows) == {}
 
 

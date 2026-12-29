@@ -44,8 +44,8 @@ member. This table is generated from that column.
 --8<-- "assets/generated/fragments/bridge-gate-sets.md"
 
 - **There is no Loki gate.** A Loki fault pages from the `loki-homelab` ruler's
-  `LokiHomelabMetricsMissing`. `ha_heartbeat` reads Loki and fails open on a Loki error, so it keeps
-  its own verdict and sits in no gate set.
+  `LokiHomelabMetricsMissing`. `maintainerr`, the one row that reads Loki, reads `up` on a Loki
+  error.
 - **`b2_reachable`**: the gate runs one `b2_authorize_account` (Class C) and one
   `b2_download_file_by_name` (Class B) per `B2_PROBE_INTERVAL_S` (1800 s) with a BILLED outcome
   cached, because the fault it detects is a transaction cap. The first refusal is probed again on the
