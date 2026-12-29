@@ -16,8 +16,6 @@ redact:
   fails. This stage is unscoped, because other workloads hold Discord webhook URLs too.
 - Home Assistant's `/api/webhook/<id>` in Traefik's access lines. A `mobile_app` registration's id
   authenticates the companion app.
-- PeaNUT's `AUTH_SECRET`. PeaNUT prints it at every start, whether it generated the secret or read it
-  from the environment.
 - Credentials in query parameters in the `access-log-rotate` container's Traefik lines: `api_key` and
   `apikey` in any letter case, `access_token`, `token`, `code`, `jwt` and `authSig`, plus the
   Subsonic `u`, `t`, `s` and `p` under `/rest/` only, because `p=` is pagination elsewhere. The

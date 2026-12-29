@@ -213,18 +213,6 @@ loki.process "pods" {
     }
   }
 
-  // Redact PeaNUT's session-signing secret, which it prints at every start: `Generated new
-  // AUTH_SECRET: <secret>` when the env var is unset, `AUTH_SECRET already exists: <secret>`
-  // when it is set (upstream src/server/auth-config.ts). Setting AUTH_SECRET therefore does not
-  // stop the line; this stage is the only fix.
-  stage.match {
-    selector = "{container=\"peanut\"}"
-    stage.replace {
-      expression = "AUTH_SECRET(?: already exists)?: ([A-Za-z0-9+/=]+)"
-      replace    = "<redacted>"
-    }
-  }
-
   // Redact credential-bearing query parameters out of Traefik's access log. The sidecar's
   // stdout copy carries the full request line in `RequestPath`, query string included. As
   // above, only the capture group goes, so the parameter name stays countable and the rest of
