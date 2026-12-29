@@ -101,6 +101,10 @@ scrape job. This table is generated from that column.
   an age, so the series stay the same across cycles. `homelab_domain_registration_expiry_days` carries
   no label: `cli.main()` sets it after each cycle from the `domain_registration` row's cached RDAP
   expiry, and it is absent until a read succeeds.
+  `homelab_log_alert{alertstate="firing", alertname, service, severity}` is 1 for each alert the
+  `loki-homelab` ruler holds firing, read each cycle from its `/prometheus/api/v1/alerts`. The Alert
+  History board and `probe.py alerts` read it beside `ALERTS`. A rule's other labels are dropped, so
+  one alert on two hosts is one series.
 - **The deploy-pipeline family.** `files/deploy_pipeline.py` reads `promote`'s state after every check
   has run and serves its gauges on `monitor_bridge_deploy_pipeline_port` through the Service that
   `k8s/roles/monitor-bridge/builder.py:manifests` writes. observability's `deploy-pipeline` scrape job
@@ -184,7 +188,8 @@ scrape job. This table is generated from that column.
 | `check_table.py` | `CHECKS`, one `PushCheck` per check and gate: its body, gate, `critical` flag and runbook slug |
 | `registry.py` | `build_checks()`, a `Check` for every row of `CHECKS`, the two gate rows first, each with its row's `gate` |
 | `deploy_pipeline.py` | the deploy-pipeline exporter: `collect(cfg, src, now)` reads `promote`'s state with three `api.github.com` GETs, each conditional on its URL's last `ETag` (`Sources.get_json_cached`), and three `ghcr.io` GETs into five `homelab_deploy_*` gauges, adds `homelab_deploy_reboot_window_active` from the `WEEKLY_REBOOT_*` schedule and `homelab_deploy_read_timestamp_seconds` from the cycle's clock, and `Exposition` serves them on `DEPLOY_PIPELINE_PORT` through `check_exporter.MetricsEndpoint`'s daemon-thread listener. `cli.main()` starts the listener and calls `refresh` after each cycle |
-| `verdict_export.py` | the check exporter: `CheckExposition` (a `deploy_pipeline.Exposition` on its own port, `CHECK_EXPORTER_PORT`) serves `homelab_check_success`, `homelab_check_last_run_timestamp_seconds` and `homelab_check_deadline_seconds` per row, `homelab_check_rows` for the table and `homelab_domain_registration_expiry_days`. `check.run_once` records each row's verdict through `export`; `cli.main()` sets the row count from `check_table.CHECKS` |
+| `verdict_export.py` | the check exporter: `CheckExposition` (a `deploy_pipeline.Exposition` on its own port, `CHECK_EXPORTER_PORT`) serves `homelab_check_success`, `homelab_check_last_run_timestamp_seconds` and `homelab_check_deadline_seconds` per row, `homelab_check_rows` for the table, `homelab_domain_registration_expiry_days` and `homelab_log_alert`. `check.run_once` records each row's verdict through `export`; `cli.main()` sets the row count from `check_table.CHECKS` |
+| `log_alerts.py` | `firing(cfg, src)`, the label sets of the alerts Loki's ruler holds firing; a failed read logs a line and returns none |
 | `bridge/types.py` | `PushCheck`, `Check`, `CheckResult`, `CheckFn` — shared by `registry.py` and `check.py` without either importing the other |
 | `checks/<domain>.py` | the `check_*` bodies by domain: `service`, `host_packages`, `notify`, `host_edge`, `b2`, `r2`, `cloudflare_ips`, `ha_http` (HA's stored HTTP settings and Repairs list, over a minimal stdlib websocket client), `healthchecks`, `domain_registration`, `dotfiles_mac` (the dotfiles repo's Mac test on main), `uptime_robot`, `wan`. `host_edge`'s entry points take the probe function as `tcp_open` so a test injects a port map |
 | `bridge/config.py` + `config_{host,service,io}.py` | the `_env`/`_int`/`_num`/`_env_file` parsers, `class Config(HostConfig, ServiceConfig, IoConfig)`, `load_config(env)`; one builder per domain |

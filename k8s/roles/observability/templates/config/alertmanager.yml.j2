@@ -79,7 +79,7 @@ global:
 # Relative, so it resolves both in the pod and beside the copy amtool checks in CI.
 templates:
   - homelab.tmpl
-# Routes that page carry this mute; the Watchdog route never does.
+# Routes that page carry this mute, except the Watchdog's and the mute="false" one.
 time_intervals:
 {% for name, entries in mutes.by_name | dictsort %}
   - name: {{ name }}
@@ -118,6 +118,11 @@ route:
     # critical routes.
     - matchers: ['drill="true"']
       receiver: blackhole
+    # A critical on one event carries mute="false" and posts when it fires, reboot or not.
+    - matchers: ['mute="false"']
+      group_by: [alertname]
+      routes:
+        {{ paging_routes(mute=[]) | indent(8) }}
     # One message per escalated warning, listing each service it escalated for. `check` splits
     # the general check rules as the host-plane route below does.
     - matchers: ['alertname="WarningUnresolved"']

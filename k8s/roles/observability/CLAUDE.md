@@ -36,10 +36,12 @@ Quote or fold the YAML scalar. A templated summary needs a promtool case that as
 Then run `scripts/validate/alert_rules.py --write-renders` and review the rewritten `.txt`
 files (`scripts/validate/notification_renders.py:render_problems`).
 
-## The weekly reboot mutes every paging route, never the Watchdog, and the Pi has an earlier mute
+## The weekly reboot mutes every page but the Watchdog and a rule that carries `mute: "false"`, and the Pi has an earlier mute
 
 Never write either mute interval as a literal; both derive from `estate/vars.yml`
 (`tests/services/alertmanager/test_alertmanager_reboot_mute.py::test_moving_the_reboot_moves_the_mute`).
+A critical on one event carries `mute: "false"`, and a new one joins
+`tests/services/alertmanager/test_alertmanager_routing.py:THROUGH_THE_REBOOT`.
 
 ## One fault on every host is one message, so each grouping route nests the paging routes
 

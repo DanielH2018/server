@@ -20,7 +20,7 @@
       }
     ]
   },
-  "description": "Which alerts fired, when, and for how long, grouped by the `service` label every rule carries. Every panel reads Prometheus's `ALERTS` series, so the history spans Prometheus's retention (`observability_prometheus_retention`). `Watchdog` is left out because it always fires. Alerts still in `shadow` are counted and marked in the tables.",
+  "description": "Which alerts fired, when, and for how long, grouped by the `service` label every rule carries. Every panel reads Prometheus's `ALERTS` series and `homelab_log_alert`, monitor-bridge's copy of the log alerts `loki-homelab` holds, so the history spans Prometheus's retention (`observability_prometheus_retention`). `Watchdog` is left out because it always fires. Alerts still in `shadow` are counted and marked in the tables.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 0,
@@ -28,27 +28,11 @@
   "links": [],
   "panels": [
     {
-      "gridPos": {
-        "h": 3,
-        "w": 24,
-        "x": 0,
-        "y": 0
-      },
-      "id": 5,
-      "options": {
-        "content": "**Alerts from the log store are not on this board.** `loki-homelab`'s ruler evaluates them and never writes `ALERTS`, the series every panel here reads. [Karma](https://karma.daniel-hunter.com/) and `probe.py monitors` list the ones firing.",
-        "mode": "markdown"
-      },
-      "title": "Not on this board",
-      "transparent": true,
-      "type": "text"
-    },
-    {
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Minutes each service spent with an alert firing over the dashboard's time range, read from Prometheus's `ALERTS` series at one-minute resolution. Each firing alert counts its own minutes, so two alerts on one service for an hour read 120. `Watchdog` is left out because it always fires.",
+      "description": "Minutes each service spent with an alert firing over the dashboard's time range, read at one-minute resolution. Each firing alert counts its own minutes, so two alerts on one service for an hour read 120. `Watchdog` is left out because it always fires.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -72,7 +56,7 @@
         "h": 9,
         "w": 8,
         "x": 0,
-        "y": 3
+        "y": 0
       },
       "id": 1,
       "options": {
@@ -104,7 +88,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sort_desc(sum by (service) (count_over_time(ALERTS{alertstate=\"firing\", alertname!=\"Watchdog\", service=~\"$service\"}[$__range:1m])))",
+          "expr": "sort_desc(sum by (service) (count_over_time({__name__=~\"ALERTS|homelab_log_alert\", alertstate=\"firing\", alertname!=\"Watchdog\", service=~\"$service\"}[$__range:1m])))",
           "instant": true,
           "legendFormat": "{{service}}",
           "range": false,
@@ -177,7 +161,7 @@
         "h": 9,
         "w": 16,
         "x": 8,
-        "y": 3
+        "y": 0
       },
       "id": 2,
       "options": {
@@ -201,7 +185,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (service) (ALERTS{alertstate=\"firing\", alertname!=\"Watchdog\", service=~\"$service\"})",
+          "expr": "sum by (service) ({__name__=~\"ALERTS|homelab_log_alert\", alertstate=\"firing\", alertname!=\"Watchdog\", service=~\"$service\"})",
           "instant": false,
           "legendFormat": "{{service}}",
           "range": true,
@@ -268,7 +252,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 12
+        "y": 9
       },
       "id": 3,
       "options": {
@@ -289,7 +273,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (service, alertname, severity, shadow) (count_over_time(ALERTS{alertstate=\"firing\", alertname!=\"Watchdog\", service=~\"$service\"}[$__range:1m]))",
+          "expr": "sum by (service, alertname, severity, shadow) (count_over_time({__name__=~\"ALERTS|homelab_log_alert\", alertstate=\"firing\", alertname!=\"Watchdog\", service=~\"$service\"}[$__range:1m]))",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -326,7 +310,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "The alerts firing at the end of the time range, one row per series. `probe.py monitors` lists these from the command line, with the log alerts this board lacks.",
+      "description": "The alerts firing at the end of the time range, one row per series. A log alert has no instance or job, and shows up to seven minutes after it starts. `probe.py monitors` lists these from the command line, read live.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -350,7 +334,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 24
+        "y": 21
       },
       "id": 4,
       "options": {
@@ -365,7 +349,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "max by (service, alertname, severity, shadow, instance, job) (ALERTS{alertstate=\"firing\", alertname!=\"Watchdog\", service=~\"$service\"})",
+          "expr": "max by (service, alertname, severity, shadow, instance, job) (ALERTS{alertstate=\"firing\", alertname!=\"Watchdog\", service=~\"$service\"}) or max by (service, alertname, severity, shadow) (homelab_log_alert{alertstate=\"firing\", alertname!=\"Watchdog\", service=~\"$service\"})",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -416,7 +400,7 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "definition": "label_values(ALERTS, service)",
+        "definition": "label_values({__name__=~\"ALERTS|homelab_log_alert\"}, service)",
         "description": "Narrow every panel to one or more `service` values.",
         "includeAll": true,
         "label": "Service",
@@ -425,7 +409,7 @@
         "options": [],
         "query": {
           "qryType": 1,
-          "query": "label_values(ALERTS, service)",
+          "query": "label_values({__name__=~\"ALERTS|homelab_log_alert\"}, service)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 2,

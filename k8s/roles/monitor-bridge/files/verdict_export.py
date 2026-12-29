@@ -16,6 +16,9 @@ job as three gauges per row, labelled `check="<row>"`, and one gauge for the who
   count, so the series stay the same from one cycle to the next.
 - `homelab_domain_registration_expiry_days` is the days left before the domain's registration
   expires, from the `domain_registration` row's RDAP read. It is absent until a read succeeds.
+- `homelab_log_alert{alertstate="firing", alertname="<rule>", service="<service>", ...}` is 1 for
+  each alert `log_alerts.firing` reads from Loki's ruler. It carries `ALERTS`' label names, so one
+  selector reads both, under a name of its own, so no reader of `ALERTS` starts to count it.
 
 The value is the end state's verdict, taken before suppression. A row whose gate reads down
 exports 0 with a fresh timestamp and its body is not called.
@@ -27,6 +30,7 @@ own port so each scrape job sees only its own family.
 """
 
 import threading
+from collections.abc import Mapping, Sequence
 
 from deploy_pipeline import Exposition
 from lib.check_exporter import DEADLINE, DEADLINE_PERIODS, SUCCESS, TIMESTAMP
@@ -38,6 +42,10 @@ ROWS_GAUGE = (
 REGISTRATION_GAUGE = (
     "homelab_domain_registration_expiry_days",
     "Days until the domain's registration expires, from its RDAP record.",
+)
+LOG_ALERT_GAUGE = (
+    "homelab_log_alert",
+    "1 for each alert Loki's ruler holds firing.",
 )
 DETAIL_GAUGE = (
     "homelab_check_detail",
@@ -64,6 +72,7 @@ class CheckExposition(Exposition):
         self._verdicts: dict[str, tuple[float, float]] = {}
         self._details: dict[str, tuple[str, ...]] = {}
         self._registration_days: float | None = None
+        self._log_alerts: tuple[Mapping[str, str], ...] = ()
         self._verdict_lock = threading.Lock()
         self._render()
 
@@ -75,6 +84,11 @@ class CheckExposition(Exposition):
     def set_registration_days(self, days: float | None) -> None:
         """Set the days left on the domain's registration. None drops the gauge."""
         self._registration_days = days
+        self._render()
+
+    def set_log_alerts(self, alerts: Sequence[Mapping[str, str]]) -> None:
+        """Replace the firing log alerts with `alerts`, one distinct label set each."""
+        self._log_alerts = tuple(alerts)
         self._render()
 
     def record(
@@ -112,6 +126,19 @@ class CheckExposition(Exposition):
                 "# HELP %s %s" % REGISTRATION_GAUGE,
                 "# TYPE %s gauge" % REGISTRATION_GAUGE[0],
                 "%s %r" % (REGISTRATION_GAUGE[0], float(self._registration_days)),
+            ]
+        if self._log_alerts:
+            lines += [
+                "# HELP %s %s" % LOG_ALERT_GAUGE,
+                "# TYPE %s gauge" % LOG_ALERT_GAUGE[0],
+            ]
+            lines += [
+                '%s{alertstate="firing",%s} 1'
+                % (
+                    LOG_ALERT_GAUGE[0],
+                    ",".join('%s="%s"' % (k, _label(v)) for k, v in labels.items()),
+                )
+                for labels in self._log_alerts
             ]
         if verdicts:
             for (metric, help_text), pick in (
