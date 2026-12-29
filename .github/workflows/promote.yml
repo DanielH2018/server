@@ -719,10 +719,8 @@ jobs:
       prior: ${{ steps.decide.outputs.prior }}
       prior_digest: ${{ steps.decide.outputs.prior_digest }}
       reset_digest: ${{ steps.decide.outputs.reset_digest }}
-      clears_hold: ${{ steps.decide.outputs.clears_hold }}
       hold_form: ${{ steps.decide.outputs.hold_form }}
       supersedes: ${{ steps.decide.outputs.supersedes }}
-      hold_read: ${{ steps.decide.outputs.hold_read }}
       lost_settle: ${{ steps.decide.outputs.lost_settle }}
       lost_settle_digest: ${{ steps.decide.outputs.lost_settle_digest }}
     steps:
@@ -845,7 +843,6 @@ jobs:
           DIGEST: ${{ needs.promote.outputs.digest }}
           PRIOR_DIGEST: ${{ needs.promote.outputs.prior_digest }}
           SUPERSEDES: ${{ needs.promote.outputs.supersedes }}
-          HOLD_READ: ${{ needs.promote.outputs.hold_read }}
           RESET_DIGEST: ${{ needs.promote.outputs.reset_digest }}
           GH_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -861,9 +858,9 @@ jobs:
 
           hold="$(retry gh variable get DEPLOY_HOLD -R "$GITHUB_REPOSITORY")" \
             || { echo "::error::DEPLOY_HOLD could not be read, so this run moves nothing"; exit 1; }
-          # The value decide read: `none`, or the `failed=` hold the revert rule passed.
-          if [ "$hold" != "${HOLD_READ:-none}" ]; then
-            echo "::warning::DEPLOY_HOLD reads '$hold', not the '${HOLD_READ:-none}' decide read, so this run moves nothing and verifies nothing"
+          # decide promotes only while the hold reads `none`.
+          if [ "$hold" != none ]; then
+            echo "::warning::DEPLOY_HOLD reads '$hold', not the 'none' decide read, so this run moves nothing and verifies nothing"
             exit 0
           fi
 
@@ -1083,7 +1080,6 @@ jobs:
           TARGET: ${{ needs.promote.outputs.target }}
           DIGEST: ${{ needs.promote.outputs.digest }}
           RESET_DIGEST: ${{ needs.promote.outputs.reset_digest }}
-          CLEARS_HOLD: ${{ needs.promote.outputs.clears_hold }}
           HOLD_FORM: ${{ needs.promote.outputs.hold_form }}
           SUPERSEDES: ${{ needs.promote.outputs.supersedes }}
           VERDICT: ${{ needs.verify.outputs.verdict }}
@@ -1132,11 +1128,6 @@ jobs:
               exit 1
             fi
             echo "last-good moved to sha-$TARGET"
-            if [ "$CLEARS_HOLD" = true ]; then
-              retry gh variable set DEPLOY_HOLD --body none -R "$GITHUB_REPOSITORY" \
-                || { echo "::error::the revert rule's clear of DEPLOY_HOLD failed"; exit 1; }
-              echo "DEPLOY_HOLD cleared by the revert rule"
-            fi
             exit 0
           fi
 

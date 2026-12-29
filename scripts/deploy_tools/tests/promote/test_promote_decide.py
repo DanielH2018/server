@@ -27,11 +27,9 @@ NOTHING_MOVES = {
     "prior": "",
     "prior_digest": "",
     "reset_digest": "",
-    "clears_hold": "false",
     "hold_form": "reset",
     "suspended_hold": "",
     "supersedes": "",
-    "hold_read": "none",
     "lost_settle": "",
     "lost_settle_digest": "",
 }
@@ -83,7 +81,12 @@ def test_a_tip_whose_tag_is_not_published_is_skipped_and_the_next_is_promoted(
 
 
 @pytest.mark.parametrize(
-    "hold", ["hold-me", "0123456789abcdef0123456789abcdef01234567"]
+    "hold",
+    [
+        "hold-me",
+        "0123456789abcdef0123456789abcdef01234567",
+        "0123456789abcdef0123456789abcdef01234567 failed=bento-pdf",
+    ],
 )
 def test_a_hold_other_than_none_is_refused(world, monkeypatch, capsys, hold):
     world.publish(world.commits[-1])

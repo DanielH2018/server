@@ -23,7 +23,6 @@ def _settle(digest) -> vp.Settled:
         lambda tag: f"the 404 trace of {tag}",
         lambda _: None,
         lambda: 0.0,
-        revert_rule=False,
     )
 
 

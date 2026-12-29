@@ -15,6 +15,7 @@ from _published_render import published_files
 from test_verify_promotion import CHANGED, PROD, T, Clock, ks, ok, reads
 
 from deploy_tools import chained_timeout as ct
+from deploy_tools.changed_set import SOAK
 from deploy_tools.promote_lib import verify_promotion as vp
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -156,7 +157,7 @@ def _cap_comment() -> list[str]:
 def published_bundle() -> tuple[list[dict], set[str]]:
     """The published tags' rendered Flux Kustomizations, and every name but `soak`'s."""
     bundle = vp.flux_kustomizations(published_files())
-    return bundle, {d["metadata"]["name"] for d in bundle} - {vp.SOAK}
+    return bundle, {d["metadata"]["name"] for d in bundle} - {SOAK}
 
 
 def test_the_decided_clamp_records_a_chain_no_shorter_than_the_published_one(

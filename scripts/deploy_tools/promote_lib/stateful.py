@@ -5,7 +5,7 @@ revision R would apply the old image onto data R may have migrated. So when R's 
 include a snapshot role, a failed verification writes DEPLOY_HOLD as `<R> stateful=<names>`
 and leaves `prod` on R. `<names>` are the expected names that failed or timed out, and
 `unverified` when `verify` ended with no usable verdict. The value never takes C2's `failed=`
-form, so the revert rule never passes it, and only the operator clears it. `settle` writes it
+form, and only the operator clears it. `settle` writes it
 and tags R's digest `held`, as H1.1b's forward-only hold does, and wins over that hold when
 both apply. docs/deploy/flux-deploy-plane.md, *Snapshot roles hold without a
 reset*, is the operator's view, and contracts.md C2 states it as *A hold without a reset*.

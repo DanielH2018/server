@@ -16,10 +16,9 @@ before it first, then that commit, then the ones after it (`promote_lib/serial.p
 
 THE VERDICTS.
   promote  T was found. `target` is T, and `digest` is the digest of `sha-<T>`.
-  held     DEPLOY_HOLD reads something other than `none`. Nothing else is read, unless the
-           revert rule below is on and the hold is a `failed=` hold. Also when T fails the
-           forward-only gate or the backstop, and then `decide` writes T's SHA to DEPLOY_HOLD,
-           or when T changes a suspended tag, below.
+  held     DEPLOY_HOLD reads something other than `none`, and nothing else is read. Also
+           when T fails the forward-only gate or the backstop, and then `decide` writes T's SHA
+           to DEPLOY_HOLD, or when T changes a suspended tag, below.
   current  No commit after `prod`'s is eligible, or a verification never settled, so nothing
            moves. A walk whose every candidate loses an undeclared object ends here too.
   deferred T was found, but the clock is inside T's no-promotion window before the weekly
@@ -30,8 +29,8 @@ THE VERDICTS.
 VERIFICATION (contract C2). While `prod` and `last-good` name different digests, a run's
 `verify` is still waiting, so `decide` waits too (`promote_lib/verify_promotion.py:wait_settled`). Once T is
 chosen, it pulls `prod`'s bundle and `sha-<T>`'s before `prod` moves, and writes them under
-`--bundle-dir` for `verify`; a failed pull is `error`. The revert rule stays off while
-REVERT_RULE is False. `promote_lib/verify_promotion.py`'s docstring states all three.
+`--bundle-dir` for `verify`; a failed pull is `error`. `promote_lib/verify_promotion.py`'s
+docstring states both.
 
 FORWARD-ONLY TAGS (H1.1b). Before T is promoted, every commit in (`last-good`, T] that changes
 a forward-only pin needs a fresh `homelab/upgrade-gates` status on its PR's head, and
@@ -46,7 +45,7 @@ posts it after `settle`, from the record `decide` writes (`promote_lib/stateful.
 A SUSPENDED TAG TAKES NO CHANGE (D5.1d). A PR whose checks ran before a suspend merged can still
 merge after it, since master's status-check rule is not strict. So when T's `own` digest differs
 from `last-good`'s for a tag `digests.json` marks `suspended` in both, `decide` holds and writes
-DEPLOY_HOLD as `<T> suspended-changed=<tag,...>`, which the revert rule never passes and `hold`
+DEPLOY_HOLD as `<T> suspended-changed=<tag,...>`, which `hold`
 posts. The way out is a commit that reverts the change or resumes the tag, then the clear.
 
 ALREADY-FAILING DEPENDENTS (H1.1i). Before `prod` moves, `decide` records the newest
@@ -78,7 +77,7 @@ ones a reader asks about:
 OUTPUT. One line on stdout, `trigger=<sha> verdict=<verdict> target=<sha or empty>`, and any
 verdict's reason on stderr. `$GITHUB_OUTPUT` gets `verdict`, `target`, `digest`; `prior` and
 `prior_digest`, which `tag` re-reads before it moves anything; `reset_digest`, `last-good`'s
-digest, empty on the first run; `clears_hold`; `hold_form`, the hold that T's forward-only
+digest, empty on the first run; `hold_form`, the hold that T's forward-only
 tags and snapshot roles make `verdict-status` record and `settle` write (`Decision.hold_form`);
 `suspended_hold`; and
 `lost_settle` and `lost_settle_digest`, `prod`'s commit and digest when the run that moved it
@@ -164,10 +163,7 @@ from deploy_tools.promote_lib.reads import (
 from lib import host_modules
 from ci_verdict import CIVerdict, ci_verdict
 
-# Only the operator rules on turning the revert rule on, in a one-line PR of its own.
-REVERT_RULE = False
-
-# Turning it on is an operator ruling, in a one-line PR of its own, as for REVERT_RULE.
+# Changing it is an operator ruling, in a one-line PR of its own.
 SUPERSEDE = True
 
 # Bounds a first run's walk so it stops short of master's root; 50 is several hours of merges, so
@@ -186,7 +182,6 @@ def _ready(reads: Reads, commit: str, required: frozenset[str]) -> str | None:
 
 def decide(
     reads: Reads,
-    revert_rule: bool = REVERT_RULE,
     supersede_on: bool = SUPERSEDE,
     isolate_by: float | None = None,
 ) -> Decision:
@@ -211,7 +206,6 @@ def decide(
             reads.not_found,
             reads.sleep,
             reads.clock,
-            revert_rule,
             supersedable=supersede.supersedable(reads) if supersede_on else None,
             other_runs=reads.other_runs,
             prod_commit=reads.prod,
@@ -220,8 +214,8 @@ def decide(
             if settled.lost_settle is not None:
                 return _lost_settle(reads, settled)
             return Decision(settled.stop[0], reason=settled.stop[1])
-        held, prod_digest, last_good = settled.held, settled.prod, settled.last_good
-        hold_read, flight = settled.hold, settled.in_flight
+        prod_digest, last_good = settled.prod, settled.last_good
+        flight = settled.in_flight
         required = frozenset(reads.contexts())
         prod = reads.prod()
         forge.require_first_run(prod, last_good, reads.not_found)
@@ -249,15 +243,6 @@ def decide(
                 unready.append(candidate)
                 continue
             target_bundle = None
-            if held is not None:
-                held_sha, names = held
-                if candidate == held_sha or not reads.is_ancestor(held_sha, candidate):
-                    continue
-                if last_good_bundle is None and last_good is not None:
-                    last_good_bundle = reads.bundle(last_good)
-                target_bundle = reads.bundle(digest)
-                if not verify.footprints_match(target_bundle, last_good_bundle, names):
-                    continue
             earlier = [
                 c
                 for c in unready
@@ -277,7 +262,7 @@ def decide(
                     )
                 if reads.clock() < isolate_by:
                     reads.sleep(serial.ISOLATE_POLL_S)
-                    return decide(reads, revert_rule, supersede_on, isolate_by)
+                    return decide(reads, supersede_on, isolate_by)
             reads.verify(digest)
             # Holds the rule that prod never moves backwards even if the walk changes.
             if prod is not None and (
@@ -288,9 +273,7 @@ def decide(
                     reason=f"{candidate} does not descend from prod's commit {prod}",
                 )
             if prod is not None and prod_digest is not None:
-                target_bundle = target_bundle or _pull(
-                    reads, digest, f"sha-{candidate}"
-                )
+                target_bundle = _pull(reads, digest, f"sha-{candidate}")
                 if prod_bundle is None:
                     prod_bundle = _pull(reads, prod_digest, "prod's bundle")
                 skip = object_loss.refusal(
@@ -373,12 +356,10 @@ def decide(
                     prod_digest,
                     last_good,
                     lower,
-                    held,
                     target_bundle,
                     prod_bundle,
                     last_good_bundle,
                     supersedes=(prod or "") if flight else "",
-                    hold_read=hold_read,
                 )
                 if not flight or decision.hold_form == "reset":
                     return decision
@@ -387,16 +368,10 @@ def decide(
                 f"promote.py: {candidate} waits rather than supersede {prod}: {why}",
                 file=sys.stderr,
             )
-            return decide(reads, revert_rule, False, isolate_by)
+            return decide(reads, False, isolate_by)
     except READ_ERRORS as err:
         return Decision("error", reason=str(err))
 
-    if held is not None:
-        return Decision(
-            "held",
-            reason=f"{HOLD_VARIABLE}={held[0]} failed={','.join(sorted(held[1]))}, and no "
-            "descendant of it matches last-good's footprints for those names",
-        )
     since = (
         f"after prod's commit {prod}"
         if prod
@@ -412,8 +387,7 @@ def write_hold(decision: Decision, f: forge.Forge) -> Decision:
     """Write a `held` decision's DEPLOY_HOLD value; a failed write makes the run `error`.
 
     The forward-only gate and the backstop write T's SHA alone, and the suspended-tag check
-    writes `<T> suspended-changed=<tags>`. The revert rule passes neither form (contracts.md
-    C2, *DEPLOY_HOLD's values*).
+    writes `<T> suspended-changed=<tags>` (contracts.md C2, *DEPLOY_HOLD's values*).
     """
     if not decision.hold:
         return decision
@@ -448,10 +422,8 @@ def report(trigger: str, decision: Decision, github_output: str | None) -> int:
                 f"prior={decision.prior}\n"
                 f"prior_digest={decision.prior_digest}\n"
                 f"reset_digest={decision.reset_digest}\n"
-                f"clears_hold={str(decision.clears_hold).lower()}\n"
                 f"hold_form={decision.hold_form}\n"
                 f"supersedes={decision.supersedes}\n"
-                f"hold_read={decision.hold_read}\n"
                 f"lost_settle={decision.lost_settle}\n"
                 f"lost_settle_digest={decision.lost_settle_digest}\n"
                 f"suspended_hold={decision.hold if stateful.SUSPENDED in decision.hold else ''}\n"
