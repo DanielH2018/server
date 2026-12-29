@@ -68,7 +68,6 @@ TRAEFIK_421_RPS: "0.02"
 N8N_FAIL_WINDOW: 2h
 DISK_MOUNTPOINTS: /,/boot
 LOG_ERROR_MAX: "{{ role_var }}"
-BUILDER_MAX_LAG_S: "{{ monitor_bridge_builder_max_lag_s }}"
 {% for c in checks %}
 KUMA_PUSH_{{ c }}: "{{ token }}"
 {% endfor %}
@@ -89,7 +88,7 @@ def test_every_non_gate_check_is_in_exactly_one_gate_set_row():
     assert {"b2_reachable", "wan_reachable"} == {
         row["name"] for row in rows if row.get("is_gate")
     }
-    assert "| `prometheus` | " in body
+    assert "| `wan_reachable` | " in body
     for row in rows:
         if not row.get("is_gate"):
             assert body.count(f"`{row['name']}`") == 1, row["name"]

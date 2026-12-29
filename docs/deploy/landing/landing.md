@@ -845,9 +845,8 @@ Instead it reads the cluster every 30 seconds:
   it. When the changed set holds `soak`, as it does whenever it holds a tag, R must also carry
   a `flux/soak` `success`. The tags read Ready before the soak Job reaches a verdict, so
   `land-wait` reads R's commit statuses on each poll until the soak has one. No
-  status, or a `pending` one, keeps the wait going. `land-wait` then writes one
-  `deploy-annotation` line with `source=promote`, and the landing goes on to the health gate
-  for each k8s tag.
+  status, or a `pending` one, keeps the wait going. The landing then goes on to the health
+  gate for each k8s tag.
 - **`deploy-failed`, cause `soak-failed`.** R carries a `flux/soak` `failure` or `error`.
   The wait ends at once rather than waiting for `verify` to write `DEPLOY_HOLD`. The line
   prints the read-only command that names the services the soak failed:

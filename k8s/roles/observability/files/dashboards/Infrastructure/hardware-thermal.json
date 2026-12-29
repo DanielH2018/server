@@ -1,24 +1,6 @@
 {
   "annotations": {
-    "list": [
-      {
-        "datasource": {
-          "type": "loki",
-          "uid": "bf4q19tuivta8e"
-        },
-        "enable": true,
-        "hide": false,
-        "iconColor": "purple",
-        "name": "Deploys",
-        "target": {
-          "expr": "{job=\"syslog\"} |= \"event=deploy\" | logfmt",
-          "queryType": "range",
-          "refId": "DeployAnno"
-        },
-        "textFormat": "{{services}}",
-        "titleFormat": "deploy {{result}}"
-      }
-    ]
+    "list": []
   },
   "description": "Temperature, clock speed and thermal throttling for all three homelab hosts on one board. node-exporter is the only source. daniel-pi0 scrapes under job=node-pi and the two cluster nodes under job=node, so no panel here filters on job. The GPU row reads its drm and hwmon collectors. The drm collector reads amdgpu cards alone, so the row shows daniel-box.",
   "editable": true,
@@ -27,7 +9,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Hottest CPU-package sensor per host. The chip is coretemp on daniel-server (Intel), k10temp on daniel-box (AMD) and cpu_thermal on daniel-pi0, so the query selects on chip_name rather than on a chip path that differs per host.",
       "fieldConfig": {
@@ -86,7 +68,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "max by (instance) (node_hwmon_temp_celsius{instance=~\"$instance\"} * on (instance, chip) group_left (chip_name) node_hwmon_chip_names{chip_name=~\"coretemp|k10temp|cpu_thermal\"})",
@@ -102,7 +84,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Each NVMe drive's Composite temperature, the reading SMART reports and the drive's own limits apply to. daniel-pi0 runs off an SD card, has no NVMe sensor, and is absent here by design.",
       "fieldConfig": {
@@ -161,7 +143,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "max by (instance) (node_hwmon_temp_celsius{instance=~\"$instance\"} * on (instance, chip, sensor) group_left () node_hwmon_sensor_label{label=\"Composite\"} * on (instance, chip) group_left (chip_name) node_hwmon_chip_names{chip_name=\"nvme\"})",
@@ -177,7 +159,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Times the CPU package cut its own clock because it was too hot, over the dashboard's time range. An event lasts milliseconds, so read the count beside CPU temperature. Only daniel-server's Intel chip counts these: daniel-box's AMD chip and daniel-pi0 export no such counter, so neither has a value here. The kernel's Processor cooling step, on the Cooling device state panel, stays at 0 through these events.",
       "fieldConfig": {
@@ -217,7 +199,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "sum by (instance) (increase(node_cpu_package_throttles_total{instance=~\"$instance\"}[$__range]))",
@@ -233,7 +215,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "The Raspberry Pi firmware's own undervoltage alarm. 1 means the 5V supply fell below the critical threshold, which corrupts SD cards and stalls USB devices. Only daniel-pi0 reports this sensor.",
       "fieldConfig": {
@@ -300,7 +282,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "max by (instance) (node_hwmon_in_lcrit_alarm_volts{instance=~\"$instance\"}) > bool 0",
@@ -316,7 +298,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "The same per-host CPU sensor as the stat above, across the dashboard's time range.",
       "fieldConfig": {
@@ -397,7 +379,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "max by (instance) (node_hwmon_temp_celsius{instance=~\"$instance\"} * on (instance, chip) group_left (chip_name) node_hwmon_chip_names{chip_name=~\"coretemp|k10temp|cpu_thermal\"})",
@@ -413,7 +395,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Every NVMe sensor: the Composite reading (temp1) and the drive's internal sensors. daniel-box's temp3 is left out: it reports a flat 79.85 C whatever the drive does.",
       "fieldConfig": {
@@ -494,7 +476,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "node_hwmon_temp_celsius{instance=~\"$instance\"} * on (instance, chip) group_left (chip_name) node_hwmon_chip_names{chip_name=\"nvme\"} unless on (instance, chip, sensor) node_hwmon_temp_celsius{instance=\"daniel-box\",chip=\"nvme_nvme0\",sensor=\"temp3\"}",
@@ -510,7 +492,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Raw hwmon output with no join, so this panel keeps rendering even if node_hwmon_chip_names disappears. Two of daniel-box's sensors are left out because they never move: the acpitz chip (thermal_zone0) at 20 C and the NVMe drive's temp3 at 79.85 C.",
       "fieldConfig": {
@@ -591,7 +573,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "node_hwmon_temp_celsius{instance=~\"$instance\"} unless node_hwmon_temp_celsius{instance=\"daniel-box\",chip=\"nvme_nvme0\",sensor=\"temp3\"} unless node_hwmon_temp_celsius{instance=\"daniel-box\",chip=\"thermal_thermal_zone0\"}",
@@ -607,7 +589,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Clock speed to read next to temperature. A sustained drop with a rising temperature is thermal throttling; a drop with a flat temperature is only an idle governor.",
       "fieldConfig": {
@@ -688,7 +670,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "avg by (instance) (node_cpu_scaling_frequency_hertz{instance=~\"$instance\"})",
@@ -700,7 +682,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "max by (instance) (node_cpu_scaling_frequency_hertz{instance=~\"$instance\"})",
@@ -716,7 +698,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Every kernel cooling device, including PCIe link-speed throttling and intel_powerclamp. Read it against node_cooling_device_max_state for how much room each device still has.",
       "fieldConfig": {
@@ -797,7 +779,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "max by (instance, type) (node_cooling_device_cur_state{instance=~\"$instance\"})",
@@ -813,7 +795,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "What each chip reports as its own ceiling, next to the current reading. A sensor that reports no limit has an empty Max or Critical cell. Readings above 200 C are dropped: the NVMe controller uses 65261.85 as a no-limit sentinel.",
       "fieldConfig": {
@@ -871,7 +853,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "node_hwmon_temp_celsius{instance=~\"$instance\"} unless node_hwmon_temp_celsius{instance=\"daniel-box\",chip=\"nvme_nvme0\",sensor=\"temp3\"} unless node_hwmon_temp_celsius{instance=\"daniel-box\",chip=\"thermal_thermal_zone0\"}",
@@ -884,7 +866,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "node_hwmon_temp_max_celsius{instance=~\"$instance\"} < 200",
@@ -897,7 +879,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "node_hwmon_temp_crit_celsius{instance=~\"$instance\"} < 200",
@@ -952,7 +934,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Both nodes, and each needs its own expression because the drivers expose different things: amdgpu (daniel-box) publishes a busy percentage, i915 (daniel-server) publishes RC6 idle-residency, so its utilization is 1 minus the rate of that counter. A panel plotting only the first would silently cover one node, and which node that is depends on where jellyfin happens to be scheduled, since it is not pinned.",
       "fieldConfig": {
@@ -1034,7 +1016,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "node_drm_gpu_busy_percent{instance=~\"$instance\"} / 100",
@@ -1050,7 +1032,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "amdgpu's shader clock, reported in MHz and scaled to Hz here, so it reads on the same axis as the CPU frequency panel above. A clock pinned at its floor under a busy GPU is the shape of a power or thermal limit.",
       "fieldConfig": {
@@ -1131,7 +1113,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "node_hwmon_freq_freq_mhz{sensor=\"sclk\",instance=~\"$instance\"} * 1e6",
@@ -1147,7 +1129,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "node_drm_card_info lists each amdgpu card, so a card listed here with no line on the utilization panel is present and reporting nothing (a driver or collector fault) rather than absent.",
       "fieldConfig": {
@@ -1191,7 +1173,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "node_drm_card_info{instance=~\"$instance\"}",
@@ -1239,7 +1221,7 @@
         },
         "datasource": {
           "type": "prometheus",
-          "uid": "EGdsQqhVk"
+          "uid": "prometheus"
         },
         "definition": "label_values(node_hwmon_temp_celsius, instance)",
         "hide": 0,

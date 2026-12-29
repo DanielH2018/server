@@ -1,40 +1,6 @@
-"""Pure parsing and string helpers for check.py — no I/O, no config, no state.
+"""Pure parsing and string helpers for monitor-bridge — no I/O, no config, no state.
 
-WHY THIS MODULE EXISTS, AND WHAT MAY MOVE HERE
-==============================================
-check.py grew to ~3.5k lines. Splitting it is safe only for functions the test suite
-never monkeypatches, and the reason is worth stating because it is invisible at the
-call site and silently defeats tests rather than failing them.
-
-The suite patches the `check` module object across dozens of distinct names
-(`monkeypatch.setattr(check, "_get_json", ...)`, and plain `check.X = ...`). A function
-reads its globals from the module it is DEFINED in, not the one it is imported into.
-So moving a function here while a test patches `check.<name>` leaves the test patching
-a name nothing reads: the test goes green against unpatched production code.
-
-The rule that follows, and the only one that keeps this split honest:
-
-  A function may live here only if it is never patched AND reads no patched
-  module-level name. Everything it needs arrives as an argument.
-
-That is why these three are pure and take their inputs explicitly. The config constants
-moved to bridge/config.py on 2026-09-01 under a different rule — the tests now patch them
-THERE and check.py reads them as `cfg.X` at call time — and the I/O primitives
-(`_get_json`, `prom_scalar`, `push`) followed into bridge/net.py the same way. This module
-predates that rule and needs neither: nothing here reads a patched name.
-
-`sanitize` used to live here too; it moved to `bridge/common.py` because autofix-bridge's
-autofix.py carried a byte-identical copy — bridge/common.py is the module both check.py and
-autofix.py import it from now. Its header states the same rule this one does, checked against
-both files' test suites rather than just this one's.
-
-ENFORCED by tests/services/monitor_bridge/test_bridge_patch_boundary.py, which re-derives the patched
-set from the test sources on every run. Deriving it is the point: the first census here
-was a grep for one spelling of `setattr`, and it silently missed both the line-wrapped
-form and every `check.X = ...` assignment.
-
-`FETCH_BODY_MAX` caps the error text `bridge/net.py` and `checks/r2.py` quote in a message. It
-is not patched, so their import is safe under the rule above.
+`FETCH_BODY_MAX` caps the error text `bridge/net.py` and `checks/r2.py` quote in a message.
 """
 
 import urllib.parse

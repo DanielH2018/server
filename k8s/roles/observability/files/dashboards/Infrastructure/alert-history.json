@@ -1,24 +1,6 @@
 {
   "annotations": {
-    "list": [
-      {
-        "datasource": {
-          "type": "loki",
-          "uid": "bf4q19tuivta8e"
-        },
-        "enable": true,
-        "hide": false,
-        "iconColor": "purple",
-        "name": "Deploys",
-        "target": {
-          "expr": "{job=\"syslog\"} |= \"event=deploy\" | logfmt",
-          "queryType": "range",
-          "refId": "DeployAnno"
-        },
-        "textFormat": "{{services}}",
-        "titleFormat": "deploy {{result}}"
-      }
-    ]
+    "list": []
   },
   "description": "Which alerts fired, when, and for how long, grouped by the `service` label every rule carries. Every panel reads Prometheus's `ALERTS` series and `homelab_log_alert`, monitor-bridge's copy of the log alerts `loki-homelab` holds, so the history spans Prometheus's retention (`observability_prometheus_retention`). `Watchdog` is left out because it always fires. Alerts still in `shadow` are counted and marked in the tables.",
   "editable": true,

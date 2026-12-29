@@ -2,10 +2,9 @@
 
 Reads config as `cfg.X`, every query through the `src` argument
 (`bridge.sources.Sources`) and its streak counters as `src.state` (`bridge.streaks.State`), so a
-test hands in a fake `src` and gets zeroed streaks with it; `discord_webhook_ok` is from-imported and patched on THIS module, where it is bound.
+test hands in a fake `src` and gets zeroed streaks with it.
 `email_backstop` takes its cache as an argument, `src.state.email_probe` in production, and the
 SMTP login as `login`, so a test hands in a stub rather than patching `_smtp_login_ok`.
-Rule and enforcement: bridge/config.py's header.
 """
 
 from collections.abc import Callable
@@ -134,7 +133,7 @@ def check_discord(
     empty URL is skipped; all empty -> disabled (stays up), like
     check_n8n. Also probes the alert-email 2nd channel (email_backstop) — the independent delivery
     path this same monitor relies on when its Discord webhook is dead — so a silently revoked SMTP
-    credential surfaces here too. Streak hysteresis (DISCORD_CONSECUTIVE, like check_ha_heartbeat):
+    credential surfaces here too. Streak hysteresis (DISCORD_CONSECUTIVE):
     this check reaches the public internet (webhooks + SMTP), so a single transient non-200 / network
     blip pushes `up` with a streak msg and only the Nth straight failure pages — a genuinely dead
     webhook or SMTP credential stays bad and pages. `smtp_login` is the email backstop's login,
