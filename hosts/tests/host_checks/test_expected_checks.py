@@ -19,10 +19,11 @@ import pytest
 from _host_packages import HOSTS, package, shipped_text
 
 from lib import yaml_fast
-from lib.host_alerts import host_jobs, selectors
+from lib.host_alerts import selectors
 from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib.host_checks import CHECK_LIST, producer_text
+from validate.validate_lib.host_rules import inventory_hosts, jobs_of
 
 SERIES = re.compile(
     r'homelab_check_expected_deadline_seconds\{check="([^"]+)",severity="(\w+)"'
@@ -125,7 +126,7 @@ def test_the_list_holds_each_check_with_its_severity_own_rule_and_deadline(host)
 def alerts_reading(check: str, origin: str) -> set[str]:
     """The alerts whose rule reads the verdict or the last run of `check` on `origin` by name."""
     named = {"homelab_check_success", "homelab_check_last_run_timestamp_seconds"}
-    jobs = host_jobs()
+    jobs = jobs_of(inventory_hosts())
     found = set()
     for path in RULES.glob("*.yaml"):
         doc: dict = as_object(yaml_fast.safe_load(path.read_text()), path.name)

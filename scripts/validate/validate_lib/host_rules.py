@@ -26,7 +26,7 @@ A problem comes back for:
 """
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import NamedTuple
 
@@ -73,6 +73,11 @@ def inventory_hosts(repo: Path = REPO) -> dict[str, Host]:
             dict(estate.host_vars(name)),
         )
     return hosts
+
+
+def jobs_of(hosts: Mapping[str, Host]) -> dict[str, str]:
+    """Each host with the job that scrapes its node exporter."""
+    return {name: host.job for name, host in hosts.items()}
 
 
 def select(selector: object, hosts: dict[str, Host]) -> set[str] | None:
@@ -153,7 +158,7 @@ def _device_problems(
 
 
 def _limit_problems(where: str, rules: list[dict], hosts: dict[str, Host]) -> list[str]:
-    jobs = {name: host.job for name, host in hosts.items()}
+    jobs = jobs_of(hosts)
     problems = []
     for rule in rules:
         expr = str(rule.get("expr", ""))
@@ -205,7 +210,7 @@ def alert_problems(
     wanted = select(selector, hosts)
     if wanted is None:
         return [*problems, f"{where}: `# hosts: {comments[0]}` is no selector"]
-    jobs = {host: facts.job for host, facts in hosts.items()}
+    jobs = jobs_of(hosts)
     covered = _coverage(rules, jobs)
     if not covered:
         problems.append(f"{where}: no selector narrows by job or origin")

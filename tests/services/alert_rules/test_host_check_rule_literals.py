@@ -7,7 +7,8 @@ Run: uv run pytest tests/services/alert_rules/test_host_check_rule_literals.py
 """
 
 from lib.estate import host_vars
-from lib.host_alerts import host_jobs, selectors
+from lib.host_alerts import selectors
+from validate.validate_lib.host_rules import inventory_hosts, jobs_of
 from _helpers import K8S_ROLES
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -54,6 +55,6 @@ def test_the_cgroup_pairs_follow_the_inventory():
         for rule in rules_named("ClaudeCgroupNotReporting")
         for selector in selectors(rule["expr"])
         if selector.value("cgroup")
-        for host in selector.hosts(host_jobs())
+        for host in selector.hosts(jobs_of(inventory_hosts()))
     }
     assert got == derived

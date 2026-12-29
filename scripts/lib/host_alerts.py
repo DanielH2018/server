@@ -8,11 +8,9 @@ wait.
 """
 
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from typing import NamedTuple
 
-from lib import yaml_fast
-from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 
 HOST_SERVICE = "{{ $labels.origin }}"
@@ -70,30 +68,3 @@ def selectors(expr: str) -> Iterator[Selector]:
 def rule_hosts(expr: str, jobs: Mapping[str, str]) -> set[str]:
     """Every host of `jobs` that some selector of `expr` admits."""
     return set().union(*(s.hosts(jobs) for s in selectors(expr)))
-
-
-def per_host(rules: Iterable[dict]) -> list[dict]:
-    """`rules`, with each rule that takes `service` from `origin` once for each host it reaches.
-
-    Each copy carries the host as a literal `service` and the rule's own expression, so a reader
-    of one label set per alert needs no case for a host rule.
-    """
-    jobs = host_jobs()
-    found = []
-    for rule in rules:
-        labels = rule.get("labels") or {}
-        if labels.get("service") != HOST_SERVICE:
-            found.append(rule)
-            continue
-        found += [
-            {**rule, "labels": {**labels, "service": host}}
-            for host in sorted(rule_hosts(str(rule["expr"]), jobs))
-        ]
-    return found
-
-
-def host_jobs() -> dict[str, str]:
-    """Each host of `observability_expected_hosts`, with the job that scrapes its node exporter."""
-    defaults = as_object(yaml_fast.safe_load(HOST_TABLE.read_text()), HOST_TABLE.name)
-    table = as_object(defaults["observability_expected_hosts"], "host table")
-    return {host: str(as_object(entry, host)["job"]) for host, entry in table.items()}
