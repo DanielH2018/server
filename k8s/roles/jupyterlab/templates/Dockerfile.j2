@@ -7,13 +7,11 @@ RUN pip install --no-cache-dir "jupyterlab==4.7.0" "altair==6.4.0" "psycopg[bina
 {% include 'Dockerfile-sports-python.j2' %}
 
 
-{# The context's files are symlinks, so COPY the whole snapshot and place each with `cp -L`. #}
-COPY . /opt/build-context/
+{# The notebooks, and the model `win_probability.ipynb` imports. #}
+COPY *.ipynb win_probability.py /home/notebook/git/
 {# A named user, because Python's getpass and Jupyter's terminal look the uid up in /etc/passwd. #}
 RUN useradd --uid {{ jupyterlab_k8s_uid }} --user-group --no-create-home --home-dir /home/notebook/work notebook \
     && mkdir -p /home/notebook/git /home/notebook/work \
-    && cp -L /opt/build-context/*.ipynb /opt/build-context/win_probability.py /home/notebook/git/ \
-    && rm -rf /opt/build-context \
     && chmod -R a+rX /home/notebook/git \
     && chown {{ jupyterlab_k8s_uid }}:{{ jupyterlab_k8s_uid }} /home/notebook/work
 

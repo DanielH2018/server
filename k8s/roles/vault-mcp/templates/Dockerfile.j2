@@ -5,7 +5,5 @@ WORKDIR /app
 # Every package is pinned exact, because a range re-resolves to the newest release on every
 # rebuild.
 RUN pip install --no-cache-dir mcp==2.4.0 uvicorn==0.58.0 pyyaml==6.0.5 pyjwt[crypto]==2.15.1
-# COPY . (not a multi-file COPY): ConfigMap mount files are symlinks into ..data/, and buildkit
-# drops all but the first from a multi-file COPY.
 COPY . ./
 CMD ["python", "app.py"]
