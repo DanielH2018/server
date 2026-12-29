@@ -268,6 +268,78 @@ tests:
               summary: 'observability: a workload in homelab has no deploy tag in workload-service.'
               description: "Deployment valheim has had no deploy tag for 30 minutes, so its alerts carry service=\"unmapped\". Add it to the override table in workload-service.yaml, or label it."
 
+  # The same fallback for the other join rules: no mapping series exists for any of these, and
+  # each still fires, with service="unmapped".
+  - interval: 5m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="jellyfin"}'
+        values: '0x20'
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="jellyfin"}'
+        values: '1x20'
+      - series: 'kube_deployment_status_replicas_updated{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="sonarr"}'
+        values: '0x20'
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="sonarr"}'
+        values: '1x20'
+      - series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="node-exporter"}'
+        values: '1x20'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="homepage-6799bc955c-c2rvk", uid="u1", phase="Failed"}'
+        values: '1x20'
+      - series: 'kube_pod_owner{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="homepage-6799bc955c-c2rvk", uid="u1", owner_kind="ReplicaSet", owner_name="homepage-6799bc955c", owner_is_controller="true"}'
+        values: '1x20'
+    alert_rule_test:
+      - alertname: K8sDeploymentZeroAvailable
+        eval_time: 15m
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              deployment: jellyfin
+              service: unmapped
+              severity: warning
+            exp_annotations:
+              summary: 'homelab/jellyfin: the Deployment has no available replica.'
+              description: jellyfin wants replicas and has had none available for 10 minutes.
+      - alertname: K8sDeploymentRolloutStalled
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels:
+              namespace: homelab
+              deployment: sonarr
+              service: unmapped
+              severity: warning
+            exp_annotations:
+              summary: 'homelab/sonarr: the rollout has stalled.'
+              description: sonarr has had fewer updated replicas than it wants for 15 minutes.
+      - alertname: K8sDaemonSetUnavailable
+        eval_time: 10m
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              daemonset: node-exporter
+              service: unmapped
+              severity: warning
+            exp_annotations:
+              summary: 'homelab/node-exporter: the DaemonSet has unavailable pods.'
+              description: node-exporter has had 1 unavailable pods for 5 minutes.
+      - alertname: K8sFailedPodNotReaped
+        eval_time: 65m
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              pod: homepage-6799bc955c-c2rvk
+              uid: u1
+              phase: Failed
+              service: unmapped
+              severity: warning
+            exp_annotations:
+              summary: 'homelab/homepage-6799bc955c-c2rvk: a Failed ReplicaSet pod was not reaped.'
+              description: 'homepage-6799bc955c-c2rvk has been Failed for an hour beside its replacement. The failed-pod-reaper and failed-pod-reaper-addons CronJobs delete such pods every 15 minutes: read their last run, and check that their namespace lists name homelab.'
+
   # The crash-loop arm. Both containers restart 4 times between minutes 31 and 34.
   # - zigbee2mqtt's pod is ReplicaSet-owned and mapped, so it fires with its tag. By minute 66
   #   its last restart is older than 30m, so it stops while the 1h window still holds all four.
@@ -408,7 +480,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'homelab/node-exporter: the DaemonSet has unavailable pods.'
-              description: node-exporter has had 1 unavailable pods for 5 minutes. The bridge paged this on one 300s sample, and the hold keeps that span.
+              description: node-exporter has had 1 unavailable pods for 5 minutes.
 
   # Three Failed pods: a ReplicaSet's the node shutdown left, which fires after the 1h hold; a
   # Job's, which homelab keeps for its logs; and an Evicted one, kept as evidence of pressure.

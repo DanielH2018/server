@@ -1,9 +1,11 @@
 # The `restarts`, `oom` and `cpu` checks, from cAdvisor and, for `oom`, kube-state-metrics too.
 # Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim.
 #
-# THE JOIN. A per-pod alert takes its C7 `service` label from homelab:pod_service:info, in the
-# shape files/rules/k8s-workloads.yaml explains: a pod outside the mapping's domain fires with
-# service="unmapped" and is never dropped.
+# THE JOIN. A per-pod alert takes its C7 `service` label from homelab:pod_service:info, and a
+# pod outside the mapping's domain fires with service="unmapped" and is never dropped. The
+# expression is written twice, the fallback under `unless`, rather than joined to a base family
+# as files/rules/k8s-workloads.yaml does: these windows outlast a deleted pod, which has no
+# series left to join.
 #
 # The restart and OOM arms have no `for:`: their 15m and 1h windows already hold them. Every
 # range window is at least four scrape intervals, because the kubernetes-cadvisor job scrapes
