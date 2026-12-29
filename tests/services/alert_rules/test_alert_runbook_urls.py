@@ -259,11 +259,12 @@ def test_every_alert_summary_fits_the_cap_once_rendered_is_clean():
     # fact: k8s/roles/observability/CLAUDE.md#A summary reads `<service or host>: <what is wrong>` and fits its cap once rendered
     alerts = _alerts()
     rendered = _rendered_summaries()
-    sources = {
-        rule["alert"]: (rule.get("annotations") or {}).get("summary", "")
+    long_as_written = {
+        rule["alert"]
         for _name, rule in alerts
+        if len((rule.get("annotations") or {}).get("summary", "")) > SUMMARY_CAP
     }
-    assert all(len(sources[alert]) > SUMMARY_CAP for alert in TEMPLATED)
+    assert TEMPLATED <= long_as_written, sorted(TEMPLATED - long_as_written)
     assert TEMPLATED <= rendered.keys(), sorted(TEMPLATED - rendered.keys())
     assert summary_length_problems(alerts, rendered) == []
 
