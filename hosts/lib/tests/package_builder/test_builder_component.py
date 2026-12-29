@@ -215,23 +215,6 @@ def test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip
     assert settings["PROMETHEUS_URLS"] == f"http://{ip}:9090"
 
 
-def test_the_nfpm_pin_is_ci_s():
-    # fact: hosts/components/builder/CLAUDE.md#What the component installs
-    ci: dict = as_object(
-        yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text()), "ci.yml"
-    )
-    env = ci["jobs"]["host_packages_build"]["env"]
-    tools_doc: dict = as_object(
-        yaml_fast.safe_load(
-            (REPO / "hosts/packages/homelab-tools/package.yml").read_text()
-        ),
-        "package.yml",
-    )
-    tools = tools_doc["tools"]
-    assert tools["nfpm"]["amd64"]["version"] == env["NFPM_VERSION"]
-    assert tools["nfpm"]["amd64"]["sha256"] == env["NFPM_SHA256"]
-
-
 def test_the_alert_template_reads_the_webhook_credential_the_package_declares(package):
     assert directives(text(package, ALERT))["LoadCredential"] == [
         "discord_webhook:/run/credstore/discord_alert_webhook"

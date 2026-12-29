@@ -110,11 +110,11 @@ def _voice(home: Bedroom) -> None:
 def _leave_home_with_a_hand_speed(home: Bedroom) -> None:
     _dial_up(home)
     home.advance(60 * MINUTE)
-    home.call("script.bedroom_fan_set", {"reason": "off"})
+    home.call("script.bedroom_fan_set", {})
 
 
 def _override_switch(home: Bedroom) -> None:
-    home.call("script.bedroom_fan_set", {"reason": "off"})
+    home.call("script.bedroom_fan_set", {})
     home.set(MANUAL, "on", user_id="daniel")
 
 

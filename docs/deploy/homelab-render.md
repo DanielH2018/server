@@ -535,8 +535,9 @@ its content tag:
 - `scripts/renderer/builders/image_context.py:context_data` returns those files. The
   entry's `image_builder_dockerfile` renders to `Dockerfile`, each `image_builder_context`
   source renders as a template, and each `image_builder_context_files` source is read as it
-  is. Every text ends in one newline, after its trailing whitespace is cut. Two sources
-  that write the same file stop the render.
+  is. Such a source may be a folder, whose files land under the folder's name in the context.
+  Every text ends in one newline, after its trailing whitespace is cut. Two sources that write
+  the same file stop the render, and so does a hidden name in the context.
   `scripts/deploy_tools/ci_images.py:content_tag` holds a second copy, because the job that holds
   `packages: write` imports no renderer code.
 - Each `image_builder_builds` entry's variables are image-builder's defaults under the calling

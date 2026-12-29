@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
-"""Guard the flux CLI pin in the CI workflows.
+"""Guard the flux CLI pin in promote.yml.
 
-Each workflow that runs the flux CLI pins it in env as `FLUX_VERSION` and `FLUX_SHA256`, and
-its jobs fetch that release through a cache keyed on the pin. A custom manager reads each pin
-from the `# renovate:` comment on the line above it; Renovate's extract, held against
+promote.yml pins the flux CLI in env as `FLUX_VERSION` and `FLUX_SHA256`, because its write jobs
+check out nothing; every other workflow reads homelab-tools' pin. A custom manager reads the
+env pin from the `# renovate:` comment on the line above it; Renovate's extract, held against
 `scripts/validate/renovate_expected_deps.tsv` in CI, proves it reads version and digest in one
 match.
 
-This module holds every pin in the table with its digest and equal to the role's
+This module holds the pin in the table with its digest and equal to the role's
 `flux_version` and homelab-tools' amd64 digest. The `flux-` rows of
-_renovate_rule_rows.py hold each pin and `flux_version` in the one manual flux group,
+_renovate_rule_rows.py hold both pins and `flux_version` in the one manual flux group,
 so a bump opens as one PR.
 
 Run: uv run pytest scripts/tests/test_renovate_flux_cli.py
 """
 
-import pytest
 from lib import yaml_fast
 from lib.json_types import as_object
 
@@ -30,14 +29,6 @@ from _renovate import (
 WORKFLOW = ".github/workflows/promote.yml"
 FLUX_DEFAULTS = "k8s/roles/flux/defaults/main.yml"
 DEP_NAME = "fluxcd/flux2"
-
-# Named rather than derived: a workflow that lost its pin fails here instead of shrinking the
-# census.
-FLUX_WORKFLOWS = (
-    WORKFLOW,
-    ".github/workflows/ci.yml",
-    ".github/workflows/flux-deletion-drill.yml",
-)
 
 
 def _manager() -> dict:
@@ -60,16 +51,13 @@ def _flux_version() -> str:
     return defaults["flux_version"]
 
 
-@pytest.mark.parametrize("workflow", FLUX_WORKFLOWS)
-def test_every_flux_cli_pin_is_extracted_with_its_digest_and_equals_the_roles(
-    workflow: str,
-) -> None:
+def test_the_flux_cli_pin_is_extracted_with_its_digest_and_equals_the_roles() -> None:
     _, digest = homelab_tools_amd64_pin("flux")
-    pins = workflow_env_pins(workflow, "FLUX_VERSION", "FLUX_SHA256")
+    pins = workflow_env_pins(WORKFLOW, "FLUX_VERSION", "FLUX_SHA256")
     assert pins and pins == [(_flux_version(), digest)] * len(pins)
     extracted = [
         d
-        for d in expected_deps(workflow, DEP_NAME)
+        for d in expected_deps(WORKFLOW, DEP_NAME)
         if d.datasource == _manager()["datasourceTemplate"]
     ]
     assert [d.digest for d in extracted] == ["digest"] * len(pins)

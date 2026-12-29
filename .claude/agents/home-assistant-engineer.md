@@ -57,10 +57,10 @@ move detail into topic files. Don't duplicate the role `CLAUDE.md` — record on
 - **Rollout is automatic when the manifests change.** The renderer
   stamps `checksum/restart` on the Deployment's pod template (`scripts/renderer/renderer_lib/restart.py`). Since the config is
   embedded *in* the ConfigMap, a config edit moves the stamp and does roll the pod.
-- **`state/` — the derived state model.** `derived_state.yml` + `STATE.md` are **generated**
+- **`state/` — the derived state model.** `STATE.md` is **generated**
   (`scripts/home_assistant/ha_state_model.py generate`, offline); `external_entities.yml` is a snapshot of the
   *live* instance and only `refresh` rewrites it (needs HA reachable + the SOPS key). Never
-  hand-edit any of the three. `sanctioned_writers.yml` (per-actuator single-writer invariant) and
+  hand-edit a generated file. `sanctioned_writers.yml` (per-actuator single-writer invariant) and
   `expected_override_writers.yml` (override-boolean tripwire) are hand-maintained: adding a
   service call that writes an actuator or an override boolean fails validation until you
   regenerate and consciously declare the new writer.
@@ -91,7 +91,7 @@ move detail into topic files. Don't duplicate the role `CLAUDE.md` — record on
   on `templates/config/`, **and the state-model guardrails** (it calls
   `ha_state_checks.check_errors()` — freshness, entity resolution, single-writer, override
   tripwire). Run it before deploying.
-- **`scripts/home_assistant/ha_state_model.py`** — `generate` (regenerate `derived_state.yml` + `STATE.md` after
+- **`scripts/home_assistant/ha_state_model.py`** — `generate` (regenerate `STATE.md` after
   any change to writes), `check` (the guardrails alone), `refresh` (snapshot live external
   entities — needs HA + the SOPS key). A stale model fails validation, so `generate` is part of
   the edit, not an afterthought.
@@ -149,6 +149,6 @@ move detail into topic files. Don't duplicate the role `CLAUDE.md` — record on
   and must be re-applied after a re-pair. Use `z2m-device-setting`; record them in the Zigbee device
   settings table of `k8s/roles/home-assistant/docs/lighting-and-presence.md`.
 - Make changes only in `k8s/roles/home-assistant/` (and `scripts/`/`.claude/` for
-  tooling). Never hand-edit the generated `state/` files (`derived_state.yml`, `STATE.md`,
+  tooling). Never hand-edit the generated `state/` files (`STATE.md`,
   `external_entities.yml`) — regenerate them. Never switch HA to host networking as a casual fix.
 - Keep secrets in SOPS; `claude_ha_token` (used by `probe.py ha`) is admin-scoped — only ever GET with it.

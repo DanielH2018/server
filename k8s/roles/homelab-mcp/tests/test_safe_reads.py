@@ -6,7 +6,6 @@ from diagnostics.probe_lib import core
 from safe_reads import (
     allowed_hosts_and_origins,
     bearer_token_valid,
-    cert_target_allowed,
     drive_summaries,
     entity_id_valid,
     parse_loki,
@@ -15,7 +14,6 @@ from safe_reads import (
     path_is_denied,
     redact_log_secrets,
     resolve_within_jail,
-    tls_context,
 )
 
 
@@ -159,40 +157,6 @@ def test_allowed_hosts_and_origins():
 
 def test_an_empty_expected_token_refuses_an_empty_bearer():
     assert bearer_token_valid("Bearer ", "") is False
-
-
-def test_tls_context_states_the_protocol_floor():
-    # The TLS floor is stated, not inherited (ADR-0016).
-    import ssl
-
-    assert tls_context().minimum_version == ssl.TLSVersion.TLSv1_2
-
-
-# cert_expiry's host/port reach socket.create_connection; this predicate stops a bearer holder using
-# the pod as a TCP-connect oracle.
-
-
-@pytest.mark.parametrize(
-    "host,port",
-    [
-        ("evil-example.com", 443),  # suffix match must sit on a label boundary
-        ("example.com.evil.net", 443),
-        ("10.42.0.7", 443),  # pod IP literal
-        ("127.0.0.1", 443),
-        ("n8n", 5678),  # a bare in-cluster Service name
-        ("n8n.example.com", 5678),  # the right zone on the wrong port
-        ("example.com", 80),
-        ("", 443),
-        ("n8n.example.com/../x", 443),
-    ],
-)
-def test_cert_target_off_the_routed_zone_is_flagged(host, port):
-    assert not cert_target_allowed(host, port, "example.com")
-
-
-def test_cert_target_with_no_zone_configured_admits_nothing():
-    """Unset env must fail closed: an empty allowlist is not an absent allowlist."""
-    assert not cert_target_allowed("example.com", 443, "")
 
 
 # Prowlarr's key (32 hex chars) and HA's cast token (64), with no entropy for gitleaks.

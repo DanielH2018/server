@@ -39,17 +39,6 @@ jobs:
       UV_NO_GROUP: lint
       REGISTRY: kind-zot:5006
       PUSH: 127.0.0.1:5001
-      # Equal to flux_version in k8s/roles/flux and the amd64 pin in homelab-tools/package.yml; env
-      # so the cache key reads it.
-      # renovate: datasource=github-release-attachments depName=fluxcd/flux2
-      FLUX_VERSION: v2.10.2
-      FLUX_SHA256: bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544
-      # The cosign release promote.yml signs with, equal to its COSIGN_* pin, which
-      # scripts/tests/test_renovate_cosign_release.py holds. COSIGN_SHA256 is the sha256 of
-      # `cosign-linux-amd64`.
-      # renovate: datasource=github-release-attachments depName=sigstore/cosign
-      COSIGN_VERSION: v3.1.7
-      COSIGN_SHA256: 51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe
       SNAP: >-
         kubectl get
         kustomization.kustomize.toolkit.fluxcd.io,ocirepository.source.toolkit.fluxcd.io,deployment,persistentvolumeclaim,namespace,configmap,secret
@@ -97,6 +86,7 @@ jobs:
               scripts/renderer/deletion_drill.py \
               scripts/renderer/tests/fixtures/deletion_drill/ \
               scripts/deploy_tools/fresh_cluster_drill.py \
+              hosts/packages/homelab-tools/package.yml \
               .github/workflows/flux-deletion-drill.yml; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "skipped: no change to a file that decides what Flux deletes, or to the drill"
@@ -107,39 +97,30 @@ jobs:
       - uses: $/.github/actions/setup
         if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
 
-      # The same FLUX_* pin as ci.yml's flux_roundtrip job. It pushes each artifact.
+      # The hosts' pin, as in ci.yml's flux_roundtrip job. It pushes each artifact.
       - name: Fetch the pinned flux CLI and check its sha256
         uses: $/.github/actions/pinned-tool
         if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         with:
           tool: flux
-          version: ${{ env.FLUX_VERSION }}
-          sha256: ${{ env.FLUX_SHA256 }}
 
-      # Same pin as promote.yml's, so a PR that moves the COSIGN_* pin proves it here before promote
-      # reads it.
+      # The hosts' pin, which scripts/tests/test_renovate_cosign_release.py holds equal to
+      # promote.yml's, so a PR that moves the pin proves it here before promote reads it.
       - name: Fetch the pinned cosign and check its sha256
         uses: $/.github/actions/pinned-tool
         if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         with:
           tool: cosign
-          version: ${{ env.COSIGN_VERSION }}
-          sha256: ${{ env.COSIGN_SHA256 }}
 
-      - name: Read the kind and sops pins
+      - name: Read the kind pin
         id: pins
         if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
-          tools=hosts/packages/homelab-tools/package.yml
-          sops_version=$(awk '/^  sops:/ {s=1} s && /version:/ {print $2; exit}' "$tools")
-          sops_sha256=$(awk '/^  sops:/ {s=1} s && /sha256:/ {print $2; exit}' "$tools")
           kind_version=$(awk '/KIND_VERSION:/ {print $2; exit}' .github/workflows/ci.yml)
           kind_sha256=$(awk '/KIND_SHA256:/ {print $2; exit}' .github/workflows/ci.yml)
-          [ -n "$sops_version" ] && [ -n "$sops_sha256" ] && [ -n "$kind_version" ] && [ -n "$kind_sha256" ]
+          [ -n "$kind_version" ] && [ -n "$kind_sha256" ]
           {
-            echo "sops_version=$sops_version"
-            echo "sops_sha256=$sops_sha256"
             echo "kind_version=$kind_version"
             echo "kind_sha256=$kind_sha256"
           } >> "$GITHUB_OUTPUT"
@@ -157,8 +138,6 @@ jobs:
         if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         with:
           tool: sops
-          version: ${{ steps.pins.outputs.sops_version }}
-          sha256: ${{ steps.pins.outputs.sops_sha256 }}
 
       - name: Install age
         if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
