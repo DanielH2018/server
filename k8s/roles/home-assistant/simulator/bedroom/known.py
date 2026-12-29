@@ -80,7 +80,7 @@ KNOWN = (
             f"{MONDAY} 21:00",
             2,
             ("21:00", "go", "room"),
-            ("21:10", "scene", "bedroom_bright"),
+            ("21:10", "voice", 100),
             ("21:20", "bedtime_mode", "on"),
         ),
     ),
@@ -215,7 +215,7 @@ KNOWN = (
             1,
             ("18:01", "go", "room"),
             ("18:05", "fault", f"lost-command:{RIGHT}", 1),
-            ("18:05:10", "scene", "bedroom_bright"),
+            ("18:05:10", "voice", 100),
         ),
     ),
     Known(
@@ -243,7 +243,7 @@ KNOWN = (
             1.5,
             ("06:30", "go", "room"),
             ("06:30", "alarms", 30.0),
-            ("07:05", "scene", "bedroom_bright"),
+            ("07:05", "voice", 100),
         ),
     ),
     Known(
