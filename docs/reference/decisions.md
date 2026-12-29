@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-29 18:44 UTC
-generated_sha: 8bfa6af552
+generated_at: 2026-12-29 18:53 UTC
+generated_sha: f01eb3d91e
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 8bfa6af552
 
 # Decision Notes in the Code
 
-705 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+707 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 ## k8s/roles
 
@@ -734,6 +734,8 @@ generated_sha: 8bfa6af552
 | a failed scheduled promote opens no issue, because PromotionStalled in k8s/roles/observability/files/rules/deploy-pipeline.yaml fires on the green commit it left unpromoted, and DeployHoldActive fires on a hold that stops it. | `tests/repo/_scheduled_report_workflow_rows.py` | 2026-12-25 |
 | one limit of 1,000 lines for every Python file and no list of exceptions (operator ruling, 2026-12-22). | `tests/repo/census_rows/test_census_rows_python.py` | 2026-12-22 |
 | valheim opens two UDP ports to every source. | `tests/repo/census_rows/test_census_rows_roles.py` | 2026-12-12 |
+| the slug names a file in the operator's auto-memory store, outside the repo. The standing list holds rulings with no code site, so no repo doc carries it. | `tests/repo/census_rows/test_census_rows_text.py` | 2026-12-09 |
+| the slug names a file in the operator's auto-memory store, outside the repo. The standing list holds rulings with no code site, so no repo doc carries it. | `tests/repo/census_rows/test_census_rows_text.py` | 2026-12-09 |
 | the slug names a file in the operator's auto-memory store, outside the repo. The standing list holds rulings with no code site, so no repo doc carries it. | `tests/repo/census_rows/test_census_rows_text.py` | 2026-12-09 |
 | a fixed list, not one derived from `git ls-files`. Deriving it reads the whole index, so the affected-test table selected this module for every added file. A language adopted later needs an entry here before its citations are checked. | `tests/repo/docs/test_documented_paths_exist.py` | 2026-12-16 |
 | no `go` -- the only Go here is the source of the traefik role's plugins, while the docs cite UPSTREAM Go by basename, which counting the plugins would turn into missing-file failures. | `tests/repo/docs/test_documented_paths_exist.py` | 2026-12-25 |

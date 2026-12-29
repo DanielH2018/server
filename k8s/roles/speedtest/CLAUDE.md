@@ -39,7 +39,7 @@ repo-root `CLAUDE.md` for shared conventions.
   login, and a live database ignores a changed value. Changing the live password is a UI action.
 - **Its snapshot and rollout.** The `speedtest-snapshot` Job takes the pre-apply snapshot,
   and the Kustomization's `wait` holds the rollout.
-- **REQUIRED one-time post-deploy step:** log in at `speedtest.local.<domain>`, open
+- **REQUIRED one-time post-deploy step:** log in on the LAN name, which *Route* above gives, open
   **Settings -> Data Integration**, and turn on **Prometheus**. Without this the
   `speedtest` scrape job in observability's `k8s/roles/observability/templates/config/prometheus.yml.j2` returns 404 forever — see
   below for why this cannot be set any other way.
@@ -77,8 +77,8 @@ repo-root `CLAUDE.md` for shared conventions.
   version tag puts the version in a Renovate PR's title, and a bare `@sha256` pin would
   freeze with no update signal.
 
-- **The Prometheus scrape needs the manual UI toggle above — there is no declarative
-  alternative in upstream v1.14.7 (LSIO ls166), the build last checked; re-check after a major bump.** monitor-bridge's `speedtest` check
+- **The Prometheus scrape needs the manual UI toggle above, because upstream has no setting
+  for it outside the UI.** Check again after a major version bump. monitor-bridge's `speedtest` check
   (`k8s/roles/monitor-bridge/files/checks/host_edge.py:check_speedtest`) reads the app's REST API and exports an up/down verdict, not the speed — a
   degradation (a 78.8 Mbps download, itself below the worst-ever
   119 Mbps this pinned server had returned) had no history. The image natively exposes
@@ -86,23 +86,6 @@ repo-root `CLAUDE.md` for shared conventions.
   labeled by server/ISP), scraped by the `speedtest` job that observability's
   `prometheus.yml.j2` derives from the `metrics` item on this role's `containers_list` entry
   (`scripts/renderer/template_filters/scrape_jobs.py:scrape_jobs`).
-
-  The build last checked is upstream `alexjustesen/speedtest-tracker`
-  tag `v1.14.7`, LSIO build `ls166` (confirmed via the image's
-  `org.opencontainers.image.version` label, not inferred from the tag string). At that
-  exact tag: `config/settings.php` sets `default_repository => database` with no env
-  override wired in; `app/Settings/DataIntegrationSettings.php` has no `env()` calls;
-  the `prometheus_enabled` migration hardcodes its `false` default rather than reading
-  one; `MetricsController::__invoke()` gates on `$this->settings->prometheus_enabled`
-  with no query-param or header bypass; and no artisan command in the app touches
-  `prometheus_enabled` (a repo-wide code search for the string turns up only the UI
-  page, the controller, the settings class and its migration/tests). The LSIO wrapper's
-  `init-speedtest-tracker-config` script (same file, byte-identical, at both `main` and
-  the pinned commit) seeds `DB_CONNECTION`, `APP_KEY` and migrations from env — nothing
-  Prometheus-related. This role has no precedent for seeding an app's DB-backed setting
-  either, unlike
-  `SPEEDTEST_SCHEDULE` and the other `SPEEDTEST_*` env vars in
-  `k8s/roles/speedtest/builder.py:deployment`, which the app *does* read directly.
 
   Until the toggle is flipped, the scrape target 404s and reads `up == 0` — loud, not a
   silently-missing series. `prometheus_allowed_ips` can stay empty: blank means "allow
