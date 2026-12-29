@@ -84,7 +84,7 @@ def test_in_service_tier_selects_by_tier_group():
     ids=["in-tier-missing", "in-tier-unknown-tier"],
 )
 def test_a_refusal_is_a_filter_error_named_for_its_filter(name, args):
-    """A render failure names the filter that refused, through the filter Ansible calls."""
+    """A render failure names the filter that refused, through the filter a template calls."""
     with pytest.raises(FilterError) as caught:
         repo_filters()[name](*args)
     assert str(caught.value).startswith(f"{name}: "), str(caught.value)
