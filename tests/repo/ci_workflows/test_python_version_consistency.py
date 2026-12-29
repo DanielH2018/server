@@ -91,7 +91,6 @@ def test_role_dockerfiles_build_on_the_canonical_python():
         if (minors := dockerfile_python_minors(text))
     }
     assert {
-        "karakeep/Dockerfile.j2",
         "ical-proxy/Dockerfile.j2",
         "homelab-mcp/Dockerfile.j2",
     } <= found.keys(), f"census lost a known Python base image: {sorted(found)}"

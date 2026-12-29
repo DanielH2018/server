@@ -47,7 +47,6 @@ KNOWN_MARKER_RULE_PREFIXES = frozenset(
         "k8s image {{depName}} (manual",
         "meilisearch (manual",
         "crowdsec bouncer plugin (manual",
-        "karakeep time-tagger pip deps (manual",
         "code-server build pins (manual",
         "n8n (manual",
         "n8n fuzzball (manual",

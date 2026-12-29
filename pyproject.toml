@@ -70,7 +70,6 @@ dev = [                              # `dev` is uv's default group for `uv run`/
   # Exact: scripts/docs/_site_page.py imports a Zensical module that its docs do not describe.
   "lxml",                           # scripts/freshrss/scrape_feed.py runs XPath 1.0 with functions
   "lxml-stubs",                     # lxml.etree is a C extension; pyright resolves it only from these
-  "loguru",                         # karakeep's test_time_tagger_logging.py runs the tagger's real handler setup
   "hypothesis>=6.170",              # property tests; profiles in tests/hypothesis_profiles.py
   "icalendar",                      # ical-proxy ical_proxy.py parses and writes every feed with it (test_app.py)
   "import-linter>=2.17",            # [tool.importlinter] contracts (test_scripts_import_direction.py)
@@ -377,16 +376,6 @@ select = [
 # prefix makes ruff warn and silently drop one of each.
 
 [tool.ruff.lint.per-file-ignores]
-# Vendored upstream script, byte-pinned by sha256: a lint fix here is drift.
-"k8s/roles/karakeep/files/karakeep-time-tagger.py" = [
-  "RUF012",
-  "D205",
-  "D415",
-  "D212",
-  "D209",
-  "D210",
-]
-
 # The test-module exemption from two layout rules is load-bearing: removing it turns the gate into a
 # wall of errors.
 "**/tests/**" = ["D205", "D209", "ARG001", "ARG002", "ANN001", "ANN201", "ANN202", "ANN204"]
@@ -411,6 +400,7 @@ ignore_decorators = [
   "@rule",  # Hypothesis state-machine rules, called by the machine
   "@invariant",  # Hypothesis state-machine invariants, checked after every rule
   "@initialize",  # Hypothesis state-machine first steps, run before any rule
+  "@override",  # a method the base class calls
 ]
 ignore_names = [
   # The sys.path bootstraps ruff's `allowed-unused-imports` names, imported for their effect.
@@ -506,11 +496,9 @@ venvPath = "."
 venv = ".venv"
 include = ["scripts", ".claude", "k8s", "tests", "evals", "hosts"]
 # An explicit exclude replaces pyright's defaults, whose `**/.*` would drop `.claude/hooks`.
-# `.claude/worktrees` holds a full copy of every module per live session. The karakeep tagger is
-# vendored and byte-pinned, so no pyright diagnostic in it can be fixed.
+# `.claude/worktrees` holds a full copy of every module per live session.
 exclude = [
   ".claude/worktrees", "**/__pycache__", "**/node_modules", ".venv", ".git", "site",
-  "k8s/roles/karakeep/files/karakeep-time-tagger.py",
 ]
 # Without this list pyright reports reportMissingImports for first-party modules that resolve at
 # runtime. test_pyright_config_covers_the_repo.py holds `include` to the tree.
