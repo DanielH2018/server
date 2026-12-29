@@ -20,11 +20,10 @@ The gates, in the order the runbook gives them:
      root-only by design, so this gate checks that it EXISTS; the match is the cron's verdict
      and `CheckFailed` for `etcd-snapshot-offbox` is where to read it.
   3. The snapshot you named is one the cluster knows and calls restorable. k3s records every
-     local and S3 snapshot as an `ETCDSnapshotFile`, whose `spec.snapshotName` is exactly what
-     `--cluster-reset-restore-path` takes and whose `status.readyToUse` says whether it can be
-     restored at all. A name carrying `/` is refused before the cluster is asked: k3s reads
-     that flag as a NAME, so a path there resolves to nothing and the restore fails after k3s
-     is already stopped.
+     local and S3 snapshot as an `ETCDSnapshotFile`, whose `spec.snapshotName` is the
+     snapshot's name and whose `status.readyToUse` says whether it can be restored at all. A name
+     carrying `/` is refused before the cluster is asked, because the cluster records names and a
+     path matches none of them.
 
 Gates 1 and 2 read only daniel-box: both stop conditions are about what survives the host, not about
 what runs on it, so they fail on any other host rather than reading an absent directory as a pass.
@@ -150,18 +149,16 @@ def missing_token_baseline(state_dir: str | os.PathLike) -> list[str]:
 
 
 def unusable_snapshot_name(name: str) -> list[str]:
-    """Why the name cannot go to `--cluster-reset-restore-path` at all. Asks nothing.
+    """Why the cluster can hold no snapshot of this name. Asks nothing.
 
-    k3s reads that flag as a NAME and resolves it against the snapshot directory and the S3
-    folder itself, so a path there names no snapshot — and the restore only says so after k3s
-    has already been stopped. Refused here, before the cluster is asked, because neither
-    failure depends on what the cluster holds.
+    An `ETCDSnapshotFile` records a bare name, so an empty name and a path match none, whatever
+    the cluster holds.
     """
     if not name.strip():
         return ["<no snapshot name given — pass the one you intend to restore>"]
     if "/" in name:
         return [
-            f"{name} is a path, and --cluster-reset-restore-path takes a NAME — pass the "
+            f"{name} is a path, and the cluster records snapshots by name — pass the "
             "bare name the runbook's *Listing what is available* printed, not a file:// or "
             "s3:// location"
         ]
