@@ -95,7 +95,6 @@ def test_the_image_holds_every_case_depends_is_clean() -> None:
         "zram-tools",
         "python3",
         "qemu-system-x86",
-        "ffmpeg",
         "nftables",
     } <= depends.keys(), sorted(depends)
     assert missing(depends, _dockerfile()) == []

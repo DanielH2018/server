@@ -15,7 +15,7 @@ own.
   and this repo holds no second pin of uv or prek. Vale's copies are in `homelab-tools` and CI, and
   `tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py` holds them together.
 - **Bump `host_python_version` in the dotfiles repo first.** `estate/vars.yml` holds the pin. Some
-  units, such as `homelab-mkv-attachment-repair`, run `uv` with `--no-python-downloads` as the
+  units, such as `homelab-builder`, run `uv` with `--no-python-downloads` as the
   deploy user. A bump merged first leaves them naming a Python the host does not have. To bump it:
     1. Land the `python` pin in the dotfiles repo.
     1. Run `chezmoi apply` on daniel-box and daniel-server.

@@ -14,7 +14,7 @@
         "type": "loki",
         "uid": "bf4q19tuivta8e"
       },
-      "description": "autofix-bridge's actions, the downloads each app sent to qBittorrent, imports that failed or were blocked, and the mkv files whose font names were repaired. Sonarr and Radarr log no line for an import that worked; their own History pages list those.",
+      "description": "autofix-bridge's actions, the downloads each app sent to qBittorrent, and imports that failed or were blocked. Sonarr and Radarr log no line for an import that worked; their own History pages list those.",
       "gridPos": {
         "h": 20,
         "w": 24,
@@ -52,16 +52,6 @@
           "maxLines": 1000,
           "queryType": "range",
           "refId": "B"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "bf4q19tuivta8e"
-          },
-          "expr": "{job=\"syslog\", program=\"mkv-attachment-repair\"} |~ \"[.]mkv|FAILED\" | regexp `mkv-attachment-repair\\[\\d+\\]: +(?:/.*/)?(?P<what>.*)` | line_format \"mkv repair: {{ .what }}\"",
-          "maxLines": 1000,
-          "queryType": "range",
-          "refId": "C"
         }
       ],
       "title": "What happened",

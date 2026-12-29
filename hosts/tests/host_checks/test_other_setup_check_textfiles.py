@@ -1,8 +1,8 @@
 """The B4 producers write a homelab_check_* textfile (M6 batch B4).
 
-ADR-0026 records the decision. The UPS secondary watchdog, the
-mkv attachment repair's heartbeat, the etcd restore drill with its egress-fence leg, daniel-box's weekly
-list-only etcd drill, and the renovate agent each write `<check>.prom` through homelab-check-lib.sh, which
+ADR-0026 records the decision. The UPS secondary watchdog, the etcd restore drill with its
+egress-fence leg, daniel-box's weekly list-only etcd drill, and the renovate agent each write
+`<check>.prom` through homelab-check-lib.sh, which
 `CheckFailed`, `CheckNotReporting` and `HostCheckOverdue` read. Each case runs the rendered script, or the rendered function or
 unit line that writes the verdict, against the REAL library from the role tree: a CI runner has
 no /usr/lib/homelab/homelab-check-lib.sh, and daniel-box does, so a case that ran the script as-is
@@ -66,58 +66,6 @@ def _env(tmp_path, check, stubs=None):
         "PATH": path_with(bin_dir),
     }
     return textfile_dir, env
-
-
-def _run_mkv_health(tmp_path, reader):
-    """Run the heartbeat with `reader`, a stub body, in place of uv and state_push.py."""
-    body = render_shell_script(
-        "components",
-        "mkv-attachment-repair",
-        "mkv-attachment-repair-health.sh.j2",
-        OVERRIDES,
-    )
-    uv = tmp_path / "uv"
-    write_exec(uv, reader)
-    for literal in (CHECK_LIB_PATH, "/usr/bin/uv"):
-        assert literal in body, (
-            f"mkv-attachment-repair-health.sh no longer references {literal}"
-        )
-    body = body.replace(CHECK_LIB_PATH, str(CHECK_LIB)).replace("/usr/bin/uv", str(uv))
-    textfile_dir, env = _env(tmp_path, "unused")
-    result = run(
-        ["bash", str(write_exec(tmp_path / "mkv.sh", body))], env=env, check=True
-    )
-    (tmp_path / "logged").write_text(result.stderr)
-    return textfile_dir
-
-
-@pytest.mark.parametrize(
-    ("reader", "success", "status_line"),
-    [
-        ("printf 'up\\tmkv ok\\n'\n", "1", "status=up mkv attachment repair: mkv ok"),
-        (
-            "printf 'down\\t1 FAILED\\n'\n",
-            "0",
-            "status=down mkv attachment repair: 1 FAILED",
-        ),
-        (
-            "true\n",
-            "0",
-            "status=down mkv attachment repair: mkv attachment repair reader produced no output",
-        ),
-    ],
-    ids=["up", "down", "silent"],
-)
-def test_the_mkv_repair_state_becomes_a_verdict_and_a_status_line(
-    tmp_path, reader, success, status_line
-):
-    textfile_dir = _run_mkv_health(tmp_path, reader)
-
-    check = "mkv-attachment-repair"
-    assert _value(textfile_dir, check, "homelab_check_success") == success
-    # Two periods of 10 minutes, plus 300.
-    assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "1500"
-    assert status_line in _logged(tmp_path)
 
 
 # etcd-restore-drill-vm.sh: the two report functions
