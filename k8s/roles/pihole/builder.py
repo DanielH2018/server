@@ -372,7 +372,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
 
     Those inputs are both Deployments, the `pihole-dns-config` ConfigMap and the `pihole-env`
     Secret. The declaration itself renames the ConfigMap and with it the Job. A run that finds
-    everything declared writes nothing and rebuilds nothing.
+    everything declared and built writes nothing and rebuilds nothing.
 
     DECIDED: the pod carries `app: pihole-gravity`, which netpol-baseline's `pihole` fence
     admits on port 80. The caller census is two dials, to pihole:80 and pihole-2-web:80, both

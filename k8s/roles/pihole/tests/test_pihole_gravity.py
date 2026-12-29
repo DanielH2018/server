@@ -47,9 +47,13 @@ class FakeFTL:
                 "comment": "seeded",
                 "groups": [0, 3],
                 "enabled": enabled,
+                "date_modified": 0,
             }
             for address, enabled in lists.items()
         }
+        # Stands in for the clock that stamps a list write and a finished rebuild.
+        self.ticks = 0
+        self.last_update = 0
         self.url = ""
         self.logins = 0
         self.sessions: set[str] = set()
@@ -58,6 +62,10 @@ class FakeFTL:
         self.gravity_output = GRAVITY_OK
         # Addresses a PUT answers 200 for and does not store.
         self.ignored: set[str] = set()
+
+    def tick(self) -> int:
+        self.ticks += 1
+        return self.ticks
 
 
 def _serve(state: FakeFTL) -> ThreadingHTTPServer:
@@ -82,6 +90,8 @@ def _serve(state: FakeFTL) -> ThreadingHTTPServer:
                 self._send(401, {"error": {"key": "unauthorized"}})
             elif url.path == "/api/lists" and url.query == "type=block":
                 self._send(200, {"lists": list(state.lists.values())})
+            elif url.path == "/api/stats/summary":
+                self._send(200, {"gravity": {"last_update": state.last_update}})
             else:
                 self._send(404)
 
@@ -100,7 +110,11 @@ def _serve(state: FakeFTL) -> ThreadingHTTPServer:
                 self._send(401, {"error": {"key": "unauthorized"}})
             elif url.path == "/api/lists" and url.query == "type=block":
                 state.writes.append(("POST", url.path, body))
-                state.lists[body["address"]] = {**body, "type": "block"}
+                state.lists[body["address"]] = {
+                    **body,
+                    "type": "block",
+                    "date_modified": state.tick(),
+                }
                 self._send(
                     201,
                     {
@@ -112,6 +126,8 @@ def _serve(state: FakeFTL) -> ThreadingHTTPServer:
                 )
             elif url.path == "/api/action/gravity":
                 state.gravity_runs += 1
+                if state.gravity_output == GRAVITY_OK:
+                    state.last_update = state.tick()
                 data = state.gravity_output.encode()
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(data)))
@@ -139,7 +155,11 @@ def _serve(state: FakeFTL) -> ThreadingHTTPServer:
             else:
                 state.writes.append(("PUT", address, body))
                 if address not in state.ignored:
-                    state.lists[address] = {**body, "address": address}
+                    state.lists[address] = {
+                        **body,
+                        "address": address,
+                        "date_modified": state.tick(),
+                    }
                 self._send(
                     200, {"processed": {"success": [{"item": address}], "errors": []}}
                 )
@@ -254,6 +274,20 @@ def test_a_gravity_run_that_never_swaps_its_database_fails(instances, tmp_path, 
     assert pihole_gravity.main([], _env(instances, tmp_path)) == 1
     assert (
         "pihole: gravity never swapped in its new database" in capsys.readouterr().err
+    )
+
+
+def test_the_run_after_a_failed_rebuild_rebuilds_again(instances, tmp_path, capsys):
+    first, second = instances
+    env = _env(instances, tmp_path)
+    first.gravity_output = "  [✗] Unable to build gravity tree\n"
+    assert pihole_gravity.main([], env) == 1
+    first.gravity_output = GRAVITY_OK
+    assert pihole_gravity.main([], env) == 0
+    assert [first.gravity_runs, second.gravity_runs] == [2, 1]
+    assert (
+        f"pihole: adlist {OISD} changed after the last finished rebuild"
+        in capsys.readouterr().out
     )
 
 
