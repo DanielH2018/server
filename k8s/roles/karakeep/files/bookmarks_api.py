@@ -46,7 +46,10 @@ class Api:
         params: dict | None = None,
         body: dict | None = None,
     ) -> dict:
-        """Send one request, `body` as JSON, and return the JSON answer ({} when empty)."""
+        """Send one request, `body` as JSON, and return the JSON answer ({} when empty).
+
+        The socket waits 60 seconds, for a page of bookmarks with their content.
+        """
         url = f"{self.base_url}/{path}"
         if params:
             url += "?" + urllib.parse.urlencode(params)
@@ -57,7 +60,7 @@ class Api:
             data = json.dumps(body).encode()
         req = Request(url, data=data, method=method, headers=headers)
         with self.opener(
-            req, timeout=30, retry_seconds=self.connect_budget_seconds
+            req, timeout=60, retry_seconds=self.connect_budget_seconds
         ) as resp:
             answer = resp.read()
         return json.loads(answer) if answer else {}

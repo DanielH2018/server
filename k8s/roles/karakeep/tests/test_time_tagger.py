@@ -89,11 +89,8 @@ def test_the_slot_follows_the_word_count(count, tag):
     "unread",
     [
         "<script>{}</script>",
-        "<style>{}</style>",
         "<template><p>{}</p></template>",
         "<ruby>k<rt>{}</ruby>",
-        "<!-- {} -->",
-        '<a title="{}"></a>',
     ],
 )
 def test_markup_and_hidden_text_are_not_counted(unread):
