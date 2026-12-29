@@ -106,7 +106,7 @@ may write a volume the sidecar mounts
 (`tests/k8s/rendered_properties/_volume_property_rows.py:the-tunnel-sidecar-shares-no-writable-volume`). `docker-mods.v3` falls
 back to a cached tarball when the registry lookup fails. **A cold cache still fetches over
 the network** — survivable, not impossible. The cache file's name holds the mod's pinned digest
-(`qbittorrent_k8s_mullvad_mod`), so the first start after that digest changes is a cold one.
+(`k8s_wireguard_mod` in `k8s/vars.yml`), so the first start after that digest changes is a cold one.
 
 Its one failure mode: a pod killed mid-download leaves `/modcache/<name>.lock` behind, and later
 starts **wait on it and then skip the mod** — *the same symptom as the outage this cache prevents*.
@@ -117,16 +117,16 @@ logs a skip or a lock timeout rather than `Downloading` or `found in modcache`, 
 ## Throughput settings live on the PVC, not in this role
 
 Of qBittorrent's own settings, the role sets only `WEBUI_PORT` and `TORRENTING_PORT`
-(`k8s/roles/qbittorrent/builder.py:deployment`), beside the LinuxServer user and umask
-env. No throughput setting reaches the container from the role. Connection limits, hashing
-threads and the libtorrent working-set bound live in `qBittorrent.conf` on the `qbittorrent-config`
+(`k8s/roles/qbittorrent/builder.py:deployment`), beside the LinuxServer user
+env. No throughput setting reaches the container from the role. Connection limits and hashing
+threads live in `qBittorrent.conf` on the `qbittorrent-config`
 PVC, so **a WebUI change to any of them is live state no render reproduces and a volume restore
 silently reverts.**
 
 `k8s/roles/qbittorrent/files/desired_prefs.py:DESIRED` is the repo-side source of truth for the
-settings tuned for throughput. `apply_prefs.py` diffs before writing
-(`k8s/roles/qbittorrent/files/apply_prefs.py:diff_prefs`), sends only the keys that differ, and
-reads back to prove the write, so a second run reports "nothing to do".
+settings tuned for throughput. The prefs Job compares before writing
+(`k8s/roles/qbittorrent/files/qbittorrent_job.py:apply_prefs`), sends only the keys that differ,
+and reads back to prove the write, so a second run reports "nothing to do".
 
 **`DESIRED` also holds the excluded-file-name list, which is not a throughput setting.**
 qBittorrent marks a file matching `*.exe`, `*.7z`, `*.iso` or another pattern in
@@ -135,7 +135,7 @@ download" when a torrent is added. A fake episode that is only such a file then
 downloads and seeds nothing. Sonarr still flags the empty download, so Arr Queue Warnings still
 pages and a human still removes it. RAR volumes are on the list too, because nothing in this
 stack unpacks them, so a RAR release cannot be imported anyway
-(`k8s/roles/qbittorrent/tests/test_apply_prefs.py::test_excluded_file_names_skip_fakes_and_keep_real_releases`). The comment above the keys in
+(`k8s/roles/qbittorrent/tests/test_desired_prefs.py::test_excluded_file_names_skip_fakes_and_keep_real_releases`). The comment above the keys in
 `desired_prefs.py` has the observed fake shapes.
 
 **`DESIRED` keeps a dead swarm from holding a download slot, which takes two keys.** qBittorrent
@@ -143,7 +143,7 @@ downloads at most `max_active_downloads` torrents at once. With `dont_count_slow
 torrent below the `slow_torrent_*` rates for the inactive timer stops counting against that cap.
 `max_active_torrents` is libtorrent's `active_limit`, and that cap counts slow torrents too. So it
 sits well above `max_active_downloads`, and a queued torrent can start beside the dead ones
-(`k8s/roles/qbittorrent/tests/test_apply_prefs.py::test_a_dead_swarm_does_not_hold_a_download_slot`).
+(`k8s/roles/qbittorrent/tests/test_desired_prefs.py::test_a_dead_swarm_does_not_hold_a_download_slot`).
 With both caps equal, music torrents with no peers hold every slot while the rest wait behind them.
 `DESIRED` pins the slow-rate thresholds and the timer too. A dead torrent still never
 completes: removing it with blocklist in Lidarr is what gets a different release searched.
@@ -158,12 +158,13 @@ would also make qui's cross-seed useful; change both keys and this paragraph tog
 changed value in `DESIRED` goes live on the next roll without a human
 (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_a_change_that_rolls_the_pod_renames_both_jobs`).
 The Job starts after the sidecar's five-minute startupProbe window
-(`scripts/renderer/builders/wireguard.py:sidecar`). Run `apply_prefs.py` by hand after a PVC restore that
-no roll follows — the docs page has the command.
+(`scripts/renderer/builders/wireguard.py:sidecar`). A volume restore that no roll follows leaves
+the old preferences, the seeding rules included, until the finished `qbittorrent-prefs` Job is
+deleted so that Flux runs it again. The docs page has the step.
 
 **Nothing reports a preference changed by hand.** It stays until the next revision that rolls the
-pod, when the prefs Job writes `DESIRED` again. To read drift before that, run `apply_prefs.py
---dry-run`, which exits `k8s/roles/qbittorrent/files/apply_prefs.py:EXIT_DRIFT`.
+pod, when the prefs Job writes `DESIRED` again. To read drift before that, run
+`probe.py qbit app/preferences` and compare.
 
 ## The Flux Jobs of `builder.py:verify`
 
@@ -190,9 +191,8 @@ Both run
 - **The login reaches both from the `qbittorrent-webui-login` Secret** as one two-line value,
   `QBT_CREDENTIALS` (`k8s/roles/qbittorrent/builder.py:webui_login_secret` says why it is not a
   key each).
-- **The script cannot import `apply_prefs.py`**, because the Job census admits no
-  `urllib.request`. Both import the values from
-  `k8s/roles/qbittorrent/files/desired_prefs.py:DESIRED`. `tests/test_qbittorrent_job.py`
+- **The script imports the values from `k8s/roles/qbittorrent/files/desired_prefs.py:DESIRED`.**
+  `tests/test_qbittorrent_job.py`
   runs each check against a stand-in WebUI. The Job census reads the directory in
   `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`.
 - **The Job proves two assumptions, and each fails closed.** A PUID-1000 pod lists

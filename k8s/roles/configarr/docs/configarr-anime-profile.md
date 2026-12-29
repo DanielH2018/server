@@ -33,8 +33,6 @@ release therefore does not replace a web copy that scores 300 or more.
 The operator's `Anime Profile N_N_N` formats and their scores are the
 `configarr_k8s_anime_formats` table in `k8s/roles/configarr/defaults/main.yml`, and Configarr
 writes them to Sonarr. A Sonarr built from nothing gets the whole scheme on its first sync.
-`k8s/roles/configarr/files/baseline/anime-profile.json` is a snapshot of the live profile, and a
-test holds the sync config's qualities, cutoff and scores to it.
 
 ## Why it works this way
 

@@ -105,14 +105,6 @@ def exclude_paths_from_env(environ: Mapping[str, str] = os.environ) -> list[str]
 
 
 @dataclass(frozen=True)
-class Link:
-    """One outgoing link: its target as written, and the note it resolves to, if any."""
-
-    target: str
-    path: str | None
-
-
-@dataclass(frozen=True)
 class Note:
     """A parsed note. `path` is relative to the vault root, with its `.md` suffix."""
 

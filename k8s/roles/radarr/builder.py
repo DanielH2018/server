@@ -38,8 +38,6 @@ def deployment(ctx: Context) -> Manifest:
         ctx,
         "radarr",
         rollout_timeout=ROLLOUT_TIMEOUT,
-        log_level=ctx["radarr_k8s_log_level"],
-        log_rotate=ctx["radarr_k8s_log_rotate"],
         config_claim=ctx["radarr_k8s_claim"],
         media_claim=ctx["radarr_k8s_media_claim"],
         cpu_limit=ctx["radarr_k8s_cpu_limit"],

@@ -254,9 +254,6 @@ containers_list:
     # Subsonic clients cannot pass forward-auth; navidrome authenticates each request.
     bridge_bypass_prefixes:
       - /rest/
-    # Parking navidrome means dropping this too, or its target reads `up == 0` and pages.
-    metrics:
-      - job: navidrome
   - name: livesync
     weekly_backup_claims: {livesync-data: 0}  # Sun
     hostname: "livesync"
