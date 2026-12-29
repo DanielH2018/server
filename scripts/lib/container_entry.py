@@ -69,6 +69,10 @@ _CLAUDE_ACCESS = pydantic.create_model(
 _SERVICE_FIELDS: dict[str, Any] = {
     "name": (_NAME, ...),
     "tier": (_TIER, None),
+    # No entry sets `platform` or `default_dns`, and nothing reads them. The render-diff gate parses
+    # its base tree's list with this schema, so they leave it after the change that unset them.
+    "platform": (str | None, None),
+    "default_dns": (str | None, None),
     "depends_on": (_STRINGS, None),
     "port": (int | None, None),
     "udp_port": (int | None, None),
