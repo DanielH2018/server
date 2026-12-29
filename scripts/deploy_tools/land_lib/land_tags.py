@@ -30,7 +30,6 @@ import yaml
 
 from lib.git import git, git_stdout
 from lib.render_guard import (  # noqa: F401  (`service_tags_at` is read through this module)
-    entry_tags,
     k8s_services,
     service_tags_at,
 )
@@ -44,7 +43,7 @@ from secrets_mgmt.consumers import unapplied_keys
 
 def declared_tags() -> set[str]:
     """Every name that selects a service, read from `k8s/services.yml`."""
-    return {tag for entry in k8s_services() for tag in entry_tags(entry)}
+    return {entry.name for entry in k8s_services()}
 
 
 def plane_note(
