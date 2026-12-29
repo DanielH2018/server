@@ -8,8 +8,8 @@ a policy keeps to the subset both evaluate alike: `has`, `all`, `in`, `startsWit
 
 cel-rust reads plain dicts and type-checks nothing against the OpenAPI schema, so a wrong-typed
 comparison can still pass here. `scripts/validate/validate_lib/policy_cel_types.py` catches one
-on an `object` field, and `scripts/validate/cluster_dry_run.py`'s server dry run catches one on a
-`request` field.
+on an `object` field. One on a `request` field shows only when the API server receives the
+policy.
 """
 
 import contextlib

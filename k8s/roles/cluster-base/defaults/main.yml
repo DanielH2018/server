@@ -17,32 +17,6 @@ k3s_readonly_crd_api_groups:
   # credential.
   - upgrade.cattle.io
 
-# The pre-merge dry-run identity (`builder.py:dryrun_rbac`). `scripts/validate/cluster_dry_run.py`
-# applies a stub render as it, and the admission policy beside its RBAC refuses every request it
-# makes that is not a dry run.
-cluster_base_dryrun_sa_name: homelab-dryrun
-cluster_base_dryrun_sa_namespace: kube-system
-# The resources the dry run applies, by API group. `create` and `patch` only, and no
-# subresource, Secret, RBAC or admission object: cluster_dry_run.py skips those kinds, and the
-# builder grants `create` alone on a ValidatingAdmissionPolicy, which the dry run creates.
-# tests/k8s/rbac/test_dryrun_identity.py holds this list to every other kind the render emits.
-cluster_base_dryrun_resources:
-  "": [configmaps, limitranges, namespaces, persistentvolumeclaims, persistentvolumes, serviceaccounts, services]
-  apiextensions.k8s.io: [customresourcedefinitions]
-  apps: [daemonsets, deployments]
-  batch: [cronjobs, jobs]
-  discovery.k8s.io: [endpointslices]
-  kustomize.toolkit.fluxcd.io: [kustomizations]
-  longhorn.io: [backuptargets, recurringjobs, settings]
-  metallb.io: [ipaddresspools, l2advertisements]
-  networking.k8s.io: [networkpolicies]
-  notification.toolkit.fluxcd.io: [alerts, providers]
-  scheduling.k8s.io: [priorityclasses]
-  source.toolkit.fluxcd.io: [ocirepositories]
-  storage.k8s.io: [storageclasses]
-  traefik.io: [ingressroutes, middlewares, tlsoptions]
-  upgrade.cattle.io: [plans]
-
 # DECIDED: never pruned. Deleting a PriorityClass makes the API server refuse every pod that names
 # it. An object a render drops stays live until the operator deletes it
 # (docs/deploy/flux-deploy-plane.md, *Plumbing tags are never pruned*).

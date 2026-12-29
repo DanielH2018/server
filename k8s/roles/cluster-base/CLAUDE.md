@@ -28,22 +28,6 @@ Secret holds.
 - **A rename of the identity also changes daniel-box's package.** Its kubeconfig and audit
   policy (`hosts/components/k3s-server/`) read the same two keys, and a changed audit policy
   takes a k3s restart.
-- **`builder.py:dryrun_rbac` renders the pre-merge dry-run identity**, `homelab-dryrun`.
-  Its ClusterRole grants `create` and `patch` on `cluster_base_dryrun_resources`, and its
-  ValidatingAdmissionPolicy denies it every request that is not a dry run and every request on
-  a Secret. `scripts/validate/cluster_dry_run.py` runs as it. The ClusterRole also grants
-  `create` alone on a ValidatingAdmissionPolicy, so the dry run can make the API server compile
-  each policy's CEL. The identity's own admission policy does not guard this grant, because the
-  API server exempts writes to admission policies from every API-defined policy. The marker
-  `k8s/roles/cluster-base/builder.py:DECIDED: the identity may` says why the
-  grant is safe. The `every-admission-binding-names-a-rendered-policy` row of
-  `tests/k8s/rendered_properties/_security_property_rows.py` fails a render with a
-  ValidatingAdmissionPolicyBinding whose policy the render lacks, so a created policy cannot
-  fill a waiting binding. A kind the render starts applying needs its
-  resource in `cluster_base_dryrun_resources`:
-  `tests/k8s/rbac/test_dryrun_identity.py::test_every_kind_the_dry_run_applies_is_granted`
-  fails until it is there. `docs/claude/sessions/claude-agent-user.md`, *A pre-merge dry run*,
-  has the operator's setup.
 - **`k3s_readonly_crd_api_groups` lives in this role's defaults.** It keeps its `k3s_` name
   because the key's readers are in this role alone. `headlamp_k8s_crd_api_groups` mirrors it.
 - **Every `priorityClassName` in the `flux` render names a class this role renders**, or a

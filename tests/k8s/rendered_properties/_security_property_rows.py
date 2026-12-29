@@ -406,21 +406,18 @@ SECURITY_PROPERTIES = (
     Property(
         name="every-admission-binding-names-a-rendered-policy",
         reason=(
-            "The dry-run identity may `create` a ValidatingAdmissionPolicy, and the API server "
-            "exempts writes to admission policies from every policy, so that create can be real "
-            "(the DECIDED marker in `k8s/roles/cluster-base/builder.py`). A "
-            "created policy enforces nothing without a binding. A binding whose `policyName` "
-            "names no live policy waits for one, and a policy created under that name is "
-            "enforced at once, so it could refuse requests cluster-wide. Bindings reach the "
-            "cluster only from this render, through Flux, so each binding must name a "
-            "ValidatingAdmissionPolicy the same render contains."
+            "A ValidatingAdmissionPolicyBinding whose `policyName` names no live policy "
+            "enforces nothing, and no apply reports it. A policy created later under that "
+            "name is enforced at once. Bindings reach the cluster only from this render, "
+            "through Flux, so each binding must name a ValidatingAdmissionPolicy the same "
+            "render contains."
         ),
         select=_policy_bindings,
         offence=_unrendered_policy_offence,
         red=("cluster-base", _binding("fake-missing-policy")),
-        green=("cluster-base", _binding("homelab-dryrun")),
+        green=("longhorn-restore-drill", _binding("longhorn-restore-drill")),
         min_matches=2,
-        must_find=frozenset({"homelab-dryrun", "longhorn-restore-drill"}),
+        must_find=frozenset({"longhorn-restore-drill"}),
     ),
     Property(
         name="longhorn-manager-api-admits-named-pods-only",

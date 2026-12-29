@@ -180,10 +180,9 @@ A bad apply here detaches volumes under every stateful service while host probes
   weekly restart recreates both.
 - **The application pods still leave a lost node after their own 300 s.** The policy keeps the
   engine alive for their unmount and nothing more.
-- **No pre-merge check compiles the expression.** `scripts/validate/cluster_dry_run.py` skips a
-  MutatingAdmissionPolicy, and the role's tests evaluate only the predicate. A CEL error fails
-  the Flux apply of this forward-only tag, so run a changed expression against a throwaway
-  `kube-apiserver` of the cluster's version first.
+- **No pre-merge check compiles the expression.** The role's tests evaluate only the predicate.
+  A CEL error fails the Flux apply of this forward-only tag, so run a changed expression against
+  a throwaway `kube-apiserver` of the cluster's version first.
 - **`failurePolicy: Ignore` covers a failing expression, not every refusal.** In Kubernetes 1.37
   an API server that has not loaded its OpenAPI schema yet can answer the create with a 503.
   longhorn-manager retries the create after a backoff.
