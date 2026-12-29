@@ -118,7 +118,7 @@ server. *The offline vault export* below is the operator's export routine.
 
 5. **Console logins for the lab's third-party accounts.** Cloudflare (the domain's
    registrar and DNS host, plus R2 and Workers), Backblaze B2, GitHub, Healthchecks.io,
-   Uptime Robot, Discord, the Gmail account Alertmanager sends from, Mullvad, ForwardEmail,
+   Uptime Robot, Discord, the Gmail account the lab sends from, Mullvad, ForwardEmail,
    Anthropic, Riot, Soulseek and Spotify. Losing the Cloudflare login
    loses the domain and its DNS together. These are third-party account credentials, not SOPS secrets — they live in the
    password manager only. [External dependencies](../edge/external-dependencies.md#accounts)

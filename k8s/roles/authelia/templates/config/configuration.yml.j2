@@ -390,9 +390,9 @@ notifier:
   smtp:
     # `submissions://` is implicit TLS on 465.
     address: 'submissions://smtp.gmail.com:465'
-    username: '{{ email }}'
+    username: '{{ smtp_notify_address }}'
     password: '{{ smtp_notify_app_password }}'
-    sender: "Authelia <{{ email }}>"
+    sender: "Authelia <{{ smtp_notify_address }}>"
     subject: "[Authelia] {title}"
 {% else %}
   # Break-glass, which no host takes by default: for no usable `smtp_notify_app_password`, or

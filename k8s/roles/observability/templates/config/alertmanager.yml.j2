@@ -73,8 +73,8 @@ global:
   resolve_timeout: 5m
   # Gmail on 465. Port 465 is implicit TLS, which Alertmanager picks from the port alone.
   smtp_smarthost: smtp.gmail.com:465
-  smtp_from: "{{ email }}"
-  smtp_auth_username: "{{ email }}"
+  smtp_from: "{{ smtp_notify_address }}"
+  smtp_auth_username: "{{ smtp_notify_address }}"
   smtp_auth_password_file: /etc/alertmanager/smtp-password
 # Relative, so it resolves both in the pod and beside the copy amtool checks in CI.
 templates:

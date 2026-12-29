@@ -93,8 +93,9 @@ also recreate the redis pod and read the portal's restart count.
 ### The one-time code arrives by email, and the startup check is off on purpose
 
 Authelia sends identity-verification codes, such as for registering a second factor, to the operator's inbox
-through Gmail. It signs in with `smtp_notify_app_password`, which Alertmanager and monitor-bridge
-also use. A code expires after about 5 minutes. If it goes stale, resend it in the browser.
+through Gmail. It sends from `smtp_notify_address`, a Gmail account that only sends, and signs in
+with `smtp_notify_app_password`. Alertmanager and monitor-bridge use the same login. A code expires
+after about 5 minutes. If it goes stale, resend it in the browser.
 
 **`disable_startup_check: true` is deliberate, and it belongs under `notifier`, not under
 `notifier.smtp`.** With the check on, a Gmail outage at start stops the portal and so most services.
