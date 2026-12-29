@@ -98,13 +98,13 @@ files:
   - {src: templates/logrotate-k3s-agent.j2, dst: /etc/logrotate.d/k3s-agent}
   - {src: templates/tmpfiles-k3s-agent.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-k3s-agent.conf}
   # Longhorn's devices must stay out of multipathd's reach, or mounts fail.
-  - {src: templates/multipath-longhorn.conf, dst: /etc/multipath/conf.d/50-homelab-longhorn.conf, activate: "reload:multipathd.service"}
+  - {src: "component:templates/multipath-longhorn.conf", dst: /etc/multipath/conf.d/50-homelab-longhorn.conf, activate: "reload:multipathd.service"}
   - {src: "component:templates/netplan-static-address.yaml.j2", dst: /etc/netplan/90-homelab-static-address.yaml, mode: "0600", activate: "manual:systemd-networkd.service", when: "k3s_node_static_link | length > 0"}
-  - {src: templates/static-link-sysctl.conf.j2, dst: /etc/sysctl.d/90-homelab-static-link.conf, activate: sysctl, when: "k3s_node_static_link | length > 0"}
+  - {src: "component:templates/static-link-sysctl.conf.j2", dst: /etc/sysctl.d/90-homelab-static-link.conf, activate: sysctl, when: "k3s_node_static_link | length > 0"}
   # kubelet watchers and root-uid containers share the per-uid default of 128 inotify instances.
   - {src: "component:templates/90-homelab-k3s-node.conf", dst: /etc/sysctl.d/90-homelab-k3s-node.conf, activate: sysctl}
-  - {src: files/homelab-netplan-wifi, dst: /usr/lib/homelab/homelab-netplan-wifi, mode: "0755", when: "k3s_node_wifi_link | length > 0"}
-  - {src: units/homelab-netplan-wifi.service, dst: /usr/lib/systemd/system/homelab-netplan-wifi.service, when: "k3s_node_wifi_link | length > 0"}
+  - {src: "component:files/homelab-netplan-wifi", dst: /usr/lib/homelab/homelab-netplan-wifi, mode: "0755", when: "k3s_node_wifi_link | length > 0"}
+  - {src: "component:units/homelab-netplan-wifi.service", dst: /usr/lib/systemd/system/homelab-netplan-wifi.service, when: "k3s_node_wifi_link | length > 0"}
   - {src: "component:templates/k3s-readonly-kubeconfig.j2", dst: /usr/lib/homelab/k3s-readonly-kubeconfig, mode: "0755", activate: "try-restart:homelab-k3s-kubeconfig.service"}
   - {src: "component:units/homelab-k3s-kubeconfig.service.j2", dst: /usr/lib/systemd/system/homelab-k3s-kubeconfig.service}
   - {src: "component:templates/k3s-kubeconfig-profile", dst: /etc/profile.d/k3s-kubeconfig.sh}
@@ -119,7 +119,7 @@ outputs:
     persist: false
     link: false
     dependents: [homelab-k3s-kubeconfig.service]
-  - src: templates/netplan-wifi-fallback.json.j2
+  - src: "component:templates/netplan-wifi-fallback.json.j2"
     path: /etc/netplan/80-homelab-wifi-fallback.yaml
     destination: netplan/80-homelab-wifi-fallback.yaml
     owner: root
