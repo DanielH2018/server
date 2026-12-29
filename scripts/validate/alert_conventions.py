@@ -29,8 +29,8 @@ Prometheus. `rule_problems` holds the role's rule files to these conventions:
 - a test case fires every alert, and one asserts each rule's own `service` and `severity`. A
   rule also passes on the case of a rule that shares its name and its `rule_shape`, such as the
   copy for another host. The cases of `<stem>.test.yaml` and of any `<stem>.<part>.test.yaml`
-  count together (`rule_test_stem`). One limit: `FluxControllerDown`,
-  `GhcrMirrorPullNotReporting` and `DockerhubMirrorPullNotReporting` each have two rules that
+  count together (`rule_test_stem`). One limit: `FluxControllerDown`
+  and `GhcrMirrorPullNotReporting` each have two rules that
   share name, service and severity, so an edit to one of such a pair can still pass;
 - no test group costs more than `MAX_GROUP_EVALUATIONS` rule evaluations, its steps times its
   rule file's rules (`evaluation_problems`);
