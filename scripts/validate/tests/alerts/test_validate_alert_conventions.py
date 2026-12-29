@@ -243,6 +243,39 @@ def test_a_zero_series_case_that_fires_only_the_watchdog_is_flagged():
     assert "no case with empty input_series fires an alert other than" in problem
 
 
+def _fires_on_nothing(alert, series=()):
+    check = {"alertname": alert, "exp_alerts": [{"exp_labels": {}}]}
+    return {"tests": [{"input_series": list(series), "alert_rule_test": [check]}]}
+
+
+_COVER = {"covered": ("covering", "Gone")}
+
+
+def test_a_cover_row_whose_alert_fires_on_no_input_is_clean():
+    tests = {"covered": {"tests": []}, "covering": _fires_on_nothing("Gone")}
+    assert alert_conventions.zero_series_cover_problems(tests, _COVER) == []
+
+
+def test_a_cover_row_whose_alert_needs_input_is_flagged():
+    tests = {"covered": {"tests": []}, "covering": _fires_on_nothing("Gone", [{}])}
+    [problem] = alert_conventions.zero_series_cover_problems(tests, _COVER)
+    assert "nothing covers covered" in problem
+
+
+def test_a_cover_row_its_own_file_does_not_need_is_flagged():
+    tests = {
+        "covered": _fires_on_nothing("Own"),
+        "covering": _fires_on_nothing("Gone"),
+    }
+    [problem] = alert_conventions.zero_series_cover_problems(tests, _COVER)
+    assert "delete its ZERO_SERIES_COVER row" in problem
+
+
+def test_every_cover_row_names_a_rule_file():
+    stems = {p.stem for p in alert_conventions.RULES_DIR.glob("*.yaml")}
+    assert alert_conventions.ZERO_SERIES_COVER.keys() <= stems
+
+
 def test_a_rule_file_with_no_test_file_is_flagged(tmp_path):
     rules_dir, tests_dir = _rule_tree(tmp_path)
     for test_file in tests_dir.glob("alerting-meta*.test.yaml"):

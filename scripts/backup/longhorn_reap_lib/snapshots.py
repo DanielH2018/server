@@ -213,7 +213,7 @@ def main(argv: list[str]) -> int:
 
     volumes = [LonghornVolume.from_item(item) for item in volume_items]
     group_job = logic.recurringjob_group_to_job(recurringjobs)
-    owner = logic.snapshot_owner_map(volumes, group_job)
+    owner = logic.job_owner_map(volumes, group_job)
     attached = logic.attached_volume_set(volumes)
 
     abort = logic.abort_reason(

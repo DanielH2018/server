@@ -90,12 +90,13 @@ def test_a_new_writer_of_a_deciding_field_is_flagged(text):
     [
         ({"scripts/renderer/renderer_lib/prune_label.py": "new"}, "true"),
         ({"k8s/roles/flux/files/gotk-components.yaml": None}, "true"),
+        ({"hosts/packages/homelab-tools/package.yml": "new"}, "true"),
         ({"scripts/renderer/tests/fixtures/deletion_drill/x/pvc.yaml": "new"}, "true"),
         ({"scripts/renderer/builders/servarr.py": "new"}, "false"),
         ({"k8s/roles/zot/defaults/main.yml": "new"}, "false"),
         ({"docs/recovery/break-glass.md": "new"}, "false"),
     ],
-    ids=["writer", "deleted", "fixture", "builder", "zot", "runbook"],
+    ids=["writer", "deleted", "tool-pins", "fixture", "builder", "zot", "runbook"],
 )
 def test_only_a_diff_that_can_change_a_deletion_is_in_scope(tmp_path, edits, changed):
     repo = init_repo(tmp_path / "repo")

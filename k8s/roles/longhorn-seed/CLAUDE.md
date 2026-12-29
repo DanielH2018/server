@@ -52,7 +52,7 @@ loop, so its authority is written here to keep a later edit from widening it.
 - **Required evidence.** Each run prints one count line, then each held volume under its reason
   and each seed it made. Read them with
   `probe.py loki-query '{container="longhorn-seed"}'`. A run that fails for three hours fires
-  `LonghornSeedFailed` (`k8s/roles/observability/files/rules/pods.yaml`).
+  `CronJobFailed` (`k8s/roles/observability/files/rules/pods.yaml`).
 - **A held volume is `longhorn-backup-health`'s to report.** A run that only holds volumes
   exits 0, because the gate Job runs the same script and one stuck volume must not fail every
   revision. The health check reads the outcome instead: it graces a volume with no Completed

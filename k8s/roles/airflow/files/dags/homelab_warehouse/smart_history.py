@@ -55,7 +55,6 @@ ATTRIBUTES = {
     "power_cycles": 'smartctl_device_power_cycle_count{job="smartctl"}',
     "power_on_hours": 'smartctl_device_power_on_seconds{job="smartctl"} / 3600',
     "temp": _CURRENT_TEMP,
-    "temperature": _CURRENT_TEMP,
 }
 # Every attribute in one query, each series carrying its `attribute`, serial number and model.
 READINGS_QUERY = (

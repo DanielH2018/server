@@ -50,10 +50,14 @@ the catalogue of what each DAG loads.
   added to runs that already succeeded, so a new task in an old DAG loads only from its first
   new run. A new DAG's `catchup` backfills every day the source holds.
 
-## A DAG file is a key under `image_builder_builds` and a `cp` in the Dockerfile; the builder holds the shared env
+## The image takes the `dags` and `dbt` folders whole; the builder holds the shared env
 
-- DAGs: `k8s/roles/airflow/files/dags/`. A new file in the build context is a key under
-  `image_builder_builds` in `defaults/main.yml` and a `cp` in the Dockerfile.
+- DAGs: `k8s/roles/airflow/files/dags/`. The build copies that folder and `files/dbt/` whole,
+  so a new file under either needs no other edit. A folder gives the build its `.py`, `.sql`
+  and `.yml` files alone (`scripts/renderer/builders/image_context.py:FOLDER_SUFFIXES`), and
+  `tests/services/apps/test_airflow_task_image.py::test_the_build_context_holds_every_tracked_dag_and_dbt_file`
+  fails on a tracked file the image would leave out. A file outside the two folders is a key
+  under `image_builder_builds` in `defaults/main.yml` and a `COPY` in the Dockerfile.
 - Manifests: `k8s/roles/airflow/builder.py`. `_env` holds the env every Airflow container
   shares, `_container` the mounts, and `_wait_for_migrations` the migration wait.
 - Resources, the claim and the Secret: `k8s/roles/airflow/defaults/main.yml`. The Postgres pin
@@ -106,11 +110,8 @@ the catalogue of what each DAG loads.
   (`tests/services/apps/test_airflow_task_image.py::test_dbt_installs_before_the_build_context_is_copied`).
   A task that needs more memory asks for it through `executor_config`, and none names an image.
 - **The dbt project is `k8s/roles/airflow/files/dbt/`**, which the image holds at
-  `/opt/sports-dbt`. Its build context is flat, so a new project file is a key under the
-  `airflow` build's `image_builder_context_files` and a `cp` into its directory in
-  `Dockerfile.j2`
-  (`tests/services/apps/test_airflow_task_image.py::test_the_image_copies_every_dbt_project_file_to_its_directory`).
-  The image build runs `dbt parse`, so a model that will not parse fails the build.
+  `/opt/sports-dbt`. The image build runs `dbt parse`, so a model that will not parse fails
+  the build.
 - **Three additive fences.** `networkpolicy.yaml`, which `k8s/roles/airflow/builder.py:manifests`
   writes, admits `airflow-task` and `airflow-dag-processor` to 8080, from the entry's
   `netpol_from`. The same file admits `blackbox-exporter` to the scheduler's health server on 8974, from the entry's
@@ -200,7 +201,7 @@ the catalogue of what each DAG loads.
   (`tests/services/apps/test_airflow_task_log_linger.py::test_the_task_pod_outlives_alloys_file_sync_after_the_task_exits`,
   `tests/services/apps/test_airflow_task_log_linger.py::test_the_executors_args_reach_the_entrypoint_and_its_status_is_the_pods`).
 
-- **A task instance's page has a `Logs in Grafana` button.** It opens that attempt's pod in
+- **A task instance's page has a `Logs in Grafana` button, under *Details* in *Extra Links*.** It opens that attempt's pod in
   Explore, around the time the attempt ran. The api-server builds the link when the page loads
   (`k8s/roles/airflow/files/airflow_plugins/loki_log_link.py`), from the attempt's `hostname` in the
   metadata database. An attempt that no pod ran has no link.

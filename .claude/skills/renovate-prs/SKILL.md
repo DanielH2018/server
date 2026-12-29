@@ -145,7 +145,7 @@ For each PR read the file list and the diff — `gh pr diff <n> --name-only`, th
 | `k8s/roles/*/templates/Dockerfile*.j2` | in-cluster-built image | merge, land, then verify the pod took the rebuild |
 | `prek.toml`, `.github/workflows/*` | tooling | merge; CI is the only consumer |
 | `.github/workflows/*`, title `CI runner image` | CI runner image | the PR run tests only the modules its diff can affect — sweep the branch first, §3 *A runner-image bump* |
-| `.github/workflows/promote.yml`, `prune-artifacts.yml`, `flux-deletion-drill.yml` and `hosts/packages/homelab-tools/package.yml`, title or branch `cosign (manual — …)` | the `COSIGN_VERSION`/`COSIGN_SHA256` pin of the cosign binary that signs the promoted artifact, and the same release in the `homelab-tools` package for break-glass signing | not CI-only: Flux's source-controller verifies the signatures this release writes, and the PR run signs nothing. Leave it open for a person, as *When to stop and say so* describes; a bump the controller cannot verify stops every promotion |
+| `.github/workflows/promote.yml` and `hosts/packages/homelab-tools/package.yml`, title or branch `cosign (manual — …)` | the `COSIGN_VERSION`/`COSIGN_SHA256` pin of the cosign binary that signs the promoted artifact, and the same release in the `homelab-tools` package, which the other workflows read and break-glass signing uses | not CI-only: Flux's source-controller verifies the signatures this release writes, and the PR run signs nothing. Leave it open for a person, as *When to stop and say so* describes; a bump the controller cannot verify stops every promotion |
 | anything else | read the rule | see below |
 
 The unattended run leaves a `k8s_autodeploy: false` PR to a person because a failed deploy of

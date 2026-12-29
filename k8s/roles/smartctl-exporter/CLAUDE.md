@@ -22,8 +22,8 @@ drive. homelab-mcp's `disk_health` tool and Airflow's `smart_daily_rollup` read 
   `DriveReadingsFrozen` catches it through bytes written, which a drive in use always moves.
 - **It reads `/dev/nvme0` only** (`k8s/roles/smartctl-exporter/builder.py:DEVICE`). A scan would
   also open Longhorn's iSCSI disks. A second drive needs its own `--smartctl.device`.
-- **The `smartctl` job sets `instance` to the node name and no `origin`.** An `origin` would let
-  daniel-server's pod hold up the `origin="daniel-server"` floor of `ScrapeTargetsMissing`.
+- **The `smartctl` job sets `instance` to the node name**, which `DriveReadingsMissing` joins to
+  the `node` job's `up`.
 
 ## Editing
 

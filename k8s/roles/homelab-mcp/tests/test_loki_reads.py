@@ -1,18 +1,14 @@
-"""cert_expiry refuses a target outside the routed zone BEFORE any socket is opened.
-
-The predicate lives in safe_reads and has its own table; this file proves the wiring in
-app.py calls it first.
+"""The Loki reads the server's tools send: an explicit window, and which Claude streams.
 
 The image carries `obs_api` flat beside app.py. Here a copy of the repo module takes the
-image's bare name, with `get_json` replaced by a recorder, so the Loki tests can read which
-queries the tools send.
+image's bare name, with `get_json` replaced by a recorder, so a test can read which queries
+the tools send.
 
-Run: uv run pytest k8s/roles/homelab-mcp/tests/test_cert_expiry_guard.py
+Run: uv run pytest k8s/roles/homelab-mcp/tests/test_loki_reads.py
 """
 
 import importlib
 import re
-import socket
 import sys
 import types
 from urllib.parse import parse_qs, urlsplit
@@ -31,51 +27,9 @@ def app(monkeypatch):
     )
     monkeypatch.setitem(sys.modules, "obs_api", recorder)
     monkeypatch.setenv("HOMELAB_MCP_TOKEN", "t" * 32)
-    monkeypatch.setenv("CERT_EXPIRY_DOMAINS", "example.com")
-    monkeypatch.delenv("CERT_EXPIRY_PORTS", raising=False)
     sys.modules.pop("app", None)
     yield importlib.import_module("app")
     sys.modules.pop("app", None)
-
-
-@pytest.fixture
-def no_socket(monkeypatch):
-    """Fail the test outright if anything tries to connect."""
-
-    def refuse(*_a, **_k):
-        raise AssertionError("socket.create_connection was called")
-
-    monkeypatch.setattr(socket, "create_connection", refuse)
-
-
-@pytest.mark.parametrize(
-    "host,port",
-    [
-        ("127.0.0.1", 1),
-        ("n8n", 5678),
-        ("10.42.0.7", 443),
-        ("evil-example.com", 443),
-        ("n8n.example.com", 80),
-    ],
-)
-@pytest.mark.usefixtures("no_socket")
-def test_off_zone_targets_are_refused_before_any_socket_opens(app, host, port):
-    with pytest.raises(ValueError, match="not a TLS endpoint this homelab routes"):
-        app.cert_expiry(host, port)
-
-
-def test_an_in_zone_target_reaches_the_socket(app, monkeypatch):
-    """The clean half: a routed hostname on 443 gets past the guard to the connect."""
-    calls = []
-
-    def record(addr, timeout=None):
-        calls.append(addr)
-        raise ConnectionRefusedError("test stops here")
-
-    monkeypatch.setattr(socket, "create_connection", record)
-    with pytest.raises(ConnectionRefusedError):
-        app.cert_expiry("n8n.example.com", 443)
-    assert calls == [("n8n.example.com", 443)]
 
 
 def test_a_loki_read_sends_an_explicit_backward_window(app):

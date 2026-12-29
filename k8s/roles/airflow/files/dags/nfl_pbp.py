@@ -20,24 +20,12 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.sdk import Asset, Param, dag, task
 from homelab_warehouse import nfl_plays as pbp
 from homelab_warehouse import nfl_stats as nfl
+from homelab_warehouse.airflow_dag import ONE_GIB_MEMORY
 from homelab_warehouse.warehouse import check_day, ensure_schema, replace_partitions
-from kubernetes.client import models as k8s
 
 SPORTS_CONN = "sports"
 WAREHOUSE_CONN = "warehouse"
 NFL_PLAY = Asset("sports://nfl/play")
-ONE_SEASON_OF_PLAYS = {
-    "pod_override": k8s.V1Pod(
-        spec=k8s.V1PodSpec(
-            containers=[
-                k8s.V1Container(
-                    name="base",
-                    resources=k8s.V1ResourceRequirements(limits={"memory": "1Gi"}),
-                )
-            ]
-        )
-    )
-}
 
 
 @dag(
@@ -51,7 +39,7 @@ ONE_SEASON_OF_PLAYS = {
     tags=["sports"],
 )
 def nfl_pbp() -> None:
-    @task(outlets=[NFL_PLAY], executor_config=ONE_SEASON_OF_PLAYS)
+    @task(outlets=[NFL_PLAY], executor_config=ONE_GIB_MEMORY)
     def load(params: dict | None = None) -> list[int]:
         requested = (params or {}).get("seasons") or []
         conn = PostgresHook(postgres_conn_id=SPORTS_CONN).get_conn()
@@ -77,7 +65,7 @@ def nfl_pbp() -> None:
             conn.close()
         return seasons
 
-    @task(executor_config=ONE_SEASON_OF_PLAYS)
+    @task(executor_config=ONE_GIB_MEMORY)
     def check(seasons: list[int]) -> None:
         check_day(
             PostgresHook(postgres_conn_id=SPORTS_CONN).get_conn,
