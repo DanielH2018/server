@@ -148,7 +148,7 @@ Healthchecks.io when a DAG did not pass yesterday.
 - **Task logs live in `loki-homelab`, not in an object store.** Each task pod writes its log to
   stdout and lingers 15 seconds after the task, so Alloy reads the file before the scheduler deletes
   the pod. Task state still comes from Airflow. A task instance's page in Airflow has a
-  `Logs in Grafana` button that opens the attempt's lines.
+  `Logs in Grafana` button, under *Details* in *Extra Links*, that opens the attempt's lines.
 - **Airflow upgrades are schema migrations.** The base image is pinned by digest with
   `k8s_autodeploy: false`, and the scheduler's init container migrates before anything else starts.
 

@@ -201,7 +201,7 @@ the catalogue of what each DAG loads.
   (`tests/services/apps/test_airflow_task_log_linger.py::test_the_task_pod_outlives_alloys_file_sync_after_the_task_exits`,
   `tests/services/apps/test_airflow_task_log_linger.py::test_the_executors_args_reach_the_entrypoint_and_its_status_is_the_pods`).
 
-- **A task instance's page has a `Logs in Grafana` button.** It opens that attempt's pod in
+- **A task instance's page has a `Logs in Grafana` button, under *Details* in *Extra Links*.** It opens that attempt's pod in
   Explore, around the time the attempt ran. The api-server builds the link when the page loads
   (`k8s/roles/airflow/files/airflow_plugins/loki_log_link.py`), from the attempt's `hostname` in the
   metadata database. An attempt that no pod ran has no link.
