@@ -351,13 +351,12 @@ however old their upload.
   `b2_object_lock` row reports both. A bucket default retention does not stop the sweep, but
   the row reports it, because it breaks every backup.
 - **It is blocked** once the bucket is locked but the key lacks `writeFileRetentions`. It
-  prints `b2-retention: blocked: the key lacks writeFileRetentions` and exits 1, and backup health
-  reports the sweep as not completing until either key from step 2b is in place.
-- **Backup health watches it.** `longhorn-backup-health` reads the `b2-retention` journal
-  tag, and reports `down` on a `FAILED` line that no later full sweep follows, or on a day with
-  no completed run. The
-  `b2_object_lock` row does not read the sweep, because the pod cannot read daniel-box's
-  journal and backup health already owns that signal.
+  prints `b2-retention: blocked: the key lacks writeFileRetentions` and exits 1, so every run
+  fails until either key from step 2b is in place.
+- **The `b2-retention` host check watches it.** A run that exits non-zero runs once more a
+  minute later and then posts to Discord. Only a good run writes the check's verdict, so
+  `CheckNotReporting` pages a sweep with no good run for 26 hours. The `b2_object_lock` row
+  does not read the sweep.
 
 Longhorn's `full-backup-interval` was the other candidate, and [Locked Backup Buckets](../0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) records why it was
 rejected: a full backup re-uploads every block as a new version, and the replaced versions
