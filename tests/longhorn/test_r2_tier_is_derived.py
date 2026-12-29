@@ -43,9 +43,12 @@ def test_an_untiered_entry_joins_by_its_r2_backup_claims_alone():
     entries = [
         {"name": "a", "tier": "home-edge", "backup_claims": ["a-config"]},
         {"name": "b", "backup_claims": ["b-config"]},
-        {"name": "w", "namespace": "data", "r2_backup_claims": ["w-db"]},
+        {"name": "w", "r2_backup_claims": ["w-db"]},
     ]
-    assert longhorn_r2_claims(entries, "homelab") == ["homelab/a-config", "data/w-db"]
+    assert longhorn_r2_claims(entries, "homelab") == [
+        "homelab/a-config",
+        "homelab/w-db",
+    ]
 
 
 def test_a_claim_declared_twice_is_refused():

@@ -3,8 +3,6 @@
 import re
 from pathlib import Path as _Path
 
-from lib import yaml_fast
-from lib.json_types import as_object
 from docs.doc_values_lib.readers import (
     Reader,
     cardinal,
@@ -51,15 +49,6 @@ def _startup_window_minutes(path: _Path) -> str:
     period = _captured(r'"periodSeconds": (\d+)', probe)
     threshold = _captured(r'"failureThreshold": (\d+)', probe)
     return cardinal(per(60)(str(int(period) * int(threshold))))
-
-
-def _snapshot_cap_gib(path: _Path) -> str:
-    defaults = as_object(yaml_fast.safe_load(path.read_text()), path.name)
-    factor = _captured(
-        r"\* (\d+) \* 1024", str(defaults["jellyfin_k8s_snapshot_max_size"])
-    )
-    size = str(defaults["jellyfin_k8s_size"])
-    return str(int(size.removesuffix("Gi")) * int(factor))
 
 
 # source -> (doc, pattern, read) for each sentence that states a value from that source.
@@ -278,13 +267,6 @@ VALUES = rows(
                 _role("slskd", "CLAUDE.md"),
                 r"albums every (\d+) minutes",
                 key("slskd_k8s_soularr_interval", per(60)),
-            ),
-        ],
-        _role("jellyfin", "defaults/main.yml"): [
-            (
-                _role("jellyfin", "CLAUDE.md"),
-                r"jellyfin_k8s_size`, (\d+) GiB",
-                _snapshot_cap_gib,
             ),
         ],
         _role("bento-pdf", "defaults/main.yml"): [

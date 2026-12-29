@@ -362,8 +362,8 @@ def flux_files(
                 name in decrypting,
                 edges.get(name, NO_EDGES),
                 # DECIDED: `flux_prune` reaches `<tag>` alone, and `<tag>-deferred` keeps
-                # `prune: true`, because `flux-deferred`'s prune is what deletes `verify-drill`
-                # once the drill is off.
+                # `prune: true`, because a sync object the render drops must leave the cluster,
+                # and `flux-deferred` holds no CRD.
                 own.prune if name == tag else True,
                 own.suspend,
                 (contents or {}).get(name) if name == tag else None,

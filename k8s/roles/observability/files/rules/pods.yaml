@@ -1,8 +1,6 @@
-# The pod producers: autofix-bridge, the cloudflare-ddns Deployment, the n8n-export
-# CronJob's freshness, and the karakeep-archive-pruner and longhorn-seed CronJobs' runs.
+# The pod producers: autofix-bridge, the cloudflare-ddns Deployment, and every CronJob's runs.
 # Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim. A pod exports
-# its verdict through a metrics endpoint rather than a textfile or a Pushgateway. This file's
-# CronJob half copies the shape of pod-producers.yaml.
+# its verdict through a metrics endpoint rather than a textfile or a Pushgateway.
 #
 # THREE SOURCES.
 # - autofix-bridge serves `homelab_check_*` on the `autofix-bridge` scrape job, the series shape
@@ -12,11 +10,11 @@
 #   Prometheus half. The update-line half is a LogQL rule in loki-homelab's homelab-logs.yaml,
 #   which never reaches `ALERTS`, so nothing here can see it.
 # - kube-state-metrics exports each CronJob's `kube_cronjob_status_last_successful_time`, which
-#   only moves when a run exits 0.
+#   only moves when a run exits 0, and its `kube_cronjob_status_last_schedule_time`.
 #
-# THE LITERALS. A CronJob's age limit is three periods of its daily schedule.
-# tests/services/alert_rules/test_pods_rule_literals.py pins each one to the rendered schedule,
-# and the autofix-bridge `check` literal to autofix.py.
+# THE LITERALS. tests/services/alert_rules/test_pods_rule_literals.py holds every rendered
+# CronJob to what the two CronJob rules assume, a run a day and a deadline under the hold, and
+# the autofix-bridge `check` literal to autofix.py.
 #
 # `service` NAMES THE THING CHECKED (the DECIDED block in bridge-exporter.yaml). The autofix-bridge rules report on the remediation loop itself, so they
 # carry `autofix-bridge`, the deploy tag `probe.py health` gates on.
@@ -109,92 +107,62 @@ groups:
             {{ $labels.deployment }} has had no available replica for 10 minutes, or
             kube-state-metrics reports none, so its Cloudflare A records are not being kept
             current. Read its pod events and log in the homelab namespace.
-      # n8n's nightly workflow export: 259200s is three periods of n8n_k8s_export_schedule. The
-      # second arm is a CronJob that never succeeded or is gone; `unless` leaves a dead
-      # kube-state-metrics to ScrapeTargetDown. A stale export lets the daily R2 backup keep a
-      # green, old copy.
-      - alert: N8nExportNotReporting
+      # Every CronJob, bar those another rule judges: Longhorn's backup and trim jobs and
+      # longhorn-restore-drill are the backup checks', and configarr's deploy also syncs, which
+      # no CronJob clock records (pod-producers.yaml). 3h outlasts every job's deadline, so a run
+      # in progress stays quiet, and so does a failed run that the next one clears within it. A
+      # nightly job that fails once alerts until a run succeeds. The `or` arm stands in for a
+      # CronJob that never succeeded.
+      - alert: CronJobFailed
         expr: |
           (
-              time() - kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="n8n-export"} > 259200
-            or
-              absent_over_time(kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="n8n-export"}[72h])
-          )
-          unless on () (up{job="kube-state-metrics"} == 0)
-        for: 5m
-        labels:
-          severity: warning
-          service: n8n
-        annotations:
-          summary: 'n8n: the workflow export has not succeeded in three nights.'
-          description: >-
-            The n8n-export CronJob has not succeeded in 72 hours, so the daily backup holds an
-            old copy of the workflows. Read the newest n8n-export Job's logs. The Job cannot
-            schedule while the n8n pod is down.
-      # karakeep's nightly archive pruner deletes bookmarks. A failure is the last-schedule time
-      # passing the last-success time; the `or` arm stands in for a CronJob that never succeeded.
-      # The 1h hold outlasts karakeep_k8s_pruner_deadline_seconds, so a run in progress stays quiet.
-      - alert: KarakeepArchivePrunerFailed
-        expr: |
-          kube_cronjob_status_last_schedule_time{namespace="homelab", cronjob="karakeep-archive-pruner"}
+              kube_cronjob_status_last_schedule_time{cronjob!~"configarr|daily-backup|longhorn-restore-drill|trim|weekly-backup-d[0-9]+"}
             >
-          (
-              kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="karakeep-archive-pruner"}
-            or
-              kube_cronjob_status_last_schedule_time{namespace="homelab", cronjob="karakeep-archive-pruner"} * 0
+              (
+                  kube_cronjob_status_last_successful_time
+                or
+                  kube_cronjob_status_last_schedule_time * 0
+              )
           )
-        for: 1h
-        labels:
-          severity: warning
-          service: karakeep
-        annotations:
-          summary: 'karakeep: the newest archive pruner run did not succeed.'
-          description: >-
-            The newest scheduled karakeep-archive-pruner run has not succeeded, so old archived
-            bookmarks go unpruned, or a run stopped partway through its deletes. Read `kubectl -n
-            homelab get jobs` for the newest karakeep-archive-pruner Job, then its pod's log in
-            loki-homelab.
-      # 259200s is three periods of karakeep_k8s_pruner_schedule. It catches a CronJob that is
-      # suspended, gone or no longer scheduling, which leaves the Failed rule quiet.
-      - alert: KarakeepArchivePrunerNotReporting
-        expr: |
-          (
-              time() - kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="karakeep-archive-pruner"} > 259200
-            or
-              absent_over_time(kube_cronjob_status_last_successful_time{namespace="homelab", cronjob="karakeep-archive-pruner"}[72h])
-          )
-          unless on () (up{job="kube-state-metrics"} == 0)
-        for: 5m
-        labels:
-          severity: warning
-          service: karakeep
-        annotations:
-          summary: 'karakeep: the archive pruner has not succeeded in three nights.'
-          description: >-
-            The karakeep-archive-pruner CronJob has no successful run newer than 72 hours, so it
-            is suspended, gone, not scheduling, or every recent run failed. Read `kubectl -n
-            homelab get cronjob karakeep-archive-pruner` and its newest Job's logs.
-      # longhorn-seed gives each new weekly-shard volume its first backup. The 3h hold spans three
-      # hourly runs, so one transient failure the next run clears stays quiet. A volume a
-      # successful run held back, or a suspended job, is LonghornBackupHealthFailed's: the
-      # health check ends the grace of a volume with no backup after NO_COPY_GRACE_S.
-      - alert: LonghornSeedFailed
-        expr: |
-          kube_cronjob_status_last_schedule_time{namespace="longhorn-system", cronjob="longhorn-seed"}
-            >
-          (
-              kube_cronjob_status_last_successful_time{namespace="longhorn-system", cronjob="longhorn-seed"}
-            or
-              kube_cronjob_status_last_schedule_time{namespace="longhorn-system", cronjob="longhorn-seed"} * 0
-          )
+          * on(namespace, cronjob) group_left(service)
+            (
+                homelab:cronjob_service:info
+              or on(namespace, cronjob)
+                label_replace(group by (namespace, cronjob) (kube_cronjob_status_last_schedule_time), "service", "unmapped", "", "")
+            )
         for: 3h
         labels:
           severity: warning
-          service: longhorn-seed
         annotations:
-          summary: 'longhorn-seed: no seed run has succeeded in three hours.'
+          summary: >-
+            {{ $labels.namespace }}/{{ $labels.cronjob }}: the CronJob keeps failing.
           description: >-
-            The newest scheduled longhorn-seed runs have not succeeded, so a new weekly-shard
-            volume may have no off-site copy until its shard's first run. Read `kubectl -n
-            longhorn-system get jobs` for the newest longhorn-seed Job, then its pod's log in
-            loki-homelab.
+            The newest scheduled run of {{ $labels.cronjob }} has had no success after it for 3
+            hours. Read `kubectl -n {{ $labels.namespace }} get jobs` for its newest Job, then
+            that pod's log in loki-homelab.
+      # It catches a CronJob that is suspended or no longer scheduling, which leaves CronJobFailed
+      # quiet. 259200s is three periods of a daily job. zot-tagger is ZotTaggerStale's: zot may
+      # delete an unprotected image after a day, far inside this limit.
+      - alert: CronJobStale
+        expr: |
+          (
+            time()
+              - kube_cronjob_status_last_successful_time{cronjob!~"configarr|daily-backup|longhorn-restore-drill|trim|weekly-backup-d[0-9]+|zot-tagger"}
+            > 259200
+          )
+          * on(namespace, cronjob) group_left(service)
+            (
+                homelab:cronjob_service:info
+              or on(namespace, cronjob)
+                label_replace(group by (namespace, cronjob) (kube_cronjob_status_last_successful_time), "service", "unmapped", "", "")
+            )
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: >-
+            {{ $labels.namespace }}/{{ $labels.cronjob }}: no run has succeeded in 3 days.
+          description: >-
+            {{ $labels.cronjob }} last succeeded {{ $value | humanizeDuration }} ago, so it is
+            suspended, not scheduling, or every run since has failed. Read `kubectl -n
+            {{ $labels.namespace }} get cronjob {{ $labels.cronjob }}` and its newest Job's log.

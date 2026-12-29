@@ -29,27 +29,20 @@ The manifest, /usr/lib/homelab/manifest.json, which the host package ships:
 
     {"units": {"<unit>": {"policy": "manual" | "windowed"}, "<unit>": {}, ...},
      "enable_links": ["<unit>", ...],
-     "legacy": [{"path": "/abs/path; under /etc/systemd/system, only a <unit>.d drop-in"},
-                {"cron": "<name>", "user": "<user>"}],
-     "handoffs": [{"units": ["<unit>", ...], "legacy": [<legacy entry>, ...]}, ...],
+     "legacy": [{"path": "/abs/path; under /etc/systemd/system, only a <unit>.d drop-in"}],
      "reconcilers": [] | ["libvirt", "lines", "ufw", "users"],
      "activations": {"<packaged path>": "<action>"},
-     "ufw": {"rules": [...], "legacy": [...]}, "libvirt": {...}, "users": {...},
+     "ufw": {"rules": [...]}, "libvirt": {...}, "users": {...},
      "lines": {...},
      "secrets_inputs_sha256": "<hex>"}
 
 `units` names every unit reconcile manages, another homelab package's and another package's
 drop-in target included. `enable_links` names each unit whose enable link the manifest's
-packages ship. `handoffs` pairs each spec's legacy entries with the units that spec ships, and
-step 4 keeps an entry while one of those units failed to start in this run, or its step 3b
-activation call failed. A drop-in under /etc/systemd/system retires earlier, in step 1d, with no
-such wait: reconcile removes it, runs `daemon-reload`, and adds the unit it shadowed to the
-restart set. `reconcilers` lists
-the arms the manifest carries state for. The four arms are in
-ARMS, and each section's schema is the docstring of its reconcile_lib module, so a manifest
-listing another kind fails the run here. The udev arm (H4.3b1) is not one of them: it hashes the
-package's /usr/lib/udev/rules.d/NN-homelab-*.rules files, as reconcile_lib/udev.py says.
-`activations` maps a
+packages ship. A drop-in under /etc/systemd/system retires earlier, in step 1d: reconcile
+removes it, runs `daemon-reload`, and adds the unit it shadowed to the restart set.
+`reconcilers` lists the arms the manifest carries state for. The four arms are in ARMS, and each
+section's schema is the docstring of its reconcile_lib module, so a manifest listing another
+kind fails the run here. `activations` maps a
 packaged file to the action step 3b runs when its hash changes (reconcile_lib/activate.py).
 `secrets_inputs_sha256` is present only when the package ships the `secrets-unit` component, and
 every secrets rule below keys on it.
@@ -78,7 +71,6 @@ Its state and record, /var/lib/homelab-reconcile/applied.json:
      "drift": {"<arm>": <items the arm left alone>},
      "ufw": {"ids": ["<rule id>", ...]},           (once any manifest has declared ufw)
      "users": {"names": [...], "expired": [...]}, "libvirt": {"networks": {...}, "nwfilters": {...}},  (likewise)
-     "udev": {"<rule path>": "<sha256>", ...},     (only while a rule is shipped)
      "secrets_inputs_sha256": "<hex>"}   (only after a run in which homelab-secrets succeeded)
 
 homelab-updater reads only `result` and `last_ok`. Each per-entry item advances only when its
@@ -108,13 +100,12 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import sys
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path, PurePosixPath
 
-from reconcile_lib import activate, libvirt, lines, textfile, udev, ufw, users
+from reconcile_lib import activate, libvirt, lines, textfile, ufw, users
 from reconcile_lib.common import ERR, ROOT, log, run, systemctl, timed, under_root
 
 LOCK = ROOT / "var/lib/dpkg/lock-frontend"
@@ -185,7 +176,7 @@ def load_json(path: Path) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-# The legacy entry kinds. Each field is named for its manifest key, which `legacy_key` reads.
+# A legacy entry. Its field is named for its manifest key, which `legacy_key` reads.
 @dataclass(frozen=True)
 class LegacyPath:
     path: str  # as written: `Path()` drops a trailing `/`, and legacy_key reads it
@@ -206,28 +197,12 @@ class LegacyPath:
 
 
 @dataclass(frozen=True)
-class LegacyCron:
-    cron: str
-    user: str
-
-
-Legacy = LegacyPath | LegacyCron
-
-
-@dataclass(frozen=True)
-class Handoff:
-    units: tuple[str, ...]
-    legacy: tuple[Legacy, ...]
-
-
-@dataclass(frozen=True)
 class Manifest:
     """The manifest, parsed: `units` maps each unit to its policy, None for a unit with none."""
 
     units: dict[str, str | None]
     enable_links: frozenset[str]
-    legacy: tuple[Legacy, ...]
-    handoffs: tuple[Handoff, ...]
+    legacy: tuple[LegacyPath, ...]
     unknown_arms: tuple[str, ...]  # listed in `reconcilers`, but not in ARMS
     activations: dict[str, str]
     arms: dict[str, object]
@@ -245,7 +220,7 @@ class AppliedState:
     files: dict[str, str]
     pending: dict[str, str]
     secrets_digest: str | None
-    records: dict[str, dict | None]  # each arm's record, and udev's, by name
+    records: dict[str, dict | None]  # each arm's record, by name
     last_ok: dict | None
 
 
@@ -269,7 +244,7 @@ def parse_applied(raw: dict) -> AppliedState:
         files=table("files"),
         pending=table("pending"),
         secrets_digest=digest if isinstance(digest, str) else None,
-        records={name: record(name) for name in (*ARMS, "udev")},
+        records={name: record(name) for name in ARMS},
         last_ok=record("last_ok"),
     )
 
@@ -297,14 +272,8 @@ def parse_manifest(text: str) -> Manifest:
     entries = tuple(map(parse_legacy, legacy)) if isinstance(legacy, list) else (None,)
     if None in entries:
         raise ManifestError(
-            f"{MANIFEST}: legacy {legacy!r} holds an entry of no known kind"
+            f"{MANIFEST}: legacy {legacy!r} holds an entry that is not a path"
         )
-    handoffs = manifest.get("handoffs", [])
-    groups = (
-        tuple(map(parse_handoff, handoffs)) if isinstance(handoffs, list) else (None,)
-    )
-    if None in groups:
-        raise ManifestError(f"{MANIFEST}: handoffs {handoffs!r} is malformed")
     if not isinstance(reconcilers, list):
         raise ManifestError(f"{MANIFEST}: reconcilers is not a list")
     activations = manifest.get("activations", {})
@@ -327,7 +296,6 @@ def parse_manifest(text: str) -> Manifest:
         units={name: spec.get("policy") for name, spec in units.items()},
         enable_links=frozenset(links),
         legacy=entries,
-        handoffs=groups,
         unknown_arms=tuple(name for name in reconcilers if name not in ARMS),
         activations=activations,
         arms={name: manifest.get(name) for name in ARMS},
@@ -335,8 +303,8 @@ def parse_manifest(text: str) -> Manifest:
     )
 
 
-def parse_legacy(entry: object) -> Legacy | None:
-    """The legacy entry as the record of its kind; None for an entry of no known kind."""
+def parse_legacy(entry: object) -> LegacyPath | None:
+    """The legacy entry as its record; None for one that is no path entry, or is refused."""
     match entry:
         case {"path": str(path)} if len(entry) == 1 and path.startswith("/"):
             parsed = LegacyPath(path)
@@ -344,19 +312,6 @@ def parse_legacy(entry: object) -> Legacy | None:
                 ETC_UNIT_DIR in Path(path).parents and parsed.shadows is None
             )
             return None if refused else parsed
-        case {"cron": str(cron), "user": str(user)} if len(entry) == 2:
-            valid = all(value and "\n" not in value for value in (cron, user))
-            return LegacyCron(cron, user) if valid else None
-    return None
-
-
-def parse_handoff(group: object) -> Handoff | None:
-    match group:
-        case {"units": list(units), "legacy": list(legacy)} if len(group) == 2 and all(
-            isinstance(unit, str) and UNIT_NAME.fullmatch(unit) for unit in units
-        ):
-            entries = tuple(map(parse_legacy, legacy))
-            return None if None in entries else Handoff(tuple(units), entries)
     return None
 
 
@@ -539,64 +494,14 @@ def retire_path(path: Path) -> bool | None:
     return True
 
 
-def retire_cron(name: str, user: str) -> bool:
-    if shutil.which("crontab") is None:
-        # No cron package means no crontab holding the entry. Only an absent binary counts:
-        # one that is present but will not run fails below, and the entry is retried.
-        log(f"crontab is not installed; no {name} to retire")
-        return True
-    listing = run("crontab", "-l", "-u", user)
-    if listing.returncode != 0:
-        return "no crontab for" in listing.stderr
-    lines = listing.stdout.splitlines(keepends=True)
-    marker = f"#Ansible: {name}"
-    if not any(line.rstrip("\n") == marker for line in lines):
-        return True
-    kept, skip = [], False
-    for line in lines:
-        if skip:
-            skip = False
-        elif line.rstrip("\n") == marker:
-            skip = True
-        else:
-            kept.append(line)
-    if run("crontab", "-u", user, "-", stdin="".join(kept)).returncode != 0:
-        log(f"cannot rewrite {user}'s crontab without {name}", ERR)
-        return False
-    log(f"removed cron {name} from {user}'s crontab")
-    return True
-
-
 def template_unit(unit: str) -> bool:
     """True for a template's own name, `x@.service`, which systemd refuses to start or stop."""
     return TEMPLATE_NAME.fullmatch(unit) is not None
 
 
-def retire(entry: Legacy) -> bool | None:
-    """Whether `entry` is retired; None while it waits on its path's owner, as retire_path says."""
-    match entry:
-        case LegacyCron(cron, user):
-            return retire_cron(cron, user)
-        case LegacyPath(path):
-            return retire_path(Path(path))
-
-
-def legacy_key(entry: Legacy) -> str:
+def legacy_key(entry: LegacyPath) -> str:
     """The entry as canonical JSON, the form `retired` records it in."""
     return json.dumps(asdict(entry), sort_keys=True)
-
-
-def replacement_failed(
-    handoffs: tuple[Handoff, ...], not_started: set
-) -> dict[str, str]:
-    """Each legacy key mapped to a unit of its spec that did not start in this run."""
-    return {
-        legacy_key(entry): unit
-        for group in handoffs
-        for unit in group.units
-        if unit in not_started
-        for entry in group.legacy
-    }
 
 
 # The restart queue and the secrets outputs.
@@ -844,15 +749,11 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
     # Step 1d: retire each legacy drop-in under /etc/systemd/system and reload systemd, so the
     # restart set below takes the unit it shadowed. A failed reload retires none of them.
     unretired = [e for e in manifest.legacy if legacy_key(e) not in prev.retired]
-    OWNERS.update(
-        lines.owners(
-            sorted({str(Path(e.path)) for e in unretired if isinstance(e, LegacyPath)})
-        )
-    )
+    OWNERS.update(lines.owners(sorted({str(Path(e.path)) for e in unretired})))
     early, shadowed = set(), set()
     for entry in unretired:
-        if isinstance(entry, LegacyPath) and entry.shadows:
-            outcome = retire(entry)
+        if entry.shadows:
+            outcome = retire_path(Path(entry.path))
             if outcome:
                 early.add(legacy_key(entry))
                 shadowed.add(entry.shadows)
@@ -884,7 +785,7 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
 
     # Step 2: start every enabled unit outside the set that is not active, never a masked or a
     # windowed one. After the first start, a unit is asked again: that start may have pulled it in.
-    start_failed, starting = set(), False
+    starting = False
     for unit in sorted(links - set(restart_set)):
         if units.get(unit) == "windowed":
             continue
@@ -895,7 +796,6 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
             continue
         starting = True
         if not bring_up(unit, "start", outputs, queued, started):
-            start_failed.add(unit)
             ok = False
 
     # Step 3: restart the set. A failed or skipped unit keeps its old hash, so it stays changed.
@@ -912,7 +812,6 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
         manifest.activations, prev.files, units, called, pending
     )
     ok = ok and activated
-    activation_failed = {unit for unit, result in called.items() if not result} - failed
     if not secrets_ran:
         failed.add(SECRETS_UNIT)
     for unit, (new, old) in hashes.items():
@@ -923,12 +822,7 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
             units_state[unit] = new
 
     # Step 4: retire the other legacy entries not yet retired. A package that ships `secrets-unit`
-    # retires none until every credential and output exists and homelab-secrets is active. An
-    # entry stays while a unit of its spec failed to start in this run, step 3b's activation
-    # restart included.
-    kept_for = replacement_failed(
-        manifest.handoffs, start_failed | failed | activation_failed
-    )
+    # retires none until every credential and output exists and homelab-secrets is active.
     retired = []
     waiting = None
     for entry in manifest.legacy:
@@ -936,17 +830,15 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
         if key in prev.retired or key in early:
             retired.append(key)
             continue
-        if isinstance(entry, LegacyPath) and entry.shadows:
+        if entry.shadows:
             continue
         if digest and waiting is None:
             waiting = not (secrets and secrets_ready(credentials, outputs))
         if waiting:
             log(f"keeping {key}: the secrets do not all exist yet")
             ok = False
-        elif key in kept_for:
-            log(f"keeping {key}: {kept_for[key]} failed to start")
         else:
-            outcome = retire(entry)
+            outcome = retire_path(Path(entry.path))
             if outcome:
                 retired.append(key)
             elif outcome is False:
@@ -960,10 +852,6 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
         )
         ok = False
     ok = run_arms([name for name in ARMS if name not in EARLY]) and ok
-    udev_ok, udev_state = udev.reconcile(prev.records["udev"])
-    ok = ok and udev_ok
-    if udev_state:
-        arms["udev"] = udev_state
 
     state = {
         "units": units_state,
@@ -1057,7 +945,6 @@ def main(argv: list[str]) -> int:
         "started",
         "drift",
         "libvirt",
-        "udev",
         "ufw",
         "users",
     )

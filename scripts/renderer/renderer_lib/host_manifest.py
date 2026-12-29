@@ -8,8 +8,6 @@ A host package installs `/usr/lib/homelab/manifest.json`, in the schema
 - `enable_links` lists each unit the host package links from a `<target>.wants/`
   directory;
 - `legacy` holds the host package's legacy entries, each value rendered;
-- `handoffs` pairs the legacy entries of each spec with the units that spec ships, so reconcile
-  keeps an entry while one of those units failed to start;
 - `reconcilers` lists each arm the package declares state for (H7.2b to H7.2d);
 - `activations` maps each file with an `activate:` field to its action (H7.2a), and the
   updater's files join the host package's;
@@ -18,7 +16,7 @@ A host package installs `/usr/lib/homelab/manifest.json`, in the schema
 - `secrets_inputs_sha256` is present only for a package that ships the `secrets-unit` component.
 
 A package or component may also carry `units`, a policy for each unit reconcile must not
-restart on a change, `enable`, the enable links it installs, and `legacy`, the Ansible-era
+restart on a change, `enable`, the enable links it installs, and `legacy`, the
 entries reconcile retires::
 
     units: {homelab-x.service: {policy: manual}}    # or windowed
@@ -27,7 +25,6 @@ entries reconcile retires::
       homelab-y.timer: {target: timers.target, when: x_enabled}
     legacy:
       - {path: /usr/local/bin/x.sh}
-      - {cron: "X heartbeat", user: "{{ sys_user }}"}
       - {path: /var/lib/node-exporter-textfile/y.prom, when: "not y_enabled"}
 
 Each legacy value renders with the host's context. A legacy entry's `when:` is evaluated as a
@@ -59,8 +56,6 @@ MANIFEST = "/usr/lib/homelab/manifest.json"
 # Reconcile manages the shared package's units too, so a host's manifest lists them.
 UPDATER = "homelab-updater"
 POLICIES = frozenset({"manual", "windowed"})
-# Each legacy entry kind, by its key set, as `homelab-reconcile:parse_legacy` reads it.
-LEGACY_KINDS = (frozenset({"path"}), frozenset({"cron", "user"}))
 ETC_UNIT_DIR = PurePosixPath("/etc/systemd/system")
 UNIT_NAME = re.compile(r"[A-Za-z0-9@_.:-]+\.(service|timer|socket|path)")
 # The one shape under ETC_UNIT_DIR that reconcile retires: a unit's drop-in, or its `.d` directory.
@@ -76,11 +71,9 @@ class Package(Protocol):
     links: dict[str, str]
     policies: dict[str, str]
     legacy: list[dict[str, str]]
-    handoffs: list[dict]
     secrets_inputs_sha256: str | None
     activations: dict[str, str]
     ufw_rules: list[dict]
-    ufw_legacy: list[dict]
     libvirt: dict[str, list[dict]]
     users: list[dict]
     lines: list[dict]
@@ -131,7 +124,6 @@ def manifest(package: Package, updater: Package | None) -> dict:
         },
         "enable_links": links,
         "legacy": package.legacy,
-        "handoffs": package.handoffs,
         # Reconcile fails a run that lists a reconciler kind it does not have.
         "reconcilers": list(sections),
         **sections,
@@ -253,13 +245,12 @@ def legacy_entry(
     """One legacy entry, with each value passed through `render`.
 
     Raises:
-        RenderRefused: The entry is of no kind reconcile knows, names a path under
+        RenderRefused: The entry is no `{path: ...}`, names a path under
             /etc/systemd/system other than a drop-in, or is a value reconcile would refuse.
     """
-    if not isinstance(entry, dict) or frozenset(entry) not in LEGACY_KINDS:
+    if not isinstance(entry, dict) or set(entry) != {"path"}:
         raise RenderRefused(
-            f"{directory}: legacy entry {entry!r} is not one of "
-            f"{[sorted(kind) for kind in LEGACY_KINDS]}"
+            f"{directory}: legacy entry {entry!r} is not a map of one path"
         )
     rendered = {key: render(str(value)) for key, value in entry.items()}
     if not _valid_legacy(rendered):
@@ -269,9 +260,7 @@ def legacy_entry(
 
 def _valid_legacy(entry: dict[str, str]) -> bool:
     """The value checks `homelab-reconcile:parse_legacy` makes, so a render it refuses fails here."""
-    if "path" in entry:
-        path = entry["path"]
-        under = ETC_UNIT_DIR in PurePosixPath(path).parents
-        dropin = not under or ETC_DROPIN.fullmatch(path)
-        return path.startswith("/") and ".." not in path.split("/") and bool(dropin)
-    return all(value and "\n" not in value for value in entry.values())
+    path = entry["path"]
+    under = ETC_UNIT_DIR in PurePosixPath(path).parents
+    dropin = not under or ETC_DROPIN.fullmatch(path)
+    return path.startswith("/") and ".." not in path.split("/") and bool(dropin)

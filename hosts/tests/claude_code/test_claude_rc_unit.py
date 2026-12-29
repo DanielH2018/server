@@ -109,65 +109,15 @@ def test_bg_shell_pressure_reap_is_disabled_by_default(unit: str) -> None:
     )
 
 
-HARDENING = ("ProtectHome", "BindPaths", "NoNewPrivileges", "PrivateTmp")
-AGENT_UID = 996
-
-
-def test_default_user_is_the_operator_and_the_unit_is_not_hardened(unit: str) -> None:
-    """As the operator the hardening lines would hide the unit's own home and break sudo.
-
-    `ProtectHome=` hides /home, where the operator's home is, and `NoNewPrivileges=yes`
-    blocks the sudo a phone session uses. The lines belong to a non-operator user only,
-    so the default render carries none of them.
-    """
-    sys_user = role_context(ROLE_DIR, {})["sys_user"]
-    assert directive(unit, "User") == [sys_user]
-    assert directive(unit, "Group") == [sys_user]
-    for key in HARDENING:
-        assert not directive(unit, key), (
-            f"{key}= rendered for the operator; it must appear only when "
-            "claude_code_user differs from sys_user"
-        )
-    assert not directive(unit, "UMask"), (
-        "UMask= rendered for the operator; the operator's sessions keep systemd's default"
-    )
+def test_unit_runs_as_the_operator_and_reaches_the_operators_bus(unit: str) -> None:
+    """`systemd-run --user` from a phone session needs the operator's bus paths."""
+    ctx = role_context(ROLE_DIR, {})
+    assert directive(unit, "User") == [ctx["sys_user"]]
+    assert directive(unit, "Group") == [ctx["sys_user"]]
+    runtime = f"/run/user/{ctx['claude_code_login_uid']}"
+    env = directive(unit, "Environment")
+    assert f"XDG_RUNTIME_DIR={runtime}" in env
+    assert f"DBUS_SESSION_BUS_ADDRESS=unix:path={runtime}/bus" in env
     # Wants= would start the operator's user manager at boot on a host with no linger.
     ordering = directive(unit, "Wants") + directive(unit, "After")
     assert [v for v in ordering if v.startswith("user@")] == []
-
-
-def test_agent_user_runs_from_its_own_home_with_hardening() -> None:
-    """The rejecting half of the pair above: setting the var must move the unit and harden it."""
-    ctx = role_context(ROLE_DIR, {"claude_code_user": "claude"})
-    home = ctx["claude_code_agent_user_home"]
-    moved = render(
-        UNIT,
-        claude_code_user=ctx["claude_code_agent_user"],
-        claude_code_user_uid=AGENT_UID,
-    )
-    assert directive(moved, "User") == ["claude"]
-    assert directive(moved, "Group") == ["claude"]
-    assert directive(moved, "WorkingDirectory") == [f"{home}/server"]
-    env = directive(moved, "Environment")
-    assert f"HOME={home}" in env
-    assert f"KUBECONFIG={home}/.kube/config" in env
-    assert [v for v in env if v.startswith("PATH=")][-1].startswith(
-        f"PATH={home}/.local/bin:"
-    )
-    assert f" {home}/.local/bin/claude rc " in directive(moved, "ExecStart")[0]
-    for key in ("NoNewPrivileges", "PrivateTmp"):
-        assert directive(moved, key) == ["yes"], (
-            f"{key}=yes must render for the agent user"
-        )
-    assert directive(moved, "UMask") == ["0027"], (
-        "the agent's unit must pin UMask=0027: group read on what a session creates, "
-        "none for other"
-    )
-    # `yes` hides /run/user along with /home, and with it the bus `systemd-run --user` needs.
-    assert directive(moved, "ProtectHome") == ["tmpfs"]
-    assert directive(moved, "BindPaths") == [f"/run/user/{AGENT_UID}"]
-    assert f"XDG_RUNTIME_DIR=/run/user/{AGENT_UID}" in env
-    assert f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{AGENT_UID}/bus" in env
-    # A missing bind source fails the unit's start, so the manager comes first.
-    for key in ("After", "Wants"):
-        assert f"user@{AGENT_UID}.service" in directive(moved, key)

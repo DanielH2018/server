@@ -91,7 +91,6 @@ def fake_tools(
     findings_exit=0,
     refused_claims=(),
     head="worktree-orch",
-    multiplexed=False,
     landings=0,
     tracked=(),
     agent_hosts=(),
@@ -120,7 +119,6 @@ def fake_tools(
             in the FakeRun's `calls` under the pseudo-host `findings`.
         refused_claims: issue numbers whose `claim` exits 3 instead, refused.
         head: what `head_branch` answers, or an exception it raises instead.
-        multiplexed: what `multiplexed` answers; True lifts the per-run ssh budget.
         landings: how many landings `landings` reports in flight, or an exception it raises
             instead. The default of none keeps every launch test off deploy-ui.
         tracked: the tracked files an issue's cited paths resolve against, so no test reads
@@ -201,8 +199,6 @@ def fake_tools(
         comment=lambda number, body, repo: (
             run.comments.append((number, body, repo)) is None
         ),
-        # Unmultiplexed, so the per-run ssh budget the launch tests pin still binds.
-        multiplexed=lambda: multiplexed,
         landings=landings_in_flight,
         tracked=lambda: frozenset(tracked),
         agent_hosts=agent_hosts,

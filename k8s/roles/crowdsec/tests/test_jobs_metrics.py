@@ -2,8 +2,8 @@
 
 `scripts/lib/check_exporter.py` serves `homelab_check_*` gauges for the three jobs that export a
 verdict (M6 batch B6b). The first test reads the sidecar's exposition.
-The rest hold the three places that must agree on the port and on the job tags: the scrape job,
-the pod and the NetworkPolicy, and the rules' `check` literals.
+The rest hold the places that must agree on the port and on the job tags: the scrape job,
+the pod, and the rules' `check` literals.
 
 Run: uv run pytest k8s/roles/crowdsec/tests/test_jobs_metrics.py
 """
@@ -81,25 +81,6 @@ def test_the_sidecar_listens_where_the_scrape_job_and_the_service_point(pod):
     [service] = services
     [exposed] = [p for p in service["spec"]["ports"] if p["name"] == "jobs-metrics"]
     assert (exposed["port"], exposed["targetPort"]) == (_port(), "jobs-metrics")
-
-
-def test_prometheus_may_reach_the_sidecar_port():
-    docs: list[dict] = [
-        as_object(doc, "networkpolicy-crowdsec.yaml")
-        for doc in yaml_fast.safe_load_all(
-            render_role_template("netpol-baseline", "networkpolicy-crowdsec.yaml")
-        )
-        if doc
-    ]
-    ports = {
-        p["port"]
-        for doc in docs
-        for rule in doc["spec"]["ingress"]
-        for source in rule.get("from", [])
-        if source.get("podSelector", {}).get("matchLabels") == {"app": "prometheus"}
-        for p in rule["ports"]
-    }
-    assert _port() in ports
 
 
 def _rule_checks(text: str) -> set[str]:

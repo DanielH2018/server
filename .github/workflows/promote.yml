@@ -139,8 +139,8 @@ env:
   FLUX_SHA256: bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544
   # The cosign release the publish and promote jobs sign and verify with, the sha256 of
   # `cosign-linux-amd64`. Each job restores it from an actions/cache keyed on both, and fetches
-  # the release only on a miss. prune-artifacts.yml and flux-deletion-drill.yml carry
-  # copies, and scripts/tests/test_renovate_cosign_release.py holds the three equal.
+  # the release only on a miss. scripts/tests/test_renovate_cosign_release.py holds it equal to
+  # the hosts' pin in homelab-tools/package.yml, which the other workflows read.
   # renovate: datasource=github-release-attachments depName=sigstore/cosign
   COSIGN_VERSION: v3.1.7
   COSIGN_SHA256: 51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe

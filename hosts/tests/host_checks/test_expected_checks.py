@@ -19,9 +19,11 @@ import pytest
 from _host_packages import HOSTS, package, shipped_text
 
 from lib import yaml_fast
+from lib.host_alerts import selectors
 from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib.host_checks import CHECK_LIST, producer_text
+from validate.validate_lib.host_rules import inventory_hosts, jobs_of
 
 SERIES = re.compile(
     r'homelab_check_expected_deadline_seconds\{check="([^"]+)",severity="(\w+)"'
@@ -51,6 +53,7 @@ LISTED = {
     "aide-check": Listed(NODES, 626400, own_rule="AideCheckFailed"),
     "apt-autoremove": Listed(EVERY, 612000),
     "apt-stamps": Listed(EVERY, 10800),
+    "b2-retention": Listed(BOX, 93600, "critical"),
     "checkout-sync": Listed(NODES, 7200),
     "claude-clone-sync": Listed(NODES, 2100),
     "claude-config-render": Listed(BOX, 2700),
@@ -122,15 +125,18 @@ def test_the_list_holds_each_check_with_its_severity_own_rule_and_deadline(host)
 
 def alerts_reading(check: str, origin: str) -> set[str]:
     """The alerts whose rule reads the verdict or the last run of `check` on `origin` by name."""
-    selector = re.compile(
-        r"homelab_check_(success|last_run_timestamp_seconds)"
-        rf'\{{check="{check}",origin="{origin}"\}}'
-    )
+    named = {"homelab_check_success", "homelab_check_last_run_timestamp_seconds"}
+    jobs = jobs_of(inventory_hosts())
     found = set()
     for path in RULES.glob("*.yaml"):
         doc: dict = as_object(yaml_fast.safe_load(path.read_text()), path.name)
         for rule in doc["groups"][0]["rules"]:
-            if "alert" in rule and selector.search(rule["expr"]):
+            if "alert" in rule and any(
+                selector.metric in named
+                and selector.value("check") == check
+                and origin in selector.hosts(jobs)
+                for selector in selectors(rule["expr"])
+            ):
                 found.add(rule["alert"])
     return found
 

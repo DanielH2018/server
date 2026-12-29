@@ -47,7 +47,6 @@ MUST_INCLUDE = frozenset(
     {
         ".claude/hooks/session-health.py",
         ".claude/hooks/log-instructions.py",
-        ".claude/hooks/fanout-stop.py",
         "scripts/lib/git.py",
         "scripts/dev/fanout.py",
         "scripts/dev/fanout_lib/review_unit.py",

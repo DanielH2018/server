@@ -226,10 +226,6 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "a join of the render step's CASE_INPUTS against the modules the cases "
             "script imports and the tracked tree"
         ),
-        "tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py": (
-            "a join of the Vale version and sha256 CI installs against the "
-            "homelab-tools package pin"
-        ),
         "tests/services/alert_rules/test_host_check_rule_literals.py": (
             "a join of the rule file against the inventory, which #9019 rewrites"
         ),
@@ -240,10 +236,6 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         "tests/repo/ci_workflows/test_every_ci_job_is_gated.py": (
             "a join of ci.yml's jobs and the gate step's reads against the ruleset "
             "contexts in the github-checks defaults"
-        ),
-        "tests/repo/ci_workflows/test_release_fetches_use_pinned_tool.py": (
-            "a join of every workflow's release fetches against the pinned-tool action "
-            "and the tools it fetches"
         ),
         "tests/repo/suite/test_testpaths_covers_every_test_file.py": (
             "a join of pyproject.toml's testpaths against every tracked test file"
@@ -261,10 +253,6 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         "tests/services/alert_rules/test_longhorn_log_rules.py": (
             "a join of each Longhorn log rule's line filter, capture, grouping and "
             "summary against the lines longhorn-manager writes"
-        ),
-        "tests/services/alert_rules/test_storage_rule_literals.py": (
-            "a join of storage.yaml against the Longhorn robustness allow-list, the "
-            "roles' snapshot caps and transients, and the host checks' disk floor"
         ),
         "tests/deploy/test_channel_tag_digest_pins_stay_off_autodeploy.py": (
             "a join of the roles' channel-tag digest pins against the auto-deploy denylist"
@@ -287,10 +275,6 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         ),
         "tests/repo/census_rows/test_shared_values_have_one_home.py": (
             "a join of the values the shared vars, the k8s roles and the host files define"
-        ),
-        "tests/k8s/flux/test_staging_opt_out_flags_render.py": (
-            "a table of opt-out flags over the parsed defaults of two roles, where one flag "
-            "set false drops ACME, the livesync gate or CrowdSec from prod"
         ),
         "tests/k8s/edge/test_netpol_probe_targets.py": (
             "a join of netpol-baseline's probe targets against its map of plane to namespace"

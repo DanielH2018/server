@@ -1,8 +1,6 @@
 ---
-# Memory request only, so the pod leaves BestEffort (oom_score_adj 1000) without a limit-based OOM
-# kill path.
-# The value is in defaults/main.yml; tests/longhorn/test_longhorn_control_plane_resources.py holds
-# the two equal.
+# Memory request only: upstream's empty resources give BestEffort and oom_score_adj 1000, and a
+# limit would add a cgroup-cap kill path.
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:

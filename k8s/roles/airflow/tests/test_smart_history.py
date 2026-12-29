@@ -35,7 +35,6 @@ SCRUTINY = {
         "power_cycles": 651,
         "power_on_hours": 3574,
         "temp": 41,
-        "temperature": 41,
     },
     HYNIX: {
         "available_spare": 100,
@@ -48,7 +47,6 @@ SCRUTINY = {
         "power_cycles": 176,
         "power_on_hours": 33_939,
         "temp": 47,
-        "temperature": 47,
     },
 }
 # What moves between the exporter's last poll before midnight and Scrutiny's read after it.
@@ -56,7 +54,6 @@ TOLERANCE = {
     "data_units_read": 10_000,
     "data_units_written": 10_000,
     "temp": 5,
-    "temperature": 5,
 }
 
 

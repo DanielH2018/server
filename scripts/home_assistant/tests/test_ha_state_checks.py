@@ -192,12 +192,10 @@ def test_freshness_errors_flag_stale_committed_file(tmp_path, monkeypatch):
     # fact: k8s/roles/home-assistant/CLAUDE.md#Never hand-edit the derived state model; `probe.py ha verify-automations` is the post-deploy gate
     # point the artifact paths at a temp dir with deliberately-wrong content
     # fact: .claude/skills/ha-edit-automation/SKILL.md#3b. Regenerate the state model if you changed who writes what
-    monkeypatch.setattr(hsm, "DERIVED_YAML", tmp_path / "derived_state.yml")
     monkeypatch.setattr(hsm, "STATE_MD", tmp_path / "STATE.md")
-    (tmp_path / "derived_state.yml").write_text("stale: true\n")
     (tmp_path / "STATE.md").write_text("stale\n")
     errs = hsm.freshness_errors()
-    assert any("derived_state.yml" in e for e in errs)
+    assert any("STATE.md" in e for e in errs)
 
 
 def _lights_set_call(extra):

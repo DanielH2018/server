@@ -53,13 +53,11 @@ CONFIRMED: dict[str, str] = {
     "CloudflareDdnsUpdateFailing": "Counts more than one failed update in three cycles.",
     "ConfigarrSyncLoggedError": "Counts two pods, and a failed sync's Job runs a second.",
     "ConfigarrSyncFailed": "The Job runs a second pod, whose success clears the alert inside its `for: 10m`.",
-    "ContainerRestartLoop": "Counts more than three restarts.",
     "CrowdSecAppSecVerifyFailed": "The crowdsec-jobs sidecar runs a failed job again before it exports.",
     "CrowdSecHomeAllowlistFailed": "The crowdsec-jobs sidecar runs a failed job again before it exports.",
     "CrowdSecRemoteAllowlistFailed": "The crowdsec-jobs sidecar runs a failed job again before it exports.",
     "GitHubInteractionLimitNotArmed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "GitHubRulesetDrift": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
-    "HomeAssistantAutomationsStalled": "The bridge reads again every 5 minutes, inside the 15-minute wait.",
     "HostLogErrors": "Counts more than three lines, which one failure does not reach.",
     "K3sUpgradeJobFailed": "The Job retries its pod up to its backoff limit before it reads Failed.",
     "K8sContainerCrashLooping": "Counts more than three restarts.",
@@ -84,7 +82,6 @@ CONFIRMED: dict[str, str] = {
     "TftAssistantCrawlFailing": "Counts more than one failed hourly crawl.",
     "WarningUnresolved": "Its warning has been firing for 48 hours.",
     "WorkloadLogErrors": "Counts more than 20 lines.",
-    "ZotTaggerFailed": "The tagger runs again every 10 minutes, inside the 15-minute wait.",
 }
 
 SINGLE_READING: dict[str, str] = {
@@ -92,6 +89,7 @@ SINGLE_READING: dict[str, str] = {
     "ClaudeTranscriptScanFailed": "A found credential has to be rotated whatever a second scan says.",
     "ContainerOOMKilled": "The kernel killed a process.",
     "DomainRegistrationExpiring": "A date from the registry's record. A failed lookup exports none.",
+    "HomeAssistantBannedAnAddress": "One ban is the event.",
     "HostAccessRulesChanged": "One change of the sudo or ssh rules is the event.",
     "HostFilesystemRemountedReadOnly": "The kernel gave up on a disk, and writes to it are lost until someone acts.",
     "HostLoginWithUnknownKey": "One login is the event.",

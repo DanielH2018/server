@@ -4,12 +4,11 @@
 The job runs these in order. `render` writes every package a tree
 holds, `diff` compares the render of the PR head with the render of its merge base, and the
 job ends there when no rendered tree differs. Otherwise the job builds both renders with the
-pinned nfpm, and `lint` checks what it rendered and what it built:
+pinned nfpm, and `lint` checks what it built:
 
-  * the `type: config` lint (a package ships plain files only): no `nfpm.yaml` content
-    entry carries a `type` starting `config`, and no built `.deb` lists a conffile. A conffile
-    survives an upgrade that drops or changes it, so the package would stop owning the file it
-    ships.
+  * the conffile lint (a package ships plain files only): no built `.deb` lists a conffile. A
+    conffile survives an upgrade that drops or changes it, so the package would stop owning the
+    file it ships.
   * the maintainer-script lint: every control script of a built `.deb` holds only the line
     shapes in `SCRIPT_WHITELIST`. `postinst` reloads systemd and starts reconcile without
     blocking, `prerm` stops the package's own `homelab-*` units only on `remove`, and `preinst`
@@ -46,7 +45,7 @@ Usage:
     uv run python scripts/validate/host_packages.py render --tree . --out /tmp/head
     uv run python scripts/validate/host_packages.py diff /tmp/base /tmp/head --summary FILE
     uv run python scripts/validate/host_packages.py fetch-tools /tmp/head --cache /tmp/tools
-    uv run python scripts/validate/host_packages.py lint /tmp/head /tmp/debs
+    uv run python scripts/validate/host_packages.py lint /tmp/debs
     uv run python scripts/validate/host_packages.py prove-scan --gitleaks BIN --config FILE
     uv run python scripts/validate/host_packages.py scan-roots /tmp/head --gitleaks BIN --config FILE
     uv run python scripts/validate/host_packages.py placeholders /tmp/head
@@ -76,7 +75,6 @@ from lib.cli_help import ArgumentParser
 from lib.git import git
 from lib.json_types import as_object
 from validate.validate_lib import package_roots
-from validate.validate_lib.host_specs import NfpmSpec, load_nfpm
 from validate.validate_lib.scratch import SCRATCH_ROOT
 
 import homelab_tool_fetch
@@ -118,16 +116,6 @@ def lint_script(name: str, text: str) -> list[str]:
         f"{name}:{number}: {line!r}"
         for number, line in enumerate(text.splitlines(), 1)
         if not any(shape.fullmatch(line) for shape in shapes)
-    ]
-
-
-def lint_config_types(spec: NfpmSpec) -> list[str]:
-    """Each content entry of a rendered package spec whose `type` makes it a conffile."""
-    return [
-        f"{entry.get('dst')}: type {entry['type']!r} ships a conffile; "
-        "host packages ship plain files only"
-        for entry in spec.contents
-        if str(entry.get("type", "")).startswith("config")
     ]
 
 
@@ -429,21 +417,14 @@ def cases_changed(
 
 
 def lint(paths: list[Path]) -> list[str]:
-    """Every problem in each `nfpm.yaml` and `.deb` under `paths`, as `[FAIL]` lines."""
+    """Every problem in each `.deb` under `paths`, as `[FAIL]` lines."""
     problems, checked = [], 0
     for path in paths:
-        for spec in sorted(path.rglob("nfpm.yaml")):
-            checked += 1
-            problems.extend(
-                f"[FAIL] {spec}: {p}" for p in lint_config_types(load_nfpm(spec))
-            )
         for deb in sorted(path.rglob("*.deb")):
             checked += 1
             problems.extend(f"[FAIL] {deb}: {p}" for p in lint_deb(deb))
     if not checked:
-        problems.append(
-            f"[FAIL] {' '.join(map(str, paths))}: no nfpm.yaml or .deb to lint"
-        )
+        problems.append(f"[FAIL] {' '.join(map(str, paths))}: no .deb to lint")
     return problems
 
 
@@ -462,9 +443,7 @@ def build_parser() -> ArgumentParser:
     diff_cmd.add_argument(
         "--summary", type=Path, metavar="FILE", help="append the Markdown diff to FILE"
     )
-    lint_cmd = commands.add_parser(
-        "lint", help="lint every nfpm.yaml and .deb under PATH"
-    )
+    lint_cmd = commands.add_parser("lint", help="lint every .deb under PATH")
     lint_cmd.add_argument("paths", nargs="+", type=Path, metavar="PATH")
     fetch_cmd = commands.add_parser(
         "fetch-tools", help="fetch and verify the binaries homelab-tools pins"

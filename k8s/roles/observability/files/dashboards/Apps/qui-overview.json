@@ -26,7 +26,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Connection status of the selected qBittorrent instance.",
       "fieldConfig": {
@@ -108,7 +108,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -173,7 +173,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -234,7 +234,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -296,7 +296,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -358,7 +358,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Number of torrents currently in an error state.",
       "fieldConfig": {
@@ -428,7 +428,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Failed qBittorrent collection samples emitted by Qui during the last 5 minutes.",
       "fieldConfig": {
@@ -495,7 +495,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -565,7 +565,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -635,7 +635,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -705,7 +705,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Transfer rates calculated from the qBittorrent session counters.",
       "fieldConfig": {
@@ -808,7 +808,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Each torrent counts in one group, so the bars add up to the torrents in qBittorrent.",
       "fieldConfig": {
@@ -872,7 +872,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Content shared by torrents in different tracker groups counts in each group, so the bars can add up to more than the data on disk.",
       "fieldConfig": {
@@ -936,7 +936,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Upload/download ratio calculated per tracker group.",
       "fieldConfig": {
@@ -1009,7 +1009,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Current upload/download totals per tracker group. These metrics represent current cumulative values, so a table is more useful than a time-series chart.",
       "fieldConfig": {
@@ -1120,7 +1120,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -1222,7 +1222,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -1324,7 +1324,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -1401,7 +1401,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Should remain at 0. A value above 0 means Qui detected a wedged database transaction.",
       "fieldConfig": {
@@ -1467,7 +1467,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -1542,7 +1542,7 @@
         },
         "datasource": {
           "type": "prometheus",
-          "uid": "EGdsQqhVk"
+          "uid": "prometheus"
         },
         "definition": "label_values(qbittorrent_instance_connection_status, instance_name)",
         "includeAll": true,

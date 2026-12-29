@@ -15,8 +15,8 @@ cannot disagree.
 `homepage_href` builds a tile's link from the entry's `hostname`, so a renamed route moves the
 tile with it.
 
-`lib.guard_jinja_env` registers each so a `ValueError` fails the render as a `FilterError` prefixed
-with the filter's name, before any apply.
+`lib.guard_jinja_env` registers the two a template calls, so a `ValueError` fails the render as a
+`FilterError` prefixed with the filter's name, before any apply.
 """
 
 from collections.abc import Mapping, Sequence
@@ -54,7 +54,7 @@ def netpol_caller_fences(
 
     First one fence per entry with any `netpol_callers`, unless the entry sets
     `netpol_role_owned` because its own role renders that fence. The fence takes the entry's
-    `netpol_app`, or its `name`, and its `port`. Then one per `netpol_fences` item of each
+    `name` and `port`. Then one per `netpol_fences` item of each
     entry, unless the item sets `role_owned`. Returning the fences rather than the entries
     lets the deploy narrowing name the fields the template reads (#4395).
     """
@@ -63,8 +63,9 @@ def netpol_caller_fences(
     for entry in entries:
         callers = netpol_callers(entry)
         if callers and not entry.get("netpol_role_owned", False):
-            app = entry.get("netpol_app", entry["name"])
-            fences.append({"app": app, "port": entry["port"], "callers": callers})
+            fences.append(
+                {"app": entry["name"], "port": entry["port"], "callers": callers}
+            )
     for entry in entries:
         for fence in entry.get("netpol_fences", []):
             if not fence.get("role_owned", False):

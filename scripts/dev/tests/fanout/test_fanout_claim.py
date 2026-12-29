@@ -124,17 +124,6 @@ def test_a_failed_launch_releases_the_claims_it_took(tmp_path, capsys):
     assert "released #1, #2" in capsys.readouterr().err
 
 
-def test_claim_takes_every_batch_and_exits_3_naming_a_refusal(capsys, monkeypatch):
-    monkeypatch.setattr("sys.argv", ["fanout.py"])
-    tools, run = fake_tools(refused_claims={3})
-    assert main(["claim", "--batch", "1,2", "--batch", "3"], tools) == 3
-    assert _findings(run) == [f"claim {n} --worktree worktree-orch" for n in (1, 2, 3)]
-    out = capsys.readouterr()
-    assert "#1 claimed by `worktree-orch`" in out.out
-    assert "fanout.py: error: #3: claim refused (3)" in out.err
-    assert [host for host, _, _ in run.calls] == ["findings"] * 3
-
-
 def test_a_placement_refusal_claims_nothing(tmp_path):
     """Seven batches on one host is over what it admits: exit 3 before any launch."""
     issues = [

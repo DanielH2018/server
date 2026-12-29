@@ -83,23 +83,9 @@
     },
     {
       "customType": "regex",
-      "description": "The Vale binary CI's `hooks` job runs, pinned by version and sha256 in one match. The `vale` tool of hosts/packages/homelab-tools/package.yml is a second copy (#1703), the `{{depName}}` group puts both in one PR, and tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py ENFORCES that they agree.",
+      "description": "The flux CLI release promote.yml fetches (#7778), pinned as `FLUX_VERSION` and `FLUX_SHA256` in env. depName equals the annotation on `flux_version`, so the `fluxcd/flux2` packageRule puts it in one PR with the hosts' pin, which every other workflow reads. ENFORCED by scripts/tests/test_renovate_flux_cli.py and the `flux-` rows of scripts/tests/_renovate_rule_rows.py.",
       "managerFilePatterns": [
-        "/(^|/)\\.github/workflows/ci\\.yml$/"
-      ],
-      "matchStrings": [
-        "#[ \\t]*renovate:[ \\t]*datasource=github-release-attachments[ \\t]+depName=vale-cli/vale[ \\t]*\\n[ \\t]+VALE_VERSION:[ \\t]*(?<currentValue>v\\d+\\.\\d+\\.\\d+)[ \\t]*\\n[ \\t]+VALE_SHA256:[ \\t]*(?<currentDigest>[a-f0-9]{64})"
-      ],
-      "depNameTemplate": "vale-cli/vale",
-      "datasourceTemplate": "github-release-attachments"
-    },
-    {
-      "customType": "regex",
-      "description": "The flux CLI release each flux CI job fetches (#7778), pinned as `FLUX_VERSION` and `FLUX_SHA256` in env. depName equals the annotation on `flux_version`, so the `fluxcd/flux2` packageRule puts every pin in one PR. ENFORCED by scripts/tests/test_renovate_flux_cli.py and the `flux-` rows of scripts/tests/_renovate_rule_rows.py.",
-      "managerFilePatterns": [
-        "/(^|/)\\.github/workflows/promote\\.yml$/",
-        "/(^|/)\\.github/workflows/ci\\.yml$/",
-        "/(^|/)\\.github/workflows/flux-deletion-drill\\.yml$/"
+        "/(^|/)\\.github/workflows/promote\\.yml$/"
       ],
       "matchStrings": [
         "#[ \\t]*renovate:[ \\t]*datasource=github-release-attachments[ \\t]+depName=fluxcd/flux2[ \\t]*\\n[ \\t]+FLUX_VERSION:[ \\t]*(?<currentValue>v\\d+\\.\\d+\\.\\d+)[ \\t]*\\n[ \\t]+FLUX_SHA256:[ \\t]*(?<currentDigest>[a-f0-9]{64})"
@@ -109,28 +95,14 @@
     },
     {
       "customType": "regex",
-      "description": "The cosign release that promote.yml, prune-artifacts.yml and flux-deletion-drill.yml fetch (#7781), pinned as `COSIGN_VERSION` and `COSIGN_SHA256` in env. The `sigstore/cosign` packageRule puts all three pins, and the two in hosts/packages/homelab-tools/package.yml, in one manual PR. ENFORCED by scripts/tests/test_renovate_cosign_release.py and the `cosign-` rows of scripts/tests/_renovate_rule_rows.py.",
+      "description": "The cosign release promote.yml fetches (#7781), pinned as `COSIGN_VERSION` and `COSIGN_SHA256` in env. The `sigstore/cosign` packageRule puts it, and the two pins in hosts/packages/homelab-tools/package.yml, in one manual PR. ENFORCED by scripts/tests/test_renovate_cosign_release.py and the `cosign-` rows of scripts/tests/_renovate_rule_rows.py.",
       "managerFilePatterns": [
-        "/(^|/)\\.github/workflows/promote\\.yml$/",
-        "/(^|/)\\.github/workflows/prune-artifacts\\.yml$/",
-        "/(^|/)\\.github/workflows/flux-deletion-drill\\.yml$/"
+        "/(^|/)\\.github/workflows/promote\\.yml$/"
       ],
       "matchStrings": [
         "#[ \\t]*renovate:[ \\t]*datasource=github-release-attachments[ \\t]+depName=sigstore/cosign[ \\t]*\\n[ \\t]+COSIGN_VERSION:[ \\t]*(?<currentValue>v\\d+\\.\\d+\\.\\d+)[ \\t]*\\n[ \\t]+COSIGN_SHA256:[ \\t]*(?<currentDigest>[a-f0-9]{64})"
       ],
       "depNameTemplate": "sigstore/cosign",
-      "datasourceTemplate": "github-release-attachments"
-    },
-    {
-      "customType": "regex",
-      "description": "The nfpm binary CI's `host_packages` job builds with (H3.3a), pinned by version and sha256 in ONE matchString. The builder on daniel-box uses the nfpm in `hosts/packages/homelab-tools/package.yml`, and `hosts/lib/tests/package_builder/test_builder_component.py` holds the two equal.",
-      "managerFilePatterns": [
-        "/(^|/)\\.github/workflows/ci\\.yml$/"
-      ],
-      "matchStrings": [
-        "#[ \\t]*renovate:[ \\t]*datasource=github-release-attachments[ \\t]+depName=goreleaser/nfpm[ \\t]*\\n[ \\t]+NFPM_VERSION:[ \\t]*(?<currentValue>v\\d+\\.\\d+\\.\\d+)[ \\t]*\\n[ \\t]+NFPM_SHA256:[ \\t]*(?<currentDigest>[a-f0-9]{64})"
-      ],
-      "depNameTemplate": "goreleaser/nfpm",
       "datasourceTemplate": "github-release-attachments"
     },
     {
@@ -257,17 +229,6 @@
       ],
       "depNameTemplate": "node",
       "datasourceTemplate": "node-version"
-    },
-    {
-      "customType": "regex",
-      "description": "karakeep-time-tagger runtime pip deps, pinned as `karakeep_k8s_tagger_packages` (`<pkg>==<ver>`) in the role's defaults; templates/Dockerfile.j2 installs them into the tagger's image at build time (review M3). The packageRule below keeps bumps manual.",
-      "managerFilePatterns": [
-        "/(^|/)k8s/roles/karakeep/defaults/main\\.yml$/"
-      ],
-      "matchStrings": [
-        "(?<depName>[A-Za-z0-9._-]+)==(?<currentValue>[0-9][^\\s\"']*)"
-      ],
-      "datasourceTemplate": "pypi"
     },
     {
       "customType": "regex",
@@ -687,7 +648,6 @@
         "k8s/roles/code-server/templates/Dockerfile*.j2",
         "k8s/roles/crowdsec/templates/Dockerfile*.j2",
         "k8s/roles/jupyterlab/templates/Dockerfile*.j2",
-        "k8s/roles/karakeep/templates/Dockerfile*.j2",
         "k8s/roles/n8n/templates/Dockerfile*.j2",
         "k8s/roles/nut/templates/Dockerfile*.j2",
         "k8s/roles/qbittorrent/templates/Dockerfile*.j2",
@@ -1112,25 +1072,6 @@
       ]
     },
     {
-      "description": "karakeep-time-tagger's pinned runtime pip deps (review M3). karakeep-python-api tracks the digest-pinned karakeep app's API, so a bump wants a deliberate look. Own group, no automerge.",
-      "matchPackageNames": [
-        "karakeep-python-api",
-        "fire",
-        "tqdm",
-        "beautifulsoup4",
-        "loguru"
-      ],
-      "groupName": "karakeep time-tagger pip deps (manual \u2014 track the pinned app; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
-      "schedule": [
-        "before 6am on friday"
-      ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
-      "automerge": false
-    },
-    {
       "description": "code-server's build pins: the venv's pip packages, the Claude Code CLI on npm and the Node.js release (#2149). One group, no automerge, with the `k8s_autodeploy: false` marker that keeps the unattended renovate_agent off the PR (#1963). A node bump finishes with `code_server_k8s_node_sha256`. Every CLI bump (#4584) must also move the `Anthropic.claude-code` entry of `code_server_k8s_extensions`, which Renovate cannot do, and `test_the_cli_is_pinned_to_the_extension_release` fails the PR until someone does. The finish is to set that entry's version and its `linux-x64` URL, then run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[Anthropic.claude-code]'`. The group name carries this finish because it reaches the PR title (#4559), so do not rename it.",
       "matchManagers": [
         "custom.regex"
@@ -1353,7 +1294,7 @@
       "automerge": false
     },
     {
-      "description": "The cosign release that promote.yml, prune-artifacts.yml and flux-deletion-drill.yml fetch (#7781), and that the `homelab-tools` package ships for break-glass signing (#13125). No automerge, because the cosign version decides the signature format Flux's source-controller verifies, and a bump it cannot verify stops every promotion. ENFORCED by the `cosign-` rows of scripts/tests/_renovate_rule_rows.py.",
+      "description": "The cosign release that promote.yml fetches (#7781), and that the `homelab-tools` package ships for break-glass signing (#13125) and the other workflows read. No automerge, because the cosign version decides the signature format Flux's source-controller verifies, and a bump it cannot verify stops every promotion. ENFORCED by the `cosign-` rows of scripts/tests/_renovate_rule_rows.py.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -1362,8 +1303,6 @@
       ],
       "matchFileNames": [
         ".github/workflows/promote.yml",
-        ".github/workflows/prune-artifacts.yml",
-        ".github/workflows/flux-deletion-drill.yml",
         "hosts/packages/homelab-tools/package.yml"
       ],
       "matchPackageNames": [

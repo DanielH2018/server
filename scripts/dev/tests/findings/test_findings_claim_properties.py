@@ -67,13 +67,12 @@ class ClaimLifecycle(RuleBasedStateMachine):
 
     @rule(
         worktree=_WORKTREES,
-        session=_FREE_TEXT,
         step=_STEPS,
         spelling=_SPELLINGS,
         who=_OPERATOR,
     )
-    def claim(self, worktree, session, step, spelling, who):
-        self.post(claim_comment(worktree, session, "t"), step, spelling, **who)
+    def claim(self, worktree, step, spelling, who):
+        self.post(claim_comment(worktree, "t"), step, spelling, **who)
         if self.holder is None:
             self.holder, self.opened_at = worktree, self.clock
 
@@ -91,7 +90,7 @@ class ClaimLifecycle(RuleBasedStateMachine):
 
     @rule(
         body=st.one_of(
-            st.builds(claim_comment, _WORKTREES, _FREE_TEXT, st.just("t")),
+            st.builds(claim_comment, _WORKTREES, st.just("t")),
             st.builds(release_comment, _WORKTREES, st.just("t"), _FREE_TEXT),
             _SMUGGLED,
         ),

@@ -322,7 +322,6 @@ def plan_claim(
     issue: Issue,
     *,
     worktree: str,
-    session: str | None,
     when: str,
     today: date,
     open_milestones: frozenset[int],
@@ -424,7 +423,7 @@ def plan_claim(
             "`next` withholds it too"
         )
     return [
-        ["issue", "comment", n, "--body", claim_comment(worktree, session, when)],
+        ["issue", "comment", n, "--body", claim_comment(worktree, when)],
         *file_under,
     ]
 

@@ -32,7 +32,6 @@ SPEC: dict = as_object(
     yaml_fast.safe_load((COMPONENT / "component.yml").read_text()),
     "renovate-agent component.yml",
 )
-DEFAULTS = COMPONENT / "defaults" / "main.yml"
 RENOVATE = REPO / "renovate.json"
 
 
@@ -45,11 +44,6 @@ def render(template: str, overrides: dict | None = None) -> str:
 def unit() -> str:
     """The unit rendered at inventory values."""
     return render(UNIT)
-
-
-@pytest.fixture(scope="module")
-def defaults() -> dict:
-    return as_object(yaml_fast.safe_load(DEFAULTS.read_text()), "defaults/main.yml")
 
 
 def test_the_lander_pins_land_sh_to_renovates_prs() -> None:
@@ -88,15 +82,16 @@ def test_onfailure_pages(unit: str) -> None:
     assert "homelab-alert@%n.service" in directive(unit, "OnFailure")
 
 
-def test_unit_timeout_sits_above_the_wrapper_timeout(defaults: dict) -> None:
+def test_unit_timeout_sits_above_the_wrapper_timeout() -> None:
     """The wrapper's own kill must trip first — it posts a digest, where systemd's kill does not.
 
     systemd's ceiling kills the whole cgroup, which can take a `land.sh` down mid-Ansible-run.
     """
-    unit_timeout = defaults["renovate_agent_unit_timeout"]
+    pinned = pins()
+    unit_timeout = pinned["unit_timeout"]
     assert unit_timeout.endswith("min"), f"expected minutes, got {unit_timeout}"
     unit_s = int(unit_timeout[:-3]) * 60
-    assert unit_s > int(defaults["renovate_agent_run_timeout_s"]) + 300, (
+    assert unit_s > pinned["run_timeout_s"] + 300, (
         "TimeoutStartSec must exceed RUN_TIMEOUT_S with room for the two gh censuses"
     )
 
@@ -165,12 +160,6 @@ def pins() -> dict:
         role_context(COMPONENT)
     )
     return {name: getattr(module, name) for name in PINNED}
-
-
-def test_the_pins_equal_the_defaults(defaults: dict) -> None:
-    """The docs fragments read the defaults, so a changed pin has to change its default too."""
-    for name, value in pins().items():
-        assert defaults[f"renovate_agent_{name}"] == value, name
 
 
 def test_the_config_unit_and_prompt_quote_the_pins(unit: str) -> None:

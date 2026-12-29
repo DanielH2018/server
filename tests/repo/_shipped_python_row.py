@@ -30,9 +30,4 @@ BUILDERS_SHIP_PYTHON_BY_ITS_IMPORTS = Census(
             "k8s/roles/failed-pod-reaper/builder.py",
         }
     ),
-    allow={
-        "k8s/roles/karakeep/builder.py": (
-            "the time-tagger imports packages its own image installs"
-        ),
-    },
 )

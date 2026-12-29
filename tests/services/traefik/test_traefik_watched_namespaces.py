@@ -156,6 +156,29 @@ def test_empty_services_dropping_their_router_is_flagged(provider: dict) -> None
     assert empty_services_problem(provider) is not None
 
 
+def cluster_scoped_read_problem(provider: dict) -> str | None:
+    """None when the CRD provider lists no cluster-scoped resource.
+
+    No ClusterRole is granted, so a provider that lists Nodes would sync no routes.
+    """
+    if provider.get("disableClusterScopeResources") is not True:
+        return (
+            f"providers.kubernetesCRD.disableClusterScopeResources is "
+            f"{provider.get('disableClusterScopeResources')!r}, and nothing grants a "
+            f"cluster-wide read"
+        )
+    return None
+
+
+def test_the_provider_reads_no_cluster_scoped_resource_is_clean() -> None:
+    assert cluster_scoped_read_problem(_provider(None)) is None
+
+
+@pytest.mark.parametrize("provider", [{}, {"disableClusterScopeResources": False}])
+def test_a_provider_reading_cluster_scoped_resources_is_flagged(provider: dict) -> None:
+    assert cluster_scoped_read_problem(provider) is not None
+
+
 _PRUNE_LABEL = "kustomize.toolkit.fluxcd.io/prune"
 _PER_NAMESPACE = len(["homelab", "observability"])
 
@@ -163,8 +186,6 @@ _PER_NAMESPACE = len(["homelab", "observability"])
 @pytest.mark.parametrize(
     ("template", "kind", "count"),
     [
-        ("rbac.yaml", "ClusterRole", 1),
-        ("rbac-binding.yaml", "ClusterRoleBinding", 1),
         ("rbac.yaml", "Role", _PER_NAMESPACE),
         ("rbac.yaml", "RoleBinding", _PER_NAMESPACE),
     ],

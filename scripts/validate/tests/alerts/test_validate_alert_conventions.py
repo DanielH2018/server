@@ -10,6 +10,7 @@ import pytest
 import yaml
 
 from lib import yaml_fast
+from lib.host_alerts import HOST_SERVICE
 
 from validate import alert_conventions
 
@@ -155,6 +156,14 @@ def test_a_rule_that_takes_service_from_its_join_needs_a_case_of_its_own_severit
     assert unasserted([rule], {("Joined", "loki", "warning")}) == [rule]
 
 
+def test_a_rule_that_names_its_host_needs_a_case_asserting_some_host():
+    rule = _host_rule(HOST_SERVICE, "daniel-box")
+    unasserted = alert_conventions.unasserted_rules
+    assert unasserted([rule], {("HostDown", "daniel-box", "warning")}) == []
+    assert unasserted([rule], {("HostDown", "", "warning")}) == [rule]
+    assert unasserted([rule], {("HostDown", "daniel-box", "critical")}) == [rule]
+
+
 def test_a_group_stepping_weeks_at_one_minute_is_flagged(tmp_path):
     def stretch_first_group(tests):
         tests["tests"][0]["alert_rule_test"][-1]["eval_time"] = "2000h"
@@ -241,6 +250,39 @@ def test_a_zero_series_case_that_fires_only_the_watchdog_is_flagged():
     tests = {"tests": [{"input_series": [], "alert_rule_test": [check]}]}
     [problem] = alert_conventions.rule_test_problems("meta", [watchdog], tests)
     assert "no case with empty input_series fires an alert other than" in problem
+
+
+def _fires_on_nothing(alert, series=()):
+    check = {"alertname": alert, "exp_alerts": [{"exp_labels": {}}]}
+    return {"tests": [{"input_series": list(series), "alert_rule_test": [check]}]}
+
+
+_COVER = {"covered": ("covering", "Gone")}
+
+
+def test_a_cover_row_whose_alert_fires_on_no_input_is_clean():
+    tests = {"covered": {"tests": []}, "covering": _fires_on_nothing("Gone")}
+    assert alert_conventions.zero_series_cover_problems(tests, _COVER) == []
+
+
+def test_a_cover_row_whose_alert_needs_input_is_flagged():
+    tests = {"covered": {"tests": []}, "covering": _fires_on_nothing("Gone", [{}])}
+    [problem] = alert_conventions.zero_series_cover_problems(tests, _COVER)
+    assert "nothing covers covered" in problem
+
+
+def test_a_cover_row_its_own_file_does_not_need_is_flagged():
+    tests = {
+        "covered": _fires_on_nothing("Own"),
+        "covering": _fires_on_nothing("Gone"),
+    }
+    [problem] = alert_conventions.zero_series_cover_problems(tests, _COVER)
+    assert "delete its ZERO_SERIES_COVER row" in problem
+
+
+def test_every_cover_row_names_a_rule_file():
+    stems = {p.stem for p in alert_conventions.RULES_DIR.glob("*.yaml")}
+    assert alert_conventions.ZERO_SERIES_COVER.keys() <= stems
 
 
 def test_a_rule_file_with_no_test_file_is_flagged(tmp_path):

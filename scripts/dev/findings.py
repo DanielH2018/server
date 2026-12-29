@@ -41,7 +41,7 @@ Usage (every subcommand also takes `--repo OWNER/NAME`; see below)::
     uv run python scripts/dev/findings.py reserve 688 [--clear]
     uv run python scripts/dev/findings.py remedy 688 --body-file remedy.md
     uv run python scripts/dev/findings.py claim 688 701 --worktree worktree-foo \\
-        [--session id] [--force]
+        [--force]
     uv run python scripts/dev/findings.py release 688 --worktree worktree-foo [--reason "..."]
     uv run python scripts/dev/findings.py claims [--worktree <branch>] [--all] [--json]
     uv run python scripts/dev/findings.py reap [--dry-run]

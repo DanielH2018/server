@@ -31,6 +31,25 @@ Generated from the real automations/scripts/config. The *why* (runtime traps, fe
 - **`light.bedroom_bulbs`** ← `automation.bedroom_lights_off_retry`
 - **`light.bedroom_lights`** ← `automation.bedroom_color_tracking`, `automation.bedroom_lights_off_retry`, `automation.bedroom_tap_dial_control`, `script.bedroom_apply_natural`, `script.bedroom_apply_natural_gated`, `script.bedroom_apply_wake`, `script.bedroom_bedtime`, `script.bedroom_blip`, `script.bedroom_lights_set`, `script.bedroom_set_natural_brightness`
 
+## Other write targets — writers
+
+- **`input_boolean.bedroom_fan_manual`** ← `automation.bedroom_fan_manual_override_detect`, `automation.bedroom_fan_startup_reconcile`, `automation.bedroom_tap_dial_control`, `script.bedroom_clear_overrides`, `script.bedroom_fan_end_old_off`, `script.bedroom_fan_nudge`
+- **`input_boolean.bedroom_manual_off`** ← `automation.bedroom_lights_off_retry`, `automation.bedroom_manual_light_detect`, `automation.bedroom_tap_dial_control`, `script.bedroom_clear_overrides`, `script.bedroom_wake_hand_level`
+- **`input_boolean.bedroom_sleep_mode`** ← `automation.bedroom_tap_dial_control`, `script.bedroom_bedtime`, `script.bedroom_clear_overrides`, `script.bedroom_exit_sleep`
+- **`input_datetime.bedroom_last_wake`** ← `automation.bedroom_fallback_wake_no_watch_alarm`, `automation.bedroom_wake_ramp`
+- **`input_datetime.bedroom_wake_hand_level`** ← `script.bedroom_exit_sleep`
+- **`input_datetime.bedroom_wake_released`** ← `automation.bedroom_wake_ramp`, `script.bedroom_exit_sleep`
+- **`input_datetime.ha_heartbeat`** ← `automation.ha_heartbeat`
+- **`input_number.bedroom_fan_expected_level`** ← `automation.bedroom_fan_startup_reconcile`, `automation.bedroom_tap_dial_control`, `script.bedroom_apply_fan`, `script.bedroom_fan_nudge`, `script.bedroom_fan_set`
+- **`input_number.bedroom_light_expected_color_temp`** ← `automation.bedroom_color_tracking`, `script.bedroom_apply_wake`, `script.bedroom_set_natural_brightness`
+- **`input_text.bedroom_al_paused_bulbs`** ← `automation.bedroom_keep_al_pause_across_restarts`
+- **`input_text.bedroom_fan_off_held_until`** ← `script.bedroom_fan_stamp_off`
+- **`script.bedroom_fan_nudge`** ← `automation.bedroom_tap_dial_control`
+- **`script.bedroom_lights_out`** ← `automation.bedroom_wake_hand_level_detect`, `script.bedroom_bedtime`, `script.bedroom_exit_sleep`, `script.bedroom_wake_hand_level`
+- **`switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom`** ← `script.bedroom_bedtime`, `script.bedroom_clear_overrides`, `script.bedroom_exit_sleep`
+- **`switch.bedroom_adaptive_lighting_bedroom`** ← `automation.bedroom_keep_al_pause_across_restarts`, `automation.bedroom_wake_ramp`, `script.bedroom_bedtime`, `script.bedroom_clear_overrides`
+- **`timer.bedroom_light_dial`** ← `automation.bedroom_tap_dial_control`
+
 ## Unresolved (templated) write targets
 
 - `script.bedroom_wake_hand_level`: `{{ ['input_datetime.bedroom_wake_hand_level'] + (['input_datetime.bedroom_wake_released'] if dims else []) }}`

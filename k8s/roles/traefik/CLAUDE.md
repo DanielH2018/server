@@ -29,8 +29,8 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   Kustomization depends on it. `rbac.yaml`, which `builder_lib/rbac.py` writes, carries the RBAC.
   Observability's `TraefikIngressAddressNotPinned` rule checks the reserved VIP. It carries
   `verify="true"`, so the soak fails a revision that changes traefik while it fires.
-- **The RBAC carries `kustomize.toolkit.fluxcd.io/prune: disabled`** on the ClusterRole, the
-  ClusterRoleBinding and each watched namespace's Role and RoleBinding. This tag
+- **The RBAC carries `kustomize.toolkit.fluxcd.io/prune: disabled`** on each watched
+  namespace's Role and RoleBinding. There is no ClusterRole. This tag
   prunes, and a pruned grant drops traefik's Secret informers: the edge fails green.
 - **The CRDs are the `traefik-crds` role's**, an in-tree copy of upstream's definitions whose
   tag renders `prune: false`. `k8s/roles/traefik-crds/CLAUDE.md` has why the
@@ -78,9 +78,8 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
 - **`cloudflare-realip` is written in this repo** (`files/cloudflare-realip/`), and gated with
   the bouncer so the startupProbe covers it.
 - **`sessionstrip` is written in this repo** (`files/sessionstrip/`). It removes the sign-in
-  cookies from a request, and the `session-strip` Middleware names it. It ships whatever
-  `traefik_k8s_manage_crowdsec` says, because every app route reaches it and a route that names a
-  plugin Traefik did not load answers 404. A route written whole, not through
+  cookies from a request, and the `session-strip` Middleware names it. Every app route reaches
+  it, and a route that names a plugin Traefik did not load answers 404. A route written whole, not through
   `scripts/renderer/builders/edge.py`, names `authelia` or `session-strip` itself.
 - **A name mismatch disables EVERY plugin at startup**, across `experimental.localPlugins`, the
   Middleware, the volume's items and the manifest's `import`. So does an imported package that

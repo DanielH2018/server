@@ -122,7 +122,7 @@ def test_a_free_issue_above_after_ends_the_wait_naming_what_a_launch_needs(tmp_p
 
 def _claimed():
     comment = {
-        "body": claim_comment(WT, None, "2026-11-14T11:00:00Z"),
+        "body": claim_comment(WT, "2026-11-14T11:00:00Z"),
         "user": {"login": OPERATOR},
         "author_association": "OWNER",
         "created_at": "2026-11-14T11:00:00Z",

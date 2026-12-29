@@ -23,6 +23,7 @@ from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.gone_trees import retire_gone_trees
 from dev.fanout_lib.launch import archive_command
 from dev.fanout_lib.manifest import SWEEP_KEPT_LIMIT, Batch, Manifest
+from dev.fanout_lib.record_store import STATE_SUBDIR, held_hook_root
 from dev.fanout_lib.target import SERVER_TARGET, Target, resolve
 from dev.fanout_lib.transport import Tools
 
@@ -605,6 +606,10 @@ def remote_clean_command(
     deregister and must not stop the chain. The `worktree unlock` ahead of it releases this
     batch's own launch lock, which `remove` otherwise refuses on.
 
+    The batch's copy of the hooks sits under its login's state directory, not in the worktree.
+    A batch that ends removes it (`batch_run.drops_hooks`) and a killed one cannot, so the
+    chain removes it once the worktree's directory is gone.
+
     A batch in another repo differs in three places. The chain acts on that repo's checkout,
     fetches its own default branch, and passes `--repo` to the snapshot's script, since the
     batch's worktree carries no copy at all.
@@ -624,6 +629,7 @@ def remote_clean_command(
     repo = repo or target.checkout
     server = server or target.account.checkout
     snapshot = '"$snap"/server'
+    held_hooks = f'"$HOME"/{held_hook_root(STATE_SUBDIR, b.batch)}'
     # DECIDED: the `clean-one` leg runs a snapshot of `origin/master`'s `scripts/`, because the
     # batch worktree's copy is frozen at launch and a host's primary checkout can lag master.
     clean_one_leg = (
@@ -649,7 +655,7 @@ def remote_clean_command(
         f"else "
         f"systemctl --user reset-failed {b.unit} 2>/dev/null; "
         f"git -C {repo} fetch --quiet origin {target.base_branch} && "
-        f"if [ ! -e {wt}/.git ]; then "
+        f"{{ if [ ! -e {wt}/.git ]; then "
         f"{live_process_scan(wt)}"
         f'if [ -n "$busy" ]; then {busy_refusal(wt)}; else '
         f"rm -rf {wt}; "
@@ -680,6 +686,7 @@ def remote_clean_command(
         f"fi; "
         f"else {clean_one_leg}; "
         f"fi; "
+        f"rc=$?; [ -e {wt} ] || rm -rf {held_hooks}; (exit $rc); }}; "
         f"fi"
     )
 

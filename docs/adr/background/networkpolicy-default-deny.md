@@ -60,10 +60,8 @@ kubectl -n homelab get pods -l netpol-baseline-exempt --no-headers             #
 kubectl get networkpolicy -A                                                    # every policy
 ```
 
-A `netpol-baseline: enforced` label selects a pod only under `netpol_baseline_scope: label`. Some
-workloads carry it from their first deploy, and
-`tests/k8s/edge/test_netpol_baseline_labels.py` fails on a pod with neither the label nor the
-exemption.
+Nothing selects the `netpol-baseline: enforced` label that some workloads carry. Drop it from a
+workload when that workload next changes.
 
 ## Roll back
 
@@ -74,7 +72,6 @@ is therefore always rendered, and a variable changes its body. Flip the variable
 |---|---|
 | `netpol_baseline_enforced: false` | The `homelab` baseline and the per-workload policies behind it admit everything |
 | `netpol_baseline_obs_enforced: false` | The same for `observability` |
-| `netpol_baseline_scope: label` | The `homelab` baseline selects only pods labelled `netpol-baseline: enforced` |
 
 `netpol_baseline_enforced` unfences every `homelab` workload at once. To loosen one workload, add
 its caller instead. The two empty shapes are exact inverses:

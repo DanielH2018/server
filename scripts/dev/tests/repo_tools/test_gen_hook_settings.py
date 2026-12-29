@@ -24,7 +24,6 @@ KNOWN_REGISTERED = frozenset(
         "auto-mode-bridge.py",
         "bash-pretool.py",
         "block-protected-edits.py",
-        "fanout-stop.py",
         "log-instructions.py",
         "session-health.py",
     }

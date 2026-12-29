@@ -12,7 +12,7 @@ Job*). It holds:
 - the ConfigMap `snapshot-<tag>-<content digest8>` with the script and a byte copy of each
   module it imports. The Job's spec names it, so a script fix renames the Job too, and that run
   keeps a claim's newest snapshot when it is ready and carries the same `digest8`;
-- the ServiceAccount `snapshot-<tag>` and its RBAC: create, list, patch and delete Snapshots and
+- the ServiceAccount `snapshot-<tag>` and its RBAC: create, list and delete Snapshots and
   read Volumes in `longhorn-system`, read the `<tag>` Kustomization, and, in a ClusterRole,
   read the claims' PVCs by name and every PV, whose names Longhorn generates.
 
@@ -244,7 +244,7 @@ def rbac(tag: str, claims: Iterable[str]) -> list[dict]:
             {
                 "apiGroups": ["longhorn.io"],
                 "resources": ["snapshots"],
-                "verbs": ["get", "list", "create", "patch", "delete"],
+                "verbs": ["get", "list", "create", "delete"],
             },
             {"apiGroups": ["longhorn.io"], "resources": ["volumes"], "verbs": ["get"]},
         ],

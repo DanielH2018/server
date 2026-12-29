@@ -56,9 +56,7 @@ def _code(subject: Subject) -> list[tuple[int, str]]:
 
 
 # Jinja `{# #}` comments name test files freely, so a `.py` on any other line is not a ship.
-_PY_SHIP_LINE = re.compile(
-    r"""\b(?:src|dest|loop)\s*:|lookup\(\s*['"]file['"]|\brole_(?:file|scripts)\("""
-)
+_PY_SHIP_LINE = re.compile(r"""\brole_(?:file|scripts)\(""")
 _PY_BASENAME = re.compile(r"(?<![\w.-])([\w-][\w.-]*\.py)\b")
 
 
@@ -72,13 +70,10 @@ def _shipped_py(subject: Subject) -> list[tuple[int, str]]:
     ]
 
 
-# Blind spot: a ship naming no basename (`fileglob`, a directory-shaped `src:`,
-# `unarchive`/`synchronize`)
+# Blind spot: a ship naming no basename, such as a directory or a name built from a variable,
 # would pass this row and map to no deploy tag in `role_paths.role_for`.
 SHIPPED_MD = re.compile(
-    r"""(?:src|dest)\s*:\s*['"]?\S*?(?P<a>[\w.-]+\.md)"""
-    r"""|lookup\(\s*['"]file['"]\s*,\s*['"]?\S*?(?P<b>[\w.-]+\.md)"""
-    r"""|role_file\(\s*(?:ctx\s*,\s*)?['"][^'"]*?(?P<d>[\w.-]+\.md)"""
+    r"""role_file\(\s*(?:ctx\s*,\s*)?['"][^'"]*?(?P<d>[\w.-]+\.md)"""
     r"""|^\s*-\s+['"]?(?P<c>[\w.-]+\.md)['"]?\s*$"""
 )
 
@@ -92,9 +87,6 @@ def _shipped(pattern: re.Pattern[str], subject: Subject) -> list[tuple[int, str]
         if (name := next(g for g in match.groups() if g))
     ]
 
-
-# The `limits:`/`requests:` line separates a container's block from authelia's access-control
-# `resources:` list at the same indent.
 
 _DOTTED_DATA_JSONPATH = re.compile(r"jsonpath=['\"]?\{\.data\.[^}]*\\\.")
 
@@ -153,21 +145,16 @@ ROWS = (
         ],
         count=lambda s: len(_shipped_py(s)),
         red=(
-            Subject("a.yml", "- ansible.builtin.copy:\n    src: test_deploy.py\n"),
-            Subject(
-                "b.yml",
-                "data: {{ lookup('file', role_file('files/conftest.py')) }}\n",
-            ),
-            Subject("c.yml", "  loop: [host_lib.py, test_host_lib.py]\n"),
+            Subject("b.yml", "data: \"{{ role_file('files/conftest.py') }}\"\n"),
             Subject("builder.py", 'x = role_file(ctx, "files/test_app.py")\n'),
             Subject("builder.py", 'x = role_scripts(ctx, "files/test_app.py")\n'),
         ),
         green=(
-            Subject("a.yml", "- ansible.builtin.copy:\n    src: deploy_logic.py\n"),
-            Subject("b.yml", "# src: test_commented.py is not a ship\n"),
+            Subject("builder.py", 'x = role_file(ctx, "files/deploy_logic.py")\n'),
+            Subject("b.yml", "# role_file('test_commented.py') is not a ship\n"),
             Subject("c.yml", "{# test_render.py pins this block #}\n"),
         ),
-        min_matches=19,
+        min_matches=18,
         # Two ConfigMap-inlined scripts.
         must_find=frozenset(
             {
@@ -186,17 +173,12 @@ ROWS = (
             "role_for a carve-out; this scan matches a literal basename and the comment above "
             "SHIPPED_MD names the glob shapes it cannot see."
         ),
-        # `defaults/` and `vars/` too: a list of basenames there ships files no task names.
+        # `defaults/` and `vars/` too: a list of basenames there ships files.
         files=lambda: _role_files("templates", "defaults", "vars"),
         offence=lambda s: [
             f"line {n} ships {name}" for n, name in _shipped(SHIPPED_MD, s)
         ],
         red=(
-            Subject(
-                "a.yml",
-                "- name: Ship the runbook\n  ansible.builtin.copy:\n"
-                "    src: RUNBOOK.md\n    dest: /opt/example/RUNBOOK.md\n",
-            ),
             Subject("b.yml", "example_config_files:\n  - listed.md\n"),
             Subject(
                 "c.yml",
@@ -206,7 +188,7 @@ ROWS = (
             Subject("builder.py", 'x = role_file(ctx, "files/RUNBOOK.md")\n'),
         ),
         green=(
-            Subject("a.yml", "# src: COMMENTED.md is not a ship\n"),
+            Subject("a.yml", "# role_file('files/COMMENTED.md') is not a ship\n"),
             Subject(
                 "c.yml",
                 "example_modules:\n  - name: run.py\n"
@@ -238,7 +220,7 @@ ROWS = (
         count=lambda s: len(_bespoke_policies(s.text)),
         red=(Subject("builder.py", _FENCE_WITHOUT_A_MARKER),),
         green=(Subject("builder.py", _FENCE_WITH_A_MARKER),),
-        min_matches=15,
+        min_matches=13,
         must_find=frozenset({"k8s/roles/netpol-baseline/builder.py"}),
     ),
     Census(

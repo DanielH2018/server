@@ -3,15 +3,9 @@
 
 The etcd restore drill's throwaway guest attaches to it, so "the guest" below is that one.
 
-WHY THIS RENDERS RATHER THAN GREPS. Two kinds of bug reach a real host past every check
-that only parses the file they live in, because both are structurally valid: an assert on
-`ansible_processor_flags` (not an Ansible fact), and a verification whose become_user session
-predates the group it needs. ansible-lint on the production profile, prek and the whole suite
-pass over both.
-
-Nothing else in the repo validates libvirt XML -- validate/render_lib/k8s.py covers k8s
-templates and validate-compose covers Compose. So this renders the template with the real
-defaults and parses the result, which is the only way a Jinja or XML mistake here fails
+WHY THIS RENDERS RATHER THAN GREPS. Nothing else in the repo validates libvirt XML:
+validate/render_lib/k8s.py covers k8s manifests only. So this renders the template with the
+real defaults and parses the result, which is the only way a Jinja or XML mistake here fails
 anywhere but on daniel-server.
 
 The collision assertions are the other half. The subnet was chosen against a census of what

@@ -18,11 +18,13 @@
 files:
   - {src: templates/worktree-sweep.sh.j2, dst: /usr/lib/homelab/worktree-sweep, mode: "0755"}
   - {src: units/homelab-worktree-sweep.service.j2, dst: /usr/lib/systemd/system/homelab-worktree-sweep.service}
-  - {src: units/homelab-worktree-sweep.timer.j2, dst: /usr/lib/systemd/system/homelab-worktree-sweep.timer}
 enable:
   homelab-worktree-sweep.timer: timers.target
 checks:
-  # A week, the hours a sweep may take and slack.
+  # The slot follows the weekly reboot, which ends every session's `uv run`: each one holds the uv
+  # cache lock that `uv cache prune` needs. It falls between the end of the no-promotion window
+  # (08:15) and the Renovate agent's start (08:30), whose landings run `uv run` as this user.
+  # The deadline is a week, the hours a sweep may take and slack.
   worktree-sweep:
     timer: homelab-worktree-sweep.timer
     on_calendar: "Sun *-*-* 08:20:00"

@@ -47,8 +47,8 @@ highest-signal findings.
 1. VERIFY against the role's builder + CLAUDE.md before flagging. Hunt for INCONSISTENCIES
    across services as much as outright gaps.
 2. Localize: resource-cap coverage, healthcheck coverage + quality, image-pinning appropriateness,
-   restart policy, volume/bind-mount hygiene, depends_on correctness, label/auth consistency,
-   shared-macro usage, and missing services the operator might want.
+   restart policy, volume/bind-mount hygiene, `depends_on` correctness in `k8s/services.yml`,
+   label/auth consistency, and missing services the operator might want.
 3. Report each with the source `file:line` + a concrete fix. Where useful, give a small coverage
    table (services missing caps/healthchecks).
 

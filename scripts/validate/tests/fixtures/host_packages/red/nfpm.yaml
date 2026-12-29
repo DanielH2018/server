@@ -1,6 +1,6 @@
 # The red proof of both host-package lints (scripts/validate/host_packages.py). The pytest pair
-# flags this spec's `type: config|noreplace`; CI's host_packages job builds it with the pinned
-# nfpm and the lint must flag the .deb's conffile and its postinst line.
+# reads this spec's postinst; CI's host_packages job builds it with the pinned nfpm, and the lint
+# must flag the .deb's conffile and that postinst line.
 name: homelab-red
 arch: all
 platform: linux

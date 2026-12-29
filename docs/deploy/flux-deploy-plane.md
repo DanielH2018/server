@@ -70,9 +70,6 @@ in every case:
 sudo k3s kubectl -n flux-system delete ocirepository verify-drill
 ```
 
-Do not use the `flux_verify_drill` lever for this check. `flux-deferred` waits on each object
-it applies, so a `verify-drill` that reads Ready=False there holds that Kustomization not Ready.
-
 A regenerated `k8s/roles/flux/files/gotk-components.yaml` also runs CI's
 `sops-manifest-type-proof` job, which applies the file to a kind cluster. The bump PR shows
 whether the new controllers still deliver a whole secret byte for byte
@@ -278,7 +275,7 @@ gate.
   production runs whatever the tag names now. The 15 minutes cover the gap between a move and
   its write, plus one exporter cycle.
 - **`DeployPipelineExporterAbsent`, warning.** For 15 minutes, either the scrape job is gone
-  from `prometheus.yml`, or monitor-bridge is scraped without one of the five gauges. A read
+  from `prometheus.yml`, or monitor-bridge is scraped without a gauge the deploy alerts read. A read
   that fails exports no series for what it feeds, never a 0, and so does a deleted variable
   or an empty token. monitor-bridge logs one `deploy-pipeline:` line each cycle naming the
   read that failed. A failed scrape of the job pages as `ScrapeTargetDown`, so this rule leaves
@@ -377,9 +374,7 @@ that the flux role's builder writes (`k8s/roles/flux/builder.py:sync`), after `f
 
 A renderer test pins the two `OCIRepository` objects' URL, `ref` and `verify` block to these values
 (`scripts/renderer/tests/manifests/test_renderer_bootstrap_documents.py`), so a change to them fails CI
-rather than cutting Flux off from its source. The renderer refuses `flux_sync_suspend: true`:
-Flux would apply the suspend to its own source and could never fetch the commit that clears
-it. To stop all reconciliation, suspend the `OCIRepository` `homelab` by hand, as *Recovering
+rather than cutting Flux off from its source. To stop all reconciliation, suspend the `OCIRepository` `homelab` by hand, as *Recovering
 Flux by hand* says, with its resume beside it.
 
 The signature drill applies `verify-drill` by hand, as *After each Flux upgrade, run the
@@ -486,9 +481,7 @@ components. The restored controller would re-apply them from `prod` at its next 
 Suspend the `OCIRepository` `homelab`. Every Kustomization reads its revision from that one
 source, so none gets a new revision. Each still corrects drift at its interval against the
 revision it holds. Suspending the root alone would not stop anything, because each child
-reconciles its own source revision. The renderer refuses `flux_sync_suspend: true`, because
-Flux would apply that suspend to its own source and never fetch the commit that clears it, so
-this hand suspend is the only stop:
+reconciles its own source revision. This hand suspend is the only stop:
 
 ```bash
 sudo k3s kubectl -n flux-system patch ocirepository homelab --type merge --field-manager=homelab-operator -p '{"spec":{"suspend":true}}'
@@ -637,7 +630,7 @@ step 1, or run them from another logged-in machine.
 
     Once the hold is settled, read `prod`'s commit without the cluster, from the
     `org.opencontainers.image.revision` key of `prod`'s manifest in GHCR. Render at that
-    commit, in placeholder mode, with `flux_verify_drill` false. Name every published tag with
+    commit, in placeholder mode. Name every published tag with
     `--role`, as `promote`'s *Build the bundle* step does: a render without `--role` writes
     `cluster/` alone, and steps 6 and 9 need its `flux/` files.
 
@@ -768,8 +761,7 @@ condition and the recorded exception.
 ### Why the root is withheld, not suspended
 
 The root comes
-from a hand apply of its render, which carries no `spec.suspend`: the renderer refuses a
-suspended sync render, and it never renders `suspend: false`. A root applied and then
+from a hand apply of its render, which carries no `spec.suspend`. A root applied and then
 suspended with the `homelab-operator` patch could reconcile between the two commands and
 provision empty PVCs under the backed-up names. A root that does not exist cannot. Step 9's
 apply is the resume.
@@ -1368,8 +1360,7 @@ only after its dependencies finish, so the wait sums five terms:
   simulates it. A Kustomization that
   waits on health holds one of the Kustomize controller's workers, so a revision that changes more
   names than `--concurrent` queues behind the workers. The flux role sets `--concurrent` to
-  `k8s_rollout_batch_width`, 5, the width the deploy play rolls workloads at, plus one worker
-  for the soak. Without the term `verify` would time out on such a revision and write a false
+  `k8s_rollout_batch_width`, 5, plus one worker for the soak. Without the term `verify` would time out on such a revision and write a false
   hold.
 - **What the soak needs once the changed names are Ready.** `soak` has no edges and holds its
   own worker from the start of the rollout, so it is in neither term above. The render sizes its
@@ -1955,7 +1946,7 @@ to `cluster/<tag>/` renames the Job and Flux runs it again before the change app
 - **One copy is from before the app's last update.** Each snapshot records the app image of the
   revision it precedes in the annotation `homelab/app-image`, and the prune spares the copy at
   the last change of it. `k8s/roles/volume-snapshot/CLAUDE.md` has the rule and how the app's
-  image is chosen. A kept snapshot that lacks the annotation gets it.
+  image is chosen.
 - **The checks.** The Job resolves every claim, and reads the snapshot-space cap of each one
   that needs a snapshot, before it creates any. A cap fails the Job only when the volume's
   numbers say it is full; an empty or `"0"` cap, or a failed read, counts as uncapped. Then,
@@ -2079,9 +2070,9 @@ from. The Job's exit is the `flux/soak` status.
   it, and widens to the fleet when it cannot.
 - **It gates promotion.** A `failure` holds, and for a revision with no snapshot role resets
   `prod` (*Verification*). To read why a soak failed, read the failed Job's termination
-  message, its `failed-services:` line. A pass prints the revision, the services it judged
-  and the seconds from T0 to the last alert read, then the cluster's `event=deploy` annotation
-  line, which Grafana reads through `observability_flux_deploy_annotation_expr`.
+  message, its `failed-services:` line. A pass that judged a service prints the revision, the
+  services and the seconds from T0 to the last alert read, then the `event=deploy` annotation
+  line, which Grafana reads through `observability_deploy_annotation_expr`.
 
 #### Ending a stuck soak
 

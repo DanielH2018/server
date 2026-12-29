@@ -28,9 +28,7 @@ register does not read. This tool counts what recurs and files it.
 - An alert firing now is left out whole. A live incident belongs to the pager and the
   triage poller.
 
-Each gap is attributed to the rule file that declares `alert: <Name>`. A file whose first
-line starts `# GENERATED` is cited only when no hand-written file declares the alert, so a
-host rule cites its table under `rule-tables/`.
+Each gap is attributed to the rule file that declares `alert: <Name>`.
 
 An alert that is meant to fire and clear often on one service gets its own budget in
 `scripts/dev/backprop_lib/alert_signal.py:BUDGET_OVERRIDES`, keyed by alert and service, with
@@ -103,21 +101,6 @@ dead-torrent shape cites `DeadRecord.reason` in `lidarr_stalls.py`, and any othe
 cites `plan` in `lidarr_imports.py`. Each action is the bridge working as designed, so the
 finding says where that actuator's fix usually lies. For a dead torrent, that is the Lidarr
 re-grab loop the operator ruled to wait out, or indexers that offer torrents with no seeders.
-
-## Unrouted triage falls
-
-`backprop.py triage` reads `homelab_triage_unrouted_falls_total` over 7 days from Prometheus
-as a range query, per `alertname` and `service`. The triage poller on daniel-box counts a fall
-there when `poll_routes` has no key for the alert, in every poll mode, and node_exporter
-publishes the file through `publish-textfile`. A fall routed to `none` is a decision and is
-not counted. An alert with 3
-or more counted falls (`scripts/dev/backprop_lib/triage_signal.py:FALL_BUDGET`) is a gap,
-cited at `poll_routes` in `hosts/components/claude-code/templates/claude-triage-pins.j2`.
-`scripts/dev/backprop_lib/triage_signal.py:fall_times` stamps each fall at the step its
-counter rose in, so a route fixed mid-window is judged only on the falls after the fix. The
-first sample of a series in the window is its baseline, so the first fall of a new alert
-goes uncounted. The signal never reads `shadow.jsonl`, which the poller stops
-writing once it is armed.
 
 ## The decision table
 

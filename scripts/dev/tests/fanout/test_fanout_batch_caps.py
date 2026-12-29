@@ -21,7 +21,6 @@ def _props(command: str) -> dict[str, str]:
 def test_every_launch_shape_carries_the_batch_limits():
     for command in (
         systemd_run_command("b"),
-        systemd_run_command("b", review=True),
         systemd_run_command("763", DOTFILES),
     ):
         props = _props(command)

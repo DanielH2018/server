@@ -1,13 +1,12 @@
 """The census rows over the repo's own config, gathered into `CONFIG_ROWS`.
 
-The review skill, its agents and the karakeep time-tagger fork are defined here; the prek and
-gitleaks rows and the alert-rule rows are in the two modules imported below.
+The review skill and its agents are defined here; the prek and gitleaks rows and the alert-rule
+rows are in the two modules imported below.
 
 Each row replaces a test file of its own. A row's `reason` keeps what that file's docstring
 said a reader needs before changing the rule. `test_census_rows_text.py` collects `CONFIG_ROWS`.
 """
 
-import hashlib
 import re
 from pathlib import Path
 
@@ -163,79 +162,6 @@ REVIEWER_AGENTS_POINT_AT_THEIR_DOMAIN = Census(
     must_find=frozenset(f".claude/agents/{name}" for name in _POINTED_AGENTS),
 )
 
-_TAGGER = "k8s/roles/karakeep/files/karakeep-time-tagger.py"
-_KARAKEEP_DEFAULTS = "k8s/roles/karakeep/defaults/main.yml"
-_FORK_SHA256 = "76498f8a64c1d576702341d394b5eb2210d3a10b0b98ab1f458c67b82256e409"
-_UPSTREAM_URL = re.compile(
-    r"https://raw\.githubusercontent\.com/\S+/karakeep-time-tagger\.py"
-)
-_IMMUTABLE_URL = re.compile(r"/raw\.githubusercontent\.com/[^/]+/[^/]+/[0-9a-f]{40}/")
-
-
-def _fork_hash_offence(subject: Subject) -> list[str]:
-    actual = hashlib.sha256(subject.text.encode()).hexdigest()
-    if actual == _FORK_SHA256:
-        return []
-    return [f"hashes {actual}, the row records {_FORK_SHA256}"]
-
-
-def _upstream_pin_offence(subject: Subject) -> list[str]:
-    urls = _UPSTREAM_URL.findall(subject.text)
-    if not urls:
-        return ["names no upstream URL for the time-tagger fork"]
-    return [
-        f"{url} does not pin a full commit SHA"
-        for url in urls
-        if not _IMMUTABLE_URL.search(url)
-    ]
-
-
-_PIN_COMMENT = (
-    "# Forked from https://raw.githubusercontent.com/thiswillbeyourgithub/karakeep_python_api/"
-    "37fa33fdd62b2ee5275ce8cdc1c86d29d0ec4237/community_scripts/karakeep-time-tagger/"
-    "karakeep-time-tagger.py\n"
-)
-
-KARAKEEP_TIME_TAGGER_MATCHES_ITS_SHA256 = Census(
-    name="karakeep-time-tagger-script-matches-its-pinned-sha256",
-    reason=(
-        "The karakeep role carries a fork of upstream's time-tagger script: upstream's file "
-        "with one filtered INFO handler, no file sink, no non-TTY progress bar and a non-zero "
-        "exit when a fetch fails. A fork has "
-        "no upstream bytes to match, so this holds the copy to its own sha256. The script is "
-        "vendored because a ConfigMap renders from a file that must be present at render "
-        "time, and CI renders every manifest template on a machine that has never run a "
-        "deploy. To change the script, edit it and update the row's recorded sha256 "
-        "together; to rebase onto a newer upstream, re-apply the changes to the new commit "
-        "and update the upstream URL in the role's defaults as well."
-    ),
-    files=lambda: tracked(_TAGGER),
-    offence=_fork_hash_offence,
-    red=(Subject(_TAGGER, _real(_TAGGER) + "# an edit FORK_SHA256 does not record\n"),),
-    green=(Subject(_TAGGER),),
-    must_find=frozenset({_TAGGER}),
-)
-
-KARAKEEP_TIME_TAGGER_NAMES_AN_IMMUTABLE_COMMIT = Census(
-    name="karakeep-time-tagger-fork-names-an-immutable-upstream-commit",
-    reason=(
-        "A branch or tag ref would make the checksum a snapshot of whatever upstream "
-        "happened to be serving, so a legitimate re-download could silently change what runs."
-    ),
-    files=lambda: tracked(_KARAKEEP_DEFAULTS),
-    offence=_upstream_pin_offence,
-    red=(
-        Subject(
-            _KARAKEEP_DEFAULTS,
-            _PIN_COMMENT.replace("37fa33fdd62b2ee5275ce8cdc1c86d29d0ec4237", "main"),
-        ),
-        Subject(_KARAKEEP_DEFAULTS, "# no pin here\n"),
-    ),
-    green=(Subject(_KARAKEEP_DEFAULTS, _PIN_COMMENT),),
-    must_find=frozenset({_KARAKEEP_DEFAULTS}),
-)
-
-
 CONFIG_ROWS = (
     FIX_SKEPTIC_PASS_INSTRUCTED,
     ACCEPTED_DESIGNS_HOLD_EACH_POINTED_DOMAIN,
@@ -246,8 +172,6 @@ CONFIG_ROWS = (
     PREK_UV_ENTRIES_ARE_FROZEN,
     GITLEAKS_MANIFEST_DIGEST_ALLOWLIST,
     GITLEAKS_SECRET_KEY_NAME_ALLOWLIST,
-    KARAKEEP_TIME_TAGGER_MATCHES_ITS_SHA256,
-    KARAKEEP_TIME_TAGGER_NAMES_AN_IMMUTABLE_COMMIT,
     PROMOTION_STALLED_WAITS_OUT_THE_REBOOT_WINDOW,
     EXPORTER_ABSENT_PAGES_A_MISSING_WINDOW_GAUGE,
     FLUX_NOT_READY_COMMENT_NAMES_THE_SCRAPE_PAGER,

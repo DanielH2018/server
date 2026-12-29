@@ -10,9 +10,9 @@ loop to auto-tag bookmarks
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=karakeep` gates the rollout
-- **Images:** `ghcr.io/danielh2018/karakeep` (built here), `ghcr.io/karakeep-app/karakeep`
-  (`karakeep_k8s_image`), `ghcr.io/karakeep-app/karakeep-chrome` (`karakeep_k8s_chrome_image`),
-  `getmeili/meilisearch` (`karakeep_k8s_meili_image`)
+- **Images:** `ghcr.io/karakeep-app/karakeep` (`karakeep_k8s_image`),
+  `ghcr.io/karakeep-app/karakeep-chrome` (`karakeep_k8s_chrome_image`), `getmeili/meilisearch`
+  (`karakeep_k8s_meili_image`), `python` (`k8s_python_image`)
 - **Route:** `karakeep.<domain>` · `karakeep.local.<domain>`, Authelia one_factor, not on
   public /api/trpc/, /api/assets, /api/health
 - **Claims:** `karakeep-meili` (no backup (StorageClass longhorn-nobackup)), `karakeep-data`
@@ -28,7 +28,7 @@ loop to auto-tag bookmarks
   for the mobile app's connection test. `/api/version` stays behind Authelia.
 - **The REST API, `/api/v1/`, stays behind Authelia on both names.** Its callers are
   workloads that reach `http://karakeep:3000` inside the cluster: the archive pruner, the
-  time tagger and FreshRSS's Karakeep button. A Bearer-key client outside the cluster
+  time tagger, FreshRSS's Karakeep button and homepage's widget. A Bearer-key client outside the cluster
   gets Authelia's redirect.
 - **The `/api/trpc/` bypass reaches `apiKeys.exchange`, which trades a password for an API
   key.** The app's limit on it keys on the client address only because `TRUSTED_PROXIES`
@@ -36,8 +36,6 @@ loop to auto-tag bookmarks
   each Cloudflare edge address is one shared bucket.
 - **`/api/auth/*` stays behind Authelia on both names.** A bypass of all of `/api/` would put
   the app password alone in front of next-auth's login on the internet.
-- **The `.local` monitoring route bypasses only `/api/v1/users/me/stats`**, the one path
-  homepage's widget reads.
 - **On the `.local` name, `/api/assets` has a route of its own**
   (`k8s/roles/karakeep/builder.py:assets_route`). It keeps the rate limit and Authelia, and it
   sends stored files a Content-Security-Policy with no script. That policy leaves out `sandbox`,
@@ -51,7 +49,8 @@ loop to auto-tag bookmarks
   `k8s/roles/karakeep/builder.py:deployment`). The operator ruled that screenshots cost more backup storage than they are worth. No mount could keep
   them alone out of the weekly backup. The `karakeep-trusts-only-cloudflare-and-stores-no-screenshots` row of
   `tests/k8s/rendered_properties/_image_property_rows.py` is the guard. The archive pruner
-  detaches the screenshots stored earlier, 30 days after each bookmark is archived.
+  detaches a screenshot stored earlier on its first run after the bookmark is archived
+  (`karakeep_k8s_pruner_screenshot_days`).
 - **`karakeep-archive-pruner`** (CronJob) prunes archived bookmarks by age. Setting
   `karakeep_k8s_pruner_apply` to false makes it log a dry run instead. Rules: `files/karakeep_archive_pruner.py`.
 
@@ -75,17 +74,16 @@ loop to auto-tag bookmarks
 ## A failed or missing nightly pruner run pages
 
 The gate Job proves one run per revision, so two rules in the observability role's
-`k8s/roles/observability/files/rules/pods.yaml` watch the nightly runs.
+`k8s/roles/observability/files/rules/pods.yaml` watch the nightly runs. Both cover every CronJob.
 
-- **`KarakeepArchivePrunerFailed`** fires an hour after a scheduled run that has not
-  succeeded. The Job runs a failed prune once more, which recomputes the list, so one refused API
-  call pages nobody. The hold outlasts `karakeep_k8s_pruner_deadline_seconds`, so a run in progress
-  stays quiet.
-- **`KarakeepArchivePrunerNotReporting`** fires when the CronJob has not succeeded in three
-  schedule periods. It covers a CronJob that is suspended, gone or no longer scheduling.
+- **`CronJobFailed`** fires 3 hours after a scheduled run that has not succeeded. The Job runs a
+  failed prune once more, which recomputes the list, so one refused API call pages nobody. The
+  hold outlasts `karakeep_k8s_pruner_deadline_seconds`, so a run in progress stays quiet.
+- **`CronJobStale`** fires when the CronJob has not succeeded in 72 hours. It covers a CronJob
+  that is suspended or no longer scheduling.
 
-`tests/services/alert_rules/test_pods_rule_literals.py::test_the_rules_name_what_the_roles_and_the_script_render`
-holds both rules to the CronJob's rendered name, schedule and deadline.
+`tests/services/alert_rules/test_pods_rule_literals.py::test_every_rendered_cronjob_fits_the_two_cronjob_rules`
+holds the CronJob's schedule, deadline and deploy tag to what both rules assume.
 
 ## AI tagging calls Claude through the OpenAI-compatible endpoint, and repeated failures page
 
@@ -104,6 +102,10 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
 - **The `time-tagger` loop sleeps an hour after a successful run and 2 minutes after a failed
   one** (`k8s/roles/karakeep/builder.py:time_tagger_deployment`). A new bookmark gets its
   reading-time tag within the hour.
+- **Each run reads every bookmark and writes only where the time tags differ**
+  (`k8s/roles/karakeep/files/karakeep_time_tagger.py`). The script creates no list, so a
+  deleted reading-time smart list stays deleted. It and the pruner share the REST client
+  `files/bookmarks_api.py`, and both run on `k8s_python_image` with nothing installed.
 - **A run that cannot fetch exits non-zero, and the loop prints a `fatal:` line.**
   `WorkloadLogErrors` (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`) counts that word,
   so it names `time-tagger` after about 45 minutes of failed runs, such as with a dead
@@ -113,11 +115,8 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
 - **The liveness probe restarts a hung run only.** The loop stamps `/tmp/healthy` after a
   failed run too, so a failing fetch neither restarts the container nor fails the deploy check.
 
-## Edit the tagger script and its sha256 row together; `AUTH_TRUSTED_ORIGINS` is two names
+## `AUTH_TRUSTED_ORIGINS` is two names
 
-- **`files/karakeep-time-tagger.py` is a fork of upstream's script, held to its own sha256.**
-  Edit the script and the `karakeep-time-tagger-script-matches-its-pinned-sha256` row of
-  `tests/repo/_config_rows.py` together. `defaults/main.yml` names the upstream commit.
 - **`AUTH_TRUSTED_ORIGINS` lists the two names the role routes, never upstream's `*`**.
   A browser that reaches the app by any other name is refused, so add that origin
   to the list in `k8s/roles/karakeep/builder.py:deployment` if one is ever needed. The
@@ -163,12 +162,9 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
 - **The app, meilisearch and the time-tagger run on a read-only root too**, each with a
   disk emptyDir at `/tmp`. A path one of them starts writing goes into
   the same `WRITABLE_PATHS` in `tests/k8s/rendered_properties/_read_only_path_property_rows.py`.
-  The tagger's packages are installed into its image at build time, from
-  `karakeep_k8s_tagger_packages` in `k8s/roles/karakeep/defaults/main.yml`.
 - **The app's `/run` stays a Memory emptyDir**, or s6-overlay's preinit exits 111
   before the app starts. The `read-only-write-paths-are-emptydirs` row that reads
   `WRITABLE_PATHS` is the guard.
 
 `k8s/roles/karakeep/docs/karakeep-image-and-prepull-record.md` holds the prepull Kustomization, the
-backend NetworkPolicies, the in-cluster tagger image, what persists, and the reasons behind
-each rule above.
+backend NetworkPolicies, what persists, and the reasons behind each rule above.

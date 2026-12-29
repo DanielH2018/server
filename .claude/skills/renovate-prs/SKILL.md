@@ -130,7 +130,7 @@ git merge-base origin/master FETCH_HEAD
 
 A PR the check fails is closed, not rebased: its content is already on master, and a ticked
 rebase box is consumed without moving the branch. Why Renovate reuses the leftover branch is
-undetermined; §8 censuses that branch.
+undetermined. The weekly `stale-branches` report names that branch once it is a week old.
 
 For each PR read the file list and the diff — `gh pr diff <n> --name-only`, then
 `gh pr diff <n> | grep -E '^[-+]' | grep -vE '^(\+\+\+|---)'`. The files decide the class:
@@ -145,7 +145,7 @@ For each PR read the file list and the diff — `gh pr diff <n> --name-only`, th
 | `k8s/roles/*/templates/Dockerfile*.j2` | in-cluster-built image | merge, land, then verify the pod took the rebuild |
 | `prek.toml`, `.github/workflows/*` | tooling | merge; CI is the only consumer |
 | `.github/workflows/*`, title `CI runner image` | CI runner image | the PR run tests only the modules its diff can affect — sweep the branch first, §3 *A runner-image bump* |
-| `.github/workflows/promote.yml`, `prune-artifacts.yml`, `flux-deletion-drill.yml` and `hosts/packages/homelab-tools/package.yml`, title or branch `cosign (manual — …)` | the `COSIGN_VERSION`/`COSIGN_SHA256` pin of the cosign binary that signs the promoted artifact, and the same release in the `homelab-tools` package for break-glass signing | not CI-only: Flux's source-controller verifies the signatures this release writes, and the PR run signs nothing. Leave it open for a person, as *When to stop and say so* describes; a bump the controller cannot verify stops every promotion |
+| `.github/workflows/promote.yml` and `hosts/packages/homelab-tools/package.yml`, title or branch `cosign (manual — …)` | the `COSIGN_VERSION`/`COSIGN_SHA256` pin of the cosign binary that signs the promoted artifact, and the same release in the `homelab-tools` package, which the other workflows read and break-glass signing uses | not CI-only: Flux's source-controller verifies the signatures this release writes, and the PR run signs nothing. Leave it open for a person, as *When to stop and say so* describes; a bump the controller cannot verify stops every promotion |
 | anything else | read the rule | see below |
 
 The unattended run leaves a `k8s_autodeploy: false` PR to a person because a failed deploy of
@@ -263,7 +263,7 @@ A half-done bump is a normal code change: worktree, fix, test, PR. Three rules s
   your own branch, then `gh pr close <renovate-pr>` naming the superseding PR. Keeping the
   bot's commit preserves the provenance of the version bump.
 - **A coupled pin moves with it.** `raise jellyfin with it` means the image bump is part of
-  the same PR, because the repo guards the pair (`tests/services/jellyfin/test_anisync_pin_matches_server.py::test_the_plugin_target_abi_does_not_exceed_the_server`). Run
+  the same PR, because the repo guards the pair (the `jellyfin-image-satisfies-every-plugin-target-abi` row of `tests/repo/_config_file_rows.py:CONFIG_FILE_ROWS`). Run
   the guard the rule points at; it is the completion criterion.
 - **The unattended run cannot finish a work order.** It runs as its own user with a token
   that cannot push, merge or file an issue, so it opens no superseding PR
@@ -332,33 +332,6 @@ the skill's verdict table says what to do with the line each prints.
 - **A built image** (`Dockerfile*.j2`): confirm the pod runs the GHCR content tag the
   promotion's `images` job pushed.
 - **A plugin or extension:** confirm the host loaded it, not just that the file is on disk.
-
-## 8. Census the branches no PR and no dashboard entry speaks for
-
-A `renovate/*` branch can outlive the PR that carried it, and nothing else
-reports it: an orphan branch is neither an open PR nor in the Dependency Dashboard. Census it
-here.
-
-```bash
-uv run python scripts/dev/renovate_branch_sweep.py            # the orphan list, report only
-```
-
-Sort each listed branch into a class before you say anything about it. `git fetch -q origin`
-then `git diff origin/master...origin/<branch> | grep -E '^\+[^+]'` names the file and the
-value the branch writes. Then read that key's value **on master**, because a three-dot diff
-renders the `-` side from the merge base and inherits §1's trap:
-
-1. **Settled.** Master is at, or ahead of, the value the branch writes: merge residue, or a
-   bump a later one overtook. Nothing is pending and nothing is lost.
-2. **A bump for a dependency master no longer has.** The file the branch edits no longer pins
-   that dependency, so the bump has nothing to land on.
-3. **A pending update that lost its dashboard entry.** The dependency still exists in the tree
-   and master's pin is behind what the branch writes. This is the only class that costs
-   anything: file a finding naming the dependency and the version master is stuck on.
-
-**Report the list; never delete a branch.** Run `--prune` only when the operator asks for a
-sweep: `renovate_branch_sweep.py --prune <branch> [<branch> ...]`, naming only the branches
-you classified. Name the orphan list in the run's closing summary.
 
 ## When to stop and say so
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The `longhorn-reconcile` CronJob: hold each Longhorn volume in the recurring-job group and backup target its tier names.
+"""The `longhorn-reconcile` CronJob: hold each Longhorn volume's backup tier and the listed claims' snapshot limit.
 
 Longhorn reads a volume's backup schedule off its own Volume CR labels
 (`recurring-job-group.longhorn.io/<group>`), and a PVC's StorageClass decides the group only at
@@ -43,8 +43,14 @@ Then one more step sets the trim label:
    The step writes no other group key, and never a `recurring-job-group.longhorn.io/trim` one.
    Every run also prints `trim would-admit: <claims>`, the claims the rule admits.
 
-The run writes ONE merge patch per changed volume: the net of the steps, labels and target
-together. A converged cluster writes nothing.
+The steps write ONE merge patch per changed volume: the net of them, labels and target
+together.
+
+Last, for each claim in `RECONCILE_SNAPSHOT_LIMIT_CLAIMS`, the run holds
+`spec.snapshotMaxSize` of the claim's volume at twice its `spec.size`, in a patch of its own
+(`hold_snapshot_limits`). It writes no other volume's limit.
+
+A converged cluster writes nothing.
 
 A patch that moves a volume into another tier, a different set of group labels or another
 backup target, also stamps the annotation `homelab/tier-since` with the time of the run.
@@ -58,7 +64,8 @@ which clears any request another writer sets.
 
 Inputs: `/config/tiers.json` (the ConfigMap's `{"r2": [...], "weekly": {claim: shard}, "nobackup":
 [...]}`, claims as `namespace/pvcName`) and the environment: `RECONCILE_NAMESPACE`, and
-optionally `RECONCILE_TIERS_FILE`.
+optionally `RECONCILE_TIERS_FILE` and `RECONCILE_SNAPSHOT_LIMIT_CLAIMS`, the space-separated
+claims that have a snapshot limit.
 
 It talks to the API server with the pod's ServiceAccount token, and the API server's CA reaches
 `urlopen` through `SSL_CERT_FILE`, which the CronJob sets. Every call goes through
@@ -81,7 +88,7 @@ import datetime
 import json
 import os
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 
 from flux_job_kube import Kube
@@ -144,7 +151,7 @@ def load_tiers(path: str | Path) -> dict:
             raise Failed(f"tier file: {claim} declares shard {shard!r}, not 0-6")
     both = sorted(set(weekly) & set(nobackup))
     if both:
-        # DECIDED: refuse, where the Ansible tasks did not. A claim on both lists has no single
+        # DECIDED: refuse, rather than pick. A claim on both lists has no single
         # desired group, and picking one here would hide a wrong `containers_list` entry.
         raise Failed(f"claim(s) on both the weekly and the no-backup list: {both}")
     return {
@@ -256,9 +263,9 @@ def desired_target(current: str, claim: str, r2: set[str]) -> str | None:
     """The target to patch a volume to, or None when it is already where its claim belongs.
 
     A claim on the `r2` list goes to `r2`. A volume on `r2` whose claim is on no list returns
-    to `default`. Any other volume keeps what it has, a blank target included: the Ansible
-    routing tasks moved only these two cases, and sweeping a blank target onto `default` would
-    patch every volume the first run meets.
+    to `default`. Any other volume keeps what it has, a blank target included: only these two
+    cases change the routing, and sweeping a blank target onto `default` would patch every
+    volume that holds one.
     """
     if claim in r2:
         return None if current == R2_TARGET else R2_TARGET
@@ -367,21 +374,18 @@ def class_claims_of(pvcs: list[dict]) -> set[str]:
 
 
 def reconcile_labels(
-    kube: Kube, namespace: str, tiers: Mapping, report_only: bool, now: str
+    kube: Kube,
+    volumes_path: str,
+    volumes: list[dict],
+    pvcs: list[dict],
+    tiers: Mapping,
+    report_only: bool,
+    now: str,
 ) -> list[str]:
-    """Plan the volume changes from two list reads, then write them. One report line per change.
+    """Plan the tier changes, then write them. One report line per change.
 
-    Both reads happen before the first write, so a failed read changes nothing. `now` is the
-    RFC 3339 UTC time a tier move stamps.
+    `now` is the RFC 3339 UTC time a tier move stamps.
     """
-    volumes_path = f"/apis/longhorn.io/v1beta2/namespaces/{namespace}/volumes"
-    volumes = _ok(*kube.call("GET", volumes_path), "listing volumes").get("items") or []
-    pvcs = (
-        _ok(*kube.call("GET", "/api/v1/persistentvolumeclaims"), "listing PVCs").get(
-            "items"
-        )
-        or []
-    )
     changes = plan(volumes, class_claims_of(pvcs), tiers, now)
     lines = []
     for change in changes:
@@ -409,14 +413,85 @@ def reconcile_labels(
     return lines
 
 
-def run(kube: Kube, env: Mapping[str, str], report_only: bool, now: str) -> list[str]:
-    """The whole reconcile. Returns the report lines.
+def hold_snapshot_limits(
+    kube: Kube,
+    volumes_path: str,
+    volumes: list[dict],
+    pvcs: list[dict],
+    claims: Sequence[str],
+    report_only: bool,
+) -> Iterator[str]:
+    """Hold each claim's volume at a snapshot limit of twice its size. One report line per claim.
+
+    Longhorn accepts `"0"`, unlimited, or at least twice `spec.size`, so this is the smallest
+    legal limit. Longhorn's own webhook raises a set limit to the same value when a volume is
+    expanded.
+
+    The volume is the one the claim's `spec.volumeName` names. A claim that names no listed
+    volume gets a line and no write. The patch is separate from the tier patch and follows
+    every one of them, so a limit Longhorn refuses blocks no tier change.
+
+    DECIDED: the hourly job sets the limit, and jellyfin has no Job of its own for it (operator,
+    2026-12-29). A rebuilt claim's volume is unlimited until the next run, up to an hour, which
+    is harmless because the limit is loose.
+
+    Raises:
+        Failed: Longhorn refused a limit.
+    """
+    bound = {
+        f"{pvc['metadata']['namespace']}/{pvc['metadata']['name']}": (
+            pvc.get("spec") or {}
+        ).get("volumeName")
+        for pvc in pvcs
+    }
+    by_name = {volume["metadata"]["name"]: volume for volume in volumes}
+    for claim in claims:
+        name = bound.get(claim)
+        if name not in by_name:
+            yield f"snapshot limit: no volume is bound to {claim}, nothing set"
+            continue
+        spec = by_name[name]["spec"]
+        want = str(2 * int(spec["size"]))
+        if str(spec.get("snapshotMaxSize")) == want:
+            yield f"snapshot limit: volume {name} ({claim}) holds {want}"
+            continue
+        if not report_only:
+            status, answer = kube.call(
+                "PATCH", f"{volumes_path}/{name}", {"spec": {"snapshotMaxSize": want}}
+            )
+            _ok(status, answer, f"setting the snapshot limit of volume {name}")
+        verb = "would patch" if report_only else "patched"
+        yield f"{verb} volume {name} ({claim}): snapshotMaxSize={want}"
+
+
+def run(
+    kube: Kube, env: Mapping[str, str], report_only: bool, now: str
+) -> Iterator[str]:
+    """The whole reconcile. Yields the report lines as each step makes them.
+
+    Both list reads happen before the first write, so a failed read changes nothing. The tier
+    lines come first, so a refused snapshot limit still prints what the tier step wrote.
 
     Raises:
         Failed: A read or a write failed, or the tier input is unusable.
     """
     tiers = load_tiers(env.get("RECONCILE_TIERS_FILE", TIERS_FILE))
-    return reconcile_labels(kube, env["RECONCILE_NAMESPACE"], tiers, report_only, now)
+    namespace = env["RECONCILE_NAMESPACE"]
+    volumes_path = f"/apis/longhorn.io/v1beta2/namespaces/{namespace}/volumes"
+    volumes = _ok(*kube.call("GET", volumes_path), "listing volumes").get("items") or []
+    pvcs = (
+        _ok(*kube.call("GET", "/api/v1/persistentvolumeclaims"), "listing PVCs").get(
+            "items"
+        )
+        or []
+    )
+    yield from reconcile_labels(
+        kube, volumes_path, volumes, pvcs, tiers, report_only, now
+    )
+    claims = env.get("RECONCILE_SNAPSHOT_LIMIT_CLAIMS", "").split()
+    yield from hold_snapshot_limits(
+        kube, volumes_path, volumes, pvcs, claims, report_only
+    )
 
 
 def main(
@@ -435,17 +510,16 @@ def main(
     if kube is None:
         kube = Kube(API, Path(TOKEN_FILE).read_text().strip())
     try:
-        lines = run(
+        for line in run(
             kube,
             os.environ if env is None else env,
             args.report_only,
             now or datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        )
+        ):
+            print(f"longhorn-reconcile: {line}")
     except Failed as err:
         print(f"longhorn-reconcile: {err}", file=sys.stderr)
         return 1
-    for line in lines:
-        print(f"longhorn-reconcile: {line}")
     return 0
 
 

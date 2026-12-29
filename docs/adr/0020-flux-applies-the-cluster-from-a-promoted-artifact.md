@@ -68,8 +68,9 @@ Host changes ship separately
 - `promote` defers a promotion that the weekly reboot would cut short
   (`scripts/deploy_tools/promote_lib/reboot_window.py`).
 
-**The soak Job marks each soaked promotion in Grafana.** It prints an `event=deploy` line, which the
-"Flux deploys" annotation reads from Loki, with `result=ok` or `result=fail`.
+**The soak Job marks each judged promotion in Grafana.** It prints an `event=deploy` line, which the
+"Deploys" annotation reads from Loki, with `result=ok` or `result=fail`. A pass that judged no
+service prints none.
 
 **`land.sh` waits on the cluster, never on one `promote` run**, because GitHub can evict a queued
 run and a later run can promote a newer commit. `promote_lib/wait.py:land_wait` ends one of three ways:

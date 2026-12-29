@@ -36,11 +36,7 @@ rm -rf -- "${EXTENSIONS_DIR}"/*.vsctmp \
 # image dropped.
 # An explicit list, NOT "remove anything not in /opt/vsix": UI-installed extensions share the
 # directory.
-RETIRED_EXTS="
-    james-yu.latex-workshop
-    tomoki1207.pdf
-    astral-sh.ty
-"
+RETIRED_EXTS=""
 
 for ext in $RETIRED_EXTS; do
     echo "Removing retired extension: ${ext}"

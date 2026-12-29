@@ -9,7 +9,7 @@ through `su`, `runuser -l` or `systemd-run --uid` could hold a worktree unseen.
 Installed root-owned at /usr/lib/homelab/worktree-holders and run by
 `worktree-holders@.service`, one instance per connection to `worktree-holders.socket`
 (`Accept=yes`), with the connection on stdin. A socket needs no setuid, so a caller with
-`NoNewPrivileges=yes`, such as a claude-rc.service session, can ask it too. The
+`NoNewPrivileges=yes` can ask it too. The
 socket's group decides who may connect. The kernel names the caller through `SO_PEERCRED`,
 and the root this reports under is that uid's user's entry in /etc/worktree-holders.json.
 templates/worktree-holders.json.j2 renders that map from `worktree_holders_agents_by_host`: the

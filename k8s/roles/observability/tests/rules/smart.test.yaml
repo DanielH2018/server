@@ -5,21 +5,31 @@ rule_files:
   - ../../files/rules/smart.yaml
 evaluation_interval: 1m
 tests:
-  # No series at all: the job is gone, or no node schedules the pod.
+  # No smartctl target at all: the job is gone, or no node schedules the pod. Each scraped node
+  # fires.
   - interval: 1m
-    input_series: []
+    input_series:
+      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x40'
+      - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '1x40'
     alert_rule_test:
-      - alertname: DriveExporterAbsent
+      - alertname: DriveReadingsMissing
         eval_time: 29m
         exp_alerts: []
-      - alertname: DriveExporterAbsent
+      - alertname: DriveReadingsMissing
         eval_time: 31m
         exp_alerts:
-          - exp_labels: {job: smartctl, severity: warning, service: smartctl-exporter}
+          - exp_labels: {instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: smartctl-exporter}
             exp_annotations:
-              summary: 'smartctl-exporter: Prometheus has no smartctl target.'
-              description: 'No up{job="smartctl"} series exists, so no drive''s SMART readings are collected. Read the DaemonSet and the smartctl job in prometheus.yml.'
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#driveexporterabsent
+              summary: 'daniel-box: no SMART readings from smartctl-exporter.'
+              description: "The node is scraped but has no drive series, so nothing here checks its drive. Read the exporter's DaemonSet and its pod log on the node."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivereadingsmissing
+          - exp_labels: {instance: daniel-server, job: node, origin: daniel-server, severity: warning, service: smartctl-exporter}
+            exp_annotations:
+              summary: 'daniel-server: no SMART readings from smartctl-exporter.'
+              description: "The node is scraped but has no drive series, so nothing here checks its drive. Read the exporter's DaemonSet and its pod log on the node."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivereadingsmissing
   # daniel-box's drive is healthy, at the wear and spare limits without passing them.
   # daniel-server's trips every value rule, its spare below the drive's own threshold of 20.
   # A spare of 9 fires too, below the floor of 10 although the drive's threshold is 5.

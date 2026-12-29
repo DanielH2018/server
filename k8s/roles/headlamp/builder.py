@@ -1,9 +1,9 @@
 """headlamp's manifests: the Deployment, its policies, its identity, and its entry's Service and routes.
 
-The ServiceAccount's ceiling is the dashboard's security boundary. With OIDC off the pod runs
-`-unsafe-use-service-account-token`, so anything that reaches port 4466 acts as that account.
-Authelia guards the IngressRoute, and the ClusterIP Service does not pass through Traefik, so
-the fence admits Traefik alone and the grants are read-only.
+A browser signs in through OIDC, and each API call carries its identity. The pod still mounts
+its ServiceAccount's token, so the account's grants are read-only. Authelia guards the
+IngressRoute, and the ClusterIP Service does not pass through Traefik, so the fence admits
+Traefik alone.
 """
 
 from renderer.builders import edge, workload
@@ -58,9 +58,13 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     }
 
 
-def deferred(ctx: Context) -> dict[str, list[Manifest]]:
-    """The RBAC in the observability namespace."""
-    return {"rbac-observability.yaml": prometheus_proxy_rbac(ctx)}
+def deferred(_ctx: Context) -> dict[str, list[Manifest]]:
+    """An empty document, so `headlamp-deferred` prunes the objects it applied.
+
+    Removing the function instead would delete the Kustomization, whose `deletionPolicy: Orphan`
+    leaves its objects live.
+    """
+    return {"rbac-observability.yaml": []}
 
 
 def verify(ctx: Context) -> dict[str, list[Manifest]]:
@@ -186,46 +190,12 @@ def cluster_rbac(ctx: Context) -> list[Manifest]:
     ]
 
 
-def prometheus_proxy_rbac(ctx: Context) -> list[Manifest]:
-    """The grant the Prometheus plugin reads through, a deferred file in `observability`.
-
-    The plugin asks the API server to proxy each query to the `prometheus` Service, so the
-    grant is `services/proxy` on that one Service. The authoriser checks the resource name
-    with its port, and an unpinned call is refused as `services "prometheus:9090" is
-    forbidden`. Pinned to that name, the account cannot proxy to Loki, Tempo or the collector.
-    """
-    name, namespace = "headlamp-prometheus-proxy", ctx["k8s_observability_namespace"]
-    binding = _binding(ctx, "RoleBinding", name, name)
-    binding["metadata"]["namespace"] = namespace
-    return [
-        {
-            "apiVersion": f"{RBAC}/v1",
-            "kind": "Role",
-            "metadata": {"name": name, "namespace": namespace},
-            "rules": [
-                {
-                    "apiGroups": [""],
-                    "resources": ["services/proxy"],
-                    "resourceNames": ["prometheus:9090"],
-                    "verbs": ["get"],
-                }
-            ],
-        },
-        binding,
-    ]
-
-
 def _identity_args(ctx: Context) -> list[str]:
-    """The flags that choose whose identity an API call carries: the browser's or the pod's.
+    """The flags that sign a browser in through OIDC, so each API call carries its identity.
 
-    The two are alternatives. Both set would keep the ServiceAccount's identity for API calls
-    beside a sign-in button.
+    Never add `-unsafe-use-service-account-token`. Headlamp accepts both, and then authorises
+    every call as the ServiceAccount behind a sign-in button.
     """
-    if not ctx["headlamp_k8s_oidc_enabled"]:
-        # Headlamp uses its own mounted token and asks for none per session. Upstream names
-        # the flag unsafe because it removes Headlamp's authentication. Authelia
-        # forward-auth is the perimeter, and the account is read-only.
-        return ["-unsafe-use-service-account-token"]
     # Each value agrees with something outside the role: the client id with Authelia's client
     # and the API server's `audiences`, the issuer with one of its `jwt` issuers.
     args = [
@@ -233,10 +203,8 @@ def _identity_args(ctx: Context) -> list[str]:
         f"-oidc-idp-issuer-url={ctx['headlamp_k8s_oidc_issuer_url']}",
         f"-oidc-scopes={ctx['headlamp_k8s_oidc_scopes']}",
     ]
-    # Leaving the flag out is not passing it empty: without it Headlamp builds the callback
-    # per request, which serves both hostnames.
-    if ctx["headlamp_k8s_oidc_callback_url"]:
-        args.append(f"-oidc-callback-url={ctx['headlamp_k8s_oidc_callback_url']}")
+    # No `-oidc-callback-url`: without the flag Headlamp builds the callback per request, which
+    # serves both hostnames, and pinning it sends every login to one hostname's callback.
     return [*args, "-oidc-use-pkce", "-oidc-auto-login"]
 
 
@@ -277,10 +245,9 @@ def deployment(ctx: Context) -> Manifest:
             "-in-cluster",
             "-in-cluster-context-name=main",
             "-plugins-dir=/headlamp/plugins",
-            f"-session-ttl={ctx['headlamp_k8s_session_ttl']}",
             *_identity_args(ctx),
         ],
-        **({"env": [client_secret]} if ctx["headlamp_k8s_oidc_enabled"] else {}),
+        "env": [client_secret],
         "ports": [{"containerPort": port}],
         "securityContext": workload.hardened_security_context(),
         "volumeMounts": [

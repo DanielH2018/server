@@ -1,9 +1,8 @@
 """authelia's manifests: the portal, its redis session store and its CrowdSec agent.
 
-Three levers choose the files. `authelia_k8s_redis_sessions` adds the four redis files,
-`authelia_k8s_manage_oidc` the signing-key Secret and `authelia_k8s_manage_crowdsec` the
-agent's Secret. A lever turned off stops rendering its files, and Flux deletes their live
-objects. The redis claim is not one of the four files, so it stays.
+The `authelia_k8s_redis_sessions` lever adds the four redis files. Turned off, it stops
+rendering them, and Flux deletes their live objects. The redis claim is not one of the four
+files, so it stays.
 """
 
 from lib.guard_jinja_env import ansible_bool
@@ -53,18 +52,16 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             "redis-secret.yaml": [redis_secret(ctx)],
             "service-redis.yaml": [edge.service(ctx, "authelia-redis", REDIS_PORT)],
         }
-    if ansible_bool(ctx["authelia_k8s_manage_oidc"]):
-        # Its own Secret: the PEM is multi-line and Flux strips newlines from a substituted
-        # value, so the role lists it in `render_sops_manifests`.
-        files["oidc-jwk-secret.yaml"] = [
-            opaque_secret(
-                ctx,
-                "authelia-oidc-jwk",
-                {"key.pem": ctx["authelia_oidc_rsa_key_content"]},
-            )
-        ]
-    if ansible_bool(ctx["authelia_k8s_manage_crowdsec"]):
-        files["crowdsec-secret.yaml"] = [crowdsec_secret(ctx)]
+    # Its own Secret: the PEM is multi-line and Flux strips newlines from a substituted
+    # value, so the role lists it in `render_sops_manifests`.
+    files["oidc-jwk-secret.yaml"] = [
+        opaque_secret(
+            ctx,
+            "authelia-oidc-jwk",
+            {"key.pem": ctx["authelia_oidc_rsa_key_content"]},
+        )
+    ]
+    files["crowdsec-secret.yaml"] = [crowdsec_secret(ctx)]
     return files
 
 
@@ -82,30 +79,24 @@ def config_secret(ctx: Context) -> Manifest:
         # portal does not persist.
         "users_database.yml": payload(ctx, "config/users_database.yml.j2"),
     }
-    if ansible_bool(ctx["authelia_k8s_manage_claude_user"]):
-        # Out of configuration.yml, which Authelia's template filter parses. The trailing
-        # newline keeps the value a block scalar, which the standalone-value guard needs
-        # while the value is empty, and `seed-claude-totp` strips it.
-        data["claude-totp-secret"] = f"{ctx['authelia_claude_totp_secret']}\n"
+    # Out of configuration.yml, which Authelia's template filter parses. The trailing
+    # newline keeps the value a block scalar, which the standalone-value guard needs
+    # while the value is empty, and `seed-claude-totp` strips it.
+    data["claude-totp-secret"] = f"{ctx['authelia_claude_totp_secret']}\n"
     return opaque_secret(ctx, "authelia-config", data)
 
 
 def deployment(ctx: Context) -> Manifest:
     uid, gid = ctx["puid"], ctx["pgid"]
-    agent = ansible_bool(ctx["authelia_k8s_manage_crowdsec"])
-    oidc = ansible_bool(ctx["authelia_k8s_manage_oidc"])
-    env = [{"name": "TZ", "value": ctx["tz"]}]
-    if oidc:
+    env = [
+        {"name": "TZ", "value": ctx["tz"]},
         # Runs Go templating over the config, so `jwks[].key` can read the signing key.
-        env.append({"name": "X_AUTHELIA_CONFIG_FILTERS", "value": "template"})
+        {"name": "X_AUTHELIA_CONFIG_FILTERS", "value": "template"},
+    ]
     mounts = [
         # Outside /config, so the claim can own /config for the database.
         {"name": "authelia-secrets", "mountPath": "/secrets", "readOnly": True},
-        *(
-            [{"name": "authelia-oidc-jwk", "mountPath": "/oidc-jwk", "readOnly": True}]
-            if oidc
-            else []
-        ),
+        {"name": "authelia-oidc-jwk", "mountPath": "/oidc-jwk", "readOnly": True},
         {"name": "authelia-config", "mountPath": "/config"},
         {"name": "authelia-tmp", "mountPath": "/tmp"},
         {"name": LOG.volume, "mountPath": LOG.directory},
@@ -141,27 +132,27 @@ def deployment(ctx: Context) -> Manifest:
     }
     # The agent's seed first. It needs no network, so it overlaps the policy lag that
     # `wait-for-redis` waits out last.
-    init = [crowdsec.config_install(ctx, LOG)] if agent else []
-    if ansible_bool(ctx["authelia_k8s_manage_claude_user"]):
-        init.append(seed_claude_totp(ctx, env, mounts, resources))
+    init = [
+        crowdsec.config_install(ctx, LOG),
+        seed_claude_totp(ctx, env, mounts, resources),
+    ]
     if ansible_bool(ctx["authelia_k8s_redis_sessions"]):
         init.append(wait_for_redis(ctx))
-    containers = [portal]
-    if agent:
-        containers.append(
-            crowdsec.sidecar(
-                ctx,
-                "authelia",
-                LOG,
-                ctx["authelia_k8s_agent_collections"],
-                workload.container_resources(
-                    cpu_limit=ctx["authelia_k8s_agent_cpu_limit"],
-                    mem_limit=ctx["authelia_k8s_agent_mem_limit"],
-                    cpu_request=ctx["authelia_k8s_agent_cpu_request"],
-                    mem_request=ctx["authelia_k8s_agent_mem_request"],
-                ),
-            )
-        )
+    containers = [
+        portal,
+        crowdsec.sidecar(
+            ctx,
+            "authelia",
+            LOG,
+            ctx["authelia_k8s_agent_collections"],
+            workload.container_resources(
+                cpu_limit=ctx["authelia_k8s_agent_cpu_limit"],
+                mem_limit=ctx["authelia_k8s_agent_mem_limit"],
+                cpu_request=ctx["authelia_k8s_agent_cpu_request"],
+                mem_request=ctx["authelia_k8s_agent_mem_request"],
+            ),
+        ),
+    ]
     # 0440, not 0400: secret files are owned root:fsGroup, and a non-root container reads
     # them through the group bit.
     volumes = [
@@ -169,23 +160,17 @@ def deployment(ctx: Context) -> Manifest:
             "name": "authelia-secrets",
             "secret": {"secretName": "authelia-config", "defaultMode": 0o440},
         },
-        *(
-            [
-                {
-                    "name": "authelia-oidc-jwk",
-                    "secret": {"secretName": "authelia-oidc-jwk", "defaultMode": 0o440},
-                }
-            ]
-            if oidc
-            else []
-        ),
+        {
+            "name": "authelia-oidc-jwk",
+            "secret": {"secretName": "authelia-oidc-jwk", "defaultMode": 0o440},
+        },
         {
             "name": "authelia-config",
             "persistentVolumeClaim": {"claimName": "authelia-config"},
         },
         {"name": "authelia-tmp", "emptyDir": {}},
         {"name": LOG.volume, "emptyDir": {"sizeLimit": ctx["authelia_k8s_log_size"]}},
-        *(crowdsec.volumes("authelia") if agent else []),
+        *crowdsec.volumes("authelia"),
     ]
     return _deployment(
         ctx,
@@ -199,7 +184,7 @@ def deployment(ctx: Context) -> Manifest:
                 run_as_group=gid,
                 fs_group=gid,
             ),
-            **({"initContainers": init} if init else {}),
+            "initContainers": init,
             "containers": containers,
             "volumes": volumes,
         },

@@ -28,7 +28,6 @@ EXPECTED_MODULES = frozenset(
         "queue_wait",
         "readonly_rbac",
         "stray_claims",
-        "uptime_robot",
         "usage",
         "vip_placement",
     }

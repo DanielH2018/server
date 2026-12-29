@@ -67,8 +67,8 @@ AGENT_CLONES = (
     "/var/lib/claude/.local/share/chezmoi/.git",
     "/var/lib/claude/server/.git",
 )
-# The image masks systemd-udevd so no case reaches the runner's devices through --privileged; a node
-# runs udevd, which reconcile's udev arm reloads.
+# The image masks systemd-udevd so no case reaches the runner's devices through --privileged. This
+# stub keeps a maintainer script's `udevadm` call from failing for want of the daemon.
 UDEVADM_STUB = "/usr/local/sbin/udevadm"
 # virsh's defines failed identically on 24.04 and 26.04, so the container refuses libvirt; the stub
 # leaves reconcile's libvirt arm untested here.

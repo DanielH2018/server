@@ -1,4 +1,4 @@
-"""Service-health verdicts for check.py — n8n, the *arrs, Prowlarr, Home Assistant, host packages.
+"""Service-health verdicts for check.py — n8n, the *arrs, Prowlarr, Maintainerr.
 
 The Discord webhook verdict lives in verdicts/notify.py; it moved out of here because this
 module had become the place a verdict landed when no sibling named its subject.
@@ -121,78 +121,6 @@ def n8n_verdict(
         len(ranked),
         consecutive_max,
     )
-
-
-def host_packages(
-    fetch_ts: float | None,
-    unbuilt: list[tuple[dict[str, str], float]],
-    now: float,
-    max_fetch_age_s: float,
-    max_lag_s: float,
-    drift: list[tuple[dict[str, str], float]] | None = None,
-) -> tuple[bool, str]:
-    """Pure: is the host-package builder fetching, and is master getting built?
-
-    `fetch_ts` is `homelab_builder_fetch_timestamp_seconds`. `unbuilt` is every series of
-    `homelab_builder_unbuilt_since_timestamp_seconds`, whose value is the committer time of the
-    oldest unbuilt first-parent commit, and 0 when the builder has caught up. Its `reason` label
-    says why a commit stays unbuilt and its `sha` label names that commit.
-
-    Two arms, either of which pages:
-
-    - The fetch is older than `max_fetch_age_s`, or absent. A dead builder timer, a missing
-      token and a fetch that keeps failing all end here, because a failed fetch writes nothing.
-    - The oldest unbuilt commit is older than `max_lag_s`. In each of those cases the builder
-      runs and exits 0 while no host receives a change, so no unit failure reports it.
-
-    An absent unbuilt-since series pages too: the builder writes both series in one file, so a
-    fetch without it is a file the builder did not write. A label-set change can leave two
-    unbuilt series for one scrape; the oldest non-zero one is judged. Every message that has a
-    series to quote names its `reason` and `sha`.
-
-    `drift` is every `homelab_host_reconcile_drift` series above zero, on any host: the items a
-    reconcile arm left alone (docs/deploy/host-packages.md, *Activation, pending state and drift*). It never changes the verdict,
-    because drift has no deadline and holding on it would wedge a revert. A non-zero count only
-    adds `; drift: <host> <arm>=<n>` to the message, so an operator reading the tile sees it.
-    """
-    held = sorted(
-        (labels["host"], labels["arm"], int(value))
-        for labels, value in drift or []
-        if value and "host" in labels and "arm" in labels
-    )
-    note = "; drift: " + ", ".join("%s %s=%d" % entry for entry in held) if held else ""
-    nonzero = [(labels, v) for labels, v in unbuilt if v]
-    oldest = min(nonzero, key=lambda lv: lv[1]) if nonzero else None
-    shown = oldest[0] if oldest else (unbuilt[0][0] if unbuilt else None)
-    which = (
-        " (reason=%s sha=%s)" % (shown.get("reason", "?"), shown.get("sha", "?"))
-        if shown is not None
-        else ""
-    )
-    problems, arms = [], []
-    if not fetch_ts:
-        problems.append("builder fetch series absent or 0 (timer dead, token missing?)")
-        arms.append("fetch series absent")
-    elif now - fetch_ts > max_fetch_age_s:
-        problems.append(
-            "builder last fetched %.0fm ago (> %.0fm)"
-            % ((now - fetch_ts) / 60, max_fetch_age_s / 60)
-        )
-        arms.append("fetch stale")
-    if not unbuilt:
-        problems.append("builder unbuilt-since series absent")
-        arms.append("unbuilt-since series absent")
-    elif oldest and now - oldest[1] > max_lag_s:
-        problems.append(
-            "master unbuilt for %.0fm (> %.0fm)"
-            % ((now - oldest[1]) / 60, max_lag_s / 60)
-        )
-        arms.append("master unbuilt, reason=%s" % oldest[0].get("reason", "?"))
-    if problems:
-        return CheckResult(False, "%s%s%s" % ("; ".join(problems), which, note), arms)
-    if oldest:
-        return True, "unbuilt for %.0fm%s%s" % ((now - oldest[1]) / 60, which, note)
-    return True, "builder caught up%s%s" % (which, note)
 
 
 def queue_warnings(
@@ -325,44 +253,6 @@ def indexers_down(
             offenders.append((name, age_s / 60.0))
     offenders.sort(key=lambda nm: -nm[1])
     return offenders
-
-
-def ha_heartbeat_fresh(
-    state: dict | None, max_age_s: float, now: datetime | None = None
-) -> tuple[bool, str]:
-    """`state` is HA's /api/states/input_datetime.ha_heartbeat payload.
-
-    Its last_changed advances every minute only while HA's automation scheduler runs the
-    heartbeat automation, so a stale (or missing) last_changed means HA is wedged or the
-    automation never resumed after a restart — invisible to the HTTP healthcheck.
-    """
-    now = now or datetime.now(timezone.utc)
-    lc = (state or {}).get("last_changed")
-    if not lc:
-        return False, "no heartbeat state (entity missing or never set)"
-    age = (now - datetime.fromisoformat(lc)).total_seconds()
-    if age > max_age_s:
-        return False, "stale — automations last ran %.0fs ago (> %gs)" % (
-            age,
-            max_age_s,
-        )
-    return True, "fresh — automations ran %.0fs ago" % age
-
-
-def ha_ban_verdict(banned_count: float | None, window: str) -> tuple[bool, str]:
-    """Decide the ip_ban arm from the "Banned IP" line count over `window` (None = no series).
-
-    None and 0 are the SAME healthy answer here, unlike a ruler's absent_over_time,
-    where a silent stream is itself the fault: HA logs nothing when it bans nobody, so an empty
-    vector is what a healthy cluster looks like.
-    """
-    if not banned_count:
-        return True, "no ip_ban events in %s" % window
-    return False, (
-        "HA ip_ban fired %d time(s) in %s — an internal source IP is likely banned and is now "
-        "getting 403s; check the pod log for the address and delete its line from "
-        "/config/ip_bans.yaml to clear" % (int(banned_count), window)
-    )
 
 
 def maintainerr_window_s(uptime_s: float, window_s: float, grace_s: float) -> float:

@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from renderer.builders import edge, workload
+from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
 
 from .common import (
@@ -17,7 +17,7 @@ from .common import (
 
 
 def collector(ctx: Context) -> list[Manifest]:
-    """The OTLP collector's config, its DaemonSet and its scrape Service.
+    """The OTLP collector's config and its DaemonSet.
 
     A DaemonSet: every node carries its own loopback OTLP listener, so a host's Claude Code
     always exports to 127.0.0.1:4317 locally. A DaemonSet update deletes then creates per
@@ -79,14 +79,6 @@ def collector(ctx: Context) -> list[Manifest]:
             "otel-collector",
             pod,
             annotations=_checksum(_block(config)),
-        ),
-        edge.service(
-            ctx,
-            "otel-collector",
-            8889,
-            port_name="prom-export",
-            extra_ports=[{"name": "self-metrics", "port": 8888}],
-            namespace=ctx["k8s_observability_namespace"],
         ),
     ]
 

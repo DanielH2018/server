@@ -123,8 +123,8 @@ monitor-bridge's `b2_object_lock` row
 (`k8s/roles/monitor-bridge/files/checks/b2.py:check_b2_object_lock`) reads the B2 setting once a
 day. It pages a warning when the bucket departs from this record: the lock off or unreadable, any
 default retention, or a writer key that holds `bypassGovernance`. The row reads the bucket, not the
-sweep. Checks 9 and 10 of `longhorn-backup-health` read the sweep's journal on daniel-box, which the
-monitor-bridge pod cannot reach, so the row does not repeat them.
+sweep. The `b2-retention` host check on daniel-box reports the sweep's runs, so the row does not
+repeat it.
 
 monitor-bridge's `r2_etcd_lock` row
 (`k8s/roles/monitor-bridge/files/checks/r2.py:check_r2_etcd_lock`) proves the R2 rule by its effect
@@ -177,9 +177,9 @@ accepted the exposure on 2026-11-22 in exchange for one key, one rotation and a 
 from the next run.
 
 **The sweep depends on its timer.** If it stops, every lock lapses within 7 days, and no new block
-is locked at all. Checks 9 and 10 of `longhorn-backup-health` read its journal tag `b2-retention`,
-and report `down` on a refused extension that no later sweep repaired, or on a day with no
-completed run.
+is locked at all. A run that fails runs once more a minute later and then posts to Discord. A sweep
+that stops running pages `CheckNotReporting`, because only a good run writes the `b2-retention`
+check's verdict.
 
 **The etcd snapshots are whole files**, so each locked snapshot restores on its own. The lock covers
 every snapshot younger than 7 days.

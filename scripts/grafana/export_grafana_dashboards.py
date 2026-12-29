@@ -23,13 +23,9 @@ from collections.abc import Sequence
 
 from lib.cli_help import answer_help
 from lib.json_types import JsonValue, as_object, as_object_list, text_or
+from renderer.template_filters.grafana_dashboards import ANNOTATION_NAME
 
 OUTDIR = "k8s/roles/observability/files/dashboards"
-
-# Canonical datasource uids we provision (see provisioning/datasources.yml.j2).
-PROM_UID = "EGdsQqhVk"
-
-DS_UID_REMAP = {"IH0jqv6nz": PROM_UID}
 
 # The file name differs from the title's slug.
 FILENAME_OVERRIDE = {"ddmlqvk12uozka": "traefik-custom"}
@@ -97,18 +93,21 @@ def normalize(obj: object) -> None:
 
     Two passes:
 
-    * rewrite stale datasource uids onto the canonical ones, and
+    * drop the deploy annotation the render adds, so no export commits it back, and
     * drop the ephemeral ``key`` on query targets — it's a Grafana query-editor React
       key (a random UUID Grafana regenerates), not config. Keeping it adds churn and
       trips secret scanners (high-entropy string assigned to ``key``).
     """
     if isinstance(obj, dict):
-        ds = obj.get("datasource")
-        ds_uid = ds.get("uid") if isinstance(ds, dict) else None
-        if isinstance(ds, dict) and isinstance(ds_uid, str) and ds_uid in DS_UID_REMAP:
-            ds["uid"] = DS_UID_REMAP[ds_uid]
-        elif isinstance(ds, str) and ds in DS_UID_REMAP:
-            obj["datasource"] = DS_UID_REMAP[ds]
+        annotations = obj.get("annotations")
+        if isinstance(annotations, dict) and isinstance(annotations.get("list"), list):
+            annotations["list"] = [
+                entry
+                for entry in annotations["list"]
+                if not (
+                    isinstance(entry, dict) and entry.get("name") == ANNOTATION_NAME
+                )
+            ]
         if "refId" in obj:  # this dict is a query target
             obj.pop("key", None)
         for v in obj.values():

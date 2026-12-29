@@ -108,35 +108,13 @@ runs it from a CronJob of the same name in `longhorn-system`.
 - The job runs inside longhorn-manager, so a manager that is not ready runs no trim. The missed run
   shows that.
 
-### The Object Lock sweep
+**A reworded log line needs its regex changed in the same edit.** `_TRIM_FAILURE_RE` in
+`scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py` matches each line as written. The line
+shapes come from longhorn-manager's `app/recurringjob/volume.go`, so a Longhorn upgrade that
+rewords them blinds the check until the regex follows.
 
-The sweep is a daily host timer, `homelab-b2-retention`, so its evidence is the journal.
-
-- The check reports `down` on a `FAILED` line from `b2-retention` in
-  `hosts/components/k3s-host-checks/defaults/main.yml:k3s_longhorn_cron_evidence_window_hours`,
-  until a later sweep extends every object. Each sweep covers all of them, so a retry that
-  succeeds ends the fault. A declined run extends nothing and ends nothing.
-- It also reports `down` when the window holds no summary line, which every completed run ends
-  with. That covers a removed timer and a run that died part-way.
-- It stays quiet in three cases: a window shorter than the 24h timer period, a host without a repo
-  checkout, and a timer installed less than one window ago.
-- A fire stamp under `k3s_cron_fired_stamp_dir` shows whether the timer fired. The
-  service touches it before the job runs. A stamp inside the window means the job ran and did not
-  complete, so read `journalctl -t b2-retention`. A stale or missing stamp means the timer did not
-  fire.
-
-**A reworded log line needs its regex changed in the same edit.** Every line is matched as written,
-by `_TRIM_FAILURE_RE` or the tag's `CRON_LINES` entry in
-`scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py`.
-
-- The trim's line shapes come from longhorn-manager's `app/recurringjob/volume.go`, so a Longhorn
-  upgrade that rewords them blinds the check until the regex follows.
-- The sweep's shapes are the `extended` and `declined:` lines that `run` in
-  `scripts/backup/b2_extend_retention.py` prints. Its `blocked:` line, for a key that cannot extend
-  retention, matches neither, so the check reports that run as not completing.
-- The tests `test_cron_liveness_names_a_cron_that_fired_and_logged_no_completed_run`,
-  `test_retention_check_is_clean_on_a_completed_sweep` and
-  `test_retention_check_is_flagged_when_b2_refused_an_extension` hold to these shapes.
+The B2 Object Lock sweep is not one of these checks. Its `b2-retention` host check in
+`hosts/components/k3s-host-checks/component.yml` watches it.
 
 ### The etcd upload and the drill
 
@@ -271,7 +249,7 @@ rules and routes, not tested.
 - **`WiredLinkDown`** is critical and pages Discord and email once the link that
   `k3s_node_static_link` names has had no carrier, or has been down, for 5 minutes. The node stays Ready on WiFi, so nothing else reports a pulled
   cable or a dead switch port. [Alert runbooks](../monitoring/alerting/alert-runbooks.md) says what
-  to do. `scripts/dev/gen_host_rules.py` renders one rule per node from `k3s_node_static_link`.
+  to do. The rule names each node's `k3s_node_static_link`.
 - **`WiredGatewayUnreachable`** pages once three minutes of pings to `lan_router_ip` over the wired
   link get no reply while the link keeps carrier. The fallback does not engage in that case,
   because the wired default route stays. Each node's `homelab-wired-gateway.timer` pings every

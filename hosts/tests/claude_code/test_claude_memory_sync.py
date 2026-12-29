@@ -24,7 +24,7 @@ def _render(**overrides: object) -> str:
     """The sync unit rendered at inventory values, `overrides` on top.
 
     Through `_setup_render` rather than a context this module assembles: the defaults here are
-    themselves Jinja (`claude_code_memory_sync_dir` derives from the checkout path), and the
+    themselves Jinja (`claude_code_operator_memory_dir` derives from the checkout path), and the
     harness resolves them the way Ansible does (#3202).
     """
     return render_component_text("claude-code", SERVICE, overrides)
@@ -49,22 +49,6 @@ def test_copy_runs_from_this_host_to_the_target_with_delete():
     assert "BatchMode=yes" in cmd, "a missing key must fail the unit, not prompt"
     assert " --chmod=a-w " in cmd, (
         "a session on the target could write a memory, which the next run deletes in silence"
-    )
-
-
-OPERATOR_STORE = "/home/ubuntu/.claude/projects/-home-ubuntu-server/memory"
-AGENT_STORE = "/var/lib/claude/.claude/projects/-var-lib-claude-server/memory"
-
-
-def test_the_source_follows_the_user_and_the_target_stays_the_operators_store():
-    """Sessions on the target run as the operator, so the agent's path means nothing there."""
-    rendered = _render(claude_code_user="claude")
-    cmd = _exec_start(rendered)
-    assert cmd.endswith(f" {AGENT_STORE}/ daniel-server:{OPERATOR_STORE}/"), (
-        f"the source must be the agent's store and the target the operator's; got {cmd}"
-    )
-    assert f"ExecCondition=/usr/bin/test -s {AGENT_STORE}/MEMORY.md" in rendered, (
-        "the empty-source guard must read the store the copy reads"
     )
 
 

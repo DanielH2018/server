@@ -17,14 +17,11 @@ A `ufw:` key declares firewall rules for reconcile's ufw arm (`hosts/lib/reconci
         - {id: lan-ssh, spec: "allow from {{ lan_subnet }} to any port 22 proto tcp",
            keep: true, position: first, before: ssh-limit}
         - {id: ssh-limit, spec: "limit 22/tcp", keep: true}
-      legacy:
-        - {spec: "allow 22/tcp", comment: "", replaced_by: ssh-limit}
 
 Each `spec` is the rule exactly as `ufw show added` prints it after `ufw `, and each value renders
-with the host's context. `keep` defaults to false, `position` to `last`, `before` to none and a
-legacy `comment` to the empty string. A rule may add `when: <expression>`, and ships only while it
-holds. Only a host package carries rules, because only its manifest
-reaches reconcile, and the same holds for the three arms below.
+with the host's context. `keep` defaults to false, `position` to `last` and `before` to none.
+A rule may add `when: <expression>`, and ships only while it holds. Only a host package carries
+rules, because only its manifest reaches reconcile, and the same holds for the three arms below.
 
 A `libvirt:` key declares networks and nwfilters (`hosts/lib/reconcile_lib/libvirt.py`)::
 
@@ -72,7 +69,6 @@ from renderer.renderer_lib.cluster import RenderRefused
 # A file here gets the `tmpfiles` action unasked, so a new line applies on install.
 TMPFILES_DIRS = ("/usr/lib/tmpfiles.d/", "/etc/tmpfiles.d/")
 UFW_RULE_KEYS = frozenset({"id", "spec", "keep", "position", "before", "when"})
-UFW_LEGACY_KEYS = frozenset({"spec", "comment", "replaced_by"})
 # The keys a package or component spec may carry for an arm, and the shapes the other arms read.
 ARM_KEYS = frozenset({"ufw", "libvirt", "users", "lines"})
 LIBVIRT_DIR = "/usr/lib/homelab/libvirt"
@@ -92,7 +88,6 @@ class Package(Protocol):
     files: dict[str, tuple[bytes, int]]
     activations: dict[str, str]
     ufw_rules: list[dict]
-    ufw_legacy: list[dict]
     libvirt: dict[str, list[dict]]
     users: list[dict]
     lines: list[dict]
@@ -129,7 +124,7 @@ def add_ufw(
     render: Callable[[str], str],
     ships: Callable[[object], bool],
 ) -> None:
-    """Record the rules and legacy rules a `ufw:` map declares, with each value rendered.
+    """Record the rules a `ufw:` map declares, with each value rendered.
 
     `ships` returns whether a rule's `when` holds. A rule whose `when` is false is left out, and
     its `spec` is never rendered.
@@ -137,10 +132,8 @@ def add_ufw(
     Raises:
         RenderRefused: The map is malformed, or a value is one the arm would refuse.
     """
-    if not isinstance(section, dict) or not set(section) <= {"rules", "legacy"}:
-        raise RenderRefused(
-            f"{directory}: ufw {section!r} is not a map of rules and legacy"
-        )
+    if not isinstance(section, dict) or not set(section) <= {"rules"}:
+        raise RenderRefused(f"{directory}: ufw {section!r} is not a map of rules")
     for entry in section.get("rules") or []:
         if (
             not isinstance(entry, dict)
@@ -167,43 +160,26 @@ def add_ufw(
         ):
             raise RenderRefused(f"{directory}: ufw rule {rule!r} is malformed")
         package.ufw_rules.append(rule)
-    for entry in section.get("legacy") or []:
-        if (
-            not isinstance(entry, dict)
-            or not {"spec", "replaced_by"} <= set(entry) <= UFW_LEGACY_KEYS
-        ):
-            raise RenderRefused(
-                f"{directory}: ufw legacy rule {entry!r} needs spec and replaced_by"
-            )
-        legacy = {
-            "spec": render(str(entry["spec"])),
-            "comment": render(str(entry.get("comment", ""))),
-            "replaced_by": entry["replaced_by"],
-        }
-        if not UFW_SPEC.fullmatch(legacy["spec"]) or "'" in legacy["comment"]:
-            raise RenderRefused(f"{directory}: ufw legacy rule {legacy!r} is malformed")
-        package.ufw_legacy.append(legacy)
 
 
-def ufw_section(name: str, rules: list[dict], legacy: list[dict]) -> dict | None:
+def ufw_section(name: str, rules: list[dict]) -> dict | None:
     """The manifest's `ufw` object, or None when the package declares nothing.
 
     Raises:
-        RenderRefused: Two rules share an id, a `before:` or a `replaced_by` names no rule.
+        RenderRefused: Two rules share an id, or a `before:` names no rule.
     """
-    if not rules and not legacy:
+    if not rules:
         return None
     ids = [rule["id"] for rule in rules]
     if len(ids) != len(set(ids)):
         raise RenderRefused(f"{name}: two ufw rules share an id")
     named = [rule["before"] for rule in rules if rule["before"]]
-    named += [entry["replaced_by"] for entry in legacy]
     if set(named) - set(ids):
         raise RenderRefused(
-            f"{name}: ufw before and replaced_by name {sorted(set(named) - set(ids))}, "
+            f"{name}: ufw before names {sorted(set(named) - set(ids))}, "
             "which no rule declares"
         )
-    return {"rules": rules, "legacy": legacy}
+    return {"rules": rules}
 
 
 def add_arms(
@@ -238,7 +214,6 @@ def has_arms(package: Package) -> bool:
     """Whether the package declares state for any arm."""
     return bool(
         package.ufw_rules
-        or package.ufw_legacy
         or any(package.libvirt.values())
         or package.users
         or package.lines
@@ -391,7 +366,7 @@ def add_lines(
 def arm_sections(package: Package) -> dict[str, dict]:
     """The manifest section of each arm the package declares state for, by arm name."""
     sections = {}
-    ufw = ufw_section(package.name, package.ufw_rules, package.ufw_legacy)
+    ufw = ufw_section(package.name, package.ufw_rules)
     if ufw:
         sections["ufw"] = ufw
     if any(package.libvirt.values()):

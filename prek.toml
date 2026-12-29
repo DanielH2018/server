@@ -115,9 +115,9 @@ entry = "uv run --frozen python scripts/validate/render_templates.py"
 language = "system"
 # Serial, so a full sweep is one invocation and not one per argv batch.
 require_serial = true
-# The `scripts/lib/k8s_*.py` modules are named one by one: a rename makes an alternation fail loudly
-# and a pattern match nothing.
-files = "^(hosts/.*|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/renderer/template_filters/[^/]+\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/validate/validate_lib/(ok_lines|scratch|shipped_render|shell_lint|k8s_net_rules|k8s_schema|policy_cel_types|host_specs)\\.py|scripts/validate/(render_templates|render_lib/(k8s|setup_plane|shell|units))\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|scripts/lib/plain_scalar\\.py|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|secrets/secret_rotation\\.yml|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
+# `files` names the script folders the render imports from, test folders left out.
+# scripts/tests/test_prek_files_cover_entry_imports.py fails when an import falls outside it.
+files = "^(hosts/.*|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|secrets/secret_rotation\\.yml)$"
 
 [[repos.hooks]]
 id = "validate-ha-config"
@@ -169,7 +169,7 @@ name = "Validate the alert plane and the Alloy and collector configs with promto
 entry = "uv run --frozen python scripts/validate/alert_rules.py --skip-passed"
 language = "system"
 pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/lib/plain_scalar\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/renderer/template_filters/[^/]+\\.py|scripts/validate/alert_.*|scripts/validate/notification_renders\\.py|scripts/validate/pint/.*|scripts/validate/render_lib/k8s\\.py|scripts/validate/validate_lib/(alert_retries|ok_lines|scratch|k8s_net_rules|k8s_schema|policy_cel_types|rule_test_parts|rule_test_passes)\\.py|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
+files = "^(hosts/lib/host_lib\\.py|hosts/[^/]+/package\\.yml|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/validate/alert_.*|scripts/validate/pint/.*)$"
 
 # Flag bash's `${#var}` length expansion in a Jinja template, before anything renders it. `{#`
 # opens a Jinja comment, so a shell script inside a `.j2` that writes `${#var}` either fails the
@@ -186,7 +186,7 @@ entry = "uv run --frozen python scripts/validate/jinja_bash_collisions.py"
 language = "system"
 pass_filenames = false
 # This reads template text and renders nothing, so no inventory or defaults file is in scope.
-files = "^(k8s/.*\\.j2|scripts/validate/jinja_bash_collisions\\.py|scripts/lib/(cli_help|exit_codes|git|repo_paths)\\.py)$"
+files = "^(.*\\.j2|scripts/validate/jinja_bash_collisions\\.py|scripts/lib/(cli_help|exit_codes|git|repo_paths)\\.py)$"
 
 # A hidden file is never staged, so no `files` pattern can trigger this: it runs on every commit.
 [[repos.hooks]]
@@ -368,8 +368,6 @@ files = '''(?x)^(
   | k8s/roles/game-stats/CLAUDE\.md
   | k8s/roles/ical-proxy/CLAUDE\.md
   | k8s/roles/ical-proxy/builder\.py
-  | k8s/roles/jellyfin/CLAUDE\.md
-  | k8s/roles/jellyfin/defaults/main\.yml
   | k8s/roles/loki-homelab/CLAUDE\.md
   | k8s/roles/loki-homelab/defaults/main\.yml
   | k8s/roles/loki-homelab/files/rules/homelab-logs\.yaml
@@ -510,17 +508,6 @@ language = "system"
 pass_filenames = false
 files = "^(\\.claude/hooks/[^/]+\\.(sh|py)|\\.claude/settings\\.json|scripts/dev/gen_hook_settings\\.py|scripts/lib/(cli_help|exit_codes|repo_paths)\\.py)$"
 
-# `--check` fails on a rule file edited by hand, a table edit committed without its render, and an
-# inventory host the table does not list.
-[[repos.hooks]]
-id = "gen-host-rules"
-priority = 100
-name = "The host rule groups match their tables"
-entry = "uv run --frozen python scripts/dev/gen_host_rules.py --check"
-language = "system"
-pass_filenames = false
-files = "^(k8s/roles/observability/(files/rule-tables/.*|files/rules/(host-checks|hosts|expected-checks)\\.yaml|defaults/main\\.yml)|hosts/[^/]+/package\\.yml|hosts/[^/]+/vars\\.yml|scripts/dev/gen_host_rules\\.py|scripts/lib/(cli_help|container_entry|estate|exit_codes|git|inventory_lists|json_types|render_guard|repo_paths|role_files|yaml_fast)\\.py)$"
-
 # `files` names pyproject.toml and uv.lock too: a commit that only enables a rule changes what every
 # .py must satisfy, and `uv run --frozen` runs the ruff pinned in the lock.
 [[repos.hooks]]
@@ -602,7 +589,7 @@ pass_filenames = false
 files = "^(tests/repo/ci_workflows/test_rumdl_hook\\.py|scripts/lib/repo_paths\\.py|prek\\.toml|pyproject\\.toml|uv\\.lock)$"
 
 # Prose style for the hand-written docs the ADR set introduced. Google's published style
-# package plus two homelab rules; see .vale.ini for what is in scope and why.
+# package plus one homelab rule; see .vale.ini for what is in scope and why.
 #
 # `files:` repeats .vale.ini's scope rather than trusting it, and the duplication is
 # deliberate. Vale exits 0 on a file it has no section for, so a hook that passed every

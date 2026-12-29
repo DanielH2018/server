@@ -19,7 +19,7 @@ def test_the_command_runs_in_a_checkout_the_operator_owns_not_the_agents_clone()
         "claude-code",
         "claude-fanout-server-lander.service.j2",
         {
-            "claude_code_rc_workdir": "/var/lib/claude/server",
+            "claude_code_agent_user_clone_dir": "/var/lib/claude/server",
             "claude_code_operator_checkout": "/home/ubuntu/server",
         },
     )

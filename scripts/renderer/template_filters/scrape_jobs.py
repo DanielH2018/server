@@ -18,8 +18,8 @@ the listener, and the job reads `up == 0`. Each of those items says so in a comm
 
 A `metrics` item is a mapping with these keys:
 
-- `job` (required): the Prometheus `job_name`. Dashboards and monitor-bridge's
-  `EXPORTER_DEPENDENT` key on it, so it is spelled out rather than derived from the entry name.
+- `job` (required): the Prometheus `job_name`. Dashboards and alert rules key on it, so it is
+  spelled out rather than derived from the entry name.
 - `port`: the port the Service exposes the metrics on. Defaults to the entry's own `port`, for a
   workload that serves its metrics beside its UI.
 - `service`: the Service name in the target. Defaults to the entry's `name`.

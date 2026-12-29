@@ -77,7 +77,7 @@ def test_finished_batches_do_not_count_against_the_cap_on_either_host(tmp_path, 
 
 
 def test_reading_the_unit_states_makes_no_extra_ssh_call(tmp_path):
-    """The ssh budget is 5 per 30s: headroom, health, one launch is 3, with units or not."""
+    """Headroom, health and one launch are three calls, with unit states to read or not."""
     remote = "daniel-server"
     _standing(tmp_path, remote, 3)
     reply = _headroom_with(*(_unit_state(str(n), running=False) for n in (91, 92, 93)))
@@ -128,7 +128,7 @@ def test_a_unit_state_that_cannot_be_read_counts_as_running(tmp_path, capsys):
 
 # Its body names the fan-out tooling, which refuses only an issue of this repo.
 DOTFILES_ISSUE = labelled_issue(
-    763, "dotfiles finding", body="like the counter in `fanout-stop.py`"
+    763, "dotfiles finding", body="like the counter in `fanout-example.py`"
 )
 
 

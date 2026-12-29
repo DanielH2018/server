@@ -1,31 +1,13 @@
 {
   "annotations": {
-    "list": [
-      {
-        "datasource": {
-          "type": "loki",
-          "uid": "bf4q19tuivta8e"
-        },
-        "enable": true,
-        "hide": false,
-        "iconColor": "purple",
-        "name": "Deploys",
-        "target": {
-          "expr": "{job=\"syslog\"} |= \"event=deploy\" | logfmt",
-          "queryType": "range",
-          "refId": "DeployAnno"
-        },
-        "textFormat": "{{services}}",
-        "titleFormat": "deploy {{result}}"
-      }
-    ]
+    "list": []
   },
   "id": null,
   "panels": [
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "gridPos": {
         "h": 5,
@@ -38,7 +20,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "valheim_players_online",
           "refId": "A"
@@ -50,7 +32,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "All-time, across every player. Valheim's console emits deaths.",
       "fieldConfig": {
@@ -73,7 +55,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "valheim_deaths_total",
           "refId": "A"
@@ -85,7 +67,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Deaths are attributed by character name straight off the death line, so they stay correct even if a handshake was missed. Playtime depends on the SteamID→name binding and is the softer number of the two.",
       "fieldConfig": {
@@ -139,7 +121,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "valheim_player_playtime_seconds_total",
           "format": "table",
@@ -149,7 +131,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "valheim_player_sessions_total",
           "format": "table",
@@ -159,7 +141,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "valheim_player_deaths_total",
           "format": "table",
@@ -211,7 +193,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "gridPos": {
         "h": 9,
@@ -224,7 +206,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "valheim_player_deaths_total",
           "legendFormat": "{{player}}",
@@ -237,7 +219,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -256,7 +238,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "valheim_player_playtime_seconds_total",
           "legendFormat": "{{player}}",
@@ -269,7 +251,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Two independent numbers. 'derived' comes from the session state machine; 'server heartbeat' is what Valheim itself reports every ~10 min. A persistent gap means the session logic has drifted from reality — that is the point of showing both, and it is the cheapest check on parsing that could not be validated before the first real session.",
       "gridPos": {
@@ -283,7 +265,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "valheim_players_online",
           "legendFormat": "derived (sessions)",
@@ -292,7 +274,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "valheim_connections",
           "legendFormat": "server heartbeat",
@@ -305,7 +287,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Non-zero means the console emitted something player-shaped that did not parse — i.e. upstream changed its wording. Expect a flat zero; a step up here alongside frozen player metrics is the signature of a format change.",
       "gridPos": {
@@ -319,7 +301,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "rate(valheim_stats_unmatched_player_lines_total[5m]) * 60",
           "legendFormat": "unmatched/min",

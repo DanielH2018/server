@@ -13,11 +13,10 @@ such key is left out.
 equal to the render, so CI fails a template change that adds a standalone use until the map
 is regenerated. `docs/deploy/homelab-render.md` is the operator's page.
 
-Exit codes: 0 the map was written, or under `--check` it equals the render; 1 under `--check`
-it differs, or the render failed and nothing was written; 64 a usage error.
+Exit codes: 0 the map was written; 1 the render failed and nothing was written; 64 a usage
+error.
 
-Run: uv run python scripts/renderer/standalone_map.py           # rewrite the map
-     uv run python scripts/renderer/standalone_map.py --check   # exit 1 when it is stale
+Run: uv run python scripts/renderer/standalone_map.py   # rewrite the map
 """
 
 import sys
@@ -93,26 +92,11 @@ def fleet_render() -> PlaceholderRender:
 
 def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
-    parser.add_argument(
-        "--check",
-        action="store_true",
-        help="write nothing; exit 1 when the committed map differs from the render",
-    )
-    args = parser.parse_args(argv)
+    parser.parse_args(argv)
     try:
         text = map_text(guard_map(fleet_render()))
     except (RenderError, ValueError) as exc:
         print(f"standalone_map: {exc}. Nothing was written.", file=sys.stderr)
-        return FAILED
-    if args.check:
-        if GUARD_MAP.is_file() and GUARD_MAP.read_text() == text:
-            print(f"standalone_map: {GUARD_MAP.name} matches the render")
-            return OK
-        print(
-            f"standalone_map: {GUARD_MAP} differs from the render. Run `{REGENERATE}` "
-            "and commit the map.",
-            file=sys.stderr,
-        )
         return FAILED
     GUARD_MAP.write_text(text)
     print(f"standalone_map: wrote {len(json.loads(text))} tags to {GUARD_MAP}")

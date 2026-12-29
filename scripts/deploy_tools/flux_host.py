@@ -1,21 +1,18 @@
-"""The two host-side boundaries `promote_lib/wait.py:land_wait` crosses on daniel-box.
+"""The host-side boundary `promote_lib/wait.py:land_wait` crosses on daniel-box.
 
-`FluxHost` reads the Flux Kustomizations with the read-only `kubectl`, and sends the syslog
-line that records a settled promotion as a deploy annotation. `promote_lib/wait.py` starts no
-subprocess itself, as `promote.py` starts none (`forge.py` holds their GitHub and GHCR
-calls), so both process boundaries live here. A GitHub runner never constructs one.
+`FluxHost` reads the Flux Kustomizations with the read-only `kubectl`. `promote_lib/wait.py`
+starts no subprocess itself, as `promote.py` starts none (`forge.py` holds their GitHub and
+GHCR calls), so the process boundary lives here. A GitHub runner never constructs one.
 
 Run: imported only, by `promote_lib/wait.py`.
 """
 
-import contextlib
 import json
 import subprocess
 from collections.abc import Callable
 
 
 from lib import kubectl as _kubectl
-from lib import syslog_socket
 
 from deploy_tools.forge import ForgeError
 
@@ -32,7 +29,7 @@ class KubectlSetupError(ForgeError):
 
 
 class FluxHost:
-    """The read-only `kubectl` and the syslog socket on the host that runs `land_wait`."""
+    """The read-only `kubectl` on the host that runs `land_wait`."""
 
     def __init__(
         self,
@@ -80,12 +77,3 @@ class FluxHost:
         if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
             raise ForgeError(f"kubectl get {KUSTOMIZATIONS}: no list of items")
         return items
-
-    def log(self, tag: str, line: str) -> None:
-        """Send `line` to syslog under `tag`. Fire-and-forget: a refused send is ignored.
-
-        A container has no `/dev/log`, and a full journal can refuse the datagram. Neither may
-        turn a promotion that settled into a reported failure.
-        """
-        with contextlib.suppress(OSError):
-            syslog_socket.send(tag, line)

@@ -1,7 +1,7 @@
 """The k8s files another k8s role embeds, mapped to the roles that read them.
 
-A template reads one with `lookup('file', role_file('<path>', role='<role>'))`, and a
-builder with `role_file(ctx, "<path>", role="<role>")`, or `role_scripts` for a script.
+A template or a role default names one with `role_file('<path>', role='<role>')`, and a
+builder reads one with `role_file(ctx, "<path>", role="<role>")`, or `role_scripts` for a script.
 
 `scripts/secrets_mgmt/consumers.py` asks this of the whole tree, so a secret a reader renders
 out of another role's file credits that reader too. `narrow_lib/secret_keys.py` asks it of a

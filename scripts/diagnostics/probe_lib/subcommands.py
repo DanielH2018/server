@@ -38,7 +38,6 @@ from diagnostics.probe_lib import (
     queue_wait,
     readonly_rbac,
     stray_claims,
-    uptime_robot,
     usage,
     vip_placement,
 )
@@ -55,7 +54,6 @@ SUBCOMMANDS = (
     longhorn.B2_LONGHORN,
     readonly_rbac.READONLY_RBAC,
     vip_placement.VIP_PLACEMENT,
-    uptime_robot.UPTIME_ROBOT,
     flux.FLUX,
     stray_claims.STRAY_CLAIMS,
     curl_pipeline.CERT,

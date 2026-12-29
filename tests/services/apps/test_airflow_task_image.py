@@ -5,16 +5,17 @@ The pod template is ConfigMap text, so the role writes the ref into it
 (`k8s/roles/airflow/templates/Dockerfile.j2`).
 """
 
-import re
-
 from _k8s_render import rendered_build_text, rendered_role_docs
 from lib import yaml_fast
 from lib.estate import shared_vars
+from lib.git import tracked_matching
 from lib.json_types import as_object
-from lib.repo_paths import K8S_ROLES
+from lib.repo_paths import K8S_ROLES, REPO
+from renderer.builders.image_context import context_data
+from renderer.renderer_lib import task_inputs
 from renderer.renderer_lib.images import GHCR
 
-DBT_PROJECT = K8S_ROLES / "airflow" / "files" / "dbt"
+FILES = K8S_ROLES / "airflow" / "files"
 
 
 def _container(name: str) -> dict:
@@ -45,23 +46,24 @@ def test_the_ghcr_pull_host_variable_is_the_renderers_ghcr_host():
     assert shared_vars()["k8s_ghcr_pull_host"] == GHCR
 
 
-def test_the_image_copies_every_dbt_project_file_to_its_directory():
-    # fact: k8s/roles/airflow/CLAUDE.md#How the role is built: four Deployments, DAGs baked into the image, three additive fences
-    dockerfile = rendered_build_text("airflow", "Dockerfile.j2")
-    copies = re.findall(r"cp -L ([^&]+?) (/opt/sports-dbt/\S*)", dockerfile)
-    placed = {
-        f"{target.removeprefix('/opt/sports-dbt/')}{name}"
-        for names, target in copies
-        for name in names.split()
+def test_the_build_context_holds_every_tracked_dag_and_dbt_file():
+    """A folder source takes known file types alone, so a new type would be left out unsaid."""
+    # fact: k8s/roles/airflow/CLAUDE.md#The image takes the `dags` and `dbt` folders whole; the builder holds the shared env
+    role = K8S_ROLES / "airflow"
+    (site,) = task_inputs.image_builder_sites(role)
+    context = context_data(task_inputs.site_variables(site, {"role_path": str(role)}))
+    tracked = {
+        path.relative_to(FILES).as_posix()
+        for folder in ("dags", "dbt")
+        for path in tracked_matching(
+            REPO, f"{(FILES / folder).relative_to(REPO).as_posix()}/**/*"
+        )
     }
-    project = {
-        str(path.relative_to(DBT_PROJECT))
-        for path in DBT_PROJECT.rglob("*")
-        if path.is_file()
-    }
+    assert "dbt/models/marts/team_week_epa.sql" in tracked
+    # The one hidden file, which the Dockerfile names on its own.
+    tracked.remove("dags/.airflowignore")
 
-    assert "models/marts/team_week_epa.sql" in project
-    assert placed == project
+    assert tracked <= set(context), sorted(tracked - set(context))
 
 
 def test_dbt_installs_before_the_build_context_is_copied():

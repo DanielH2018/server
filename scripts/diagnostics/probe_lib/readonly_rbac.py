@@ -1,8 +1,8 @@
 """`probe.py readonly-rbac` — is the read-only ServiceAccount still read-only?
 
 Split out of probe_lib/health.py, which carried three unrelated subcommands (health, readonly-rbac,
-vip-placement) in one file. Ansible is meant to be the only write path to this cluster, and
-every agent session's kubectl authenticates as
+vip-placement) in one file. `promote` and Flux are meant to be the write path to this cluster's
+workloads, and every agent session's kubectl authenticates as
 system:serviceaccount:kube-system:homelab-readonly — this is the check that notices if that
 ever widens.
 
@@ -109,7 +109,7 @@ def format_readonly_rbac(
     if creep:
         lines.append(
             "FAIL: the read-only ServiceAccount is now PERMITTED verbs it must never hold. "
-            "Ansible is meant to be the only write path to this cluster: "
+            "`promote` and Flux are meant to be the only write path to its workloads: "
             + ", ".join(creep)
         )
         return "\n".join(lines), 1

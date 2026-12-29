@@ -93,9 +93,9 @@ log rule reaches anyone.
 
 ### `CAdvisorCoverageShortfall`
 
-The per-pod cAdvisor vector behind the restart, OOM or CPU rule (the `arm` label) holds fewer
-than 20 pods, where the estate holds about 70 to 100. The restart and CPU rules read green
-while it lasts, so a crash loop or CPU throttling goes unreported. A thin OOM vector hides only a
+The per-pod cAdvisor vector behind the OOM or CPU rule (the `arm` label) holds fewer than 20
+pods, where the estate holds about 70 to 100. The CPU rule reads green while it lasts, so CPU
+throttling goes unreported. A thin OOM vector hides only a
 kill that the container survives. `ContainerOOMKilled` reads a kill that ends the container from
 kube-state-metrics.
 
@@ -196,10 +196,6 @@ error: `kubectl -n homelab logs -l app=smartctl-exporter --prefix`.
 
 The exporter has no pod on the node, or `smartctl` has failed since the pod started. A target
 that fails its scrape is `ScrapeTargetDown` instead.
-
-### `DriveExporterAbsent`
-
-Prometheus discovers no exporter pod on any node, so no other `Drive*` alert can fire.
 
 ### `NvmeTemperatureHot`
 
@@ -935,7 +931,7 @@ NUT reports `ups.status` OB for 1 minute: mains power is gone and the UPS carrie
 
 ### `UPSBatteryLow`
 
-The battery charge is under 50% (`UPS_CHARGE_MIN_PCT`) with mains power on, for 10 minutes.
+The battery charge is under 50% with mains power on, for 10 minutes.
 
 - Read the charge history in Prometheus. A charge that does not recover over a few hours
   means the battery is failing.
@@ -1419,19 +1415,6 @@ cold-start.
   first `Accept` line. containerd's digest pulls then skip the LAN cache.
 - Read the `ghcr-mirror-pull` container log of the node-exporter pod on the alert's `origin`
   node.
-- Then read zot's pod and log, its NetworkPolicy and the node's `registries.yaml`.
-
-### `DockerhubMirrorPullFailed`
-
-The `dockerhub-mirror-pull` check on a node has failed for 45 minutes. The sidecar GETs
-node-exporter's own manifest, by digest, through zot under its `dockerhub/` prefix. containerd
-falls back to Docker Hub past a broken zot, so nothing breaks until a WAN outage, when a pod
-whose image is not on its node cannot start.
-
-- The check makes the same two GETs as `GhcrMirrorPullFailed`'s, both by digest. Either one
-  failed in one of three ways: the endpoint refused it, it timed out, or it answered an error.
-- Read the `dockerhub-mirror-pull` container log of the node-exporter pod on the alert's
-  `origin` node.
 - Then read zot's pod and log, its NetworkPolicy and the node's `registries.yaml`.
 
 ## GitHub checks

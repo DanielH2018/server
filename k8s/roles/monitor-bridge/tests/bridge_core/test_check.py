@@ -3,8 +3,7 @@
 A row that cannot reach B2 or the WAN must report "cannot tell", never "down" — otherwise one
 unreachable dependency fires every row that reads it at once. These tests drive `run_once()` end
 to end with a fake source and a fake export, so they fail when the wiring changes rather than
-when the logic does. The gate column's membership is `test_check_table.py`, and the exporter
-suppression is `test_check_exporters.py`.
+when the logic does. The gate column's membership is `test_check_table.py`.
 """
 
 from dataclasses import replace
@@ -35,7 +34,6 @@ def test_touch_heartbeat_writes_refreshes_and_never_raises(tmp_path):
 
 def _quiet_cycle(cfg, checks, capsys):
     """One run_once over `checks`; returns what it logged."""
-    cfg = replace(cfg, CHECKS_ONLY=frozenset(), CHECKS_SKIP=frozenset())
     check.run_once(cfg, FakeSources(), checks)
     return capsys.readouterr().out
 

@@ -52,7 +52,6 @@ class World:
         self.snapshots: dict[str, dict] = {}
         self.becomes_ready: bool | None = True
         self.snapshot_read_status = 200
-        self.patch_status = 200
         self.listing_hides: set[str] = set()
         # The answers the next snapshot listings get in place of the list.
         self.listing_fails: list[int] = []
@@ -133,12 +132,6 @@ class World:
                 return 404, {}
             if method == "GET" and self.snapshot_read_status != 200:
                 return self.snapshot_read_status, {"message": "forbidden"}
-            if method == "PATCH":
-                if self.patch_status != 200:
-                    return self.patch_status, {"message": "refused"}
-                assert body is not None
-                found = self.snapshots[name]["metadata"]["annotations"]
-                found.update(body["metadata"]["annotations"])
             if method == "DELETE":
                 self.snapshots[name]["status"]["markRemoved"] = True
             return 200, self.snapshots[name]
@@ -161,7 +154,7 @@ def world():
             self.end_headers()
             self.wfile.write(raw)
 
-        do_GET = do_POST = do_PATCH = do_DELETE = _serve
+        do_GET = do_POST = do_DELETE = _serve
 
         def log_message(self, format, *args):
             pass
@@ -311,26 +304,6 @@ def test_a_snapshot_of_the_same_version_that_reports_no_readiness_is_not_kept(wo
     assert _name("sonarr-config") in world.snapshots
 
 
-def test_a_kept_snapshot_that_records_no_image_gets_this_revisions(world):
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#One copy is from before the app's last update
-    world.claim("sonarr-config")
-    older = _old(world, "sonarr-config", "2026-10-01", "2026-10-02", "2026-10-03")
-    kept = _same_version(world, "sonarr-config")
-    _run(world, "sonarr-config")
-    assert _recorded(world, kept) == IMAGE
-    assert [_recorded(world, name) for name in older] == [None, None, None]
-    assert world.methods("POST") == world.methods("DELETE") == []
-
-
-@pytest.mark.parametrize("failure", [403, CUT_OFF])
-def test_an_image_that_cannot_be_recorded_does_not_stop_the_deploy(world, failure):
-    world.claim("sonarr-config")
-    kept = _same_version(world, "sonarr-config")
-    world.patch_status = failure
-    logged = _run(world, "sonarr-config")
-    assert logged[-1].startswith(f"{kept} does not record its app image: ")
-
-
 def test_a_kept_snapshot_passes_a_volume_at_its_cap(world):
     # fact: k8s/roles/volume-snapshot/CLAUDE.md#A claim keeps its newest snapshot while the version is the same
     world.claim("sonarr-config")
@@ -471,7 +444,7 @@ def test_a_snapshot_name_over_63_bytes_fails_before_any_read_of_the_claim(world)
     assert world.methods("POST") == []
 
 
-_VERBS = {"POST": "create", "PATCH": "patch", "DELETE": "delete"}
+_VERBS = {"POST": "create", "DELETE": "delete"}
 
 
 def _request(method: str, path: str) -> tuple[str, str, str | None, str, str | None]:
@@ -512,14 +485,14 @@ _CLAIMS = ("sonarr-config", "sonarr-logs")
 
 
 def _every_call(world: World) -> list[tuple[str, str]]:
-    """A run that makes every kind of call the script has: read, cap list, create, prune, record."""
+    """A run that makes every kind of call the script has: read, cap list, create, prune."""
     world.claim("sonarr-config")
     world.claim("sonarr-logs")
     _same_version(world, "sonarr-logs")
     world.caps["pvc-sonarr-config"] = str(10**12)
     _old(world, "sonarr-config", "2026-10-01", "2026-10-02", "2026-10-03")
     _run(world, *_CLAIMS)
-    assert {m for m, _ in world.calls} == {"GET", "POST", "PATCH", "DELETE"}
+    assert {m for m, _ in world.calls} == {"GET", "POST", "DELETE"}
     return world.calls
 
 

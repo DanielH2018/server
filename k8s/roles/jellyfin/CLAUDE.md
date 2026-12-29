@@ -22,9 +22,9 @@ first play of a file with many fonts starts slowly, a cost the operator accepted
 - **The image is pinned in lockstep with the `targetAbi` of both installed plugins** — ani-sync
   and Intro Skipper. **Raise a plugin and the image together,
   never one alone**, and **each addition TIGHTENS the pin**: the constraint is `max` over the declared
-  `targetAbi` values. The `jellyfin-*` rows of
-  `tests/repo/_config_file_rows.py:CONFIG_FILE_ROWS` derive the floor from `defaults/main.yml`
-  and cover a plugin added without its own guard. **Ask what blocks the next Jellyfin line
+  `targetAbi` values. The `jellyfin-image-satisfies-every-plugin-target-abi` row of
+  `tests/repo/_config_file_rows.py:CONFIG_FILE_ROWS` reads each `targetAbi` from
+  `defaults/main.yml`, so it covers a plugin added without its own guard. **Ask what blocks the next Jellyfin line
   before planning a bump**; the docs page has that survey.
 - **The newest plugin release is routinely the wrong one**, because **picking the wrong asset
   installs cleanly and never loads**. The docs page, *How the installers sweep and hold plugin
@@ -62,25 +62,20 @@ first play of a file with many fonts starts slowly, a cost the operator accepted
 
 ## The snapshot cap is deliberately loose and derived from the PVC size; keep the pre-apply snapshot armed
 
-The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume backing `jellyfin-config`, to
-`k8s/roles/jellyfin/defaults/main.yml:jellyfin_k8s_snapshot_max_size` — 2 ×
-`k8s/roles/jellyfin/defaults/main.yml:jellyfin_k8s_size`, 16 GiB. Longhorn's default is `"0"`, uncapped.
+The hourly `longhorn-reconcile` job holds `spec.snapshotMaxSize` on the volume bound to
+`jellyfin-config` at twice the volume's size
+(`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:hold_snapshot_limits`). This role
+declares no limit and runs no Job for it. Longhorn's default is `"0"`, uncapped.
 
-- **A rebuilt volume stays uncapped until the next revision that rolls jellyfin**, because the
-  patch runs after the claim applies
-  (`k8s/roles/jellyfin/builder.py:DECIDED: under Flux the cap runs in`).
-- **The cap is a mutation Job, `k8s/roles/jellyfin/builder.py:snapshot_cap_job`.** It resolves the volume from
-  the claim's `spec.volumeName`
-  (`k8s/roles/jellyfin/files/jellyfin_snapshot_cap.py:volume_name`) and patches only a differing
-  cap, so a re-run writes nothing
-  (`k8s/roles/jellyfin/tests/test_jellyfin_snapshot_cap.py::test_a_second_run_changes_nothing`).
-  Its Role grants `get` and `patch` on every Longhorn volume, the stated trade, and
-  `k8s/roles/longhorn-reconcile/builder.py:admission_policy` keeps the patch off a volume's owners.
+- **The claim is named in
+  `k8s/roles/longhorn-reconcile/defaults/main.yml:longhorn_reconcile_k8s_snapshot_limit_claims`.**
+  Renaming `jellyfin-config` means renaming it there too
+  (`k8s/roles/longhorn-reconcile/tests/test_longhorn_reconcile_render.py::test_the_cronjob_limits_the_snapshots_of_jellyfins_claim_alone`).
+- **A rebuilt volume stays uncapped for up to an hour**, until the job's next run
+  (`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:DECIDED: the hourly job sets the limit`).
 - **Longhorn picks the number, not you.** It accepts `"0"` or a value no smaller than
-  `Volume.Spec.Size` × 2, so the var stays derived: a hardcoded one goes illegal once the PVC
-  passes half of it, and the webhook then refuses the patch on every deploy
-  (`tests/longhorn/test_jellyfin_snapshot_max_size.py::test_the_cap_stays_legal_when_the_pvc_is_raised`).
-- **A reached cap refuses, it does not prune**, and `k8s/volume-snapshot` snapshots before it
+  `spec.size` × 2, so the job reads the size on each run and a raised PVC needs no edit.
+- **A reached cap refuses, it does not prune**, and `k8s/roles/volume-snapshot/` snapshots before it
   prunes — so a cap tight enough to be hit would latch the deploy and the weekly Longhorn backup
   together, so the cap stays loose. The copy from before the last image change never expires and
   counts toward the cap; the docs page, *Why the snapshot cap is 16 GiB and deliberately loose*,
@@ -115,7 +110,7 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   `warning` with `verify="true"`, so the soak checks it on every revision. Its address is a
   literal, so moving the VIP is an edit to that rule too.
 - **A person merges each image and plugin bump** (`k8s_autodeploy: false`), because the deploy
-  restarts Jellyfin and ends every playback. `k8s/volume-snapshot` snapshots `jellyfin-config`
+  restarts Jellyfin and ends every playback. `k8s/roles/volume-snapshot/` snapshots `jellyfin-config`
   before each deploy, and `scripts/backup/volume_revert.py` restores it. `media-data` is mounted
   but **not** covered by that revert.
 - **The `jellyfin-prepull` Kustomization pulls the images before the `Recreate`**, so the old pod
@@ -140,11 +135,11 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   (`scripts/renderer/builders/edge.py:egress`).
 - SSDP/DLNA discovery is deliberately unsupported: MetalLB's L2 mode does not carry multicast,
   so this pod stays off `hostNetwork`.
-- **`k8s/roles/jellyfin/builder.py:verify` writes jellyfin's two Jobs**, which the renderer emits into
-  `jellyfin-verify`: `verify_job` runs `files/jellyfin_verify.py`, and `snapshot_cap_job` is the
-  snapshot cap above, as a mutation Job. Both specs embed a digest of jellyfin's rendered
-  Deployment, so every change that rolls jellyfin renames them and Flux runs them again.
+- **`k8s/roles/jellyfin/builder.py:verify` writes jellyfin's verify Job**, which the renderer emits
+  into `jellyfin-verify`: `verify_job` runs `files/jellyfin_verify.py`. Its spec embeds a digest of
+  jellyfin's rendered Deployment, so every change that rolls jellyfin renames it and Flux runs it
+  again.
   `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`
-  runs the Job census over them.
-  `docs/services/media/jellyfin-plugins.md`, *What the verify Jobs check*, has the checks and
+  runs the Job census over it.
+  `docs/services/media/jellyfin-plugins.md`, *What the verify Job checks*, has the checks and
   why the VAAPI encode and the HDR tone-mapping check have no Job form.

@@ -26,6 +26,6 @@ updater_poll_interval: 15min
 # it covers the two k3s nodes and structurally cannot reach a host that runs no kubelet.
 #
 # NOTE for whoever adds the next node-exporter host: observability's disk and memory rules
-# (k8s/roles/observability/files/rules/hosts.yaml) name daniel-box and daniel-server
-# literally, one rule per host, so a new host needs its own copies there. This host has its
+# (k8s/roles/observability/files/rules/hosts.yaml) select `job="node"`, the two k3s nodes,
+# so a new host outside that job needs rules of its own there. This host has its
 # own Pi* rules in the same file, with thresholds sized for a 456 MB box.

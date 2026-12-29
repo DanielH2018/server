@@ -5,16 +5,16 @@ services is derived from it. Three consumers read it:
 
 - `tier_entries`: `longhorn_groups.longhorn_r2_claims` takes the volumes backed up daily to
   R2 from the `backup_claims` of the `home-critical` entries it returns.
-- `tier_priority_class`: a tiered role's templates pass `containers_list |
-  tier_priority_class('<role>')` to `pod_shell(...)` instead of a literal PriorityClass.
+- `tier_priority_class`: a tiered role's builder passes `tier_priority_class(ctx["services"],
+  '<role>')` to `pod_shell(...)` instead of a literal PriorityClass.
 - `in_service_tier`: observability's `blackbox-ingress` and `blackbox-extra` probe jobs give a
   home-critical service's target `page_tier: critical`, so its page reaches email as well as
   Discord and the email tier follows the tier field. An ingress probe behind SSO never
   reaches its service, so it stays `warning` in every tier.
 
 `scripts/lib/service_tiers.py` and the docs generators read the same functions the
-renderer runs. `lib.guard_jinja_env` registers each so a `ValueError` reaches the operator as a
-`FilterError` prefixed with the filter's name.
+renderer runs. `lib.guard_jinja_env` registers `in_service_tier`, so its `ValueError` reaches the
+operator as a `FilterError` prefixed with the filter's name.
 """
 
 from collections.abc import Mapping, Sequence

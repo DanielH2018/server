@@ -2,10 +2,12 @@
 
 import json
 import os
+from pathlib import Path
 
 import claude_triage_poll as poll
 import claude_triage_run as run
 import pytest
+from _setup_render import render_component_text
 from _triage_poll_world import T0, poll_once, reads, write_config
 
 FOUND = {"structured_output": {"confidence": "high"}}
@@ -37,6 +39,24 @@ def test_the_count_is_the_newest_runs_in_a_row_without_a_diagnosis(
     for minute, result in enumerate(results):
         _record(tmp_path, f"{9 - minute}", run.classify(result, False), minute)
     assert poll.undiagnosed_runs(tmp_path) == count
+
+
+def test_the_unit_publishes_the_file_and_series_the_poller_writes() -> None:
+    config = render_component_text("claude-code", "claude-triage-config.env.j2")
+    state_dir = dict(line.split("=", 1) for line in config.splitlines() if "=" in line)[
+        "STATE_DIR"
+    ]
+    unit = render_component_text("claude-code", "claude-triage-poll.service.j2")
+    # publish-textfile copies the series named with its prefix to `${prefix%_}.prom`.
+    stem = poll.UNDIAGNOSED_FILE.removesuffix(".prom")
+    assert (
+        f"ExecStopPost=-+/bin/sh /usr/lib/homelab/publish-textfile {stem}_ "
+        f"{state_dir}/{poll.UNDIAGNOSED_FILE}"
+    ) in unit.splitlines()
+    assert poll.UNDIAGNOSED_METRIC.startswith(f"{stem}_")
+    component = Path(poll.__file__).parents[1] / "component.yml"
+    published = f"path: /var/lib/node-exporter-textfile/{poll.UNDIAGNOSED_FILE}"
+    assert published in component.read_text()
 
 
 @pytest.mark.parametrize("runs", [0, 3])

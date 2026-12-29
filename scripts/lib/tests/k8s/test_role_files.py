@@ -1,7 +1,9 @@
-"""`role_files`: a template's lookup path, named from its role, read through the renderer's lookup.
+"""`role_files`: the path a template names from its role, resolved in the renderer's environment.
 
 Run: uv run pytest scripts/lib/tests/k8s/test_role_files.py
 """
+
+from pathlib import Path
 
 import pytest
 
@@ -26,11 +28,13 @@ def _render(role, source: str, **ctx) -> str:
     return env.from_string(source).render(ctx)
 
 
-def test_a_cross_role_file_reads_from_the_named_sibling(tree):
-    source = "{{ lookup('file', role_file('files/a.txt', role='owner')) }}"
-    assert _render(tree, source, role_path=str(tree)) == "owner's a.txt"
+def test_a_cross_role_file_is_named_in_the_sibling_role(tree):
+    source = "{{ role_file('files/a.txt', role='owner') }}"
+    named = Path(_render(tree, source, role_path=str(tree)))
+    assert named.read_text() == "owner's a.txt\n"
 
 
-def test_a_repo_file_reads_from_the_repository_root(tree):
-    source = "{{ lookup('file', repo_file('hosts/lib/host_lib.py')) }}"
-    assert _render(tree, source, role_path=str(tree)) == "HOST = 1"
+def test_a_repo_file_is_named_from_the_repository_root(tree):
+    source = "{{ repo_file('hosts/lib/host_lib.py') }}"
+    named = Path(_render(tree, source, role_path=str(tree)))
+    assert named.read_text() == "HOST = 1\n"

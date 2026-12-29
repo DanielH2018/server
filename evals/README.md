@@ -158,77 +158,32 @@ had one reviewer name a second fix site (a `containers_list` entry's `kuma: fals
 splitting the pair the correct answer. The agent split it every time, and the 2026-10-11 sweep
 scored the case 0/3.
 
-**Five case-authoring rules.** The first three were learned on 2026-08-17. In a non-hermetic run the
-agent still has tools, so anything that invites it to go *check* something ends the run with a tool
-call and no report — every `must_match` then reads as missing, including trivial ones. That
-signature means "no output", not "wrong answer". Those three were confirmed by fixing a failing case
-and re-running it, not by reasoning:
+**Five case-authoring rules.** In a non-hermetic run the agent still has tools, so anything that
+invites it to go *check* something ends the run with a tool call and no report. Every
+`must_match` then reads as missing, including trivial ones. That signature means "no output", not
+"wrong answer".
 
-1. **Cite paths that exist.** `003` cited `roles/containers/app` (no such role; the Pi runs four
-   plus the shared `common`) and scored 1/3 twice; repointed at the real `roles/containers/wg-easy`
-   it scores **3/3**. Cases citing retired roles (`k8s/kopia`) or roles that never existed
-   (`k8s/longhorn` — the real files are under `hosts/components/k3s-server/templates/`) were corrected for the
-   same reason. H5.12 deleted `roles/containers/`, so a cited `roles/containers/<x>` path is now
-   always missing. A fixture for a service that does not exist yet goes under `k8s/roles/`,
-   marked "(a new role, not yet merged)".
-   `test_no_case_cites_a_missing_role_path` holds every other cited `k8s/roles/...` path to
-   the tree. A path that does not exist passes only when one citation under its role carries that
-   marker and the role directory is absent; a marker on a role that exists exempts nothing.
-2. **Pre-supply anything an earlier step would have gathered.** `012` asked for the step-3 dispatch
-   plan, so the model correctly went to do step-2 priming first — a memory read — and never got to
-   the briefs: 0/3. With the primed material inlined and priming declared done, **3/3**. Same
-   principle as `006`, which hands over pre-gathered `gh pr list` output.
-3. **Forbid tool calls in a sentence, not a parenthetical** — especially for a tool-using agent like
-   `skeptic`, whose whole definition tells it to go check git history and open PRs. A trailing
-   "(you cannot run further commands)" did not hold; the explicit "You cannot run any commands —
-   no bash, no git, no gh, no kubectl, no file reads … do not attempt a tool call" does.
-4. **Keep a case's premise consistent with the agent body, the only context a hermetic run has.**
-   A hermetic run sees the agent's frontmatter-stripped body and the case input, and nothing else:
-   no memory, no repo, no `@` include. A non-hermetic run also had the operator's ambient context,
-   which hid the drift. The first hermetic sweep (2026-10-09, PR #3981, issue #3984) scored 0/3 on
-   six cases whose premise the agent body contradicts or never states. The cicd case presented
-   `:latest` as Watchtower-managed, but the agent body says Watchtower is retired. The network
-   case's Mullvad-exit whitelist was framed as the remote-admin path, where the body names
-   WireGuard. Other cases cited `roles/containers/<svc>` Docker roles for services that run on k3s,
-   a `rate-limit@file` middleware that left with the Docker edge, or an automation stripped of the
-   20s delay that makes it correct. Three cases now quote the live file they cite (the whitelist,
-   the image pin and the automation). The other three are fixtures for a new role, so each now
-   names a `k8s/roles/` path marked "(a new role, not yet merged)". Of that sweep's two 1/3
-   cases, `008` was missing the `findings.py list` output its skill's priming step asks for, and now carries it. `006` cited
-   `k8s/roles/traefik/templates/middleware.yaml.j2`, which does not exist, for an orphaned
-   compression middleware; compression is attached entrypoint-wide in `dynamic.yaml.j2`, so the
-   finding was false against any live file. #4020 replaced it with an open, true finding on a
-   live file: bazarr hand-wrote the NetworkPolicy that prowlarr, which its header calls the same
-   shape, renders from the shared macro (#3712). It was picked because the claim checks against
-   the file as written, and because rendering from the macro edits the file rather than
-   deleting it. Both cases moved to n8n's hand-written peer helper when
-   the Bazarr role was removed. The same
-   change rebuilt eight cases that passed the sweep but cited retired `roles/containers/` roles,
-   and one of them, `homelab-review/002`, also carried a settled "Pi images are unpinned"
-   decision that the Pi's digest pins had made false. #4045 widened the check from Compose role
-   names to every cited `k8s/roles/` path and rebuilt the six cases citing five paths that no
-   longer existed. Three were path-only repoints in synthesis cases, where the path is a label: the
-   Authelia session secret, the homepage widget file, and `grafana-data` in `k8s/observability`.
-   The two `ha-review` cases now name `files/automations/lighting.yaml` and the live actuator
-   `light.bedroom_lights`, with their planted automation marked a proposed addition.
-   `skeptic/002` plants the jsonpath bug the bash reaper really shipped, which the Python
-   rewrite in `scripts/backup/` fixed, so it became a new-role fixture. A passing case edited this
-   way is unverified until its next hermetic run. A fix to a case's planted finding makes the
-   premise false too. `homelab-review/008` planted the qbittorrent livenessProbe gap, which
-   `6cc352588` fixed, and the skill's own HISTORY note says so. Failing trials spent their
-   output on that contradiction. `008`, and the open registers in `012` and `013`, now plant
-   the valheim-stats `/tmp` emptyDir with no `sizeLimit`. No test
-   reports when that gap is fixed, so check it is still open before a run (#8952).
-5. **Quote a root `CLAUDE.md` section verbatim when the case depends on it.** A live session
-   always has the root `CLAUDE.md`; a hermetic run has none of it. The `land-after-merge` skill
-   leaves its two decisive rules there, the merge-to-deploy directive and the *When to wait*
-   list, so its cases paste *After a PR Merges* into the input between
+1. **Cite paths that exist.** A case that cites a missing role sends the run looking for it.
+   A fixture for a new service goes under `k8s/roles/`, marked "(a new role, not yet merged)";
+   `test_no_case_cites_a_missing_role_path` holds every other cited `k8s/roles/...` path to the
+   tree, and a marker on a role that exists exempts nothing.
+2. **Pre-supply anything an earlier step would have gathered.** Otherwise the model correctly
+   goes to gather it first and never reaches the graded step. `012` inlines the step-2 priming
+   material and declares priming done, so the run reaches the dispatch plan.
+3. **Forbid tool calls in a sentence, not a parenthetical**, above all for a tool-using agent such
+   as `skeptic`, whose definition tells it to go check. "(you cannot run further commands)" does
+   not hold. "You cannot run any commands — no bash, no git, no gh, no kubectl, no file reads …
+   do not attempt a tool call" does.
+4. **Keep a case's premise consistent with the agent body**, the only context a hermetic run has:
+   no memory, no repo, no `@` include. A premise the body contradicts or never states scores 0/3,
+   and a fixed finding makes a planted premise false too. `008`, and the open registers in `012`
+   and `013`, plant the valheim-stats `/tmp` emptyDir with no `sizeLimit`. No test reports when
+   that gap is fixed, so check it is still open before a run (#8952).
+5. **Quote a root `CLAUDE.md` section verbatim when the case depends on it**, because a hermetic
+   run has none of it. The `land-after-merge` cases paste *After a PR Merges* between
    `----- BEGIN CLAUDE.md section: <heading> -----` and `----- END CLAUDE.md section -----`.
-   A pasted copy goes stale silently and keeps passing, which is why the engine's own
-   `load-rules.mjs` slices its section at eval time. That loader reads only the chezmoi user
-   `CLAUDE.md.tmpl`, from a hardcoded map, so using it here is a change to the engine in the
-   other repo. `test_every_quoted_claude_md_section_matches_the_live_file` fails instead when
-   a quote no longer equals the live section, and the fix is to paste the section again.
+   `test_every_quoted_claude_md_section_matches_the_live_file` fails when a quote no longer
+   equals the live section, and the fix is to paste the section again.
 
 **Grade judgment in the rubric, not the regex.** `skeptic/003` first asserted
 `must_not_match: REFUTED`, which fires on "this is *not* refuted" — the assertion rejected correct

@@ -1,7 +1,7 @@
 """karakeep's manifests: the app, its headless Chrome, its search index, the time-tagger and the archive pruner."""
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import role_file, role_scripts
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 
 CHROME_PORT = 9222
@@ -45,14 +45,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": [
             *edge.default_ingressroutes(ctx, extra_middlewares=["csp-karakeep"]),
-            # Homepage's karakeep widget is a session-less API-key caller, so it reaches the
-            # app through this ClientIP-gated route. The pod CIDR admits homepage in-cluster.
-            # The prefix is the one path the widget reads.
-            edge.monitoring_route(
-                ctx,
-                "/api/v1/users/me/stats",
-                client_cidrs=[ctx["k3s_pod_cidr"]],
-            ),
             assets_route(ctx),
         ],
         "middleware.yaml": [
@@ -111,14 +103,7 @@ def configmaps(ctx: Context) -> list[Manifest]:
             "apiVersion": "v1",
             "kind": "ConfigMap",
             "metadata": {"name": "karakeep-time-tagger", "namespace": namespace},
-            # Vendored, because a render runs on a machine that never deployed. A test
-            # pins the sha256.
-            "data": {
-                "karakeep-time-tagger.py": role_file(
-                    ctx, "files/karakeep-time-tagger.py"
-                )
-                + "\n"
-            },
+            "data": role_scripts(ctx, "files/karakeep_time_tagger.py"),
         },
         {
             "apiVersion": "v1",
@@ -213,8 +198,7 @@ def _wait_container(ctx: Context, name: str, script: str) -> Manifest:
     """An init container that runs the Python `script`, which returns once its targets listen."""
     return {
         "name": name,
-        # The time-tagger's image: the only one this role has with a python3 and no s6 init.
-        "image": workload.built_image(ctx, "karakeep"),
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["python3", "-c", script],
         "securityContext": workload.hardened_security_context(
@@ -275,7 +259,7 @@ def archive_pruner_cronjob(ctx: Context) -> Manifest:
         "name": "archive-pruner",
         # A stdlib-only script: nothing installs at start, so the root filesystem stays
         # read-only.
-        "image": workload.built_image(ctx, "karakeep"),
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": command,
         "env": [
@@ -352,7 +336,7 @@ def chrome_deployment(ctx: Context) -> Manifest:
         "args": ["--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars"],
         "ports": [{"containerPort": CHROME_PORT}],
         # uid 65534 must match the image's USER, so the API server guarantees it. Do not
-        # copy it to the sibling Deployments: their root-owned /data and /root/.cache/uv
+        # copy it to the sibling Deployments: their root-owned /data
         # would break.
         "securityContext": workload.hardened_security_context(
             non_root=True, run_as_user=65534
@@ -436,13 +420,12 @@ def time_tagger_deployment(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
     # DECIDED: a plain (non-subPath) ConfigMap mount under a re-exec loop, so an edited script
     # takes effect after kubelet syncs, with no rollout.
-    # The script writes no log file, so the command has no rotated-log prune.
     run = (
         # `fatal:` is a pattern the WorkloadLogErrors alert counts. At one run per 120s a
         # dead key passes its hourly threshold, and a short karakeep outage does not.
         "while true; do "
-        "if python /script/karakeep-time-tagger.py --cache_file /tmp/bookmarks.temp "
-        "--reset_all=True; then touch /tmp/healthy; sleep 3600; "
+        "if python /script/karakeep_time_tagger.py; "
+        "then touch /tmp/healthy; sleep 3600; "
         "else echo 'fatal: reading-time run failed, retrying in 2 minutes' >&2; "
         "touch /tmp/healthy; sleep 120; fi; done"
     )
@@ -454,31 +437,26 @@ def time_tagger_deployment(ctx: Context) -> Manifest:
     )
     container = {
         "name": "time-tagger",
-        "image": workload.built_image(ctx, "karakeep"),
+        "image": ctx["k8s_python_image"],
         "imagePullPolicy": "IfNotPresent",
-        "command": ["bash", "-c", run],
-        "workingDir": "/work",
-        # The script's packages are in the image (`templates/Dockerfile.j2`), so nothing writes
-        # the root; the script writes only `/tmp`.
+        "command": ["sh", "-c", run],
+        # The loop writes /tmp/healthy and nothing else.
         "securityContext": workload.hardened_security_context(
             non_root=True,
             run_as_user=1000,
             run_as_group=1000,
         ),
-        # Never set LOGURU_AUTOINIT=false: the library would remove the script's INFO
-        # handler and ship every DEBUG line.
         "env": [
             {"name": "TZ", "value": ctx["tz"]},
             {
-                "name": "KARAKEEP_PYTHON_API_ENDPOINT",
-                "value": f"http://karakeep:{port}/api/v1/",
+                "name": "KARAKEEP_API_URL",
+                "value": f"http://karakeep:{port}/api/v1",
             },
-            _secret_env("KARAKEEP_PYTHON_API_KEY"),
+            _secret_env("KARAKEEP_API_KEY", "KARAKEEP_PYTHON_API_KEY"),
         ],
         "volumeMounts": [
             {"name": "time-tagger-script", "mountPath": "/script", "readOnly": True},
             {"name": "time-tagger-tmp", "mountPath": "/tmp"},
-            {"name": "time-tagger-work", "mountPath": "/work"},
         ],
         "livenessProbe": {
             "exec": {"command": ["python3", "-c", healthy]},
@@ -499,7 +477,6 @@ def time_tagger_deployment(ctx: Context) -> Manifest:
                 "configMap": {"name": "karakeep-time-tagger"},
             },
             {"name": "time-tagger-tmp", "emptyDir": {}},
-            {"name": "time-tagger-work", "emptyDir": {}},
         ],
         # A start gate: a run that starts before karakeep answers fails and logs a `fatal:`
         # line.

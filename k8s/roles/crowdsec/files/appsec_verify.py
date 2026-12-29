@@ -11,12 +11,11 @@ homelab.
 A total crowdsec outage belongs to the monitors that already own it: the cluster scrape job, and
 the `k8s-workloads` rules `K8sDeploymentZeroAvailable` and `K8sContainerCrashLooping` for the
 pod. When `cscli lapi status` fails, this check exits 0 with a message saying it deferred, so the
-tile's heartbeat survives an engine restart without paging the same cause three times.
+check's verdict stays green through an engine restart and one cause does not page three times.
 
-It was `crowdsec-appsec-verify.sh`, a daniel-box root cron that ran `cscli` through `k3s kubectl
-exec`, until H2.4b. It runs every 15 minutes in the `crowdsec-jobs` sidecar of the crowdsec pod,
-started by `crowdsec_jobs.py`, which exports this module's exit code as the job's verdict
-gauge and logs its last stdout line.
+It runs every 15 minutes in the `crowdsec-jobs` sidecar of the crowdsec pod, started by
+`crowdsec_jobs.py`, which exports this module's exit code as the job's verdict gauge and logs
+its last stdout line.
 
 Usage:
 

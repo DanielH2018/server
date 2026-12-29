@@ -13,17 +13,17 @@
   either is out of contract, and they run from the checkout, so this component ships nothing of
   theirs (tests/longhorn/test_longhorn_reap_never_scheduled.py).
 - **Mode (explicit and reversible):** each timer's enable link arms it. Dropping the component stops
-  the timers on the install that drops it. `k3s_etcd_restore_drill_armed` arms the weekly drill and the unit that seeds its first verdict,
-  which runs `--list-only` here. `systemctl stop <timer>` stops one until the next install.
+  the timers on the install that drops it. `k3s_etcd_restore_drill_armed` arms the weekly drill, which runs
+  `--list-only` here. `systemctl stop <timer>` stops one until the next install.
 - **Authoritative sources:** the Longhorn objects through the read-only kubeconfig, the journal, the
   installed etcd drop-in, the root filesystem, the cluster token file, and for the retention sweep
   the B2 bucket's Object Lock setting and its listing.
 - **Abort valves:** the boot grace in the two */10 checks, and the reader's own per-call deadlines.
   The retention sweep's valve is the key: a key without `writeFileRetentions` blocks it.
 - **Required evidence, every run:** a check textfile that a Prometheus rule reads, and a
-  Healthchecks.io ping. The retention sweep is the exception: it only touches a fire stamp. Checks 9 and 10 parse the text of its journal line, so a change to that
-  text edits the parser in the same change;
-  `docs/hosts/k3s-node-plane-crons-and-incidents.md` names the regex and the file.
+  Healthchecks.io ping. The retention sweep is the exception: only a run that exits 0 writes its
+  textfile, and it pings nothing. A failed run goes to `OnFailure=homelab-retry@`, and
+  `CheckNotReporting` pages a sweep that stopped.
 - **Next-run review:** read `journalctl -t b2-retention` before widening the sweep's scope.
 
 ENFORCED: hosts/lib/tests/host_baselines/test_box_k3s_host_half.py, and the tests in this component's `tests/`.
