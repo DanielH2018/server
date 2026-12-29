@@ -248,11 +248,6 @@ class Issue:
         except ValueError:
             return None
 
-    def deferred_on(self, today: date) -> bool:
-        """Whether this issue is withheld on ``today``. `not-before: D` means workable ON D."""
-        day = self.not_before
-        return day is not None and today < day
-
     @property
     def open_blockers(self) -> list[str]:
         """The still-open issues blocking this one, as `#n` or `owner/repo#n`, sorted.

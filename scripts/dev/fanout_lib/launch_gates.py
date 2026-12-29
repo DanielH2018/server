@@ -33,12 +33,9 @@ from dev.fanout_lib.target import SERVER
 from dev.fanout_lib.transport import Tools, error_text, read_host
 from dev.findings_lib.cited_refs import cited_paths
 from dev.findings_lib.solo_only import solo_only_reasons
-from lib.inventory_lists import LANDING_HOST
 from lib.cli_help import error, warn
 from lib.role_paths import VALUES_PATH
 
-# The host `fanout.py place` runs on; moving the orchestrator makes this name the wrong host.
-LOCAL_HOST = LANDING_HOST
 # Each agent reserves RESERVATION_BYTES of its host, and this limit stacks across runs: a second
 # launch measures memory the first run's agents have not yet grown into. Counted from the
 # run manifests, less batches whose unit has stopped.
@@ -166,7 +163,7 @@ def over_live_batch_cap(
     for _, host in placed:
         new[host] = new.get(host, 0) + 1
     over = False
-    # DECIDED: no LOCAL_HOST exemption. A local agent spends no ssh connection, but it uses
+    # DECIDED: the local host is not exempt. A local agent spends no ssh connection, but it uses
     # memory exactly as a remote one does.
     for host, n in sorted(new.items()):
         standing = still_running(live.get(host, []), states.get(host, ""))
