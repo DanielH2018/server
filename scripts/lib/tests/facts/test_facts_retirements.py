@@ -22,19 +22,33 @@ def _places(repo):
     return left.places
 
 
-def test_a_landed_migration_leaves_no_reference_to_what_it_retired():
-    found = census(REPO)
-    assert "Python builders for the cluster render" in {
-        left.manifest.milestone for left in found
-    }
-    leftovers = {
+def _leftovers(repo):
+    """The names each landed manifest retired that the tree still references, by manifest."""
+    return {
         left.manifest.path: {name: refs for name, refs in left.places.items() if refs}
-        for left in found
+        for left in census(repo)
         if left.manifest.landed and left.total
     }
+
+
+def test_a_landed_migration_leaves_no_reference_to_what_it_retired():
+    leftovers = _leftovers(REPO)
     assert not leftovers, (
         f"a landed migration still has references to what it retired: {leftovers}"
     )
+
+
+def test_a_reference_left_by_a_landed_migration_is_flagged(tmp_path):
+    repo = init_repo(tmp_path)
+    commit(
+        repo,
+        "last slice",
+        **{
+            _MANIFEST: _TEXT.replace("landed: false", "landed: true"),
+            "scripts/render.py": "import widget_shim\n",
+        },
+    )
+    assert _leftovers(repo) == {_MANIFEST: {"widget_shim": ["scripts/render.py:1"]}}
 
 
 def test_each_reference_in_a_file_or_a_path_is_flagged(tmp_path):

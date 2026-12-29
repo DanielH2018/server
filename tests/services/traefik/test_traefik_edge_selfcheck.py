@@ -30,7 +30,6 @@ from lib.json_types import as_object
 from _k8s_render import (
     host_context,
     render_role_template,
-    render_texts,
     traefik_static_config,
 )
 
@@ -198,14 +197,3 @@ def test_the_route_is_a_traefik_service_not_a_kubernetes_one() -> None:
     for service in _selfcheck_route()["spec"]["routes"][0]["services"]:
         assert service["kind"] == "TraefikService", service
         assert "port" not in service, service
-
-
-def test_without_crowdsec_neither_the_probe_nor_its_route_ships() -> None:
-    """The two gates sit in different files. A probe with no router never passes, so turning the
-    bouncer off would take the single Traefik pod, and the edge, down."""
-    off = {"traefik_k8s_manage_crowdsec": False}
-    files = {
-        name: text for _role, name, text in render_texts(off, only=frozenset({_ROLE}))
-    }
-    assert "edge-selfcheck-ingressroute.yaml" not in files
-    assert "startupProbe" not in _traefik_container(files["deployment.yaml"])

@@ -249,9 +249,9 @@ def load_longhorn_tier_lists(
     resolve over: a tier key it already holds as a list wins, which is how a test injects one.
     That dict sits under `group_vars`, the way `Estate.role_vars` layers a setup
     role, so a shared vars file's override of a tier list reaches the catalogue and the
-    glance blocks as it reaches Ansible. `group_vars` defaults to the repo's own;
-    `k3s_defaults` stays a file path so a test or `service_catalog --k3s-defaults` can
-    inject one. `entries` is the `containers_list` the role's R2 expression derives from;
+    glance blocks as it reaches a render. `group_vars` defaults to the repo's own;
+    `k3s_defaults` stays a file path so a test can inject one. `entries` is the
+    `containers_list` the role's R2 expression derives from;
     a caller reading an injected inventory passes its k8s entries, or the R2 set is the
     repo's.
     """
@@ -405,7 +405,7 @@ def backup_tier(
 def owner_stance(tags: str = "") -> str:
     """What applies a k8s service, as one clause.
 
-    The glance prints it in place of the deploy tag, because no Ansible path deploys such a tag.
+    The glance prints it in place of the deploy tag, because no command deploys such a tag.
 
     Args:
         tags: the entry's deploy tags, comma-joined. When given, the gate names them as a

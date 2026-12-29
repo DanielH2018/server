@@ -24,7 +24,7 @@ def test_every_snapshot_role_restores_its_own_replicas() -> None:
 
     Only the apply that follows brings them back, and only from an explicit replica count.
     """
-    # fact: k8s/roles/navidrome/CLAUDE.md#Parking it again
+    # fact: k8s/roles/navidrome/CLAUDE.md#At a glance
     roles = _snapshot_roles()
     # A floor, only a sanity check on the reader; the guard below is the loop.
     assert len(roles) >= 13, (

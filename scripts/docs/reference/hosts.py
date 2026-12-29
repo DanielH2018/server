@@ -2,10 +2,8 @@
 """Generate docs/reference/hosts.md — the hosts and what each one is.
 
 STATIC PARSING ONLY. Reads hosts/*/vars.yml, k8s/services.yml and each
-hosts/<host>/package.yml with yaml.safe_load and plain text parsing, never `ansible` or
-`kubectl`. A fresh worktree has
-no Ansible collections installed, and the inventory contains SOPS lookups that do not
-render outside a real deploy.
+hosts/<host>/package.yml with yaml.safe_load and plain text parsing, never a live host or
+`kubectl`, so it runs from a fresh worktree with no age key and no cluster credential.
 
 A fact with no machine-readable source prints its reason rather than a guess, following
 the convention scripts/docs/service_catalog.py sets.

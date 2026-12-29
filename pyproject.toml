@@ -592,7 +592,6 @@ extraPaths = [
   "k8s/roles/prowlarr/files",
   "k8s/roles/headlamp/files",
   "k8s/roles/observability/files",
-  "k8s/roles/media-volume/files",
   "k8s/roles/jellyfin/files",
   "k8s/roles/netpol-baseline/files",
   "k8s/roles/system-upgrade/files",

@@ -1,8 +1,7 @@
-"""The host_packages test image: when build-image.sh pulls the pin, builds, or publishes.
+"""The host_packages test image: when build-image.sh pulls, builds, or publishes.
 
-`build-image.sh` runs from a copy of its directory against a stub `docker`, so each test writes
-its own image.pins and reads the argv a real run would pass. Only
-the publisher pushes an image, and only from master.
+`build-image.sh` runs from a copy of its directory against a stub `docker`, so each test reads the
+argv a real run would pass. Only the publisher pushes an image, and only from master.
 
 Run: uv run pytest tests/repo/ci_workflows/test_host_test_image.py
 """
@@ -35,12 +34,11 @@ def _tag() -> str:
 def _build(
     tmp_path: Path,
     *args: str,
-    pins: str,
     pullable: tuple[str, ...] = (),
     inspect: str = "missing",
     label: str | None = None,
 ) -> tuple[subprocess.CompletedProcess, list[str]]:
-    """Run build-image.sh 26.04 with `pins` as image.pins, returning the result and each docker argv.
+    """Run build-image.sh 26.04, returning the result and each docker argv.
 
     A `docker pull` succeeds only for a ref in `pullable`, and a pulled image carries `label` as
     its Dockerfile hash, this Dockerfile's by default.
@@ -49,7 +47,6 @@ def _build(
     context.mkdir()
     for name in ("build-image.sh", "Dockerfile"):
         shutil.copy2(CONTEXT / name, context / name)
-    (context / "image.pins").write_text(pins)
     calls = tmp_path / "calls"
     pull_cases = "".join(f'  "pull {ref}") exit 0 ;;\n' for ref in pullable)
     docker = f"""#!/bin/bash
@@ -60,7 +57,6 @@ case "$1 $2" in
     [[ "$*" == *Labels* ]] && {{ echo "{label or _inputs()}"; exit 0; }}
     echo "{IMAGE}@{DIGEST}" ;;
   "buildx imagetools")
-    [[ "$*" == *--format* ]] && {{ echo {DIGEST}; exit 0; }}
     case "{inspect}" in
       exists) exit 0 ;;
       missing) echo "ERROR: ghcr.io/x: not found" >&2; exit 1 ;;
@@ -75,14 +71,6 @@ esac
     return result, calls.read_text().splitlines()
 
 
-def _matching_pins() -> str:
-    return f"inputs {_inputs()}\n26.04-arm64 {DIGEST}\n"
-
-
-def _stale_pins() -> str:
-    return f"inputs {'0' * 64}\n26.04-arm64 {DIGEST}\n"
-
-
 def _docker_verbs(calls: list[str]) -> list[str]:
     """Each call's verb, with the inspect that names a pulled digest left out."""
     return [
@@ -92,52 +80,43 @@ def _docker_verbs(calls: list[str]) -> list[str]:
     ]
 
 
-def test_a_pin_for_this_dockerfile_pulls_by_digest_and_never_builds(
+def test_a_published_tag_of_this_dockerfile_is_pulled_and_nothing_is_built(
     tmp_path: Path,
 ) -> None:
-    pinned = f"{IMAGE}@{DIGEST}"
-    result, calls = _build(tmp_path, pins=_matching_pins(), pullable=(pinned,))
+    result, calls = _build(tmp_path, pullable=(_tag(),))
     assert result.returncode == 0, result.stderr
     assert [c for c in calls if not c.startswith("inspect ")] == [
-        f"pull {pinned}",
-        f"tag {pinned} homelab-host-test:26.04",
+        f"pull {_tag()}",
+        f"tag {_tag()} homelab-host-test:26.04",
     ]
 
 
 def test_a_tag_built_from_another_dockerfile_is_refused_and_built(
     tmp_path: Path,
 ) -> None:
-    result, calls = _build(
-        tmp_path, pins=_stale_pins(), pullable=(_tag(),), label="0" * 64
-    )
+    result, calls = _build(tmp_path, pullable=(_tag(),), label="0" * 64)
     assert result.returncode == 0, result.stderr
     assert f"tag {_tag()} homelab-host-test:26.04" not in calls
     assert _docker_verbs(calls)[-1] == "buildx build"
     assert "is not used" in result.stdout
 
 
-def test_a_failed_pinned_pull_builds_and_never_pulls_the_tag(
-    tmp_path: Path,
-) -> None:
-    result, calls = _build(tmp_path, pins=_matching_pins(), pullable=(_tag(),))
+def test_a_tag_that_does_not_pull_is_built(tmp_path: Path) -> None:
+    result, calls = _build(tmp_path)
     assert result.returncode == 0, result.stderr
-    assert calls[0] == f"pull {IMAGE}@{DIGEST}"
-    assert f"pull {_tag()}" not in calls
-    assert calls[1].startswith("buildx build --load")
-    assert "Pulling the pinned" in result.stdout
+    assert _docker_verbs(calls) == ["pull", "buildx build"]
 
 
 def test_a_publish_never_rebuilds_a_tag_that_exists(tmp_path: Path) -> None:
-    result, calls = _build(tmp_path, "--publish", pins="inputs -\n", inspect="exists")
+    result, calls = _build(tmp_path, "--publish", inspect="exists")
     assert result.returncode == 0, result.stderr
     assert not any(call.startswith(("buildx build", "push")) for call in calls)
-    assert result.stdout.splitlines()[-1] == f"26.04-arm64 {DIGEST}"
 
 
 def test_a_publish_that_cannot_tell_whether_the_tag_exists_pushes_nothing(
     tmp_path: Path,
 ) -> None:
-    result, calls = _build(tmp_path, "--publish", pins="inputs -\n", inspect="error")
+    result, calls = _build(tmp_path, "--publish", inspect="error")
     assert result.returncode == 1
     assert not any(call.startswith(("buildx build", "push")) for call in calls)
     assert "503" in result.stderr

@@ -140,7 +140,6 @@ session:
 {% endif %}
 {# A Jinja comment, not YAML: a YAML comment in this file changes the rendered Secret and
    restarts the pod. #}
-{% if authelia_k8s_manage_oidc | bool %}
 # The portal answers on ONE name per scope — auth.local.<domain> on the LAN, auth.<domain>
 # publicly — and both are the session cookies' authelia_url, which OIDC authorize
 # redirects through.
@@ -150,7 +149,7 @@ identity_providers:
     jwks:
 {# The signing key is a file from Secret authelia-oidc-jwk, which builder.py writes and
    mounts at /oidc-jwk. Authelia's `template` config filter, which
-   X_AUTHELIA_CONFIG_FILTERS enables in the same lever, runs Go templating over this whole
+   X_AUTHELIA_CONFIG_FILTERS enables, runs Go templating over this whole
    file at start. `secret` reads the file and trims its trailing newlines. `{{-` deletes the
    whitespace back to the `|`, and `nindent 10` starts the PEM on a fresh line with each line
    indented to the block, so the block scalar's clip ends the value in one newline. Before the filter runs, the line is the block's string
@@ -367,7 +366,6 @@ identity_providers:
         consent_mode: 'explicit'
         # A public client authenticates with no secret at the token endpoint.
         token_endpoint_auth_method: 'none'
-{% endif %}
 {% endif %}
 regulation:
   # By address, so failed logins from one place never lock the account everywhere.

@@ -1,8 +1,6 @@
-"""Every pod in the two fenced namespaces is under the baseline policy or exempt from it.
+"""The pods exempt from the baseline policy are the declared ones, each under its own policy.
 
-`k8s/roles/netpol-baseline` fences every pod that carries no `netpol-baseline-exempt` label. Its
-`label` rollback scope fences the pods that carry `netpol-baseline: enforced` instead, so each pod
-carries exactly one of the two.
+`k8s/roles/netpol-baseline` fences every pod that carries no `netpol-baseline-exempt` label.
 
 Read from the rendered POD TEMPLATE, because a NetworkPolicy does not look at a workload's
 `spec.selector`.
@@ -15,34 +13,12 @@ from _helpers import K8S_ROLES
 from lib import yaml_fast
 from lib.json_types import as_object
 
-LABEL = ("netpol-baseline", "enforced")
 POD_KINDS = {"Deployment", "DaemonSet", "StatefulSet", "CronJob", "Job"}
-FENCED_NAMESPACES = {"homelab", "observability"}
-
-# Fenced under the `namespace` scope, and open under the `label` rollback.
-UNLABELLED = {
-    "longhorn-restore-drill": "the drill pod serves nothing, so it has no port to fence",
-}
 
 
 def _pod_template_labels(doc: dict) -> dict:
     """The labels a Deployment or CronJob actually stamps onto its pods."""
     return (pod_template(doc).get("metadata") or {}).get("labels", {})
-
-
-def test_every_pod_carries_the_baseline_label_or_the_exemption() -> None:
-    carried = {
-        doc["metadata"]["name"]: [
-            key
-            for key, value in (LABEL, EXEMPT_LABEL)
-            if _pod_template_labels(doc).get(key) == value
-        ]
-        for _role, _tpl, doc in rendered_docs()
-        if doc["kind"] in POD_KINDS and _namespaced(doc) in FENCED_NAMESPACES
-    }
-    assert carried["pihole-2"] == carried["prometheus"] == [LABEL[0]]
-    assert carried["karakeep-meilisearch"] == [LABEL[0]]
-    assert {n for n, labels in carried.items() if len(labels) != 1} == set(UNLABELLED)
 
 
 # The baseline fences every pod that does not carry `netpol-baseline-exempt`.

@@ -167,7 +167,7 @@ ROWS = (
             Subject("b.yml", "# src: test_commented.py is not a ship\n"),
             Subject("c.yml", "{# test_render.py pins this block #}\n"),
         ),
-        min_matches=20,
+        min_matches=19,
         # Two ConfigMap-inlined scripts.
         must_find=frozenset(
             {
@@ -238,7 +238,7 @@ ROWS = (
         count=lambda s: len(_bespoke_policies(s.text)),
         red=(Subject("builder.py", _FENCE_WITHOUT_A_MARKER),),
         green=(Subject("builder.py", _FENCE_WITH_A_MARKER),),
-        min_matches=15,
+        min_matches=13,
         must_find=frozenset({"k8s/roles/netpol-baseline/builder.py"}),
     ),
     Census(
