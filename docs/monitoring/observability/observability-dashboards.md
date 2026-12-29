@@ -20,7 +20,7 @@ To save a board you edited in the Grafana UI back to the role's JSON, run
 
 `Apps/qui-overview.json` is a hand import of
 `https://getqui.com/examples/qui-grafana-dashboard.json`. To refresh it, download that file, drop
-`__inputs` and `__requires`, set `id` to null, replace `${DS_PROMETHEUS}` with `EGdsQqhVk`, and write
+`__inputs` and `__requires`, set `id` to null, replace `${DS_PROMETHEUS}` with `prometheus`, and write
 it with `export_grafana_dashboards.py:dump`. Then redo the one hand edit: the *Collection errors
 (5m)* panel reads `increase(...[5m])`, because upstream's `sum_over_time` adds up a cumulative
 counter. The four tracker panels can be empty without a fault when qBittorrent holds no torrents.

@@ -20,7 +20,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Prometheus self-scrape of the collector DaemonSet. up=1 means that node's loopback OTLP listener is reachable to be scraped — it says nothing about whether Claude Code on that host is actually sending anything (see the two panels below).",
       "gridPos": {
@@ -92,7 +92,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "The metrics pipeline's own per-node coverage — both nodes should appear once each has run a session. daniel-server was absent from this series entirely until 2026-08-22, and from the logs too, while its collector was up and its settings.json was correct. The cause was never the pipeline: Claude Code on that host could not start a session at all, exiting 'Failed to authenticate: OAuth session expired and could not be refreshed'. Re-auth fixed it the same day and both signals arrived within minutes. Keep the lesson, not the incident: a node flat at zero here is unauthenticated or idle before it is broken — run `claude -p` on it before investigating its collector. Confirm with: otelq metric 'sum by (node) (claude_code_session_count_total)' --rows",
       "fieldConfig": {
@@ -139,7 +139,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Same claude_code_token_usage series as the main Claude Code board, broken down by node instead of model/type — the dimension that board doesn't carry. A node missing here has run no session in the window, not necessarily nothing at all — see the coverage panel above.",
       "fieldConfig": {

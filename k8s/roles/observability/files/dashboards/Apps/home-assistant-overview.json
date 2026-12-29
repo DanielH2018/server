@@ -19,7 +19,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Home Assistant's exporter reports an unavailable entity and an unknown one alike, so no value can mean a device that is offline or a sensor that has not reported yet. Buttons, scenes, events and write-only settings are left out, because they have no value until someone uses them.",
       "fieldConfig": {
@@ -47,7 +47,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "count(hass_entity_available == 1)",
           "legendFormat": "with a value",
@@ -56,7 +56,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "count(hass_entity_available{domain!~\"button|conversation|event|number|scene|select|text\"} == 0) or 0 * count(hass_entity_available)",
           "legendFormat": "no value",
@@ -69,7 +69,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Home Assistant's exporter reports an unavailable entity and an unknown one alike, so no value can mean a device that is offline or a sensor that has not reported yet. Buttons, scenes, events and write-only settings are left out, because they have no value until someone uses them.",
       "gridPos": {
@@ -83,7 +83,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_entity_available{domain!~\"button|conversation|event|number|scene|select|text\"} == 0",
           "format": "table",
@@ -111,7 +111,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -172,7 +172,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_sensor_battery_percent",
           "format": "table",
@@ -221,7 +221,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "gridPos": {
         "h": 8,
@@ -234,7 +234,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum(rate(hass_state_change_total[$__rate_interval]))",
           "legendFormat": "state changes/s",
@@ -247,7 +247,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Home Assistant's exporter adds one to this counter each time an automation's state is written, which is once when a run starts and once when it ends, so the query halves the rate.",
       "gridPos": {
@@ -261,7 +261,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "topk(10, rate(hass_automation_triggered_count_total[$__rate_interval]) / 2)",
           "legendFormat": "{{friendly_name}}",
@@ -286,7 +286,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -305,7 +305,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_sensor_temperature_celsius",
           "legendFormat": "{{friendly_name}}",
@@ -318,7 +318,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -337,7 +337,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_sensor_humidity_percent",
           "legendFormat": "{{friendly_name}}",
@@ -350,7 +350,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -386,7 +386,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_sensor_carbon_dioxide_ppm",
           "legendFormat": "{{friendly_name}}",
@@ -399,7 +399,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -418,7 +418,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_sensor_illuminance_lx",
           "legendFormat": "{{friendly_name}}",
@@ -431,7 +431,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "gridPos": {
         "h": 8,
@@ -444,7 +444,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_sensor_pm25_u0xb5g_per_mu0xb3",
           "legendFormat": "PM2.5 {{friendly_name}}",
@@ -453,7 +453,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_sensor_pm10_u0xb5g_per_mu0xb3",
           "legendFormat": "PM10 {{friendly_name}}",
@@ -462,7 +462,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_sensor_pm1_u0xb5g_per_mu0xb3",
           "legendFormat": "PM1 {{friendly_name}}",
@@ -475,7 +475,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Outdoor air, not the bedroom's. The colours are the EPA's bands: good to 50, moderate to 100, unhealthy for sensitive groups to 150, unhealthy to 200, then very unhealthy.",
       "fieldConfig": {
@@ -521,7 +521,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_sensor_aqi_None",
           "legendFormat": "{{friendly_name}}",
@@ -546,7 +546,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -567,7 +567,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_light_brightness_percent",
           "legendFormat": "{{friendly_name}}",
@@ -576,7 +576,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_switch_attr_brightness_pct",
           "legendFormat": "{{friendly_name}}",
@@ -589,7 +589,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Fan speed, and 0 while the fan is off. Home Assistant keeps the last speed on a fan that is off.",
       "fieldConfig": {
@@ -611,7 +611,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_fan_speed_percent * on (entity, friendly_name) hass_fan_state",
           "legendFormat": "{{friendly_name}}",
@@ -624,7 +624,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -663,7 +663,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_switch_state",
           "legendFormat": "{{friendly_name}}",
@@ -672,7 +672,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_fan_state",
           "legendFormat": "{{friendly_name}}",
@@ -697,7 +697,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -716,7 +716,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_sensor_power_w",
           "legendFormat": "{{friendly_name}}",
@@ -729,7 +729,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "How far each meter's running total moved over the dashboard's time range. The UPS figure is an estimate from its load.",
       "fieldConfig": {
@@ -759,7 +759,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max_over_time(hass_sensor_energy_kwh[$__range]) - min_over_time(hass_sensor_energy_kwh[$__range])",
           "instant": true,
@@ -774,7 +774,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -793,7 +793,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_sensor_voltage_v",
           "legendFormat": "{{friendly_name}}",
@@ -818,7 +818,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "gridPos": {
         "h": 8,
@@ -831,7 +831,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_person_state",
           "legendFormat": "{{friendly_name}}",
@@ -840,7 +840,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "hass_device_tracker_state",
           "legendFormat": "{{friendly_name}}",
@@ -853,7 +853,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "gridPos": {
         "h": 8,
@@ -866,7 +866,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "count(hass_person_state == 1) or 0 * count(hass_person_state)",
           "legendFormat": "home",

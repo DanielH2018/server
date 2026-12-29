@@ -20,7 +20,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "PSI memory.pressure, as the percent of wall time the cgroup spent stalled. `full` means EVERY task in the cgroup was stalled on memory — no forward progress at all; `some` means at least one was. ClaudeCgroupMemoryStalled fires when `full` holds over 10% for 10 minutes. This is the signal that would have narrated the 2026-09-05 incident: the claude-rc cgroup stalled in reclaim for about ten minutes before anything downstream failed.",
       "fieldConfig": {
@@ -58,7 +58,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "rate(claude_cgroup_memory_pressure_stalled_usec_total{kind=\"full\",origin=~\"$origin\"}[5m]) / 10000",
           "legendFormat": "{{origin}} {{cgroup}} full",
@@ -67,7 +67,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "rate(claude_cgroup_memory_pressure_stalled_usec_total{kind=\"some\",origin=~\"$origin\"}[5m]) / 10000",
           "legendFormat": "{{origin}} {{cgroup}} some",
@@ -80,7 +80,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "memory.events, as the increase over 10 minutes. `oom`, `oom_kill`, `oom_group_kill` and `max` fire ClaudeCgroupMemoryEvent on ANY increase — they mean the kernel killed something or a hard cap was hit. `high` is graphed but NOT alerted on: MemoryHigh throttling is the cap working, and its value is owned by the claude-code host component (hosts/components/claude-code). A rising `high` with a flat `oom_kill` is the cgroup being held at its ceiling; that is the state to watch here rather than page on.",
       "fieldConfig": {
@@ -105,7 +105,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "increase(claude_cgroup_memory_events_total{event!=\"low\",origin=~\"$origin\"}[10m])",
           "legendFormat": "{{origin}} {{cgroup}} {{event}}",
@@ -118,7 +118,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Resident memory and swap held by each cgroup. On 2026-09-05 claude-rc held all 8 GiB of this box's swap plus 6.96 GB anon while k3s got 2.9 GB. The caps that bound this live in hosts/components/claude-code/defaults/main.yml (claude_code_rc_memory_high, claude_code_rc_memory_swap_max) and are not exposed as metrics, so read them there rather than off this panel.",
       "fieldConfig": {
@@ -143,7 +143,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "claude_cgroup_memory_current_bytes{origin=~\"$origin\"}",
           "legendFormat": "{{origin}} {{cgroup}} memory",
@@ -152,7 +152,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "claude_cgroup_memory_swap_current_bytes{origin=~\"$origin\"}",
           "legendFormat": "{{origin}} {{cgroup}} swap",
@@ -177,7 +177,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "CPU the cgroup consumed, in cores. A pytest fan-out is the usual shape; claude_code_rc_pytest_workers bounds it.",
       "fieldConfig": {
@@ -202,7 +202,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "rate(claude_cgroup_cpu_usage_usec_total{origin=~\"$origin\"}[5m]) / 1000000",
           "legendFormat": "{{origin}} {{cgroup}}",
@@ -215,7 +215,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "pids.current. Two live sessions put 203 processes in the claude-rc cgroup (#1154), and one login-slice scope held 965 with 20.4G anon on 2026-09-05 (#1213) — the process count is the earliest visible sign of that shape.",
       "fieldConfig": {
@@ -240,7 +240,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "claude_cgroup_pids_current{origin=~\"$origin\"}",
           "legendFormat": "{{origin}} {{cgroup}}",
@@ -267,7 +267,7 @@
         },
         "datasource": {
           "type": "prometheus",
-          "uid": "EGdsQqhVk"
+          "uid": "prometheus"
         },
         "includeAll": true,
         "multi": true,

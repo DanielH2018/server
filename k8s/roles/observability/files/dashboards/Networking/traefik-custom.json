@@ -37,7 +37,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Requests over the dashboard's time range, by method and status code.",
       "fieldConfig": {
@@ -91,7 +91,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "disableTextWrap": false,
           "editorMode": "builder",
@@ -111,7 +111,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Requests over the dashboard's time range, by service.",
       "fieldConfig": {
@@ -168,7 +168,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "sum by(service) (increase(traefik_service_requests_total[$__range])) > 0",
@@ -187,7 +187,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Mean time to answer a request, per service, at each moment. A closed websocket is left out: Traefik counts it as one request that lasted as long as the socket was open, under status code 0.",
       "fieldConfig": {
@@ -273,7 +273,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum by(service) (rate(traefik_service_request_duration_seconds_sum{code!=\"0\"}[$__rate_interval])) / sum by(service) (rate(traefik_service_request_duration_seconds_count{code!=\"0\"}[$__rate_interval]))",
           "format": "time_series",
@@ -290,7 +290,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -368,7 +368,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "traefik_tls_certs_not_after{san=~\".*\"} * 1000",
@@ -442,7 +442,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -527,7 +527,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "sum by(entrypoint) (rate(traefik_entrypoint_requests_total[$__rate_interval]))",
@@ -543,7 +543,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Mean time to answer a request at each entrypoint. A closed websocket is left out: Traefik counts it as one request that lasted as long as the socket was open, under status code 0.",
       "fieldConfig": {
@@ -629,7 +629,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "sum by(entrypoint) (rate(traefik_entrypoint_request_duration_seconds_sum{code!=\"0\"}[$__rate_interval])) / sum by(entrypoint) (rate(traefik_entrypoint_request_duration_seconds_count{code!=\"0\"}[$__rate_interval]))",
@@ -645,7 +645,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -730,7 +730,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "disableTextWrap": false,
           "editorMode": "builder",
@@ -764,7 +764,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -849,7 +849,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "sum by(router) (rate(traefik_router_requests_total[$__rate_interval]))",
@@ -865,7 +865,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Mean time to answer a request, per router. A closed websocket is left out: Traefik counts it as one request that lasted as long as the socket was open, under status code 0.",
       "fieldConfig": {
@@ -951,7 +951,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "sum by(router) (rate(traefik_router_request_duration_seconds_sum{code!=\"0\"}[$__rate_interval])) / sum by(router) (rate(traefik_router_request_duration_seconds_count{code!=\"0\"}[$__rate_interval]))",
@@ -967,7 +967,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Bytes per second clients sent to each router. Responses Size, below, has what the services sent back.",
       "fieldConfig": {
@@ -1056,7 +1056,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "disableTextWrap": false,
           "editorMode": "builder",
@@ -1088,7 +1088,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "",
       "fieldConfig": {
@@ -1177,7 +1177,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "disableTextWrap": false,
           "editorMode": "builder",
@@ -1196,7 +1196,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "",
       "fieldConfig": {
@@ -1286,7 +1286,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "disableTextWrap": false,
           "editorMode": "builder",
@@ -1305,7 +1305,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "",
       "fieldConfig": {
@@ -1395,7 +1395,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "disableTextWrap": false,
           "editorMode": "builder",
@@ -1414,7 +1414,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "",
       "fieldConfig": {
@@ -1503,7 +1503,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "disableTextWrap": false,
           "editorMode": "builder",
@@ -1522,7 +1522,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "",
       "fieldConfig": {
@@ -1611,7 +1611,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "disableTextWrap": false,
           "editorMode": "builder",
@@ -1643,7 +1643,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Apdex over entrypoint request duration (0.3s satisfied / 1.2s tolerated) per method. Ported from the retired official Traefik board (gnet 17346).",
       "fieldConfig": {
@@ -1730,7 +1730,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "(sum(rate(traefik_entrypoint_request_duration_seconds_bucket{le=\"0.3\",code=\"200\"}[$__rate_interval])) by (method) + sum(rate(traefik_entrypoint_request_duration_seconds_bucket{le=\"1.2\",code=\"200\"}[$__rate_interval])) by (method)) / 2 / sum(rate(traefik_entrypoint_request_duration_seconds_count{code=\"200\"}[$__rate_interval])) by (method)",
@@ -1745,7 +1745,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "The services with the longest mean time to answer a request, at each moment. Ported from the retired official Traefik board. A closed websocket is left out: Traefik counts it as one request that lasted as long as the socket was open, under status code 0.",
       "fieldConfig": {
@@ -1832,7 +1832,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "topk(15, label_replace(sum by(service) (rate(traefik_service_request_duration_seconds_sum{code!=\"0\"}[$__rate_interval])) / sum by(service) (rate(traefik_service_request_duration_seconds_count{code!=\"0\"}[$__rate_interval])), \"service\", \"$1\", \"service\", \"(.*)-[0-9a-f]{16,}@.*\") > 0)",
@@ -1847,7 +1847,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Most requested services by request rate. Ported from the retired official Traefik board.",
       "fieldConfig": {
@@ -1934,7 +1934,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "editorMode": "code",
           "expr": "topk(15, label_replace(sum by (service, code) (rate(traefik_service_requests_total{protocol=\"http\"}[$__rate_interval])) > 0, \"service\", \"$1\", \"service\", \"(.*)-[0-9a-f]{16,}@.*\"))",

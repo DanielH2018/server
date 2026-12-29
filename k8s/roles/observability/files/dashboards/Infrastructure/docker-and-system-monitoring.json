@@ -25,7 +25,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -92,7 +92,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "time() - node_boot_time_seconds{job=~\"$server\"}",
           "hide": false,
@@ -108,7 +108,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Containers running on daniel-box and daniel-server. daniel-pi0's Docker containers are not counted.",
       "fieldConfig": {
@@ -155,7 +155,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "count(count by (namespace, pod, container) (container_last_seen{container!=\"\"}))",
           "intervalFactor": 2,
@@ -169,7 +169,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Each host's fullest ext4 or xfs filesystem, by df's Use%: used over used plus available.",
       "fieldConfig": {
@@ -243,7 +243,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max by (instance) ((node_filesystem_size_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"} - node_filesystem_free_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"}) / (node_filesystem_size_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"} - node_filesystem_free_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"} + node_filesystem_avail_bytes{fstype=~\"xfs|ext4\",job=~\"$server\"}))",
           "hide": false,
@@ -259,7 +259,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -332,7 +332,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "((node_memory_MemTotal_bytes{job=~\"$server\"} - node_memory_MemAvailable_bytes{job=~\"$server\"}) / node_memory_MemTotal_bytes{job=~\"$server\"}) * 100",
           "intervalFactor": 2,
@@ -347,7 +347,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -419,7 +419,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "(node_memory_SwapTotal_bytes{job=~'$server'} - node_memory_SwapFree_bytes{job=~'$server'})",
           "intervalFactor": 2,
@@ -434,7 +434,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "One-minute load average over the core count, at the latest scrape. Above 100%, tasks wait for a core or for I/O.",
       "fieldConfig": {
@@ -511,7 +511,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum by(job, instance) (node_load1{job=~\"$server\"}) / count by(job, instance)(count by(job, instance, cpu)(node_cpu_seconds_total{job=~\"$server\"}))",
           "intervalFactor": 2,
@@ -526,7 +526,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Bytes per second through each host's physical network cards; sent is drawn below zero. The bridge and overlay interfaces (cni0, flannel.1) are left out, because pod traffic crosses them and a card both.",
       "fieldConfig": {
@@ -624,7 +624,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum by (instance) (rate(node_network_receive_bytes_total{job=~\"$server\",device=~\"(en|eth|wl).*\"}[$__rate_interval]))",
           "intervalFactor": 2,
@@ -635,7 +635,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "-sum by (instance) (rate(node_network_transmit_bytes_total{job=~\"$server\",device=~\"(en|eth|wl).*\"}[$__rate_interval]))",
           "hide": false,
@@ -651,7 +651,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Share of each host's CPU time that was not idle or waiting on I/O, all cores together, so 100% is every core busy.",
       "fieldConfig": {
@@ -766,7 +766,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum(rate(container_cpu_system_seconds_total[$__rate_interval]))",
           "hide": true,
@@ -778,7 +778,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum(rate(container_cpu_system_seconds_total{container!=\"\"}[$__rate_interval]))",
           "hide": true,
@@ -791,7 +791,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum(rate(container_cpu_system_seconds_total{id=\"/\"}[$__rate_interval]))",
           "hide": true,
@@ -805,7 +805,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "100 * (1 - sum by (instance) (rate(node_cpu_seconds_total{job=~\"$server\",mode=~\"idle|iowait\"}[$__rate_interval])) / sum by (instance) (rate(node_cpu_seconds_total{job=~\"$server\"}[$__rate_interval])))",
           "hide": false,
@@ -819,7 +819,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum(rate(container_cpu_system_seconds_total{container!=\"\"}[$__rate_interval])) + sum(rate(container_cpu_system_seconds_total{id=\"/\"}[$__rate_interval])) + sum(rate(process_cpu_seconds_total[$__rate_interval]))",
           "hide": true,
@@ -835,7 +835,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "One-minute load average over the core count. Above 100%, tasks wait for a core or for I/O.",
       "fieldConfig": {
@@ -933,7 +933,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum by(job, instance) (node_load1{job=~\"$server\"}) / count by(job, instance)(count by(job, instance, cpu)(node_cpu_seconds_total{job=~\"$server\"}))",
           "intervalFactor": 2,
@@ -948,7 +948,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Bytes used on each host's root filesystem. The Disk space tile has the share of the disk they take.",
       "fieldConfig": {
@@ -1103,7 +1103,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "node_filesystem_size_bytes{mountpoint=\"/\",job=~\"$server\"} - node_filesystem_free_bytes{mountpoint=\"/\",job=~\"$server\"}",
           "hide": false,
@@ -1119,7 +1119,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Memory each host cannot hand out: total minus available.",
       "fieldConfig": {
@@ -1244,7 +1244,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "container_memory_rss{container!=\"\"}",
           "hide": true,
@@ -1256,7 +1256,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum(container_memory_rss{container!=\"\"})",
           "hide": true,
@@ -1268,7 +1268,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "container_memory_usage_bytes{container!=\"\"}",
           "hide": true,
@@ -1280,7 +1280,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "container_memory_rss{id=\"/\"}",
           "hide": true,
@@ -1292,7 +1292,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum(container_memory_rss)",
           "hide": true,
@@ -1304,7 +1304,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "node_memory_Buffers_bytes",
           "hide": true,
@@ -1316,7 +1316,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "node_memory_MemFree_bytes",
           "hide": true,
@@ -1328,7 +1328,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "node_memory_MemAvailable_bytes",
           "hide": true,
@@ -1340,7 +1340,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "node_memory_MemTotal_bytes{job=~\"$server\"} - node_memory_MemAvailable_bytes{job=~\"$server\"}",
           "hide": false,
@@ -1352,7 +1352,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "node_memory_Inactive_bytes",
           "hide": true,
@@ -1364,7 +1364,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "node_memory_KernelStack_bytes",
           "hide": true,
@@ -1376,7 +1376,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "node_memory_Active_bytes",
           "hide": true,
@@ -1388,7 +1388,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "node_memory_MemTotal_bytes - (node_memory_Active_bytes + node_memory_MemFree_bytes + node_memory_Inactive_bytes)",
           "hide": true,
@@ -1400,7 +1400,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "node_memory_MemFree_bytes + node_memory_Inactive_bytes",
           "hide": true,
@@ -1412,7 +1412,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "container_memory_rss{container!=\"\"}",
           "hide": true,
@@ -1424,7 +1424,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "node_memory_Inactive_bytes + node_memory_MemFree_bytes + node_memory_MemAvailable_bytes",
           "hide": true,
@@ -1440,7 +1440,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Bytes per second to each host's physical disk; reads are drawn below zero. Longhorn's volumes appear to the kernel as sdX disks and are left out, because their data already lands on the physical disk.",
       "fieldConfig": {
@@ -1538,7 +1538,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "-sum by (instance) (rate(node_disk_read_bytes_total{job=~\"$server\",device=~\"nvme[0-9]+n[0-9]+|mmcblk[0-9]+\"}[$__rate_interval]))",
           "hide": false,
@@ -1551,7 +1551,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum by (instance) (rate(node_disk_written_bytes_total{job=~\"$server\",device=~\"nvme[0-9]+n[0-9]+|mmcblk[0-9]+\"}[$__rate_interval]))",
           "intervalFactor": 2,
@@ -1567,7 +1567,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -1653,7 +1653,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum(rate(container_network_receive_bytes_total{container=\"\", pod!=\"\"}[$__rate_interval])) by (namespace, pod)",
           "intervalFactor": 2,
@@ -1664,7 +1664,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "- rate(container_network_transmit_bytes_total{container=\"\", pod!=\"\"}[$__rate_interval])",
           "hide": true,
@@ -1680,7 +1680,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -1766,7 +1766,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum(rate(container_network_transmit_bytes_total{container=\"\", pod!=\"\"}[$__rate_interval])) by (namespace, pod)",
           "intervalFactor": 2,
@@ -1777,7 +1777,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "rate(container_network_transmit_bytes_total{id=\"/\"}[$__rate_interval])",
           "hide": true,
@@ -1793,7 +1793,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -1879,7 +1879,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum(rate(container_cpu_usage_seconds_total{container!=\"\"}[$__rate_interval])) by (namespace, pod, container) * 100",
           "hide": false,
@@ -1897,7 +1897,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -1983,7 +1983,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max by (namespace, pod, container) (container_memory_rss{container!=\"\"})",
           "hide": false,
@@ -1995,7 +1995,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "container_memory_usage_bytes{container!=\"\"}",
           "hide": true,
@@ -2011,7 +2011,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Each container's memory limit. A container with no limit has no row.",
       "fieldConfig": {
@@ -2083,7 +2083,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max by (namespace, pod, container) (container_spec_memory_limit_bytes{container!=\"\"} > 0)",
           "hide": false,
@@ -2112,7 +2112,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Memory each container uses, page cache included.",
       "fieldConfig": {
@@ -2184,7 +2184,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max by (namespace, pod, container) (container_memory_usage_bytes{container!=\"\"})",
           "hide": false,
@@ -2213,7 +2213,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "How much of its memory limit each container uses, page cache included. The kernel reclaims cache before it kills a container, so a high share is not by itself close to an OOM kill. A container with no limit has no row.",
       "fieldConfig": {
@@ -2285,7 +2285,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "100 * max by (namespace, pod, container) (container_memory_usage_bytes{container!=\"\"}) / max by (namespace, pod, container) (container_spec_memory_limit_bytes{container!=\"\"} > 0)",
           "instant": true,
@@ -2427,7 +2427,7 @@
             "$__all"
           ]
         },
-        "datasource": "EGdsQqhVk",
+        "datasource": "prometheus",
         "definition": "label_values(node_boot_time_seconds,job)",
         "includeAll": true,
         "label": "Node",

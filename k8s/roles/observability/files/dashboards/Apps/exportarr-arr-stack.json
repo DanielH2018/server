@@ -8,7 +8,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "The exporter sidecar's own scrape. `*_system_status` beside it is what the app itself answered.",
       "fieldConfig": {
@@ -56,7 +56,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum by (arr) (up{job=\"exportarr\"})",
           "legendFormat": "{{arr}}",
@@ -69,7 +69,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -116,7 +116,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (sonarr_system_status)",
           "legendFormat": "sonarr",
@@ -125,7 +125,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (radarr_system_status)",
           "legendFormat": "radarr",
@@ -134,7 +134,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (prowlarr_system_status)",
           "legendFormat": "prowlarr",
@@ -147,7 +147,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "`or vector(0)` so an app with no issues shows 0 rather than an empty tile: the series is ABSENT when nothing is wrong, not zero.",
       "fieldConfig": {
@@ -193,7 +193,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum(sonarr_system_health_issues) or vector(0)",
           "legendFormat": "sonarr",
@@ -202,7 +202,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum(radarr_system_health_issues) or vector(0)",
           "legendFormat": "radarr",
@@ -211,7 +211,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum(prowlarr_system_health_issues) or vector(0)",
           "legendFormat": "prowlarr",
@@ -224,7 +224,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -256,7 +256,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (prowlarr_indexer_enabled_total)",
           "legendFormat": "enabled",
@@ -265,7 +265,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (prowlarr_indexer_total)",
           "legendFormat": "configured",
@@ -278,7 +278,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -302,7 +302,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (sonarr_episode_missing_total)",
           "legendFormat": "sonarr episodes",
@@ -311,7 +311,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (radarr_movie_missing_total)",
           "legendFormat": "radarr movies",
@@ -324,7 +324,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Items present but below their quality profile's cutoff — an upgrade backlog, not a gap.",
       "fieldConfig": {
@@ -349,7 +349,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (sonarr_episode_cutoff_unmet_total)",
           "legendFormat": "sonarr episodes",
@@ -358,7 +358,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (radarr_movie_cutoff_unmet_total)",
           "legendFormat": "radarr movies",
@@ -371,7 +371,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -395,7 +395,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (radarr_movie_wanted_total)",
           "legendFormat": "wanted",
@@ -404,7 +404,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (radarr_movie_monitored_total)",
           "legendFormat": "monitored",
@@ -417,7 +417,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -441,7 +441,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (sonarr_series_total)",
           "legendFormat": "sonarr series",
@@ -450,7 +450,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (sonarr_episode_downloaded_total)",
           "legendFormat": "sonarr episodes downloaded",
@@ -459,7 +459,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (radarr_movie_downloaded_total)",
           "legendFormat": "radarr movies downloaded",
@@ -472,7 +472,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -496,7 +496,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (sonarr_series_filesize_bytes)",
           "legendFormat": "sonarr",
@@ -505,7 +505,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (radarr_movie_filesize_total)",
           "legendFormat": "radarr",
@@ -518,7 +518,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -542,7 +542,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (sonarr_rootfolder_freespace_bytes)",
           "legendFormat": "sonarr {{path}}",
@@ -551,7 +551,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance) (radarr_rootfolder_freespace_bytes)",
           "legendFormat": "radarr {{path}}",
@@ -564,7 +564,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -588,7 +588,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum by (indexer) (rate(prowlarr_indexer_queries_total[1h]))",
           "legendFormat": "{{indexer}}",
@@ -601,7 +601,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "fieldConfig": {
         "defaults": {
@@ -625,7 +625,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum by (indexer) (rate(prowlarr_indexer_failed_queries_total[1h]))",
           "legendFormat": "{{indexer}} queries",
@@ -634,7 +634,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum by (indexer) (rate(prowlarr_indexer_failed_grabs_total[1h]))",
           "legendFormat": "{{indexer}} grabs",
@@ -647,7 +647,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Every open health issue across the three apps, carrying the app's own message and wiki link.",
       "fieldConfig": {
@@ -671,7 +671,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max without (instance, job, url) (sonarr_system_health_issues or radarr_system_health_issues or prowlarr_system_health_issues) > 0",
           "format": "table",
@@ -710,7 +710,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "Items the app has in its download queue. sonarr and radarr only — exportarr registers no queue collector for prowlarr.\n\n`or 0 * max(<app>_system_status)` is load-bearing twice over. exportarr emits `<app>_queue_total` only when the queue is NON-EMPTY, so the bare series draws nothing for an idle app; the fallback gives a real 0 while the exporter is up, and a genuine gap only when it is down. `max()` also drops the `status`/`download_status`/`download_state` labels: exportarr sends ONE sample whose value is the whole queue depth but whose labels describe only the last record it read, so keying a line on them draws a new broken series every time the tail record changes.",
       "fieldConfig": {
@@ -735,7 +735,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max(sonarr_queue_total) or 0 * max(sonarr_system_status)",
           "legendFormat": "sonarr",
@@ -744,7 +744,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "max(radarr_queue_total) or 0 * max(radarr_system_status)",
           "legendFormat": "radarr",
@@ -757,7 +757,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "EGdsQqhVk"
+        "uid": "prometheus"
       },
       "description": "How sonarr's episode files are distributed across quality profiles. exportarr emits `sonarr_episode_quality_total` only under `--enable-additional-metrics`, which sonarr's sidecar sets.\n\n`sum by(quality)` drops the `weight` label: exportarr sends the profile's sort weight alongside the name, and two profiles can share a weight (WEBDL-1080p and WEBRip-1080p are both 12), so keying the slices on both labels splits one quality across several slices.",
       "fieldConfig": {
@@ -812,7 +812,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "EGdsQqhVk"
+            "uid": "prometheus"
           },
           "expr": "sum by(quality) (sonarr_episode_quality_total)",
           "legendFormat": "{{quality}}",
