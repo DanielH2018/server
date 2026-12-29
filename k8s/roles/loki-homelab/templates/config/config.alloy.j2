@@ -1,7 +1,7 @@
 // Grafana Alloy config for the cluster log shipper. builder.py renders it into the
 // loki-homelab ConfigMap as `config.alloy`, which builder.py:alloy's DaemonSet reads on both nodes.
 //
-// The labels this file emits are a contract: the LogQL selectors of monitor-bridge, terraria-stats,
+// The labels this file emits are a contract: the LogQL selectors of monitor-bridge,
 // valheim-stats and the Grafana dashboards select on `job`, `container`, `pod`, `namespace`,
 // `machine` and `stream`, and rely on the ABSENCE of `app`. The host streams also carry
 // `program`, the rsyslog tag the `loki.process "host"` stage extracts.

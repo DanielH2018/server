@@ -9,7 +9,7 @@
 # Why an image rather than a boot-time download: a Thunderstore outage would otherwise turn a
 # pod restart into a server that comes up vanilla, with the pod reporting Ready either way. The
 # versions and checksums live in defaults/main.yml, so a mod bump is a reviewed repo change that
-# rebuilds this image — the same posture terraria's build has.
+# rebuilds this image.
 FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS fetch
 # DECIDED: apk packages resolve at build time — an `=version` pin 404s once the branch
 # supersedes it and nothing bumps it; the base digest is the pin.
