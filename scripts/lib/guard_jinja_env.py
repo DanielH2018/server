@@ -24,7 +24,7 @@ bootstrap puts ``scripts/`` on the path (``.claude/rules/python-layout.md``).
 import functools
 from pathlib import Path
 from types import FunctionType
-from typing import Any, cast
+from typing import cast
 
 from jinja2 import Environment, Undefined
 
@@ -41,7 +41,6 @@ __all__ = [
     "FilterError",
     "ansible_bool",
     "as_filter",
-    "file_lookup",
     "make_env",
     "register_ansible_filters",
     "repo_filters",
@@ -123,8 +122,6 @@ def repo_filters() -> dict[str, FunctionType]:
     """
     from renderer.template_filters import (
         authelia_access,
-        entry_fields,
-        grafana_dashboards,
         homepage_tiles,
         ingress_probes,
         longhorn_groups,
@@ -134,26 +131,17 @@ def repo_filters() -> dict[str, FunctionType]:
 
     funcs: tuple[FunctionType, ...] = (
         authelia_access.authelia_service_rules,
-        entry_fields.entry_names,
-        entry_fields.lan_hostnames,
-        grafana_dashboards.grafana_deploy_annotated,
         homepage_tiles.homepage_href,
         homepage_tiles.homepage_widget_url,
-        homepage_tiles.netpol_caller_fences,
-        homepage_tiles.netpol_callers,
         ingress_probes.ingress_probe_targets,
-        longhorn_groups.backup_group_label,
         longhorn_groups.longhorn_backup_name,
         longhorn_groups.longhorn_nobackup_claims,
         longhorn_groups.longhorn_r2_claims,
         longhorn_groups.longhorn_weekly_claims,
-        longhorn_groups.weekly_backup_group,
-        longhorn_groups.weekly_backup_shard,
         scrape_jobs.entry_port,
         scrape_jobs.metrics_port,
         scrape_jobs.scrape_jobs,
         service_tier.in_service_tier,
-        service_tier.tier_priority_class,
     )
     return {func.__name__: as_filter(func) for func in funcs}
 
@@ -169,44 +157,25 @@ def register_ansible_filters(env: Environment) -> Environment:
     ``mandatory`` returns its input, so a guard's tracking Undefined passes through it and is
     judged by name as usual.
 
-    ``authelia_service_rules`` and ``tier_priority_class`` are this repo's own template filters:
-    authelia's config Secret derives its per-service access_control rules through the first,
-    which raises on a gated entry with no ``auth_tier``. A tiered role's pods
-    take their PriorityClass from the second, which raises on an entry
-    with no ``tier``. observability's blackbox probe jobs ask ``in_service_tier`` whether a
-    service's target pages critical, and it raises on an entry name it cannot find. observability's
-    Prometheus config renders its plain scrape jobs through ``scrape_jobs``, and each owning
-    role reads its exporter's port through ``metrics_port``; both raise on a malformed
-    ``metrics`` item. Its hand-written jobs read their entry's own port through ``entry_port``,
-    which raises on an entry name it cannot find. observability's ingress probe targets derive
-    from ``ingress_probe_targets``, which raises on a malformed ``probe`` key. Every caller fence
-    reads its callers through ``netpol_callers``, and netpol-baseline's fences come from
-    ``netpol_caller_fences``. artifacts, monitor-bridge and pihole collect names,
-    ports and hostnames through ``entry_fields``' filters. homepage's tiles build their links and
-    ClusterIP widget URLs through ``homepage_href`` and ``homepage_widget_url``, which raise on
-    an entry that lacks the route or the ``homepage_widget`` key.
-    The k3s RecurringJob template names each weekly shard through ``weekly_backup_group``, which
-    raises on a shard outside 0-6, and the restore drill
-    names the label prefix, the opt-out group and the B2 target through ``longhorn_backup_name``.
-    longhorn-reconcile's ConfigMap computes the three tier lists with ``longhorn_r2_claims``,
-    ``longhorn_weekly_claims`` and ``longhorn_nobackup_claims``, which raise on a shard outside
-    0-6 or a claim declared twice.
-    observability's dashboard
-    ConfigMaps inject the deploy-annotation query into each board through
-    ``grafana_deploy_annotated``, which raises on a board that is not a JSON object.
-    Registering the real ones makes
-    those failures reach the guard.
+    ``authelia_service_rules`` is one of this repo's own template filters: authelia's config
+    Secret derives its per-service access_control rules through it, and it raises on a gated
+    entry with no ``auth_tier``. observability's blackbox probe jobs ask ``in_service_tier``
+    whether a service's target pages critical, and it raises on an entry name it cannot find.
+    observability's Prometheus config renders its plain scrape jobs through ``scrape_jobs``,
+    and each owning role reads its exporter's port through ``metrics_port``; both raise on a
+    malformed ``metrics`` item. Its hand-written jobs read their entry's own port through
+    ``entry_port``, which raises on an entry name it cannot find. observability's ingress probe
+    targets derive from ``ingress_probe_targets``, which raises on a malformed ``probe`` key.
+    homepage's tiles build their links and ClusterIP widget URLs through ``homepage_href`` and
+    ``homepage_widget_url``, which raise on an entry that lacks the route or the
+    ``homepage_widget`` key. The restore drill names the label prefix, the opt-out group and
+    the B2 target through ``longhorn_backup_name``. longhorn-reconcile's ConfigMap computes the
+    three tier lists with ``longhorn_r2_claims``, ``longhorn_weekly_claims`` and
+    ``longhorn_nobackup_claims``, which raise on a shard outside 0-6 or a claim declared twice.
+    Registering the real ones makes those failures reach the guard.
 
-    ``from_json`` is what home-assistant's ``templates/config/secrets.yaml.j2`` parses a
-    service-account key with. ``homelab-render`` renders both templates, and its template
-    census holds every filter and test name the k8s templates use to this set.
-    ``from_yaml`` and ``regex_replace`` serve the role task expressions ``homelab-render``
-    evaluates: image-builder's content tag parses its context render with the first.
-    ``from_yaml_all`` parses a rendered manifest a verify Job's name digests, so the name moves
-    with the objects and not with the template's comments.
-    ``basename`` and ``dirname`` serve the setup-role task expressions
-    ``probe.py applied`` reads: claude_code's slice-cap prune gates on a ``basename``, and its
-    homelab-ui and memory-store directories are a ``dirname``.
+    ``regex_replace``, ``mandatory``, ``to_uuid`` and ``dirname`` serve host component
+    templates.
 
     Args:
         env: The environment to register on, modified in place.
@@ -216,38 +185,15 @@ def register_ansible_filters(env: Environment) -> Environment:
     """
     from renderer.renderer_lib import jinja_filters as filters
 
-    env.filters["b64encode"] = filters.b64encode
-    env.filters["basename"] = filters.basename
     env.filters["bool"] = ansible_bool
-    env.filters["comment"] = filters.comment
     env.filters["dirname"] = filters.dirname
-    env.filters["from_json"] = filters.from_json
-    env.filters["from_yaml"] = filters.from_yaml
-    env.filters["from_yaml_all"] = filters.from_yaml_all
     env.filters["regex_replace"] = filters.regex_replace
-    # Ansible's `zip` filter is the builtin.
-    env.filters["zip"] = zip
-    env.filters["hash"] = filters.hash_text
     env.filters["mandatory"] = filters.mandatory
     env.filters["to_uuid"] = filters.to_uuid
     env.filters["to_json"] = to_json_stub
     env.filters.update(repo_filters())
     env.tests["search"] = filters.search
     return env
-
-
-def file_lookup(kind: str, path: str, **_kwargs) -> str:
-    """Ansible's ``lookup('file', path)``, the one lookup a setup-plane template may call.
-
-    ``k8s_yaml.make_lookup`` covers the k8s guards' wider set, and replaces this global in the k8s render.
-
-    Raises:
-        ValueError: ``kind`` is not ``file``, since a stand-in for another plugin would render
-            something a deploy does not.
-    """
-    if kind != "file":
-        raise ValueError(f"lookup({kind!r}) has no stand-in in the setup-plane render")
-    return Path(path).read_text().rstrip()
 
 
 def template_env(
@@ -258,9 +204,6 @@ def template_env(
     Every guard loads that pair — a role's own templates and the shared fragments they include —
     so the pair lives here rather than in each guard's call.
     """
-    env = register_ansible_filters(
+    return register_ansible_filters(
         make_env([template_dir, SHARED_TPL], undefined_cls=undefined_cls)
     )
-    # jinja2 leaves `Environment.globals` unannotated, so its inferred type rejects a callable.
-    cast(dict[str, Any], env.globals)["lookup"] = file_lookup
-    return env

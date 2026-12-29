@@ -125,15 +125,14 @@ def cmd_mv(args: argparse.Namespace) -> int:
 
 
 def _add_common(sp: argparse.ArgumentParser) -> None:
-    """Add ``--repo``/``--store`` to a subparser.
+    """Add ``--repo`` to a subparser.
 
-    On the top-level parser alone these must precede the subcommand token
+    On the top-level parser alone it must precede the subcommand token
     (``fact_status.py --repo P lint``); every caller here writes the flag
     after the subcommand instead (``lint --repo P``), which argparse only
     accepts when each subparser carries its own copy.
     """
     sp.add_argument("--repo", default=str(REPO))
-    sp.add_argument("--store", choices=["repo"], default="repo")
 
 
 def main(argv: list[str] | None = None) -> int:

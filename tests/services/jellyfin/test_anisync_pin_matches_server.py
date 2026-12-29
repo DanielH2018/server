@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The pinned Jellyfin plugin builds must be loadable by the pinned Jellyfin image.
+"""The pinned Jellyfin plugin builds are the ones the pod installs, where Jellyfin scans.
 
 Jellyfin's plugin loader compares a plugin's `targetAbi` against the running server and
 refuses anything built for a NEWER server. The rejection is quiet: the plugin directory sits
@@ -7,9 +7,9 @@ on disk, `GET /Plugins` does not list it, and Jellyfin starts normally. The roll
 health gate passes, and the only symptom of a lost ani-sync is that watch status stops reaching
 AniList. The newest plugin release can target a newer ABI than the pinned image.
 
-Both halves are readable offline: the image tag leads with the server version, and the
-`targetAbi` is a role default or leads the release asset's filename. The install step is read out
-of the RENDERED Deployment (`_jellyfin_plugins`). Intro Skipper's is in
+The `jellyfin-image-satisfies-every-plugin-target-abi` row of
+`tests/repo/_config_file_rows.py` compares each `targetAbi` with the image. The install step is
+read out of the RENDERED Deployment (`_jellyfin_plugins`). Intro Skipper's is in
 `test_introskipper_install.py`.
 
 Run: uv run pytest tests/services/jellyfin/test_anisync_pin_matches_server.py
@@ -17,14 +17,12 @@ Run: uv run pytest tests/services/jellyfin/test_anisync_pin_matches_server.py
 
 import pytest
 
-from _helpers import image_tag, load_defaults, K8S_ROLES
+from _helpers import load_defaults, K8S_ROLES
 from _jellyfin_plugins import (
     PLUGIN_ROOT,
     compares_against,
-    padded,
     plugin_constants,
     script,
-    version_tuple,
 )
 
 JELLYFIN = K8S_ROLES / "jellyfin"
@@ -44,32 +42,6 @@ def test_the_release_url_carries_the_pinned_version(plugin: str) -> None:
     version = defaults[f"jellyfin_k8s_{plugin}_version"]
     url = defaults[f"jellyfin_k8s_{plugin}_url"]
     assert version in url, f"{plugin} pins {version!r}, but its URL is {url}"
-
-
-@pytest.mark.parametrize(
-    ("plugin", "abi_var"),
-    [
-        # ani-sync declares no `_target_abi` var: its ABI leads its release asset's filename.
-        ("anisync", "jellyfin_k8s_anisync_url"),
-        ("introskipper", "jellyfin_k8s_introskipper_target_abi"),
-    ],
-)
-def test_the_plugin_target_abi_does_not_exceed_the_server(
-    plugin: str, abi_var: str
-) -> None:
-    # fact: .claude/skills/renovate-prs/SKILL.md#4. Finish the incomplete ones in a worktree
-    defaults = load_defaults(JELLYFIN)
-    image = defaults["jellyfin_k8s_image"]
-    declared = defaults[abi_var].rsplit("/", 1)[-1]
-    plugin_abi, server_abi = padded(
-        version_tuple(declared, f"{plugin}'s targetAbi"),
-        version_tuple(image_tag(image), "the jellyfin image tag"),
-    )
-    assert plugin_abi <= server_abi, (
-        f"{plugin} {declared!r} targets a newer Jellyfin than {image}. The loader rejects it "
-        f"silently: the rollout stays green and GET /Plugins omits the plugin. Raise "
-        f"jellyfin_k8s_image first, or pin an older plugin release."
-    )
 
 
 def test_the_plugin_lands_where_jellyfin_actually_scans() -> None:

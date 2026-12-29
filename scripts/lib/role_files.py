@@ -1,17 +1,17 @@
-"""The paths a template passes to `lookup`, named from its role rather than from the tree's root.
+"""The paths a template or a role default names from its role rather than from the tree's root.
 
 `make_env` registers `role_file` and `repo_file` as globals, so every template and every role
 default resolved through `resolve_vars` can call them. Each reads `role_path`, the directory
 of the role being rendered, from the context. A test that renders a copy of a role sets
-`role_path` to the copy, and every lookup then reads the copy. A static reader that resolves
+`role_path` to the copy, and every path then names the copy. A static reader that resolves
 a call without rendering it calls `role_file_path` or `repo_file_path`. A builder that reads
 the secrets' ciphertext finds it with `secrets_dir_of`.
 
-Typical usage example, in a template:
+Typical usage example, in a template or a role default:
 
-    {{ lookup('file', role_file('files/app.py')) }}
-    {{ lookup('file', role_file('files/crowdsec-whitelist.yaml', role='crowdsec')) }}
-    {{ lookup('file', repo_file('hosts/lib/host_lib.py')) }}
+    {{ role_file('files/app.py') }}
+    {{ role_file('files/crowdsec-whitelist.yaml', role='crowdsec') }}
+    {{ repo_file('hosts/lib/host_lib.py') }}
 """
 
 from pathlib import Path

@@ -22,9 +22,9 @@ first play of a file with many fonts starts slowly, a cost the operator accepted
 - **The image is pinned in lockstep with the `targetAbi` of both installed plugins** — ani-sync
   and Intro Skipper. **Raise a plugin and the image together,
   never one alone**, and **each addition TIGHTENS the pin**: the constraint is `max` over the declared
-  `targetAbi` values. The `jellyfin-*` rows of
-  `tests/repo/_config_file_rows.py:CONFIG_FILE_ROWS` derive the floor from `defaults/main.yml`
-  and cover a plugin added without its own guard. **Ask what blocks the next Jellyfin line
+  `targetAbi` values. The `jellyfin-image-satisfies-every-plugin-target-abi` row of
+  `tests/repo/_config_file_rows.py:CONFIG_FILE_ROWS` reads each `targetAbi` from
+  `defaults/main.yml`, so it covers a plugin added without its own guard. **Ask what blocks the next Jellyfin line
   before planning a bump**; the docs page has that survey.
 - **The newest plugin release is routinely the wrong one**, because **picking the wrong asset
   installs cleanly and never loads**. The docs page, *How the installers sweep and hold plugin

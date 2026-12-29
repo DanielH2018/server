@@ -103,8 +103,7 @@ def decide(command: str, repo_root: str) -> tuple[str, str] | tuple[None, None]:
 def decision(call: BashCall) -> tuple[str, str] | None:
     """The `(decision, reason)` pair `decide` returns for this call, or None.
 
-    The arm entry point `bash-pretool.py` calls. `main()` below is the same arm run as its
-    own process, which is what the tests and a hand invocation use.
+    The arm entry point `bash-pretool.py` calls.
     """
     repo_root = str(call.cwd)
     denied = read_only_decision(call, repo_root, written_paths)

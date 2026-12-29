@@ -206,7 +206,7 @@ ROWS = (
         name="yaml-parses-through-libyaml",
         reason=(
             "`lib.yaml_fast` parses the same YAML 1.1 safe schema through libyaml, 0.42s against "
-            "0.04s over the 184 task files. A new `yaml.safe_load` call parses correctly and "
+            "0.04s over 184 YAML files. A new `yaml.safe_load` call parses correctly and "
             "silently gives back part of that saving, and so does a compose without "
             "`Loader=yaml_fast.Loader`. Use `from lib import yaml_fast`; a call "
             "that must use PyYAML's own parser goes in `allow` with the reason. Role `files/` "
@@ -252,14 +252,14 @@ ROWS = (
         name="path-anchors-come-from-helpers",
         reason=(
             "A `Path(__file__).resolve().parents[N]` index is position-dependent and fails "
-            "silently: from one directory deeper `parents[2]` is `ansible/`, a real directory, "
-            "and a guard globbing under it passes on nothing. Import REPO, ANSIBLE or a role "
-            "tree from `_helpers` instead."
+            "silently: from one directory deeper `parents[2]` is a different real directory, "
+            "and a guard globbing under it passes on nothing. Import REPO or a role tree from "
+            "`_helpers` instead."
         ),
         files=lambda: tracked("tests/*.py", "hosts/tests/*.py"),
         offence=lines_matching(_ANCHOR),
         red=(
-            Subject("a.py", "ROLE = Path(__file__).resolve().parents[2] / 'ansible'\n"),
+            Subject("a.py", "ROLE = Path(__file__).resolve().parents[2] / 'k8s'\n"),
             Subject("b.py", "_REPO = pathlib.Path(__file__).resolve().parents[2]\n"),
             Subject("c.py", "_REPO = _Path(__file__).resolve().parents[2]\n"),
             Subject("d.py", "REPO = Path(__file__).resolve().parent.parent\n"),

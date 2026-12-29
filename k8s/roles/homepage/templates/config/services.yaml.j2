@@ -117,10 +117,9 @@
             icon: karakeep.png
             href: {{ services | homepage_href('karakeep', domain) }}
             description: Karakeep
-            # -k8s monitoring route: the native route's Authelia 401s the widget.
             widget:
                 type: karakeep
-                url: https://karakeep.local.{{ domain }}
+                url: {{ services | homepage_widget_url('karakeep', k8s_namespace) }}
                 key: {{ karakeep_homepage_api_key }}
                 # karakeep has no unarchived count and no widget can subtract, so both numBookmarks
                 # and numArchived are shown.
@@ -129,10 +128,9 @@
             icon: freshrss.png
             href: {{ services | homepage_href('freshrss', domain) }}
             description: RSS Aggregator
-            # -k8s monitoring route: the native route's Authelia 401s the widget.
             widget:
                 type: freshrss
-                url: https://freshrss.local.{{ domain }}
+                url: {{ services | homepage_widget_url('freshrss', k8s_namespace) }}
                 username: {{ freshrss_username }}
                 password: {{ freshrss_password }}
                 # Dropped: subscriptions. This is the only single-stat tile on the dashboard.
@@ -143,9 +141,7 @@
             description: APC BR1500MS2
             widget:
                 type: peanut
-                # Monitoring route (ClientIP-gated, no Authelia); peanut's own basic auth is the
-                # gate.
-                url: https://peanut.local.{{ domain }}
+                url: {{ services | homepage_widget_url('peanut', k8s_namespace) }}
                 key: {{ nut_ups_name | default('apc-ups') }}
                 username: {{ peanut_username }}
                 password: {{ peanut_password }}
@@ -155,11 +151,9 @@
             icon: speedtest-tracker.png
             href: {{ services | homepage_href('speedtest', domain) }}
             description: Internet tracking
-            # -k8s name is the ClientIP-gated monitoring route; the native route's Authelia 401s
-            # this session-less widget.
             widget:
                 type: speedtest
-                url: https://speedtest.local.{{ domain }}
+                url: {{ services | homepage_widget_url('speedtest', k8s_namespace) }}
                 # Version 2 reads /api/v1/results/latest, which takes the token. Upstream is removing
                 # the address the widget reads without it.
                 version: 2

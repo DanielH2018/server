@@ -1,4 +1,4 @@
-"""Run a `launch --review` fan-out batch: implement, review, fix, then land.
+"""Run a fan-out batch: implement, review, fix, then land.
 
 A batch's transient unit runs this in place of `claude -p`, with the batch's worktree as its
 cwd, the brief on stdin and `.fanout/report.json` as stdout. `fanout_lib.review.review` holds the

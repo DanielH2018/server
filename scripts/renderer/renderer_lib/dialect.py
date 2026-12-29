@@ -1,7 +1,7 @@
-"""The Jinja constructs the renderer accepts, and the walk that names a source's constructs.
+"""The Jinja filters and tests the renderer accepts, and the walk that names a source's constructs.
 
 `docs/adr/0028-the-renderer-supports-a-closed-jinja-subset.md` is the specification.
-`environment.renderer_env` refuses any filter, test or lookup these literals do not name, and
+`environment.renderer_env` refuses any filter or test these literals do not name, and
 `scripts/renderer/tests/manifests/test_renderer_dialect.py` holds every template and variable value of
 the k8s roles, and the ADR's tables, to them.
 """
@@ -16,19 +16,13 @@ from jinja2 import nodes
 FILTERS = frozenset(
     {
         "authelia_service_rules",
-        "basename",
         "bool",
         "capitalize",
         "default",
         "dictsort",
-        "entry_names",
         "entry_port",
         "first",
         "format",
-        "from_yaml",
-        "from_yaml_all",
-        "grafana_deploy_annotated",
-        "hash",
         "homepage_href",
         "homepage_widget_url",
         "in_service_tier",
@@ -36,7 +30,6 @@ FILTERS = frozenset(
         "ingress_probe_targets",
         "int",
         "join",
-        "lan_hostnames",
         "length",
         "list",
         "longhorn_backup_name",
@@ -48,8 +41,6 @@ FILTERS = frozenset(
         "max",
         "metrics_port",
         "min",
-        "netpol_caller_fences",
-        "netpol_callers",
         "reject",
         "replace",
         "reverse",
@@ -57,18 +48,15 @@ FILTERS = frozenset(
         "selectattr",
         "sort",
         "string",
-        "tier_priority_class",
         "to_json",
         "tojson",
         "trim",
         "unique",
         "upper",
         "urlencode",
-        "weekly_backup_group",
     }
 )
 TESTS = frozenset({"defined", "equalto", "in", "none", "search"})
-LOOKUPS = frozenset({"file", "vars"})
 
 # Each filter that takes a test's name, and the position of that name among its arguments.
 _TEST_ARGUMENT = {"select": 0, "reject": 0, "selectattr": 1, "rejectattr": 1}
@@ -76,10 +64,10 @@ _DYNAMIC = "<dynamic>"
 
 
 class Construct(NamedTuple):
-    """One use of a filter, a test or a lookup.
+    """One use of a filter or a test.
 
     Attributes:
-        kind: `filter`, `test` or `lookup`.
+        kind: `filter` or `test`.
         name: The construct's name. One named by anything but a literal reads `<dynamic>`.
     """
 
@@ -87,21 +75,12 @@ class Construct(NamedTuple):
     name: str
 
 
-def _lookup_kind(call: nodes.Call) -> str | None:
-    if not (isinstance(call.node, nodes.Name) and call.node.name == "lookup"):
-        return None
-    kind = call.args[0] if call.args else None
-    if isinstance(kind, nodes.Const):
-        return str(kind.value)
-    return _DYNAMIC
-
-
 def _named(argument: nodes.Expr) -> str:
     return str(argument.value) if isinstance(argument, nodes.Const) else _DYNAMIC
 
 
 def constructs(source: str) -> set[Construct]:
-    """Every filter, test and lookup `source` names, one passed by name to another included.
+    """Every filter and test `source` names, one passed by name to another included.
 
     `map('upper')` names the filter `upper`, and `reject('search', ':')` names the test `search`.
 
@@ -109,17 +88,9 @@ def constructs(source: str) -> set[Construct]:
         jinja2.TemplateSyntaxError: `source` does not parse.
     """
     found = set()
-    for node in (
-        jinja2.Environment()
-        .parse(source)
-        .find_all((nodes.Filter, nodes.Test, nodes.Call))
-    ):
+    for node in jinja2.Environment().parse(source).find_all((nodes.Filter, nodes.Test)):
         if isinstance(node, nodes.Test):
             found.add(Construct("test", node.name))
-        elif isinstance(node, nodes.Call):
-            kind = _lookup_kind(node)
-            if kind is not None:
-                found.add(Construct("lookup", kind))
         else:
             found.add(Construct("filter", node.name))
             position = _TEST_ARGUMENT.get(node.name)
@@ -132,5 +103,5 @@ def constructs(source: str) -> set[Construct]:
 
 def off_the_list(source: str) -> set[Construct]:
     """The constructs `source` names that the literals do not."""
-    allowed = {"filter": FILTERS, "test": TESTS, "lookup": LOOKUPS}
+    allowed = {"filter": FILTERS, "test": TESTS}
     return {c for c in constructs(source) if c.name not in allowed[c.kind]}

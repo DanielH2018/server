@@ -16,7 +16,8 @@ changed after its review, so there `bash-pretool.py` denies with this arm's rewr
 command to send instead. That refusal costs a round trip, so in auto mode the arm leaves a
 command alone when the host interpreter can run every program it would route: each is
 `python3 -c` or a heredoc on stdin whose source is visible and imports only the standard
-library (`_runs_on_the_host`). `uv run` resolves the venv from the *caller's* working directory, so a
+library, or `python3` on a script at a literal absolute path outside every checkout
+(`_runs_on_the_host`). `uv run` resolves the venv from the *caller's* working directory, so a
 worktree keeps its own checkout — which is why this rewrites the command rather than pinning a
 PATH at the primary checkout's `.venv/bin`.
 
@@ -62,6 +63,7 @@ it can say where a command begins but not where to splice. Judging needs the seg
 import ast
 import re
 import sys
+from pathlib import Path
 
 from _hook_common import BashCall, ParsedSegment, Unsplittable, segments
 
@@ -93,6 +95,12 @@ _INLINE_PROGRAM = re.compile(
     + r"""\s+-[IuBEsSPqO]*c\s*('[^']*'|"(?:[^"$`\\]|\\(?![$`"\\\n]))*")(?=[\s<>]|$)"""
 )
 _STDIN_PROGRAM = re.compile(_HOST_PYTHON + r"(?:\s+-(?=\s|<|$)|(?=\s*<<))")
+
+# A script named by a literal absolute path, which the shell passes through unchanged.
+_SCRIPT_PATH = re.compile(
+    _HOST_PYTHON
+    + r"""\s+('/[^']*'|"/[^"$`\\]*"|/[^\s'"$`\\*?\[\]{}()<>;&|]+)(?=[\s<>]|$)"""
+)
 
 
 def _parse_heredoc_delimiter(cmd: str, i: int) -> tuple[int, str, bool] | None:
@@ -298,6 +306,26 @@ def _imports_only_the_library(source: str) -> bool:
     return all(m.partition(".")[0] in sys.stdlib_module_names for m in modules)
 
 
+def _runs_outside_every_checkout(segment: ParsedSegment) -> bool:
+    """True when `segment` runs a script that no checkout holds.
+
+    The path decides and the file is not read, because the same command often writes it.
+    Such a script that needs the venv fails with an ImportError the session can read.
+    """
+    named = _SCRIPT_PATH.match(segment.text)
+    if not named:
+        return False
+    script = Path(named.group(1).strip("'\"")).resolve()
+    return not any((parent / ".git").exists() for parent in script.parents)
+
+
+def _host_can_run(segment: ParsedSegment) -> bool:
+    source = _program_source(segment)
+    if source is None:
+        return _runs_outside_every_checkout(segment)
+    return _imports_only_the_library(source)
+
+
 def _runs_on_the_host(cmd: str) -> bool:
     """True when the hosts' own `python3` can run every program the rewrite would route."""
     starts = command_starts(cmd)
@@ -310,10 +338,7 @@ def _runs_on_the_host(cmd: str) -> bool:
     # A program inside `$( )` is a command start and not a top-level segment.
     if len(routed) != sum(bool(_SEGMENT_PROG.match(cmd[at:])) for at in starts):
         return False
-    sources = [_program_source(segment) for segment in routed]
-    return all(
-        source is not None and _imports_only_the_library(source) for source in sources
-    )
+    return all(_host_can_run(segment) for segment in routed)
 
 
 def rewrite(call: BashCall) -> str | None:

@@ -87,8 +87,8 @@ def read_hooks(root: Path) -> dict[str, bytes]:
     return held
 
 
-def write_hooks(hooks: dict[str, bytes], root: Path) -> Path:
-    """Replace `root`'s held directories with `hooks` and return its `fanout-stop.py`.
+def write_hooks(hooks: dict[str, bytes], root: Path) -> None:
+    """Replace `root`'s held directories with `hooks`.
 
     Every process here runs as one user, so no directory is out of the agent's reach.
     Rewriting the bytes before each phase is what makes the copy the pipeline's: an edit the
@@ -104,7 +104,6 @@ def write_hooks(hooks: dict[str, bytes], root: Path) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         path.chmod(0o555 if name.endswith(".sh") else 0o444)
-    return root / HOOKS_DIR / "fanout-stop.py"
 
 
 def read_rules(root: Path) -> dict[str, tuple[list[str], str]]:
@@ -149,7 +148,6 @@ def rules_text(
 def pointed_settings(settings: str, root: Path) -> dict:
     """The project settings text `settings`, with every hook command run from `root`'s copy.
 
-    The set already registers `fanout-stop`, so a phase given it needs no separate Stop hook.
     It drops the `UNHELD_EVENTS` hooks and adds the host's pytest worker ceiling
     (`with_batch_env`).
     """

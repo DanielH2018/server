@@ -15,14 +15,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
-        # Host traffic arrives as a cni0 or flannel.1 address, depending on traefik's node.
-        "ingressroute-monitoring.yaml": [
-            edge.monitoring_route(
-                ctx,
-                "/api/v3/queue",
-                [*ctx["k3s_cni0_gateways"], *ctx["k3s_flannel_node_ips"]],
-            )
-        ],
         # Keep traefik listed: it covers a pod lacking the baseline label, which only this
         # policy selects. prowlarr syncs indexers into radarr over the ClusterIP, so fencing
         # it out fails silently.

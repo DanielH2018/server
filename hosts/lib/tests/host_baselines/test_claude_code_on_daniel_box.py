@@ -236,6 +236,7 @@ ALWAYS_RETIRED = {
     f"{TEXTFILES}/registry-gc.prom",
     f"{TEXTFILES}/claude-weekly-summary.prom",
     f"{TEXTFILES}/loki-read-route-health.prom",
+    f"{TEXTFILES}/homelab_triage_unrouted.prom",
 }
 
 

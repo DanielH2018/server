@@ -89,7 +89,7 @@ def test_reserve_cli_releases_a_claim_the_issue_carries(capsys, make_tools):
     The release sits between the two hold writes, so a call that fails partway leaves the issue
     claimed or explained, and a rerun finishes it.
     """
-    held = make_issue(2978, comments=[claim_comment(_HOLDER, None, "t")])
+    held = make_issue(2978, comments=[claim_comment(_HOLDER, "t")])
     tools, calls = make_tools(Fakes(view=held))
     assert findings.main(["reserve", "2978"], tools) == 0
     hold, release, edit = calls.gh
@@ -112,7 +112,7 @@ def test_open_cli_with_reserve_releases_the_matched_issues_claim_before_the_hold
     match = make_issue(
         3,
         fp=fingerprint("T", "a.py:1"),
-        comments=[claim_comment(_HOLDER, None, "t")],
+        comments=[claim_comment(_HOLDER, "t")],
     )
     tools, calls = make_tools(Fakes(issues=[match]))
     assert (

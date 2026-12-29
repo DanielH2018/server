@@ -150,3 +150,13 @@ def test_every_exit_code_link_lands_on_a_heading_of_the_page(live_verdicts):
     links = set(re.findall(r'href="#([^"]+)"', html))
     assert "scriptsdeploy_toolslandsh" in links
     assert links - set(re.findall(r'<h\d id="([^"]+)"', html)) == set()
+
+
+def test_an_imported_module_is_counted_and_gets_no_row(tmp_path):
+    _write(tmp_path / "tool.py", '"""Run me."""\n')
+    _write(tmp_path / "helper.py", '"""Import me."""\n\nUsage::\n\n    helper\n')
+    verdicts = {"helper.py": ("library", "imported by tool.py")}
+    page = g.render_markdown(g.build_rows(tmp_path, tmp_path.parent, verdicts))
+    assert "tool.py` |" in page
+    assert "helper.py" not in page
+    assert "1 module(s) that are only imported are left out." in page

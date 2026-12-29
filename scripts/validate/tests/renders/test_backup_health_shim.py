@@ -221,9 +221,7 @@ def test_backup_health_a_verdict_split_across_lines_still_names_its_cause(tmp_pa
 
 
 def test_backup_health_pings_only_its_own_healthchecks_slug(tmp_path):
-    """M6 batch B1's Cutover-2 removed the second ping, so the
-    script sends the one `longhorn-backup-health` ping and nothing that names `uptime-kuma-alive`
-    or reads `KUMA_PUSH_OK`."""
+    """A healthy run sends one success ping, to `longhorn-backup-health`."""
     proc, verdict, curl_calls = _run_rendered_shim(
         tmp_path, "printf 'up\\tall clean\\n'\n"
     )
@@ -232,4 +230,3 @@ def test_backup_health_pings_only_its_own_healthchecks_slug(tmp_path):
     assert len(curl_calls) == 1
     assert "longhorn-backup-health" in curl_calls[0]
     assert "/fail" not in curl_calls[0]
-    assert not [c for c in curl_calls if "uptime-kuma-alive" in c]

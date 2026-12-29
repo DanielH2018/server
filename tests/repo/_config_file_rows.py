@@ -119,17 +119,6 @@ def _plugins_newer_than_image(subject: Subject) -> list[str]:
     ]
 
 
-def _abi_floor_holders_differ(subject: Subject) -> list[str]:
-    abis = _declared_abis(_yaml(subject))
-    floor = max(abis.values())
-    holders = sorted(plugin for plugin, abi in abis.items() if abi == floor)
-    return (
-        []
-        if holders == ["anisync", "introskipper"]
-        else [f"floor {floor} is held by {holders}"]
-    )
-
-
 CONFIG_FILE_ROWS = (
     Census(
         name="blackbox-exporter-http-modules-send-accept-any",
@@ -174,20 +163,6 @@ CONFIG_FILE_ROWS = (
                 "jellyfin_k8s_introskipper_abi_target:",
             ),
         ),
-        green=(Subject(JELLYFIN_DEFAULTS),),
-    ),
-    Census(
-        name="jellyfin-binding-abi-floor-is-held-by-anisync-and-introskipper",
-        reason=(
-            "The image cannot move to a new Jellyfin line until every installed plugin has a "
-            "release for that ABI, so the binding constraint is the `max` over the declared "
-            "targetAbi values. ani-sync and Intro Skipper hold it at 12.4.0.0. The role's "
-            "CLAUDE.md states that in its *At a glance* section. When a plugin bump moves the "
-            "floor, update that sentence and this row together."
-        ),
-        files=lambda: [JELLYFIN_DEFAULTS],
-        offence=_abi_floor_holders_differ,
-        red=(_Edited(JELLYFIN_DEFAULTS, *_ABI_EDIT),),
         green=(Subject(JELLYFIN_DEFAULTS),),
     ),
 )

@@ -321,7 +321,7 @@ def _settled_later(record: states.Ended, status: states.Status, prod: Prod) -> s
 def _batch_place(b: BatchRow) -> Place:
     if b.running:
         stage = Stage.REVIEW if b.phase == REVIEW_PHASE else Stage.IMPLEMENTATION
-        # A `--no-review` batch runs one session and writes no phase.
+        # A batch that has started no phase has none to show.
         state = b.phase or b.state
         since = b.phase_since or b.launched_at
         if b.throttled:

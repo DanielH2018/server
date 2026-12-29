@@ -36,9 +36,8 @@ def test_the_census_reports_nothing_for_a_name_no_role_references():
 def test_the_census_credits_a_role_rendering_the_secret_out_of_another_roles_file(
     tmp_path,
 ):
-    """uptime-kuma rendered every bridge token from monitor-bridge's check table, until
-    M6 batch A6 deleted those tiles. A fixture tree keeps the mechanism pinned: the owner holds
-    the name in a file, and a reader role looks that file up."""
+    """No live role renders another's secret this way, so a fixture tree pins the mechanism:
+    the owner holds the name in a file, and a reader role embeds that file."""
     owner = tmp_path / "k8s/roles/owner"
     reader = tmp_path / "k8s/roles/reader/templates"
     (owner / "files").mkdir(parents=True)

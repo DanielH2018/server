@@ -29,15 +29,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment.yaml": [deployment(ctx)],
         "deployment-flaresolverr.yaml": [flaresolverr(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
-        # Host traffic to the VIP arrives from cni0 on traefik's node or flannel.1 from the
-        # other. Only postflight reads this route.
-        "ingressroute-monitoring.yaml": [
-            edge.monitoring_route(
-                ctx,
-                "/api/v1/indexer",
-                [*ctx["k3s_cni0_gateways"], *ctx["k3s_flannel_node_ips"]],
-            )
-        ],
         "networkpolicy-flaresolverr.yaml": [
             flaresolverr_fence(ctx),
             # It opens whatever page an indexer names.

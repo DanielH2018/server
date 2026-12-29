@@ -19,15 +19,10 @@ table does not route opens no run. The poller logs it as skipped, and in shadow 
 to `shadow.jsonl` with `"skipped": "unrouted"`, so the week of records the operator reads before
 arming shows what the table dropped. An unreadable table routes nothing.
 
-In every mode but `off`, each poll writes `<STATE_DIR>/homelab_triage_unrouted.prom`, a counter of
-the falls the table has no key for, per alert and service, kept in the state file. A fall the
-table routes to `none` is not counted. The unit's `publish-textfile` line copies the file to
-node_exporter, and `backprop.py triage` reads it.
-
-Each such poll also writes `<STATE_DIR>/homelab_triage_undiagnosed.prom`, the number of newest runs
-in a row that ended without a diagnosis. It is published the same way, and the alert
-`ClaudeTriageNotDiagnosing` reads it. A drill counts like any other run, so one that ends in a
-diagnosis resets the number to 0.
+In every mode but `off`, each poll writes `<STATE_DIR>/homelab_triage_undiagnosed.prom`, the number
+of newest runs in a row that ended without a diagnosis. The unit's `publish-textfile` line copies
+the file to node_exporter, and the alert `ClaudeTriageNotDiagnosing` reads it. A drill counts like
+any other run, so one that ends in a diagnosis resets the number to 0.
 
 The first poll after a state file is created is a baseline. It records what is already firing
 and starts nothing, so arming never fires on every known alert at once.
@@ -73,8 +68,6 @@ EPISODE_MAX = 63
 NO_PROFILE = "none"
 # The prefix on every journal line, as `log` writes it.
 TAG = "claude-triage-poll"
-UNROUTED_METRIC = "homelab_triage_unrouted_falls_total"
-UNROUTED_FILE = "homelab_triage_unrouted.prom"
 UNDIAGNOSED_METRIC = "homelab_triage_undiagnosed_runs"
 UNDIAGNOSED_FILE = "homelab_triage_undiagnosed.prom"
 # The one state in claude_triage_run.py's STATES that means the run found a cause.
@@ -226,30 +219,6 @@ def route(entry: dict, routes: dict[str, str]) -> str | None:
     return None if profile == NO_PROFILE else profile
 
 
-def unlisted(entry: dict, routes: dict[str, str]) -> bool:
-    """True when the table has no key for the fall."""
-    monitor, service = entry.get("monitor", ""), entry.get("service", "")
-    return f"{monitor}:{service}" not in routes and monitor not in routes
-
-
-def _label(text: str) -> str:
-    return text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-
-
-def unrouted_textfile(counts: dict[str, int]) -> str:
-    """The counter file for `counts`, which `step` keys `<alertname>\\t<service>`."""
-    lines = [
-        f"# HELP {UNROUTED_METRIC} Alert falls that POLL_ROUTES has no key for.",
-        f"# TYPE {UNROUTED_METRIC} counter",
-    ]
-    for key, n in sorted(counts.items()):
-        alert, _, service = key.partition("\t")
-        lines.append(
-            f'{UNROUTED_METRIC}{{alertname="{_label(alert)}",service="{_label(service)}"}} {n}'
-        )
-    return "\n".join(lines) + "\n"
-
-
 def _diagnosed(record: Path) -> bool:
     """Whether the run record at `record` holds a diagnosis; False when it cannot be read."""
     try:
@@ -309,8 +278,6 @@ def step(
     A fall that `routes` does not route comes back as a `skipped` record rather than an
     episode, and still opens its key, so it is reported once per fall. Skipped falls never
     count towards a storm. Each episode carries its `profile`, and a storm is per profile.
-    A skipped fall the table has no key for (`unlisted`) also adds one to the state's
-    `unrouted` count for its `<alertname>\t<service>`.
     """
     if down is None:
         return state, []
@@ -335,7 +302,6 @@ def step(
             continue
         del keys[key]  # recovered: the next fall is a new episode
     episodes: list[dict] = []
-    unrouted = dict(state.get("unrouted", {}))
     if ready and not (hold or muted):
         by_profile: dict[str, list[str]] = {}
         for k in sorted(ready):
@@ -344,11 +310,6 @@ def step(
                 episodes.append(
                     {"id": episode_id(k, now), "skipped": "unrouted", **down[k]}
                 )
-                if unlisted(down[k], routes):
-                    label = (
-                        f"{down[k].get('monitor', '')}\t{down[k].get('service', '')}"
-                    )
-                    unrouted[label] = unrouted.get(label, 0) + 1
             else:
                 by_profile.setdefault(profile, []).append(k)
         for profile, runs in sorted(by_profile.items()):
@@ -369,7 +330,7 @@ def step(
         for key in ready:
             keys[key].update(open=True, since=now)
     # While held or muted, a ready key keeps its streak and opens once the gate lifts.
-    return {**state, "baseline": True, "keys": keys, "unrouted": unrouted}, episodes
+    return {**state, "baseline": True, "keys": keys}, episodes
 
 
 def lock_free(path: str) -> bool:
@@ -492,11 +453,6 @@ def main(
                 f.write(json.dumps({"at": t, **episode}, sort_keys=True) + "\n")
     if mode == "armed":
         state = drain(state, state_dir, start)
-    write_textfile(
-        os.path.join(state_dir, UNROUTED_FILE),
-        unrouted_textfile(state.get("unrouted", {})),
-        0o640,
-    )
     write_textfile(
         os.path.join(state_dir, UNDIAGNOSED_FILE),
         undiagnosed_textfile(undiagnosed_runs(Path(state_dir, "runs"))),

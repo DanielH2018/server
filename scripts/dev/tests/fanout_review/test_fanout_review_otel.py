@@ -4,12 +4,8 @@ Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review_otel.py
 """
 
 import json
-import shlex
 
 from _review_fakes import _pipeline, _report, fixed_review
-
-from dev.fanout_lib import telemetry
-from dev.fanout_lib.launch import TELEMETRY_SCRIPT, systemd_run_command
 
 
 def _raw_claude_calls(tmp_path, reports, monkeypatch, settings=None):
@@ -59,29 +55,4 @@ def test_a_user_settings_value_cannot_displace_the_batch_labels(tmp_path, monkey
     assert calls[0][1] == f"OTEL_RESOURCE_ATTRIBUTES={wanted}"
     settings = json.loads(calls[0][calls[0].index("--settings") + 1])
     assert settings["env"]["OTEL_RESOURCE_ATTRIBUTES"] == wanted
-
-
-def test_a_plain_unit_runs_claude_under_the_batch_labels_merged_with_the_users(
-    tmp_path, monkeypatch
-):
-    """The placing host cannot read the unit user's settings, so the unit merges at start."""
-    (tmp_path / "settings.json").write_text(
-        json.dumps({"env": {"OTEL_RESOURCE_ATTRIBUTES": "process.owner=claude"}})
-    )
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
-    monkeypatch.delenv("OTEL_RESOURCE_ATTRIBUTES", raising=False)
-    unit = shlex.split(systemd_run_command("5651-5654"))
-    script = next(i for i, a in enumerate(unit) if a.endswith(TELEMETRY_SCRIPT))
-    execs = []
-
-    telemetry.main(
-        unit[script + 1 : unit.index("||", script)],
-        execvp=lambda file, argv: execs.append(argv),
-        prove=lambda _: "",
-    )
-
-    wanted = "process.owner=claude,session.kind=fanout-batch,fanout.batch=5651-5654"
-    (argv,) = execs
-    assert argv[:3] == ["env", f"OTEL_RESOURCE_ATTRIBUTES={wanted}", "claude"]
-    settings = json.loads(argv[argv.index("--settings") + 1])
     assert settings["env"]["OTEL_RESOURCE_ATTRIBUTES"] == wanted

@@ -362,7 +362,7 @@ def _pipeline(
     prove=lambda argv: "",
 ):
     (tmp_path / ".fanout").mkdir(exist_ok=True)
-    brief = render_brief(ISSUES, host, "1345", [], review=True)
+    brief = render_brief(ISSUES, host, "1345", [])
     run = FakeRunner(tmp_path, reports, heads)
     run.follows = not awaits_ci(host, target)
     pipeline = Pipeline(
