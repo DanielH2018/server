@@ -440,7 +440,82 @@ tests:
             exp_annotations:
               summary: 'homelab/zot-tagger: the CronJob keeps failing.'
               description: "The newest scheduled run of zot-tagger has had no success after it for 3 hours. Read `kubectl -n homelab get jobs` for its newest Job, then that pod's log in loki-homelab."
-  # A dead kube-state-metrics leaves both to ScrapeTargetDown: no series, `up` 0.
+  # CronJobNeverScheduled: a CronJob three days old with no run clock fires after the hold, and
+  # one mapped to nothing fires as `unmapped`. A scheduled job and a job another rule judges are
+  # as old and stay quiet.
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_created{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="n8n-export"}
+        values: '-259140x20'
+      - series: kube_cronjob_spec_suspend{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="n8n-export"}
+        values: 0x20
+      - series: homelab:cronjob_service:info{namespace="homelab",cronjob="n8n-export",service="n8n"}
+        values: 1x20
+      - series: kube_cronjob_created{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="stray"}
+        values: '-259140x20'
+      - series: kube_cronjob_created{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="longhorn-system",cronjob="longhorn-seed"}
+        values: '-259140x20'
+      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="longhorn-system",cronjob="longhorn-seed"}
+        values: 0x20
+      - series: kube_cronjob_created{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="longhorn-system",cronjob="weekly-backup-d0"}
+        values: '-259140x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CronJobNeverScheduled
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: CronJobNeverScheduled
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              cronjob: n8n-export
+              severity: warning
+              service: n8n
+            exp_annotations:
+              summary: 'homelab/n8n-export: the CronJob has never been scheduled.'
+              description: "n8n-export was created 3d 0h 6m 0s ago and has started no run. Read its schedule and time zone in `kubectl -n homelab describe cronjob n8n-export`, and the events there."
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              cronjob: stray
+              severity: warning
+              service: unmapped
+            exp_annotations:
+              summary: 'homelab/stray: the CronJob has never been scheduled.'
+              description: "stray was created 3d 0h 6m 0s ago and has started no run. Read its schedule and time zone in `kubectl -n homelab describe cronjob stray`, and the events there."
+  # A never-scheduled CronJob that is suspended stays quiet, and so does one resumed at 60m, until
+  # three days after it was last suspended.
+  - interval: 1m
+    input_series:
+      - series: kube_cronjob_created{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="n8n-export"}
+        values: '-600000x4500'
+      - series: kube_cronjob_spec_suspend{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="n8n-export"}
+        values: 1x4500
+      - series: kube_cronjob_created{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="stray"}
+        values: '-600000x4500'
+      - series: kube_cronjob_spec_suspend{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="stray"}
+        values: 1x60 0x4440
+    alert_rule_test:
+      - eval_time: 4380m
+        alertname: CronJobNeverScheduled
+        exp_alerts: []
+      - eval_time: 4390m
+        alertname: CronJobNeverScheduled
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              cronjob: stray
+              severity: warning
+              service: unmapped
+            exp_annotations:
+              summary: 'homelab/stray: the CronJob has never been scheduled.'
+              description: "stray was created 9d 23h 50m 0s ago and has started no run. Read its schedule and time zone in `kubectl -n homelab describe cronjob stray`, and the events there."
+  # A dead kube-state-metrics leaves all three to ScrapeTargetDown: no series, `up` 0.
   - interval: 1m
     input_series:
       - series: up{job="kube-state-metrics",instance="kube-state-metrics:8080"}
@@ -451,4 +526,7 @@ tests:
         exp_alerts: []
       - eval_time: 181m
         alertname: CronJobStale
+        exp_alerts: []
+      - eval_time: 181m
+        alertname: CronJobNeverScheduled
         exp_alerts: []

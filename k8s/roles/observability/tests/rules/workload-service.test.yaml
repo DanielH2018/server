@@ -222,19 +222,19 @@ tests:
   # A CronJob's deploy tag: its name less the suffix that names the job.
   - interval: 1m
     input_series:
-      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="crowdsec-home-ips"}
+      - series: kube_cronjob_created{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="crowdsec-home-ips"}
         values: '100x10'
-      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="karakeep-archive-pruner"}
+      - series: kube_cronjob_created{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="karakeep-archive-pruner"}
         values: '100x10'
-      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="n8n-export"}
+      - series: kube_cronjob_created{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="n8n-export"}
         values: '100x10'
-      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="prowlarr-app-keys"}
+      - series: kube_cronjob_created{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="prowlarr-app-keys"}
         values: '100x10'
-      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="zot-tagger"}
+      - series: kube_cronjob_created{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="zot-tagger"}
         values: '100x10'
-      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="kube-system",cronjob="failed-pod-reaper-addons"}
+      - series: kube_cronjob_created{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="kube-system",cronjob="failed-pod-reaper-addons"}
         values: '100x10'
-      - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="longhorn-system",cronjob="longhorn-seed"}
+      - series: kube_cronjob_created{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="longhorn-system",cronjob="longhorn-seed"}
         values: '100x10'
     promql_expr_test:
       - expr: homelab:cronjob_service:info

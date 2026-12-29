@@ -213,7 +213,7 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
         read("", "services"),
         # For the soak, snapshot and verify Job durations a landing waits on.
         read("batch", "jobs"),
-        # For the two kube_cronjob_status_* run clocks that files/rules/pods.yaml reads.
+        # For the four kube_cronjob_* families that files/rules/pods.yaml reads.
         read("batch", "cronjobs"),
         # The Flux kinds for gotk_resource_info. The collector also watches the CRDs.
         read("kustomize.toolkit.fluxcd.io", "kustomizations"),
