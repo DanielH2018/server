@@ -10,7 +10,9 @@
 # LAN publish is not an option and why no NetworkPolicy change is needed for this.
 MONITOR {{ nut_ups_name | default('apc-ups') }}@{{ nut_host_upsd_host }} 1 upsmon {{ nut_monitor_password }} secondary
 MINSUPPLIES 1
-SHUTDOWNCMD "/usr/bin/systemctl poweroff"
+# A package install holds a block inhibitor. Without the flag logind refuses the poweroff, and
+# upsmon does not ask again. Delay inhibitors, such as kubelet's, still apply.
+SHUTDOWNCMD "/usr/bin/systemctl poweroff --check-inhibitors=no"
 POLLFREQ 5
 POLLFREQALERT 5
 HOSTSYNC 15

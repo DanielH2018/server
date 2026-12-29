@@ -95,6 +95,24 @@ groups:
             {{ $labels.check }} on ${host} wrote verdict 0, so the day's rollup row is missing.
             As the user after the `@`, run `journalctl --user -u otel-savings-rollup.service`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsavingsrollupfailed
+      # The dotfiles mirror dates the recorded tag whatever its verdict, so an old tag warns apart
+      # from CheckFailed, which means a refused tag or a failed fetch. It stays a warning however
+      # long it fires, because signing is the operator's to schedule.
+      - alert: ClaudeDotfilesTagOld
+        hosts: [daniel-box]
+        expr: >-
+          time() - homelab_claude_dotfiles_tag_signed_timestamp_seconds{origin="${host}"}
+          > 30 * 86400
+        labels:
+          severity: warning
+          service: ${host}
+          escalate: "false"
+        annotations:
+          summary: '${host}: the signed dotfiles tag is over 30 days old.'
+          description: >-
+            The alert triage and Renovate sessions take their deny rules and auto mode settings
+            from the newest dotfiles tag the operator signed. Sign a new tag.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilestagold
       # LonghornBackupHealthFailed fires once per problem class: the producer writes one
       # homelab_check_detail series per class, so a second problem while the check is red opens
       # a second alert. The second arm pages a red verdict that named no class, such as a reader
@@ -267,8 +285,8 @@ groups:
             homelab_check_deadline_seconds it declares, so its producer stopped writing. Read
             /var/lib/node-exporter-textfile/{{ $labels.check }}.prom on the host, then the
             journal of the cron or timer that writes it.
-      # Shadow: a paging collector alert would page twice, since a malformed claude_cgroup.prom or
-      # disk-health.prom already pages.
+      # It pages although a malformed claude_cgroup.prom or disk-health.prom has its own alert,
+      # because a rejected file can hide the failing check that another alert reads.
       # One rule per host so `service` stays a literal.
       - alert: TextfileCollectorError
         hosts: all
@@ -277,7 +295,6 @@ groups:
         labels:
           severity: warning
           service: ${host}
-          shadow: "true"
         annotations:
           summary: >-
             ${host}: node_exporter cannot read a textfile, candidates: {{ $files := query `count by

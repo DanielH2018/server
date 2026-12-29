@@ -13,7 +13,7 @@ into `media/music`.
   (`slskd_k8s_soularr_image`), `lscr.io/linuxserver/wireguard` (`k8s_wireguard_image`)
 - **Route:** `slskd.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** `slskd-config` (no backup (StorageClass longhorn-nobackup)), `media-data` (not
-  Longhorn (media-local))
+  Longhorn (media-local)), `slskd-modcache` (no backup (StorageClass longhorn-nobackup))
 <!-- /generated_from -->
 
 - **slskd shares nothing.** The operator ruled it on 2026-12-24. The pod names no shared
@@ -39,6 +39,12 @@ into `media/music`.
   is the account Secret `qbittorrent-mullvad-account`.
 - **slskd and Soularr run as the sidecar's PUID**, because `netns-reset.sh` fences only that uid
   off `eth0` while the tunnel is down. A container added here at another uid could leak.
+- **slskd and Soularr mount `torrents/slskd` alone from the shared volume, and nothing the sidecar
+  mounts.** ENFORCED:
+  `tests/k8s/rendered_properties/_volume_property_rows.py:slskd-writes-only-its-own-folder-on-the-media-volume`
+  and `the-tunnel-sidecar-shares-no-writable-volume` beside it. The unfinished files sit in a dot
+  folder on that same mount, so finishing one is a rename, and slskd's clean-up of finished files
+  skips a hidden folder.
 - **slskd and Soularr run on a read-only root.** slskd writes its database and
   logs under `/app`, the `slskd-config` claim. Its single-file .NET bundle extracts native
   libraries into `/.net`, the image's `DOTNET_BUNDLE_EXTRACT_BASE_DIR`, so `/.net` and `/tmp`
@@ -76,11 +82,12 @@ into `media/music`.
   operator accepted that on 2026-12-23, when the sidecar that fetched single tracks was
   removed.
 - **slskd deletes its own old downloads.** Every 30 minutes, and at start-up, it deletes each file
-  under `torrents/slskd` last written more than
-  `k8s/roles/slskd/defaults/main.yml:slskd_k8s_download_retention_minutes` ago. The age is the
-  file's modification time, so a move into `failed_imports` does not restart it. An imported
-  track is a second hardlink under `media/music`, outside that directory, and stays. slskd leaves
-  the emptied folders behind. It logs each clean-up at Debug, so the pod's log shows none.
+  under `torrents/slskd`, and each unfinished one under `torrents/slskd/.incomplete`, last written
+  more than `k8s/roles/slskd/defaults/main.yml:slskd_k8s_download_retention_minutes` ago. The age
+  is the file's modification time, so a move into `failed_imports` does not restart it. An
+  imported track is a second hardlink under `media/music`, outside both directories, and stays.
+  slskd leaves the emptied folders behind. It logs each clean-up at Debug, so the pod's log shows
+  none.
 - **slskd drops a finished transfer's record after
   `k8s/roles/slskd/defaults/main.yml:slskd_k8s_transfer_retention_minutes`.** Soularr does not
   clear them, so this setting alone bounds the transfer history on `slskd-config`.

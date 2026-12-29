@@ -9,6 +9,7 @@ them as plain, non-clickable text. process_obsidian_ics hoists that link into a
 real URL property (which Homepage turns into an <a href>) and cleans up the row.
 """
 
+import importlib.util
 import io
 from datetime import date
 
@@ -285,3 +286,27 @@ def test_the_log_is_not_held_in_a_buffer():
     [container] = deployment["spec"]["template"]["spec"]["containers"]
     env = {item["name"]: item.get("value") for item in container["env"]}
     assert env["PYTHONUNBUFFERED"] == "1"
+
+
+def test_the_holidays_address_the_deployment_sets_is_served_at_calendar3(monkeypatch):
+    [deployment] = [
+        doc
+        for _role, _tpl, doc in rendered_role_docs("ical-proxy")
+        if doc["kind"] == "Deployment"
+    ]
+    [container] = deployment["spec"]["template"]["spec"]["containers"]
+    env = {item["name"]: item.get("value") for item in container["env"]}
+    monkeypatch.setenv("HOLIDAYS_ICS_URL", env["HOLIDAYS_ICS_URL"])
+    # A second copy of the app, because FEEDS is read from the environment at import.
+    spec = importlib.util.spec_from_file_location("ical_proxy_holidays", app.__file__)
+    assert spec and spec.loader
+    fresh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fresh)
+
+    [(key, url, processor)] = [feed for feed in fresh.FEEDS if feed[0] == "3"]
+    feed = _calendar(_event("UID:h", "DTSTART;VALUE=DATE:20270101", "SUMMARY:New Year"))
+    fresh.refresh_feed(key, url, processor, get=_get(200, feed.encode()))
+
+    assert url.endswith("/public/basic.ics")
+    body = fresh.app.test_client().get("/calendar3.ics").get_data(as_text=True)
+    assert "SUMMARY:New Year" in body

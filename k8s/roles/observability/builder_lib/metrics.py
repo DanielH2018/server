@@ -21,11 +21,12 @@ from .common import (
 
 
 def prometheus_route(ctx: Context) -> Manifest:
-    """The LAN door onto Prometheus's query API, with no authentication.
+    """The door onto Prometheus's query API for the nodes' own host processes.
 
-    Only `/api/v1/query*` and `/api/v1/targets` are admitted. The /31s are the nodes'
-    flannel.1 and cni0 addresses, which a host query to the VIP is SNATed to; pods are .2
-    and up, so pods and WireGuard peers are excluded.
+    Only `/api/v1/query*` and `/api/v1/targets` are admitted, and there is no login, so the
+    `ClientIP` guard is the gate. The clients are the four node addresses a host process
+    arrives as: its node's cni0 gateway when the traefik pod is local, and its flannel.1
+    address when the pod is on the other node. A person reads Prometheus through Grafana.
 
     There is no remote-write door. Remote-write is an unauthenticated append to a TSDB that
     monitor-bridge alerts from, so a door onto it with no live sender is pure surface. A
@@ -35,7 +36,7 @@ def prometheus_route(ctx: Context) -> Manifest:
     """
     clients = " || ".join(
         f"ClientIP(`{cidr}`)"
-        for cidr in [ctx["lan_subnet"], "10.42.0.0/31", "10.42.1.0/31"]
+        for cidr in [*ctx["k3s_cni0_gateways"], *ctx["k3s_flannel_node_ips"]]
     )
     return _lan_door(
         ctx,

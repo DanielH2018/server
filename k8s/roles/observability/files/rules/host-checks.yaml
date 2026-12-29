@@ -114,6 +114,20 @@ groups:
         user after the `@`, run `journalctl --user -u otel-savings-rollup.service`.
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsavingsrollupfailed
+  - alert: ClaudeDotfilesTagOld
+    expr: >-
+      time() - homelab_claude_dotfiles_tag_signed_timestamp_seconds{origin="daniel-box"} > 30 * 86400
+    labels:
+      severity: warning
+      service: daniel-box
+      escalate: 'false'
+    annotations:
+      summary: 'daniel-box: the signed dotfiles tag is over 30 days old.'
+      description: >-
+        The alert triage and Renovate sessions take their deny rules and auto mode settings from the newest
+        dotfiles tag the operator signed. Sign a new tag.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilestagold
   - alert: LonghornBackupHealthFailed
     expr: |
       homelab_check_detail{check="longhorn-backup-health",detail!="failed-restore",origin="daniel-box"} == 1
@@ -463,7 +477,6 @@ groups:
     labels:
       severity: warning
       service: daniel-box
-      shadow: 'true'
     annotations:
       summary: >-
         daniel-box: node_exporter cannot read a textfile, candidates: {{ $files := query `count by (file)
@@ -482,7 +495,6 @@ groups:
     labels:
       severity: warning
       service: daniel-pi0
-      shadow: 'true'
     annotations:
       summary: >-
         daniel-pi0: node_exporter cannot read a textfile, candidates: {{ $files := query `count by (file)
@@ -501,7 +513,6 @@ groups:
     labels:
       severity: warning
       service: daniel-pi5
-      shadow: 'true'
     annotations:
       summary: >-
         daniel-pi5: node_exporter cannot read a textfile, candidates: {{ $files := query `count by (file)
@@ -520,7 +531,6 @@ groups:
     labels:
       severity: warning
       service: daniel-server
-      shadow: 'true'
     annotations:
       summary: >-
         daniel-server: node_exporter cannot read a textfile, candidates: {{ $files := query `count by

@@ -200,3 +200,52 @@ def test_get_json_wraps_non_http_errors_without_leaking_the_url():
         bridge.net._get_json(url, opener=boom)
     assert "discord.com: timed out" == str(ei.value)
     assert "s3cr3t" not in str(ei.value)
+
+
+def _mute_cycle(cfg, state, hours, raises=None):
+    """One cycle of the long-mute check: its result and the messages it posted."""
+    posted = []
+
+    def post_json(url, payload):
+        if raises is not None:
+            raise raises
+        posted.append((url, payload))
+        return {"id": "1"}
+
+    cfg = replace(cfg, DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/1/abc")
+    src = FakeSources(state=state, prom_scalar=lambda _q: hours, post_json=post_json)
+    return checks.notify.check_long_mute(cfg, src), posted
+
+
+def test_a_mute_of_a_day_posts_one_line_that_pings_nobody(cfg, state):
+    (ok, _msg), posted = _mute_cycle(cfg, state, 23.5)
+    assert ok
+    [(url, payload)] = posted
+    assert url == "https://discord.com/api/webhooks/1/abc?wait=true"
+    assert "muted for 24 of the last 24 hours" in payload["content"]
+    assert payload["allowed_mentions"] == {"parse": []}
+    assert _mute_cycle(cfg, state, 24)[1] == []
+
+
+@pytest.mark.parametrize("hours", [None, 0, 22])
+def test_a_shorter_mute_posts_nothing(cfg, state, hours):
+    (ok, _msg), posted = _mute_cycle(cfg, state, hours)
+    assert ok and posted == []
+
+
+def test_the_next_mute_posts_again_and_a_brief_gap_does_not(cfg, state):
+    assert _mute_cycle(cfg, state, 24)[1]
+    _mute_cycle(cfg, state, 20)
+    assert _mute_cycle(cfg, state, 24)[1] == []
+    _mute_cycle(cfg, state, 1)
+    assert _mute_cycle(cfg, state, 24)[1]
+
+
+def test_a_refused_long_mute_line_is_down_hides_the_webhook_and_is_sent_again(
+    cfg, state
+):
+    refused = ValueError("unknown url type: 'discord.com/api/webhooks/1/abc'")
+    (ok, msg), _posted = _mute_cycle(cfg, state, 24, raises=refused)
+    assert not ok
+    assert "webhooks/1/abc" not in msg
+    assert _mute_cycle(cfg, state, 24)[1]

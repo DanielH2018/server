@@ -39,15 +39,12 @@ def udp_service(ctx: Context) -> Manifest:
             "externalIPs": [ctx["hosts"][ctx["k8s_primary_node"]]["server_ip"]],
             "selector": {"app": NAME},
             "allocateLoadBalancerNodePorts": False,
-            # Flux owns the allocated value here, so dropping `nodePort` releases it. Dropping an
-            # unowned one leaves it in place.
             "ports": [
                 {
                     "name": "wireguard",
                     "port": port,
                     "targetPort": port,
                     "protocol": "UDP",
-                    "nodePort": 30201,
                 }
             ],
         },
@@ -132,6 +129,8 @@ def server(ctx: Context) -> Manifest:
             # it restarts both nodes. The UI still shows unrouted IPv6 addresses; the CLI
             # overrides this, so check new peer configs.
             {"name": "DISABLE_IPV6", "value": "true"},
+            # The UI's version check asks GitHub and caches a failure for an hour.
+            {"name": "DISABLE_VERSION_CHECK", "value": "true"},
         ],
         # NET_RAW because wg-quick's iptables-legacy calls open a raw socket.
         # No SYS_MODULE: the wireguard module loads on the host, and /lib/modules is
@@ -149,17 +148,20 @@ def server(ctx: Context) -> Manifest:
             # SYS_MODULE stays dropped.
             {"name": "host-lib-modules", "mountPath": "/lib/modules", "readOnly": True},
         ],
-        # TCP on the admin UI proves the app is up; the wg interface has no cheap in-pod
-        # probe.
+        # Readiness asks only the admin UI, so a lost tunnel leaves the page that holds
+        # Restart Interface in its Service. Liveness asks for wg0: a restarted container
+        # brings the interface up again.
         "readinessProbe": {
             "tcpSocket": {"port": port},
             "initialDelaySeconds": 5,
             "periodSeconds": 10,
         },
         "livenessProbe": {
-            "tcpSocket": {"port": port},
+            "exec": {"command": ["wg", "show", "wg0"]},
             "initialDelaySeconds": 15,
             "periodSeconds": 30,
+            "timeoutSeconds": 5,
+            "failureThreshold": 5,
         },
         "resources": workload.container_resources(
             cpu_limit=ctx["wg_easy_k8s_cpu_limit"],

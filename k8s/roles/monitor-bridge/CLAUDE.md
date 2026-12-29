@@ -122,7 +122,10 @@ Three conventions hold across all of them:
 
 ## Autonomous-role contract (the one row that writes)
 
-The `r2_etcd_lock` row is the bridge's only write. Every other row reads.
+The `r2_etcd_lock` row is the bridge's only write to a store. The `long_mute` row posts one
+Discord message for a mute that has lasted a day, and an empty `DISCORD_WEBHOOK_URL` disables it
+(`k8s/roles/monitor-bridge/tests/check_bodies/test_check_notify.py::test_a_mute_of_a_day_posts_one_line_that_pings_nobody`).
+Every other row reads.
 
 - **Scope.** It uploads one zero-byte `etcd-snapshots/lock-canary-<date>` a day to the R2
   bucket. While the lock is missing it uploads a second one to confirm the first down probe,

@@ -140,38 +140,6 @@ server, and stock postfix listens on every address. `hosts/bootstrap-host.sh` an
 **Step 4 of `hosts/bootstrap-host.sh` creates the Pi's swap file,** before its first heavy apt run.
 Heavy apt on a 512 MB Zero 2 W runs out of memory without disk swap.
 
-## Loki read-route witness
-
-`/usr/lib/homelab/loki-read-route-health` runs hourly on daniel-box and daniel-server. It checks
-that a host process can read logs from `loki-homelab`, and writes that host's
-`loki-read-route-health.prom` verdict. `CheckFailed` and `CheckNotReporting` read it per host.
-`hosts/components/loki-route-witness/CLAUDE.md` carries the contract. daniel-pi0 is not in the
-route's allowed addresses, so it does not run the witness.
-
-The unit is `homelab-loki-route-witness.timer`. After a `down` verdict the script exits 1, and the
-service restarts every 15 minutes until the route answers. A slot missed during an outage runs at
-boot. To see why it is red:
-
-```bash
-systemctl status homelab-loki-route-witness   # shows auto-restart while it is red
-journalctl -u homelab-loki-route-witness
-```
-
-- **The witness needs the textfile directory group-writable.** It runs as `sys_user`, and the
-  kubelet creates the directory as root with mode 0755. The component's tmpfiles.d line holds it at
-  root, group `sys_user`, mode 2775.
-- **It is a host check because a pod cannot do it.** The read route admits only node addresses, and
-  its callers are `probe.py loki-query` and `loki-labels` on a host.
-- **Both nodes run it because each arrives from a different address.** A host on the Traefik pod's
-  node arrives as that node's `cni0` gateway. A host on the other node arrives as its `flannel.1`
-  address. One host's `up` cannot satisfy the other's deadline.
-- **The verdict is the response body, never the exit code.** `probe.py` runs curl without `-f`, so
-  a refused route returns `404 page not found` with exit 0.
-  `hosts/components/loki-route-witness/loki_route_health.py` needs valid JSON, `status: success`
-  and non-empty `data`. `hosts/lib/tests/components/test_loki_route_health.py` holds the 404 case.
-- `hosts/tests/repo_crons/test_loki_route_witness.py` guards the host list, the deadline and the
-  exit code of a down verdict.
-
 ## The generated-docs refresh cron, in detail
 
 `homelab-docs-refresh.timer` on daniel-box regenerates the reference pages and rebuilds the site at

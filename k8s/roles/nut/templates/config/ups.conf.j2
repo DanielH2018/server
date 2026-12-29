@@ -4,3 +4,9 @@
   desc = "APC BR1500MS2"
   vendorid = 051d
   productid = 0002
+  # The driver opens the UPS as root. It gives its socket to the nut group, which upsd runs as.
+  user = root
+  # The driver decides low battery, at 270 s of runtime or under the UPS's own charge limit. It
+  # keeps both settings to itself and writes nothing to the UPS.
+  ignorelb
+  override.battery.runtime.low = 270

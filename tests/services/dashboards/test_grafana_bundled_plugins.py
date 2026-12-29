@@ -37,3 +37,8 @@ def test_a_plugin_copy_on_the_volume_is_gone_before_grafana_starts(grafana_pod):
     }
     clear = {m["mountPath"]: m["name"] for m in clears[0]["volumeMounts"]}
     assert clear["/var/lib/grafana"] == server["/var/lib/grafana"]
+
+
+def test_grafana_asks_for_no_plugin_versions(grafana_pod):
+    env = {e["name"]: e.get("value") for e in grafana_pod["containers"][0]["env"]}
+    assert env["GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES"] == "false"

@@ -34,7 +34,6 @@ quicklaunch:
   hideInternetSearch: false
   hideVisitURL: false
 providers:
-  openweathermap: {{ weather_api_key }}
   # The longhorn widget reads its URL from here: a `url:` in widgets.yaml is ignored
   # (`Missing Longhorn URL`). The widget GETs `<url>/v1/nodes`, which is the one path the
   # route admits with no sign-in (k8s/roles/longhorn-ui/builder.py:nodes_read_route).

@@ -20,7 +20,9 @@ CAP_SA = "jellyfin-snapshot-cap"
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
-        "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "ingressroute.yaml": edge.default_ingressroutes(
+            ctx, rate_limit="rate-limit-login"
+        ),
         "networkpolicy.yaml": [edge.egress(ctx, "jellyfin")],
         "service-lan.yaml": [lan_service(ctx)],
         "service.yaml": [edge.default_service(ctx)],
@@ -146,18 +148,7 @@ def deployment(ctx: Context) -> Manifest:
                     # pins this pod to daniel-box, where the AMD VAAPI device is.
                     **workload.node_affinity_required(ctx["k8s_primary_node"]),
                     "securityContext": {"supplementalGroups": [_render_gid(ctx)]},
-                    "initContainers": [
-                        *(plugin_init(ctx, name) for name in PLUGIN_INIT),
-                        workload.relocate_dir_init(
-                            ctx,
-                            "relocate-people",
-                            ctx["jellyfin_k8s_image"],
-                            "jellyfin-config",
-                            "/config/data/metadata/People",
-                            "media",
-                            ctx["jellyfin_k8s_people_dir"],
-                        ),
-                    ],
+                    "initContainers": [plugin_init(ctx, name) for name in PLUGIN_INIT],
                     "containers": [container],
                     "volumes": [
                         {
@@ -201,11 +192,7 @@ def lan_service(ctx: Context) -> Manifest:
             "externalTrafficPolicy": "Local",
             "selector": {"app": "jellyfin"},
             "allocateLoadBalancerNodePorts": False,
-            # Flux owns the allocated value here, so dropping `nodePort` releases it. Dropping an
-            # unowned one leaves it in place.
-            "ports": [
-                {"name": "http", "port": port, "targetPort": port, "nodePort": 32251}
-            ],
+            "ports": [{"name": "http", "port": port, "targetPort": port}],
         },
     }
 
