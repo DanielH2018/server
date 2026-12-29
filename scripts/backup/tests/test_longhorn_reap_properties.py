@@ -51,8 +51,12 @@ class Drawn:
     claim: str
 
     @property
+    def completed(self) -> bool:
+        return bool(self.name and self.volume and self.state == COMPLETED)
+
+    @property
     def labelled(self) -> bool:
-        return bool(self.name and self.volume and self.state == COMPLETED and self.job)
+        return bool(self.completed and self.job)
 
 
 @dataclass(frozen=True)
@@ -129,10 +133,10 @@ def _classify(fleet: Fleet, records=None) -> logic.BackupClassification:
 
 
 @given(_fleets(min_live=0))
-def test_classify_backups_aborts_exactly_when_no_volume_is_live_and_labelled_backups_exist(
+def test_classify_backups_aborts_exactly_when_no_volume_is_live_and_backups_exist(
     fleet,
 ):
-    if not fleet.existing and any(r.labelled for r in fleet.records):
+    if not fleet.existing and any(r.completed for r in fleet.records):
         with pytest.raises(logic.ReapAbort):
             _classify(fleet)
     else:
@@ -140,19 +144,16 @@ def test_classify_backups_aborts_exactly_when_no_volume_is_live_and_labelled_bac
 
 
 @given(_fleets())
-def test_classify_backups_puts_each_labelled_backup_but_the_current_ones_in_one_bucket(
-    fleet,
-):
+def test_classify_backups_puts_each_stranded_or_orphaned_backup_in_one_bucket(fleet):
     result = _classify(fleet)
 
     bucketed = [row[0] for row in (*result.kept, *result.candidates, *result.orphaned)]
-    expected = [
-        r.name
-        for r in fleet.records
-        if r.labelled
-        and not (r.volume in fleet.existing and r.job == fleet.owner[r.volume])
+    orphaned = [
+        r.name for r in fleet.records if r.completed and r.volume not in fleet.existing
     ]
-    assert sorted(bucketed) == sorted(expected)
+    stranded = [r.name for volume in fleet.existing for r in fleet.strays(volume)]
+    assert sorted(row[0] for row in result.orphaned) == sorted(orphaned)
+    assert sorted(bucketed) == sorted(orphaned + stranded)
 
 
 @given(_fleets())

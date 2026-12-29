@@ -121,15 +121,16 @@ removes them. It does a dry run by default.
 |---|---|
 | Left behind when a volume changes tier | `--mode strays` (the default), once the volume has weekly backups |
 | Backups with no job label: made by hand, or seeded without one | `--mode hand-made` |
+| Every backup of a deleted volume, with a job label or without one | `--mode strays` with `--apply-deleted-volumes` |
 
 The hand-made mode waits until the volume holds `--seed-floor` (default 2) completed backups that
 carry a job label. It takes `--claim`, which spends Class C one volume at a time. It keeps a backup
 taken after the job rotation started, as a deliberate recovery point.
 `scripts/backup/seed_volume_backup.py` labels its seeds with the owning job, so the job prunes them.
 
-A rebuilt volume leaves its old chain on a deleted volume. `--apply-deleted-volumes` deletes the
-labelled backups of every deleted volume. It does not check that the new volume has a backup, so
-check that first. It skips a backup with no job label, and no mode deletes that one.
+A rebuilt volume leaves its old chain on a deleted volume, which `--apply-deleted-volumes`
+deletes. It does not check that the new volume has a backup, so check that first. The dry run
+prints `<no job label>` beside a backup somebody made by hand, so read those before you delete.
 
 To drain by hand, list with `b2_list_file_versions`, **not** `b2_list_file_names`. Deleting one
 version of an object promotes the older one, so the backup's blocks are gone but the backup stays.
