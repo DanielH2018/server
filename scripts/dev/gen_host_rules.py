@@ -28,10 +28,8 @@ A SELECTOR picks hosts from the host table:
 
 A PLACEHOLDER `${name}` in any string of an expanded rule takes the host's value: `host`, `job`,
 `limit_seconds`, `limit` (that limit as the annotations write a duration), and each variable a
-`host_var` selector names. Every rule, with a `hosts:` key or without, also takes the host
-table's counts: `host_count`, and `count_<job>` for each scrape job (`count_node`,
-`count_node_pi`), so a coverage floor follows the table. A rule with no `hosts:` key is
-otherwise copied as it stands, and an unknown placeholder is an error.
+`host_var` selector names. A rule with no `hosts:` key is copied as it stands, and an unknown
+placeholder is an error.
 
 `severities: [critical, warning]` renders each host's copy once per severity, as the placeholder
 `severity`, for a rule whose series carry the severity: a rule's own label must be a literal.
@@ -170,24 +168,14 @@ def _merge(base: dict, over: dict) -> dict:
     return merged
 
 
-def counts(facts: dict[str, dict]) -> dict[str, int]:
-    """The host table's counts every rule can read: `host_count` and `count_<job>`."""
-    found = {"host_count": len(facts)}
-    for fact in facts.values():
-        key = "count_" + fact["job"].replace("-", "_")
-        found[key] = found.get(key, 0) + 1
-    return found
-
-
 def expand(rules: list[dict], facts: dict[str, dict]) -> list[dict]:
     """The rule list a table's `rules` render to: one copy per selected host."""
-    totals = counts(facts)
     out = []
     for rule in rules:
         alert = rule.get("alert", rule.get("record"))
         body = {key: value for key, value in rule.items() if key not in TABLE_KEYS}
         if "hosts" not in rule:
-            out.append(_filled(body, totals, alert))
+            out.append(_filled(body, {}, alert))
             continue
         picked = select(rule["hosts"], facts)
         overrides = rule.get("per_host") or {}
@@ -199,7 +187,7 @@ def expand(rules: list[dict], facts: dict[str, dict]) -> list[dict]:
         for host, found in picked:
             merged = _merge(body, overrides.get(host) or {})
             out += [
-                _filled(merged, {**totals, **found, "severity": severity}, alert)
+                _filled(merged, {**found, "severity": severity}, alert)
                 for severity in rule.get("severities") or [None]
             ]
     return out

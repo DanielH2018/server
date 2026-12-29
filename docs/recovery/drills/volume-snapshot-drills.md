@@ -210,42 +210,12 @@ root and of `speedtest` before step 2.
   [#7641](https://github.com/DanielH2018/server/pull/7641) merged, and the operator cleared
   the hold at about 15:15Z.
 
-## The maintenance-mode attach was never reached by a deploy, and #2740 retired it
+## A detached volume needs no attach of its own
 
-Between 2026-08 and 2026-09-27 a claim whose readiness wait timed out on a non-`attached` volume
-was attached in maintenance mode, given a second snapshot attempt, then detached. Two drills
-measured that block unreachable on Longhorn v1.12.1 for both ways a volume reaches the role
-detached, so it was removed. The measurements stay as the evidence for the removal.
-
-- **A volume that had been attached before (drill of 2026-08-21, `speedtest-config`).**
-  Invoked against a genuinely detached volume, the ordinary apply and wait path succeeded in
-  10.8s, and `volume_snapshot_detached` came out `false`. The Snapshot CR was a real recovery
-  point (`size=10436608`, `children={"volume-head":true}`) and survived the re-attach still
-  `readyToUse`. The seed pod of `k8s/volume-claim` had also attached the volume before this
-  role looked. That cause ended on 2026-09-01, when volume-claim stopped seeding.
-- **A volume never attached (drill of 2026-09-27).** A scratch 1Gi `longhorn-nobackup`
-  PVC, `drill-never-attached`, was never mounted by any pod. It read `state=detached` with
-  empty `currentNodeID` and `lastAttachedBy`, and its engine was `stopped`. The ordinary path
-  returned `readyToUse=true` 13 s after the PVC was created, with `size=0`, and skipped the
-  maintenance-mode attach. Longhorn then released its own attachment ticket.
-- **Why Longhorn snapshots a detached volume.** In `longhorn-manager` v1.12.1, a new Snapshot
-  CR with `createSnapshot: true` makes the snapshot controller call
-  `handleAttachmentTicketCreation` before it checks the engine. Longhorn attaches the volume
-  itself, takes the snapshot, and deletes its ticket. The code draws no line between a volume
-  attached before and one never attached.
-- **Why the premise existed.** It entered the tree in `410751a` (2026-08-21), generalised from
-  two adjacent operations: the orphan reaper refusing a detached volume, and a revert that got
-  a `500`. Neither is snapshot creation. Longhorn has been pinned at v1.12.1 since `ceb8723`
-  (2026-08-15), so no older version existed for the premise to be true on.
-- **A cleanup trap.** The snapshot of a never-attached volume cannot be deleted until the
-  volume attaches. The delete waits on `snapshot deletion delayed: volume engine
-  <volume>-e-0 is upgrading from image  to docker.io/longhornio/longhorn-engine:v1.12.1`,
-  where the blank image means the engine never ran. Deleting the PVC removes the snapshot CR
-  with it. A real first deploy is unaffected, because the pod attaches the volume within the
-  run.
-
-A detached claim takes the Job's ordinary path, and a snapshot that never reads ready fails the
-Job whatever the volume's state.
+Longhorn attaches a detached volume itself to take a snapshot (read from `longhorn-manager`
+v1.12.1, and measured on a never-attached PVC on 2026-09-27). So a detached claim takes the Job's
+ordinary path, and a snapshot that never reads ready fails the Job. The snapshot of a
+never-attached volume deletes only once the volume attaches, or with its PVC.
 
 ## Things measured rather than assumed
 
@@ -265,9 +235,8 @@ kubectl -n longhorn-system get snapshots.longhorn.io \
 ```
 
 The only CRs that ever stayed unready were 13 over-long ones from 2026-08-22, which no
-supported route could delete. The operator removed them on 2026-09-27 by bypassing
-Longhorn's webhook for exactly those objects. *The 13 over-long CRs the prune retries and Longhorn refuses, removed by hand
-2026-09-27* below has the source reading and the method. Still unverified:
+supported route could delete. The operator removed them on 2026-09-27, and *A snapshot name
+over 63 bytes cannot be deleted* below says how. Still unverified:
 
 - **`readyToUse` timing** against the 120s ceiling has not been measured.
 
@@ -317,66 +286,11 @@ cluster-wide orphan reaper — skips any snapshot carrying no `RecurringJob` lab
 name become invisible to both the Job's prefix filter and the reaper: nothing prunes them,
 nothing reaps them, and they pin their blocks against `filesystem trim` forever.
 
-### The 13 over-long CRs the prune retries and Longhorn refuses, removed by hand 2026-09-27
+### A snapshot name over 63 bytes cannot be deleted
 
-**They are gone.** The operator removed all thirteen on 2026-09-27, bypassing the webhook
-for exactly those objects; *How they were removed* below has the method. The rest of this section
-records why they could not be deleted through any supported route, which holds for any over-long
-name.
-
-Thirteen `autodeploy-*` Snapshot CRs created on 2026-08-22 across four volumes
-(`code-server-config`, `code-server-workspace`, `home-assistant-config`, `qbittorrent-config`)
-could not be deleted through the Kubernetes API at all. On 2026-09-26 they read
-`status.readyToUse: false`, most carrying `status.error` "lost track of the corresponding
-snapshot info inside volume engine." They were first reported as never pruned. The prune did
-reach them; the delete was what failed. Eleven were `markRemoved: false` with the lost-track
-error. The other two, both `code-server-workspace`, carried `markRemoved: true`.
-
-**The cause is the 63-byte name ceiling, and these CRs predate its fix by hours.** `0c0317a77`
-(2026-08-22) dropped the redundant `<service>-` from the claim segment. Before it those four
-claims rendered names of 65, 68, 71 and 65 bytes; after it, 53, 56, 56 and 53.
-
-**Teaching the orphan reaper the `autodeploy-` prefix would not have helped.** It skipped them
-for the reason the rename bullet above gives, and it deletes through `kubectl` as well, so it
-would have hit the same webhook.
-
-**No supported route removes an over-long CR on Longhorn v1.12.1, the manager API included.**
-Read from the `longhorn-manager` v1.12.1 source on 2026-09-27:
-
-- Only a Kubernetes DELETE sets the `deletionTimestamp` that the snapshot controller's
-  finalizer removal waits on.
-- The validator's `Delete` hook calls `IsSnapshotLinkedCloneEntrypoint`, which builds a label
-  selector from the raw snapshot name. That selector is invalid past 63 bytes, so the webhook
-  denies every DELETE, whatever client sends it.
-- The manager API's `snapshotDelete` action (`VolumeManager.DeleteSnapshot`) deletes from the
-  engine's chain and never touches the CR. The engine no longer held these snapshots, so it had
-  nothing to delete. The UI's per-volume delete makes the same call.
-- The manager API's `snapshotCRDelete` action goes through `DeleteSnapshotCR`, which is a
-  Kubernetes DELETE and hits the same webhook.
-- The controller sets the lost-track error and nothing else. It never removes such a CR itself.
-
-Upstream master still builds the selector from the raw name, so an upgrade does not fix this
-either. `scripts/renderer/job_files/flux_snapshot.py:NAME_LIMIT` keeps new snapshots under the
-ceiling.
-
-**They pinned no blocks.** Measured 2026-09-27, before the removal: none of the thirteen names
-appeared in `status.snapshots` of any of the four volumes' running engines. The controller sets
-the lost-track error exactly when a CR's name is missing from that map. One `markRemoved` CR
-still reported `size: 344064`, which is a stale status field rather than blocks in the chain.
-
-**How they were removed.** An operator-approved scratch play, run from a direct operator session
-because the auto-mode classifier refuses a webhook bypass from an agent session:
-
-1. It asserts the targets by name, and asserts that `longhorn-webhook-validator` carries
-   `objectSelector: {}`.
-2. It labels only the targets, which is an UPDATE the validator allows.
-3. It sets that `objectSelector` to skip that label. For a DELETE, the selector matches
-   the old object, so every other object in the cluster stays validated.
-4. It deletes the targets by exact name, then restores `objectSelector: {}` in an `always` block
-   and asserts the restore.
-
-The webhook configuration is applied by longhorn-manager through wrangler's `objectset` with the
-`longhorn-webhook-ca` Secret as owner. longhorn-manager re-applies it on start or on a CA change,
-not on a short loop, so nothing raced the patch and the restore was the play's job. Two runs, both
-`failed=0` with nothing left afterwards: the eleven lost-track CRs, then the two `markRemoved`
-ones.
+No supported route removes such a Snapshot CR on Longhorn v1.12.1. Its validating webhook denies
+every Kubernetes DELETE, and the manager API's `snapshotDelete` action clears the engine's chain
+and never removes the object. `scripts/renderer/job_files/flux_snapshot.py:NAME_LIMIT` keeps new
+names under the ceiling. The one way that worked was an operator-run webhook bypass limited to the
+named objects: label only those CRs, set `objectSelector` on the webhook to skip that label, delete
+them by name, and restore the selector.

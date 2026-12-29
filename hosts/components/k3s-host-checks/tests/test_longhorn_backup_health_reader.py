@@ -13,7 +13,6 @@ import subprocess
 
 import pytest
 
-from lib.proc_testing import write_exec
 from _longhorn_reader_stubs import (
     NOW,
     _backup_list_body,
@@ -36,38 +35,6 @@ def _run_entry(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_reader_pins_the_journal_transport(tmp_path):
-    """Check 9's B2 arm shells out to journalctl correctly, which no pure-function test can see.
-
-    The stub asserts the argv the reader builds — the `-t <tag>` selector, the `--since -Nh`
-    window from LONGHORN_CRON_EVIDENCE_WINDOW_HOURS, and `--output=cat`, which is what makes each
-    stdout line one journal message. Get any of those wrong against the real journalctl and the
-    read still exits 0 with output the parse silently finds nothing in, so this is the seam.
-    """
-    stub = write_exec(
-        tmp_path / "stub-journalctl",
-        "#!/usr/bin/env bash\n"
-        'printf "%s\\n" "$*" | grep -q -- "--since -26h" || exit 64\n'
-        'printf "%s\\n" "$*" | grep -q -- "--output=cat" || exit 64\n'
-        'case "$*" in\n'
-        '  *"-t b2-retention"*) echo "b2-retention: FAILED 1: a/pvc-a/x.blk" ;;\n'
-        "  *) exit 64 ;;\n"
-        "esac\n",
-    )
-
-    env = _reader_env(
-        tmp_path,
-        LONGHORN_BACKUP_KUBECTL="/bin/false",
-        LONGHORN_JOURNALCTL=str(stub),
-    )
-
-    proc = _run_entry(env)
-    assert proc.returncode == 0, proc.stderr
-    # Rank-1 kubectl failures win the push slot, so the B2 verdict is read from the reader's full
-    # logged message.
-    assert "b2-retention reported FAILED" in logged(proc.stdout)
-
-
 def test_reader_exits_nonzero_naming_a_missing_env_var(tmp_path):
     """A shim that stops exporting a var must be LOUD, not silently fall back to a stale constant.
 
@@ -82,24 +49,6 @@ def test_reader_exits_nonzero_naming_a_missing_env_var(tmp_path):
     proc = _run_entry(env)
     assert proc.returncode != 0
     assert "LONGHORN_DAILY_BACKUP_BUDGET" in proc.stderr
-
-
-def test_reader_exits_nonzero_on_an_unrecognized_bool_env(tmp_path):
-    """An expected-cron flag must REFUSE an unrecognized value, not fold it into False.
-
-    `_require_bool_env` backs LONGHORN_B2_RETENTION_CRON_EXPECTED, and False there means a
-    missing cron goes unreported. A typo'd or truncated export must fail loudly the way a
-    missing var does, not fold silently into "not expected".
-    """
-    env = _reader_env(
-        tmp_path,
-        LONGHORN_BACKUP_KUBECTL="/bin/false",
-        LONGHORN_B2_RETENTION_CRON_EXPECTED="maybe",
-    )
-    proc = _run_entry(env)
-    assert proc.returncode != 0
-    assert "LONGHORN_B2_RETENTION_CRON_EXPECTED" in proc.stderr
-    assert "maybe" in proc.stderr
 
 
 def test_reader_green_path_pins_the_transport(tmp_path):

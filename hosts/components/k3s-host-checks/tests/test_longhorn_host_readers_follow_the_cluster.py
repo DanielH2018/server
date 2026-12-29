@@ -32,8 +32,7 @@ SHIM = K3S_HOST_CHECKS / "templates" / "longhorn-backup-health.sh.j2"
 
 # Shim exports that are thresholds; the rest are paths and binaries a test points at a stub.
 _THRESHOLD = re.compile(
-    r"LONGHORN_(?:[A-Z_]*MAX_AGE_HOURS|DAILY_BACKUP_BUDGET|RESTORE_DRILL_(?:MAX_AGE|COVERAGE_SLACK)\w*"
-    r"|CRON_EVIDENCE_WINDOW_HOURS)"
+    r"LONGHORN_(?:[A-Z_]*MAX_AGE_HOURS|DAILY_BACKUP_BUDGET|RESTORE_DRILL_(?:MAX_AGE|COVERAGE_SLACK)\w*)"
 )
 
 

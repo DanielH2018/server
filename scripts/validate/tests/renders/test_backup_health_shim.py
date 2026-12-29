@@ -22,9 +22,9 @@ BACKUP_HEALTH_READER = K3S_FILES / "longhorn_backup_health.py"
 def test_backup_health_shim_exports_every_env_var_the_reader_requires():
     """LONGHORN_* names are derived from the reader's OWN source, not hardcoded here.
 
-    Every LONGHORN_* var the reader reads is REQUIRED — `_require_env`/`_require_int_env`/
-    `_require_bool_env`, no hardcoded fallback (a fallback would let a shim that stopped exporting
-    one var substitute a stale constant silently). The two sides must therefore agree exactly:
+    Every LONGHORN_* var the reader reads is REQUIRED — `_require_env`/`_require_int_env`, no
+    hardcoded fallback (a fallback would let a shim that stopped exporting one var substitute a
+    stale constant silently). The two sides must therefore agree exactly:
     this derives the required set straight from longhorn_backup_health.py's source so a var added
     to one side without the other is caught here, rather than by the reader exiting nonzero in
     production naming the var nobody remembered to export.
@@ -33,7 +33,7 @@ def test_backup_health_shim_exports_every_env_var_the_reader_requires():
     required = set(
         re.findall(r'_require_\w*env\("(LONGHORN_[A-Z0-9_]+)"\)', reader_source)
     )
-    assert len(required) >= 13, (
+    assert len(required) >= 10, (
         f"the derivation found suspiciously few required vars: {required} — "
         "did _require_env's call shape change?"
     )

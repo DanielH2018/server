@@ -20,7 +20,3 @@ volume_snapshot_poll_interval: 2
 # defaults/main.yml.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "deploys no workload of its own — a pre-apply snapshot step other roles include; it renders no manifest and pins no image for Renovate to bump"
-
-# At the cap Longhorn refuses snapshots, and this role snapshots before pruning, so deploys fail.
-# Only volumes with a non-zero cap are measured ("0" is uncapped).
-volume_snapshot_cap_warn_ratio: 0.9

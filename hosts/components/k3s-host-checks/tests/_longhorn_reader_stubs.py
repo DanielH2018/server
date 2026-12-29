@@ -188,43 +188,11 @@ def _reader_env(tmp_path, **overrides) -> dict:
             "LONGHORN_RESTORE_DRILL_MAX_AGE_DAYS": "3",
             "LONGHORN_RESTORE_DRILL_COVERAGE_SLACK_DAYS": "5",
             "LONGHORN_RESTORE_DRILL_NAMESPACE": DRILL_NAMESPACE,
-            # /bin/true — rc 0 with no output, which check 9's B2 arm reads as "the window held nothing"
-            # and is silent about. It must not be the real journalctl: the verdict would then
-            # depend on whatever the machine running the suite happens to have logged. A test
-            # about check 9 overrides this with /bin/false or a stub that prints lines.
-            "LONGHORN_JOURNALCTL": "/bin/true",
             "LONGHORN_ETCD_DROP_IN": str(drop_in),
-            "LONGHORN_JOURNAL_TIMEOUT_S": "10",
-            "LONGHORN_CRON_EVIDENCE_WINDOW_HOURS": "26",
-            # Installed an hour before NOW: the reader grants the freshly-provisioned grace, keeping
-            # the green path green.
-            # A check 10 test overrides the path or backdates its mtime.
-            "LONGHORN_B2_RETENTION_CRON_FILE": str(
-                _touch_cron(tmp_path, "b2-retention")
-            ),
-            "LONGHORN_B2_RETENTION_CRON_EXPECTED": "True",
-            # No fire stamp: the cron has not fired, so the install-time grace above decides.
-            "LONGHORN_B2_RETENTION_CRON_FIRED_STAMP": str(
-                tmp_path / "fired" / "b2-retention"
-            ),
         }
     )
     env.update(overrides)
     return env
-
-
-def _touch_cron(tmp_path, name: str) -> Path:
-    """A stand-in for `/etc/cron.d/<name>`, installed an hour before the pinned clock.
-
-    Its mtime is set against NOW rather than left at the real wall clock: the subprocess
-    tests pin `now` to NOW, and a file stamped with today's date would read to check 10 as
-    installed months before that and page for a cron it was handed no journal for.
-    """
-    path = tmp_path / "cron.d" / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.touch()
-    os.utime(path, (NOW - 3600, NOW - 3600))
-    return path
 
 
 def _rfc3339(epoch: float) -> str:
