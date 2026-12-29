@@ -62,7 +62,6 @@ observability_ksm_flux_resource_state:
               suspended: [spec, suspend]
               revision: [status, lastAppliedOriginRevision]
               content_digest: [metadata, annotations, homelab/content-digest]
-              source_name: [spec, sourceRef, name]
       - groupVersionKind: {group: source.toolkit.fluxcd.io, version: v1, kind: OCIRepository}
         metricNamePrefix: gotk
         metrics:
@@ -78,7 +77,6 @@ observability_ksm_flux_resource_state:
               ready: [status, conditions, "[type=Ready]", status]
               suspended: [spec, suspend]
               revision: [status, artifact, revision]
-              url: [spec, url]
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false

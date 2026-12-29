@@ -52,7 +52,6 @@ class FluxHistoryProm:
                 "exported_namespace": "flux-system",
                 "name": TAG,
                 "ready": "True",
-                "source_name": "homelab",
                 "revision": revision,
                 CONTENT_LABEL: content,
             }
