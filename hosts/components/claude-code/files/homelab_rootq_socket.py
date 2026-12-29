@@ -5,8 +5,8 @@ Shipped root-owned at /usr/local/libexec/homelab-rootq-socket by the homelab hos
 (hosts/components/claude-code) and run by
 `homelab-rootq@.service`, one instance per connection to `homelab-rootq.socket`
 (`Accept=yes`), with the connection on stdin. The socket's group decides who may connect. A
-socket needs no setuid, so the agent user, whose `claude-rc.service` runs with
-`NoNewPrivileges=yes`, can ask it where `sudo` would fail. The operator's sudo path
+socket needs no setuid, so the agent user, which has no sudo grant, can ask it. The
+operator's sudo path
 to the same script (`/usr/local/bin/rootq`) is unchanged.
 
 The helper adds no policy of its own to what rootq reads. It runs the installed
