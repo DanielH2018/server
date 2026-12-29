@@ -74,6 +74,19 @@ def test_the_tag_is_the_one_ansible_computed(tmp_path):
     assert derived.content_tag(data) == tag
 
 
+def test_a_nested_context_reads_back_under_the_names_it_was_hashed_by(tmp_path):
+    data = {"Dockerfile": "FROM alpine:3.24\n", "dags/lib/a.py": "a\n"}
+    for name, text in data.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+
+    assert ci_images.read_context(tmp_path) == data
+
+    (tmp_path / "linked").symlink_to(tmp_path / "dags")
+    with pytest.raises(ci_images.Refused, match="linked is not a regular file"):
+        ci_images.read_context(tmp_path)
+
+
 def test_every_rendered_context_is_planned_under_its_tags_json_tag(out):
     planned = dict(ci_images.plan(out))
     tags = json.loads((out / images.TAGS_FILE).read_text())

@@ -37,11 +37,6 @@ ANSWERS = {
         "total_queries": 29160,
         "blocked_queries": 6379,
     },
-    "stats/database/top_domains": {
-        "domains": [{"domain": "pi-hole.net", "count": 8516}],
-        "total_queries": 29160,
-        "blocked_queries": 6379,
-    },
 }
 
 
@@ -73,7 +68,7 @@ def rows_through(fake: FakePihole) -> list[tuple]:
         return dh.instance_rows(DAY, "pihole", pihole.get)
 
 
-def test_a_day_gives_totals_clients_and_both_kinds_of_domain():
+def test_a_day_gives_totals_and_clients():
     rows = {(r[2], r[3]): (r[4], r[5]) for r in rows_through(FakePihole())}
 
     assert rows[("total", "queries")] == ("", 29160)
@@ -81,8 +76,6 @@ def test_a_day_gives_totals_clients_and_both_kinds_of_domain():
     assert rows[("client", "192.168.0.44")] == ("raspberrypi.lan", 7096)
     assert rows[("client", "192.168.0.52")] == ("", 210)
     assert rows[("client", "192.168.0.60")] == ("tv.lan", 33)
-    assert rows[("domain", "pi-hole.net")] == ("", 8516)
-    assert rows[("blocked_domain", "pi-hole.net")] == ("", 8516)
 
 
 def test_an_address_seen_under_two_names_gives_one_client_row(monkeypatch):
@@ -115,11 +108,10 @@ def test_every_read_covers_the_utc_day_and_the_session_is_logged_out():
         q["from"] == [str(DAY_START)] and q["until"] == [str(DAY_START + 86400)]
         for q in reads
     )
-    for top in ("top_clients", "top_domains"):
-        assert [q["blocked"] for _, p, q in fake.calls if p.endswith(top)] == [
-            ["false"],
-            ["true"],
-        ]
+    assert [q["blocked"] for _, p, q in fake.calls if p.endswith("top_clients")] == [
+        ["false"],
+        ["true"],
+    ]
     assert fake.calls[0][:2] == ("POST", "auth")
     assert fake.calls[-1][:2] == ("DELETE", "auth")
 

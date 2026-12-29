@@ -88,8 +88,6 @@ def _env(ctx: Context, platform: bool) -> list[Manifest]:
     shared = _values(
         {
             "AIRFLOW__CORE__EXECUTOR": "KubernetesExecutor",
-            "AIRFLOW__CORE__DAGS_FOLDER": "/opt/dags",
-            "AIRFLOW__CORE__LOAD_EXAMPLES": "False",
             # A new DAG starts its catchup on deploy instead of waiting for a click.
             "AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION": "False",
             "AIRFLOW__CORE__DEFAULT_TIMEZONE": "utc",
