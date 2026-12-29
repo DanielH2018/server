@@ -102,8 +102,8 @@ token. Break-glass kit item 5 carries the same list.
   ([`docs/monitoring/alerting/uptime-robot-monitors.md`](../monitoring/alerting/uptime-robot-monitors.md)).
 - **Discord:** the server whose webhooks receive alerts. Several SOPS keys hold webhook URLs,
   such as `discord_alert_webhook`.
-- **The Gmail sender:** the account Alertmanager sends mail through
-  (`k8s/roles/observability/templates/config/alertmanager.yml.j2`).
+- **The Gmail sender:** the account Authelia and Alertmanager send mail through
+  (`smtp_notify_address` in SOPS). It only sends. The mail goes to `email` in SOPS.
 - **Mullvad:** the VPN account the download clients route through (`mullvad_account` in SOPS,
   `k8s/roles/qbittorrent/`, `k8s/roles/slskd/`).
 - **ForwardEmail:** mail reception for email-to-RSS (`docs/services/email-to-rss.md`).
