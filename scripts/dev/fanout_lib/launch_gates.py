@@ -37,12 +37,8 @@ from lib.inventory_lists import LANDING_HOST
 from lib.cli_help import error, warn
 from lib.role_paths import VALUES_PATH
 
-# `fanout.py place` normally runs here over `bash -c`, never ssh, so the ssh budget does not apply;
-# moving the orchestrator makes this name the wrong host.
+# The host `fanout.py place` runs on; moving the orchestrator makes this name the wrong host.
 LOCAL_HOST = LANDING_HOST
-# `ufw limit ssh` REJECTs a 6th connection to one host within 30s; two of the five go to the
-# headroom and health reads, leaving this many launches.
-MAX_BATCHES_PER_REMOTE_HOST = 3
 # Each agent reserves RESERVATION_BYTES of its host, and this limit stacks across runs: a second
 # launch measures memory the first run's agents have not yet grown into. Counted from the
 # run manifests, less batches whose unit has stopped.
@@ -68,29 +64,6 @@ _MARKER_EXPRESSION = re.compile(r"""(?<![^\s`])-m\s*(?:"([^"]*)"|'([^']*)'|(\S+)
 def live_batch_cap(host: str) -> int:
     """How many running batches `host` fits; `MAX_LIVE_BATCHES_PER_HOST` by default."""
     return LIVE_BATCH_CAP_BY_HOST.get(host, MAX_LIVE_BATCHES_PER_HOST)
-
-
-def over_ssh_budget(placed: list[tuple[str, str]], multiplexed: bool = False) -> bool:
-    """Print and return True when the placement puts too many batches on one remote host.
-
-    A `multiplexed` transport spends one connection per host however many batches it
-    launches (`lib.ssh.control_dir`), so the budget does not bind and nothing is refused.
-    """
-    if multiplexed:
-        return False
-    counts: dict[str, int] = {}
-    for _, host in placed:
-        counts[host] = counts.get(host, 0) + 1
-    over = False
-    for host, n in counts.items():
-        if host != LOCAL_HOST and n > MAX_BATCHES_PER_REMOTE_HOST:
-            error(
-                f"{n} batches would land on {host}, more than "
-                f"{MAX_BATCHES_PER_REMOTE_HOST} fits the ssh budget there — split the "
-                "fan-out"
-            )
-            over = True
-    return over
 
 
 def _stopped(s: BatchStatus) -> bool:
@@ -170,10 +143,9 @@ def over_live_batch_cap(
 ) -> bool:
     """Print and return True when a host would end up holding too many running batches.
 
-    `over_ssh_budget` above counts only THIS run, which is right for an ssh rate limit that
-    refills in 30 seconds. Memory does not refill: a batch launched five minutes ago still
-    holds its 2 GiB reservation, and `placement.headroom` cannot see the part of that
-    reservation the agent has not yet grown into. So this counts the batches every manifest
+    A batch launched five minutes ago still holds its 2 GiB reservation, and
+    `placement.headroom` cannot see the part of that reservation the agent has not yet grown
+    into. So this counts the batches every manifest
     shows uncleaned — no `removed_at` — that `still_running` finds running, and adds this
     run's placements to them.
 
@@ -194,8 +166,8 @@ def over_live_batch_cap(
     for _, host in placed:
         new[host] = new.get(host, 0) + 1
     over = False
-    # DECIDED: no LOCAL_HOST exemption, unlike `over_ssh_budget` above. A local agent spends no
-    # ssh connection, but it uses memory exactly as a remote one does.
+    # DECIDED: no LOCAL_HOST exemption. A local agent spends no ssh connection, but it uses
+    # memory exactly as a remote one does.
     for host, n in sorted(new.items()):
         standing = still_running(live.get(host, []), states.get(host, ""))
         if len(standing) + n <= live_batch_cap(host):

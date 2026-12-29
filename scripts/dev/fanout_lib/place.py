@@ -48,8 +48,7 @@ Exit codes (`lib.exit_codes`'s `FANOUT_PLACE_*`); `status` ranks its batches' ti
   `no-pr`, `no-verdict` (land.sh printed no VERDICT) or `no-report`, or a `running` batch
   is throttled over its MemoryHigh.
 - 3: `launch` placed nothing: no host had headroom, a `fanout_lib.launch_gates` cap refused
-  (the per-host ssh budget, the live-batch memory cap across runs, or the landing queue's
-  depth), or every claim was.
+  (the live-batch memory cap across runs, or the landing queue's depth), or every claim was.
 - 4: no host readable.
 - 5: `status` only: a batch's unit exited non-zero or its session set `is_error`.
 - 6: no candidate host signs commits GitHub verifies, or the signing keys were unreadable.
@@ -64,9 +63,7 @@ A launch costs one ssh connection per account it reads on a host for headroom, a
 a host a batch is actually placed on (its session-health read), plus one
 per batch placed there — worktree add+lock, venv sync, brief write and systemd-run folded into one
 call. `--host` pins every batch to one host; leave it unset and placement reads both hosts
-and chooses per batch. Calls to the host this script itself runs on go over `bash -c`, not
-ssh, so they never count against `ufw limit ssh` — `fanout_lib.launch_gates` holds the cap
-that keeps a placement on an actual remote host under it.
+and chooses per batch. Calls to the host this script itself runs on go over `bash -c`, not ssh.
 
 `--repo` launches in another register `findings.py --repo` can judge claims for, such as the
 dotfiles repo. Its trees go in that repo's checkout, from its default branch. Its batches run
@@ -115,7 +112,6 @@ from dev.fanout_lib.launch_gates import (
     live_batch_slots,
     over_landing_queue,
     over_live_batch_cap,
-    over_ssh_budget,
     refuse_live_shared_files,
     refuse_shared_files,
     refuse_solo_only,
@@ -237,7 +233,6 @@ def placement(
     good: list[HostReading],
     pin: str | None,
     root: Path,
-    multiplexed: bool,
     user_of: Callable[[str, str], str],
     homes: Mapping[str, str] | None = None,
 ) -> list[tuple[str, str]] | None:
@@ -266,7 +261,7 @@ def placement(
         full = [h for h, n in slots.items() if n < len(batches) and h in reachable]
         over_live_batch_cap([(b, h) for h in sorted(full) for b in batches], root, good)
         return None
-    if over_ssh_budget(placed, multiplexed) or over_live_batch_cap(placed, root, good):
+    if over_live_batch_cap(placed, root, good):
         return None
     return placed
 
@@ -370,7 +365,6 @@ def _launch_locked(
         good,
         args.host,
         args.manifest_root,
-        tools.multiplexed(),
         routing.user_of,
         homes,
     )

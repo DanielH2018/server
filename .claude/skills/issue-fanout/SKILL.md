@@ -222,15 +222,13 @@ prints for a solo session, plus the call to `scripts/dev/repo_guards.py`, which 
 repo-wide guards no test beside a change reaches) and starts a headless
 agent at its rung as a transient user service in a fresh worktree on whichever host has the
 most memory headroom under the tighter of its fleet and login-plane caps. Exit 3 means nothing
-was placed: every claim was refused (step 2), the landing queue was too deep, or one of three
-placement refusals fired, all of which claim nothing. The landing-queue gate holds a server
+was placed: every claim was refused (step 2), the landing queue was too deep, or one of two
+placement refusals fired, both of which claim nothing. The landing-queue gate holds a server
 batch while more than `scripts/dev/fanout_lib/launch_gates.py:MAX_LANDINGS_IN_FLIGHT`
 landings are in flight, read from deploy-ui at no GitHub cost; wait with
 `cc-wait fanout-headroom`. A failed read holds nothing. Exit 7 is a launch that started batches but dropped a refused claim. The
 placement refusals: neither host has a
-reservation's worth of headroom; the placement would put more
-than three batches on one remote host in this run (the ssh budget, which binds only when the
-transport cannot share one connection per host, `scripts/lib/ssh.py:control_dir`); or it would leave a host
+reservation's worth of headroom, or it would leave a host
 holding more RUNNING batches than its cap, counting every earlier run not yet cleaned (the memory
 cap — a five-minute-old agent still holds its 2 GiB while the headroom read underprices it).
 Placement skips a host that is at that cap, so a batch goes to the next host with memory

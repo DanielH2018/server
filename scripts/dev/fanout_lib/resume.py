@@ -484,9 +484,7 @@ def _resume_locked(
     good = readings(tools, registered, [b.host], root)
     if isinstance(good, int):
         return good
-    placed = placement(
-        [b.batch], good, b.host, root, tools.multiplexed(), lambda *_: b.user
-    )
+    placed = placement([b.batch], good, b.host, root, lambda *_: b.user)
     if placed is None:
         return FANOUT_PLACE_NOTHING_PLACED
     try:

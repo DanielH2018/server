@@ -325,8 +325,8 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
         _c(
             FANOUT_PLACE_NOTHING_PLACED,
             "FANOUT_PLACE_NOTHING_PLACED",
-            "`launch` placed nothing: no host had headroom, the ssh budget or the live-batch "
-            "cap refused, or every issue's claim was refused.",
+            "`launch` placed nothing: no host had headroom, the live-batch cap refused, or "
+            "every issue's claim was refused.",
         ),
         _c(
             FANOUT_PLACE_NO_HOST_READABLE,
