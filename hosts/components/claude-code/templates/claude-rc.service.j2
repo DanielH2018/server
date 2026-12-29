@@ -5,24 +5,15 @@ Documentation=https://github.com/anthropics/claude-code
 After=network-online.target
 Wants=network-online.target
 OnFailure={{ claude_code_rc_alert_unit }}
-{% if claude_code_user != sys_user %}
-# Nothing orders the user manager before this unit; a missing BindPaths= source fails the start.
-# Wants= also starts the manager if linger is ever off.
-Wants=user@{{ claude_code_user_uid }}.service
-After=user@{{ claude_code_user_uid }}.service
-{% else %}
 # DECIDED: no Wants= and no After= on the operator's user@{{ claude_code_login_uid }}.service.
-# The agent branch orders on its manager because its BindPaths= fails the unit's start while
-# the runtime directory is missing. This branch binds nothing. The two Environment= lines
-# below are paths that sd-bus reads at each `systemctl --user` call, and sessions spawn long
-# after boot, so a manager that comes up after this unit costs nothing. Wants= would start the
-# operator's manager at boot on a host where the operator does not linger. That manager
-# would then run until logind stops it at the operator's first logout, which is a linger
-# the operator never set. Where the operator does linger (claude-agent-setup lingers both
-# accounts), logind starts the manager at boot and Wants= adds nothing. After= alone guards
-# nothing either, and it would hold this unit's start until the operator's manager finishes
-# starting its own units.
-{% endif %}
+# This unit binds nothing. The two Environment= lines below are paths that sd-bus reads at each
+# `systemctl --user` call, and sessions spawn long after boot, so a manager that comes up after
+# this unit costs nothing. Wants= would start the operator's manager at boot on a host where the
+# operator does not linger. That manager would then run until logind stops it at the operator's
+# first logout, which is a linger the operator never set. Where the operator does linger
+# (claude-agent-setup lingers both accounts), logind starts the manager at boot and Wants= adds
+# nothing. After= alone guards nothing either, and it would hold this unit's start until the
+# operator's manager finishes starting its own units.
 
 [Service]
 Type=simple
@@ -30,52 +21,14 @@ Type=simple
 SyslogLevel=notice
 # ExecStart opens with the redraw filter, whose name journald would otherwise take as the tag.
 SyslogIdentifier=claude
-User={{ claude_code_user }}
-Group={{ claude_code_user }}
+User={{ sys_user }}
+Group={{ sys_user }}
 WorkingDirectory={{ claude_code_rc_workdir }}
 
-{% if claude_code_user != sys_user %}
-# DECIDED: hardening only for a non-operator user. ProtectHome= hides /home, which holds
-# the operator's own home, so the operator's unit would lose its own files. NoNewPrivileges=yes
-# blocks setuid, which the operator's phone sessions need for sudo. The agent's home sits
-# under /var/lib and stays visible. Slice 4 of docs/claude/sessions/claude-agent-user.md.
-#
-# DECIDED: ProtectHome=tmpfs plus one BindPaths=, not ProtectHome=yes. ProtectHome=yes hides
-# /run/user as well as /home and /root (systemd.exec(5)), so a session could not reach its own
-# user bus at /run/user/<uid>/bus. `systemd-run --user`, which starts every local fan-out
-# batch, failed there with "Failed to connect to bus: Permission denied", sandbox on or off
-# tmpfs mounts the same three directories as empty and read-only, and BindPaths=
-# puts back the agent's runtime directory alone, so /home stays hidden. ProtectHome=read-only
-# would re-expose /home and is rejected for that reason. The bus lets a session start a user
-# unit outside this unit's sandbox, under user-<uid>.slice's caps. An ssh login as the agent
-# can already do that, and the agent's own permissions, not this sandbox, keep it out of
-# /home/{{ sys_user }}.
-ProtectHome=tmpfs
-BindPaths=/run/user/{{ claude_code_user_uid }}
-NoNewPrivileges=yes
-PrivateTmp=yes
-
-# DECIDED: UMask=0027, for a non-operator user only. The unit set no UMask=, so a session
-# inherited systemd's default 0022 (`systemctl show -p UMask` on daniel-box). That
-# already leaves the group read bit on a file created 0666, so the value is not what lets the
-# operator read the agent's files. The operator reads them through group sys_user: the
-# claude-memory-sync timer, the artifact browser and the operator's own sessions. 0027 pins
-# that group read bit against a change of the systemd default, and it removes the other
-# bits on everything a session creates, which the agent's home and the ACL'd directories
-# (claude-agent-setup) never needed to grant. A umask only clears bits, so a file Claude
-# Code creates with an explicit 0600 stays 0600. The slice 4 check therefore reads a
-# session-written memory file as the operator rather than trusting this line.
-UMask=0027
-
-{% endif %}
-{#- The operator's uid is claude_code_login_uid, never claude_code_user_uid, which daniel-box keeps at
-   the agent's uid on rollback. The inline if evaluates one side only, so an agent render without it
-   still fails. #}
-{% set runtime_uid = claude_code_user_uid if claude_code_user != sys_user else claude_code_login_uid %}
 # A system unit gets neither variable, and sd-bus finds the user bus through one of them;
 # without both, `systemd-run --user` and `systemctl --user` fail "No medium found".
-Environment=XDG_RUNTIME_DIR=/run/user/{{ runtime_uid }}
-Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{{ runtime_uid }}/bus
+Environment=XDG_RUNTIME_DIR=/run/user/{{ claude_code_login_uid }}
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{{ claude_code_login_uid }}/bus
 
 # DECIDED: this unit lives in {{ claude_code_fleet_slice }}, not the default system.slice, so
 # that it shares ONE parent cgroup with the other half of the Claude fleet — the login-session
@@ -94,7 +47,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{{ runtime_uid }}/bus
 # the slice — the RC host would die with the last SSH session and Restart=always would not
 # bring back a dependency-stopped unit. user.slice measures StopWhenUnneeded=no, and
 # systemd.special(7) describes it as holding "all user processes and services started on behalf
-# of the user", which is what this unit is: User={{ claude_code_user }}, HOME below, a per-user install
+# of the user", which is what this unit is: User={{ sys_user }}, HOME below, a per-user install
 # reading that user's own OAuth token.
 #
 # Changing Slice= does not migrate a running unit — it takes effect at the next start, so the
@@ -103,18 +56,17 @@ Slice={{ claude_code_fleet_slice }}
 
 # Claude Code is a per-user install reading ~/.claude/.credentials.json, so HOME must be the real
 # user's home.
-Environment=HOME={{ claude_code_user_home }}
+Environment=HOME=/home/{{ sys_user }}
 
 # A minimal PATH lacks /usr/local/bin, so a session loses kubectl and uv and reports an EMPTY
 # CLUSTER.
 # Node comes from the operator's fnm default alias: ~/.zshrc returns before fnm in a session's
 # shell.
-{% set fnm_node = claude_code_user_home ~ '/.local/share/fnm/aliases/default/bin:' if claude_code_user == sys_user else '' %}
-Environment=PATH={{ fnm_node }}{{ claude_code_user_home }}/.local/bin:/usr/local/bin:/usr/bin:/bin
-Environment=KUBECONFIG={{ claude_code_user_home }}/.kube/config
+Environment=PATH=/home/{{ sys_user }}/.local/share/fnm/aliases/default/bin:/home/{{ sys_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=KUBECONFIG=/home/{{ sys_user }}/.kube/config
 
-# A settings `env` replaces the whole OTEL_RESOURCE_ATTRIBUTES, so the agent's settings.json
-# displaces this line; the agent's ExecStart passes both labels through --settings instead.
+# A settings `env` replaces the whole OTEL_RESOURCE_ATTRIBUTES, so a settings.json that sets it
+# displaces this line.
 Environment=OTEL_RESOURCE_ATTRIBUTES=session.kind=remote-control
 
 {% if claude_code_rc_disable_bg_shell_pressure_reap %}
@@ -150,23 +102,10 @@ Environment=PYTEST_XDIST_AUTO_NUM_WORKERS={{ claude_code_rc_pytest_workers }}
 # process.stdin.isTTY). Under systemd there is no stdin to answer, so the host would sit
 # there having never connected — a hang, not an error. ENFORCED by
 # hosts/tests/claude_code/test_claude_rc_unit.py.
-{% if claude_code_user != sys_user %}
-# DECIDED: --settings for a non-operator user only, naming a root-owned file the package ships
-# (templates/claude-rc-settings.json.j2), where no session can write it. Its env outranks the
-# agent's settings.json and carries process.owner beside session.kind. The flag also stops
-# Remote Control forcing auto-compact and auto mode over the user's own settings: the agent's
-# settings then decide auto-compact, and --permission-mode already pins the mode.
-# `claude rc` reads the file once, at start. Its content follows claude_code_user, which also
-# renders User= here, so a changed file always comes with a changed unit, and the manual
-# restart that unit needs rereads it.
-{% endif %}
 # files/claude-rc-drop-redraw.sh keeps the status redraw out of the journal, then execs the rest.
-ExecStart=/usr/lib/homelab/claude-rc/drop-redraw {{ claude_code_user_home }}/.local/bin/claude rc \
+ExecStart=/usr/lib/homelab/claude-rc/drop-redraw /home/{{ sys_user }}/.local/bin/claude rc \
   --spawn={{ claude_code_rc_spawn_mode }} \
   --permission-mode {{ claude_code_rc_permission_mode }} \
-{% if claude_code_user != sys_user %}
-  --settings /usr/lib/homelab/claude-rc/settings.json \
-{% endif %}
   --capacity {{ claude_code_rc_capacity }}
 
 Restart=always
