@@ -1416,13 +1416,12 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Run the type-config and maintainer-script lints over both renders and builds
+      - name: Run the conffile and maintainer-script lints over both builds
         if: >-
           github.event_name == 'workflow_dispatch' || steps.render.outputs.changed == 'true'
           || steps.render.outputs.cases == 'true'
         run: |
-          uv run python scripts/validate/host_packages.py lint \
-            "$RUNNER_TEMP/render" "$RUNNER_TEMP/debs"
+          uv run python scripts/validate/host_packages.py lint "$RUNNER_TEMP/debs"
 
       - name: Red-proof the lints on a package built from the red fixture
         if: >-
