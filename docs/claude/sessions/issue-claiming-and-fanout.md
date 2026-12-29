@@ -1266,21 +1266,11 @@ needs a prefix.
 the brief every agent receives, and the width bound. This page owns the claim protocol the
 steps rely on.
 
-Three facts from that protocol shape the skill:
-
-- **Every issue of a batch is claimed before that batch's agent starts.** `launch` takes the
-  claims itself, under the orchestrator's worktree name, because it names the batch from the
-  issues it could claim, and a claim naming a worktree that does not exist yet reads as stale
-  (`scripts/dev/fanout_lib/batch_holds.py:DECIDED: a server batch stays claimed`).
-- **A landing takes no tree lock.** No local script applies a k8s workload: `promote` and Flux
-  do, and `land.sh` only waits on them
-  ([Separate Locks for the Tree and Each Service](../../adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md)). So two agents landing
-  disjoint services proceed together. A `land.sh` exit 75 is a resume point to retry, not a
-  failure to report.
-- **Width follows memory headroom, not a count.** `scripts/dev/fanout.py place` reads the
-  `user.slice` and `user-1000.slice` caps and places each batch on the host with the most left.
-  On daniel-box it also keeps 8 GiB of `MemAvailable` free after each batch.
-  `MemoryHigh` throttles rather than kills, so an over-wide fan-out stalls the host.
+A landing takes no tree lock. No local script applies a k8s workload: `promote` and Flux do,
+and `land.sh` only waits on them
+([Separate Locks for the Tree and Each Service](../../adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md)).
+So two agents landing disjoint services proceed together. A `land.sh` exit 75 is a resume point
+to retry, not a failure to report.
 
 ## Why it works this way
 

@@ -84,8 +84,9 @@ until the network policy catches up. An `i/o timeout` in the portal's log points
 ### Verify by surviving a restart
 
 A health probe and an Authelia 302 both pass even when sessions are in memory. Sign in with
-"remember me" ticked, run `kubectl -n homelab rollout restart deploy/authelia`, wait for Ready, then
-reload a protected page. You pass if you are still signed in. After a change to the network policy,
+"remember me" ticked, run
+`sudo k3s kubectl -n homelab rollout restart deploy/authelia --field-manager=homelab-operator`
+(**operator-only**), wait for Ready, then reload a protected page. You pass if you are still signed in. After a change to the network policy,
 also recreate the redis pod and read the portal's restart count.
 
 ## Traps
