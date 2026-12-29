@@ -60,15 +60,16 @@ def test_each_timer_keeps_its_crons_schedule(package, manifest, cron):
     assert "ExecStart=" in text(package, f"{SYSTEM}{unit}.service")
 
 
-def test_the_b2_timer_touches_the_stamp_check_10_reads(package):
+def test_the_b2_sweep_writes_its_verdict_only_after_a_good_run(package):
+    """A failed sweep must fail the unit, so the retry hook runs and no fresh verdict is written."""
     service = text(package, f"{SYSTEM}homelab-b2-retention.service")
-    shim = text(package, "/usr/lib/homelab/longhorn-backup-health.sh")
-    stamp = "/var/lib/longhorn-cron-fired/b2-retention"
-    assert f"ExecStartPre=-/usr/bin/touch {stamp}\n" in service
-    assert f'LONGHORN_B2_RETENTION_CRON_FIRED_STAMP="{stamp}"' in shim
-    timer = f"{SYSTEM}homelab-b2-retention.timer"
-    assert f'LONGHORN_B2_RETENTION_CRON_FILE="{timer}"' in shim
-    assert timer in package.files
+    assert "\nExecStart=/" in service
+    assert "\nOnFailure=homelab-retry@%n.service\n" in service
+    (writer,) = [
+        line for line in service.splitlines() if "write_check_textfile" in line
+    ]
+    assert writer.startswith("ExecStartPost=")
+    assert "write_check_textfile b2-retention 1 " in writer
 
 
 def test_the_restore_credentials_are_a_root_only_output_at_the_runbooks_path(package):
