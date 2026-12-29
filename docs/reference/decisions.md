@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-29 15:52 UTC
-generated_sha: 1084af8d1
+generated_at: 2026-12-29 16:07 UTC
+generated_sha: 40406d139
 ---
 
 ??? note "Generated page: how to change it"
@@ -140,9 +140,9 @@ generated_sha: 1084af8d1
 | forwardAuth keeps `trustForwardHeader: true`, and the request-target headers are cleared ahead of it instead, because without it Authelia sees every public client as its Cloudflare edge address. | `k8s/roles/authelia/builder.py` | 2026-12-10 |
 | Claude's accounts read the apps on the LAN names and change nothing in them (operator, 2026-12-28). Authelia matches a WebSocket upgrade as a GET, so an app that writes over a socket is `closed`. | `k8s/roles/authelia/builder_lib/claude_rules.py` | 2026-12-28 |
 | a second user rather than putting the OPERATOR's TOTP secret in SOPS, because deleting one block from `users_database.yml` then revokes Claude's reach and leaves the operator's login untouched. | `k8s/roles/authelia/defaults/main.yml` | 2026-12-25 |
-| no groups, unlike claude-ui, which copies the operator's two. Grafana maps `admins` to its Admin role and Headlamp binds `oidc:admins` to the cluster's read RBAC, and these accounts only have to render a service page. | `k8s/roles/authelia/defaults/main.yml` | 2026-12-25 |
 | a public client, with no secret (operator, 2026-11-28). claude.ai posted a secret other than the registered one, and it uses the client ID alone when the secret is left blank. The evidence is in k8s/roles/authelia/CLAUDE.md, "OIDC clients". | `k8s/roles/authelia/templates/config/configuration.yml.j2` | 2026-12-10 |
 | the SMTP startup check stays OFF. Authelia refuses to start when the probe fails, so a Gmail blip would take SSO down for the whole fleet. monitor-bridge's `email_backstop` pages when the credential is revoked. | `k8s/roles/authelia/templates/config/configuration.yml.j2` | 2026-12-25 |
+| no groups for this user or the next, unlike claude-ui, which copies the operator's two. | `k8s/roles/authelia/templates/config/users_database.yml.j2` | 2026-12-29 |
 | failed imports drain up to the cap like dead torrents, because neither clears itself. | `k8s/roles/autofix-bridge/files/autofix.py` | 2026-12-04 |
 | Lidarr drains up to the cap each cycle instead of holding every item over it. A dead torrent never clears itself, so a hold would never release, and the DHT refusal is this actuator's check for a systemic cause. | `k8s/roles/autofix-bridge/files/autofix.py` | 2026-12-04 |
 | the actuator reads qBittorrent for `time_active`, not Lidarr's queue alone. Lidarr's `added` is the grab time, and a torrent can wait hours in qBittorrent's queue before it starts, so a Lidarr-only rule would remove a magnet in its first minutes of fetching metadata. | `k8s/roles/autofix-bridge/files/lidarr_stalls.py` | 2026-12-04 |

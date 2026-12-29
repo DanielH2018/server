@@ -24,14 +24,10 @@ users:
     password: '{{ authelia_agent_password_argon2 }}'
     # Grafana refuses a new OIDC user whose email another user holds.
     email: "{{ authelia_k8s_agent_user }}@{{ domain }}"
-{% if authelia_k8s_agent_groups %}
-    groups:
-{% for group in authelia_k8s_agent_groups %}
-      - '{{ group }}'
-{% endfor %}
-{% else %}
+{# DECIDED: no groups for this user or the next, unlike claude-ui, which copies the operator's two.
+   Grafana maps `admins` to its Admin role and Headlamp binds `oidc:admins` to the cluster's read
+   RBAC, and these accounts only have to render a service page. #}
     groups: []
-{% endif %}
   # Deleting this block and redeploying revokes the identity.
   {{ authelia_k8s_claude_unix_user }}:
     disabled: false

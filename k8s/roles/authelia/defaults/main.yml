@@ -123,10 +123,6 @@ authelia_claude_totp_secret: ''
 # which of the accounts read the app.
 #
 # Neither has a TOTP registration, so a `two_factor` route refuses both at the second factor.
-# DECIDED: no groups, unlike claude-ui, which copies the operator's two. Grafana maps `admins` to
-# its Admin role and Headlamp binds `oidc:admins` to the cluster's read RBAC, and these accounts
-# only have to render a service page.
-authelia_k8s_agent_groups: []
 
 # A user whose password is the empty string must never be rendered, so
 # `authelia_claude_unix_password_argon2` has no stand-in here: a render without the secret fails.

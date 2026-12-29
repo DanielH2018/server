@@ -65,7 +65,7 @@ tighter or looser allow-list than the baseline
 - **A failed workload change leaves these policies unapplied.** The role depends on every
   other tag, so a revision whose workload change fails its `wait` never reaches
   `netpol-baseline` or its verify Job.
-- `defaults/main.yml` holds the deferred file list.
+- `builder.py:deferred` holds the deferred file list.
 - **`k8s/roles/netpol-baseline/builder.py:verify` is the probe's Flux form.** The Job runs
   `files/netpol_baseline_verify.py` twice. Its `gate` initContainer reads the targets'
   EndpointSlices through the API server and runs the `exempt` check, and its main container

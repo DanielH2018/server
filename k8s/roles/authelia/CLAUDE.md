@@ -205,8 +205,8 @@ a phone. The other two are logins for the homelab-ui MCP server, with no groups 
 `claude-agent` for a session that runs as the operator, and `claude-unix` for one that runs as the
 UNIX user `claude`. daniel-box's host package writes the `claude-unix` password into a file for that
 user, so its rotation also needs the next package version there.
-The comments above `authelia_k8s_agent_groups` and `authelia_k8s_claude_user` in
-`defaults/main.yml` have the reasoning, and the TOTP registration
+The comment above `authelia_k8s_claude_user` in `defaults/main.yml` and the `DECIDED: no groups`
+comment in `templates/config/users_database.yml.j2` have the reasoning. The TOTP registration
 lives in Authelia's SQLite database rather than the rendered `users_database.yml`. The
 `seed-claude-totp` init container re-seeds it from the fixed `authelia_claude_totp_secret` on every
 pod start, and fails open so a seed failure never takes SSO down; the `DECIDED:` marker sits at

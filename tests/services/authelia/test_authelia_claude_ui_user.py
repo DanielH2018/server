@@ -42,7 +42,7 @@ ROLE = K8S_ROLES / "authelia"
 
 
 def test_the_browser_accounts_are_rendered_in_none_of_the_operators_groups():
-    """Grafana maps `admins` to Admin and Headlamp binds `oidc:admins`; see the role defaults.
+    """Grafana maps `admins` to Admin and Headlamp binds `oidc:admins`; see the users template.
 
     The groups to keep it out of are the operator's own, read from the render, so a group
     added to the operator later is covered without editing this test.
