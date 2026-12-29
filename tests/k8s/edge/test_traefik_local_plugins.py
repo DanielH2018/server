@@ -22,28 +22,44 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 
-from _k8s_render import rendered_role_docs, traefik_static_config
+from _k8s_render import (
+    render_texts,
+    rendered_role_docs,
+    rendered_role_texts,
+    traefik_static_config,
+)
 
 BOUNCER = K8S_ROLES / "traefik" / "files" / "plugins" / "crowdsec-bouncer"
 BOUNCER_MODULE = "github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin"
 REALIP_MODULE = "homelab/cloudflarerealip"
+STRIP_MODULE = "homelab/sessionstrip"
 _IMPORT = re.compile(
     r'^(?:import)?[ \t]*(?:[\w.]+[ \t]+)?"([^"\s]+)"[ \t]*$', re.MULTILINE
 )
 
 
-def _docs(kind: str) -> dict[str, dict]:
-    return {
-        doc["metadata"]["name"]: doc
-        for _role, _file, doc in rendered_role_docs("traefik")
-        if doc["kind"] == kind
-    }
+@cache
+def _texts(crowdsec: bool) -> tuple[tuple[str, str, str], ...]:
+    if crowdsec:
+        return rendered_role_texts("traefik")
+    off = {"traefik_k8s_manage_crowdsec": False}
+    return render_texts(off, only=frozenset({"traefik"}))
+
+
+def _docs(kind: str, crowdsec: bool = True) -> dict[str, dict]:
+    docs: list[dict] = [
+        as_object(doc, "traefik's render")
+        for _role, _file, text in _texts(crowdsec)
+        for doc in yaml_fast.safe_load_all(text)
+        if doc is not None
+    ]
+    return {doc["metadata"]["name"]: doc for doc in docs if doc["kind"] == kind}
 
 
 @cache
-def _plugins_local() -> dict[PurePosixPath, bytes]:
+def _plugins_local(crowdsec: bool = True) -> dict[PurePosixPath, bytes]:
     """Each file below the traefik container's `/plugins-local`, by its path there."""
-    pod = _docs("Deployment")["traefik"]["spec"]["template"]["spec"]
+    pod = _docs("Deployment", crowdsec)["traefik"]["spec"]["template"]["spec"]
     edge = next(c for c in pod["containers"] if c["name"] == "traefik")
     volume = next(
         m["name"] for m in edge["volumeMounts"] if m["mountPath"] == "/plugins-local"
@@ -51,7 +67,7 @@ def _plugins_local() -> dict[PurePosixPath, bytes]:
     sources = next(v for v in pod["volumes"] if v["name"] == volume)["projected"][
         "sources"
     ]
-    configmaps = _docs("ConfigMap")
+    configmaps = _docs("ConfigMap", crowdsec)
     tree = {}
     for source in (s["configMap"] for s in sources):
         configmap = configmaps[source["name"]]
@@ -92,11 +108,24 @@ def test_every_middleware_plugin_ships_with_the_pod() -> None:
     assert {name: entry["moduleName"] for name, entry in local.items()} == {
         "bouncer": BOUNCER_MODULE,
         "cloudflarerealip": REALIP_MODULE,
+        "sessionstrip": STRIP_MODULE,
     }
     assert used == set(local)
 
 
-@pytest.mark.parametrize("module", [BOUNCER_MODULE, REALIP_MODULE])
+def test_without_crowdsec_the_cookie_strip_still_ships() -> None:
+    """A route that names a plugin Traefik did not load answers 404, whatever the switch."""
+    static = traefik_static_config({"traefik_k8s_manage_crowdsec": False})
+    assert static["experimental"]["localPlugins"] == {
+        "sessionstrip": {"moduleName": STRIP_MODULE}
+    }
+    assert "session-strip" in _docs("Middleware", crowdsec=False)
+    assert {path.parent for path in _plugins_local(crowdsec=False)} == {
+        PurePosixPath("src") / STRIP_MODULE
+    }
+
+
+@pytest.mark.parametrize("module", [BOUNCER_MODULE, REALIP_MODULE, STRIP_MODULE])
 def test_a_plugin_is_mounted_where_its_module_name_points(module: str) -> None:
     tree, root = _plugins_local(), PurePosixPath("src") / module
     manifest: dict = as_object(
@@ -130,7 +159,7 @@ def test_the_bouncer_is_mounted_byte_for_byte() -> None:
 
 
 def test_every_plugin_import_is_mounted_is_clean() -> None:
-    for module in (BOUNCER_MODULE, REALIP_MODULE):
+    for module in (BOUNCER_MODULE, REALIP_MODULE, STRIP_MODULE):
         assert unmounted_imports(module, _plugins_local()) == []
 
 
@@ -153,3 +182,22 @@ def test_a_bouncer_settings_change_rolls_traefik():
         template["metadata"]["annotations"]["checksum/bouncer"]
         == hashlib.sha256(settings.encode()).hexdigest()
     )
+
+
+def test_the_strip_prefix_covers_every_cookie_authelia_sets() -> None:
+    (secret,) = [
+        doc
+        for _role, _file, doc in rendered_role_docs("authelia")
+        if doc["kind"] == "Secret" and doc["metadata"]["name"] == "authelia-config"
+    ]
+    config: dict = as_object(
+        yaml_fast.safe_load(secret["stringData"]["configuration.yml"]),
+        "configuration.yml",
+    )
+    session = config["session"]
+    names = {session["name"], *(cookie["name"] for cookie in session["cookies"])}
+    assert len(names) == 2
+    plugin = _docs("Middleware")["session-strip"]["spec"]["plugin"]
+    prefix = plugin["sessionstrip"]["prefix"]
+    assert prefix
+    assert all(name.startswith(prefix) for name in names), (prefix, names)

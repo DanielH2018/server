@@ -1,24 +1,26 @@
 # Traefik Plugins and Startup
 
-Traefik receives every web request to the homelab and passes it to the right service. Two plugins
-run inside it: one finds the visitor's real address, and one asks CrowdSec whether that address is
-banned. This page says how Traefik starts, how to change a plugin, how it knows who a visitor is,
-and what to do when a client keeps getting a 421 error.
+Traefik receives every web request to the homelab and passes it to the right service. Three plugins
+run inside it: one finds the visitor's real address, one asks CrowdSec whether that address is
+banned, and one can remove the sign-in cookies from a request. This page says how Traefik starts,
+how to change a plugin, how it knows who a visitor is, and what to do when a client keeps getting a
+421 error.
 
 `k8s/roles/traefik/CLAUDE.md` holds the rules for editing the role.
 
 ## How Traefik starts
 
-Traefik needs no internet to start. Both plugins ship with the pod, and so do CrowdSec's rules
+Traefik needs no internet to start. Every plugin ships with the pod, and so do CrowdSec's rules
 ([How CrowdSec starts without the internet](crowdsec-waf-record.md#how-crowdsec-starts-without-the-internet)).
 
 | Plugin | What it does | Source | ConfigMap |
 |---|---|---|---|
 | `cloudflarerealip` | Finds the visitor's address behind Cloudflare | `files/cloudflare-realip/`, written in this repo | `traefik-cloudflare-realip` |
 | `bouncer` | Refuses an address CrowdSec has banned | `files/plugins/crowdsec-bouncer/`, a pinned copy of upstream's release | `traefik-crowdsec-bouncer` |
+| `sessionstrip` | Removes the sign-in cookies from a request | `files/sessionstrip/`, written in this repo | `traefik-sessionstrip` |
 
-One volume mounts both under `/plugins-local/src/<module>/`, and the static config lists them under
-`experimental.localPlugins`. Never list a plugin under `experimental.plugins`: Traefik then
+One volume mounts all three under `/plugins-local/src/<module>/`, and the static config lists them
+under `experimental.localPlugins`. Never list a plugin under `experimental.plugins`: Traefik then
 downloads it at every start, does not retry, and serves nothing if the download fails.
 
 **The pod is Ready only once Traefik can route.** The startup probe asks for a route of Traefik's
@@ -44,9 +46,9 @@ running is cut.
 
 ## When a plugin fails to load
 
-One plugin that fails to load disables both, and every route answers 404. `/ping` stays green, so
-look at the pod: it never becomes Ready, and its log says `Plugins are disabled because an error
-has occurred.` The rest of the line names the cause:
+One plugin that fails to load disables all of them, and every route answers 404. `/ping` stays
+green, so look at the pod: it never becomes Ready, and its log says `Plugins are disabled because an
+error has occurred.` The rest of the line names the cause:
 
 | The log also says | Cause |
 |---|---|
@@ -75,7 +77,7 @@ is `tree_sha256` in `k8s/roles/traefik/defaults/main.yml`, and `scripts/dev/vend
 --check` holds the files to it in CI. The copy ships as `binaryData`, because Flux substitutes into
 this role's text and would change a `${` in upstream's Go.
 
-Before a change to either plugin's source lands, run it under the release binary of
+Before a change to a plugin's source lands, run it under the release binary of
 `traefik_k8s_image`'s version, with the source in a local `plugins-local/src/<module>/` tree. A
 mistake in the source appears only when Traefik starts.
 

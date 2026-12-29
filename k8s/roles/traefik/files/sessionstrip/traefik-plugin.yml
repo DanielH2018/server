@@ -1,0 +1,9 @@
+---
+# `import` must start with the moduleName in k8s/roles/traefik/templates/config/traefik.yml.j2,
+# or Traefik rejects the plugin and disables every other one with it.
+displayName: Session cookie strip
+type: middleware
+import: homelab/sessionstrip
+summary: Removes the sign-in cookies from a request before it reaches the app.
+testData:
+  prefix: authelia_session

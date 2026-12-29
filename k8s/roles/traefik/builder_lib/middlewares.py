@@ -126,6 +126,7 @@ def edge_middlewares(ctx: Context, with_crowdsec: bool) -> list[Manifest]:
         headers,
         *_rate_limits(ctx),
         compress,
+        _copy(ctx, "Middleware", "session-strip"),
         # Not `default`: Traefik registers that TLSOption globally, not as
         # <namespace>-default@kubernetescrd, so naming it fails with `unknown TLS options`.
         # Referenced by name from every route; test_k8s_manifests_routes.py catches a mismatch.

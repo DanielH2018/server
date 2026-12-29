@@ -59,9 +59,9 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   the default's `DECIDED:` comment has the chain.
   `tests/test_traefik_bouncer_key_precheck.py` pins the request and the render.
 - **Traefik downloads no plugin.** An entry under `experimental.plugins` is fetched at every
-  process start, and one failed fetch takes down every route, so both plugins are
-  `localPlugins` that ConfigMaps mount under `/plugins-local`. Never add a download at start,
-  in an init container either.
+  process start, and one failed fetch takes down every route, so every plugin is a
+  `localPlugins` entry that a ConfigMap mounts under `/plugins-local`. Never add a download at
+  start, in an init container either.
 - **The bouncer is a pinned copy of upstream's source**, `files/plugins/crowdsec-bouncer/`. To
   bump it, move `traefik_k8s_bouncer_plugin_version` and run
   `uv run python scripts/dev/vendor_manifest.py traefik`. CI fails a bump without the refresh,
@@ -77,7 +77,11 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   process, so a Middleware edit alone leaves the old settings in force.
 - **`cloudflare-realip` is written in this repo** (`files/cloudflare-realip/`), and gated with
   the bouncer so the startupProbe covers it.
-- **A name mismatch disables BOTH plugins at startup**, across `experimental.localPlugins`, the
+- **`sessionstrip` is written in this repo** (`files/sessionstrip/`). It removes the sign-in
+  cookies from a request, and the `session-strip` Middleware names it. It ships whatever
+  `traefik_k8s_manage_crowdsec` says, because a route that names a plugin Traefik did not load
+  answers 404.
+- **A name mismatch disables EVERY plugin at startup**, across `experimental.localPlugins`, the
   Middleware, the volume's items and the manifest's `import`. So does an imported package that
   is not mounted. `--dry-run` sees neither; `tests/k8s/edge/test_traefik_local_plugins.py`
   checks both.

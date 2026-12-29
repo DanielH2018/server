@@ -120,6 +120,12 @@ def route_copies(ctx: Context, namespace: str, public: bool) -> list[Manifest]:
                 }
             },
         ),
+        # The prefix covers every cookie name Authelia's session block sets.
+        traefik(
+            "Middleware",
+            "session-strip",
+            {"plugin": {"sessionstrip": {"prefix": "authelia_session"}}},
+        ),
         # Without `modern` in the route's namespace the router never builds and TLS resets.
         traefik("TLSOption", "modern", copy.deepcopy(_TLS_FLOOR)),
         *([origin_pull] if public else []),
