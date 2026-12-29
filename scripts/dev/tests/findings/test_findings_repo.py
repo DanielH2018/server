@@ -51,7 +51,7 @@ def test_release_and_close_with_repo_aim_every_call_there():
         ["close", "750", "--fixed", "--pr", "760", "--repo", DOTFILES],
     ):
         # Fresh per command: the fake reflects a posted release onto the issue it was given.
-        issue = make_issue(750, comments=[claim_comment(WT, None, "t")])
+        issue = make_issue(750, comments=[claim_comment(WT, "t")])
         tools, calls = build_tools(Fakes(issues=[issue], view=issue))
         assert main(argv, tools) == 0, argv
         assert any(

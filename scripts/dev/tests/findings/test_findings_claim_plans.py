@@ -48,7 +48,6 @@ def _claim(issue: Issue, today: date = TODAY, milestone: str | None = None):
     return plan_claim(
         issue,
         worktree=WT,
-        session=None,
         when="t",
         today=today,
         milestone=milestone,
@@ -73,15 +72,13 @@ def test_claiming_an_issue_outside_the_register_is_refused():
 
 
 def test_reclaiming_an_issue_missing_from_its_session_milestone_repairs_it():
-    issue = _issue(comments=[claim_comment(WT, None, "t")])
+    issue = _issue(comments=[claim_comment(WT, "t")])
     edit = ["issue", "edit", "1132", "--milestone", FOCUS]
     assert _claim(issue, milestone=FOCUS) == [edit]
 
 
 def test_releasing_keeps_the_issue_in_a_project_milestone():
-    issue = _issue(
-        comments=[claim_comment(LEAD, None, "t")], milestone=PROJECT_MILESTONE
-    )
+    issue = _issue(comments=[claim_comment(LEAD, "t")], milestone=PROJECT_MILESTONE)
     plans = plan_release(issue, worktree=LEAD, when="t", reason="batch failed")
     assert [p[:2] for p in plans] == [["issue", "comment"]]
 
@@ -91,7 +88,7 @@ def test_releasing_keeps_the_issue_in_a_project_milestone():
     [
         (replace(_issue(), state=IssueState.CLOSED), "closed"),
         (replace(_issue(), labels=frozenset()), "not in the register"),
-        (_issue(comments=[claim_comment(WT, None, "t")]), f"claimed by `{WT}`"),
+        (_issue(comments=[claim_comment(WT, "t")]), f"claimed by `{WT}`"),
     ],
     ids=["closed", "outside-the-register", "claimed"],
 )

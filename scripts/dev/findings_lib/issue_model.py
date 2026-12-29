@@ -592,16 +592,14 @@ def now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def claim_comment(worktree: str, session: str | None, when: str) -> str:
+def claim_comment(worktree: str, when: str) -> str:
     """The comment body that claims an issue for ``worktree``.
 
     Args:
         worktree: the git worktree doing the work; also the claim's identity.
-        session: the Claude session id, when one is known. Prose only — nothing parses it.
         when: an ISO-8601 timestamp, for a human reading the thread.
     """
-    who = f" (session `{_one_line(session)}`)" if session else ""
-    return f"Claimed by `{worktree}`{who} at {when}\n\nClaim: `{worktree}`\n"
+    return f"Claimed by `{worktree}` at {when}\n\nClaim: `{worktree}`\n"
 
 
 def release_comment(worktree: str, when: str, reason: str | None) -> str:

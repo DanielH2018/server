@@ -672,7 +672,3 @@ c. **Land each PR serially** from its batch's tree with `bin/land <branch>`, whi
 d. **Abandon an unfinished batch as in section 5.** `abandon <run-id> <batch>` acts on the
    chezmoi checkout and releases the claims under the batch's branch, which is where `launch`
    took them; the orchestrator's branch holds no dotfiles claim.
-
-The dotfiles agents run without the `fanout-stop` Stop hook, which only this repo's
-`.claude/settings.json` registers. An agent that ends its turn on a progress report is not sent
-back, so expect more `no-pr` batches there than here.
