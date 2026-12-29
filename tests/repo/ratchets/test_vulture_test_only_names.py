@@ -22,7 +22,6 @@ from lib.proc_testing import run
 PYPROJECT = REPO / "pyproject.toml"
 
 TEST_ONLY_NAMES = (
-    ("scripts/lib/kubectl.py", "RETIRED_CLUSTER_NODES"),
     ("scripts/secrets_mgmt/secrets_lib/secret_registry.py", "record_names"),
     ("scripts/renderer/renderer_lib/dialect.py", "off_the_list"),
     ("scripts/renderer/renderer_lib/bundle.py", "rules_missing"),

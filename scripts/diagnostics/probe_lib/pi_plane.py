@@ -133,7 +133,7 @@ def format_targets(
 
 
 def scaled_to_zero_deployments(
-    cluster: str, read: Callable[..., JsonObject | None] = kubectl_json
+    read: Callable[..., JsonObject | None] = kubectl_json,
 ) -> set[str]:
     """Names of the workload namespace's Deployments that declare `spec.replicas: 0`.
 
@@ -141,8 +141,9 @@ def scaled_to_zero_deployments(
     purpose keeps failing the verdict. `read` replaces `kubectl_json`, for a test.
     """
     try:
+        namespace = core.k8s_namespace()
         data = read(
-            cluster, "-n", core.k8s_namespace(), "get", "deployments", "-o", "json"
+            DEFAULT_CLUSTER, "-n", namespace, "get", "deployments", "-o", "json"
         )
     except WrongCluster, MissingKubectl, subprocess.TimeoutExpired, OSError:
         return set()
@@ -166,7 +167,7 @@ def scaled_to_zero_deployments(
 def run_targets(
     ns: argparse.Namespace,
     client: observability.Client = observability.CLIENT,
-    scaled_lookup: Callable[[str], set[str]] = scaled_to_zero_deployments,
+    scaled_lookup: Callable[[], set[str]] = scaled_to_zero_deployments,
 ) -> int:
     """`probe.py targets` (exit 0 = every target is up or scaled to 0); `--pi` scopes it to daniel-pi0.
 
@@ -189,7 +190,7 @@ def run_targets(
         raise observability.Unreadable("Prometheus listed no active scrape target")
     scaled: set[str] = set()
     if any(t.get("health") != "up" for t in active):
-        scaled = scaled_lookup(getattr(ns, "cluster", DEFAULT_CLUSTER))
+        scaled = scaled_lookup()
     text, code = format_targets(active, scaled)
     print(text)
     return code

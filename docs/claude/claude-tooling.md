@@ -187,8 +187,8 @@ own. `probe_lib/pi_plane.py` backs both.
 ### `health <svc>`
 
 A k8s post-deploy gate. Its argument is a deploy TAG, not a workload name. It gates the
-production cluster unless you say otherwise: pass `--cluster prod|stage`, and
-`scripts/lib/kubectl.py` refuses when the local kubectl serves a different cluster.
+production cluster, and `scripts/lib/kubectl.py` refuses when the local kubectl serves no node
+of it.
 
 It exits 0 only when the Deployment **or DaemonSet** is fully rolled out
 (observed generation caught up, every replica updated + ready + available) **and** no container

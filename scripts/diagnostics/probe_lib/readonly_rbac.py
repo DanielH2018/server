@@ -129,10 +129,10 @@ def run_readonly_rbac(
         observability.Unreadable: a verb got no answer, so nothing can be concluded.
     """
     namespace = getattr(ns, "namespace", None) or core.k8s_namespace()
-    cluster = getattr(ns, "cluster", DEFAULT_CLUSTER)
 
     def permitted(verb: str, resource: str) -> bool:
-        return rbac_answer(run(cluster, *can_i_args(verb, resource, namespace)))
+        args = can_i_args(verb, resource, namespace)
+        return rbac_answer(run(DEFAULT_CLUSTER, *args))
 
     if getattr(ns, "dry_run", False):
         for verb, resource in READONLY_ALLOWED + READONLY_DENIED:

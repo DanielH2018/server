@@ -4,7 +4,7 @@ WHY. ``lib.git`` and ``lib.gh`` are the single invokers for those tools, and thi
 kubectl's. Hand-built argv conventions drift apart — ``k3s kubectl``, bare ``kubectl``, tool
 discovery plus an explicit ``--kubeconfig``, ``sudo k3s kubectl`` for an exec — and a caller
 that does not check WHICH cluster it reached runs against whatever the local kubectl happens
-to serve, with no way to be refused. A staging deploy can then read green about production.
+to serve, with no way to be refused. It can then read green about a cluster nobody meant.
 
 Here the intended cluster is a required positional argument of every invocation, and the
 identity check runs before the first call in a process and is cached after it. "Ran against
@@ -47,17 +47,7 @@ from lib.json_types import JsonObject, JsonValue, object_or_empty
 # `https://127.0.0.1:6443`, so the address discriminates nothing. Named rather than derived from
 # the inventory at runtime — probe.py must answer without a render — and pinned to it by
 # scripts/diagnostics/tests/probe_health/test_probe_health_cluster.py.
-#
-# DECIDED: `stage` stays after daniel-stage was retired (#2941). A `--cluster stage` request
-# against this prod kubectl has to REFUSE rather than answer a healthy prod verdict for the wrong
-# cluster, and with one entry `cluster_of` could never name another cluster.
-CLUSTER_NODES = {
-    "prod": frozenset(K8S_NODES),
-    "stage": frozenset({"daniel-stage"}),
-}
-# Names CLUSTER_NODES may carry that no inventory host line declares. Retiring a cluster's
-# hosts must not silently license a TYPO in a live one.
-RETIRED_CLUSTER_NODES = frozenset({"daniel-stage"})
+CLUSTER_NODES = {"prod": frozenset(K8S_NODES)}
 DEFAULT_CLUSTER = "prod"
 
 
@@ -81,9 +71,8 @@ def node_names(nodes_doc: Mapping[str, object] | None) -> list[JsonValue]:
 def cluster_of(names: Iterable[object] | None) -> str | None:
     """Which cluster a node-name list belongs to, or None when no name is recognised.
 
-    Membership, not equality: a node added to either cluster must not turn the answer into
-    "unknown" and start refusing every call. A name list spanning both clusters is impossible
-    — they are separate k3s installs — so the first match wins.
+    Membership, not equality: a node added to the cluster must not turn the answer into
+    "unknown" and start refusing every call.
     """
     known = set(names or [])
     for cluster, expected in CLUSTER_NODES.items():

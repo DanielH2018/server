@@ -8,7 +8,6 @@ import subprocess
 
 import pytest
 
-from diagnostics.probe_lib import arr
 from diagnostics.probe_lib import cluster_ip
 from diagnostics.probe_lib import metrics
 from diagnostics.probe_lib import core
@@ -119,7 +118,7 @@ def _completed(stdout="", returncode=0, stderr=""):
     return subprocess.CompletedProcess([], returncode, stdout, stderr)
 
 
-def test_resolve_arr_ip_uses_kubectl_not_docker(monkeypatch):
+def test_resolve_service_ip_uses_kubectl_not_docker(monkeypatch):
     monkeypatch.setattr(core, "k8s_namespace", lambda: "homelab")
     calls = []
 
@@ -128,7 +127,7 @@ def test_resolve_arr_ip_uses_kubectl_not_docker(monkeypatch):
         return _completed("10.43.114.186")
 
     monkeypatch.setattr(cluster_ip, "kubectl", fake_run)
-    assert arr.resolve_arr_ip("sonarr") == "10.43.114.186"
+    assert cluster_ip.resolve_service_ip("sonarr") == "10.43.114.186"
     assert calls == [tuple(cluster_ip.k8s_service_ip_args("sonarr", "homelab"))]
 
 
@@ -144,13 +143,13 @@ def test_resolve_arr_ip_uses_kubectl_not_docker(monkeypatch):
     ],
     ids=["a-failed-read-is-unreadable", "a-service-with-no-ip-is-a-failure"],
 )
-def test_resolve_arr_ip_refuses_an_answer_with_no_ip(
+def test_resolve_service_ip_refuses_an_answer_with_no_ip(
     monkeypatch, answer, raised, message
 ):
     monkeypatch.setattr(core, "k8s_namespace", lambda: "homelab")
     monkeypatch.setattr(cluster_ip, "kubectl", lambda cluster, *argv, **kw: answer)
     with pytest.raises(SystemExit) as excinfo:
-        arr.resolve_arr_ip("sonarr")
+        cluster_ip.resolve_service_ip("sonarr")
     assert excinfo.type is raised
     assert message in str(excinfo.value)
 
