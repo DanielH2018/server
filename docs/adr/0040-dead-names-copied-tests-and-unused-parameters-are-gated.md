@@ -101,7 +101,7 @@ Two other options from the earlier record were settled later:
   half were a parsed value travelling past its parse.
 - A migration lists the names it retires in a `<migration>.retirements.yml` file
   (`scripts/lib/facts/retirements.py`). It is the only option that reaches the larger half of the
-  rework, the code a migration made obsolete.
+  rework, the code a migration made obsolete. A list is deleted when its migration's work closes.
 
 The decision was to be revisited if the share of rework that removes wrong-shape code did not fall,
 or if `ignore_names` grew mostly by dead code that sessions chose to list.
