@@ -253,13 +253,6 @@ VALUES = rows(
                 match(r"fs_group=(\d+)"),
             ),
         ],
-        _role("media-volume", "builder.py"): [
-            (
-                _role("media-volume", "CLAUDE.md"),
-                r"until its (\d+)s deadline",
-                match(r'"activeDeadlineSeconds": (\d+)'),
-            ),
-        ],
         "scripts/lib/longhorn_lib/longhorn_backups.py": [
             (
                 _role("longhorn-backup", "CLAUDE.md"),

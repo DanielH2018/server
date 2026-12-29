@@ -355,8 +355,7 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   files, with each secret key as Flux's `${key}`, so a digest of a Secret is the same in the
   placeholder render, the stub render and both round-trip passes. A Job that takes its name from the objects it
   checks digests `ctx["manifests_documents"]["<file>"]`. observability's verify Job digests
-  `collector.yaml` that way, headlamp's digests its fence and its Deployment, and
-  media-volume's digests its PersistentVolume and StorageClass. The `crowdsec` verify Job and
+  `collector.yaml` that way, and headlamp's digests its fence and its Deployment. The `crowdsec` verify Job and
   pihole's guard and gravity Jobs digest their pod's Secrets too, through
   `scripts/renderer/renderer_lib/digest_job.py:roll_digest8`, which adds the
   ciphertext digest of each key whose `${key}` the Secret holds.

@@ -378,7 +378,6 @@ files = '''(?x)^(
   | k8s/roles/loki-homelab/templates/config/loki\.yaml\.j2
   | k8s/roles/longhorn-backup/CLAUDE\.md
   | k8s/roles/media-volume/CLAUDE\.md
-  | k8s/roles/media-volume/builder\.py
   | k8s/roles/metallb/CLAUDE\.md
   | k8s/roles/metallb/builder\.py
   | k8s/roles/netpol-baseline/builder\.py

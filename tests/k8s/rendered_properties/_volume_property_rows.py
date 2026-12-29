@@ -121,6 +121,27 @@ def _slskd_pod(**media_mount: str | bool) -> dict:
     return {"spec": {"template": {"spec": {"containers": [container]}}}}
 
 
+def _media_deployments(role: str, tpl: str, doc: dict):
+    if doc.get("kind") == "Deployment" and any(
+        v["name"] == "media" for v in pod_spec(doc).get("volumes", [])
+    ):
+        yield doc["metadata"]["name"], doc
+
+
+def _other_media_claim_offence(role: str, doc: dict) -> str | None:
+    [media] = [v for v in pod_spec(doc)["volumes"] if v["name"] == "media"]
+    claim = media.get("persistentVolumeClaim", {}).get("claimName")
+    if claim == "media-data":
+        return None
+    return f"its media volume is claim {claim!r}, not `media-data`"
+
+
+def _media_pod(claim: str) -> dict:
+    """A Deployment whose media volume is the claim `claim`."""
+    volume = {"name": "media", "persistentVolumeClaim": {"claimName": claim}}
+    return {"spec": {"template": {"spec": {"volumes": [volume]}}}}
+
+
 def _tunnelled_pods(role: str, tpl: str, doc: dict):
     if doc.get("kind") == "Deployment" and any(
         c["name"] == "wireguard" for c in pod_spec(doc).get("initContainers", [])
@@ -231,6 +252,28 @@ VOLUME_PROPERTIES = (
             ("slskd", _slskd_pod(subPath="media/music")),
         ),
         must_find=frozenset({"slskd"}),
+    ),
+    Property(
+        name="every-app-on-the-media-tree-mounts-one-claim",
+        reason=(
+            "A download client writes to `torrents/` and a library manager hardlinks into "
+            "`media/`. On two volumes the manager copies instead, with no error."
+        ),
+        select=_media_deployments,
+        offence=_other_media_claim_offence,
+        red=("sonarr", _media_pod("sonarr-media")),
+        green=("sonarr", _media_pod("media-data")),
+        must_find=frozenset(
+            {
+                "jellyfin",
+                "lidarr",
+                "navidrome",
+                "qbittorrent",
+                "radarr",
+                "slskd",
+                "sonarr",
+            }
+        ),
     ),
     Property(
         name="the-tunnel-sidecar-shares-no-writable-volume",
