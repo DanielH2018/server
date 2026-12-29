@@ -10,14 +10,8 @@
 # the second with `--write`.
 .claude/hooks/hooklib/read_only_commands.py 2
 hosts/lib/prom_envelope.py 1
-k8s/roles/airflow/files/dags/claude_decisions_rollup.py 1
-k8s/roles/airflow/files/dags/prom_daily_rollup.py 1
-k8s/roles/lidarr/builder.py 1
 k8s/roles/monitor-bridge/files/checks/healthchecks.py 1
 k8s/roles/monitor-bridge/files/checks/uptime_robot.py 1
-k8s/roles/prowlarr/builder.py 1
-k8s/roles/radarr/builder.py 1
-k8s/roles/sonarr/builder.py 1
 scripts/backup/longhorn_reap_lib/selection.py 2
 scripts/docs/reference/scripts.py 1
 scripts/docs/reference/secrets.py 1
