@@ -161,11 +161,6 @@ RENOVATE_REBASE_GH_FAILED = 2
 RENOVATE_REBASE_SOAKING = 3
 RENOVATE_REBASE_BAD_ARGS = USAGE_ERROR
 
-# scripts/dev/renovate_branch_sweep.py
-RENOVATE_SWEEP_OK = OK
-RENOVATE_SWEEP_GH_FAILED = 2
-RENOVATE_SWEEP_BAD_ARGS = USAGE_ERROR
-
 # scripts/renderer/homelab_render.py
 # C1 in docs/archive/contracts.md fixes 2 for a render refused before it writes.
 # The parser exits 64 on a usage error, so 2 always means that refusal.
@@ -495,23 +490,6 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
             RENOVATE_REBASE_BAD_ARGS,
             "RENOVATE_REBASE_BAD_ARGS",
             "the arguments are not one PR number and an optional --retick.",
-        ),
-    ),
-    "scripts/dev/renovate_branch_sweep.py": (
-        _c(
-            RENOVATE_SWEEP_OK,
-            "RENOVATE_SWEEP_OK",
-            "the report printed; an empty orphan set is the healthy answer.",
-        ),
-        _c(
-            RENOVATE_SWEEP_GH_FAILED,
-            "RENOVATE_SWEEP_GH_FAILED",
-            "`gh` or `git` failed, or no open Dependency Dashboard was found.",
-        ),
-        _c(
-            RENOVATE_SWEEP_BAD_ARGS,
-            "RENOVATE_SWEEP_BAD_ARGS",
-            "the command line is wrong.",
         ),
     ),
     "scripts/renderer/homelab_render.py": (

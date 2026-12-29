@@ -130,7 +130,7 @@ git merge-base origin/master FETCH_HEAD
 
 A PR the check fails is closed, not rebased: its content is already on master, and a ticked
 rebase box is consumed without moving the branch. Why Renovate reuses the leftover branch is
-undetermined; §8 censuses that branch.
+undetermined. The weekly `stale-branches` report names that branch once it is a week old.
 
 For each PR read the file list and the diff — `gh pr diff <n> --name-only`, then
 `gh pr diff <n> | grep -E '^[-+]' | grep -vE '^(\+\+\+|---)'`. The files decide the class:
@@ -332,33 +332,6 @@ the skill's verdict table says what to do with the line each prints.
 - **A built image** (`Dockerfile*.j2`): confirm the pod runs the GHCR content tag the
   promotion's `images` job pushed.
 - **A plugin or extension:** confirm the host loaded it, not just that the file is on disk.
-
-## 8. Census the branches no PR and no dashboard entry speaks for
-
-A `renovate/*` branch can outlive the PR that carried it, and nothing else
-reports it: an orphan branch is neither an open PR nor in the Dependency Dashboard. Census it
-here.
-
-```bash
-uv run python scripts/dev/renovate_branch_sweep.py            # the orphan list, report only
-```
-
-Sort each listed branch into a class before you say anything about it. `git fetch -q origin`
-then `git diff origin/master...origin/<branch> | grep -E '^\+[^+]'` names the file and the
-value the branch writes. Then read that key's value **on master**, because a three-dot diff
-renders the `-` side from the merge base and inherits §1's trap:
-
-1. **Settled.** Master is at, or ahead of, the value the branch writes: merge residue, or a
-   bump a later one overtook. Nothing is pending and nothing is lost.
-2. **A bump for a dependency master no longer has.** The file the branch edits no longer pins
-   that dependency, so the bump has nothing to land on.
-3. **A pending update that lost its dashboard entry.** The dependency still exists in the tree
-   and master's pin is behind what the branch writes. This is the only class that costs
-   anything: file a finding naming the dependency and the version master is stuck on.
-
-**Report the list; never delete a branch.** Run `--prune` only when the operator asks for a
-sweep: `renovate_branch_sweep.py --prune <branch> [<branch> ...]`, naming only the branches
-you classified. Name the orphan list in the run's closing summary.
 
 ## When to stop and say so
 
