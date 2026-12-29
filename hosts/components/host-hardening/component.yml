@@ -34,10 +34,6 @@
 # which includes base-files and kmod once the line arm edits theirs. The option keeps the edited
 # file. A caller's own `--force-confnew`, such as bootstrap's log2ram install, is still answered
 # without a prompt.
-#
-# DECIDED: no host runs fail2ban, because it found nothing to act on. A host that installed it keeps
-# the package, whose own jail.d would configure the unit at its next start, so the drop-in's
-# condition never holds. Delete the drop-in only once no host has the package.
 depends:
   - auditd
   - debsums
@@ -53,7 +49,6 @@ files:
   - {src: templates/coredump-disable.conf, dst: /etc/systemd/coredump.conf.d/disable.conf}
   - {src: templates/apport-dropin.conf, dst: /usr/lib/systemd/system/apport.service.d/50-homelab.conf}
   - {src: templates/lxd-installer-dropin.conf, dst: /usr/lib/systemd/system/lxd-installer.socket.d/50-homelab.conf}
-  - {src: templates/fail2ban-dropin.conf, dst: /usr/lib/systemd/system/fail2ban.service.d/50-homelab.conf}
   - {src: tmpfiles.d/homelab-hardening.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-hardening.conf}
   - {src: templates/53homelab-keep-conffiles, dst: /etc/apt/apt.conf.d/53homelab-keep-conffiles}
   - {src: templates/i915.conf, dst: /etc/modprobe.d/i915.conf, when: has_igpu}

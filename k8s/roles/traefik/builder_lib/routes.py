@@ -87,6 +87,7 @@ def service(ctx: Context) -> Manifest:
             # not the VIP. Comes from k8s_primary_node because the forward follows whichever node
             # owns this IP.
             "externalIPs": [ctx["hosts"][ctx["k8s_primary_node"]]["server_ip"]],
+            "allocateLoadBalancerNodePorts": False,
             "selector": {"app": "traefik"},
             "ports": [
                 {"name": "http", "port": 80, "targetPort": "http"},

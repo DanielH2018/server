@@ -103,6 +103,5 @@ PORT_PROPERTIES = (
         ),
         min_matches=6,
         must_find=frozenset({"mosquitto-lan", "pihole-dns", "traefik"}),
-        allow={"traefik": "The edge's Service changes in a landing of its own."},
     ),
 )

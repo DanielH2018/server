@@ -234,7 +234,7 @@ Removing one pages too, and so does the removal of an enable link by `systemctl 
 **Units no package installs.** The host packages install their own units under
 `/usr/lib/systemd/system`, which a package owns. The script's `ROLE_WRITTEN` names the units left
 under `/etc/systemd/system` that no package installs: the k3s installer's `k3s.service` and
-`k3s-agent.service` with their `.env` files, and snapd's per-revision mount units. A file
+`k3s-agent.service` with their `.env` files. A file
 `ROLE_WRITTEN` matches is passed over while no package owns it, and is judged like any packaged
 file once one does. `hosts/tests/host_checks/test_aide_check_role_written.py` fails when the list
 omits one of those installer files, and `test_aide_check_classify.py` in the same directory fails
