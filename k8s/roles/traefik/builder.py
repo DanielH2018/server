@@ -1,9 +1,10 @@
 """traefik's manifests: the ingress edge, its RBAC, its config and its own route.
 
 Three switches choose the files. `traefik_k8s_manage_crowdsec` adds the bouncer's Secret, the
-source of both plugins and the edge self-check route, `traefik_k8s_manage_acme` the Cloudflare token
-Secret, and `traefik_k8s_manage_livesync_gate` the file-provider gate Secret. The tag prunes,
-so a switch turned off makes Flux delete the objects it stopped writing.
+source of the bouncer and real-IP plugins, and the edge self-check route,
+`traefik_k8s_manage_acme` the Cloudflare token Secret, and `traefik_k8s_manage_livesync_gate` the
+file-provider gate Secret. The tag prunes, so a switch turned off makes Flux delete the objects
+it stopped writing.
 """
 
 from lib.guard_jinja_env import ansible_bool
@@ -22,7 +23,7 @@ from .builder_lib.configs import (
     cloudflare_token,
     crowdsec_secret,
     livesync_gate,
-    realip_plugin,
+    repo_plugin,
     static_config,
 )
 from .builder_lib.deployment import deployment
@@ -46,13 +47,18 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment.yaml": [deployment(ctx)],
         "service.yaml": [service(ctx)],
         "metrics-service.yaml": [metrics_service(ctx)],
+        "sessionstrip-plugin.yaml": [
+            repo_plugin(ctx, "sessionstrip", "sessionstrip.go")
+        ],
         # A Secret: the only shape `clientAuth.secretNames` reads. The CA content is public.
         "origin-pull-secret.yaml": [origin_pull_ca_secret(ctx, ctx["k8s_namespace"])],
     }
     if with_crowdsec:
         files |= {
             "edge-selfcheck-ingressroute.yaml": [edge_selfcheck_route(ctx)],
-            "cloudflare-realip-plugin.yaml": [realip_plugin(ctx)],
+            "cloudflare-realip-plugin.yaml": [
+                repo_plugin(ctx, "cloudflare-realip", "cloudflarerealip.go")
+            ],
             "crowdsec-bouncer-plugin.yaml": [bouncer_plugin(ctx)],
             "crowdsec-secret.yaml": [crowdsec_secret(ctx)],
         }

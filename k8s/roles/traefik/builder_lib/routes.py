@@ -29,9 +29,9 @@ def edge_selfcheck_route(ctx: Context) -> Manifest:
 
     No Authelia: a 302 scores as probe success, but it makes an Authelia outage crashloop the
     ingress edge. The caller writes the route only with `traefik_k8s_manage_crowdsec`: with
-    the flag false there is no plugin, no crowdsec Middleware and no failure mode. The
-    response body is the literal `OK` Traefik's ping handler writes, so nothing about the
-    fleet leaks through it.
+    the flag false the entrypoint chain names no plugin, so this route would answer whether
+    or not the plugins loaded. The response body is the literal `OK` Traefik's ping handler
+    writes, so nothing about the fleet leaks through it.
     """
     route = {
         "kind": "Rule",
