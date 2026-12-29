@@ -37,6 +37,9 @@ ENTRY_POINT = _Path(__file__).resolve().parents[1] / "longhorn_reap.py"
 OPT_OUT_GROUPS = frozenset({longhorn_backups.NO_BACKUP_GROUP})
 OWNER_NO_JOB_BY_DESIGN = "<no job by design>"
 
+# Printed as the job of an orphaned backup that no job made.
+NO_JOB_LABEL = "<no job label>"
+
 
 def parse_kubectl_json_items(text: str, what: str) -> tuple[list, str]:
     """Parse a `kubectl get ... -o json` body into its `.items` list, or an error.
@@ -216,8 +219,8 @@ def abort_reason(
        every floor below run disarmed, which is what the jsonpath bug did.
     2. No volumes at all, but backups exist (`volume_count`, `backup_count`). A `kubectl get
        volumes` that succeeds with zero items -- a wrong namespace, a context with no Longhorn,
-       an RBAC that lists nothing rather than erroring -- makes every labelled backup fail the
-       `vol not in existing_volumes` test in `classify_backups`, so the whole B2 backup set
+       an RBAC that lists nothing rather than erroring -- makes every completed backup fail the
+       `vol not in existing_volumes` test in `classify_backups`, so the whole backup set
        lands in `.orphaned` and `--apply-deleted-volumes` deletes it with no floor. Zero
        volumes AND zero backups is the only honestly empty cluster, and stays clean.
     3. Volumes carry a group label but no RecurringJob CRs exist (`recurringjob_count`,
@@ -360,9 +363,12 @@ def classify_backups(
     `owner` is `job_owner_map`'s volume -> job. A volume whose group names no job holds `""` or
     `OWNER_NO_JOB_BY_DESIGN`, which no backup's label equals, so FLOOR 1 keeps all its backups.
 
-    A `Completed` backup with no RecurringJob label is a hand-triggered probe: it is neither
-    current nor stranded, so BOTH the counting pass and the classification pass skip it
-    outright. Skipping it in the counting pass is FLOOR 1's precondition -- counting it would
+    A `Completed` backup whose volume is gone is orphaned, with a RecurringJob label or without
+    one, because no job and no other mode deletes it.
+
+    On a live volume, a `Completed` backup with no RecurringJob label is a hand-triggered probe:
+    it is neither current nor stranded, so BOTH the counting pass and the classification pass
+    skip it outright. Skipping it in the counting pass is FLOOR 1's precondition -- counting it would
     let one probe backup stand in as proof the current tier is producing backups, which is
     exactly how FLOOR 1 was disarmed on wg-easy-config (see the module docstring).
 
@@ -372,32 +378,37 @@ def classify_backups(
     deleted under --apply-deleted-volumes for an association that was never real.
 
     Raises:
-      ReapAbort: `existing_volumes` is empty while labelled backups exist -- `abort_reason`'s
+      ReapAbort: `existing_volumes` is empty while completed backups exist -- `abort_reason`'s
         rule 2, checked here rather than in the entry point because the entry point reads the
         backup list only after its own `abort_reason` call.
     """
     valid = [b for b in longhorn_backups.from_items(backups) if b.name and b.volume]
-    labelled = [b for b in longhorn_backups.completed(valid) if b.job]
+    completed = longhorn_backups.completed(valid)
 
-    abort = abort_reason(volume_count=len(existing_volumes), backup_count=len(labelled))
+    abort = abort_reason(
+        volume_count=len(existing_volumes), backup_count=len(completed)
+    )
     if abort:
         raise ReapAbort(abort)
 
     current_tier_count: dict[str, int] = {}
-    for backup in labelled:
-        if backup.job == owner.get(backup.volume, ""):
+    for backup in completed:
+        if backup.job and backup.job == owner.get(backup.volume, ""):
             current_tier_count[backup.volume] = (
                 current_tier_count.get(backup.volume, 0) + 1
             )
 
     result = BackupClassification()
     seen_floor: set[str] = set()
-    for b in newest_first(labelled):
+    for b in newest_first(completed):
         name, vol, created, job = b.name, b.volume, b.created, b.job
 
         if vol not in existing_volumes:
-            result.orphaned.append((name, vol, created, job))
+            result.orphaned.append((name, vol, created, job or NO_JOB_LABEL))
             continue
+
+        if not job:
+            continue  # hand-made on a live volume: the hand-made mode's
 
         if job == owner.get(vol, ""):
             continue  # produced by the job that still owns this volume: current, not stranded

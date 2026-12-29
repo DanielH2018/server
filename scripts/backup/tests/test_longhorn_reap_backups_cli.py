@@ -142,7 +142,9 @@ def test_backups_apply_deleted_volumes_only_deletes_the_orphaned_bucket(tmp_path
         # deleted.
         "volumes": [_volume("live-vol", "default")],
         "backups": [
-            _backup("stray", "gone-vol", "2026-08-14T00:00:00Z", "daily-backup")
+            _backup("stray", "gone-vol", "2026-08-14T00:00:00Z", "daily-backup"),
+            _backup("by-hand", "gone-vol", "2026-08-13T00:00:00Z", ""),
+            _backup("by-hand-live", "live-vol", "2026-08-13T00:00:00Z", ""),
         ],
     }
     plain_apply, plain_calls = _run(
@@ -167,15 +169,18 @@ def test_backups_apply_deleted_volumes_only_deletes_the_orphaned_bucket(tmp_path
             "longhorn-system",
             "delete",
             "backups.longhorn.io",
-            "stray",
+            name,
             "--ignore-not-found",
             "--timeout=120s",
         ]
+        for name in ("stray", "by-hand")
     ]
+    assert "by-hand gone-vol 2026-08-13T00:00:00Z <no job label>" in with_flag.stdout
+    assert "by-hand-live" not in with_flag.stdout
 
 
 def test_backups_apply_deleted_volumes_refuses_on_an_empty_volume_list(tmp_path):
-    # A volume read with zero items would orphan every labelled backup; main() must print ABORT and
+    # A volume read with zero items would orphan every backup; main() must print ABORT and
     # exit 1, not a traceback.
     fixtures = {
         "volumes": [],

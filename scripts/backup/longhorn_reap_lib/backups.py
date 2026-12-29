@@ -1,7 +1,8 @@
 """Delete Longhorn Backup objects that no RecurringJob will ever prune.
 
 DRY RUN BY DEFAULT, in every mode. Pass --apply to delete, and --apply-deleted-volumes to
-delete backups whose volume no longer exists (the strays mode only). There is deliberately no
+delete every completed backup whose volume no longer exists, with a job label or without one
+(the strays mode only). There is deliberately no
 cron for this: it is an operator-invoked tool, because the safe-to-delete set depends on live
 state this script can check but cannot guarantee will still hold a week from now. See
 logic.py beside it for FLOOR 1 (never delete a volume's last recovery point) and why it
@@ -21,8 +22,9 @@ against a fixture.
                          RecurringJob label. Narrow with --claim to pace the spend.
 
 WHY AN UNLABELLED BACKUP NEEDS A MODE OF ITS OWN. It carries no RecurringJob label, so no job's
-`retain` counts it and no job prunes it. The strays mode leaves it alone too: a backup with no
-job label reads as the current tier's own. A labelled seed is its job's to prune.
+`retain` counts it and no job prunes it. The strays mode leaves it alone too while its volume
+exists: a backup with no job label reads as the current tier's own. A labelled seed is its
+job's to prune.
 
 THE PROBLEM. Longhorn enforces a RecurringJob's `retain: N` only as a side effect of that job
 executing against a volume currently in its `groups:`. When a volume moves tier -- the daily
@@ -61,7 +63,7 @@ with the process holding no socket to the API server -- a run that neither finis
 reports.
 
 WHY A FAILED `kubectl get volumes` ABORTS HERE rather than falling through with an EMPTY
-`existing_volumes`: every completed, labelled backup would read as orphaned and become a
+`existing_volumes`: every completed backup would read as orphaned and become a
 candidate under --apply-deleted-volumes. Aborting explicitly on a failed read refuses instead
 of silently reclassifying every backup as belonging to a deleted volume.
 
