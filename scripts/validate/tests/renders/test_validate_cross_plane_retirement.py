@@ -46,7 +46,8 @@ def test_an_emptied_deferred_file_keeps_the_kustomization_and_drops_every_object
     head = gate.snapshot(tmp_path, ROLES)
     assert head.deferred[DEFERRED].keys() == head_snapshot.deferred[DEFERRED].keys()
     before, after = head_snapshot.objects[ROLES[0]], head.objects[ROLES[0]]
-    lost = set(before) - set(after)
+    # The verify Job is renamed with the policies it digests, which the gate does not count.
+    lost = {i for i in set(before) - set(after) if not i.startswith("Job/")}
     assert {(i.split("/")[0], i.split("/")[-1]) for i in lost} == {
         ("NetworkPolicy", "alertmanager-callers"),
         ("NetworkPolicy", "loki-callers"),
