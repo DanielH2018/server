@@ -158,8 +158,8 @@ def load_config(env: Mapping[str, str], problems: list[str] | None = None) -> Co
         **vars(service_config(_env, _int, _num, _env_file)),
         **vars(io_config(_env, _int, _num, _env_file, problems)),
         INTERVAL=INTERVAL,
-        # Touched after every completed cycle; the healthcheck compares its mtime against
-        # ~3xINTERVAL, so autoheal restarts a hung bridge that shows only as stale gauges.
+        # Touched after every completed cycle; the livenessProbe restarts the pod once its mtime is
+        # about 3xINTERVAL old, so a hung bridge does not show only as stale gauges.
         HEARTBEAT_FILE=_env("HEARTBEAT_FILE", "/tmp/heartbeat"),
         PROM_URL=PROM_URL,
         LOKI_URL=_env("LOKI_URL").rstrip("/"),

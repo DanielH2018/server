@@ -9,7 +9,8 @@ leaf, and an import back into `check.py` would make the two mutually dependent.
 `JsonValue` is the type of a parsed HTTP response. `bridge.net._get_json` returns it rather than
 `Any`, so a check must narrow (`as_object`, `as_list`, or its own `isinstance`) before it
 indexes, and a source that answers with the wrong shape fails where it is read. The alias is a
-copy of `scripts/lib/json_types.py`: this role ships only its own files/ into the pod.
+copy of `scripts/lib/json_types.py`: the pod can ship that module, but every edit to a shared
+module restarts the bridge.
 
 Stdlib only, like every module under files/.
 """
