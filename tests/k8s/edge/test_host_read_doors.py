@@ -1,10 +1,10 @@
 """The read doors past Authelia admit the nodes' own host processes on named paths, and no pod.
 
-`probe.py` reads Alertmanager, Prometheus and loki-homelab, and postflight reads the *arr APIs, as
-host processes. One reaches the ingress VIP as its node's cni0 gateway when the traefik pod is on
+`probe.py` reads Alertmanager, Prometheus and loki-homelab as a host process. It reaches the
+ingress VIP as its node's cni0 gateway when the traefik pod is on
 that node, and as its node's flannel.1 address when it is on the other. A door that misses one of
-the four addresses answers 404, or falls through to the app's Authelia'd route, which postflight
-reports as SKIP. Nothing else notices.
+the four addresses answers 404, or falls through to the app's Authelia'd route. Nothing else
+notices.
 
 Run: uv run pytest tests/k8s/edge/test_host_read_doors.py
 """
@@ -15,8 +15,6 @@ from typing import NamedTuple
 
 import pytest
 
-# `scripts/diagnostics` is deliberately not on pythonpath.
-from diagnostics import postflight
 from _k8s_render import rendered_role_docs
 from _manifest_guards import ALL_VARS_VALUES
 from lib.estate import host_vars
@@ -48,11 +46,6 @@ DOORS = [
         "loki-homelab-monitoring",
         ("/loki/api/v1/labels", "/loki/api/v1/query_range"),
         "/config",
-    ),
-    *(
-        Door(app, f"{app}-monitoring", (path,), f"/api/{version}/system/status")
-        for app, version in (("sonarr", "v3"), ("radarr", "v3"), ("prowlarr", "v1"))
-        for path in (postflight.ARR_MONITORED_PATH[app],)
     ),
 ]
 
