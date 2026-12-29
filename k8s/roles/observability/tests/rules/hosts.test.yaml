@@ -90,7 +90,8 @@ tests:
               summary: 'daniel-server: / is 95% full.'
               description: "daniel-server has its / filesystem over 90% full. Longhorn stops scheduling replicas on a node at 75%. Read `df -h` on the host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostdiskfull
-  # HostMemoryHigh. box is 95% used, pending before 5m and firing after; server at 85% does not.
+  # HostMemoryHigh. box is 95% used, pending before 5m and firing after; server, just as full,
+  # has no such rule.
   - interval: 1m
     input_series:
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
@@ -98,7 +99,7 @@ tests:
       - series: 'node_memory_MemTotal_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '100x10'
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '15x10'
+        values: '5x10'
       - series: 'node_memory_MemTotal_bytes{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '100x10'
     alert_rule_test:

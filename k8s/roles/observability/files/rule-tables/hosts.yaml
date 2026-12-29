@@ -47,8 +47,10 @@ groups:
       # The bridge's check_mem host arm: MemAvailable under 100 - 90 percent of
       # MemTotal.
       # DECIDED: 90% used, the bridge's value kept as is, and a warning.
+      # daniel-box alone: on daniel-server HostMemoryAvailableLow fires at 8 GiB available, long
+      # before 90% of its memory is used.
       - alert: HostMemoryHigh
-        hosts: {job: node}
+        hosts: [daniel-box]
         expr: |
           100 * (
               1

@@ -65,24 +65,6 @@ groups:
       description: >-
         {{ $labels.origin }} has less than 10% of its memory available. Per-container OOM kills are ContainerOOMKilled's.
         Read `free -h` and the top memory cgroups on the host.
-  - alert: HostMemoryHigh
-    expr: |
-      100 * (
-          1
-        -
-          node_memory_MemAvailable_bytes{origin="daniel-server"}
-        /
-          node_memory_MemTotal_bytes{origin="daniel-server"}
-      ) > 90
-    for: 5m
-    labels:
-      severity: warning
-      service: daniel-server
-    annotations:
-      summary: '{{ $labels.origin }}: memory is {{ $value | printf "%.0f" }}% used.'
-      description: >-
-        {{ $labels.origin }} has less than 10% of its memory available. Per-container OOM kills are ContainerOOMKilled's.
-        Read `free -h` and the top memory cgroups on the host.
   - alert: HostMemoryAvailableLow
     expr: |
       node_memory_MemAvailable_bytes{origin="daniel-server"} < 8 * 1024 * 1024 * 1024
