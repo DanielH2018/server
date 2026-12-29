@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Generate docs/reference/scripts.md — every first-party script and what it is for.
+"""Generate docs/reference/scripts.md — every script you run and what it is for.
 
-WHY THIS PAGE IS GENERATED. There are around 40 scripts in scripts/, and every one already
-carries a module docstring that says what it does — several with a `Usage::` block. A
-hand-written index of them is stale the day someone adds the forty-first. The docstrings
-already ARE the documentation; this assembles them.
+WHY THIS PAGE IS GENERATED. Every script in scripts/ already carries a module docstring that
+says what it does — several with a `Usage::` block. A hand-written index of them is stale the
+day someone adds one. The docstrings already ARE the documentation; this assembles them.
+
+A module that is only imported gets no row. Nobody runs it, and those rows were most of the
+page.
 
 WHY IT PARSES AND NEVER IMPORTS. Reading a docstring by importing the module runs its
 top-level code. Across this directory that would mean dialling hosts, taking locks and
@@ -18,7 +20,7 @@ which is worse than a visible gap.
 
 HOW EACH SCRIPT IS RUN IS DERIVED, NOT DECLARED. A hand-kept list of "these ones are
 automated" is stale the first time someone adds a cron. The tree already says how every
-script is reached: `prek.toml` names the commit gates, `ansible.builtin.cron` names the
+script is reached: `prek.toml` names the commit gates, the host components' timers name the
 scheduled ones, the workflows name the CI ones, and the import graph names the modules that
 are libraries rather than entry points. `lib.script_classify.classify()` reads those, so
 the page cannot drift from the tree. The classifier is `lib/script_classify.py`; this file
@@ -197,8 +199,8 @@ def build_rows(
 def render_markdown(rows: list[dict[str, str]]) -> str:
     """Render `rows` as the "Scripts" reference page, grouped by how each script is run.
 
-    Splits the rows into scheduled / gate / library / adhoc sections and appends a usage block
-    for each script that documents its own invocation.
+    Splits the rows into scheduled / gate / adhoc sections and appends a usage block for each
+    of those scripts that documents its own invocation. A `library` row is only counted.
 
     Args:
         rows: Script rows as returned by `build_rows`.
@@ -209,20 +211,25 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
     from lib.docs_provenance import generated_banner
 
     by_run = {kind: [r for r in rows if r["run"] == kind] for kind in RUNS}
+    listed = [r for r in rows if r["run"] != "library"]
 
     parts = [generated_banner("scripts/docs/reference/scripts.py")]
     parts.append("# Scripts\n")
     parts.append(
-        f"{len(rows)} first-party script(s) in `scripts/`. Each summary is the script's own "
-        "module docstring — change the docstring to change this page.\n"
+        f"{len(listed)} script(s) in `scripts/` that something or someone runs. Each summary "
+        "is the script's own module docstring — change the docstring to change this page.\n"
+    )
+    parts.append(
+        f"{len(by_run['library'])} module(s) that are only imported are left out. Each is "
+        "under `scripts/`, and its module docstring says what it holds.\n"
     )
     parts.append(
         "The sections below split them by **how each one is run**, which is derived from the "
-        "tree rather than declared: a cron `job:`, a `prek.toml` entry, a workflow step, a "
-        "Claude hook, an Ansible task, or an import edge. The *Reached by* column is the "
-        "evidence, so a wrong answer is a wrong answer about a real file. The filter bar "
-        "above the first table narrows all four at once: by section, by directory, or by any "
-        "text in a row. A header click sorts by that column.\n"
+        "tree rather than declared: a timer, a `prek.toml` entry, a workflow step, a Claude "
+        "hook, a role's template or file, or another script that runs it. The *Reached by* "
+        "column is the evidence, so a wrong answer is a wrong answer about a real file. The "
+        "filter bar above the first table narrows all three at once: by section, by "
+        "directory, or by any text in a row. A header click sorts by that column.\n"
     )
     parts.append(
         '!!! note "What this page does not tell you"\n'
@@ -245,7 +252,6 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
     for kind, heading in (
         ("scheduled", "Run automatically, on a schedule"),
         ("gate", "Run automatically, on a commit, CI run, deploy or session"),
-        ("library", "Imported, never run on their own"),
         ("adhoc", "Run by hand"),
     ):
         section = by_run[kind]
@@ -284,7 +290,7 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
                 f"{_md_cell(code.remedy) or '—'} |"
             )
 
-    documented = [r for r in rows if r["usage"]]
+    documented = [r for r in listed if r["usage"]]
     parts.append(
         f"\n## Usage\n\n{len(documented)} script(s) document how to invoke themselves. "
         "The rest take `--help`, which every catalogued entry point answers with exit 0 "
