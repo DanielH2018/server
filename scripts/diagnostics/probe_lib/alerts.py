@@ -9,9 +9,10 @@ than what it holds prints a stderr warning naming the age of the oldest sample.
 Shadow alerts are listed and marked: Alertmanager pages nobody for them, and this is where
 their history is read. Watchdog fires always and is left out.
 
-The loki-homelab ruler's alerts are missing: the ruler sends them to Alertmanager directly, so
-they never reach `ALERTS`, and Alertmanager keeps no history. `probe.py monitors` shows the
-ones firing now.
+The loki-homelab ruler's alerts have no history here: the ruler sends them to Alertmanager
+directly, so they never reach `ALERTS`, and Alertmanager keeps none. The ones firing now are
+read from Alertmanager and listed under the history, except with `--json`. `probe.py monitors`
+answers "what is firing" from both sources.
 """
 
 import argparse
@@ -30,7 +31,7 @@ from diagnostics.probe_lib.cli_parser import Subcommand, flag
 
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
-from diagnostics.probe_lib import core, metrics, pi_plane
+from diagnostics.probe_lib import alertmanager_api, core, metrics, monitors, pi_plane
 from lib import observability
 from lib.inventory_lists import PI_HOST
 from lib.observability import prom_endpoint
@@ -236,20 +237,44 @@ def format_alert_episodes(
     return "\n".join([head + "; --all to list every episode", "", *rows])
 
 
+def format_log_alerts(held: Sequence[Mapping[str, str]] | str) -> str:
+    """The log-rule alerts firing now, or why they are unknown. Pure.
+
+    `held` is the label sets Alertmanager holds and `ALERTS` lacks, or a string saying why
+    Alertmanager went unread.
+    """
+    if isinstance(held, str):
+        return f"log-rule alerts unknown, Alertmanager unread: {held}"
+    rows = sorted(
+        f"  {labels.get('service', '?')}/{alert_subject(labels)}  "
+        f"{labels.get('severity', '?')}" + (" shadow" if labels.get("shadow") else "")
+        for labels in held
+    )
+    head = (
+        f"{len(rows)} log-rule alert(s) firing now (Alertmanager); past ones are not kept, "
+        "and `probe.py monitors` lists everything firing"
+    )
+    return "\n".join([head, *rows])
+
+
 def run_alerts(
     ns: argparse.Namespace,
     now: float | None = None,
     client: observability.Client = observability.CLIENT,
 ) -> int:
-    """Read `ALERTS` over `--days` and print its firing episodes.
+    """Read `ALERTS` over `--days` and print its firing episodes, then the live log-rule alerts.
 
     Exit 0 whenever the history was read, whatever it holds; PROBE_UNREADABLE when it was not.
+    An unread Alertmanager prints a line and leaves the code alone.
     """
     base, pin = prom_endpoint()
     now = now if now is not None else datetime.now(UTC).timestamp()
     url = range_url(base, ns.days, now)
+    am_base, am_pin = alertmanager_api.endpoint()
+    held_url = alertmanager_api.active_alerts_url(am_base)
     if ns.dry_run:
-        return core.print_dry_run(url, resolve=pin)
+        core.print_dry_run(url, resolve=pin)
+        return core.print_dry_run(held_url, resolve=am_pin)
     try:
         data = as_object(client.parsed(url, resolve=pin), "ALERTS response")
     except observability.Unreadable:
@@ -268,11 +293,8 @@ def run_alerts(
         else None
     )
     payload = as_object(data.get("data") or {}, "ALERTS data")
-    result = [
-        s
-        for s in as_object_list(payload.get("result") or [], "ALERTS result")
-        if keep_series(series_labels(s), ns.check, pi_jobs)
-    ]
+    recorded = as_object_list(payload.get("result") or [], "ALERTS result")
+    result = [s for s in recorded if keep_series(series_labels(s), ns.check, pi_jobs)]
     step_s = step_seconds(ns.days)
     gap_s = None if ns.gap_min is None else ns.gap_min * 60
     episodes = alert_episodes(result, step_s, gap_s)
@@ -285,6 +307,16 @@ def run_alerts(
         print(json.dumps(episodes))
     else:
         print(format_alert_episodes(episodes, ns.days, step_s, now, ns.all))
+        held = monitors.read_held(held_url, am_pin, client)
+        if not isinstance(held, str):
+            unrecorded = monitors.alertmanager_only(recorded, held)
+            held = [
+                labels
+                for labels in (series_labels({"metric": found}) for found in unrecorded)
+                if labels.get("alertname") != monitors.WATCHDOG
+                and keep_series(labels, ns.check, pi_jobs)
+            ]
+        print(format_log_alerts(held))
     return 0
 
 
@@ -322,8 +354,10 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
 
 ALERTS = Subcommand(
     name="alerts",
-    summary="firing-alert history from Prometheus' ALERTS, collapsed to episodes",
-    help="firing-alert history from Prometheus' ALERTS, collapsed to episodes",
+    summary="firing-alert history from Prometheus' ALERTS as episodes, and the log-rule alerts "
+    "firing now; `monitors` answers what is firing",
+    help="firing-alert history from Prometheus' ALERTS as episodes, and the log-rule alerts "
+    "firing now; `monitors` answers what is firing",
     arguments=_arguments,
     run=run_alerts,
     exits=(

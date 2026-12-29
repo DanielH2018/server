@@ -129,9 +129,10 @@ sample's age.
 routes them to its `blackhole` receiver and they page nobody. Watchdog fires always and is left out.
 
 **The `loki-homelab` ruler's alerts have no history here.** The ruler sends them to Alertmanager
-directly, so they never reach `ALERTS`, and Alertmanager keeps none. `monitors` shows the ones
-firing now; for an older episode, query the rule's LogQL with `probe.py loki-query`. A read that
-fails exits 75 rather than printing an all-clear.
+directly, so they never reach `ALERTS`, and Alertmanager keeps none. The command reads
+Alertmanager and lists the ones firing now under the history; for an older episode, query the
+rule's LogQL with `probe.py loki-query`. `--json` prints the episodes alone. A history read that
+fails exits 75 rather than printing an all-clear, and an unread Alertmanager prints a line.
 
 ### `arr <app> <api-path>` redacts the credentials it reads
 
