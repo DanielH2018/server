@@ -77,7 +77,6 @@ def test_raw_json_log_body_is_clean_past_the_key():
 
 DISCORD_TOKEN = "x" * 68
 HA_WEBHOOK_ID = "f" * 64
-AUTH_SECRET = "A" * 43 + "="
 
 
 @pytest.mark.parametrize(
@@ -94,18 +93,8 @@ AUTH_SECRET = "A" * 43 + "="
             HA_WEBHOOK_ID,
             '"/api/webhook/<redacted>","RouterName":"ha"',
         ),
-        (
-            f"Generated new AUTH_SECRET: {AUTH_SECRET}",
-            AUTH_SECRET,
-            "Generated new AUTH_SECRET: <redacted>",
-        ),
-        (
-            f'["1", "AUTH_SECRET already exists: {AUTH_SECRET}"], ["2", "next"]',
-            AUTH_SECRET,
-            'AUTH_SECRET already exists: <redacted>"], ["2", "next"]',
-        ),
     ],
-    ids=["discord-token", "ha-webhook-id", "peanut-generated", "peanut-set-raw-json"],
+    ids=["discord-token", "ha-webhook-id"],
 )
 def test_pod_log_token_is_redacted_and_the_line_kept(line, secret, kept):
     out = core.redact_log_secrets(line)

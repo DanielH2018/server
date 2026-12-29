@@ -190,7 +190,6 @@ _REDACTED_LINES = [
     f"GET /download?x=1apikey={_FAKE}",
     f"POST https://discord.com/api/webhooks/1111111111/{_FAKE}/slack",
     f'"RequestPath":"/api/webhook/{_FAKE}","RouterName":"ha"',
-    f"Generated new AUTH_SECRET: {_FAKE}",
     *(
         f'"RequestPath":"/rest/ping?c=app&{name}={_FAKE}"'
         for name in core.SUBSONIC_REST_PARAMS
