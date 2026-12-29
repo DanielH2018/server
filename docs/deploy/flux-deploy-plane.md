@@ -2336,21 +2336,6 @@ Each controller is limited to 1Gi. Its request, in
 | `source-controller` | 160Mi | 131.9Mi |
 | `notification-controller` | 128Mi | 110.9Mi |
 
-The earlier readings of `kustomize-controller`:
-
-| State of `kustomize-controller` | Working set | Measured |
-|---|---|---|
-| Idle floor, a root that applied nothing | 18Mi | 2026-10-13 |
-| Following `prod` with an empty root | 63Mi, peak 70.1Mi | 2026-10-13 |
-| Full load, about 115 Kustomizations from cold | peak 166 MiB, steady 145 to 155 MiB | 2026-10-23 |
-
-## The first verify drill
-
-The signature drill ran on 2026-10-13. `verify-drill` read Ready=False with "failed to verify
-the signature using provider 'cosign keyless': no signatures found," and `homelab` stayed Ready.
-Neither `deploy-errors` nor `FluxNotReady` fired, because both name only the `OCIRepository`
-`homelab`. The lever then went back to `false`.
-
 ## Why it works this way
 
 - **2026-10-13:** the drill's first dispatch passed falsely, because its digest equalled
