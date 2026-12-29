@@ -129,7 +129,6 @@ _APIKEY_RE = re.compile(r"(apikey=)[^&#;\s\"'\\]+", re.IGNORECASE)
 _LOG_TOKEN_RES = (
     re.compile(r"(discord(?:app)?\.com/api/webhooks/[0-9]+/)[A-Za-z0-9_-]{20,}"),
     re.compile(r"(/api/webhook/)[0-9A-Za-z_-]{16,}"),
-    re.compile(r"(AUTH_SECRET(?: already exists)?: )[A-Za-z0-9+/=]+"),
 )
 
 _REDACTED = "<redacted>"
