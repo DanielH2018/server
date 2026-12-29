@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-29 19:08 UTC
-generated_sha: 9423702e8f
+generated_at: 2026-12-29 19:27 UTC
+generated_sha: e9db48d21f
 ---
 
 ??? note "Generated page: how to change it"
@@ -284,7 +284,7 @@ generated_sha: 9423702e8f
 | the token is not automounted. `traefik-api-token` projects it into the traefik container alone, whose kubernetesCRD provider needs it to reach the API server. Edge/auth/DNS eviction ordering — see k8s/roles/cluster-base/builder.py. | `k8s/roles/traefik/builder_lib/deployment.py` | 2026-12-28 |
 | a dead LAPI turns into a blanket 403 after an hour, so the pages used for the repair stay up. The default 0 closes at one missed poll, which every roll causes, and -1 never closes. | `k8s/roles/traefik/builder_lib/middlewares.py` | 2026-12-27 |
 | no usage-metrics ticker. Nothing here reads the bouncer's usage metrics, and 0 is the value that starts no ticker. | `k8s/roles/traefik/builder_lib/middlewares.py` | 2026-12-12 |
-| (2026-08-24) split upstream's single ClusterRole into a cluster-scoped role holding only what is genuinely cluster-scoped, plus one namespaced Role per watched namespace, because a cluster-wide `secrets` grant lets this internet-facing pod read every Secret. | `k8s/roles/traefik/builder_lib/rbac.py` | 2026-12-12 |
+| (2026-08-24) split upstream's single ClusterRole into one Role per watched namespace and grant nothing cluster-wide, because a cluster-wide `secrets` grant lets this internet-facing pod read every Secret. | `k8s/roles/traefik/builder_lib/rbac.py` | 2026-12-29 |
 | the Job and its fence peer land in separate revisions, the peer first. In one revision the fence refuses the Job, the failed Job holds `traefik`, and netpol-baseline, which applies after `traefik`, never applies the peer. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-25 |
 | the request is `HEAD /v1/decisions` with `X-Api-Key`, never a GET. | `k8s/roles/traefik/files/traefik_bouncer_key_precheck.py` | 2026-12-25 |
 | CouchDB's admin page is LAN-only by operator ruling 2026-12-24. | `k8s/roles/traefik/templates/config/livesync-gate.yml.j2` | 2026-12-24 |

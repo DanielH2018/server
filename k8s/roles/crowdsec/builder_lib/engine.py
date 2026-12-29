@@ -188,11 +188,11 @@ def engine(ctx: Context) -> Manifest:
             {"name": "COLLECTIONS", "value": str(ctx["crowdsec_k8s_collections"])},
         ],
         "envFrom": [{"secretRef": {"name": "crowdsec-env"}}],
-        # Root: the LAPI plugin broker forks a notification plugin that a profile names and
-        # drops it to 'nobody' (SETUID/SETGID); CHOWN+DAC_OVERRIDE cover first-touch
-        # ownership of the PVC-backed DB dir.
+        # Root: CHOWN+DAC_OVERRIDE cover first-touch ownership of the PVC-backed DB dir. A
+        # profile that names a notification plugin also needs SETUID and SETGID, because the
+        # plugin broker drops the plugin to 'nobody'.
         "securityContext": workload.hardened_security_context(
-            add=["CHOWN", "DAC_OVERRIDE", "SETUID", "SETGID"]
+            add=["CHOWN", "DAC_OVERRIDE"]
         ),
         "volumeMounts": [
             {"name": "crowdsec-etc", "mountPath": "/etc/crowdsec"},

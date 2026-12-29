@@ -21,7 +21,7 @@ from .builder_lib.configs import (
 )
 from .builder_lib.deployment import deployment
 from .builder_lib.middlewares import edge_middlewares
-from .builder_lib.rbac import service_account_and_binding, watched_rbac
+from .builder_lib.rbac import service_account, watched_rbac
 from .builder_lib.routes import (
     edge_selfcheck_route,
     metrics_service,
@@ -31,9 +31,8 @@ from .builder_lib.routes import (
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
-        # One file, so a single apply moves the cluster and namespaced halves together.
         "rbac.yaml": watched_rbac(ctx),
-        "rbac-binding.yaml": service_account_and_binding(ctx),
+        "service-account.yaml": service_account(ctx),
         "static-config.yaml": [static_config(ctx)],
         "dynamic.yaml": edge_middlewares(ctx),
         "deployment.yaml": [deployment(ctx)],
