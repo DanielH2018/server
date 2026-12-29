@@ -323,7 +323,8 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   `scripts/renderer/builders/edge.py:default_ingressroutes` takes a role's own Middlewares,
   and adds a public route with no forward-auth for each of the entry's
   `bridge_bypass_prefixes`. Its `rate_limit` names a route's own rate-limit profile, and
-  its `native_lb` sends a route to the Service's cluster IP.
+  its `native_lb` sends a route to the Service's cluster IP. Each route it writes with no
+  forward-auth names `session-strip`, and a route a builder writes whole must name it too.
   `scripts/renderer/builders/edge.py:ingressroutes` writes the
   host routes to a Service the entry does not name, in a namespace the caller gives, as the
   `observability` builder does for Grafana.

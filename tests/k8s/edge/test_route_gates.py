@@ -1,5 +1,7 @@
 """Every router Traefik serves carries forward-auth, or a recorded reason it does not.
 
+And every router removes the sign-in cookies after the gate, except the few that must not.
+
 Reads the whole render, IngressRoute CRDs and the file-provider routers in traefik's
 `traefik-livesync-gate` Secret, so a route in a second template or a hand-written one is
 checked too.
@@ -8,7 +10,7 @@ checked too.
 import pytest
 
 from _manifest_guards import _k8s_entries
-from _routers import Router, rendered_routers
+from _routers import Ref, Router, rendered, rendered_routers
 
 
 AUTHELIA_BYPASS_ROUTES = {
@@ -68,6 +70,13 @@ UNGATED_ROUTES = {
         "LAN-only; the rule matches the bearer token, so a request without it matches no router."
     ),
     "homelab-mcp-probe": "LAN-only /health on the .local. host, for the blackbox probe.",
+}
+
+# Routers that pass the sign-in cookies on, by name.
+KEEPS_SESSION_COOKIE = {
+    "authelia": "The portal, which reads the cookie.",
+    "authelia-public": "The portal's public name.",
+    "traefik-edge-selfcheck": "Traefik's own ping handler, which reads no cookie.",
 }
 
 # The startupProbe would 429 under a limiter, and the router reaches only ping@internal.
@@ -137,3 +146,62 @@ _OPEN_ENTRY = {"name": "jellyfin", "hostname": "jellyfin", "auth_exempt": "apps"
 def test_an_ungated_or_unlimited_route_is_flagged(role, name, middleware, offence):
     router = Router(name, role=role, middlewares=(("homelab", middleware),))
     assert offence in _route_offences([router], [_OPEN_ENTRY])[0]
+
+
+def _strip_offences(routes: list[Router], middlewares: dict[Ref, dict]) -> list[str]:
+    """Each router whose backend would receive a sign-in cookie, or whose portal would not.
+
+    A router passes when the strip runs after every forwardAuth of its chain. One in
+    `KEEPS_SESSION_COOKIE` passes only without the strip.
+    """
+    offences = []
+    for router in routes:
+        kinds = []
+        for ref in router.middlewares:
+            # A file-provider middleware sets a header (deploy-ui's key) and no Middleware holds it.
+            if ref[1].endswith("@file"):
+                continue
+            spec = middlewares[ref]["spec"]
+            members = (spec.get("chain") or {}).get("middlewares")
+            for member in [(ref[0], m["name"]) for m in members] if members else [ref]:
+                kinds.append(next(iter(middlewares[member]["spec"])))
+                if "sessionstrip" in middlewares[member]["spec"].get("plugin", {}):
+                    kinds[-1] = "strip"
+        if router.name in KEEPS_SESSION_COOKIE:
+            if "strip" in kinds:
+                offences.append(f"{router.name} removes the cookie its backend reads")
+        elif "strip" not in kinds:
+            offences.append(f"{router.name} ({router.role}) carries no session-strip")
+        elif "forwardAuth" in kinds[kinds.index("strip") :]:
+            offences.append(f"{router.name} strips the cookie before forwardAuth")
+    return offences
+
+
+def test_every_router_strips_the_sign_in_cookies_after_the_gate():
+    routes = rendered_routers()
+    names = {r.name for r in routes}
+    assert KEEPS_SESSION_COOKIE.keys() <= names
+    assert {"grafana", "longhorn-ui-monitoring", "homelab-mcp-local"} <= names
+    assert _strip_offences(routes, rendered("Middleware")) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "chain", "offence"),
+    [
+        ("app", ["limit"], "no session-strip"),
+        ("app", ["limit", "gate"], "no session-strip"),
+        ("app", ["strip", "gate"], "before forwardAuth"),
+        ("authelia", ["limit", "strip"], "its backend reads"),
+    ],
+)
+def test_a_router_that_mishandles_the_cookie_is_flagged(name, chain, offence):
+    specs = {
+        "limit": {"rateLimit": {}},
+        "strip": {"plugin": {"sessionstrip": {}}},
+        "auth": {"forwardAuth": {}},
+        "gate": {"chain": {"middlewares": [{"name": "auth"}]}},
+    }
+    middlewares = {("ns", key): {"spec": spec} for key, spec in specs.items()}
+    router = Router(name, middlewares=tuple(("ns", m) for m in chain))
+    (found,) = _strip_offences([router], middlewares)
+    assert offence in found

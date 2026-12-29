@@ -2,7 +2,7 @@
 
 Traefik receives every web request to the homelab and passes it to the right service. Three plugins
 run inside it: one finds the visitor's real address, one asks CrowdSec whether that address is
-banned, and one can remove the sign-in cookies from a request. This page says how Traefik starts,
+banned, and one removes the sign-in cookies before a request reaches an app. This page says how Traefik starts,
 how to change a plugin, how it knows who a visitor is, and what to do when a client keeps getting a
 421 error.
 
@@ -17,7 +17,7 @@ Traefik needs no internet to start. Every plugin ships with the pod, and so do C
 |---|---|---|---|
 | `cloudflarerealip` | Finds the visitor's address behind Cloudflare | `files/cloudflare-realip/`, written in this repo | `traefik-cloudflare-realip` |
 | `bouncer` | Refuses an address CrowdSec has banned | `files/plugins/crowdsec-bouncer/`, a pinned copy of upstream's release | `traefik-crowdsec-bouncer` |
-| `sessionstrip` | Removes the sign-in cookies from a request | `files/sessionstrip/`, written in this repo | `traefik-sessionstrip` |
+| `sessionstrip` | Removes the sign-in cookies before a request reaches an app | `files/sessionstrip/`, written in this repo | `traefik-sessionstrip` |
 
 One volume mounts all three under `/plugins-local/src/<module>/`, and the static config lists them
 under `experimental.localPlugins`. Never list a plugin under `experimental.plugins`: Traefik then
@@ -87,6 +87,16 @@ in `k8s/roles/traefik/builder_lib/middlewares.py` holds the ruling. To turn them
 first. The change needs a restart of the Traefik pod, not only a Middleware edit, and a watch of
 the CrowdSec API's `GET /v1/decisions/stream` log for gaps of 600s or 1200s. An old release had a
 fault there that delayed bans.
+
+## Only the sign-in page receives the sign-in cookies
+
+Traefik passes the sign-in cookies to Authelia and removes them before it passes the request to the
+app. An app's own cookies pass through.
+
+- A route behind the login names the `authelia` chain, whose last step is `session-strip`.
+- A route without the login names `session-strip` itself.
+- Only the portal's two routes and Traefik's self-check route name neither.
+  `tests/k8s/edge/test_route_gates.py` checks every route.
 
 ## How Traefik knows a visitor's address
 

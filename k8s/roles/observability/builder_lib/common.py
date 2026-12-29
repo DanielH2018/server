@@ -152,7 +152,7 @@ def _lan_door(ctx: Context, name: str, match: str, service: str, port: int) -> M
                 {
                     "kind": "Rule",
                     "match": match,
-                    "middlewares": [{"name": "rate-limit"}],
+                    "middlewares": [{"name": "rate-limit"}, {"name": "session-strip"}],
                     "services": [{"name": service, "port": port}],
                 }
             ],
