@@ -4,11 +4,7 @@ This is the transport. A check body never calls it: it queries through the `src`
 `bridge.sources.Sources`, whose live methods delegate here and whose fake answers in tests.
 Every function that sends a request takes an `opener`, the `urllib.request.urlopen`-shaped callable that sends it, so a
 transport test hands in a fake opener rather than patching `urllib.request`. None means
-the real `urlopen`, resolved at call time. What the suite still patches on this module is
-`_get_json` in the Loki parsing tests. Callers reach it as `bridge.net._get_json`, never by
-from-import, because a from-import would copy the function into the caller's globals at import
-time and the stub would change nothing that runs. That rule is enforced by
-tests/services/monitor_bridge/test_bridge_patch_boundary.py.
+the real `urlopen`, resolved at call time.
 
 CONFIGURATION IS A PARAMETER, NOT A GLOBAL. Every helper that reads a URL takes the frozen
 `Config` as its FIRST argument, so this module holds no env-derived state and a test states

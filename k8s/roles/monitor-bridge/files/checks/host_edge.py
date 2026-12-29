@@ -3,8 +3,6 @@
 Reads config as
 `cfg.X` and its streak counters as `src.state` (`bridge.streaks.State`). Every HTTP query goes
 through the `src` argument (`bridge.sources.Sources`), which a test replaces with a `FakeSources`.
-The verdict it from-imports from verdicts.host is patched on THIS module, where it is bound. Rule
-and enforcement: bridge/config.py's header.
 
 The Pi's resource pressure is a set of rules, not checks: the `hosts` rules (`PiMemoryLow`,
 `PiDiskFull`, `PiFilesystemReadOnly`, `PiMetricsMissing`) page it through Alertmanager.

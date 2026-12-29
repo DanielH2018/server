@@ -11,11 +11,8 @@ registry is `registry.py`, which orders the two gate rows first and gives every 
 Deployment runs (`python /app/cli.py`). Configuration is a frozen `Config` `main()` builds once
 and threads down; see this role's CLAUDE.md, *Configuration is a parameter, not a module global*.
 
-A name the suite patches is read QUALIFIED from the module that binds it — `bridge.common.log`
-— never from-imported, because a from-import copies the value in at import time and never sees
-the patch. Nothing here is a module table any more: the checks arrive as the `checks` argument
-and the queries through `src`, so a test states them instead of patching them. Enforced by
-tests/services/monitor_bridge/test_bridge_patch_boundary.py.
+The checks arrive as the `checks` argument and the queries through `src`, so a test states
+them instead of patching a module.
 
 Design: docs/monitoring/observability/monitor-bridge-internals.md.
 

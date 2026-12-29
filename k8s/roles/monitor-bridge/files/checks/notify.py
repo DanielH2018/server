@@ -2,10 +2,9 @@
 
 Reads config as `cfg.X`, every query through the `src` argument
 (`bridge.sources.Sources`) and its streak counters as `src.state` (`bridge.streaks.State`), so a
-test hands in a fake `src` and gets zeroed streaks with it; `discord_webhook_ok` is from-imported and patched on THIS module, where it is bound.
+test hands in a fake `src` and gets zeroed streaks with it.
 `email_backstop` takes its cache as an argument, `src.state.email_probe` in production, and the
 SMTP login as `login`, so a test hands in a stub rather than patching `_smtp_login_ok`.
-Rule and enforcement: bridge/config.py's header.
 """
 
 from collections.abc import Callable

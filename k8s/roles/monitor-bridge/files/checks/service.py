@@ -4,9 +4,7 @@ Covers n8n, the *arrs, Prowlarr and Maintainerr.
 
 Slice 7 of the check.py split. Reads config as `cfg.X`, queries through its `src` argument
 (`bridge.sources.Sources`, which a test replaces with a fake) and reads its streak counters as
-`src.state` (`bridge.streaks.State`), which every fake carries zeroed; the verdicts it
-from-imports from verdicts.service are patched on THIS module, where they are bound. Rule
-and enforcement: bridge/config.py's header.
+`src.state` (`bridge.streaks.State`), which every fake carries zeroed.
 """
 
 from datetime import datetime, timezone
