@@ -88,8 +88,8 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   `scripts/renderer/builders/servarr.py:allowed_hosts_env` derives the list from the Service
   names and the routes, so a caller sends one of those as Host, never an IP. The rejection is
   logged only at debug level. The probes send `Host: localhost`, which Lidarr always admits.
-- The LSIO base pin is the Dockerfile's `FROM`. Renovate stance, resources and log bounds:
-  `defaults/main.yml`.
+- The LSIO base pin is the Dockerfile's `FROM`. Renovate stance and resources:
+  `defaults/main.yml`. Log bounds: `scripts/renderer/builders/servarr.py:log_env`.
 
 ## The seed Job owns the quality and release profiles, and Lidarr has no Opus tier by the operator's ruling
 
