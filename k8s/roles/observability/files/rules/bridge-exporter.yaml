@@ -356,8 +356,9 @@ groups:
       # that keeps failing all age the fetch stamp. The unbuilt stamp is the committer time of the
       # oldest unbuilt commit and 0 when caught up. In each unbuilt case the builder exits 0, so no
       # unit failure reports it. A missing series pages too. `max`/`min by (job)` keep one alert
-      # across a new `sha` or `reason`, so neither restarts the hold. `unless on() (up{job="node"}
-      # == 0)` leaves a dead exporter to ScrapeTargetDown.
+      # across a new `sha` or `reason`, so neither restarts the hold.
+      # DECIDED: `unless on() (up{job="node"} == 0)` keys on the job, so a dead exporter on any one
+      # host holds this alert. ScrapeTargetDown still names that target.
       # `for: 10m` keeps the weekly reboot's two-minute dip from paging.
       - alert: HostPackageBuilderStalled
         expr: |
