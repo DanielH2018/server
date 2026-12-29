@@ -1113,8 +1113,7 @@ documents. `units` lists every unit the host package and `homelab-updater` insta
 unit the host package drops a `50-homelab.conf` into, each with its policy or `{}`.
 `enable_links` lists each unit the host package's `enable:` maps link from a
 `/usr/lib/systemd/system/<target>.wants/` directory. `legacy` holds the rendered entries.
-`handoffs` pairs each spec's legacy entries with the units that spec ships, and reconcile keeps
-an entry while one of those units failed to start. `reconcilers` lists each arm the package
+`reconcilers` lists each arm the package
 declares state for. A spec file entry may not install the manifest's path.
 The render refuses any manifest that `homelab-reconcile:parse_manifest` would refuse: an enable
 link for a unit no package installs or drops in on, or a drop-in on a unit that is not a
