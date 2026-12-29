@@ -45,18 +45,13 @@ shared conventions, and `docs/services/sports-analytics.md`, *Notebooks*, for ho
 - **A notebook that shows play-by-play credits nflverse**, because play-by-play is CC BY 4.0.
   `k8s/roles/jupyterlab/files/notebooks/team_epa.ipynb` carries the line.
 
-## The image shares the sports DAGs' Python stack
+## The image installs polars and nflreadpy from a shared template
 
 - **`k8s/roles/jupyterlab/templates/Dockerfile.j2` includes `k8s/templates/Dockerfile-sports-python.j2`**,
-  which airflow's `sports` image includes too, so both images hold the same polars and nflreadpy
-  versions.
-  A role's image reads only the templates of its own role and `k8s/templates/`, and a role's
-  defaults see only the images the role builds, so the role builds its own image rather than
-  running airflow's.
+  which holds the `polars` and `nflreadpy` pins. No DAG imports either, so airflow's image
+  installs neither.
 - **The base is the slim Python image, not Airflow's.** The notebook needs no Airflow, and
-  the repo's Python pin group moves the `FROM` with every other Python pin. The sports task
-  image runs Airflow's Python 3.12, so the two images share package versions, not the
-  interpreter.
+  the repo's Python pin group moves the `FROM` with every other Python pin.
 
 ## The route is LAN-only and two_factor
 

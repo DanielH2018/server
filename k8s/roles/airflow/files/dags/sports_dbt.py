@@ -3,13 +3,11 @@
 A run starts once `nfl_pbp` has loaded, so it follows that DAG's 11:15 UTC run, which comes
 after `nfl_player_week`'s at 11:00. A player load that ends later reaches the marts at the next
 run. `build` runs `dbt build` over every model: the
-staging views, the mart tables and every dbt test, in one invocation, so a failed test fails the task. dbt is only in
-the `sports` image, so `build` runs there through its `executor_config`, which reads the
-image's ref from `SPORTS_IMAGE`. `check` then reads the current season's team weeks back and
-records the run's UTC day in the warehouse.
+staging views, the mart tables and every dbt test, in one invocation, so a failed test fails the task. `build` asks
+for more memory than the pod template gives, through its `executor_config`. `check` then reads
+the current season's team weeks back and records the run's UTC day in the warehouse.
 """
 
-import os
 from datetime import datetime, timedelta, timezone
 
 from airflow.providers.postgres.hooks.postgres import PostgresHook
@@ -23,14 +21,12 @@ SPORTS_CONN = "sports"
 WAREHOUSE_CONN = "warehouse"
 # The URI `nfl_pbp` names as its load's outlet.
 NFL_PLAY = Asset("sports://nfl/play")
-# Unset only while the image build parses the DAGs.
-ON_SPORTS_IMAGE = {
+BUILD_MEMORY = {
     "pod_override": k8s.V1Pod(
         spec=k8s.V1PodSpec(
             containers=[
                 k8s.V1Container(
                     name="base",
-                    image=os.environ.get("SPORTS_IMAGE"),
                     resources=k8s.V1ResourceRequirements(limits={"memory": "1Gi"}),
                 )
             ]
@@ -49,7 +45,7 @@ ON_SPORTS_IMAGE = {
     tags=["sports"],
 )
 def sports_dbt() -> None:
-    @task(executor_config=ON_SPORTS_IMAGE)
+    @task(executor_config=BUILD_MEMORY)
     def build() -> None:
         marts.build(PostgresHook.get_connection(SPORTS_CONN))
 

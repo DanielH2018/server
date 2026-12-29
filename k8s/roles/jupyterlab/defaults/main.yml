@@ -28,9 +28,8 @@ k8s_claims:
     storage_class: longhorn
     size: "{{ jupyterlab_k8s_size }}"
 
-# JupyterLab, plus the sports stack airflow's `sports` image installs from the shared
-# k8s/templates/Dockerfile-sports-python.j2. A notebook added under files/notebooks/ moves the
-# content tag.
+# JupyterLab, plus the sports stack from k8s/templates/Dockerfile-sports-python.j2. A notebook
+# added under files/notebooks/ moves the content tag.
 image_builder_builds:
   - image_builder_name: jupyterlab
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"

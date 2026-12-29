@@ -68,6 +68,12 @@ def _secret_env(name: str, key: str | None = None) -> Manifest:
     return {"name": name, "valueFrom": {"secretKeyRef": ref}}
 
 
+def _grafana_url(ctx: Context) -> str:
+    """Grafana's root URL: the LAN name, which its login redirects to."""
+    grafana = next(e for e in ctx["services"] if e["name"] == "observability")
+    return f"https://{grafana['hostname']}.local.{ctx['domain']}"
+
+
 def _env(ctx: Context, platform: bool) -> list[Manifest]:
     """The env every Airflow container shares, then the credentials of its kind.
 
@@ -100,8 +106,9 @@ def _env(ctx: Context, platform: bool) -> list[Manifest]:
             "AIRFLOW__KUBERNETES_EXECUTOR__POD_TEMPLATE_FILE": f"{TEMPLATE_DIR}/pod-template.yaml",
             # The provider's default False keeps crashed pods. Their logs are in Loki.
             "AIRFLOW__KUBERNETES_EXECUTOR__DELETE_WORKER_PODS_ON_FAILURE": "True",
-            # A DAG's `executor_config` reads it to run a task on the sports image.
-            "SPORTS_IMAGE": workload.built_image(ctx, "sports"),
+            # The task page's log link reads both (`files/airflow_plugins/loki_log_link.py`).
+            "GRAFANA_URL": _grafana_url(ctx),
+            "GRAFANA_LOKI_UID": ctx["k8s_loki_homelab_uid"],
         }
     )
     if platform:
@@ -416,10 +423,7 @@ def task_pod_policy(ctx: Context) -> list[Manifest]:
     Under `failurePolicy: Fail` it also refuses a write on which an expression errors.
     """
     account = f"system:serviceaccount:{ctx['k8s_namespace']}:airflow-scheduler"
-    images = [
-        f"c.image.startsWith('{ctx['k8s_ghcr_pull_host']}/{name}:')"
-        for name in ("airflow", "sports")
-    ]
+    image = f"c.image.startsWith('{ctx['k8s_ghcr_pull_host']}/airflow:')"
     secret_keys = ", ".join(f"'{key}'" for key in TASK_SECRET_KEYS)
 
     def is_task(pod: str) -> str:
@@ -470,8 +474,8 @@ def task_pod_policy(ctx: Context) -> list[Manifest]:
                     "message": "the Airflow scheduler writes only pods labelled app: airflow-task",
                 },
                 validation(
-                    f"variables.containers.all(c, {' || '.join(images)})",
-                    "an Airflow task pod runs only the airflow and sports images",
+                    f"variables.containers.all(c, {image})",
+                    "an Airflow task pod runs only the airflow image",
                 ),
                 validation(
                     "has(object.spec.securityContext)\n"

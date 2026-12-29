@@ -1,8 +1,8 @@
-"""Airflow's task pods run the scheduler's image, or the sports image a task selects, at GHCR.
+"""Airflow's task pods run the scheduler's image at GHCR, and that image holds dbt.
 
 The pod template is ConfigMap text, so the role writes the ref into it
-(`k8s/roles/airflow/builder.py:pod_template_configmap`). A task that needs dbt selects the
-sports image through its `executor_config`, which reads the ref from `SPORTS_IMAGE`.
+(`k8s/roles/airflow/builder.py:pod_template_configmap`). dbt has a venv of its own in the image
+(`k8s/roles/airflow/templates/Dockerfile.j2`).
 """
 
 import re
@@ -34,29 +34,20 @@ def _container(name: str) -> dict:
     return container
 
 
-def _sports_image(container: dict) -> str:
-    [value] = [e["value"] for e in container["env"] if e["name"] == "SPORTS_IMAGE"]
-    return value
-
-
-def test_the_task_pods_name_the_schedulers_image_and_the_sports_image_at_ghcr():
+def test_the_task_pods_name_the_schedulers_image_at_ghcr():
     # fact: k8s/roles/airflow/CLAUDE.md#How the role is built: four Deployments, DAGs baked into the image, three additive fences
     task, scheduler = _container("task-pod"), _container("airflow-scheduler")
     assert scheduler["image"].startswith(f"{GHCR}/airflow:sha-"), scheduler["image"]
     assert task["image"] == scheduler["image"]
-    # The dag-processor parses the DAGs, so its env decides the image a task asks for.
-    sports = _sports_image(_container("airflow-dag-processor"))
-    assert sports.startswith(f"{GHCR}/sports:sha-"), sports
-    assert _sports_image(task) == sports
 
 
 def test_the_ghcr_pull_host_variable_is_the_renderers_ghcr_host():
     assert shared_vars()["k8s_ghcr_pull_host"] == GHCR
 
 
-def test_the_sports_image_copies_every_dbt_project_file_to_its_directory():
+def test_the_image_copies_every_dbt_project_file_to_its_directory():
     # fact: k8s/roles/airflow/CLAUDE.md#How the role is built: four Deployments, DAGs baked into the image, three additive fences
-    dockerfile = rendered_build_text("airflow", "Dockerfile-sports.j2")
+    dockerfile = rendered_build_text("airflow", "Dockerfile.j2")
     copies = re.findall(r"cp -L ([^&]+?) (/opt/sports-dbt/\S*)", dockerfile)
     placed = {
         f"{target.removeprefix('/opt/sports-dbt/')}{name}"
@@ -71,3 +62,11 @@ def test_the_sports_image_copies_every_dbt_project_file_to_its_directory():
 
     assert "models/marts/team_week_epa.sql" in project
     assert placed == project
+
+
+def test_dbt_installs_before_the_build_context_is_copied():
+    """After the COPY, every DAG edit would ship dbt's layer to every Airflow pod again."""
+    # fact: k8s/roles/airflow/CLAUDE.md#How the role is built: four Deployments, DAGs baked into the image, three additive fences
+    dockerfile = rendered_build_text("airflow", "Dockerfile.j2")
+
+    assert dockerfile.index("/opt/dbt/bin/pip install") < dockerfile.index("COPY ")

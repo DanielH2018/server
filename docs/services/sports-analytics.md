@@ -53,10 +53,6 @@ passed record. A store outage fails every sports DAG's check.
 `nfl_player_week` and `nfl_pbp` record a pass only when every season the run loaded passes. A
 failed check removes the pass the DAG recorded earlier the same day.
 
-The `nfl_player_week` DAG also has a `drop_warehouse_copy` task. It drops the `nfl` schema from
-the `warehouse` database once the store holds every season, and does nothing after that. No
-warehouse DAG may use the `nfl` schema name. `k8s/roles/airflow/CLAUDE.md` has the rules.
-
 ## The dbt project
 
 The project is `k8s/roles/airflow/files/dbt/`. `sports_dbt` runs `dbt build` over it, so a failed
@@ -73,10 +69,8 @@ dbt test fails the task.
 - **Read access** comes from the project's `on-run-end` hook, which grants `sports_reader` USAGE
   on each schema the run built.
 
-The task runs on the `sports` image. The airflow role builds it from
-`k8s/roles/airflow/templates/Dockerfile-sports.j2`. It includes Airflow's Dockerfile and adds
-`polars`, `nflreadpy` and dbt. dbt has its own venv at `/opt/dbt`, so its pins never move
-Airflow's. A task selects the image through its `executor_config`.
+The task runs on the Airflow image, like every task. The image holds dbt in its own venv at
+`/opt/dbt`, so dbt's pins never move Airflow's (`k8s/roles/airflow/templates/Dockerfile.j2`).
 
 ## The board
 
@@ -113,8 +107,8 @@ has no public route. Authelia asks for two factors, then Jupyter asks for its ow
 - **Scratch work goes in `/home/notebook/work`**, which is backed up weekly to B2. To keep a
   scratch notebook, download it and commit it under `files/notebooks/`.
 - **`psycopg.connect()` needs no arguments.** It connects to the store as `sports_reader`.
-- **The notebook image and the sports DAGs' image install the same `polars` and `nflreadpy`
-  versions**, from `k8s/templates/Dockerfile-sports-python.j2`.
+- **The notebook image installs `polars` and `nflreadpy`** from
+  `k8s/templates/Dockerfile-sports-python.j2`. No DAG imports either.
 
 `team_epa.ipynb` plots each team's offensive against defensive EPA. `win_probability.ipynb` fits
 the model below, scores each season, and plots its calibration.
@@ -153,6 +147,9 @@ board shows games not yet played.
 - **2026-12-17.** A `sports` image with `executor_config` needs no new RBAC. A
   KubernetesPodOperator would need permission to create pods.
 - **2026-12-18.** The operator dropped MLB from the scope, so the setup is NFL only.
+- **2026-12-28.** The operator reversed the separate `sports` image of 2026-12-17. One Airflow
+  image holds dbt in a venv of its own, which keeps dbt's versions apart from Airflow's. No DAG
+  came to use `polars`, and a second image was a second build to keep current.
 
 ## See also
 

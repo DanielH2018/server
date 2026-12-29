@@ -118,10 +118,7 @@ def _logql_constants() -> dict[str, str]:
 
 def _dashboard_queries() -> dict[str, str]:
     """Each dashboard query whose datasource is loki-homelab, keyed by board and position."""
-    defaults: dict = as_object(
-        load_yaml(_OBSERVABILITY / "defaults/main.yml"), "defaults/main.yml"
-    )
-    uid = defaults["observability_loki_homelab_uid"]
+    uid = shared_vars()["k8s_loki_homelab_uid"]
     found = {}
 
     def walk(node, datasource, where):

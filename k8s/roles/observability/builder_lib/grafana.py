@@ -30,7 +30,7 @@ def dashboards(ctx: Context) -> list[Manifest]:
             {
                 board: grafana_deploy_annotated(
                     role_file(ctx, f"files/dashboards/{folder}/{board}"),
-                    ctx["observability_loki_homelab_uid"],
+                    ctx["k8s_loki_homelab_uid"],
                     ctx["observability_deploy_annotation_expr"],
                     ctx["observability_flux_deploy_annotation_expr"],
                 )

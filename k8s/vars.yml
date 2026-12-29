@@ -146,6 +146,10 @@ k8s_rollout_batch_width: 5
 
 # Global: traefik must list it as a watched namespace, or its IngressRoutes are silently ignored.
 k8s_observability_namespace: observability
+# The uid of Grafana's `loki-homelab` datasource, which holds pod logs. It must equal the uid in
+# observability's grafana-datasources.yaml.j2: a wrong one shows nothing, with no error
+# (tests/deploy/test_deploy_annotations.py).
+k8s_loki_homelab_uid: bf4q19tuivta8e
 # Fixed by the upstream manifest; traefik must list it among watched namespaces.
 k8s_longhorn_namespace: longhorn-system
 # Infrastructure APIs opt out per route with `public_route: false` on their entry.
