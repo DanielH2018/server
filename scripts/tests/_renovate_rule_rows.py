@@ -156,17 +156,14 @@ SETUP = ".github/actions/setup/action.yml"
 CI_TOOLCHAIN = [
     Dep("prek", SETUP, "pypi"),
     Dep("node", SETUP, "node-version"),
-    Dep("vale-cli/vale", CI, GRA),
-    Dep("goreleaser/nfpm", CI, GRA),
+    Dep("vale-cli/vale", HOMELAB_TOOLS, GRA),
+    Dep("goreleaser/nfpm", HOMELAB_TOOLS, GRA),
     Dep("vale-cli/Google", ".vale.ini", "github-releases"),
 ]
 
 # cosign decides the signature format Flux's source-controller verifies.
 COSIGN = [
-    *(
-        Dep("sigstore/cosign", f".github/workflows/{w}.yml", GRA)
-        for w in ("promote", "prune-artifacts", "flux-deletion-drill")
-    ),
+    Dep("sigstore/cosign", PROMOTE, GRA),
     Dep("sigstore/cosign", HOMELAB_TOOLS, GRA),
 ]
 COSIGN_INSTALLER = Dep("sigstore/cosign-installer", PROMOTE, GRA)

@@ -28,8 +28,8 @@ from lib.proc_testing import run
 PINS: dict[str, tuple[str, tuple[str, ...]]] = {
     "prek": (".github/actions/setup/action.yml", (r"pip install prek==([\d.]+)",)),
     "vale-cli/vale": (
-        ".github/workflows/ci.yml",
-        (r"VALE_VERSION:\s*v([\d.]+)",),
+        "hosts/packages/homelab-tools/package.yml",
+        (r"depName=vale-cli/vale\n\s+version:\s*v([\d.]+)",),
     ),
 }
 
@@ -60,12 +60,12 @@ def versions_in(text: str, patterns: tuple[str, ...]) -> set[str]:
 
 
 def downgrade_is_declared(text: str, patterns: tuple[str, ...]) -> bool:
-    """True when the line carrying this pin also carries the `# downgrade-ok:` marker."""
+    """True when a line naming this version also carries the `# downgrade-ok:` marker."""
+    lines = text.split("\n")
     return any(
-        DOWNGRADE_MARKER in line
-        for line in text.splitlines()
+        DOWNGRADE_MARKER in lines[text.count("\n", 0, match.start(1))]
         for pattern in patterns
-        if re.search(pattern, line)
+        for match in re.finditer(pattern, text)
     )
 
 

@@ -9,10 +9,14 @@ a download from any other host, which reads as that host
 a third-party installer action. Every exempt fetch is held to the action's own cache, retry and
 digest shape. A script a step runs is out of scope.
 
+A tool homelab-tools pins has that one pin: the action reads it, and only `promote.yml` passes
+a `version` or `sha256` of its own.
+
 Run: uv run pytest tests/repo/ci_workflows/test_release_fetches_use_pinned_tool.py
 """
 
 import re
+from pathlib import Path
 
 import pytest
 from _helpers import REPO
@@ -20,11 +24,14 @@ from _release_fetch_census import UNRESOLVED, release_fetches
 from _workflow_rows import load
 from homelab_tool_fetch import TOOL_RETRY_WINDOW_S
 from lib import yaml_fast
+from lib.git_testing import scrubbed_env
 from lib.json_types import as_object
+from lib.proc_testing import run
 
 ACTION = ".github/actions/pinned-tool/action.yml"
 GITLEAKS_ACTION = ".github/actions/gitleaks/action.yml"
 USES = "$/.github/actions/pinned-tool"
+TOOLS_PACKAGE = "hosts/packages/homelab-tools/package.yml"
 FETCH = re.compile(r"(?:^|[\s;&|(`])(?:curl|wget)\s|\bgh release download\b", re.M)
 RETRY = re.compile(r"--retry (\d+)\b.*--retry-delay (\d+)\b")
 INSTALLER = re.compile(r"setup-|install|/action@|-action@")
@@ -123,7 +130,11 @@ def callers(sources: dict[str, dict]) -> set[tuple[str, str, str]]:
 
 def fetch_problems(
     steps: list[dict],
-    pins: tuple[str, ...] = ("inputs.tool", "inputs.version", "inputs.sha256"),
+    pins: tuple[str, ...] = (
+        "inputs.tool",
+        "steps.pin.outputs.version",
+        "steps.pin.outputs.sha256",
+    ),
     digest: str = r"\$SHA256 .*\| sha256sum -c --strict$",
 ) -> list[str]:
     """What a cache step and the fetch step after it lack of a cached, retried, checked fetch.
@@ -187,7 +198,8 @@ def inline_problems(workflow: dict, job: str, repo: str) -> list[str]:
 
 
 def _action_tools() -> set[str]:
-    run = next(str(s["run"]) for s in _action_steps() if "run" in s)
+    runs = (str(s.get("run", "")) for s in _action_steps())
+    run = next(text for text in runs if FETCH.search(text))
     return set(re.findall(r"^\s*([a-z0-9-]+)\)$", run, re.M))
 
 
@@ -295,7 +307,12 @@ UNCHECKED = "does not check the download"
 @pytest.mark.parametrize(
     ("fetch", "old", "new", "problem"),
     [
-        (ACTION, "-${{ inputs.sha256 }}", "", "does not read inputs.sha256"),
+        (
+            ACTION,
+            "-${{ steps.pin.outputs.sha256 }}",
+            "",
+            "does not read steps.pin.outputs.sha256",
+        ),
         (ACTION, 'if [[ -f "$download" ]]; then', "if true; then", "outside the cache"),
         (ACTION, "--retry 12", "--retry 3", "curl retries for under"),
         (ACTION, "--retry-all-errors ", "", "curl retries only some errors"),
@@ -329,3 +346,76 @@ def test_a_weakened_fetch_is_flagged(
         else fetch_problems(doc["jobs"][job]["steps"])
     )
     assert any(problem in p for p in found), found
+
+
+def _hosts_pins() -> dict[str, dict]:
+    doc: dict = as_object(
+        yaml_fast.safe_load((REPO / TOOLS_PACKAGE).read_text()), TOOLS_PACKAGE
+    )
+    return doc["tools"]
+
+
+def _caller_steps(sources: dict[str, dict]) -> list[tuple[str, str, dict]]:
+    """(file, job, `with`) of every step that runs pinned-tool."""
+    return [
+        (name, job_name, step.get("with") or {})
+        for name, workflow in sources.items()
+        for job_name, job in (workflow.get("jobs") or {}).items()
+        for step in job.get("steps") or []
+        if step.get("uses") == USES
+    ]
+
+
+def restated_pins(sources: dict[str, dict]) -> set[tuple[str, str, str]]:
+    """Every (file, job, tool) passing a pin the action reads from homelab-tools itself."""
+    return {
+        (name, job, inputs["tool"])
+        for name, job, inputs in _caller_steps(sources)
+        if name != "promote.yml"
+        and inputs["tool"] in _hosts_pins()
+        and {"version", "sha256"} & set(inputs)
+    }
+
+
+def test_no_caller_restates_a_pin_the_hosts_hold():
+    assert restated_pins(_sources()) == set()
+
+
+def test_a_restated_pin_is_flagged():
+    sources = _sources()
+    sources["ci.yml"]["jobs"]["flux_roundtrip"]["steps"].append(
+        {"uses": USES, "with": {"tool": "flux", "version": "v2.0.0"}}
+    )
+    assert restated_pins(sources) == {("ci.yml", "flux_roundtrip", "flux")}
+
+
+def _read_pin(tmp_path: Path, tool: str, version: str = "") -> tuple[int, str]:
+    """The action's pin step, run as the runner runs it: its exit code and its outputs."""
+    script = next(s["run"] for s in _action_steps() if s.get("id") == "pin")
+    output = tmp_path / "output"
+    output.write_text("")
+    env = scrubbed_env(TOOL=tool, VERSION=version, SHA256="", GITHUB_OUTPUT=str(output))
+    done = run(["bash", "-c", script], cwd=REPO, env=env)
+    return done.returncode, output.read_text()
+
+
+def test_the_pin_step_reads_the_hosts_pin_for_every_caller_that_passes_none(tmp_path):
+    tools = {w["tool"] for _, _, w in _caller_steps(_sources()) if "version" not in w}
+    assert {"flux", "nfpm", "vale", "cosign", "sops", "dyff"} <= tools
+    native = run(["dpkg", "--print-architecture"], check=True).stdout.strip()
+    for tool in sorted(tools):
+        arch = native if tool in {"sops", "dyff"} else "amd64"
+        pin = _hosts_pins()[tool][arch]
+        assert _read_pin(tmp_path, tool) == (
+            0,
+            f"version={pin['version']}\nsha256={pin['sha256']}\n",
+        ), tool
+
+
+@pytest.mark.parametrize(
+    ("tool", "version"),
+    [("helm", ""), ("flux", "v2.0.0")],
+    ids=["a-tool-the-hosts-do-not-pin", "a-version-with-no-digest"],
+)
+def test_the_pin_step_stops_on_a_pin_it_cannot_complete(tmp_path, tool, version):
+    assert _read_pin(tmp_path, tool, version) == (1, "")
