@@ -53,9 +53,7 @@ and the rotation registry's key renamed to `entries:`.
 ## Governs
 
 - `scripts/diagnostics/probe_lib/ha.py` — the `tls_context()` marker in the probe library.
-- `k8s/roles/homelab-mcp/files/safe_reads.py` — the same marker in the MCP
-  server's ship list.
 
-Both markers explain why the TLS floor is stated rather than inherited. Neither enforces the
+The marker explains why the TLS floor is stated rather than inherited. It does not enforce the
 setup choice itself; nothing does, because a setup choice lives in repository settings rather
 than in the tree.
