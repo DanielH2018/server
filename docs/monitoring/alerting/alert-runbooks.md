@@ -1417,19 +1417,6 @@ cold-start.
   node.
 - Then read zot's pod and log, its NetworkPolicy and the node's `registries.yaml`.
 
-### `DockerhubMirrorPullFailed`
-
-The `dockerhub-mirror-pull` check on a node has failed for 45 minutes. The sidecar GETs
-node-exporter's own manifest, by digest, through zot under its `dockerhub/` prefix. containerd
-falls back to Docker Hub past a broken zot, so nothing breaks until a WAN outage, when a pod
-whose image is not on its node cannot start.
-
-- The check makes the same two GETs as `GhcrMirrorPullFailed`'s, both by digest. Either one
-  failed in one of three ways: the endpoint refused it, it timed out, or it answered an error.
-- Read the `dockerhub-mirror-pull` container log of the node-exporter pod on the alert's
-  `origin` node.
-- Then read zot's pod and log, its NetworkPolicy and the node's `registries.yaml`.
-
 ## GitHub checks
 
 ### `GitHubRulesetDrift`
