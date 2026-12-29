@@ -129,11 +129,8 @@ def test_the_resolver_names_only_the_forwarder(package):
     ]
 
 
-@pytest.mark.parametrize(
-    "path",
-    ["/etc/netplan/90-homelab-static-address.yaml", "/etc/netplan/99-homelab-dns.yaml"],
-)
-def test_a_netplan_file_goes_live_at_the_next_boot(package, path):
+def test_a_netplan_file_goes_live_at_the_next_boot(package):
+    path = "/etc/netplan/90-homelab-static-address.yaml"
     assert package.activations[path] == "manual:systemd-networkd.service"
     assert package.files[path][1] == 0o600
 

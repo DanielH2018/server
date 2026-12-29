@@ -80,7 +80,7 @@ from lib.detach_fork import (  # noqa: F401 -- the record readers are this modul
 # operator's 0007 umask shut the `claude` user out.
 LOG_DIR_ENV = "CLAUDE_JOB_DIR"
 FALLBACK_LOG_DIR = Path("/tmp/homelab-landings")
-# Replaces the per-user fallback directory; the tests set it, and fanout-stop.py reads it too.
+# Replaces the per-user fallback directory; the tests set it.
 LOG_ROOT_ENV = "LAND_LOG_ROOT"
 
 _VERDICT_LINE = re.compile(r"^VERDICT:.*$", re.MULTILINE)
@@ -98,9 +98,15 @@ def log_path(pr: str, log_dir: Path | None = None) -> Path:
     `fanout_lib/status.py` already globs `land*.log`. The stamp counts seconds. When another
     landing of the PR made its log in the same second, this one waits for the next, so no two
     landings write one file and the newest name is still the newest landing.
+
+    Raises:
+        UntrustedLogDir: as `default_log_dir` does, when `log_dir` is not given.
     """
     base = log_dir or default_log_dir()
     base.mkdir(parents=True, exist_ok=True)
+    if not log_dir:
+        # An absent directory passes the first check, so this one reads what the mkdir found.
+        default_log_dir()
     while True:
         stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
         path = base / f"land{pr}-{stamp}.log"
@@ -113,11 +119,15 @@ def log_path(pr: str, log_dir: Path | None = None) -> Path:
 
 
 def default_log_dir() -> Path:
-    """Where `land.sh --detach` writes when given no `--log-dir`. Creates nothing."""
+    """Where `land.sh --detach` writes when given no `--log-dir`. Creates nothing.
+
+    Raises:
+        UntrustedLogDir: the per-user directory is not a plain directory this user owns.
+    """
     job_dir = os.environ.get(LOG_DIR_ENV)
     if job_dir:
         return Path(job_dir) / "tmp"
-    return _user_log_dir()
+    return _owned_or_absent(_user_log_dir())
 
 
 def _user_log_dir(user: str = "") -> Path:
@@ -129,7 +139,28 @@ def _user_log_dir(user: str = "") -> Path:
 
 
 class UntrustedLogDir(Exception):
-    """A batch's log directory exists and is not a plain directory this user owns."""
+    """A landing-log directory exists and is not a plain directory this user owns."""
+
+
+def _owned_or_absent(path: Path) -> Path:
+    """`path`, once it is absent or a plain directory this user owns.
+
+    Raises:
+        UntrustedLogDir: the path exists and is a symlink, not a directory, or owned by
+            another user.
+    """
+    try:
+        found = path.lstat()
+    except FileNotFoundError:
+        return path
+    except OSError as exc:
+        raise UntrustedLogDir(f"{path} cannot be read: {exc.strerror}") from exc
+    if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.geteuid():
+        raise UntrustedLogDir(
+            f"{path} is not a directory this user owns (a symlink, another type or another "
+            "owner), so no landing log there is read or written; move it aside"
+        )
+    return path
 
 
 def batch_log_path(worktree: str | Path, user: str = "") -> Path:
@@ -152,33 +183,26 @@ def batch_log_path(worktree: str | Path, user: str = "") -> Path:
 
 
 def batch_log_dir(worktree: str | Path) -> Path:
-    """`batch_log_path`, once it is absent or a plain directory this user owns.
+    """`batch_log_path`, once it and the per-user directory above it are absent or this user's.
 
     The `VERDICT:` line in a log decides whether a batch finished, and the path is
     predictable in a shared `/tmp`, so a symlink or another user's directory there is
     refused rather than read.
 
     Raises:
-        UntrustedLogDir: the path exists and is a symlink, not a directory, or owned by
-            another user.
+        UntrustedLogDir: as `_owned_or_absent` does, for either directory.
     """
     path = batch_log_path(worktree)
-    try:
-        found = path.lstat()
-    except FileNotFoundError:
-        return path
-    except OSError as exc:
-        raise UntrustedLogDir(f"{path} cannot be read: {exc.strerror}") from exc
-    if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.geteuid():
-        raise UntrustedLogDir(
-            f"{path} is not a directory this user owns (a symlink, another type or another "
-            "owner), so its landing logs are not read; move it aside"
-        )
-    return path
+    _owned_or_absent(path.parent)
+    return _owned_or_absent(path)
 
 
 def trusted_dir_test(path: Path) -> str:
     """The shell test `batch_log_dir` makes, for a command that runs on the batch's host."""
+    return f"{_owned_dir_test(path.parent)} && {_owned_dir_test(path)}"
+
+
+def _owned_dir_test(path: Path) -> str:
     quoted = shlex.quote(str(path))
     return f"[ -d {quoted} ] && [ ! -L {quoted} ] && [ -O {quoted} ]"
 
@@ -190,13 +214,16 @@ def fresh_batch_log_dir_command(worktree: str | Path, user: str = "") -> str:
 
     An existing directory is renamed to `<dir>.<UTC stamp>`, never deleted: it may hold the
     `merged after` line of a landed batch of the same name, and the `/tmp` age rule ages the
-    renamed copy out as it does any other log.
+    renamed copy out as it does any other log. The command fails when the per-user directory
+    above it is not that user's.
     """
-    quoted = shlex.quote(str(batch_log_path(worktree, user)))
+    path = batch_log_path(worktree, user)
+    quoted, base = shlex.quote(str(path)), shlex.quote(str(path.parent))
     return (
+        f"mkdir -p -m 0700 {base} && {_owned_dir_test(path.parent)} && "
         f"{{ ! {{ [ -e {quoted} ] || [ -L {quoted} ]; }} || "
         f'mv {quoted} {quoted}."$(date -u +%Y%m%dT%H%M%SZ)"; }} && '
-        f"mkdir -p -m 0700 {quoted}"
+        f"mkdir -m 0700 {quoted}"
     )
 
 

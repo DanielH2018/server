@@ -1,7 +1,7 @@
 ---
 # Built and published by DanielH2018/dotfiles (.github/workflows/artifact-server-image.yml),
 # which owns the server's code and tests.
-artifacts_k8s_image: ghcr.io/danielh2018/artifact-server:0.1.21@sha256:c3785abe4a22b6861dfa60c202818f180aa083d1d58ca426ac99c52fbc48e35e
+artifacts_k8s_image: ghcr.io/danielh2018/artifact-server:0.1.32@sha256:f61d3eded3bc05153127ad65e37f601f20e98912da55025e670363881e1f95e8
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Deliberately unprefixed: one constant key name every role uses, so the completeness guard
@@ -26,7 +26,7 @@ artifacts_triage_dir: "{{ '/var/lib/claude-triage-ctl/reports' if hosts[k8s_prim
 
 # Days without an update before retention-sweep deletes an artifact; equals the dotfiles'
 # CLAUDE_ARTIFACT_RETENTION_DAYS. The star button counts down to it.
-artifacts_retention_days: 30
+artifacts_retention_days: 90
 # The /a/<host>/ trees a retention-sweep prunes, so only their star buttons count down. No sweep
 # prunes triage's report tree.
 artifacts_swept_hosts:

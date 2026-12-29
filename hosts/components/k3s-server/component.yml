@@ -95,6 +95,8 @@ defaults:
   #                      and local-path data is node-local and has no backup. A kubectl patch
   #                      that un-defaults it does not stick, because k3s reapplies its bundled
   #                      manifests on every restart, so the addon is disabled outright.
+  #                      gateway-api-crd: ten Gateway API types that no role renders and Traefik
+  #                      has no provider for.
   #   node-ip,           pin the node's identity to the host's canonical address instead of
   #   advertise-address  letting k3s autodetect it. A multi-homed host with equal-metric default
   #                      routes lets k3s pick a removable NIC (daniel-box's USB adapter). When
@@ -162,6 +164,7 @@ defaults:
       - traefik
       - servicelb
       - local-storage
+      - gateway-api-crd
     write-kubeconfig-mode: "0640"
     node-ip: "{{ server_ip }}"
     advertise-address: "{{ server_ip }}"

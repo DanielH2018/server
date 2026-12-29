@@ -106,6 +106,13 @@ The role's builder passes the file through `flux_components`
   `scripts/deploy_tools/chained_timeout.py:CONCURRENT` sizes `verify`'s queueing term from
   the width alone. Its `--requeue-dependency` equals
   `scripts/deploy_tools/chained_timeout.py:REQUEUE_DEPENDENCY_S`, so move the two together;
+- drops from each ClusterRoleBinding the accounts of controllers this cluster does not run, and
+  notification-controller, whose Role in `flux-system` is
+  `k8s/roles/flux/builder.py:notification_rbac`
+  (`tests/k8s/workloads/test_flux_role.py::test_the_notification_controller_holds_rights_in_its_own_namespace_alone`).
+  An Alert, a Provider or a Receiver therefore goes in `flux-system`. A missing right shows as missing
+  `flux/*` statuses, which holds every landing, so CI's `sops-manifest-type-proof` job applies the
+  rendered install to a kind cluster and waits for an event;
 - mounts a memory-backed emptyDir at a controller's `TUF_ROOT`, which upstream sets to
   `/tmp/.sigstore` on source-controller. Sigstore's TUF cache lives there. On the disk-backed
   `tmp` emptyDir, a file truncated by an unclean reboot survived the container's restart, and
@@ -189,6 +196,10 @@ is the lever set back to `false`: the render drops the document
 (`tests/k8s/flux/test_flux_sync.py::test_verify_drill_renders_only_while_its_lever_is_on`), and
 `flux-deferred`'s prune deletes `ocirepository/verify-drill` at its next reconcile after the
 promotion.
+
+`flux-deferred` renders `wait: true`, so the check after a Flux upgrade does not use the lever.
+It applies the object by hand: `docs/deploy/flux-deploy-plane.md`, *After each Flux upgrade,
+run the signature drill*.
 
 **What the dispatch checks.** `publish` pushes with `--reproducible`, so a drill at the commit
 `prod` already carries would reuse `prod`'s signed digest. The drill push therefore carries the

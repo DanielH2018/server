@@ -7,6 +7,7 @@ styles, so PyYAML says what the line holds. The property tests run under the pro
 Run: uv run pytest scripts/validate/tests/pins/test_cluster_pins_properties.py
 """
 
+import re
 from dataclasses import dataclass
 
 import pytest
@@ -61,16 +62,35 @@ def lines(draw, comments: st.SearchStrategy[str]) -> Line:
     return Line(key, value, f"{key}: {scalar}{tail}")
 
 
-@given(st.data(), st.sampled_from(KEYS))
-def test_a_line_assigns_the_key_pyyaml_parses_and_not_one_its_comment_quotes(
-    data, other
-):
+@st.composite
+def lines_beside_a_key(draw) -> tuple[Line, str]:
+    """A line, and a key that its comment may quote."""
+    other = draw(st.sampled_from(KEYS))
     quoting = comment_text.map(lambda text: f"{other}: {text}")
-    line = data.draw(lines(comment_text | quoting))
+    return draw(lines(comment_text | quoting)), other
+
+
+@given(lines_beside_a_key())
+@example(
+    (
+        Line(
+            "k3s_metallb_version",
+            ':"',
+            'k3s_metallb_version: :" # k3s_longhorn_version: ',
+        ),
+        "k3s_longhorn_version",
+    )
+)
+def test_a_line_assigns_the_key_pyyaml_parses_and_not_one_its_comment_quotes(drawn):
+    line, other = drawn
     assume(other != line.key)
     # A value that quotes `other:` reads as an assignment: the reader cuts comments only and
     # errs toward a refusal.
     assume(other not in line.value)
+    # On a line inside a flow collection, a quote after one of these opens a scalar. One line does
+    # not say whether it is inside one, so the reader keeps a plain scalar's comment.
+    scalar = line.text.removeprefix(f"{line.key}: ")
+    assume(scalar[0] in "\"'" or not re.search(r"[,\[{].*[\"']", line.value))
 
     assert set(as_object(yaml_fast.safe_load(line.text), "line")) == {line.key}
     assert cluster_pins.assigns(line.key, line.text)
@@ -103,6 +123,8 @@ def test_a_flow_mapping_assigns_a_key_after_scalars_that_hold_quotes(scalars, ke
         '{a: x !y "y, b: "z #w", k3s_version: v1}',
         '{a: x &y "y, b: !!str "z #w", k3s_version: v1}',
         '{a: !!str &x "z #w", k3s_version: v1}',
+        '{"a":"z #w", k3s_version: v1}',
+        "{'a' :'z #w', k3s_version: v1}",
     ],
 )
 def test_a_flow_line_assigns_a_key_after_a_quoted_value_holding_a_hash(text):

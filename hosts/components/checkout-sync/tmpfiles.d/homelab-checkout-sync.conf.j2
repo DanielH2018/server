@@ -1,0 +1,6 @@
+# The node_exporter textfile directory the sync writes checkout_sync.prom into, as {{ sys_user }}.
+# The kubelet creates it root 0755 for node-exporter's hostPath. The producer metric contract sets
+# root, group {{ sys_user }}, mode 2775 (docs/monitoring/alerting/alert-plane-rules.md): the group
+# lets a {{ sys_user }} check in, and setgid keeps that group on new files.
+#Type Path                        Mode User Group
+d /var/lib/node-exporter-textfile 2775 root {{ sys_user }} -

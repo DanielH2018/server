@@ -49,7 +49,7 @@ freshrss_k8s_app_config:
     default_user: ubuntu
     extensions_enabled: []
   user:
-    ttl_default: 3600
+    ttl_default: 2700
     archiving.keep_period: P1M
     archiving.keep_max: 100
     archiving.keep_min: 50
@@ -59,7 +59,6 @@ freshrss_k8s_app_config:
     extensions_enabled:
       Karakeep Button: true
       Toggle Sidebar: true
-      Wallabag Button: false
   xpath:
     Hazy Research:
       item: "//section[contains(@class,'Blog_post')]"
@@ -82,3 +81,11 @@ freshrss_k8s_app_config:
       itemTitle: "normalize-space(.//a[normalize-space()])"
       itemUid: "concat(substring('https://www.uber.com', 1, 20 * not(starts-with(.//a[normalize-space()]/@href, 'http'))), .//a[normalize-space()]/@href)"
       itemUri: "concat(substring('https://www.uber.com', 1, 20 * not(starts-with(.//a[normalize-space()]/@href, 'http'))), .//a[normalize-space()]/@href)"
+    Lithic:
+      item: "//div[@fs-list-element='list']/div"
+      itemContent: "normalize-space(.//p[@fs-list-field='summary'])"
+      itemThumbnail: "string(.//img/@src)"
+      itemTimestamp: "normalize-space(.//div[contains(@class,'resources-meta-row')]/div[last()])"
+      itemTitle: "normalize-space(.//h2)"
+      itemUid: "concat(substring('https://www.lithic.com', 1, 22 * not(starts-with(.//a/@href, 'http'))), .//a/@href)"
+      itemUri: "concat(substring('https://www.lithic.com', 1, 22 * not(starts-with(.//a/@href, 'http'))), .//a/@href)"

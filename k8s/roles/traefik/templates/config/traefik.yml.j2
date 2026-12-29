@@ -1,14 +1,24 @@
-api:
-  dashboard: true
-  insecure: false
-  debug: false
+# DECIDED: /api is deliberately NOT routed, and with no `api:` block Traefik serves none:
+# `/api/http/routers` prints the livesync and homelab-mcp tokens of the file-provider rules.
+
 # Explicit: the default is the internal `traefik` entrypoint, so the probes would poll nothing.
 ping:
   entryPoint: ping
 
+core:
+  # Traefik disables each router of a host whose routers name different TLS options, and each
+  # router with no Host that names one.
+  # ENFORCED by tests/k8s/edge/test_public_routes_require_cloudflare_origin_pull.py.
+  strictTLSOptions: true
+
 entryPoints:
   http:
     address: ":{{ traefik_k8s_http_port }}"
+    transport:
+      lifeCycle:
+        # The new pod starts only after this one exits (`Recreate`), so a stopping Traefik
+        # closes the connections that are still open after 2s.
+        graceTimeOut: 2s
     forwardedHeaders:
       trustedIPs:
 {% for ip in cloudflare_ips %}
@@ -45,6 +55,9 @@ entryPoints:
 {% endif %}
   https:
     address: ":{{ traefik_k8s_https_port }}"
+    transport:
+      lifeCycle:
+        graceTimeOut: 2s
     forwardedHeaders:
       trustedIPs:
 {% for ip in cloudflare_ips %}
@@ -52,6 +65,9 @@ entryPoints:
 {% endfor %}
         - "127.0.0.1/32"
     http:
+      # Deletes a request header whose name has a character other than a letter, a digit or a
+      # dash.
+      aliasHeadersStrategy: delete
       middlewares:
         # rate-limit stays per-router so a service can opt into a higher ceiling.
 {% if traefik_k8s_manage_crowdsec %}
@@ -91,12 +107,14 @@ accessLog:
     names:
       StartUTC: drop
 
-{% if traefik_k8s_manage_crowdsec %}
 experimental:
   # Local plugins only: Traefik downloads an entry under `plugins` at every start, and serves no
   # route when that fails. Each key must match its Middleware's `plugin:` key and each moduleName
   # the manifest's `import` prefix; a mismatch disables every plugin.
   localPlugins:
+    sessionstrip:
+      moduleName: homelab/sessionstrip
+{% if traefik_k8s_manage_crowdsec %}
     bouncer:
       moduleName: {{ traefik_k8s_bouncer_plugin_module }}
     {{ traefik_k8s_realip_plugin_name }}:

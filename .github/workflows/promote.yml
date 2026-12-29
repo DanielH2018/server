@@ -123,6 +123,9 @@ permissions: {}
 # fails one.
 # prune-artifacts.yml carries a copy, so change both.
 env:
+  # A fetch that stalls for 20 seconds fails, and `actions/checkout` retries it twice.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "20"
   # Every `uv run` here installs pyproject.toml's [project] dependencies and skips both default
   # groups, so an unreachable tool download (actionlint-py's build) cannot block a
   # promotion. UV_NO_DEV drops only `dev`. test_promote_runtime_imports.py and
@@ -139,8 +142,8 @@ env:
   # the release only on a miss. prune-artifacts.yml and flux-deletion-drill.yml carry
   # copies, and scripts/tests/test_renovate_cosign_release.py holds the three equal.
   # renovate: datasource=github-release-attachments depName=sigstore/cosign
-  COSIGN_VERSION: v3.1.6
-  COSIGN_SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
+  COSIGN_VERSION: v3.1.7
+  COSIGN_SHA256: 51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe
   RETRY_FUNCTIONS: |
     annotate() { printf '::%s::%s\n' "$1" "$2"; }
     retry() {
@@ -248,6 +251,7 @@ jobs:
       # A dispatch has no workflow_run event, so it renders the `sha` input, or master's tip when
       # empty.
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           ref: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0  # the ancestry check reads origin/master's history
@@ -375,6 +379,7 @@ jobs:
       PYTHONPATH: scripts
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -432,6 +437,7 @@ jobs:
       packages: read  # the tag rule's pull of the bundle at `prod`
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           ref: ${{ needs.contexts.outputs.sha }}
           persist-credentials: false
@@ -723,6 +729,7 @@ jobs:
       # This workflow's own commit, so the promote.py that runs matches the promote.yml that calls
       # it.
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           ref: ${{ github.sha }}
           # The walk, and decide's Removes-Object lines, read master back to prod's commit.
@@ -940,6 +947,7 @@ jobs:
       failed: ${{ steps.verify.outputs.failed }}
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -1249,6 +1257,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -1356,10 +1365,11 @@ jobs:
           }
 
           require_prod
-          # The statuses list newest first, so the first match is the newest.
+          # The statuses list newest first, so the first match is the newest. The login is
+          # `STATUS_AUTHORS`'s in scripts/deploy_tools/forge.py.
           verdict="$(GH_TOKEN="$GITHUB_TOKEN" retry gh api --paginate \
             "repos/$GITHUB_REPOSITORY/commits/$COMMIT/statuses?per_page=100" \
-            --jq '.[] | select(.context == "homelab/promote-verdict") | "\(.state) \(.description)"')" \
+            --jq '.[] | select(.context == "homelab/promote-verdict" and .creator.login == "github-actions[bot]") | "\(.state) \(.description)"')" \
             || { echo "::error::the statuses on $COMMIT could not be read, so this job writes nothing"; exit 1; }
           verdict="${verdict%%$'\n'*}"
           read -r state word digest form _ <<< "$verdict"
@@ -1475,6 +1485,7 @@ jobs:
           fi
 
       - uses: actions/checkout@v7.0.1
+        timeout-minutes: 2
         with:
           ref: ${{ github.sha }}
           persist-credentials: false

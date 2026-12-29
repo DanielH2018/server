@@ -7,9 +7,9 @@
 # recovering app, and a failure of every app. Three keep it silent: a healthy Prowlarr, a
 # short-term application failure alone, and a failed scrape, which ScrapeTargetDown pages.
 #
-# ArrHealthFailing fires per app after its hour, across a pod change, for an error or a failing
-# notification. It stays silent for a 30-minute error that clears, for a warning from another
-# check, and for Prowlarr's application check, which ProwlarrAppSyncFailing pages.
+# ArrHealthFailing fires per app after its hour, across a pod change, for an error. It stays
+# silent for a 30-minute error that clears, for a warning, one failing notification among them,
+# and for Prowlarr's application check, which ProwlarrAppSyncFailing pages.
 rule_files:
   - ../../files/rules/arr-apps.yaml
 evaluation_interval: 1m
@@ -186,16 +186,7 @@ tests:
               summary: 'prowlarr: All notifications are unavailable due to failures.'
               description: >-
                 The app's own NotificationStatusCheck has failed for an hour, and the app's System,
-                Status page has the detail. A failing notification is a row in Settings, Connect.
-          - exp_labels:
-              severity: warning
-              service: sonarr
-              source: NotificationStatusCheck
-            exp_annotations:
-              summary: 'sonarr: Notifications unavailable due to failures: Episode Trimmer.'
-              description: >-
-                The app's own NotificationStatusCheck has failed for an hour, and the app's System,
-                Status page has the detail. A failing notification is a row in Settings, Connect.
+                Status page has the detail.
 
   - interval: 1m
     input_series:
@@ -229,4 +220,4 @@ tests:
               summary: 'lidarr: Unable to communicate with qBittorrent.'
               description: >-
                 The app's own DownloadClientCheck has failed for an hour, and the app's System,
-                Status page has the detail. A failing notification is a row in Settings, Connect.
+                Status page has the detail.

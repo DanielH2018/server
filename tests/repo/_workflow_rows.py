@@ -185,7 +185,47 @@ def _drop_job_if(wf: Workflow) -> None:
         job.pop("if")
 
 
+STALL_LIMITS = {"GIT_HTTP_LOW_SPEED_LIMIT", "GIT_HTTP_LOW_SPEED_TIME"}
+
+
+def hung_checkout_problems(wf: Workflow) -> list[str]:
+    """What lets a checkout hang until its job's time limit."""
+    found = [
+        f"job {name}: a checkout has no `timeout-minutes` below the job's"
+        for name, job in jobs(wf).items()
+        for step in checkouts(job)
+        if not step.get("timeout-minutes", 360) < job.get("timeout-minutes", 360)
+    ]
+    missing = STALL_LIMITS - set(wf.get("env") or {})
+    if missing and any(checkouts(job) for job in jobs(wf).values()):
+        found.append(f"the workflow's env lacks {', '.join(sorted(missing))}")
+    return found
+
+
+def _unbound_checkout(wf: Workflow) -> None:
+    checkouts(wf["jobs"]["hooks"])[0].pop("timeout-minutes")
+
+
 WORKFLOW_ROWS = (
+    Census(
+        name="workflow-checkouts-end-a-hang",
+        reason=(
+            "`git fetch` waits without end on a connection that goes silent. A hung checkout "
+            "held a job to its time limit, which cancels the run, and `promote` skips a "
+            "cancelled run, so a good merge deployed nothing (issue 13858). The two git "
+            "variables fail a silent fetch, which `actions/checkout` retries; the step's "
+            "`timeout-minutes` ends any other hang."
+        ),
+        files=lambda: tracked(".github/workflows/*.yml"),
+        offence=judge(hung_checkout_problems),
+        red=mutants(
+            CI,
+            a_checkout_with_no_limit=_unbound_checkout,
+            a_workflow_with_no_stall_limit=lambda wf: wf.pop("env"),
+        ),
+        green=(Subject("a.yml", "jobs:\n  a:\n    steps:\n      - run: true\n"),),
+        must_find=frozenset({CI, PROMOTE}),
+    ),
     Census(
         name="workflow-runners-are-pinned",
         reason=(

@@ -11,6 +11,7 @@ http:
       middlewares:
         # High ceiling: a phone 429s mid-sync on the default limiter.
         - {{ k8s_namespace }}-rate-limit-public-livesync{{ suffix }}@kubernetescrd
+        - {{ k8s_namespace }}-session-strip@kubernetescrd
       tls:
 {% if k8s_tls_cert_resolver %}
         certResolver: {{ k8s_tls_cert_resolver }}
@@ -58,6 +59,7 @@ http:
       priority: 200
       middlewares:
         - {{ k8s_namespace }}-rate-limit@kubernetescrd
+        - {{ k8s_namespace }}-session-strip@kubernetescrd
       tls:
 {% if k8s_tls_cert_resolver %}
         certResolver: {{ k8s_tls_cert_resolver }}
@@ -79,6 +81,7 @@ http:
       service: homelab-mcp
       middlewares:
         - {{ k8s_namespace }}-rate-limit@kubernetescrd
+        - {{ k8s_namespace }}-session-strip@kubernetescrd
       tls:
 {% if k8s_tls_cert_resolver %}
         certResolver: {{ k8s_tls_cert_resolver }}
@@ -106,6 +109,7 @@ http:
       priority: 200
       middlewares:
         - {{ k8s_namespace }}-rate-limit@kubernetescrd
+        - {{ k8s_namespace }}-session-strip@kubernetescrd
       tls:
 {% if k8s_tls_cert_resolver %}
         certResolver: {{ k8s_tls_cert_resolver }}

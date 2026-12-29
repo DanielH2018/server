@@ -161,6 +161,13 @@ internals page lists which checks each gate suppresses.
     (`k8s/roles/home-assistant/docs/platform.md`, *HTTP settings live in HA's storage*). After a
     Cloudflare range change, this row stays red until HA's store follows.
   - Its rule's `for: 10m` rides out an HA restart. An empty URL, token or list disables it.
+- **`ha_repairs`** reads Home Assistant's Repairs list over the websocket client the row
+  above uses, with the `repairs/list_issues` command.
+  - **Down** while a notice that nobody ignored is listed, or when the read fails. The DOWN line
+    names each notice's integration and issue. **To clear:** fix or ignore the notice under
+    Settings, Repairs.
+  - Its rule is a warning that repeats daily and never escalates. Its `for: 10m` rides out an HA
+    restart. An empty URL or token disables it.
 - **`healthchecks_drift`** compares the Healthchecks.io console with
   `monitor_bridge_healthchecks_expected`.
   [Healthchecks.io Missed-Run Alerts](../alerting/healthchecks-io-deadman.md) has the table and the
@@ -234,6 +241,11 @@ internals page lists which checks each gate suppresses.
     disables that part.
   - **Limit:** it does not prove that a route sends to the webhook.
     `tests/services/alertmanager/test_alertmanager_routing.py` checks the routing tree.
+- **`long_mute`** posts one line to the Alertmanager webhook when a mute has been active for 23 of
+  the last 24 hours. It posts the line itself, because a mute can cover any alert.
+  - The line goes out once for each mute. A bridge restart during a mute sends it again.
+  - **Down** when Discord refuses the line. The next cycle posts it again.
+  - **Measured 2026-12-28:** over the 25.7 days that Prometheus held, it would have posted twice.
 
 ## Where other checks went
 

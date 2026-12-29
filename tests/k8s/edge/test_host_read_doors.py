@@ -1,10 +1,10 @@
 """The read doors past Authelia admit the nodes' own host processes on named paths, and no pod.
 
-`probe.py` reads Alertmanager and loki-homelab, and postflight reads the *arr APIs, as host
-processes. One reaches the ingress VIP as its node's cni0 gateway when the traefik pod is on that
-node, and as its node's flannel.1 address when it is on the other. A door that misses one of the
-four addresses answers 404, or falls through to the app's Authelia'd route, which postflight
-reports as SKIP. Nothing else notices: these routes have no other caller.
+`probe.py` reads Alertmanager, Prometheus and loki-homelab, and postflight reads the *arr APIs, as
+host processes. One reaches the ingress VIP as its node's cni0 gateway when the traefik pod is on
+that node, and as its node's flannel.1 address when it is on the other. A door that misses one of
+the four addresses answers 404, or falls through to the app's Authelia'd route, which postflight
+reports as SKIP. Nothing else notices.
 
 Run: uv run pytest tests/k8s/edge/test_host_read_doors.py
 """
@@ -36,6 +36,12 @@ DOORS = [
         "alertmanager-read",
         ("/api/v2/alerts", "/api/v2/silences"),
         "/api/v2/receivers",
+    ),
+    Door(
+        "observability",
+        "prometheus-monitoring",
+        ("/api/v1/query", "/api/v1/query_range", "/api/v1/targets"),
+        "/api/v1/admin/tsdb",
     ),
     Door(
         "loki-homelab",

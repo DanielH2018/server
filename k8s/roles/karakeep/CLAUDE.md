@@ -38,6 +38,12 @@ loop to auto-tag bookmarks
   the app password alone in front of next-auth's login on the internet.
 - **The `.local` monitoring route bypasses only `/api/v1/users/me/stats`**, the one path
   homepage's widget reads.
+- **On the `.local` name, `/api/assets` has a route of its own**
+  (`k8s/roles/karakeep/builder.py:assets_route`). It keeps the rate limit and Authelia, and it
+  sends stored files a Content-Security-Policy with no script. That policy leaves out `sandbox`,
+  which upstream issues tie to blank PDF and video views. ENFORCED by the
+  `karakeep-stored-files-get-a-policy-with-no-script` row of
+  `tests/k8s/rendered_properties/_edge_property_rows.py`.
 
 ## No screenshots; the nightly pruner deletes while `karakeep_k8s_pruner_apply` is true
 
@@ -93,6 +99,20 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
 - **To re-tag the bookmarks that failed, the operator uses Admin Settings, Background Jobs.**
   Only the operator holds an admin login.
 
+## The reading-time tagger runs hourly, and repeated failures page
+
+- **The `time-tagger` loop sleeps an hour after a successful run and 2 minutes after a failed
+  one** (`k8s/roles/karakeep/builder.py:time_tagger_deployment`). A new bookmark gets its
+  reading-time tag within the hour.
+- **A run that cannot fetch exits non-zero, and the loop prints a `fatal:` line.**
+  `WorkloadLogErrors` (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`) counts that word,
+  so it names `time-tagger` after about 45 minutes of failed runs, such as with a dead
+  `KARAKEEP_PYTHON_API_KEY`.
+  `k8s/roles/karakeep/tests/test_time_tagger_failures.py::test_a_failed_run_retries_soon_without_a_restart_and_trips_the_log_alert`
+  holds the retry to that rule's threshold.
+- **The liveness probe restarts a hung run only.** The loop stamps `/tmp/healthy` after a
+  failed run too, so a failing fetch neither restarts the container nor fails the deploy check.
+
 ## Edit the tagger script and its sha256 row together; `AUTH_TRUSTED_ORIGINS` is two names
 
 - **`files/karakeep-time-tagger.py` is a fork of upstream's script, held to its own sha256.**
@@ -128,13 +148,13 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
 
 - **chrome opens public pages only.** The `karakeep-chrome-egress` policy leaves out every
   private range, so a bookmark of a LAN page has no snapshot
-  (`tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
+  (`tests/k8s/edge/test_app_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
 - **The app reaches the internet, DNS, `karakeep-chrome` and `karakeep-meilisearch`, and no other
   private address**, through the `karakeep-egress` policy
-  (`tests/k8s/edge/test_internet_only_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
+  (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
   The app itself also refuses a private address for a page, a feed or a webhook. A LAN target
-  therefore needs both `CRAWLER_ALLOWED_INTERNAL_HOSTNAMES` and an entry in the policy's `to_apps`
-  (`scripts/renderer/builders/edge.py:internet_only_egress`).
+  therefore needs both `CRAWLER_ALLOWED_INTERNAL_HOSTNAMES` and a rule in the policy
+  (`scripts/renderer/builders/edge.py:egress`).
 - Reverting `karakeep-data` alone desyncs the search index until a manual reindex.
 - **Every path headless chromium writes needs its own emptyDir**, because `karakeep-chrome`
   runs on a read-only root. Add a path to `WRITABLE_PATHS` in

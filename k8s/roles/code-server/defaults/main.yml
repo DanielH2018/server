@@ -4,10 +4,8 @@
 # applies this role, so the flag's live reader is Renovate's automerge denylist.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "in-cluster-built registry image with no upstream version scheme — Renovate can never generate an update PR for it, so there is no bump event to auto-deploy regardless of the migrating-state PVC shape below"
-# The claims snapshotted before each revision applies. Under Flux the renderer turns this list
-# into the code-server-snapshot Kustomization, whose Job snapshots both claims before
-# code-server applies.
-k8s_autodeploy_snapshot_pvcs: [code-server-config, code-server-workspace]
+# DECIDED: no claim is snapshotted before a deploy (operator, 2026-12-28). A failed revision
+# that changes only code-server then resets by itself. The workspace keeps its weekly backup.
 
 # Mostly extensions and npm/pip caches; the workspace itself is ~2 M.
 code_server_k8s_claim: code-server-config
@@ -63,19 +61,19 @@ code_server_k8s_mem_request: 256Mi
 code_server_k8s_extensions:
   # Open VSX — universal (one VSIX for every platform).
   - name: ms-python.python
-    version: 2026.4.0
-    url: https://open-vsx.org/api/ms-python/python/2026.4.0/file/ms-python.python-2026.4.0.vsix
-    sha256: 232aeafb01f069824fdd92d3e628c1c442bbcfa1d3cc945ff97076340bb2b4a6
+    version: 2026.14.0
+    url: https://open-vsx.org/api/ms-python/python/2026.14.0/file/ms-python.python-2026.14.0.vsix
+    sha256: ab95ae47f4ad9e0afac45c49195446a48b4239121f7ce44c8809ae1915203a6e
   # Open VSX — platform-specific; the URL names linux-x64.
   - name: charliermarsh.ruff
-    version: 2026.82.0
-    url: https://open-vsx.org/api/charliermarsh/ruff/linux-x64/2026.82.0/file/charliermarsh.ruff-2026.82.0@linux-x64.vsix
-    sha256: b19f5dc0ab023472104039c744b17b53fb2adedb773040838e91303b87a69fa2
+    version: 2026.102.0
+    url: https://open-vsx.org/api/charliermarsh/ruff/linux-x64/2026.102.0/file/charliermarsh.ruff-2026.102.0@linux-x64.vsix
+    sha256: 126739daf5ab07773a8df09aa20988d4060b1266f8126e9f65740fcf4e489e56
   # Bundles its own rust-analyzer server; resolves `std` from the rust-src the Dockerfile installs.
   - name: rust-lang.rust-analyzer
-    version: 0.4.3080
-    url: https://open-vsx.org/api/rust-lang/rust-analyzer/linux-x64/0.4.3080/file/rust-lang.rust-analyzer-0.4.3080@linux-x64.vsix
-    sha256: 07aa97e77b9668ee967ebab39a00adb1dde85127e501ca8da2648923eaab7bcd
+    version: 0.4.3163
+    url: https://open-vsx.org/api/rust-lang/rust-analyzer/linux-x64/0.4.3163/file/rust-lang.rust-analyzer-0.4.3163@linux-x64.vsix
+    sha256: 02950d2a514f0cbb8539fe2b92fdebe7fcda87528f278c32b25ca529ede17c46
   # Open VSX — universal. TOML language server for Cargo.toml and friends.
   - name: tamasfe.even-better-toml
     version: 0.21.2
@@ -93,15 +91,15 @@ code_server_k8s_extensions:
     sha256: 1cd7f386598022b51a5b93b9ffa23e812b23f519cfe1833384ec4bef4bfd1be1
   # MS Marketplace — proprietary, not published to Open VSX. Pylance is universal.
   - name: ms-python.vscode-pylance
-    version: 2026.3.104
-    url: https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ms-python/vsextensions/vscode-pylance/2026.3.104/vspackage
-    sha256: ab57bc16eb8ed62cfe373a8681bb9355b86f76b16000fcd2033cbd7e359f3e6c
+    version: 2026.4.1
+    url: https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ms-python/vsextensions/vscode-pylance/2026.4.1/vspackage
+    sha256: 3e6c9d0ba0c6680e6ef28d1af5c6e13844e39a871e5404cbfaaaedb5cd0d8cfb
   # Platform-specific (`?targetPlatform=linux-x64`); keep the version equal to the
   # `@anthropic-ai/claude-code` CLI the Dockerfile installs.
   - name: Anthropic.claude-code
-    version: 2.1.347
-    url: https://marketplace.visualstudio.com/_apis/public/gallery/publishers/Anthropic/vsextensions/claude-code/2.1.347/vspackage?targetPlatform=linux-x64
-    sha256: 6cb3007e5c426ce6767a4c7131f15bd4f2067c074eee7a104eef511b1ec59d4e
+    version: 2.1.354
+    url: https://marketplace.visualstudio.com/_apis/public/gallery/publishers/Anthropic/vsextensions/claude-code/2.1.354/vspackage?targetPlatform=linux-x64
+    sha256: ae8c9ce3e20c4c7876125aa8f3d750a5f4ccecaa541e220714c5522a3faa0d64
 
 # Node.js, installed from the official linux-x64 tarball. The
 # sha256 is the tarball's line in https://nodejs.org/dist/v<version>/SHASUMS256.txt. Renovate
@@ -126,8 +124,7 @@ code_server_k8s_rust_sha256: cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e
 code_server_k8s_rust_src_url: "https://static.rust-lang.org/dist/rust-src-{{ code_server_k8s_rust_version }}.tar.xz"
 code_server_k8s_rust_src_sha256: 7fa2b6310c255785f6567c5745b38a7c75070703f777d0c8c53a867019b31128
 
-# The claims the renderer emits for this role. The code-server Kustomization applies them after
-# the code-server-snapshot Job, which snapshots both (k8s_autodeploy_snapshot_pvcs above).
+# The claims the renderer emits for this role, which the code-server Kustomization applies.
 k8s_claims:
   - name: "{{ code_server_k8s_claim }}"
     storage_class: "{{ code_server_k8s_storage_class }}"

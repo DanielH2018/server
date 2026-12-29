@@ -68,12 +68,12 @@ home_assistant_script_files:
   - lighting.yaml
   - wake-and-sleep.yaml
 
-# The working set runs 949Mi-1414Mi, so 2Gi leaves room for recorder growth. Don't trim the recorder
+# The working set peaks under 600Mi, so 2Gi leaves room for recorder growth. Don't trim the recorder
 # further to buy headroom; purge_keep_days is already 7.
 home_assistant_k8s_cpu_limit: "1"
 home_assistant_k8s_mem_limit: 2Gi
 home_assistant_k8s_cpu_request: "100m"
-home_assistant_k8s_mem_request: 1472Mi
+home_assistant_k8s_mem_request: 640Mi
 
 # `longhorn` (backed up): .storage carries the device/entity registries, the hardest-to-rebuild tree
 # in the homelab.

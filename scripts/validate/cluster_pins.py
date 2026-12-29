@@ -191,12 +191,18 @@ SCALAR_STARTERS = "{[,:"
 NODE_PROPERTY = re.compile(r"(^|[\s{\[,])([!&]\S*|\?)$")
 
 
-def opens_scalar(line: str, i: int) -> bool:
-    """Whether the quote at `line[i]` starts a quoted scalar, not text inside a plain one."""
+def opens_scalar(line: str, i: int, closed: int) -> bool:
+    """Whether the quote at `line[i]` starts a quoted scalar, not text inside a plain one.
+
+    `closed` is the index of the quote that closed the last quoted scalar, or -1.
+    """
     if i == 0:
         return True
     if line[i - 1] not in QUOTE_OPENERS:
         return False
+    if line[i - 1] == ":":
+        # A `:` with no space after it is an indicator only behind a quoted key.
+        return len(line[: i - 1].rstrip(" \t")) - 1 == closed
     before = line[:i].rstrip(" \t")
     while True:
         if not before.strip(" \t-?") or before[-1] in SCALAR_STARTERS:
@@ -215,7 +221,7 @@ def code_part(line: str) -> str:
     value, as in `{note: "see #1", ...}`, starts none, so an assignment after it still counts.
     An unclosed quote keeps the rest of the line, which errs toward reading an assignment.
     """
-    quote, escaped = "", False
+    quote, escaped, closed = "", False, -1
     for i, char in enumerate(line):
         if quote:
             # A double-quoted YAML scalar escapes with `\`, a single-quoted one with `''`.
@@ -226,8 +232,8 @@ def code_part(line: str) -> str:
             elif char == quote == "'" and line[i + 1 : i + 2] == "'":
                 escaped = True
             elif char == quote:
-                quote = ""
-        elif char in "\"'" and opens_scalar(line, i):
+                quote, closed = "", i
+        elif char in "\"'" and opens_scalar(line, i, closed):
             quote = char
         elif char == "#" and (i == 0 or line[i - 1] in " \t"):
             return line[:i]

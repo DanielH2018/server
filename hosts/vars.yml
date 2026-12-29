@@ -5,6 +5,7 @@ server_git_tree_lock: /var/lock/server-git-tree.lock
 unattended_upgrades_origins_patterns:
   - "origin=${distro_id},archive=${distro_codename}-updates"
   - "origin=gh,codename=stable"
+  - "origin=Google LLC,codename=stable"
 # Two missed daily runs. daniel-pi0 overrides it, because its upgrade runs once a week.
 unattended_upgrades_max_age_days: 3
 has_igpu: false
@@ -14,9 +15,6 @@ has_igpu: false
 # needs `k3s_node_static_link` and `k3s_node_wifi_link`. Empty leaves both links answering.
 k3s_node_wifi_standby_address: ""
 
-# Shorter than the hourly cron so at most one slot is skipped (see boot_grace_active in
-# homelab-check-lib.sh).
-loki_route_witness_boot_grace_s: 600
 # Needs the primary checkout, uv, gh and local kubectl, which only daniel-box carries together.
 ops_cron_host: daniel-box
 has_fwupd: false

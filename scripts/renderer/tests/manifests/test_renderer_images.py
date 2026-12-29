@@ -43,7 +43,6 @@ BUILT_IMAGES = frozenset(
         "qbittorrent",
         "radarr",
         "sonarr",
-        "sports",
         "valheim",
         "vault-mcp",
     }

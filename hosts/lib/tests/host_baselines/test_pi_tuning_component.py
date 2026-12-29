@@ -18,6 +18,7 @@ import pytest
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
 from lib.json_types import as_object
+from lib.proc_testing import run
 from lib.render_context import render_context
 from lib.repo_paths import REPO
 from reconcile_lib import lines
@@ -100,6 +101,31 @@ def test_log2ram_runs_the_packaged_copy_and_no_live_restart_follows_a_change(pac
     assert "/usr/bin/log2ram" not in package.files
     # Restarting log2ram unmounts /var/log under whatever is writing to it.
     assert package.policies["log2ram.service"] == "manual"
+
+
+@pytest.mark.parametrize("flushed", [False, True], ids=["at-boot", "mid-boot"])
+def test_a_log2ram_start_clears_the_active_journals_only_before_the_flush(
+    package, tmp_path, flushed
+):
+    """A file of the present boot exists only once journald has flushed, so that start keeps all."""
+    dropin = _text(package, "/usr/lib/systemd/system/log2ram.service.d/50-homelab.conf")
+    [command] = re.findall(r"^ExecStartPre=-/bin/sh -c '(.+)'$", dropin, re.M)
+    journal = tmp_path / "journal" / "0123abcd"
+    journal.mkdir(parents=True)
+    active = {"system.journal", "user-1000.journal"}
+    archives = {"system@f6a4-11195-0006.journal", "user-1000@f6a4-11194-0006.journal"}
+    for name in active | archives:
+        (journal / name).touch()
+    flag = tmp_path / "flushed"
+    if flushed:
+        flag.touch()
+    assert "/var/log/journal/" in command and "/run/systemd/journal/flushed" in command
+    command = command.replace("/var/log/journal", str(tmp_path / "journal")).replace(
+        "/run/systemd/journal/flushed", str(flag)
+    )
+    run(["/bin/sh", "-c", command], check=True)
+    left = {path.name for path in journal.iterdir()}
+    assert left == (active | archives if flushed else archives)
 
 
 def test_log2ram_is_held_at_every_boot_and_reconcile_once_it_is_installed(package):

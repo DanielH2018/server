@@ -1,8 +1,8 @@
 """Flask proxy that republishes ICS calendar feeds Homepage can render directly.
 
-Fetches two Google Calendar ICS feeds and one Obsidian Tasks gist feed on a background
+Fetches three Google Calendar ICS feeds and one Obsidian Tasks gist feed on a background
 refresh loop, processes each (caps overlapping recurring series, and — for the Obsidian feed —
-hoists a clickable link, a stable UID and a due date, and drops LOCATION, per VTODO), and serves the cached, processed result at /calendar{1,2,4}.ics.
+hoists a clickable link, a stable UID and a due date, and drops LOCATION, per VTODO), and serves the cached, processed result at /calendar{1,2,3,4}.ics.
 
 A failed refresh keeps serving the last good copy, so /calendar<n>.ics answers 200 however
 stale it is. /health answers 503, naming each stale feed, once a configured feed has gone
@@ -21,6 +21,7 @@ Environment (all optional; the deployment sets them from env-secret and the mani
 
     GOOGLE_ICS_URL      first Google Calendar ICS feed, served at /calendar1.ics
     GOOGLE_ICS_URL_2    second Google Calendar ICS feed, served at /calendar2.ics
+    HOLIDAYS_ICS_URL    public holidays ICS feed, served at /calendar3.ics
     OBSIDIAN_GIST_URL   Obsidian Tasks gist feed, served at /calendar4.ics
     REFRESH_INTERVAL    seconds between feed refreshes (default 900)
     TZ                  the zone whose date an undated Obsidian task is due on (default UTC)
@@ -50,6 +51,7 @@ app = Flask(__name__)
 
 GOOGLE_ICS_URL = os.environ.get("GOOGLE_ICS_URL", "")
 GOOGLE_ICS_URL_2 = os.environ.get("GOOGLE_ICS_URL_2", "")
+HOLIDAYS_ICS_URL = os.environ.get("HOLIDAYS_ICS_URL", "")
 OBSIDIAN_GIST_URL = os.environ.get("OBSIDIAN_GIST_URL", "")
 REFRESH_INTERVAL = int(os.environ.get("REFRESH_INTERVAL", "900"))
 
@@ -61,7 +63,7 @@ FIRST_RETRY_SECONDS = 60
 
 initial_fetch_done = threading.Event()
 
-cached_ics = {"1": "", "2": "", "4": ""}
+cached_ics = {"1": "", "2": "", "3": "", "4": ""}
 
 # time.monotonic() of each feed's last successful refresh. STARTED stands in for a feed that has
 # never refreshed.
@@ -319,6 +321,7 @@ FEEDS = [
     for k, u, p in [
         ("1", GOOGLE_ICS_URL, process_ics),
         ("2", GOOGLE_ICS_URL_2, process_ics),
+        ("3", HOLIDAYS_ICS_URL, process_ics),
         ("4", OBSIDIAN_GIST_URL, process_obsidian_ics),
     ]
     if u
@@ -420,6 +423,11 @@ def serve_ics_1() -> Response:
 @app.route("/calendar2.ics")
 def serve_ics_2() -> Response:
     return Response(cached_ics["2"], mimetype="text/calendar")
+
+
+@app.route("/calendar3.ics")
+def serve_ics_3() -> Response:
+    return Response(cached_ics["3"], mimetype="text/calendar")
 
 
 @app.route("/calendar4.ics")

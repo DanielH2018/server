@@ -24,7 +24,13 @@ RATE_LIMIT_PROFILES = [
     # home-assistant (one page load's scripts and icons) and texbrain (about 5,000 TeX files for
     # offline use, about 28 a second). Each of those builders attaches it.
     ("rate-limit-tft-assistant", 3000, 1500),
+    # For a page with a login form of its own that anyone may open: the Authelia portal and
+    # Jellyfin.
+    ("rate-limit-login", 300, 150),
 ]
+# The profiles whose public limiter counts an IPv6 network of this prefix length as one client. A
+# provider hands a home a whole network, up to a /56, and each device picks its own addresses in it.
+_IPV6_SUBNETS = {"rate-limit-login": 56}
 
 
 def _middleware(ctx: Context, name: str, spec: Manifest) -> Manifest:
@@ -52,7 +58,10 @@ def _rate_limits(ctx: Context) -> list[Manifest]:
         for suffix in ("", "-proxied"):
             limit: Manifest = {"average": average, "burst": burst, "period": "1m"}
             if suffix:
-                limit["sourceCriterion"] = {"ipStrategy": {"depth": 1}}
+                strategy = {"depth": 1}
+                if name in _IPV6_SUBNETS:
+                    strategy["ipv6Subnet"] = _IPV6_SUBNETS[name]
+                limit["sourceCriterion"] = {"ipStrategy": strategy}
             documents.append(_middleware(ctx, name + suffix, {"rateLimit": limit}))
     return documents
 
@@ -117,6 +126,7 @@ def edge_middlewares(ctx: Context, with_crowdsec: bool) -> list[Manifest]:
         headers,
         *_rate_limits(ctx),
         compress,
+        _copy(ctx, "Middleware", "session-strip"),
         # Not `default`: Traefik registers that TLSOption globally, not as
         # <namespace>-default@kubernetescrd, so naming it fails with `unknown TLS options`.
         # Referenced by name from every route; test_k8s_manifests_routes.py catches a mismatch.

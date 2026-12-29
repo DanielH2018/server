@@ -7,7 +7,7 @@
 # The tag stays alongside the digest (repo:latest@sha256), as in bento_pdf_k8s_image: a bare
 # repo@sha256 is invisible to Renovate's k8s image manager. The fork's CI pushes :latest on every
 # merge to main, and Renovate opens the digest bump.
-texbrain_k8s_image: ghcr.io/danielh2018/texbrain:latest@sha256:c97188d8b271fab5ab611c91bcfa18ba7b4e91f4fac5a484b1821d3f21f75f76
+texbrain_k8s_image: ghcr.io/danielh2018/texbrain:latest@sha256:7b0f85c086b79466859ecd375fe7a4a4af6b8f6638ecb206329809ea6e63668a
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Stateless: RollingUpdate Deployment, no PVC, readinessProbe on the only Deployment, and

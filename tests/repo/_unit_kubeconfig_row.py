@@ -257,9 +257,6 @@ _BACKPROP = "hosts/components/backprop/units/homelab-backprop.service.j2"
 _WORKTREE_SWEEP = (
     "hosts/components/worktree-sweep/units/homelab-worktree-sweep.service.j2"
 )
-_LOKI_WITNESS = (
-    "hosts/components/loki-route-witness/units/homelab-loki-route-witness.service.j2"
-)
 
 
 def _stripped(rel: str) -> Subject:
@@ -325,10 +322,6 @@ UNITS_REACHING_THE_CLUSTER_SET_KUBECONFIG = Census(
         _WORKTREE_SWEEP: (
             "findings.py reap judges claims against worktrees and fan-out manifests and runs "
             "no kubectl. The row counts it for the import the board sync's entry names"
-        ),
-        _LOKI_WITNESS: (
-            "probe.py loki-labels reads Loki over HTTP and runs no kubectl. The row counts it "
-            "because probe.py imports every subcommand, some of which reach lib.kubectl"
         ),
         _PIPELINE_TIMELINE: (
             "pipeline_timeline.py imports only RECORD_NAME and SAVED_FORMAT from "

@@ -60,6 +60,11 @@ The pod's crowdsec-agent sidecar restarts its agent inside the container, so ver
 - **`auth_exempt` on its own entry**, since it is the middleware every other route calls.
   Gating the login portal behind a login would be a redirect loop. The route is built by
   `scripts/renderer/builders/edge.py:default_ingressroutes`, so `rate-limit` still applies.
+- **Traefik removes the sign-in cookies from every request it passes to an app, so only the portal
+  receives them.** The strip is the last member of the `authelia` chain, because forwardAuth needs
+  the cookie, and a route with no forward-auth names `session-strip` itself. The portal's two
+  routes must never name it, or no sign-in holds. ENFORCED:
+  `tests/k8s/edge/test_route_gates.py::test_every_router_strips_the_sign_in_cookies_after_the_gate`.
 - **`authelia-config` is on the daily R2 tier.** Sessions live in redis, not on the claim.
 - **Routes name the `authelia` Middleware, which is a chain, not the forwardAuth.** Its first member
   clears X-Forwarded-Host/-Uri/-Method so forwardAuth rebuilds them, and no route names
@@ -74,12 +79,16 @@ that keeps `claude-ui` on LAN names, the rules for Claude's accounts, Karma's
 pair and two wildcards. A generated rule names only the LAN name, so
 the public name keeps the `*.<domain>` wildcard's `two_factor` whatever the entry declares.
 
-**An entry's `claude_access` narrows Claude's two accounts below its tier.** `closed` refuses
-both, `tests_only` refuses `claude-agent` and lets `claude-ui` read, and `read_only` lets both
-read. A write is a POST, PUT, PATCH or DELETE. An app that reads with POST names those paths in
-`post_reads`. An app that writes over a WebSocket takes `closed`, because Authelia matches the
-upgrade as a GET. An entry without the key keeps its tier for both accounts, so decide the key
-when you add a service with no login of its own. ENFORCED:
+**Claude's three accounts change nothing on a `.local` name.** One rule at the end of theirs
+refuses every POST, PUT, PATCH and DELETE on `*.local.<domain>`. An app that reads with POST
+names those paths in `post_reads`. The rule cannot reach the login portal, whose route carries
+no Authelia middleware.
+
+**An entry's `claude_access` says which of the accounts read the app.** `closed` admits none,
+`tests_only` admits `claude-ui`, and `operator_sessions` admits `claude-ui` and `claude-agent`.
+`read_only` admits `claude-unix` too, and an entry without the key is `read_only`. An app that
+writes over a WebSocket takes `closed`, because Authelia matches the upgrade as a GET, so decide
+the key when you add a service with no login of its own. ENFORCED:
 `tests/services/authelia/test_authelia_access_tiers.py::test_claudes_accounts_reach_what_the_entry_declares`.
 
 **`karma.local.<domain>` and `karma.<domain>` take a pair of `subject:`-scoped rules.** Karma can silence a
@@ -99,8 +108,9 @@ the wildcard by omission. ENFORCED:
 
 The relying parties are in `templates/config/configuration.yml.j2` behind `authelia_k8s_manage_oidc`:
 `grafana`, `headlamp`, `qui` and `vault-mcp`. The `qui` client's policy admits the
-operator alone (`k8s/roles/qui/CLAUDE.md`). **Grafana and Headlamp take the
-`lan_one_factor` policy**: `one_factor` from RFC1918 and `two_factor` elsewhere, as their routes do.
+operator alone (`k8s/roles/qui/CLAUDE.md`). **Headlamp takes the
+`lan_one_factor` policy**: `one_factor` from RFC1918 and `two_factor` elsewhere, as its route does.
+Grafana's `grafana` policy is the same, and refuses `claude-unix` first, as its route does.
 Grafana must stay `one_factor` on the LAN, because `two_factor` stalls the headless `-m ui` browser
 on a TOTP prompt no test can answer. **Headlamp's relying party is the KUBERNETES API SERVER**, not the app, so its
 `claims_policy` serves the API server's mappings in `hosts/components/k3s-server/templates/authentication-config.yaml.j2` and both of this portal's
@@ -190,11 +200,12 @@ session, remember-me included.
 
 ## The `claude-ui` user: rotate a password and its digest together, because a bad digest locks every user out
 
-The users database holds the operator, `claude-ui` and `claude-agent`. `claude-ui` is the identity the
-headless UI tier logs in as to reach the `two_factor` services without a code off a phone.
-`claude-agent` is the agent user's login for the homelab-ui MCP server: no groups, no TOTP. The
-`hosts/components/claude-code/` component writes its SOPS password into the agent's home, so a
-rotation also needs the next host package on each host that ships the agent.
+The users database holds the operator, `claude-ui`, `claude-agent` and `claude-unix`. `claude-ui` is
+the identity the headless UI tier logs in as to reach the `two_factor` services without a code off
+a phone. The other two are logins for the homelab-ui MCP server, with no groups and no TOTP:
+`claude-agent` for a session that runs as the operator, and `claude-unix` for one that runs as the
+UNIX user `claude`. daniel-box's host package writes the `claude-unix` password into a file for that
+user, so its rotation also needs the next package version there.
 The comments above `authelia_k8s_agent_groups` and `authelia_k8s_claude_user` in
 `defaults/main.yml` have the reasoning, and the TOTP registration
 lives in Authelia's SQLite database rather than the rendered `users_database.yml`. The
@@ -204,11 +215,11 @@ the container in `builder.py`. ENFORCED:
 `tests/services/authelia/test_authelia_claude_ui_user.py`.
 
 - **Rotating a password means minting its digest too.** The template reads each user's digest
-  from SOPS, `authelia_password_argon2` and its two siblings, never the plaintext. So
+  from SOPS, `authelia_password_argon2` and its three siblings, never the plaintext. So
   `secret.py set authelia_password` plus an ordinary deploy changes nothing while the recap reads
   green. The operator-only procedure is *Authelia user passwords* in `docs/deploy/secret-rotation.md`.
 - **`secret.py set` refuses a malformed digest before it reaches the cluster.** It requires each
-  of the three `_argon2` keys to be the hashing block's argon2id PHC form. A bad digest locks
+  of the four `_argon2` keys to be the hashing block's argon2id PHC form. A bad digest locks
   every user out of SSO. The refusal names the key and never the value. `set` reads one secret
   at a time, so it does not catch two users holding one digest. ENFORCED, with the `{{` refusal:
   `scripts/secrets_mgmt/tests/test_secret.py::test_set_refuses_what_cannot_be_written_and_leaves_no_file`.
