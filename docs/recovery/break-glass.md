@@ -1343,7 +1343,7 @@ service or an account that does not answer. Every step is **operator-only**.
 Ubuntu 26.04 selects sudo-rs as `/usr/bin/sudo`, and sudo-rs refuses some settings classic
 sudo accepts. `/etc/sudoers.d/10-timestamp` carries none of them, and a test runs both
 implementations' `visudo` on it. The release-upgrade procedure in
-[Upgrading a host's Ubuntu release](../deploy/host-packages.md#upgrading-a-hosts-ubuntu-release) checks
+[Upgrading Ubuntu](upgrades/ubuntu-upgrade.md) checks
 this from a held root shell before the reboot. If a host already rebooted and sudo refuses, get
 root at the host's console or in recovery mode, then run
 `update-alternatives --set sudo /usr/bin/sudo.ws` to select classic sudo.
