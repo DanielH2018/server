@@ -48,9 +48,6 @@ karakeep_k8s_tagger_cpu_request: "50m"
 karakeep_k8s_tagger_mem_request: 64Mi
 
 karakeep_k8s_pruner_schedule: "15 5 * * *"
-# Karakeep takes no screenshots, so 0 removes each stored one from an archived bookmark on the
-# next run.
-karakeep_k8s_pruner_screenshot_days: 0
 karakeep_k8s_pruner_delete_days: 90
 # With it false the job logs what it would do and changes nothing, which is the way to pause it.
 karakeep_k8s_pruner_apply: true
