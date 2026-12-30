@@ -1324,7 +1324,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "Wall-clock time the repo's Actions runs took per day, by workflow, for the eight busiest workflows over the time range.",
+      "description": "Wall-clock time the repo's Actions runs took per day, by workflow, for the eight busiest workflows over the time range. Cancelled runs are left out.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -1368,7 +1368,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "WITH r AS (SELECT day, key, sum(seconds) AS s FROM github.counts_daily WHERE metric = 'ci_runs' AND $__timeFilter(day) GROUP BY 1, 2), top AS (SELECT key FROM r GROUP BY key ORDER BY sum(s) DESC LIMIT 8) SELECT day::timestamptz AS time, key AS metric, s AS value FROM r WHERE key IN (SELECT key FROM top) ORDER BY 1",
+          "rawSql": "WITH r AS (SELECT day, key, sum(seconds) AS s FROM github.counts_daily WHERE metric = 'ci_runs' AND detail <> 'cancelled' AND $__timeFilter(day) GROUP BY 1, 2), top AS (SELECT key FROM r GROUP BY key ORDER BY sum(s) DESC LIMIT 8) SELECT day::timestamptz AS time, key AS metric, s AS value FROM r WHERE key IN (SELECT key FROM top) ORDER BY 1",
           "refId": "A"
         }
       ],
