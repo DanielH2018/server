@@ -1,4 +1,4 @@
-"""The rendered Alloy drops of routine lines: Flux, the CrowdSec LAPI, zot and Traefik's access log.
+"""The rendered Alloy drops of routine lines: Flux, the CrowdSec LAPI, zot, Loki and Traefik.
 
 A drop fails silently in both directions, so each case is a real line shape that must drop or
 must ship. Addresses and names in the lines are documentation values.
@@ -6,12 +6,23 @@ must ship. Addresses and names in the lines are documentation values.
 
 import pytest
 
+from lib import yaml_fast
+from lib.json_types import as_object
+from lib.repo_paths import K8S_ROLES
 from _alloy_pods_pipeline import dropped_by
 
 _FLUX = ("manager", "flux-system")
 _CROWDSEC = ("crowdsec", "homelab")
 _ACCESS_LOG = ("access-log-rotate", "homelab")
 _ZOT = ("zot", "homelab")
+_LOKI = ("loki", "observability")
+_ZOT_WRITER = str(
+    as_object(
+        yaml_fast.safe_load((K8S_ROLES / "zot" / "defaults" / "main.yml").read_text()),
+        "zot defaults",
+    )["zot_k8s_writer_user"]
+)
+_NO_DELETION = "deletion is not available for this tenant"
 
 _KUSTOMIZATION = (
     '"controller":"kustomization","controllerGroup":"kustomize.toolkit.fluxcd.io",'
@@ -84,7 +95,28 @@ def _zot_event(message: str, module: str) -> str:
     )
 
 
+def _zot_login(identity: str) -> str:
+    return (
+        '{"time":"2026-12-30T20:00:05.2Z","level":"info","message":"user profile successfully '
+        f'set","identity":"{identity}","caller":"zotregistry.dev/zot/v2/pkg/api/authn.go:269",'
+        '"goroutine":344264}'
+    )
+
+
+def _loki(level: str, err: str) -> str:
+    return (
+        f"level={level} ts=2026-12-30T19:59:58.1Z caller=gennumber_loader.go:136 "
+        f'msg="error loading cache generation numbers" err="{err}"'
+    )
+
+
 DROPPED = {
+    "zot-writer-login": (_ZOT, _zot_login(_ZOT_WRITER)),
+    "loki-no-deletion-warn": (_LOKI, _loki("warn", _NO_DELETION)),
+    "loki-no-deletion-error": (
+        _LOKI,
+        _loki("error", f"rpc error: code = Unknown desc = {_NO_DELETION}"),
+    ),
     "zot-probe-get": (_ZOT, _zot("GET", 200)),
     "zot-head": (_ZOT, _zot("HEAD", 200)),
     "zot-authenticated-get": (_ZOT, _zot("GET", 200, user="writer")),
@@ -135,6 +167,11 @@ DROPPED = {
 }
 
 SHIPPED = {
+    "zot-another-identitys-login": (_ZOT, _zot_login("someone-else")),
+    "loki-another-error": (
+        _LOKI,
+        _loki("error", "rpc error: code = Unknown desc = context deadline exceeded"),
+    ),
     "zot-tag-put": (_ZOT, _zot("PUT", 201, user="writer")),
     "zot-tag-delete": (_ZOT, _zot("DELETE", 202, user="writer")),
     "zot-missing-manifest": (_ZOT, _zot("GET", 404)),

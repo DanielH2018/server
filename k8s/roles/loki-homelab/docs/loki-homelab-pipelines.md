@@ -66,8 +66,16 @@ run at warn in their own config instead.
 zot writes one info `HTTP API` line for each request, and kubelet probes and image pulls make most of
 them GETs. The `zot_routine_read` drop takes the info lines of a GET or HEAD that zot answered 2xx.
 The tagger's PUT and DELETE lines, a refused or missing read, the garbage-collection lines, warnings
-and errors still ship, so a removal is still checked in Loki. `kubectl logs` holds every line until
-the kubelet rotates it. The same test holds each shape.
+and errors still ship, so a removal is still checked in Loki. zot also writes an info line for each
+password login, and the `zot_writer_login` drop takes the tagger's. `kubectl logs` holds every line
+until the kubelet rotates it. The same test holds each shape.
+
+## Loki's refused deletion lookup
+
+Both Loki stores set `deletion_mode: disabled`. Each query then asks the compactor for delete
+requests, which refuses, and Loki logs that at warn and at error for each query part. The
+`loki_delete_disabled` drop takes a line whose whole `err` field is that refusal, so every other
+error of Loki's ships. The same test holds it both ways.
 
 ## Host lines and the `program` label
 

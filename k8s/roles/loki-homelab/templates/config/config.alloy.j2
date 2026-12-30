@@ -144,6 +144,22 @@ loki.process "pods" {
       expression          = "^\\{\"time\":\"[^\"]*\",\"level\":\"info\",\"message\":\"HTTP API\",\"module\":\"http\",(?:\"[a-zA-Z]+\":\"[^\"]*\",)*\"method\":\"(?:GET|HEAD)\",\"path\":\"[^\"]*\",\"statusCode\":2[0-9][0-9],"
       drop_counter_reason = "zot_routine_read"
     }
+    // zot writes this info line for each password login, and the tagger logs in on every request.
+    stage.drop {
+      expression          = "^\\{\"time\":\"[^\"]*\",\"level\":\"info\",\"message\":\"user profile successfully set\",\"identity\":\"homelab-writer\","
+      drop_counter_reason = "zot_writer_login"
+    }
+  }
+
+  // Both Loki stores set `deletion_mode: disabled`, and Loki then logs this `err` twice for each
+  // query part, at warn and at error. The expression takes the whole field, so any other error of
+  // Loki's still ships.
+  stage.match {
+    selector = "{container=\"loki\"}"
+    stage.drop {
+      expression          = " err=\"(?:rpc error: code = Unknown desc = )?deletion is not available for this tenant\"$"
+      drop_counter_reason = "loki_delete_disabled"
+    }
   }
 
   // Drop the CrowdSec LAPI's routine info lines, 91% of its volume measured 2026-11-19: the
