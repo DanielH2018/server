@@ -258,6 +258,15 @@ the per-volume map and each exclusion's rationale:
 
     Nobody has run a full restore, so the total is an estimate from the stored block sizes.
 
+    **Longhorn's pages restore many volumes at once**, so each round of the order above takes two
+    dialogs:
+
+    1. On the *Backup* page, select the round's volumes and choose *Restore Latest Backup*. The
+        dialog fills in each volume's original name, backup and block size. Set the replica count
+        to 1 and press *Apply All*, which sets it on every volume of the round.
+    1. Once they are restored, select them on the *Volume* page and choose *Create PV/PVC* with
+        *Use Previous PVC*. The dialog has one class field for the whole round.
+
     **Type `longhorn` into the StorageClassName field of the dialog.** Every claim on a backup
     tier renders `longhorn`, and
     `tests/longhorn/test_every_longhorn_pvc_has_a_tier.py::test_every_backed_up_claim_is_on_longhorn_or_mid_cutover`
