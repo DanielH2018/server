@@ -320,16 +320,14 @@ server. *The offline vault export* below is the operator's export routine.
     Its public half is the `daniel-server` line of `secrets/.sops.yaml`. The recovery key
     (item 1) is a recipient of every one of those files, so it is the way back when the host
     loses the key.
-    - **To restore it** onto a rebuilt daniel-server, place the recovery key (item 1) at
-      `~ubuntu/.config/sops/age/keys.txt`, as item 7 describes, and copy that file to
-      `/etc/homelab/age.key` (root, mode 0600), then delete the user-home copy. Or let
-      the script create a fresh key at the second path (its step 3) and print the public key. Run
-      it by [Rebuilding daniel-server](../deploy/host-packages.md#rebuilding-daniel-server), which
+    - **To replace it** on a rebuilt daniel-server, let the script create a fresh key at the
+      same path (its step 3) and print the public key. Run it by
+      [Rebuilding daniel-server](../deploy/host-packages.md#rebuilding-daniel-server), which
       copies the script and the keyring into one directory and sets the `K3S_URL` and `K3S_TOKEN`
-      that the script needs. The host decrypts nothing until a fresh key replaces the old one on
-      its line and in its files. To replace it, run the `sed` and `rotate` step of *Re-keying a
+      that the script needs. The host decrypts nothing until the fresh key replaces the old one on
+      its line and in its files. To do that, run the `sed` and `rotate` step of *Re-keying a
       rebuilt daniel-box* with daniel-server's two public keys, on daniel-box or any host
-      holding the recovery key.
+      holding the recovery key. Then merge the changed files through a pull request.
     - **A lost or exposed key means rotating every value the host held**, not only re-keying
       the host. A re-key protects future revisions. Git history and every published
       package keep ciphertext encrypted to the old key. The rotation list is derived, not
