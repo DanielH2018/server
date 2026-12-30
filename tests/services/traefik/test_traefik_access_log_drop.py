@@ -167,7 +167,9 @@ def test_the_drop_is_scoped_to_the_access_log_sidecar_only(alloy_config):
     FILE directly, and only the sidecar's stdout copy passes through this pipeline.
     """
     # A drop at the loki.process level applies to every pod log; indentation is the nesting here.
-    for line in alloy_config.splitlines():
+    pods = alloy_config.split('loki.process "pods" {', 1)[1].split("\n}\n", 1)[0]
+    assert "stage.drop" in pods
+    for line in pods.splitlines():
         if line.lstrip().startswith("stage.drop"):
             assert line.startswith("    stage.drop"), (
                 "a stage.drop outside stage.match would apply to every k8s pod log"
