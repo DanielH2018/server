@@ -273,7 +273,7 @@ Examples:
   Secret and reading the
   recreated value with `sudo k3s kubectl -n kube-system get secret homelab-readonly-token -o
   jsonpath='{.data.token}' | base64 -d`, which is **operator-only**. Then store the new value
-  with `secret.py set k3s_readonly_token` and commit. `homelab-k3s-restart` reads the credential at its next window. On each node,
+  with `secret.py set k3s_readonly_token` and commit it with the registry. `homelab-k3s-restart` reads the credential at its next window. On each node,
   reconcile restarts `homelab-k3s-kubeconfig` when the package lands, because the unit is a
   dependent of the `k3s/readonly-token` output. Plain `kubectl` and the backup-health reader
   get 401 between the deletion and that restart.
@@ -440,7 +440,8 @@ SOPS name.
 
    A failed validation emits no digest, so `secret.py set` receives an empty value, refuses it
    and changes nothing.
-3. Commit the plaintext's file and the digest's file in one commit, then open the PR.
+3. Commit the plaintext's file, the digest's file and the rotation registry in one commit,
+   then open the PR.
 4. Run `land.sh` without `--tags`. Flux owns authelia, and no local script applies it. `land.sh`
    waits on the `cluster-vars` Kustomization, which carries each secret's file, and on every
    Kustomization that depends on it. The renderer stamps a `checksum/restart` annotation
@@ -465,6 +466,33 @@ Secret rolls the portal, and the `seed-claude-totp` init container re-seeds clau
 on the new pod's start. Then run `uv run pytest -m ui -k two_factor`; a code derived from the
 new secret has to pass. The seed fails open, so a portal that is up does not prove the row
 changed.
+
+### OIDC client secrets — mint the digest, then store both
+
+The `grafana`, `headlamp` and `qui` clients each have two SOPS keys: the plaintext, which the app
+reads, and `<key>_hash`, the pbkdf2 digest Authelia reads. The keys are
+`grafana_oidc_client_secret`, `headlamp_oidc_client_secret` and `qui_oidc_client_secret`. The
+procedure is **operator-only**, because it decrypts. Below, `KEY` stands for one of those names.
+
+1. Set a new plaintext:
+   `openssl rand -hex 32 | uv run python scripts/secrets_mgmt/secret.py set "$KEY"`.
+2. Mint and validate the digest in a one-shot pod, as for a user password:
+
+   ```bash
+   sops -d --extract "[\"$KEY\"]" "secrets/values/$KEY.sops.env" \
+     | sudo k3s kubectl -n homelab run authelia-mint --rm -i --attach --quiet \
+         --restart=Never --image="<authelia_k8s_image>" --command -- sh -c '
+       IFS= read -r pw
+       d=$(authelia crypto hash generate pbkdf2 --variant sha512 --password "$pw" \
+           | grep -o "\$pbkdf2-sha512\$[^[:space:]]*")
+       authelia crypto hash validate --password "$pw" -- "$d" \
+         | grep -qx "The password matches the digest." && printf "%s\n" "$d"' \
+     | grep -x '\$pbkdf2-sha512\$[0-9]*\$[A-Za-z0-9+./]*\$[A-Za-z0-9+./]*' \
+     | uv run python scripts/secrets_mgmt/secret.py set "${KEY}_hash"
+   ```
+
+3. Commit both files and the rotation registry in one commit, open the PR and run `land.sh`.
+4. Sign in to the app through Authelia.
 
 ### Keys that SOPS only copies
 
@@ -549,7 +577,7 @@ for slskd, use `deploy/slskd` and `slskd_wireguard_private_key`.
    ssh daniel-pi0 wg genkey | uv run python scripts/secrets_mgmt/secret.py set wireguard_interface_private_key
    ```
 
-4. Commit, sync and land it, as *Rotating a value the cluster reads* describes. The pod restarts,
+4. Commit and land it, as *Rotating a value the cluster reads* describes. The pod restarts,
    and Mullvad adds the new key.
 5. When the pod is Ready, run the command of step 1 again and check that it prints another key.
    Then remove the old device on the account page. Do not remove it earlier: a pod that restarts
@@ -698,7 +726,7 @@ The server key is the secret `pi_wireguard_private_key`. The device list,
    ssh daniel-pi0 wg genkey | uv run python scripts/secrets_mgmt/secret.py set pi_wireguard_private_key
    ```
 
-2. Commit, sync and land it, as *Rotating a value the cluster reads* describes. The Pi restarts
+2. Commit and land it, as *Rotating a value the cluster reads* describes. The Pi restarts
    its VPN when it installs the key, and from then no device connects.
 3. Set up every device again. In the device's WireGuard app, replace the server's public key with
    the one this prints. The device's own key and address stay.
