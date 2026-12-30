@@ -204,8 +204,8 @@ A host package declares firewall rules in a `ufw:` key, and the UFW arm of recon
 delete. A manifest that declares no UFW rule, and has never declared one, makes the arm run no
 `ufw` command at all.
 
-UFW 0.36.2-6, measured on Ubuntu 24.04 by extracting the package and driving its Python front
-end with `--rootdir` on a copy of the stock `/etc/ufw`:
+UFW 0.36.2-9build1, measured on Ubuntu 26.04 by driving the installed Python front end with
+`--rootdir` on a copy of the stock `/etc/ufw`:
 
 | Command | Result |
 |---|---|
