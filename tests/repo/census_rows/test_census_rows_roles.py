@@ -23,7 +23,11 @@ from _manifest_template_row import (
     NO_ROLE_FILE_NAMES_A_MISSING_TEMPLATE,
     NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE,
 )
-from _role_files_rows import DASHBOARDS_IN_EXPORTER_FORM, ROLE_PYTHON_HAS_TESTS
+from _role_files_rows import (
+    DASHBOARDS_IN_EXPORTER_FORM,
+    NO_DASHBOARD_QUERY_IS_SWITCHED_OFF,
+    ROLE_PYTHON_HAS_TESTS,
+)
 from _row_table import Census, Subject, check, proof_problems, tracked
 from _secrets_config_rows import SECRETS_CONFIG_ROWS
 from _services_comments_row import NO_DESCRIBED_SERVICES
@@ -292,6 +296,7 @@ ROWS = (
     K8S_ROLES_ARE_REACHABLE,
     ROLE_PYTHON_HAS_TESTS,
     DASHBOARDS_IN_EXPORTER_FORM,
+    NO_DASHBOARD_QUERY_IS_SWITCHED_OFF,
     *CONFIG_FILE_ROWS,
     *SECRETS_CONFIG_ROWS,
     *DEFAULTS_AND_INVENTORY_ROWS,
