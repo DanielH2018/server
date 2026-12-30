@@ -1,7 +1,8 @@
 """The log-rule alerts `loki-homelab`'s ruler holds firing, for the check exporter to serve.
 
 The ruler sends its alerts to Alertmanager and writes no `ALERTS` series, so without this read
-Prometheus holds no history of them. `cli.main()` hands each cycle's answer to
+Prometheus holds no history of them. observability's `WarningUnresolved` rule reads that history
+to page a log warning that holds for 48 hours. `cli.main()` hands each cycle's answer to
 `verdict_export.CheckExposition.set_log_alerts`.
 
 Stdlib only, like every module under files/.

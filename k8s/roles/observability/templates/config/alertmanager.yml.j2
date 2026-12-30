@@ -219,21 +219,10 @@ inhibit_rules:
   - source_matchers: ['alertname="SystemdUnitsFailed"', 'unit="homelab-claude-triage-poll.service"', 'paged_by="homelab-alert"']
     target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ClaudeTriagePollNotReporting"']
     equal: [origin]
-  # loki-homelab's ruler escalates a log warning with a WarningUnresolved copy of its own
-  # (homelab-logs.yaml). The copy holds its warning here, so a lasting log fault posts once.
-  # `equal` names the labels the silent-log pair is split by; the others carry neither.
-{% for warning in [
-     "LokiSecurityLogSilent",
-     "TftAssistantCrawlFailing",
-     "KarakeepTaggingFailing",
-     "CrowdsecRefreshFailing",
-     "ConfigarrSyncLoggedError",
-     "CloudflareDdnsUpdateFailing",
-   ] %}
-  - source_matchers: ['alertname="WarningUnresolved"', 'escalated_from="{{ warning }}"']
-    target_matchers: ['alertname="{{ warning }}"']
-    equal: [job, machine]
-{% endfor %}
+  # loki-homelab's ruler escalates CrowdsecRefreshFailing with a WarningUnresolved copy of its own
+  # (homelab-logs.yaml). The copy holds its warning here, so a lasting fault posts once.
+  - source_matchers: ['alertname="WarningUnresolved"', 'escalated_from="CrowdsecRefreshFailing"']
+    target_matchers: ['alertname="CrowdsecRefreshFailing"']
 receivers:
   - name: blackhole
   - name: healthchecks

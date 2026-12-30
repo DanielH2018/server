@@ -131,12 +131,7 @@ ROUTED = [
             "KubernetesPodSessionOpened/k3s",
             "KubernetesRbacChangedOutsideFlux/k3s",
             "NotesAccessAnswered/vault-mcp",
-            "WarningUnresolved/cloudflare-ddns",
-            "WarningUnresolved/configarr",
             "WarningUnresolved/crowdsec",
-            "WarningUnresolved/karakeep",
-            "WarningUnresolved/loki-homelab",
-            "WarningUnresolved/tft-assistant",
         ],
     ),
     (

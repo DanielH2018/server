@@ -185,3 +185,83 @@ tests:
       - eval_time: 60h
         alertname: WarningUnresolved
         exp_alerts: []
+
+  # A named log warning escalates from `homelab_log_alert`, one sample a minute, once it has held
+  # 48 hours. A log warning the second arm does not name never does.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="alertmanager", instance="alertmanager:9093"}'
+        values: '1x3000'
+      - series: 'alertmanager_notifications_failed_total{job="alertmanager", instance="alertmanager:9093", integration="discord", reason="other"}'
+        values: '0x3000'
+      - series: 'up{job="monitor-bridge", instance="monitor-bridge:9181"}'
+        values: '1x3000'
+      - series: 'homelab_log_alert{alertstate="firing", alertname="CloudflareDdnsUpdateFailing", service="cloudflare-ddns", severity="warning", job="monitor-bridge", instance="monitor-bridge:9181"}'
+        values: '1x3000'
+      - series: 'homelab_log_alert{alertstate="firing", alertname="HostLogErrors", service="host-syslog", severity="warning", job="monitor-bridge", instance="monitor-bridge:9181"}'
+        values: '1x3000'
+    alert_rule_test:
+      - eval_time: 47h
+        alertname: WarningUnresolved
+        exp_alerts: []
+      - eval_time: 49h
+        alertname: WarningUnresolved
+        exp_alerts:
+          - exp_labels:
+              escalated_from: CloudflareDdnsUpdateFailing
+              escalated_service: cloudflare-ddns
+              severity: critical
+              service: alert-escalation
+            exp_annotations:
+              summary: 'cloudflare-ddns: CloudflareDdnsUpdateFailing has fired as a warning for 48 hours.'
+              description: >-
+                Fix the warning CloudflareDdnsUpdateFailing for cloudflare-ddns, which has fired for 48 hours; the
+                Karma link lists it with its own description and runbook. This page resolves when
+                the warning does. A warning that holds by design takes the rule label escalate:
+                "false".
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
+
+  # Ten hours with monitor-bridge down leave no sample, and they do not count against the age. Ten
+  # hours with it up and the warning clear do.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="alertmanager", instance="alertmanager:9093"}'
+        values: '1x3000'
+      - series: 'alertmanager_notifications_failed_total{job="alertmanager", instance="alertmanager:9093", integration="discord", reason="other"}'
+        values: '0x3000'
+      - series: 'up{job="monitor-bridge", instance="monitor-bridge:9181"}'
+        values: '1x599 0x599 1x1801'
+      - series: 'homelab_log_alert{alertstate="firing", alertname="KarakeepTaggingFailing", service="karakeep", severity="warning", job="monitor-bridge", instance="monitor-bridge:9181"}'
+        values: '1x599 _x600 1x1800'
+    alert_rule_test:
+      - eval_time: 49h
+        alertname: WarningUnresolved
+        exp_alerts:
+          - exp_labels:
+              escalated_from: KarakeepTaggingFailing
+              escalated_service: karakeep
+              severity: critical
+              service: alert-escalation
+            exp_annotations:
+              summary: 'karakeep: KarakeepTaggingFailing has fired as a warning for 48 hours.'
+              description: >-
+                Fix the warning KarakeepTaggingFailing for karakeep, which has fired for 48 hours; the
+                Karma link lists it with its own description and runbook. This page resolves when
+                the warning does. A warning that holds by design takes the rule label escalate:
+                "false".
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
+
+  - interval: 1m
+    input_series:
+      - series: 'up{job="alertmanager", instance="alertmanager:9093"}'
+        values: '1x3000'
+      - series: 'alertmanager_notifications_failed_total{job="alertmanager", instance="alertmanager:9093", integration="discord", reason="other"}'
+        values: '0x3000'
+      - series: 'up{job="monitor-bridge", instance="monitor-bridge:9181"}'
+        values: '1x3000'
+      - series: 'homelab_log_alert{alertstate="firing", alertname="KarakeepTaggingFailing", service="karakeep", severity="warning", job="monitor-bridge", instance="monitor-bridge:9181"}'
+        values: '1x599 _x600 1x1800'
+    alert_rule_test:
+      - eval_time: 49h
+        alertname: WarningUnresolved
+        exp_alerts: []

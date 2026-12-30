@@ -60,13 +60,15 @@ the warning and `escalated_service` its service.
   escalation. Its rule then repeats daily instead of every 6 hours.
 - To silence one escalation, match `escalated_from` in the silence.
 
-These warnings from the log store have a `WarningUnresolved` rule of their own, in
-`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`: `LokiSecurityLogSilent`,
-`TftAssistantCrawlFailing`, `KarakeepTaggingFailing`, `CrowdsecRefreshFailing`,
-`ConfigarrSyncLoggedError` and `CloudflareDdnsUpdateFailing`. Each description says what to do.
+Five warnings from the log store reach this alert too: `LokiSecurityLogSilent`,
+`TftAssistantCrawlFailing`, `KarakeepTaggingFailing`, `ConfigarrSyncLoggedError` and
+`CloudflareDdnsUpdateFailing`. The warning keeps posting beside the page, and its own description
+says what to do. For a silent security log, the warning names the log and the host.
 
-- The rule checks the warning's condition now and 12h, 24h, 36h and 48h ago. Where the
-  warning reads a day or more of logs, it checks now, 24h ago and 48h ago.
+`CrowdsecRefreshFailing` has a `WarningUnresolved` rule of its own, in
+`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`.
+
+- That rule checks the warning's condition now and 12h, 24h, 36h and 48h ago.
 - It resolves when the warning does. While it fires, Alertmanager holds the warning.
 - To silence it, match `alertname="WarningUnresolved"` and `escalated_from`.
 

@@ -52,8 +52,9 @@ An alert stops at the first route it matches
 
 An inhibit on a warning needs a copy in `templates/config/alertmanager.yml.j2`
 (`tests/services/alertmanager/test_warning_escalation_exemptions.py`).
-A warning from loki-homelab's ruler never reaches `ALERTS`, so it escalates only through a copy in
-`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`
+A warning from loki-homelab's ruler never reaches `ALERTS`. `WarningUnresolved` raises it only
+when its second arm names it, reading `homelab_log_alert`. Name one there only if it has no `for:`,
+and do not write it a copy in `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`
 (`tests/services/alertmanager/test_log_warning_escalation.py`).
 
 ## A warning posts to Discord only if it fires for longer than 15 minutes, and never that it cleared

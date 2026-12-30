@@ -36,13 +36,14 @@ firing alert to Alertmanager in the observability namespace, on its Service at p
   its positions file, so a restart costs an ingestion pause, not lost lines.
 - **`for:` starts again at each restart.** Loki 3.7.11's ruler cannot restore the `for:` state of a
   rule that carries labels. To require a long hold, repeat the expression at earlier `offset`s, as
-  the `WarningUnresolved` rules in `homelab-logs.yaml` do.
+  the `WarningUnresolved` rule in `homelab-logs.yaml` does.
 - **The ruler's alerts never reach `ALERTS`.** It writes that series only to a remote-write
   target, and Prometheus runs without a remote-write receiver. So `probe.py health
   loki-homelab` cannot see a log rule's alert; read the ruler's own `loki_prometheus_*`
   metrics instead. Their history is `homelab_log_alert`, which monitor-bridge copies from the
   ruler's alerts API (`k8s/roles/monitor-bridge/files/log_alerts.py:firing`), so a Loki upgrade
-  that changes that API ends the history.
+  that changes that API ends the history, and the 48-hour page for the log warnings that
+  `WarningUnresolved` reads from it.
 - **Prove a new rule against live Loki before it pages.** LogQL has no `promtool test rules`,
   so run the expression with `probe.py loki-query`. For a rule with a line filter, count its
   matches over a window known to hold matching lines, because a mistyped filter reads as a quiet
