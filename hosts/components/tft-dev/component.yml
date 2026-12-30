@@ -2,6 +2,7 @@
 # file holds the rules.
 files:
   - {src: templates/homelab-tft-dev.service.j2, dst: /usr/lib/systemd/system/homelab-tft-dev.service, activate: "try-restart:homelab-tft-dev.service"}
+  - {src: templates/50-tft-dev-restart.rules.j2, dst: /usr/share/polkit-1/rules.d/50-tft-dev-restart.rules}
 enable:
   homelab-tft-dev.service: multi-user.target
 # No authentication, so the port admits the cluster only: the pod CIDR and both node IPs (flannel
