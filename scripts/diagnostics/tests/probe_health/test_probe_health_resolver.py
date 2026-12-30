@@ -20,24 +20,6 @@ from renderer.renderer_lib import cluster
 
 # The role to workload mapping is derived; what is pinned is the two ways it can silently SHRINK.
 
-_ROLES_WITH_NO_WORKLOAD = {
-    "cluster-base": "PriorityClasses, the read-only identity and an inert ConfigMap; no workload",
-    "configarr": "a CronJob and its Secret; the sync runs to completion, nothing stays up",
-    "deploy-ui": "a selector-less Service, its EndpointSlice and an IngressRoute onto deploy-ui.service on daniel-box",
-    "failed-pod-reaper": "two CronJobs, their ConfigMaps and their RBAC; each run completes, nothing stays up",
-    "k3s-pi": "daniel-pi5's k3s upgrade Plan; its Job runs to completion, and no deploy waits for it",
-    "longhorn-backup": "two Secrets, two BackupTargets and the RecurringJobs; `probe.py health` reads the targets' availability instead (health_backup_targets.py)",
-    "longhorn-reconcile": "a CronJob, its ConfigMap and its RBAC; the reconcile runs to completion, nothing stays up",
-    "longhorn-seed": "a CronJob, its ConfigMap and its RBAC; each seed run completes, nothing stays up",
-    "longhorn-restore-drill": "the drill's stamp ConfigMap, and from H2.3d a CronJob that runs to completion; nothing stays up",
-    "longhorn-ui": "an IngressRoute, Middleware and TLSOption onto longhorn-system's own UI",
-    "media-volume": "a StorageClass, PV and PVC — storage, not a workload",
-    "netpol-baseline": "NetworkPolicies plus the Job that probes them",
-    "tft-dev": "a selector-less Service, its EndpointSlice and an IngressRoute onto homelab-tft-dev.service on daniel-box",
-    "traefik-crds": "upstream Traefik's CustomResourceDefinitions, vendored; no workload",
-    "vaultwarden": "the PVC of the retired app; nothing mounts it",
-}
-
 # A LOWER bound: a name disappearing is a workload that stopped being gated.
 _MULTI_WORKLOAD_ROLES = {
     "observability": {
@@ -87,15 +69,6 @@ def test_resolver_covers_the_whole_k8s_tree():
     resolved = _resolved()
     assert len(resolved) > 40, resolved.keys()
     assert "observability" in resolved and "jellyfin" in resolved
-
-
-def test_roles_with_no_workload_have_not_grown():
-    resolved = _resolved()
-    empty = {role for role, targets in resolved.items() if not targets}
-    assert empty == set(_ROLES_WITH_NO_WORKLOAD), (
-        "a role resolving to no workload is a role probe.py health cannot gate. Add it to "
-        "_ROLES_WITH_NO_WORKLOAD with what it declares instead, or give it a workload."
-    )
 
 
 def test_multi_workload_roles_still_resolve_their_siblings():
@@ -169,6 +142,13 @@ def _rendered_workloads():
         for doc in health_render.rendered_docs(role_dir.name) or []:
             if doc.get("kind") in health_kubectl.WORKLOAD_KINDS:
                 yield role_dir.name, doc
+
+
+def test_every_role_that_renders_a_workload_resolves_to_one():
+    """A role the resolver returns nothing for is a role probe.py health cannot gate."""
+    resolved = _resolved()
+    lost = {role for role, _ in _rendered_workloads() if not resolved.get(role)}
+    assert not lost, lost
 
 
 def test_no_two_rendered_workloads_share_a_pod_selector():
