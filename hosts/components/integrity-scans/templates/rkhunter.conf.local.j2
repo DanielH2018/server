@@ -9,6 +9,10 @@
 ALLOWHIDDENFILE=/etc/.updated
 ALLOWHIDDENFILE=/etc/.resolv.conf.systemd-resolved.bak
 
+# Chromium's shared memory segments. A browser that is killed leaves its own behind until the next
+# boot. rkhunter accepts a pattern that matches nothing.
+ALLOWHIDDENFILE=/dev/shm/.org.chromium.Chromium.*
+
 # rkhunter reads PermitRootLogin only from sshd_config, never its Include drop-ins.
 # So `no` where the main file carries the line, `unset` where it does not (daniel-pi0).
 ALLOW_SSH_ROOT_USER={{ integrity_scans_rkhunter_allow_ssh_root_user }}
