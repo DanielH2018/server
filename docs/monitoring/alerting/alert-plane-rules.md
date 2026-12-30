@@ -469,8 +469,10 @@ critical, or it reads a window well over 15 minutes, as `ContainerOOMKilled`,
 Discord gets no resolved notice for a warning. A critical posts through the `discord`
 receiver, which sends both the firing and the resolved message. Every other alert posts through
 `discord-warnings`, the same webhook with `send_resolved: false`. No group holds both severities,
-because each critical route stops a critical before the warning route. Email is unchanged: it
-carries only critical alerts, resolved ones included. An escalated warning is a critical
+because each critical route stops a critical before the warning route. Email carries only
+critical alerts, and its receiver sends no resolved message either
+(`tests/services/alertmanager/test_alertmanager_routing.py::test_email_reports_no_resolved_alert`).
+So Discord alone says that a critical cleared. An escalated warning is a critical
 `WarningUnresolved`, so its resolved notice posts.
 `tests/services/alertmanager/test_alertmanager_routing.py::test_only_a_critical_posts_that_it_cleared`
 holds the split.
