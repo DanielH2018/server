@@ -44,11 +44,11 @@ def test_reader_exits_nonzero_naming_a_missing_env_var(tmp_path):
     push, rather than a wrong-but-plausible verdict computed from a hardcoded fallback.
     """
     env = _reader_env(tmp_path, LONGHORN_BACKUP_KUBECTL="/bin/false")
-    del env["LONGHORN_DAILY_BACKUP_BUDGET"]
+    del env["LONGHORN_BACKUP_MAX_AGE_HOURS"]
 
     proc = _run_entry(env)
     assert proc.returncode != 0
-    assert "LONGHORN_DAILY_BACKUP_BUDGET" in proc.stderr
+    assert "LONGHORN_BACKUP_MAX_AGE_HOURS" in proc.stderr
 
 
 def test_reader_green_path_pins_the_transport(tmp_path):
@@ -57,7 +57,6 @@ def test_reader_green_path_pins_the_transport(tmp_path):
     assert verdict(out).startswith("up\t"), out
     assert "backup target(s) default r2 available" in out
     assert "2 backed-up volume(s) covered across daily+weekly" in out
-    assert "2 B2 backup(s)/24h (budget 16)" in out
     assert "newest S3 etcd snapshot 1h old" in out
 
 
@@ -89,7 +88,7 @@ def test_reader_pages_when_the_trim_cronjob_is_gone(tmp_path):
 
 
 def test_reader_pages_naming_a_volume_the_trim_failed_on(tmp_path):
-    """Check 9 through the real pod-log read, which the trim arm shares with check 11."""
+    """Check 9 through the real pod-log read."""
     failed = (
         f'[pod/trim-1-abcde/trim] time="{_rfc3339(NOW - 30)}" level=error '
         'msg="Failed to run volume job" job=trim volume=pvc-web-data\n'
@@ -119,7 +118,6 @@ def test_reader_argv_hands_now_to_main(tmp_path):
         ("jobs", "recurring job list fetch failed (rc=124)"),
         ("backups", "backup list fetch failed (rc=124)"),
         ("tier-default", "daily tier volumes fetch failed (rc=124)"),
-        ("r2", "r2 volume set fetch failed (rc=124)"),
         ("failed-jobs", "failed-jobs fetch failed (rc=124)"),
         ("pod-logs", "recurring-job pod logs fetch failed (rc=124)"),
         ("drill-stamps", "restore-drill stamp ConfigMap fetch failed (rc=124)"),
@@ -221,40 +219,6 @@ def test_reader_does_not_count_an_errored_backup_as_a_copy(tmp_path):
     out = run_reader(tmp_path, STUB_BACKUPS=json.dumps(listing))
 
     assert "no offsite copy at all: default/weekly-data" in out, out
-
-
-def test_reader_pages_naming_a_weekly_volume_its_job_skipped(tmp_path):
-    """Check 11 through the real log read: a skip after the volume's last backup goes DOWN.
-
-    The green path is the clean half: the same fixture with no skip line in the pod logs is UP.
-    """
-    skip = (
-        "[pod/weekly-backup-d4-1-abcde/weekly-backup-d4] "
-        f'time="{_rfc3339(NOW - 30)}" level=warning '
-        'msg="Cannot create job for pvc-weekly-data volume in state attached"\n'
-    )
-
-    out = run_reader(tmp_path, STUB_POD_LOGS=skip)
-
-    assert verdict(out).startswith("down\t"), out
-    assert "default/weekly-data (weekly-backup-d4" in out, out
-
-
-def test_reader_ignores_a_daily_volume_its_job_skipped(tmp_path):
-    """The reader builds check 11's scope from the weekly shards only, so a daily skip stays UP.
-
-    The next night's run closes a daily skip; see `DECIDED: only weekly-tier volumes are
-    checked` in longhorn_skipped_volumes_logic.py.
-    """
-    skip = (
-        "[pod/daily-backup-1-abcde/daily-backup] "
-        f'time="{_rfc3339(NOW - 30)}" level=warning '
-        'msg="Cannot create job for pvc-web-data volume in state attached"\n'
-    )
-
-    out = run_reader(tmp_path, STUB_POD_LOGS=skip)
-
-    assert verdict(out).startswith("up\t"), out
 
 
 def test_reader_names_each_problem_class_once_ahead_of_its_verdict(tmp_path):

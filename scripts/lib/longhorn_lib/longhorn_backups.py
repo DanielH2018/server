@@ -11,7 +11,7 @@ WHY THE NAMES LIVE HERE TOO. The RecurringJob group labels and the BackupTarget 
 are a contract with the cluster: the `longhorn-reconcile` role's `files/longhorn_reconcile.py`
 labels each volume with a group, and the readers select on it. Renaming a live group label drops its volumes out of their RecurringJob
 with nothing failing, so the Python readers take each name from here rather than retyping it.
-The role builders and `seed_volume_backup.py` take them from here too, the builders through
+The role builders take them from here too, through
 `scripts/renderer/template_filters/longhorn_groups.py`. The static StorageClass file cannot
 call a filter and still spells `no-backup` out.
 
@@ -88,7 +88,6 @@ class Backup:
             guarantee, so order stamps with `stamp_order`, never by comparing the text.
         state: `.status.state`, such as `Completed`, `InProgress` or `Error`.
         job: `.status.labels.RecurringJob`, the job that produced it; empty for a manual one.
-        size: `.status.size`, a decimal byte count as a string.
         claim: the PVC name inside `.status.labels.KubernetesStatus`; see `recorded_pvc`.
         error: `.status.error`, Longhorn's reason for an `Error` state.
     """
@@ -98,7 +97,6 @@ class Backup:
     created: str
     state: str
     job: str
-    size: str
     claim: str
     error: str
 
@@ -142,7 +140,6 @@ def from_item(item: Mapping) -> Backup:
         created=str(status.get("snapshotCreatedAt") or ""),
         state=str(status.get("state") or ""),
         job=str(labels.get("RecurringJob") or ""),
-        size=str(status.get("size") or ""),
         claim=recorded_pvc(labels)[1],
         error=str(status.get("error") or ""),
     )

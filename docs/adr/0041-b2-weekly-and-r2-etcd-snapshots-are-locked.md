@@ -119,12 +119,13 @@ it.
 No bucket uses a writer key without delete rights. Longhorn's prune would fail on every delete and
 retry.
 
-monitor-bridge's `b2_object_lock` row
-(`k8s/roles/monitor-bridge/files/checks/b2.py:check_b2_object_lock`) reads the B2 setting once a
-day. It pages a warning when the bucket departs from this record: the lock off or unreadable, any
-default retention, or a writer key that holds `bypassGovernance`. The row reads the bucket, not the
-sweep. The `b2-retention` host check on daniel-box reports the sweep's runs, so the row does not
-repeat it.
+The sweep also judges the B2 settings on each run. A run fails when the bucket departs from this
+record: the lock off or unreadable, any default retention, or a writer key that holds
+`bypassGovernance`. With the lock usable it still locks the objects before it fails. A failed run
+posts to Discord, and the `b2-retention` host check on daniel-box goes stale until a run succeeds
+(`scripts/backup/b2_extend_retention.py:setting_faults`). A monitor-bridge row read the same
+settings until 2026-12-30. It went because B2 cannot switch a bucket's file lock off again, and the
+sweep reads the same record with the same key.
 
 monitor-bridge's `r2_etcd_lock` row
 (`k8s/roles/monitor-bridge/files/checks/r2.py:check_r2_etcd_lock`) proves the R2 rule by its effect
@@ -145,8 +146,8 @@ open to deletion from its upload until the next 07:30 UTC sweep, up to one day. 
 window removes nothing for good: Longhorn's delete only writes a hide marker, and the lifecycle rule
 keeps a hidden version for 7 days.
 
-**Nothing is locked unless the sweep holds a key that can extend retention.** A green
-`b2_object_lock` row means the bucket is set up, not that any object is locked. The Longhorn key's
+**Nothing is locked unless the sweep holds a key that can extend retention.** A run with a key
+that cannot fails, as does a run against a bucket without a lock. The Longhorn key's
 `writeFileRetentions` is what makes the lock real.
 
 **The sweep keeps old blocks locked.** B2 counts a version's retention from its upload, and a
@@ -188,8 +189,8 @@ every snapshot younger than 7 days.
 Locking it waits on a Longhorn prune that tolerates a refused delete.
 
 **File lock on a B2 bucket cannot be turned off.** The bucket stays lock-enabled for good. A default
-retention must never be added to it, because that fails every weekly backup; the `b2_object_lock`
-row pages if one appears.
+retention must never be added to it, because that fails every weekly backup; the daily sweep
+fails if one appears.
 
 **The R2 canary sees a missing or lengthened rule, not a widened one.** A deleted or disabled rule
 fails the `r2_etcd_lock` row within a day, and so does a lock over the prefix that outlasts 7 days.
@@ -210,7 +211,7 @@ escalates to a page through `WarningUnresolved`.
 
 ## Governs
 
-No single line. The settings live in the two buckets, outside the tree. The `b2_object_lock`
-row reads the B2 one, the `r2_etcd_lock` row proves the R2 one, and
-`k8s/roles/monitor-bridge/tests/check_bodies/test_check_bucket_locks.py` holds both verdicts to this
-record.
+No single line. The settings live in the two buckets, outside the tree. The daily sweep judges the
+B2 ones and the `r2_etcd_lock` row proves the R2 one.
+`scripts/backup/tests/test_b2_extend_retention.py` holds the sweep to this record, and
+`k8s/roles/monitor-bridge/tests/check_bodies/test_check_bucket_locks.py` holds the R2 row to it.

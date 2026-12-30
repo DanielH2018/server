@@ -277,8 +277,7 @@ groups:
           description: >-
             A cap denial looks the same as data loss, so read the DOWN line first:
             `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN b2_reachable '`.
-            If it says `cap_exceeded`, the cap resets by itself at 00:00 UTC. Then re-run any weekly
-            backup that failed.
+            If it says `cap_exceeded`, the cap resets by itself at 00:00 UTC.
           runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
       - alert: B2FreeTierHeadroomLow
         expr: homelab_check_success{job="monitor-bridge", check="b2_storage"} == 0
@@ -296,20 +295,6 @@ groups:
           description: >-
             A drain is nearly free, but a prune pays per deleted backup, so read
             longhorn-backup-tiering before deleting anything.
-          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
-      - alert: B2ObjectLockOff
-        expr: homelab_check_success{job="monitor-bridge", check="b2_object_lock"} == 0
-        for: 10m
-        labels:
-          severity: warning
-          service: b2
-          requires: b2
-        annotations:
-          summary: "b2: the weekly backup bucket's Object Lock departs from ADR-0041."
-          description: >-
-            ADR-0041 requires Object Lock on with no default retention, because a default
-            makes B2 refuse every Longhorn upload, and a writer key without bypassGovernance. The
-            monitor-bridge log names which failed: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN b2_object_lock '`.
           runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
       # THE UNGATED ROW: no `requires` label or `for:`, because `arr_queue` streaks one arm in the
       # body while other arms page at once, and a `for:` would hold the whole row. A row with no

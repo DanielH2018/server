@@ -33,10 +33,20 @@ def volume(name: str, claim: str, *groups: str, target: str | None = None) -> di
     return item
 
 
-def backup(name: str, volume_name: str, created: str = "2026-12-01T00:00:00Z") -> dict:
+def backup(
+    name: str,
+    volume_name: str,
+    created: str = "2026-12-19T00:00:00Z",
+    state: str = "Completed",
+    target_name: str = "default",
+) -> dict:
     return {
-        "metadata": {"name": name, "creationTimestamp": created},
-        "status": {"volumeName": volume_name},
+        "metadata": {
+            "name": name,
+            "creationTimestamp": created,
+            "labels": {"backup-target": target_name},
+        },
+        "status": {"volumeName": volume_name, "state": state},
     }
 
 
@@ -98,8 +108,13 @@ class World(ls.Kube):
         raise AssertionError(f"unexpected call {method} {path}")
 
     def _snapshot(self, name: str) -> dict:
-        ready = name not in self.stuck
-        return {"metadata": {"name": name}, "status": {"readyToUse": ready}}
+        stored = self.snapshots[name]
+        status = {"readyToUse": name not in self.stuck, **stored.get("status", {})}
+        return {
+            "metadata": {"name": name},
+            "spec": stored.get("spec", {}),
+            "status": status,
+        }
 
     def creates(self) -> list[tuple[str, str]]:
         return [call for call in self.calls if call[0] == "POST"]

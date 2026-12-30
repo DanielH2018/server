@@ -19,23 +19,6 @@ from renderer.template_filters.longhorn_groups import (
 )
 
 
-def r2_volumes(
-    entries: list[dict] | None = None, namespace: str | None = None
-) -> list[str]:
-    """``k3s_longhorn_r2_volumes`` as the k3s role computes it.
-
-    Args:
-        entries: the service entries to derive from; ``k8s/services.yml``'s when omitted.
-        namespace: the namespace for an entry that names none; ``k8s_namespace`` from
-            ``k8s/vars.yml`` when omitted.
-    """
-    if entries is None:
-        entries = list(k8s_entries().values())
-    if namespace is None:
-        namespace = str(shared_vars()["k8s_namespace"])
-    return longhorn_r2_claims(entries, namespace)
-
-
 _DERIVED = {
     "k3s_longhorn_r2_volumes": longhorn_r2_claims,
     "k3s_longhorn_weekly_volumes": longhorn_weekly_claims,

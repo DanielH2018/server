@@ -288,62 +288,6 @@ def r2_usage_verdict(
     return True, msg
 
 
-def b2_lock_verdict(bucket: dict, capabilities: list[str]) -> tuple[bool, str]:
-    """(ok, msg) for Object Lock on the B2 bucket Longhorn's weekly tier writes to.
-
-    ADR-0041 records the choice: Object Lock on with no default retention, so the daily sweep
-    sets each object's governance retention, and a writer key that cannot bypass governance. Any
-    default retention is flagged, because B2 then refuses every upload that carries no
-    Content-MD5, which is every Longhorn upload. The row reads the bucket, not the sweep:
-    the `b2-retention` host check owns whether the sweep ran.
-
-    Args:
-      bucket: One entry of a `b2_list_buckets` response.
-      capabilities: The capabilities `b2_authorize_account` granted the key, which is the key
-        Longhorn writes with.
-    """
-    name = bucket.get("bucketName") or "the bucket"
-    lock = bucket.get("fileLockConfiguration")
-    if not isinstance(lock, dict):
-        return CheckResult(
-            False,
-            "B2 returned no fileLockConfiguration for %s" % name,
-            ["no lock config"],
-        )
-    if lock.get("isClientAuthorizedToRead") is not True:
-        return CheckResult(
-            False,
-            "the key has no readBucketRetentions, so %s's Object Lock is unreadable"
-            % name,
-            ["lock unreadable"],
-        )
-    value = lock.get("value") or {}
-    if value.get("isFileLockEnabled") is not True:
-        return CheckResult(False, "Object Lock is off on %s" % name, ["lock off"])
-    retention = value.get("defaultRetention") or {}
-    if retention.get("mode") not in (None, "none"):
-        period = retention.get("period") or {}
-        return CheckResult(
-            False,
-            "%s has a %s default retention of %s %s, which makes B2 refuse every Longhorn "
-            "upload; ADR-0041 sets none"
-            % (name, retention.get("mode"), period.get("duration"), period.get("unit")),
-            ["default retention set"],
-        )
-    if "bypassGovernance" in capabilities:
-        return CheckResult(
-            False,
-            "the key Longhorn writes with holds bypassGovernance, so governance mode does "
-            "not bind it",
-            ["key bypasses governance"],
-        )
-    return (
-        True,
-        "Object Lock on %s with no default retention; the daily sweep locks each object"
-        % name,
-    )
-
-
 # A canary must stay outside k3s's `offbox-*` snapshot names, so k3s's retention never counts it.
 R2_CANARY_PREFIX = "etcd-snapshots/lock-canary-"
 

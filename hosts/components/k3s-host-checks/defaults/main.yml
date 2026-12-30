@@ -25,18 +25,6 @@ k3s_longhorn_backup_error_max_age_hours: 24
 # could stop backing up with the check green. Per-volume, so weekday sharding leaves it unchanged.
 k3s_longhorn_weekly_backup_max_age_hours: 198
 
-# The most B2-destined Longhorn backups in 24 hours before backup health warns. It is a tripwire on
-# growth, set just above the normal count, and not a ceiling derived from cost. It does not count
-# the other callers of the account-wide cap. **B2 Reachable** is what detects the cap firing, and
-# Backblaze's Caps & Alerts page is the only ground truth for what was spent.
-#
-# Raise it only together with a decision about the cap itself, never to silence the warning.
-#
-# DECIDED: a modeled proxy (B2-destined backups per 24h), not a metered count; B2's per-class
-# counters are Partner-tier only, so never publish a log-derived Class-B figure as a cap
-# fraction.
-k3s_longhorn_daily_backup_budget: 16
-
 # 75, not the fleet's 90: Longhorn stops replica scheduling past 75% used
 # (storageMinimalAvailablePercentage=25), so this pages where the storage plane starts degrading.
 k3s_disk_max_pct: 75
@@ -45,8 +33,8 @@ k3s_disk_max_pct: 75
 # Not for the daily etcd-token-drift cron: there a skipped slot is a skipped day.
 k3s_health_cron_boot_grace_s: 420
 
-# Arms the weekly drill that proves an off-box etcd snapshot comes back: credentials, bucket,
-# folder, download and decompression. The full restore runs monthly in a throwaway guest on
+# Arms the weekly drill that proves the off-box etcd snapshots can be listed: credentials, bucket
+# and folder. It downloads nothing. The full restore runs monthly in a throwaway guest on
 # daniel-server (the hypervisor component's `etcd-restore-drill-vm` check).
 #
 # DECIDED: `--list-only`, weekly, and NOT the full restore. The full drill cannot pass beside a live

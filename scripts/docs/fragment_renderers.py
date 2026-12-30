@@ -43,8 +43,7 @@ def render_longhorn_tiers(d: dict) -> str:
         # "Daily tier", not "Daily-tier": Google.LyHyphens reads any `\w+ly-` as an adverb.
         f"Daily tier volumes (`k3s_longhorn_r2_volumes`): {_code_list(r2)}.",
         "",
-        f"B2 backups are {armed} (`k3s_longhorn_backup_armed`); the daily B2 budget is "
-        f"{d['k3s_longhorn_daily_backup_budget']} backups (`k3s_longhorn_daily_backup_budget`).",
+        f"B2 backups are {armed} (`k3s_longhorn_backup_armed`).",
     ]
     return "\n".join(lines) + "\n"
 

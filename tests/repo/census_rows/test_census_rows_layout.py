@@ -171,8 +171,8 @@ _ARG_CALLS = 'import sys\n\nfrom foo import main\n\nif __name__ == "__main__":\n
 _SYS_PATH = {"sys.path", "_sys.path"}
 _REACHES_TESTS = "reaches the repo's tests/, which is outside the scripts/ import root"
 SYS_PATH_WRITERS = {
-    "scripts/lib/host_modules.py": "the one module that adds hosts/lib, gh-quota and the "
-    "role modules for its callers",
+    "scripts/lib/host_modules.py": "the one module that adds hosts/lib and gh-quota "
+    "for its callers",
     "scripts/lib/_claude_worktree.py": "reaches the dotfiles checkout, outside the repo",
     "scripts/dev/affected_lib/traced_pytest.py": "sets sys.path[0] as pytest itself does, "
     "for the run it traces",
@@ -327,7 +327,7 @@ ROWS = (
             "no-venv launcher supply (docs/adr/0039-scripts-is-installed-in-place.md). A "
             "module that inserts a directory again brings back a second spelling of its "
             "modules, and a test that patches one copy misses the other. Import "
-            "`lib.host_modules` for a host or role module; a child process gets its path from "
+            "`lib.host_modules` for a host module; a child process gets its path from "
             "`PYTHONPATH`. `allow` holds the inserts that reach outside the root."
         ),
         files=lambda: tracked("scripts/*.py"),
