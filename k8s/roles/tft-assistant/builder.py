@@ -112,6 +112,8 @@ def deployment(ctx: Context) -> Manifest:
         "kind": "Deployment",
         "metadata": {"name": "tft-assistant", "namespace": ctx["k8s_namespace"]},
         "spec": {
+            # The match store is SQLite on an RWO claim, and two crawlers would share
+            # one API key's rate limit.
             **workload.spec_shell("Recreate"),
             "replicas": 1,
             "selector": {"matchLabels": {"app": "tft-assistant"}},

@@ -13,8 +13,9 @@ Two modes:
 
   set <name>        — reads the value from stdin, or from a hidden prompt on a terminal, and
                       never from argv. It works out the readers, refuses a value a reader
-                      cannot carry (`value_rules`), and writes the file. It opens nothing, so
-                      it needs no private key. It prints names, never a value.
+                      cannot carry (`value_rules`), writes the file, and records the date in
+                      the rotation registry (`secret_registry.record_set`). It opens nothing,
+                      so it needs no private key. It prints names, never a value.
   check [FILE ...]  — needs no key, so CI runs it. Each file holds exactly the one key its name
                       says, as ciphertext, encrypted to exactly its readers, daniel-box and the
                       recovery key, and `secrets/` holds no other store. Given files, it
@@ -35,6 +36,7 @@ Run: echo -n "$TOKEN" | uv run python scripts/secrets_mgmt/secret.py set my_toke
 """
 
 import contextlib
+import datetime as dt
 import getpass
 import os
 import re
@@ -51,16 +53,19 @@ from lib.json_types import as_object, text_or
 from lib.repo_paths import REPO
 from secrets_mgmt.cluster_use import ClusterUse, cluster_use
 from secrets_mgmt.consumers import tree_hosts, tree_keys
-from secrets_mgmt.rotation_tools import load_registry
+from secrets_mgmt.rotation_tools import load_registry, save_registry, today
 from secrets_mgmt.sealed_file import (
     ciphertext_problems,
     dotenv_names,
     file_recipients,
 )
+from secrets_mgmt.secrets_lib.registry_model import RegistryError
+from secrets_mgmt.secrets_lib.secret_registry import record_set
 from secrets_mgmt.value_rules import refusals
 
 Render = Callable[[], ClusterUse]
 Run = Callable[..., subprocess.CompletedProcess]
+Clock = Callable[[], dt.date]
 
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # What `secrets/` holds beside the secrets: no value, only public keys and dates.
@@ -90,6 +95,10 @@ class Tree:
     @property
     def sops_config(self) -> Path:
         return self.secrets_dir / ".sops.yaml"
+
+    @property
+    def registry(self) -> Path:
+        return self.secrets_dir / "secret_rotation.yml"
 
     def rel(self, path: Path) -> str:
         """`path` relative to the root, as git names it."""
@@ -265,21 +274,41 @@ def _restoring(paths: Iterable[Path]) -> Iterator[None]:
         raise
 
 
+def _held_keys(path: Path) -> set[str]:
+    """The age keys the file at `path` is encrypted to; none for a file that does not read."""
+    try:
+        return file_recipients(secret_store.dotenv_form(path.read_text(), path.name))
+    except ValueError:
+        return set()
+
+
 def set_value(
-    tree: Tree, name: str, value: str, render: Render, run: Run = subprocess.run
-) -> Readers:
-    """Write `value` as `name`'s own file, and return its readers. Needs no private key.
+    tree: Tree,
+    name: str,
+    value: str,
+    render: Render,
+    run: Run = subprocess.run,
+    clock: Clock = today,
+) -> tuple[Readers, str]:
+    """Write `value` as `name`'s own file and record it for rotation. Needs no private key.
+
+    Returns:
+        The secret's readers, and `record_set`'s line about its rotation date.
 
     Raises:
-        Refused: The name or the value cannot be written; the file is as it was.
+        Refused: The name or the value cannot be written.
+        RegistryError: The rotation registry is malformed.
+
+        Either leaves the file and the registry as they were.
     """
     if not _NAME.fullmatch(name) or name.startswith("sops_"):
         raise Refused(f"{name!r} is not a secret's name")
     paths = _paths(tree, name)
-    with _restoring(paths.values()):
+    with _restoring([*paths.values(), tree.registry]):
+        existed = {path for path in paths.values() if path.is_file()}
         # The render takes the secrets' names from their files, so a new name needs a file
         # before the render can say who reads it.
-        if not any(path.is_file() for path in paths.values()):
+        if not existed:
             _replace(paths[False], f"{name}=\n")
         use = _render(tree, render)
         found = readers(tree, name, use)
@@ -287,9 +316,13 @@ def set_value(
         if refused := refusals(name, value, whole, use):
             raise Refused("\n".join(refused))
         keys = recipients(tree, found)
+        rewritten = paths[whole] in existed and _held_keys(paths[whole]) == keys
         _replace(paths[whole], encrypt_value(name, value, whole, keys, run))
         paths[not whole].unlink(missing_ok=True)
-    return found
+        registry = load_registry(tree.registry)
+        note = record_set(registry, name, clock(), rewritten)
+        save_registry(registry, tree.registry)
+    return found, note
 
 
 def _sealed_problems(label: str, path: Path) -> tuple[str, list[str]]:
@@ -350,7 +383,7 @@ def check(tree: Tree, render: Render) -> list[str]:
                 f"`secret.py set {name}` rewrites it"
             )
             continue
-        have = file_recipients(secret_store.dotenv_form(path.read_text(), path.name))
+        have = _held_keys(path)
         if have != want:
             problems.append(
                 f"{tree.rel(path)}: its readers are {found}, so it takes {len(want)} "
@@ -377,6 +410,7 @@ def main(
     tree: Tree | None = None,
     render: Render = cluster_use,
     run: Run = subprocess.run,
+    clock: Clock = today,
 ) -> int:
     """Parse `argv`, run the mode, and return its exit code."""
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
@@ -407,18 +441,14 @@ def main(
         print("secret check: clean")
         return OK
     try:
-        found = set_value(tree, args.name, _read_value(), render, run)
-    except (Refused, OSError) as exc:
+        found, note = set_value(tree, args.name, _read_value(), render, run, clock)
+    except (Refused, OSError, RegistryError) as exc:
         print(f"secret set: {exc}\nNothing was changed.", file=sys.stderr)
         return FAILED
     path = tree.rel(secret_store.value_file(args.name, tree.secrets_dir))
     print(f"{args.name}   written to {path}   readers: {found}")
-    registry = load_registry(tree.secrets_dir / "secret_rotation.yml")
-    if args.name not in registry.entries:
-        print(
-            "register it for rotation: uv run python "
-            "scripts/secrets_mgmt/secret_rotation.py sync"
-        )
+    if note:
+        print(f"{args.name}   {note}")
     return OK
 
 

@@ -9,6 +9,7 @@ The provenance header is not a renderer's business: `gen_doc_fragments.header` p
 because the marker names the entry point a reader has to run to regenerate the file.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from lib.systemd_timer import calendar_fires
@@ -97,7 +98,9 @@ def render_traefik_ports(http_port: int, https_port: int) -> str:
     )
 
 
-def render_secret_tiers(tier_days: dict, counts: dict[str, int]) -> str:
+def render_secret_tiers(
+    tier_days: Mapping[str, int | None], counts: dict[str, int]
+) -> str:
     """Renders the secret-rotation tier table fragment.
 
     Args:
@@ -111,18 +114,6 @@ def render_secret_tiers(tier_days: dict, counts: dict[str, int]) -> str:
     total = sum(counts.values())
     lines += ["", f"{total} secrets are registered."]
     return "\n".join(lines) + "\n"
-
-
-def render_record_keys(keys: list[str]) -> str:
-    """Renders the sentence naming every `source: record` key in the rotation registry.
-
-    Args:
-        keys: the record keys, in the order to list them.
-    """
-    noun = "key" if len(keys) == 1 else "keys"
-    return (
-        f"The registry marks {len(keys)} {noun} `source: record`: {_code_list(keys)}.\n"
-    )
 
 
 @dataclass(frozen=True)

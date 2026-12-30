@@ -5,8 +5,6 @@ Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_rotation.py
 
 import argparse
 import datetime as dt
-import subprocess
-from dataclasses import replace
 
 import pytest
 
@@ -109,8 +107,7 @@ def _record_args(key: str, last_rotated: str):
 def test_record_moves_the_date_backward_and_saves(capsys):
     """An app-side date replaces a fresher one the registry guessed.
 
-    `advance_last_rotated` may only clear an overdue; this must be allowed to create one,
-    or a renamed credential keeps the day `sync` added its new name.
+    It may create an overdue, or a renamed credential keeps the day its new name was added.
     """
     tools, recorded = build_tools(
         Fakes(registry=_plain(("tok", "assisted", "2026-08-01")))
@@ -138,7 +135,6 @@ def test_record_refuses_a_date_after_today(capsys):
 
 def test_rename_moves_the_row_whole_and_the_check_then_passes(capsys):
     reg = _plain(("old_token", "pinned", "2026-05-29"))
-    reg["entries"]["old_token"]["source"] = "record"
     row = dict(reg["entries"]["old_token"])
     tools, recorded = build_tools(Fakes(registry=reg, names=["new_token"]))
     assert sr.main(["rename", "old_token", "new_token"], tools) == 0
@@ -177,80 +173,3 @@ def test_audit_check_refuses_a_registry_out_of_step_with_the_secrets(
     tools, _ = build_tools(Fakes(registry=reg, names=names))
     assert sr.cmd_audit(_audit_check_args(), tools) == 1
     assert "odd_token" in capsys.readouterr().err
-
-
-# A rotation git shows and the registry does not hold
-
-
-ROTATED = [
-    ("b", "2026-06-20", "app_api_key", "app_api_key=ENC[old]", "app_api_key=ENC[new]"),
-]
-
-
-def _behind(recorded: str) -> Fakes:
-    return Fakes(
-        registry=_plain(("app_api_key", "assisted", recorded)),
-        names=["app_api_key"],
-        history=ROTATED,
-    )
-
-
-def test_sync_writes_the_date_git_shows_and_the_check_then_passes(capsys):
-    tools, recorded = build_tools(_behind("2025-10-03"))
-    assert sr.cmd_sync(argparse.Namespace(), tools) == 0
-    saved = [c[1][0] for c in recorded if c[0] == "save_registry"][0]
-    assert saved["entries"]["app_api_key"]["last_rotated"] == "2026-06-20"
-    assert "2025-10-03 -> 2026-06-20" in capsys.readouterr().out
-
-    check, _ = build_tools(
-        Fakes(registry=saved, names=["app_api_key"], history=ROTATED)
-    )
-    assert sr.cmd_audit(_audit_check_args(), check) == 0
-
-
-def test_the_check_refuses_a_row_that_trails_git_and_names_the_repair(capsys):
-    tools, recorded = build_tools(_behind("2025-10-03"))
-    assert sr.cmd_audit(_audit_check_args(), tools) == 1
-    err = capsys.readouterr().err
-    assert "app_api_key" in err and "secret_rotation.py sync" in err
-    assert "save_registry" not in named_calls(recorded)
-
-
-def test_the_check_passes_a_rotation_merged_days_after_it_was_recorded():
-    tools, _ = build_tools(_behind("2026-06-12"))
-    assert sr.cmd_audit(_audit_check_args(), tools) == 0
-
-
-@pytest.mark.parametrize("argv", [["sync"], ["audit", "--check"]])
-@pytest.mark.parametrize(
-    ("broken", "reason"),
-    [
-        ({"shallow": True}, "the clone is shallow"),
-        (
-            {
-                "git_error": subprocess.CalledProcessError(
-                    128, "git", stderr="bad object"
-                )
-            },
-            "bad object",
-        ),
-        (
-            {"history": [("a", "2026-01-20", "app_api_key", "other=ENC[x]", "")]},
-            "the file of app_api_key holds no key of that name",
-        ),
-    ],
-    ids=["shallow", "git-failed", "unparseable-revision"],
-)
-def test_a_history_git_cannot_date_fails_and_saves_nothing(
-    argv, broken, reason, capsys
-):
-    tools, recorded = build_tools(replace(_behind("2025-10-03"), **broken))
-    assert sr.main(argv, tools) == 1
-    err = capsys.readouterr().err
-    assert "git cannot date the secrets" in err and reason in err
-    assert "save_registry" not in named_calls(recorded)
-
-
-def test_the_daily_verdict_needs_no_git():
-    tools, _ = build_tools(replace(_behind("2026-06-20"), shallow=True))
-    assert sr.main(["audit", "--verdict"], tools) == 0

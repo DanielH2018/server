@@ -127,8 +127,8 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
     parts.append(
         "\n## Rotating one\n\n"
         "`uv run python scripts/secrets_mgmt/secret_rotation.py audit` reports what is due. Adding a "
-        "secret means `secret.py set <name>`, then "
-        "`secret_rotation.py sync`, then a commit — the `/add-secret` skill walks it. "
+        "secret means `secret.py set <name>`, then a commit of its file and the registry — the "
+        "`/add-secret` skill walks it. "
         "The `pinned` procedures are in [secret rotation](../deploy/secret-rotation.md) and are "
         "the ones to read before touching anything in that tier.\n"
     )

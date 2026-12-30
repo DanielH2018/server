@@ -178,7 +178,7 @@ def deployment(ctx: Context) -> Manifest:
         "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
         "spec": {
             # ReadWriteOnce PVC: a rolling update would deadlock
-            # on the volume.
+            # on the volume. The pod also owns a WireGuard interface.
             **workload.spec_shell("Recreate"),
             "replicas": 1,
             "selector": {"matchLabels": {"app": NAME}},

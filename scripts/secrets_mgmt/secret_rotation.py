@@ -6,30 +6,28 @@ Five subcommands:
            command that rotates it. Answers the question a rotation poses and `audit` does
            not: who reads this value?
   sync   — reconcile the registry (secrets/secret_rotation.yml) with the live secret
-           names and the dates git holds for them. A new secret is classified into a tier
-           and dated today. A row older than the commit that last changed the secret's
-           ciphertext moves to that commit's date, and no row moves back. A removed secret's
-           row is deleted. Tier overrides are preserved.
+           names. A secret with no row is classified into a tier and dated today. A removed
+           secret's row is deleted. Tier overrides are preserved. No row's date moves:
+           `secret.py set` records that as it stores a value.
   audit  — compute which secrets are due / overdue per tier and print a report. Dates come
            from the registry alone, as the generated Secrets page's do, and nothing is
            written. A row whose tier
            has no cadence (an unknown or retired tier) reads down: nothing would ever audit
            it. With --verdict, exit 1 when the audit reads down, which the daily audit
-           wrapper turns into its textfile verdict; --check fails on drift, on unknown tiers
-           and on a row that trails git (`git_dates.rows_left_behind`). `sync` and --check
-           exit 1 when git cannot date the secrets, as in a shallow clone.
+           wrapper turns into its textfile verdict; --check fails on drift and on unknown
+           tiers.
   record — set one row's `last_rotated` to a date only the operator knows, and save: the date
-           of an app-side rotation nothing in the tree performed. `sync` writes only dates git
-           holds, so without this that row would need a hand edit.
-  rename — move one row to the secret's new name, so its date, tier and `source` carry over.
-           Git shows a renamed secret as one file removed and another added, which dates
-           nothing. Run it before `sync`, which deletes the old name's row.
+           of an app-side rotation that stored no value here. `secret.py set` writes only the
+           day it stores one, so without this that row would need a hand edit.
+  rename — move one row to the secret's new name, so its date and tier carry over. Run it
+           before `secret.py set`, which would add a row for the new name dated today, and
+           before `sync`, which deletes the old name's row.
 
 This file is the CLI. The logic each subcommand runs on lives in modules that import nothing
-from here. `secrets_lib/` holds the two libraries only this tool and its generated page use:
-`secret_classify` (tier by name) and `secret_registry` (sync, due dates, drift).
-Beside this file are `consumers` (who reads a secret), `git_dates` (when a ciphertext last
-changed) and `rotation_tools` (every process boundary, injectable).
+from here. `secrets_lib/` holds the registry's libraries: `secret_classify` (tier by name),
+`registry_model` (the rows) and `secret_registry` (sync, set, due dates, drift). Beside this
+file are `consumers` (who reads a secret) and `rotation_tools` (every process boundary,
+injectable).
 
 A secret's name is its file's name, so `sync` and `audit` run without an age key and are safe
 in CI. No subcommand writes a secret's value: a rotation is the runbook in
@@ -55,12 +53,6 @@ from collections.abc import Sequence
 from lib.cli_help import ArgumentParser, error
 from lib.exit_codes import SECRET_ROTATION_BAD_ARGS
 from secrets_mgmt.consumers import tree_consumers
-from secrets_mgmt.git_dates import (
-    GitDatesUnavailable,
-    advance_last_rotated,
-    derived_rotation_dates,
-    rows_left_behind,
-)
 from secrets_mgmt.secrets_lib.secret_registry import (
     audit,
     registry_drift,
@@ -69,18 +61,6 @@ from secrets_mgmt.secrets_lib.secret_registry import (
 )
 from secrets_mgmt.secrets_lib.registry_model import RegistryError
 from secrets_mgmt.rotation_tools import REGISTRY_FILE, RotationTools
-
-# A LITERAL, and it must stay one: gen_doc_fragments.py reads it with `ast.literal_eval` and never
-# imports this module. `rotation_tools.DEFAULT_TIER_DAYS` holds the same table for
-# secret_registry.py, which may not import this file.
-TIER_DAYS = {
-    "assisted": 365,
-    "internal": None,
-    "external": 365,
-    "external-90d": 90,
-    "pinned": 730,
-    "ignore": None,
-}
 
 # BACKTICKS ARE LOAD-BEARING: `reference/scripts.py` classifies a script as scheduled when a
 # scheduled script's text invokes it, and a line with a backtick reads as prose citing a command.
@@ -115,21 +95,15 @@ def cmd_consumers(args: argparse.Namespace) -> int:
 
 
 def cmd_sync(_args: argparse.Namespace, tools: RotationTools) -> int:
-    """Reconcile the registry with the store and git, save it, and print what changed."""
+    """Reconcile the registry with the store, save it, and print what changed."""
     reg = tools.load_registry()
     added, dropped = sync(reg, tools.sops_names(), tools.today(), tools.tier_days)
-    advanced = advance_last_rotated(reg, derived_rotation_dates(tools))
     tools.save_registry(reg)
-    print(
-        "sync: %d added, %d dropped, %d dated from git"
-        % (len(added), len(dropped), len(advanced))
-    )
+    print("sync: %d added, %d dropped" % (len(added), len(dropped)))
     for n in added:
         print("  + %-40s %s" % (n, reg.entries[n].tier))
     for n in dropped:
         print("  - %s" % n)
-    for name, old, new in advanced:
-        print("  ~ %-40s %s -> %s" % (name, old, new))
     return 0
 
 
@@ -171,9 +145,8 @@ def audit_summary(
 def cmd_audit(args: argparse.Namespace, tools: RotationTools) -> int:
     """Print each secret's rotation status and its summary line, and gate on drift.
 
-    Exits 1 when `--check` is given and the registry is out of sync with the store, a row
-    carries a tier `tier_days` has no entry for (`unknown_tiers`) or a row trails the date git
-    shows for its secret (`rows_left_behind`), and 1
+    Exits 1 when `--check` is given and the registry is out of sync with the store or a row
+    carries a tier `tier_days` has no entry for (`unknown_tiers`), and 1
     when `--verdict` is given and the audit reads down — the daily audit runs under a systemd
     timer whose `Restart=on-failure` reruns it every 30 min until it exits 0
     (homelab-secret-rotation-audit.service), and its wrapper writes the exit code as
@@ -228,24 +201,14 @@ def cmd_audit(args: argparse.Namespace, tools: RotationTools) -> int:
             % (", ".join(unknown), ", ".join(tools.tier_days))
         )
         return 1
-    if getattr(args, "check", False) and (
-        behind := rows_left_behind(reg, derived_rotation_dates(tools))
-    ):
-        error(
-            "git shows a later rotation than the registry records for %s — run %s and commit."
-            % (", ".join(behind), _SYNC)
-        )
-        return 1
     return 0
 
 
 def cmd_record(args: argparse.Namespace, tools: RotationTools) -> int:
     """Set `args.key`'s `last_rotated` to `args.last_rotated` and save the registry.
 
-    Moves the date in EITHER direction, unlike `advance_last_rotated`: here the operator is the
-    evidence. A key the registry lacks and a date after today are refused. Not the
-    `source: record` field — that marks a value SOPS only records; this records a DATE, for any
-    row.
+    Moves the date in either direction, because here the operator is the evidence. A key the
+    registry lacks and a date after today are refused.
     """
     reg = tools.load_registry()
     if args.last_rotated > tools.today():
@@ -267,7 +230,8 @@ def cmd_record(args: argparse.Namespace, tools: RotationTools) -> int:
 def cmd_rename(args: argparse.Namespace, tools: RotationTools) -> int:
     """Move the row of `args.old` to `args.new` and save the registry.
 
-    Refused when `old` has no row, or when `new` has one: `sync` ran first and dated it today.
+    Refused when `old` has no row, or when `new` has one: `secret.py set` or `sync` ran first
+    and dated it today.
     """
     reg = tools.load_registry()
     if args.old not in reg.entries:
@@ -275,8 +239,8 @@ def cmd_rename(args: argparse.Namespace, tools: RotationTools) -> int:
         return SECRET_ROTATION_BAD_ARGS
     if args.new in reg.entries:
         error(
-            "%s already has a row — restore %s from git, then run `rename` before `sync`"
-            % (args.new, REGISTRY_FILE)
+            "%s already has a row — restore %s from git, then run `rename` before "
+            "`secret.py set` and `sync`" % (args.new, REGISTRY_FILE)
         )
         return SECRET_ROTATION_BAD_ARGS
     reg.entries[args.new] = reg.entries.pop(args.old)
@@ -312,14 +276,13 @@ def build_parser() -> ArgumentParser:
     pa.add_argument(
         "--check",
         action="store_true",
-        help="exit non-zero if the registry is out of sync with the secrets' files or trails "
-        "their git history (CI gate)",
+        help="exit non-zero if the registry is out of sync with the secrets' files (CI gate)",
     )
     pa.set_defaults(func=cmd_audit)
     prec = sub.add_parser(
         "record",
         help="set one row's last_rotated to a date only the operator knows (an app-side "
-        "rotation) — unrelated to the `source: record` field",
+        "rotation)",
     )
     prec.add_argument("--key", required=True, help="the secret's name")
     prec.add_argument(
@@ -331,7 +294,7 @@ def build_parser() -> ArgumentParser:
     )
     prec.set_defaults(func=cmd_record)
     pren = sub.add_parser(
-        "rename", help="move one row to the secret's new name; run it before `sync`"
+        "rename", help="move one row to the secret's new name; run it before `set`"
     )
     pren.add_argument("old", help="the name the row has")
     pren.add_argument("new", help="the name of the secret's file")
@@ -346,9 +309,6 @@ def main(argv: Sequence[str] | None = None, tools: RotationTools | None = None) 
         return args.func(args, tools or RotationTools())
     except RegistryError as e:
         error("%s is malformed: %s" % (REGISTRY_FILE, e))
-        return 1
-    except GitDatesUnavailable as e:
-        error("git cannot date the secrets: %s" % e)
         return 1
 
 

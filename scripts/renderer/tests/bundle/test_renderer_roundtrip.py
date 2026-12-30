@@ -25,15 +25,9 @@ from renderer.renderer_lib.cluster import RenderedTag, render_tag
 from renderer.renderer_lib.flux_probe import RESOLVER_CORPUS, TYPES_FIXTURE_MANIFEST
 from renderer.renderer_lib.placeholders import (
     PlaceholderRender,
-    read_guard_map,
     render_placeholders,
 )
-from renderer.renderer_lib.roundtrip import (
-    compare_sides,
-    guarded_keys,
-    render_sides,
-    stub_passes,
-)
+from renderer.renderer_lib.roundtrip import compare_sides, render_sides
 
 # The scalar the pinned CLI v2.9.6 printed for each resolver corpus value, built as a
 # standalone `stringData` field; None where the build failed.
@@ -152,10 +146,16 @@ def _stub_once(tag: str, values: dict) -> RenderedTag:
     return copy.deepcopy(_STUBS[key])
 
 
-def _render_sides(root, tags, keys, passes, stub_render=_stub_once):
+def _render_sides(root, tags, keys, stubs, unguard=frozenset(), stub_render=_stub_once):
     """`render_sides`, reusing every render an earlier test in the module made."""
     return render_sides(
-        root, tags, keys, passes, stub_render, placeholder_render=_placeholder_once
+        root,
+        tags,
+        keys,
+        stubs,
+        unguard,
+        stub_render,
+        placeholder_render=_placeholder_once,
     )
 
 
@@ -193,19 +193,14 @@ def test_a_substitute_value_changed_by_one_byte_is_flagged(
     assert "configarr: Secret/homelab/configarr-config differs" in printed
 
 
-def test_a_standalone_use_outside_the_map_is_flagged_in_the_0123_pass(
+def test_an_unguarded_standalone_use_is_flagged_in_the_0123_pass(
     flux_on_path, tmp_path, capsys
 ):
-    # With `email` dropped from the map, `${email}` takes `0123`. Substituted, it loses the
-    # template's quotes and changes type, which the R1 stubs never show. Every other key
-    # keeps the committed map's cover, so the difference is `email`'s alone.
-    without_email = {
-        tag: [key for key in keys if key != "email"]
-        for tag, keys in read_guard_map().items()
-    }
-    (tmp_path / "map.json").write_text(json.dumps(without_email))
+    # Unguarded, `${email}` takes `0123`. Substituted, it loses the template's quotes and
+    # changes type, which the R1 stubs never show. Every other standalone key stays in the
+    # guard, so the difference is `email`'s alone.
     out = tmp_path / "rt"
-    args = ("--role", "traefik", "--guard-map", str(tmp_path / "map.json"))
+    args = ("--role", "traefik", "--unguard", "email")
     assert _main("roundtrip", "--out", str(out), *args) == 1
     printed = capsys.readouterr().out.splitlines()
     assert printed[0].endswith(
@@ -321,11 +316,15 @@ def test_roundtrip_dropping_a_document_more_than_the_entries_is_flagged(
         )
         return rendered
 
-    keys = secret_store.names()
-    passes = stub_passes(shadow_diff.stub_vars(), keys, guarded_keys(read_guard_map()))
-    sides = _render_sides(tmp_path / "rt", ["vault-mcp"], keys, passes, two_documents)
+    sides = _render_sides(
+        tmp_path / "rt",
+        ["vault-mcp"],
+        secret_store.names(),
+        shadow_diff.stub_vars(),
+        stub_render=two_documents,
+    )
 
-    report = compare_sides(sides, passes[0], flux_on_path)
+    report = compare_sides(sides, sides.passes[0], flux_on_path)
     assert report.differences == []
     assert report.exit_code() == 1
     assert (

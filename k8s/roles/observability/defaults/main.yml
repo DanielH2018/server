@@ -255,7 +255,7 @@ render_secrets:
     string_data:
       password: grafana_admin_password
       # Authelia holds only the pbkdf2 digest `grafana_oidc_client_secret_hash`, so rotate the two
-      # keys together.
+      # keys together: *OIDC client secrets* in docs/deploy/secret-rotation.md.
       oidc_client_secret: grafana_oidc_client_secret
   # File-mounted via password_file or credentials_file, keeping values out of the prometheus-config
   # ConfigMap.

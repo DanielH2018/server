@@ -197,7 +197,8 @@ def deployment(ctx: Context) -> Manifest:
         "kind": "Deployment",
         "metadata": {"name": "slskd", "namespace": ctx["k8s_namespace"]},
         "spec": {
-            # The config claim is ReadWriteOnce.
+            # The config claim is ReadWriteOnce, and the VPN killswitch iptables live in
+            # the pod's netns.
             **workload.spec_shell("Recreate"),
             "replicas": 1,
             "progressDeadlineSeconds": int(ROLLOUT_TIMEOUT.removesuffix("s")),

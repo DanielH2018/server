@@ -169,7 +169,8 @@ def deployment(
         "metadata": {"name": app, "namespace": ctx["k8s_namespace"]},
         "spec": {
             # The config claim is ReadWriteOnce, so a rolling update deadlocks: the new pod
-            # waits for a volume the old pod has not released.
+            # waits for a volume the old pod has not released. Two instances would also
+            # double-run the import jobs.
             **workload.spec_shell("Recreate"),
             "replicas": 1,
             "progressDeadlineSeconds": int(rollout_timeout.removesuffix("s")),

@@ -378,8 +378,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--strategy",
         choices=STRATEGIES,
         default="RollingUpdate",
-        help="Deployment strategy. Recreate means a downtime gap on every deploy and has to "
-        "be allowlisted with a reason in tests/k8s/workloads/test_deploy_strategy.py.",
+        help="Deployment strategy. Recreate means a downtime gap on every deploy. Use it "
+        "exactly when the service mounts a ReadWriteOnce claim, or name an exception in "
+        "tests/k8s/workloads/test_deploy_strategy.py.",
     )
     parser.add_argument(
         "--priority-class", choices=PRIORITY_CLASSES, default="homelab-best-effort"
