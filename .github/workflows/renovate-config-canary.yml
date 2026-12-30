@@ -12,7 +12,8 @@ name: renovate-config-canary
 # publishes to npm ~8 times a day and the tarball 404s for a few minutes after each publish. The
 # script retries the install, and a daily run lands in one of those windows rarely.
 #
-# A red run here is on whatever SHA is master's head at 09:00 UTC, not that commit's verdict. No
+# A red run here is on whatever SHA is master's head when GitHub starts it, which can be hours
+# after the cron time, and it is not that commit's verdict. No
 # deploy gate reads this context (`ci_required_contexts` names only the prek gate), and it is
 # not a required merge context; the PR-scoped job in ci.yml is. A red run on master reaches the
 # operator through one GitHub issue, which `scripts/dev/scheduled_report.py` opens on a red run
@@ -23,7 +24,7 @@ name: renovate-config-canary
 # group below is keyed on the workflow name alone, so it never joins a ci.yml group.
 on:
   schedule:
-    - cron: "0 9 * * *" # 04:00 America/Chicago; nobody is landing, so a red run is not mistaken for a red merge
+    - cron: "0 9 * * *" # GitHub starts it hours late, so a red run can appear while sessions are landing
   workflow_dispatch: # after touching renovate.json on master, or when a Renovate major lands
 
 # One run at a time; the superseded run is cancelled, not queued, because no run here is a commit's

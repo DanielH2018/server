@@ -206,7 +206,7 @@ stays the CI selector. Never pass `--tmnet`.
 runner and with no selection. It finds a module whose row in the table is older than a dependency
 the module gained, which no selected run is told to run. It has a 90-minute `timeout-minutes`.
 
-- **It starts hours after its schedule.** The cron line says 09:30 UTC, and GitHub can start a
+- **It starts hours after its schedule.** The cron line says 01:30 UTC, and GitHub can start a
   scheduled run many hours late. A stale-row miss can therefore go unseen for more than a day.
 - **It grades no commit.** No job in it carries the name of the `prek` gate, so
   `hosts/lib/ci_verdict.py:ci_verdict` never reads it and a red sweep holds no landing (the
