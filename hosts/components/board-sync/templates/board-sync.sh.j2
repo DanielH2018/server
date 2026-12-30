@@ -7,9 +7,10 @@
 #
 # `findings.py sync-board` exits 1 when any one issue's board item fails. A schema problem
 # repeats every run, and a GitHub 5xx usually clears on the next, so exiting 1 on every failed
-# run would page hourly through OnFailure=. This script counts consecutive failed runs in
+# run would report failures that clear themselves. This script counts consecutive failed runs in
 # $STATE_DIRECTORY/failures and exits 1 on the PAGE_AT-th, then on every PAGE_EVERY-th after it:
-# one page after three hours, then one a day. A successful run resets the count.
+# one page after three hours, then one a day. SystemdUnitsFailed sends each page, because the
+# unit stays failed until the next hourly run. A successful run resets the count.
 set -u
 
 for arg in "$@"; do

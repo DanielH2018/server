@@ -2,10 +2,10 @@
 Description=Snapshot the per-PR pipeline timeline before its journal inputs rotate
 After=network-online.target
 Wants=network-online.target
-OnFailure={{ claude_code_sync_alert_unit }}
 
 [Service]
 Type=oneshot
+X-HomelabRerun=yes
 # The operator's user: in the adm group that reads the landing ledger and lander journal, holds the
 # `gh` token, and its ssh key reaches daniel-server. It writes only under ~/.local/state/pipeline-timeline/.
 User={{ sys_user }}

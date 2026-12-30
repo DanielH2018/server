@@ -744,8 +744,7 @@ does:
   the poller already started is not started again: its run crashed and paged. It ships in this
   mode.
 
-A poller failure pages through `homelab-claude-triage-poll-alert.service`, at most once an
-hour.
+A poller failure raises `SystemdUnitsFailed`.
 
 The mode is a literal in `templates/claude-triage-pins.j2`, on the approval floor. To change it, the
 operator approves a PR that sets the literal and its default. Before arming it again after a

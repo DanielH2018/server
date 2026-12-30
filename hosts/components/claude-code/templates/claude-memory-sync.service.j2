@@ -1,9 +1,9 @@
 [Unit]
 Description=Copy the Claude memory store from {{ inventory_hostname }} to {{ claude_code_memory_sync_target }}
-OnFailure={{ claude_code_sync_alert_unit }}
 
 [Service]
 Type=oneshot
+X-HomelabRerun=yes
 # This host's journald stores notice and above (MaxLevelStore=notice), so stdout logs at notice.
 SyslogLevel=notice
 # The copy authenticates with the owner's ssh key, and far-side files must stay owned by the same

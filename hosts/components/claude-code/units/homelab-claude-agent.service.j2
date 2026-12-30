@@ -2,7 +2,6 @@
 # or one of the files it installs changes.
 [Unit]
 Description=Give the {{ claude_code_agent_user }} agent user its groups, home, identity and clone
-OnFailure=homelab-alert@%n.service
 # The first run clones the repo and the dotfiles over HTTPS.
 Wants=network-online.target
 After=network-online.target
@@ -18,7 +17,7 @@ StartLimitBurst=10
 Type=oneshot
 # Active after a clean run, so reconcile's try-restart reruns it when its inputs change.
 RemainAfterExit=yes
-# RestartMode=direct skips the failed state between tries, so OnFailure= pages only on the last.
+# RestartMode=direct skips the failed state between tries, so SystemdUnitsFailed sees only the last.
 Restart=on-failure
 RestartMode=direct
 RestartSec=1min

@@ -22,11 +22,9 @@ updates it.
 
 - **The packaged units are named `homelab-*`**, such as `homelab-claude-rc.service` and
   `homelab-claude-clone-sync.timer`. A template that names a sibling unit reads the name from a
-  variable. `defaults/main.yml` gives the packaged names of the Remote Control host and the
-  cgroup metrics unit, and the two failure pages theirs:
-  `claude_code_rc_alert_unit` is `homelab-claude-rc-alert.service`, and
-  `claude_code_sync_alert_unit` is `homelab-retry@%n.service`, which runs the unit once more and
-  pages through `homelab-alert@` when it fails again. Two instanced alerts keep their names,
+  variable. `defaults/main.yml` gives the packaged names of the Remote Control host, the cgroup
+  metrics unit and the Remote Control host's failure page, `claude_code_rc_alert_unit`. Two
+  instanced alerts keep their names,
   `claude-stop-alert@` and `fanout-alert@`, because the dotfiles hook and the fan-out tooling
   start them by name.
 - **The agent user is declared to the users arm** in each host's `package.yml`, at uid 900 on
@@ -60,9 +58,7 @@ updates it.
 - **Triage's caps, users and paths are pinned in `hosts/components/claude-code/templates/claude-triage-pins.j2`**, for the
   same reason as the lander. Its controller, `claude-triage-ctl`, and its session user, `claude-triage`,
   are declared in `hosts/daniel-box/package.yml`, because triage ships only there. Every triage template imports it. The poller
-  is `homelab-claude-triage-poll`, and its page,
-  `hosts/components/claude-code/units/homelab-claude-triage-poll-alert.service`, keeps the
-  one-hour quiet window a poller failing every tick needs. `claude-triage@` and
+  is `homelab-claude-triage-poll`. `claude-triage@` and
   `claude-triage-report-alert@` keep their names, because the poller, the runner and the polkit
   rule start them by name.
 - **Root writes nothing in the agent's home that the agent could have replaced with a link.**
@@ -117,8 +113,8 @@ updates it.
   lets the operator and each agent user start. The StopFailure hook in the dotfiles repo runs as
   a user that cannot read the webhook, so it starts the instance, named by the error cause in
   `[a-z0-9_]+`. ENFORCED: `hosts/tests/claude_code/test_claude_stop_alert.py`.
-- **A timer that stops firing pages through a textfile, because `OnFailure=` sees only a failed
-  run**. The clone, dotfiles and memory syncs, the agent's worktree sweep, the triage
+- **A timer that stops firing pages through a textfile, because the failed-unit check sees only
+  a failed run**. The clone, dotfiles and memory syncs, the agent's worktree sweep, the triage
   poller, the fan-out ruling timer and the config render write `<unit>.prom` from the `ExecStartPost=` in `hosts/components/claude-code/templates/timer-textfile.j2`.
   `CheckNotReporting` pages a stale file on each host that arms the timer. The entry in
   `component.yml` holds the timer's period and the deadline. The triage poll is on no list, so its
@@ -358,7 +354,7 @@ two steps of one unit.
   (`hosts/components/claude-code/tests/test_claude_config_render.py::test_a_session_holding_the_config_defers_the_publish_and_keeps_its_file`).
 - **Evidence:** a `status=` line for each step under `journalctl -t claude-config-render`.
   `/var/lib/homelab-claude-config/current/source.json` names the published commit. A run
-  that fails twice pages through `homelab-alert@`, and `claude-config-render.prom` pages a timer that
+  that fails twice raises `SystemdUnitsFailed`, and `claude-config-render.prom` pages a timer that
   stopped (`CheckNotReporting`). A deferred publish exits 0 and still writes the
   file, so the file says the timer runs, not that the newest tag is published.
 - **Next-run review:** after a refused or long-deferred publish, compare `source.json` with
@@ -538,8 +534,8 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
   (`hosts/components/claude-code/tests/test_claude_triage_page.py::test_session_text_stays_inside_code_spans`).
   The unit writes a plain message first, which stands when the builder cannot read the record
   (`hosts/components/claude-code/tests/test_claude_triage_page.py::test_the_unit_posts_the_built_page_or_the_plain_one`).
-  A crash pages separately, and a poller failure pages at most once an hour
-  (`hosts/components/claude-code/units/homelab-claude-triage-poll-alert.service`). In shadow
+  A crashed run pages through `homelab-alert@`, and a failed poller raises
+  `SystemdUnitsFailed`. In shadow
   mode, `/var/lib/claude-triage-ctl/state/shadow.jsonl` and `journalctl -u homelab-claude-triage-poll` list each
   run the poller would have started
   (`hosts/components/claude-code/tests/test_claude_triage_poll.py::test_armed_mode_starts_a_run_and_shadow_mode_only_logs_it`). `claude-triage-poll.prom` pages a poller that stopped.
@@ -597,8 +593,8 @@ week. A host that lists the `claude-code` component lists
 - **Abort valves:** the pruner's own, as for the operator's sweep.
 - **Evidence:** `journalctl -u homelab-claude-worktree-sweep` holds the `--brief` lines. The
   unit imports no Healthchecks.io key, so the agent never holds it: a sweep that
-  fails twice pages through `homelab-alert@`, and `claude-worktree-sweep.prom` pages a timer that stopped.
-- **Next-run review:** after a `homelab-alert@` page, read the unit's `--brief` lines and
+  fails twice raises `SystemdUnitsFailed`, and `claude-worktree-sweep.prom` pages a timer that stopped.
+- **Next-run review:** after that alert, read the unit's `--brief` lines and
   check that no removed worktree held unlanded work before the next run.
 
 ## Autonomous-role contract (`claude-fanout-server-lander`, the rulings on server batches' PRs)
@@ -706,7 +702,7 @@ nobody ran the joiner was lost. This timer runs it daily as `ubuntu`.
   copy the last pull left, so a server down for maintenance costs no snapshot. A failed `gh`
   read fails the unit and pages.
 - **Evidence:** `journalctl -u homelab-claude-pipeline-timeline` holds the summary; a run
-  that fails twice pages Discord through `homelab-alert@`, and `claude-pipeline-timeline.prom` pages a
+  that fails twice raises `SystemdUnitsFailed`, and `claude-pipeline-timeline.prom` pages a
   timer that stopped (`CheckNotReporting`, a 174900-second deadline).
 - **Next-run review:** after a failed run, read the journal summary before the window runs
   out. A run must succeed within `claude_code_pipeline_timeline_days` minus one days, or the

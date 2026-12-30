@@ -31,8 +31,8 @@ whose verdict stays fresh for the unit's `DEADLINE_S` seconds.
 `homelab_checkout_head_info{sha}` names the commit the checkout is on once the run is over, after a
 refusal too. The Renovate agent's runner waits on it, because it cannot read the checkout.
 A refusal exits 0 with `homelab_check_success` 0, which CheckFailed pages on for as long
-as it lasts. A run that crashes exits 1, and the unit's `OnFailure=homelab-retry@%n.service`
-runs it again and pages when that run crashes too.
+as it lasts. A run that crashes exits 1, and `systemd-units-check` starts the unit again once
+(`X-HomelabRerun=yes`). `SystemdUnitsFailed` reports a unit that stays failed.
 
 Run: uv run --no-project --python <host_python_version> checkout_sync.py
 `--help` prints this text and exits 0.

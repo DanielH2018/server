@@ -1,9 +1,9 @@
 [Unit]
 Description=Restart the Claude Code Remote Control host to adopt a background auto-update
-OnFailure=homelab-retry@%n.service
 
 [Service]
 Type=oneshot
+X-HomelabRerun=yes
 # This host's journald stores notice and above (MaxLevelStore=notice), so stdout logs at notice.
 SyslogLevel=notice
 # DECIDED: a separate timer + `systemctl try-restart`, NOT RuntimeMaxSec= on

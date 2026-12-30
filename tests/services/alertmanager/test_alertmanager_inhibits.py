@@ -4,9 +4,9 @@
   as `ScrapeTargetDown`, so each holds that warning for its own jobs (ADR-0026).
 - `B2Unreachable` holds the two classes of `LonghornBackupHealthFailed` that a B2 refusal turns
   red, `errored-backups` and `failed-jobs`. Its other classes still page.
-- `homelab-claude-triage-poll.service` pages through its own OnFailure hook, and its
-  `SystemdUnitsFailed` then carries `paged_by`. That alert holds `ClaudeTriagePollNotReporting` on
-  the same origin. A stopped timer fails no unit, so the staleness alert still pages it.
+- A failed `homelab-claude-triage-poll.service` is a `SystemdUnitsFailed`, which holds
+  `ClaudeTriagePollNotReporting` on the same origin. A stopped timer fails no unit, so the
+  staleness alert still pages it.
 
 The table runs the rendered `inhibit_rules` through the evaluator in
 `test_alertmanager_host_check_inhibit.py`, which holds the `HostCheckOverdue` inhibit. Alertmanager
@@ -89,10 +89,7 @@ HELD = {
         {**target_down("blackbox-extra"), **ESCALATED},
     ),
     "flux-own-controller": (FLUX, target_down("flux", FLUX["instance"])),
-    "poll-failure-its-hook-paged": (
-        unit_failed(POLL_UNIT, paged_by="homelab-alert"),
-        POLL_STALE,
-    ),
+    "poll-failure": (unit_failed(POLL_UNIT), POLL_STALE),
 }
 STILL_PAGES = {
     **{
@@ -113,9 +110,8 @@ STILL_PAGES = {
         target_down("blackbox-ingress", alertname="IngressProbesMissing"),
     ),
     "flux-not-another-controller": (FLUX, target_down("flux", "10.42.1.206:8080")),
-    "poll-failure-no-hook-paged": (unit_failed(POLL_UNIT), POLL_STALE),
-    "another-unit-its-hook-paged": (
-        unit_failed("homelab-claude-memory-sync.service", paged_by="homelab-alert"),
+    "another-unit-failed": (
+        unit_failed("homelab-claude-memory-sync.service"),
         POLL_STALE,
     ),
 }

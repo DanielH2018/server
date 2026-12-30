@@ -1214,8 +1214,8 @@ tests:
                 rule.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetriagepollnotreporting
 
-  # The triage poll fails on every tick from 2m, after its clean run at 0, and its hook pages.
-  # The systemd-units check first sees the failure at 3m and writes paged_by, so
+  # The triage poll fails on every tick from 2m, after its clean run at 0.
+  # The systemd-units check first sees the failure at 3m, so
   # SystemdUnitsFailed fires at 13m, while ClaudeTriagePollNotReporting is still inside its
   # 7m `for` at 18m. The inhibit's source is firing before the pair fires at 19m.
   - interval: 1m
@@ -1224,7 +1224,7 @@ tests:
         values: '1x25'
       - series: 'homelab_check_last_run_timestamp_seconds{check="claude-triage-poll", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x25'
-      - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box", paged_by="homelab-alert", unit="homelab-claude-triage-poll.service"}'
+      - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box", unit="homelab-claude-triage-poll.service"}'
         values: '_x3 1x21'
     alert_rule_test:
       - eval_time: 12m
@@ -1238,7 +1238,6 @@ tests:
               instance: daniel-box
               job: node
               origin: daniel-box
-              paged_by: homelab-alert
               severity: warning
               service: daniel-box
               unit: homelab-claude-triage-poll.service
@@ -1264,7 +1263,7 @@ tests:
         values: '1x25'
       - series: 'homelab_check_last_run_timestamp_seconds{check="claude-triage-poll", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x25'
-      - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box", paged_by="homelab-alert", unit="homelab-claude-triage-poll.service"}'
+      - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box", unit="homelab-claude-triage-poll.service"}'
         values: '_x7 1x17'
     alert_rule_test:
       - eval_time: 16m
@@ -1278,7 +1277,6 @@ tests:
               instance: daniel-box
               job: node
               origin: daniel-box
-              paged_by: homelab-alert
               severity: warning
               service: daniel-box
               unit: homelab-claude-triage-poll.service

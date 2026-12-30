@@ -352,9 +352,9 @@ groups:
             of the node-exporter pod's `iscsi-sessions` container on {{ $labels.origin }}.
       # A stopped or disabled timer never fails the unit, so this rule alone pages it, 7m later
       # than with no hold.
-      # DECIDED: one page per fault. A poll that fails pages through its own OnFailure hook, and
-      # its SystemdUnitsFailed inhibits this rule. `for: 7m` lets that source fire first at every
-      # phase of the 5-minute systemd-units check, where `for: 5m` could page twice.
+      # DECIDED: one page per fault. A poll that fails is a SystemdUnitsFailed, which inhibits
+      # this rule. `for: 7m` lets that source fire first at every phase of the 5-minute
+      # systemd-units check, where `for: 5m` could page twice.
       - alert: ClaudeTriagePollNotReporting
         expr: |
           (

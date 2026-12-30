@@ -26,6 +26,8 @@ from validate.validate_lib.host_rules import inventory_hosts, jobs_of
 from lib.json_types import as_object
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
+from renderer.renderer_lib import host as host_mode
+from renderer.renderer_lib.host_manifest import UNIT_DIR
 
 MUTE = "weekly-reboot"
 BLACKHOLE = "blackhole"
@@ -458,16 +460,41 @@ def test_the_general_check_rules_page_for_every_host_and_severity():
     assert EXPECTED_CHECKS.items() <= {k: v for k, (v, _) in PAGING.items()}.items()
 
 
-def test_a_unit_failure_its_hook_already_paged_reaches_only_the_blackhole():
+def shipped_jobs() -> dict[str, bool]:
+    """Each service a host package ships, and whether it posts from its own homelab-alert@ hook.
+
+    An instanced unit is named by one instance of it, as `SystemdUnitsFailed` names it.
+    """
+    hook = "\nOnFailure=homelab-alert@%n.service\n"
+    jobs: dict[str, bool] = {}
+    for host in HOSTS:
+        package = host_mode.render_host(host)
+        for unit in package.units():
+            if unit.endswith(".service"):
+                text = package.files[str(UNIT_DIR / unit)][0].decode()
+                name = unit.replace("@.service", "@1.service")
+                jobs[name] = jobs.get(name, False) or hook in text
+    return jobs
+
+
+def test_the_jobs_that_page_from_their_own_hook_reach_only_the_blackhole():
     # fact: k8s/roles/observability/CLAUDE.md#`HostCheckOverdue` is the backstop, and a new host check needs a `checks:` entry
+    jobs = shipped_jobs()
+    hooked = {job for job, names_hook in jobs.items() if names_hook}
+    assert {
+        "homelab-builder.service",
+        "homelab-renovate-agent.service",
+        "homelab-claude-land@1.service",
+        "claude-triage@1.service",
+    } <= hooked
     failed = {
         "alertname": "SystemdUnitsFailed",
         "severity": "warning",
         "service": "daniel-box",
-        "unit": "homelab-builder.service",
     }
-    assert not_blackholed({**failed, "paged_by": "homelab-alert"}) == []
-    assert not_blackholed(failed) == WARNING_RECEIVERS
+    blackholed = {job for job in jobs if not not_blackholed({**failed, "unit": job})}
+    assert blackholed == hooked
+    assert not_blackholed({**failed, "unit": "apt-daily.service"}) == WARNING_RECEIVERS
 
 
 # Written out rather than read from health-gate-drill.yaml: the drill deletes that rule and keeps

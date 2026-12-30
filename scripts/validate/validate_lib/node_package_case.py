@@ -27,7 +27,7 @@ one fails inside the window would depend on the minute the case runs. A drop-in 
 shipped timer's every trigger to TIMER_FIRES; each timer still loads, gets its enable link and is
 started by reconcile, so a timer file a release cannot parse still fails here.
 
-The failure pages (`homelab-retry@`, `homelab-alert@`, `homelab-claude-rc-alert`) start only when another unit
+The failure pages (`homelab-alert@`, `homelab-claude-rc-alert`) start only when another unit
 fails, so a green run never delivers one. Their curl floor is recorded in
 `hosts/components/failure-alert/component.yml`.
 """

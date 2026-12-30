@@ -186,7 +186,6 @@ def test_the_unit_runs_as_the_agent_with_its_own_credential_and_a_clean_stop() -
     assert start.endswith("/opt/claude-triage/claude_triage_run.py %i")
     poll = render_component_text("claude-code", "claude-triage-poll.service.j2")
     assert directive(poll, "User") == [CTL_USER]
-    assert directive(poll, "OnFailure") == ["homelab-claude-triage-poll-alert.service"]
     (start,) = directive(poll, "ExecStart")
     assert start.endswith("/opt/claude-triage/claude_triage_poll.py")
 
