@@ -289,9 +289,10 @@ then `start` it.
 
 ### Updater poll memory peak
 
-`homelab-updater-poll` runs every 15 minutes (`updater_poll_interval`) and starts
+`homelab-updater-poll` runs every minute (`updater_poll_interval`) and starts
 `homelab-updater.service` only when the homelab repository publishes a newer package. The poll exists
 because an updater run with nothing to install peaked at 114 MB, on a board with about 167 MB free.
+An install costs more than the poll, and two publishes a few minutes apart can each start one.
 
 The limit for the poll is 23.8 MB, a quarter of the memory of an `apt-get` download. On 2026-11-03 it
 peaked at 11.4 MiB as root, and at 6.3 to 17.0 MiB in three unprivileged runs. The margin is modest,

@@ -3,8 +3,8 @@
 Description=Dispatch promote for master's newest green commit when the no-promotion window ends
 After=network-online.target
 Wants=network-online.target
-# A dispatch that fails twice pages once; promote.yml's late `schedule:` run still promotes the
-# window's commits. A second dispatch of the same commit promotes nothing new.
+# A dispatch that fails twice pages once; the window's commits then wait for the next merge. A
+# second dispatch of the same commit promotes nothing new.
 OnFailure=homelab-retry@%n.service
 
 [Service]

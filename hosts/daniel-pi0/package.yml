@@ -24,9 +24,8 @@
 # check imports.
 #
 # updater-poll starts homelab-updater.service once the builder publishes a newer version of a
-# package the Pi installs, so the Pi applies a change without waiting for the daily fire. It polls
-# every `updater_poll_interval` (hosts/daniel-pi0/vars.yml). The daily timer below stays the
-# fallback. No file here needs a credential.
+# package the Pi installs, so the Pi applies a change without waiting for the daily fire. The daily
+# timer below stays the fallback. No file here needs a credential.
 #
 # pi-wireguard is the backup VPN, the host's own WireGuard (ADR-0052). The Pi reads its two
 # secrets from their own files, under secrets/values/.
