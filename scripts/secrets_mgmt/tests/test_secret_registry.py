@@ -32,14 +32,14 @@ def _reg(*entries):
 
 
 BATCH = ["mb_%d_push_token" % i for i in range(30)]
-ROTATED_ON = dt.date(2026, 9, 5)  # one commit changed every name in the batch
+ROTATED_ON = dt.date(2026, 9, 5)  # every name in the batch was stored that day
 
 
 def test_same_day_batch_rotation_fans_due_dates_out_is_clean():
     """A batch rotation must not collapse the tier onto one due date.
 
-    `advance_last_rotated` snaps every secret one commit changed to that commit's date, so
-    `last_rotated` is identical across a batch. The spread has to come from the cadence, not from the stamp.
+    `secret.py set` dates every secret stored on one day alike, so `last_rotated` is identical
+    across a batch. The spread has to come from the cadence, not from the stamp.
     """
     due = [due_date(n, Entry("assisted", ROTATED_ON)) for n in BATCH]
     assert len(set(due)) >= 10, "30 secrets rotated on one day share too few due dates"

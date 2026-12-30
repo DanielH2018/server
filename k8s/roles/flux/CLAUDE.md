@@ -212,8 +212,8 @@ false green.
   `DanielH2018/dotfiles`, and a 90-day expiry. To rotate it, mint the
   replacement, set it with `gh secret set PROMOTE_TOKEN -R DanielH2018/server`, store the copy
   with `uv run python scripts/secrets_mgmt/secret.py set promote_token`, and commit
-  `secrets/values/promote_token.sops.env`. Then run `uv run python
-  scripts/secrets_mgmt/secret_rotation.py sync` and commit `secrets/secret_rotation.yml`.
+  `secrets/values/promote_token.sops.env` with `secrets/secret_rotation.yml`, where `set`
+  records the date.
   The copy's registry row (`secrets/secret_rotation.yml:entries.promote_token.tier`) is on the
   `external-90d` tier, so the audit flags it before the token expires.
 - **GitHub App credentials rotation (operator-only).** notification-controller posts commit
@@ -234,9 +234,8 @@ false green.
   (`tests/k8s/flux/test_flux_sync.py::test_the_github_status_provider_authenticates_as_a_github_app`). To
   rotate the private key, generate a new one in the App's settings and give the downloaded file
   to `uv run python scripts/secrets_mgmt/secret.py set flux_github_app_private_key` on its
-  stdin. Commit the changed file, run `uv run python scripts/secrets_mgmt/secret_rotation.py
-  sync`, and commit the registry. notification-controller reads the
-  Secret on each event, so no controller restarts.
+  stdin. Commit the changed file with the registry, where `set` records the date.
+  notification-controller reads the Secret on each event, so no controller restarts.
 
 ## The break-glass source form
 

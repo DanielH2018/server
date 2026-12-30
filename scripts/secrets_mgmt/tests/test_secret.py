@@ -6,6 +6,7 @@ Every case runs against the fixture repository of `_secret_tree.py`. No case rea
 Run: uv run pytest scripts/secrets_mgmt/tests/test_secret.py
 """
 
+import datetime as dt
 import io
 import json
 
@@ -17,7 +18,14 @@ from lib import secret_store, yaml_fast
 from lib.json_types import as_list, as_object
 from renderer.renderer_lib.environment import RenderError
 from secrets_mgmt import secret
+from secrets_mgmt.rotation_tools import load_registry
 from secrets_mgmt.sealed_file import file_recipients
+from secrets_mgmt.secrets_lib.registry_model import Entry
+
+
+# The day `set` reads as today, and the date every row of the fixture's registry starts with.
+TODAY = dt.date(2026, 9, 1)
+SEEDED = dt.date(2000, 1, 1)
 
 
 @pytest.fixture
@@ -27,7 +35,9 @@ def fixture(tmp_path):
 
 def _run(fixture, monkeypatch, *argv: str, stdin: str = "") -> int:
     monkeypatch.setattr("sys.stdin", io.StringIO(stdin))
-    return secret.main(list(argv), fixture.tree, fixture.render, fixture.run)
+    return secret.main(
+        list(argv), fixture.tree, fixture.render, fixture.run, lambda: TODAY
+    )
 
 
 def _keys_of(fixture, name: str) -> set[str]:
@@ -209,6 +219,46 @@ def test_set_refuses_what_cannot_be_written_and_leaves_no_file(
     before = fixture.snapshot()
     assert _run(fixture, monkeypatch, "set", name, stdin=value) == 1
     assert message in capsys.readouterr().err
+    assert fixture.snapshot() == before
+
+
+def _row(fixture, name: str) -> Entry:
+    return load_registry(fixture.tree.registry).entries[name]
+
+
+def test_set_registers_a_new_secret_dated_today(fixture, monkeypatch, capsys):
+    assert _run(fixture, monkeypatch, "set", "new_token", stdin="x") == 0
+    assert _row(fixture, "new_token") == Entry("assisted", TODAY)
+    assert "registered for rotation on tier `assisted`" in capsys.readouterr().out
+
+
+def test_set_dates_a_value_rewritten_for_the_same_readers_today(fixture, monkeypatch):
+    assert _run(fixture, monkeypatch, "set", "cluster_token", stdin="x") == 0
+    assert _row(fixture, "cluster_token") == Entry("external", TODAY)
+
+
+def test_set_keeps_the_date_when_the_readers_changed(fixture, monkeypatch, capsys):
+    _add_credential(fixture, "daniel-server", "cluster_token")
+    assert _run(fixture, monkeypatch, "set", "cluster_token", stdin="x") == 0
+    assert _row(fixture, "cluster_token") == Entry("external", SEEDED)
+    assert "last_rotated stays 2000-01-01" in capsys.readouterr().out
+
+
+def test_set_keeps_the_date_of_a_row_whose_file_is_new(fixture, monkeypatch):
+    # What `rename` leaves: the row carries the old date, and the new name has no file yet.
+    fixture.file("cluster_token").unlink()
+    fixture.referenced.remove("cluster_token")
+    assert _run(fixture, monkeypatch, "set", "cluster_token", stdin="x") == 0
+    assert _row(fixture, "cluster_token") == Entry("external", SEEDED)
+
+
+def test_set_refuses_on_a_malformed_registry_and_changes_nothing(
+    fixture, monkeypatch, capsys
+):
+    fixture.tree.registry.write_text("entries: [not, a, mapping]\n")
+    before = fixture.snapshot()
+    assert _run(fixture, monkeypatch, "set", "cluster_token", stdin="x") == 1
+    assert "`entries` is a mapping" in capsys.readouterr().err
     assert fixture.snapshot() == before
 
 

@@ -149,7 +149,7 @@ member. This table is generated from that column.
    `/config/config.xml` inside the pod if needed.
 3. `cloudflare_analytics_token`: a Custom token with exactly **Account → Account Analytics → Read**.
    Never give it write or R2 permissions, which would let the bridge hard-stop the bucket it guards:
-   the check pages and a person decides. Run `secret_rotation.py sync`, then smoke-test with
+   the check pages and a person decides. Store it with `secret.py set`, then smoke-test with
    `--once`: the unit tests mock the payload, so only the live run proves Cloudflare accepts the query
    and the token's scope. The check also reads the existing `r2_account_id` and `r2_bucket`.
    - **Break-glass stop:** a hard stop is a manual step, never routine. Revoke the key under

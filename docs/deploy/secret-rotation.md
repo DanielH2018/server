@@ -11,7 +11,7 @@ no verdict has arrived for 25 hours.
 Due dates are **staggered** by a deterministic per-name offset, so the registered secrets
 come due a few at a time across the year — never all on one day. The offset lives in the
 due-date calculation rather than in `last_rotated`, which is what makes it survive a
-rotation: a batch rotated in one commit carries one date, and a batch
+rotation: a batch stored on one day carries one date, and a batch
 that shared its stamp would otherwise share its next due date too. The offset only ever
 pulls a due date **earlier** than the tier cadence below, never later. The
 [Secrets reference](../reference/secrets.md) lists them, with each one's tier and due date.
@@ -19,21 +19,20 @@ pulls a due date **earlier** than the tier cadence below, never later. The
 ## Daily use
 
 ```bash
-uv run python scripts/secrets_mgmt/secret_rotation.py sync     # after adding, rotating or removing a secret
 uv run python scripts/secrets_mgmt/secret_rotation.py audit    # what's due / overdue, by tier
+uv run python scripts/secrets_mgmt/secret_rotation.py sync     # after removing a secret
 ```
 
-`sync` edits the (git-tracked) registry — **commit it**. It registers a new secret with
-today's date, deletes the row of a secret that has no file, and moves a row forward to the date
-git shows the secret's ciphertext last changed. Git shows a rotation only once it is committed, so
-run `sync` after that commit. The audit and the [Secrets reference](../reference/secrets.md) both read
-their dates from the registry alone, and neither writes it.
+`secret.py set` writes the (git-tracked) registry as it stores a value, so **commit the registry
+with the secret's file**. A new name gets a row dated today. A file rewritten for the same
+readers moves its row to today. A new file for a name that has a row, as after `rename`, leaves
+the date, and so does a change of readers. `sync` deletes the row of a secret that has no file,
+and adds a row for a secret that has none. The audit and the
+[Secrets reference](../reference/secrets.md) both read their dates from the registry alone, and
+neither writes it.
 
-`audit --check`, which the `secret-rotation-registry-sync` hook runs, fails when a row is more
-than 30 days older than the date git shows
-(`scripts/secrets_mgmt/git_dates.py:MERGE_GRACE`). The allowance is there because a squash merge
-dates the change to the day it merges. When git cannot date the secrets, as in a shallow clone,
-`sync` and `audit --check` exit 1 and `sync` writes nothing. The daily audit reads no git history.
+`audit --check`, which the `secret-rotation-registry-sync` hook runs, fails when a secret has no
+row, when a row names no secret, and when a row's tier is not in the table below.
 
 ## How a secret is stored
 
@@ -66,8 +65,9 @@ key and never the value (`docs/deploy/homelab-render.md`, *The standalone-value 
 its readers, and when a hand edit left it in the wrong format. It also fails when `secrets/`
 holds any other store beside `values/`.
 
-One gap remains. `sync` reads any new ciphertext as a rotation while the recipients stay the
-same, so a `set` that repeats the same value resets the secret's date.
+`set` reads no stored value, so two cases need a look. A `set` that repeats the same value
+moves the secret's date. A `set` that changes the value and the readers at once leaves the
+date, and `secret_rotation.py record` sets it.
 
 ## Storing a value from a prompt
 
@@ -89,9 +89,8 @@ A value can have several consumers Flux applies, as `peanut_password` does for h
 peanut, and a host package can read it too. All of them take the secret's one file, so there is
 no copy to refresh.
 
-1. Store the new value (*Storing a value from a prompt*, above) and commit the file.
-1. Run `uv run python scripts/secrets_mgmt/secret_rotation.py sync`, commit the registry and open
-   the PR.
+1. Store the new value (*Storing a value from a prompt*, above), commit the secret's file and
+   the registry, and open the PR.
 1. Land the PR with `land.sh`. It waits on the `cluster-vars` Kustomization and on every
    Kustomization that depends on it, and on the package of each host that reads the secret. Every
    pod that reads the secret restarts once, because its restart digest is the file's ciphertext.
@@ -107,14 +106,14 @@ name. Rename in one commit:
 
 1. Rename every consumer of the variable. The render fails on a name no secret has, so it finds a
    half-done rename.
+1. Run `uv run python scripts/secrets_mgmt/secret_rotation.py rename <old> <new>`, which moves the
+   registry row to the new name with its date and tier. Run it before `secret.py set`, which would
+   add a row for the new name dated today.
 1. Store the value under the new name (*Storing a value from a prompt*, above), and delete the
    old name's file.
-1. Run `uv run python scripts/secrets_mgmt/secret_rotation.py rename <old> <new>`, which moves the
-   registry row to the new name with its date and tier. Run it before `sync`, which deletes a row
-   whose secret has no file.
 
-A new file is no rotation evidence, so git's dates do not reset the secret's clock. Prove it with
-`secret_rotation.py audit --check` (registry drift) and `audit` (the date held).
+`set` leaves the date of a row whose file is new, so the secret's clock does not reset. Prove it
+with `secret_rotation.py audit --check` (registry drift) and `audit` (the date held).
 
 ## Retiring a secret
 
@@ -207,11 +206,11 @@ recovery key. `docs/recovery/break-glass.md` lists the key in its recovery kit.
   OIDC client secret. Rotating that credential replaces both values. `domain` left the store on
   2026-10-15 and is a variable in `estate/vars.yml`.
 
-`sync` gives a newly registered key its tier from one name rule in
+`secret.py set` and `sync` give a newly registered key its tier from one name rule in
 `scripts/secrets_mgmt/secrets_lib/secret_classify.py`: `*_user` and `*_username` are `ignore`,
 and every other key is `assisted`. A key that belongs in any other tier, or in `ignore` under
-another name, gets it by an edit to its `tier` in the registry after that `sync`, and `sync` preserves the edit. No job rotates
-a secret unattended. `audit --check` refuses a row whose tier is not in the table above, so a
+another name, gets it by an edit to its `tier` in the registry after that, and both preserve the
+edit. No job rotates a secret unattended. `audit --check` refuses a row whose tier is not in the table above, so a
 hand edit cannot register a tier that nothing audits.
 
 ### When a secret may be `internal`
@@ -483,8 +482,8 @@ the old credential still works. Each has a different mechanism:
   and re-sets both the repository secret and the SOPS copy together.
 
 Verify against the app, not the deploy: a login, an API call, a monitor past its grace window.
-`audit` cannot tell the cases apart — it derives `last_rotated` from the git history of
-the stored value, so committing the copy advances the date either way. Before calling any
+`audit` cannot tell the cases apart, because `set` dates the copy whether or not the app
+took the value. Before calling any
 rotation done, grep the key across `k8s/`, `hosts/`, `estate/` and `scripts/`, and ask whether
 a hit *writes* it to the app or only reads it. A single reader means SOPS holds a copy, so add
 its mechanism bullet above.
