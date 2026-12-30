@@ -151,6 +151,9 @@ findmnt -rn -o TARGET,SOURCE | grep <pvc-name>          # find the globalmount h
 sudo fstrim -v /var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io/<handle>/globalmount
 ```
 
+- **A trim empties a 16 MiB backup block only when nothing in it is in use.** A volume whose data is
+  spread over its blocks keeps nearly all of them. On 2026-12-30 a trim had taken Karakeep's disk
+  from 2.65 GB to 0.50 GB, and its next backup still held 171 blocks against 175.
 - **Snapshots pin the old blocks.** Rotation does not release them, because the snapshot under a
   pruned backup stays as the base of the next one. Delete the snapshots, remount, then trim, in that
   order. Under Flux, follow the five steps below, because Flux undoes a plain scale-down. ext4 skips block groups it has trimmed since the mount. A `rollout restart` is not a
@@ -349,6 +352,9 @@ however old their upload.
 
 - **It costs about four Class C calls a day:** the authorize, the bucket read and one listing
   page per 1,000 objects. Each retention update is Class A, which B2 does not meter.
+- **It sends an update again when B2 had the fault.** B2 answers a few updates in a thousand with a
+  500 or a 503. The sweep tries those again after 30 seconds and after 2 more minutes, and only an
+  object that every pass left refused fails the run.
 - **It adds no storage.** It uploads nothing. A block that Longhorn prunes leaves the listing,
   so its lock lapses within 7 days, and the lifecycle rule removes it as before.
 - **It declines and changes nothing** while the lock is off or unreadable. The

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the post-deploy setup that Ansible can't do (docs/recovery/host-bring-up.md §9).
+"""Verify the post-deploy setup that no deploy can do (docs/recovery/host-bring-up.md §9).
 
 Every step in §9 lives in an app's own database, and most of them fail SILENTLY —
 the container stays healthy while the feature behind it does nothing. This script

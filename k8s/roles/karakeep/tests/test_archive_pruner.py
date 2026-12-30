@@ -22,14 +22,13 @@ import karakeep_time_tagger
 ROLE = Path(__file__).resolve().parents[1]
 NOW = datetime(2026, 10, 12, 12, 0, tzinfo=UTC)
 ARGS = [
-    "--screenshot-days=30",
     "--delete-days=90",
     "--max-deletes=50",
     "--auto-tag=0-5m",
 ]
 
 
-def bookmark(bid, age_days, assets=()):
+def bookmark(bid, age_days):
     return {
         "id": bid,
         "title": bid,
@@ -40,7 +39,6 @@ def bookmark(bid, age_days, assets=()):
         .isoformat()
         .replace("+00:00", "Z"),
         "tags": [],
-        "assets": [{"id": aid, "assetType": t} for aid, t in assets],
     }
 
 
@@ -84,23 +82,20 @@ def run(api, *extra):
     return karakeep_archive_pruner.main([*ARGS, *extra], opener=api, now=NOW)
 
 
-def test_a_highlight_protects_a_bookmark_due_for_deletion_but_not_its_screenshot():
-    b = bookmark("b", 200, assets=[("s1", "screenshot")])
-    api = FakeKarakeep([b], highlighted=("b",))
+def test_a_highlight_protects_a_bookmark_due_for_deletion():
+    api = FakeKarakeep([bookmark("b", 200)], highlighted=("b",))
     run(api, "--apply")
-    assert api.deletes() == ["bookmarks/b/assets/s1"]
+    assert api.deletes() == []
 
 
 def test_a_dry_run_sends_no_delete():
-    api = FakeKarakeep(
-        [bookmark("old", 120), bookmark("mid", 40, assets=[("s1", "screenshot")])]
-    )
+    api = FakeKarakeep([bookmark("old", 120)])
     run(api)
     assert api.deletes() == []
 
 
 class StatefulKarakeep(FakeKarakeep):
-    """A FakeKarakeep whose DELETEs remove the bookmark or asset, so a second run sees the result."""
+    """A FakeKarakeep whose DELETEs remove the bookmark, so a second run sees the result."""
 
     @contextmanager
     def __call__(self, req, timeout, retry_seconds):
@@ -108,13 +103,8 @@ class StatefulKarakeep(FakeKarakeep):
             yield body
         if req.get_method() != "DELETE":
             return
-        parts = self.calls[-1][1].split("/")
-        if len(parts) == 2:
-            self.bookmarks = [b for b in self.bookmarks if b["id"] != parts[1]]
-        else:
-            for b in self.bookmarks:
-                if b["id"] == parts[1]:
-                    b["assets"] = [a for a in b["assets"] if a["id"] != parts[3]]
+        bid = self.calls[-1][1].removeprefix("bookmarks/")
+        self.bookmarks = [b for b in self.bookmarks if b["id"] != bid]
 
 
 def test_a_second_run_changes_nothing():
@@ -125,11 +115,9 @@ def test_a_second_run_changes_nothing():
     reached `--max-deletes` leaves work for the next, but that work is due whichever run takes it.
     """
     # fact: k8s/roles/karakeep/CLAUDE.md#The pruner's gate Job runs once per revision; a failed run holds it
-    api = StatefulKarakeep(
-        [bookmark("old", 120), bookmark("mid", 40, assets=[("s1", "screenshot")])]
-    )
+    api = StatefulKarakeep([bookmark("old", 120)])
     run(api, "--apply")
-    assert sorted(api.deletes()) == ["bookmarks/mid/assets/s1", "bookmarks/old"]
+    assert api.deletes() == ["bookmarks/old"]
     api.calls.clear()
     run(api, "--apply")
     assert api.deletes() == []
@@ -138,7 +126,7 @@ def test_a_second_run_changes_nothing():
 def test_max_deletes_caps_deletions_per_run_and_reports_the_rest_once(capsys):
     api = FakeKarakeep([bookmark(f"b{i}", 100) for i in range(4)])
     karakeep_archive_pruner.main(
-        ["--screenshot-days=30", "--delete-days=90", "--max-deletes=2", "--apply"],
+        ["--delete-days=90", "--max-deletes=2", "--apply"],
         opener=api,
         now=NOW,
     )

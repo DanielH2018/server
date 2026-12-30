@@ -1,4 +1,4 @@
-"""Properties of the archive pruner's `plan` over any mix of protections, ages and assets.
+"""Properties of the archive pruner's `plan` over any mix of protections and ages.
 
 Run: uv run pytest k8s/roles/karakeep/tests/test_archive_pruner_properties.py
 """
@@ -21,12 +21,11 @@ def stamp(moment):
 
 
 @st.composite
-def ages(draw, screenshot_days, delete_days):
+def ages(draw, delete_days):
     edges = [
-        timedelta(days=d) + s
-        for d in (screenshot_days, delete_days)
+        timedelta(days=delete_days) + s
         for s in (-SECOND, timedelta(0), SECOND)
-        if timedelta(days=d) + s >= timedelta(0)
+        if timedelta(days=delete_days) + s >= timedelta(0)
     ]
     return draw(
         st.one_of(
@@ -38,9 +37,8 @@ def ages(draw, screenshot_days, delete_days):
 
 @st.composite
 def worlds(draw):
-    """A library of bookmarks, the two rule thresholds, and the set of highlighted ids."""
-    screenshot_days = draw(st.integers(0, 120))
-    delete_days = draw(st.integers(screenshot_days, 240))
+    """A library of bookmarks, the delete threshold, and the set of highlighted ids."""
+    delete_days = draw(st.integers(0, 240))
     ids = draw(st.lists(st.text("abcdef", min_size=1, max_size=4), unique=True))
     bookmarks = [
         {
@@ -49,7 +47,7 @@ def worlds(draw):
             "archived": True,
             "favourited": draw(st.booleans()),
             "note": draw(st.one_of(st.none(), st.just(" \n\t"), st.text(max_size=3))),
-            "modifiedAt": stamp(NOW - draw(ages(screenshot_days, delete_days))),
+            "modifiedAt": stamp(NOW - draw(ages(delete_days))),
             "tags": draw(
                 st.lists(
                     st.fixed_dictionaries(
@@ -61,21 +59,11 @@ def worlds(draw):
                     max_size=3,
                 )
             ),
-            "assets": [
-                {"id": f"{bid}-{n}", "assetType": kind}
-                for n, kind in enumerate(
-                    draw(
-                        st.lists(
-                            st.sampled_from(("screenshot", "bannerImage")), max_size=3
-                        )
-                    )
-                )
-            ],
         }
         for bid in ids
     ]
     highlighted = draw(st.sets(st.sampled_from(ids))) if ids else set()
-    return bookmarks, screenshot_days, delete_days, highlighted
+    return bookmarks, delete_days, highlighted
 
 
 def protected(b, highlighted):
@@ -93,47 +81,15 @@ def due(b, now, days):
     return now - pruner.parse_ts(b["modifiedAt"]) >= timedelta(days=days)
 
 
-def run_plan(world):
-    bookmarks, screenshot_days, delete_days, highlighted = world
-    actions, _ = pruner.plan(
-        bookmarks,
-        NOW,
-        screenshot_days,
-        delete_days,
-        AUTO_TAGS,
-        highlighted.__contains__,
-    )
-    return actions
-
-
-def deleted(actions):
-    return [a.bookmark_id for a in actions if a.kind == "delete"]
-
-
 @given(worlds())
 def test_the_deletes_are_exactly_the_due_bookmarks_no_protection_covers(world):
-    bookmarks, _, delete_days, highlighted = world
+    bookmarks, delete_days, highlighted = world
+    deletions, _ = pruner.plan(
+        bookmarks, NOW, delete_days, AUTO_TAGS, highlighted.__contains__
+    )
     expected = [
         b["id"]
         for b in bookmarks
         if due(b, NOW, delete_days) and not protected(b, highlighted)
     ]
-    assert sorted(deleted(run_plan(world))) == sorted(expected)
-
-
-@given(worlds())
-def test_screenshots_are_detached_only_from_due_bookmarks_that_survive(world):
-    bookmarks, screenshot_days, _, _ = world
-    actions = run_plan(world)
-    gone = set(deleted(actions))
-    expected = {
-        (b["id"], a["id"])
-        for b in bookmarks
-        if b["id"] not in gone and due(b, NOW, screenshot_days)
-        for a in b["assets"]
-        if a["assetType"] == "screenshot"
-    }
-    detached = [
-        (a.bookmark_id, a.asset_id) for a in actions if a.kind == "detach-screenshot"
-    ]
-    assert sorted(detached) == sorted(expected)
+    assert sorted(d.bookmark_id for d in deletions) == sorted(expected)

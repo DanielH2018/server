@@ -1,17 +1,11 @@
 """Prune archived Karakeep bookmarks by age, through Karakeep's REST API.
 
-Two rules, both keyed on how long a bookmark has sat archived:
-
-- after `--screenshot-days`, detach its `screenshot` asset. The bookmark, its text and its
-  tags stay; Karakeep deletes the file as it detaches it (`Asset.detachAsset`).
-- after `--delete-days`, delete the bookmark outright, unless something a person put on it
-  protects it: favourited, a note, a highlight, or a tag a person attached.
+Once a bookmark has sat archived for `--delete-days`, the run deletes it, unless something a
+person put on it protects it: favourited, a note, a highlight, or a tag a person attached.
 
 Karakeep records no archive time. The age is `modifiedAt`, which the archive toggle sets
 (the bookmarks table's `$onUpdate`) and later tag or note edits set again. It can only be
-LATER than the archive moment, so this job can prune late but never early. Detaching an
-asset leaves `modifiedAt` alone (it deletes an `assets` row, not a `bookmarks` row), so the
-first rule does not restart the second rule's clock.
+LATER than the archive moment, so this job can prune late but never early.
 
 "A tag a person attached" is a tag whose `attachedBy` is `human`, minus `--auto-tag`. The
 time-tagger and Karakeep's own rules engine both attach through paths that record `human`, so
@@ -41,17 +35,15 @@ from bookmarks_api import Api, Opener
 from flux_job_connect import open_url
 
 # The fields the rules read. A bookmark missing any of them aborts the run.
-REQUIRED_FIELDS = ("id", "archived", "favourited", "modifiedAt", "tags", "assets")
+REQUIRED_FIELDS = ("id", "archived", "favourited", "modifiedAt", "tags")
 PAGE_SIZE = 100
 
 
 @dataclass(frozen=True)
-class Action:
-    kind: str  # "detach-screenshot" or "delete"
+class Deletion:
     bookmark_id: str
     title: str
     age_days: int
-    asset_id: str | None = None
 
 
 def list_archived(api: Api) -> list[dict]:
@@ -150,72 +142,55 @@ def manual_tags(bookmark: dict, auto_tags: frozenset[str]) -> list[str]:
 def plan(
     bookmarks: list[dict],
     now: datetime,
-    screenshot_days: int,
     delete_days: int,
     auto_tags: frozenset[str],
     has_highlights: Callable[[str], bool],
-) -> tuple[list[Action], list[str]]:
-    """Return the actions to take and one log line per bookmark a protection kept.
+) -> tuple[list[Deletion], list[str]]:
+    """Return the bookmarks to delete and one log line per bookmark a protection kept.
 
     `has_highlights(bookmark_id)` is called only for a bookmark otherwise due for deletion,
     since it costs one request each.
     """
-    actions, kept = [], []
+    deletions, kept = [], []
     for b in bookmarks:
         age = now - parse_ts(b["modifiedAt"])
-        age_days = age.days
+        if age < timedelta(days=delete_days):
+            continue
         title = display_title(b)[:80]
-        if age >= timedelta(days=delete_days):
-            reasons = []
-            if b["favourited"]:
-                reasons.append("favourited")
-            if (b.get("note") or "").strip():
-                reasons.append("has a note")
-            tags = manual_tags(b, auto_tags)
-            if tags:
-                reasons.append(f"manual tags {tags}")
-            if not reasons and has_highlights(b["id"]):
-                reasons.append("has highlights")
-            if not reasons:
-                actions.append(Action("delete", b["id"], title, age_days))
-                continue
-            kept.append(f"keep {b['id']} ({age_days}d) {title!r}: {', '.join(reasons)}")
-        if age >= timedelta(days=screenshot_days):
-            for asset in b["assets"]:
-                if asset.get("assetType") == "screenshot":
-                    actions.append(
-                        Action(
-                            "detach-screenshot", b["id"], title, age_days, asset["id"]
-                        )
-                    )
-    return actions, kept
-
-
-def apply_actions(
-    api: Api, actions: list[Action], apply: bool, max_deletes: int
-) -> None:
-    deletes = skipped = 0
-    for a in actions:
-        if a.kind == "delete":
-            if deletes >= max_deletes:
-                skipped += 1
-                continue
-            deletes += 1
-            path = f"bookmarks/{a.bookmark_id}"
+        reasons = []
+        if b["favourited"]:
+            reasons.append("favourited")
+        if (b.get("note") or "").strip():
+            reasons.append("has a note")
+        tags = manual_tags(b, auto_tags)
+        if tags:
+            reasons.append(f"manual tags {tags}")
+        if not reasons and has_highlights(b["id"]):
+            reasons.append("has highlights")
+        if reasons:
+            kept.append(f"keep {b['id']} ({age.days}d) {title!r}: {', '.join(reasons)}")
         else:
-            path = f"bookmarks/{a.bookmark_id}/assets/{a.asset_id}"
-        verb = "" if apply else "would "
-        print(f"{verb}{a.kind} {a.bookmark_id} ({a.age_days}d) {a.title!r}")
+            deletions.append(Deletion(b["id"], title, age.days))
+    return deletions, kept
+
+
+def delete_bookmarks(
+    api: Api, deletions: list[Deletion], apply: bool, max_deletes: int
+) -> None:
+    verb = "delete" if apply else "would delete"
+    for d in deletions[:max_deletes]:
+        print(f"{verb} {d.bookmark_id} ({d.age_days}d) {d.title!r}")
         if apply:
-            api.request("DELETE", path)
+            api.request("DELETE", f"bookmarks/{d.bookmark_id}")
     # One line, not one per bookmark: a first run over a backlog skipped 772.
+    skipped = len(deletions[max_deletes:])
     if skipped:
         print(
             f"deferred {skipped} deletes to later runs: --max-deletes {max_deletes} reached"
         )
 
 
-def summarise(bookmarks: list[dict], now: datetime, actions: list[Action]) -> None:
+def summarise(bookmarks: list[dict], now: datetime, deletions: list[Deletion]) -> None:
     ages = sorted((now - parse_ts(b["modifiedAt"])).days for b in bookmarks)
     print(f"archived bookmarks: {len(bookmarks)}")
     if ages:
@@ -223,8 +198,7 @@ def summarise(bookmarks: list[dict], now: datetime, actions: list[Action]) -> No
             f"days since modifiedAt: min {ages[0]}, median {statistics.median(ages)}, "
             f"max {ages[-1]}"
         )
-    for kind in ("detach-screenshot", "delete"):
-        print(f"{kind}: {sum(a.kind == kind for a in actions)}")
+    print(f"delete: {len(deletions)}")
 
 
 def main(
@@ -233,15 +207,12 @@ def main(
     now: datetime | None = None,
 ) -> int:
     p = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
-    p.add_argument("--screenshot-days", type=int, required=True)
     p.add_argument("--delete-days", type=int, required=True)
     p.add_argument("--auto-tag", action="append", default=[])
     p.add_argument("--max-deletes", type=int, required=True)
     p.add_argument("--connect-budget-seconds", type=int, default=120)
     p.add_argument("--apply", action="store_true")
     args = p.parse_args(argv)
-    if args.delete_days < args.screenshot_days:
-        p.error("--delete-days must not be shorter than --screenshot-days")
 
     api = Api(
         os.environ["KARAKEEP_API_URL"],
@@ -259,20 +230,19 @@ def main(
             api.request("GET", f"bookmarks/{bookmark_id}/highlights")["highlights"]
         )
 
-    actions, kept = plan(
+    deletions, kept = plan(
         bookmarks,
         now,
-        args.screenshot_days,
         args.delete_days,
         frozenset(args.auto_tag),
         has_highlights,
     )
     print("mode: " + ("apply" if args.apply else "dry run (no changes)"))
-    summarise(bookmarks, now, actions)
+    summarise(bookmarks, now, deletions)
     report_manual_tags(list_tags(api), frozenset(args.auto_tag))
     for line in kept:
         print(line)
-    apply_actions(api, actions, args.apply, args.max_deletes)
+    delete_bookmarks(api, deletions, args.apply, args.max_deletes)
     return 0
 
 

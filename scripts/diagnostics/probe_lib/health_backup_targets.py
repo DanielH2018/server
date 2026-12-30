@@ -1,9 +1,7 @@
 """The `probe.py health longhorn-backup` verdict: do the BackupTargets read available?
 
 The `longhorn-backup` role renders no workload, so the rollout gate has nothing to check. Its
-post-deploy question is the one the Ansible task `Check whether Longhorn can reach the backup
-target` answered: can Longhorn reach the store each armed target points at. Flux applies the
-tag, so the question moves here (H1.7b).
+post-deploy question is this one: can Longhorn reach the store each armed target points at.
 
 A target with a blank `backupTargetURL` is disarmed on purpose (`k3s_longhorn_backup_armed:
 false`), so it is named and skipped: a blank target is never `available`, and failing on it

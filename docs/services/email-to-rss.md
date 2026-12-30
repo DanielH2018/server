@@ -16,9 +16,9 @@ code change, run that workflow by hand from the fork's Actions tab. The fork's R
 *Continuous deployment* lists the three repository secrets the deploy job reads.
 
 **Renovate opens the Worker's dependency updates.** The fork's `renovate.json` groups minor and patch
-updates into one PR, once the release is 7 days old. Major updates open their own PRs. A person
-merges each PR, and the merge deploys. The file sets `forkProcessing`, because the hosted Renovate
-app skips a fork without it.
+updates into one PR. Renovate merges that PR once CI is green and the release is 7 days old. Major
+updates open their own PRs, which wait for a person. Every merge deploys the Worker. The file sets
+`forkProcessing`, because the hosted Renovate app skips a fork without it.
 
 **`wrangler.toml` is in neither repository.** It holds the KV namespace ids and the routes. The fork
 is public and gitignores the file, so the deploy job writes it from the fork's `WRANGLER_TOML`

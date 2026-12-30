@@ -1,7 +1,12 @@
 # Why Bedroom Bulb Commands Fail
 
 The three bedroom Hue bulbs take each command as one message to the Zigbee group `Bedroom Bulbs`.
-This page records an open fault and says how to measure it. From 2026-12-15 commands to the bulbs
+The group command landed on 2026-12-26 and keeps the bulbs in step: all 43 checks from 2026-12-27 to
+2026-12-29 agreed, and no bulb stayed on after an "off". The radio fault behind it is smaller but
+unexplained: 2.9 failed frames per 100 delivered on 2026-12-29, against 19.5 on 2026-12-25 and under
+1 on a healthy day.
+
+This page records that fault and says how to measure it. From 2026-12-15 commands to the bulbs
 failed far more often, two thirds of them to Right Light. The bulb often acts on the command, but its
 acknowledgement is lost, so Home Assistant keeps the old state. Over the same days the Zigbee
 coordinator's radio failed to deliver about one frame for every ten it delivered. The cause is not

@@ -247,7 +247,6 @@ def archive_pruner_cronjob(ctx: Context) -> Manifest:
     command = [
         "python3",
         "/script/karakeep_archive_pruner.py",
-        f"--screenshot-days={ctx['karakeep_k8s_pruner_screenshot_days']}",
         f"--delete-days={ctx['karakeep_k8s_pruner_delete_days']}",
         f"--max-deletes={ctx['karakeep_k8s_pruner_max_deletes']}",
         f"--connect-budget-seconds={ctx['karakeep_k8s_pruner_connect_budget_seconds']}",
@@ -526,8 +525,7 @@ def deployment(ctx: Context) -> Manifest:
         # Cloudflare edge keys the limit on the client rather than one bucket per edge.
         "TRUSTED_PROXIES": ",".join(ctx["cloudflare_ips"]),
         # No screenshots: each is new blocks in the data claim's weekly B2 backup, and the
-        # card falls back to the page's own preview image. The archive pruner drains the
-        # ones already stored.
+        # card falls back to the page's own preview image.
         "CRAWLER_STORE_SCREENSHOT": "false",
         # The app has only OpenAI and Ollama clients, so it reaches Claude through Anthropic's
         # OpenAI-compatible endpoint, which refuses INFERENCE_OUTPUT_SCHEMA=json.

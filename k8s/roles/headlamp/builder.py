@@ -58,15 +58,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     }
 
 
-def deferred(_ctx: Context) -> dict[str, list[Manifest]]:
-    """An empty document, so `headlamp-deferred` prunes the objects it applied.
-
-    Removing the function instead would delete the Kustomization, whose `deletionPolicy: Orphan`
-    leaves its objects live.
-    """
-    return {"rbac-observability.yaml": []}
-
-
 def verify(ctx: Context) -> dict[str, list[Manifest]]:
     """headlamp's negative self-test: the Job passes only while headlamp's fence refuses it.
 

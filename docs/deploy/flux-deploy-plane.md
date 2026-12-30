@@ -1558,8 +1558,7 @@ render publishes, and the publish job renders every published tag. The edges are
 - **`<tag>-deferred` depends on `<tag>`.** It also depends on the role that creates a
   namespace one of its documents names, by the same rule.
   `NAMESPACE_ROLE_VARS` in the same file maps `k8s_observability_namespace` to
-  `observability`, so `headlamp-deferred` and `netpol-baseline-deferred` wait on
-  `observability`.
+  `observability`, so `netpol-baseline-deferred` waits on `observability`.
 - **`cluster-vars`**, for a substituting directory, as above.
 - **`homelab-namespace`**, for a tag with a document in `k8s_namespace` in any of its
   directories. `bundle_ordering` passes that name, and the tag's `-snapshot`, `-prepull` and
@@ -2163,7 +2162,7 @@ A flux-owned service retires through its own render, in this order:
    that kind's files.** These kinds keep `deletionPolicy: Orphan`, so their objects outlive a
    Kustomization that leaves the bundle. The builder's `deferred(ctx)`, `verify(ctx)` or
    `precheck(ctx)` writes the kind's files. Keep the function and each file name it returns,
-   and map each name to an empty list, such as `return {"rbac-observability.yaml": []}`. The
+   and map each name to an empty list, such as `return {"networkpolicy-observability.yaml": []}`. The
    renderer writes a directory, and so a Kustomization, only for a kind that still has a file.
    The Kustomization then holds no object, and its inventory prune deletes the old ones.
    Deleting the function instead removes the Kustomization and leaves its objects behind, and
