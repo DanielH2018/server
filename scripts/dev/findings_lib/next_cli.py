@@ -1,6 +1,7 @@
 """The `next` subcommand: the issues a session may pick up, and a count of what it withholds.
 
-`findings_lib/claim.py:free_issues` decides the free set. This file prints it, with one
+`findings_lib/claim.py:free_issues` decides the free set. With nothing free, this file lists
+the waiting issues and asks for each reason to be checked. Otherwise it prints the set, with one
 line for the issues a date or a blocker withholds, one for the issues an operator hold
 withholds, and one for the issues an open project reserves, so no withheld issue leaves the
 view without a count. `--asks` lists each `operator-assist` issue's ask, the lines a
@@ -26,6 +27,12 @@ from dev.findings_lib.issue_model import (
 )
 from dev.findings_lib.milestone_cli import open_issues
 from lib.progress import count_line
+
+
+# Printed under the waiting issues when they are all that is left.
+_RECHECK = (
+    "nothing is free: check whether the reason still holds for each waiting issue"
+)
 
 
 def waiting_summary(rows: list[dict]) -> list[str]:
@@ -86,12 +93,14 @@ def cmd_next(args: argparse.Namespace, tools: FindingsTools) -> int:
     # Under `--json` the note goes to stderr: a waiting row inside the array would be claimed.
     tracked = tools.tracked()
     waiting_rows = waiting(issues, today=today, tracked=tracked)
+    recheck = not rows and bool(waiting_rows)
     held_back = (
         (
             [waiting_line(r, today) for r in waiting_rows]
-            if args.waiting
+            if args.waiting or recheck
             else waiting_summary(waiting_rows)
         )
+        + ([_RECHECK] if recheck else [])
         + held_summary(issues, issue_rows(issues, tracked), asks=args.asks)
         + reserved_summary(reserved)
     )
