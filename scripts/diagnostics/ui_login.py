@@ -15,7 +15,7 @@ Rather than drive the login form in a browser, this posts straight to Authelia's
 first-factor API and converts the returned session cookie into the JSON shape
 Playwright's `storageState` expects. That keeps the auth step in Python — matching
 every other script here — while the browsing itself stays entirely in Node's
-`@playwright/mcp`, so there is only ever one Chromium to install and keep current.
+`@playwright/mcp`, which runs the host's Google Chrome, so no second browser is installed.
 
 `keepMeLoggedIn` is what makes the file worth saving. The session config sets
 `inactivity: '5m'` and `expiration: '1h'`, so an ordinary login would go stale between

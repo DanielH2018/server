@@ -185,7 +185,7 @@ claude_code_agent_signing_key: "{{ claude_code_agent_user_home }}/.ssh/git_signi
 claude_code_homelab_ui_credentials: "{{ claude_code_agent_user_home }}/.config/homelab-ui/credentials.json"
 
 # User-scope registration, not .mcp.json: project scope waits for an approval a phone session cannot
-# give, and would start a second Chromium in every operator session.
+# give, and would start a second browser in every operator session.
 claude_code_agent_homelab_ui_enabled: false
 # `current` links to the unpacked Node, so the registration's NODE_BIN survives a Node bump;
 # npm's global prefix is that tree, so playwright-mcp lands in the same bin directory.
