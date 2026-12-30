@@ -7,10 +7,9 @@ claude_code_rc_enabled: true
 claude_code_rc_unit: homelab-claude-rc.service
 claude_code_cgroup_metrics_unit: homelab-claude-cgroup-metrics.service
 
-# claude-rc.service pages through its own alert unit; the other units run once more and then page
-# through the shared instanced alert.
+# claude-rc.service pages through its own alert unit: Restart=always starts it again before the
+# failed-unit check could find it failed.
 claude_code_rc_alert_unit: homelab-claude-rc-alert.service
-claude_code_sync_alert_unit: homelab-retry@%n.service
 
 # On-demand sessions get their own worktree under it; the pre-created session stays here.
 claude_code_rc_workdir: "{{ claude_code_operator_checkout }}"

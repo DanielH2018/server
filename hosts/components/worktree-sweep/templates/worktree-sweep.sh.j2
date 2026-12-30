@@ -46,7 +46,7 @@
 #
 # THE EXIT CODE IS THE VERDICT. The pruner exits 1 when a removal or a branch deletion failed.
 # A non-zero exit runs the script a second time, a minute later, and then fails the unit, which
-# pages through its OnFailure=. The unit writes the check's verdict after a clean run only, so a
+# SystemdUnitsFailed reports. The unit writes the check's verdict after a clean run only, so a
 # sweep that never ran pages as a check that stopped reporting.
 set -u
 

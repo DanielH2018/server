@@ -47,8 +47,7 @@ the second reading, and a check in CI refuses a new alert that has none:
 |---|---|---|---|
 | A Prometheus or Loki rule | `for:` plus the route's `group_wait` outlasts one reading | the `for:` | `scripts/validate/validate_lib/alert_retries.py`, in the alert-rule check |
 | A host check that writes a verdict | `recheck_if_down` runs the script again after 60 seconds, and only the second run reports | 1 minute plus one run | `scripts/renderer/renderer_lib/host_retries.py`, when the host package renders |
-| A host unit that fails | on daniel-box and daniel-server, `OnFailure=homelab-retry@%n.service` runs the unit again after 60 seconds, and pages if it fails again | 1 minute plus one run | the same render check |
-| An Ubuntu job that a timer starts, or a homelab job that no timer starts | the 5-minute `systemd-units` check starts the failed job again, once in 6 hours, and reports it until a run succeeds | none: `SystemdUnitsFailed` already holds 10 minutes | the same render check, for a homelab job without `X-HomelabRerun=yes`; an Ubuntu job needs nothing |
+| A host unit that fails | the 5-minute `systemd-units` check starts an Ubuntu job, or a homelab job marked `X-HomelabRerun=yes`, again once in 6 hours, and `SystemdUnitsFailed` reports it until a run succeeds. A unit with an `OnFailure=` hook gets no run from the check | none: `SystemdUnitsFailed` already holds 10 minutes | the same render check, for a homelab job; an Ubuntu job needs nothing |
 | A Claude user timer | the unit runs again after 60 seconds, and `unit-verdict` in the dotfiles repo writes only the second failure | 1 minute plus one run | the alert-rule check, and `tests/unit-verdict.test.js` in the dotfiles repo |
 | A monitor-bridge check | the next 5-minute cycle reads the source again before the rule's `for:` ends | the `for:` | the alert-rule check |
 | A Home Assistant phone alert | a `delay_on` on the template sensor, or a `for:` on the trigger | 30 seconds to 30 minutes | `k8s/roles/home-assistant/tests/alerts/test_phone_alerts_take_a_second_reading.py` |
@@ -139,6 +138,14 @@ rule that reads it owns its absence, and it follows the rules for the write and 
 Every producer writes the same HELP and TYPE lines for these. node_exporter drops a family whose
 lines differ from an earlier file's. Detail gauges may follow, with HELP and TYPE lines of their own.
 
+**The cause of a down verdict.** A check names it with a fixed short word, and the library writes
+it as `homelab_check_detail{check="<check>",detail="<word>"}` while the verdict is down. A shell
+check sets `CHECK_CAUSES`, and a Python check passes `causes=`. A word never holds free text or a
+file name, because the alert prints it in Discord. `CheckFailed`, `AideCheckFailed` and
+`RkhunterScanFailed` print the words as `Cause:` at the start of their description, and
+`LonghornBackupHealthFailed` names the word in its summary. `aide-check`, `rkhunter-check`,
+`checkout-sync` and `longhorn-backup-health` write one.
+
 **The write.** Take the verdict, then the timestamp, then write the file, then send any off-site
 ping, so a slow ping cannot age the timestamp. Write to a temporary file in the same directory
 whose name does not end in `.prom`, set mode 0644, then rename it. The collector runs as an unprivileged uid
@@ -177,20 +184,27 @@ exist. It also fires on a stale file that `CheckNotReporting` pages. An Alertman
 on `check` and `origin` mutes it wherever a `*NotReporting` rule fires, so it pages alone only for
 a check the host's list leaves out.
 
-`SystemdUnitsFailed` covers the other gap, a unit that fails with no hook or
-verdict of its own: host-maintenance's `systemd-units` check counts every failed system unit
-on each host every 5 minutes, and starts a failed job once more when a repeat is safe. It fires once per failed unit. A unit whose
-`OnFailure=` Discord hook had paged when the check first found it failed carries
-`paged_by="homelab-alert"` until it recovers. The hook is a `homelab-alert@` instance, the one a `homelab-retry@` hook
-starts, or the unit's own `homelab-<name>-alert.service`, and a page that the hook's rate limit
-skipped counts as paged. The label never changes mid-failure, because a changed label set would
-resolve the firing alert. A black-hole route in `templates/config/alertmanager.yml.j2`
-takes that label, so the unit pages once, and `WarningUnresolved` drops the label so its
-escalation still pages.
+`SystemdUnitsFailed` covers the other gap, a failed unit with no verdict of its own:
+host-maintenance's `systemd-units` check counts every failed system unit on each host every 5
+minutes, and starts a failed job once more when a repeat is safe. It fires once per failed unit.
 
-The triage poll's hook-paged `SystemdUnitsFailed` also inhibits `ClaudeTriagePollNotReporting`
-on the same `origin`, and that rule's `for: 7m` lets the source fire first at every phase of the
-5-minute check, so a poll that fails every tick pages once
+It is the one report of most failed host jobs, because they name no `OnFailure=` hook. A message
+arrives after about 25 minutes and repeats every 6 hours while the unit stays failed. A job that
+repairs itself posts nothing.
+
+Some jobs keep a `homelab-alert@` hook, which posts at once
+(`hosts/components/failure-alert/component.yml`). The builder, the signer and the promotion after
+the reboot window ring the phone. The Renovate agent, a Claude landing and a triage run are unsafe
+to run twice. A black-hole route in `templates/config/alertmanager.yml.j2` takes the
+`SystemdUnitsFailed` of each, so each posts once, and `WarningUnresolved` still escalates after
+48 hours
+(`tests/services/alertmanager/test_alertmanager_routing.py::test_the_jobs_that_page_from_their_own_hook_reach_only_the_blackhole`).
+The Remote Control host restarts without limit, so it never stays failed, and its own alert unit
+is its one report.
+
+The triage poll's `SystemdUnitsFailed` also inhibits `ClaudeTriagePollNotReporting` on the same
+`origin`, and that rule's `for: 7m` lets the source fire first at every phase of the 5-minute
+check, so a poll that fails every tick posts once
 (`tests/services/alertmanager/test_alertmanager_inhibits.py`). That
 rule is pending when `HostCheckOverdue` would fire, so `HostCheckOverdue` skips a check with a
 pending `*NotReporting` rule, and fires 2 minutes after that rule, held by it.
@@ -259,7 +273,7 @@ No other rule may name a check that is on the list, apart from the check's own `
 
 The list leaves these checks out:
 
-- `claude-triage-poll`: its rule holds 7 minutes so that the unit's own hook pages first.
+- `claude-triage-poll`: its rule holds 7 minutes so that `SystemdUnitsFailed` fires first.
 - The dotfiles user timers, the credential scan among them: chezmoi installs them, no host package
   knows them, and a missing file is legitimate. The scan's severity follows its exit status.
 - `iscsi-sessions` and `ghcr-mirror-pull`: sidecars of the `node-exporter`
@@ -469,8 +483,10 @@ critical, or it reads a window well over 15 minutes, as `ContainerOOMKilled`,
 Discord gets no resolved notice for a warning. A critical posts through the `discord`
 receiver, which sends both the firing and the resolved message. Every other alert posts through
 `discord-warnings`, the same webhook with `send_resolved: false`. No group holds both severities,
-because each critical route stops a critical before the warning route. Email is unchanged: it
-carries only critical alerts, resolved ones included. An escalated warning is a critical
+because each critical route stops a critical before the warning route. Email carries only
+critical alerts, and its receiver sends no resolved message either
+(`tests/services/alertmanager/test_alertmanager_routing.py::test_email_reports_no_resolved_alert`).
+So Discord alone says that a critical cleared. An escalated warning is a critical
 `WarningUnresolved`, so its resolved notice posts.
 `tests/services/alertmanager/test_alertmanager_routing.py::test_only_a_critical_posts_that_it_cleared`
 holds the split.
@@ -526,7 +542,7 @@ alerts that read the mapping and the inhibits that make one dead exporter page o
 *HostCheckOverdue and the systemd-units check* and *The installed check list*, earlier on this
 page, hold the full text. The entry matters because `HostCheckOverdue` cannot see a file that is
 gone.
-`tests/services/alertmanager/test_alertmanager_routing.py::test_a_unit_failure_its_hook_already_paged_reaches_only_the_blackhole`
+`tests/services/alertmanager/test_alertmanager_routing.py::test_the_jobs_that_page_from_their_own_hook_reach_only_the_blackhole`
 holds the route that keeps a hook-paged unit failure from paging twice.
 
 ## An Alertmanager config edit stays in Jinja raw blocks, and a rule group ships only once named

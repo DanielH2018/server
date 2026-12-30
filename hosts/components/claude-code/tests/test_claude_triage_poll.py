@@ -114,6 +114,52 @@ def test_an_unrouted_fall_is_skipped_once_and_never_makes_a_storm() -> None:
     assert episodes == []  # each skipped key stays open until it recovers
 
 
+def on_radio(*monitors: str) -> dict:
+    return {
+        f"alert:{m}:zigbee2mqtt": {"monitor": m, "service": "zigbee2mqtt"}
+        for m in monitors
+    }
+
+
+def opened(episodes: list[dict]) -> list[str]:
+    return [e["monitor"] for e in episodes if not e.get("skipped")]
+
+
+@pytest.mark.parametrize("apart", [False, True], ids=["same-poll", "later-poll"])
+def test_a_second_alert_on_a_service_being_diagnosed_opens_no_run(apart) -> None:
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
+    both = on_radio("CrashLooping", "ProbeFailed")
+    first = on_radio("CrashLooping") if apart else both
+    state, _ = advance({}, {})
+    state, _ = advance(state, first)
+    state, episodes = advance(state, first)
+    assert opened(episodes) == ["CrashLooping"]
+    if apart:
+        state, _ = advance(state, both)
+        state, episodes = advance(state, both)
+    assert [e["monitor"] for e in episodes if e.get("skipped") == "covered"] == [
+        "ProbeFailed"
+    ]
+    # Once the diagnosed alert recovers, the next fall on the service opens a run.
+    third = on_radio("ProbeFailed", "ZeroAvailable")
+    state, _ = advance(state, third)
+    _, episodes = advance(state, third)
+    assert opened(episodes) == ["ZeroAvailable"]
+
+
+@pytest.mark.parametrize("seen", ["skipped", "baseline"])
+def test_an_alert_that_opened_no_run_covers_nothing(seen) -> None:
+    routes = {"ProbeFailed": "triage"}
+    first = on_radio("CrashLooping")
+    state, _ = advance({}, first if seen == "baseline" else {}, routes=routes)
+    state, _ = advance(state, first, routes=routes)
+    state, _ = advance(state, first, routes=routes)
+    both = first | on_radio("ProbeFailed")
+    state, _ = advance(state, both, routes=routes)
+    _, episodes = advance(state, both, routes=routes)
+    assert opened(episodes) == ["ProbeFailed"]
+
+
 @pytest.mark.parametrize("gate", ["hold", "muted"])
 def test_a_hold_or_the_reboot_mute_defers_the_episode_until_it_lifts(gate) -> None:
     # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)

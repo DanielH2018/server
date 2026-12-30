@@ -79,7 +79,7 @@ Add the job to one line of that rule in `files/rules/scrape-targets.yaml`; `Scra
 The entry sits in the check's component, with its timer and an `about:` line, and `CheckFailed` and
 `CheckNotReporting` then page the check. Give it a rule only for a hold, a label or a series those
 two lack, and name that rule as `own_rule` (`hosts/tests/host_checks/test_expected_checks.py`)
-(`tests/services/alertmanager/test_alertmanager_routing.py::test_a_unit_failure_its_hook_already_paged_reaches_only_the_blackhole`).
+(`tests/services/alertmanager/test_alertmanager_routing.py::test_the_jobs_that_page_from_their_own_hook_reach_only_the_blackhole`).
 
 ## An Alertmanager config edit stays in Jinja raw blocks, and a rule group ships only once named
 

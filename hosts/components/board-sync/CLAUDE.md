@@ -17,8 +17,8 @@
 - **Required evidence, every run:** the count line `<n> issues: <x> updated, <y> unchanged, <z>
   failed` in the journal under `board-sync`, then one line per item it changed or could not
   change. A failed run adds `status=degraded <n> consecutive failed runs`. The third failed run
-  in a row exits 1, and OnFailure= pages Discord through homelab-alert, then every 24th after
-  it: a failure that lasts pages once a day, and one the next run clears pages never.
+  in a row exits 1, and so does every 24th after it. `SystemdUnitsFailed` reports each of those,
+  so a failure that lasts pages once a day, and one the next run clears pages never.
 - **Next-run review:** a page names homelab-board-sync.service. Read `journalctl -t board-sync`.
   A `board has no "Status" field` or `has no option` line means the board's schema moved, and
   recurs every hour until the board or board.py changes. Any other reason is gh or GitHub.

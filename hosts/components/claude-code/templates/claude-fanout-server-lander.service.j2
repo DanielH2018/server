@@ -2,10 +2,10 @@
 Description=Rule on the open PRs of finished daniel-server fan-out batches, and clean landed ones
 After=network-online.target
 Wants=network-online.target
-OnFailure={{ claude_code_sync_alert_unit }}
 
 [Service]
 Type=oneshot
+X-HomelabRerun=yes
 # The operator's user, because the batches' PRs are this account's, and review records are read
 # from its state directory on daniel-server.
 User={{ sys_user }}

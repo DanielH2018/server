@@ -33,19 +33,18 @@ def test_the_service_files_findings_as_sys_user_in_the_primary_checkout(package)
 
 
 @pytest.mark.parametrize(
-    ("job", "hook"),
+    ("job", "line"),
     [
-        # A homelab-retry@ instance starts the homelab-alert@ one when the second run fails.
-        pytest.param("backprop", "retry", id="weekly-backprop"),
-        pytest.param("board-sync", "alert", id="hourly-board-sync"),
-        pytest.param("promote-window-end", "retry", id="promotion-after-the-window"),
+        pytest.param("backprop", "X-HomelabRerun=yes", id="weekly-backprop"),
+        # No marker: a second run would count as the next failed run and clear the failure.
+        pytest.param("board-sync", "Type=oneshot", id="hourly-board-sync"),
+        pytest.param(
+            "promote-window-end",
+            "OnFailure=homelab-alert@%n.service",
+            id="promotion-after-the-window",
+        ),
     ],
 )
-def test_each_job_without_a_check_is_enabled_on_daniel_box_and_pages(
-    package, job, hook
-):
+def test_each_job_without_a_check_is_enabled_on_daniel_box(package, job, line):
     assert f"homelab-{job}.timer" in package.enable_links()
-    unit = _text(package, f"homelab-{job}.service")
-    assert f"OnFailure=homelab-{hook}@%n.service\n" in unit
-    for name in (hook, "alert"):
-        assert f"{UNITS}/homelab-{name}@.service" in package.files
+    assert f"\n{line}\n" in _text(package, f"homelab-{job}.service")

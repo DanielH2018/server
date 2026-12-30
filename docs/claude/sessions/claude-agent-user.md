@@ -682,6 +682,10 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   and in `shadow` mode appends it to `shadow.jsonl` with `"skipped": "unrouted"`. The table
   is pinned because widening it raises the runs a day the poller asks for, and a table the
   poller cannot parse routes nothing.
+- **One service gets one diagnosis at a time.** While the alert that opened an episode is
+  still down, a second routed alert on that service opens no run, and the poller records it as
+  `"skipped": "covered"`. A different fault on that service gets no diagnosis until the first
+  alert clears. Its alert still arrives.
 
   | Alert | Profile | What fell |
   |---|---|---|
@@ -739,8 +743,7 @@ does:
   the poller already started is not started again: its run crashed and paged. It ships in this
   mode.
 
-A poller failure pages through `homelab-claude-triage-poll-alert.service`, at most once an
-hour.
+A poller failure raises `SystemdUnitsFailed`.
 
 The mode is a literal in `templates/claude-triage-pins.j2`, on the approval floor. To change it, the
 operator approves a PR that sets the literal and its default. Before arming it again after a

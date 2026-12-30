@@ -1,6 +1,5 @@
 [Unit]
 Description=Remove the {{ claude_code_agent_user }} agent user's merged worktrees, repair its git object store
-OnFailure=homelab-alert@%n.service
 Wants=network-online.target
 After=network-online.target
 

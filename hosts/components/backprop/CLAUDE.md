@@ -40,7 +40,9 @@
   A write the register refuses because the operator closed or ruled on the finding prints a
   `refused:` line and is no failure. A signal whose source cannot be read prints `<signal>:
   unreadable: <reason>`, the others still run, and the run exits 75, unless a write also
-  failed. Any non-zero exit makes OnFailure= page Discord through homelab-alert.
+  failed. `systemd-units-check`
+  starts a run that exited non-zero again once, and `SystemdUnitsFailed` reports a unit that stays
+  failed.
 - **Next-run review:** a page names homelab-backprop.service. Read `journalctl -t backprop`.
   A `failed:` line means that write may be missing from the register, and the text after it is
   what `findings.py` printed. A failed `open` may still have created its issue, so run

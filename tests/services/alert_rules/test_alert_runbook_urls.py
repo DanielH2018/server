@@ -47,6 +47,12 @@ RULE_FILES = sorted(K8S_ROLES.glob("*/files/rules/*.yaml"))
 RULE_TESTS = sorted(K8S_ROLES.glob("*/tests/rules/*.test.yaml"))
 # Past this the notification turns into an essay on a phone; edge cases belong in the runbook.
 DESCRIPTION_CAP = 300
+# The query template that prints a failed check's homelab_check_detail words, and its longest
+# rendering of one word, which is what a reader gets.
+CAUSE = re.compile(
+    r'\{\{ with printf "homelab_check_detail.*?\}\}Cause: .*?\. \{\{ end -?\}\} ?'
+)
+CAUSE_RENDERED = "Cause: unexplained-changes. "
 # The longest rendered summary, in characters: one line of a notification listing many alerts.
 SUMMARY_CAP = 120
 # Non-vacuity: alerts whose summary source is a query template over SUMMARY_CAP.
@@ -166,9 +172,9 @@ def notification_problems(alerts: list[tuple[str, dict]]) -> list[str]:
         if critical and "runbook_url" not in annotations:
             problems.append(f"{where}: a critical rule with no runbook_url")
         # A host rule's placeholder reaches a reader as a host name, so it counts as the longest.
-        described = annotations.get("description", "").replace(
-            HOST_SERVICE, longest_host
-        )
+        described = CAUSE.sub(
+            CAUSE_RENDERED, annotations.get("description", "")
+        ).replace(HOST_SERVICE, longest_host)
         length = len(described)
         if length > DESCRIPTION_CAP:
             problems.append(

@@ -17,8 +17,8 @@
   same minute for the test.
 - **Abort valves:** a CI run list that does not name a 40-hex commit dispatches nothing.
   `Persistent=false` keeps a daniel-box that was down at the minute from dispatching at boot.
-  A failed read or dispatch runs once more after a minute (`homelab-retry@`). After that the next
-  merge is the fallback.
+  A failed read or dispatch runs once more after a minute (`Restart=` with `RestartMode=direct`).
+  After that the next merge is the fallback.
 - **Required evidence, every run:** one `status=up dispatched promote for <sha>` line, or a
   `status=down` line naming the read or dispatch that failed, in `journalctl -t
   promote-window-end`, and the dispatched run in `ghread run list --workflow promote.yml`.

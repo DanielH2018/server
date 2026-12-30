@@ -205,7 +205,6 @@ files:
   - {src: templates/claude-triage-session.service.j2, dst: /usr/lib/systemd/system/homelab-claude-triage-session.service, when: "claude_code_agent_user_enabled and claude_code_triage_enabled"}
   - {src: templates/claude-triage-poll.service.j2, dst: /usr/lib/systemd/system/homelab-claude-triage-poll.service, when: "claude_code_agent_user_enabled and claude_code_triage_enabled"}
   - {src: templates/claude-triage-poll.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-triage-poll.timer, when: "claude_code_agent_user_enabled and claude_code_triage_enabled"}
-  - {src: units/homelab-claude-triage-poll-alert.service, dst: /usr/lib/systemd/system/homelab-claude-triage-poll-alert.service, when: "claude_code_agent_user_enabled and claude_code_triage_enabled"}
   - {src: templates/50-claude-triage.rules.j2, dst: /usr/share/polkit-1/rules.d/50-claude-triage.rules, when: "claude_code_agent_user_enabled and claude_code_triage_enabled"}
 units:
   # A restart drops every session the host runs, so a changed unit waits for the operator.
@@ -341,6 +340,9 @@ legacy:
   - path: /var/lib/node-exporter-textfile/homelab_triage_unrouted.prom
   - path: /var/lib/node-exporter-textfile/homelab_triage_undiagnosed.prom
     when: not (claude_code_agent_user_enabled and claude_code_triage_enabled)
+  # The stamp of the triage poll's own alert unit, then its empty state directory.
+  - path: /var/lib/homelab-claude-triage-poll-alert/delivered
+  - path: /var/lib/homelab-claude-triage-poll-alert
   # The flag file of the agent's one-time memory copy, which `claude-agent-home` wrote.
   - path: /var/lib/homelab/claude-agent-memory-stale
 lines:
@@ -362,7 +364,6 @@ lines:
 # How these take a second reading before they page (host_retries.py).
 second_reading:
   homelab-claude-rc.service: Its alert unit waits a minute and pages only if the host has not stayed up.
-  homelab-claude-triage-poll.service: Its alert unit runs the poll again and pages only if that run fails.
 # These page on their first failure (host_retries.py).
 one_failure_pages:
   homelab-claude-land@.service: A landing merges and deploys, and land.sh retries its own reads.
