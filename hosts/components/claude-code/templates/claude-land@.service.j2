@@ -3,10 +3,9 @@
 Description=Land the agent user's PR #%i
 After=network-online.target
 Wants=network-online.target
-# A failed landing pages Discord, and so does a refused one or exit 75, since nothing re-runs this
-# unit. A refusal for want of the operator's approval does not (`SuccessExitStatus=` below).
-# /var/lib/{{ pins.unit }}/<n>.verdict says why.
-OnFailure=homelab-alert@%n.service
+# A failed landing stays a failed unit, which SystemdUnitsFailed reports, and so does a refused one
+# or exit 75, since nothing re-runs this unit. A refusal for want of the operator's approval does
+# not (`SuccessExitStatus=` below). /var/lib/{{ pins.unit }}/<n>.verdict says why.
 
 [Service]
 Type=oneshot

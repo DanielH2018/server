@@ -222,12 +222,12 @@ lander. The checks and the merge live in `land.sh`, and the lander does not re-i
   as its own, so the `land-after-merge` skill works unchanged. The hand-off is a convenience, not
   a boundary: an agent that skips it has no privileges to land with. `cc-wait` is copied to the
   agent the way `claude_guard` is.
-- **A landing that fails pages Discord** through `OnFailure=homelab-alert@%n.service`,
+- **A landing that fails posts to Discord** as a `SystemdUnitsFailed`, about 25 minutes later,
   because the session that started it may be gone. So does a landing refused for
   any reason but the approval list, since nothing re-runs the unit.
 - **A refusal for want of the operator's approval leaves the unit inactive and pages
   nothing.** `land.sh` exits 77 for it alone, and the unit lists 77 in
-  `SuccessExitStatus=`, so `SystemdUnitsFailed` stays quiet too. The `land.sh` that handed
+  `SuccessExitStatus=`, so `SystemdUnitsFailed` stays quiet. The `land.sh` that handed
   the PR over reads the refusal from the verdict file and exits 77. A fan-out batch then
   ends `needs-input`, which pages on its own (`scripts/dev/fanout_lib/notify.py`). To land
   the PR through the lander, approve the head, then start `homelab-claude-land@<n>` again.
@@ -622,7 +622,7 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
 - **Every run leaves a record, a report and a page.** An inconclusive or timed-out run does too.
   The page is `claude-triage-report-alert@<episode>:<state>.service`, which holds the webhook. A
   polkit rule lets the controller start the page, the run and the session unit, in fixed shapes
-  only. A run that crashes pages through `OnFailure=homelab-alert@%n.service`.
+  only. A run that crashes raises `SystemdUnitsFailed`.
 - **The page says what the run found.** It names the alert, the cause and the suggested fix,
   each cut to a fixed length, and links that episode's report. A run with no diagnosis says so
   and links the report. The report unit reads the run's record as root and builds the link
@@ -691,7 +691,7 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   | `K8sDeploymentZeroAvailable` | `triage` | A Deployment with no available replica |
   | `K8sContainerCrashLooping` | `triage` | A crash-looping container |
   | `ScrapeTargetDown` | `triage` | A scrape target |
-  | `SystemdUnitsFailed` | `none` | A host unit. A failed triage unit raises it, and `homelab-alert@` already pages the unit |
+  | `SystemdUnitsFailed` | `none` | A host unit. A failed triage unit raises it, so a route would let one run open the next |
   | `ClaudeTriageNotDiagnosing` | `none` | Triage itself, which cannot diagnose its own failure |
   | `ScrapeTargetDown:daniel-pi0` | `none` | The Pi's scrape targets. They fall together when the Pi runs out of memory, and the session does not reach the Pi |
   | `ScrapeTargetFlapping:daniel-pi0` | `none` | The Pi's scrape flaps, for the same reason |
@@ -737,11 +737,10 @@ does:
   `/var/lib/claude-triage-ctl/state/shadow.jsonl`, with each unrouted fall beside them.
 - `armed` queues the episode in the inbox. Each poll starts the oldest queued episode when no
   run holds the runner's lock, so episodes run one after another. A queued episode whose run
-  the poller already started is not started again: its run crashed and paged. It ships in this
+  the poller already started is not started again, because its run crashed. It ships in this
   mode.
 
-A poller failure pages through `homelab-claude-triage-poll-alert.service`, at most once an
-hour.
+A poller failure raises `SystemdUnitsFailed`.
 
 The mode is a literal in `templates/claude-triage-pins.j2`, on the approval floor. To change it, the
 operator approves a PR that sets the literal and its default. Before arming it again after a

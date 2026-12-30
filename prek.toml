@@ -346,7 +346,6 @@ files = '''(?x)^(
   | hosts/components/claude-code/defaults/main\.yml
   | hosts/components/claude-code/templates/claude-triage-pins\.j2
   | hosts/components/claude-code/templates/sync-artifacts\.sh\.j2
-  | hosts/components/claude-code/units/homelab-claude-triage-poll-alert\.service
   | hosts/components/deploy-ui/files/deploy_ui\.html
   | hosts/components/docs-refresh/templates/docs-refresh\.sh\.j2
   | hosts/components/worktree-sweep/units/homelab-worktree-sweep\.timer

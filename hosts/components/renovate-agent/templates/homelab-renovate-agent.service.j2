@@ -4,7 +4,6 @@
 Description=Unattended Renovate agent (one headless Claude session over the open Renovate PRs)
 After=network-online.target homelab-secrets.service
 Wants=network-online.target homelab-secrets.service
-OnFailure=homelab-alert@%n.service
 
 [Service]
 Type=oneshot
@@ -16,7 +15,7 @@ Type=oneshot
 User={{ pins.ctl_user }}
 SupplementaryGroups={{ pins.user }}
 # Keep strictly above RUN_TIMEOUT_S plus the two `gh pr list` censuses: the runner's own timeout
-# should trip first, since this ceiling kills the cgroup and posts only the OnFailure alert.
+# should trip first, since this ceiling kills the cgroup and the runner posts no digest.
 TimeoutStartSec={{ pins.unit_timeout }}
 # `gh` and `git` are in /usr/bin; the controller has no ~/.local/bin.
 Environment=PATH=/usr/bin:/bin
@@ -43,7 +42,7 @@ ExecStart=/usr/bin/flock -n {{ pins.ctl_home }}/run.lock \
   /usr/lib/homelab/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} \
   /usr/lib/homelab/renovate-agent/renovate_agent.py
 # The same run's verdict for node_exporter's textfile collector (M6 batch B4). It runs only when
-# ExecStart exited 0. A crash or a blocked tree writes nothing: OnFailure pages it, and
+# ExecStart exited 0. A crash or a blocked tree writes nothing: SystemdUnitsFailed reports it, and
 # CheckNotReporting reads the silence.
 #
 # `+` runs this one line as root. This unit runs as the controller, which has no write on the

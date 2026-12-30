@@ -23,8 +23,8 @@ import pytest
 from lib import yaml_fast
 from lib.host_alerts import HOST_SERVICE, rule_hosts
 from validate.validate_lib.host_rules import inventory_hosts, jobs_of
-from lib.json_types import as_object
-from _helpers import K8S_ROLES
+from lib.json_types import as_object, as_object_list, text_or
+from _helpers import K8S_ROLES, REPO
 from _k8s_render import render_role_template
 
 MUTE = "weekly-reboot"
@@ -449,16 +449,31 @@ def test_the_general_check_rules_page_for_every_host_and_severity():
     assert EXPECTED_CHECKS.items() <= {k: v for k, (v, _) in PAGING.items()}.items()
 
 
-def test_a_unit_failure_its_hook_already_paged_reaches_only_the_blackhole():
+def phone_ringing_jobs() -> set[str]:
+    """The units whose failure page rings the phone, from the failure-alert component's drop-ins."""
+    path = REPO / "hosts/components/failure-alert/component.yml"
+    component = as_object(yaml_fast.safe_load(path.read_text()), path.name)
+    dropin = re.compile(r".*/homelab-alert@(.+[.]service)[.]service[.]d/[^/]+")
+    return {
+        match[1]
+        for entry in as_object_list(component["files"], "files")
+        if (match := dropin.fullmatch(text_or(entry["dst"])))
+    }
+
+
+def test_the_jobs_that_page_from_their_own_hook_reach_only_the_blackhole():
     # fact: k8s/roles/observability/CLAUDE.md#`HostCheckOverdue` is the backstop, and a new host check needs a `checks:` entry
+    jobs = phone_ringing_jobs()
+    assert "homelab-builder.service" in jobs
     failed = {
         "alertname": "SystemdUnitsFailed",
         "severity": "warning",
         "service": "daniel-box",
-        "unit": "homelab-builder.service",
     }
-    assert not_blackholed({**failed, "paged_by": "homelab-alert"}) == []
-    assert not_blackholed(failed) == WARNING_RECEIVERS
+    for job in sorted(jobs):
+        assert not_blackholed({**failed, "unit": job}) == [], job
+    other = {**failed, "unit": "homelab-backprop.service"}
+    assert not_blackholed(other) == WARNING_RECEIVERS
 
 
 # Written out rather than read from health-gate-drill.yaml: the drill deletes that rule and keeps

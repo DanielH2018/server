@@ -22,8 +22,9 @@
   The retention sweep's valve is the key: a key without `writeFileRetentions` blocks it.
 - **Required evidence, every run:** a check textfile that a Prometheus rule reads, and a
   Healthchecks.io ping. The retention sweep is the exception: only a run that exits 0 writes its
-  textfile, and it pings nothing. A failed run goes to `OnFailure=homelab-retry@`, and
-  `CheckNotReporting` pages a sweep that stopped.
+  textfile, and it pings nothing. `systemd-units-check` starts a failed run
+  again once, `SystemdUnitsFailed` reports one that stays failed, and `CheckNotReporting` pages a
+  sweep that stopped.
 - **Next-run review:** read `journalctl -t b2-retention` before widening the sweep's scope.
 
 ENFORCED: hosts/lib/tests/host_baselines/test_box_k3s_host_half.py, and the tests in this component's `tests/`.

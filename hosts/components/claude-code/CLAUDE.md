@@ -86,8 +86,8 @@ directory.
 
 - **That value reaches the alert unit through an `EnvironmentFile=`, never the unit body.**
 - **It pages a login dead at start, not one that dies mid-run**, which leaves the host `active`.
-- **A timer that stops firing pages through a textfile, because `OnFailure=` sees only a failed
-  run**: `ExecStartPost=` from `templates/timer-textfile.j2` writes `<unit>.prom`, and the timer's
+- **A timer that stops firing pages through a textfile, because the failed-unit check sees only a
+  failed run**: `ExecStartPost=` from `templates/timer-textfile.j2` writes `<unit>.prom`, and the timer's
   entry in `component.yml` holds its period and deadline. The triage poll is on no list. Its service
   derives the deadline from `claude_code_triage_poll_interval`, which must stay `<N>min`.
 - **The PR that disarms a timer adds a `legacy:` entry that removes its check file.** Otherwise

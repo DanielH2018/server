@@ -1,11 +1,11 @@
 [Unit]
 Description=Apply the operator's dotfiles to the {{ claude_code_agent_user }} agent user
-OnFailure={{ claude_code_sync_alert_unit }}
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=oneshot
+X-HomelabRerun=yes
 # This host's journald stores notice and above (MaxLevelStore=notice), so stdout logs at notice.
 SyslogLevel=notice
 # As the agent: chezmoi writes into its home, and git refuses a source another user owns.

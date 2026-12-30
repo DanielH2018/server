@@ -333,8 +333,8 @@ description says what it does. A check with more to say has a heading below.
   `/var/lib/node-exporter-textfile/<check>.prom`.
 - When the description names no unit, `checks:` in a `hosts/components/*/component.yml` names the
   check's timer.
-- Some units write a verdict only after a clean run. A failed run of one has already posted to
-  Discord through its `OnFailure` unit.
+- Some units write a verdict only after a clean run. A failed run of one raises
+  `SystemdUnitsFailed`.
 - `check="expected-checks"` means the host exports no list. Reinstall the host package if
   `/var/lib/node-exporter-textfile/homelab-expected-checks.prom` is missing on the host.
 - A check whose timer the package stops shipping leaves the list with that install. If its `.prom`
@@ -580,16 +580,11 @@ alert fires once per failed unit. For an Ubuntu timer job, or a unit that carrie
 - A summary that names no unit means the host wrote no `homelab_systemd_unit_failed` series.
   Either `systemctl` could not list the units (`journalctl -t systemd-units`), or the host's
   package predates the per-unit series. Run `systemctl --failed` on the host.
-- A unit that names `OnFailure=homelab-retry@%n.service`, which runs the unit once more before it
-  pages, or `OnFailure=homelab-alert@%n.service`, or its own
-  `homelab-<name>-alert.service` such as `homelab-claude-triage-poll-alert.service`, pages
-  Discord through that hook first. Once the hook delivers, the check labels the unit's
-  series `paged_by="homelab-alert"`, and Alertmanager sends this alert to its `blackhole`
-  receiver, which notifies nobody. A page that the hook's own rate limit skipped counts as
-  delivered, because the skip means the hook paged earlier in its window. The alert stays visible in Karma. The check's first run after the
-  failure decides the label, and the label holds until the unit recovers. If the hook has
-  not delivered by that run, the label stays off and this alert pages. After 48 hours the
-  alert still escalates to `WarningUnresolved`, which pages.
+- Most failed jobs reach Discord through this alert alone. The builder, the signer and the
+  promotion after the reboot window ring the phone from their own
+  `OnFailure=homelab-alert@%n.service` hook, so Alertmanager sends their `SystemdUnitsFailed` to
+  its `blackhole` receiver, which notifies nobody. The alert stays visible in Karma, and after 48
+  hours it still escalates to `WarningUnresolved`, which pages.
 
 ### `TextfileCollectorError`
 
@@ -856,9 +851,9 @@ The mirror runs every 15 minutes. `journalctl -t claude-dotfiles-mirror -n 1` th
 No `claude-triage-poll` verdict newer than 660 seconds reached Prometheus for 7 minutes, so the
 monitor triage poll has not completed a clean run.
 
-- The timer most likely stopped firing. A run that fails pages through its `OnFailure` unit,
-  and its `SystemdUnitsFailed` holds this alert through an Alertmanager inhibit. This alert
-  alone therefore means no run failed the unit.
+- The timer most likely stopped firing. A run that fails raises `SystemdUnitsFailed`, which
+  holds this alert through an Alertmanager inhibit. This alert alone therefore means no run
+  left the unit failed.
 - Read `systemctl status homelab-claude-triage-poll.timer` and `journalctl -u
   homelab-claude-triage-poll` on daniel-box.
 - If `claude_code_triage_enabled` is false on purpose, delete this rule.

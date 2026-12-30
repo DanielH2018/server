@@ -4,8 +4,7 @@ Description=Unattended triage of monitor episode %i, as the triage controller
 After=network-online.target
 Wants=network-online.target
 # A run that finishes pages through claude-triage-report-alert@<episode>:<state>.service, which the
-# script starts itself.
-OnFailure=homelab-alert@%n.service
+# script starts itself. A crashed run stays a failed unit, which SystemdUnitsFailed reports.
 
 [Service]
 Type=oneshot

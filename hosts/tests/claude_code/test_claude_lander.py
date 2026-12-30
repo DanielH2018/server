@@ -71,15 +71,12 @@ def test_the_unit_runs_land_sh_as_the_operator_from_the_primary_checkout() -> No
     assert land in argv and (REPO / "scripts/deploy_tools/land.sh").is_file()
 
 
-def test_every_failure_but_a_refusal_for_want_of_approval_fails_the_unit_and_pages() -> (
-    None
-):
+def test_every_failure_but_a_refusal_for_want_of_approval_fails_the_unit() -> None:
     """land.sh exits 1 for every other refusal, so accepting 1 would hide a real failure.
 
     Nothing re-runs the unit, and the session that asked may be gone.
     """
     assert directive(unit(), "SuccessExitStatus") == [str(LAND_NEEDS_APPROVAL)]
-    assert directive(unit(), "OnFailure") == ["homelab-alert@%n.service"]
 
 
 def test_land_sh_accepts_the_units_arguments_and_writes_the_verdict_where_the_session_reads() -> (
@@ -215,7 +212,6 @@ GRANT_SUBJECT = re.compile(
 )
 # Which of those may change without the operator, and why.
 SHIPPED_OFF_THE_FLOOR = {
-    "units/homelab-claude-triage-poll-alert.service": "a page with no input a run sets",
     "templates/claude-dotfiles-mirror.json.j2": "the repo, paths and deadline; the script "
     "that checks each tag's signature, and the signer's key, are on the list",
     "units/homelab-claude-dotfiles-mirror.service.j2": "it only starts that script",

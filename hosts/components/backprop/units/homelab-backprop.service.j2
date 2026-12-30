@@ -4,11 +4,11 @@ Description=File production signal that recurs past its weekly budget as finding
 After=network-online.target
 Wants=network-online.target
 # A weekly run, so a lasting failure pages once a week.
-OnFailure=homelab-retry@%n.service
 
 [Service]
 SyslogLevel=notice
 Type=oneshot
+X-HomelabRerun=yes
 User={{ sys_user }}
 WorkingDirectory=/home/{{ sys_user }}/server
 ExecStart=/home/{{ sys_user }}/.local/bin/uv run --quiet python scripts/dev/backprop.py all --file-findings

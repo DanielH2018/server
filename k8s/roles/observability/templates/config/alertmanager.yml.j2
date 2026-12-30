@@ -110,9 +110,10 @@ route:
     # A rule that runs in parallel with another pager carries shadow="true" and pages nobody.
     - matchers: ['shadow="true"']
       receiver: blackhole
-    # A unit whose OnFailure=homelab-alert@ hook already paged Discord carries paged_by;
-    # WarningUnresolved drops the label, so the 48h escalation still pages.
-    - matchers: ['paged_by="homelab-alert"']
+    # These three jobs ring the phone from their own OnFailure=homelab-alert@ hook
+    # (hosts/components/failure-alert), so their SystemdUnitsFailed posts nothing. The 48h
+    # escalation still pages.
+    - matchers: ['alertname="SystemdUnitsFailed"', 'unit=~"homelab-(builder|promote-window-end|repo-sign)[.]service"']
       receiver: blackhole
     # A drill alert fails a health gate on purpose and pages nobody, so it sits ahead of both
     # critical routes.
@@ -196,10 +197,10 @@ inhibit_rules:
   # No `equal` list: one target, and the source's absent() arm carries only `job`.
   - source_matchers: ['alertname="AutofixBridgeDown"']
     target_matchers: ['alertname="ScrapeTargetDown"', 'job="autofix-bridge"']
-  # A failing triage poll pages once through the unit's hook; a stopped timer fails no unit, so
-  # ClaudeTriagePollNotReporting still pages.
+  # A failing triage poll pages once, as its SystemdUnitsFailed; a stopped timer fails no unit,
+  # so ClaudeTriagePollNotReporting still pages.
   # `equal` names `origin` alone, because the source's `check` is `systemd-units`.
-  - source_matchers: ['alertname="SystemdUnitsFailed"', 'unit="homelab-claude-triage-poll.service"', 'paged_by="homelab-alert"']
+  - source_matchers: ['alertname="SystemdUnitsFailed"', 'unit="homelab-claude-triage-poll.service"']
     target_matchers: ['alertname="ClaudeTriagePollNotReporting"']
     equal: [origin]
   # Prometheus cannot see an inhibit, so a held warning still escalates into WarningUnresolved
@@ -216,7 +217,7 @@ inhibit_rules:
     equal: [job, instance]
   - source_matchers: ['alertname="AutofixBridgeDown"']
     target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ScrapeTargetDown"', 'job="autofix-bridge"']
-  - source_matchers: ['alertname="SystemdUnitsFailed"', 'unit="homelab-claude-triage-poll.service"', 'paged_by="homelab-alert"']
+  - source_matchers: ['alertname="SystemdUnitsFailed"', 'unit="homelab-claude-triage-poll.service"']
     target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ClaudeTriagePollNotReporting"']
     equal: [origin]
   # loki-homelab's ruler escalates a log warning with a WarningUnresolved copy of its own

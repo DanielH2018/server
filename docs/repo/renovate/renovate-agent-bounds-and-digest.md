@@ -432,7 +432,7 @@ is the one it is:
 - **`run_timeout_s`:** the wrapper's own kill, which still posts a digest naming
   the timeout.
 - **`unit_timeout`:** systemd's backstop. It kills the whole cgroup and posts
-  only the `OnFailure` alert, so it must never trip first.
+  no digest, so it must never trip first.
 - **`budget_usd`:** a runaway backstop, not a planned stop. See below.
 
 **The budget must not be the binding constraint.** The PR cap is what bounds a normal run; the
@@ -559,13 +559,13 @@ is disarmed. A skipped tick, and a session with no open PR of this repo, neither
 
 The unit's `ExecStartPost` writes the `renovate-agent` textfile verdict that
 `CheckNotReporting` reads. It runs only when the wrapper
-exited 0, so the rule reports silence and the `OnFailure` alert reports failure.
+exited 0, so the rule reports silence and `SystemdUnitsFailed` reports failure.
 
 **The quiet skip exits 0**, because no open PRs is the healthy steady state.
 `test_agent_logic.py::TestSkipExitCodes` pins it.
 
 **A crash records its own reason** (`report_crash`, called from the `__main__` guard). Silence
-plus an `OnFailure` page was not enough: the rule fired 28 hours later by deadman expiry with no
+plus a failed-unit alert was not enough: the rule fired 28 hours later by deadman expiry with no
 reason attached, which is what a host that is simply off looks like. The report writes a `crashed` line to the runs file
 and posts the exception text to Discord. The deadman stays as the backstop for a host that is
 genuinely off. The report is best effort and never re-raises, so a failed report cannot replace the

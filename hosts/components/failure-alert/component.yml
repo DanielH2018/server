@@ -1,32 +1,28 @@
-# The failure page every packaged unit can name with `OnFailure=homelab-alert@%n.service`. Once
-# it delivers, host-maintenance's systemd-units check labels the unit `paged_by="homelab-alert"`,
-# and Alertmanager blackholes that unit's SystemdUnitsFailed, so a failure pages once.
+# The failure page for a job whose failure rings the phone, named with
+# `OnFailure=homelab-alert@%n.service`. Every other failed unit is reported by SystemdUnitsFailed,
+# from host-maintenance's 5-minute systemd-units check, and names no hook. Alertmanager blackholes
+# that alert for the jobs listed here, so a failure pages once
+# (tests/services/alertmanager/test_alertmanager_routing.py).
 #
 # The unit loads one credential, `discord_alert_webhook`, from /run/credstore, where
 # `homelab-secrets.service` writes it. A host that lists this component lists `secrets-unit` too.
 # A failed delivery re-runs every five minutes until it succeeds, and the page ends
 # `Failed at <UTC time>`, the time of the first attempt.
 #
-# A unit that is safe to run twice names `OnFailure=homelab-retry@%n.service` instead. That
-# template runs the unit again after a minute and starts its homelab-alert@ page only when the
-# second run fails too. `scripts/renderer/renderer_lib/host_retries.py` refuses a unit that pages
+# A job that is safe to run twice takes its second reading before the page, from `Restart=` with
+# `RestartMode=direct`. `scripts/renderer/renderer_lib/host_retries.py` refuses a unit that pages
 # on one failure without a reason in its component.
 #
 # The alert needs a curl newer than 8.5. The unit passes the time and the webhook as
 # `--variable 'name@file'`, and curl 8.5.0 exits 26 on reading them, so the alert sends nothing.
 #
-# By default a page pings nobody, so a channel set to notify on mentions alone stays quiet. A job
-# with a `mention.conf` entry below pages with `@everyone`: a failed builder or signer stops host
-# packages reaching the hosts, and a failed window-end dispatch leaves the window's commits
-# unpromoted.
+# A page pings `@everyone` through its job's `mention.conf` entry below, and each job that names
+# this hook has one: a failed builder or signer stops host packages reaching the hosts, and a failed
+# window-end dispatch leaves the window's commits unpromoted.
 credentials:
   - discord_alert_webhook
 files:
   - {src: units/homelab-alert@.service, dst: /usr/lib/systemd/system/homelab-alert@.service}
-  - {src: units/homelab-retry@.service, dst: /usr/lib/systemd/system/homelab-retry@.service}
   - {src: units/mention.conf, dst: "/usr/lib/systemd/system/homelab-alert@homelab-builder.service.service.d/50-homelab-mention.conf"}
   - {src: units/mention.conf, dst: "/usr/lib/systemd/system/homelab-alert@homelab-repo-sign.service.service.d/50-homelab-mention.conf"}
   - {src: units/mention.conf, dst: "/usr/lib/systemd/system/homelab-alert@homelab-promote-window-end.service.service.d/50-homelab-mention.conf"}
-# How these take a second reading before they page (host_retries.py).
-second_reading:
-  homelab-retry@.service: It is the second run of the unit it names, and pages for that unit.

@@ -5,8 +5,7 @@
 # hosts' checkouts. The script sweeps `$HOME/server`, so the claude-code component's
 # homelab-claude-worktree-sweep.service runs it again as the agent user, in the agent's clone.
 #
-# A host that lists this component lists `failure-alert`, for the unit's OnFailure=, and
-# `check-lib`, which writes the check's verdict.
+# A host that lists this component lists `check-lib`, which writes the check's verdict.
 # The worktree holder scan's socket (`worktree-holders.socket`) is not part of this component.
 # It has its own `worktree-holders` component, which each host's package lists separately.
 #

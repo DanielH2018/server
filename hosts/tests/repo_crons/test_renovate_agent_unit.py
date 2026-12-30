@@ -78,10 +78,6 @@ def test_the_lander_pins_land_sh_to_renovates_prs() -> None:
     assert [pr.number for pr in renovate_agent._renovate_prs(listing)] == [1]
 
 
-def test_onfailure_pages(unit: str) -> None:
-    assert "homelab-alert@%n.service" in directive(unit, "OnFailure")
-
-
 def test_unit_timeout_sits_above_the_wrapper_timeout() -> None:
     """The wrapper's own kill must trip first — it posts a digest, where systemd's kill does not.
 
