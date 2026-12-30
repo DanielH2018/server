@@ -37,19 +37,23 @@ class BucketLock(NamedTuple):
     Attributes:
         readable: whether the key may read the setting, which takes `readBucketRetentions`.
         enabled: whether Object Lock is on.
+        default_retention: the mode of the bucket's default retention, "" when it has none.
     """
 
     readable: bool
     enabled: bool
+    default_retention: str
 
 
 def parse_bucket_lock(bucket: dict) -> BucketLock:
     """The lock setting of one `b2_list_buckets` entry."""
     lock = bucket.get("fileLockConfiguration") or {}
     value = lock.get("value") or {}
+    mode = (value.get("defaultRetention") or {}).get("mode")
     return BucketLock(
         readable=lock.get("isClientAuthorizedToRead") is True,
         enabled=value.get("isFileLockEnabled") is True,
+        default_retention="" if mode in (None, "none") else str(mode),
     )
 
 

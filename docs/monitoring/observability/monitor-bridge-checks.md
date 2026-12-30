@@ -96,16 +96,6 @@ internals page lists which checks each gate suppresses.
     next cycle confirms it, so after you free space the row can stay down for an hour. The message
     ends in `(checked Nh ago)`. A failed listing is not cached.
   - Behind `b2_reachable`. Empty credentials disable it.
-- **`b2_object_lock`** checks that bucket's Object Lock settings with two Class C calls
-  (`files/checks/b2.py:check_b2_object_lock`).
-  - **Down** when Object Lock is off or unreadable (the key lacks `readBucketRetentions`). Down when
-    the bucket has a default retention, because Longhorn sends no Content-MD5 header and every weekly
-    backup then fails. Down when the key Longhorn writes with holds `bypassGovernance`.
-  - **`up` does not mean any object is locked.** The `b2-retention` host check on daniel-box reports
-    whether the daily lock sweep ran.
-  - Every answer from B2 is cached: `up` for `B2_LOCK_PROBE_INTERVAL_S` (a day), `down` for an hour
-    once confirmed. Behind `b2_reachable`.
-  - The record is [Locked Backup Buckets](../../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md).
 - **`r2_usage`** watches R2's free tier through Cloudflare's GraphQL Analytics API. Cloudflare offers
   no spending cap on R2, so this threshold is the only limit.
   - **Down** past `R2_USAGE_MAX_PCT` (80) of 10 GB stored, 1M Class A or 10M Class B operations in

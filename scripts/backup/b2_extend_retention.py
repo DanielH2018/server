@@ -24,21 +24,20 @@ does not meter.
 WHAT IT TRIES AGAIN. B2 answers a few updates in a thousand with a fault of its own. The sweep
 sends those again after each wait in `RETRY_WAITS_S`, and only what the last pass left is a failure.
 
-EXIT CODES. 0 after a sweep or a decline, 1 when B2 refused an update or the key cannot extend
-a retention, 75 when the credentials,
+EXIT CODES. 0 after a sweep, 1 when B2 refused an update, when nothing could be locked, or when
+the bucket or the key departs from ADR-0041, 75 when the credentials,
 the authorize, the bucket read or the listing failed, or an update got no answer from B2. A run
 stops at the first unanswered call rather than wait out the timeout on every object. The timer's
 unit reads the code: only 0 writes the `b2-retention` check's verdict, and any other code runs the
 sweep once more and then posts to Discord.
 
-WHEN IT DECLINES. It changes nothing, prints a `declined:` line and exits 0 while the bucket's
-lock is off or unreadable. monitor-bridge's `b2_object_lock` row reports both, so the run counts
-as a good one. A bucket default retention does not stop the sweep, because the period is the
-sweep's own; the row reports the default as the fault.
+WHEN IT IS BLOCKED. It changes nothing, prints a `blocked:` line and exits 1 while the bucket's
+lock is off or unreadable, or while the key lacks `writeFileRetentions`. Every run fails until
+both are put right.
 
-WHEN IT IS BLOCKED. With the bucket locked but a key that lacks `writeFileRetentions`, it
-prints a `blocked:` line and exits 1, so every run fails until a key that can extend retention
-is in place.
+WHAT ELSE FAILS A RUN. A bucket default retention makes B2 refuse every Longhorn upload, and a
+key that holds `bypassGovernance` is not bound by the locks. The sweep still locks every object,
+because the period is its own, then names the fault and exits 1.
 
 Usage (the homelab-b2-retention timer runs it from the primary checkout):
     uv run python scripts/backup/b2_extend_retention.py
@@ -59,6 +58,7 @@ BACKUPSTORE_PREFIX = "longhorn/backupstore/volumes/"
 # A backup's lock file lives seconds; locking its version only keeps a hidden marker billed.
 LOCKS_SEGMENT = "/locks/"
 CAPABILITY = "writeFileRetentions"
+BYPASS_CAPABILITY = "bypassGovernance"
 # Shorter than the weekly prune age, so a pruned block's hidden version stays billed at most this long.
 RETENTION_DAYS = 7
 # B2's error code for a version that a prune removed between the listing and the update.
@@ -76,6 +76,19 @@ def lock_problem(lock: BucketLock) -> str:
     if not lock.enabled:
         return "Object Lock is off on the bucket"
     return ""
+
+
+def setting_faults(lock: BucketLock, capabilities: list[str]) -> list[str]:
+    """What departs from ADR-0041 without stopping the sweep."""
+    faults = []
+    if lock.default_retention:
+        faults.append(
+            f"the bucket has a {lock.default_retention} default retention, so B2 refuses "
+            "every Longhorn upload"
+        )
+    if BYPASS_CAPABILITY in capabilities:
+        faults.append(f"the key holds {BYPASS_CAPABILITY}, so no lock binds it")
+    return faults
 
 
 def lockable(files: list[dict]) -> list[dict]:
@@ -132,7 +145,7 @@ def run(
     """One sweep over an authorized session. Returns (exit code, summary line)."""
     lock = session.bucket_lock()
     if reason := lock_problem(lock):
-        return OK, f"{TAG}: declined: {reason}"
+        return FAILED, f"{TAG}: blocked: {reason}"
     if CAPABILITY not in session.capabilities:
         return FAILED, f"{TAG}: blocked: the key lacks {CAPABILITY}"
     files = lockable(session.list_files(BACKUPSTORE_PREFIX))
@@ -143,8 +156,11 @@ def run(
         f"{TAG}: extended {extended} of {len(files)} objects to {until}, "
         f"{gone} gone, {session.class_c} Class C"
     )
+    faults = setting_faults(lock, session.capabilities)
     if failures:
-        return FAILED, f"{line}; FAILED {len(failures)}: {failures[0]}"
+        faults.insert(0, f"{len(failures)} updates refused, first {failures[0]}")
+    if faults:
+        return FAILED, f"{line}; FAILED: {'; '.join(faults)}"
     return OK, line
 
 
@@ -156,7 +172,7 @@ def main(
     _now: Callable[[], float] = time.time,
     _sleep: Callable[[float], None] = time.sleep,
 ) -> int:
-    """Run one sweep. Exits 0 on a sweep or a decline, 1 on a refused update, 75 on an error."""
+    """Run one sweep. Exits 0 on a sweep, 1 on a failed one, 75 on an error."""
     ArgumentParser(description=(__doc__ or "").split("\n", 1)[0]).parse_args(argv)
     try:
         session = _session(

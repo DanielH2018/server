@@ -44,7 +44,6 @@ class IoConfig:
     R2_UPLOADS_MAX: float
     R2_PROBE_INTERVAL_S: float
     R2_STORAGE_UNREAD_MAX_S: float
-    B2_LOCK_PROBE_INTERVAL_S: float
     R2_S3_KEY_ID: str = field(repr=False)
     R2_S3_SECRET_KEY: str = field(repr=False)
     R2_LOCK_PROBE_INTERVAL_S: float
@@ -180,13 +179,11 @@ def io_config(
         # r2_classify_operations.
         R2_PROBE_INTERVAL_S=_num("R2_PROBE_INTERVAL_S", "1800"),
         R2_STORAGE_UNREAD_MAX_S=_num("R2_STORAGE_UNREAD_MAX_S"),
-        # A lock setting changes only by hand, and each read costs two Class C calls.
-        B2_LOCK_PROBE_INTERVAL_S=_num("B2_LOCK_PROBE_INTERVAL_S"),
         R2_S3_KEY_ID=_env_file("R2_S3_KEY_ID"),
         R2_S3_SECRET_KEY=_env_file("R2_S3_SECRET_KEY"),
         # How long check_r2_etcd_lock holds a verdict, either outcome: one canary a day.
         R2_LOCK_PROBE_INTERVAL_S=_num("R2_LOCK_PROBE_INTERVAL_S"),
-        # How long either lock row or the B2 storage row holds a DOWN verdict before it probes
+        # How long the R2 lock row or the B2 storage row holds a DOWN verdict before it probes
         # again.
         LOCK_DOWN_RETRY_S=_num("LOCK_DOWN_RETRY_S"),
         # The Age of ADR-0041's R2 lock rule over etcd-snapshots/, in days.
