@@ -25,6 +25,7 @@ from _aide_check_run import (
     CLEAN_REPORT,
     DIFF_REPORT,
     ERROR_REPORT,
+    _causes,
     _report,
     _run_check,
     _textfile,
@@ -88,11 +89,15 @@ def test_a_completed_check_writes_success_1_with_its_deadline(tmp_path):
 
 
 def test_an_error_exit_and_a_held_lock_each_write_success_0(tmp_path):
-    for name, held in (("error", False), ("held", True)):
+    for name, held, cause in (
+        ("error", False, "aide-error"),
+        ("held", True, "still-running"),
+    ):
         root = tmp_path / name
         root.mkdir()
         _run_check(root, ERROR_REPORT, rc=17, lock_held=held)
         assert _textfile(root, "aide-check")["homelab_check_success"] == "0", name
+        assert _causes(root, "aide-check") == [cause], name
 
 
 @pytest.mark.parametrize(

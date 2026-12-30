@@ -139,10 +139,12 @@ def row_problems(rule_groups: dict[str, list[dict]]) -> list[str]:
 
 
 def inhibits_of(config: dict, gate: Gate) -> list[dict]:
+    """The inhibits that hold back the gate's dependents, which a `requires` label marks."""
     return [
         i
         for i in config.get("inhibit_rules", [])
         if f'alertname="{gate.alert}"' in i.get("source_matchers", [])
+        and any(m.startswith("requires=") for m in i.get("target_matchers", []))
     ]
 
 

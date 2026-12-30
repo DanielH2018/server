@@ -317,6 +317,7 @@ class CheckoutSync:
                 deadline_s=int(self.env["DEADLINE_S"]),
                 started=self.started,
                 now=now,
+                causes=[reason] if reason else [],
                 detail=lines,
             )
         except OSError as exc:

@@ -210,9 +210,13 @@ def write_check_textfile(
     deadline_s: int,
     started: float,
     now: float | None = None,
+    causes: tuple[str, ...] | list[str] = (),
     detail: tuple[str, ...] | list[str] = (),
 ) -> None:
     """Write the four `homelab_check_*` series for `check` to `path`, then each `detail` line.
+
+    A down verdict also writes one `homelab_check_detail` series per word of `causes`, which the
+    check's alert prints. A word is a fixed one from the check, never free text or a file name.
 
     The Python twin of `write_check_textfile` in homelab-check-lib.sh, with the same HELP and
     TYPE lines. node-exporter merges a family across every textfile and drops each series whose
@@ -230,6 +234,15 @@ def write_check_textfile(
             f'{name}{{check="{check}"}} {value}',
         )
     ]
+    if causes and not success:
+        lines += [
+            "# HELP homelab_check_detail 1 for each problem class the check's last down verdict named.",
+            "# TYPE homelab_check_detail gauge",
+            *(
+                f'homelab_check_detail{{check="{check}",detail="{c}"}} 1'
+                for c in causes
+            ),
+        ]
     write_textfile(path, "\n".join([*lines, *detail]) + "\n")
 
 

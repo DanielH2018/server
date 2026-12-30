@@ -68,12 +68,17 @@ reachout_verdict() {
 }
 
 # Duration is CHECK_DURATION_S when set, else $SECONDS (run time since the sourcing script began).
+# A down verdict also writes one homelab_check_detail series per word of CHECK_CAUSES, which the
+# check's alert prints. A word is a fixed one from the script, never free text or a file name.
+# Lines given after the deadline follow, each with its own HELP and TYPE.
 # Writes via mktemp then one mv; chmod 0644 because the collector reads as an unprivileged uid.
 # A writer that cannot create a file in the directory, such as the agent user, rewrites in place
 # a `$check.prom` it can write, which its host package pre-creates for it.
 write_check_textfile() {
   local check="$1" success="$2" ts="$3" deadline="$4" duration="${CHECK_DURATION_S:-$SECONDS}" dir tmp out
+  local causes=()
   shift 4
+  [ "$success" != 0 ] || read -ra causes <<<"${CHECK_CAUSES:-}"
   dir=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
   if tmp=$(mktemp "$dir/$check.prom.XXXXXX" 2>/dev/null); then
     out=$tmp
@@ -95,6 +100,11 @@ write_check_textfile() {
     echo "# HELP homelab_check_duration_seconds Seconds the check's run took to reach its verdict."
     echo "# TYPE homelab_check_duration_seconds gauge"
     echo "homelab_check_duration_seconds{check=\"$check\"} $duration"
+    if [ "${#causes[@]}" -gt 0 ]; then
+      echo "# HELP homelab_check_detail 1 for each problem class the check's last down verdict named."
+      echo "# TYPE homelab_check_detail gauge"
+      printf "homelab_check_detail{check=\"$check\",detail=\"%s\"} 1\n" "${causes[@]}"
+    fi
     [ "$#" -eq 0 ] || printf '%s\n' "$@"
   } >"$out" || {
     [ -z "$tmp" ] || rm -f "$tmp"

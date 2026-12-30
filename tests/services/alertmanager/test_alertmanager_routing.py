@@ -361,6 +361,15 @@ def test_only_a_critical_posts_that_it_cleared():
     assert posted == {True, False}
 
 
+def test_email_reports_no_resolved_alert():
+    [email] = [
+        config
+        for r in rendered_alertmanager()["receivers"]
+        for config in r.get("email_configs", [])
+    ]
+    assert email["send_resolved"] is False
+
+
 def _matches(matcher: str, labels: dict[str, str]) -> bool:
     found = MATCHER.match(matcher)
     if found is None:

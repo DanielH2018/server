@@ -19,6 +19,11 @@ table does not route opens no run. The poller logs it as skipped, and in shadow 
 to `shadow.jsonl` with `"skipped": "unrouted"`, so the week of records the operator reads before
 arming shows what the table dropped. An unreadable table routes nothing.
 
+One service gets one diagnosis at a time. While an alert that opened an episode is still down, a
+routed fall on the same service is recorded with `"skipped": "covered"` and opens no run, and
+several falls on one service in one poll open one episode. An alert that was skipped or that the
+baseline recorded covers nothing, and nor does an alert with no `service` label.
+
 In every mode but `off`, each poll writes `<STATE_DIR>/homelab_triage_undiagnosed.prom`, the number
 of newest runs in a row that ended without a diagnosis. The unit's `publish-textfile` line copies
 the file to node_exporter, and the alert `ClaudeTriageNotDiagnosing` reads it. A drill counts like
@@ -278,6 +283,9 @@ def step(
     A fall that `routes` does not route comes back as a `skipped` record rather than an
     episode, and still opens its key, so it is reported once per fall. Skipped falls never
     count towards a storm. Each episode carries its `profile`, and a storm is per profile.
+
+    A key that opened an episode, alone or in a storm, holds its service in `diagnosing` until
+    it recovers. A routed fall on a held service comes back `skipped` as `covered`.
     """
     if down is None:
         return state, []
@@ -312,8 +320,14 @@ def step(
                 )
             else:
                 by_profile.setdefault(profile, []).append(k)
+        busy = {e["diagnosing"] for e in keys.values() if e.get("diagnosing")}
         for profile, runs in sorted(by_profile.items()):
-            if len(runs) > storm_size:
+            # More falls than `storm_size` make one run, unless every service already has one.
+            if len(runs) > storm_size and any(
+                down[k].get("service") not in busy for k in runs
+            ):
+                for k in runs:
+                    keys[k]["diagnosing"] = down[k].get("service")
                 episodes.append(
                     {
                         "id": episode_id(f"storm {profile}", now),
@@ -323,10 +337,15 @@ def step(
                     }
                 )
             else:
-                episodes += [
-                    {"id": episode_id(k, now), "profile": profile, **down[k]}
-                    for k in runs
-                ]
+                for k in runs:
+                    service = down[k].get("service")
+                    record = {"id": episode_id(k, now), **down[k]}
+                    if service and service in busy:
+                        episodes.append({**record, "skipped": "covered"})
+                        continue
+                    keys[k]["diagnosing"] = service
+                    busy.add(service)
+                    episodes.append({**record, "profile": profile})
         for key in ready:
             keys[key].update(open=True, since=now)
     # While held or muted, a ready key keeps its streak and opens once the gate lifts.
@@ -438,7 +457,7 @@ def main(
     for episode in episodes:
         detail = json.dumps(episode, sort_keys=True)
         if episode.get("skipped"):
-            log(f"skipped {episode['id']}, not in POLL_ROUTES: {detail}", tag=TAG)
+            log(f"skipped {episode['id']}, {episode['skipped']}: {detail}", tag=TAG)
         elif mode == "armed":
             path = os.path.join(state_dir, "inbox", f"{episode['id']}.json")
             with open(path, "w", encoding="utf-8") as f:

@@ -979,6 +979,8 @@ tests:
         values: '0x10'
       - series: 'homelab_check_success{check="aide-check", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0x10'
+      - series: 'homelab_check_detail{check="aide-check", detail="unexplained-changes", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x10'
     alert_rule_test:
       - eval_time: 5m
         alertname: AideCheckFailed
@@ -994,8 +996,7 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the weekly AIDE check failed or found an unexplained change.'
               description: >-
-                aide-check on daniel-box ended with status=down: an unexplained file change, an
-                AIDE error, or a held lock. Run `journalctl -t aide-check` on daniel-box. Once
+                Cause: unexplained-changes. Run `journalctl -t aide-check` on daniel-box. Once
                 every path is reviewed, run `sudo /usr/lib/homelab/aide-check --accept`, then
                 `sudo systemctl start homelab-aide-check.service`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#aidecheckfailed
@@ -1136,8 +1137,6 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the weekly rkhunter scan warned or did not complete.'
               description: >-
-                rkhunter-check.sh on daniel-box ended with status=down: rkhunter raised a
-                warning, a suspect file or a possible rootkit, or the scan wrote no summary.
                 Read /var/log/rkhunter.log and `journalctl -t rkhunter-check` on daniel-box,
                 then run `sudo systemctl start homelab-rkhunter-check.service`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#rkhunterscanfailed

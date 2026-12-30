@@ -63,6 +63,19 @@ def test_write_check_textfile_writes_the_four_series_and_detail_lines_atomically
     assert 'detail{check="demo"} 7' in lines
 
 
+@pytest.mark.parametrize(("success", "written"), [("0", ["dirty", "ci"]), ("1", [])])
+def test_only_a_down_verdict_writes_its_causes(tmp_path, success, written):
+    result = _bash(
+        tmp_path,
+        f"CHECK_CAUSES='dirty ci'\nwrite_check_textfile demo {success} 1 900",
+    )
+    assert result.returncode == 0, result.stderr
+    prom = (tmp_path / "textfile" / "demo.prom").read_text()
+    assert [
+        line for line in prom.splitlines() if line.startswith("homelab_check_detail")
+    ] == [f'homelab_check_detail{{check="demo",detail="{c}"}} 1' for c in written]
+
+
 def test_write_check_textfile_failure_returns_non_zero_and_leaves_no_file(tmp_path):
     missing = tmp_path / "no-such-dir"
     result = run(
