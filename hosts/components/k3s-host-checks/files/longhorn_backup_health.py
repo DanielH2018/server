@@ -501,12 +501,12 @@ def main(now: float | None = None) -> int:
     classes.close("failed-restore")
 
     # Longhorn keeps each RecurringJob's newest pod (history limit 1), so this one read holds the
-    # last run of every RecurringJob, and check 9 reads the trim's failures from it. `--tail=-1` because kubectl's default with a selector is the last 10
-    # lines, and the skips are written at the top of a run. `--ignore-errors` because a pod whose
-    # container is still starting answers with an error, and failing the whole read on it would
-    # page DOWN at random on a run's first seconds. That narrows `DECIDED: a kubectl fetch that
-    # fails is a DOWN with a reason` above for one pod's log only, whose lines go unseen for that
-    # tick; a failed call as a whole still exits nonzero and is reported.
+    # last run of every RecurringJob, and check 9 reads the trim's failures from it. `--tail=-1`
+    # because kubectl's default with a selector is the last 10 lines. `--ignore-errors` because a
+    # pod whose container is still starting answers with an error, and failing the whole read on
+    # it would page DOWN at random on a run's first seconds. That narrows `DECIDED: a kubectl fetch
+    # that fails is a DOWN with a reason` above for one pod's log only, whose lines go unseen for
+    # that tick; a failed call as a whole still exits nonzero and is reported.
     pod_log = _fetch_text(
         problems,
         "recurring-job pod logs",
