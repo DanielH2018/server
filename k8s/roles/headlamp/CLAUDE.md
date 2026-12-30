@@ -26,8 +26,6 @@ See repo-root `CLAUDE.md`.
   found" but not "forbidden". Flux's six groups stay off the list, because the vendored
   `flux-view-flux-system` aggregates them into `view`
   (`tests/k8s/rbac/test_aggregated_clusterroles.py` pins them).
-- **`builder.py:deferred` writes an empty document**, so `headlamp-deferred` prunes what it
-  applied before. Remove the function only after that prune.
 
 ## Keep the ServiceAccount and the OIDC Group bound together in every binding
 
