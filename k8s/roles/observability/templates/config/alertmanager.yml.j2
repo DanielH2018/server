@@ -174,6 +174,10 @@ inhibit_rules:
   # The same shape for B2: one cap breach pages once, and `b2_storage` is the dependent.
   - source_matchers: ['alertname="B2Unreachable"']
     target_matchers: ['requires="b2"']
+  # A spent cap also fails weekly backups and their jobs. Both classes look back 24h, so the
+  # backup check still pages once B2 answers again, when a re-run can work.
+  - source_matchers: ['alertname="B2Unreachable"']
+    target_matchers: ['alertname="LonghornBackupHealthFailed"', 'detail=~"errored-backups|failed-jobs"']
   # A host check's own NotReporting alert outranks the catch-all deadman. Both compare
   # the same timestamp with the same deadline, and HostCheckOverdue's `for: 2m` outlasts the
   # evaluation interval by which a pair in another rule group can lag it, so the source is cached
