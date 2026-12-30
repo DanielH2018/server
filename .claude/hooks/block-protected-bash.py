@@ -62,9 +62,9 @@ find_repo_root = _edits_hook.find_repo_root
 
 
 # Not a shell parser: a write inside `python3 -c` or a called script is not detected.
-_WRITE_SHAPES = (
-    # `> path`, `>> path`, `>| path` — the redirect, by far the most common
-    re.compile(r">[>|]?\s*([^\s;&|<>()]+)"),
+# `> path`, `>> path`, `>| path` — the redirect, by far the most common
+_REDIRECT_SHAPE = re.compile(r">[>|]?\s*([^\s;&|<>()]+)")
+_PROGRAM_SHAPES = (
     # `tee path`, `tee -a path` — a pipe's write end
     re.compile(r"\btee\s+(?:-[^\s]+\s+)*([^\s;&|<>()]+)"),
     # `sed -i … path`, `perl -pi -e … path` — in-place editors, target last in their stage
@@ -75,11 +75,15 @@ _WRITE_SHAPES = (
 )
 
 
-def written_paths(command: str) -> list[str]:
-    """Candidate paths this command writes to. Best-effort, biased toward missing one."""
+def written_paths(command: str, redirects: bool = True) -> list[str]:
+    """Candidate paths this command writes to. Best-effort, biased toward missing one.
+
+    `redirects=False` leaves out the `>` shape, for a caller that read redirects with the parser.
+    """
+    shapes = (_REDIRECT_SHAPE, *_PROGRAM_SHAPES) if redirects else _PROGRAM_SHAPES
     found: list[str] = []
     for line in command.splitlines():
-        for shape in _WRITE_SHAPES:
+        for shape in shapes:
             found.extend(m.group(1).strip("'\"") for m in shape.finditer(line))
     # A heredoc delimiter and a process substitution are not paths; neither is a bare `-`.
     return [p for p in found if p not in ("-",) and not p.startswith(("$", "<", "("))]
