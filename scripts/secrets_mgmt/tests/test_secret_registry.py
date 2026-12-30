@@ -2,29 +2,23 @@
 
 Reconciliation, due dates and drift — all of it pure over a `Registry`, so every test
 builds its own registry rather than reading the committed one. The cadence table comes from
-`rotation_tools.DEFAULT_TIER_DAYS`, which
-`test_the_default_tier_table_is_the_one_secret_rotation_assigns` holds equal to the literal
-`secret_rotation.py` publishes.
+`rotation_tools.DEFAULT_TIER_DAYS`.
 
 Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_registry.py
 """
 
 import datetime as dt
-from pathlib import Path
 
 from secrets_mgmt.secrets_lib.secret_registry import (
     audit,
     due_date,
-    record_names,
     registry_drift,
     stagger_span,
     sync,
     unknown_tiers,
 )
-from secrets_mgmt.rotation_tools import DEFAULT_TIER_DAYS, REGISTRY_FILE, load_registry
+from secrets_mgmt.rotation_tools import DEFAULT_TIER_DAYS
 from secrets_mgmt.secrets_lib.registry_model import Entry, parse_registry
-
-REGISTRY = Path(REGISTRY_FILE)
 
 
 def _reg(*entries):
@@ -105,33 +99,12 @@ def test_sync_adds_missing_and_preserves_existing():
 
 
 def test_sync_preserves_a_row_an_operator_edited():
-    reg = parse_registry(
-        {
-            "entries": {
-                "key": {
-                    "tier": "pinned",
-                    "last_rotated": "2026-01-01",
-                    "source": "record",
-                }
-            }
-        }
-    )
+    reg = _reg(("key", "pinned", "2026-01-01"))
     sync(reg, ["key"], dt.date(2026, 6, 11))
-    assert reg.entries == {"key": Entry("pinned", dt.date(2026, 1, 1), "record")}
+    assert reg.entries == {"key": Entry("pinned", dt.date(2026, 1, 1))}
 
 
 def test_registry_drift_detects_missing_and_stale():
     missing, stale = registry_drift({"a", "b"}, {"b", "c"})
     assert missing == ["c"]
     assert stale == ["a"]
-
-
-def test_the_live_registry_marks_exactly_the_two_record_keys():
-    """Keys a rotation can find inert: authelia derives its hash from the live
-    Secret and prefers it, and nothing in the tree reads promote_token (the GitHub repository secret holds the
-    credential)."""
-    # fact: k8s/roles/flux/CLAUDE.md#`PROMOTE_TOKEN` and the GitHub App credentials rotate operator-only, and each reaches the cluster differently
-    assert record_names(load_registry(str(REGISTRY))) == [
-        "authelia_password",
-        "promote_token",
-    ]

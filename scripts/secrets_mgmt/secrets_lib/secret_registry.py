@@ -5,9 +5,6 @@ mutates it — none of them read or write the file. `RotationTools.load_registry
 `.save_registry` own the file, so the CLI can be driven end-to-end without touching disk.
 
 Cadence arrives as a `tier_days` mapping, defaulting to `rotation_tools.DEFAULT_TIER_DAYS`.
-`secret_rotation.py` spells the same table out as a literal because
-`scripts/docs/gen_doc_fragments.py` AST-reads it from that file; nothing here may import the
-entry point, so it reads the seam module's copy instead.
 """
 
 import datetime as dt
@@ -115,19 +112,3 @@ def unknown_tiers(reg: Registry, tier_days: Mapping = DEFAULT_TIER_DAYS) -> list
 def registry_drift(registered: set, present: set) -> tuple[list, list]:
     """The secrets the registry has no row for, and the rows that name no secret, each sorted."""
     return sorted(present - registered), sorted(registered - present)
-
-
-# A key SOPS only records: the app holds the credential and `secret.py set` alone rotates nothing.
-# `sync` never touches an existing entry, so the field survives.
-RECORD_SOURCE = "record"
-
-
-def is_record(reg: Registry, name: str) -> bool:
-    """Whether `name`'s registry entry carries `source: record`."""
-    entry = reg.entries.get(name)
-    return entry is not None and entry.source == RECORD_SOURCE
-
-
-def record_names(reg: Registry) -> list[str]:
-    """Every key marked `source: record`, sorted."""
-    return sorted(n for n in reg.entries if is_record(reg, n))

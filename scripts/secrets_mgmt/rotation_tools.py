@@ -5,9 +5,7 @@ the real implementations, defined HERE rather than beside their callers: `secret
 is the entry point, so a default imported from it would be a cycle — and, when that file runs
 as `__main__`, a second copy of the module under a second name. **This module names
 `secret_rotation` nowhere**, at import time or later, which is what makes it a leaf every
-other module in the package can import. The one fact both files hold is the tier table, and
-each spells the literal out; `DEFAULT_TIER_DAYS` below says why, and which test holds the two
-equal.
+other module in the package can import.
 """
 
 import datetime as dt
@@ -71,10 +69,6 @@ _HEADER = """\
 # and `rename` carries a row to a new name. The audit and the Secrets page read dates from here
 # alone.
 # Tiers: assisted|internal|external|external-90d|pinned|ignore. `audit --check` refuses any other.
-# `source: record` marks a key whose value SOPS only RECORDS — the app holds the credential and
-# nothing in the tree writes it there, so `secret.py set` alone rotates nothing and the deploy reads
-# green either way. Change the credential in the app first, then record it here.
-# docs/deploy/secret-rotation.md names each key's mechanism. sync preserves the field.
 """
 
 
@@ -86,9 +80,8 @@ def save_registry(reg: Registry, path: str = REGISTRY_FILE) -> None:
         fh.write(body)
 
 
-# `secret_rotation.py` assigns the same table AS A LITERAL because gen_doc_fragments.py reads it
-# with `ast.literal_eval`; a test holds them equal. MappingProxyType because a frozen dataclass
-# rejects a mutable default.
+# Each tier's rotation cadence in days, or None for a tier with none. The generated tier table
+# reads it too. MappingProxyType because a frozen dataclass rejects a mutable default.
 DEFAULT_TIER_DAYS = MappingProxyType(
     {
         "assisted": 365,

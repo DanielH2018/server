@@ -7,10 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from secrets_mgmt import secret_rotation as sr
 from secrets_mgmt.rotation_tools import (
     REGISTRY_FILE,
-    RotationTools,
     load_registry,
     save_registry,
 )
@@ -40,8 +38,3 @@ def test_a_malformed_row_fails_at_load_naming_the_row(tmp_path, row, named):
     with pytest.raises(RegistryError, match=r"^bad_tok: .*") as raised:
         load_registry(str(path))
     assert named in str(raised.value)
-
-
-def test_the_default_tier_table_is_the_one_secret_rotation_assigns():
-    """`gen_doc_fragments` AST-reads the literal in `secret_rotation.py`, which imports this module."""
-    assert RotationTools().tier_days == sr.TIER_DAYS

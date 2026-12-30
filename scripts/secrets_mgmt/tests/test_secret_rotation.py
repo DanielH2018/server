@@ -138,7 +138,6 @@ def test_record_refuses_a_date_after_today(capsys):
 
 def test_rename_moves_the_row_whole_and_the_check_then_passes(capsys):
     reg = _plain(("old_token", "pinned", "2026-05-29"))
-    reg["entries"]["old_token"]["source"] = "record"
     row = dict(reg["entries"]["old_token"])
     tools, recorded = build_tools(Fakes(registry=reg, names=["new_token"]))
     assert sr.main(["rename", "old_token", "new_token"], tools) == 0

@@ -185,7 +185,7 @@ recovery key. `docs/recovery/break-glass.md` lists the key in its recovery kit.
 
 ## Tiers
 
-<!-- Cadences and counts are generated from TIER_DAYS and the registry; edit those. -->
+<!-- Cadences and counts are generated from DEFAULT_TIER_DAYS and the registry; edit those. -->
 --8<-- "assets/generated/fragments/secret-tiers.md"
 
 - `assisted` — app passwords, API keys and OIDC secrets. An app-side step, below.
@@ -467,15 +467,11 @@ on the new pod's start. Then run `uv run pytest -m ui -k two_factor`; a code der
 new secret has to pass. The seed fails open, so a portal that is up does not prove the row
 changed.
 
-### Record keys — `source: record` in the registry
+### Keys that SOPS only copies
 
-<!-- The key list is generated from `source: record` in the registry; edit that. -->
---8<-- "assets/generated/fragments/record-keys.md"
-
-For each of these keys SOPS holds a **copy** of a credential the app owns. Nothing in the tree writes
+For each key below SOPS holds a **copy** of a credential the app owns. Nothing in the tree writes
 the value to the app, so storing a new value and deploying it rotates nothing: the pod rolls, and
-the old credential still works. The registry marks them `source: record`.
-`sync` never touches an existing entry, so the field survives it. Each has a different mechanism:
+the old credential still works. Each has a different mechanism:
 
 - `authelia_password` — the role renders the digest `authelia_password_argon2`, never this
   plaintext, so a changed `authelia_password` is inert on its own. A rotation mints the new
@@ -490,8 +486,8 @@ Verify against the app, not the deploy: a login, an API call, a monitor past its
 `audit` cannot tell the cases apart — it derives `last_rotated` from the git history of
 the stored value, so committing the copy advances the date either way. Before calling any
 rotation done, grep the key across `k8s/`, `hosts/`, `estate/` and `scripts/`, and ask whether
-a hit *writes* it to the app or only reads it; a single reader means SOPS is a record. Mark that key `source: record` in the
-registry and add its mechanism bullet above.
+a hit *writes* it to the app or only reads it. A single reader means SOPS holds a copy, so add
+its mechanism bullet above.
 
 ## `external` — provider consoles (audit-only)
 

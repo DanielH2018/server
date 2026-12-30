@@ -104,17 +104,11 @@ def test_the_real_registry_still_pins_the_secret():
     assert gates.not_pinned(load_registry(gates.REGISTRY)) == []
 
 
-def test_another_tier_a_record_key_or_a_missing_row_is_flagged():
-    recorded = (
-        f"{gates.SECRET} is a `source: record` key — the app holds the credential"
-    )
-    row = Entry("auto", date(2025, 6, 27), "record")
+def test_another_tier_or_a_missing_row_is_flagged():
+    row = Entry("assisted", date(2025, 6, 27))
     assert gates.not_pinned(Registry({gates.SECRET: row})) == [
-        f"{gates.SECRET} is tier auto, not pinned",
-        recorded,
+        f"{gates.SECRET} is tier assisted, not pinned"
     ]
-    pinned = Entry("pinned", date(2025, 6, 27), "record")
-    assert gates.not_pinned(Registry({gates.SECRET: pinned})) == [recorded]
     assert "not in the registry" in gates.not_pinned(Registry())[0]
 
 

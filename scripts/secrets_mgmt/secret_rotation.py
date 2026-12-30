@@ -21,7 +21,7 @@ Five subcommands:
   record — set one row's `last_rotated` to a date only the operator knows, and save: the date
            of an app-side rotation nothing in the tree performed. `sync` writes only dates git
            holds, so without this that row would need a hand edit.
-  rename — move one row to the secret's new name, so its date, tier and `source` carry over.
+  rename — move one row to the secret's new name, so its date and tier carry over.
            Git shows a renamed secret as one file removed and another added, which dates
            nothing. Run it before `sync`, which deletes the old name's row.
 
@@ -69,18 +69,6 @@ from secrets_mgmt.secrets_lib.secret_registry import (
 )
 from secrets_mgmt.secrets_lib.registry_model import RegistryError
 from secrets_mgmt.rotation_tools import REGISTRY_FILE, RotationTools
-
-# A LITERAL, and it must stay one: gen_doc_fragments.py reads it with `ast.literal_eval` and never
-# imports this module. `rotation_tools.DEFAULT_TIER_DAYS` holds the same table for
-# secret_registry.py, which may not import this file.
-TIER_DAYS = {
-    "assisted": 365,
-    "internal": None,
-    "external": 365,
-    "external-90d": 90,
-    "pinned": 730,
-    "ignore": None,
-}
 
 # BACKTICKS ARE LOAD-BEARING: `reference/scripts.py` classifies a script as scheduled when a
 # scheduled script's text invokes it, and a line with a backtick reads as prose citing a command.
@@ -243,9 +231,7 @@ def cmd_record(args: argparse.Namespace, tools: RotationTools) -> int:
     """Set `args.key`'s `last_rotated` to `args.last_rotated` and save the registry.
 
     Moves the date in EITHER direction, unlike `advance_last_rotated`: here the operator is the
-    evidence. A key the registry lacks and a date after today are refused. Not the
-    `source: record` field — that marks a value SOPS only records; this records a DATE, for any
-    row.
+    evidence. A key the registry lacks and a date after today are refused.
     """
     reg = tools.load_registry()
     if args.last_rotated > tools.today():
@@ -319,7 +305,7 @@ def build_parser() -> ArgumentParser:
     prec = sub.add_parser(
         "record",
         help="set one row's last_rotated to a date only the operator knows (an app-side "
-        "rotation) — unrelated to the `source: record` field",
+        "rotation)",
     )
     prec.add_argument("--key", required=True, help="the secret's name")
     prec.add_argument(

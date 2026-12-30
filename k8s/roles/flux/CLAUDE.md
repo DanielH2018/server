@@ -215,8 +215,7 @@ false green.
   `secrets/values/promote_token.sops.env`. Then run `uv run python
   scripts/secrets_mgmt/secret_rotation.py sync` and commit `secrets/secret_rotation.yml`.
   The copy's registry row (`secrets/secret_rotation.yml:entries.promote_token.tier`) is on the
-  `external-90d` tier with `source: record`, so the audit flags it before the token expires
-  (`scripts/secrets_mgmt/tests/test_secret_registry.py::test_the_live_registry_marks_exactly_the_two_record_keys`).
+  `external-90d` tier, so the audit flags it before the token expires.
 - **GitHub App credentials rotation (operator-only).** notification-controller posts commit
   statuses as a GitHub App, which has a rate limit of its own, so a drained operator quota
   cannot stop a `flux/*` status post. The App has Commit statuses read and write, no

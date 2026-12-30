@@ -13,9 +13,9 @@ gate 4 is for.
 
 The gates, in the order the runbook gives them:
 
-  1. The secret is registered `pinned` and is not a `source: record` key. The weekly cron
-     rotates `auto`-tier secrets unattended with a bare `secret.py set`, and that is exactly the
-     swap that loses the data — a reclassified row would hand the cron this key.
+  1. The secret is registered `pinned`. The tier is what keeps it out of the routine steps:
+     the runbook and the `add-secret` skill forbid a bare `secret.py set` for a `pinned`
+     secret, so a reclassified row invites the swap that loses the data.
   2. A snapshot of the anchored data was taken for THIS rotation: a `readyToUse` Longhorn
      snapshot of the `homelab/authelia-config` volume, not from a recurring job, younger than
      `SNAPSHOT_MAX_AGE_S`. The nightly R2 backup leaves a day-old snapshot behind; enrolments
@@ -63,7 +63,6 @@ from lib.kubectl import DEFAULT_TOOLS, K3S_KUBECONFIG, Tools
 from lib.repo_paths import SECRETS
 from secrets_mgmt.rotation_tools import load_registry
 from secrets_mgmt.secrets_lib.registry_model import Registry, RegistryError
-from secrets_mgmt.secrets_lib.secret_registry import is_record
 
 RUNBOOK = "docs/deploy/secret-rotation.md"
 
@@ -84,18 +83,13 @@ DEPLOYMENT_ARGS = ("-n", WORKLOAD[0], "get", "deployment", WORKLOAD[1], "-o", "j
 
 
 def not_pinned(registry: Registry, secret: str = SECRET) -> list[str]:
-    """Why the registry row would let a bare `secret.py set` reach this secret, else nothing."""
+    """Why the registry row does not mark this secret `pinned`, else nothing."""
     entry = registry.entries.get(secret)
     if entry is None:
         return [f"{secret} is not in the registry — run secret_rotation.py sync first"]
-    found = []
     if entry.tier != "pinned":
-        found.append(f"{secret} is tier {entry.tier}, not pinned")
-    if is_record(registry, secret):
-        found.append(
-            f"{secret} is a `source: record` key — the app holds the credential"
-        )
-    return found
+        return [f"{secret} is tier {entry.tier}, not pinned"]
+    return []
 
 
 def volume_of(
