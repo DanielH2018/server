@@ -25,7 +25,7 @@ def hours_ago(hours: int) -> str:
     return (NOW - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def stuck_snapshot(volume_name: str) -> dict:
+def snapshot_of(volume_name: str) -> dict:
     return {"spec": {"volume": volume_name}}
 
 
@@ -101,7 +101,7 @@ def test_a_detached_volume_is_picked():
 def test_an_old_snapshot_name_is_never_reused():
     # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     world = World([NEW], backups=[backup("seed-0001", "pvc-0001", hours_ago(175))])
-    world.snapshots["seed-0001"] = stuck_snapshot("pvc-0001")
+    world.snapshots["seed-0001"] = snapshot_of("pvc-0001")
     assert run(world) == 0
     assert world.lists["backups"][-1]["spec"]["snapshotName"] == "seed-0001-20261220"
 
@@ -199,7 +199,7 @@ def test_a_snapshot_that_never_readies_fails_and_requests_no_backup(capsys):
 def test_a_stuck_seed_snapshot_holds_only_its_own_volume(capsys):
     # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     world = World([NEW, OTHER], stuck={"seed-0001-20261219"})
-    world.snapshots["seed-0001-20261219"] = stuck_snapshot("pvc-0001")
+    world.snapshots["seed-0001-20261219"] = snapshot_of("pvc-0001")
     assert run(world) == 0
     assert world.lists["backups"][-1]["metadata"]["name"] == "seed-0002-20261220"
     out = capsys.readouterr().out
@@ -208,7 +208,7 @@ def test_a_stuck_seed_snapshot_holds_only_its_own_volume(capsys):
 
 def test_a_pruned_seed_snapshot_longhorn_has_not_purged_holds_nothing():
     world = World([NEW], stuck={"seed-0001-20261213"})
-    pruned = stuck_snapshot("pvc-0001") | {"status": {"markRemoved": True}}
+    pruned = snapshot_of("pvc-0001") | {"status": {"markRemoved": True}}
     world.snapshots["seed-0001-20261213"] = pruned
     assert run(world) == 0
     assert len(world.creates()) == 2
