@@ -1893,8 +1893,7 @@ Loki, Tempo and kube-state-metrics pin no node and ship no shell.
   kubelet evicts it under disk pressure, or a node reboot interrupts the pull. With no retry,
   either one would leave a Failed Job that holds `<tag>` at `DependencyNotReady` for every
   revision that keeps the image, until a new content tag renames the Job. An image without `sh`
-  fails every attempt, so that Job still fails.
-  every attempt, so that Job still fails, about a minute later than before.
+  fails every attempt, so that Job still fails, about a minute later than without the retries.
 - **A revision that keeps the images keeps the Job.** The Job's name carries a digest of its
   spec, image refs and placement included, so only a content-tag change runs a new pull.
 - **The Job and the pod are scheduled separately.** A node cordoned between the two sends the

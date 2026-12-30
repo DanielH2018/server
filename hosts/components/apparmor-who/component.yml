@@ -12,8 +12,6 @@
 #
 # REVERSE: dropping this component makes dpkg remove the file. The `who` profile keeps the rules
 # until apparmor.service next reloads, at the latest on the next boot.
-#
-# daniel-pi0 stays out until its release upgrade to 26.04 has finished.
 depends:
   - apparmor
 files:

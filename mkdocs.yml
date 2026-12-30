@@ -345,6 +345,7 @@ nav:
       - Upgrades:
           - Upgrading k3s: recovery/upgrades/k3s-upgrade.md
           - Upgrading Longhorn: recovery/upgrades/longhorn-upgrade.md
+          - Upgrading Ubuntu: recovery/upgrades/ubuntu-upgrade.md
       - Drills:
           - Volume Snapshots and Rollback: recovery/drills/volume-snapshot-drills.md
           - Volume Revert Timing: recovery/drills/volume-revert-drill-and-sizing.md

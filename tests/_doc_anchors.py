@@ -7,6 +7,13 @@ _HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*$", re.MULTILINE)
 _ID = re.compile(r"""\bid=["']([^"']+)["']""")
 
 
+def slug(heading: str) -> str:
+    """The anchor Python-Markdown's toc extension writes for one heading's text."""
+    shown = re.sub(r"\]\([^)]*\)", "]", heading).encode("ascii", "ignore").decode()
+    plain = re.sub(r"[^\w\s-]", "", shown).strip().lower()
+    return re.sub(r"[-\s]+", "-", plain)
+
+
 def anchors(page: Path) -> set[str]:
     """Each heading's anchor as Python-Markdown's toc extension writes it, and each explicit HTML id.
 
@@ -17,12 +24,10 @@ def anchors(page: Path) -> set[str]:
     )
     found = set(_ID.findall(text))
     for heading in _HEADING.findall(text):
-        shown = re.sub(r"\]\([^)]*\)", "]", heading).encode("ascii", "ignore").decode()
-        plain = re.sub(r"[^\w\s-]", "", shown).strip().lower()
-        slug = base = re.sub(r"[-\s]+", "-", plain)
+        anchor = base = slug(heading)
         number = 0
-        while slug in found:
+        while anchor in found:
             number += 1
-            slug = f"{base}_{number}"
-        found.add(slug)
+            anchor = f"{base}_{number}"
+        found.add(anchor)
     return found

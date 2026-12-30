@@ -11,6 +11,27 @@ procedures here have never been executed end to end. A runbook that has not been
 can still be the right thing to run — it is usually still better than improvising — but
 know which one you are relying on before you start.
 
+## Pick your emergency
+
+**Partly** means some of the steps have been run. **Never** means no record that anyone has run
+them. None has been run from end to end. *Documented vs drilled* has the evidence.
+
+1. [The author is away and something is red](#scenario-the-author-is-unavailable-and-something-is-red): never
+1. [Every host is gone](#scenario-total-loss-from-the-kit-alone): never
+1. [daniel-box is dead](#scenario-daniel-box-is-dead-daniel-server-survives): never
+1. [daniel-server is dead](#scenario-daniel-server-is-dead-daniel-box-survives): never
+1. [One node is down and the other runs short of memory](#scenario-one-node-is-down-and-the-survivor-runs-short-of-memory): never
+1. [Power is back after both nodes went down](#scenario-power-returns-after-both-nodes-went-down): partly
+1. [You must shut the whole lab down](#scenario-a-planned-shutdown-of-the-whole-lab): partly
+1. [daniel-pi0 needs a new SD card](#scenario-daniel-pi0-must-be-rebuilt-from-a-blank-sd-card): never
+1. [`systemctl restart k3s` never returns](#scenario-systemctl-restart-k3s-never-returns-after-an-api-server-flag-change): never
+1. [`sudo` refuses after an Ubuntu upgrade](#scenario-sudo-refuses-after-a-hosts-ubuntu-release-upgrade): never
+1. [GitHub, GHCR or Sigstore is down](#scenario-github-ghcr-or-sigstore-is-unreachable): partly
+1. [Backups must stop and a PR cannot do it](#scenario-longhorn-backups-must-stop-and-the-disarm-pr-cannot-reach-the-cluster): never
+1. [A backup store was deleted or emptied](#scenario-a-backup-store-was-deleted-or-emptied): never
+1. [Your own computer is dead or lost](#scenario-the-laptopmachine-holding-your-working-access-is-dead-the-lab-hosts-are-fine): never
+1. [The password vault does not answer](#scenario-the-password-vault-is-unreachable): partly
+
 ## Reading the runbooks when the docs site is down
 
 Every alert's `runbook_url` points at `docs.daniel-hunter.com`. That site is a pod on
@@ -299,16 +320,14 @@ server. *The offline vault export* below is the operator's export routine.
     Its public half is the `daniel-server` line of `secrets/.sops.yaml`. The recovery key
     (item 1) is a recipient of every one of those files, so it is the way back when the host
     loses the key.
-    - **To restore it** onto a rebuilt daniel-server, place the recovery key (item 1) at
-      `~ubuntu/.config/sops/age/keys.txt`, as item 7 describes, and copy that file to
-      `/etc/homelab/age.key` (root, mode 0600), then delete the user-home copy. Or let
-      the script create a fresh key at the second path (its step 3) and print the public key. Run
-      it by [Rebuilding daniel-server](../deploy/host-packages.md#rebuilding-daniel-server), which
+    - **To replace it** on a rebuilt daniel-server, let the script create a fresh key at the
+      same path (its step 3) and print the public key. Run it by
+      [Rebuilding daniel-server](../deploy/host-packages.md#rebuilding-daniel-server), which
       copies the script and the keyring into one directory and sets the `K3S_URL` and `K3S_TOKEN`
-      that the script needs. The host decrypts nothing until a fresh key replaces the old one on
-      its line and in its files. To replace it, run the `sed` and `rotate` step of *Re-keying a
+      that the script needs. The host decrypts nothing until the fresh key replaces the old one on
+      its line and in its files. To do that, run the `sed` and `rotate` step of *Re-keying a
       rebuilt daniel-box* with daniel-server's two public keys, on daniel-box or any host
-      holding the recovery key.
+      holding the recovery key. Then merge the changed files through a pull request.
     - **A lost or exposed key means rotating every value the host held**, not only re-keying
       the host. A re-key protects future revisions. Git history and every published
       package keep ciphertext encrypted to the old key. The rotation list is derived, not
@@ -1343,7 +1362,7 @@ service or an account that does not answer. Every step is **operator-only**.
 Ubuntu 26.04 selects sudo-rs as `/usr/bin/sudo`, and sudo-rs refuses some settings classic
 sudo accepts. `/etc/sudoers.d/10-timestamp` carries none of them, and a test runs both
 implementations' `visudo` on it. The release-upgrade procedure in
-[Upgrading a host's Ubuntu release](../deploy/host-packages.md#upgrading-a-hosts-ubuntu-release) checks
+[Upgrading Ubuntu](upgrades/ubuntu-upgrade.md) checks
 this from a held root shell before the reboot. If a host already rebooted and sudo refuses, get
 root at the host's console or in recovery mode, then run
 `update-alternatives --set sudo /usr/bin/sudo.ws` to select classic sudo.
@@ -1362,12 +1381,30 @@ gates read the API that daniel-box alone serves.
 1. Read `tail -n 200 /var/log/k3s.log` on daniel-box. A rejected flag names itself. (Not
    `journalctl -u k3s`: k3s's own lines are priority info, which the journald cap drops;
    the package's unit drop-in sends them to that file instead.)
-2. **Operator-only:** revert the PR on master. Once the builder publishes the reverted
-   package, install it with `sudo apt-get install homelab-daniel-box=<previous version>`, then
-   run `sudo systemctl daemon-reload` and `sudo systemctl restart k3s`. `dpkg` puts the previous
-   `50-homelab.yaml` back, or removes it when the previous version shipped none.
+2. **Operator-only:** on daniel-box, stop automatic updates and install a package from before
+   the bad setting. Do not wait for a revert: the older package is already in the repository.
+
+    ```bash
+    sudo systemctl mask --now homelab-updater.timer
+    apt-cache policy homelab-daniel-box
+    sudo apt-get install --allow-downgrades homelab-daniel-box=<version>
+    sudo systemctl daemon-reload
+    sudo systemctl restart k3s
+    ```
+
+    Pick a version built before the setting changed. Each version ends in `+g` and the commit it
+    was built from. The version just below the installed one can still hold the bad setting,
+    because k3s restarts only in a weekday window. `dpkg` puts that version's `50-homelab.yaml`
+    back, or removes the file when the version shipped none.
 3. Verify as `docs/recovery/upgrades/k3s-upgrade.md`'s *Verify the change, not just the workload* says, then
    `sudo rm /var/lib/homelab-k3s-restart/failed.sha256`, which the failed restart left behind.
+4. **Operator-only:** revert the bad change on master. When the builder has published the
+   revert, turn updates back on. Not before, because the updater would reinstall the bad setting.
+
+    ```bash
+    sudo systemctl unmask homelab-updater.timer
+    sudo systemctl start homelab-updater.timer
+    ```
 
 A **wrong-but-valid** value is a different and much smaller problem. The `oidc-*` flags in
 particular initialise asynchronously, so a misspelled or unreachable issuer leaves the API
