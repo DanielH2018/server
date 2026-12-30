@@ -1,7 +1,7 @@
 # configarr is not a service: it is a nightly reconcile that reads the *arrs and exits. So it
 # is a CronJob, not a Deployment, and the ConfigarrSync* rules in observability's
 # pod-producers.yaml judge its Jobs from kube-state-metrics.
-configarr_k8s_image: ghcr.io/raydak-labs/configarr:1.44.3@sha256:81d7604f0114a662ab9a5184b76812d22ce421c537abb47b3966f9c2a0f0b96f
+configarr_k8s_image: ghcr.io/raydak-labs/configarr:1.45.1@sha256:92d7a73661c44c3a44f07927fec4ede1662a20045eb0195ed7eec4342395690f
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false

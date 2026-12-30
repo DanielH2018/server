@@ -2,7 +2,7 @@
 # Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside a digest
 # (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
 # with no update signal at all.
-vault_mcp_k8s_livesync_cli_image: ghcr.io/vrtmrz/livesync-cli:1.0.57-cli@sha256:9830f3cb71fa60b30dcd04031da72f5d926d91b0ece2e576055b5079f8c114f8
+vault_mcp_k8s_livesync_cli_image: ghcr.io/vrtmrz/livesync-cli:1.0.59-cli@sha256:3d14dd0581804d832bcc86e55e7fa6dc6f85ea3460f9df0da5b39632de51cb42
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
