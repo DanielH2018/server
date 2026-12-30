@@ -2055,7 +2055,19 @@
             "properties": [
               {
                 "id": "custom.minWidth",
-                "value": 230
+                "value": 210
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last *"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
               }
             ]
           }
@@ -2156,7 +2168,19 @@
             "properties": [
               {
                 "id": "custom.minWidth",
-                "value": 230
+                "value": 210
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last *"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
               }
             ]
           }
@@ -2257,7 +2281,19 @@
             "properties": [
               {
                 "id": "custom.minWidth",
-                "value": 230
+                "value": 210
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last *"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
               }
             ]
           }

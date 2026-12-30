@@ -330,6 +330,30 @@
             "properties": [
               {
                 "id": "unit"
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 80
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Expires"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:YYYY-MM-DD"
+              },
+              {
+                "id": "custom.width",
+                "value": 94
               }
             ]
           }
@@ -359,7 +383,7 @@
         "sortBy": [
           {
             "desc": false,
-            "displayName": "Expire Date"
+            "displayName": "Expires"
           }
         ]
       },
@@ -416,10 +440,10 @@
             },
             "renameByName": {
               "Time": "Last Check Time",
-              "Value": "Expire Date",
+              "Value": "Expires",
               "cn": "URL",
               "sans": "SAN",
-              "traefik_tls_certs_not_after": "Expire Date"
+              "traefik_tls_certs_not_after": "Expires"
             }
           }
         }
