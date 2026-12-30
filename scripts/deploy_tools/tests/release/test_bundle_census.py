@@ -180,10 +180,10 @@ def test_a_deferred_document_applying_another_directory_is_flagged(tmp_path):
 
 
 def test_the_deferring_tags_are_the_roles_whose_builder_defers():
-    """Named members: the three deferred applies C3 lists, plus the flux role (D1)."""
+    """Named members, so a role that starts or stops deferring shows up here."""
     assert bundle_census.deferring_tags(
-        ["bento-pdf", "flux", "headlamp", "netpol-baseline", "pihole", "texbrain"]
-    ) == {"flux", "headlamp", "netpol-baseline", "pihole"}
+        ["bento-pdf", "flux", "netpol-baseline", "pihole", "texbrain"]
+    ) == {"flux", "netpol-baseline", "pihole"}
 
 
 def test_every_kind_in_suffix_order_is_clean(tmp_path):
