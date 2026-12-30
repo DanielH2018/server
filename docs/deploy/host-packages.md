@@ -573,7 +573,7 @@ key. Every step is **operator-only**, and each host step runs from a LAN session
 
     `HostUpdateStale` fires for each masked host once its limit passes, which is expected.
 1. On daniel-box, set the builder hold (`sudo touch /etc/homelab-builder/hold`). Then generate
-   the replacement key in the signer's GnuPG home, as the role's install arm does:
+   the replacement key in the signer's GnuPG home:
 
     ```bash
     sudo -u homelab-signer gpg --homedir /var/lib/homelab-signer/gnupg --batch \
@@ -1400,7 +1400,8 @@ repeat every 2 minutes. Read `journalctl -u homelab-repo-sign` for the reason:
   path or the tool.
 - **`staged`.** `/var/lib/homelab-builder/staged` is not a plain directory, for example a
   symlink. The signer touched nothing. Read `ls -la /var/lib/homelab-builder` and the
-  builder's journal, then restore the directory with the role's apply.
+  builder's journal. Then run `sudo rm /var/lib/homelab-builder/staged` and `sudo systemctl
+  start homelab-builder.service`, whose `systemd-tmpfiles` step creates the directory again.
 
 A signer failure other than a refusal keeps `staged/`, and the next successful builder run
 starts the signer again. A publish that fails before its index goes live removes the pool
@@ -1479,7 +1480,7 @@ Get master green with a pull request, or re-run a cancelled run. The next builde
 builds the newest green commit, with no edit to the builder's state.
 
 The second cause is a renamed CI job: GitHub shows master green while the reason stays
-`no-green`. The builder grades each commit over `CI_CONTEXTS`, which the role renders from
+`no-green`. The builder grades each commit over `CI_CONTEXTS`, which the host package renders from
 `ci_required_contexts`. No commit carries the old context, so no commit is ever green. Change
 `ci_required_contexts` in `estate/vars.yml` to the new name, spelled exactly as `ci.yml`'s
 `name:`, and merge that. The builder's
