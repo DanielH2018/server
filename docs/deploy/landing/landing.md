@@ -83,17 +83,8 @@ that landing merges the PR, prints the `LAND-RESULT:` and `VERDICT:` lines and r
 verdict. The stale landing merges nothing and records nothing. It prints one `land:` line
 that names the stale modules and says the landing re-runs.
 
-This reverses an earlier ruling, which read: "Before the merge the landing still
-refuses rather than re-running on its own, so a landing merges only from the release it
-ships with unless the caller asks." The landing ended `refused` and named `--fresh` as the
-re-run. The operator reversed it on 2026-11-20. A session's worktree does not follow master,
-and master moved every few minutes. In the coordinator-tree run of 2026-11-19 and
-2026-11-20, every landing started from a worktree paid one refused attempt per PR, the
-landings of [#9373](https://github.com/DanielH2018/server/pull/9373) and
-[#9386](https://github.com/DanielH2018/server/pull/9386) among them. The caller's answer was
-always the same command with `--fresh`, which is the measurement that reversed the
-post-merge refusal. `land_lib/classify.py:refuse_stale_code_before_merge` has the rule and
-the `DECIDED:` marker.
+The operator ruled on 2026-11-20 that a stale landing re-runs rather than refusing.
+`land_lib/classify.py:refuse_stale_code_before_merge` has the rule and the `DECIDED:` marker.
 
 Three landings still end `refused` before the merge, with nothing merged:
 
@@ -257,13 +248,8 @@ rest (`docs/deploy/flux-deploy-plane.md`, *A serial commit deploys alone*). A fa
 promotion therefore still reaches no other PR's verdict, except through the `DEPLOY_HOLD` it
 sets.
 
-**HISTORY — the serial lock.** Until 2026-12-25 `land.sh` isolated such a PR at its merge,
-under the operator's ruling of 2026-11-19. Its landing held a lock from its turn to its
-verdict, and every other landing waited for it. It first waited for the landings past their
-merge to reach their verdicts, and from 2026-11-27 it gave the turn to the drafts in the line
-first. In the week to 2026-12-24 the other landings waited 13.0 hours behind it. The operator
-ruled on 2026-12-24 that the isolation moves to the promotion, so other PRs keep merging.
-
+Until 2026-12-25 `land.sh` isolated such a PR with a serial lock. The operator ruled on
+2026-12-24 that `promote` isolates the commit instead, so other PRs keep merging.
 
 ### Exit codes and verdicts
 
@@ -296,17 +282,8 @@ the admin role and Renovate update master. Auto-merge applies no bypass (github/
 so a PR armed with `gh pr merge --auto` sits `BLOCKED` from any account. `land.sh` merges as
 the operator, whose admin role the bypass covers, and is the one merge path.
 
-Nothing on an armed PR names the hold. PR [#8270](https://github.com/DanielH2018/server/pull/8270) was armed at 00:42 UTC on 2026-11-13, 42
-minutes after the ruleset went live. At 01:22 it still read `mergeStateStatus: BLOCKED` with
-`autoMergeRequest: SQUASH` and every required check green. `land.sh --fresh` then
-merged it directly. The same `BLOCKED` shows on every open PR into master, armed or not.
-
-The ruleset's creation time is what separates a held arm from one that merges. The PR timelines
-show it. Before 00:00:45 UTC on 2026-11-13, an armed PR merged within minutes: [#8078](https://github.com/DanielH2018/server/pull/8078)
-merged 4 minutes after its arm on 2026-11-12. After that time, [#8271](https://github.com/DanielH2018/server/pull/8271) waited 36 minutes and
-[#8368](https://github.com/DanielH2018/server/pull/8368) waited 6 hours, each until a session merged it. The master CI gate's `pull_request` rule carried
-`require_extra_approval_for_unattributed_changes: true` through both periods. Its history shows
-the flag set since at least 2026-10-11, so that flag is not the hold.
+An armed PR shows only `mergeStateStatus: BLOCKED`, with every required check green, and nothing
+on it names the cause.
 
 `--arm-merge` refuses a `CHANGES_REQUESTED` PR before any merge call, because someone asked for
 it to change. `--await-merge` merges the PR through the REST merge endpoint on the first poll
@@ -912,32 +889,12 @@ Instead it reads the cluster every 30 seconds:
   and master CI budgets, that leaves the wait room for `verify`'s wait on the rendered soak,
   once, and the `promote` workflow's `contexts`, `images`, `render` and `publish` jobs at their
   timeouts. It also covers one measured rebuild of every built image by a commit queued ahead. `images` counts at its 20 minutes because published tags build images, ical-proxy and
-  homelab-mcp among them. The deadline rose from 18000,
-  because code-server's `code-server-prepull` Kustomization, which covers its image's slow
-  pull from GHCR at a 4500s `timeout`, put the soak's `timeout` at 14070s and left the wait
-  3544 seconds short. Sonarr, radarr and mosquitto then got published with two verify
-  Kustomizations, which put the soak's `timeout` at 14934s, so the deadline rose
-  again, to 25200. n8n's flip added `n8n-prepull` at a 3600s `timeout` and put the soak's
-  `timeout` at 15894s, and later flips took it to 17130s. The flip that handed karakeep,
-  pi-peer-backup and media-volume to Flux added karakeep's 1200s budget, its snapshot and
-  three verify Kustomizations. That put the soak's `timeout` at 18114s and left the wait 388
-  seconds short, so the flip raised the deadline to 28800, which leaves 3212 seconds of
-  headroom. The master CI budget then rose from 1200s to
-  4620s, which is `ci.yml`'s longest `timeout-minutes` chain into the `prek` gate plus 10
-  minutes of queueing (`land_lib/options.py:CI_TIMEOUT_S`). Every host-package landing had
-  ended on `ci-timeout`, because the `host_packages` jobs alone run about 20 minutes. The
-  deadline and every bound above it rose by the same 3420s, to 32220. The
-  `host_packages` timeout then rose from 45 to 60 minutes, because a slow Ubuntu snapshot
-  mirror took a leg to about 56 minutes. That moved the master CI budget from 4620s to
-  5520s, and the deadline and the Renovate bounds above it by the same 900s, to 33120. The merge budget then rose from 2700s to the same 5520s, because a PR's own CI
-  runs that chain and a landing ended `merge-timeout` while its CI could still go green.
-  A branch update starts that chain again and gives the wait one more budget, so the
-  deadline counts two merge budgets. It and every bound above it rose by 8340s, to 41460.
-  By 2026-12-30 the rendered soak left only 161 seconds of headroom, so any newly published tag
-  would have turned the test below red. The deadline and the Renovate bounds above it rose by
-  1800s, to 43260, which leaves about 32 minutes.
+  homelab-mcp among them. The deadline counts two merge budgets, because a branch update starts
+  the PR's CI again. The merge and master CI budgets are each `ci.yml`'s longest
+  `timeout-minutes` chain into the `prek` gate plus 10 minutes of queueing
+  (`land_lib/options.py:CI_TIMEOUT_S`). The soak's `timeout` grows as tags are published.
   `hosts/tests/repo_crons/test_lander_deadlines_cover_the_soak.py` renders the published bundle
-  and fails once a newly published tag outgrows that headroom.
+  and fails once a tag outgrows the headroom. Raise `LAND_DEADLINE` and every bound above it then.
   Inside the no-promotion window around the weekly reboot, `decide` defers every promotion,
   so a landing that merges as the window opens waits up to 22200 seconds before any
   promotion starts. The first poll inside the window moves the cap by the window's remaining
@@ -964,7 +921,7 @@ the diff-derived tag list a truncated file list falls back to.
 CI's **Render-diff gates** step, in the `pr_gates` job on pull requests only, runs
 `scripts/validate/render_diff_gates.py --base HEAD^1`. It renders the cluster at the base and
 at the merge commit with `homelab-render cluster`, each side with its own tree's renderer. A
-tag counts as changed when its `cluster/<tag>/` output moved. The gate refuses five shapes,
+tag counts as changed when its `cluster/<tag>/` output moved. The gate refuses four shapes,
 and keeps the arm numbers its history gave them:
 
 - **Arm 2, edge first.** A tag that is flux-owned at the base and at the head gains a
@@ -1261,30 +1218,10 @@ which the soak ignores. The gate also
 reads a CronJob's last run. The soak reads pod restarts, and critical or `verify="true"` alerts,
 in the services R changed (`scripts/renderer/job_files/flux_soak.py:gated_alerts`).
 
-A measurement over 2026-11-21 to 2026-12-21 decided it. The source is the `landing`
-annotations both k3s hosts write to Loki, which cover both hosts for the whole window. Each
-host's `landing-verdicts.jsonl` covers less: daniel-box from 2026-12-04, daniel-server to
-2026-12-18. The per-tag lines of each `unhealthy` came from the transcripts of the sessions that
-ran those landings.
-
-- **The gate read `unhealthy` after `land-wait` settled 6 times**, all on daniel-box.
-  - 1 was a defect the PR introduced. [#10249](https://github.com/DanielH2018/server/pull/10249)'s vaultwarden allowlist answered the ingress
-    prober 403, and [#10271](https://github.com/DanielH2018/server/pull/10271) fixed it. `homelab/promote-verdict` and `flux/soak` both read
-    `success` on that revision. Vaultwarden's route is warning-tier, so the soak never read its
-    probe.
-  - 2 were real faults on a tag the PR did not change: wg-easy on an overloaded Pi,
-    and Longhorn's `PVCFull` on slskd's claim.
-  - 1 was a CronJob run that passed on its next run: configarr's health check.
-  - 2 were the PR's own intended effect: a drill that stopped Airflow's scheduler, and a
-    restore that held it at 0 replicas.
-- **`land-wait` and promote's verdict disagreed on the same revision once.** The `verify` job
-  of `promote` failed a k3s upgrade while k3s restarted under it. The operator cleared the hold and
-  re-ran the soak, and `land-wait` settled on that revision. Its `homelab/promote-verdict` status
-  stays `failure`. Every other revision whose verify failed ended its first landing `deploy-failed`.
-  Two re-runs settled on a later promotion that superseded the failed one; the
-  revision is inferred from promote's run times.
-- **No landing deferred on either later check alone.** No landing ended `promote-timeout`,
-  `gate-unreadable` or `gate-stale`. All 4 deferrals in the window came from the host wait.
+A measurement over 2026-11-21 to 2026-12-21 keeps the gate. It read `unhealthy` 6 times after
+`land-wait` settled. One of the 6 was a defect the PR introduced: a warning-tier route answered
+the ingress prober 403, and `promote`'s verdict and the soak both read `success`
+([#10249](https://github.com/DanielH2018/server/pull/10249)).
 
 **Verify the change, not just the workload.** The `VERDICT:` line gates the rollout and the 180s
 restart window. It cannot see whether *your change* took effect: an Authelia 302 fires in the
@@ -1460,7 +1397,7 @@ summed to 224% of its `wait_merge`
 ([#9667](https://github.com/DanielH2018/server/issues/9667)). For those days, the
 `event=land_transition` lines below time each landing from its first ask to its merge.
 
-Promtail ships it to Loki and the **Landings** Grafana board (Infrastructure folder) plots it, so
+Alloy ships it to Loki and the **Landings** Grafana board (Infrastructure folder) plots it, so
 "sessions wait too long" is answered by the phase medians there rather than by memory:
 
 ```bash

@@ -57,7 +57,8 @@ def test_each_packaged_unit_names_its_packaged_sibling(package):
     assert "\nUnit=homelab-claude-cgroup-metrics.service\n" in timer
     for sync in ("clone-sync", "dotfiles-sync"):
         unit = text(package, f"{UNITS}/homelab-claude-{sync}.service")
-        assert "\nOnFailure=homelab-retry@%n.service\n" in unit
+        assert "\nX-HomelabRerun=yes\n" in unit
+        assert "OnFailure=" not in unit
         # Observability's host-checks rules read the textfile by its Ansible-era name.
         assert f"write_check_textfile claude-{sync} 1 " in unit
 
@@ -73,7 +74,6 @@ def test_the_agents_worktree_sweep_runs_the_packaged_script_in_its_home_without_
     assert "/usr/lib/homelab/worktree-sweep" in package.files
     assert "\nImportCredential=" not in unit
     assert "\nLoadCredential=" not in unit
-    assert "\nOnFailure=homelab-alert@%n.service\n" in unit
     assert "write_check_textfile claude-worktree-sweep 1 " in unit
     assert "homelab-claude-worktree-sweep.timer" in manifest["enable_links"]
 

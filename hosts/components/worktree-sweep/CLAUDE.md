@@ -53,7 +53,7 @@
 - **Required evidence, every run:** the script's `--brief` lines in the journal under
   `worktree-sweep`, and after a clean run `worktree-sweep.prom` in the textfile directory, which
   `CheckNotReporting` reads.
-- **Next-run review:** a non-zero exit pages through `homelab-alert@`. Read
+- **Next-run review:** after a non-zero exit, `SystemdUnitsFailed` names the unit. Read
   `journalctl -t worktree-sweep` for the removal or branch deletion that failed.
 
 ENFORCED: hosts/lib/tests/components/test_worktree_sweep_component.py, and

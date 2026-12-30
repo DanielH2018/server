@@ -4,6 +4,8 @@
 Description=Unattended Renovate agent (one headless Claude session over the open Renovate PRs)
 After=network-online.target homelab-secrets.service
 Wants=network-online.target homelab-secrets.service
+# A second run would start a second paid session that merges pull requests, so a failed run is
+# never rerun, and this hook reports it at once.
 OnFailure=homelab-alert@%n.service
 
 [Service]

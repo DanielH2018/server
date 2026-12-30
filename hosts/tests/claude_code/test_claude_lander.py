@@ -215,7 +215,6 @@ GRANT_SUBJECT = re.compile(
 )
 # Which of those may change without the operator, and why.
 SHIPPED_OFF_THE_FLOOR = {
-    "units/homelab-claude-triage-poll-alert.service": "a page with no input a run sets",
     "templates/claude-dotfiles-mirror.json.j2": "the repo, paths and deadline; the script "
     "that checks each tag's signature, and the signer's key, are on the list",
     "units/homelab-claude-dotfiles-mirror.service.j2": "it only starts that script",

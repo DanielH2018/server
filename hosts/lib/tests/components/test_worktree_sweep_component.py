@@ -43,9 +43,8 @@ def test_the_service_runs_the_script_as_sys_user_and_logs_under_its_old_tag(pack
     assert "ProtectHome" not in unit
 
 
-def test_the_service_reports_a_clean_run_and_pages_a_failed_one(package):
+def test_the_service_reports_a_clean_run(package):
     unit = _text(package, f"{UNITS}/homelab-worktree-sweep.service")
-    assert "\nOnFailure=homelab-alert@%n.service\n" in unit
     assert re.search(
         r"^ExecStartPost=\+.*write_check_textfile worktree-sweep 1 .* 612000 ",
         unit,

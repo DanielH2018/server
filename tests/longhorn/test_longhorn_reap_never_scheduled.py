@@ -78,7 +78,7 @@ def test_no_host_component_schedules_a_reaper() -> None:
     """The contract itself: no unit names either reaper."""
     read = unit_texts(COMPONENTS)
     assert "k3s-host-checks/units/homelab-etcd-token-drift.service.j2" in read
-    assert "failure-alert/units/homelab-retry@.service" in read
+    assert "failure-alert/units/homelab-alert@.service" in read
     assert scheduled_reapers(COMPONENTS) == [], (
         "a reaper is scheduled; they are operator-invoked only "
         "(hosts/components/k3s-host-checks/CLAUDE.md)"

@@ -3,13 +3,12 @@
 A service that a timer starts, that names `OnFailure=`, or that is a oneshot must take a second
 reading before it pages. One of these gives it that reading:
 
-- `OnFailure=homelab-retry@%n.service`, which runs the unit again and pages if it fails again;
+- `X-HomelabRerun=yes` on a unit that names no `OnFailure=`. The 5-minute failed-unit check
+  starts it again once;
 - `Restart=` with no `OnFailure=`, or with `RestartMode=direct`, which holds the hook back until
   the start limit is reached;
 - a producer that calls `recheck_if_down`, the function of homelab-check-lib.sh and of host_lib,
   on a unit that does not turn it off with `HOMELAB_RECHECK=1`;
-- `X-HomelabRerun=yes`, on a unit that no timer starts and that names no `OnFailure=`. The
-  5-minute failed-unit check starts it again once;
 - a timer that fires at least every 15 minutes, on a unit that names no `OnFailure=`. The next
   run clears the failure before `SystemdUnitsFailed` posts. A check's own verdict posts sooner,
   so a check needs `severity: warning` and a run at least every 10 minutes.
@@ -79,8 +78,8 @@ def check_retries(package: Package) -> None:
     """
     single = {unit for unit in _judged(package) if not _reads_twice(package, unit)}
     problems = [
-        f"{unit} pages on one failure: name OnFailure=homelab-retry@%n.service, call "
-        f"recheck_if_down, or give a reason under {' or '.join(RETRY_KEYS)}"
+        f"{unit} pages on one failure: set X-HomelabRerun=yes, call recheck_if_down, "
+        f"or give a reason under {' or '.join(RETRY_KEYS)}"
         for unit in sorted(single - package.retry_reasons.keys())
     ]
     problems += [
@@ -120,7 +119,7 @@ def _values(package: Package, unit: str, key: str) -> list[str]:
 
 def _reads_twice(package: Package, service: str) -> bool:
     hook = _values(package, service, "OnFailure")
-    if hook == ["homelab-retry@%n.service"]:
+    if not hook and _values(package, service, "X-HomelabRerun") == ["yes"]:
         return True
     direct = _values(package, service, "RestartMode") == ["direct"]
     if _values(package, service, "Restart") and (direct or not hook):
@@ -129,10 +128,8 @@ def _reads_twice(package: Package, service: str) -> bool:
     text = producer_text(package, timer)
     if _RECHECK.search(text) and "HOMELAB_RECHECK=1\n" not in text:
         return True
-    if hook:
+    if hook or timer not in _timers(package):
         return False
-    if timer not in _timers(package):
-        return _values(package, service, "X-HomelabRerun") == ["yes"]
     checks = [entry for entry in package.checks.values() if entry.timer == timer]
     if any(entry.severity == "critical" for entry in checks):
         return False

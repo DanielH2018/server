@@ -1,7 +1,6 @@
 # Shipped by the host package's worktree-sweep component. Started by homelab-worktree-sweep.timer.
 [Unit]
 Description=Remove merged worktrees, repair the git object store and prune the uv cache
-OnFailure=homelab-alert@%n.service
 After=network-online.target
 Wants=network-online.target
 

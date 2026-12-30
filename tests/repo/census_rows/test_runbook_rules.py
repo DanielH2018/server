@@ -41,6 +41,7 @@ STOP = "## Stopping one service: `flux_suspend`"
 PLANNED_SHUTDOWN = "### Scenario: a planned shutdown of the whole lab"
 POWER_RETURN = "### Scenario: power returns after both nodes went down"
 DAMAGED_IMAGES = "#### Images damaged by the power loss"
+K3S_HANG = "### Scenario: `systemctl restart k3s` never returns after an API-server flag change"
 UNBALANCED = "### `K8sNodesUnbalanced`"
 
 OPERATOR_MANAGER = "--field-manager=homelab-operator"
@@ -237,6 +238,24 @@ ROWS = (
         select=re.compile(r"systemctl poweroff"),
         precede=re.compile(r"/pi-power-wake hold\b"),
         red=(move_step(4, before=3),),
+    ),
+    RunbookRule(
+        name="k3s-hang-masks-the-updater-before-the-older-package",
+        reason=(
+            "The updater installs the newest package at its next fire, so an older one "
+            "stays only while `homelab-updater.timer` is masked."
+        ),
+        doc=BREAK_GLASS,
+        heading=(K3S_HANG,),
+        unit=LINES,
+        select=re.compile(r"apt-get install"),
+        precede=re.compile(r"mask --now homelab-updater\.timer"),
+        red=(
+            move_line_after(
+                re.compile(r"mask --now homelab-updater\.timer"),
+                re.compile(r"apt-get install"),
+            ),
+        ),
     ),
     RunbookRule(
         name="damaged-image-pods-are-deleted-before-the-rmi",

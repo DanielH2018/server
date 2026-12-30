@@ -1,4 +1,4 @@
-"""Reconcile's ufw arm, against a stub `ufw` that replays what ufw 0.36.2-6 does.
+"""Reconcile's ufw arm, against a stub `ufw` that replays what ufw 0.36.2-9build1 does.
 
 The stub is `_reconcile_stub.py:ufw`. homelab-updater holds the host on a failed run, so these
 tests read `applied()["result"]`.
