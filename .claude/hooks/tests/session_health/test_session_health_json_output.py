@@ -39,7 +39,7 @@ def test_every_line_the_agent_acts_on_goes_to_additional_context(capsys):
 
 def test_operator_lines_alone_still_reach_the_system_message(capsys):
     lines = {
-        "stale_worktree_lines": "  ↳ worktree-merged-branch is ready to remove",
+        "stray_entry_lines": "  ⚠ .claude/worktrees holds 1 non-worktree entry",
         "remote_fanout_lines": "  ↳ fan-out batch 1345 runs on daniel-server",
     }
     parsed = _output(capsys, lines)

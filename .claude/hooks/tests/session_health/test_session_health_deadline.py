@@ -21,17 +21,17 @@ def test_the_probes_run_at_the_same_time(capsys):
         barrier.wait()
         return ["  ✗ target loki [loki:3100] down"]
 
-    def stale_worktree_lines(repo):
+    def stray_entry_lines(repo):
         barrier.wait()
-        return ["  old-thing — worktree-old-thing merged"]
+        return ["  ⚠ 1 non-worktree entry"]
 
     probes = quiet_probes(
-        target_problems=target_problems, stale_worktree_lines=stale_worktree_lines
+        target_problems=target_problems, stray_entry_lines=stray_entry_lines
     )
     assert _mod.main(**probes) == 0
     out = capsys.readouterr().out
     assert "loki" in out
-    assert "old-thing" in out
+    assert "non-worktree" in out
 
 
 def test_a_probe_past_the_deadline_is_named_and_the_rest_still_print(capsys):
@@ -43,7 +43,7 @@ def test_a_probe_past_the_deadline_is_named_and_the_rest_still_print(capsys):
 
     probes = quiet_probes(
         target_problems=lambda: ["  ✗ target loki [loki:3100] down"],
-        stale_worktree_lines=hung,
+        stray_entry_lines=hung,
     )
     try:
         assert _mod.main(deadline=0.2, **probes) == 0
@@ -51,17 +51,17 @@ def test_a_probe_past_the_deadline_is_named_and_the_rest_still_print(capsys):
         never.set()
     out = capsys.readouterr().out
     assert "loki" in out
-    assert "the removable-worktree survey did not finish within 0.2s" in out
+    assert "the stray worktree-entry check did not finish within 0.2s" in out
     assert "never printed" not in out
 
 
 def test_a_probe_whose_subprocess_timed_out_is_named(capsys):
-    def stale_worktree_lines(repo):
-        raise subprocess.TimeoutExpired("prune-worktrees.py", 5)
+    def stray_entry_lines(repo):
+        raise subprocess.TimeoutExpired("git", 5)
 
-    assert _mod.main(**quiet_probes(stale_worktree_lines=stale_worktree_lines)) == 0
+    assert _mod.main(**quiet_probes(stray_entry_lines=stray_entry_lines)) == 0
     operator = json.loads(capsys.readouterr().out)["systemMessage"]
-    assert "the removable-worktree survey timed out after 5s, skipped" in operator
+    assert "the stray worktree-entry check timed out after 5s, skipped" in operator
 
 
 def test_a_hung_worktree_costs_its_own_session_line_only():

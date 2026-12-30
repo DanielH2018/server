@@ -1085,8 +1085,9 @@ The banner ends with a triage line of whole `probe.py` commands joined by `or`. 
 target is down. A banner holding only the branch line gets no triage line.
 
 More sections print whether or not anything is unhealthy, in this order: the prompt to label a
-generated worktree name, merged worktrees ready to remove, the other live Claude sessions in
-this repo, and fan-out worktrees running on another host. The hook derives the live-session
+generated worktree name, the other live Claude sessions in this repo, entries under the
+primary checkout's `.claude/worktrees/` that are not trees, and fan-out worktrees running on
+another host. The hook derives the live-session
 list from `git worktree list` and `/proc`, not from anything a session declares. A session
 gets its own line only when its changed paths share one with this session's. The changed
 paths are a tree's branch diff against `origin/master` plus its uncommitted and untracked files.
@@ -1104,7 +1105,7 @@ cleaned stops listing its batches in every session.
 The hook prints SessionStart's JSON form, which splits its output by reader.
 `hookSpecificOutput.additionalContext` carries what the agent acts on: the health banner, the
 other live sessions and the unlabelled-worktree prompt. `systemMessage` carries the operator's
-housekeeping, which the model never sees: the removable worktrees and the fan-out section.
+housekeeping, which the model never sees: the stray entries and the fan-out section.
 A failed `hooklib` import is reported in the fan-out section, so it reaches the operator only.
 
 ## Worktree sessions

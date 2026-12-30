@@ -33,9 +33,8 @@ Design contract (mirrors the other hooks here):
     healthy day. Set SESSION_HEALTH_VERBOSE=1 to force an all-clear line (demo/test).
   - CHANGES NOTHING IT REPORTS ON and NEVER BLOCKS: every external call is timeout-bounded
     and wrapped; a probe's failure degrades to a quiet skip, and a probe that timed out is
-    named. `run-hook.sh` exits 0 whatever this does. It writes three things: the instructions
-    log rows, the compaction's delete of that hook's state file, and the worktree survey's cache
-    under `~/.cache`, which a detached refresh fills.
+    named. `run-hook.sh` exits 0 whatever this does. It writes two things: the instructions
+    log rows, and the compaction's delete of that hook's state file.
   - The Prometheus check
     goes through `uv run probe.py` (one subprocess, bounded) — SessionStart fires
     once per session, so the small cost is paid rarely; it's skipped on any error so
@@ -46,9 +45,9 @@ Design contract (mirrors the other hooks here):
 
 The JSON splits the output by reader. `hookSpecificOutput.additionalContext` carries what the
 agent acts on: the health banner, other live sessions and the unlabelled-worktree prompt.
-`systemMessage` carries the operator's housekeeping, which the model never sees: worktrees ready
-to remove, entries under the primary checkout's `.claude/worktrees/` that are not trees, and
-fan-out batches running on another host.
+`systemMessage` carries the operator's housekeeping, which the model never sees: entries under
+the primary checkout's `.claude/worktrees/` that are not trees, and fan-out batches running on
+another host.
 """
 
 # DECIDED: return [] on any error, so a broken health read never blocks a session start;
@@ -96,7 +95,7 @@ except ImportError, SyntaxError:
 try:
     from hooklib import service_lines
     from hooklib.sections import keep_where, run_sections
-    from hooklib.worktree_lines import remote_fanout_lines, stale_worktree_lines
+    from hooklib.worktree_lines import remote_fanout_lines, stray_entry_lines
 
     HOOKLIB_IMPORT_ERROR = ""
 except (ImportError, SyntaxError) as exc:
@@ -106,7 +105,7 @@ except (ImportError, SyntaxError) as exc:
     def remote_fanout_lines(*_args, **_kwargs) -> list[str]:
         return [f"  ⚠ hooklib is broken: {HOOKLIB_IMPORT_ERROR}"]
 
-    def stale_worktree_lines(*_args, **_kwargs) -> list[str]:
+    def stray_entry_lines(*_args, **_kwargs) -> list[str]:
         return []
 
     # One after another, with no deadline: the banner is what this file must keep, and a
@@ -526,7 +525,7 @@ def main(
     dirty_primary_problems: Callable[[], list[str]] = dirty_primary_problems,
     other_live_sessions: Callable[[str], list[str]] = other_live_sessions,
     unlabelled_worktree_lines: Callable[[str], list[str]] = unlabelled_worktree_lines,
-    stale_worktree_lines: Callable[[str], list[str]] = stale_worktree_lines,
+    stray_entry_lines: Callable[[str], list[str]] = stray_entry_lines,
     remote_fanout_lines: Callable[[], list[str]] = remote_fanout_lines,
     deadline: float = TOTAL_DEADLINE_S,
 ) -> int:
@@ -536,8 +535,8 @@ def main(
     context its docs again. Combines Prometheus-target, parked-checkout and
     stale-branch problems into one banner, then adds the unlabelled-worktree prompt and the
     other live sessions in this repo to the agent's context, cut to `BANNER_BUDGET_BYTES` so
-    what asks for an action comes before what only informs. Worktrees ready to remove and
-    fan-out worktrees running on another host go to the operator's `systemMessage`. Each
+    what asks for an action comes before what only informs. Stray worktree-directory entries
+    and fan-out worktrees running on another host go to the operator's `systemMessage`. Each
     section prints regardless of health status.
 
     Every keyword argument is one of this module's own probes, and its default is that
@@ -574,7 +573,7 @@ def main(
         parked,
         sessions,
         unlabelled,
-        worktrees,
+        stray,
         fanout,
     ) = run_sections(
         [
@@ -583,7 +582,7 @@ def main(
             ("the dirty-primary check", dirty_primary_problems),
             ("the other-session scan", lambda: other_live_sessions(cwd)),
             ("the worktree-label check", lambda: unlabelled_worktree_lines(cwd)),
-            ("the removable-worktree survey", lambda: stale_worktree_lines(REPO)),
+            ("the stray worktree-entry check", lambda: stray_entry_lines(REPO)),
             ("the remote fan-out read", remote_fanout_lines),
         ],
         deadline,
@@ -598,9 +597,7 @@ def main(
         context += ["Other Claude sessions in this repo:", *sessions]
 
     # Operator housekeeping goes to `systemMessage`, which the model never reads.
-    print_hook_output(
-        fit_to_budget(_tag_first(context)), _tag_first(worktrees + fanout)
-    )
+    print_hook_output(fit_to_budget(_tag_first(context)), _tag_first(stray + fanout))
     return 0
 
 
