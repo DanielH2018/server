@@ -13,7 +13,7 @@ that starts just before it still finishes verifying first, and closes when M2's 
     start  = reboot - T's timeout
     end    = reboot + weekly_reboot_mute_recovery_minutes      (exclusive)
 
-The end is exclusive, so the scheduled run that fires at the end promotes rather than defers.
+The end is exclusive, so the run dispatched at the end promotes rather than defers.
 `weekly_reboot_mute_lead_minutes` opens the mute 10 minutes before the reboot, inside every
 window, so it shortens none of them and the window does not read it.
 
@@ -86,7 +86,7 @@ def window(
 
 
 def end_cron(schedule: Schedule) -> str:
-    """The `schedule:` cron, in UTC, that fires when the window ends."""
+    """The five-field cron, in UTC, that fires when the window ends."""
     fire = _fires(schedule, datetime(2026, 1, 4, tzinfo=UTC))[1]
     end = fire + timedelta(minutes=schedule.delay_min + schedule.recovery_min)
     return f"{end.minute} {end.hour} * * {(end.weekday() + 1) % 7}"

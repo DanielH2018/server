@@ -23,7 +23,7 @@ THE VERDICTS.
            moves. A walk whose every candidate loses an undeclared object ends here too.
   deferred T was found, but the clock is inside T's no-promotion window before the weekly
            reboot, so nothing moves and nothing waits (D5.2b2, `promote_lib/reboot_window.py`).
-           `promote.yml`'s `schedule:` run at the window's end promotes master's tip.
+           daniel-box's dispatch at the window's end promotes master's tip.
   error    A read failed or answered something no rule covers. Nothing moves.
 
 VERIFICATION (contract C2). While `prod` and `last-good` name different digests, a run's

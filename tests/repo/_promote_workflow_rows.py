@@ -16,8 +16,7 @@ from _promote_workflow import (
     RENDER_REF,
     RESET_GUARDS,
     RESET_SKIP,
-    SCHEDULED,
-    SCHEDULED_PROMOTE,
+    PUBLISHED,
     STATUS_CHECK,
     SUSPENDED_POST,
     TRIGGER_GUARDS,
@@ -34,7 +33,6 @@ from _promote_workflow import (
     job,
     move_build_before_ancestry,
     permission_problems,
-    schedule_it,
     promote_row,
     remove_from,
     step_by,
@@ -74,10 +72,10 @@ PROMOTE_ROWS = (
                 "only for a dispatch that sets reset_to_last_good. DanielClaudeBot holds write "
                 "access, so without the starter guard it could dispatch a reset. "
                 "`refuse-starter` runs on exactly the starter guard's negation. CLAUSES holds "
-                "what a single job needs beside that. The scheduled run at the reboot window's "
-                "end skips every job before `promote`, so each later job names the schedule and "
-                "reads its predecessor's result itself; without that the run decides and never "
-                "moves `prod`, and stays green. A reset renders and promotes nothing, and waits "
+                "what a single job needs beside that. A run that reuses every image skips "
+                "`images` and `render`, so each later job reads its predecessor's result "
+                "itself; without that the run publishes and never moves `prod`, and stays "
+                "green. A reset renders and promotes nothing, and waits "
                 "on no job that reads the window."
             ),
             offence=judge(guard_problems),
@@ -96,22 +94,12 @@ PROMOTE_ROWS = (
                 a_reset_that_needs_promote=lambda wf: wf["jobs"]["reset-check"].update(
                     needs="promote"
                 ),
-                contexts_on_the_schedule=schedule_it("contexts"),
-                render_on_the_schedule=schedule_it("render"),
                 promote_on_implicit_success=remove_from("promote", STATUS_CHECK),
-                promote_on_a_published_tip_only=remove_from(
-                    "promote", SCHEDULED_PROMOTE
-                ),
+                promote_on_a_publish_that_failed=remove_from("promote", PUBLISHED),
                 tag_on_implicit_success=remove_from("tag", STATUS_CHECK),
                 tag_without_the_verdict_gate=remove_from("tag", VERDICT_GATE),
-                tag_without_the_schedule=remove_from("tag", SCHEDULED),
                 verify_without_always=remove_from("verify", "always()"),
                 settle_without_the_moved_gate=remove_from("settle", MOVED_GATE),
-                settle_without_the_schedule=remove_from("settle", SCHEDULED),
-                verdict_status_without_the_schedule=remove_from(
-                    "verdict-status", SCHEDULED
-                ),
-                reconcile_without_the_schedule=remove_from("reconcile", SCHEDULED),
                 post_on_a_hold_settle_never_sets=remove_from("post", POST_GATE),
             ),
         )
