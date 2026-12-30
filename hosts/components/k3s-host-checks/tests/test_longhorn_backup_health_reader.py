@@ -44,11 +44,11 @@ def test_reader_exits_nonzero_naming_a_missing_env_var(tmp_path):
     push, rather than a wrong-but-plausible verdict computed from a hardcoded fallback.
     """
     env = _reader_env(tmp_path, LONGHORN_BACKUP_KUBECTL="/bin/false")
-    del env["LONGHORN_DAILY_BACKUP_BUDGET"]
+    del env["LONGHORN_BACKUP_MAX_AGE_HOURS"]
 
     proc = _run_entry(env)
     assert proc.returncode != 0
-    assert "LONGHORN_DAILY_BACKUP_BUDGET" in proc.stderr
+    assert "LONGHORN_BACKUP_MAX_AGE_HOURS" in proc.stderr
 
 
 def test_reader_green_path_pins_the_transport(tmp_path):
@@ -57,7 +57,6 @@ def test_reader_green_path_pins_the_transport(tmp_path):
     assert verdict(out).startswith("up\t"), out
     assert "backup target(s) default r2 available" in out
     assert "2 backed-up volume(s) covered across daily+weekly" in out
-    assert "2 B2 backup(s)/24h (budget 16)" in out
     assert "newest S3 etcd snapshot 1h old" in out
 
 
@@ -119,7 +118,6 @@ def test_reader_argv_hands_now_to_main(tmp_path):
         ("jobs", "recurring job list fetch failed (rc=124)"),
         ("backups", "backup list fetch failed (rc=124)"),
         ("tier-default", "daily tier volumes fetch failed (rc=124)"),
-        ("r2", "r2 volume set fetch failed (rc=124)"),
         ("failed-jobs", "failed-jobs fetch failed (rc=124)"),
         ("pod-logs", "recurring-job pod logs fetch failed (rc=124)"),
         ("drill-stamps", "restore-drill stamp ConfigMap fetch failed (rc=124)"),

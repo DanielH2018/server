@@ -81,7 +81,6 @@ _DEFAULTS = {
     "k3s_longhorn_backup_cron": "30 3 * * *",
     "k3s_longhorn_backup_retain": 14,
     "k3s_longhorn_weekly_backup_retain": 2,
-    "k3s_longhorn_daily_backup_budget": 16,
 }
 
 

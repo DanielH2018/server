@@ -17,8 +17,8 @@ Usage: longhorn_backup_health.py   (takes no arguments; -h/--help prints this te
 Not run by hand: /usr/lib/homelab/longhorn-backup-health.sh (rendered from
 templates/longhorn-backup-health.sh.j2, a timer every 10 minutes) exports every setting and
 calls it. It refuses to start unless the shim exported all of them: LONGHORN_BACKUP_NAMESPACE,
-LONGHORN_BACKUP_KUBECTL, LONGHORN_BACKUP_KUBECTL_TIMEOUT_S, the LONGHORN_*_MAX_AGE_HOURS and
-LONGHORN_DAILY_BACKUP_BUDGET thresholds, LONGHORN_RESTORE_DRILL_* (namespace and ages),
+LONGHORN_BACKUP_KUBECTL, LONGHORN_BACKUP_KUBECTL_TIMEOUT_S, the LONGHORN_*_MAX_AGE_HOURS
+thresholds, LONGHORN_RESTORE_DRILL_* (namespace and ages),
 and LONGHORN_ETCD_DROP_IN.
 
 It takes no arm flag and no schedule from the shim. Each backup target's arm state comes from the
@@ -96,7 +96,6 @@ kubectl = host_lib.kubectl_runner(KUBECTL_BIN, NAMESPACE, TIMEOUT)
 MAX_AGE_HOURS = _require_int_env("LONGHORN_BACKUP_MAX_AGE_HOURS")
 WEEKLY_MAX_AGE_HOURS = _require_int_env("LONGHORN_WEEKLY_BACKUP_MAX_AGE_HOURS")
 ERROR_MAX_AGE_HOURS = _require_int_env("LONGHORN_BACKUP_ERROR_MAX_AGE_HOURS")
-DAILY_BACKUP_BUDGET = _require_int_env("LONGHORN_DAILY_BACKUP_BUDGET")
 # The drill's stamp ConfigMap lives in the drill's namespace, so it gets its own runner.
 DRILL_NAMESPACE = _require_env("LONGHORN_RESTORE_DRILL_NAMESPACE")
 drill_kubectl = host_lib.kubectl_runner(KUBECTL_BIN, DRILL_NAMESPACE, TIMEOUT)
@@ -130,8 +129,7 @@ def _parse_volume_rows(raw: str) -> list[tuple[str, str, str, str, str]]:
     return rows
 
 
-# rc == 0 with empty output is not a failure: it is the ordinary answer for most tier selectors and
-# for the r2 volume set.
+# rc == 0 with empty output is not a failure: it is the ordinary answer for most tier selectors.
 #
 # DECIDED: a kubectl fetch that fails is a DOWN with a reason, not an empty result, because an empty
 # result makes an API-server timeout or RBAC drift read as a healthy backup plane.
@@ -209,21 +207,6 @@ def _fetch_backups_json(problems: list[tuple[int, str]]) -> list[dict] | None:
 
 def _fetch_jobs_json(problems: list[tuple[int, str]]) -> list[dict] | None:
     return _fetch_items(problems, "failed-jobs", "get", "jobs.batch", "-o", "json")
-
-
-def _fetch_r2_volumes(problems: list[tuple[int, str]]) -> set[str] | None:
-    out = _fetch_text(
-        problems,
-        "r2 volume set",
-        "get",
-        "volumes.longhorn.io",
-        "-o",
-        'jsonpath={range .items[?(@.spec.backupTargetName=="%s")]}{.metadata.name}'
-        '{" "}{end}' % backups.R2_TARGET,
-    )
-    if out is None:
-        return None
-    return set(out.split())
 
 
 def _fetch_drill_stamps(
@@ -482,23 +465,6 @@ def main(now: float | None = None) -> int:
         problems.append(uncovered_problem)
     classes.close("tier-coverage")
 
-    # ── check 5: recent-backup budget ─────────────────────────────────────────────────────
-    day_ago_s = now_s - 86400
-    r2_volumes = _fetch_r2_volumes(problems)
-    # recent_n is only printed on the green summary, so the 0 after a failed fetch is never
-    # reported.
-    recent_n = 0
-    if backup_list is not None and r2_volumes is not None:
-        recent_n, recent_bytes = logic.compute_recent_backups(
-            [(b.volume, b.created, b.size) for b in backup_list], r2_volumes, day_ago_s
-        )
-        budget_problem = logic.check_recent_budget(
-            recent_n, recent_bytes, DAILY_BACKUP_BUDGET
-        )
-        if budget_problem:
-            problems.append(budget_problem)
-    classes.close("backup-budget")
-
     # ── check 6: failed jobs ──────────────────────────────────────────────────────────────
     job_items = _fetch_jobs_json(problems)
     if job_items is not None:
@@ -574,8 +540,6 @@ def main(now: float | None = None) -> int:
         disarmed_targets=disarmed_targets,
         age_s=age_s,
         checked=result.checked,
-        recent_n=recent_n,
-        daily_backup_budget=DAILY_BACKUP_BUDGET,
         suppressed=result.suppressed,
         graced_new=result.graced_new,
         graced_new_vols=result.graced_new_vols,

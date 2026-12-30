@@ -269,52 +269,6 @@ def uncovered_problem(result: TierResult) -> tuple[int, str] | None:
     return 3, "backed-up volumes stale or missing: " + ", ".join(result.uncovered)
 
 
-# ── check 5: is the daily backup count outgrowing B2's transaction budget? ──────────────────
-
-
-def compute_recent_backups(
-    rows: list[tuple[str, str, str]], r2_volumes: set[str], day_ago_s: float
-) -> tuple[int, int]:
-    """Returns (RECENT_N, RECENT_BYTES) for backups created in the last 24h.
-
-    `rows` is (volumeName, snapshotCreatedAt, size) across every Backup, counting only volumes
-    NOT routed to R2 (see the script's own comment on why: R2 spends Cloudflare's allowance,
-    not B2's).
-    """
-    n = 0
-    total = 0
-    for vol, created, size in rows:
-        if not created:
-            continue
-        if vol in r2_volumes:
-            continue
-        created_s = rfc3339_to_epoch(created)
-        if created_s is None or created_s < day_ago_s:
-            continue
-        n += 1
-        # Mirrors `$(( RECENT_BYTES + ${SIZE:-0} ))`: bash arithmetic treats a non-numeric SIZE
-        # as 0 rather than raising, and `.status.size` is a plain string Longhorn writes with no
-        # format guarantee — int() must fail the same way it fails open, not crash the reader.
-        try:
-            total += int(size) if size else 0
-        except ValueError:
-            pass
-    return n, total
-
-
-def check_recent_budget(
-    recent_n: int, recent_bytes: int, budget: int
-) -> tuple[int, str] | None:
-    if recent_n <= budget:
-        return None
-    mib = recent_bytes // 1048576
-    return (
-        4,
-        f"{recent_n} backups in 24h exceeds the {budget} budget ({mib} MiB) — Longhorn's share "
-        "of B2's transaction cap; cut backup scope or raise the cap before it 403s",
-    )
-
-
 # ── check 6: did the JOB fail, rather than the backup? ───────────────────────────────────────
 
 
@@ -507,8 +461,6 @@ def build_verdict(
     disarmed_targets: list[str],
     age_s: float,
     checked: int,
-    recent_n: int,
-    daily_backup_budget: int,
     suppressed: int,
     graced_new: int,
     graced_new_vols: list[str],
@@ -540,8 +492,8 @@ def build_verdict(
         targets_str = " ".join(backup_targets) if backup_targets else "none"
         msg = (
             f"backup target(s) {targets_str} available, newest backup {int(age_s / 3600)}h old, "
-            f"{checked} backed-up volume(s) covered across daily+weekly, {recent_n} B2 backup(s)"
-            f"/24h (budget {daily_backup_budget}){disarmed_note}{graced_note}"
+            f"{checked} backed-up volume(s) covered across daily+weekly"
+            f"{disarmed_note}{graced_note}"
         )
         return "up", msg, msg
 

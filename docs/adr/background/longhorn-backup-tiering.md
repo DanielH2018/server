@@ -107,8 +107,11 @@ cap, before any new data moved. Drain a backlog directly against the B2 API befo
 target, because a delete is Class A and unmetered.
 
 With 16 MiB blocks, the worst weekday projected on 2026-08-20 costs about 220 Class C, against 2,100 (the cap less
-a 400 reserve). Backup health also warns above `k3s_longhorn_daily_backup_budget`, which is 16
-B2 backups in 24 hours. It is a tripwire on growth, not a cost limit.
+a 400 reserve).
+
+Nothing counts backups against the caps. B2's per-class counters are Partner-tier only, so never
+publish a figure derived from logs as a fraction of a cap. `B2Unreachable` reports a cap once B2
+refuses a call, and the `longhorn-seed` CronJob starts at most four backups a day.
 
 ### Which backups `retain` prunes
 

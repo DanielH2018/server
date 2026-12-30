@@ -88,7 +88,6 @@ class Backup:
             guarantee, so order stamps with `stamp_order`, never by comparing the text.
         state: `.status.state`, such as `Completed`, `InProgress` or `Error`.
         job: `.status.labels.RecurringJob`, the job that produced it; empty for a manual one.
-        size: `.status.size`, a decimal byte count as a string.
         claim: the PVC name inside `.status.labels.KubernetesStatus`; see `recorded_pvc`.
         error: `.status.error`, Longhorn's reason for an `Error` state.
     """
@@ -98,7 +97,6 @@ class Backup:
     created: str
     state: str
     job: str
-    size: str
     claim: str
     error: str
 
@@ -142,7 +140,6 @@ def from_item(item: Mapping) -> Backup:
         created=str(status.get("snapshotCreatedAt") or ""),
         state=str(status.get("state") or ""),
         job=str(labels.get("RecurringJob") or ""),
-        size=str(status.get("size") or ""),
         claim=recorded_pvc(labels)[1],
         error=str(status.get("error") or ""),
     )
