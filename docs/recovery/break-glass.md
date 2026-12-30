@@ -1383,12 +1383,30 @@ gates read the API that daniel-box alone serves.
 1. Read `tail -n 200 /var/log/k3s.log` on daniel-box. A rejected flag names itself. (Not
    `journalctl -u k3s`: k3s's own lines are priority info, which the journald cap drops;
    the package's unit drop-in sends them to that file instead.)
-2. **Operator-only:** revert the PR on master. Once the builder publishes the reverted
-   package, install it with `sudo apt-get install homelab-daniel-box=<previous version>`, then
-   run `sudo systemctl daemon-reload` and `sudo systemctl restart k3s`. `dpkg` puts the previous
-   `50-homelab.yaml` back, or removes it when the previous version shipped none.
+2. **Operator-only:** on daniel-box, stop automatic updates and install a package from before
+   the bad setting. Do not wait for a revert: the older package is already in the repository.
+
+    ```bash
+    sudo systemctl mask --now homelab-updater.timer
+    apt-cache policy homelab-daniel-box
+    sudo apt-get install --allow-downgrades homelab-daniel-box=<version>
+    sudo systemctl daemon-reload
+    sudo systemctl restart k3s
+    ```
+
+    Pick a version built before the setting changed. Each version ends in `+g` and the commit it
+    was built from. The version just below the installed one can still hold the bad setting,
+    because k3s restarts only in a weekday window. `dpkg` puts that version's `50-homelab.yaml`
+    back, or removes the file when the version shipped none.
 3. Verify as `docs/recovery/upgrades/k3s-upgrade.md`'s *Verify the change, not just the workload* says, then
    `sudo rm /var/lib/homelab-k3s-restart/failed.sha256`, which the failed restart left behind.
+4. **Operator-only:** revert the bad change on master. When the builder has published the
+   revert, turn updates back on. Not before, because the updater would reinstall the bad setting.
+
+    ```bash
+    sudo systemctl unmask homelab-updater.timer
+    sudo systemctl start homelab-updater.timer
+    ```
 
 A **wrong-but-valid** value is a different and much smaller problem. The `oidc-*` flags in
 particular initialise asynchronously, so a misspelled or unreachable issuer leaves the API
