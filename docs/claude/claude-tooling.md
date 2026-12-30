@@ -830,8 +830,8 @@ harness opens with `[<hook>] `, built by `.claude/hooks/_hook_common.py:tagged`.
 ### `bash-pretool` (PreToolUse, Bash)
 
 It *decides nothing itself*. It is the one process that runs the Bash arms:
-`block-protected-bash`, `block-footguns`, `block-batch-full-suite`, `block-batch-push`,
-`inject-nested-docs` and `uv-python`. One interpreter start serves all of them, since each imports
+`block-protected-bash`, `block-footguns`, `block-batch-full-suite`, `block-batch-push` and
+`inject-nested-docs`. One interpreter start serves all of them, since each imports
 `_hook_common` and `claude_guard.segment`.
 
 Each arm runs under its own `try/except` and contributes a `(decision, reason)` pair or
@@ -842,24 +842,6 @@ one `hookSpecificOutput` carrying both that decision and `inject-nested-docs`'s
 itself twice: its traceback goes to stderr, and the one line
 `[bash-pretool] arm <arm> raised <Exc>: <msg>` opens that `additionalContext`. The harness
 drops stderr from a hook that exits 0, so the line is how the model learns a guard was skipped.
-
-`uv-python` rewrites rather than judges. It runs LAST, so every decision arm
-still reads the command the session typed.
-
-Auto mode takes no rewrite. Its classifier reviews the call before the hook runs and
-refuses any call whose input a hook then changed. So in auto mode a `uv-python` rewrite becomes a
-`deny` whose reason names the rewritten command. The retry sends that command, which `uv-python`
-leaves as it is. In auto mode `uv-python` leaves a command alone, with no `deny`, when the host
-interpreter can run every program it would route (`.claude/hooks/uv-python.py:_runs_on_the_host`).
-Such a program is `python3 -c` or a here-document on stdin that imports only the standard library,
-or `python3` on a script at a literal absolute path outside every checkout.
-
-The rewrite rides in the same `hookSpecificOutput` as the verdict. Per the Claude Code 2.1.267
-bundle, a `deny` drops the `updatedInput` and the call keeps the text as typed, an `ask`
-carries it so the prompt is about the rewritten command, and a rewrite with no verdict takes
-the plain rewrite path. The harness flattens every PreToolUse hook's output into one
-`{deny, ask, allow, updatedInput, additionalContext}` before deciding, so one hook emitting
-both keys is indistinguishable from two hooks emitting one each.
 
 ### `block-protected-edits` (PreToolUse, `Edit|Write`)
 

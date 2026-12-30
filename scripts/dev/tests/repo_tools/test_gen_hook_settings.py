@@ -34,7 +34,6 @@ KNOWN_LIBRARIES = frozenset(
         "_hook_common.py",
         "block-footguns.py",
         "run-hook.sh",
-        "uv-python.py",
     }
 )
 

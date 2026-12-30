@@ -517,11 +517,10 @@ class HookEvent:
 
 @dataclass(frozen=True)
 class BashCall(HookEvent):
-    """A Bash tool call. A rewrite arm hands the next one `dataclasses.replace(call, command=…)`.
+    """A Bash tool call.
 
     Attributes:
-        command: the command text, never empty. `tool_input` keeps the call's own input,
-            which a rewrite leaves alone, so every other key survives into `updatedInput`.
+        command: the command text, never empty.
     """
 
     command: str

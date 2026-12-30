@@ -57,20 +57,13 @@ def sandbox(tmp_path, monkeypatch):
     return load
 
 
-def dispatch(
-    command, load, monkeypatch, capsys, permission_mode="default", **tool_input
-):
-    """The dispatcher's parsed output for `command`, or None when it emitted nothing.
-
-    Extra keyword arguments ride in `tool_input` beside the command, the way the harness sends
-    `run_in_background`, `timeout` and `description`.
-    """
+def dispatch(command, load, monkeypatch, capsys):
+    """The dispatcher's parsed output for `command`, or None when it emitted nothing."""
     payload = {
         "tool_name": "Bash",
         "cwd": str(REPO),
-        "permission_mode": permission_mode,
         "session_id": f"test-{uuid.uuid4()}",
-        "tool_input": {"command": command, **tool_input},
+        "tool_input": {"command": command},
     }
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
     assert _mod.main(load=load) == 0
@@ -81,7 +74,7 @@ def dispatch(
 def test_the_arm_census_is_the_hooks_that_were_merged():
     names = tuple(name for name, _ in _mod._DECISION_ARMS) + (_mod._CONTEXT_ARM[0],)
     assert names == EXPECTED_ARMS
-    for name in (*names, _mod._REWRITE_ARM[0]):
+    for name in names:
         assert (HOOKS / f"{name}.py").exists(), name
 
 
@@ -118,43 +111,6 @@ def test_a_deny_still_carries_the_context_arm_s_injection(sandbox, monkeypatch, 
     )
     assert out["permissionDecision"] == "deny"
     assert "k8s/roles/home-assistant/CLAUDE.md" in out["additionalContext"]
-
-
-def test_accept_a_rewrite_keeps_the_rest_of_the_tool_input(
-    sandbox, monkeypatch, capsys
-):
-    """The harness replaces the input with `updatedInput`, so a key left out is a key lost.
-
-    Sending `command` alone ran a backgrounded call inline under the 120s default.
-    """
-    out = dispatch(
-        "pytest --version",
-        sandbox,
-        monkeypatch,
-        capsys,
-        run_in_background=True,
-        timeout=600000,
-        description="Print the pytest version",
-    )
-    assert out["updatedInput"] == {
-        "command": "uv run pytest --version",
-        "run_in_background": True,
-        "timeout": 600000,
-        "description": "Print the pytest version",
-    }
-
-
-def test_auto_mode_keeps_the_cd_into_the_cwd_in_the_named_command(
-    sandbox, monkeypatch, capsys
-):
-    """The auto-mode classifier refuses a call whose input a hook changed."""
-    command = f"cd {REPO} && pytest --version"
-    out = dispatch(command, sandbox, monkeypatch, capsys, permission_mode="auto")
-    assert "updatedInput" not in out
-    assert out["permissionDecision"] == "deny"
-    assert out["permissionDecisionReason"].endswith(
-        f": cd {REPO} && uv run pytest --version"
-    )
 
 
 def test_an_arm_that_raises_loses_only_its_own_verdict(sandbox, monkeypatch, capsys):
