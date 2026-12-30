@@ -83,10 +83,11 @@ health allows the wait until the tier's first run after that stamp
 (`scripts/lib/longhorn_lib/longhorn_backup_health_logic.py:check_tier`). A volume moved from the
 daily tier keeps its daily backups as its off-site copy meanwhile.
 
-**A new weekly volume is seeded.** The `longhorn-seed` CronJob backs up each weekly volume that has
-no usable backup. A seed carries the tier's label, so it counts
-(`k8s/roles/longhorn-seed/files/seed_backup.py:backup_manifest`). A volume with no completed backup
-pages once `NO_COPY_GRACE_S` passes.
+**A new or overdue weekly volume is seeded.** The `longhorn-seed` CronJob backs up each weekly
+volume that has no usable backup, or whose newest one is older than 174 h. A failed or skipped
+weekly run therefore repeats by itself. A seed carries the tier's label, so it counts
+(`k8s/roles/longhorn-seed/files/longhorn_seed.py:backup_manifest`). A volume with no completed
+backup pages once `NO_COPY_GRACE_S` passes.
 
 **A cap denial reads as data loss.** A class-B 403 surfaces as a `cannot find … in backupstore` error. Check
 the caps before you treat a backup as missing.

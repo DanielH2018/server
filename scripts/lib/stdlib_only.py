@@ -12,8 +12,7 @@ set instead.
   modules make, evaluated statically. `scripts/lib/git.py` has no insert of its own and is
   reached through session-health's insert of `REPO/scripts`.
 - `walk(path, dirs)` is the static layer: the imports of `path` that are none of the stdlib, a
-  first-party module under `dirs`, a role module `repo_paths.ROLE_MODULES` lists for a
-  directory in `dirs`, or `OUT_OF_TREE`.
+  first-party module under `dirs`, or `OUT_OF_TREE`.
 - `runtime_import(path, dirs)` is the runtime layer: it imports `path` in a fresh interpreter
   with no site-packages and `PYTHONPATH` set to `dirs`.
 
@@ -51,7 +50,7 @@ from pathlib import Path
 from lib import repo_paths, role_installs, yaml_fast
 from lib.import_closure import files_run, imports
 from lib.json_types import as_list, as_object
-from lib.repo_paths import K8S_ROLES, REPO, ROLE_MODULES
+from lib.repo_paths import K8S_ROLES, REPO
 
 HOOKS = REPO / ".claude" / "hooks"
 WORKFLOWS = REPO / ".github" / "workflows"
@@ -418,20 +417,6 @@ def colliding_basenames() -> frozenset[str]:
     return frozenset(name for name, count in seen.items() if count > 1)
 
 
-def _role_module(top: str, dirs: list[Path]) -> bool:
-    """Whether `top` resolves to exactly one of `dirs`, and the map lists it for that one.
-
-    Exactly one, because the static walk does not model `sys.path` order: with both
-    two role directories on the path, which one loads a shared basename is
-    the question the map exists to answer, so two holders are refused rather than guessed.
-    """
-    holders = [d for d in dirs if (d / f"{top}.py").is_file() or (d / top).is_dir()]
-    return len(holders) == 1 and any(
-        directory.resolve() == holders[0] and top in names
-        for directory, names in ROLE_MODULES.items()
-    )
-
-
 def walk(path: Path, dirs: list[Path]) -> list[str]:
     """The imports in `path` that a no-venv run cannot be shown to satisfy.
 
@@ -449,8 +434,6 @@ def walk(path: Path, dirs: list[Path]) -> list[str]:
             continue
         top = module.partition(".")[0]
         if top in sys.stdlib_module_names or top in OUT_OF_TREE or top == "__future__":
-            continue
-        if _role_module(top, dirs):
             continue
         resolved = files_run(module, names, dirs)
         # DECIDED: an import resolving inside a staged install directory passes, a basename

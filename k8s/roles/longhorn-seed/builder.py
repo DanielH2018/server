@@ -21,7 +21,7 @@ def _metadata(ctx: Context) -> Manifest:
 
 
 def _code(ctx: Context) -> dict[str, str]:
-    """The script, the CRs it shares with the operator's seed, the API client and the backup names."""
+    """The script, the API client and the backup names."""
     return role_scripts(ctx, "files/longhorn_seed.py", roots=(JOB_FILES, SCRIPTS))
 
 

@@ -71,8 +71,6 @@ BUILDER_CONSTANTS = frozenset(
 )
 JOB_FILES = SCRIPTS / "renderer" / "job_files"
 MONITOR_BRIDGE_FILES = K8S_ROLES / "monitor-bridge" / "files"
-# The longhorn-seed Job's seed_backup.py lives here; the operator's seed script imports it.
-LONGHORN_SEED_FILES = K8S_ROLES / "longhorn-seed" / "files"
 # A tool under scripts/ importing host_lib or ci_verdict puts this on sys.path first.
 HOST_LIB_FILES = REPO / "hosts" / "lib"
 # The GitHub spend ledger, `gh_quota.py`, which `lib.gh` records each call into.
@@ -110,12 +108,6 @@ K3S_HOST_CHECKS_DEFAULTS = K3S_HOST_CHECKS / "defaults" / "main.yml"
 K3S_FILES = K3S_HOST_CHECKS / "files"
 # The suite's shared guard modules (`_ratchet.py`, `_helpers.py`), for a script that reuses one.
 TESTS = REPO / "tests"
-
-# A script outside the roles importing from a role directory must be listed here, or
-# stdlib_only.py's walk refuses it.
-ROLE_MODULES = {
-    LONGHORN_SEED_FILES: ["seed_backup"],
-}
 
 
 def has_builder(role_dir: Path) -> bool:

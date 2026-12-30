@@ -10,9 +10,7 @@ The contract these tests pin, in `scripts/lib/stdlib_only.py`:
   (absolute, resolved) to the directories that caller puts on `sys.path`, derived from the
   caller's own inserts rather than assumed to be `scripts/`.
 - `walk(path, dirs) -> list[str]` returns the imports of `path` that are none of: the stdlib, a
-  first-party module under `dirs`, a role module the `repo_paths` map lists for a constant in
-  `dirs`, or the out-of-tree `claude_guard`/`claude_worktree`. An import of a basename two role
-  directories share is accepted only through the map.
+  first-party module under `dirs`, or the out-of-tree `claude_guard`/`claude_worktree`.
 - `runtime_import(path, dirs) -> tuple[bool, str]` imports `path` in a fresh interpreter with no
   site-packages and `PYTHONPATH` set to `dirs`, returning whether it imported and its stderr.
 

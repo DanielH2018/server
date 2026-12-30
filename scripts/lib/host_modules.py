@@ -8,10 +8,6 @@ under `scripts/` that needs one imports this module first, for its effect. Ruff'
     from lib import host_modules
     from ci_verdict import CIVerdict
 
-The role modules `repo_paths.ROLE_MODULES` lists, such as longhorn-seed's `seed_backup`,
-import the same way. Their directories are appended, not prepended, so a
-role's `check.py` and packages cannot shadow anything a caller imports later.
-
 A module a host package copies (a `shared:` entry) cannot import this, because no `lib` ships
 beside it, so it keeps its own insert (docs/adr/0039-scripts-is-installed-in-place.md).
 
@@ -23,12 +19,7 @@ Typical usage example:
 
 import sys
 
-from lib.repo_paths import (
-    GH_QUOTA_FILES,
-    HOST_LIB_FILES,
-    LONGHORN_SEED_FILES,
-)
+from lib.repo_paths import GH_QUOTA_FILES, HOST_LIB_FILES
 
 sys.path.insert(0, str(GH_QUOTA_FILES))
 sys.path.insert(0, str(HOST_LIB_FILES))
-sys.path.append(str(LONGHORN_SEED_FILES))

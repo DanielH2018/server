@@ -126,7 +126,7 @@ removes them. It does a dry run by default.
 The hand-made mode waits until the volume holds `--seed-floor` (default 2) completed backups that
 carry a job label. It takes `--claim`, which spends Class C one volume at a time. It keeps a backup
 taken after the job rotation started, as a deliberate recovery point.
-`scripts/backup/seed_volume_backup.py` labels its seeds with the owning job, so the job prunes them.
+The `longhorn-seed` CronJob labels its seeds with the owning job, so the job prunes them.
 
 A rebuilt volume leaves its old chain on a deleted volume, which `--apply-deleted-volumes`
 deletes. It does not check that the new volume has a backup, so check that first. The dry run
@@ -608,7 +608,7 @@ holds the vault, so LiveSync's "Rebuild everything" from one client is the last 
 
 | Alert | What it means | Where to look |
 |---|---|---|
-| `B2Unreachable` | B2 refuses the key, or a transaction cap is spent. A cap denial looks like data loss, so check the caps first. A spent cap resets at 00:00 UTC; then re-run any weekly backup that failed. monitor-bridge logs in to B2 at most every 30 minutes, so the alert clears late. | The console's *Caps & Alerts* page |
+| `B2Unreachable` | B2 refuses the key, or a transaction cap is spent. A cap denial looks like data loss, so check the caps first. A spent cap resets at 00:00 UTC, and the `longhorn-seed` CronJob then repeats an overdue weekly backup. monitor-bridge logs in to B2 at most every 30 minutes, so the alert clears late. | The console's *Caps & Alerts* page |
 | `B2FreeTierHeadroomLow` | The bucket is over 80% of 10 GB. A drain is nearly free, but a prune pays per deleted backup. | *Stored bytes* above |
 | `B2ObjectLockOff` | File lock is off or unreadable, the bucket has a default retention, or the key can bypass governance. | *Bucket immutability* above |
 | `R2EtcdLockNotHolding` | The R2 lock over `etcd-snapshots/` is missing or outlasts 7 days. | *The R2 lock canary* above |
