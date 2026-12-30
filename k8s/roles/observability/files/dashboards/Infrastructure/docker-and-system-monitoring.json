@@ -2126,7 +2126,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Memory each container uses, page cache included.",
+      "description": "Memory each container uses.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -2210,7 +2210,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (namespace, pod, container) (container_memory_usage_bytes{container!=\"\"})",
+          "expr": "max by (namespace, pod, container) (container_memory_working_set_bytes{container!=\"\"})",
           "hide": false,
           "instant": true,
           "intervalFactor": 2,
@@ -2239,7 +2239,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "How much of its memory limit each container uses, page cache included. The kernel reclaims cache before it kills a container, so a high share is not by itself close to an OOM kill. A container with no limit has no row.",
+      "description": "How much of its memory limit each container uses. A container with no limit has no row.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -2323,7 +2323,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "100 * max by (namespace, pod, container) (container_memory_usage_bytes{container!=\"\"}) / max by (namespace, pod, container) (container_spec_memory_limit_bytes{container!=\"\"} > 0)",
+          "expr": "100 * max by (namespace, pod, container) (container_memory_working_set_bytes{container!=\"\"}) / max by (namespace, pod, container) (container_spec_memory_limit_bytes{container!=\"\"} > 0)",
           "instant": true,
           "intervalFactor": 2,
           "legendFormat": "{{namespace}}/{{pod}}/{{container}}",
