@@ -11,6 +11,27 @@ procedures here have never been executed end to end. A runbook that has not been
 can still be the right thing to run — it is usually still better than improvising — but
 know which one you are relying on before you start.
 
+## Pick your emergency
+
+**Partly** means some of the steps have been run. **Never** means no record that anyone has run
+them. None has been run from end to end. *Documented vs drilled* has the evidence.
+
+1. [The author is away and something is red](#scenario-the-author-is-unavailable-and-something-is-red): never
+1. [Every host is gone](#scenario-total-loss-from-the-kit-alone): never
+1. [daniel-box is dead](#scenario-daniel-box-is-dead-daniel-server-survives): never
+1. [daniel-server is dead](#scenario-daniel-server-is-dead-daniel-box-survives): never
+1. [One node is down and the other runs short of memory](#scenario-one-node-is-down-and-the-survivor-runs-short-of-memory): never
+1. [Power is back after both nodes went down](#scenario-power-returns-after-both-nodes-went-down): partly
+1. [You must shut the whole lab down](#scenario-a-planned-shutdown-of-the-whole-lab): partly
+1. [daniel-pi0 needs a new SD card](#scenario-daniel-pi0-must-be-rebuilt-from-a-blank-sd-card): never
+1. [`systemctl restart k3s` never returns](#scenario-systemctl-restart-k3s-never-returns-after-an-api-server-flag-change): never
+1. [`sudo` refuses after an Ubuntu upgrade](#scenario-sudo-refuses-after-a-hosts-ubuntu-release-upgrade): never
+1. [GitHub, GHCR or Sigstore is down](#scenario-github-ghcr-or-sigstore-is-unreachable): partly
+1. [Backups must stop and a PR cannot do it](#scenario-longhorn-backups-must-stop-and-the-disarm-pr-cannot-reach-the-cluster): never
+1. [A backup store was deleted or emptied](#scenario-a-backup-store-was-deleted-or-emptied): never
+1. [Your own computer is dead or lost](#scenario-the-laptopmachine-holding-your-working-access-is-dead-the-lab-hosts-are-fine): never
+1. [The password vault does not answer](#scenario-the-password-vault-is-unreachable): partly
+
 ## Reading the runbooks when the docs site is down
 
 Every alert's `runbook_url` points at `docs.daniel-hunter.com`. That site is a pod on

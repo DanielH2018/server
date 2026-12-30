@@ -28,6 +28,7 @@ from _runbook_exec_arguments_row import RUNBOOK_EXEC_ARGUMENTS_ARE_LITERAL
 from _runbook_k3s_sudo_row import RUNBOOK_K3S_COMMANDS_CARRY_SUDO
 from _sshd_signin_journal_row import DOCS_SEARCH_AUTH_LOG_FOR_SIGN_INS
 from _runbook_rows import (
+    BREAK_GLASS_LISTS_EVERY_SCENARIO,
     RUNBOOKS_UNMASK_WHAT_THEY_MASK,
 )
 from _group_vars_host_reader_row import HOST_KEYS_IN_GROUP_VARS_HAVE_A_READER
@@ -330,6 +331,7 @@ ROWS += (
     CLAUDE_READERS_MATCH_THE_DESKTOP_APP,
     THE_PI_IS_NAMED_DANIEL_PI0,
     DOCS_SEARCH_AUTH_LOG_FOR_SIGN_INS,
+    BREAK_GLASS_LISTS_EVERY_SCENARIO,
     RUNBOOKS_UNMASK_WHAT_THEY_MASK,
 )
 
