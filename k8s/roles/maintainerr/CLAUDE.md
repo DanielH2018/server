@@ -48,7 +48,7 @@ repo-root `CLAUDE.md` for shared conventions.
   writes.** `k8s/roles/sonarr/files/sonarr_verify.py:check_maintainerr` fails a Sonarr
   revision whose series or episode answer lacks a field Maintainerr reads. No check sends the
   writes, so after each Sonarr, Radarr or Maintainerr bump read them again before a collection deletes.
-  The last source read covers Maintainerr `v3.34.0` and Sonarr `v5.0.0.3041` (2026-12-24) and
+  The last source read covers Maintainerr `v3.36.0` (2026-12-30), Sonarr `v5.0.0.3041` (2026-12-24) and
   Radarr `v7.1.2.11103` (2026-12-26), and no later version of any of them. Every call
   binds to a V3 handler in those versions. The calls to Sonarr:
   - `PUT series/` and `PUT series` send the whole series with no id in the path.
@@ -70,6 +70,9 @@ repo-root `CLAUDE.md` for shared conventions.
 - **Two writes go to both apps.** `POST tag` sends `label`, which `Create` binds.
   `POST command` starts `SeriesSearch` or `MoviesSearch` after a quality profile change, and
   both apps ship the matching command class.
+- **Maintainerr reads a title again just before it acts on it.** Since `v3.36.0` it skips a title that is
+  excluded, that Jellyfin cannot return, or whose match just changed, and tries it on the next run
+  (`checkWithMediaServer` in its `collection-handler.ts`).
 - **A delete of a title Sonarr or Radarr does not track goes to Jellyfin.** Maintainerr then
   sends Jellyfin a delete for the item. Jellyfin mounts the library read-only
   (`k8s/roles/jellyfin/builder.py`), so it cannot remove the files.
