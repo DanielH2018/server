@@ -198,6 +198,19 @@ def test_a_pvc_filling_inside_the_horizon_is_listed_with_its_days_to_full():
     ]
 
 
+def test_a_volume_that_retention_stops_gets_no_days_to_full():
+    gib = 2**30
+    pvc = {"namespace": "observability", "persistentvolumeclaim": "prometheus-data"}
+    lines = usage.format_pvcs(
+        [_series(50 * gib, **pvc)],
+        [_series(100 * gib, **pvc)],
+        [_series(2 * gib / 86400, **pvc)],
+        show_all=True,
+    )
+    assert lines[0].startswith("PVCs: 1, 0 over 80% full")
+    assert lines[2].split() == ["observability/prometheus-data", "50.0%", "-"]
+
+
 def test_no_retention_span_is_unreadable_not_an_empty_report():
     with pytest.raises(observability.Unreadable):
         usage.report(query=lambda promql: [])
