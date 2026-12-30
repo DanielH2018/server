@@ -636,8 +636,8 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
 To switch it on, the operator:
 
 1. Runs `claude setup-token` as `claude`, from `sudo machinectl shell claude@ /bin/bash -l`.
-1. Stores the token with `secret.py set claude_code_triage_claude_oauth_token` and commits it,
-   then runs `secret_rotation.py sync`.
+1. Stores the token with `secret.py set claude_code_triage_claude_oauth_token` and commits it
+   with the rotation registry, which `set` writes.
 1. Sets `claude_code_triage_enabled: true` in `hosts/daniel-box/vars.yml`, and lets the next
    daniel-box package version install it.
 
@@ -683,6 +683,10 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   and in `shadow` mode appends it to `shadow.jsonl` with `"skipped": "unrouted"`. The table
   is pinned because widening it raises the runs a day the poller asks for, and a table the
   poller cannot parse routes nothing.
+- **One service gets one diagnosis at a time.** While the alert that opened an episode is
+  still down, a second routed alert on that service opens no run, and the poller records it as
+  `"skipped": "covered"`. A different fault on that service gets no diagnosis until the first
+  alert clears. Its alert still arrives.
 
   | Alert | Profile | What fell |
   |---|---|---|

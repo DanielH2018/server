@@ -64,7 +64,6 @@ from pathlib import Path as _Path
 from dev.k8s_autodeploy_counts import autodeploy_stances
 from docs.fragment_readers import (
     container_udp_port,
-    module_constant,
 )
 from docs.fragment_renderers import (
     render_autodeploy_coverage,
@@ -73,7 +72,6 @@ from docs.fragment_renderers import (
     render_etcd_offbox_retention,
     render_lan_addresses,
     render_longhorn_tiers,
-    render_record_keys,
     render_secret_tiers,
     render_traefik_ports,
 )
@@ -102,13 +100,11 @@ from lib.repo_paths import (
 )
 from lib.service_tiers import resolved_tier_lists
 from renderer.renderer_lib.host_spec import ComponentFile, load_spec
-from secrets_mgmt.rotation_tools import load_registry
-from secrets_mgmt.secrets_lib.secret_registry import record_names
+from secrets_mgmt.rotation_tools import DEFAULT_TIER_DAYS, load_registry
 
 SELF = "scripts/docs/gen_doc_fragments.py"
 DEFAULT_OUT_DIR = "docs/assets/generated/fragments"
 
-SECRET_ROTATION = REPO / "scripts/secrets_mgmt/secret_rotation.py"
 SECRET_REGISTRY = REPO / "secrets/secret_rotation.yml"
 OBSERVABILITY_ROLE = K8S_ROLES / "observability"
 TRAEFIK_ROLE = K8S_ROLES / "traefik"
@@ -231,14 +227,11 @@ def _lan() -> tuple[str, list[str]]:
 
 def _secrets() -> tuple[str, list[str]]:
     return render_secret_tiers(
-        as_object(module_constant(SECRET_ROTATION, "TIER_DAYS"), "TIER_DAYS"),
+        DEFAULT_TIER_DAYS,
         Counter(e.tier for e in load_registry(SECRET_REGISTRY).entries.values()),
-    ), ["scripts/secrets_mgmt/secret_rotation.py", "secrets/secret_rotation.yml"]
-
-
-def _record_keys() -> tuple[str, list[str]]:
-    return render_record_keys(record_names(load_registry(SECRET_REGISTRY))), [
-        "secrets/secret_rotation.yml"
+    ), [
+        "scripts/secrets_mgmt/rotation_tools.py:DEFAULT_TIER_DAYS",
+        "secrets/secret_rotation.yml",
     ]
 
 
@@ -249,7 +242,6 @@ FRAGMENTS: dict[str, Callable[[], tuple[str, list[str]]]] = {
     "etcd-offbox-retention": _etcd_offbox_retention,
     "traefik-ports": _traefik_ports,
     "secret-tiers": _secrets,
-    "record-keys": _record_keys,
     "deadman-cadences": _deadman,
     "lan-addresses": _lan,
 }

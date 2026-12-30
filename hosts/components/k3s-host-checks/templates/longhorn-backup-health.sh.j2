@@ -75,7 +75,6 @@ export LONGHORN_BACKUP_KUBECTL_TIMEOUT_S="30"
 export LONGHORN_BACKUP_MAX_AGE_HOURS="{{ k3s_longhorn_backup_max_age_hours }}"
 export LONGHORN_WEEKLY_BACKUP_MAX_AGE_HOURS="{{ k3s_longhorn_weekly_backup_max_age_hours }}"
 export LONGHORN_BACKUP_ERROR_MAX_AGE_HOURS="{{ k3s_longhorn_backup_error_max_age_hours }}"
-export LONGHORN_DAILY_BACKUP_BUDGET="{{ k3s_longhorn_daily_backup_budget }}"
 export LONGHORN_RESTORE_DRILL_NAMESPACE="{{ k8s_namespace }}"
 export LONGHORN_RESTORE_DRILL_MAX_AGE_DAYS="{{ k3s_longhorn_restore_drill_max_age_days }}"
 export LONGHORN_RESTORE_DRILL_COVERAGE_SLACK_DAYS="{{ k3s_longhorn_restore_drill_coverage_slack_days }}"
@@ -145,16 +144,8 @@ recheck_if_down "$STATUS"
 SUCCESS=0
 [[ "$STATUS" == "up" ]] && SUCCESS=1
 # One series per problem class on a down verdict, so a second problem opens its own alert.
+export CHECK_CAUSES="${DETAILS[*]}"
 DETAIL_LINES=()
-if [[ "$STATUS" == "down" && -n "${DETAILS[*]}" ]]; then
-  DETAIL_LINES+=(
-    "# HELP homelab_check_detail 1 for each problem class the check's last down verdict named."
-    "# TYPE homelab_check_detail gauge"
-  )
-  for detail in "${DETAILS[@]}"; do
-    DETAIL_LINES+=("homelab_check_detail{check=\"longhorn-backup-health\",detail=\"${detail}\"} 1")
-  done
-fi
 # LonghornRestoreTestFailed names the volume and the days from this series.
 if [[ "$STATUS" == "down" && -n "${FAILED_RESTORES[*]}" ]]; then
   DETAIL_LINES+=(

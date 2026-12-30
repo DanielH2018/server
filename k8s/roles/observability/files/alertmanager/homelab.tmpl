@@ -17,9 +17,10 @@
   its description, because the description says what to fix. When two or more firing alerts
   share one description, it prints once after the list rather than once per alert. A single
   firing alert keeps its description under its summary, because .CommonAnnotations of a
-  one-alert group is that alert's own annotations. A firing group ends with a Karma link filtered
-  to its shared alert name and service, or to the escalated warning's for a WarningUnresolved
-  group.
+  one-alert group is that alert's own annotations. The email receiver sends no resolved alert, so
+  only the renders reach homelab.email's resolved part. A firing group ends with a Karma link
+  filtered to its shared alert name and service, or to the escalated warning's for a
+  WarningUnresolved group.
 
   homelab.mention is the Discord message's `content`, the only part a mention notifies from. It
   is `@everyone` when at least one firing alert is critical and empty otherwise, so a channel set

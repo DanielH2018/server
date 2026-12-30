@@ -189,7 +189,7 @@ root_packages = ["backup", "deploy_tools", "dev", "diagnostics", "docs", "freshr
 [[tool.importlinter.contracts]]
 name = "secret_rotation's leaves never import it"
 type = "forbidden"
-source_modules = ["secrets_mgmt.consumers", "secrets_mgmt.git_dates", "secrets_mgmt.rotation_tools", "secrets_mgmt.secrets_lib.secret_registry"]
+source_modules = ["secrets_mgmt.consumers", "secrets_mgmt.rotation_tools", "secrets_mgmt.secrets_lib.secret_registry"]
 forbidden_modules = ["secrets_mgmt.secret_rotation"]
 
 [[tool.importlinter.contracts]]

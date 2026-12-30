@@ -12,9 +12,9 @@ import dataclasses
 
 import pytest
 
-from render_share import sharing_placeholder_renders
+from render_share import fleet_render
 from lib import secret_store
-from renderer import homelab_render, standalone_map
+from renderer import homelab_render
 from renderer.renderer_lib.cluster import RenderedTag
 from renderer.renderer_lib.placeholders import apply_placeholders, sentinel
 from renderer.renderer_lib.secret_checks import (
@@ -23,13 +23,11 @@ from renderer.renderer_lib.secret_checks import (
     check,
     var_violations,
 )
-from renderer.standalone_map import fleet_render
 
 
 @pytest.fixture(scope="module")
 def render():
-    with sharing_placeholder_renders(standalone_map):
-        return fleet_render()
+    return fleet_render()
 
 
 @pytest.fixture(scope="module")

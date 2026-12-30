@@ -5,9 +5,6 @@ mutates it — none of them read or write the file. `RotationTools.load_registry
 `.save_registry` own the file, so the CLI can be driven end-to-end without touching disk.
 
 Cadence arrives as a `tier_days` mapping, defaulting to `rotation_tools.DEFAULT_TIER_DAYS`.
-`secret_rotation.py` spells the same table out as a literal because
-`scripts/docs/gen_doc_fragments.py` AST-reads it from that file; nothing here may import the
-entry point, so it reads the seam module's copy instead.
 """
 
 import datetime as dt
@@ -30,6 +27,44 @@ def stagger_span(days: int) -> int:
     return max(14, days // 12)
 
 
+def _new_entry(name: str, today: dt.date, tier_days: Mapping) -> Entry:
+    """The row of a secret the registry lacks: its classified tier, dated `today`."""
+    tier = classify(name)
+    return Entry(tier, today if tier_days[tier] else None)
+
+
+def record_set(
+    reg: Registry,
+    name: str,
+    today: dt.date,
+    rewritten: bool,
+    tier_days: Mapping = DEFAULT_TIER_DAYS,
+) -> str:
+    """Record in `reg` that `secret.py set` stored `name`, and say what was recorded.
+
+    A name with no row gets one. A row's date moves to `today` only when `rewritten`: the
+    secret's file existed and had the same readers, so its new ciphertext is a new value. A
+    new file, as after a `rename`, and a change of readers leave the date. Mutates `reg`;
+    the caller saves it.
+
+    Returns:
+        One line for the operator, or "" for a row that carries no date.
+    """
+    entry = reg.entries.get(name)
+    if entry is None:
+        entry = reg.entries[name] = _new_entry(name, today, tier_days)
+        return f"registered for rotation on tier `{entry.tier}`"
+    if not (entry.last_rotated or tier_days.get(entry.tier)):
+        return ""
+    if not rewritten:
+        return (
+            f"last_rotated stays {entry.last_rotated}, because the file is new or its "
+            "readers changed. `secret_rotation.py record` sets it if the value changed"
+        )
+    old, entry.last_rotated = entry.last_rotated, today
+    return f"last_rotated {old} -> {today}"
+
+
 def sync(
     reg: Registry,
     names: list[str],
@@ -47,8 +82,7 @@ def sync(
     entries = reg.entries
     added = [name for name in names if name not in entries]
     for name in added:
-        tier = classify(name)
-        entries[name] = Entry(tier, today if tier_days[tier] else None)
+        entries[name] = _new_entry(name, today, tier_days)
     dropped = sorted(entries.keys() - set(names))
     for name in dropped:
         del entries[name]
@@ -62,8 +96,8 @@ def due_date(
 
     The cadence carries a deterministic per-name stagger, and `name` is a required
     positional argument so that no caller can drop it and silently un-stagger the tier.
-    `advance_last_rotated` moves every secret one commit changed to that commit's date, so a
-    batch rotation would otherwise collapse a whole tier onto one due-date. Staggering here
+    `secret.py set` dates every secret stored on one day alike, so a batch rotation would
+    otherwise collapse a whole tier onto one due-date. Staggering here
     makes the spread a property of the cadence, so it is re-derived after every rotation
     however `last_rotated` was set.
 
@@ -115,19 +149,3 @@ def unknown_tiers(reg: Registry, tier_days: Mapping = DEFAULT_TIER_DAYS) -> list
 def registry_drift(registered: set, present: set) -> tuple[list, list]:
     """The secrets the registry has no row for, and the rows that name no secret, each sorted."""
     return sorted(present - registered), sorted(registered - present)
-
-
-# A key SOPS only records: the app holds the credential and `secret.py set` alone rotates nothing.
-# `sync` never touches an existing entry, so the field survives.
-RECORD_SOURCE = "record"
-
-
-def is_record(reg: Registry, name: str) -> bool:
-    """Whether `name`'s registry entry carries `source: record`."""
-    entry = reg.entries.get(name)
-    return entry is not None and entry.source == RECORD_SOURCE
-
-
-def record_names(reg: Registry) -> list[str]:
-    """Every key marked `source: record`, sorted."""
-    return sorted(n for n in reg.entries if is_record(reg, n))

@@ -32,6 +32,8 @@ source {{ integrity_scans_host_lib_dir }}/homelab-check-lib.sh || {
 }
 
 DEADLINE_S={{ checks["rkhunter-check"].deadline_s }}
+# The word each down verdict below sets, which the alert prints. write_check_textfile reads it.
+export CHECK_CAUSES=""
 
 # rkhunter rewrites its log every run, so its mtime and summary say whether THIS run finished.
 RKHUNTER_LOG=/var/log/rkhunter.log
@@ -67,6 +69,7 @@ summary_count() {
 # homelab-rkhunter-propupd.service rebaselines after package upgrades.
 if [[ -z "$SUMMARY" ]]; then
   STATUS=down
+  CHECK_CAUSES=scan-incomplete
   # The first line that names an error, else the first line of output at all.
   DETAIL=$(printf '%s\n' "$OUTPUT" | awk 'tolower($0) ~ /error|invalid/ { sub(/^[[:space:]]+/, ""); print; exit }')
   [[ -n "$DETAIL" ]] || DETAIL=$(printf '%s\n' "$OUTPUT" | awk 'NF { sub(/^[[:space:]]+/, ""); print; exit }')
@@ -81,15 +84,19 @@ else
     # A skipped group or changed summary shape makes the paged count unreadable, so it cannot be
     # called clean.
     STATUS=down
+    CHECK_CAUSES=unreadable-summary
     MSG="the summary in ${RKHUNTER_LOG} lacks a Possible rootkits or Suspect files count: ${COUNTS}"
   elif ((ROOTKITS > 0)); then
     STATUS=down
+    CHECK_CAUSES=possible-rootkit
     MSG="possible rootkit found: ${COUNTS}; grep Warning ${RKHUNTER_LOG} lists them"
   elif ((SUSPECT > 0)); then
     STATUS=down
+    CHECK_CAUSES=suspect-file
     MSG="suspect file found, a system binary changed outside apt: ${COUNTS}; grep Warning ${RKHUNTER_LOG} lists them"
   elif ((WARNINGS > 0)); then
     STATUS=down
+    CHECK_CAUSES=warning
     MSG="rkhunter warned: ${COUNTS}; the first reads: ${FIRST_WARNING}. grep Warning ${RKHUNTER_LOG} lists them. An account change, which rkhunter reports only on a host without AIDE, clears when this script is run again by hand; any other benign warning needs a line in /etc/rkhunter.conf.local"
   else
     STATUS=up

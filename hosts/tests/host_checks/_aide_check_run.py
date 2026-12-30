@@ -304,3 +304,11 @@ def _run_check(
     (tmp_path / "stderr").write_text(result.stderr)
     lines = result.stderr.splitlines()
     return result.returncode, verdict_of(lines), lines, ran.exists()
+
+
+def _causes(root, check):
+    """The cause words the run wrote for `check`, which only a down verdict holds."""
+    prom = (root / "textfile" / f"{check}.prom").read_text()
+    return re.findall(
+        rf'^homelab_check_detail\{{check="{check}",detail="([a-z-]+)"\}} 1$', prom, re.M
+    )

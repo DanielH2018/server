@@ -184,7 +184,6 @@ def _reader_env(tmp_path, **overrides) -> dict:
             "LONGHORN_BACKUP_MAX_AGE_HOURS": "30",
             "LONGHORN_WEEKLY_BACKUP_MAX_AGE_HOURS": "198",
             "LONGHORN_BACKUP_ERROR_MAX_AGE_HOURS": "24",
-            "LONGHORN_DAILY_BACKUP_BUDGET": "16",
             "LONGHORN_RESTORE_DRILL_MAX_AGE_DAYS": "3",
             "LONGHORN_RESTORE_DRILL_COVERAGE_SLACK_DAYS": "5",
             "LONGHORN_RESTORE_DRILL_NAMESPACE": DRILL_NAMESPACE,
@@ -290,8 +289,6 @@ elif args[:2] == ["get", "volumes.longhorn.io"] and "-l" in args:
         body = "pvc-weekly-data\t%s\tdefault/weekly-data\tdefault\t\n" % SNAPSHOT_TS
     else:
         body = ""
-elif args[:2] == ["get", "volumes.longhorn.io"]:
-    branch, body = "r2", ""
 else:
     sys.stderr.write("UNEXPECTED ARGS: %r\n" % (args,))
     sys.exit(1)

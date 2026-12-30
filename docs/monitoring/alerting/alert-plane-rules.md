@@ -138,6 +138,14 @@ rule that reads it owns its absence, and it follows the rules for the write and 
 Every producer writes the same HELP and TYPE lines for these. node_exporter drops a family whose
 lines differ from an earlier file's. Detail gauges may follow, with HELP and TYPE lines of their own.
 
+**The cause of a down verdict.** A check names it with a fixed short word, and the library writes
+it as `homelab_check_detail{check="<check>",detail="<word>"}` while the verdict is down. A shell
+check sets `CHECK_CAUSES`, and a Python check passes `causes=`. A word never holds free text or a
+file name, because the alert prints it in Discord. `CheckFailed`, `AideCheckFailed` and
+`RkhunterScanFailed` print the words as `Cause:` at the start of their description, and
+`LonghornBackupHealthFailed` names the word in its summary. `aide-check`, `rkhunter-check`,
+`checkout-sync` and `longhorn-backup-health` write one.
+
 **The write.** Take the verdict, then the timestamp, then write the file, then send any off-site
 ping, so a slow ping cannot age the timestamp. Write to a temporary file in the same directory
 whose name does not end in `.prom`, set mode 0644, then rename it. The collector runs as an unprivileged uid
@@ -475,8 +483,10 @@ critical, or it reads a window well over 15 minutes, as `ContainerOOMKilled`,
 Discord gets no resolved notice for a warning. A critical posts through the `discord`
 receiver, which sends both the firing and the resolved message. Every other alert posts through
 `discord-warnings`, the same webhook with `send_resolved: false`. No group holds both severities,
-because each critical route stops a critical before the warning route. Email is unchanged: it
-carries only critical alerts, resolved ones included. An escalated warning is a critical
+because each critical route stops a critical before the warning route. Email carries only
+critical alerts, and its receiver sends no resolved message either
+(`tests/services/alertmanager/test_alertmanager_routing.py::test_email_reports_no_resolved_alert`).
+So Discord alone says that a critical cleared. An escalated warning is a critical
 `WarningUnresolved`, so its resolved notice posts.
 `tests/services/alertmanager/test_alertmanager_routing.py::test_only_a_critical_posts_that_it_cleared`
 holds the split.

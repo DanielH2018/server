@@ -1100,7 +1100,7 @@ The packet wakes both servers from a full power-off. daniel-server woke on one s
    attached volume, and Longhorn auto-salvages them. Once it is done,
    `kubectl -n longhorn-system get volumes.longhorn.io` shows each volume as `healthy`. Then
    follow `docs/recovery/longhorn-disaster-recovery.md`'s *After a whole-cluster cold start
-   (both nodes down at once)*, which finds the weekly backups the outage skipped.
+   (both nodes down at once)*, which says how the weekly backups the outage skipped are repeated.
 4. Look for pods that crash-loop:
    `kubectl get pods -A | grep -E 'CrashLoopBackOff|Error'`. A container that fails on a file
    it should hold, such as a config section that is missing, `exec format error`, or exit 0

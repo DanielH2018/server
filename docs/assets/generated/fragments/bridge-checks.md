@@ -18,6 +18,5 @@
 | `dotfiles_mac_test` | `wan_reachable` |  |  |
 | `uptime_robot_monitors` | `wan_reachable` |  | `monitoring/alerting/uptime-robot-monitors` |
 | `b2_storage` | `b2_reachable` | yes | `adr/background/longhorn-backup-tiering` |
-| `b2_object_lock` | `b2_reachable` |  | `adr/background/longhorn-backup-tiering` |
 | `b2_reachable` | is a gate | yes | `adr/background/longhorn-backup-tiering` |
 | `wan_reachable` | is a gate | yes | `monitoring/alerting/alert-runbooks` |

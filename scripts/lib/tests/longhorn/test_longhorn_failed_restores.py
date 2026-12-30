@@ -36,7 +36,7 @@ def _stamps(success: dict[str, int], failing: dict[str, int]) -> DrillStamps:
 
 def _backup(taken_s: int, job: str = "daily-backup", volume: str = "pvc-1") -> Backup:
     created = datetime.fromtimestamp(taken_s, UTC).isoformat()
-    return Backup("b", volume, created, "Completed", job, "1", "", "")
+    return Backup("b", volume, created, "Completed", job, "", "")
 
 
 def _named(stamps: DrillStamps) -> list[str]:

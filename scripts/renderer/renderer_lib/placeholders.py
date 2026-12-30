@@ -25,7 +25,7 @@ After pass 3, each document of a directory that substitutes is parsed, and a key
 is the entire parsed value of a scalar, in any style, joins the directory's standalone key
 set. Flux types a substituted standalone value by its text, so the standalone-value guard
 checks those keys' values where they are decrypted. `PlaceholderRender.standalone` holds the
-sets, and `scripts/renderer/standalone_map.py` projects them into the guard's committed map.
+sets.
 
 A template a role lists in the defaults variable `render_sops_manifests` renders a Secret of a
 multi-line key, which no placeholder can carry. Placeholder mode emits no document for it, and
@@ -37,7 +37,6 @@ renders it. `PlaceholderRender.sops_manifests` keeps each dropped file's sentine
 """
 
 import enum
-import json
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -47,7 +46,7 @@ import yaml
 
 from lib import yaml_fast
 from lib.json_types import as_object, as_list
-from lib.repo_paths import JOB_FILES, K8S_ROLES
+from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib.cluster import (
     KUSTOMIZATION,
     RenderedTag,
@@ -68,15 +67,6 @@ SENTINEL_SUFFIX = "__END"
 
 # The role defaults variable listing the manifests a placeholder render leaves out.
 SOPS_MANIFESTS_VAR = "render_sops_manifests"
-
-# The guard's committed map: each deploy tag to the keys standing alone in its render, every
-# one of them. `scripts/renderer/standalone_map.py` writes it.
-GUARD_MAP = JOB_FILES / "standalone_secret_keys.json"
-
-
-def read_guard_map(path: Path = GUARD_MAP) -> dict[str, list[str]]:
-    """The guard's map at `path`."""
-    return json.loads(path.read_text())
 
 
 def sops_manifests(tag: str, roles: Path = K8S_ROLES) -> list[str]:

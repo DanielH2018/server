@@ -389,8 +389,8 @@ The host package's render fails while no file holds one of the credentials. To a
    `secret.py set renovate_agent_gh_read_token`, committed with the two files of step 3.
 1. Run `claude setup-token`.
 1. Store the first with `secret.py set renovate_agent_gh_token` and the second with
-   `secret.py set renovate_agent_claude_oauth_token`. Commit both files, then run
-   `secret_rotation.py sync`.
+   `secret.py set renovate_agent_claude_oauth_token`. Commit both files with the rotation
+   registry, which `set` writes.
 1. Set `renovate_agent_enabled: true` in `hosts/daniel-box/vars.yml`, and let the next
    package version arm the timer.
 1. Start one run by hand and watch it. Auto mode's classifier decides whether the session may

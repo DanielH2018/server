@@ -5,6 +5,8 @@ The other REST-client Jobs' cases, and how a case works, are in test_rbac_agains
 Run: uv run pytest tests/k8s/rbac/test_rbac_against_longhorn_seed_script.py
 """
 
+from datetime import UTC, datetime
+
 from _script_rbac import (
     grants,
     missing,
@@ -53,7 +55,8 @@ def _seed_calls(monkeypatch) -> list[tuple[str, str]]:
         return 200 if method == "GET" else 201, {"status": {"readyToUse": True}}
 
     kube, calls = recorder(script.Kube, reply)
-    assert script.main([], kube, sleep=lambda _: None) == 0
+    now = datetime(2026, 12, 20, tzinfo=UTC)
+    assert script.main([], kube, now, sleep=lambda _: None) == 0
     assert [m for m, _ in calls].count("POST") == 2
     return calls
 
@@ -68,7 +71,7 @@ def test_the_longhorn_seed_role_grants_every_call_its_script_makes(monkeypatch) 
         ("longhorn-system", "longhorn.io", "recurringjobs", "list", None),
         ("longhorn-system", "longhorn.io", "snapshots", "list", None),
         ("longhorn-system", "longhorn.io", "snapshots", "create", None),
-        ("longhorn-system", "longhorn.io", "snapshots", "get", "seed-1"),
+        ("longhorn-system", "longhorn.io", "snapshots", "get", "seed-1-20261220"),
         ("longhorn-system", "longhorn.io", "backups", "create", None),
     }
     docs = role_docs("longhorn-seed", "rbac.yaml")

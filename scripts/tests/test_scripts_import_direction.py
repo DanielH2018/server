@@ -241,10 +241,10 @@ def test_every_import_form_of_the_facade_is_seen():
     for source in (
         "import secrets_mgmt.secret_rotation\n",
         "import secrets_mgmt.secret_rotation as sr\n",
-        "from secrets_mgmt.secret_rotation import TIER_DAYS\n",
+        "from secrets_mgmt.secret_rotation import main\n",
         "from secrets_mgmt import secret_rotation\n",
         "import secret_rotation\n",  # the bare-sibling spelling
-        "def audit():\n    from secrets_mgmt.secret_rotation import TIER_DAYS\n",
+        "def audit():\n    from secrets_mgmt.secret_rotation import main\n",
     ):
         assert _first_party_imports(source, "secrets_mgmt.rotation_tools", _KNOWN) == {
             "secrets_mgmt.secret_rotation"
