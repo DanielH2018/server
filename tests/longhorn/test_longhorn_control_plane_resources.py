@@ -119,7 +119,9 @@ def test_the_driver_deployer_patch_sets_every_csi_sidecar_replica_count():
     assert not names & upstream.keys()
     env = _env(doc, "longhorn-driver-deployer")
     assert env.keys() == names
-    # One count for all four: more than one covers a failure, fewer than upstream's three.
+    # The snapshotter serves Kubernetes snapshot types, which the cluster does not install.
+    assert env.pop("CSI_SNAPSHOTTER_REPLICA_COUNT") == "0"
+    # One count for the other three: more than one covers a failure, fewer than upstream's three.
     (count,) = set(env.values())
     assert 1 < int(count) < 3
 
