@@ -44,6 +44,21 @@ def test_a_pr_whose_bundle_did_not_move_ends_without_waiting_on_a_promotion(land
     assert "bundle_moved" in calls and "land_wait" not in calls
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "scripts/renderer/tests/test_images.py",
+        "scripts/deploy_tools/README.md",
+        "scripts/deploy_tools/land_lib/deploy.py",
+        "scripts/deploy_tools/runbook_gates_lib/gate_runner.py",
+        "hosts/lib/host_lib.py",
+    ],
+)
+def test_a_file_no_promotion_loads_does_not_wait_on_one(landing, path):
+    _, calls = _phase(landing, [BUILDER, path], Fakes(bundle_moved=False))
+    assert "bundle_moved" in calls and "land_wait" not in calls
+
+
 def test_an_unmoved_bundle_goes_on_to_the_host_wait_when_a_host_package_changed(
     landing,
 ):

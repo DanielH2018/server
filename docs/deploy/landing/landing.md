@@ -816,7 +816,8 @@ Four cases wait without a comparison, or whatever it says:
 - `--tags` named a k8s tag.
 - GitHub truncated the PR's file list.
 - The PR changes code, a pin or a dependency that `promote.yml` runs with
-  (`land_lib/bundle_moved.py:PROMOTION_CODE`). PR CI cannot run that workflow, so the promotion
+  (`land_lib/bundle_moved.py:runs_in_promotion`). A document, a test, the landing's own code and
+  the runbook gates are not such code. PR CI cannot run that workflow, so the promotion
   is the first run of the change. A wait whose changed set names no tag waits on `homelab` alone
   and gates nothing.
 - A snapshot or a render failed.

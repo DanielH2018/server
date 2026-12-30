@@ -6,7 +6,8 @@ for and nothing to gate. The render is the promotion's own: every published tag 
 image context, each side by its own commit's renderer in a snapshot from `tools.gate_snapshot`.
 
 `runs_in_promotion` names the exception. A PR that changes the code a promotion runs waits for
-one even when the bundle is the same, because PR CI cannot run `promote.yml`.
+one even when the bundle is the same, because PR CI cannot run `promote.yml`. A document or a
+test is no such code.
 
 Typical usage example (`deploy.py`'s, after master CI is green on the merge commit):
 
@@ -26,12 +27,19 @@ from deploy_tools.land_lib.outcome import say
 from deploy_tools.land_lib.tools import gate_snapshot
 from lib.git import git as run_git
 from lib.k8s_roles import k8s_tags_in
+from lib.path_kinds import moves_the_bundle
 
 # tests/repo/ci_workflows/test_promote_runtime_imports.py holds each file promote.yml runs to these.
 PROMOTION_CODE = (
     ".github/actions/",
     ".github/workflows/promote.yml",
-    "hosts/lib/",
+    "hosts/lib/ci_verdict.py",
+    "hosts/lib/github_rest.py",
+    "hosts/lib/reconcile_lib/__init__.py",
+    "hosts/lib/reconcile_lib/activate.py",
+    "hosts/lib/reconcile_lib/common.py",
+    "hosts/lib/reconcile_lib/lines.py",
+    "hosts/lib/reconcile_lib/ufw.py",
     "pyproject.toml",
     "scripts/deploy_tools/",
     "scripts/lib/",
@@ -39,13 +47,23 @@ PROMOTION_CODE = (
     "scripts/secrets_mgmt/",
     "uv.lock",
 )
+# Parts of those directories that run only on the machine that lands or that runs a runbook.
+NOT_PROMOTION_CODE = (
+    "scripts/deploy_tools/land_lib/",
+    "scripts/deploy_tools/runbook_gates_lib/",
+)
 # The soak Job carries the commit it judges, so both sides render it at one fixed SHA.
 REVISION = "0" * 40
 
 
 def runs_in_promotion(paths: Iterable[str]) -> bool:
     """Whether a changed path may be code, a pin or a dependency that `promote.yml` runs with."""
-    return any(path.startswith(PROMOTION_CODE) for path in paths)
+    return any(
+        path.startswith(PROMOTION_CODE)
+        and not path.startswith(NOT_PROMOTION_CODE)
+        and moves_the_bundle([path])
+        for path in paths
+    )
 
 
 def render_bundle(snapshot: Path) -> HostTree | RenderFailed:
