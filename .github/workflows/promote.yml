@@ -10,9 +10,10 @@ name: promote
 #   contexts  contents: read, checks: read, packages: read. Checks out the triggering commit, or
 #            the dispatched `sha`, refuses one that is not on master, re-reads a dispatched
 #            commit's CI, and renders every image context. Runs `promote.py known-digests`, which
-#            reads the image digests out of the newest published bundle cosign verifies. When
-#            that names every image and GHCR serves each one, it renders, checks and hands on the
-#            bundle itself, as `render` does, and `images` and `render` are skipped.
+#            reads the image digests out of the newest published bundle cosign verifies, after a
+#            wait of at most 3 minutes for an earlier run's bundle when that one lacks an image.
+#            When the record names every image and GHCR serves each one, it renders, checks and
+#            hands on the bundle itself, as `render` does, and `images` and `render` are skipped.
 #   images   contents: read, packages: write. Runs only when `contexts` found an image with no
 #            served digest. Checks out this workflow's own commit, refuses any
 #            context in `out/images/` that does not hash to its tag in `tags.json` before a
@@ -238,7 +239,8 @@ jobs:
       github.event.workflow_run.head_branch == 'master' &&
       github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-26.04
-    # test_lander_deadlines_cover_the_soak.py counts this in the landing's wait.
+    # test_lander_deadlines_cover_the_soak.py counts this in the landing's wait. known-digests
+    # can spend 3 minutes of it waiting for an earlier run's bundle.
     timeout-minutes: 5
     permissions:
       contents: read

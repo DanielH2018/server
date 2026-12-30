@@ -1443,9 +1443,12 @@ bundle with each ref pinned at its digest (`--image-digests`), checks it, scans 
 it. One of two jobs runs it, depending on whether the commit needs an image built:
 
 1. `contexts` renders the image contexts, and `promote.py known-digests` reads the image digests
-   out of the newest published bundle that cosign verifies. When that bundle records every
-   image and GHCR serves each digest (`scripts/deploy_tools/ci_images.py:reuse`), `contexts`
-   runs the action itself. `images` and `render` are then skipped, and `publish` follows.
+   out of the newest published bundle that cosign verifies. When that bundle lacks an image and
+   an earlier run has not published, it reads again for up to 3 minutes
+   (`scripts/deploy_tools/promote_lib/known_digests.py:known_digests`), so two merges close
+   together build the image once. When the record holds every image and GHCR serves each digest
+   (`scripts/deploy_tools/ci_images.py:reuse`), `contexts` runs the action itself. `images` and
+   `render` are then skipped, and `publish` follows.
 1. Otherwise `images` reuses each digest the bundle records, and builds and pushes every other
    image.
 1. `render` then runs the action with the digests `images` settled.
