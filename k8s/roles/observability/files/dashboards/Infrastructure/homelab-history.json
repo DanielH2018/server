@@ -1212,7 +1212,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "Queries each client sent to both instances, for the ten busiest clients over the time range. A client is named by its hostname where Pi-hole knows one.",
+      "description": "Queries each client sent to both instances, for the ten busiest clients over the time range. A client is named by its hostname where Pi-hole knows one. A trailing -<number> is cut from a name, and every 10.42 address counts as 'cluster and servers'.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -1256,7 +1256,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "WITH c AS (SELECT day, CASE label WHEN '' THEN key ELSE label END AS client, sum(n) AS n FROM dns.counts_daily WHERE kind = 'client' AND $__timeFilter(day) GROUP BY 1, 2), top AS (SELECT client FROM c GROUP BY client ORDER BY sum(n) DESC LIMIT 10) SELECT day::timestamptz AS time, client AS metric, n AS value FROM c WHERE client IN (SELECT client FROM top) ORDER BY 1",
+          "rawSql": "WITH c AS (SELECT day, CASE WHEN key LIKE '10.42.%' THEN 'cluster and servers' WHEN label = '' THEN key ELSE regexp_replace(label, '-[0-9]+$', '') END AS client, sum(n) AS n FROM dns.counts_daily WHERE kind = 'client' AND $__timeFilter(day) GROUP BY 1, 2), top AS (SELECT client FROM c GROUP BY client ORDER BY sum(n) DESC LIMIT 10) SELECT day::timestamptz AS time, client AS metric, n AS value FROM c WHERE client IN (SELECT client FROM top) ORDER BY 1",
           "refId": "A"
         }
       ],
@@ -1324,7 +1324,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "Wall-clock time the repo's Actions runs took per day, by workflow, for the eight busiest workflows over the time range.",
+      "description": "Wall-clock time the repo's Actions runs took per day, by workflow, for the eight busiest workflows over the time range. Cancelled runs are left out.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -1368,7 +1368,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "WITH r AS (SELECT day, key, sum(seconds) AS s FROM github.counts_daily WHERE metric = 'ci_runs' AND $__timeFilter(day) GROUP BY 1, 2), top AS (SELECT key FROM r GROUP BY key ORDER BY sum(s) DESC LIMIT 8) SELECT day::timestamptz AS time, key AS metric, s AS value FROM r WHERE key IN (SELECT key FROM top) ORDER BY 1",
+          "rawSql": "WITH r AS (SELECT day, key, sum(seconds) AS s FROM github.counts_daily WHERE metric = 'ci_runs' AND detail <> 'cancelled' AND $__timeFilter(day) GROUP BY 1, 2), top AS (SELECT key FROM r GROUP BY key ORDER BY sum(s) DESC LIMIT 8) SELECT day::timestamptz AS time, key AS metric, s AS value FROM r WHERE key IN (SELECT key FROM top) ORDER BY 1",
           "refId": "A"
         }
       ],
