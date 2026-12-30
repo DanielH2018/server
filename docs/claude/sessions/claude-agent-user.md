@@ -683,6 +683,10 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   and in `shadow` mode appends it to `shadow.jsonl` with `"skipped": "unrouted"`. The table
   is pinned because widening it raises the runs a day the poller asks for, and a table the
   poller cannot parse routes nothing.
+- **One service gets one diagnosis at a time.** While the alert that opened an episode is
+  still down, a second routed alert on that service opens no run, and the poller records it as
+  `"skipped": "covered"`. A different fault on that service gets no diagnosis until the first
+  alert clears. Its alert still arrives.
 
   | Alert | Profile | What fell |
   |---|---|---|
