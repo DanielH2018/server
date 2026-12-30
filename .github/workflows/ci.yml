@@ -1883,7 +1883,7 @@ jobs:
     # so it stays on every PR and self-scopes below.
     if: github.event_name != 'push' && github.event.pull_request.draft != true
     runs-on: ubuntu-26.04
-    timeout-minutes: 20  # six install attempts at 60s, plus a wedged fetch
+    timeout-minutes: 10  # a run takes about two minutes; this ends a hung one
     permissions:
       actions: read  # this and the two below: what the batch-check action reads
       checks: read
@@ -1959,19 +1959,17 @@ jobs:
       # IGNORED by Renovate (logged as a config warning, kept running), which would quietly
       # re-enable auto-merge of the stateful/DB-breaking bumps the automerge:false overrides
       # (getmeili/meilisearch, the crowdsec bouncer plugin) exist to block.
-      # `--strict` makes those warnings fail the build. Validates against the latest Renovate —
-      # the same hosted Mend app version that actually consumes the config, which is why it is
-      # deliberately unpinned.
+      # `--strict` makes those warnings fail the build. It is deliberately unpinned: the hosted
+      # Mend app that consumes the config tracks latest, and the script installs the newest
+      # release at least a day old.
       #
       # The extract is Renovate's own matching of every custom manager over the checkout, held
       # against the expected-dependency table, so a reformatted pin or a broken matchString
       # fails here by name.
       #
       # The canary beyond validating edits — a config that Renovate itself stops accepting —
-      # is renovate-config-canary.yml, daily. It does not run here on a push to master: a
-      # per-merge unpinned fetch fails on its own for minutes after each of
-      # Renovate's ~8 daily npm publishes. The script retries that install; each check
-      # runs once, so a real failure is still final.
+      # is renovate-config-canary.yml, daily. The script installs only a release at least a day
+      # old, so a publish of the last minutes cannot fail the install.
       - name: Validate renovate.json and check Renovate's extract
         if: github.event_name != 'pull_request' || steps.scope.outputs.checks != ''
         env:

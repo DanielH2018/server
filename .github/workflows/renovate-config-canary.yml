@@ -1,16 +1,14 @@
 name: renovate-config-canary
 
-# Validates renovate.json against a freshly-resolved (unpinned) Renovate once a day, so a
-# config the hosted Mend app has stopped accepting is caught within a day rather than only
-# when renovate.json is next touched. The reasoning for validating unpinned is on the
+# Validates renovate.json against an unpinned Renovate, the newest release at least a day old,
+# once a day, so a config the hosted Mend app has stopped accepting is caught within two days
+# rather than only when renovate.json is next touched. The reasoning for validating unpinned is on the
 # `renovate-config` job in ci.yml, which runs the same script on a PR that touches the file.
 # It also checks Renovate's extract of master against scripts/validate/renovate_expected_deps.tsv,
 # which catches a Renovate release that reads a file differently on a day nothing changed.
 #
 # This does not run on every push to master. Mend rolls its Renovate forward on its own cadence
-# and deprecates config keys a release ahead, so per-merge buys nothing over daily. Renovate
-# publishes to npm ~8 times a day and the tarball 404s for a few minutes after each publish. The
-# script retries the install, and a daily run lands in one of those windows rarely.
+# and deprecates config keys a release ahead, so per-merge buys nothing over daily.
 #
 # A red run here is on whatever SHA is master's head when GitHub starts it, which can be hours
 # after the cron time, and it is not that commit's verdict. No
@@ -45,7 +43,7 @@ jobs:
   validate:
     name: validate renovate.json against latest Renovate
     runs-on: ubuntu-26.04
-    timeout-minutes: 20 # six install attempts at 60s, plus a wedged fetch
+    timeout-minutes: 10 # a run takes about two minutes; this ends a hung one
     env:
       # Skips pyproject.toml's `lint` group, which no step here runs (test_ci_lint_group.py).
       UV_NO_GROUP: lint

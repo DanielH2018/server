@@ -1,11 +1,11 @@
-"""`scripts/validate/renovate_config.sh` retries the Renovate install, never a check.
+"""`scripts/validate/renovate_config.sh` installs a day-old Renovate and runs each check once.
 
-The install fails for a few minutes after every Renovate npm publish (a tarball 404 on a
-version `latest` already names), so it loops with a backoff. A check is the verdict, so it
-runs once. `npm`, the installed `renovate-config-validator` and `renovate`, and `uv` are faked
-on PATH; each records its calls to a log the assertions read.
+A release published minutes ago can name a version npm cannot serve yet, so the install asks
+only for day-old ones. A failed install or a failed check is final. `npm`, the installed
+`renovate-config-validator` and `renovate`, and `uv` are faked on PATH; each records its calls
+to a log the assertions read.
 
-Run: uv run pytest scripts/validate/tests/pins/test_renovate_config_retry.py
+Run: uv run pytest scripts/validate/tests/pins/test_renovate_config.py
 """
 
 from pathlib import Path
@@ -21,16 +21,14 @@ from lib.repo_paths import REPO
 
 SCRIPT = REPO / "scripts" / "validate" / "renovate_config.sh"
 
-# Fails until the call count reaches NPM_FAILURES, then "installs" a validator stub whose
-# exit code is VALIDATOR_EXIT and a renovate stub whose exit code is RENOVATE_EXIT. Records
-# every call so the tests can count attempts.
+# Exits NPM_EXIT when that is non-zero, and otherwise "installs" a validator stub whose exit
+# code is VALIDATOR_EXIT and a renovate stub whose exit code is RENOVATE_EXIT. Records every call.
 FAKE_NPM = """#!/usr/bin/env bash
 set -euo pipefail
 echo "npm $*" >> "$CALL_LOG"
-count=$(grep -c '^npm ' "$CALL_LOG")
-if [ "$count" -le "${NPM_FAILURES:-0}" ]; then
+if [ "${NPM_EXIT:-0}" -ne 0 ]; then
   echo "npm error 404 Not Found - GET https://registry.npmjs.org/renovate/-/renovate-0.0.0.tgz" >&2
-  exit 1
+  exit "$NPM_EXIT"
 fi
 prefix=""
 while [ $# -gt 0 ]; do
@@ -68,7 +66,7 @@ def sandbox(tmp_path):
 def run(
     sandbox: Path,
     *checks: str,
-    npm_failures: int = 0,
+    npm_exit: int = 0,
     validator_exit: int = 0,
     renovate_exit: int = 0,
     uv_exit: int = 0,
@@ -76,11 +74,10 @@ def run(
     env = dict(os.environ)
     env["PATH"] = path_with(sandbox / "bin", env=env)
     env["CALL_LOG"] = str(sandbox / "calls.log")
-    env["NPM_FAILURES"] = str(npm_failures)
+    env["NPM_EXIT"] = str(npm_exit)
     env["VALIDATOR_EXIT"] = str(validator_exit)
     env["RENOVATE_EXIT"] = str(renovate_exit)
     env["UV_EXIT"] = str(uv_exit)
-    env["RENOVATE_INSTALL_BACKOFF"] = "0"
     env["RUNNER_TEMP"] = str(sandbox / "tmp")
     env.pop("RENOVATE_CONFIG_FILE", None)
     return launch([str(sandbox / "renovate_config.sh"), *checks], cwd=sandbox, env=env)
@@ -91,22 +88,23 @@ def calls(sandbox: Path) -> list[str]:
     return log.read_text().splitlines() if log.exists() else []
 
 
-def test_a_tarball_404_is_retried_and_the_validator_runs_once(sandbox):
-    result = run(sandbox, "validate", npm_failures=2)
+def test_the_install_takes_only_day_old_releases(sandbox):
+    result = run(sandbox, "validate")
     assert result.returncode == 0, result.stderr
-    recorded = calls(sandbox)
-    assert sum(c.startswith("npm ") for c in recorded) == 3
-    assert [c for c in recorded if c.startswith("validator ")] == [
-        "validator --strict renovate.json"
-    ]
+    npm, validator = calls(sandbox)
+    assert "--min-release-age=1" in npm.split()
+    assert validator == "validator --strict renovate.json"
 
 
-def test_a_validation_failure_is_final_and_never_retried(sandbox):
+def test_a_failed_install_runs_no_check(sandbox):
+    result = run(sandbox, "validate", npm_exit=1)
+    assert result.returncode == 1
+    assert [c.split()[0] for c in calls(sandbox)] == ["npm"]
+
+
+def test_a_validation_failure_is_the_exit_code(sandbox):
     result = run(sandbox, "validate", validator_exit=2)
     assert result.returncode == 2
-    recorded = calls(sandbox)
-    assert sum(c.startswith("npm ") for c in recorded) == 1
-    assert sum(c.startswith("validator ") for c in recorded) == 1
 
 
 def test_a_red_checker_fails_the_extract_which_reads_the_config_once(sandbox):
