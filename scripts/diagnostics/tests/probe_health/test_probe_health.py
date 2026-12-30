@@ -16,6 +16,7 @@ import pytest
 
 from _probe_health_fixtures import NOW, pods
 
+from lib.exit_codes import PROBE_FAILED, PROBE_ROLLING
 from diagnostics.probe_lib import health, health_rollout
 from diagnostics.probe_lib import health_kubectl
 from diagnostics.probe_lib.health_rollout import Workload, parse_pods
@@ -52,7 +53,7 @@ def test_a_workload_document_missing_every_field_reads_one_desired_and_zero_coun
     assert (w.generation, w.observed_generation, w.pod_selector) == (0, 0, "")
 
 
-def test_k8s_health_stale_generation_exits_one():
+def test_k8s_health_stale_generation_reads_as_rolling():
     """The controller has not observed the spec change yet, so the OLD pod is what is ready."""
     text, code = health_rollout.format_k8s_health(
         _deploy(generation=5, observed=4),
@@ -60,7 +61,7 @@ def test_k8s_health_stale_generation_exits_one():
         "freshrss",
         NOW,
     )
-    assert code == 1
+    assert code == PROBE_ROLLING
     assert "not observed yet" in text
 
 
@@ -88,12 +89,24 @@ def _daemonset(ready=2):
     ],
     ids=["updated-short", "ready-short", "available-short", "daemonset-misses-a-node"],
 )
-def test_k8s_health_incomplete_rollout_exits_one(workload):
+def test_k8s_health_incomplete_rollout_reads_as_rolling(workload):
     text, code = health_rollout.format_k8s_health(
         workload, parse_pods(pods(("app", 0, None))), "freshrss", NOW
     )
-    assert code == 1
+    assert code == PROBE_ROLLING
     assert "rollout incomplete" in text
+
+
+def test_k8s_health_incomplete_rollout_with_a_recent_restart_is_a_failure():
+    """A container that crashes during its rollout is not a rollout that only needs time."""
+    text, code = health_rollout.format_k8s_health(
+        _deploy(ready=0, available=0),
+        parse_pods(pods(("app", 2, "2026-08-16T11:59:00Z"))),
+        "freshrss",
+        NOW,
+    )
+    assert code == PROBE_FAILED
+    assert "rollout incomplete" in text and "RECENT RESTART" in text
 
 
 def test_k8s_health_surge_fixture_pair_splits_on_status_replicas():
@@ -111,7 +124,7 @@ def test_k8s_health_surge_fixture_pair_splits_on_status_replicas():
         )[1]
         for serving in (2, 1)
     )
-    assert (red, green) == (1, 0)
+    assert (red, green) == (PROBE_ROLLING, 0)
 
 
 def test_k8s_health_old_restart_does_not_fail():
@@ -252,14 +265,14 @@ def test_role_health_absent_workload_is_flagged():
         "observability",
         [
             _target("observability", "Deployment", "grafana", None),
-            _target("observability", "Deployment", "loki", _deploy(), pods()),
+            _target("observability", "Deployment", "loki", _deploy(ready=0), pods()),
         ],
         NOW,
     )
-    assert code == 1
+    assert code == PROBE_FAILED
     assert "MISSING" in text
     assert text.splitlines()[0].startswith(
-        "observability: 1 of 2 workloads FAILED the gate"
+        "observability: 2 of 2 workloads FAILED the gate"
     )
 
 
@@ -283,5 +296,5 @@ def test_role_health_unhealthy_sibling_is_flagged():
         ],
         NOW,
     )
-    assert code == 1
+    assert code == PROBE_ROLLING
     assert "karakeep-time-tagger" in text.splitlines()[0]

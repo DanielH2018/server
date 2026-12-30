@@ -1157,7 +1157,7 @@ A gate that could not read is not a failed gate. `probe.py health` exits 75
 available server` while Prometheus rolls. The workload was not graded, healthy or not. When no
 other tag reads unhealthy, or only on inputs the PR declared (*A PR that stops a workload on
 purpose*), `land.sh` asks the gate again every 30 seconds for up to 5
-minutes (`health_verdict.UNREADABLE_RETRY_S`). The PRs that hit this roll the store
+minutes (`health_verdict.GATE_RETRY_S`). The PRs that hit this roll the store
 themselves, and the store's roll takes about 30s. Only a store still unreadable after that
 ends the landing `deferred`, exit 75, cause `gate-unreadable`, with
 `outcome.UNREADABLE_GATE_NOTE`. No tick gates
@@ -1165,6 +1165,14 @@ health, so `cc-wait land` reports this deferral as `gave-up`: re-run `land.sh` t
 deploy. PR [#5533](https://github.com/DanielH2018/server/pull/5533)'s landing read `unhealthy` this way on 2026-10-18 while its pod was `1/1
 Running`. Before the retry, 29 landings in the 14 days to 2026-11-09 deferred on an
 unreadable store, and 22 of them were never re-run.
+
+A rollout in progress is asked again the same way, within the same bound. The promotion of a
+later merge can restart a workload while a landing waits for a host. `probe.py health` exits 4
+(`PROBE_ROLLING`) when a rollout has not finished and nothing else is wrong. A missing workload
+or a container that restarted within 3 minutes exits 1 and fails the landing at once
+(`scripts/diagnostics/probe_lib/health_rollout.py:format_k8s_health`). A rollout that is still
+unfinished after the bound ends the landing `unhealthy`
+(`scripts/deploy_tools/tests/land_deploy/test_land_health_verdict.py::test_a_rollout_unfinished_past_the_retry_bound_is_unhealthy`).
 
 The gate's worktree sits at `origin/master` whenever that contains the deployed commit, not at
 the merge commit. `probe.py health` refuses a role whose files `origin/master` changed after
@@ -1237,7 +1245,7 @@ and the line names each input it saw. It ends `settled` when nothing failed. It 
   `verify="true"` can still fail `flux/soak`, which ends the landing `deploy-failed` before the
   gate runs.
 - **`intended-outage` is not `settled`.** A later landing that ends with it does not clear an
-  earlier `unhealthy` landing of the same tags on the deploy UI (`outcome.REGRADED_BY`).
+  earlier `unhealthy` landing of the tags it gated on the deploy UI (`outcome.REGRADED_BY`).
 
 ### What the gate catches that promote's verdict and the soak do not
 

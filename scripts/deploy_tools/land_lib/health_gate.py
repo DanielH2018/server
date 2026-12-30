@@ -1,7 +1,8 @@
 """The health gate a landing ends with: `probe.py health` for every tag a promotion applied.
 
-Each tag's state is `ok`, `unhealthy`, `unreadable` (the probe could not read its store) or
-`skipped` (the tag declares no workload), and `gate` folds them into one verdict.
+Each tag's state is `ok`, `unhealthy`, `rolling` (a rollout has not finished, and nothing else is
+wrong), `unreadable` (the probe could not read its store) or `skipped` (the tag declares no
+workload), and `gate` folds them into one verdict.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_health_gate.py
 """
@@ -16,7 +17,7 @@ from typing import NamedTuple
 from lib.repo_paths import REPO
 from lib.summary import grouped
 from diagnostics.probe_lib.health_checkout import STALE_CHECKOUT
-from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_UNREADABLE
+from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_ROLLING, PROBE_UNREADABLE
 from lib import failing_inputs, snapshot_uv
 
 # Floor set by the alert plane: up to 90s for a fresh probe sample, a 60s re-read, and a second
@@ -50,14 +51,25 @@ class CheckResult(NamedTuple):
 
 
 class Failure(NamedTuple):
-    """One unhealthy tag, with the `inputs` of its `CheckResult`."""
+    """One unhealthy tag, with the `inputs` of its `CheckResult`.
+
+    `rolling` is True when the only fault is a rollout in progress, so asking again can pass.
+    """
 
     tag: str
     inputs: frozenset[str] = frozenset()
+    rolling: bool = False
 
 
 # How the gate's count line names each `check_one` state.
-COUNTED_AS = {"ok": "healthy", "unreadable": "not graded"}
+COUNTED_AS = {"ok": "healthy", "unreadable": "not graded", "rolling": "rolling out"}
+# The state of each probe exit code. Any other code reads `unhealthy`.
+STATES = {
+    0: "ok",
+    PROBE_NOT_APPLICABLE: "skipped",
+    PROBE_ROLLING: "rolling",
+    PROBE_UNREADABLE: "unreadable",
+}
 
 
 class GateResult(NamedTuple):
@@ -112,7 +124,7 @@ def check_one(
     tools: GateTools | None = None,
     cwd: Path | None = None,
 ) -> CheckResult:
-    """One tag's state ('ok'|'unhealthy'|'unreadable'|'skipped') and probe.py's first line.
+    """One tag's state ('ok'|'unhealthy'|'rolling'|'unreadable'|'skipped') and probe.py's first line.
 
     `unreadable` is probe.py's `PROBE_UNREADABLE`: it could not reach the store it reads, so
     the workload was not graded. That is no verdict on the workload, healthy or not.
@@ -128,12 +140,7 @@ def check_one(
     """
 
     code, line, inputs = _probe(tag, tools or GateTools(), cwd or REPO)
-    if code == 0:
-        return CheckResult("ok", line)
-    if code == PROBE_NOT_APPLICABLE:
-        return CheckResult("skipped", line)
-    state = "unreadable" if code == PROBE_UNREADABLE else "unhealthy"
-    return CheckResult(state, line, inputs)
+    return CheckResult(STATES.get(code, "unhealthy"), line, inputs)
 
 
 def gate(
@@ -168,7 +175,7 @@ def gate(
         lines.append(detail or f"{tag}: {state}")
         if inputs:
             lines.append(f"{tag}: failing: {', '.join(sorted(inputs))}")
-        failures.append(Failure(tag, inputs))
+        failures.append(Failure(tag, inputs, rolling=state == "rolling"))
     if counted:
         lines.insert(0, f"health: {grouped(counted, named_up_to=0)}")
     return GateResult(

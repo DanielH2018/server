@@ -86,6 +86,7 @@ def ended_by_log[R: Record](record: R, entry: Logged) -> R | None:
         reason="",
         cause=entry.cause,
         tags=(),
+        failed=(),
         next=then or "",
     )
 

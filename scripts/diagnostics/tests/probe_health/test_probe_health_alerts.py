@@ -15,7 +15,7 @@ import pytest
 from diagnostics.probe_lib import health, health_alerts
 from lib import failing_inputs, observability
 from diagnostics.probe_lib.health_rollout import parse_pods
-from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_UNREADABLE
+from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_ROLLING, PROBE_UNREADABLE
 from lib.json_types import JsonObject, JsonValue
 from _probe_health_fixtures import current_checkout, fake_kubectl
 
@@ -407,7 +407,7 @@ def test_an_alert_active_between_the_apply_and_the_pod_ready_time_is_flagged(tmp
 
 def test_a_failed_rollout_does_not_read_the_alert_plane(tmp_path, capsys):
     fake = FakeProm(flux_first_report=APPLIED)
-    assert _run_flux(tmp_path, fake, ready_replicas=0) == 1
+    assert _run_flux(tmp_path, fake, ready_replicas=0) == PROBE_ROLLING
     assert fake.queries == []
 
 

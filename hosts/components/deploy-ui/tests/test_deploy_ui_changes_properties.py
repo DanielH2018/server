@@ -9,7 +9,7 @@ Run: uv run pytest hosts/components/deploy-ui/tests/test_deploy_ui_changes_prope
 """
 
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 import pytest
 from deploy_tools.land_lib import land_status
@@ -111,6 +111,48 @@ def test_a_promotion_clears_only_a_landing_whose_commit_it_deployed(
         or (cause in PROMOTION_CAUSES and covered)
         or (action is Next.WAIT_LANDING_CLEAR and pushed_later)
     )
+
+
+_TAGS = st.frozensets(st.sampled_from("abc"))
+
+
+@given(tags=_TAGS, failed=_TAGS, later_tags=_TAGS, later_ago=_AGO)
+# One of three tags failed, and the later landing gated that one alone.
+@example(
+    tags=frozenset("abc"),
+    failed=frozenset("a"),
+    later_tags=frozenset("a"),
+    later_ago=0,
+)
+def test_an_unhealthy_landing_clears_only_once_each_failed_tag_settles(
+    status, tags, failed, later_tags, later_ago
+):
+    """With no failed tag on record, any of the landing's tags may be the unhealthy one."""
+    failed &= tags
+    first = states.Ended(
+        "71",
+        "daniel-box",
+        "verdict",
+        Verdict.UNHEALTHY,
+        NOW - 3600,
+        "",
+        tags,
+        Next.FIX_AND_RERUN,
+        NOW - 3700,
+        failed=failed,
+    )
+    later = replace(
+        first,
+        pr="72",
+        verdict=Verdict.SETTLED,
+        since=NOW - later_ago,
+        tags=later_tags,
+        failed=frozenset(),
+    )
+    seen = replace(status, ended=(later, first))
+    place = changes._ended_place(first, seen, changes.MERGED, Prod(None, (), None), {})
+    settled = tags and (failed or tags) <= later_tags and later_ago < 3600
+    assert place.needs_action is not bool(settled)
 
 
 @given(read_ago=_AGO, lag=_AGO, landing=_LANDING, runs=st.lists(_RUN, max_size=3))

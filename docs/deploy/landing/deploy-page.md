@@ -205,7 +205,8 @@ title and the master CI read below.
   The package apply and the checkout sync stay on separate timers (operator ruling).
   A verb the checkout has but whose print lacks a key the daemon reads is a lag too, and it
   exits 0. Each key added to the read after `promotion_causes` (`promotion`, `regraded_by`,
-  `merged_at`, `soak_causes`, a `next` action's `by_hand`, a landing's `bulk`) therefore reads, while absent, as the
+  `merged_at`, `soak_causes`, a `next` action's `by_hand`, a landing's `bulk`, an ended one's
+  `failed`) therefore reads, while absent, as the
   value that keeps every flag on
   *Needs attention*, and the panel stays up.
 - A daniel-box landing's row links its log, joined to its `land` row by PR number: the record's
@@ -420,10 +421,15 @@ An exporter that serves the age without its time reads as no reading, which keep
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes_properties.py::test_a_failed_soak_clears_only_once_last_good_passes_its_merge_with_no_hold`).
   A soak that passes on the merge commit itself may not clear it, because GitHub can date
   that commit's push before `merged_at`; the row then waits for a later commit to soak.
-- **A later landing that gated every one of its tags ended with the verdict that regrades
-  it.** The read's `regraded_by` maps `unhealthy` to `settled`. The later landing's tags must
-  cover the record's, and a record with no tags is never regraded
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_unhealthy_pr_clears_once_a_later_landing_of_its_tags_settles_is_clean`).
+- **A later landing that gated each tag it found unhealthy ended with the verdict that
+  regrades it.** The read's `regraded_by` maps `unhealthy` to `settled`. The record's `failed`
+  names the tags that failed the health gate, because the landing already graded its other
+  tags healthy
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_an_unhealthy_pr_clears_once_a_later_landing_settles_the_tag_that_failed_is_clean`).
+  `failed` is empty when the gate left a tag ungraded or named no failure. The later landing
+  must then cover every one of the record's tags
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_unhealthy_pr_clears_once_a_later_landing_of_its_tags_settles_is_clean`),
+  and a record with no tags is never regraded.
 - **Every other verdict of a merged PR keeps its flag** for the records' window, because a
   promotion does not settle it. `unhealthy` is graded after the promotion
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_is_flagged`),

@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_ROLLING
 from lib.k8s_conditions import Condition
 from lib.k8s_objects import K8sObject
 
@@ -219,12 +220,15 @@ def format_k8s_health(
     RECENT_RESTART_SECONDS. Both halves are load-bearing: readiness alone flips Available before
     a bad liveness probe starts killing the container, which produces a green deploy and a
     crashlooping workload.
+
+    An incomplete rollout with no recent restart is PROBE_ROLLING: a later deploy of the same
+    workload can start between two reads, so one read cannot tell it from a stuck rollout.
     """
     if deploy is None:
         return (
             f"{service}: no Deployment or DaemonSet in this namespace "
             "(wrong name, wrong namespace, or the deploy never ran?)",
-            1,
+            PROBE_FAILED,
         )
 
     desired, updated = deploy.desired, deploy.updated
@@ -267,4 +271,6 @@ def format_k8s_health(
             line += f" ({old_pods} old pod(s) still running)"
     if recent:
         line += f" — RECENT RESTART: {'; '.join(recent)}"
-    return (line, 0 if rolled_out and not recent else 1)
+    if recent:
+        return line, PROBE_FAILED
+    return line, PROBE_OK if rolled_out else PROBE_ROLLING
