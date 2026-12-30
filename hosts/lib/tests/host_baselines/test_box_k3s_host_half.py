@@ -61,10 +61,10 @@ def test_each_timer_keeps_its_crons_schedule(package, manifest, cron):
 
 
 def test_the_b2_sweep_writes_its_verdict_only_after_a_good_run(package):
-    """A failed sweep must fail the unit, so the retry hook runs and no fresh verdict is written."""
+    """A failed sweep must fail the unit, so it is run again and no fresh verdict is written."""
     service = text(package, f"{SYSTEM}homelab-b2-retention.service")
     assert "\nExecStart=/" in service
-    assert "\nOnFailure=homelab-retry@%n.service\n" in service
+    assert "\nX-HomelabRerun=yes\n" in service
     (writer,) = [
         line for line in service.splitlines() if "write_check_textfile" in line
     ]

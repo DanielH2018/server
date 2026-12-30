@@ -5,11 +5,19 @@ After=network-online.target
 Wants=network-online.target
 # A dispatch that fails twice pages once; the window's commits then wait for the next merge. A
 # second dispatch of the same commit promotes nothing new.
-OnFailure=homelab-retry@%n.service
+OnFailure=homelab-alert@%n.service
+# Two starts: the timer's, and one more a minute after it fails. The interval outlasts both runs.
+StartLimitIntervalSec=15min
+StartLimitBurst=2
 
 [Service]
 SyslogLevel=notice
 Type=oneshot
+# RestartMode=direct skips the failed state between the two tries, so OnFailure= pages only on the
+# last.
+Restart=on-failure
+RestartMode=direct
+RestartSec=1min
 User={{ sys_user }}
 ExecStart=/usr/lib/homelab/promote-window-end
 SyslogIdentifier=promote-window-end

@@ -4,7 +4,8 @@ Description=Unattended triage of monitor episode %i, as the triage controller
 After=network-online.target
 Wants=network-online.target
 # A run that finishes pages through claude-triage-report-alert@<episode>:<state>.service, which the
-# script starts itself.
+# script starts itself. A second run would start a second paid session for one episode, so a
+# crashed run is never rerun, and this hook reports it at once.
 OnFailure=homelab-alert@%n.service
 
 [Service]

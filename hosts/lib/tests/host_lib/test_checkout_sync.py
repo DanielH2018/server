@@ -188,6 +188,9 @@ def test_an_untracked_file_is_refused(lab):
     assert lab.head() == lab.base
     assert lab.metric("homelab_checkout_dirty") == "1"
     assert lab.metric('homelab_check_success{check="checkout-sync"}') == "0"
+    assert (
+        lab.metric('homelab_check_detail{check="checkout-sync",detail="dirty"}') == "1"
+    )
     assert lab.uv_calls() == [], "a refused run syncs no venv"
 
 

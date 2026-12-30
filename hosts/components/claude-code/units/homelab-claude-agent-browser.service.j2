@@ -4,13 +4,13 @@
 # nothing downloads nothing.
 [Unit]
 Description=Give the {{ claude_code_agent_user }} agent user its homelab-ui browser, or take it back
-OnFailure=homelab-retry@%n.service
 # It writes into the home homelab-claude-agent.service sets up, and it downloads.
 Wants=network-online.target homelab-claude-agent.service
 After=network-online.target homelab-claude-agent.service
 
 [Service]
 Type=oneshot
+X-HomelabRerun=yes
 # The agent, never root: every path it writes is in the agent's home.
 User={{ claude_code_agent_user }}
 NoNewPrivileges=yes

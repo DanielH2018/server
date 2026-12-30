@@ -50,6 +50,9 @@ enable:
   homelab-systemd-units.timer: timers.target
   homelab-ucf-dist.timer: timers.target
   homelab-firmware-update.timer: {target: timers.target, when: has_fwupd}
+legacy:
+  # The paged_by decisions the failed-unit check kept.
+  - path: /var/lib/homelab-systemd-units/paged-by
 checks:
   # Each weekly job gets a week plus 2h, for a run longer than the last.
   apt-autoremove:

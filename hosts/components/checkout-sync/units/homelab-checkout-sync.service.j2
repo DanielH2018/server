@@ -3,10 +3,10 @@
 Description=Fast-forward the primary checkout to the newest green master commit
 After=network-online.target homelab-secrets.service
 Wants=network-online.target homelab-secrets.service
-OnFailure=homelab-retry@%n.service
 
 [Service]
 Type=oneshot
+X-HomelabRerun=yes
 User={{ sys_user }}
 WorkingDirectory=/home/{{ sys_user }}/server
 # Holds success.json, the time of the last run that refused nothing.
