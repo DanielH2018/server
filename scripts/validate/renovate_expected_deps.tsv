@@ -165,7 +165,6 @@ regex	k8s/vars.yml	lscr.io/linuxserver/wireguard	docker	digest	-
 regex	k8s/vars.yml	postgres	docker	digest	-
 regex	k8s/vars.yml	python	docker	digest	-
 regex	prek.toml	gitleaks/gitleaks	github-releases	-	-
-regex	prek.toml	pre-commit/pre-commit-hooks	github-releases	-	-
 regex	prek.toml	shellcheck-py/shellcheck-py	github-releases	-	-
 regex	prek.toml	shellcheck-py/shellcheck-py	github-tags	-	-
 regex	scripts/validate/alert_tools.sh	cloudflare/pint	github-releases	-	-
