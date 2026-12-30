@@ -26,8 +26,7 @@ This page holds the procedures an operator runs when the pipeline stops or must 
    signed `Release` carries `Valid-Until` seven days after its `Date`, and the signer re-signs
    the unchanged tree once its `Date` is 24 hours old.
 3. `homelab-apt-repo.service` serves `/var/lib/homelab-signer/repo/` on port 8791. Each host's
-   `homelab-updater-poll.timer` asks it for a changed index, every minute on daniel-box,
-   daniel-server and daniel-pi5 and every 15 minutes on daniel-pi0, and starts
+   `homelab-updater-poll.timer` asks it for a changed index every minute, and starts
    `homelab-updater.service` once per new version of a package the host installs
    (`hosts/components/updater-poll/`). The updater installs the newest versions and runs
    reconcile.
@@ -418,7 +417,7 @@ The updater reads no other stop. `DEPLOY_HOLD` holds `promote` and never held a 
 
 - `homelab-updater.timer` installs the newest packages and runs reconcile;
 - `homelab-updater-poll.timer` (`hosts/components/updater-poll/`) starts that same updater within
-  about 15 minutes of a publish;
+  about a minute of a publish;
 - `homelab-pi-sd-health.timer`, `homelab-pi-gz-integrity.timer`,
   `homelab-pi-watchdog-health.timer` and `homelab-pi-audit-health.timer` run the heartbeats of
   `hosts/components/pi-heartbeats/`, which also ships `homelab-pi-watchdog-log.service`;

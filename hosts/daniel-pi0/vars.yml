@@ -17,9 +17,6 @@ pi_swapfile_path: /swapfile
 pi_swapfile_size: 1G
 # One weekly run (pi-tuning's apt-daily-upgrade.timer drop-in) plus two days.
 unattended_upgrades_max_age_days: 9
-# The poll's memory peak is weighed against this interval in docs/hosts/pi-host-tuning-record.md,
-# *Updater poll memory peak*.
-updater_poll_interval: 15min
 # Host metrics for the central Prometheus are NOT a container here: node_exporter runs as a
 # host unit from hosts/components/pi-node-exporter/, on the LAN IP and port 9100 the
 # cluster's `node-pi` scrape job reads. The cluster `node` scrape job uses pod discovery, so

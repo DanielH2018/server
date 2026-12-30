@@ -209,7 +209,7 @@ def test_the_real_pi_render_reads_its_drop_in_schedule():
     assert target.triggers == {
         "OnCalendar": ["*-*-* 03:05:00"],
         "OnBootSec": ["15min"],
-        "OnUnitActiveSec": ["15min"],
+        "OnUnitActiveSec": ["1min"],
     }
     assert target.armed is True
 
