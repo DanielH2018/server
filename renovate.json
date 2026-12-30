@@ -567,6 +567,24 @@
       "minimumReleaseAge": "1 day"
     },
     {
+      "description": "Radarr's image pin is the FROM line of the image this repo builds for it, which the custom.regex automerge rules above never match, so this rule automerges it. No minimumReleaseAge: lscr.io dates no release, so an age would hold the PR forever. It must stay before the denylist rules, whose automerge: false wins if radarr is ever denied. ENFORCED: scripts/tests/test_renovate_base_image_automerge.py.",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchFileNames": [
+        "k8s/roles/radarr/templates/Dockerfile*.j2"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest",
+        "pinDigest"
+      ],
+      "automerge": true,
+      "platformAutomerge": false,
+      "rebaseWhen": "conflicted"
+    },
+    {
       "description": "NO automerge for an image bump in a role declaring `k8s_autodeploy: false` (#1886), because `promote` and Flux apply every merged bump. scripts/dev/autodeploy_renovate_paths.py writes matchFileNames from the roles' flags, so never edit it by hand. k8s/vars.yml is on it because a denied role runs most images pinned there (#1936). matchPackageNames leaves out each one whose roles all auto-deploy, and tests/deploy/test_renovate_automerge_follows_the_autodeploy_denylist.py holds that list. POSITION is load-bearing: after the rules it overrides, before the per-package manual rules. A per-package groupName carries `k8s_autodeploy: false` where a denied role owns the pin, because the title marker keeps the unattended renovate_agent off it (#1963), and `groupSingleUpdates: true` puts it in a single-dependency title (#2646).",
       "matchManagers": [
         "custom.regex"
