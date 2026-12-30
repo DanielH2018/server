@@ -3,7 +3,7 @@
 # database one way:
 # no 10.11 copy of it is left, so going back means an empty jellyfin-config and a rescan. Not the
 # opencl-intel DOCKER_MODS variant.
-jellyfin_k8s_image: lscr.io/linuxserver/jellyfin:12.4ubu2604-ls60@sha256:b10044530553b2506f06279bf0b5223f9534f434f87a277da4b8fa8ac386cb58
+jellyfin_k8s_image: lscr.io/linuxserver/jellyfin:12.4ubu2604-ls66@sha256:934dee66596a9e6c81ea838cb9c436ca22f6fa34642c2b87ca1b36c8e975e924
 
 # Budget of the jellyfin-prepull Job: Recreate would otherwise leave jellyfin down for the whole
 # image pull.
