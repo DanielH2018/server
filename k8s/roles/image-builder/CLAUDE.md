@@ -62,9 +62,12 @@ this role.
   every other image at the digest its build names (`scripts/deploy_tools/ci_images.py:push`).
 - **Every published ref is `ghcr.io/danielh2018/<name>:<content tag>@<digest>`.** The bundle
   records the digests in `images/digests.json`, and the render refuses a ref without one
-  (`scripts/renderer/renderer_lib/images.py:check_images`). Two merges in quick succession can
-  build one context twice, because the second reads the bundles before the first publishes. The
-  workload then rolls once more, onto the second build.
+  (`scripts/renderer/renderer_lib/images.py:check_images`).
+- **A second run waits for the first one's record.** When the newest bundle lacks an image and
+  an earlier commit's bundle is not published, `known-digests` reads again for up to 3 minutes
+  (`scripts/deploy_tools/promote_lib/known_digests.py:known_digests`). A dispatched run counts
+  its own commit as such an earlier one. A first run that publishes later than that builds the
+  context a second time, and the workload rolls once more onto the second build.
 - **Every built image's GHCR package is public** (operator ruling 2026-10-16), because no workload
   carries a pull secret. After the `images` job first pushes a new name, the operator sets that
   package public (**operator-only**).

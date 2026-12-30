@@ -1,4 +1,4 @@
-"""The weekly reboot's no-promotion window: its derivation, `decide`'s `deferred`, the cron, land-wait.
+"""The weekly reboot's no-promotion window: its derivation, `decide`'s `deferred` and land-wait.
 
 ADR-0020 records the weekly reboot window. `World` commits the
 committed schedule (`REBOOT_YAML`): the cron fires Sunday 07:30 UTC, the hosts go down at
@@ -16,9 +16,6 @@ import pytest
 import yaml
 from _land_wait_fakes import M, P, Sim, at
 from _promote_fakes import REBOOT_YAML, World, bundle_files
-from lib import yaml_fast
-from lib.json_types import as_object
-from lib.repo_paths import REPO
 from test_promote_decide_verification import Clock
 
 from deploy_tools import promote
@@ -27,7 +24,6 @@ from deploy_tools.promote_lib import reboot_window
 from deploy_tools.promote_lib import wait as promote_wait
 from renderer.renderer_lib.bundle import tag_kustomization
 
-WORKFLOW = REPO / ".github" / "workflows" / "promote.yml"
 # A Sunday, and the instants around its reboot.
 SUNDAY = datetime(2026, 10, 18, tzinfo=UTC)
 END = SUNDAY.replace(hour=8, minute=15)
@@ -43,13 +39,6 @@ def _schedule(text: str, tmp_path: Path) -> promotion_window.Schedule:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     return reboot_window.read_schedule(tmp_path)
-
-
-def _cron(workflow: dict) -> str:
-    # YAML 1.1 reads the bare key `on` as the boolean True.
-    triggers = workflow.get("on", workflow.get(True))
-    assert triggers is not None
-    return triggers["schedule"][0]["cron"]
 
 
 def _reads(world, now: datetime, clock: Clock) -> promote.Reads:
@@ -98,26 +87,6 @@ def test_the_window_derives_from_the_reboot_variables_is_clean(tmp_path):
 def test_an_unusable_schedule_is_a_read_error(tmp_path, edit):
     with pytest.raises(reboot_window.ReadError):
         _schedule(REBOOT_YAML.replace(*edit), tmp_path)
-
-
-def test_the_workflows_cron_is_the_derived_window_end_is_clean():
-    workflow: dict = as_object(
-        yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8")), WORKFLOW.name
-    )
-    assert _cron(workflow) == promotion_window.end_cron(
-        reboot_window.read_schedule(REPO)
-    )
-
-
-def test_a_reboot_moved_without_the_cron_is_flagged(tmp_path):
-    workflow: dict = as_object(
-        yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8")), WORKFLOW.name
-    )
-    moved = _schedule(
-        REBOOT_YAML.replace("weekly_reboot_hour: 7", "weekly_reboot_hour: 9"), tmp_path
-    )
-    assert promotion_window.end_cron(moved) == "15 10 * * 0"
-    assert _cron(workflow) != promotion_window.end_cron(moved)
 
 
 def _no_sleep(seconds: float) -> None:

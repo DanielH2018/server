@@ -1,8 +1,7 @@
 # The end of the weekly reboot's no-promotion window, on daniel-box.
 # homelab-promote-window-end.timer starts homelab-promote-window-end.service when the window ends,
-# derived from the same estate/vars.yml keys as promote.yml's `schedule:` cron. The service
-# dispatches promote.yml for master's newest green commit, so the commits merged inside the window
-# promote within minutes of its end instead of when GitHub gets round to the scheduled run.
+# derived from the estate/vars.yml keys that set the window. The service dispatches promote.yml
+# for master's newest green commit, so the commits merged inside the window promote when it ends.
 #
 # It runs as sys_user with that user's own gh login and loads no credential, as board-sync does:
 # promote.yml's refuse-starter fails a dispatch from any account other than DanielH2018.

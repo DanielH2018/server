@@ -40,7 +40,7 @@ SuccessExitStatus=77
 TimeoutStartSec=19h
 # Fits inside TimeoutStartSec less the flock wait, so land.sh ends a long promotion wait `deferred`
 # before systemd kills it with no verdict; it must still leave room for verify's soak wait.
-Environment=LAND_DEADLINE=41460
+Environment=LAND_DEADLINE=43260
 # A landing merging into the reboot's no-promotion window waits out the deferral, not gives up:
 # the first poll inside adds the window's remaining length to the cap, up to this full length.
 Environment=LAND_WINDOW_GRACE=22200

@@ -283,9 +283,9 @@ Covered by a signal downstream of the timer:
 - `homelab-updater-poll` (every host) only shortens the wait for a published package.
   `homelab-updater.timer` still runs, daily on daniel-pi0 and every 5 minutes on the two nodes,
   and `HostUpdateStale` pages an updater with no success inside the host's `limit_seconds`.
-- `homelab-promote-window-end` (daniel-box) only moves the Sunday promotion earlier. The
-  `schedule:` cron in `.github/workflows/promote.yml` promotes later that day, and
-  `PromotionStalled` pages a green commit that prod lacks.
+- `homelab-promote-window-end` (daniel-box) promotes what merged in the weekly no-promotion
+  window. After a missed run those commits wait for the next merge, and `PromotionStalled` pages
+  a green commit that prod lacks.
 - `homelab-crowdsec-probe` (daniel-pi0) exists only as evidence for the `crowdsec-verify`
   Job. The Job fails, naming the evidence channel, when Prometheus counted no probe answer
   from the Pi (`k8s/roles/crowdsec/files/crowdsec_verify.py:COUNTER`).

@@ -438,7 +438,7 @@ def _land(
 
     # PENDING first, so a reader never takes an earlier landing's line for this one's.
     written = VerdictFile(
-        "STOPPED: rc=1 the landing raised before it reached a verdict"
+        "STOPPED: rc=1 the landing was stopped or crashed before it reached a verdict"
     )
     if opts.verdict_file:
         VerdictFile(PENDING).write(opts.verdict_file)

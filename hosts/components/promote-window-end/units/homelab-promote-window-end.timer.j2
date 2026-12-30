@@ -4,7 +4,7 @@
 # scripts/deploy_tools/promotion_window.py:window computes. The window's end is exclusive, so a
 # dispatch at this minute promotes.
 # Persistent=false: a daniel-box that was down at this minute leaves the window's commits to
-# promote.yml's own `schedule:` run.
+# the next merge.
 [Unit]
 Description=Promote the commits merged in the weekly no-promotion window when it ends
 

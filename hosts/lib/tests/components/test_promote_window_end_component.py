@@ -15,7 +15,7 @@ TIMER = "/usr/lib/systemd/system/homelab-promote-window-end.timer"
 DAYS = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 
 
-def test_the_timer_fires_at_the_minute_promote_yml_s_cron_names(tmp_path):
+def test_the_timer_fires_at_the_minute_the_window_ends(tmp_path):
     package = render_daniel_box(tmp_path, "promote-window-end")
     found = re.findall(
         r"^OnCalendar=(\w{3}) \*-\*-\* (\d\d):(\d\d):00 UTC$",
