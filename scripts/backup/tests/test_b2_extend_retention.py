@@ -68,12 +68,13 @@ class FakeTransport:
         return [p for api, p in self.calls if api == "b2_update_file_retention"]
 
 
-def _run(transport, capsys):
+def _run(transport, capsys, waits=None):
     code = sweep.main(
         [],
         _secret=lambda key: f"secret-{key}",
         _session=lambda k, a: B2Session(k, a, transport=transport),
         _now=lambda: NOW,
+        _sleep=(waits if waits is not None else []).append,
     )
     out = capsys.readouterr()
     return code, out.out.strip(), out.err.strip()
@@ -142,6 +143,38 @@ def test_any_other_refusal_fails_the_run_and_names_the_object(capsys):
     assert code == 1
     assert "extended 0 of 2 objects" in out
     assert f"FAILED 2: {BLOCK}: HTTP 401: unauthorized" in out
+
+
+def test_only_the_objects_b2_failed_itself_are_sent_again(capsys):
+    faults = {BLOCK: ["internal_error", "service_unavailable"]}
+
+    def update(payload):
+        if codes := faults.get(payload["fileName"]):
+            code = codes.pop(0)
+            raise B2Error(f"HTTP 503: {code}", code=code)
+        return {}
+
+    waits = []
+    transport = FakeTransport(_auth(), _bucket(), _listing(BLOCK, CFG), update=update)
+    code, out, _ = _run(transport, capsys, waits)
+    assert code == 0
+    assert "extended 2 of 2 objects" in out
+    sent = [p["fileName"] for p in transport.updates()]
+    assert sent == [BLOCK, CFG, BLOCK, BLOCK]
+    assert waits == list(sweep.RETRY_WAITS_S)
+
+
+def test_a_fault_that_outlasts_every_pass_fails_the_run_once_per_object(capsys):
+    def update(payload):
+        if payload["fileName"] == BLOCK:
+            raise B2Error("HTTP 503: service_unavailable", code="service_unavailable")
+        return {}
+
+    transport = FakeTransport(_auth(), _bucket(), _listing(BLOCK, CFG), update=update)
+    code, out, _ = _run(transport, capsys)
+    assert code == 1
+    assert "extended 1 of 2 objects" in out
+    assert out.endswith(f"FAILED 1: {BLOCK}: HTTP 503: service_unavailable")
 
 
 def test_a_failed_listing_errors_without_a_summary_line(capsys):

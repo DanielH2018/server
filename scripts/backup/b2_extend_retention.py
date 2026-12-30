@@ -21,6 +21,9 @@ WHAT IT COSTS. One authorize, one `b2_list_buckets` and one `b2_list_file_names`
 objects, all Class C: about four a day. Each `b2_update_file_retention` is Class A, which B2
 does not meter.
 
+WHAT IT TRIES AGAIN. B2 answers a few updates in a thousand with a fault of its own. The sweep
+sends those again after each wait in `RETRY_WAITS_S`, and only what the last pass left is a failure.
+
 EXIT CODES. 0 after a sweep or a decline, 1 when B2 refused an update or the key cannot extend
 a retention, 75 when the credentials,
 the authorize, the bucket read or the listing failed, or an update got no answer from B2. A run
@@ -60,6 +63,9 @@ CAPABILITY = "writeFileRetentions"
 RETENTION_DAYS = 7
 # B2's error code for a version that a prune removed between the listing and the update.
 FILE_NOT_PRESENT = "file_not_present"
+# B2's error codes for a fault of its own, which the same call later does not meet.
+RETRY_CODES = frozenset({"internal_error", "service_unavailable", "too_many_requests"})
+RETRY_WAITS_S = (30, 120)
 TAG = "b2-retention"
 
 
@@ -78,36 +84,51 @@ def lockable(files: list[dict]) -> list[dict]:
 
 
 def extend(
-    session: B2Session, files: list[dict], until_ms: int
+    session: B2Session,
+    files: list[dict],
+    until_ms: int,
+    sleep: Callable[[float], None],
 ) -> tuple[int, int, list[str]]:
-    """Set each file's governance retention to `until_ms`.
+    """Set each file's governance retention to `until_ms`, trying B2's own faults again.
 
     Returns:
         (extended, gone, failures): the count updated, the count a prune removed after the
-        listing, and one `name: error` line per other refusal.
+        listing, and one `name: error` line per file that the last pass left refused.
 
     Raises:
         B2Error: a call that B2 never answered, which ends the sweep.
     """
     extended = gone = 0
     failures = []
-    for f in files:
-        try:
-            session.set_retention(f["fileName"], f["fileId"], "governance", until_ms)
-        except B2Error as exc:
-            # No code means B2 never answered; each further call would wait out the timeout.
-            if exc.code is None:
-                raise
-            if exc.code == FILE_NOT_PRESENT:
-                gone += 1
-            else:
-                failures.append(f"{f['fileName']}: {exc}")
-            continue
-        extended += 1
+    for wait_s in (*RETRY_WAITS_S, None):
+        again = []
+        for f in files:
+            try:
+                session.set_retention(
+                    f["fileName"], f["fileId"], "governance", until_ms
+                )
+            except B2Error as exc:
+                # No code means B2 never answered; each further call would wait out the timeout.
+                if exc.code is None:
+                    raise
+                if exc.code == FILE_NOT_PRESENT:
+                    gone += 1
+                elif exc.code in RETRY_CODES and wait_s is not None:
+                    again.append(f)
+                else:
+                    failures.append(f"{f['fileName']}: {exc}")
+                continue
+            extended += 1
+        if not again or wait_s is None:
+            break
+        sleep(wait_s)
+        files = again
     return extended, gone, failures
 
 
-def run(session: B2Session, now_s: float) -> tuple[int, str]:
+def run(
+    session: B2Session, now_s: float, sleep: Callable[[float], None]
+) -> tuple[int, str]:
     """One sweep over an authorized session. Returns (exit code, summary line)."""
     lock = session.bucket_lock()
     if reason := lock_problem(lock):
@@ -116,7 +137,7 @@ def run(session: B2Session, now_s: float) -> tuple[int, str]:
         return FAILED, f"{TAG}: blocked: the key lacks {CAPABILITY}"
     files = lockable(session.list_files(BACKUPSTORE_PREFIX))
     until_s = int(now_s) + RETENTION_DAYS * 86400
-    extended, gone, failures = extend(session, files, until_s * 1000)
+    extended, gone, failures = extend(session, files, until_s * 1000, sleep)
     until = datetime.fromtimestamp(until_s, timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     line = (
         f"{TAG}: extended {extended} of {len(files)} objects to {until}, "
@@ -133,6 +154,7 @@ def main(
     _secret: Callable[[str], str] = core.sops_extract,
     _session: Callable[[str, str], B2Session] = B2Session,
     _now: Callable[[], float] = time.time,
+    _sleep: Callable[[float], None] = time.sleep,
 ) -> int:
     """Run one sweep. Exits 0 on a sweep or a decline, 1 on a refused update, 75 on an error."""
     ArgumentParser(description=(__doc__ or "").split("\n", 1)[0]).parse_args(argv)
@@ -142,7 +164,7 @@ def main(
         )
         if not session.bucket_id:
             session.lookup_bucket(core.longhorn_b2_bucket())
-        code, line = run(session, _now())
+        code, line = run(session, _now(), _sleep)
     except (B2Error, observability.Unreadable) as exc:
         print(f"{TAG}: error: {exc}", file=sys.stderr)
         return TEMP_FAIL

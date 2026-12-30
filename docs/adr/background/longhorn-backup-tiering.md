@@ -349,6 +349,9 @@ however old their upload.
 
 - **It costs about four Class C calls a day:** the authorize, the bucket read and one listing
   page per 1,000 objects. Each retention update is Class A, which B2 does not meter.
+- **It sends an update again when B2 had the fault.** B2 answers a few updates in a thousand with a
+  500 or a 503. The sweep tries those again after 30 seconds and after 2 more minutes, and only an
+  object that every pass left refused fails the run.
 - **It adds no storage.** It uploads nothing. A block that Longhorn prunes leaves the listing,
   so its lock lapses within 7 days, and the lifecycle rule removes it as before.
 - **It declines and changes nothing** while the lock is off or unreadable. The
