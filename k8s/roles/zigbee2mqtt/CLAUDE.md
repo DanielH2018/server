@@ -117,24 +117,25 @@ procedure yet, so treat the restore behaviour below as read from the source, not
 
 ### The coordinator's recorded firmware
 
-The SLZB's own API reported this on 2026-11-14, from `http://<slzb_ip>/ha_info`:
+The SLZB's own API reported this on 2026-11-14, from `http://<slzb_ip>/ha_info`. The operator
+updated the core firmware alone on 2026-12-29:
 
 | Field | Value |
 |---|---|
 | `model` | `SLZB-06MU` |
-| `sw_version` (SMLIGHT core firmware) | `v3.3.1`, `fw_channel` release |
+| `sw_version` (SMLIGHT core firmware) | `v3.4.7`, `fw_channel` release |
 | `zb_hw` (radio chip) | EFR32MG21 |
 | `zb_version` (Zigbee firmware build) | `20250220` |
 | `zb_type` | `0`, coordinator |
 
-Zigbee2MQTT logs the radio's own version at each start. On 2026-12-20 it read EmberZNet
-`8.0.2 [GA]` build 397, EZSP protocol version 14.
+Zigbee2MQTT logs the radio's own version at each start. On 2026-12-29, after the core firmware
+update, it read EmberZNet `8.0.2 [GA]` build 397, EZSP protocol version 14.
 
 The `zb_version` field is a build date, not an EmberZNet version. The ember adapter refuses a radio
 whose EZSP version is outside 13 to 19, the `EZSP_MIN_PROTOCOL_VERSION` and
 `EZSP_PROTOCOL_VERSION` constants in zigbee-herdsman's [`ezsp/consts.ts`][herdsman-consts].
-Re-read the API and the `Coordinator firmware version` log line after any firmware update, and
-change this section in the same edit.
+Re-read the version on the SLZB's own page and the `Coordinator firmware version` log line after
+any firmware update, and change this section in the same edit.
 
 [herdsman-consts]: https://github.com/Koenkk/zigbee-herdsman/blob/master/src/adapter/ember/ezsp/consts.ts
 
