@@ -25,7 +25,7 @@ Environment=LAND_REQUIRE_AUTHOR=app/renovate
 # flock wait below has already spent part of TimeoutStartSec. A pin bump on a tag Flux
 # applies waits on the soak, so this leaves land-wait room for `verify`'s wait on the rendered
 # soak plus promote's `render`, `images` and `publish`, after the merge and CI waits.
-Environment=LAND_DEADLINE=41460
+Environment=LAND_DEADLINE=43260
 # The session's run_timeout_s does not bound a landing: this unit outlives the session and may wait
 # on Sunday's window.
 Environment=LAND_WINDOW_GRACE=22200
@@ -36,7 +36,7 @@ StateDirectoryMode=0755
 SyslogLevel=notice
 # Room for the flock wait, the script's checks and LAND_TIMEOUT_S: systemd counts the lock wait, so
 # a landing queued behind another could be killed with no verdict line.
-TimeoutStartSec=1071min
+TimeoutStartSec=1101min
 # land_renovate_pr.py's REFUSED_EXIT: a refusal before any merge is an expected end, so it leaves
 # the unit inactive and SystemdUnitsFailed quiet. systemd then unloads the unit and forgets the
 # status, so the runner reads the refusal from the verdict file.

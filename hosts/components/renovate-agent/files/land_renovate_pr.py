@@ -104,8 +104,8 @@ FILE_CAP = 100
 # land.sh waits on the PR's CI, the merge, master CI, the promotion and the health gate.
 # The unit's TimeoutStartSec sits above this plus its flock wait, so the script reports a
 # timeout before systemd kills it mid-deploy.
-# LAND_DEADLINE's 41460 plus the 22200 LAND_WINDOW_GRACE the reboot window may add.
-LAND_TIMEOUT_S = 63660
+# LAND_DEADLINE's 43260 plus the 22200 LAND_WINDOW_GRACE the reboot window may add.
+LAND_TIMEOUT_S = 65460
 # ADR-0042's variables files.
 VARS_FILE = re.compile(r"^(?:estate/|k8s/vars\.yml$|hosts/(?:[^/]+/)?vars\.yml$)")
 _K8S_ROLE = re.compile(r"^k8s/roles/([^/]+)/")

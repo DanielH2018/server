@@ -908,7 +908,7 @@ Instead it reads the cluster every 30 seconds:
   starts by which the landing must print its verdict. The wait then gives up 10 minutes
   before that deadline, whatever is in flight, and the landing still ends `deferred` with a
   ledger line. So on a lander unit the wait can give up before twice `verify`'s wait.
-  `homelab-claude-land@.service` and `renovate-agent-land@.service` each set 41460. After the merge
+  `homelab-claude-land@.service` and `renovate-agent-land@.service` each set 43260. After the merge
   and master CI budgets, that leaves the wait room for `verify`'s wait on the rendered soak,
   once, and the `promote` workflow's `contexts`, `images`, `render` and `publish` jobs at their
   timeouts. It also covers one measured rebuild of every built image by a commit queued ahead. `images` counts at its 20 minutes because published tags build images, ical-proxy and
@@ -933,6 +933,9 @@ Instead it reads the cluster every 30 seconds:
   runs that chain and a landing ended `merge-timeout` while its CI could still go green.
   A branch update starts that chain again and gives the wait one more budget, so the
   deadline counts two merge budgets. It and every bound above it rose by 8340s, to 41460.
+  By 2026-12-30 the rendered soak left only 161 seconds of headroom, so any newly published tag
+  would have turned the test below red. The deadline and the Renovate bounds above it rose by
+  1800s, to 43260, which leaves about 32 minutes.
   `hosts/tests/repo_crons/test_lander_deadlines_cover_the_soak.py` renders the published bundle
   and fails once a newly published tag outgrows that headroom.
   Inside the no-promotion window around the weekly reboot, `decide` defers every promotion,
@@ -940,7 +943,7 @@ Instead it reads the cluster every 30 seconds:
   promotion starts. The first poll inside the window moves the cap by the window's remaining
   length, up to the unit's `LAND_WINDOW_GRACE`. Both lander units set the window's full
   length, and every bound above `LAND_DEADLINE` covers it: homelab-claude-land's `TimeoutStartSec` of
-  19h, and the 1071min the Renovate lander unit sets, with `land_renovate_pr.py`'s `LAND_TIMEOUT_S`. The
+  19h, and the 1101min the Renovate lander unit sets, with `land_renovate_pr.py`'s `LAND_TIMEOUT_S`. The
   Renovate lander needs it too: its unit runs on after the session ends, so a landing started
   late on a Saturday can still be waiting on Sunday's window.
 
