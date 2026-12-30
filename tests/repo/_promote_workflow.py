@@ -46,31 +46,28 @@ RESET_GUARDS = (
     "github.event_name == 'workflow_dispatch'",
 )
 RESET_SKIP = "!inputs.reset_to_last_good"
-SCHEDULED = "github.event_name == 'schedule'"
-SCHEDULED_PROMOTE = f"({SCHEDULED} && needs.publish.result == 'skipped')"
 # Replaces the implicit success(), which a skipped ancestor fails. Not always(), which would
 # also move `prod` on a cancelled run.
 STATUS_CHECK = "!cancelled()"
+PUBLISHED = "needs.publish.result == 'success'"
 PROMOTED = "needs.promote.result == 'success'"
 # `tag` moves `prod` only when `decide` said so.
 VERDICT_GATE = "needs.promote.outputs.verdict == 'promote'"
 MOVED_GATE = "needs.tag.outputs.moved == 'true'"
 POST_GATE = "needs.settle.outputs.stateful_hold != ''"
 # Weighed even when an earlier job failed or was cancelled, so a moved `prod` always settles.
-ONCE_MOVED = ("always()", MOVED_GATE, SCHEDULED)
+ONCE_MOVED = ("always()", MOVED_GATE)
 # What a job's `if` must hold beside the guards every job carries.
 CLAUSES = {
     "contexts": (RESET_SKIP,),
-    "promote": (STATUS_CHECK, SCHEDULED_PROMOTE),
-    "tag": (STATUS_CHECK, PROMOTED, VERDICT_GATE, SCHEDULED),
+    "promote": (STATUS_CHECK, PUBLISHED),
+    "tag": (STATUS_CHECK, PROMOTED, VERDICT_GATE),
     "verify": ONCE_MOVED,
     "verdict-status": ONCE_MOVED,
     "settle": ONCE_MOVED,
-    "post": ("always()", POST_GATE, SCHEDULED),
-    "reconcile": (STATUS_CHECK, PROMOTED, SCHEDULED),
+    "post": ("always()", POST_GATE),
+    "reconcile": (STATUS_CHECK, PROMOTED),
 }
-# On the schedule these would publish a tip no CI run checked.
-NEVER_SCHEDULED = ("contexts", "render")
 PERMISSIONS = {
     "contexts": {"contents": "read", "checks": "read", "packages": "read"},
     "render": {"contents": "read", "packages": "read"},
@@ -217,8 +214,6 @@ def guard_problems(wf: Workflow) -> list[str]:
             for guard in guards
             if guard not in cond
         ]
-        if name in NEVER_SCHEDULED and SCHEDULED in cond:
-            found.append(f"{name}: runs on the schedule")
     if "needs" in job(wf, "reset-check"):
         found.append("reset-check: waits on a job, so a reset can skip with it")
     return found
@@ -322,13 +317,6 @@ def remove_from(job: str, needle: str):
 
     def mutate(wf: Workflow) -> None:
         wf["jobs"][job]["if"] = wf["jobs"][job]["if"].replace(needle, "true")
-
-    return mutate
-
-
-def schedule_it(job: str):
-    def mutate(wf: Workflow) -> None:
-        wf["jobs"][job]["if"] = f"{SCHEDULED} || {wf['jobs'][job]['if']}"
 
     return mutate
 

@@ -71,11 +71,6 @@ name: promote
 #   refuse-starter  no permissions. Runs only when an account off the starter list
 #            dispatched or re-ran the run, which every other job then skips, and fails it.
 #
-# The `schedule:` run fires when the weekly reboot's no-promotion window ends (D5.2b2). Inside
-# the window `decide` ends `deferred` and moves nothing, so this run promotes master's tip.
-# Every commit merged in the window was published by its own run, so this one skips every job
-# before `promote`.
-#
 # The promote rows of tests/repo/census_rows/test_census_rows_workflows.py hold every guard, permission and
 # handoff here.
 
@@ -87,12 +82,6 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [master]
-  # The weekly reboot's no-promotion window ends here, at the cron's 07:30 UTC Sunday plus the
-  # 5-minute shutdown delay and the mute's 40-minute recovery, all from
-  # estate/vars.yml. GitHub reads this literal, so
-  # scripts/deploy_tools/tests/promote/test_promote_reboot_window.py derives it and fails a drift.
-  schedule:
-    - cron: "15 8 * * 0"
   workflow_dispatch:
     inputs:
       reset_to_last_good:
@@ -680,20 +669,18 @@ jobs:
 
   promote:
     needs: publish
-    # The scheduled run skips publish, so this job runs on a skipped publish for it alone.
     if: >-
       (github.event_name != 'workflow_dispatch' && github.run_attempt == '1' || contains(fromJSON('["DanielH2018", "github-actions[bot]"]'), github.triggering_actor)) &&
       !cancelled() &&
       !inputs.verify_drill &&
       !inputs.reset_to_last_good &&
       github.ref == 'refs/heads/master' && (
-      (github.event_name == 'schedule' && needs.publish.result == 'skipped') || (
       needs.publish.result == 'success' && (
       github.event_name == 'workflow_dispatch' || (
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'master' &&
-      github.event.workflow_run.head_repository.full_name == github.repository))))
+      github.event.workflow_run.head_repository.full_name == github.repository)))
     runs-on: ubuntu-26.04
     # `decide` waits up to 350 minutes on a verification in flight; 360 is GitHub's hosted-runner
     # limit, so this cannot rise.
@@ -797,8 +784,7 @@ jobs:
       needs.promote.outputs.verdict == 'promote' &&
       !inputs.verify_drill &&
       github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'schedule' || (
+      github.event_name == 'workflow_dispatch' || (
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'master' &&
@@ -925,8 +911,7 @@ jobs:
       needs.tag.outputs.moved == 'true' &&
       !inputs.verify_drill &&
       github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'schedule' || (
+      github.event_name == 'workflow_dispatch' || (
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'master' &&
@@ -983,8 +968,7 @@ jobs:
       needs.tag.outputs.moved == 'true' &&
       !inputs.verify_drill &&
       github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'schedule' || (
+      github.event_name == 'workflow_dispatch' || (
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'master' &&
@@ -1038,8 +1022,7 @@ jobs:
       needs.tag.outputs.moved == 'true' &&
       !inputs.verify_drill &&
       github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'schedule' || (
+      github.event_name == 'workflow_dispatch' || (
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'master' &&
@@ -1237,8 +1220,7 @@ jobs:
       needs.settle.outputs.stateful_hold != '' &&
       !inputs.verify_drill &&
       github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'schedule' || (
+      github.event_name == 'workflow_dispatch' || (
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'master' &&
@@ -1287,8 +1269,7 @@ jobs:
       needs.promote.outputs.lost_settle != '' &&
       !inputs.verify_drill &&
       github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'schedule' || (
+      github.event_name == 'workflow_dispatch' || (
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'master' &&

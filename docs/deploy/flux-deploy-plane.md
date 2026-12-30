@@ -1052,7 +1052,7 @@ A first run on an empty registry has two costs:
   ends the run as `error`, with the 404's `x-github-request-id` and `Date`. Any other read
   failure ends the wait at once. After the wait, `decide` reads the commits the tags name,
   and there a 404 on either ends the run at once. The commit such a run would have promoted
-  waits for the next merge, a manual dispatch or the weekly schedule, and `PromotionStalled`
+  waits for the next merge, a manual dispatch or the window-end dispatch, and `PromotionStalled`
   pages after two hours.
 - `tag` moves `prod` only while it still names the digest `decide` read. Two runs can decide on
   the same `prod` when the second run's `promote` job runs while the first run's `tag` waits
@@ -1312,20 +1312,13 @@ promotion verifying across the reboot would therefore hold.
 - **`deferred`.** Inside the window, `decide` ends the run with the verdict `deferred` and
   moves nothing. It never waits in its job, because a wait before `verify` would come out of
   `verify`'s budget and time out into a false hold.
-- **The scheduled run.** `promote.yml`'s `schedule:` cron fires at the window's end and
-  promotes master's tip. It skips render, images and publish, because every commit merged
-  in the window was published by its own run. GitHub reads the cron as a literal, so
-  `scripts/deploy_tools/tests/promote/test_promote_reboot_window.py` derives it from the same
-  variables and fails when the two differ. GitHub can start a scheduled run hours late or
-  skip it.
-- **The window-end dispatch.** So the window's commits do not wait for that run,
-  daniel-box's `homelab-promote-window-end.timer` (`hosts/components/promote-window-end/`)
-  fires at the same minute and dispatches `promote.yml` with `sha` set to master's newest
-  green commit, as `sys_user`, whose gh login `refuse-starter` accepts. Its minute renders
-  from the same `estate/vars.yml` keys, and
-  `hosts/lib/tests/components/test_promote_window_end_component.py::test_the_timer_fires_at_the_minute_promote_yml_s_cron_names`
-  fails when the two differ. The scheduled run stays as the fallback and finds `prod`
-  current when the dispatch worked.
+- **The window-end dispatch.** daniel-box's `homelab-promote-window-end.timer`
+  (`hosts/components/promote-window-end/`) fires at the window's end and dispatches
+  `promote.yml` with `sha` set to master's newest green commit, as `sys_user`, whose gh login
+  `refuse-starter` accepts. Its minute renders from the same `estate/vars.yml` keys, and
+  `hosts/lib/tests/components/test_promote_window_end_component.py::test_the_timer_fires_at_the_minute_the_window_ends`
+  fails when the two differ. When the dispatch fails twice, the window's commits wait for the
+  next merge, and `PromotionStalled` pages after two hours.
 - **`land-wait`.** Each poll inside the window moves the give-up deadline to the window's end
   plus the base timeout, and prints when the window ends. `land-wait` holds no T's bundle,
   so it reads the widest window any T has, `promotion_window.VERIFY_CAP_S`. A `land.sh`
