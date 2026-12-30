@@ -1,8 +1,8 @@
-# The failure page for a job whose failure rings the phone, named with
-# `OnFailure=homelab-alert@%n.service`. Every other failed unit is reported by SystemdUnitsFailed,
-# from host-maintenance's 5-minute systemd-units check, and names no hook. Alertmanager blackholes
-# that alert for the jobs listed here, so a failure pages once
-# (tests/services/alertmanager/test_alertmanager_routing.py).
+# The direct failure message, named with `OnFailure=homelab-alert@%n.service`. A job names it when
+# its failure rings the phone, or when it is unsafe to run twice and so is reported at once and never
+# rerun. Every other failed unit is reported by SystemdUnitsFailed, from host-maintenance's 5-minute
+# systemd-units check, and names no hook. Alertmanager blackholes that alert for each job that names
+# this hook, so a failure posts once (tests/services/alertmanager/test_alertmanager_routing.py).
 #
 # The unit loads one credential, `discord_alert_webhook`, from /run/credstore, where
 # `homelab-secrets.service` writes it. A host that lists this component lists `secrets-unit` too.
@@ -16,9 +16,9 @@
 # The alert needs a curl newer than 8.5. The unit passes the time and the webhook as
 # `--variable 'name@file'`, and curl 8.5.0 exits 26 on reading them, so the alert sends nothing.
 #
-# A page pings `@everyone` through its job's `mention.conf` entry below, and each job that names
-# this hook has one: a failed builder or signer stops host packages reaching the hosts, and a failed
-# window-end dispatch leaves the window's commits unpromoted.
+# A page pings `@everyone` through its job's `mention.conf` entry below. Three jobs have one: a
+# failed builder or signer stops host packages reaching the hosts, and a failed window-end dispatch
+# leaves the window's commits unpromoted.
 credentials:
   - discord_alert_webhook
 files:

@@ -67,7 +67,8 @@ WAIT_MARGIN_S = 600
 TAIL_LINES = 40
 FETCH_RACE = "incorrect old value provided"
 FETCH_ATTEMPTS = 3
-# Few long pauses cover the checkout's catch-up better than many short ones.
+# Each refusal posts to Discord (`homelab-claude-land@.service`'s OnFailure), so few long pauses
+# cover the checkout's catch-up better than many short ones.
 LAND_ATTEMPTS = 3
 LAND_RETRY_PAUSE_S = 900
 

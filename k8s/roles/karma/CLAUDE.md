@@ -43,7 +43,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **Karma authenticates by the `Remote-User` header** that Authelia's forwardAuth sets, so a
   silence records who made it. `/health` bypasses that check, and both probes use it.
 - **The default filters hide resolved alerts, the `blackhole` receiver** (`shadow` and `drill`
-  alerts, and the `SystemdUnitsFailed` of a job that rings the phone), **and the `email` receiver.** Every email route continues from a
+  alerts, and the `SystemdUnitsFailed` of a job that posts from its own hook), **and the `email` receiver.** Every email route continues from a
   discord route, so a critical would otherwise show twice, once per receiver. The Watchdog is
   a healthcheck filter: Karma hides it, and shows an error when it stops firing.
 - **The alert history graph queries Prometheus through its Service.** Prometheus stamps its pod

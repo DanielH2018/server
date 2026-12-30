@@ -110,10 +110,10 @@ route:
     # A rule that runs in parallel with another pager carries shadow="true" and pages nobody.
     - matchers: ['shadow="true"']
       receiver: blackhole
-    # These three jobs ring the phone from their own OnFailure=homelab-alert@ hook
+    # These jobs post from their own OnFailure=homelab-alert@ hook
     # (hosts/components/failure-alert), so their SystemdUnitsFailed posts nothing. The 48h
     # escalation still pages.
-    - matchers: ['alertname="SystemdUnitsFailed"', 'unit=~"homelab-(builder|promote-window-end|repo-sign)[.]service"']
+    - matchers: ['alertname="SystemdUnitsFailed"', 'unit=~"(homelab-(builder|promote-window-end|renovate-agent|repo-sign)|(claude-triage|homelab-claude-land)@.*)[.]service"']
       receiver: blackhole
     # A drill alert fails a health gate on purpose and pages nobody, so it sits ahead of both
     # critical routes.

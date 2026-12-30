@@ -178,6 +178,7 @@ def test_the_unit_runs_as_the_agent_with_its_own_credential_and_a_clean_stop() -
     assert directive(session, "ExecStart")[0].endswith(
         "/opt/claude-triage/claude_triage_session.py"
     )
+    assert directive(text, "OnFailure") == ["homelab-alert@%n.service"]
     # A busy lock is a wait, not a failure.
     assert directive(text, "SuccessExitStatus") == ["75"]
     (start,) = directive(text, "ExecStart")

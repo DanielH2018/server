@@ -532,7 +532,8 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
   (`hosts/components/claude-code/tests/test_claude_triage_page.py::test_session_text_stays_inside_code_spans`).
   The unit writes a plain message first, which stands when the builder cannot read the record
   (`hosts/components/claude-code/tests/test_claude_triage_page.py::test_the_unit_posts_the_built_page_or_the_plain_one`).
-  A crashed run and a failed poller each raise `SystemdUnitsFailed`. In shadow
+  A crashed run pages through `homelab-alert@`, and a failed poller raises
+  `SystemdUnitsFailed`. In shadow
   mode, `/var/lib/claude-triage-ctl/state/shadow.jsonl` and `journalctl -u homelab-claude-triage-poll` list each
   run the poller would have started
   (`hosts/components/claude-code/tests/test_claude_triage_poll.py::test_armed_mode_starts_a_run_and_shadow_mode_only_logs_it`). `claude-triage-poll.prom` pages a poller that stopped.

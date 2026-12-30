@@ -71,12 +71,15 @@ def test_the_unit_runs_land_sh_as_the_operator_from_the_primary_checkout() -> No
     assert land in argv and (REPO / "scripts/deploy_tools/land.sh").is_file()
 
 
-def test_every_failure_but_a_refusal_for_want_of_approval_fails_the_unit() -> None:
+def test_every_failure_but_a_refusal_for_want_of_approval_fails_the_unit_and_pages() -> (
+    None
+):
     """land.sh exits 1 for every other refusal, so accepting 1 would hide a real failure.
 
     Nothing re-runs the unit, and the session that asked may be gone.
     """
     assert directive(unit(), "SuccessExitStatus") == [str(LAND_NEEDS_APPROVAL)]
+    assert directive(unit(), "OnFailure") == ["homelab-alert@%n.service"]
 
 
 def test_land_sh_accepts_the_units_arguments_and_writes_the_verdict_where_the_session_reads() -> (

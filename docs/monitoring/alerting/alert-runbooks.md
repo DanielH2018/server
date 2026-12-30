@@ -580,11 +580,12 @@ alert fires once per failed unit. For an Ubuntu timer job, or a unit that carrie
 - A summary that names no unit means the host wrote no `homelab_systemd_unit_failed` series.
   Either `systemctl` could not list the units (`journalctl -t systemd-units`), or the host's
   package predates the per-unit series. Run `systemctl --failed` on the host.
-- Most failed jobs reach Discord through this alert alone. The builder, the signer and the
-  promotion after the reboot window ring the phone from their own
-  `OnFailure=homelab-alert@%n.service` hook, so Alertmanager sends their `SystemdUnitsFailed` to
-  its `blackhole` receiver, which notifies nobody. The alert stays visible in Karma, and after 48
-  hours it still escalates to `WarningUnresolved`, which pages.
+- Most failed jobs reach Discord through this alert alone. A job that names
+  `OnFailure=homelab-alert@%n.service` has already posted from that hook, so Alertmanager sends
+  its `SystemdUnitsFailed` to its `blackhole` receiver, which notifies nobody. Those jobs are the
+  builder, the signer, the promotion after the reboot window, the Renovate agent, a Claude landing
+  and a triage run. The alert stays visible in Karma, and after 48 hours it still escalates to
+  `WarningUnresolved`, which pages.
 
 ### `TextfileCollectorError`
 

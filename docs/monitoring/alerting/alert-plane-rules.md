@@ -182,11 +182,14 @@ minutes, and starts a failed job once more when a repeat is safe. It fires once 
 
 It is the one report of most failed host jobs, because they name no `OnFailure=` hook. A message
 arrives after about 25 minutes and repeats every 6 hours while the unit stays failed. A job that
-repairs itself posts nothing. Three jobs ring the phone and keep a `homelab-alert@` hook: the
-builder, the signer and the promotion after the reboot window
-(`hosts/components/failure-alert/component.yml`). A black-hole route in
-`templates/config/alertmanager.yml.j2` takes their `SystemdUnitsFailed`, so each posts once, and
-`WarningUnresolved` still escalates after 48 hours
+repairs itself posts nothing.
+
+Some jobs keep a `homelab-alert@` hook, which posts at once
+(`hosts/components/failure-alert/component.yml`). The builder, the signer and the promotion after
+the reboot window ring the phone. The Renovate agent, a Claude landing and a triage run are unsafe
+to run twice. A black-hole route in `templates/config/alertmanager.yml.j2` takes the
+`SystemdUnitsFailed` of each, so each posts once, and `WarningUnresolved` still escalates after
+48 hours
 (`tests/services/alertmanager/test_alertmanager_routing.py::test_the_jobs_that_page_from_their_own_hook_reach_only_the_blackhole`).
 The Remote Control host restarts without limit, so it never stays failed, and its own alert unit
 is its one report.
