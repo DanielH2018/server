@@ -105,7 +105,7 @@ tests:
         values: '1x50'
       - series: 'alertmanager_notifications_failed_total{job="alertmanager", instance="alertmanager:9093", integration="discord", reason="other"}'
         values: '0x50'
-      - series: 'ALERTS{alertname="SystemdUnitsFailed", alertstate="firing", severity="warning", service="daniel-box", check="systemd-units", origin="daniel-box", unit="homelab-builder.service", paged_by="homelab-alert"}'
+      - series: 'ALERTS{alertname="SystemdUnitsFailed", alertstate="firing", severity="warning", service="daniel-box", check="systemd-units", origin="daniel-box", unit="homelab-builder.service"}'
         values: '1x50'
     alert_rule_test:
       - eval_time: 49h
