@@ -88,8 +88,8 @@ The role's builder passes the file through `flux_components`
 - merges `flux_pod_patch` into each Deployment: `revisionHistoryLimit`, `enableServiceLinks:
   false`, and a pod-level `runAsUser`/`runAsGroup` of 65534, the uid each image declares;
 - states `RollingUpdate` where upstream leaves the strategy implicit. source-controller keeps
-  upstream's `Recreate`, and its row in `tests/k8s/workloads/test_deploy_strategy.py:_RECREATE`
-  is the one exemption;
+  upstream's `Recreate`, although it mounts no claim, so it has a row in
+  `tests/k8s/workloads/test_deploy_strategy.py:_RECREATE_WITHOUT_A_CLAIM`;
 - sets each pod's class from `containers_list | tier_priority_class('flux')`, so the `flux`
   entry's `tier: platform` gives `homelab-critical`, below the system classes like every
   homelab tier;
@@ -212,11 +212,10 @@ false green.
   `DanielH2018/dotfiles`, and a 90-day expiry. To rotate it, mint the
   replacement, set it with `gh secret set PROMOTE_TOKEN -R DanielH2018/server`, store the copy
   with `uv run python scripts/secrets_mgmt/secret.py set promote_token`, and commit
-  `secrets/values/promote_token.sops.env`. Then run `uv run python
-  scripts/secrets_mgmt/secret_rotation.py sync` and commit `secrets/secret_rotation.yml`.
+  `secrets/values/promote_token.sops.env` with `secrets/secret_rotation.yml`, where `set`
+  records the date.
   The copy's registry row (`secrets/secret_rotation.yml:entries.promote_token.tier`) is on the
-  `external-90d` tier with `source: record`, so the audit flags it before the token expires
-  (`scripts/secrets_mgmt/tests/test_secret_registry.py::test_the_live_registry_marks_exactly_the_two_record_keys`).
+  `external-90d` tier, so the audit flags it before the token expires.
 - **GitHub App credentials rotation (operator-only).** notification-controller posts commit
   statuses as a GitHub App, which has a rate limit of its own, so a drained operator quota
   cannot stop a `flux/*` status post. The App has Commit statuses read and write, no
@@ -235,9 +234,8 @@ false green.
   (`tests/k8s/flux/test_flux_sync.py::test_the_github_status_provider_authenticates_as_a_github_app`). To
   rotate the private key, generate a new one in the App's settings and give the downloaded file
   to `uv run python scripts/secrets_mgmt/secret.py set flux_github_app_private_key` on its
-  stdin. Commit the changed file, run `uv run python scripts/secrets_mgmt/secret_rotation.py
-  sync`, and commit the registry. notification-controller reads the
-  Secret on each event, so no controller restarts.
+  stdin. Commit the changed file with the registry, where `set` records the date.
+  notification-controller reads the Secret on each event, so no controller restarts.
 
 ## The break-glass source form
 

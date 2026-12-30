@@ -20,8 +20,8 @@ Stub values are never secrets, so a stub render needs no age key.
   mode, builds every directory of both with `flux build kustomization`, substituting each
   key's stub where a directory substitutes, and compares the outputs byte for byte. A second
   pass does the same with `0123` for every key the standalone-value guard does not cover,
-  which shows a standalone use the guard's map misses. `--guard-map FILE` reads another map
-  than the committed one, so `{}` makes every key `0123` again. Its library is
+  which shows a standalone use the renderer's detection misses. `--unguard KEY` takes `KEY`
+  out of the guard, which proves that pass can fail. Its library is
   `renderer_lib/roundtrip.py`.
 - `fluxprobe --out DIR` builds small fixtures with the flux CLI and fails unless each escape
   comes back as the round trip relies on. Its library is `renderer_lib/flux_probe.py`.
@@ -62,16 +62,13 @@ from renderer.renderer_lib.cluster import (
     select_tags,
 )
 from renderer.renderer_lib.flux_probe import probe
-from renderer.renderer_lib.placeholders import GUARD_MAP, read_guard_map
 from renderer.renderer_lib.roundtrip import (
     FluxMissing,
     Sides,
     StubPass,
     compare_sides,
     find_flux,
-    guarded_keys,
     render_sides,
-    stub_passes,
 )
 from renderer.renderer_lib.shadow import TreeRefused, digest_lines
 from renderer.renderer_lib.tree_diff import diff_trees
@@ -166,22 +163,22 @@ def _roundtrip(
     out: Path,
     roles: list[str] | None,
     with_red_proof: bool,
-    guard_map: Path,
-    render: Callable[[Path, list[str], list[str], list[StubPass]], Sides],
+    unguard: frozenset[str],
+    render: Callable[
+        [Path, list[str], list[str], dict[str, object], frozenset[str]], Sides
+    ],
 ) -> int:
     try:
         flux = find_flux()
-        guarded = guarded_keys(read_guard_map(guard_map))
     except FluxMissing as exc:
         return _refused("roundtrip", str(exc))
-    except (OSError, ValueError) as exc:
-        return _refused("roundtrip", f"the guard map {guard_map} does not read: {exc}")
     keys = secret_store.names()
-    passes = stub_passes(stub_vars(), keys, guarded)
+    stubs = stub_vars()
     # Every failure before the builds is a refusal, never exit 1. CI's red half accepts only
     # exit 1, so a setup failure or an empty substituting set cannot pass as a red proof.
     try:
-        sides = render(out, select_tags(roles), keys, passes)
+        sides = render(out, select_tags(roles), keys, stubs, unguard)
+        passes = list(sides.passes)
         if not sides.placeholder.substituting():
             raise RenderRefused(
                 "no rendered directory substitutes, so the round trip would prove nothing "
@@ -250,12 +247,12 @@ def build_parser() -> ArgumentParser:
         "exits 1",
     )
     trip.add_argument(
-        "--guard-map",
-        type=Path,
-        default=GUARD_MAP,
-        metavar="FILE",
-        help="the standalone-value guard's map whose keys keep their R1 stub in the second "
-        "pass. Default: the committed map; `{}` sets every key to 0123",
+        "--unguard",
+        action="append",
+        default=[],
+        metavar="KEY",
+        help="set KEY to 0123 in the second pass although it stands alone in the render, "
+        "so that pass must fail; repeatable",
     )
     fprobe = commands.add_parser(
         "fluxprobe", help="check the flux CLI's substitution on small fixtures"
@@ -274,7 +271,7 @@ def build_parser() -> ArgumentParser:
 def main(
     argv: list[str] | None = None,
     render: Callable[
-        [Path, list[str], list[str], list[StubPass]], Sides
+        [Path, list[str], list[str], dict[str, object], frozenset[str]], Sides
     ] = render_sides,
 ) -> int:
     """Run one subcommand and return its exit code.
@@ -291,7 +288,8 @@ def main(
     if args.command == "diff":
         return _diff(args.base, args.head)
     if args.command == "roundtrip":
-        return _roundtrip(args.out, args.roles, args.red_proof, args.guard_map, render)
+        unguard = frozenset(args.unguard)
+        return _roundtrip(args.out, args.roles, args.red_proof, unguard, render)
     if args.command == "fluxprobe":
         return _fluxprobe(args.out, args.red_proof)
     args.out.write_text(stub_file_text())

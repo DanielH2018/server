@@ -197,6 +197,7 @@ def deployment(ctx: Context) -> Manifest:
         "kind": "Deployment",
         "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
         "spec": {
+            # An RWO claim, and livesync-cli allows one process per database directory.
             **workload.spec_shell("Recreate"),
             "replicas": 1,
             "selector": {"matchLabels": {"app": NAME}},

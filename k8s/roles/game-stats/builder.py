@@ -80,7 +80,7 @@ def deployment(ctx: Context, port: int) -> Manifest:
         "metadata": {"name": "valheim-stats", "namespace": namespace},
         "spec": {
             # A ReadWriteOnce claim: two pods cannot both mount /data during a rolling
-            # update.
+            # update. The aggregation state is also in-process.
             **workload.spec_shell("Recreate"),
             # No `replicas`. deploy.local's Games panel starts and stops this exporter with
             # the valheim server (ADR-0033), because it tails a console that only exists

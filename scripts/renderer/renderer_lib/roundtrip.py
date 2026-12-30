@@ -22,8 +22,9 @@ It runs two passes, `stub_passes`. The first substitutes each key's R1 stub, a p
 string. The second sets every key the standalone-value guard does not cover to
 `TYPE_HOSTILE_STUB` on both sides, and keeps every other key's R1 stub. The pinned CLI drops
 the template's quotes around a substituted value, so a value such as `0123` changes type where
-it stands alone in a field. A key in the guard's map under any tag is covered, so a
-difference in the second pass marks a standalone use the renderer's detection missed.
+it stands alone in a field. The guard covers a key that the placeholder render found standing
+alone under any rendered tag, so a difference in the second pass marks a standalone use the
+renderer's detection missed.
 
 One thing is left out of the comparison, counted, and nothing else: a role's
 `render_sops_manifests` files, which are in neither build. Placeholder mode emits no document
@@ -203,11 +204,6 @@ class StubPass:
     substitute: dict[str, str]
 
 
-def guarded_keys(guard_map: Mapping[str, list[str]]) -> frozenset[str]:
-    """The keys the standalone-value guard covers: those mapped under any tag."""
-    return frozenset(k for keys in guard_map.values() for k in keys)
-
-
 def stub_passes(
     stubs: dict, keys: list[str], guarded: frozenset[str]
 ) -> list[StubPass]:
@@ -289,11 +285,14 @@ class Sides:
         sops_entries: The `render_sops_manifests` entries of `tags`.
         sops_documents: Each pass's name mapped to the documents its stub render dropped
             for those entries.
+        passes: The stub passes, `stub_passes` over the keys the placeholder render found
+            standing alone.
     """
 
     root: Path
     placeholder: PlaceholderRender
     tags: list[str]
+    passes: list[StubPass]
     sops_entries: int = 0
     sops_documents: dict[str, int] = field(default_factory=dict)
 
@@ -305,7 +304,8 @@ def render_sides(
     root: Path,
     tags: list[str],
     keys: list[str],
-    passes: list[StubPass],
+    stubs: dict[str, object],
+    unguard: frozenset[str] = frozenset(),
     stub_render: Callable[[str, dict], RenderedTag] = render_tag,
     vendored: Path = K8S_ROLES,
     placeholder_render: Callable[
@@ -313,6 +313,10 @@ def render_sides(
     ] = render_placeholders,
 ) -> Sides:
     """Render `tags` under `root`: `placeholder/`, and one stub render per pass.
+
+    The placeholder render comes first, because its standalone key sets are the guard that
+    `stub_passes` builds the passes from. `stubs` holds each key's R1 stub, and `unguard`
+    names keys to leave out of the guard, which proves the second pass can fail.
 
     Each stub render drops the `render_sops_manifests` files, as placeholder mode does, and
     counts the documents it dropped. `stub_render` renders one tag in stub mode, and
@@ -326,6 +330,8 @@ def render_sides(
         RenderRefused: A directory to write already holds files.
     """
     placeholder = placeholder_render(tags, keys)
+    guarded = frozenset().union(*placeholder.standalone.values()) - unguard
+    passes = stub_passes(stubs, keys, guarded)
     rendered = [t.tag for t in placeholder.tags]
     entries = {tag: sops_manifests(tag) for tag in rendered}
     stub_renders: dict[str, list[RenderedTag]] = {}
@@ -348,7 +354,7 @@ def render_sides(
     for name, renders in stub_renders.items():
         write_cluster(attach_vendored(renders, roles=vendored), root / name)
     total = sum(len(names) for names in entries.values())
-    return Sides(root, placeholder, rendered, total, dropped_documents)
+    return Sides(root, placeholder, rendered, passes, total, dropped_documents)
 
 
 def compare_sides(

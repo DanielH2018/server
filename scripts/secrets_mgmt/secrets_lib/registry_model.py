@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 # The tier a row without one reads as.
 DEFAULT_TIER = "assisted"
-_ROW_FIELDS = frozenset({"tier", "last_rotated", "source"})
+_ROW_FIELDS = frozenset({"tier", "last_rotated"})
 
 
 class RegistryError(ValueError):
@@ -25,12 +25,10 @@ class Entry:
       tier: the rotation tier. It is not checked against the tier table here, because
         `secret_registry.unknown_tiers` reports a tier with no cadence.
       last_rotated: the day the value last changed, or None for a tier with no cadence.
-      source: `record` for a key SOPS only records, otherwise None.
     """
 
     tier: str = DEFAULT_TIER
     last_rotated: dt.date | None = None
-    source: str | None = None
 
 
 @dataclass
@@ -64,10 +62,7 @@ def _entry(name: str, row: object) -> Entry:
     tier = row.get("tier", DEFAULT_TIER)
     if not isinstance(tier, str):
         raise RegistryError(f"{name}: tier {tier!r} is not a string")
-    source = row.get("source")
-    if source is not None and not isinstance(source, str):
-        raise RegistryError(f"{name}: source {source!r} is not a string")
-    return Entry(tier, _date(name, row.get("last_rotated")), source)
+    return Entry(tier, _date(name, row.get("last_rotated")))
 
 
 def parse_registry(raw: object) -> Registry:
@@ -75,7 +70,7 @@ def parse_registry(raw: object) -> Registry:
 
     Raises:
       RegistryError: the document is not `{entries: {name: row}}`, a row carries a field
-        other than `tier`, `last_rotated` and `source`, or a value has the wrong type.
+        other than `tier` and `last_rotated`, or a value has the wrong type.
     """
     if raw is None:
         return Registry()
@@ -89,15 +84,13 @@ def parse_registry(raw: object) -> Registry:
 
 def dump_registry(reg: Registry) -> dict:
     """`reg` as the plain mapping the registry file holds, dates as ISO strings."""
-    rows = {}
-    for name, entry in reg.entries.items():
-        row: dict = {
+    rows = {
+        name: {
             "tier": entry.tier,
             "last_rotated": entry.last_rotated.isoformat()
             if entry.last_rotated
             else None,
         }
-        if entry.source is not None:
-            row["source"] = entry.source
-        rows[name] = row
+        for name, entry in reg.entries.items()
+    }
     return {"entries": rows}

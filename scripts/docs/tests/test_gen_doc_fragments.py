@@ -11,8 +11,6 @@ from pathlib import Path
 
 from docs import fragment_renderers as renderers
 from docs import gen_doc_fragments as g
-from secrets_mgmt.rotation_tools import load_registry
-from secrets_mgmt.secrets_lib.secret_registry import record_names
 
 DOCS = g.REPO / "docs"
 INCLUDE = re.compile(
@@ -61,13 +59,6 @@ def test_the_header_carries_the_provenance_marker_the_hook_reads():
     # `generated_from:`, so a fragment without it would be silently hand-editable.
     assert "generated_from:" in g.header(["x"])
     assert g.header(["x"]).startswith("<!--")
-
-
-def test_every_record_key_has_a_mechanism_bullet_and_no_other_key_does():
-    page = (DOCS / "deploy" / "secret-rotation.md").read_text()
-    section = page.split("### Record keys", 1)[1].split("\n## ", 1)[0]
-    bullets = re.findall(r"^- `(\w+)` —", section, re.MULTILINE)
-    assert bullets == record_names(load_registry(g.SECRET_REGISTRY))
 
 
 # Renderers: pure, and they can go red
