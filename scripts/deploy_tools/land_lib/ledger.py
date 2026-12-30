@@ -60,6 +60,8 @@ class Ledger:
     verdict: str = ""
     cause: str = ""
     tags_label: str = ""
+    # `outcome.Ending.failed`.
+    failed: tuple[str, ...] = ()
     # `tags_label` cannot give the owner, since it holds every tag the promotion carried.
     hold_sha: str = ""
     hold_owner: str = ""
@@ -104,7 +106,7 @@ class Ledger:
         action = next_action(self.verdict or None, self.cause, rc)
         if not self.verdict and self.t_merged is not None:
             action = Next.RERUN
-        return Ending(self.cause, self.tags(), action or "")
+        return Ending(self.cause, self.tags(), action or "", self.failed)
 
 
 # The event of the annotation line, which the Landings board selects with `|= "event=landing"`.

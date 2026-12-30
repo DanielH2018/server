@@ -13,7 +13,7 @@ Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health_clus
 """
 
 from lib import kubectl
-from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_UNREADABLE
+from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_ROLLING, PROBE_UNREADABLE
 
 from diagnostics.probe_lib import health
 from _probe_health_fixtures import current_checkout, fake_kubectl
@@ -58,7 +58,7 @@ def test_a_guessed_name_whose_workload_is_unhealthy_fails(tmp_path, capsys):
         "spec": {"replicas": 1, "selector": {"matchLabels": {"app": "x"}}},
         "status": {"observedGeneration": 1, "readyReplicas": 0},
     }
-    assert _guessed(tmp_path, _serving("deploy", stuck)) == 1
+    assert _guessed(tmp_path, _serving("deploy", stuck)) == PROBE_ROLLING
 
 
 def test_a_name_that_is_no_deployment_is_looked_up_as_a_daemonset(tmp_path):

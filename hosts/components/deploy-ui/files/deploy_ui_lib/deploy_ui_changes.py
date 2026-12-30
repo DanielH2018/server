@@ -294,8 +294,9 @@ def _settled_later(record: states.Ended, status: states.Status, prod: Prod) -> s
     - A landing whose soak failed is settled once `last-good`, which a passing soak moves,
       names a commit pushed after its merge, and no hold stands. `prod` alone settles
       nothing here: it holds the merge commit from the moment the soak fails.
-    - A landing regraded by a later one is settled once a later landing that gated every
-      one of its tags ended with the verdict that regrades it.
+    - A landing regraded by a later one is settled once a later landing that gated each tag
+      it found unhealthy, or every one of its tags when its record names none, ended with the
+      verdict that regrades it.
 
     A promotion settles nothing else: it does not make an unhealthy workload healthy, apply
     a secret by hand or build a host package.
@@ -311,9 +312,10 @@ def _settled_later(record: states.Ended, status: states.Status, prod: Prod) -> s
     if record.cause in status.soak_causes and soaked:
         return "nothing: a later promotion's soak passed on a commit pushed after it"
     passed = status.regraded_by.get(record.verdict)
-    if passed and record.tags:
+    regrade = record.failed or record.tags
+    if passed and regrade:
         for r in status.ended:
-            if r.verdict == passed and r.since > since and record.tags <= r.tags:
+            if r.verdict == passed and r.since > since and regrade <= r.tags:
                 return f"nothing: PR #{r.pr}'s landing of the same tags ended {passed}"
     return ""
 

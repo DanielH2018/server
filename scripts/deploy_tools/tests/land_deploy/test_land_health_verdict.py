@@ -61,7 +61,7 @@ def test_a_gate_unreadable_past_the_retry_bound_defers(landing, capsys):
     out = capsys.readouterr().out
     assert outcome.UNREADABLE_GATE_NOTE in out
     assert outcome.STALE_GATE_NOTE not in out
-    assert sum(sleeps) == health_verdict.UNREADABLE_RETRY_S
+    assert sum(sleeps) == health_verdict.GATE_RETRY_S
 
 
 def test_a_store_that_answers_within_the_retry_bound_settles(landing):
@@ -71,7 +71,45 @@ def test_a_store_that_answers_within_the_retry_bound_settles(landing):
     with pytest.raises(Outcome) as exc:
         health_verdict.health(ln)
     assert (exc.value.rc, exc.value.verdict) == (0, "settled")
-    assert sleeps == [health_verdict.UNREADABLE_POLL_S]
+    assert sleeps == [health_verdict.GATE_POLL_S]
+
+
+ROLLING = GateResult(
+    False, ["loki: 0/1 ready"], failures=(Failure("loki", rolling=True),)
+)
+
+
+def test_a_rollout_that_finishes_within_the_retry_bound_settles(landing, capsys):
+    """A later merge's promotion restarts a workload while this landing waits for a host."""
+    ln, _ = _deployed(landing, Fakes())
+    sleeps = _gates(ln, ROLLING, GateResult(True, ["loki: healthy"]))
+    with pytest.raises(Outcome) as exc:
+        health_verdict.health(ln)
+    assert (exc.value.rc, exc.value.verdict) == (0, "settled")
+    assert sleeps == [health_verdict.GATE_POLL_S]
+    assert "loki still rolling out" in capsys.readouterr().out
+
+
+def test_a_rollout_unfinished_past_the_retry_bound_is_unhealthy(landing):
+    """The landing's record names the tag, so a later landing of it can clear the flag."""
+    ln, _ = _deployed(landing, Fakes())
+    sleeps = _gates(ln, ROLLING)
+    with pytest.raises(Outcome) as exc:
+        health_verdict.health(ln)
+    assert exc.value.verdict == "unhealthy"
+    assert sum(sleeps) == health_verdict.GATE_RETRY_S
+    assert ln.ledger.ending(1).failed == ("loki",)
+
+
+def test_a_failure_beside_a_rollout_and_an_ungraded_tag_ends_at_once(landing):
+    """An ungraded tag may be unhealthy too, so the record names no failed tag."""
+    ln, _ = _deployed(landing, Fakes())
+    failures = (*ROLLING.failures, Failure("sonarr"))
+    sleeps = _gates(ln, GateResult(False, NOT_GRADED, True, failures=failures))
+    with pytest.raises(Outcome) as exc:
+        health_verdict.health(ln)
+    assert (exc.value.verdict, sleeps) == ("unhealthy", [])
+    assert ln.ledger.ending(1).failed == ()
 
 
 @pytest.mark.parametrize(
@@ -80,7 +118,7 @@ def test_a_store_that_answers_within_the_retry_bound_settles(landing):
         (
             "Intended-Outage: sonarr SonarrDown",
             "intended-outage",
-            [health_verdict.UNREADABLE_POLL_S],
+            [health_verdict.GATE_POLL_S],
         ),
         ("", "unhealthy", []),
     ],

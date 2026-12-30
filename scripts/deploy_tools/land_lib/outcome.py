@@ -157,7 +157,7 @@ PROMOTION_CAUSES = frozenset({Cause.PROMOTE_HELD, Cause.PROMOTE_TIMEOUT})
 SOAK_CAUSES = frozenset({Cause.SOAK_FAILED})
 
 # Each verdict of a landing whose tags failed their health gate, to the verdict a later landing
-# ends with once the same tags pass it, which settles the earlier landing too.
+# ends with once the tags that failed pass it, which settles the earlier landing too.
 REGRADED_BY: dict[Verdict, Verdict] = {Verdict.UNHEALTHY: Verdict.SETTLED}
 
 
@@ -192,11 +192,14 @@ class Ending:
         tags: The landing's deploy tags, as `Ledger.tags_label` lists them.
         next: The landing's `Next` action, or "" for a landing that named no verdict and
             merged nothing (`Ledger.ending`).
+        failed: The tags an `unhealthy` landing found unhealthy. Empty when the gate left a tag
+            ungraded or named no failure, so any of `tags` may be unhealthy.
     """
 
     cause: str = ""
     tags: tuple[str, ...] = ()
     next: str = ""
+    failed: tuple[str, ...] = ()
 
 
 # Each verdict's tone (`ok`, `none`, `warn` or `bad`) and the step it asks for, as the deploy UI

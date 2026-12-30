@@ -86,7 +86,12 @@ from diagnostics.probe_lib.health_vendored import (
     vendored_targets,
 )
 
-from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_UNREADABLE
+from lib.exit_codes import (
+    PROBE_FAILED,
+    PROBE_NOT_APPLICABLE,
+    PROBE_ROLLING,
+    PROBE_UNREADABLE,
+)
 from lib.json_types import JsonObject
 from lib.kubectl import (
     DEFAULT_CLUSTER,
@@ -196,15 +201,17 @@ def format_role_health(
 
     `checked` is [(namespace, kind, name, workload or None, its pods)]. A None workload is the safety-critical case this function exists for: the role's manifests
     declare that object and the cluster does not have it, which is a failed deploy, so it exits
-    1 and never `PROBE_NOT_APPLICABLE`, the code the notifier reads as a skip.
+    1 and never `PROBE_NOT_APPLICABLE`, the code the notifier reads as a skip. The code is
+    `PROBE_ROLLING` only when every failed workload is still rolling out.
 
     Only the first line reaches the Discord verdict (the notifier reads `splitlines()[0]`), so
     it carries the whole result. A line per failed workload follows it; a healthy one gets none.
     """
-    missing, unhealthy, lines = [], [], []
+    missing, unhealthy, lines, codes = [], [], [], set()
     for namespace, kind, name, workload, pods in checked:
         if workload is None:
             missing.append(f"{kind} {namespace}/{name}")
+            codes.add(PROBE_FAILED)
             lines.append(
                 f"  {namespace}/{name}: MISSING — the role's manifests declare this {kind} "
                 "and the cluster does not have it (deploy failed?)"
@@ -214,6 +221,7 @@ def format_role_health(
         if code:
             lines.append(f"  {text}")
             unhealthy.append(f"{namespace}/{name}")
+            codes.add(code)
 
     failed = missing + unhealthy
     if failed:
@@ -221,7 +229,8 @@ def format_role_health(
             f"{role}: {len(failed)} of {len(checked)} workloads FAILED the gate — "
             + ", ".join(failed)
         )
-        return "\n".join([head, *lines]), 1
+        rolling = codes == {PROBE_ROLLING}
+        return "\n".join([head, *lines]), PROBE_ROLLING if rolling else PROBE_FAILED
     noun = "workload" if len(checked) == 1 else "workloads"
     head = f"{role}: all {len(checked)} {noun} healthy"
     return "\n".join([head, *lines]), 0
@@ -516,5 +525,5 @@ HEALTH = Subcommand(
     help="k8s rollout + restart rollup; exit 3 when the tag names nothing to check",
     arguments=_arguments,
     run=run_health,
-    exits=("healthy", "unhealthy or missing"),
+    exits=("healthy", "unhealthy or missing; 4 = still rolling out"),
 )

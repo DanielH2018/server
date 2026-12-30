@@ -9,11 +9,12 @@ Each state change writes two records:
   a rename (`line.py`'s `record` operation). A landing on another host writes it through ssh, as
   it writes its place in the line. It is one JSON object: `pr`, `host`, `pid`, `state`,
   `since` (epoch seconds), `history` (each state before it, with its `since`), `progress`
-  (`done`, `total` and `what`, or null), `verdict`, `reason`, `cause`, `tags` and `next`.
+  (`done`, `total` and `what`, or null), `verdict`, `reason`, `cause`, `tags`, `next` and
+  `failed`.
   `reason` is "" but in `yielded`, where it names what the landing gave the turn back to
   wait for, in the words that complete "gave the landing turn back". The record stays
-  after the verdict and names it, with the rest of its `Ending`: `cause`, `tags` and `next`
-  are "", an empty list and "" in every other state. A record whose `pid` is gone and whose
+  after the verdict and names it, with the rest of its `Ending`: `cause` and `next` are "" and
+  `tags` and `failed` are empty lists in every other state. A record whose `pid` is gone and whose
   state is not `verdict` is a landing that died. A landing stopped before it entered a state or
   read whether its PR had merged writes none (`land._record`), so an earlier landing's stands. A PR landed by two users has a record from
   each, and the newest `since` is the live one.
@@ -235,6 +236,7 @@ class Transitions:
             "cause": self._ending.cause,
             "tags": list(self._ending.tags),
             "next": self._ending.next,
+            "failed": list(self._ending.failed),
         }
         try:
             self._line("record", self._pr, json.dumps(record))

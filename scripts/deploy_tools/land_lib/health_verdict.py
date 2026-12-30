@@ -21,8 +21,8 @@ from deploy_tools.land_lib.outcome import (
     say,
 )
 
-UNREADABLE_RETRY_S = 300
-UNREADABLE_POLL_S = 30
+GATE_RETRY_S = 300
+GATE_POLL_S = 30
 
 
 def _primary_carries(ln: Landing, sha: str) -> bool:
@@ -124,32 +124,45 @@ def applied_wording(ln: Landing) -> str:
     return "services deployed and hosts applied" if services else "hosts applied"
 
 
-def _graded_once_readable(
+def _worth_asking_again(grade: gate_grade.Grade) -> str:
+    """Why the next gate may answer differently, or "" when it cannot.
+
+    A failure the PR did not declare already fails the landing, unless it is only a rollout in
+    progress. A stale tree is not worth asking again: the same tree refuses again.
+    """
+    if grade.undeclared and all(f.rolling for f in grade.undeclared):
+        return f"{', '.join(f.tag for f in grade.undeclared)} still rolling out"
+    if grade.cause == Cause.GATE_UNREADABLE:
+        return "the health gate could not read its store"
+    return ""
+
+
+def _graded_once_steady(
     ln: Landing, unreached: Collection[str]
 ) -> tuple[GateResult, gate_grade.Grade]:
-    """The gate's answer and its grade, asked again while the grade is `gate-unreadable`.
+    """The gate's answer and its grade, asked again while the next ask may answer differently.
 
     DECIDED: an unreadable store is retried before the landing defers, because a deferred
     landing is rarely re-run, so its deploy goes ungraded.
 
-    A store still unreadable past the bound ends `deferred`.
-    A stale tree is not retried: asking again reads the same tree and refuses again. Neither
-    is a failure the PR did not declare, because that one already fails the landing.
+    DECIDED: a rollout in progress is retried before the landing ends `unhealthy`. The
+    promotion of a later merge can restart a workload while this landing waits for a host.
+
+    Past the bound, a store still unreadable ends `deferred` and a rollout still in progress
+    ends `unhealthy`.
     """
-    give_up_at = ln.tools.clock() + UNREADABLE_RETRY_S
+    give_up_at = ln.tools.clock() + GATE_RETRY_S
     outages: frozenset[gate_grade.Outage] | None = None
     while True:
         result = gate_from_the_deployed_tree(ln)
         if result.failures and outages is None:
             outages = _declared_outages(ln)
         grade = gate_grade.grade(result, outages or frozenset(), unreached)
-        if grade.cause != Cause.GATE_UNREADABLE or ln.tools.clock() >= give_up_at:
+        why = _worth_asking_again(grade)
+        if not why or ln.tools.clock() >= give_up_at:
             return result, grade
-        say(
-            "the health gate could not read its store; asking again in "
-            f"{UNREADABLE_POLL_S}s"
-        )
-        ln.tools.sleep(UNREADABLE_POLL_S)
+        say(f"{why}; asking again in {GATE_POLL_S}s")
+        ln.tools.sleep(GATE_POLL_S)
 
 
 def _declared_outages(ln: Landing) -> frozenset[gate_grade.Outage]:
@@ -227,7 +240,7 @@ def health(ln: Landing) -> NoReturn:
     # DECIDED: the gate stays a step of its own after land-wait, not reads folded into the soak,
     # because it grades warning-tier ingress probes, a fresh probe_success sample and CronJob
     # runs, none of which the soak reads.
-    result, grade = _graded_once_readable(ln, set() if ln.widened else outside)
+    result, grade = _graded_once_steady(ln, set() if ln.widened else outside)
     for line in result.lines:
         say(line)
     if ln.plane:
@@ -248,6 +261,8 @@ def health(ln: Landing) -> NoReturn:
             " — deployed, but the health gate could not read its store",
         )
     if grade.verdict == Verdict.UNHEALTHY:
+        if not result.unreadable:
+            ln.ledger.failed = tuple(f.tag for f in grade.undeclared)
         failed = [f.tag for f in grade.undeclared if f.tag in outside]
         end(Verdict.UNHEALTHY, 1, _outside_note(ln, failed))
     outage = "".join(f"; intended outage: {o.tag} {o.input}" for o in grade.outages)

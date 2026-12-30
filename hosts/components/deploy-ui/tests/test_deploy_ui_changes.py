@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import subprocess
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -354,6 +355,19 @@ def test_a_merged_unhealthy_pr_clears_once_a_later_landing_of_its_tags_settles_i
     # fact: docs/deploy/landing/deploy-page.md#Needs attention
     _ended(tmp_path, "72", Verdict.UNHEALTHY, UNHEALTHY)
     settled = Ending("", ("radarr", "sonarr", "lidarr"), Next.DONE)
+    _ended(tmp_path, "75", Verdict.SETTLED, settled, NOW - 100)
+    app = _left_app(make_app, {"72": "MERGED"}, unpromoted_s=0)
+    rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
+    assert not rows["72"]["needs_action"] and "#75" in rows["72"]["waits_on"]
+
+
+def test_an_unhealthy_pr_clears_once_a_later_landing_settles_the_tag_that_failed_is_clean(
+    tmp_path, make_app
+):
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
+    radarr_down = replace(UNHEALTHY, failed=("radarr",))
+    _ended(tmp_path, "72", Verdict.UNHEALTHY, radarr_down)
+    settled = Ending("", ("radarr",), Next.DONE)
     _ended(tmp_path, "75", Verdict.SETTLED, settled, NOW - 100)
     app = _left_app(make_app, {"72": "MERGED"}, unpromoted_s=0)
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}

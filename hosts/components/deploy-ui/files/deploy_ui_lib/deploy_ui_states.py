@@ -108,6 +108,7 @@ class Ended:
         merged_at: the epoch second the landing first passed its merge, or None when it
             never did or the checkout's `land.sh` does not print it yet.
         history: each state before `state`, oldest first, with the epoch second it began.
+        failed: the tags the landing found unhealthy, or none when its record names none.
     """
 
     pr: str
@@ -120,6 +121,7 @@ class Ended:
     next: str
     merged_at: float | None
     history: tuple[tuple[str, float], ...] = ()
+    failed: frozenset[str] = frozenset()
 
     @classmethod
     def parse(cls, raw: dict) -> "Ended":
@@ -132,6 +134,7 @@ class Ended:
             cause=str(raw["cause"]),
             tags=frozenset(str(t) for t in raw["tags"]),
             next=str(raw["next"]),
+            failed=frozenset(str(t) for t in raw.get("failed") or ()),
             merged_at=None if raw.get("merged_at") is None else float(raw["merged_at"]),
             history=tuple((str(s), float(t)) for s, t in raw.get("history", ())),
         )
@@ -173,7 +176,7 @@ class Status:
         next_actions: each `next` action a landing's record names.
         promotion_causes: each cause of a landing whose one open action was the promotion of
             its green merge commit.
-        regraded_by: each verdict a later landing of the same tags settles, to the verdict
+        regraded_by: each verdict a later landing of the tags that failed settles, to the verdict
             that landing ends with.
         soak_causes: each cause of a merged landing whose soak failed, which a later soak
             that passed past its merge commit settles.

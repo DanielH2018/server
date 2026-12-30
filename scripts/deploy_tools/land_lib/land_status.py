@@ -176,8 +176,8 @@ class Record:
         history: Each state before `state`, oldest first, with the epoch second it began.
         since: The epoch second the landing entered `state`.
         reason: What a landing in `yielded` gave the turn back to wait for, or "".
-        cause, tags, next: An ended landing's `transitions.Ending`, its verdict's cause, its
-            deploy tags and its `next` action. Each reads as "" or no tags before the verdict.
+        cause, tags, next, failed: An ended landing's `outcome.Ending`. Each reads as "" or no
+            tags before the verdict. `failed` is empty too in a record that lacks the key.
         merged_at: The epoch second the landing first entered a state after the merge
             (`AFTER_MERGE`), no earlier than its merge, or None before it.
     """
@@ -195,6 +195,7 @@ class Record:
     tags: tuple[str, ...]
     next: str
     merged_at: float | None
+    failed: tuple[str, ...] = ()
 
     @classmethod
     def parse(cls, raw: dict) -> "Record":
@@ -221,6 +222,7 @@ class Record:
             cause=str(raw["cause"]),
             tags=tuple(str(t) for t in raw["tags"]),
             next=str(raw["next"]),
+            failed=tuple(str(t) for t in raw.get("failed") or ()),
             merged_at=next(
                 (t for s, t in (*history, (state, since)) if s in _MERGED), None
             ),
@@ -546,7 +548,7 @@ class Status:
         promotion_causes: The causes, as an `ended` row names them, of a landing whose one
             open action is the promotion of its green merge commit (`outcome.PROMOTION_CAUSES`).
             A row whose cause is not listed, "" included, says nothing about promotion.
-        regraded_by: Each verdict that a later landing of the same tags settles, to the
+        regraded_by: Each verdict that a later landing of the tags that failed settles, to the
             verdict that landing ends with (`outcome.REGRADED_BY`).
         soak_causes: The causes, as an `ended` row names them, of a merged landing whose soak
             failed, which a later soak that passes past its merge commit settles

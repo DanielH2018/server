@@ -89,10 +89,12 @@ UNLANDED_PR_RED = 4
 # or a read that came back empty). A caller retries on 75 and investigates on 1. 64 is
 # an argument the probe cannot act on, such as `--since 3x`: no retry can succeed, and nothing
 # was observed, so it names no verdict. 3 is `health` reporting that the tag names
-# nothing it can check, so a deploy gate skips the tag rather than grading it.
+# nothing it can check, so a deploy gate skips the tag rather than grading it. 4 is `health`
+# reporting a rollout in progress and no other fault, so a later read can pass.
 PROBE_OK = OK
 PROBE_FAILED = FAILED
 PROBE_NOT_APPLICABLE = 3
+PROBE_ROLLING = 4
 PROBE_USAGE_ERROR = USAGE_ERROR
 PROBE_UNREADABLE = TEMP_FAIL
 
@@ -283,6 +285,14 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
             "PROBE_NOT_APPLICABLE",
             "`health`: the tag names nothing to check, so a deploy gate skips it.",
             verdict="skip",
+        ),
+        _c(
+            PROBE_ROLLING,
+            "PROBE_ROLLING",
+            "`health`: a workload's rollout has not finished, and nothing else is wrong.",
+            "Ask again once the rollout has had time to finish. One that never finishes keeps "
+            "this code.",
+            verdict="rolling",
         ),
         _c(
             PROBE_USAGE_ERROR,

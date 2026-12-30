@@ -6,13 +6,14 @@ Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_health_gate.
 import subprocess
 
 from deploy_tools.land_lib import health_gate
-from lib.exit_codes import PROBE_NOT_APPLICABLE
+from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_ROLLING
 
 ANSWERS = {
     "sonarr": (0, "all 1 workload healthy"),
     "bazarr": (0, "all 1 workload healthy"),
     "netpol-baseline": (PROBE_NOT_APPLICABLE, "no rollout-checkable workload"),
     "radarr": (1, "0/1 ready"),
+    "loki": (PROBE_ROLLING, "0/1 ready"),
 }
 
 
@@ -29,11 +30,16 @@ def test_only_an_unhealthy_or_timed_out_tag_fails_the_gate_and_is_named():
     tools = health_gate.GateTools(run=_probe)
     result = health_gate.gate([*ANSWERS, "traefik"], tools=tools)
     assert not result.settled and not result.unreadable
-    assert [f.tag for f in result.failures] == ["radarr", "traefik"]
+    assert [(f.tag, f.rolling) for f in result.failures] == [
+        ("radarr", False),
+        ("loki", True),
+        ("traefik", False),
+    ]
     count, *named = result.lines
     assert "2 healthy" in count and "1 skipped" in count
     assert named == [
         "radarr: 0/1 ready",
+        "loki: 0/1 ready",
         f"traefik: probe.py health timed out after {health_gate.PROBE_TIMEOUT_S}s",
     ]
 
