@@ -40,8 +40,8 @@ groups:
             }}{{ $s.Labels.detail }}{{ end }}. {{ end }}{{ with
             printf "homelab_check_info{check='%s',origin='%s'}" $labels.check $labels.origin
             | query }}{{ with first . }}{{ .Labels.about }} Read `journalctl -u {{ .Labels.unit }}`
-            on {{ $labels.origin }}.{{ end }}{{ else }}Its last verdict is down. `checks:` in
-            hosts/components names its timer.{{ end }}
+            on {{ $labels.origin }}.{{ end }}{{ else }}`checks:` in hosts/components
+            names its timer.{{ end }}
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - alert: CheckFailed
         expr: |
@@ -59,8 +59,8 @@ groups:
             }}{{ $s.Labels.detail }}{{ end }}. {{ end }}{{ with
             printf "homelab_check_info{check='%s',origin='%s'}" $labels.check $labels.origin
             | query }}{{ with first . }}{{ .Labels.about }} Read `journalctl -u {{ .Labels.unit }}`
-            on {{ $labels.origin }}.{{ end }}{{ else }}Its last verdict is down. `checks:` in
-            hosts/components names its timer.{{ end }}
+            on {{ $labels.origin }}.{{ end }}{{ else }}`checks:` in hosts/components
+            names its timer.{{ end }}
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       # An expected check is healthy when its last run is inside the listed deadline and its result
       # file, if it has one, holds a verdict and a deadline. The rule fires on every expected check

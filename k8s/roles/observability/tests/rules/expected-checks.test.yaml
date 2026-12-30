@@ -288,7 +288,7 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the ucf-dist check failed.'
               description: >-
-                Its last verdict is down. `checks:` in hosts/components names its timer.
+                `checks:` in hosts/components names its timer.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 15m
         alertname: CheckNotReporting
@@ -655,7 +655,7 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the disk-health check failed.'
               description: >-
-                Its last verdict is down. `checks:` in hosts/components names its timer.
+                `checks:` in hosts/components names its timer.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 60m
         alertname: CheckFailed
