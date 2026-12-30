@@ -207,10 +207,6 @@ TIMER_TEXTFILES = {
 }
 
 
-# Retired whatever the toggles say, because the job that wrote it is deleted.
-ALWAYS_RETIRED = {f"{TEXTFILES}/homelab_triage_unrouted.prom"}
-
-
 def retired_textfiles(package) -> set[str]:
     return {
         e["path"] for e in package.legacy if e.get("path", "").startswith(TEXTFILES)
@@ -219,6 +215,7 @@ def retired_textfiles(package) -> set[str]:
 
 @pytest.mark.parametrize("toggle", sorted(TIMER_TEXTFILES))
 def test_disarming_a_timer_retires_its_textfiles(tmp_path, toggle):
-    off = render_box_with(tmp_path, **{toggle: False})
+    on = render_box_with(tmp_path / "on", **{toggle: True})
+    off = render_box_with(tmp_path / "off", **{toggle: False})
 
-    assert retired_textfiles(off) - ALWAYS_RETIRED == TIMER_TEXTFILES[toggle]
+    assert retired_textfiles(off) - retired_textfiles(on) == TIMER_TEXTFILES[toggle]

@@ -88,6 +88,9 @@ issues. A failed read fails the
 command, because an issue missing its date reads as not deferred, and `next` would offer it.
 
 Issue search filters a field directly, as `field."not before":>2026-12-01`. `findings.py next --waiting` lists every deferred issue with its date.
+With nothing free, `findings.py next` lists them too, and the session clears a date whose reason
+is gone. It keeps a date that waits for measured data
+(`scripts/dev/tests/findings/test_findings_defer.py::test_next_lists_the_waiting_issues_when_nothing_is_free`).
 
 A date is the wrong tool for work that waits on another issue. A guessed date either expires
 before that work lands or holds the issue back after it has. `findings.py block <n> --on <m>`

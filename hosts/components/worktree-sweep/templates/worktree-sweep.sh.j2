@@ -66,9 +66,9 @@ cd "$HOME/server" || exit 1
 # PATH explicitly: the unit's environment inherits neither /usr/local/bin nor the user's
 # ~/.local/bin, and the pruner's `branch_holds` command and the reap below both run `uv`.
 export PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin
-# DECIDED: the banner REPORTS, the weekly timer PRUNES. No SessionStart hook removes anything
-# here, because a prune deletes branches in the checkout every session shares and ends in a
-# `git gc` with no bound on its duration.
+# DECIDED: the weekly timer alone PRUNES. No SessionStart hook removes anything here, because
+# a prune deletes branches in the checkout every session shares and ends in a `git gc` with no
+# bound on its duration.
 if [[ -f .claude/prune-worktrees.json ]]; then
   out="$("$HOME/.claude/hooks/prune-worktrees.py" --require 3 --prune --brief)"
   rc=$?

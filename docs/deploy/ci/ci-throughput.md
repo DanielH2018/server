@@ -1,9 +1,10 @@
 # CI Speed and Limits
 
 GitHub runs at most 20 hosted jobs at once for this account, and one full run of `ci.yml` is more
-jobs than that. So a landing's wait is mostly jobs queueing for a runner. CI stays under the cap in
-four ways: a job with nothing to do takes no runner, a run tests only the modules its diff can
-affect, landings share one run through a merge queue, and the slowest jobs are split into legs.
+jobs than that. CI stays under the cap in four ways: a job with nothing to do takes no runner, a
+run tests only the modules its diff can affect, landings share one run through a merge queue, and
+the slowest jobs are split into legs. Because of them a job waits seconds for a runner, and run
+time sets a landing's wait.
 This page says how each works and which limits it has.
 
 CI has no self-hosted runner and no paid GitHub plan
@@ -11,8 +12,8 @@ CI has no self-hosted runner and no paid GitHub plan
 
 ## What the cap costs
 
-- **A landing's wait is runner queueing, not run time.** One 25-job run took 217 s with the pool
-  idle and 993 s three hours later (2026-11-12).
+- **A job waits seconds for a runner.** In 41 green full PR runs from 2026-12-26 to 2026-12-30,
+  701 jobs waited 6 s at the median and 99% of them at most 102 s. The median run took 215 s.
 - **The hosts cannot replace the hosted pool.** daniel-box and daniel-server hold about 15 idle
   cores between them, against the 80 cores of 20 hosted runners. daniel-box is also bound by
   memory ([Claude Batches Run on the Hosts](../../adr/0027-fanout-batches-stay-on-host-cgroups.md)).
@@ -205,7 +206,7 @@ stays the CI selector. Never pass `--tmnet`.
 runner and with no selection. It finds a module whose row in the table is older than a dependency
 the module gained, which no selected run is told to run. It has a 90-minute `timeout-minutes`.
 
-- **It starts hours after its schedule.** The cron line says 09:30 UTC, and GitHub can start a
+- **It starts hours after its schedule.** The cron line says 01:30 UTC, and GitHub can start a
   scheduled run many hours late. A stale-row miss can therefore go unseen for more than a day.
 - **It grades no commit.** No job in it carries the name of the `prek` gate, so
   `hosts/lib/ci_verdict.py:ci_verdict` never reads it and a red sweep holds no landing (the

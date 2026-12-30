@@ -91,6 +91,16 @@ def test_next_counts_the_waiting_issues_and_names_the_flag_that_lists_them(
     assert "#1288" not in out
 
 
+def test_next_lists_the_waiting_issues_when_nothing_is_free(capsys, make_tools):
+    tools, _ = make_tools(
+        Fakes(issues=[_deferred(1288, "2099-01-01")], worktree_facts=facts())
+    )
+    assert findings.main(["next"], tools) == 0
+    out = capsys.readouterr().out
+    assert "deferred: #1288 until 2099-01-01" in out
+    assert "check whether the reason still holds" in out
+
+
 def test_next_offers_an_issue_whose_date_has_passed(capsys, make_tools):
     tools, _ = make_tools(
         Fakes(issues=[_deferred(1288, "2000-01-01")], worktree_facts=facts())

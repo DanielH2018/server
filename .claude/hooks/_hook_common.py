@@ -32,10 +32,12 @@ try:
 
     # On sys.path once _claude_guard runs.
     from claude_guard.segment import parse as _parse
+    from claude_guard.segment import substitution_spans as _substitution_spans
 
     _PARSE_UNAVAILABLE = ""
 except ImportError as _exc:
     _parse = None
+    _substitution_spans = None
     _PARSE_UNAVAILABLE = str(_exc)
 
 
@@ -44,6 +46,12 @@ class ParsedSegment(Protocol):
 
     @property
     def text(self) -> str: ...
+
+    @property
+    def heredocs(self) -> tuple[str, ...]: ...
+
+    @property
+    def heredoc_quoted(self) -> tuple[bool, ...]: ...
 
 
 class ParsedCommand(Protocol):
@@ -211,6 +219,34 @@ _REDIRECTION = re.compile(r"(?:\d+|&)?(?:>>|>\||>&|<&|<>|<|>)(?P<target>.*)")
 _DOUBLE_QUOTE_ESCAPES = frozenset('"\\$`\n')
 
 
+def _quoted_span(text: str, i: int) -> tuple[str, int]:
+    """The characters the quote or backslash at `text[i]` stands for, and the index after it.
+
+    Raises:
+        Unsplittable: an unclosed quote or a trailing backslash.
+    """
+    c, n = text[i], len(text)
+    if c == "\\":
+        if i + 1 == n:
+            raise Unsplittable("unreadable:token", "No escaped character")
+        return "" if text[i + 1] == "\n" else text[i + 1], i + 2
+    if c == "'":
+        end = text.find("'", i + 1)
+        if end < 0:
+            raise Unsplittable("unreadable:token", "No closing quotation")
+        return text[i + 1 : end], end + 1
+    chars: list[str] = []
+    i += 1
+    while i < n and text[i] != '"':
+        if text[i] == "\\" and i + 1 < n and text[i + 1] in _DOUBLE_QUOTE_ESCAPES:
+            i += 1
+        chars.append(text[i])
+        i += 1
+    if i == n:
+        raise Unsplittable("unreadable:token", "No closing quotation")
+    return "".join(chars), i + 1
+
+
 def _quoted_words(text: str) -> list[tuple[str, int | None]]:
     """`text` split as `shlex.split` does, each word paired with where its first quoted char is.
 
@@ -234,34 +270,11 @@ def _quoted_words(text: str) -> list[tuple[str, int | None]]:
             i += 1
             continue
         in_word = True
-        if c in "\\'\"" and quoted_at is None:
-            quoted_at = len(chars)
-        if c == "\\":
-            if i + 1 == n:
-                raise Unsplittable("unreadable:token", "No escaped character")
-            if text[i + 1] != "\n":
-                chars.append(text[i + 1])
-            i += 2
-        elif c == "'":
-            end = text.find("'", i + 1)
-            if end < 0:
-                raise Unsplittable("unreadable:token", "No closing quotation")
-            chars.extend(text[i + 1 : end])
-            i = end + 1
-        elif c == '"':
-            i += 1
-            while i < n and text[i] != '"':
-                if (
-                    text[i] == "\\"
-                    and i + 1 < n
-                    and text[i + 1] in _DOUBLE_QUOTE_ESCAPES
-                ):
-                    i += 1
-                chars.append(text[i])
-                i += 1
-            if i == n:
-                raise Unsplittable("unreadable:token", "No closing quotation")
-            i += 1
+        if c in "\\'\"":
+            if quoted_at is None:
+                quoted_at = len(chars)
+            quoted, i = _quoted_span(text, i)
+            chars.extend(quoted)
         else:
             chars.append(c)
             i += 1
@@ -298,6 +311,108 @@ def stage_argvs(
         if argv:
             stages.append(argv)
     return stages
+
+
+# What ends an unquoted word.
+_METACHARACTERS = frozenset(" \t\n;&|<>()")
+_DUPLICATED_FD = re.compile(r"\d+-?|-")
+
+
+def _ansi_c_end(text: str, i: int) -> int:
+    """The index after the `$'…'` string opening at `text[i]`, where `\\'` does not close it."""
+    i += 2
+    while i < len(text):
+        if text[i] == "'":
+            return i + 1
+        i += 2 if text[i] == "\\" else 1
+    raise Unsplittable("unreadable:token", "No closing quotation")
+
+
+def _word_after(text: str, i: int) -> tuple[str, int]:
+    """The word starting at or after `text[i]`, unquoted, and the index after it.
+
+    A `$'…'` word comes back as `$`, because what it spells is not read here.
+    """
+    while i < len(text) and (text[i] in " \t" or text.startswith("\\\n", i)):
+        i += 2 if text[i] == "\\" else 1
+    chars: list[str] = []
+    while i < len(text) and text[i] not in _METACHARACTERS:
+        if text.startswith("$'", i):
+            chars.append("$")
+            i = _ansi_c_end(text, i)
+        elif text[i] in "\\'\"":
+            quoted, i = _quoted_span(text, i)
+            chars.append(quoted)
+        else:
+            chars.append(text[i])
+            i += 1
+    return "".join(chars), i
+
+
+def _write_targets(text: str) -> list[str]:
+    """The file each unquoted output redirect in `text` opens. `2>&1` opens none."""
+    targets: list[str] = []
+    i = 0
+    while i < len(text):
+        if text.startswith("$'", i):
+            i = _ansi_c_end(text, i)
+        elif text[i] in "\\'\"":
+            i = _quoted_span(text, i)[1]
+        elif text[i] == ">" or text.startswith("<>", i):
+            i = text.index(">", i) + 1
+            duplicates = text.startswith("&", i)
+            if text[i : i + 1] in (">", "|", "&"):
+                i += 1
+            target, i = _word_after(text, i)
+            if target and not (duplicates and _DUPLICATED_FD.fullmatch(target)):
+                targets.append(target)
+        else:
+            i += 1
+    return targets
+
+
+def _without_substitutions(command: str) -> str:
+    """`command` with each outermost substitution replaced, so its quotes and `>` are not read.
+
+    A `$( )`, `$(( ))` or backtick becomes `$_`, so a redirect into one reads as a target held
+    in a variable. A `<( )` or `>( )` becomes `(_)`, which is no file.
+    """
+    spans = _substitution_spans(command)
+    if spans is None:
+        raise Unsplittable("unreadable:substitution")
+    out: list[str] = []
+    last = 0
+    for span in spans:
+        out += (command[last : span.start], "(_)" if span.kind == "procsub" else "$_")
+        last = span.end
+    out.append(command[last:])
+    return "".join(out)
+
+
+def redirections(command: str) -> tuple[list[str], list[str]]:
+    """`(targets, bodies)`: what `command` writes by redirect, and where else one can hide.
+
+    `targets` holds the unquoted word after each output redirect, at the top level. A quoted
+    `>` is an argument and yields none. A target that starts with `$` is held in a variable or
+    a substitution. `bodies` holds each heredoc body that bash expands and that has a
+    substitution in it, which the segmenter does not report: a caller judges those as text.
+    A substitution's own redirects are in `command_substitutions`'s bodies.
+
+    Raises:
+        Unsplittable: see `segments`; also for an unclosed quote.
+    """
+    bodies = [
+        body
+        for segment in segments(command)
+        for body, quoted in zip(segment.heredocs, segment.heredoc_quoted, strict=True)
+        if not quoted and ("$(" in body or "`" in body)
+    ]
+    targets = [
+        target
+        for segment in segments(_without_substitutions(command))
+        for target in _write_targets(segment.text)
+    ]
+    return targets, bodies
 
 
 # gh's own aliases for the subcommand words the hooks name in full.
@@ -517,11 +632,10 @@ class HookEvent:
 
 @dataclass(frozen=True)
 class BashCall(HookEvent):
-    """A Bash tool call. A rewrite arm hands the next one `dataclasses.replace(call, command=…)`.
+    """A Bash tool call.
 
     Attributes:
-        command: the command text, never empty. `tool_input` keeps the call's own input,
-            which a rewrite leaves alone, so every other key survives into `updatedInput`.
+        command: the command text, never empty.
     """
 
     command: str

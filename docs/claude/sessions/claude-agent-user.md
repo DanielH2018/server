@@ -484,14 +484,13 @@ daniel-box's host_vars) gives the agent its own copies, through
 `homelab-claude-agent-browser.service`, a oneshot the `claude-code` host component ships and
 runs as `claude`:
 
-- It installs a pinned Node tarball under `~/.local/share/node`, `@playwright/mcp` at the
-  operator's release, and the Chromium that release's playwright pins. The pins are in
-  `hosts/components/claude-code/component.yml`'s `defaults:`. Nothing starts that Chromium:
-  `ui_mcp.sh` runs the host's Google Chrome for either user.
+- It installs a pinned Node tarball under `~/.local/share/node`, and `@playwright/mcp` at the
+  operator's release. The pins are in `hosts/components/claude-code/component.yml`'s
+  `defaults:`. It downloads no browser: `ui_mcp.sh` runs the host's Google Chrome for either user.
 - It registers `homelab-ui` at user scope in the agent's `~/.claude.json`. The entry
   launches `~/server/scripts/diagnostics/ui_mcp.sh` with `NODE_BIN` set to the agent's Node.
   The registration is not in the repo's `.mcp.json`: a project-scope server waits for an
-  approval a phone session cannot give, and it would start a second Chromium in every operator
+  approval a phone session cannot give, and it would start a second browser in every operator
   session.
 - Switching the variable off removes the registration, the Node tree and
   `~/.cache/ms-playwright`.

@@ -7,26 +7,25 @@
 # of them over the pushed range, fixers included. Setting this here covers every checkout and
 # any future shim; a hook that genuinely belongs at another stage sets its own `stages`.
 #
-# default_stages does NOT reach a hook whose upstream manifest declares `stages` itself, and
-# pre-commit-hooks v6.0.0 lists `[pre-commit, pre-push, manual]` on three of ours. So every hook
-# from a remote repo repeats `stages = ["pre-commit"]`, which also covers a manifest that gains
-# `stages` on a Renovate bump. ENFORCED: the `every-remote-prek-hook-pins-the-commit-stage` row in tests/repo/_config_rows.py
+# default_stages does NOT reach a hook whose manifest declares `stages` itself, as
+# pre-commit-hooks does on some of the hooks prek builds in. So every hook from a remote or
+# builtin repo states its stages, which also covers a manifest that gains `stages` on a bump.
+# ENFORCED: the `every-remote-prek-hook-pins-the-commit-stage` row in tests/repo/_config_rows.py
 default_stages = ["pre-commit"]
 
 # A commit runs the hooks in `priority` order, and hooks of one priority side by side. A hook
 # with no `priority` takes its place in this file as one, so it runs alone, before the groups:
-#   50  generators that rewrite files, each a set of paths no other one writes
+#   50  generators and the formatter, which rewrite files, each a set of paths no other one writes
 #  100  checks that rewrite nothing
 # ENFORCED: the `a-prek-hook-that-rewrites-files-runs-before-the-ones-that-read-them` row in
 # tests/repo/_config_rows.py keeps every rewriting hook below the checks.
 
-# Without `commit-msg` in the list, the reject-robot-emoji hook never runs.
+# Without `commit-msg` in the list, the hook that rejects the robot emoji never runs.
 default_install_hook_types = ["pre-commit", "commit-msg"]
 
-# Standard cleanup hooks
+# Standard cleanup hooks, built into prek, so they download nothing.
 [[repos]]
-repo = "https://github.com/pre-commit/pre-commit-hooks"
-rev = "v6.0.0"
+repo = "builtin"
 
 [[repos.hooks]]
 id = "trailing-whitespace"
@@ -69,6 +68,19 @@ id = "mixed-line-ending"
 stages = ["pre-commit"]
 args = ["--fix=lf"]
 exclude = "^k8s/roles/[^/]+/files/(upstream|plugins)/"
+
+# Flag bash's `${#var}` length expansion in a Jinja template. `{#` opens a Jinja comment, so a
+# shell script inside a `.j2` that writes it either fails the render with `Missing end of comment
+# tag` or, when a `#}` appears later, silently loses everything between the two. The
+# render-then-lint hooks below cannot see either case, so this one reads the template text. The
+# pattern passes only `{% raw %}` written directly before the expansion.
+[[repos.hooks]]
+id = "deny-pattern"
+priority = 100
+stages = ["pre-commit"]
+name = "No bash ${#var} in a Jinja template: write {% raw %}${#var}{% endraw %}"
+args = ['''(?<!\{% raw %\})\$\{#''']
+files = "\\.j2$"
 
 # Secret scanning
 [[repos]]
@@ -170,23 +182,6 @@ entry = "uv run --frozen python scripts/validate/alert_rules.py --skip-passed"
 language = "system"
 pass_filenames = false
 files = "^(hosts/lib/host_lib\\.py|hosts/[^/]+/package\\.yml|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/validate/alert_.*|scripts/validate/pint/.*)$"
-
-# Flag bash's `${#var}` length expansion in a Jinja template, before anything renders it. `{#`
-# opens a Jinja comment, so a shell script inside a `.j2` that writes `${#var}` either fails the
-# render with `Missing end of comment tag` (a message naming neither bash nor a fix) or, when a
-# `#}` appears later, has everything between the two silently dropped from the output. The
-# render-then-lint hooks above cannot see either case: the first never renders, and the second
-# renders with the evidence already deleted. This one scans template TEXT, across every `.j2` in
-# the tree rather than one validator's own subtree.
-[[repos.hooks]]
-id = "validate-jinja-bash-collisions"
-priority = 100
-name = "Flag bash ${#var} length expansions in Jinja templates"
-entry = "uv run --frozen python scripts/validate/jinja_bash_collisions.py"
-language = "system"
-pass_filenames = false
-# This reads template text and renders nothing, so no inventory or defaults file is in scope.
-files = "^(.*\\.j2|scripts/validate/jinja_bash_collisions\\.py|scripts/lib/(cli_help|exit_codes|git|repo_paths)\\.py)$"
 
 # A hidden file is never staged, so no `files` pattern can trigger this: it runs on every commit.
 [[repos.hooks]]
@@ -518,12 +513,12 @@ language = "system"
 pass_filenames = false
 files = "(\\.py$|^(pyproject\\.toml|uv\\.lock)$)"
 
-# `--check` fails the commit on an unformatted file instead of rewriting it.
+# Writes the formatting and fails the commit once, so the author stages the result.
 [[repos.hooks]]
 id = "ruff-format"
-priority = 100
+priority = 50
 name = "Format first-party Python (ruff format)"
-entry = "uv run --frozen ruff format --check"
+entry = "uv run --frozen ruff format"
 language = "system"
 pass_filenames = false
 files = "(\\.py$|^(pyproject\\.toml|uv\\.lock)$)"
@@ -636,9 +631,11 @@ files = "^(docs/.*|mkdocs\\.yml|scripts/docs/.*\\.py|uv\\.lock)$"
 # the robot emoji (U+1F916), and the operator's no-emoji rule wins over it. A squash merge makes
 # the message master history, so this rejects it at the commit-msg stage. It is the
 # one hook not at pre-commit: git passes it the message file, and `prek run` never runs it.
+[[repos]]
+repo = "builtin"
+
 [[repos.hooks]]
-id = "reject-robot-emoji"
-name = "Reject the robot emoji in a commit message"
-entry = "uv run --frozen python scripts/dev/reject_robot_emoji.py"
-language = "system"
+id = "deny-pattern"
+name = "No robot emoji in a commit message: write the footer as `Generated with [Claude Code](https://claude.com/claude-code)`"
+args = ["\U0001F916"]
 stages = ["commit-msg"]

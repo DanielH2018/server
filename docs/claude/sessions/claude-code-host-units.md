@@ -79,7 +79,7 @@ updates it.
   sets `claude_code_agent_dotfiles` false.
 - **The homelab-ui browser is `homelab-claude-agent-browser.service`**, a oneshot run as the
   agent, which `homelab-claude-agent-browser.timer` starts 10 minutes after boot and every six
-  hours. Its script installs the pinned Node, `@playwright/mcp` and Chromium and registers the
+  hours. Its script installs the pinned Node and `@playwright/mcp` and registers the
   MCP server, or removes all of it while `claude_code_agent_homelab_ui_enabled` is false. The
   timer ships wherever the agent exists, so the way out runs, and a pin bump or a failed run
   converges on the next run. The Node and `@playwright/mcp` pins are in the component's

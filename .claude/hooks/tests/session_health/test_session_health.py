@@ -20,7 +20,7 @@ import pytest
 from _session_health import HOOK
 from _session_health import hook as _mod
 from _session_health import quiet_probes
-from lib.proc_testing import fake_bin, path_with, write_exec
+from lib.proc_testing import fake_bin, path_with
 
 
 def test_a_crash_in_main_exits_non_zero_so_run_hook_can_report_it(tmp_path):
@@ -75,7 +75,7 @@ def test_main_cuts_the_agent_context_to_its_budget_and_keeps_the_health_lines(ca
     probes = quiet_probes(
         target_problems=lambda: ["  ✗ target loki [loki:3100] down"],
         other_live_sessions=lambda cwd: sessions,
-        stale_worktree_lines=lambda repo: ["WARN: 1 merged worktree(s)"],
+        stray_entry_lines=lambda repo: ["  ⚠ 1 non-worktree entry"],
     )
     assert _mod.main(**probes) == 0
     out = json.loads(capsys.readouterr().out)
@@ -88,22 +88,12 @@ def test_main_cuts_the_agent_context_to_its_budget_and_keeps_the_health_lines(ca
 
 
 @pytest.fixture
-def _fence_worktree_survey(fenced_calls, tmp_path, monkeypatch):
-    """Keep the hook off the host's worktree pruner and its survey cache.
+def _fence_systemctl(fenced_calls, tmp_path, monkeypatch):
+    """Keep the live-session scan off the host's fan-out units.
 
-    A scratch `CLAUDE_CONFIG_DIR` holds a stand-in pruner, and a scratch `XDG_CACHE_HOME`
-    holds a fresh, clean survey, so the hook starts no refresh and writes nothing outside
-    `tmp_path`.
-
-    A `systemctl` stub answers the live-session scan's fan-out unit queries `inactive`, the
-    state of a collected batch unit, so the host's own fan-out units stay unasked.
+    A `systemctl` stub answers the scan's unit queries `inactive`, the state of a collected
+    batch unit.
     """
-    write_exec(tmp_path / "claude" / "hooks" / "prune-worktrees.py", "#!/bin/sh\n")
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
-    survey = tmp_path / "cache" / "session-health" / "worktree-survey.txt"
-    survey.parent.mkdir(parents=True)
-    survey.write_text("exit 0\n", encoding="utf-8")
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     stub_dir = fake_bin(
         tmp_path / "systemctl-stub", systemctl="#!/bin/sh\necho inactive\n"
     )
@@ -112,10 +102,10 @@ def _fence_worktree_survey(fenced_calls, tmp_path, monkeypatch):
 
 
 def test_the_hook_can_import_the_worktree_library_when_run_as_a_subprocess(
-    _fence_worktree_survey,
+    _fence_systemctl,
 ):
     """In-process, pyproject's `pythonpath` resolves `lib` whatever path the hook inserts."""
-    fenced_calls = _fence_worktree_survey
+    fenced_calls = _fence_systemctl
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     proc = subprocess.run(
         [sys.executable, str(HOOK)],

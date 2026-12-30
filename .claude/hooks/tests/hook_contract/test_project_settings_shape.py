@@ -13,10 +13,12 @@ here having changed. Ansible is the write path to this cluster; see
 docs/claude/claude-shell-permissions.md.
 
 A disabled plugin reaches every operator too, so each one is named here with its reason.
+A `permissions.deny` entry takes a claude.ai connector's tools out of every session here.
 """
 
 import json
 import re
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 
@@ -107,3 +109,27 @@ def test_the_disable_check_would_catch_an_unlisted_plugin():
     unlisted = "unlisted-plugin@some-marketplace"
     assert disabled_plugins({"enabledPlugins": {unlisted: False}}) == {unlisted}
     assert unlisted not in PLUGINS_ALLOWED_TO_BE_DISABLED
+
+
+def denied(tool: str) -> bool:
+    data = json.loads(SETTINGS.read_text())
+    return any(fnmatchcase(tool, rule) for rule in data["permissions"].get("deny", []))
+
+
+def test_the_office_calendar_and_drive_connectors_are_blocked():
+    servers = (
+        "Microsoft_365",
+        "Google_Calendar",
+        "Google_Drive",
+        "Google_Docs",
+        "Google_Sheets",
+        "Google_Slides",
+        "Claude_Docs",
+    )
+    open_here = [s for s in servers if not denied(f"mcp__claude_ai_{s}__read")]
+    assert not open_here
+
+
+def test_gmail_and_obsidian_stay_available():
+    assert not denied("mcp__claude_ai_Gmail__send_message")
+    assert not denied("mcp__claude_ai_Obsidian_Vault__read_note")

@@ -31,7 +31,7 @@ name: pytest-sweep
 # ci.yml would run every job and the gate, in the head SHA's concurrency group.
 on:
   schedule:
-    - cron: "30 9 * * *" # 04:30 America/Chicago, half an hour after the Renovate canary
+    - cron: "30 1 * * *" # early, because GitHub starts it hours late; a night start is likely, not certain
   workflow_dispatch: # on a branch, to run the whole suite there without ci.yml's other jobs
 
 # One run per ref, so a dispatch on a branch never cancels master's nightly run.

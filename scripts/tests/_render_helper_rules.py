@@ -123,8 +123,6 @@ _GLOB_METHODS = frozenset({"glob", "rglob"})
 
 # Matches the terminal name, so `discover_templates` (three functions) over-matches deliberately;
 # a test reading through them gets an exemption with its reason.
-# `validate.jinja_bash_collisions.templates` is NOT here: `${#x}` meeting Jinja is a property of the
-# source that a render cannot answer.
 _TEMPLATE_RESOLVERS = frozenset({"discover_templates"})
 _KEY_METHODS = frozenset({"items", "keys"})
 

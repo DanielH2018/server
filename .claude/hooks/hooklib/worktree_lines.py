@@ -1,4 +1,4 @@
-"""The SessionStart banner's worktree section: remote fan-out lines and stale worktrees.
+"""The SessionStart banner's worktree section: stray entries and remote fan-out lines.
 
 The package name is `hooklib`, not `lib`, so it never shares a namespace-package name with
 `scripts/lib` (see session-health.py's own import comment).
@@ -7,8 +7,6 @@ The package name is `hooklib`, not `lib`, so it never shares a namespace-package
 import json
 import os
 import socket
-import subprocess
-import time
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -17,8 +15,6 @@ from typing import TYPE_CHECKING
 from _hook_common import primary_checkout
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from lib.json_types import JsonValue
 
 FANOUT_LIVE_FOR = timedelta(hours=24)
@@ -141,71 +137,15 @@ def remote_fanout_lines(
     ]
 
 
-# The dotfiles pruner interface this banner was written for. `scripts/lib/_claude_worktree.py`
-# holds the same number for the importers, and
-# `.claude/hooks/tests/session_health/test_session_health_worktree_survey.py::test_the_banner_requires_the_interface_the_library_does`
-# holds the two equal.
-PRUNER_INTERFACE = 3
-
-
-def pruner_path() -> Path:
-    """The dotfiles worktree pruner, in the user-level hooks directory `chezmoi apply` fills."""
-    config = os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude"
-    return Path(config) / "hooks" / "prune-worktrees.py"
-
-
-# A session start cannot wait for the pruner's `--brief`, so the survey is cached.
-SURVEY_TTL_S = 15 * 60
-# The refresh's own bound, so a hung pruner cannot hold the refresh lock for good.
-SURVEY_TIMEOUT_S = 600
-
-# Run by `sh -c` with the cache path as `$0` and the pruner's argv as `$@`.
-# The rename is atomic, so a reader never sees a partial survey.
-_REFRESH_SCRIPT = (
-    '"$@" > "$0.tmp" 2>&1; echo "exit $?" >> "$0.tmp"; mv -f "$0.tmp" "$0"'
-)
-
-
-def survey_cache_path() -> Path:
-    """Where the last worktree survey is kept: per user, never inside a checkout."""
-    cache = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    return Path(cache) / "session-health" / "worktree-survey.txt"
-
-
-def _start_detached(argv: list[str], cwd: str) -> None:
-    """Start `argv` in its own session, holding none of the hook's file descriptors.
-
-    The harness waits for the hook's stdout to close, so an inherited descriptor would hold
-    the session start for the whole refresh.
-    """
-    subprocess.run(
-        ["setsid", "--fork", *argv],
-        cwd=cwd,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=True,
-        timeout=5,
-    )
-
-
-def _survey_lines(text: str) -> list[str]:
-    """The banner lines a finished survey's cache file holds."""
-    lines = [line for line in text.splitlines() if line.strip()]
-    status = lines.pop() if lines and lines[-1].startswith("exit ") else "exit ?"
-    if status == "exit 0":
-        return lines
-    why = lines[-1].strip() if lines else status
-    return [f"  ⚠ the worktree pruner failed: {why}"]
-
-
-def stray_entry_lines(primary: str | None) -> list[str]:
+def stray_entry_lines(cwd: str) -> list[str]:
     """One banner line naming the entries under `<primary>/.claude/worktrees/` that are not trees.
 
-    The pruner removes directories only, so a file a session leaves there stays until someone
-    lists the directory by hand. A symlink counts as stray, even one to a directory. `primary`
-    is None when there is no primary checkout to name, and a missing directory reads as empty.
+    The dotfiles worktree pruner removes directories only, so a file a session leaves there stays until someone
+    lists the directory by hand. A symlink counts as stray, even one to a directory. `cwd` is
+    any checkout of the repo. With no primary checkout to name, or no such directory, the
+    answer is empty.
     """
+    primary = primary_checkout(cwd)
     if primary is None:
         return []
     root = Path(primary) / ".claude" / "worktrees"
@@ -223,80 +163,3 @@ def stray_entry_lines(primary: str | None) -> list[str]:
         f"  ⚠ {root} holds {len(stray)} non-worktree {noun}, which the pruner never "
         f"removes because it removes directories only: {', '.join(stray)}"
     ]
-
-
-def stale_worktree_lines(
-    cwd: str,
-    start: Callable[[list[str], str], None] = _start_detached,
-    clock: Callable[[], float] = time.time,
-) -> list[str]:
-    """The pruner's removable-worktree survey, then any stray entry beside the worktrees."""
-    return _pruner_survey_lines(cwd, start, clock) + stray_entry_lines(
-        primary_checkout(cwd)
-    )
-
-
-def _pruner_survey_lines(
-    cwd: str, start: Callable[[list[str], str], None], clock: Callable[[], float]
-) -> list[str]:
-    """Merged worktrees this repo can remove, as ready-to-print banner lines.
-
-    Claude Code's own worktree keeper reports these too, but each of its lines ends by
-    asking the reader to run `gh pr list --state merged --head <branch>` by hand to tell a
-    squash-merged branch from one that is merely behind. The dotfiles pruner makes
-    that call, so this prints its `--brief` verdict instead.
-
-    The lines come from the last survey in `survey_cache_path()`, read without waiting. A
-    survey older than `SURVEY_TTL_S`, or none at all, starts one detached refresh, which a
-    later session start reads. `flock --nonblock` lets only one refresh run per user however
-    many sessions start at once.
-
-    This is the only SessionStart pass that classifies this repo's worktrees. The pruner's
-    own SessionStart sweep stays out of this repo, because `.claude/prune-worktrees.json`
-    says `"session_start": "off"`.
-
-    A host with no pruner, or one older than `PRUNER_INTERFACE`, gets a line saying so. An
-    empty banner would read as "nothing to remove".
-
-    Args:
-        cwd: the checkout the pruner surveys from.
-        start: runs an argv detached in `cwd`.
-        clock: the current time in epoch seconds.
-    """
-    pruner = pruner_path()
-    if not pruner.is_file():
-        return [f"  ⚠ no worktree pruner at {pruner}: `chezmoi apply` deploys it"]
-    cache = survey_cache_path()
-    try:
-        age = clock() - cache.stat().st_mtime
-        lines = _survey_lines(cache.read_text(encoding="utf-8"))
-    except OSError:
-        age = None
-        lines = [
-            "  the removable-worktree survey is running in the background; "
-            "a later session start shows it"
-        ]
-    if age is None or age > SURVEY_TTL_S:
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            start(
-                [
-                    "flock",
-                    "--nonblock",
-                    f"{cache}.lock",
-                    "sh",
-                    "-c",
-                    _REFRESH_SCRIPT,
-                    str(cache),
-                    "timeout",
-                    str(SURVEY_TIMEOUT_S),
-                    str(pruner),
-                    "--require",
-                    str(PRUNER_INTERFACE),
-                    "--brief",
-                ],
-                cwd,
-            )
-        except (OSError, subprocess.CalledProcessError) as exc:
-            lines.append(f"  ⚠ the worktree survey could not start: {exc}")
-    return lines
