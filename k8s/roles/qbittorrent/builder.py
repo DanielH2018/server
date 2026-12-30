@@ -209,9 +209,9 @@ def webui_login_secret(ctx: Context) -> Manifest:
     """The WebUI login as `QBT_CREDENTIALS`: the username, a newline, then the password.
 
     One value holding both, never a field each. A field whose whole value is one secret is
-    a standalone placeholder under Flux, which would add both keys to qbittorrent's row in
-    the renderer's `standalone_secret_keys.json`. Two lines never collide: the WebUI's login
-    form takes neither field across a line break.
+    a standalone placeholder under Flux, which would put both keys under the standalone-value
+    guard. Two lines never collide: the WebUI's login form takes neither field across a line
+    break.
 
     Its own Secret, not a field of `qbittorrent-mullvad`: the sidecar mounts that one at
     /mullvad, so a field added there would land there as a file.

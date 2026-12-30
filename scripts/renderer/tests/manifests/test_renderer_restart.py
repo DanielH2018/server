@@ -14,8 +14,8 @@ from lib import secret_store, yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object
 from renderer.renderer_lib.documents import parse_documents
-from render_share import sharing_placeholder_renders
-from renderer import homelab_render, standalone_map
+from render_share import fleet_render
+from renderer import homelab_render
 from lib.k8s_roles import k8s_tags
 from renderer.renderer_lib.cluster import RenderedTag, RenderError
 from renderer.renderer_lib.placeholders import PlaceholderRender, references, sentinel
@@ -30,7 +30,6 @@ from renderer.renderer_lib.restart import (
     stamp,
 )
 from renderer.shadow_diff import stub_file_text
-from renderer.standalone_map import fleet_render
 
 KEYS = ("alpha_token", "beta_token")
 SOURCE = {"alpha_token": "a" * 64, "beta_token": "b" * 64}
@@ -254,8 +253,7 @@ def outside_references(
 
 @pytest.fixture(scope="module")
 def fleet():
-    with sharing_placeholder_renders(standalone_map):
-        return fleet_render()
+    return fleet_render()
 
 
 def test_no_flux_owned_pod_names_another_roles_secret_or_config_map_is_clean(fleet):

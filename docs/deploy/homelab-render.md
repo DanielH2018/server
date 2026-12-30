@@ -39,8 +39,7 @@ the directory it is given. `promote` and Flux carry a published bundle to the cl
 - `scripts/renderer/shadow_diff.py roundtrip` builds the placeholder render and the stub render
   with the pinned flux CLI and compares them, and `fluxprobe` checks that CLI on fixtures
   first. CI's `flux_roundtrip` job runs both (*The round trip*).
-- The standalone-value guard: `placeholders.py`'s standalone key sets,
-  `scripts/renderer/standalone_map.py` and the map it commits, the resolver in
+- The standalone-value guard: `placeholders.py`'s standalone key sets, the resolver in
   `scripts/lib/plain_scalar.py`, and the check in `scripts/secrets_mgmt/value_rules.py`
   (*The standalone-value guard*).
 - `scripts/renderer/renderer_lib/host.py` holds host and package modes, which
@@ -724,15 +723,14 @@ It runs two passes:
 
 1. **Each key's plain stub**, on both sides.
 2. **Every key outside the standalone-value guard `0123`**, on both sides, and every other key
-   its plain stub. A key is inside the guard when the guard's map names it under any tag. The
-   stub side is a stub-mode render with those keys set to
-   `0123`, so Jinja writes the template's quotes around it there. Flux drops them on the
-   placeholder side (*What the pinned flux CLI does*). A difference therefore marks a
-   standalone use of a key that the guard does not cover anywhere. The pass cannot see a
-   missed site of a key that is mapped under another tag, such as a new standalone
-   `${email}`, because that key keeps its stub fleet-wide. The coverage test catches that
-   one (*The standalone-value guard*). `--guard-map FILE` reads another map than the
-   committed one, so `{}` sets every key to `0123` again.
+   its plain stub. A key is inside the guard when the placeholder render of this run finds it
+   standing alone under any tag (*The standalone-value guard*). The stub side is a stub-mode
+   render with the other keys set to `0123`, so Jinja writes the template's quotes around it
+   there. Flux drops them on the placeholder side (*What the pinned flux CLI does*). A
+   difference therefore marks a standalone use that the detection missed, for a key it found
+   standing alone nowhere. The pass cannot see a missed site of a key that stands alone under
+   another tag, because that key keeps its stub fleet-wide. `--unguard KEY` leaves `KEY` out
+   of the guard.
 
 One thing is left out of the comparison, by count, and nothing else: the files a role's
 `render_sops_manifests` names. Placeholder mode emits no document for them, and each stub
@@ -763,15 +761,13 @@ uv run python scripts/renderer/shadow_diff.py roundtrip --out /tmp/r2-roundtrip 
 The CI job round-trips every tag in both passes, with no `--role`. That covers every role with a
 `render_sops_manifests` entry.
 Its red half runs on `configarr`, `karakeep` and `home-assistant` only, because one changed byte
-is all it has to show. The job also round-trips `traefik` with `email` dropped from the guard's
-map under every tag, and fails unless that run exits 1 and names `Deployment/homelab/traefik`.
-That proves the second pass still sees a standalone use the map does not cover:
+is all it has to show. The job also round-trips `traefik` with `email` left out of the guard,
+and fails unless that run exits 1 and names `Deployment/homelab/traefik`. That proves the
+second pass still sees a standalone use the guard does not cover:
 
 ```bash
-jq 'map_values(map(select(. != "email")))' \
-  scripts/renderer/job_files/standalone_secret_keys.json > /tmp/guard-map-without-email.json
-uv run python scripts/renderer/shadow_diff.py roundtrip --out /tmp/r2-roundtrip-map \
-  --role traefik --guard-map /tmp/guard-map-without-email.json
+uv run python scripts/renderer/shadow_diff.py roundtrip --out /tmp/r2-roundtrip-unguard \
+  --role traefik --unguard email
 ```
 
 ### What the pinned flux CLI does
@@ -829,14 +825,12 @@ template shape fixes it, so the guard checks each value when `secret.py set` sto
   every document of a directory that substitutes. A key joins the directory's standalone key
   set when its `${K}` is the entire parsed value of a scalar, in any quote or block style.
   `x-${K}`, or a placeholder inside a block that holds more text, is not standalone.
-- **The map is the round trip's list of guarded keys.** `standalone_map.py` writes
-  `scripts/renderer/job_files/standalone_secret_keys.json`, which maps each deploy tag to the
-  sorted keys standing alone in its directories, every one of them. `shadow_diff.py roundtrip`
-  reads it in its second pass, where a key the map names keeps its plain stub (*The round trip*).
-  To regenerate it, run `uv run python scripts/renderer/standalone_map.py` and commit the file.
 - **`secret.py set` checks the value.** It reads the standalone key sets from a placeholder
-  render, not from the map, and refuses a value the resolver refuses when its key is in one. It
-  prints the key and never the value.
+  render, and refuses a value the resolver refuses when its key is in one. It prints the key
+  and never the value.
+- **The round trip reads the same sets.** In its second pass a key that stands alone under
+  any rendered tag keeps its plain stub (*The round trip*). No committed list of those keys
+  exists.
 - **The resolver** is `scripts/lib/plain_scalar.py:refused`. It refuses a value when either of
   two readers takes its bare text for anything but the same string. The first is PyYAML's
   `safe_load`, a YAML 1.1 reader, which types timestamps and sexagesimal numbers, and which
@@ -851,11 +845,7 @@ template shape fixes it, so the guard checks each value when `secret.py set` sto
   holds none of those characters, or give the key a Secret that the role lists in
   `render_sops_manifests`, as `mullvad_account` has: its value is all digits.
 - **The guard is enforced with no exemption list.** Every key with a standalone use is in
-  the map.
-- **The coverage test**, `scripts/renderer/tests/bundle/test_renderer_standalone_map.py`, renders the
-  fleet in placeholder mode and holds the committed map equal to it. It also fails on a
-  mapped key that is no secret. Its named members are `email` and
-  `wireguard_interface_private_key`, mapped under `traefik` and `qbittorrent`.
+  a standalone key set.
 
 A value inside longer text has no standalone use, and `secret.py set` judges it where the render
 places it (`scripts/secrets_mgmt/value_rules.py:placement_problems`):
