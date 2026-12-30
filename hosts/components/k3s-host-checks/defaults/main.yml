@@ -33,8 +33,8 @@ k3s_disk_max_pct: 75
 # Not for the daily etcd-token-drift cron: there a skipped slot is a skipped day.
 k3s_health_cron_boot_grace_s: 420
 
-# Arms the weekly drill that proves an off-box etcd snapshot comes back: credentials, bucket,
-# folder, download and decompression. The full restore runs monthly in a throwaway guest on
+# Arms the weekly drill that proves the off-box etcd snapshots can be listed: credentials, bucket
+# and folder. It downloads nothing. The full restore runs monthly in a throwaway guest on
 # daniel-server (the hypervisor component's `etcd-restore-drill-vm` check).
 #
 # DECIDED: `--list-only`, weekly, and NOT the full restore. The full drill cannot pass beside a live

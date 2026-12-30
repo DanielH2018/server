@@ -126,7 +126,9 @@ def nobackup_class() -> Manifest:
 
     `daily-backup` claims the `default` group, which Longhorn applies only to a volume with
     no recurring-job label, so the `no-backup` group, which has no RecurringJob, takes that
-    slot. A PVC's labels do not reach its Volume CR, so the class parameter is the way.
+    slot. A PVC's labels reach its Volume CR only when the claim carries
+    `recurring-job.longhorn.io/source: enabled`, which none here does, so the class parameter is
+    the way.
     """
     return {
         "kind": "StorageClass",
