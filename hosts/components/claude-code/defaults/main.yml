@@ -7,10 +7,9 @@ claude_code_rc_enabled: true
 claude_code_rc_unit: homelab-claude-rc.service
 claude_code_cgroup_metrics_unit: homelab-claude-cgroup-metrics.service
 
-# claude-rc.service pages through its own alert unit; the other units run once more and then page
-# through the shared instanced alert.
+# claude-rc.service pages through its own alert unit: Restart=always starts it again before the
+# failed-unit check could find it failed.
 claude_code_rc_alert_unit: homelab-claude-rc-alert.service
-claude_code_sync_alert_unit: homelab-retry@%n.service
 
 # On-demand sessions get their own worktree under it; the pre-created session stays here.
 claude_code_rc_workdir: "{{ claude_code_operator_checkout }}"
@@ -185,7 +184,7 @@ claude_code_agent_signing_key: "{{ claude_code_agent_user_home }}/.ssh/git_signi
 claude_code_homelab_ui_credentials: "{{ claude_code_agent_user_home }}/.config/homelab-ui/credentials.json"
 
 # User-scope registration, not .mcp.json: project scope waits for an approval a phone session cannot
-# give, and would start a second Chromium in every operator session.
+# give, and would start a second browser in every operator session.
 claude_code_agent_homelab_ui_enabled: false
 # `current` links to the unpacked Node, so the registration's NODE_BIN survives a Node bump;
 # npm's global prefix is that tree, so playwright-mcp lands in the same bin directory.

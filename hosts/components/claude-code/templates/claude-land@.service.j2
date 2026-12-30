@@ -6,6 +6,8 @@ Wants=network-online.target
 # A failed landing pages Discord, and so does a refused one or exit 75, since nothing re-runs this
 # unit. A refusal for want of the operator's approval does not (`SuccessExitStatus=` below).
 # /var/lib/{{ pins.unit }}/<n>.verdict says why.
+# A second run would merge and deploy again, so this unit is never rerun, and its own hook reports
+# a failure at once.
 OnFailure=homelab-alert@%n.service
 
 [Service]

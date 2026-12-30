@@ -109,6 +109,10 @@ root-only host state on daniel-box or daniel-server, use `rootq`; a session has 
 `scripts/diagnostics/probe.py` is the allow-listed diagnostics tool (`--list`), and
 `probe.py health <TAG>` is the k8s post-deploy gate.
 
+To run the docs refresh, the backprop run or the B2 retention sweep early, run the command in
+that unit's `ExecStart=` from the primary checkout (`unitq cat <unit>`) instead of starting the
+unit.
+
 ## Parallel Claude Sessions
 
 Several sessions work this repo at once, each in its own `.claude/worktrees/<name>` checkout:

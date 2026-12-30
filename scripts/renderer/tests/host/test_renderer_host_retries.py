@@ -10,7 +10,7 @@ from renderer.renderer_lib.cluster import RenderRefused
 
 UNITS = "/usr/lib/systemd/system"
 JOB = "homelab-job.service"
-RETRY = "OnFailure=homelab-retry@%n.service\n"
+RERUN = "Type=oneshot\nX-HomelabRerun=yes\n"
 ALERT = "OnFailure=homelab-alert@%n.service\n"
 CHECK = "DEADLINE_S=900\nwrite_check_textfile job 1 x $DEADLINE_S\n"
 
@@ -58,7 +58,7 @@ def _render(
 @pytest.mark.parametrize(
     "job",
     [
-        pytest.param({"unit": RETRY}, id="retry-hook"),
+        pytest.param({"unit": RERUN}, id="timed-oneshot-the-check-runs-again"),
         pytest.param({"unit": "Restart=on-failure\n"}, id="restart-with-no-hook"),
         pytest.param(
             {"unit": f"{ALERT}Restart=on-failure\nRestartMode=direct\n"},
@@ -72,7 +72,7 @@ def _render(
             id="frequent-warning-check",
         ),
         pytest.param(
-            {"unit": "Type=oneshot\nX-HomelabRerun=yes\n", "timed": False},
+            {"unit": RERUN, "timed": False},
             id="untimed-oneshot-the-check-runs-again",
         ),
         pytest.param({"unit": "Type=simple\n", "timed": False}, id="daemon"),
@@ -106,8 +106,7 @@ def test_a_job_with_a_second_reading_is_clean(hosts, job):
         pytest.param({"script": "recheck_if_down() {\n"}, id="definition-only"),
         pytest.param({"unit": "Type=oneshot\n", "timed": False}, id="untimed-oneshot"),
         pytest.param(
-            {"unit": "Type=oneshot\nX-HomelabRerun=yes\n"},
-            id="timed-homelab-job-the-check-leaves-alone",
+            {"unit": f"{ALERT}{RERUN}"}, id="hooked-job-the-check-leaves-alone"
         ),
     ],
 )
@@ -118,7 +117,7 @@ def test_a_job_that_pages_on_one_failure_is_flagged(hosts, job):
 
 def test_a_reason_the_job_does_not_need_is_flagged(hosts):
     with pytest.raises(RenderRefused, match=f"{JOB} needs no one_failure_pages reason"):
-        _render(hosts, unit=RETRY, one_failure_pages={JOB: "why"})
+        _render(hosts, unit=RERUN, one_failure_pages={JOB: "why"})
 
 
 def test_a_reason_with_no_text_is_flagged(hosts):

@@ -484,14 +484,13 @@ daniel-box's host_vars) gives the agent its own copies, through
 `homelab-claude-agent-browser.service`, a oneshot the `claude-code` host component ships and
 runs as `claude`:
 
-- It installs a pinned Node tarball under `~/.local/share/node`, `@playwright/mcp` at the
-  operator's release, and the Chromium that release's playwright pins. The pins are in
-  `hosts/components/claude-code/component.yml`'s `defaults:`. Nothing starts that Chromium:
-  `ui_mcp.sh` runs the host's Google Chrome for either user.
+- It installs a pinned Node tarball under `~/.local/share/node`, and `@playwright/mcp` at the
+  operator's release. The pins are in `hosts/components/claude-code/component.yml`'s
+  `defaults:`. It downloads no browser: `ui_mcp.sh` runs the host's Google Chrome for either user.
 - It registers `homelab-ui` at user scope in the agent's `~/.claude.json`. The entry
   launches `~/server/scripts/diagnostics/ui_mcp.sh` with `NODE_BIN` set to the agent's Node.
   The registration is not in the repo's `.mcp.json`: a project-scope server waits for an
-  approval a phone session cannot give, and it would start a second Chromium in every operator
+  approval a phone session cannot give, and it would start a second browser in every operator
   session.
 - Switching the variable off removes the registration, the Node tree and
   `~/.cache/ms-playwright`.
@@ -683,6 +682,10 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   and in `shadow` mode appends it to `shadow.jsonl` with `"skipped": "unrouted"`. The table
   is pinned because widening it raises the runs a day the poller asks for, and a table the
   poller cannot parse routes nothing.
+- **One service gets one diagnosis at a time.** While the alert that opened an episode is
+  still down, a second routed alert on that service opens no run, and the poller records it as
+  `"skipped": "covered"`. A different fault on that service gets no diagnosis until the first
+  alert clears. Its alert still arrives.
 
   | Alert | Profile | What fell |
   |---|---|---|
@@ -740,8 +743,7 @@ does:
   the poller already started is not started again: its run crashed and paged. It ships in this
   mode.
 
-A poller failure pages through `homelab-claude-triage-poll-alert.service`, at most once an
-hour.
+A poller failure raises `SystemdUnitsFailed`.
 
 The mode is a literal in `templates/claude-triage-pins.j2`, on the approval floor. To change it, the
 operator approves a PR that sets the literal and its default. Before arming it again after a

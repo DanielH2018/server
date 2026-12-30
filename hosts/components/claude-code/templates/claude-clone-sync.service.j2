@@ -1,11 +1,11 @@
 [Unit]
 Description=Fast-forward the {{ claude_code_agent_user }} agent user's clone to origin's master
-OnFailure={{ claude_code_sync_alert_unit }}
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=oneshot
+X-HomelabRerun=yes
 # This host's journald stores notice and above (MaxLevelStore=notice), so stdout logs at notice.
 SyslogLevel=notice
 # As the clone's owner: git refuses a repository another user owns, and root's uv sync leaves a

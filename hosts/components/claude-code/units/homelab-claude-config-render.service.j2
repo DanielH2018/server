@@ -5,10 +5,10 @@
 Description=Render the unattended sessions' Claude Code config from the verified dotfiles tag
 After=homelab-claude-dotfiles-mirror.service
 ConditionPathExists=/var/lib/homelab-claude-dotfiles-mirror/verified.json
-OnFailure=homelab-retry@%n.service
 
 [Service]
 Type=oneshot
+X-HomelabRerun=yes
 # The render runs the dotfiles repo's templates, which can run commands, so it has its own user, no
 # network and nothing writable but its runtime directory. Root never runs chezmoi.
 User=claude-triage-render

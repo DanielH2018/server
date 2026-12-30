@@ -607,7 +607,7 @@ holds the vault, so LiveSync's "Rebuild everything" from one client is the last 
 
 | Alert | What it means | Where to look |
 |---|---|---|
-| `B2Unreachable` | B2 refuses the key, or a transaction cap is spent. A cap denial looks like data loss, so check the caps first. A spent cap resets at 00:00 UTC, and the `longhorn-seed` CronJob then repeats an overdue weekly backup. monitor-bridge logs in to B2 at most every 30 minutes, so the alert clears late. | The console's *Caps & Alerts* page |
+| `B2Unreachable` | B2 refuses the key, or a transaction cap is spent. A cap denial looks like data loss, so check the caps first. A spent cap resets at 00:00 UTC, and the `longhorn-seed` CronJob then repeats an overdue weekly backup. monitor-bridge logs in to B2 at most every 30 minutes, so the alert clears late. While it fires, `LonghornBackupHealthFailed` for errored backups or failed jobs waits, a failed daily R2 job included. | The console's *Caps & Alerts* page |
 | `B2FreeTierHeadroomLow` | The bucket is over 80% of 10 GB. A drain is nearly free, but a prune pays per deleted backup. | *Stored bytes* above |
 | `R2EtcdLockNotHolding` | The R2 lock over `etcd-snapshots/` is missing or outlasts 7 days. | *The R2 lock canary* above |
 | `R2FreeTierHeadroomLow` | A month's storage or operations passed 80% of R2's free tier, or Cloudflare gave no number for them. R2 has no cap. | The Cloudflare dashboard |

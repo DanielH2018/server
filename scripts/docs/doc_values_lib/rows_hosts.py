@@ -86,13 +86,6 @@ VALUES = rows(
                 key("claude_code_triage_poll_storm_size", cardinal),
             ),
         ],
-        f"{_CLAUDE_CODE}/units/homelab-claude-triage-poll-alert.service": [
-            (
-                _CC_DOC,
-                r"pages at most once (an hour)",
-                match(r"-mmin -(\d+)", phrase({"60": "an hour"})),
-            ),
-        ],
         "hosts/components/deploy-ui/files/deploy_ui.html": [
             (
                 "docs/deploy/landing/deploy-page.md",

@@ -1,0 +1,19 @@
+// Shipped by the tft-dev host component — edits here are overwritten.
+//
+// Lets the deploy user restart the TFT dev page, and nothing else. The page reads the app's
+// Python only when it starts, so a session restarts it after such a change.
+polkit.addRule(function (action, subject) {
+    if (action.id !== "org.freedesktop.systemd1.manage-units") {
+        return undefined;
+    }
+    if (subject.user !== {{ sys_user | to_json }}) {
+        return undefined;
+    }
+    if (action.lookup("unit") !== "homelab-tft-dev.service") {
+        return undefined;
+    }
+    if (action.lookup("verb") !== "restart") {
+        return undefined;
+    }
+    return polkit.Result.YES;
+});

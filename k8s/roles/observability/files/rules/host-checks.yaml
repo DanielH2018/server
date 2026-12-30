@@ -176,10 +176,12 @@ groups:
         annotations:
           summary: '{{ $labels.origin }}: the weekly AIDE check failed or found an unexplained change.'
           description: >-
-            aide-check on {{ $labels.origin }} ended with status=down: an unexplained file change,
-            an AIDE error, or a held lock. Run `journalctl -t aide-check` on {{ $labels.origin }}.
-            Once every path is reviewed, run `sudo /usr/lib/homelab/aide-check --accept`, then `sudo
-            systemctl start homelab-aide-check.service`.
+            {{ with printf "homelab_check_detail{check='%s',origin='%s'}" $labels.check $labels.origin
+            | query }}Cause: {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }}, {{ end
+            }}{{ $s.Labels.detail }}{{ end }}. {{ end -}}
+            Run `journalctl -t aide-check` on {{ $labels.origin }}. Once every path is reviewed, run
+            `sudo /usr/lib/homelab/aide-check --accept`, then `sudo systemctl start
+            homelab-aide-check.service`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#aidecheckfailed
       # hosts: {component: integrity-scans}
       - alert: RkhunterScanFailed
@@ -191,10 +193,11 @@ groups:
         annotations:
           summary: '{{ $labels.origin }}: the weekly rkhunter scan warned or did not complete.'
           description: >-
-            rkhunter-check.sh on {{ $labels.origin }} ended with status=down: rkhunter raised a
-            warning, a suspect file or a possible rootkit, or the scan wrote no summary. Read
-            /var/log/rkhunter.log and `journalctl -t rkhunter-check` on {{ $labels.origin }}, then
-            run `sudo systemctl start homelab-rkhunter-check.service`.
+            {{ with printf "homelab_check_detail{check='%s',origin='%s'}" $labels.check $labels.origin
+            | query }}Cause: {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }}, {{ end
+            }}{{ $s.Labels.detail }}{{ end }}. {{ end -}}
+            Read /var/log/rkhunter.log and `journalctl -t rkhunter-check` on {{ $labels.origin }},
+            then run `sudo systemctl start homelab-rkhunter-check.service`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#rkhunterscanfailed
       # The failed-unit check: systemd-units-check.sh in the host-maintenance component
       # counts the failed system units every 5 minutes on every host. node-exporter runs without
@@ -349,9 +352,9 @@ groups:
             of the node-exporter pod's `iscsi-sessions` container on {{ $labels.origin }}.
       # A stopped or disabled timer never fails the unit, so this rule alone pages it, 7m later
       # than with no hold.
-      # DECIDED: one page per fault. A poll that fails pages through its own OnFailure hook, and
-      # its SystemdUnitsFailed inhibits this rule. `for: 7m` lets that source fire first at every
-      # phase of the 5-minute systemd-units check, where `for: 5m` could page twice.
+      # DECIDED: one page per fault. A poll that fails is a SystemdUnitsFailed, which inhibits
+      # this rule. `for: 7m` lets that source fire first at every phase of the 5-minute
+      # systemd-units check, where `for: 5m` could page twice.
       - alert: ClaudeTriagePollNotReporting
         expr: |
           (

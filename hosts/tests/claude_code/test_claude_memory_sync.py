@@ -59,4 +59,4 @@ def test_an_empty_source_never_reaches_delete():
         "--delete from an empty or missing store would wipe the far one; the unit must "
         "skip unless the index exists and is non-empty"
     )
-    assert "OnFailure=homelab-retry@%n.service" in rendered
+    assert "X-HomelabRerun=yes" in rendered

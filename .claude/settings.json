@@ -16,6 +16,15 @@
       "Bash(kubectl diff *)",
       "Bash(kubectl wait *)",
       "Bash(kubectl auth *)"
+    ],
+    "deny": [
+      "mcp__claude_ai_Microsoft_365__*",
+      "mcp__claude_ai_Google_Calendar__*",
+      "mcp__claude_ai_Google_Drive__*",
+      "mcp__claude_ai_Google_Docs__*",
+      "mcp__claude_ai_Google_Sheets__*",
+      "mcp__claude_ai_Google_Slides__*",
+      "mcp__claude_ai_Claude_Docs__*"
     ]
   },
   "hooks": {

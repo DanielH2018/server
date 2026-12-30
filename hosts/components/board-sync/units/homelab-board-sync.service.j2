@@ -4,7 +4,8 @@ Description=Resync the Project board with every open issue's state and labels
 After=network-online.target
 Wants=network-online.target
 # The script exits 1 only on the third consecutive failed run, then once a day while it lasts.
-OnFailure=homelab-alert@%n.service
+# SystemdUnitsFailed reports that run. No X-HomelabRerun=: a second start would count as the next
+# failed run, exit 0 and clear the failure before the alert posts.
 
 [Service]
 SyslogLevel=notice

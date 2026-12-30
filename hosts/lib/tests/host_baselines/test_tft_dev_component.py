@@ -4,6 +4,8 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_tft_dev_component.py
 """
 
 import json
+import shutil
+import subprocess
 
 import pytest
 
@@ -61,3 +63,37 @@ def test_the_port_admits_the_pod_cidr_and_both_nodes_and_never_the_lan(
 
     assert sources == {context["k3s_pod_cidr"]} | nodes
     assert context["lan_subnet"] not in sources
+
+
+# Loads the rule as polkitd does, then asks it about each (user, unit, verb) it is handed.
+_POLKIT_HARNESS = """
+const polkit = {addRule: (rule) => (polkit.rule = rule), Result: {YES: "yes"}};
+eval(process.argv[1]);
+const asks = JSON.parse(process.argv[2]);
+console.log(JSON.stringify(asks.map(([user, unit, verb]) => polkit.rule(
+    {id: "org.freedesktop.systemd1.manage-units", lookup: (key) => ({unit, verb})[key]},
+    {user},
+) === "yes")));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_deploy_user_may_restart_the_page_and_nothing_else(package, context):
+    rule = package.files["/usr/share/polkit-1/rules.d/50-tft-dev-restart.rules"][0]
+    user, unit = context["sys_user"], "homelab-tft-dev.service"
+    asks = [
+        (user, unit, "restart"),
+        ("claude", unit, "restart"),
+        (user, unit, "stop"),
+        (user, "homelab-k3s-restart.service", "restart"),
+    ]
+
+    out = subprocess.run(
+        ["node", "-e", _POLKIT_HARNESS, rule.decode(), json.dumps(asks)],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    ).stdout
+
+    assert json.loads(out) == [True, False, False, False]
