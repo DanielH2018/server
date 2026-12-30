@@ -44,10 +44,11 @@ reads them, with `next --milestone "<title>" --json`.
 
 `next` counts the issues it withholds for a date or a blocker on one line,
 `N waiting (deferred/blocked); --waiting to list`, on stderr with `--json` so the array stays
-the free set. `next --waiting` lists them, one line each, as described below. A deferred issue
-is named under a `deferred: #<n> until <date>` line and is not in the batch. Do not dispatch an agent
-at it, and do not clear the date to get at it: the date is the issue's own precondition, such
-as a metric window or a cron that has not fired. When an agent finds an issue is date-gated,
+the free set. `next --waiting` lists them, and `next` does the same when nothing is free. A deferred issue
+reads `deferred: #<n> until <date>`. While other issues are free, do not dispatch at it. When
+nothing else is free, read each dated issue, and run `defer <n> --clear` if its reason is gone
+or can be met today. Go ahead as long as it isn't gated on needing data to make a decision: keep
+a date that waits for measured data. When an agent finds an issue is date-gated,
 `findings.py defer <n> --until <date>` records it, and `next` offers the issue again on that
 date with nothing to clear.
 

@@ -14,7 +14,7 @@ X-HomelabRerun=yes
 # The agent, never root: every path it writes is in the agent's home.
 User={{ claude_code_agent_user }}
 NoNewPrivileges=yes
-# A first run downloads Node and Chromium.
+# A first run downloads Node and @playwright/mcp.
 TimeoutStartSec=30min
 SyslogLevel=notice
 ExecStart=/usr/lib/homelab/claude-agent-browser

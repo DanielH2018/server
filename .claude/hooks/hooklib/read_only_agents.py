@@ -14,12 +14,13 @@ from _hook_common import (
     Unsplittable,
     command_substitutions,
     git_invocation,
+    redirections,
     split_stages,
     strip_shell_keywords,
 )
 from hooklib import read_only_commands as commands
 
-type WrittenPaths = Callable[[str], list[str]]
+type WrittenPaths = Callable[..., list[str]]
 
 _OWN_CHECKOUT = os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -448,9 +449,37 @@ def _stage_problem(
     return check(words[1:])
 
 
+# The text test for a redirect into a variable, for a command the parser cannot read.
 _VARIABLE_REDIRECT = re.compile(r"(?<![<])>[>|]?\s*[\"']?\$")
 # Deeper than any real command nests; past it the text is refused rather than recursed into.
 _MAX_DEPTH = 4
+
+
+def _write_problem(command: str, written_paths: WrittenPaths) -> str | None:
+    """Why the files `command` writes are not all scratch, or None.
+
+    Redirect targets come from the parser, so a quoted `>` is not one. A command the parser
+    cannot read is judged by `written_paths`'s text pattern, `>` and all.
+    """
+    try:
+        targets, bodies = redirections(command)
+    except Unsplittable:
+        paths = written_paths(command)
+        in_variable = bool(_VARIABLE_REDIRECT.search(command))
+    else:
+        paths = [t for t in targets if not t.startswith("$")]
+        paths += written_paths(command, redirects=False)
+        paths += [path for body in bodies for path in written_paths(body)]
+        in_variable = any(t.startswith("$") for t in targets) or any(
+            _VARIABLE_REDIRECT.search(body) for body in bodies
+        )
+    for path in paths:
+        if not _is_scratch(path):
+            return f"redirects output into `{path}`"
+    # A target the hook cannot resolve counts as a write, such as `> $PWD/CLAUDE.md`.
+    if in_variable:
+        return "redirects output into a path held in a shell variable"
+    return None
 
 
 def read_only_reason(
@@ -461,24 +490,21 @@ def read_only_reason(
     Args:
         command: the Bash text.
         repo_root: the directory a relative path resolves against.
-        written_paths: block-protected-bash's redirect detector, passed in to keep it one
-            function.
+        written_paths: block-protected-bash's text detector of written paths, passed in to
+            keep it one function.
         depth: how many `$( )` bodies or `ssh` remote commands deep this text is.
     """
     if depth > _MAX_DEPTH:
         return "nests commands deeper than this hook reads"
-    for path in written_paths(command):
-        if not _is_scratch(path):
-            return f"redirects output into `{path}`"
-    # A target the hook cannot resolve counts as a write, such as `> $PWD/CLAUDE.md`.
-    if _VARIABLE_REDIRECT.search(command):
-        return "redirects output into a path held in a shell variable"
+    problem = _write_problem(command, written_paths)
+    if problem:
+        return problem
     try:
         stages = split_stages(command)
         bodies = command_substitutions(command)
     except Unsplittable as exc:
         if exc.missing:
-            # The redirect check above has already run; the verb checks need the segmenter.
+            # The write check above has already run; the verb checks need the segmenter.
             return None
         return f"cannot be read as shell ({exc.status}), so it cannot be shown to be a read"
     for stage in stages:

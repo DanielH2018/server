@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install a freshly-resolved Renovate, riding out npm's publish window, and run the checks named.
+# Install a Renovate at least a day old and run the checks named.
 #
 # Usage: renovate_config.sh [validate] [extract]   (both when none is named)
 #
@@ -12,28 +12,22 @@
 #
 # Run it from the repository root.
 #
-# WHY THE INSTALL IS RETRIED AND THE CHECKS ARE NOT. Renovate publishes to npm roughly
-# eight times a day. For a few minutes after each publish the registry's `latest` tag already
-# names the new version while its tarball has not reached every CDN edge, so the fetch fails:
+# WHY ONLY A DAY-OLD RELEASE INSTALLS. Renovate publishes to npm roughly eight times a day, and
+# for a while after a publish `latest`, of Renovate or of one of its dependencies, can name a
+# version npm cannot serve yet (ETARGET, or a 404 on the tarball). `--min-release-age=1` makes
+# npm resolve only versions published at least one day ago, for Renovate and every dependency.
 #
-#   npm error 404 Not Found - GET https://registry.npmjs.org/renovate/-/renovate-44.75.0.tgz
-#
-# Such a failure appears 1.5-2 minutes after a publish, and a run six minutes later passes on
-# the same version. That is a transport failure, so the install loops with a backoff. A
-# check failure is the verdict this script exists to deliver, so each check runs once and its
-# exit code is final.
-#
-# WHY AN UNSUPPORTED NODE STOPS AT THE INSTALL. Renovate refuses a Node outside its
-# `engines.node` range, and that range moves with `latest`. `--engine-strict` makes npm refuse
-# the install instead, and npm's EBADENGINE error names the required and the actual Node. That
-# is not a publish window, so the script stops at once without retrying.
+# WHY AN UNSUPPORTED NODE IS NAMED. Renovate refuses a Node outside its `engines.node` range, and
+# that range moves with `latest`. `--engine-strict` makes npm refuse the install, and npm's
+# EBADENGINE error names the required and the actual Node.
 #
 # WHY `renovate@latest` AND NOT A PIN. The validator must match the hosted Mend app that
 # actually consumes the config, which tracks latest; the reasoning is on the `renovate-config`
-# job in .github/workflows/ci.yml. Pinning here would silently defeat that canary.
+# job in .github/workflows/ci.yml. Pinning here would silently defeat that canary. A new Renovate
+# that rejects the config is seen here one day late.
 #
 # Both the PR-scoped job in ci.yml and the daily canary in renovate-config-canary.yml run
-# this script, so the retry protects both and the semantics cannot drift between them.
+# this script, so the semantics cannot drift between them.
 set -euo pipefail
 
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
@@ -41,8 +35,6 @@ if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
   exit 0
 fi
 
-attempts="${RENOVATE_INSTALL_ATTEMPTS:-6}"
-backoff="${RENOVATE_INSTALL_BACKOFF:-60}"
 tmp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 prefix="$tmp/renovate-config-validator"
 checks=("$@")
@@ -61,25 +53,18 @@ done
 
 mkdir -p "$tmp"
 install_log="$tmp/renovate-install.log"
-attempt=1
-until npm install --prefix "$prefix" --engine-strict --no-save --no-package-lock --no-audit \
-  --no-fund renovate@latest >"$install_log" 2>&1; do
+if ! npm install --prefix "$prefix" --engine-strict --min-release-age=1 --no-save \
+  --no-package-lock --no-audit --no-fund renovate@latest >"$install_log" 2>&1; then
   cat "$install_log" >&2
   if grep -q EBADENGINE "$install_log"; then
     echo "::error::renovate@latest does not support Node $(node --version); npm's 'Required'" \
       "line above names the Node it needs. With fnm, run:" \
       "fnm exec --using=<version> -- scripts/validate/renovate_config.sh ${checks[*]}" >&2
-    exit 1
+  else
+    echo "::error::renovate@latest did not install" >&2
   fi
-  if [ "$attempt" -ge "$attempts" ]; then
-    echo "::error::renovate@latest did not install after $attempt attempts" >&2
-    exit 1
-  fi
-  attempt=$((attempt + 1))
-  echo "npm install failed; retrying in ${backoff}s (attempt $attempt of $attempts)." \
-    "A tarball 404 minutes after a Renovate publish is npm's replication window, not a config problem."
-  sleep "$backoff"
-done
+  exit 1
+fi
 cat "$install_log"
 
 status=0

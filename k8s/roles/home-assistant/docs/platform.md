@@ -238,7 +238,7 @@ end the window sooner.
   config volume. Nothing reverts the claim on its own: the operator follows the revert
   runbook in `docs/recovery/drills/volume-snapshot-drills.md`. A revert invalidates a companion-app token minted
   after the snapshot, which forces that device to re-authenticate. No Renovate rule automerges
-  a dockerfile-manager bump, so the base bump waits for a landing. `k8s_autodeploy: true` keeps
+  this role's dockerfile-manager bump, so the base bump waits for a landing. `k8s_autodeploy: true` keeps
   the role off the denylist, so the Renovate agent's lander may land it.
 - **Its snapshot and rollout.** The `home-assistant-snapshot` Job takes the pre-apply
   snapshot, and the Kustomization's `wait` holds the rollout.

@@ -46,4 +46,6 @@ Its virtualenv and uv cache sit in `/var/cache/tft-dev`.
 ## Deploy
 
 `homelab-daniel-box` ships it. To restart it after a Service recreation or a Python change,
-run `sudo systemctl restart homelab-tft-dev.service` on daniel-box (operator-only).
+run `systemctl restart homelab-tft-dev.service` on daniel-box as the deploy user. A polkit rule
+admits that one verb on that one unit
+(`hosts/lib/tests/host_baselines/test_tft_dev_component.py::test_the_deploy_user_may_restart_the_page_and_nothing_else`).

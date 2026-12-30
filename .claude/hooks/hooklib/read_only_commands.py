@@ -188,6 +188,7 @@ def _sed(args: list[str]) -> str | None:
 _AWK_WRITE = re.compile(
     r"system\s*\(|\|\s*(?:getline|\"|\w)|\"\s*\||\bprintf?\b[^;}]*>"
 )
+_AWK_STRING = re.compile(r'"(?:\\.|[^"\\\n])*"')
 
 
 def _awk(args: list[str]) -> str | None:
@@ -195,7 +196,8 @@ def _awk(args: list[str]) -> str | None:
     if problem:
         return problem
     found = _positionals(args, {"-v", "-F"})
-    if found and _AWK_WRITE.search(found[0]):
+    # A `;` or `}` inside a string would otherwise end the `print` before its redirect.
+    if found and _AWK_WRITE.search(_AWK_STRING.sub('""', found[0])):
         return "runs an awk program that writes a file or runs a command"
     return None
 

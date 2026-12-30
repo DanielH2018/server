@@ -7,6 +7,7 @@ from _row_table import Census, Subject, tracked
 
 _PREK = "prek.toml"
 _COMMIT_ONLY = ["pre-commit"]
+_MESSAGE_ONLY = ["commit-msg"]
 _NAMED_REMOTE_HOOK = "trailing-whitespace"
 _MIN_UV_ENTRIES = 15
 _REMOTE_FIXERS = frozenset(
@@ -25,14 +26,19 @@ def _prek_hooks(text: str, *, remote: bool) -> list[dict]:
 
 
 def _stages_offence(subject: Subject) -> list[str]:
-    stages = tomllib.loads(subject.text).get("default_stages")
+    config = tomllib.loads(subject.text)
+    stages = config.get("default_stages")
     problems = [f"default_stages is {stages!r}"] * (stages != _COMMIT_ONLY)
     hooks = _prek_hooks(subject.text, remote=True)
     problems += [
-        f"remote hook {hook.get('id', '?')!r} does not pin stages to pre-commit"
+        f"remote hook {hook.get('id', '?')!r} does not pin its one stage"
         for hook in hooks
-        if hook.get("stages") != _COMMIT_ONLY
+        if hook.get("stages") not in (_COMMIT_ONLY, _MESSAGE_ONLY)
     ]
+    if any(
+        hook.get("stages") == _MESSAGE_ONLY for hook in hooks
+    ) and "commit-msg" not in config.get("default_install_hook_types", []):
+        problems.append("default_install_hook_types does not install commit-msg hooks")
     if _NAMED_REMOTE_HOOK not in [hook.get("id") for hook in hooks]:
         problems.append(
             f"{_NAMED_REMOTE_HOOK} is no longer a remote hook; the census reads the wrong repos"
@@ -90,6 +96,10 @@ def _local_hook(entry: str, priority: int | None = None) -> str:
 _DEFAULT_STAGES = 'default_stages = ["pre-commit"]\n'
 _REMOTE_REPO = '[[repos]]\nrepo = "https://example.invalid/hooks"\nrev = "v1"\n'
 _PINNED_REMOTE = f'{_REMOTE_REPO}[[repos.hooks]]\nid = "trailing-whitespace"\nstages = ["pre-commit"]\n'
+_MESSAGE_HOOK = '[[repos.hooks]]\nid = "m"\nstages = ["commit-msg"]\n'
+_INSTALLS_MESSAGE = (
+    f'{_DEFAULT_STAGES}default_install_hook_types = ["pre-commit", "commit-msg"]\n'
+)
 
 PREK_REMOTE_HOOKS_PIN_THE_COMMIT_STAGE = Census(
     name="every-remote-prek-hook-pins-the-commit-stage",
@@ -97,9 +107,9 @@ PREK_REMOTE_HOOKS_PIN_THE_COMMIT_STAGE = Census(
         "A hook without `stages` runs at EVERY stage, so a `.git/hooks/pre-push` shim an older "
         "`prek install` left behind re-ran every commit hook on push, fixers included. "
         '`default_stages = ["pre-commit"]` closes that for a hook that declares none. It does '
-        "not reach a hook whose upstream manifest declares `stages` itself, as "
-        "pre-commit-hooks does on trailing-whitespace, so a hook from a remote repo states "
-        "its own."
+        "not reach a hook whose manifest declares `stages` itself, as pre-commit-hooks does "
+        "on trailing-whitespace, so a hook from a remote or builtin repo states its own. A "
+        "commit-msg hook runs only where `default_install_hook_types` installs that shim."
     ),
     files=lambda: tracked(_PREK),
     offence=_stages_offence,
@@ -113,8 +123,10 @@ PREK_REMOTE_HOOKS_PIN_THE_COMMIT_STAGE = Census(
             _PREK,
             f'{_DEFAULT_STAGES}{_REMOTE_REPO}[[repos.hooks]]\nid = "b"\nstages = ["pre-commit"]\n',
         ),
+        Subject(_PREK, f"{_DEFAULT_STAGES}{_PINNED_REMOTE}{_MESSAGE_HOOK}"),
     ),
     green=(
+        Subject(_PREK, f"{_INSTALLS_MESSAGE}{_PINNED_REMOTE}{_MESSAGE_HOOK}"),
         Subject(
             _PREK,
             f'{_DEFAULT_STAGES}{_PINNED_REMOTE}[[repos]]\nrepo = "local"\n[[repos.hooks]]\nid = "c"\n',

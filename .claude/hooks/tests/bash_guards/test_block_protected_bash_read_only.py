@@ -116,6 +116,23 @@ FLAGGED = [
     "ghread pr list --state open > CLAUDE.md",
     "ghread run logs 4567 --failed --out CLAUDE.md",
     "ghread pr diff 12 --out=/home/ubuntu/server/CLAUDE.md",
+    # An unquoted redirect, however it is spelled or surrounded.
+    "echo x>CLAUDE.md",
+    "echo 'a > b' 2>CLAUDE.md",
+    "echo x >& CLAUDE.md",
+    "echo x &> CLAUDE.md",
+    "cat <> 'CLAUDE.md'",
+    "{ echo a; } > CLAUDE.md",
+    "cat <<EOF > CLAUDE.md\nbody\nEOF",
+    # A quote inside a substitution or a `$'…'` must not hide the redirect after it.
+    'echo "$(echo \'"\')" > CLAUDE.md',
+    "echo $'\\'' > CLAUDE.md #'",
+    "echo x > $(mktemp)",
+    # A redirect inside quoted or expanded text that does run.
+    'echo "$(echo x > CLAUDE.md)"',
+    "cat <<EOF\n$(echo x > CLAUDE.md)\nEOF",
+    "ssh daniel-server 'echo x > /srv/x'",
+    'awk \'BEGIN{print "a;b" > "CLAUDE.md"}\'',
 ]
 
 CLEAN = [
@@ -158,6 +175,16 @@ CLEAN = [
     "command -v jq",
     "LC_ALL=C sort CLAUDE.md",
     "echo $HOME 2>&1 | head",
+    # A quoted `>` is an argument, not a redirect.
+    "sed 's/<[^>]*>/ /g' README.md",
+    "gh api 'search/issues?q=created:>2026-11-20'",
+    "uv run python scripts/diagnostics/probe.py metrics 'up > 0'",
+    'rg -n "-> $HOME" README.md',
+    "awk '$3 > 100' README.md",
+    "awk '{print \">\"}' README.md",
+    "cat <<'EOF'\n> quoted text\nEOF",
+    "echo $((3 > 2)) > /tmp/n",
+    "grep -c a README.md > >(cat)",
 ]
 
 

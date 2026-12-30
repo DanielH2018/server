@@ -13,7 +13,7 @@ fixture below decrypts SOPS before anything renders.
 Run as the UNIX user `claude`, a service whose `claude_access` is `operator_sessions` skips.
 
 They drive `ui_mcp.sh` over its MCP stdio interface rather than binding a browser in Python.
-That keeps the repo to ONE Chromium — the Node one `@playwright/mcp` already installs — and
+That keeps the repo to ONE browser — the host's Google Chrome, which `ui_mcp.sh` runs — and
 it exercises the surface Claude actually uses, so a break in the wrapper's DNS pin, its
 session minting, or its launch config fails here rather than silently degrading a session.
 

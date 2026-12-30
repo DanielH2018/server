@@ -22,7 +22,7 @@ def quiet_probes(payload: dict | None = None, **overrides: Callable) -> dict:
         "dirty_primary_problems": lambda: [],
         "other_live_sessions": lambda cwd: [],
         "unlabelled_worktree_lines": lambda cwd: [],
-        "stale_worktree_lines": lambda repo: [],
+        "stray_entry_lines": lambda repo: [],
         "remote_fanout_lines": lambda: [],
         **overrides,
     }

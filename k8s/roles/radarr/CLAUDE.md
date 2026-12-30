@@ -32,7 +32,8 @@ when both paths share one mount.
   because the failed image may already have migrated the database. Nothing reverts the claim
   on its own: the operator follows the revert runbook in `docs/recovery/drills/volume-snapshot-drills.md`.
   `k8s_autodeploy: true` still lets Renovate automerge the image bump, which is safe for the
-  same reason: a bad swap can be reverted to the snapshot.
+  same reason: a bad swap can be reverted to the snapshot. The bump is the Dockerfile's `FROM`
+  line, and `renovate.json` has a `dockerfile`-manager rule for radarr that automerges it.
 - **`media-data` is neither snapshotted nor reverted** (`k8s_autodeploy_unreverted_claims`). A
   revert can desync import/rename history from files left in place, recoverable by a library
   rescan.

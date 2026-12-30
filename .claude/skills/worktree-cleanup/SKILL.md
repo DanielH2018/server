@@ -90,10 +90,10 @@ A weekly timer on daniel-box and daniel-server, `homelab-worktree-sweep.timer`, 
 `--require 3 --prune --brief`
 (`hosts/components/worktree-sweep/templates/worktree-sweep.sh.j2`), because a worktree-isolated
 session's git commands are refused against the primary checkout: the sessions that see the
-warning are the ones that cannot clear it. That timer is the only automatic remover. The
-SessionStart banner reports and removes nothing, and the pruner's own SessionStart sweep stays
+warning are the ones that cannot clear it. That timer is the only automatic remover. No
+SessionStart hook lists or removes a tree here, and the pruner's own SessionStart sweep stays
 out of this repo, for the reason in
-`hosts/components/worktree-sweep/templates/worktree-sweep.sh.j2:DECIDED: the banner REPORTS, the weekly timer PRUNES`.
+`hosts/components/worktree-sweep/templates/worktree-sweep.sh.j2:DECIDED: the weekly timer alone PRUNES`.
 
 **Locks.** A lock held by a *running* session is never overridden. A lock whose process is
 gone is ignored, because Claude Code does not release the lock when a session ends — which is

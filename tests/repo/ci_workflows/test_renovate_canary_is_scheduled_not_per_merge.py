@@ -1,10 +1,9 @@
 """The unpinned Renovate config canary runs on a schedule, and the PR-side job still exists.
 
-The push-to-master run of `renovate config validator` is a daily workflow: per-merge buys
-nothing over daily, and the unpinned fetch fails for minutes after each of Renovate's ~8 daily
-npm publishes. Two things must both stay true, and each is easy to lose alone:
+The push-to-master run of `renovate config validator` is a daily workflow, because per-merge
+buys nothing over daily. Two things must both stay true, and each is easy to lose alone:
 
-- ci.yml's job must NOT run on push (or the flake is back), yet MUST still run on a PR, because
+- ci.yml's job must NOT run on push, yet MUST still run on a PR, because
   `renovate config validator` is a required merge context. A job that skipped on PRs too would
   leave every PR waiting on a context that never reports.
 - Something else must carry the canary. Dropping the push trigger without the scheduled
@@ -23,7 +22,7 @@ SCRIPT = "scripts/validate/renovate_config.sh"
 def test_the_pr_job_skips_push_but_not_pull_request():
     condition = str(jobs(load(CI))["renovate-config"].get("if", ""))
     assert "push" in condition, (
-        "renovate-config runs on push again; the publish-window flake is back"
+        "renovate-config runs on push again; the daily canary already checks master"
     )
     # The quoted event name, so the draft arm's `github.event.pull_request.draft` passes.
     assert "'pull_request'" not in condition, (
