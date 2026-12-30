@@ -163,7 +163,8 @@ def deployment(ctx: Context) -> Manifest:
         "kind": "Deployment",
         "metadata": {"name": "qbittorrent", "namespace": ctx["k8s_namespace"]},
         "spec": {
-            # Recreate: the RWO claim is held by the outgoing pod.
+            # Recreate: the RWO claim is held by the outgoing pod, and the VPN killswitch
+            # iptables live in the pod's netns.
             **workload.spec_shell("Recreate"),
             "replicas": 1,
             "selector": {"matchLabels": {"app": "qbittorrent"}},

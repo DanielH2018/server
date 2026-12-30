@@ -307,7 +307,8 @@ def deployment(ctx: Context, name: str, claim: str) -> Manifest:
         "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
         "spec": {
             # ReadWriteOnce PVC: a rolling update would deadlock
-            # on the volume.
+            # on the volume. Each instance also owns the LAN DNS VIP, so redundancy is a
+            # second instance, not a replica.
             **workload.spec_shell("Recreate"),
             "replicas": 1,
             "selector": {"matchLabels": {"app": NAME}},

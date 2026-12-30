@@ -88,8 +88,8 @@ The role's builder passes the file through `flux_components`
 - merges `flux_pod_patch` into each Deployment: `revisionHistoryLimit`, `enableServiceLinks:
   false`, and a pod-level `runAsUser`/`runAsGroup` of 65534, the uid each image declares;
 - states `RollingUpdate` where upstream leaves the strategy implicit. source-controller keeps
-  upstream's `Recreate`, and its row in `tests/k8s/workloads/test_deploy_strategy.py:_RECREATE`
-  is the one exemption;
+  upstream's `Recreate`, although it mounts no claim, so it has a row in
+  `tests/k8s/workloads/test_deploy_strategy.py:_RECREATE_WITHOUT_A_CLAIM`;
 - sets each pod's class from `containers_list | tier_priority_class('flux')`, so the `flux`
   entry's `tier: platform` gives `homelab-critical`, below the system classes like every
   homelab tier;
