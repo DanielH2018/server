@@ -21,7 +21,6 @@ files:
   - {shared: longhorn_failed_restores_logic.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_failed_restores_logic.py, mode: "0755"}
   - {shared: longhorn_objects.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_objects.py, mode: "0755"}
   - {shared: longhorn_restore_drill_stamps.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_restore_drill_stamps.py, mode: "0755"}
-  - {shared: longhorn_skipped_volumes_logic.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_skipped_volumes_logic.py, mode: "0755"}
   - {src: tmpfiles.d/homelab-k3s-host-checks.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-k3s-host-checks.conf}
   - {src: units/homelab-longhorn-backup-health.service.j2, dst: /usr/lib/systemd/system/homelab-longhorn-backup-health.service}
   - {src: units/homelab-disk-health.service.j2, dst: /usr/lib/systemd/system/homelab-disk-health.service}

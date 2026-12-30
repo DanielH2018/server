@@ -2,8 +2,7 @@
 
 Ported verbatim from longhorn-backup-health.sh.j2's eight `add()` checks. Checks 9 and 10 —
 the filesystem trim's evidence and liveness — live in longhorn_cron_evidence_logic.py
-under the same contract. Check 11, the weekly
-volumes a RecurringJob skipped, lives in longhorn_skipped_volumes_logic.py. Check 12, k3s's
+under the same contract. Check 12, k3s's
 S3 etcd snapshots, lives in longhorn_etcd_s3_logic.py. Check 13, a volume that failed its restore
 test and the retry, lives in longhorn_failed_restores_logic.py. Split from
 the I/O shell (host-side kubectl reads, stamp-file reads): this

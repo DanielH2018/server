@@ -89,7 +89,7 @@ def test_reader_pages_when_the_trim_cronjob_is_gone(tmp_path):
 
 
 def test_reader_pages_naming_a_volume_the_trim_failed_on(tmp_path):
-    """Check 9 through the real pod-log read, which the trim arm shares with check 11."""
+    """Check 9 through the real pod-log read."""
     failed = (
         f'[pod/trim-1-abcde/trim] time="{_rfc3339(NOW - 30)}" level=error '
         'msg="Failed to run volume job" job=trim volume=pvc-web-data\n'
@@ -221,40 +221,6 @@ def test_reader_does_not_count_an_errored_backup_as_a_copy(tmp_path):
     out = run_reader(tmp_path, STUB_BACKUPS=json.dumps(listing))
 
     assert "no offsite copy at all: default/weekly-data" in out, out
-
-
-def test_reader_pages_naming_a_weekly_volume_its_job_skipped(tmp_path):
-    """Check 11 through the real log read: a skip after the volume's last backup goes DOWN.
-
-    The green path is the clean half: the same fixture with no skip line in the pod logs is UP.
-    """
-    skip = (
-        "[pod/weekly-backup-d4-1-abcde/weekly-backup-d4] "
-        f'time="{_rfc3339(NOW - 30)}" level=warning '
-        'msg="Cannot create job for pvc-weekly-data volume in state attached"\n'
-    )
-
-    out = run_reader(tmp_path, STUB_POD_LOGS=skip)
-
-    assert verdict(out).startswith("down\t"), out
-    assert "default/weekly-data (weekly-backup-d4" in out, out
-
-
-def test_reader_ignores_a_daily_volume_its_job_skipped(tmp_path):
-    """The reader builds check 11's scope from the weekly shards only, so a daily skip stays UP.
-
-    The next night's run closes a daily skip; see `DECIDED: only weekly-tier volumes are
-    checked` in longhorn_skipped_volumes_logic.py.
-    """
-    skip = (
-        "[pod/daily-backup-1-abcde/daily-backup] "
-        f'time="{_rfc3339(NOW - 30)}" level=warning '
-        'msg="Cannot create job for pvc-web-data volume in state attached"\n'
-    )
-
-    out = run_reader(tmp_path, STUB_POD_LOGS=skip)
-
-    assert verdict(out).startswith("up\t"), out
 
 
 def test_reader_names_each_problem_class_once_ahead_of_its_verdict(tmp_path):

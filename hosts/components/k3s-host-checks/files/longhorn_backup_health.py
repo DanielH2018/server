@@ -57,7 +57,6 @@ from lib.longhorn_lib import longhorn_cron_evidence_logic as cron_evidence
 from lib.longhorn_lib import longhorn_etcd_s3_logic as etcd_s3
 from lib.longhorn_lib import longhorn_failed_restores_logic as restores
 from lib.longhorn_lib import longhorn_restore_drill_stamps as drill_stamps
-from lib.longhorn_lib import longhorn_skipped_volumes_logic as skipped
 
 
 def _require_env(name: str) -> str:
@@ -438,10 +437,6 @@ def main(now: float | None = None) -> int:
     coverage_rows = [
         (b.volume, b.created, b.job) for b in backups.completed(backup_list or [])
     ]
-    # Check 11's scope: the weekly-shard volumes on an armed target, as volume -> claim. The
-    # daily tier is left out on purpose: `DECIDED: only weekly-tier volumes are checked` in
-    # longhorn_skipped_volumes_logic.py.
-    weekly_watched: dict[str, str] = {}
     # Check 13's map from a PVC name, which the drill's stamps use, to its volume. It is empty when
     # the backup list was not read, and the check then reports the days as unknown.
     volume_by_pvc: dict[str, str] = {}
@@ -469,10 +464,6 @@ def main(now: float | None = None) -> int:
         rows = _parse_volume_rows(rows_raw)
         volumes_by_job[job] = [vol for vol, *_ in rows]
         volume_by_pvc |= {claim.rpartition("/")[2]: vol for vol, _, claim, _, _ in rows}
-        if job.startswith(backups.WEEKLY_SHARD_PREFIX):
-            for vol, _created, claim, target, _tier_since in rows:
-                if (target or backups.B2_TARGET) not in disarmed_set:
-                    weekly_watched[vol] = claim
         logic.check_tier(
             result,
             rows,
@@ -544,8 +535,7 @@ def main(now: float | None = None) -> int:
     classes.close("failed-restore")
 
     # Longhorn keeps each RecurringJob's newest pod (history limit 1), so this one read holds the
-    # last run of every RecurringJob: check 11 reads the backup jobs' skips from it and check 9
-    # the trim's failures. `--tail=-1` because kubectl's default with a selector is the last 10
+    # last run of every RecurringJob, and check 9 reads the trim's failures from it. `--tail=-1` because kubectl's default with a selector is the last 10
     # lines, and the skips are written at the top of a run. `--ignore-errors` because a pod whose
     # container is still starting answers with an error, and failing the whole read on it would
     # page DOWN at random on a run's first seconds. That narrows `DECIDED: a kubectl fetch that
@@ -573,14 +563,6 @@ def main(now: float | None = None) -> int:
             (4, "could not read the trim CronJob — a trim failure has no reader")
         )
     classes.close("trim")
-
-    if backup_list is not None and pod_log is not None:
-        skipped_problem = skipped.check_skipped_weekly_volumes(
-            skipped.parse_skipped_volumes(pod_log), weekly_watched, coverage_rows
-        )
-        if skipped_problem:
-            problems.append(skipped_problem)
-    classes.close("skipped-weekly")
 
     # ── check 12: k3s's native etcd snapshots reach S3 ───────────────────────────────────
     etcd_age_s = _check_etcd_s3_snapshot(problems, now_s)
