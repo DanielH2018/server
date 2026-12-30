@@ -107,8 +107,8 @@ The last stages of
 ## The renderer's restart checksum rolls each workload when a ConfigMap it mounts changes
 
 The Loki Deployment mounts `loki-homelab-config` and `loki-homelab-rules`. The Alloy
-DaemonSet mounts `loki-homelab-config` only, so a config edit rolls both and a rules edit
-rolls Loki alone.
+DaemonSet mounts `loki-homelab-alloy-config` alone. So a `loki.yaml` or rules edit rolls Loki,
+and a `config.alloy` edit rolls Alloy.
 
 ## What the role persists, who reads it, and how Flux rolls it
 

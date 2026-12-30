@@ -60,11 +60,11 @@ def alloy_config() -> str:
     naming the ConfigMap key that went missing.
     """
     for _role, _tpl, doc in rendered_role_docs("loki-homelab"):
-        if doc.get("kind") == "ConfigMap":
-            config = (doc.get("data") or {}).get("config.alloy")
+        if doc.get("kind") == "ConfigMap" and "config.alloy" in doc["data"]:
+            config = doc["data"]["config.alloy"]
             assert config, (
-                "loki-homelab's ConfigMap carries no config.alloy — the Alloy pod mounts "
-                "this key, so nothing below is the pipeline that runs"
+                "loki-homelab's config.alloy is empty — the Alloy pod mounts this key, so "
+                "nothing below is the pipeline that runs"
             )
             return config
     raise AssertionError(

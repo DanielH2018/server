@@ -25,7 +25,7 @@ _SELECTOR_LINE_FILTER = re.compile(r"(\|=|\|~|!=|!~)\s*" + _STRING)
 @cache
 def alloy_config() -> str:
     for _role, _tpl, doc in rendered_role_docs("loki-homelab"):
-        if doc.get("kind") == "ConfigMap":
+        if doc.get("kind") == "ConfigMap" and "config.alloy" in doc["data"]:
             return doc["data"]["config.alloy"]
     raise AssertionError(
         "loki-homelab renders no ConfigMap carrying a config.alloy key"
