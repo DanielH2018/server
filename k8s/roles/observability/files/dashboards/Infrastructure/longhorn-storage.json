@@ -554,20 +554,6 @@
                 }
               }
             ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Namespace"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "auto"
-                }
-              }
-            ]
           }
         ]
       },
@@ -610,17 +596,16 @@
           "options": {
             "excludeByName": {
               "Time": true,
+              "pvc_namespace": true,
               "volume": true
             },
             "indexByName": {
-              "Value": 2,
-              "pvc": 0,
-              "pvc_namespace": 1
+              "Value": 1,
+              "pvc": 0
             },
             "renameByName": {
               "Value": "Hours since last backup",
-              "pvc": "PVC",
-              "pvc_namespace": "Namespace"
+              "pvc": "PVC"
             }
           }
         }
@@ -675,20 +660,6 @@
                 }
               }
             ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Namespace"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "auto"
-                }
-              }
-            ]
           }
         ]
       },
@@ -731,17 +702,16 @@
           "options": {
             "excludeByName": {
               "Time": true,
+              "pvc_namespace": true,
               "volume": true
             },
             "indexByName": {
-              "Value": 2,
-              "pvc": 0,
-              "pvc_namespace": 1
+              "Value": 1,
+              "pvc": 0
             },
             "renameByName": {
               "Value": "Hours since last backup",
-              "pvc": "PVC",
-              "pvc_namespace": "Namespace"
+              "pvc": "PVC"
             }
           }
         }

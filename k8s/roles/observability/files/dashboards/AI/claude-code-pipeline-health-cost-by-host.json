@@ -46,6 +46,7 @@
             "excludeByName": {
               "Time": true,
               "__name__": true,
+              "instance": true,
               "job": true
             }
           }

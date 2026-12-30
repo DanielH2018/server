@@ -90,24 +90,28 @@ about 2 hours does not restart the age. Prometheus cannot see an inhibit, so eac
 whose target is a warning has a copy in `templates/config/alertmanager.yml.j2` that holds
 the escalation.
 
-The `loki-homelab` ruler never writes `ALERTS`, so the Prometheus rule does not escalate a warning
-from the log store. `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` carries its own
-`WarningUnresolved` rule for a log warning that a person has to fix, that can stay true for days,
-and that no other alert escalates (`tests/services/alertmanager/test_log_warning_escalation.py`).
+The `loki-homelab` ruler never writes `ALERTS`. monitor-bridge reads the ruler's firing alerts each
+cycle and serves them as `homelab_log_alert`
+(`k8s/roles/monitor-bridge/files/log_alerts.py:firing`). `WarningUnresolved` has a second arm that
+reads that series for the log warnings it names one by one: `LokiSecurityLogSilent`,
+`TftAssistantCrawlFailing`, `KarakeepTaggingFailing`, `ConfigarrSyncLoggedError` and
+`CloudflareDdnsUpdateFailing`. The other log warnings do not escalate.
 
-- The rule repeats the warning's expression as of now and as of 12h, 24h, 36h and 48h ago. Where
-  the window is a day or more, it takes 24h and 48h ago alone. It sums over pods, because a rollout
-  renames them.
-- It does not use `for: 48h`. Loki 3.7.11's ruler cannot restore the `for:` state of a rule that
-  carries labels, so every Loki restart would start the 48 hours again.
-- An inhibit holds the warning while its copy fires. The Prometheus escalation leaves its own
-  warning posting.
-- The other log warnings do not escalate.
+- The arm counts the series' samples of the last 48 hours against `up` of the `monitor-bridge` job,
+  so a gap of about 2 hours does not restart the age, and minutes with monitor-bridge down do not
+  count.
+- The series carries no `machine` or `job` of the rule's own, so the page for a silent security log
+  does not name the log. The warning, which keeps posting beside the page, does.
+- Only a warning with no `for:` belongs in the arm. A `for:` starts again at each Loki restart.
+- `CrowdsecRefreshFailing` has `for: 2h`, so `homelab-logs.yaml` carries a `WarningUnresolved` rule
+  of its own for it. That rule repeats the warning's expression as of now and as of 12h, 24h, 36h
+  and 48h ago, and it sums over pods, because a rollout renames them. An inhibit holds the warning
+  while that rule fires.
+- `tests/services/alertmanager/test_log_warning_escalation.py` fails on a second copy, and on a
+  named warning that gains a `for:`.
 
-The Alert History board and `probe.py alerts` show log alerts all the same. monitor-bridge reads the
-ruler's firing alerts each cycle and serves them as `homelab_log_alert`
-(`k8s/roles/monitor-bridge/files/log_alerts.py:firing`). The name is its own, so the escalation rule,
-the deploy soak and `probe.py health`, which read `ALERTS`, do not count them.
+The Alert History board and `probe.py alerts` show log alerts from the same series. The name is its
+own, so the deploy soak and `probe.py health`, which read `ALERTS`, do not count them.
 
 ## Wired-link and updater rules
 

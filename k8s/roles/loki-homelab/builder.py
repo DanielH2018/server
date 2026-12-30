@@ -11,7 +11,7 @@ ALLOY_STORAGE = "/var/lib/alloy-positions"
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "alloy-daemonset.yaml": alloy(ctx),
-        "configmap.yaml": [configmap(ctx)],
+        "configmap.yaml": [configmap(ctx), alloy_configmap(ctx)],
         "deployment.yaml": [deployment(ctx)],
         "ingressroute-push.yaml": [push_route(ctx)],
         "ingressroute.yaml": [read_route(ctx)],
@@ -25,10 +25,20 @@ def configmap(ctx: Context) -> Manifest:
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": {"name": "loki-homelab-config", "namespace": ctx["k8s_namespace"]},
-        "data": {
-            "loki.yaml": payload(ctx, "config/loki.yaml.j2"),
-            "config.alloy": payload(ctx, "config/config.alloy.j2"),
+        "data": {"loki.yaml": payload(ctx, "config/loki.yaml.j2")},
+    }
+
+
+def alloy_configmap(ctx: Context) -> Manifest:
+    """A ConfigMap of its own, so a collector edit rolls Alloy and leaves Loki running."""
+    return {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {
+            "name": "loki-homelab-alloy-config",
+            "namespace": ctx["k8s_namespace"],
         },
+        "data": {"config.alloy": payload(ctx, "config/config.alloy.j2")},
     }
 
 
@@ -145,10 +155,7 @@ def deployment(ctx: Context) -> Manifest:
                     "volumes": [
                         {
                             "name": "loki-homelab-config",
-                            "configMap": {
-                                "name": "loki-homelab-config",
-                                "items": [{"key": "loki.yaml", "path": "loki.yaml"}],
-                            },
+                            "configMap": {"name": "loki-homelab-config"},
                         },
                         {
                             "name": "loki-homelab-rules",
@@ -288,12 +295,7 @@ def alloy(ctx: Context) -> list[Manifest]:
                         "volumes": [
                             {
                                 "name": "alloy-config",
-                                "configMap": {
-                                    "name": "loki-homelab-config",
-                                    "items": [
-                                        {"key": "config.alloy", "path": "config.alloy"}
-                                    ],
-                                },
+                                "configMap": {"name": "loki-homelab-alloy-config"},
                             },
                             {"name": "alloy-varlog", "hostPath": {"path": "/var/log"}},
                             {

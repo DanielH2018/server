@@ -1,5 +1,5 @@
 // Grafana Alloy config for the cluster log shipper. builder.py renders it into the
-// loki-homelab ConfigMap as `config.alloy`, which builder.py:alloy's DaemonSet reads on both nodes.
+// loki-homelab-alloy-config ConfigMap as `config.alloy`, which builder.py:alloy's DaemonSet reads on both nodes.
 //
 // The labels this file emits are a contract: the LogQL selectors of monitor-bridge, terraria-stats,
 // valheim-stats and the Grafana dashboards select on `job`, `container`, `pod`, `namespace`,
@@ -143,6 +143,22 @@ loki.process "pods" {
     stage.drop {
       expression          = "^\\{\"time\":\"[^\"]*\",\"level\":\"info\",\"message\":\"HTTP API\",\"module\":\"http\",(?:\"[a-zA-Z]+\":\"[^\"]*\",)*\"method\":\"(?:GET|HEAD)\",\"path\":\"[^\"]*\",\"statusCode\":2[0-9][0-9],"
       drop_counter_reason = "zot_routine_read"
+    }
+    // zot writes this info line for each password login, and the tagger logs in on every request.
+    stage.drop {
+      expression          = "^\\{\"time\":\"[^\"]*\",\"level\":\"info\",\"message\":\"user profile successfully set\",\"identity\":\"homelab-writer\","
+      drop_counter_reason = "zot_writer_login"
+    }
+  }
+
+  // Both Loki stores set `deletion_mode: disabled`, and Loki then logs this `err` twice for each
+  // query part, at warn and at error. The expression takes the whole field, so any other error of
+  // Loki's still ships.
+  stage.match {
+    selector = "{container=\"loki\"}"
+    stage.drop {
+      expression          = " err=\"(?:rpc error: code = Unknown desc = )?deletion is not available for this tenant\"$"
+      drop_counter_reason = "loki_delete_disabled"
     }
   }
 
@@ -419,6 +435,19 @@ local.file_match "k8s_audit" {
 
 loki.source.file "k8s_audit" {
   targets    = local.file_match.k8s_audit.targets
+  forward_to = [loki.process.k8s_audit.receiver]
+}
+
+// Drop the deploy tool's dry-run requests: a patch by Flux's kustomize-controller whose first
+// query parameter is `dryRun=All`. They change nothing. Its real patches and every other
+// account's requests ship, and the file on the node keeps every request. The expression keys on
+// the audit event's field order: `requestURI`, `verb`, then the user.
+loki.process "k8s_audit" {
   forward_to = [loki.write.homelab.receiver]
+
+  stage.drop {
+    expression          = "\"requestURI\":\"[^\"?]*\\?dryRun=All(?:\\\\u0026[^\"]*)?\",\"verb\":\"patch\",\"user\":\\{\"username\":\"system:serviceaccount:flux-system:kustomize-controller\","
+    drop_counter_reason = "flux_dry_run_audit"
+  }
 }
 {% endif %}

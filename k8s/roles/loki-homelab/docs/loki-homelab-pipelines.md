@@ -66,8 +66,16 @@ run at warn in their own config instead.
 zot writes one info `HTTP API` line for each request, and kubelet probes and image pulls make most of
 them GETs. The `zot_routine_read` drop takes the info lines of a GET or HEAD that zot answered 2xx.
 The tagger's PUT and DELETE lines, a refused or missing read, the garbage-collection lines, warnings
-and errors still ship, so a removal is still checked in Loki. `kubectl logs` holds every line until
-the kubelet rotates it. The same test holds each shape.
+and errors still ship, so a removal is still checked in Loki. zot also writes an info line for each
+password login, and the `zot_writer_login` drop takes the tagger's. `kubectl logs` holds every line
+until the kubelet rotates it. The same test holds each shape.
+
+## Loki's refused deletion lookup
+
+Both Loki stores set `deletion_mode: disabled`. Each query then asks the compactor for delete
+requests, which refuses, and Loki logs that at warn and at error for each query part. The
+`loki_delete_disabled` drop takes a line whose whole `err` field is that refusal, so every other
+error of Loki's ships. The same test holds it both ways.
 
 ## Host lines and the `program` label
 
@@ -108,6 +116,15 @@ is the diagnosis to look up, and the alert reads the lock itself
 (`hosts/components/k3s-server/templates/kubelet-shutdown-lock-check.sh.j2`), because kubelet logs
 nothing on success. `tests/k8s/alloy/test_alloy_ships_k3s_log.py` runs the filter over real line
 shapes and holds the path to the `k3s_log_file` both k3s host components carry.
+
+## The API server's audit log
+
+The audit log ships as `{job="k8s-audit"}` from daniel-box. The `loki.process "k8s_audit"` stage
+drops one kind of line: a patch by Flux's kustomize-controller whose first query parameter is
+`dryRun=All`, which changes nothing. Its real patches and every other account's requests ship, and
+the apiserver's own file on daniel-box keeps every request for about a day. The drop counts as
+`flux_dry_run_audit` in `loki_process_dropped_lines_total`.
+`tests/k8s/alloy/test_alloy_drops_routine_success_lines.py` holds it both ways.
 
 ## auditd's log
 
