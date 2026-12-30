@@ -78,7 +78,9 @@ A bad apply here detaches volumes under every stateful service while host probes
     `longhorn-driver-deployer.yaml` also sets the four `CSI_*_REPLICA_COUNT` variables, which
     the deployer reads to size the four csi-* sidecar Deployments.
     `tests/longhorn/test_longhorn_control_plane_resources.py::test_the_driver_deployer_patch_sets_every_csi_sidecar_replica_count`
-    holds the four to one count, above one and below upstream's three.
+    holds three of them to one count, above one and below upstream's three, and
+    `csi-snapshotter` to none, because the cluster installs no Kubernetes snapshot type. Raise it
+    before you install one.
   - `longhorn-manager-update-strategy.yaml` rolls the manager DaemonSet one pod at a time
     instead of upstream's `maxUnavailable: 100%`. The manager pods serve the
     admission webhook every claim's dry run calls, so one pod keeps serving it through a
