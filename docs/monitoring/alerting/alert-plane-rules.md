@@ -139,6 +139,14 @@ rule that reads it owns its absence, and it follows the rules for the write and 
 Every producer writes the same HELP and TYPE lines for these. node_exporter drops a family whose
 lines differ from an earlier file's. Detail gauges may follow, with HELP and TYPE lines of their own.
 
+**The cause of a down verdict.** A check names it with a fixed short word, and the library writes
+it as `homelab_check_detail{check="<check>",detail="<word>"}` while the verdict is down. A shell
+check sets `CHECK_CAUSES`, and a Python check passes `causes=`. A word never holds free text or a
+file name, because the alert prints it in Discord. `CheckFailed`, `AideCheckFailed` and
+`RkhunterScanFailed` print the words as `Cause:` at the start of their description, and
+`LonghornBackupHealthFailed` names the word in its summary. `aide-check`, `rkhunter-check`,
+`checkout-sync` and `longhorn-backup-health` write one.
+
 **The write.** Take the verdict, then the timestamp, then write the file, then send any off-site
 ping, so a slow ping cannot age the timestamp. Write to a temporary file in the same directory
 whose name does not end in `.prom`, set mode 0644, then rename it. The collector runs as an unprivileged uid

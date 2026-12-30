@@ -22,7 +22,7 @@ import pytest
 from _helpers import REPO
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, run, write_exec
-from _aide_check_run import _textfile, verdict_of
+from _aide_check_run import _causes, _textfile, verdict_of
 
 SCRIPT = ("components", "integrity-scans", "rkhunter-check.sh.j2")
 LAST_WEEK = 1790733721
@@ -153,9 +153,9 @@ def test_a_warning_pushes_down_naming_the_first(tmp_path):
 
 def test_each_verdict_is_written_to_the_textfile_with_the_tiles_deadline(tmp_path):
     """The liveness path that outlives Kuma: clean writes 1, a warning writes 0."""
-    for name, rc, log, success in (
-        ("clean", 0, _log(), "1"),
-        ("warning", 1, _log(warnings=WARNINGS), "0"),
+    for name, rc, log, success, causes in (
+        ("clean", 0, _log(), "1", []),
+        ("warning", 1, _log(warnings=WARNINGS), "0", ["warning"]),
     ):
         root = tmp_path / name
         root.mkdir()
@@ -163,6 +163,7 @@ def test_each_verdict_is_written_to_the_textfile_with_the_tiles_deadline(tmp_pat
         series = _textfile(root, "rkhunter-check")
         assert series["homelab_check_success"] == success, name
         assert series["homelab_check_deadline_seconds"] == "612000"
+        assert _causes(root, "rkhunter-check") == causes, name
 
 
 @pytest.mark.parametrize(

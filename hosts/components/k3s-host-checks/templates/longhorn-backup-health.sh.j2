@@ -145,16 +145,8 @@ recheck_if_down "$STATUS"
 SUCCESS=0
 [[ "$STATUS" == "up" ]] && SUCCESS=1
 # One series per problem class on a down verdict, so a second problem opens its own alert.
+export CHECK_CAUSES="${DETAILS[*]}"
 DETAIL_LINES=()
-if [[ "$STATUS" == "down" && -n "${DETAILS[*]}" ]]; then
-  DETAIL_LINES+=(
-    "# HELP homelab_check_detail 1 for each problem class the check's last down verdict named."
-    "# TYPE homelab_check_detail gauge"
-  )
-  for detail in "${DETAILS[@]}"; do
-    DETAIL_LINES+=("homelab_check_detail{check=\"longhorn-backup-health\",detail=\"${detail}\"} 1")
-  done
-fi
 # LonghornRestoreTestFailed names the volume and the days from this series.
 if [[ "$STATUS" == "down" && -n "${FAILED_RESTORES[*]}" ]]; then
   DETAIL_LINES+=(

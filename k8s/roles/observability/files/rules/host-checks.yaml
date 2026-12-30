@@ -176,6 +176,9 @@ groups:
         annotations:
           summary: '{{ $labels.origin }}: the weekly AIDE check failed or found an unexplained change.'
           description: >-
+            {{ with printf "homelab_check_detail{check='%s',origin='%s'}" $labels.check $labels.origin
+            | query }}Cause: {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }}, {{ end
+            }}{{ $s.Labels.detail }}{{ end }}. {{ end -}}
             aide-check on {{ $labels.origin }} ended with status=down: an unexplained file change,
             an AIDE error, or a held lock. Run `journalctl -t aide-check` on {{ $labels.origin }}.
             Once every path is reviewed, run `sudo /usr/lib/homelab/aide-check --accept`, then `sudo
@@ -191,6 +194,9 @@ groups:
         annotations:
           summary: '{{ $labels.origin }}: the weekly rkhunter scan warned or did not complete.'
           description: >-
+            {{ with printf "homelab_check_detail{check='%s',origin='%s'}" $labels.check $labels.origin
+            | query }}Cause: {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }}, {{ end
+            }}{{ $s.Labels.detail }}{{ end }}. {{ end -}}
             rkhunter-check.sh on {{ $labels.origin }} ended with status=down: rkhunter raised a
             warning, a suspect file or a possible rootkit, or the scan wrote no summary. Read
             /var/log/rkhunter.log and `journalctl -t rkhunter-check` on {{ $labels.origin }}, then

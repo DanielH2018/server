@@ -80,14 +80,21 @@ def test_the_check_textfile_declares_what_homelab_check_lib_declares(tmp_path):
     (tmp_path / "py").mkdir()
     (tmp_path / "sh").mkdir()
     host_lib.write_check_textfile(
-        tmp_path / "py" / "c.prom", "c", success=True, deadline_s=60, started=0, now=5
+        tmp_path / "py" / "c.prom",
+        "c",
+        success=False,
+        deadline_s=60,
+        started=0,
+        now=5,
+        causes=["a", "b"],
     )
     subprocess.run(
-        ["bash", "-c", f'source "{CHECK_LIB}" && write_check_textfile c 1 5 60'],
+        ["bash", "-c", f'source "{CHECK_LIB}" && write_check_textfile c 0 5 60'],
         env={
             **os.environ,
             "TEXTFILE_DIR": str(tmp_path / "sh"),
             "CHECK_DURATION_S": "5",
+            "CHECK_CAUSES": "a b",
         },
         check=True,
         timeout=30,

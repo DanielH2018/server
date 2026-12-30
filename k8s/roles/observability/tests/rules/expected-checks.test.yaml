@@ -217,6 +217,11 @@ tests:
         values: '0+60x400'
       - series: 'homelab_check_deadline_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x400'
+      # Two cause words for 6 minutes, so the description names them at 5m and not at 15m.
+      - series: 'homelab_check_detail{check="disk-health", detail="over-threshold", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x6'
+      - series: 'homelab_check_detail{check="disk-health", detail="df-failed", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x6'
       - series: 'homelab_check_expected_deadline_seconds{check="ucf-dist", severity="warning", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '10800x400'
       - series: 'homelab_check_success{check="ucf-dist", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -253,8 +258,9 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the disk-health check failed.'
               description: >-
-                Watches the root disk. Down means its use is over the threshold or df failed.
-                Read `journalctl -u homelab-disk-health` on daniel-box.
+                Cause: df-failed, over-threshold. Watches the root disk. Down means its use is over
+                the threshold or df failed. Read `journalctl -u homelab-disk-health` on
+                daniel-box.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 15m
         alertname: CheckFailed

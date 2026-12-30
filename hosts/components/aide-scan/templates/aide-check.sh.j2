@@ -202,6 +202,9 @@ UNEXPLAINED_MAX_LINES=500
 # long DOWN stays inside journald's default burst of 10000 lines.
 DETAIL_MAX_ENTRIES=50
 
+# The word each down verdict below sets, which the alert prints. write_check_textfile reads it.
+export CHECK_CAUSES=""
+
 # Logs the verdict, then writes the textfile the host-checks rules read. The log line is
 # unconditional, so a DOWN leaves a durable record in syslog and Loki beside the textfile. NOTICE
 # rather than INFO — journald here caps MaxLevelStore=notice, so an info line is dropped from the
@@ -270,6 +273,7 @@ if ! flock -n 8; then
     exit 1
   fi
   STATUS=down
+  CHECK_CAUSES=still-running
   MSG="the previous aide-check run still holds ${LOCK_FILE}, so this week's check did not start; ps -C aide shows how long it has run"
   report || exit 1
   exit 0
@@ -790,13 +794,16 @@ elif ((RC >= 1 && RC <= 7)); then
   # Entry lines the parser cannot read are never judged, so they must not read as "all explained".
   if [[ -z "$ADDED" || -z "$REMOVED" || -z "$CHANGED" ]] || ((ENTRIES != ADDED + REMOVED + CHANGED)); then
     STATUS=down
+    CHECK_CAUSES=unreadable-report
     MSG="aide-check read ${ENTRIES} entries from a report that counts ${COUNTS}, so the report is not in the format it parses and nothing was judged (exit ${RC}, run ${RUN_TIME}); compare the entry lines journalctl -t aide-check shows with SUMMARY_WIDTH in aide-check"
   # A classifier that fails has judged nothing, so it must not read as "all explained".
   elif ! UNEXPLAINED=$(unexplained_entries); then
     STATUS=down
+    CHECK_CAUSES=classify-failed
     MSG="aide completed, but classifying its differences failed, so none was judged: ${COUNTS} (exit ${RC}, run ${RUN_TIME}); run aide-check by hand to see the error"
   elif [[ -n "$UNEXPLAINED" ]]; then
     STATUS=down
+    CHECK_CAUSES=unexplained-changes
     UNEXPLAINED_COUNT=$(printf '%s\n' "$UNEXPLAINED" | wc -l)
     printf '%s\n' "$UNEXPLAINED" \
       | awk -v max="$UNEXPLAINED_MAX_LINES" 'NR <= max { print "unexplained: " $0 }' \
@@ -812,6 +819,7 @@ elif ((RC >= 1 && RC <= 7)); then
   fi
 else
   STATUS=down
+  CHECK_CAUSES=aide-error
   # The first line that names an error, else the first line of output at all.
   DETAIL=$(printf '%s\n' "$REPORT" | awk '!found && tolower($0) ~ /error/ { sub(/^[[:space:]]+/, ""); print; found = 1 }')
   [[ -n "$DETAIL" ]] || DETAIL=$(printf '%s\n' "$REPORT" | awk '!found && NF { sub(/^[[:space:]]+/, ""); print; found = 1 }')
