@@ -68,7 +68,7 @@ def _expected(name: str) -> dict:
         "spec": {
             "sourceRef": {"kind": "OCIRepository", "name": "homelab"},
             "path": f"./cluster/{name}",
-            "interval": "10m",
+            "interval": "30m",
             "retryInterval": "2m",
             "timeout": TIMEOUT,
             "prune": True,

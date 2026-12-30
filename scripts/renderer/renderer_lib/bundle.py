@@ -219,7 +219,7 @@ def tag_kustomization(
     spec: dict = {
         "sourceRef": {"kind": "OCIRepository", "name": ROOT},
         "path": f"./{CLUSTER_DIR}/{tag}",
-        "interval": "10m",
+        "interval": "30m",
         "retryInterval": "2m",
         "timeout": timeout,
         "prune": prune,
