@@ -1,4 +1,4 @@
-"""Two census rows over what a role ships under `files/`.
+"""Three census rows over what a role ships under `files/`.
 
 `test_census_rows_roles.py` runs them with its own rows.
 """
@@ -28,6 +28,25 @@ def _dashboard_offence(subject: Subject) -> list[str]:
     if exporter.dump(json.loads(subject.text)) == subject.text:
         return []
     return ["is not in the form export_grafana_dashboards.dump writes"]
+
+
+def _switched_off(subject: Subject) -> list[str]:
+    """Each panel with a `hide: true` query that no expression query could read."""
+    top = json.loads(subject.text)["panels"]
+    return [
+        f"panel {panel['title']!r} holds a switched-off query; delete it"
+        for panel in [*top, *(inner for row in top for inner in row.get("panels", []))]
+        if any(target.get("hide") for target in panel.get("targets", []))
+        and not any(
+            target.get("datasource", {}).get("uid") == "__expr__"
+            for target in panel["targets"]
+        )
+    ]
+
+
+def _queries(*targets: dict) -> Subject:
+    panel = {"title": "CPU", "targets": list(targets)}
+    return Subject("board.json", json.dumps({"panels": [panel]}))
 
 
 ROLE_PYTHON_HAS_TESTS = Census(
@@ -71,5 +90,28 @@ DASHBOARDS_IN_EXPORTER_FORM = Census(
             f"{_DASHBOARDS}/Infrastructure/docker-and-system-monitoring.json",
             f"{_DASHBOARDS}/Logs/logs.json",
         }
+    ),
+)
+
+NO_DASHBOARD_QUERY_IS_SWITCHED_OFF = Census(
+    name="no-dashboard-query-is-switched-off",
+    reason=(
+        "Grafana neither runs nor draws a query with `hide: true`, so it is dead text that "
+        "reads as something the panel shows. A query that an expression query computes "
+        "from is the one hidden query that does work."
+    ),
+    files=lambda: tracked(f"{_DASHBOARDS}/*.json"),
+    offence=_switched_off,
+    red=(_queries({"expr": "up", "hide": True}),),
+    green=(
+        _queries({"expr": "up", "hide": False}),
+        _queries(
+            {"expr": "up", "hide": True},
+            {"datasource": {"uid": "__expr__"}, "expression": "$A * 2"},
+        ),
+    ),
+    min_matches=20,
+    must_find=frozenset(
+        {f"{_DASHBOARDS}/Infrastructure/docker-and-system-monitoring.json"}
     ),
 )

@@ -385,7 +385,7 @@ sudo k3s kubectl -n system-upgrade delete job \
   -l kustomize.toolkit.fluxcd.io/name=system-upgrade-verify
 ```
 
-Flux re-creates them within 10 minutes. The check passed when `kubectl -n system-upgrade logs` of
+Flux re-creates them within 30 minutes. The check passed when `kubectl -n system-upgrade logs` of
 each Job says `its k3s binary matches`. A Job that fails turns `flux/system-upgrade-verify` red and
 holds promotion.
 

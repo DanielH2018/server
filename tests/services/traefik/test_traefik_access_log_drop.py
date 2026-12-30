@@ -60,11 +60,11 @@ def alloy_config() -> str:
     naming the ConfigMap key that went missing.
     """
     for _role, _tpl, doc in rendered_role_docs("loki-homelab"):
-        if doc.get("kind") == "ConfigMap":
-            config = (doc.get("data") or {}).get("config.alloy")
+        if doc.get("kind") == "ConfigMap" and "config.alloy" in doc["data"]:
+            config = doc["data"]["config.alloy"]
             assert config, (
-                "loki-homelab's ConfigMap carries no config.alloy — the Alloy pod mounts "
-                "this key, so nothing below is the pipeline that runs"
+                "loki-homelab's config.alloy is empty — the Alloy pod mounts this key, so "
+                "nothing below is the pipeline that runs"
             )
             return config
     raise AssertionError(
@@ -167,7 +167,9 @@ def test_the_drop_is_scoped_to_the_access_log_sidecar_only(alloy_config):
     FILE directly, and only the sidecar's stdout copy passes through this pipeline.
     """
     # A drop at the loki.process level applies to every pod log; indentation is the nesting here.
-    for line in alloy_config.splitlines():
+    pods = alloy_config.split('loki.process "pods" {', 1)[1].split("\n}\n", 1)[0]
+    assert "stage.drop" in pods
+    for line in pods.splitlines():
         if line.lstrip().startswith("stage.drop"):
             assert line.startswith("    stage.drop"), (
                 "a stage.drop outside stage.match would apply to every k8s pod log"

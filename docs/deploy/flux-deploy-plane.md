@@ -122,12 +122,14 @@ true. A rule about suspension therefore matches `suspended="true"`.
 
 ### The reconcile rate
 
-**Each promotion and each expired 10-minute interval starts a reconcile.** The Kustomizations
+**Each promotion and each expired 30-minute interval starts a reconcile.** The Kustomizations
 all follow the one `OCIRepository` `homelab`. Each `promote` run pushes
 `sha-<commit>` with the revision `master@sha1:<commit>`, so the digest changes even when the
 bundle does not. When `prod` moves, the Kustomize controller reconciles every Kustomization, and
-the reconcile restarts its 10-minute interval. The interval fires only when no promotion
-lands within 10 minutes of the last one. This is accepted as a cost of the one-artifact
+the reconcile restarts its 30-minute interval. The interval fires only when no promotion
+lands within 30 minutes of the last one, so a change made by hand in the cluster is undone
+within 30 minutes. The root Kustomization `homelab`, which applies only the Kustomizations,
+keeps a 10-minute interval. The extra reconciles are accepted as a cost of the one-artifact
 design. Flux reconciles every Kustomization whose source revision changes, and it has no
 setting that skips a Kustomization whose path is unchanged. Scoping the reconciles would need
 one source per tag. `verify` does not need the extra reconciles, because it expects statuses

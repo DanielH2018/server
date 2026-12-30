@@ -16,7 +16,7 @@ Four tables:
    that met the `ContainerCPUThrottled` rule's condition: both of its gates, `THROTTLED` and
    `THROTTLED_CORES`, over the pod's summed containers in one window. The table therefore
    explains that alert after the fact.
-4. Each PVC's fill and its projected days to full.
+4. Each PVC's fill and its projected days to full. A `RETENTION_BOUND` claim has no day count.
 
 A report, not a verdict: it exits 0 once every query answered, and 75 when one did not.
 """
@@ -71,6 +71,9 @@ NEAR_LIMIT = 0.80
 REQUEST_SLACK = 0.25
 UNDER_REQUEST = 0.5
 
+# Prometheus's time and size retention stop this claim's growth, so a straight line through the last
+# 7 days names a full date that never comes.
+RETENTION_BOUND = frozenset({("observability", "prometheus-data")})
 CENSUS_PRIORITY_CLASSES = frozenset(SERVICE_TIERS.values())
 # A pod that ran in the window but is gone keeps its p95 series, so the join reads pod_info over the
 # window.
@@ -439,7 +442,11 @@ def format_pvcs(
     rows = []
     for key in used:
         if capacity.get(key):
-            days = days_to_full(used[key], capacity[key], growth.get(key))
+            days = (
+                None
+                if key in RETENTION_BOUND
+                else days_to_full(used[key], capacity[key], growth.get(key))
+            )
             rows.append((used[key] / capacity[key], key, days))
     rows.sort(key=lambda r: (-r[0], r[1]))
     width = max([len("namespace/pvc"), *(len("/".join(r[1])) for r in rows)]) + 2

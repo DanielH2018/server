@@ -105,7 +105,7 @@ and neither Loki nor lokitool parses them the same way. A selector with a `| jso
 valid to both and crash-loops the DaemonSet. `alloy validate` never builds the components, so it
 misses an error only the build finds. `alloy run` builds them, and
 a config it rejects at the initial load ends the process. The script renders the role's
-ConfigMap and boots the pinned Alloy on the `config.alloy` key for `ALLOY_LOAD_SECONDS`. An
+Alloy ConfigMap and boots the pinned Alloy on its `config.alloy` key for `ALLOY_LOAD_SECONDS`. An
 exit before then fails the check, and a process still running after it passes.
 `discovery.kubernetes` gets a kubeconfig (`ALLOY_KUBECONFIG`) because the run has no
 service-account token to read, which shifts the line number of any error after that block by
@@ -214,7 +214,7 @@ LOKI_GROUP_FLOOR = frozenset({"homelab-logs"})
 # lokitool's arguments before the rule file. `--dry-run` keeps lint from rewriting the file.
 LOKITOOL_ARGS = ("rules", "lint", "--dry-run")
 
-ALLOY_CONFIGMAP = "loki-homelab-config"
+ALLOY_CONFIGMAP = "loki-homelab-alloy-config"
 ALLOY_CONFIG_KEY = "config.alloy"
 # A config Alloy rejects ends the process in under a second, so the window only bounds the passing
 # case.
@@ -512,7 +512,7 @@ def rendered_loki_rule_keys() -> tuple[list[str], set[str]]:
 
 
 def rendered_alloy_config() -> str:
-    """The `config.alloy` key of loki-homelab's rendered `loki-homelab-config` ConfigMap.
+    """The `config.alloy` key of loki-homelab's rendered `loki-homelab-alloy-config` ConfigMap.
 
     Raises:
         RuntimeError: the role failed to render or the ConfigMap carries no such key.

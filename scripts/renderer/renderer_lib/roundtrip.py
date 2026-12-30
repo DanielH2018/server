@@ -99,7 +99,7 @@ def find_flux() -> str:
 def kustomization_file(name: str, substitute: Mapping[str, str] | None) -> str:
     """A throwaway Flux Kustomization `name`, with `postBuild.substitute` only when given."""
     spec: dict = {
-        "interval": "10m",
+        "interval": "30m",
         "path": "./",
         "prune": True,
         "sourceRef": {"kind": "GitRepository", "name": FLUX_NAMESPACE},
