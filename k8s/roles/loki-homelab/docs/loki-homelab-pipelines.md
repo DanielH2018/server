@@ -117,6 +117,15 @@ is the diagnosis to look up, and the alert reads the lock itself
 nothing on success. `tests/k8s/alloy/test_alloy_ships_k3s_log.py` runs the filter over real line
 shapes and holds the path to the `k3s_log_file` both k3s host components carry.
 
+## The API server's audit log
+
+The audit log ships as `{job="k8s-audit"}` from daniel-box. The `loki.process "k8s_audit"` stage
+drops one kind of line: a patch by Flux's kustomize-controller whose first query parameter is
+`dryRun=All`, which changes nothing. Its real patches and every other account's requests ship, and
+the apiserver's own file on daniel-box keeps every request for about a day. The drop counts as
+`flux_dry_run_audit` in `loki_process_dropped_lines_total`.
+`tests/k8s/alloy/test_alloy_drops_routine_success_lines.py` holds it both ways.
+
 ## auditd's log
 
 auditd's log ships as `{job="audit"}` on each node. It carries the records of the Claude Code

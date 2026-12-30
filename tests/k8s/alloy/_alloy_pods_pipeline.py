@@ -2,7 +2,8 @@
 
 `ship(container, line)` returns a line as Loki stores it, so a redaction test asserts on what
 ships rather than restating an expression. `dropped_by(container, line)` names the
-`stage.drop` that discards a line, or None when it ships. `pod_level(line)` returns the `level`
+`stage.drop` that discards a line, in the pods block or a named one, or None when it
+ships. `pod_level(line)` returns the `level`
 the pipeline attaches to a line. The stages are parsed out of the rendered config: a
 stage at the top of the block applies to every container, and one inside a
 `stage.match` applies where the selector does. Alloy compiles each expression as RE2; Python's
@@ -74,24 +75,27 @@ def _attribute(block: str, name: str) -> str:
     return _unquote(m.group(1))
 
 
+def _process_block(process: str) -> str:
+    header = f'loki.process "{process}"'
+    found = [inner for name, inner in _blocks(alloy_config()) if name == header]
+    assert len(found) == 1, f"expected exactly one {header} block"
+    return found[0]
+
+
 def _pods_block() -> str:
-    pods = [
-        inner
-        for name, inner in _blocks(alloy_config())
-        if name == 'loki.process "pods"'
-    ]
-    assert len(pods) == 1, 'expected exactly one loki.process "pods" block'
-    return pods[0]
+    return _process_block("pods")
 
 
 _LINE_STAGES = ("stage.replace", "stage.drop")
 
 
 @cache
-def _line_stages() -> list[tuple[str, str | None, re.Pattern, str]]:
+def _line_stages(
+    process: str = "pods",
+) -> list[tuple[str, str | None, re.Pattern, str]]:
     """Every (kind, selector or None, expression, replacement or drop reason) in config order."""
     stages = []
-    for name, inner in _blocks(_pods_block()):
+    for name, inner in _blocks(_process_block(process)):
         if name in _LINE_STAGES:
             scoped = [(name, None, inner)]
         elif name == "stage.match":
@@ -169,14 +173,18 @@ def ship(container: str, line: str, namespace: str = "homelab") -> str:
     return line
 
 
-def dropped_by(container: str, line: str, namespace: str = "homelab") -> str | None:
+def dropped_by(
+    container: str, line: str, namespace: str = "homelab", process: str = "pods"
+) -> str | None:
     """The `drop_counter_reason` of the stage that discards `line`, or None when it ships.
+
+    `process` names the `loki.process` block, for a source that carries no pod labels.
 
     Replace and drop stages run in config order, so a drop sees the line as the replaces before
     it left it.
     """
     labels = {"container": container, "namespace": namespace}
-    for kind, selector, pattern, value in _line_stages():
+    for kind, selector, pattern, value in _line_stages(process):
         if not _selector_applies(selector, labels, line):
             continue
         if kind == "stage.drop":

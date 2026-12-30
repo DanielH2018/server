@@ -435,6 +435,19 @@ local.file_match "k8s_audit" {
 
 loki.source.file "k8s_audit" {
   targets    = local.file_match.k8s_audit.targets
+  forward_to = [loki.process.k8s_audit.receiver]
+}
+
+// Drop the deploy tool's dry-run requests: a patch by Flux's kustomize-controller whose first
+// query parameter is `dryRun=All`. They change nothing. Its real patches and every other
+// account's requests ship, and the file on the node keeps every request. The expression keys on
+// the audit event's field order: `requestURI`, `verb`, then the user.
+loki.process "k8s_audit" {
   forward_to = [loki.write.homelab.receiver]
+
+  stage.drop {
+    expression          = "\"requestURI\":\"[^\"?]*\\?dryRun=All(?:\\\\u0026[^\"]*)?\",\"verb\":\"patch\",\"user\":\\{\"username\":\"system:serviceaccount:flux-system:kustomize-controller\","
+    drop_counter_reason = "flux_dry_run_audit"
+  }
 }
 {% endif %}

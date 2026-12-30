@@ -258,3 +258,37 @@ def test_a_routine_info_line_is_dropped(source, line):
 def test_a_change_a_warning_or_a_failure_still_ships(source, line):
     container, namespace = source
     assert dropped_by(container, line, namespace) is None
+
+
+_FLUX_ACCOUNT = "system:serviceaccount:flux-system:kustomize-controller"
+
+
+def _audit_patch(user: str, query: str) -> str:
+    return (
+        '{"kind":"Event","apiVersion":"audit.k8s.io/v1","level":"Metadata",'
+        '"auditID":"57a09462-3df6-4683-a3a6-9c88d1190dfe","stage":"ResponseComplete",'
+        f'"requestURI":"/api/v1/namespaces/homelab/configmaps/x?{query}","verb":"patch",'
+        f'"user":{{"username":"{user}","groups":["system:authenticated"]}},'
+        '"responseStatus":{"metadata":{},"code":200}}'
+    )
+
+
+_DRY_RUN = r"dryRun=All\u0026fieldManager=kustomize-controller\u0026force=true"
+_APPLY = r"fieldManager=kustomize-controller\u0026force=true"
+
+
+def test_a_dry_run_of_the_deploy_tool_is_dropped():
+    line = _audit_patch(_FLUX_ACCOUNT, _DRY_RUN)
+    assert dropped_by("", line, process="k8s_audit") == "flux_dry_run_audit"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        _audit_patch(_FLUX_ACCOUNT, _APPLY),
+        _audit_patch("system:admin", _DRY_RUN),
+    ],
+    ids=["a-real-change-by-the-same-account", "a-dry-run-by-anyone-else"],
+)
+def test_every_other_audit_request_ships(line):
+    assert dropped_by("", line, process="k8s_audit") is None
