@@ -2,8 +2,7 @@
 
 All three hosts can move from Ubuntu 24.04 to 26.04.1 LTS. They move one at a time:
 daniel-server, then daniel-box, with daniel-pi on its own at any time after daniel-server,
-following *Upgrading a host's Ubuntu
-release* in [`docs/deploy/host-packages.md`](../deploy/host-packages.md). Two PRs remain: one moves the Pi's
+following *Upgrading Ubuntu* in [`docs/recovery/upgrades/ubuntu-upgrade.md`](../recovery/upgrades/ubuntu-upgrade.md). Two PRs remain: one moves the Pi's
 Docker source, and one retires 24.04. The upgrade itself is operator-only. This page records
 the answers the procedure rests on, then the sequence.
 
