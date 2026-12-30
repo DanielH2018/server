@@ -7,4 +7,4 @@
 
 Daily tier volumes (`k3s_longhorn_r2_volumes`): `homelab/traefik-acme`, `homelab/authelia-config`, `homelab/zigbee2mqtt-data`, `homelab/home-assistant-config`, `homelab/n8n-export`, `homelab/vaultwarden-data`, `homelab/airflow-postgres-data-19`.
 
-B2 backups are armed (`k3s_longhorn_backup_armed`); the daily B2 budget is 16 backups (`k3s_longhorn_daily_backup_budget`).
+B2 backups are armed (`k3s_longhorn_backup_armed`).

@@ -100,8 +100,7 @@ def etcd_snapshot_secret(ctx: Context, r2_endpoint: str) -> Manifest:
     """The Secret k3s reads its etcd snapshot upload settings from.
 
     k3s reads it from kube-system at each scheduled snapshot, so a missing Secret costs an
-    upload, never a boot. It shares the bucket, endpoint and folder with the
-    `etcd-snapshot-offbox` cron, so both write one `etcd-snapshots/offbox-*` prefix.
+    upload, never a boot.
     """
     return {
         "apiVersion": "v1",

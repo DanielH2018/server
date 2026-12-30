@@ -17,8 +17,8 @@ Usage: longhorn_backup_health.py   (takes no arguments; -h/--help prints this te
 Not run by hand: /usr/lib/homelab/longhorn-backup-health.sh (rendered from
 templates/longhorn-backup-health.sh.j2, a timer every 10 minutes) exports every setting and
 calls it. It refuses to start unless the shim exported all of them: LONGHORN_BACKUP_NAMESPACE,
-LONGHORN_BACKUP_KUBECTL, LONGHORN_BACKUP_KUBECTL_TIMEOUT_S, the LONGHORN_*_MAX_AGE_HOURS and
-LONGHORN_DAILY_BACKUP_BUDGET thresholds, LONGHORN_RESTORE_DRILL_* (namespace and ages),
+LONGHORN_BACKUP_KUBECTL, LONGHORN_BACKUP_KUBECTL_TIMEOUT_S, the LONGHORN_*_MAX_AGE_HOURS
+thresholds, LONGHORN_RESTORE_DRILL_* (namespace and ages),
 and LONGHORN_ETCD_DROP_IN.
 
 It takes no arm flag and no schedule from the shim. Each backup target's arm state comes from the
@@ -57,7 +57,6 @@ from lib.longhorn_lib import longhorn_cron_evidence_logic as cron_evidence
 from lib.longhorn_lib import longhorn_etcd_s3_logic as etcd_s3
 from lib.longhorn_lib import longhorn_failed_restores_logic as restores
 from lib.longhorn_lib import longhorn_restore_drill_stamps as drill_stamps
-from lib.longhorn_lib import longhorn_skipped_volumes_logic as skipped
 
 
 def _require_env(name: str) -> str:
@@ -97,7 +96,6 @@ kubectl = host_lib.kubectl_runner(KUBECTL_BIN, NAMESPACE, TIMEOUT)
 MAX_AGE_HOURS = _require_int_env("LONGHORN_BACKUP_MAX_AGE_HOURS")
 WEEKLY_MAX_AGE_HOURS = _require_int_env("LONGHORN_WEEKLY_BACKUP_MAX_AGE_HOURS")
 ERROR_MAX_AGE_HOURS = _require_int_env("LONGHORN_BACKUP_ERROR_MAX_AGE_HOURS")
-DAILY_BACKUP_BUDGET = _require_int_env("LONGHORN_DAILY_BACKUP_BUDGET")
 # The drill's stamp ConfigMap lives in the drill's namespace, so it gets its own runner.
 DRILL_NAMESPACE = _require_env("LONGHORN_RESTORE_DRILL_NAMESPACE")
 drill_kubectl = host_lib.kubectl_runner(KUBECTL_BIN, DRILL_NAMESPACE, TIMEOUT)
@@ -131,8 +129,7 @@ def _parse_volume_rows(raw: str) -> list[tuple[str, str, str, str, str]]:
     return rows
 
 
-# rc == 0 with empty output is not a failure: it is the ordinary answer for most tier selectors and
-# for the r2 volume set.
+# rc == 0 with empty output is not a failure: it is the ordinary answer for most tier selectors.
 #
 # DECIDED: a kubectl fetch that fails is a DOWN with a reason, not an empty result, because an empty
 # result makes an API-server timeout or RBAC drift read as a healthy backup plane.
@@ -210,21 +207,6 @@ def _fetch_backups_json(problems: list[tuple[int, str]]) -> list[dict] | None:
 
 def _fetch_jobs_json(problems: list[tuple[int, str]]) -> list[dict] | None:
     return _fetch_items(problems, "failed-jobs", "get", "jobs.batch", "-o", "json")
-
-
-def _fetch_r2_volumes(problems: list[tuple[int, str]]) -> set[str] | None:
-    out = _fetch_text(
-        problems,
-        "r2 volume set",
-        "get",
-        "volumes.longhorn.io",
-        "-o",
-        'jsonpath={range .items[?(@.spec.backupTargetName=="%s")]}{.metadata.name}'
-        '{" "}{end}' % backups.R2_TARGET,
-    )
-    if out is None:
-        return None
-    return set(out.split())
 
 
 def _fetch_drill_stamps(
@@ -438,10 +420,6 @@ def main(now: float | None = None) -> int:
     coverage_rows = [
         (b.volume, b.created, b.job) for b in backups.completed(backup_list or [])
     ]
-    # Check 11's scope: the weekly-shard volumes on an armed target, as volume -> claim. The
-    # daily tier is left out on purpose: `DECIDED: only weekly-tier volumes are checked` in
-    # longhorn_skipped_volumes_logic.py.
-    weekly_watched: dict[str, str] = {}
     # Check 13's map from a PVC name, which the drill's stamps use, to its volume. It is empty when
     # the backup list was not read, and the check then reports the days as unknown.
     volume_by_pvc: dict[str, str] = {}
@@ -469,10 +447,6 @@ def main(now: float | None = None) -> int:
         rows = _parse_volume_rows(rows_raw)
         volumes_by_job[job] = [vol for vol, *_ in rows]
         volume_by_pvc |= {claim.rpartition("/")[2]: vol for vol, _, claim, _, _ in rows}
-        if job.startswith(backups.WEEKLY_SHARD_PREFIX):
-            for vol, _created, claim, target, _tier_since in rows:
-                if (target or backups.B2_TARGET) not in disarmed_set:
-                    weekly_watched[vol] = claim
         logic.check_tier(
             result,
             rows,
@@ -490,23 +464,6 @@ def main(now: float | None = None) -> int:
     if uncovered_problem:
         problems.append(uncovered_problem)
     classes.close("tier-coverage")
-
-    # ── check 5: recent-backup budget ─────────────────────────────────────────────────────
-    day_ago_s = now_s - 86400
-    r2_volumes = _fetch_r2_volumes(problems)
-    # recent_n is only printed on the green summary, so the 0 after a failed fetch is never
-    # reported.
-    recent_n = 0
-    if backup_list is not None and r2_volumes is not None:
-        recent_n, recent_bytes = logic.compute_recent_backups(
-            [(b.volume, b.created, b.size) for b in backup_list], r2_volumes, day_ago_s
-        )
-        budget_problem = logic.check_recent_budget(
-            recent_n, recent_bytes, DAILY_BACKUP_BUDGET
-        )
-        if budget_problem:
-            problems.append(budget_problem)
-    classes.close("backup-budget")
 
     # ── check 6: failed jobs ──────────────────────────────────────────────────────────────
     job_items = _fetch_jobs_json(problems)
@@ -544,13 +501,12 @@ def main(now: float | None = None) -> int:
     classes.close("failed-restore")
 
     # Longhorn keeps each RecurringJob's newest pod (history limit 1), so this one read holds the
-    # last run of every RecurringJob: check 11 reads the backup jobs' skips from it and check 9
-    # the trim's failures. `--tail=-1` because kubectl's default with a selector is the last 10
-    # lines, and the skips are written at the top of a run. `--ignore-errors` because a pod whose
-    # container is still starting answers with an error, and failing the whole read on it would
-    # page DOWN at random on a run's first seconds. That narrows `DECIDED: a kubectl fetch that
-    # fails is a DOWN with a reason` above for one pod's log only, whose lines go unseen for that
-    # tick; a failed call as a whole still exits nonzero and is reported.
+    # last run of every RecurringJob, and check 9 reads the trim's failures from it. `--tail=-1`
+    # because kubectl's default with a selector is the last 10 lines. `--ignore-errors` because a
+    # pod whose container is still starting answers with an error, and failing the whole read on
+    # it would page DOWN at random on a run's first seconds. That narrows `DECIDED: a kubectl fetch
+    # that fails is a DOWN with a reason` above for one pod's log only, whose lines go unseen for
+    # that tick; a failed call as a whole still exits nonzero and is reported.
     pod_log = _fetch_text(
         problems,
         "recurring-job pod logs",
@@ -574,14 +530,6 @@ def main(now: float | None = None) -> int:
         )
     classes.close("trim")
 
-    if backup_list is not None and pod_log is not None:
-        skipped_problem = skipped.check_skipped_weekly_volumes(
-            skipped.parse_skipped_volumes(pod_log), weekly_watched, coverage_rows
-        )
-        if skipped_problem:
-            problems.append(skipped_problem)
-    classes.close("skipped-weekly")
-
     # ── check 12: k3s's native etcd snapshots reach S3 ───────────────────────────────────
     etcd_age_s = _check_etcd_s3_snapshot(problems, now_s)
     classes.close("etcd-s3")
@@ -592,8 +540,6 @@ def main(now: float | None = None) -> int:
         disarmed_targets=disarmed_targets,
         age_s=age_s,
         checked=result.checked,
-        recent_n=recent_n,
-        daily_backup_budget=DAILY_BACKUP_BUDGET,
         suppressed=result.suppressed,
         graced_new=result.graced_new,
         graced_new_vols=result.graced_new_vols,

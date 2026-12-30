@@ -5,9 +5,7 @@ the real implementations, defined HERE rather than beside their callers: `secret
 is the entry point, so a default imported from it would be a cycle — and, when that file runs
 as `__main__`, a second copy of the module under a second name. **This module names
 `secret_rotation` nowhere**, at import time or later, which is what makes it a leaf every
-other module in the package can import. The one fact both files hold is the tier table, and
-each spells the literal out; `DEFAULT_TIER_DAYS` below says why, and which test holds the two
-equal.
+other module in the package can import.
 """
 
 import datetime as dt
@@ -21,7 +19,6 @@ import yaml
 
 
 from lib import secret_store, yaml_fast
-from lib.git import git
 from lib.repo_paths import REPO as _REPO_PATH
 from secrets_mgmt.secrets_lib.registry_model import (
     Registry,
@@ -32,11 +29,6 @@ from secrets_mgmt.secrets_lib.registry_model import (
 # `str`, because every consumer builds paths with os.path.join.
 REPO = str(_REPO_PATH)
 REGISTRY_FILE = os.path.join(REPO, "secrets", "secret_rotation.yml")
-
-
-def run_git(*args: str) -> str:
-    """Run `git <args>` in the repo and return its stdout."""
-    return git(*args, cwd=REPO).stdout
 
 
 def today() -> dt.date:
@@ -64,21 +56,17 @@ def load_registry(path: str | os.PathLike = REGISTRY_FILE) -> Registry:
 _HEADER = """\
 # Secret rotation registry — MANAGED by scripts/secrets_mgmt/secret_rotation.py.
 # Plaintext on purpose (names + dates + tiers only, never values).
-# Run `secret_rotation.py sync` after adding or removing a secret, and
-# after committing a rotation: it moves a row to the date git shows the value last changed.
-# You MAY edit a `tier` to override classification (sync preserves it); don't hand-edit
+# `secret.py set` adds a new secret's row and dates a value it rewrites for the same readers.
+# Run `secret_rotation.py sync` after removing a secret.
+# You MAY edit a `tier` to override classification (both preserve it); don't hand-edit
 # `last_rotated` — `record` sets it to a date only the operator knows (an app-side rotation),
 # and `rename` carries a row to a new name. The audit and the Secrets page read dates from here
 # alone.
 # Tiers: assisted|internal|external|external-90d|pinned|ignore. `audit --check` refuses any other.
-# `source: record` marks a key whose value SOPS only RECORDS — the app holds the credential and
-# nothing in the tree writes it there, so `secret.py set` alone rotates nothing and the deploy reads
-# green either way. Change the credential in the app first, then record it here.
-# docs/deploy/secret-rotation.md names each key's mechanism. sync preserves the field.
 """
 
 
-def save_registry(reg: Registry, path: str = REGISTRY_FILE) -> None:
+def save_registry(reg: Registry, path: str | os.PathLike = REGISTRY_FILE) -> None:
     """Write `reg` back to the registry, managed header first and keys sorted."""
     body = yaml.safe_dump(dump_registry(reg), sort_keys=True, default_flow_style=False)
     with open(path, "w") as fh:
@@ -86,9 +74,8 @@ def save_registry(reg: Registry, path: str = REGISTRY_FILE) -> None:
         fh.write(body)
 
 
-# `secret_rotation.py` assigns the same table AS A LITERAL because gen_doc_fragments.py reads it
-# with `ast.literal_eval`; a test holds them equal. MappingProxyType because a frozen dataclass
-# rejects a mutable default.
+# Each tier's rotation cadence in days, or None for a tier with none. The generated tier table
+# reads it too. MappingProxyType because a frozen dataclass rejects a mutable default.
 DEFAULT_TIER_DAYS = MappingProxyType(
     {
         "assisted": 365,
@@ -105,7 +92,6 @@ DEFAULT_TIER_DAYS = MappingProxyType(
 class RotationTools:
     """Every boundary the rotation tool crosses, so a test replaces a field not a module."""
 
-    git: Callable[..., str] = run_git
     today: Callable[[], dt.date] = today
     load_registry: Callable[..., Registry] = load_registry
     save_registry: Callable[..., None] = save_registry

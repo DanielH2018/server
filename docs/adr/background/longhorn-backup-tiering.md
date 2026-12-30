@@ -107,8 +107,11 @@ cap, before any new data moved. Drain a backlog directly against the B2 API befo
 target, because a delete is Class A and unmetered.
 
 With 16 MiB blocks, the worst weekday projected on 2026-08-20 costs about 220 Class C, against 2,100 (the cap less
-a 400 reserve). Backup health also warns above `k3s_longhorn_daily_backup_budget`, which is 16
-B2 backups in 24 hours. It is a tripwire on growth, not a cost limit.
+a 400 reserve).
+
+Nothing counts backups against the caps. B2's per-class counters are Partner-tier only, so never
+publish a figure derived from logs as a fraction of a cap. `B2Unreachable` reports a cap once B2
+refuses a call, and the `longhorn-seed` CronJob starts at most four backups a day.
 
 ### Which backups `retain` prunes
 
@@ -126,7 +129,7 @@ removes them. It does a dry run by default.
 The hand-made mode waits until the volume holds `--seed-floor` (default 2) completed backups that
 carry a job label. It takes `--claim`, which spends Class C one volume at a time. It keeps a backup
 taken after the job rotation started, as a deliberate recovery point.
-`scripts/backup/seed_volume_backup.py` labels its seeds with the owning job, so the job prunes them.
+The `longhorn-seed` CronJob labels its seeds with the owning job, so the job prunes them.
 
 A rebuilt volume leaves its old chain on a deleted volume, which `--apply-deleted-volumes`
 deletes. It does not check that the new volume has a backup, so check that first. The dry run
@@ -260,9 +263,8 @@ The steps here start at 2. Step 1 was a test against a scratch bucket, described
 [Locked Backup Buckets](../0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) locks the B2 weekly bucket
 with per-object Object Lock retentions and the R2 etcd snapshots with a bucket lock rule. It
 leaves the R2 daily tier unlocked. The B2 bucket has file lock enabled and **no default
-retention**: the daily sweep sets each object's retention. monitor-bridge's `b2_object_lock`
-row reads the B2 setting once a day and fires `B2ObjectLockOff`, a warning, until steps 2 and
-2a are both done. monitor-bridge's `r2_etcd_lock` row proves the R2 rule by its effect once a
+retention**: the daily sweep sets each object's retention. The sweep also reads the B2 setting,
+and fails until steps 2, 2a and 2b are done. monitor-bridge's `r2_etcd_lock` row proves the R2 rule by its effect once a
 day, and fires `R2EtcdLockNotHolding`, a warning, until step 3 is done. *The R2 lock canary*
 below says how.
 
@@ -289,19 +291,17 @@ b2 bucket get daniel-server-kopia
 ```
 
 The second command's `fileLockConfiguration` must read `"isFileLockEnabled": true` and a
-`defaultRetention` whose `mode` is `null`. `B2ObjectLockOff` clears within about an hour,
-only once the Longhorn key can read the setting, which is step 2a. If the row reads
-`key bypasses governance`, the Longhorn key holds `bypassGovernance`: mint a key without it,
-then rotate `longhorn_b2_key_id` and `longhorn_b2_application_key`. If it reads
-`default retention set`, remove the default at once with
+`defaultRetention` whose `mode` is `null`. The sweep's line in `journalctl -t b2-retention` names
+what it finds wrong. If it reads `the key holds bypassGovernance`, the Longhorn key is not bound
+by any lock: mint a key without that capability, then rotate `longhorn_b2_key_id` and
+`longhorn_b2_application_key`. If it reads `default retention`, remove the default at once with
 `b2 bucket update --default-retention-mode none daniel-server-kopia`.
 
 ### Step 2a: let the Longhorn key read the bucket's lock setting
 
-The `b2_object_lock` row and the daily sweep both read the lock setting with the Longhorn key
-(`longhorn_b2_key_id`, which monitor-bridge mounts as `B2_PROBE_KEY_ID`). If that key lacks
-`readBucketRetentions`, the row reads `lock unreadable` and the sweep prints
-`declined: the key cannot read the bucket's Object Lock setting` whatever the bucket's state.
+The daily sweep reads the lock setting with the Longhorn key (`longhorn_b2_key_id`). If that key
+lacks `readBucketRetentions`, the sweep prints
+`blocked: the key cannot read the bucket's Object Lock setting` whatever the bucket's state.
 B2 cannot add a capability to a key, so mint a new one and rotate both SOPS keys to it.
 
 Steps 2a and 2b share one key and one rotation, so the new key also holds
@@ -325,8 +325,7 @@ the new one.
 
 **Until this step is done, no B2 object is locked.** With no default retention, the sweep is
 the only thing that sets a lock, and it is blocked until the key it reads holds
-`writeFileRetentions`. A green `b2_object_lock` row means the bucket is set up, not that any
-object is locked. The sweep reads the Longhorn key: the operator chose it over a separate
+`writeFileRetentions`. The sweep reads the Longhorn key: the operator chose it over a separate
 sweep key, and
 the [Locked Backup Buckets](../0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) record's *`writeFileRetentions` lets a leaked key lock objects for good* records the cost.
 So step 2b is step 2a with `writeFileRetentions` added to the new key's list: one key and one
@@ -357,16 +356,16 @@ however old their upload.
   object that every pass left refused fails the run.
 - **It adds no storage.** It uploads nothing. A block that Longhorn prunes leaves the listing,
   so its lock lapses within 7 days, and the lifecycle rule removes it as before.
-- **It declines and changes nothing** while the lock is off or unreadable. The
-  `b2_object_lock` row reports both. A bucket default retention does not stop the sweep, but
-  the row reports it, because it breaks every backup.
+- **It changes nothing and fails** while the lock is off or unreadable. It prints a `blocked:`
+  line that says which.
+- **It locks the objects and then fails** when the bucket has a default retention, because that
+  breaks every backup, or when the key holds `bypassGovernance`, because no lock binds it.
 - **It is blocked** once the bucket is locked but the key lacks `writeFileRetentions`. It
   prints `b2-retention: blocked: the key lacks writeFileRetentions` and exits 1, so every run
   fails until either key from step 2b is in place.
 - **The `b2-retention` host check watches it.** A run that exits non-zero runs once more a
   minute later and then posts to Discord. Only a good run writes the check's verdict, so
-  `CheckNotReporting` pages a sweep with no good run for 26 hours. The `b2_object_lock` row
-  does not read the sweep.
+  `CheckNotReporting` pages a sweep with no good run for 26 hours.
 
 Longhorn's `full-backup-interval` was the other candidate, and [Locked Backup Buckets](../0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) records why it was
 rejected: a full backup re-uploads every block as a new version, and the replaced versions
@@ -608,9 +607,8 @@ holds the vault, so LiveSync's "Rebuild everything" from one client is the last 
 
 | Alert | What it means | Where to look |
 |---|---|---|
-| `B2Unreachable` | B2 refuses the key, or a transaction cap is spent. A cap denial looks like data loss, so check the caps first. A spent cap resets at 00:00 UTC; then re-run any weekly backup that failed. monitor-bridge logs in to B2 at most every 30 minutes, so the alert clears late. While it fires, `LonghornBackupHealthFailed` for errored backups or failed jobs waits, a failed daily R2 job included. | The console's *Caps & Alerts* page |
+| `B2Unreachable` | B2 refuses the key, or a transaction cap is spent. A cap denial looks like data loss, so check the caps first. A spent cap resets at 00:00 UTC, and the `longhorn-seed` CronJob then repeats an overdue weekly backup. monitor-bridge logs in to B2 at most every 30 minutes, so the alert clears late. While it fires, `LonghornBackupHealthFailed` for errored backups or failed jobs waits, a failed daily R2 job included. | The console's *Caps & Alerts* page |
 | `B2FreeTierHeadroomLow` | The bucket is over 80% of 10 GB. A drain is nearly free, but a prune pays per deleted backup. | *Stored bytes* above |
-| `B2ObjectLockOff` | File lock is off or unreadable, the bucket has a default retention, or the key can bypass governance. | *Bucket immutability* above |
 | `R2EtcdLockNotHolding` | The R2 lock over `etcd-snapshots/` is missing or outlasts 7 days. | *The R2 lock canary* above |
 | `R2FreeTierHeadroomLow` | A month's storage or operations passed 80% of R2's free tier, or Cloudflare gave no number for them. R2 has no cap. | The Cloudflare dashboard |
 

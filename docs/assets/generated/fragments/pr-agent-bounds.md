@@ -2,6 +2,6 @@
 | Bound | Pin | Value |
 |---|---|---|
 | PRs per tick | `max_prs` | `3` |
-| Wall clock | `run_timeout_s` | `67260 s` |
-| Wall clock, backstop | `unit_timeout` | `1131min` |
+| Wall clock | `run_timeout_s` | `69060 s` |
+| Wall clock, backstop | `unit_timeout` | `1161min` |
 | Spend | `budget_usd` | `25 USD` |

@@ -64,7 +64,8 @@ A login stands on three live pieces: the API server's trust in Authelia
 - **The callback is NOT pinned, and that is the working state.** The Deployment passes no
   `-oidc-callback-url`, because pinning it sends every login to one hostname's callback.
 - **The client secret is one credential in two forms** — `headlamp_oidc_client_secret` and
-  `headlamp_oidc_client_secret_hash`. Rotate them together.
+  `headlamp_oidc_client_secret_hash`. Rotate them together, as *OIDC client secrets* in `docs/deploy/secret-rotation.md`
+  describes.
 - **`headlamp_k8s_oidc_scopes` omits `openid` on purpose**; Headlamp prepends it. `groups` is
   the scope that carries the RBAC subject.
 

@@ -1,7 +1,7 @@
 """The seed plan over generated fleets of volumes, Backup CRs and targets.
 
 The example tests in test_longhorn_seed.py hold one or two volumes. These draw fleets with
-mixed group labels, in-flight and finished Backup CRs, recent and old seeds, and armed and
+mixed group labels, in-flight, finished and failed Backup CRs of every age, and armed and
 disarmed targets. The property tests run under the profile `tests/hypothesis_profiles.py`
 loads.
 
@@ -31,71 +31,71 @@ volumes = st.lists(
     max_size=8,
     unique_by=lambda v: v.name,
 )
+times = st.one_of(st.none(), st.floats(NOW_S - 10 * ls.DAY_S, NOW_S))
 backups = st.lists(
     st.builds(
         ls.BackupCR,
-        name=st.sampled_from(("seed-a", "seed-b", "weekly-1", "daily-2")),
+        name=st.sampled_from(
+            ("seed-a", "seed-b", "weekly-1", "daily-2", "seed-0000-20261220")
+        ),
         volumes=st.frozensets(st.sampled_from(NAMES), max_size=1),
-        created_s=st.one_of(st.none(), st.floats(NOW_S - 3 * ls.DAY_S, NOW_S)),
+        target=st.sampled_from(TARGETS),
+        created_s=times,
+        taken_s=times,
         failed=st.booleans(),
     ),
     max_size=10,
 )
 armed = st.frozensets(st.sampled_from(TARGETS)).map(set)
-unready = st.frozensets(st.sampled_from([f"seed-{i:04}" for i in range(8)])).map(set)
+stuck_sets = st.frozensets(st.sampled_from(NAMES)).map(set)
 
 
-@st.composite
-def seed_history(draw) -> list[ls.BackupCR]:
-    """Seeds named within seconds of each other's creation, too old to reach the daily cap."""
-    seconds = st.integers(0, 4).map(lambda s: NOW_S - 2 * ls.DAY_S + s)
-    records = []
-    for _ in range(draw(st.integers(1, 10))):
-        name = draw(st.sampled_from(NAMES[:2]))
-        stamp = datetime.fromtimestamp(draw(seconds), UTC)
-        records.append(
-            ls.BackupCR(
-                name=ls.seed_name(name, draw(st.integers(0, 1)), stamp),
-                volumes=frozenset({name}),
-                created_s=draw(st.none() | seconds),
-                failed=draw(st.sampled_from((True, True, True, False))),
-            )
-        )
-    return records
+def _fresh(records: list[ls.BackupCR]) -> set[str]:
+    return {
+        name
+        for r in records
+        if not r.failed
+        and (r.taken_s is None or NOW_S - r.taken_s <= ls.REPEAT_AFTER_S)
+        for name in r.volumes
+    }
 
 
-def _backed_up(records: list[ls.BackupCR]) -> set[str]:
-    return {name for r in records if not r.failed for name in r.volumes}
-
-
-def _candidates(fleet: list[ls.Volume], records: list[ls.BackupCR]) -> list[ls.Volume]:
-    backed_up = _backed_up(records)
+def _due(fleet: list[ls.Volume], records: list[ls.BackupCR]) -> list[ls.Volume]:
+    fresh = _fresh(records)
     return [
         v
         for v in fleet
         if any(g.startswith("weekly-backup-d") for g in v.groups)
-        and v.name not in backed_up
+        and v.name not in fresh
     ]
 
 
-@given(volumes, backups, armed, unready)
-def test_a_seed_is_always_a_lone_weekly_shard_with_no_backup_on_an_armed_target(
+@given(volumes, backups, armed, stuck_sets)
+def test_a_seed_is_always_a_due_lone_weekly_shard_on_a_usable_target(
     fleet, records, targets, stuck
 ):
     # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     result = ls.plan(fleet, records, targets, stuck, JOBS, NOW_S)
-    backed_up = _backed_up(records)
+    failed_today = {
+        r.target
+        for r in records
+        if r.failed
+        and r.created_s is not None
+        and r.created_s // ls.DAY_S == NOW_S // ls.DAY_S
+    }
     by_name = {v.name: v for v in fleet}
     for chosen in result.seeds:
         seeded = by_name[chosen.volume]
         assert len(seeded.groups) == 1
         assert next(iter(seeded.groups)).startswith("weekly-backup-d")
-        assert seeded.name not in backed_up
+        assert seeded.name not in _fresh(records)
         assert chosen.target in targets
-        assert chosen.name not in stuck
+        assert chosen.target not in failed_today
+        assert seeded.name not in stuck
+        assert chosen.name not in {r.name for r in records}
 
 
-@given(volumes, backups, armed, unready)
+@given(volumes, backups, armed, stuck_sets)
 def test_the_caps_bound_every_run(fleet, records, targets, stuck):
     # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     result = ls.plan(fleet, records, targets, stuck, JOBS, NOW_S)
@@ -110,20 +110,12 @@ def test_the_caps_bound_every_run(fleet, records, targets, stuck):
     assert not result.seeds or recent + len(result.seeds) <= ls.SEEDS_PER_DAY
 
 
-@given(volumes, backups, armed, unready)
-def test_every_unbacked_weekly_volume_is_seeded_or_held_with_a_reason(
+@given(volumes, backups, armed, stuck_sets)
+def test_every_due_weekly_volume_is_seeded_or_held_with_a_reason(
     fleet, records, targets, stuck
 ):
     result = ls.plan(fleet, records, targets, stuck, JOBS, NOW_S)
     seen = [s.claim for s in result.seeds] + [
         c for claims in result.held.values() for c in claims
     ]
-    assert sorted(seen) == sorted(v.claim for v in _candidates(fleet, records))
-
-
-@given(st.sampled_from(NAMES[:2]), seed_history())
-def test_a_seed_never_takes_the_name_of_an_existing_backup(name, records):
-    fleet = [ls.Volume(name, f"homelab/{name}", frozenset({"weekly-backup-d3"}), "r2")]
-    result = ls.plan(fleet, records, {"r2"}, set(), JOBS, NOW_S)
-    assert bool(result.seeds) is (name not in _backed_up(records))
-    assert not {s.name for s in result.seeds} & {r.name for r in records}
+    assert sorted(seen) == sorted(v.claim for v in _due(fleet, records))

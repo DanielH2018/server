@@ -106,7 +106,7 @@ authority is written here to keep a later edit from widening it.
   `tests/longhorn/test_longhorn_write_policies.py::test_no_job_that_may_patch_a_volume_can_give_it_an_owner`.
 - **A failed read writes nothing.** Both lists are read before the first patch. A refused patch
   fails the run (exit 1); the next hourly run retries.
-- **A claim on both the weekly and the no-backup list stops the run before any write.** The
+- **A claim on both the weekly and the no-backup list stops the run before any write.**
   Such a volume would carry both labels, which nothing intends.
 - **An unlisted volume in no group stays in none.** Every step moves a volume out of a group it
   carries. Longhorn holds a volume with no group label in `default`, so a claim on the weekly or

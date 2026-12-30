@@ -33,9 +33,10 @@ def test_backup_health_shim_exports_every_env_var_the_reader_requires():
     required = set(
         re.findall(r'_require_\w*env\("(LONGHORN_[A-Z0-9_]+)"\)', reader_source)
     )
-    assert len(required) >= 10, (
-        f"the derivation found suspiciously few required vars: {required} — "
-        "did _require_env's call shape change?"
+    named = {"LONGHORN_BACKUP_NAMESPACE", "LONGHORN_WEEKLY_BACKUP_MAX_AGE_HOURS"}
+    assert named <= required, (
+        f"the derivation misses {sorted(named - required)} — "
+        "did the call shape of _require_env or _require_int_env change?"
     )
 
     ctx = v.template_context(BACKUP_HEALTH)

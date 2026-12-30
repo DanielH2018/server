@@ -100,8 +100,9 @@ Deployment spreads `workload.spec_shell(strategy)` into `spec` and
 `workload.pod_shell(priority_class, …)` into `spec.template.spec`; a DaemonSet calls
 `pod_shell` only. Both required arguments are decisions, and their docstrings in
 `scripts/renderer/builders/workload.py` say what each one costs: `strategy` is `Recreate` (a
-downtime gap every deploy, allowlisted with its reason in
-`tests/k8s/workloads/test_deploy_strategy.py`) or `RollingUpdate`; `priority_class` is one of
+downtime gap every deploy) exactly when the Deployment mounts a ReadWriteOnce claim, and
+`RollingUpdate` otherwise, or a named exception in
+`tests/k8s/workloads/test_deploy_strategy.py`; `priority_class` is one of
 the tiers in `k8s/roles/cluster-base/builder.py:priority_classes`. The pod-level
 `securityContext` goes through `pod_shell`'s `run_as_user`/`fs_group`/`non_root` arguments.
 The container-level `securityContext` is `workload.hardened_security_context`, and the

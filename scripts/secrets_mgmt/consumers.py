@@ -36,10 +36,6 @@ _NOT_HOSTS = frozenset({"components", "packages", "lib", "keys"})
 # `collections/` is vendored third-party. `__pycache__` is bytecode, never a render, and CI
 # restores it from older runs, so it can still hold the strings of a deleted role's tests.
 _CENSUS_SKIP = ("collections", "__pycache__")
-# The guard map names about 150 keys and renders none: the guard writes nothing, so a rotation owes
-# `manifests` no redeploy.
-_CENSUS_SKIP_FILES = {"standalone_secret_keys.json"}
-
 # Markdown is excluded: a role's CLAUDE.md names secrets without rendering them, so counting docs
 # would send the operator to redeploy a role holding no copy.
 _CENSUS_SKIP_SUFFIXES = (".md",)
@@ -69,9 +65,7 @@ def _census_corpus(repo: str = REPO) -> tuple[tuple[str, str], ...]:
             continue
         role = parts[0]
         for filename in filenames:
-            if filename in _CENSUS_SKIP_FILES or filename.endswith(
-                _CENSUS_SKIP_SUFFIXES
-            ):
+            if filename.endswith(_CENSUS_SKIP_SUFFIXES):
                 continue
             try:
                 with open(

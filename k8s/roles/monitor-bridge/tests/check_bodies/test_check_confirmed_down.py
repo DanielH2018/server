@@ -18,8 +18,6 @@ from lib import prom_duration, yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
 from test_check_bucket_locks import (
-    AUTH,
-    FILE_LOCKED,
     NOON,
     TODAY,
     FakeR2,
@@ -27,12 +25,21 @@ from test_check_bucket_locks import (
     _http_error,
 )
 
+AUTH = {
+    "accountId": "acct",
+    "authorizationToken": "tok",
+    "apiInfo": {
+        "storageApi": {
+            "apiUrl": "https://api",
+            "allowed": {"buckets": [{"id": "b1", "name": "weekly"}]},
+        }
+    },
+}
 CYCLE_S = 300
 CYCLES = 24
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "bridge-exporter.yaml"
 CHECKS = {
     "b2_reachable": checks.b2.check_b2_reachable,
-    "b2_object_lock": checks.b2.check_b2_object_lock,
     "r2_etcd_lock": checks.r2.check_r2_etcd_lock,
 }
 
@@ -80,7 +87,6 @@ def _down_s(cfg, check: str, refused_probes: int) -> int:
     src = FakeSources(
         get_json=refused_first(lambda url, headers=None: auth),
         get_bytes=not_found,
-        post_json=lambda url, payload, headers: {"buckets": [FILE_LOCKED]},
         send=refused_first(FakeR2([yesterday], {yesterday, _canary(TODAY)}).send),
     )
     verdicts = [

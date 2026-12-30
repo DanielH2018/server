@@ -1,5 +1,7 @@
 """The B2 Object Lock sweep, driven through the real B2Session over a fake transport."""
 
+import pytest
+
 from backup import b2_extend_retention as sweep
 from lib.b2 import B2Error, B2Session
 
@@ -111,14 +113,49 @@ def test_a_key_without_write_file_retentions_is_blocked_on_a_locked_bucket(capsy
     assert "b2_list_file_names" not in [api for api, _ in transport.calls]
 
 
-def test_a_bucket_with_file_lock_off_declines_before_the_key_is_judged(capsys):
-    transport = FakeTransport(
-        _auth(capabilities=("listFiles",)), _bucket(enabled=False)
-    )
+@pytest.mark.parametrize(
+    "bucket, reason",
+    [
+        (_bucket(enabled=False), "Object Lock is off on the bucket"),
+        (
+            {"buckets": [{"bucketName": "weekly"}]},
+            "the key cannot read the bucket's Object Lock setting",
+        ),
+    ],
+    ids=["lock off", "unreadable"],
+)
+def test_a_bucket_that_cannot_take_a_lock_fails_the_run(bucket, reason, capsys):
+    transport = FakeTransport(_auth(), bucket)
     code, out, _ = _run(transport, capsys)
-    assert code == 0
-    assert out == "b2-retention: declined: Object Lock is off on the bucket"
+    assert code == 1
+    assert out == f"b2-retention: blocked: {reason}"
     assert "b2_list_file_names" not in [api for api, _ in transport.calls]
+
+
+@pytest.mark.parametrize(
+    "auth, bucket, fault",
+    [
+        (
+            _auth(),
+            _bucket(retention={"mode": "governance", "period": None}),
+            "the bucket has a governance default retention",
+        ),
+        (
+            _auth(capabilities=("writeFileRetentions", "bypassGovernance")),
+            _bucket(),
+            "the key holds bypassGovernance",
+        ),
+    ],
+    ids=["default retention", "key may bypass"],
+)
+def test_a_departing_bucket_or_key_is_locked_and_then_fails_the_run(
+    auth, bucket, fault, capsys
+):
+    transport = FakeTransport(auth, bucket, _listing(BLOCK, CFG))
+    code, out, _ = _run(transport, capsys)
+    assert code == 1
+    assert "extended 2 of 2 objects" in out
+    assert f"FAILED: {fault}" in out
 
 
 def test_an_object_a_prune_removed_after_the_listing_counts_as_gone(capsys):
@@ -142,7 +179,7 @@ def test_any_other_refusal_fails_the_run_and_names_the_object(capsys):
     code, out, _ = _run(transport, capsys)
     assert code == 1
     assert "extended 0 of 2 objects" in out
-    assert f"FAILED 2: {BLOCK}: HTTP 401: unauthorized" in out
+    assert f"FAILED: 2 updates refused, first {BLOCK}: HTTP 401: unauthorized" in out
 
 
 def test_only_the_objects_b2_failed_itself_are_sent_again(capsys):
@@ -174,7 +211,9 @@ def test_a_fault_that_outlasts_every_pass_fails_the_run_once_per_object(capsys):
     code, out, _ = _run(transport, capsys)
     assert code == 1
     assert "extended 1 of 2 objects" in out
-    assert out.endswith(f"FAILED 1: {BLOCK}: HTTP 503: service_unavailable")
+    assert out.endswith(
+        f"FAILED: 1 updates refused, first {BLOCK}: HTTP 503: service_unavailable"
+    )
 
 
 def test_a_failed_listing_errors_without_a_summary_line(capsys):

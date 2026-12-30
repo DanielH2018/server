@@ -1,8 +1,7 @@
 """Each scheduled workflow hands its result to a guarded `report` job.
 
 `scheduled_report.WORKFLOWS` names each reported workflow by its `name:`, which matches each
-file's basename here. Every workflow with a `schedule:` trigger is in `WORKFLOWS` or in
-`UNREPORTED`.
+file's basename here. Every workflow with a `schedule:` trigger is in `WORKFLOWS`.
 """
 
 from pathlib import PurePosixPath
@@ -34,12 +33,6 @@ REPORTED = frozenset(
         ".github/workflows/stale-branches.yml",
     }
 )
-UNREPORTED = {
-    # DECIDED: a failed scheduled promote opens no issue, because PromotionStalled in
-    # k8s/roles/observability/files/rules/deploy-pipeline.yaml fires on the green commit it left
-    # unpromoted, and DeployHoldActive fires on a hold that stops it.
-    "promote": "PromotionStalled pages on the commit a failed scheduled run left unpromoted",
-}
 _NIGHTLY = "on:\n  schedule:\n    - cron: '0 0 * * *'\njobs: {}\n"
 
 
@@ -112,9 +105,9 @@ def _unreported(subject: Subject) -> list[str]:
     name = PurePosixPath(subject.rel).stem
     if "schedule" not in triggers(parsed(subject)):
         return []
-    if name in WORKFLOWS or name in UNREPORTED:
+    if name in WORKFLOWS:
         return []
-    return [f"scheduled workflow {name!r} is in neither WORKFLOWS nor UNREPORTED"]
+    return [f"scheduled workflow {name!r} is not in WORKFLOWS"]
 
 
 SCHEDULED_REPORT_ROWS = (
@@ -178,14 +171,13 @@ SCHEDULED_REPORT_ROWS = (
         name="scheduled-workflows-are-reported",
         reason=(
             "A workflow with a `schedule:` trigger and no REPORTS entry fails with nobody "
-            "told but GitHub's notification. UNREPORTED names each exception and why."
+            "told but GitHub's notification."
         ),
         files=lambda: tracked(".github/workflows/*.yml"),
         offence=_unreported,
-        must_find=REPORTED | {".github/workflows/promote.yml"},
+        must_find=REPORTED,
         green=(
             *(Subject(path) for path in sorted(REPORTED)),
-            Subject(".github/workflows/promote.yml"),
             Subject(".github/workflows/on-push.yml", "on: push\njobs: {}\n"),
         ),
         red=(Subject(".github/workflows/nightly.yml", _NIGHTLY),),

@@ -5,8 +5,7 @@
 
 THE INPUTS are the reboot cron's own variables in `estate/vars.yml`, read
 from the checkout the way `bundle_census.published_tags` reads the inventory, so moving the
-reboot moves the window. `promote.yml`'s `schedule:` cron is a literal GitHub reads, so a test
-derives it with `promotion_window.end_cron` and fails when the two differ.
+reboot moves the window.
 
 Run: uv run python scripts/deploy_tools/promote.py decide   (the window is read inside)
 """
@@ -43,8 +42,8 @@ def read_schedule(repo: Path) -> Schedule:
 
     Raises:
         ReadError: the file is unreadable, a key is missing, a value is not an integer in
-            range, such as a Jinja string, or the timezone is not UTC. GitHub reads a
-            `schedule:` cron in UTC and a fixed cron cannot follow daylight saving.
+            range, such as a Jinja string, or the timezone is not UTC, which the window is
+            computed in.
     """
     path = repo / SOURCE
     try:
@@ -62,8 +61,8 @@ def read_schedule(repo: Path) -> Schedule:
         values.append(value)
     if data.get(TIMEZONE_KEY) != "UTC":
         raise ReadError(
-            f"{TIMEZONE_KEY} in {path} is {data.get(TIMEZONE_KEY)!r}; the window and "
-            "promote.yml's cron read UTC only"
+            f"{TIMEZONE_KEY} in {path} is {data.get(TIMEZONE_KEY)!r}; the window is "
+            "computed in UTC only"
         )
     return Schedule(*values)
 
@@ -92,6 +91,6 @@ def deferral(
     start, end = held
     return (
         f"inside the weekly reboot's no-promotion window, {start:%a %H:%M} to "
-        f"{end:%H:%M} UTC for a {seconds // 60}-minute verify timeout; the scheduled "
-        "run at its end promotes master's tip"
+        f"{end:%H:%M} UTC for a {seconds // 60}-minute verify timeout; daniel-box "
+        "dispatches master's newest green commit at its end"
     )

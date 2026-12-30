@@ -258,6 +258,15 @@ the per-volume map and each exclusion's rationale:
 
     Nobody has run a full restore, so the total is an estimate from the stored block sizes.
 
+    **Longhorn's pages restore many volumes at once**, so each round of the order above takes two
+    dialogs:
+
+    1. On the *Backup* page, select the round's volumes and choose *Restore Latest Backup*. The
+        dialog fills in each volume's original name, backup and block size. Set the replica count
+        to 1 and press *Apply All*, which sets it on every volume of the round.
+    1. Once they are restored, select them on the *Volume* page and choose *Create PV/PVC* with
+        *Use Previous PVC*. The dialog has one class field for the whole round.
+
     **Type `longhorn` into the StorageClassName field of the dialog.** Every claim on a backup
     tier renders `longhorn`, and
     `tests/longhorn/test_every_longhorn_pvc_has_a_tier.py::test_every_backed_up_claim_is_on_longhorn_or_mid_cutover`
@@ -798,7 +807,7 @@ step that writes is operator-only.
 A whole-cluster cold start fails every replica of every attached volume, and Longhorn
 auto-salvages them. Accepted: auto-salvage is the designed recovery, and on 2026-10-08 every
 salvaged volume returned to `healthy`.
-The hazard that follows is a weekly shard's missed run, which this section covers.
+The hazard that follows is a weekly shard's missed run, which the `longhorn-seed` CronJob repeats.
 
 **The 2026-10-08 measurement.** Both nodes rebooted on 2026-10-05: daniel-box at 23:55:01,
 daniel-server at 23:59:26. The k3s API stayed down for about 70 h. The reboot killed
@@ -810,62 +819,30 @@ auto-salvaged between 21:56:24 and 21:56:29. The 21:55:24 failures in Loki recor
 noticed the loss, not when the replicas stopped. Loki ran in the cluster too, so it holds no
 lines from inside the outage.
 
-**Why a weekly volume can miss its backup for a week.** The CronJob controller fires each missed
-RecurringJob once on recovery. On 2026-10-08 it created the d2, d3 and d4 Jobs at 21:55:20. Each
-Job filtered its volumes at 21:55:26. Any volume already marked `faulted` was skipped
+**Why a weekly volume can miss its run.** The CronJob controller fires each missed RecurringJob
+once on recovery. On 2026-10-08 it created the d2, d3 and d4 Jobs at 21:55:20. Each Job filtered
+its volumes at 21:55:26. Any volume already marked `faulted` was skipped
 (`Cannot create job for <vol> volume in state attached`). Volumes not yet marked were backed up
 normally, even while being salvaged. Longhorn does not retry a skipped volume, and the Job still
 reports `succeeded=1`. Three weekly volumes were skipped: prowlarr-config (d4), valheim-config
-(d2) and karakeep-data (d3). At the time, the backup-health check flagged a skipped weekly volume
-only when its newest backup passed `k3s_longhorn_weekly_backup_max_age_hours` (198 h). For
-prowlarr that was 2026-10-09 10:40, 13 h after the skip. A volume in the daily tier recovers on
-the next night's run.
+(d2) and karakeep-data (d3). A volume in the daily tier recovers on the next night's run.
 
-**How the skip surfaces.** Check 11 of `longhorn-backup-health.sh` reads the logs of each
-RecurringJob's newest pod on every 10-minute tick. It turns `LonghornBackupHealthFailed` on
-for each skipped volume in the weekly tier that has no backup newer than the skip. Any backup
-clears it, including a seed. Longhorn keeps one pod per RecurringJob, so the evidence lasts until
-that shard's next run replaces the pod, a week later. Skips in the daily tier are not flagged,
-because the next night's run closes them.
-
-**What to do after a cold start.** Do not seed every weekly volume whose backup predates the
-recovery. Most of them belong to shards that ran normally before the outage, and seeding them
-spends the day's B2 budget. Seed only the weekly volumes a catch-up Job skipped. Check 11 names
-them as `weekly volume(s) a RecurringJob skipped`. The check's message shows only the top-ranked problem,
-and after a cold start another problem usually outranks this one, so read the full list with
-`journalctl -t longhorn-backup-health`. The Jobs log each skip, so this query also names them,
-including skips in the daily tier and skips whose pod has since been replaced:
+**Nothing needs doing by hand.** The `longhorn-seed` CronJob backs up each weekly volume whose
+newest backup is older than 174 h, or that has none, one an hour and four a day
+(`k8s/roles/longhorn-seed/CLAUDE.md`). A skipped volume is therefore backed up about six hours
+after the run it missed. While a backup to the same target ended in Error that UTC day, the job
+waits for the next day. To see what it seeds and what it holds back, and why:
 
 ```bash
-uv run python scripts/diagnostics/probe.py loki-query --since 24h \
-  '{namespace="longhorn-system"} |= "Cannot create job for"'
+uv run python scripts/diagnostics/probe.py loki-query --since 24h '{container="longhorn-seed"}'
 ```
 
-Seed only the names that carry a `recurring-job-group.longhorn.io/weekly-backup-d*` label. A
-daily volume in that list recovers on its own the next night. When Loki does not cover the
-recovery window, a weekly volume whose newest backup is more than 168 h old missed its run:
+`LonghornBackupHealthFailed` still names a weekly volume the job could not back up, once its
+newest backup passes `k3s_longhorn_weekly_backup_max_age_hours` (198 h).
 
-```bash
-kubectl get volumes.longhorn.io -n longhorn-system -o json | jq -r '.items[]
-  | select(.metadata.labels | keys | any(test("^recurring-job-group.longhorn.io/weekly")))
-  | (.status.lastBackupAt // "") as $at
-  | select($at == "" or ($at | fromdateiso8601 < now - 168*3600))
-  | [(if $at == "" then "never" else $at end), .status.kubernetesStatus.pvcName] | @tsv'
-```
-
-Longhorn writes an empty `lastBackupAt`, not null, on a volume with no backup, and
-`fromdateiso8601` rejects the empty string. The filter therefore tests for it first and prints
-such a volume as `never`.
-A `never` volume needs no hand seed: the `longhorn-seed` CronJob seeds each volume in a weekly
-shard that has no backup, one an hour and four a day (`k8s/roles/longhorn-seed/CLAUDE.md`).
-
-Seed each one, one at a time. Before you seed more than a few, read the budget line in
-`journalctl -t longhorn-backup-health`, as the script's `--help` says:
-
-```bash
-sudo .venv/bin/python -B scripts/backup/seed_volume_backup.py --claim <pvc-name> \
-  --allow-existing --apply
-```
+To back up a volume before the job does, use *Create Backup* on the volume in the Longhorn UI.
+No RecurringJob prunes that backup: `scripts/backup/longhorn_reap.py backups --mode hand-made`
+does.
 
 ## A stale iSCSI session blocks an attach
 

@@ -30,7 +30,7 @@ change. The PR cap is what bounds the run. -#}
 {#- The whole run: the session, then the landings it nominated, one after another. It must outlast
 one landing of a tag Flux applies (the lander's whole TimeoutStartSec). The wrapper trips before
 systemd's `unit_timeout`, which posts no digest. -#}
-{%- set run_timeout_s = 67260 -%}
+{%- set run_timeout_s = 69060 -%}
 {#- An assumption, not a measurement: it and one whole landing fit inside run_timeout_s. -#}
 {%- set session_timeout_s = 2700 -%}
 {#- The session's bounds. Its home, /tmp, /var/tmp and /dev/shm are
@@ -43,4 +43,4 @@ session's numeric uid, which component.yml declares. -#}
 {%- set scratch_size = "64M" -%}
 {%- set memory_max = "4G" -%}
 {%- set tasks_max = 512 -%}
-{%- set unit_timeout = "1131min" -%}
+{%- set unit_timeout = "1161min" -%}

@@ -239,31 +239,6 @@ def test_coverage_grace_anchors_to_the_tier_since_stamp(
         assert result.uncovered == [uncovered]
 
 
-# Check 5: recent-backup (B2 transaction) budget
-
-
-def test_recent_budget_is_clean_within_budget():
-    rows = [("pvc-1", "2027-01-15T07:00:00Z", "1048576")]
-    n, total = logic.compute_recent_backups(rows, set(), NOW - DAY)
-    assert logic.check_recent_budget(n, total, 16) is None
-
-
-def test_recent_budget_is_flagged_over_budget():
-    rows = [("pvc-%d" % i, "2027-01-15T07:00:00Z", "1048576") for i in range(17)]
-    n, total = logic.compute_recent_backups(rows, set(), NOW - DAY)
-    problem = logic.check_recent_budget(n, total, 16)
-    assert problem is not None
-    assert problem[0] == 4
-    assert "17 backups in 24h exceeds the 16 budget" in problem[1]
-
-
-def test_recent_budget_excludes_r2_routed_volumes():
-    """R2 spends Cloudflare's allowance, not B2's — counting it inflates a B2-shaped budget."""
-    rows = [("pvc-r2", "2027-01-15T07:00:00Z", "1048576")] * 20
-    n, _ = logic.compute_recent_backups(rows, {"pvc-r2"}, NOW - DAY)
-    assert n == 0
-
-
 # Check 6: failed Jobs
 
 
@@ -369,8 +344,6 @@ def _verdict(problems: list[tuple[int, str]], **overrides) -> tuple[str, str, st
         "disarmed_targets": [],
         "age_s": 0,
         "checked": 0,
-        "recent_n": 0,
-        "daily_backup_budget": 16,
         "suppressed": 0,
         "graced_new": 0,
         "graced_new_vols": [],

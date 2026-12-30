@@ -51,12 +51,11 @@ terminal rather than putting the value in a command you run.
 5. **Check it.** `uv run python scripts/secrets_mgmt/secret.py check` must print
    `secret check: clean`: the file is ciphertext, for exactly its readers.
 
-6. **Register for rotation tracking:** `uv run python scripts/secrets_mgmt/secret_rotation.py sync` — this
-   reconciles `secrets/secret_rotation.yml` (plaintext registry: names/tiers/dates, no values)
-   with the live secret names and assigns a tier and today's date. `sync` knows only
+6. **Check its rotation tier.** `set` added the key's row to `secrets/secret_rotation.yml`
+   (plaintext registry: names/tiers/dates, no values) with today's date. It knows only
    `*_user`/`*_username` (`ignore`); every other name lands in `assisted`. **If step 2 classified
-   the key `internal`, `external` or `pinned`, edit its `tier` in the registry now** — `sync`
-   preserves the edit. Then
+   the key `internal`, `external` or `pinned`, edit its `tier` in the registry now** — a later
+   `set` preserves the edit. Then
    `uv run python scripts/secrets_mgmt/secret_rotation.py audit` to confirm it registered cleanly.
 
 7. **Commit** the secret's file, the registry and the edits of step 3 together, and open the PR.

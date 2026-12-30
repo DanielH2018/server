@@ -56,9 +56,12 @@ import uuid
 from collections.abc import Callable, Generator, Mapping, Sequence
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
+
+if TYPE_CHECKING:
+    from renderer.renderer_lib.placeholders import PlaceholderRender
 
 RUN_ID_ENV = "PYTEST_XDIST_TESTRUNUID"
 # The text that marks a test module as a reader of the shared fleet render.
@@ -259,6 +262,11 @@ def fleet_build() -> tuple[list, Callable[[], object]]:
 
     tags, keys = list(select_tags(None)), list(secret_store.names())
     return _fleet_key(tags, keys), lambda: render_placeholders(tags, keys)
+
+
+def fleet_render() -> PlaceholderRender:
+    """The shared fleet render, a fresh copy per call."""
+    return cast("PlaceholderRender", shared_value(*fleet_build()))
 
 
 def prebuilds(

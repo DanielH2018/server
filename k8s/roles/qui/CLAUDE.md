@@ -27,7 +27,8 @@ See repo-root `CLAUDE.md` for shared conventions.
   form is the way in, and it stays on as the break-glass path during an Authelia outage. The
   client's `qui` authorization policy admits the operator alone, because qui holds one user
   account. The client secret is one credential in two SOPS keys, `qui_oidc_client_secret` and
-  the digest `qui_oidc_client_secret_hash`, so rotate them together.
+  the digest `qui_oidc_client_secret_hash`, so rotate them together, as
+  *OIDC client secrets* in `docs/deploy/secret-rotation.md` describes.
   `tests/services/authelia/test_authelia_qui_client.py` holds the two roles to the settings
   each writes.
 - **The qBittorrent instance is live state in `qui.db`, not in this role.** The operator adds

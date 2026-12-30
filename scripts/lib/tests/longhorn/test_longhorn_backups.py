@@ -14,7 +14,6 @@ def test_from_item_reads_every_status_field():
             volumeName="pvc-a",
             snapshotCreatedAt="2026-10-01T03:30:00Z",
             state="Completed",
-            size="1048576",
             labels={
                 "RecurringJob": "daily-backup",
                 "KubernetesStatus": '{"pvcName":"app-config","namespace":"homelab"}',
@@ -28,7 +27,6 @@ def test_from_item_reads_every_status_field():
         created="2026-10-01T03:30:00Z",
         state="Completed",
         job="daily-backup",
-        size="1048576",
         claim="app-config",
         error="upload failed",
     )
