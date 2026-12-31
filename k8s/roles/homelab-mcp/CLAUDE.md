@@ -44,9 +44,9 @@ Serves the 15 `@mcp.tool()` functions in `files/app.py`, all read-only.
   in `templates/Dockerfile.j2` and in the builder's `image_packages`. The render fails on an import
   that neither holds
   (`scripts/lib/tests/script_census/test_import_closure.py::test_an_import_that_would_not_ship_is_refused`).
-- **vault-mcp's image carries `files/safe_reads.py` too**, for `allowed_hosts_and_origins`,
-  and `files/refusing_server.py` (`k8s/roles/vault-mcp/defaults/main.yml:image_builder_builds`).
-  An edit to either rolls this pod and rebuilds vault-mcp's image.
+- **vault-mcp's ConfigMap carries `files/safe_reads.py` too**, for `allowed_hosts_and_origins`,
+  and `files/refusing_server.py` (`k8s/roles/vault-mcp/builder.py:script_configmap`).
+  An edit to either rolls both pods.
 - **Every Prometheus and Loki read goes through `obs_api`**, the client probe.py and
   postflight share (`scripts/lib/obs_api.py`). The pod holds it flat at `/app/obs_api.py`, so it
   stays stdlib-only with no first-party import;
