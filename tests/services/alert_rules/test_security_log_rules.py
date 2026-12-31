@@ -1,4 +1,4 @@
-"""The log rules on a login or a permission count the event, and leave out the routine writers.
+"""The log rules on a login, a permission, a lost disk or a failed clean-up count the event alone.
 
 LogQL has no `promtool test rules`, so each rule's own line filters run here over line shapes taken
 from the live streams. An audit line's fields are in the order the API server writes them, and the
@@ -299,11 +299,33 @@ def test_a_sudo_line_that_quotes_a_login_does_not_page():
     assert not _counted("HostLoginWithUnknownKey", line)
 
 
-def _write(program: str, key: str) -> str:
+def _pi_login(address: str) -> str:
     return (
-        "type=SYSCALL msg=audit(1798471571.882:51948): arch=c000003e syscall=87 success=yes "
+        "type=USER_START msg=audit(1798671742.326:45912): pid=511388 uid=0 auid=1000 ses=620 "
+        'subj=unconfined msg=\'op=PAM:session_open grantors=pam_unix acct="ubuntu" '
+        f'exe="/usr/lib/openssh/sshd-session" hostname={address} addr={address} '
+        "terminal=ssh res=success'"
+    )
+
+
+def test_a_login_on_the_small_pi_pages_unless_it_comes_from_daniel_box():
+    known = host_vars("daniel-box")["server_ip"]
+    assert not _counted("HostLoginWithUnknownKey", _pi_login(known))
+    assert _counted("HostLoginWithUnknownKey", _pi_login("10.0.0.9"))
+
+
+def _write(
+    program: str,
+    key: str = "actions",
+    call: str = "syscall=87 success=yes exit=0 a0=7ffd1c2a a1=0 a2=1f",
+) -> str:
+    return (
+        f"type=SYSCALL msg=audit(1798471571.882:51948): arch=c000003e {call} a3=0 items=1 "
         f'uid=0 comm="x" exe="{program}" subj=unconfined key="{key}"'
     )
+
+
+_COREUTILS = "/usr/lib/cargo/bin/coreutils/x"
 
 
 @pytest.mark.parametrize(
@@ -313,11 +335,102 @@ def _write(program: str, key: str) -> str:
         (_write("/usr/bin/chmod", "sshd"), True),
         (_write("/usr/bin/dpkg", "sshd"), False),
         (_write("/usr/sbin/usermod", "identity"), False),
+        (
+            _write(_COREUTILS, call="syscall=92 success=yes exit=0 a0=5c1d a1=0 a2=0"),
+            False,
+        ),
+        (
+            _write(
+                _COREUTILS, call="syscall=90 success=yes exit=0 a0=5c1d a1=120 a2=0"
+            ),
+            False,
+        ),
+        (
+            _write(
+                _COREUTILS, call="syscall=90 success=yes exit=0 a0=5c1d a1=1b6 a2=0"
+            ),
+            True,
+        ),
+        (
+            _write(
+                _COREUTILS,
+                call="syscall=263 success=no exit=-2 a0=ffffff9c a1=5c1d a2=0",
+            ),
+            False,
+        ),
+        (
+            _write(
+                _COREUTILS,
+                call="syscall=257 success=no exit=-13 a0=ffffff9c a1=5c1d a2=241",
+            ),
+            True,
+        ),
     ],
-    ids=["sudoers", "sshd", "a-package", "an-account-file"],
+    ids=[
+        "sudoers",
+        "sshd",
+        "a-package",
+        "an-account-file",
+        "owner-root",
+        "mode-0440",
+        "mode-0666",
+        "no-such-file",
+        "a-refused-write",
+    ],
 )
 def test_a_change_of_the_sudo_or_ssh_rules_pages_unless_a_package_made_it(line, paged):
     assert _counted("HostAccessRulesChanged", line) == paged
+
+
+CLOSED_WHILE_UNMOUNTING = [
+    "EXT4-fs error (device sdc): ext4_put_super:1317: comm umount: Couldn't clean up the journal",
+    "EXT4-fs (sdc): Remounting filesystem read-only",
+]
+LOST_WHILE_IN_USE = [
+    "EXT4-fs (sdp): Remounting filesystem read-only",
+    "EXT4-fs error (device sdp) in ext4_dirty_inode:6564: IO failure",
+]
+
+
+@pytest.mark.parametrize(
+    ("lines", "paged"),
+    [
+        (CLOSED_WHILE_UNMOUNTING, False),
+        (LOST_WHILE_IN_USE, True),
+        (CLOSED_WHILE_UNMOUNTING + LOST_WHILE_IN_USE, True),
+    ],
+    ids=["a-planned-restart", "a-lost-volume", "a-lost-volume-in-a-restart"],
+)
+def test_a_volume_closed_by_a_restart_does_not_hide_a_lost_one(lines, paged):
+    expr = _expr("HostFilesystemRemountedReadOnly")
+    [(_, counted)] = LINE_FILTER.findall(expr)
+    mark = re.search(r'if contains "(\w+)" __line__ }}-1{{ else }}1{{ end }}', expr)
+    assert mark
+    total = sum(
+        -1 if mark[1] in line else 1 for line in lines if re.search(counted, line)
+    )
+    assert (total > 0) == paged
+
+
+@pytest.mark.parametrize(
+    ("line", "counted"),
+    [
+        ("\x1b[31m[ERROR]\x1b[39m [RuleExecutorService] Rule run failed", True),
+        ("[FATAL] [CollectionWorkerService] Delete refused", True),
+        ("[WARN] [RuleExecutorService] Skipped one item", False),
+        (
+            "[ERROR] [NotificationService] Fetching Notification configurations failed",
+            False,
+        ),
+        (
+            "[ERROR] [GracefulShutdownService] [http-terminator] Server is not running.",
+            False,
+        ),
+    ],
+)
+def test_a_maintainerr_error_counts_unless_a_stop_wrote_it(line, counted):
+    prefix = "[maintainerr] | 20/12/2026 01:41:17  "
+    assert _counted("MaintainerrErrorsFound", prefix + line) == counted
 
 
 def test_every_audit_key_is_read_by_the_rule_or_left_to_aide():

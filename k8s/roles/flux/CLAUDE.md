@@ -154,9 +154,9 @@ a new break-glass public key in the builder's `secret.yaml` or a rotation of the
 
 **Each controller's memory request covers its peak working set.** `flux_controller_resources`
 (`k8s/roles/flux/defaults/main.yml:flux_controller_resources`) raises upstream's 64Mi, and the
-memory limit stays at 1Gi. The kubelet ranks pods for eviction by working set over request.
-*Flux controller memory, measured* in `docs/deploy/flux-deploy-plane.md` has the peaks the
-requests are sized to.
+memory limit stays at 1Gi. When a node runs out of memory, the kernel spares a pod with a
+larger request longer. *Flux controller memory, measured* in
+`docs/deploy/flux-deploy-plane.md` has the peaks the requests are sized to.
 
 **kustomize-controller's CPU limit goes with its short `--requeue-dependency`.** Each requeue
 costs CPU, so `flux_controller_resources` raises its limit to 2 CPUs. Never lower the limit

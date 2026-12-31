@@ -6,7 +6,7 @@ so reconcile reports a change as waiting for k3s's next start. A failure here is
 start: a flag that names a file the package does not ship wedges the API server (the unit is
 Type=notify with TimeoutStartSec=0).
 
-The renders read the tracked secrets, as `test_host_package_two_writers.py` does, so a
+The renders read the tracked secrets, so a
 credential another component adds to the package cannot refuse them.
 """
 

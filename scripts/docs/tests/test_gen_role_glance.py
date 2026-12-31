@@ -55,6 +55,16 @@ def test_image_vars_follows_a_shared_builder_function_to_the_pin_it_reads(tmp_pa
     assert g.image_vars(tmp_path, {}, pins) == []
 
 
+def test_image_vars_follows_a_shared_builder_into_the_module_it_imports(tmp_path):
+    """`cron.script_pod` reads the Python pin through `digest_job.script_container`."""
+    pins = {"k8s_python_image": "python:3", "k8s_alpine_image": "a:1"}
+    builder = tmp_path / "builder.py"
+    builder.write_text("cron.script_pod(ctx)\n")
+    assert g.image_vars(tmp_path, {}, pins) == [("k8s_python_image", "python:3")]
+    builder.write_text("cron.cron_job()\n")
+    assert g.image_vars(tmp_path, {}, pins) == []
+
+
 def test_the_ghcr_prefix_matches_the_renderers():
     from renderer.renderer_lib import images
 

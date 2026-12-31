@@ -1,7 +1,5 @@
 ---
 
-# Auto-deploy stance. Flux applies the tag, so this gates no apply; the stance decides whether
-# Renovate automerges a bump of the runner image below.
 # DECIDED: `false`. The job is not idempotent under an extra run: every run names its restore
 # `restore-drill-${PVC}` and `cleanup()` deletes that name, so a gate Job beside a scheduled run
 # could tear the other's restore down.
@@ -45,16 +43,6 @@ k3s_longhorn_restore_drill_max_actual_bytes: 4294967296
 # Catches a mounted but EMPTY restore; deliberately low, since `files > 0` rejects empty mounts and
 # this only rejects files holding nothing.
 k3s_longhorn_restore_drill_min_bytes: 1
-# Waives the two content assertions for restores that legitimately come back with no files, and
-# nothing else.
-# Drop a name once its volume holds data; the ceiling below also withdraws the waiver.
-k3s_longhorn_restore_drill_empty_ok_pvcs:
-  - n8n-files
-# The waiver applies only while the source volume's actualSize stays under this, else an empty
-# restore of a filled volume stamps success.
-# 60 MiB sits ~11 MB above the 51 MB bare-ext4 band; raising it widens what a `files=0` restore is
-# waived for.
-k3s_longhorn_restore_drill_empty_ok_max_actual_bytes: 62914560
 # Volumes that may hold fewer databases than on their last turn; every other volume fails the drill
 # then. These hold the operator's own workspaces, where deleting a scratch database is normal use.
 k3s_longhorn_restore_drill_workspace_pvcs:

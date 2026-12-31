@@ -35,8 +35,3 @@ def job_rows(rules: list[dict]) -> list[tuple[str, str]]:
     *named, last = rows
     assert last == ("", "unmapped"), f"{MAPPING} ends in {last}, not in the catch-all"
     return [(job, service) for jobs, service in named for job in jobs.split("|")]
-
-
-def scrape_job_services() -> dict[str, str]:
-    """Each mapped scrape job's service, from the shipped rules."""
-    return dict(job_rows(scrape_rules()))

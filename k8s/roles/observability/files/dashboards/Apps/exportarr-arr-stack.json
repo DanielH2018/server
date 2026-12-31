@@ -136,6 +136,15 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
+          "expr": "max without (instance) (lidarr_system_status)",
+          "legendFormat": "lidarr",
+          "refId": "D"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "expr": "max without (instance) (prowlarr_system_status)",
           "legendFormat": "prowlarr",
           "refId": "C"
@@ -207,6 +216,15 @@
           "expr": "sum(radarr_system_health_issues) or vector(0)",
           "legendFormat": "radarr",
           "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(lidarr_system_health_issues) or vector(0)",
+          "legendFormat": "lidarr",
+          "refId": "D"
         },
         {
           "datasource": {
@@ -649,7 +667,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Every open health issue across the three apps, carrying the app's own message and wiki link.",
+      "description": "Every open health issue across the four apps, carrying the app's own message and wiki link.",
       "fieldConfig": {
         "defaults": {
           "custom": {},
@@ -673,7 +691,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max without (instance, job, url) (sonarr_system_health_issues or radarr_system_health_issues or prowlarr_system_health_issues) > 0",
+          "expr": "max by (arr, type, source, message, wikiurl) ({__name__=~\"(sonarr|radarr|lidarr|prowlarr)_system_health_issues\"}) > 0",
           "format": "table",
           "instant": true,
           "refId": "A"
@@ -712,7 +730,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Items the app has in its download queue. sonarr and radarr only — exportarr registers no queue collector for prowlarr.\n\n`or 0 * max(<app>_system_status)` is load-bearing twice over. exportarr emits `<app>_queue_total` only when the queue is NON-EMPTY, so the bare series draws nothing for an idle app; the fallback gives a real 0 while the exporter is up, and a genuine gap only when it is down. `max()` also drops the `status`/`download_status`/`download_state` labels: exportarr sends ONE sample whose value is the whole queue depth but whose labels describe only the last record it read, so keying a line on them draws a new broken series every time the tail record changes.",
+      "description": "Items the app has in its download queue. sonarr, radarr and lidarr only — exportarr registers no queue collector for prowlarr.\n\n`or 0 * max(<app>_system_status)` is load-bearing twice over. exportarr emits `<app>_queue_total` only when the queue is NON-EMPTY, so the bare series draws nothing for an idle app; the fallback gives a real 0 while the exporter is up, and a genuine gap only when it is down. `max()` also drops the `status`/`download_status`/`download_state` labels: exportarr sends ONE sample whose value is the whole queue depth but whose labels describe only the last record it read, so keying a line on them draws a new broken series every time the tail record changes.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -749,6 +767,15 @@
           "expr": "max(radarr_queue_total) or 0 * max(radarr_system_status)",
           "legendFormat": "radarr",
           "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(lidarr_queue_total) or 0 * max(lidarr_system_status)",
+          "legendFormat": "lidarr",
+          "refId": "C"
         }
       ],
       "title": "Download queue depth",

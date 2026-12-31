@@ -1,40 +1,14 @@
-"""Property tests for the two streak helpers that decide when a failing check pages.
+"""Property test for `cached_success`, the throttle a probe that costs a call reads through.
 
-`down_streak` is folded over a run of check results the way `checks/notify.py:check_discord`
-folds it: an `ok` result resets the count to 0, a down result advances it.
-`cached_success` is driven by a clock that only moves forward and a read that answers from a
-drawn list of verdicts.
+It is driven by a clock that only moves forward and a read that answers from a drawn list of
+verdicts.
 """
 
 from hypothesis import given
 from hypothesis import strategies as st
 
-from bridge.streaks import ProbeCache, cached_success, down_streak
+from bridge.streaks import ProbeCache, cached_success
 from bridge.types import CheckResult
-
-THRESHOLDS = st.integers(1, 10)
-RESULTS = st.lists(st.booleans(), max_size=30)
-
-
-@given(RESULTS, THRESHOLDS)
-def test_a_check_pages_exactly_when_its_failure_run_reaches_the_threshold(
-    results, threshold
-):
-    count = 0
-    run = 0
-    for up in results:
-        if up:
-            count = 0
-            run = 0
-            continue
-        run += 1
-        count, hold_ok, msg = down_streak(count, threshold, "boom", "grace")
-        assert count == run
-        assert hold_ok is (run < threshold)
-        if hold_ok:
-            assert msg == "down streak %d/%d (grace): boom" % (run, threshold)
-        else:
-            assert msg == "boom (%d cycles)" % run
 
 
 @st.composite

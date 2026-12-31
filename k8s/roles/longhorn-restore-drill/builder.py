@@ -1,8 +1,10 @@
 """longhorn-restore-drill's manifests: the daily job, its script, its stamps and its fences."""
 
-from renderer.builders import workload
+from renderer.builders import rbac as rbac_shapes
+from renderer.builders import cron, workload
 from renderer.builders.payload import payload
 from renderer.builders.role import Context, Manifest
+from renderer.renderer_lib.digest_job import NOBODY
 from renderer.template_filters.longhorn_groups import longhorn_backup_name
 
 NAME = "longhorn-restore-drill"
@@ -75,64 +77,31 @@ def cronjob(ctx: Context) -> Manifest:
             mem_request=ctx["longhorn_restore_drill_mem_request"],
         ),
     }
-    labels = {"labels": {"app": NAME}}
-    return {
-        "apiVersion": "batch/v1",
-        "kind": "CronJob",
-        "metadata": {**_metadata(ctx), "annotations": {"homelab/gate": "schedule"}},
-        "spec": {
-            "schedule": ctx["k3s_longhorn_restore_drill_cron"],
-            "timeZone": "Etc/UTC",
-            "suspend": False,
-            "concurrencyPolicy": "Forbid",
-            "startingDeadlineSeconds": ctx[
-                "longhorn_restore_drill_starting_deadline_seconds"
+    return cron.cron_job(
+        NAME,
+        ctx["k8s_namespace"],
+        ctx["k3s_longhorn_restore_drill_cron"],
+        {
+            "serviceAccountName": NAME,
+            "automountServiceAccountToken": True,
+            "terminationGracePeriodSeconds": ctx[
+                "longhorn_restore_drill_grace_seconds"
             ],
-            "successfulJobsHistoryLimit": 3,
-            "failedJobsHistoryLimit": 3,
-            "jobTemplate": {
-                "metadata": labels,
-                "spec": {
-                    "activeDeadlineSeconds": ctx[
-                        "longhorn_restore_drill_deadline_seconds"
-                    ],
-                    "ttlSecondsAfterFinished": ctx[
-                        "longhorn_restore_drill_job_ttl_seconds"
-                    ],
-                    # No retry: the script retries a failed volume itself, once, on the
-                    # next slot.
-                    "backoffLimit": 0,
-                    "template": {
-                        "metadata": labels,
-                        "spec": {
-                            "restartPolicy": "Never",
-                            "enableServiceLinks": False,
-                            "serviceAccountName": NAME,
-                            "automountServiceAccountToken": True,
-                            "terminationGracePeriodSeconds": ctx[
-                                "longhorn_restore_drill_grace_seconds"
-                            ],
-                            "priorityClassName": "homelab-best-effort",
-                            "securityContext": {
-                                "runAsNonRoot": True,
-                                "runAsUser": uid,
-                                "runAsGroup": uid,
-                                "seccompProfile": {"type": "RuntimeDefault"},
-                            },
-                            "containers": [container],
-                            "volumes": [
-                                {
-                                    "name": "longhorn-restore-drill-code",
-                                    "configMap": {"name": NAME},
-                                },
-                                {"name": "longhorn-restore-drill-tmp", "emptyDir": {}},
-                            ],
-                        },
-                    },
-                },
-            },
+            "securityContext": {**NOBODY, "runAsUser": uid, "runAsGroup": uid},
+            "containers": [container],
+            "volumes": [
+                {"name": "longhorn-restore-drill-code", "configMap": {"name": NAME}},
+                {"name": "longhorn-restore-drill-tmp", "emptyDir": {}},
+            ],
         },
-    }
+        # `retries` stays 0: the script retries a failed volume itself, once, on the next slot.
+        deadline=ctx["longhorn_restore_drill_deadline_seconds"],
+        ttl=ctx["longhorn_restore_drill_job_ttl_seconds"],
+        starting_deadline=ctx["longhorn_restore_drill_starting_deadline_seconds"],
+        history=(3, 3),
+        annotations={"homelab/gate": "schedule"},
+        suspend=False,
+    )
 
 
 def stamps_configmap(ctx: Context) -> Manifest:
@@ -397,34 +366,16 @@ def rbac(ctx: Context) -> list[Manifest]:
     is what lets the drill tell a refusal by B2 from a bad backup.
     """
     namespace = ctx["k8s_namespace"]
-    subjects = [{"kind": "ServiceAccount", "name": NAME, "namespace": namespace}]
+    holder = (NAME, namespace)
     everything = ["get", "list", "watch", "create", "patch", "delete"]
 
     def rule(group: str, resource: str, verbs: list[str]) -> Manifest:
         return {"apiGroups": [group], "resources": [resource], "verbs": verbs}
 
-    def role(namespace: str, rules: list[Manifest]) -> list[Manifest]:
-        metadata = {"name": NAME, "namespace": namespace}
-        return [
-            {
-                "apiVersion": f"{RBAC}/v1",
-                "kind": "Role",
-                "metadata": metadata,
-                "rules": rules,
-            },
-            {
-                "apiVersion": f"{RBAC}/v1",
-                "kind": "RoleBinding",
-                "metadata": metadata,
-                "roleRef": {"apiGroup": RBAC, "kind": "Role", "name": NAME},
-                "subjects": subjects,
-            },
-        ]
-
     return [
-        {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": _metadata(ctx)},
-        *role(
-            namespace,
+        rbac_shapes.account(NAME, namespace),
+        *rbac_shapes.grant(
+            NAME,
             [
                 rule("", "pods", ["create", "get", "list", "watch", "delete"]),
                 rule("", "pods/log", ["get"]),
@@ -436,27 +387,19 @@ def rbac(ctx: Context) -> list[Manifest]:
                     "verbs": ["get", "patch"],
                 },
             ],
+            holder,
+            namespace=namespace,
         ),
-        *role(
-            "longhorn-system",
+        *rbac_shapes.grant(
+            NAME,
             [
                 rule("longhorn.io", "backups", ["get", "list"]),
                 rule("longhorn.io", "backuptargets", ["get"]),
                 rule("longhorn.io", "volumes", everything),
                 rule("", "events", ["list"]),
             ],
+            holder,
+            namespace="longhorn-system",
         ),
-        {
-            "apiVersion": f"{RBAC}/v1",
-            "kind": "ClusterRole",
-            "metadata": {"name": NAME},
-            "rules": [rule("", "persistentvolumes", everything)],
-        },
-        {
-            "apiVersion": f"{RBAC}/v1",
-            "kind": "ClusterRoleBinding",
-            "metadata": {"name": NAME},
-            "roleRef": {"apiGroup": RBAC, "kind": "ClusterRole", "name": NAME},
-            "subjects": subjects,
-        },
+        *rbac_shapes.grant(NAME, [rule("", "persistentvolumes", everything)], holder),
     ]

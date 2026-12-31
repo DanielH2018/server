@@ -1,16 +1,8 @@
 ---
-# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside a digest
-# (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
-# with no update signal at all.
 maintainerr_k8s_image: ghcr.io/maintainerr/maintainerr:3.36.0@sha256:ed961c3beeaffe85a5863f18deee58a73ab9877041f6724770aca10efe054b56
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Maintainerr deletes real media through Sonarr and Radarr, and its release notes regularly change
-# which items a rule or a season scope matches, so a person reads each bump before it merges.
-# It also migrates its SQLite database (maintainerr.sqlite on maintainerr-data) on boot, so Flux's
-# maintainerr-snapshot Job snapshots the claim before each revision applies.
 k8s_autodeploy: false
-k8s_autodeploy_reason: "deletes real media — a release can change which titles a rule matches, so each bump is read before it merges"
+k8s_autodeploy_reason: "deletes real media — a release can change which titles a rule matches, so each bump is read before it merges. It also migrates its SQLite database on boot, protected by the maintainerr-snapshot Job before each revision"
 k8s_autodeploy_snapshot_pvcs: [maintainerr-data]
 
 # maintainerr.sqlite (rules, collections, the Sonarr, Radarr and Jellyfin connections with

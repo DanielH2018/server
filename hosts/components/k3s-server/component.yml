@@ -134,8 +134,6 @@ defaults:
   #                      plaintext Secret to R2. Secrets written before the flag stay plaintext
   #                      until `k3s secrets-encrypt rotate-keys` rewrites them: docs/deploy/host-packages.md,
   #                      *Rebuilding daniel-box*, has that check.
-  #   etcd-expose-metrics  gated on the single switch in k8s/vars.yml, which the
-  #                      Prometheus etcd scrape job also reads.
   #   kube-apiserver-arg the audit flags above, then the authentication config. That file
   #                      configures the JWT authenticator, which is mutually exclusive with the
   #                      --oidc-* flags: passing both makes the API server refuse to start.
@@ -175,7 +173,8 @@ defaults:
       - system-reserved=memory=7Gi
       - seccomp-default=true
     secrets-encryption: true
-    etcd-expose-metrics: "{{ k3s_etcd_expose_metrics }}"
+    # DECIDED: etcd-expose-metrics stays unset. It opens an unauthenticated :2381, and the
+    # `EtcdDBNearQuota` rule reads the database size without it.
     kube-apiserver-arg: "{{ (k3s_server_audit_args if k3s_audit_log_enabled else []) + ['authentication-config=' ~ k3s_authentication_config_path] }}"
     kube-controller-manager-arg: "{{ k3s_leader_election_args }}"
     kube-scheduler-arg: "{{ k3s_leader_election_args }}"
@@ -284,8 +283,7 @@ checks:
   kubelet-shutdown-lock:
     timer: homelab-kubelet-shutdown-lock.timer
     on_calendar: "*:0/5"
-    own_rule: KubeletShutdownLockMissing
-    about: Reads whether kubelet holds its shutdown lock.
+    about: The next shutdown skips the pod drain and can damage volumes. Restart the node's k3s unit.
   # Three runs, because a node cut off from the gateway must page fast.
   wired-gateway:
     timer: homelab-wired-gateway.timer

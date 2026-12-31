@@ -1,8 +1,7 @@
 {% set at = ((weekly_reboot_weekday | int) * 1440 + (weekly_reboot_hour | int) * 60 + (weekly_reboot_minute | int) - (pi_kernel_upgrade_lead_minutes | int)) % 10080 %}
 # Shipped by the pi-tuning component with its enable link. Starts homelab-kernel-upgrade.service
 # once a week, `pi_kernel_upgrade_lead_minutes` before the weekly reboot's cron. On a week with no
-# kernel upgrade the apt run changes nothing. Alertmanager's `pi-kernel-upgrade` mute reads the
-# same variable, so the Pi's alerts stay muted from this start until the reboot's own mute.
+# kernel upgrade the apt run changes nothing.
 #
 # Persistent=false, so a Pi that was off at the slot does not install a kernel at an unplanned boot
 # time; the next week's slot installs it. The service's ExecCondition= refuses the start that a

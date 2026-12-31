@@ -105,13 +105,8 @@ def defaults_main(
     prefix = var_prefix(name)
     stance = "true" if autodeploy else "false"
     return f"""---
-# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside the digest
-# (`repo:tag@sha256:...`): a bare `repo@sha256:...` freezes the image with no update signal.
 {prefix}_k8s_image: {image}
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# `lib.k8s_roles.k8s_autodeploy_denylist` raises on a role that declares neither. The reason is what makes the stance reviewable, so replace the text below
-# with the property that actually decides it.
 k8s_autodeploy: {stance}
 k8s_autodeploy_reason: {json.dumps(reason)}
 
@@ -120,10 +115,6 @@ k8s_autodeploy_reason: {json.dumps(reason)}
 {prefix}_k8s_cpu_request: "50m"
 {prefix}_k8s_mem_request: 64Mi
 
-# The uid the container runs as, pinned rather than left to the image's named user.
-# `tests/k8s/workloads/test_container_security_context.py::test_every_asserting_container_pins_a_uid`
-# requires it: a pod asserting runAsNonRoot with no runAsUser still passes admission after a
-# tag bump moves that named user to a different uid. Read the image's own uid and set it here.
 {prefix}_k8s_uid: {uid}
 """
 

@@ -50,7 +50,7 @@ def _build(role: Path) -> dict:
             ),
             True,
         ),
-        # n8n and nut pass a Dockerfile and nothing else.
+        # nut passes a Dockerfile and nothing else.
         (
             lambda role, v: v.update(
                 image_builder_context={}, image_builder_context_files={}

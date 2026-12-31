@@ -1,0 +1,18 @@
+mediaType: EPISODES
+rules:
+  - "0":
+      - firstValue: Jellyfin.isWatched
+        action: EQUALS
+        customValue:
+          type: boolean
+          value: "true"
+      - operator: AND
+        firstValue: Sonarr.tags
+        action: NOT_CONTAINS
+        customValue:
+          type: text
+          value: janitorr-keep
+      - operator: AND
+        firstValue: Jellyfin.lastViewedAt
+        action: AFTER
+        lastValue: Jellyfin.addDate

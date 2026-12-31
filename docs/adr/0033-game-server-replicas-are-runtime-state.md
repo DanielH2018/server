@@ -72,9 +72,9 @@ the count survives the cutover.
 - **The game's state is no longer in git.** A rebuilt cluster starts each game Deployment at one
   replica, the API server's default, until the panel parks it. Nothing in the tree says which games
   were running.
-- **A stopped exporter is an empty scrape target, not a missing job.** The game-stats jobs render
-  whatever the count, so `ScrapeTargetDown` and `ScrapeTargetFlapping` for those jobs read the live
-  replica count and stay quiet while kube-state-metrics reports 0.
+- **A stopped exporter leaves no scrape target.** The `valheim-stats` job finds its exporter by the
+  pod's `app` label, so with no pod there is nothing for `ScrapeTargetDown` or
+  `ScrapeTargetFlapping` to read.
 - **A game that cannot stay up can be blocked from starting.** The panel refused to start Terraria
   until it retired. [Restoring the Terraria server](../services/games/terraria-restore.md) holds the
   repro and the checklist that lift the block.

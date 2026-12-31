@@ -226,12 +226,9 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "a join of the render step's CASE_INPUTS against the modules the cases "
             "script imports and the tracked tree"
         ),
-        "tests/services/alert_rules/test_host_check_rule_literals.py": (
-            "a join of the rule file against the inventory, which #9019 rewrites"
-        ),
         "tests/services/alert_rules/test_storage_rule_literals.py": (
-            "a join of the storage rules' literals against k3s_gates' safe states, the "
-            "valheim role's defaults and the host checks' disk floor"
+            "a join of the storage rules' literals against k3s_gates' safe states and "
+            "the host checks' disk floor"
         ),
         "tests/services/alert_rules/test_claude_cgroup_consumers_agree_with_the_writer.py": (
             "a join of the writer script's metrics against the alert rules and the "

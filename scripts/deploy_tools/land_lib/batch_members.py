@@ -107,7 +107,6 @@ def landing_of(ln: Landing, pr: str) -> Landing:
     member = Landing(opts, ln.tools, ln.classifier)
     member.transitions = Transitions(pr, None)
     member.step_out_of_turn = partial(_wait_without_turn, ln, member)
-    member.turn_lost = ln.turn_lost
     member.holds_turn = ln.holds_turn
     return member
 

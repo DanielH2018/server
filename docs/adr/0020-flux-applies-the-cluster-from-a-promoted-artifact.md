@@ -47,11 +47,10 @@ Host changes ship separately
 
 **Removing a service from the bundle deletes its objects**, and a revert does not bring them back.
 
-- Each service's own Kustomization, its `-snapshot` and its `-prepull` take Flux's default deletion
-  policy, so they delete what they own when `prune` is true. A role with `flux_prune: false` keeps
-  its objects.
-- `flux`, the `-deferred`, `-precheck` and `-verify` kinds and the shared kinds keep
-  `deletionPolicy: Orphan`.
+- Each service's own Kustomization, its `-snapshot`, `-prepull`, `-precheck` and `-verify` take
+  Flux's default deletion policy, so they delete what they own when `prune` is true. A role with
+  `flux_prune: false` keeps the objects of its own Kustomization.
+- `flux`, the `-deferred` kind and the shared kinds keep `deletionPolicy: Orphan`.
 - PersistentVolumeClaims and Namespaces are exempt from pruning
   (`scripts/renderer/renderer_lib/prune_label.py:EXEMPT_KINDS`), so a retired service leaves its data
   in place. A PersistentVolume has no exemption, so `scripts/deploy_tools/tag_rule.py` refuses to

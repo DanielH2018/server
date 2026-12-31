@@ -6,4 +6,4 @@ Started <t:1794713400:R>
 radarr has had 1 unavailable replicas for 15 minutes.
 Started <t:1794713700:R>
 
-Karma: https://karma.daniel-hunter.com/?
+Karma: https://karma.daniel-hunter.com/?q=severity%3Dwarning

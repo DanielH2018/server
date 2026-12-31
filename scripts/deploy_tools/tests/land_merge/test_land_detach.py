@@ -169,7 +169,7 @@ def test_detach_refuses_a_second_landing_of_a_live_pr_before_it_forks(tmp_path):
             "LAND-RESULT: verdict=refused cause=landing-live exit=75 pr=939 "
         )
         assert f"pid {detach.recorded_pid(log)}, " in verdict
-        assert verdict.endswith(f"Wait on it with `cc-wait land 939 --log {log}`)")
+        assert f"Wait on it with `cc-wait land 939 --log {log}`, run on " in verdict
         assert _logs(tmp_path) == [log]
     finally:
         assert _recorded(log) == 0, log.read_text()

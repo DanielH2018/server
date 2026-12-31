@@ -30,7 +30,7 @@
 | `refused` | `checkout-behind` | `rerun` | The lander unit's checkout is older than master. The PR needs no fix: re-run once homelab-checkout-sync has brought it to the commit `needs` names. |
 | `refused` | `read-failed` | `rerun` | A GitHub read or a fetch still failed after its retries. The PR needs no fix: re-run the same command. |
 | `refused` | `needs-approval` | `operator` | The PR's head waits for the operator's review. Report it and stop. |
-| `handoff-timeout` | any other | `rerun` | The lander unit may still be running. Re-run the same command; it waits on the unit again. |
+| `handoff-timeout` | any other | `rerun` | The landing may still be running. Re-run the same command; it waits on the lander unit again, or names the live landing. |
 | `unbuilt` | any other | `fix-builder-and-rerun` | No package of a host at or after the merge, and the builder reports why. Fix the builder (probe.py builder), then re-run. |
 
 | Exit | Name | Meaning |
