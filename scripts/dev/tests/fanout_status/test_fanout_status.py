@@ -6,8 +6,11 @@ Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_status.py
 import dataclasses
 import subprocess
 
+import pytest
+
 from dev.fanout_lib.manifest import Batch, Manifest, save
 from dev.fanout_lib.status import (
+    STUCK_STEP,
     parse_status,
     status_line,
 )
@@ -288,6 +291,22 @@ def test_a_landing_host_batch_with_a_pr_and_no_verdict_is_not_done():
     assert tier == 1
     assert stopped.pr_url in line and "land.sh printed no VERDICT" in line
     assert parse_status([B], DONE)[0].state == "done"
+
+
+@pytest.mark.parametrize(
+    ("reply", "state"),
+    [
+        (STOPPED_ON_A_PROGRESS_REPORT, "no-pr"),
+        (FINISHED_AND_TIDIED, "no-report"),
+        (OPENED_BUT_NOT_LANDED, "no-verdict"),
+        (OOM_KILLED, "failed"),
+    ],
+)
+def test_a_stuck_batchs_line_ends_with_its_next_step(reply, state):
+    stuck = parse_status([B], reply)[0]
+    line, _ = status_line(stuck, "daniel-box", B.branch, str)
+    assert stuck.state == state
+    assert line.endswith(f"; next: {STUCK_STEP[stuck.state]}")
 
 
 def test_the_agents_own_verdict_line_finishes_a_batch_whose_land_log_was_unreadable():

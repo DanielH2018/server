@@ -209,7 +209,7 @@ def test_a_subagents_log_row_does_not_suppress_the_parent(repo, tmp_path, monkey
 
 
 def test_a_doc_that_fits_alone_but_not_the_remaining_budget_is_deferred(repo):
-    """Outlining it would be final; deferring it lets the next command inline it.
+    """A pointer would not be re-sent on a read; deferring lets the next command inline it.
 
     The two docs overflow one payload but stay under `SESSION_BUDGET_BYTES` together, both
     preambles included.
@@ -225,7 +225,7 @@ def test_a_doc_that_fits_alone_but_not_the_remaining_budget_is_deferred(repo):
     assert [d for d, _ in first] == ["k8s/roles/foo/CLAUDE.md"]
     context, second = _build(repo, command)
     assert [d for d, _ in second] == [".claude/rules/ansible.md"]
-    assert "rule line" in context and "only its outline" not in context
+    assert "rule line" in context and "its pointer" not in context
 
 
 def test_the_budget_sits_under_both_harness_caps():

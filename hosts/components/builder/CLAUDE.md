@@ -5,6 +5,57 @@ the hosts' updater reads. daniel-box's package ships it. The `failure-alert` com
 page that a failed run opens. This file holds the rules and the design for the component, and
 `docs/deploy/host-packages.md` holds its runbook.
 
+## Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
+
+Every 2 minutes, `homelab-builder.timer` may build the host packages from a master commit and
+replace the contents of `staged/` (`hosts/lib/tests/package_builder/test_builder_component.py::test_the_timer_fires_every_two_minutes_and_is_enabled`,
+`hosts/lib/tests/package_builder/test_host_package_builder.py::test_an_unconsumed_staged_set_is_replaced_at_the_new_commit`). After each such run,
+`homelab-repo-sign.service` may sign and publish what was staged
+(`hosts/lib/tests/package_builder/test_builder_component.py::test_every_successful_builder_run_starts_the_signer_and_waits_for_a_running_one`), so every host's updater installs it at its next fire.
+
+- **Scope / exclusions:** the builder writes `/var/lib/homelab-builder/` and its own GitHub
+  spend ledger file under `/var/lib/gh-quota`, which its unit's `ReadWritePaths=` enforces
+  (`hosts/lib/tests/package_builder/test_builder_component.py::test_each_unit_carries_the_plans_sandbox`), plus
+  its metric through `publish-textfile`. It **never**
+  signs, publishes or touches `/var/lib/homelab-signer/`, and never builds a commit off
+  master's first-parent chain (`hosts/lib/tests/package_builder/test_host_package_builder.py::test_a_green_second_parent_is_never_chosen`) or one
+  whose CI is not green (`hosts/lib/tests/package_builder/test_host_package_builder.py::test_a_pending_or_red_tip_over_a_green_parent_builds_the_parent`).
+  The signer writes `/var/lib/homelab-signer/` and empties `staged/`, with no network
+  (`hosts/lib/tests/package_builder/test_builder_component.py::test_a_signer_with_a_network_or_a_second_writable_path_is_flagged`). It **never**
+  publishes a package outside the refusal rule, and never runs code from the builder's clone.
+- **Mode (explicit + reversible):** the timer's enable link arms the builder
+  (`hosts/lib/tests/package_builder/test_builder_component.py::test_the_timer_fires_every_two_minutes_and_is_enabled`). `sudo systemctl mask
+  --now homelab-builder.timer` pauses it, and `unmask` then `start` resumes it
+  (**operator-only**). Dropping the link
+  from a package version stops the timer on the install that drops it.
+- **Authoritative sources:** `origin/master` as fetched this run, GitHub's check-runs API
+  graded over `CI_CONTEXTS`
+  (`hosts/lib/tests/package_builder/test_builder_component.py::test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip`), and `archive-key.fpr`. The builder reads nothing from its clone
+  to decide what to trust. The signer trusts only `staged/chosen` and the control fields of
+  the packages it checks, and signs with the key `archive-key.fpr` names.
+- **Abort valves:** an empty `CI_CONTEXTS` or a walk bound that is not a positive integer
+  (`ci`, `hosts/lib/tests/package_builder/test_host_package_builder.py::test_a_disarmed_ci_config_asks_nothing_builds_nothing_and_pages_once`), a tip
+  that does not descend from the last built commit (`ancestry`,
+  `hosts/lib/tests/package_builder/test_host_package_builder.py::test_a_tip_that_does_not_descend_from_the_last_built_is_refused`), and a keyring
+  that differs from `archive-key.fpr` (`keyring`,
+  `hosts/lib/tests/package_builder/test_host_package_builder.py::test_a_keyring_refusal_stages_nothing_and_pages_once`). Each builds nothing. An open
+  rollout gate (`canary`) builds no host package but the canary's
+  (`hosts/lib/tests/package_builder/test_host_package_builder_rollout.py::test_two_changed_host_packages_stage_the_canary_and_the_shared_one`). The signer's
+  refusal rule publishes nothing from a set it refuses
+  (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_staged_set_the_rule_refuses_publishes_nothing`). The operator's root-owned
+  `/etc/homelab-builder/hold` stops both from publishing anything new
+  (`hosts/lib/tests/package_builder/test_host_package_builder.py::test_a_held_builder_fetches_and_builds_nothing`,
+  `hosts/lib/tests/package_builder/test_repo_signer.py::test_a_hold_leaves_staged_alone_and_publishes_nothing`), and a
+  masked timer stops both.
+- **Required evidence:** `homelab_builder.prom` on every run past the fetch,
+  `homelab_repo.prom` on every publish, a refused set kept under
+  the signer's `refused/` directory (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_staged_set_the_rule_refuses_publishes_nothing`),
+  and one Discord page per new failure of either unit
+  through `OnFailure=` (`hosts/lib/tests/package_builder/test_builder_component.py::test_both_oneshots_page_through_the_shared_alert_template`).
+- **Next-run review:** before widening scope, read `journalctl -u homelab-builder -u
+  homelab-repo-sign` for the refusals since the last change, and the builder metric's `reason`
+  label.
+
 ## What the component installs
 
 `component.yml` and the files beside it declare everything the builder needs:
@@ -77,70 +128,39 @@ holds the two equal.
 
 ## The builder's run
 
-Each run fetches master into its own bare clone, chooses the newest commit on the first-parent
-chain since the last built one whose CI is green, renders every host package there with `uv
-run --frozen`, checks the rendered keyring against `archive-key.fpr`, and builds each package
-whose render changed with nfpm. It writes `staged/chosen` and the `.deb` files, all at one
-version, `0.<first-parent count>+g<12-hex sha>`. A staged set the signer has not taken yet is
-rebuilt at the new commit, because the signer refuses a `staged/` whose versions name two
-commits.
+`hosts/lib/host_package_builder.py` owns the run, and its docstrings have the reasons. Each run:
 
-`state.json`'s `staged` names the packages whose `.deb` may still be unsigned. `stage()` saves
-it before it empties `staged/` or copies a render into `published/`, so a run that fails or is
-killed in between leaves the next run a record that matches the disk. `published/` keeps each
-render as a copy that preserves symlinks, and the comparison reads a symlink's target text. A
-link that dangles inside its own render, such as the Pi package's
-`timers.target.wants/homelab-updater.timer`, therefore copies and compares like any other file
-The signer's own refusals are a separate path: a refused set moves to
-`refused/`, and the signer's alert pages it.
+1. Fetches master into its own bare clone. A failed fetch exits 0 and writes nothing: the fetch
+   timestamp then ages, which the fetch-age rule pages on.
+1. Chooses the newest commit on the first-parent chain since the last built one whose CI is green.
+   The verdict reads every page of the commit's check runs, and a read short of the listing's
+   `total_count` grades `pending`. The anchor is master plus a green CI verdict, and nothing more
+   (`hosts/lib/host_package_builder.py:DECIDED: the anchor is a commit`, ADR-0021).
+1. Renders every host package there with `uv run --frozen` on the tree's own pinned interpreter
+   (`hosts/lib/builder_python.py:tree_python`).
+1. Checks the rendered keyring against `archive-key.fpr`.
+1. Builds each package whose render changed with nfpm, all at one version,
+   `0.<first-parent count>+g<12-hex sha>`, and writes `staged/chosen` and the `.deb` files. A
+   staged set the signer has not taken yet is rebuilt at the new commit.
+1. Records the run in `state.json`, and keeps each render in `published/` for the next comparison.
 
-The verdict reads every page of the commit's check runs, because a failing re-run on page 2
-would otherwise grade a red commit green. A read short of the listing's `total_count` grades
-`pending`, which is never cached.
-
-The anchor is master plus a green CI verdict, and nothing more. The `# DECIDED:` marker in the
-script cites ADR-0021:
-`hosts/lib/host_package_builder.py:DECIDED: the anchor is a commit`.
-
-Every run past the fetch writes `homelab_builder.prom`, and the unit's `ExecStopPost=-+` line
-copies it into the textfile directory. The `reason` label of
+Every run past the fetch writes `homelab_builder.prom`. The `reason` label of
 `homelab_builder_unbuilt_since_timestamp_seconds` is one of `ok`, `hold`, `ancestry`,
-`keyring`, `ci`, `no-green`, `token`, `build`, `tools` and `canary`. `token` is a missing token, or a 401 or
-403 from the check-runs read, which the anonymous fetch cannot see. `build` is a render or
-nfpm failure at the chosen commit. ADR-0021 records the closed list. `tools` is a
-`homelab-tools` pin that could not be fetched or whose sha256 differs from the pin (below). A worktree cleanup
-that fails after a refusal is logged, and the run keeps the refusal's reason. A failing run exits 1 once per reason and tip,
+`keyring`, `ci`, `no-green`, `token`, `build`, `tools` and `canary`. ADR-0021 records the closed
+list. A failing run exits 1 once per reason and tip,
 then 0 on a repeat, so `OnFailure=` pages once for each condition. A refusal that came from an
-exception writes one stderr line, which systemd puts in the journal: the reason, the exception's type
-and message, its cause and the call chain that raised it. The journal keeps that line
-only because both units set `SyslogLevel=notice`: host-tuning's journald drop-in stores notice
-and above, and a unit's output defaults to info. ENFORCED:
-`hosts/lib/tests/package_builder/test_builder_component.py::test_both_units_keep_a_state_directory_at_0711_and_log_at_notice`.
-A failed fetch exits 0 and writes nothing: the fetch timestamp then ages, which the fetch-age rule pages on.
+exception writes one stderr line to the journal. The journal keeps that line
+only because both units set `SyslogLevel=notice` (ENFORCED:
+`hosts/lib/tests/package_builder/test_builder_component.py::test_both_units_keep_a_state_directory_at_0711_and_log_at_notice`).
 
 ## The `homelab-tools` step
 
-The render of `hosts/packages/homelab-tools/` holds pins and no binaries: one tree per
-architecture, each with an `nfpm.yaml` and a `tools.json`. The `arm64` tree pins only the tools
-the spec's `tools_on` lists, which are the ones daniel-pi0's packages name. For each such tree the builder
-copies it into `work/`, downloads every pinned file into `tools-cache/<sha256>`, checks the
-digest, places each binary under the copy's `root/usr/lib/homelab/bin/`, and runs nfpm there.
-A tool that ships as a `.tar.gz` names the file to install, and only that member is read.
-The builder fetches and verifies every pin of every changed tree before the first nfpm run,
-and before it empties `staged/`, so a digest mismatch builds and stages nothing and writes
-`reason="tools"`. A 5xx, a timeout or a connection error is retried until
-`hosts/lib/homelab_tool_fetch.py:TOOL_RETRY_WINDOW_S` has passed since the pin's first request,
-because an outage of github.com's release host would otherwise fail the run. A pin that outlasts
-the window costs that run about six minutes, and at most 8.5 when every request hangs. Any other
-HTTP status and a digest mismatch fail at once.
-A cached file is hashed again on every use. After a build, the cache keeps
-only the digests the render pins. `out/` and `published/` never hold the binaries, so
-publish-on-change compares the pins.
-
-The code is `hosts/lib/homelab_tool_fetch.py:install_tools`.
-CI's `host_packages_build` job calls the same function through `host_packages.py fetch-tools`.
-`hosts/lib/tests/package_builder/test_host_package_builder_tools.py::test_a_binary_whose_digest_differs_from_its_pin_builds_nothing_and_reads_tools`
-holds the refusal.
+`hosts/lib/homelab_tool_fetch.py:install_tools` owns the step, and CI's `host_packages_build` job
+calls the same function through `host_packages.py fetch-tools`. The render of
+`hosts/packages/homelab-tools/` holds pins and no binaries. The builder downloads every pinned file,
+checks its digest and runs nfpm over the result. A digest mismatch builds and stages nothing and
+writes `reason="tools"`
+(`hosts/lib/tests/package_builder/test_host_package_builder_tools.py::test_a_binary_whose_digest_differs_from_its_pin_builds_nothing_and_reads_tools`).
 
 ## The rollout gate
 
@@ -149,48 +169,25 @@ another host's (`hosts/<host>/`) stages daniel-server's alone and defers the res
 closes, the next run stages every deferred package together. A run that leaves daniel-server's
 package unchanged opens no gate. The Pi and daniel-box are in `NEVER_CANARY`: the Pi gets no work
 daniel-box or daniel-server could do, and daniel-box runs this builder (`# DECIDED:` at
-`CANARY_ORDER`).
+`CANARY_ORDER`). The shared packages under `packages/` never wait.
 
-While a gate is open the series also carries `host`, the canary's host. monitor-bridge pages a
-gate that stays open past the 7200 s floor every reason shares. The shared packages under `packages/` never wait. The run records the gate
-`{host, sha}` and the deferred directories in `state.json`, and moves the gate to each newer
-canary version it stages. While the gate is open the builder builds no other host package, and
-the unbuilt-since series reads `reason="canary"` with the gate's commit as `sha`. A hold or a
-failure keeps its own reason.
+While a gate is open the builder builds no other host package, and the unbuilt-since series reads
+`reason="canary"` with the gate's commit as `sha` and the canary as `host`. Prometheus's
+HostPackageBuilderStalled fires for a gate that stays open past the 7200 s limit every reason
+shares.
 
-The gate closes at the start of a run, after the hold check. A gate whose host is not in
-`CANARY_ORDER` closes at once. Otherwise it closes in one
-of two ways. The operator's
-root-owned `/etc/homelab-builder/release` can name the gate's commit or a descendant, and then
-Prometheus is not asked. Otherwise the builder reads `homelab_host_applied_info` and
-`homelab_host_reconcile_ok` for the canary from the settings file's `PROMETHEUS_URLS`, which
-holds the pinned ClusterIP alone. The ClusterIP answers from either node, whichever one runs
-Prometheus, so a loopback entry would add nothing. The gate closes when the applied
-SHA equals or descends from the gate's commit with reconcile at 1. Any other answer, an
-unreadable file or an unreachable Prometheus leaves the gate open. An answer that is not an
-instant vector, such as `"data": null`, also leaves it open:
-`hosts/lib/builder_rollout_gate.py:parse_vector` raises a `PromAnswerError` that the builder
-logs with the address. The builder also logs a `release` file that exists and that it cannot
-read. The `z` line in the component's tmpfiles.d file sets an existing one to 0644 before every
-run. When Prometheus answers and
-the gate stays open, the builder logs the SHA and the `reconcile_ok` the canary reports beside
-the gate's commit. After the gate closes, a run
-that finds no green commit above the last built one rebuilds the deferred packages at the last
-built commit. A pending or red commit on master therefore does not hold them back.
-
-`PROMETHEUS_URLS` renders from `builder_prom_urls` in `component.yml`. The component cannot read
-the observability role's `observability_prometheus_cluster_ip`, so the default repeats the address,
-and `hosts/lib/tests/package_builder/test_builder_component.py::test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip`
-holds the two equal. The code is
-`hosts/lib/builder_rollout_gate.py`, and `docs/deploy/host-packages.md`
-has the override's runbook step.
+`hosts/lib/builder_rollout_gate.py` owns the close. The gate closes when the canary reports the
+gate's commit or a descendant as applied, with reconcile at 1, or when the operator's root-owned
+`/etc/homelab-builder/release` names such a commit. `docs/deploy/host-packages.md` has the
+override's runbook step.
 
 ## The signer and the publish
 
-`homelab-repo-sign.service` runs `hosts/lib/homelab_repo_sign.py` as `homelab-signer`. It has no
-timer: the builder unit's `OnSuccess=` starts it after every builder run that exits 0, a held
-run included. The builder unit also carries `After=homelab-repo-sign.service`, so a builder
-start waits for a signer still running and never rewrites `staged/` under it.
+`hosts/lib/homelab_repo_sign.py` owns both, and runs as `homelab-signer` in
+`homelab-repo-sign.service`. It has no timer: the builder unit's `OnSuccess=` starts it after every
+builder run that exits 0, a held run included. The builder unit also carries
+`After=homelab-repo-sign.service`, so a builder start never rewrites `staged/` under a running
+signer.
 
 - **The refusal rule.** The signer reads every `staged/` entry without following a symlink,
   and checks all of them before it copies anything. It accepts `chosen`, holding a 12-hex SHA,
@@ -199,102 +196,24 @@ start waits for a signer still running and never rewrites `staged/` under it.
   architecture (`homelab-tools` stages an `amd64` and an `arm64` build), and twice for one
   architecture is a refusal. Anything else is a refusal: the signer copies the set into
   a `refused/<UTC time>/` directory under the signer's state directory, empties `staged/`, publishes nothing and exits
-  1. It names each pool file from the package's control fields, never from the builder's file
-  name. A copy, never a rename, because `staged/` and the signer's directory are separate
-  `ReadWritePaths=` bind mounts.
-- **The publish.** `apt-ftparchive` writes the `amd64` and `arm64` `Packages` indexes and a
-  `Release` whose `Valid-Until` is seven days after its `Date`. gpg signs `InRelease` and
-  `Release.gpg` with the key whose fingerprint `archive-key.fpr` names. The suite is built in a
-  fresh directory under `repo/.snapshots/`, and one rename of a symlink points `repo/dists` at
-  it. Every published file is 0644 and every directory 0755, because
-  `homelab-apt-repo.service` is a `DynamicUser` that reads through the other bits.
-- **The index cache.** `apt-ftparchive` keeps each pool file's index row in
-  `/var/lib/homelab-signer/index-cache.db`, so a publish reads only the packages it adds. Only
-  the signer writes the file, and `homelab-apt-repo.service` does not serve it. The tool does not
-  detect a damaged cache, so the signer records the file's SHA-256 in `state.json` and deletes a
-  cache that does not match
-  (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_damaged_cache_never_reaches_the_index`).
-  When a run with the cache fails, the signer deletes the cache and indexes without it
+  1.
+- **The publish.** `apt-ftparchive` writes the `amd64` and `arm64` indexes and a
+  `Release` whose `Valid-Until` is seven days after its `Date`, and gpg signs it with the key whose
+  fingerprint `archive-key.fpr` names. One rename of a symlink points `repo/dists` at the new suite.
+- **The index cache.** A damaged cache never reaches the index
+  (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_damaged_cache_never_reaches_the_index`),
+  and a run that fails with the cache indexes without it
   (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_cached_run_that_fails_falls_back_to_an_uncached_one`).
-  A run without a cache reads the whole pool.
 - **The daily re-sign.** With nothing staged, the signer re-signs the unchanged tree once the
-  published `Release`'s `Date` is 24 hours old, or once `archive-key.fpr` names a key other
-  than the one that signed it.
+  published `Release`'s `Date` is 24 hours old, or once `archive-key.fpr` names another key.
 - **The hold.** With `/etc/homelab-builder/hold` present, the builder builds nothing and the
   signer leaves `staged/` as it is. The re-sign still runs, so a long hold does not let
   `Valid-Until` lapse on every host.
-- **The metric.** `homelab_repo.prom` carries `homelab_repo_published_info{package,sha,version}
-  1` for the newest published version of each package, read from the published indexes. The
-  unit's `ExecStopPost=-+` line copies it through `publish-textfile`.
-- **The interpreter.** The unit runs the host's `/usr/bin/python3`, because the signer cannot
-  read the builder's pinned interpreter under its 0700 state directory. The script is
-  stdlib-only. The signer takes its `log` and its atomic write from `/usr/lib/homelab/host_lib.py`,
-  so that file is stdlib-only too. Each host package depends on
-  `python3 (>= 3.14)`, the floor both files keep.
 - **The sandbox.** The directives that
   `hosts/lib/tests/package_builder/test_builder_component.py::test_each_unit_carries_the_plans_sandbox`
   holds, plus `PrivateNetwork=yes`, writing only `/var/lib/homelab-signer` and `staged/`.
 
-The signer opens `staged/` once with `O_DIRECTORY|O_NOFOLLOW` and reaches every entry through
-that descriptor, because the builder owns the directory `staged/` sits in. A `staged/` that is
-not a plain directory fails the run with reason `staged` and touches nothing.
-
-A failure other than a refusal exits 1 once per reason (`key`, `index`, `sign`, `staged`, or
-`io` for a filesystem or tool error), then 0 on a repeat, so
-`OnFailure=homelab-alert@homelab-repo-sign.service` pages once. Run as a script, such a failure
-runs once more after a minute, and only a second failure exits 1. A refusal pages once per refused set.
-A failure keeps `staged/`, and the next successful builder run starts the signer again. A
-publish that fails before its index goes live removes the pool files it added. Once the
-`dists` swap has happened, the live index lists those files, so a later failure keeps them.
+A failure other than a refusal exits 1 once per reason, then 0 on a repeat, so
+`OnFailure=homelab-alert@homelab-repo-sign.service` pages once. A refusal pages once per refused set.
+A failure keeps `staged/`, and the next successful builder run starts the signer again.
 `docs/deploy/host-packages.md` has each page's clear.
-
-## Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
-
-Every 2 minutes, `homelab-builder.timer` may build the host packages from a master commit and
-replace the contents of `staged/` (`hosts/lib/tests/package_builder/test_builder_component.py::test_the_timer_fires_every_two_minutes_and_is_enabled`,
-`hosts/lib/tests/package_builder/test_host_package_builder.py::test_an_unconsumed_staged_set_is_replaced_at_the_new_commit`). After each such run,
-`homelab-repo-sign.service` may sign and publish what was staged
-(`hosts/lib/tests/package_builder/test_builder_component.py::test_every_successful_builder_run_starts_the_signer_and_waits_for_a_running_one`), so every host's updater installs it at its next fire.
-
-- **Scope / exclusions:** the builder writes `/var/lib/homelab-builder/` and its own GitHub
-  spend ledger file under `/var/lib/gh-quota`, which its unit's `ReadWritePaths=` enforces
-  (`hosts/lib/tests/package_builder/test_builder_component.py::test_each_unit_carries_the_plans_sandbox`), plus
-  its metric through `publish-textfile`. It **never**
-  signs, publishes or touches `/var/lib/homelab-signer/`, and never builds a commit off
-  master's first-parent chain (`hosts/lib/tests/package_builder/test_host_package_builder.py::test_a_green_second_parent_is_never_chosen`) or one
-  whose CI is not green (`hosts/lib/tests/package_builder/test_host_package_builder.py::test_a_pending_or_red_tip_over_a_green_parent_builds_the_parent`).
-  The signer writes `/var/lib/homelab-signer/` and empties `staged/`, with no network
-  (`hosts/lib/tests/package_builder/test_builder_component.py::test_a_signer_with_a_network_or_a_second_writable_path_is_flagged`). It **never**
-  publishes a package outside the refusal rule, and never runs code from the builder's clone.
-- **Mode (explicit + reversible):** the timer's enable link arms the builder
-  (`hosts/lib/tests/package_builder/test_builder_component.py::test_the_timer_fires_every_two_minutes_and_is_enabled`). `sudo systemctl mask
-  --now homelab-builder.timer` pauses it, and `unmask` then `start` resumes it
-  (**operator-only**). Dropping the link
-  from a package version stops the timer on the install that drops it.
-- **Authoritative sources:** `origin/master` as fetched this run, GitHub's check-runs API
-  graded over `CI_CONTEXTS`
-  (`hosts/lib/tests/package_builder/test_builder_component.py::test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip`), and `archive-key.fpr`. The builder reads nothing from its clone
-  to decide what to trust. The signer trusts only `staged/chosen` and the control fields of
-  the packages it checks, and signs with the key `archive-key.fpr` names.
-- **Abort valves:** an empty `CI_CONTEXTS` or a walk bound that is not a positive integer
-  (`ci`, `hosts/lib/tests/package_builder/test_host_package_builder.py::test_a_disarmed_ci_config_asks_nothing_builds_nothing_and_pages_once`), a tip
-  that does not descend from the last built commit (`ancestry`,
-  `hosts/lib/tests/package_builder/test_host_package_builder.py::test_a_tip_that_does_not_descend_from_the_last_built_is_refused`), and a keyring
-  that differs from `archive-key.fpr` (`keyring`,
-  `hosts/lib/tests/package_builder/test_host_package_builder.py::test_a_keyring_refusal_stages_nothing_and_pages_once`). Each builds nothing. An open
-  rollout gate (`canary`) builds no host package but the canary's
-  (`hosts/lib/tests/package_builder/test_host_package_builder_rollout.py::test_two_changed_host_packages_stage_the_canary_and_the_shared_one`). The signer's
-  refusal rule publishes nothing from a set it refuses
-  (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_staged_set_the_rule_refuses_publishes_nothing`). The operator's root-owned
-  `/etc/homelab-builder/hold` stops both from publishing anything new
-  (`hosts/lib/tests/package_builder/test_host_package_builder.py::test_a_held_builder_fetches_and_builds_nothing`,
-  `hosts/lib/tests/package_builder/test_repo_signer.py::test_a_hold_leaves_staged_alone_and_publishes_nothing`), and a
-  masked timer stops both.
-- **Required evidence:** `homelab_builder.prom` on every run past the fetch,
-  `homelab_repo.prom` on every publish, a refused set kept under
-  the signer's `refused/` directory (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_staged_set_the_rule_refuses_publishes_nothing`),
-  and one Discord page per new failure of either unit
-  through `OnFailure=` (`hosts/lib/tests/package_builder/test_builder_component.py::test_both_oneshots_page_through_the_shared_alert_template`).
-- **Next-run review:** before widening scope, read `journalctl -u homelab-builder -u
-  homelab-repo-sign` for the refusals since the last change, and the builder metric's `reason`
-  label.

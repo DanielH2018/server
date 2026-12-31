@@ -25,8 +25,9 @@ rules work.
   admit it. A census that records only who queries whom misses that.
 - **Two services can share a name.** `loki` in `observability` and `loki-homelab` in `homelab` both
   listen on 3100. Read the address the caller's manifest sets.
-- **A dialled ClusterIP over the VPN arrives as `app: wg-easy`.** VPN clients reach services by
-  hostname through Traefik, so nothing depends on this.
+- **A VPN client cannot dial a ClusterIP.** wg-easy drops peer traffic to the pod and Service
+  ranges (`k8s/roles/wg-easy/builder.py:peer_cluster_drop`), so no policy admits it. Clients reach
+  services by hostname through Traefik.
 
 ## Which source address a caller has
 

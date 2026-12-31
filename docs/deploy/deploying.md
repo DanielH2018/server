@@ -124,6 +124,12 @@ kubectl -n <namespace> logs <pod> --tail=50
   (`scripts/renderer/renderer_lib/restart.py`), so check that the annotation moved. For a stale
   Secret key, see `.claude/rules/k8s-templates.md`, *Removing a key from a Secret*.
 
+## Undo a change or lift a deploy hold
+
+[How Flux Deploys](flux-deploy-plane.md#a-held-or-failed-deploy) has the steps for a held or failed
+deploy. To back out a change that passed, follow
+[Undo a change](flux-deploy-plane.md#undo-a-change).
+
 ## Working alongside other sessions
 
 - Scope a landing to your own PR. A shared SHA range covers other sessions' work too, and
@@ -156,7 +162,8 @@ kubectl -n longhorn-system get backupvolumes.longhorn.io | grep <pvc-name>
 
 ## The deploy queue page
 
-`deploy.<domain>` or `deploy.local.<domain>` (Authelia two-factor) shows landings in flight with the locks each
-holds, recently finished landings, and open PRs. It starts no landing: run `land.sh` from a
-terminal or a session. Its cancel button asks first, then SIGTERMs a listed landing, and one
-audit line per action reaches Loki under `deploy-ui`. The daemon is `hosts/components/deploy-ui/`; the route is `k8s/roles/deploy-ui/`.
+`deploy.<domain>` or `deploy.local.<domain>` (Authelia two-factor) shows landings in flight,
+recently finished landings and open changes. It starts no landing: run `land.sh` from a terminal
+or a session. Its cancel button asks first, then stops a listed landing.
+[The Deploy Page](landing/deploy-page.md#needs-attention) says what each row under *Needs
+attention* wants and which rows clear by themselves.

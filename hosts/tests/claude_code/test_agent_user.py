@@ -3,7 +3,7 @@
 
 `hosts/components/claude-code` builds the user for the operator's own sessions
 (`claude_code_agent_user`). The user exists so a session cannot read
-the age key, which decrypts the become password, nor the operator's gh token and ssh keys. Each
+the age key, which decrypts the host's secrets, nor the operator's gh token and ssh keys. Each
 test pins one leg of that. A leg that slips fails no deploy: the user still works, only with
 more reach than the design gives it.
 

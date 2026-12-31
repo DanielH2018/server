@@ -32,7 +32,7 @@ The registry also drives dispatch: `main()` calls an entry's callable directly. 
 subcommands with a callable (`health`, `targets`, `metric`, `loki-query`) answer from it only
 for some flags, so `main()` routes them by hand
 (`scripts/diagnostics/probe.py:ROUTED_IN_MAIN`). A subcommand with no callable streams through
-`plan()` in `scripts/diagnostics/probe_lib/curl_pipeline.py`, which also declares the three
+`plan()` in `scripts/diagnostics/probe_lib/curl_pipeline.py`, which also declares the
 subcommands that only stream.
 
 ### Exit codes and the verdict line
@@ -97,8 +97,9 @@ has its own test under `scripts/diagnostics/tests/`.
 `flux` prints each Flux Kustomization in `flux-system` with its Ready status and reason, the
 commit `lastAppliedOriginRevision` names, the commit its OCIRepository serves, and whether it is
 suspended (`probe_lib/flux.py`). It makes one kubectl read. A tag adds its `-deferred`,
-`-snapshot`, `-prepull`, `-precheck` and `-verify` Kustomizations and the shared `soak`, and no
-tag lists every Kustomization. It exits 1 when a printed row is not Ready for another reason, is suspended or is
+`-snapshot`, `-prepull`, `-precheck` and `-verify` Kustomizations and the shared `soak`. With no
+tag it prints the rows that are not settled, or one OK line, and `--all` lists every Kustomization.
+It exits 1 when a printed row is not Ready for another reason, is suspended or is
 Ready at a commit other than its source's, and when a named tag has no Kustomization. A row
 that Flux is still reconciling, or that waits on a dependency (reason `Progressing`,
 `ProgressingWithRetry` or `DependencyNotReady`), prints under `PENDING` and does not fail the
@@ -368,8 +369,6 @@ The wrapper supplies all three.
   when it runs as the UNIX user `claude`. Neither has groups or TOTP, and no session signs in as
   the operator. `ui_login.py --check` refuses a state file that holds another
   account's session, so the wrapper mints a new one.
-- **Secrecy.** `domain` is SOPS-encrypted, so the config is generated into a 0600 file at launch
-  instead of being written into `~/.claude.json`.
 
 The agent user `claude` has no age key, so it takes the login from
 `~/.config/homelab-ui/credentials.json`, which the host's package renders. `ui_login.py` reads
@@ -530,7 +529,7 @@ one browser, which is what the 2Gi limit below bounds.
 
 `tests/leakguard.py` exempts the `ui` marker from its PATH shims, because the fixtures
 decrypt SOPS before anything renders. Without that exemption every test in this file errors in
-setup on `could not decrypt domain`, which reads like a missing age key rather than a stubbed
+setup on `could not decrypt authelia_agent_password`, which reads like a missing age key rather than a stubbed
 `sops`.
 
 `grafana_panel_report.classify()` holds the judgement and is unit-tested without a browser.
@@ -625,7 +624,7 @@ on daniel-box and daniel-server, and the operator reviews any change to the gran
 lands. `claude_code_rootq_users` grants the operator's account
 only, where fan-out batches and the operator's sessions run. The agent user stays without
 sudo, and
-`NoNewPrivileges=yes` in `claude-rc.service` stops sudo there anyway. The agent reaches the
+`NoNewPrivileges=yes` in `homelab-claude-rc.service` stops sudo there anyway. The agent reaches the
 same script through a socket instead (*The agent's socket* below). The four files that decide
 what the grant reaches, and the four that decide what the socket reaches, are on the
 approval list the lander checks.
@@ -683,8 +682,8 @@ list is deliberately minimal and grows only when a need appears.
 `homelab-rootq`, with `Accept=yes`. For each connection systemd runs the root helper
 `hosts/components/claude-code/files/homelab_rootq_socket.py`, installed as
 `/usr/local/libexec/homelab-rootq-socket`, through `homelab-rootq@.service`. The agent runs
-`rootq-socket` (`hosts/components/claude-code/files/rootq_socket.py`, the same verbs as `rootq`). `agent_access.yml` puts
-each present agent in the group. The group is the whole grant, because the helper checks no
+`rootq-socket` (`hosts/components/claude-code/files/rootq_socket.py`, the same verbs as `rootq`). `claude-agent-setup` puts
+the agent in the group. The group is the whole grant, because the helper checks no
 uid.
 
 - **The helper adds no allowlist of its own.** It reads one line, `VERB [PATH [HEX]]`, of at
@@ -702,8 +701,8 @@ uid.
   the shim's checks, and sends `matches PATH HEX`.
 - **The service keeps the host's network namespace.** `nft list ruleset` and `ufw status
   verbose` read it, and a `PrivateNetwork=` would print an empty ruleset instead of refusing.
-- **A session sees the group after `claude-rc.service` restarts.** Group membership reaches a
-  process at its start. The weekly `claude-rc-restart.timer` restarts the service, or the
+- **A session sees the group after `homelab-claude-rc.service` restarts.** Group membership reaches a
+  process at its start. The weekly `homelab-claude-rc-restart.timer` restarts the service, or the
   operator restarts it, and an older session gets exit 69 from `rootq-socket` until then.
 - **The approval list covers the socket's four files.** The sudo grant's entries cover only
   the script. The helper, the client and the two unit
@@ -796,299 +795,41 @@ that a healthy cluster never holds.
 
 ## Hooks
 
-Each hook's module docstring under `.claude/hooks/` is the full record of its rules. This
-section is the summary a reader needs before opening one.
+Each hook's module docstring under `.claude/hooks/` is the full record of its rules. Every
+registration goes through `run-hook.sh <name>`, and each session runs the hooks its own checkout
+carries.
 
-`run-hook.sh <name> [--project] [--ask-on-cd[=<guards>]]` is the shell entry point every
-registration goes through: one interpreter pin, three postures selected by flags. A
-hook's `.py` carries its own `# gen-hooks: register` block, and `args:` there holds the flags.
-`scripts/dev/gen_hook_settings.py` renders that block as
-`"$CLAUDE_PROJECT_DIR"/.claude/hooks/run-hook.sh <stem> <args>`.
+| Script | Runs on | What it does |
+|---|---|---|
+| `.claude/hooks/run-hook.sh` | every registration | Starts the hook under one interpreter. A guard that cannot start asks or denies, and any other hook that fails prints `[<name>] failed: <line>`. |
+| `.claude/hooks/bash-pretool.py` | PreToolUse, Bash | Runs the five arms below in one process and merges their verdicts, `deny` over `ask` over `allow`. |
+| `.claude/hooks/block-protected-bash.py` | arm | Asks before a Bash write to a SOPS-encrypted file or a generated page, and denies a write by a read-only agent. |
+| `.claude/hooks/block-footguns.py` | arm | Denies a command that returns a plausible wrong answer. |
+| `.claude/hooks/block-batch-full-suite.py` | arm | Denies a full or wide pytest run in a fan-out batch's worktree. |
+| `.claude/hooks/block-batch-push.py` | arm | Denies a batch's push or PR to a branch that is not its own. |
+| `.claude/hooks/inject-nested-docs.py` | arm | Adds the `CLAUDE.md` and rules that a Bash command would skip, once per session or subagent, and one pointer line per doc once the session's byte budget is spent. |
+| `.claude/hooks/block-protected-edits.py` | PreToolUse, the file-editing tools | Denies an edit to a SOPS-encrypted file or a generated page. |
+| `.claude/hooks/log-instructions.py` | InstructionsLoaded | Records each instruction file that loads in `.claude/logs/instructions.log`. |
+| `.claude/hooks/session-health.py` | SessionStart | Prints the health banner and the other live sessions. |
+| `.claude/hooks/auto-mode-bridge.py` | PostToolUse and PostToolUseFailure, `git push` | Names the ruleset that refused a push. |
 
-Each session runs the hooks its own checkout carries. Claude Code sets
-`$CLAUDE_PROJECT_DIR` to the directory the session started in, which is the worktree root for
-a worktree session. A registration naming an absolute path into the primary checkout breaks
-when the worktree is cut from a fresher `origin/master`: `/bin/sh` exits 127 on the missing
-script, and the tool call runs with the guard skipped. The `--project` posture still runs the
-hook from the primary checkout's directory, so a fresh worktree needs no `.venv` of its own.
+A Bash write that leaves an isolated session's worktree is denied by the dotfiles `claude_guard`
+package, not by a hook here.
 
-The two PreToolUse guards, `bash-pretool` and `block-protected-edits`, take a different posture
-on a failed `cd`, through `--ask-on-cd`. `run-hook.sh --ask-on-cd` emits an **ask** naming the
-guards that did not run, because a bare exit 0 from a deny guard is an allow. The guards
-also deny when the runner itself is gone: a session outlives its starting worktree's
-deletion, and `/bin/sh` then exits 127 on every hook, which the harness treats as non-blocking.
-The generator appends `scripts/dev/gen_hook_settings.py:GUARD_SUFFIX` to each `--ask-on-cd`
-registration. That suffix exits 2 with a stderr reason when `run-hook.sh` is not executable, and
-passes every other exit through. The other hooks keep the non-blocking error, because exit 2 on
-`Stop` would keep the session working forever.
+To see which instruction files read whole and which only as a head, with each one's margin, run:
 
-The posture with no flags exits 0 when its hook crashes, and it keeps the cause. On a non-zero
-exit it prints `{"systemMessage":"[<name>] failed: <last stderr line>"}`, which reaches the
-operator. The hook's own stdout passes through either way. Every message a hook hands the
-harness opens with `[<hook>] `, built by `.claude/hooks/_hook_common.py:tagged`.
+```bash
+uv run --no-sync python .claude/hooks/inject-nested-docs.py --report
+```
 
-### `bash-pretool` (PreToolUse, Bash)
+To list every live session with its changed paths, run:
 
-It *decides nothing itself*. It is the one process that runs the Bash arms:
-`block-protected-bash`, `block-footguns`, `block-batch-full-suite`, `block-batch-push` and
-`inject-nested-docs`. One interpreter start serves all of them, since each imports
-`_hook_common` and `claude_guard.segment`.
+```bash
+uv run python .claude/hooks/session-health.py --sessions
+```
 
-Each arm runs under its own `try/except` and contributes a `(decision, reason)` pair or
-nothing. `bash-pretool.py` then merges them the way the harness merges separate hooks — `deny`
-over `ask` over `allow`, the earliest arm at the winning level keeping the reason — and emits
-one `hookSpecificOutput` carrying both that decision and `inject-nested-docs`'s
-`additionalContext`. An arm that raises loses its own verdict and keeps the others. It names
-itself twice: its traceback goes to stderr, and the one line
-`[bash-pretool] arm <arm> raised <Exc>: <msg>` opens that `additionalContext`. The harness
-drops stderr from a hook that exits 0, so the line is how the model learns a guard was skipped.
-
-### `block-protected-edits` (PreToolUse, `Edit|Write`)
-
-It *denies* direct edits to a SOPS-encrypted file, such as any under `secrets/values/` (use the
-`/add-secret` skill), and to a generated page, meaning any file carrying a
-`generated_from:` banner.
-
-### `block-protected-bash` (a `bash-pretool` arm)
-
-It applies the same two rules on the surface auto mode actually uses. `block-protected-edits`
-matches `Edit|Write` only, and auto mode instructs file changes through `sed`, here-documents and
-short scripts, so a `sed -i` on a secret's file reached a bare permission prompt with
-nothing saying the file was encrypted. A write here becomes an **ask** carrying `classify()`'s
-reason — never a deny, because the path extraction is a heuristic over command text and a wrong
-extraction must not block work. Each written path is classified against the checkout that owns
-it, as `block-protected-edits` does, not against the session's cwd.
-
-It **denies** a write from a read-only agent: one whose frontmatter in `.claude/agents/` sets
-`read_only: true`, matched against the payload's `agent_type`. The arm denies a redirect into a
-file outside `/dev/`, `/tmp/`, `/var/tmp/` and `~/.cache/claude/`. It then judges every command
-the text runs against an allowlist. The allowlist is
-`.claude/hooks/hooklib/read_only_commands.py` for ordinary commands, and a read-only set of git
-and gh verbs such as `git log`, `git branch -a`, `gh pr view` and a `gh api` GET. A command the
-allowlist does not name is denied, so a read it lacks costs the agent one rephrased command.
-`.claude/hooks/tests/bash_guards/test_block_protected_bash_read_only.py::test_read_only_agents_run_only_what_the_hook_allows`
-judges every command a read-only agent's file names in backticks the same way, and fails on a
-refusal the file does not mark with `(refused` after the span. The arm reads past wrappers such as `timeout`, `xargs` and `uv run`. It judges the body of a `$( )`
-and an `ssh` remote command as commands of their own. The reviewer agents and the skeptic read
-text that any GitHub account can write, such as PR bodies and upstream release notes, so the
-arm narrows what their Bash can write. It is defense in depth, not a guarantee: bypasses
-are known. Their descriptions therefore say they are report-only by
-instruction, and do not claim to be read-only. The structural fix is an agent without Bash, or one running under a
-user that cannot write the repo.
-
-A Bash write that leaves an isolated session's worktree is **denied** by the dotfiles
-`claude_guard` package, not by this hook.
-`isolation-guard.sh` covers `Edit|Write` only, so `cd /home/ubuntu/server && python3 - <<'EOF'`
-could write into the primary checkout and park `homelab-checkout-sync`. The
-check reads nothing this repo owns, so it runs from `guard-pre-tool-use.sh` in every repo.
-
-`block-footguns` splits with the same segment parser through `_hook_common.split_stages`,
-so a newline separates stages for it too, and a here-document body is never one. On text it
-cannot split, it asks when the command names a binary one of its rules keys on and stays silent
-otherwise. The allow-side classifier keeps its own splitter: the package splits `cmd &>/dev/null`
-at the `&`, which would turn a redirect the classifier allows into a background job it refuses.
-
-### `inject-nested-docs` (a `bash-pretool` arm)
-
-It *adds context* and never makes a decision. A role's `CLAUDE.md` and a `.claude/rules/*.md`
-load when Read/Edit/Write touches a matching path, and since Claude Code 2.1.293 when a Bash
-command is one `cat`, `head`, `tail`, `sed -n` or `grep` of one file. Any other Bash command loads
-neither, such as a compound line or a read of several files. After a single-file read the doc
-can therefore arrive twice, once from each. `.claude/hooks/inject-nested-docs.py` reads the paths a
-command names, returns each ancestor `CLAUDE.md` and matching rule as `additionalContext` once
-per session, and once more after a compaction. It logs the row to
-`.claude/logs/instructions.log` as `bash_path_match` so the same log grades it. Every checkout writes that log in the primary checkout, because a log in a
-worktree is deleted with the worktree. `instructions_log_path` in
-`.claude/hooks/_hook_common.py` finds the primary checkout through `primary_checkout`, the
-parent of `git rev-parse --git-common-dir`. A doc the hook cannot fit arrives as its HEAD up to the budget, then the
-headings of the sections the head cut off, then a read pointer: the harness persists a longer
-`additionalContext` to disk and hands the model a preview stub instead. The payload has a
-character limit and a line limit. A doc is weighed against what the preamble leaves of them,
-less its own `===== <doc> (applies to <trigger>) =====` header. The first line of the
-`--report` output below prints both pairs of figures, computed from the hook's own constants.
-No CI check holds a doc under that effective budget, by the operator's ruling. The
-report prints each doc's margin under it, and a head's notice states the doc's own budget
-rather than the payload limit. A head's log row carries `form=head` before its
-`bytes=` field, and `fact_status.py report` ranks the heads by those rows, so a trim can start
-with the long doc sessions read most.
-
-`uv run --no-sync python .claude/hooks/inject-nested-docs.py --report` lists every instruction
-file the hook serves. It prints one row per tracked `CLAUDE.md` other than the root one and per
-`.claude/rules/*.md`, with the doc's size, its margin under each limit, and whether the hook
-delivers it `whole` or as a `head`. Rows run tightest margin first. A `CLAUDE.md` is measured at
-its own directory, the shortest header the hook can build for it, so `head` holds on every
-trigger. A rule is measured at the shortest tracked path its `paths:` globs match, and reads
-`none` when they match nothing. A `whole` row within 200 characters or 10 lines of a limit is
-marked `near`. The last line is the root `CLAUDE.md`'s line count, which the hook never injects.
-The report reads no stdin, writes nothing and exits non-zero on any error, because `__main__`
-dispatches it before the hook's error swallow. Two heads in one command do not share the
-payload: the first head takes what the whole docs leave, and the second defers to a later
-command that names a matching path. `docs_for` lists a `CLAUDE.md` before the rules, so a role
-doc that grows into a head defers `facts.md` or `python-layout.md` in the same command.
-
-The head spends the budget on text a session acts on without a second read: a role doc opens
-with its generated `## At a glance` block and its operative rules. It cuts at a heading
-rather than mid-section, and the trailer names up to 40 headings it did not reach. The budget
-cannot grow, because the remote-control wire path truncates at 8,000 chars / 200 lines. Both
-budgets are the payload's, not one doc's, so a head that fills the payload defers the next doc
-to the next command.
-
-Each session or subagent has a byte budget, `SESSION_BUDGET_BYTES` (8,000). The hook
-charges every byte it injects to that budget: the preamble, the newlines between blocks and
-every block, whatever its form. It inlines role `CLAUDE.md` files and editing rules,
-whole or as a head, while their blocks fit what is left. After that, a doc arrives as its
-outline: its headings and a read pointer, logged `form=outline`. The hook records an outlined
-doc as injected, so the doc returns only after a compaction, which also resets the budget. The
-rules in `ALWAYS_WHOLE`,
-`secrets.md` and `generated-docs.md`, are charged but never outlined, because a read-only grep
-is where the secrets rule matters. Only a session's first injection carries the full preamble;
-later ones carry a one-line tag. The payload arithmetic still charges the full preamble, so
-the `--report` budgets do not depend on it.
-
-An editing rule arrives with a write, not a read. `secrets.md` is the one rule in
-`READ_RULES`, the rules a read needs whole. Every other rule is injected only for a path the
-command writes, as `block-protected-bash`'s `written_paths` finds it, or for every named path
-when the command runs an inline interpreter such as `python3 -`. Rules are not dropped from
-Bash entirely, because writes to rule-scoped paths also go through Bash and nothing else would
-deliver the rule there. A rule skipped on a read is not recorded as injected, so the first
-write still gets it. `facts.md` waits for a write, because a reader follows a citation the
-same way without its grammar. A rule in `POINTER_RULES`, `generated-docs.md`, gets one pointer
-line on a read, logged `form=pointer`. The hook records the pointer under its own state key,
-and `loaded_by_harness` skips a `form=pointer` row, so the first write still inlines the rule
-whole.
-
-A subagent gets each doc once more. Its payload carries the parent's `session_id`, so
-the hook keys its once-only state on the `agent_id` as well. It also tags that subagent's log
-rows `agent=<id>`, so a row the subagent caused never suppresses the parent. A small doc that no
-longer fits the budget left by earlier docs in the same command waits for the next command.
-
-Four cases reach the hook with no state file. In the first three, the context can hold docs its
-state key never received:
-
-- A fork subagent inherits its parent's context under a fresh `agent_id`.
-- A resumed session gets a new session id, and its transcript copies the earlier id's records.
-- A session runs on after a reboot, which empties `/tmp`.
-- A context runs on after a compaction, on which `session-health` deletes the file.
-
-For such a context, `inherited_state` reads the context's own transcript once: the payload's
-`transcript_path`, or `<session>/subagents/agent-<id>.jsonl` for a subagent. Every
-`[inject-nested-docs]` block found there counts as sent.
-`.claude/hooks/_transcript_docs.py` follows a fork's `fork-context-ref` record into the parent
-transcript, up to the last record the fork inherited. It also drops what a `compact_boundary`
-discarded.
-
-A compaction removes the injected docs from the context, so nothing before the
-`compact_boundary` counts when the next Bash call rebuilds the state. The log keeps its older rows, so
-`loaded_by_harness` reads the rotated log and then the log itself, and takes the last word. On
-each compaction of a session, `session-health` writes a `compact Session` row, and that row resets
-the answer. A `compact` row that names a file counts as a load of that file, because Claude Code
-writes one for each file it reloads. A subagent's compaction writes no `compact Session` row, so
-it does not reset its parent.
-
-A path inside a git object resolves too. `git show origin/master:k8s/roles/foo/
-tasks/main.yml` names a path only after its `<ref>:` prefix is stripped. Review sessions and
-subagents often read this way. `path_tokens` emits both
-the whole token and the part after its last `:`, and the existence check keeps whichever is
-real. A `file:line` token is unaffected: what follows its last `:` is a line number carrying
-no `/`.
-
-The hook does not filter quoted text. A path named only inside quoted text or a here-document
-is sometimes a real read (`bash -c '…'`, `ssh host '…'`).
-
-### `block-footguns` (a `bash-pretool` arm)
-
-It *denies* a growing set of commands that return a plausible wrong answer rather than an error,
-each with a deterministic signature and a recorded incident. One of them: `kubectl rollout
-restart`, which the read-only ServiceAccount is Forbidden from and which prints success anyway.
-The docstring of `.claude/hooks/block-footguns.py` is the full list.
-
-Four rules that key on a host tool or on GitHub rather than on this repo live in the dotfiles
-`claude_guard.footguns` module, which the user-level PreToolUse hook runs in
-every repo: `grep -Z`/`-z` where grep is `ugrep`, a bare `git stash pop`/`apply`, a
-self-matching `pgrep -f` and a partial `security_and_analysis` PATCH.
-
-### `block-batch-full-suite` (a `bash-pretool` arm)
-
-Inside a fan-out batch's worktree, it denies a pytest stage that names no test path, or whose
-paths select more than `MAX_MODULES` test modules. A batch's local full-suite run was its
-largest memory spike, and CI already runs the whole suite on every PR, so the batch names the
-paths it changed instead. The docstring of `.claude/hooks/block-batch-full-suite.py` has the
-measurement and the rule.
-
-### `block-batch-push` (a `bash-pretool` arm)
-
-Inside a fan-out batch's worktree, it denies a `git push` or a `gh pr create` whose destination
-is not the batch's own branch, `worktree-fanout-<batch>`. The destination is the branch the
-command names, through a push's `<src>:<dst>` or `--head`. With none named, it is the
-checked-out branch or the branch's configured upstream. A PR on
-another branch skips the batch's review and landing. Another repo's batch, such as a dotfiles
-one, runs the arm alone: `scripts/dev/fanout_lib/hook_settings.py:batch_hook_settings` registers it
-through `--settings`. The docstring of
-`.claude/hooks/block-batch-push.py` has the rule and why it is a PreToolUse arm rather than a
-git pre-push hook.
-
-### `log-instructions` (InstructionsLoaded)
-
-It appends one row to `.claude/logs/instructions.log` for each `CLAUDE.md` or
-`.claude/rules` file that loads, with the load reason and the file's size. `inject-nested-docs`
-adds its own rows to the same log. `fact_status.py report` reads the log to rank sections by
-how often they load, and to total the instruction bytes each session loads.
-
-### `session-health` (SessionStart)
-
-On opening a session here, it prints a health banner. It is silent when all-green and
-timeout-bounded, and it changes nothing it reports on. It writes the `MEMORY.md` and output-style
-rows of the instructions log. On a compaction it prints nothing, and deletes the state file of
-`inject-nested-docs`, so that the compacted context gets its role docs again.
-
-Its probes run at the same time, in `hooklib/sections.py`, under one
-`TOTAL_DEADLINE_S` inside the hook's 15s budget. A probe still running at that deadline
-prints a `⚠ … did not finish` line rather than nothing. The banner's problem lines come in three groups, in this order:
-
-- **Service lines** (`.claude/hooks/hooklib/service_lines.py`): a down Prometheus scrape target.
-- **Primary checkout line** (`dirty_primary_problems`): a **dirty primary checkout**.
-- **Branch line**: origin/master moved on a file this worktree also changes, and the line names
-  those files. Being behind alone prints nothing, because every fresh worktree falls behind
-  within minutes; `.claude/hooks/_stale_probe_rule.py` still refuses a probe gate from a stale
-  tree when one is run.
-
-A failed import is loud and a failed read is silent. A module the banner cannot import (`lib.git`,
-`lib.worktrees`) prints a `⚠ … is broken` line, and a failed `hooklib`
-import is reported in the fan-out section below. A read that fails at run time, such as a
-`git status` timeout or an unreadable marker file, returns no line, so a silent banner is not
-proof of health.
-
-The dirty checkout and the park stop every deploy in the fleet. A worktree session cannot
-inspect either, because the isolation guard refuses a git command targeting the shared
-checkout. The banner is the only place that cause reaches the session that pays for it.
-
-The banner ends with a triage line of whole `probe.py` commands joined by `or`. It names
-`landing` when the dirty-primary-checkout line is present, and `targets` and `health <svc>` when a scrape
-target is down. A banner holding only the branch line gets no triage line.
-
-More sections print whether or not anything is unhealthy, in this order: the prompt to label a
-generated worktree name, the other live Claude sessions in this repo, entries under the
-primary checkout's `.claude/worktrees/` that are not trees, and fan-out worktrees running on
-another host. The hook derives the live-session
-list from `git worktree list` and `/proc`, not from anything a session declares. A session
-gets its own line only when its changed paths share one with this session's. The changed
-paths are a tree's branch diff against `origin/master` plus its uncommitted and untracked files.
-The line names the shared paths. The rest fold into one count line.
-`uv run python .claude/hooks/session-health.py --sessions` lists every live session with its
-changed paths.
-
-The hook cuts its whole output to `BANNER_BUDGET_BYTES` (2000) and counts the lines it cut.
-Claude Code shows only a 2 KB preview of a longer SessionStart output, and the order above puts
-the lines that ask for an action ahead of the lines that only inform.
-The fan-out section names a batch only within a day of its launch. Older batches whose
-worktree `fanout.py place clean` never removed fold into one count per host, so a run nobody
-cleaned stops listing its batches in every session.
-
-The hook prints SessionStart's JSON form, which splits its output by reader.
-`hookSpecificOutput.additionalContext` carries what the agent acts on: the health banner, the
-other live sessions and the unlabelled-worktree prompt. `systemMessage` carries the operator's
-housekeeping, which the model never sees: the stray entries and the fan-out section.
-A failed `hooklib` import is reported in the fan-out section, so it reaches the operator only.
+**A silent banner is not proof of health.** A read that fails at run time, such as a `git status`
+timeout, returns no line.
 
 ## Worktree sessions
 
@@ -1099,19 +840,6 @@ Name the worktree the branch slug you want. `containers-role-cleanup` gets a rea
 names the branch of a worktree it makes `claude/<name>`. Accept either name: renaming the
 branch afterwards only detaches it from the worktree git has registered. `findings.py claim`,
 `land.sh` and `~/.claude/hooks/prune-worktrees.py --check` take both.
-
-The Claude Code binary refuses a Bash command as "too complex to verify" in an isolated session,
-and each refusal costs a turn. Literal commands joined by `;`, `&&` or a pipe
-pass, and so does a redirect to a literal path. Two habits avoid most refusals:
-
-- Drop `echo rc=$?`, because the Bash tool reports a non-zero exit itself.
-- For a throwaway script, Write it to a literal `/tmp/<name>.py` path and run that file.
-
-A refusal can quote a `gh --jq` template such as `\(.number)`. The cause is then one of the
-constructs that the root `CLAUDE.md` lists, so remove the construct. To avoid the question, build the row
-with `[…] | @tsv` instead of `\(…)`.
-
-A headless `claude -p` batch runs without isolation and draws none of these refusals.
 
 ## `auto-mode-bridge` internals
 
@@ -1171,3 +899,8 @@ the `claude` user (`hosts/components/host-pod-egress`).
 - The `claude-agent` account for the browser is the operator's choice of 2026-12-22.
 - `inject-nested-docs` waits for a write before it sends most editing rules, because on reads
   alone `generated-docs.md` cost about 180 KB in one week (2026-11-18).
+- The `pyright-lsp` plugin is not installed. In a one-week trial on daniel-box, sessions called it
+  twice, and `scripts/dev/repo_guards.py` already runs `pyright` (2026-12-17).
+- `permissions.deny` does not cover the generated files, because it would hide the pages under
+  `docs/reference/` that sessions read.
+- No Stop hook proposes `CLAUDE.md` updates, because it would add a model call at every stop.

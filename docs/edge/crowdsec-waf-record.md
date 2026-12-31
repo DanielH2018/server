@@ -147,8 +147,8 @@ Three rules for the CrowdSec dashboards:
 
 ## Details of a ban
 
-Grafana shows totals, not single bans. It has no view by address, country, network or decision
-origin, and Loki does not hold the engine's alerts. Use `cscli decisions list` and
+The Grafana board *CrowdSec bans* lists each ban with its address, country, network, reason and
+length. For the bans in force and where each came from, run `cscli decisions list` and
 `cscli alerts list` in the engine container.
 
 ## Why it works this way
