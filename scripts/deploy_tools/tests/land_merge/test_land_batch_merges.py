@@ -5,6 +5,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_batch_merges.
 `test_land_batch.py` has how a batch forms, and the same fixture and model.
 """
 
+import subprocess
 from dataclasses import replace
 
 import pytest
@@ -22,6 +23,63 @@ from deploy_tools.land_lib.tools import CiVerdict
 from lib.exit_codes import CI_PENDING
 
 
+def test_every_member_is_marked_ready_after_the_holders_merge_and_before_theirs(
+    batch_of,
+):
+    ln, _, _ = batch_of(drafts=("7", "9"))
+    real = ln.tools.gh
+    done = []
+
+    def gh(*args, **kwargs):
+        ran = real(*args, **kwargs)
+        if args[:2] == ("pr", "ready"):
+            done.append(("ready", args[2]))
+        elif "PUT" in args and args[3].endswith("/merge"):
+            done.append(("merge", args[3].split("/")[-2]))
+        return ran
+
+    ln.tools = replace(ln.tools, gh=gh)
+    land(ln)
+    assert done == [
+        ("ready", OWN),
+        ("merge", OWN),
+        ("ready", "7"),
+        ("ready", "9"),
+        ("merge", "7"),
+        ("merge", "9"),
+    ]
+
+
+def test_a_member_github_will_not_mark_ready_lands_alone_and_the_one_before_merges(
+    batch_of, capsys
+):
+    ln, hub, the_line = batch_of(drafts=("7", "9"))
+    real = ln.tools.gh
+
+    def refuses_nine(*args, **kwargs):
+        if args == ("pr", "ready", "9"):
+            raise subprocess.CalledProcessError(1, "gh", stderr="HTTP 403")
+        return real(*args, **kwargs)
+
+    ln.tools = replace(ln.tools, gh=refuses_nine)
+    land(ln)
+    assert hub.merged == [OWN, "7"]
+    # Its label comes off again, so its own landing's run is a full one.
+    assert hub.labels["9"] == set() and hub.prs["9"]["isDraft"] is True
+    assert answers(the_line, "7", "9") == [line.MERGED, ""]
+    assert "PR #9 is not merged" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("drafts", [(), ("7",)], ids=["alone", "after-a-green-batch"])
+def test_a_landing_whose_own_run_is_red_turns_its_pr_back_to_draft(batch_of, drafts):
+    ln, hub, _ = batch_of(drafts=drafts, own_red=[OWN])
+    with pytest.raises(Outcome) as ended:
+        land(ln)
+    assert ended.value.verdict == "pr-ci-red"
+    assert hub.prs[OWN]["isDraft"] is True
+    assert hub.labels[OWN] == set()
+
+
 def test_a_member_whose_landing_left_the_line_ends_the_batch_there(batch_of, capsys):
     ln, hub, the_line = batch_of(drafts=("5", "7", "9"))
     real = ln.tools.line
@@ -35,8 +93,9 @@ def test_a_member_whose_landing_left_the_line_ends_the_batch_there(batch_of, cap
     ln.tools = replace(ln.tools, line=leaves_during_the_run)
     land(ln)
     assert hub.merged == [OWN, "5"]
-    # Neither it nor the PR stacked on it was ever labelled, so each run alone is a full one.
-    assert hub.ever_labelled == {OWN, "5"}
+    # Neither it nor the PR stacked on it merged, so each gets a full run.
+    assert hub.full_runs == ["7", "9"]
+    assert hub.labels["7"] == set() and hub.labels["9"] == set()
     assert answers(the_line, "9") == [""]
     out = capsys.readouterr().out
     assert "PR #7 is not merged (its own landing left the line)" in out
@@ -55,7 +114,7 @@ def test_master_moving_under_the_batch_ends_it_before_the_next_member(batch_of, 
     ln.tools = replace(ln.tools, gh=another_landing_merges_first)
     land(ln)
     assert hub.merged == [OWN, "7"]
-    assert "9" not in hub.ever_labelled
+    assert hub.full_runs == ["9"] and hub.labels["9"] == set()
     assert answers(the_line, "7", "9") == [line.MERGED, ""]
     out = capsys.readouterr().out
     assert "the batch's run no longer stands for PR #9: master is eeeeeeee" in out
@@ -116,10 +175,10 @@ def test_a_member_that_was_marked_ready_and_did_not_merge_gets_a_full_run(
     ln, hub, the_line = batch_of(drafts=("7", "9"), unmergeable=["7"])
     land(ln)
     assert hub.merged == [OWN]
-    # Its labelled run skipped every job, so it is converted to draft and back unlabelled.
-    assert hub.full_runs == ["7"]
+    # Its labelled run skipped every job, so it is converted to draft and back unlabelled, and
+    # so is the one stacked on it.
+    assert hub.full_runs == ["7", "9"]
     assert hub.labels["7"] == set() and hub.prs["7"]["isDraft"] is False
-    assert "9" not in hub.ever_labelled
     assert answers(the_line, "7", "9") == ["", ""]
     assert "PR #7 gets a full run" in capsys.readouterr().out
 
@@ -161,8 +220,8 @@ def test_a_slow_member_leaves_no_budget_for_the_one_behind_it(batch_of):
     ln.tools = replace(ln.tools, await_ci=await_ci)
     land(ln)
     assert hub.merged == [OWN, "7"]
-    # PR 9 is neither labelled nor answered, so its own landing lands it.
-    assert "9" not in hub.ever_labelled
+    # PR 9 gets a full run and no answer, so its own landing lands it.
+    assert hub.full_runs == ["9"]
     assert answers(the_line, "9") == [""]
 
 

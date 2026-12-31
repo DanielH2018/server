@@ -474,7 +474,7 @@ def _again(record: Record) -> str:
 
 # DECIDED: a daniel-box batch spends no CI run before its landing
 # (`docs/deploy/ci/ci-throughput.md`, *Who opens a draft, and what lands it*).
-# About 6.5% of first runs are red, and a draft can share a landing batch's run.
+# Some first runs are red, and a draft can share a landing batch's run.
 def land_draft(pipe: BatchRun) -> tuple[Landing, dict | None]:
     """Land the PR the pipeline left a draft, resuming the implementer once on a red run.
 

@@ -114,10 +114,13 @@ endpoint (`batch_stack.py`), and one CI run tests the top of the stack.
 
 - **A member's own run takes two short jobs.** `prove` runs on a PR with the `landing-batch`
   label and asks whether the head carries a tested-tree record (`tested_tree.py prove-head`). The
-  landing labels a member only when it is about to merge it, at the head the batch stacked, and
-  only while master is the commit that head was stacked on (`stale_base.batch_tested`). A PR that
+  holder labels every member together, at the heads the batch stacked, once its own PR has merged
+  and while master is that merge commit, so their short jobs run side by side. Each member still
+  merges only while master is the commit it was stacked on (`stale_base.batch_tested`). A PR that
   was labelled and then did not merge goes to draft and back with no label, which starts a full
-  run.
+  run. The operator ruled on 2026-12-31 that the members are labelled together: a holder killed
+  between the labels and the merges leaves members ready on a run that tested them only behind
+  each other, and master's own run tests what lands.
 - **The other required checks run once, on the top of the stack.** `flux-deletion-drill` and
   `renovate config validator` pass on a member when they were green there
   (`.github/actions/batch-check`). A red, skipped or missing one runs in full.
@@ -203,11 +206,16 @@ uv run python scripts/diagnostics/probe.py queue-wait --day YYYY-MM-DD
 It exits 0 when the day meets the bar, 1 when it misses it, and 3 for a day with fewer than 100
 attempts.
 
-### The holder polls every 10 s
+### The holder and the line poll every 10 s
 
-A landing that holds the turn sleeps `options.TURN_POLL_S`, 10 s, between polls. A landing that
-waits sleeps `LAND_MERGE_POLL`, 30 s by default. Only one landing holds the turn, so only one spends
-the faster rate:
+A landing that holds the turn sleeps `options.TURN_POLL_S`, 10 s, between polls, and so does a
+landing that stands in line for it. A landing that waits for anything else, such as a merge made
+elsewhere or a landing slot, sleeps `LAND_MERGE_POLL`, 30 s by default.
+
+A landing in the line reads a lock and the line's files on daniel-box, so its polls cost no
+GitHub call. From daniel-server each of its polls is one ssh session.
+
+Only one landing holds the turn, so only one spends GitHub calls at the faster rate:
 
 - Waiting for the batch's run takes 1 call a poll, 360 an hour.
 - Waiting for a PR's own run takes 2 calls a poll, 720 an hour, of the 5,000 GitHub allows.

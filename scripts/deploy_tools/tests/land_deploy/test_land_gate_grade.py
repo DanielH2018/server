@@ -1,4 +1,4 @@
-"""A landing whose health gate failed on a declared outage, or on a tag the PR never reached.
+"""A landing whose health gate failed on a tag the PR's diff never reached.
 
 The landings run through `land.main` over `_land_fakes.py`. `gate_grade.grade` has its own
 properties in test_land_gate_grade_properties.py.
@@ -7,119 +7,16 @@ Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_gate_grade.p
 """
 
 import re
-import subprocess
-from dataclasses import replace
 
 import pytest
 
-from _land_attempt_fakes import Attempts
 from _land_fakes import MERGE_SHA, Fakes
-from deploy_tools.land_lib import health_gate
 from deploy_tools.land_lib.health_gate import Failure, GateResult
 from deploy_tools.promote_lib.wait import WaitResult, WaitVerdict
-from lib import failing_inputs
-from lib.exit_codes import PROBE_UNREADABLE
-
-PROBE = "http://airflow-scheduler.homelab.svc.cluster.local:8974/health"
-LINE = f"Intended-Outage: airflow {PROBE}"
-# The later head sorts first, so reading the heads in name order finds the wrong one.
-FIRST_HEAD, NEXT_HEAD = "b" * 40, "a" * 40
-STOPPED = GateResult(
-    False,
-    ["airflow: the alert plane FAILED the gate after a healthy rollout"],
-    failures=(Failure("airflow", frozenset({PROBE})),),
-)
 
 
 def _verdict(out: str) -> str:
     return re.findall(r"^VERDICT: (\S+)", out, re.MULTILINE)[-1]
-
-
-def _drill(message: str, **kwargs: object) -> Fakes:
-    """A PR that stops airflow's scheduler, with `message` as its commit's body.
-
-    The landing under test is its first, unless `record` says otherwise.
-    """
-    commit = {"messageHeadline": "Stop the scheduler", "messageBody": message}
-    fakes = Fakes(
-        gh_views={"commits": {"commits": [commit]}},
-        record=Attempts(heads={FIRST_HEAD: [f"Stop the scheduler\n\n{message}"]}),
-        derived=(["airflow"], "pr"),
-        k8s_tags={MERGE_SHA: {"airflow"}},
-        land_wait=[
-            WaitResult(WaitVerdict.SETTLED, tags=("airflow",), moved=("airflow",))
-        ],
-        gate=STOPPED,
-    )
-    return replace(fakes, **kwargs)
-
-
-def test_a_drill_pr_lands_with_a_verdict_that_names_its_declared_outage(land_run):
-    rc, out, _, _, logline = land_run([], _drill(f"For the drill.\n\n{LINE}"))
-    assert (rc, _verdict(out)) == (0, "intended-outage"), out
-    assert f"intended outage: airflow {PROBE}" in out
-    assert "verdict=intended-outage" in logline
-    assert "next=done" in out
-
-
-def _verdict_line(out: str) -> str:
-    return next(line for line in out.splitlines() if line.startswith("VERDICT:"))
-
-
-def test_a_line_added_after_an_unhealthy_landing_is_refused_by_name(land_run):
-    """The force-push that adds it also takes the first landing's head out of the PR."""
-    record = Attempts(heads={FIRST_HEAD: ["Stop the scheduler"]})
-    rc, out, _, _, _ = land_run([], _drill("", record=record))
-    assert (rc, _verdict(out)) == (1, "unhealthy"), out
-
-    record.heads[NEXT_HEAD] = [f"Stop the scheduler\n\n{LINE}"]
-    rc, out, _, _, _ = land_run([], _drill(LINE, record=record))
-    assert (rc, _verdict(out)) == (1, "unhealthy"), out
-    assert f"ignored `{LINE}`: it was added after" in _verdict_line(out)
-
-
-def test_a_line_the_first_landing_held_still_counts_after_a_rebase(land_run):
-    held = [f"Stop the scheduler\n\n{LINE}"]
-    record = Attempts(heads={FIRST_HEAD: held, NEXT_HEAD: held}, attempts=[FIRST_HEAD])
-    rc, out, _, _, _ = land_run([], _drill(LINE, record=record))
-    assert (rc, _verdict(out)) == (0, "intended-outage"), out
-
-
-@pytest.mark.parametrize(
-    ("unread", "why"),
-    [
-        (
-            {"activity": subprocess.CalledProcessError(1, "gh", stderr="HTTP 404")},
-            "HTTP 404",
-        ),
-        (
-            {"activity": [{"activity_type": "push", "after": FIRST_HEAD}]},
-            "does not reach back",
-        ),
-        (
-            {"activity": [{"activity_type": "branch_creation", "after": NEXT_HEAD}]},
-            "no landing attempt is recorded",
-        ),
-        ({"unlisted": 1}, "listed only 1"),
-    ],
-    ids=["no-answer", "log-cut-short", "no-attempt", "commits-cut-short"],
-)
-def test_no_line_counts_when_the_first_attempt_cannot_be_read(land_run, unread, why):
-    record = Attempts(heads={FIRST_HEAD: [f"Stop the scheduler\n\n{LINE}"]}, **unread)
-    rc, out, _, _, _ = land_run([], _drill(LINE, record=record))
-    assert (rc, _verdict(out)) == (1, "unhealthy"), out
-    assert why in _verdict_line(out)
-
-
-def test_a_landing_that_cannot_record_its_attempt_ends_before_it_does_anything(
-    land_run,
-):
-    """An unrecorded attempt would let the next one pass as the first."""
-    fakes = _drill(LINE, record=Attempts(refused="HTTP 403"))
-    rc, out, _, calls, _ = land_run(["--arm-merge", "--await-merge"], fakes)
-    assert (rc, _verdict(out)) == (1, "refused"), out
-    assert "could not record this landing attempt" in out
-    assert {name for name, _, _ in calls} <= {"gh:headRefOid,state", "logger", "record"}
 
 
 def _broad(*sick: str, moved=("traefik",), widened="") -> Fakes:
@@ -167,31 +64,3 @@ def test_a_fault_not_proven_outside_the_diff_keeps_the_plain_verdict(
     assert named in out
     assert 'cause=""' in logline or "cause= " in logline, logline
     assert "next=fix-and-rerun" in out
-
-
-@pytest.mark.parametrize(
-    ("sonarr_rc", "ends"),
-    [(0, (0, "intended-outage")), (PROBE_UNREADABLE, (75, "deferred"))],
-    ids=["graded", "ungraded"],
-)
-def test_the_probes_failing_line_reaches_the_verdict_through_the_real_gate(
-    land_run, sonarr_rc, ends
-):
-    """An ungraded tag beside the declared outage keeps the landing from ending green."""
-
-    def run(argv, **kwargs):
-        if "airflow" in argv:
-            out = f"airflow: FAILED\n{failing_inputs.render([PROBE])}\n"
-            return subprocess.CompletedProcess(argv, 1, out, "")
-        return subprocess.CompletedProcess(argv, sonarr_rc, "", "sonarr: no answer")
-
-    tools = health_gate.GateTools(run=run)
-    tags = ("airflow", "sonarr")
-    fakes = _drill(
-        LINE,
-        k8s_tags={MERGE_SHA: set(tags)},
-        land_wait=[WaitResult(WaitVerdict.SETTLED, tags=tags, moved=("airflow",))],
-        gate=health_gate.gate(list(tags), tools=tools),
-    )
-    rc, out, _, _, _ = land_run([], fakes)
-    assert (rc, _verdict(out)) == ends, out

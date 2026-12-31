@@ -280,7 +280,7 @@ def test_land_runs_a_handed_over_turn_from_a_fresh_checkout_and_annotates_nothin
     tools, calls = build_tools(Fakes(fresh_rc=0))
     tools = dataclasses.replace(tools, gh_json=hand_over)
     opts = Options(pr="999", primary=PRIMARY, arm_merge=True, await_merge=True)
-    child = ["--pr", "999", "--arm-merge", "--await-merge", "--subject", "Kept"]
+    child = ["--pr", "999", "--arm-merge", "--await-merge", "--ci-timeout", "600"]
     assert land._land(opts, tools, None, child) == 0
     [handed] = [c for c in calls if c[0] == "fresh_landing"]
     assert handed[1][1] == child
@@ -341,8 +341,9 @@ def test_a_grading_landing_stopped_at_its_first_read_records_that_its_pr_needs_a
 
     tools, calls = build_tools(Fakes())
     tools = dataclasses.replace(tools, gh_json=stopped)
+    armed = dataclasses.replace(opts, arm_merge=True, await_merge=True)
     with pytest.raises(fresh.Stopped):
-        land._land(opts, tools, None, ["--pr", "999"])
+        land._land(armed, tools, None, ["--pr", "999"])
     [ending] = [json.loads(args[1]) for op, args, _ in calls if op == "record"]
     assert (ending["verdict"], ending["next"]) == ("aborted", "rerun")
 

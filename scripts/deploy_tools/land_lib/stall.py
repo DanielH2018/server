@@ -6,7 +6,9 @@ head every check-run finished and none decided the head, as when a run is cancel
 skip beside it. Either head stays `pending` for good unless the landing starts a run.
 
 `step` is the decision, with no I/O. `on_poll` hands it each poll of `await_merge` and
-performs the action it returns. Once a head has stalled for `GRACE_S`, the step reads whether
+performs the action it returns. The log names a stall only once it has lasted
+`ANNOUNCE_AFTER_S`, because a head the landing has just marked ready reads as skipped until
+GitHub registers its run. Once a head has stalled for `GRACE_S`, the step reads whether
 the PR is ready and whether a run that can still give a verdict exists, and then:
 
 - waits while the PR is a draft, because someone marks it ready and that starts a run;
@@ -43,6 +45,8 @@ from ci_verdict import WorkflowRun
 # GitHub registers the ready run seconds after the flip; the push-delivery grace await_ci allows is
 # far wider.
 GRACE_S = await_ci.DROPPED_PUSH_GRACE_S
+# How long a stall lasts before the log names it.
+ANNOUNCE_AFTER_S = 30
 
 
 class Act(StrEnum):
@@ -91,7 +95,10 @@ def step(
     if stall is None:
         return replace(watch, head="", stall=None), Act.WAIT
     if (head, stall) != (watch.head, watch.stall):
-        return replace(watch, head=head, stall=stall, since=waited), Act.ANNOUNCE
+        watch = replace(watch, head=head, stall=stall, since=waited, announced=False)
+        return watch, Act.WAIT
+    if not watch.announced and ANNOUNCE_AFTER_S <= waited - watch.since < GRACE_S:
+        return replace(watch, announced=True), Act.ANNOUNCE
     if waited - watch.since < GRACE_S or not ready():
         return watch, Act.WAIT
     if running():
@@ -293,7 +300,7 @@ def on_poll(
             if kind is Stall.DRAFT_SKIPPED
             else "a run to start before re-running its cancelled one"
         )
-        say(f"{line}; waiting up to {GRACE_S}s for {wait_for}")
+        say(f"{line}; waiting up to {GRACE_S - (waited - after.since)}s for {wait_for}")
     elif act is Act.HOLD:
         action = (
             "converting it to draft"
