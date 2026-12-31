@@ -71,7 +71,8 @@ def _render() -> tuple[tuple[str, str, dict], ...]:
         out = root / "out"
         code = homelab_render.cluster(
             out,
-            tags,
+            # Each routed role depends on traefik, so the render must hold it.
+            [*tags, "traefik"],
             ordering=Ordering,
         )
         assert code == RENDER_OK, f"the Flux render of {tags} exited {code}"

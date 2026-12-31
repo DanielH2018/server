@@ -64,8 +64,9 @@ def test_a_seed_that_finished_leaves_the_app_changes_in_place(tmp_path):
     (image / "data").mkdir(parents=True)
     (image / "data" / "file").write_text("from the image")
     (volumes / "v").mkdir(parents=True)
-    script = seed[3].replace("/seed/", f"{volumes}/")
-    command = [*seed[:3], script, seed[4], str(image), "v"]
+    *shell, script, name = seed[:4]
+    script = script.replace("/seed/", f"{volumes}/")
+    command = [*shell, script, name, str(image), "v"]
 
     run(command, check=True)
     assert (volumes / "v" / "data" / "file").read_text() == "from the image"
