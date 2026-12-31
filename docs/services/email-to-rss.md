@@ -22,8 +22,12 @@ updates open their own PRs, which wait for a person. Every merge deploys the Wor
 
 **`wrangler.toml` is in neither repository.** It holds the KV namespace ids and the routes. The fork
 is public and gitignores the file, so the deploy job writes it from the fork's `WRANGLER_TOML`
-secret. To change it (a `compatibility_date` bump, a new route), edit a local copy, store the whole
-file in that secret again and run the workflow.
+secret. To change it (a `compatibility_date` bump, for example), edit a local copy, store the whole file in
+that secret again and run the workflow. The workflow leaves the routes out, so a new hostname also
+needs `npm run deploy` once from a local clone. With no copy left, copy `wrangler-example.toml` in a
+clone, fill in the namespace ids that `npx wrangler kv namespace list` prints, and take the other
+values from step 5 below. `[env.production]` needs `workers_dev = false`, or the deploy job refuses
+the file.
 
 `ADMIN_PASSWORD` is a Worker secret stored in Cloudflare, and a deploy keeps it. To rotate it, rerun
 step 6 of the setup below from a local clone.
@@ -46,7 +50,8 @@ delivery shows only as feeds going quiet.
 
 ## Set up the Worker
 
-This is done once. It needs Node.js 20+, a Cloudflare account, a ForwardEmail account and a domain
+This is done once. It needs the Node.js version that the fork's `ci.yml` names (wrangler refuses
+anything older than 22.19), a Cloudflare account, a ForwardEmail account and a domain
 managed in Cloudflare DNS.
 
 1. Clone the fork.

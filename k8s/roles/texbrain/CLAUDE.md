@@ -2,10 +2,10 @@
 
 Static SvelteKit build served by nginx. LaTeX compiles in the browser through a SwiftLaTeX
 WebAssembly build of pdfTeX; git runs on isomorphic-git; files are read and written through
-the File System Access API. See repo-root `CLAUDE.md` for shared conventions.
+the File System Access API.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=texbrain` gates the rollout
 - **Image:** `ghcr.io/danielh2018/texbrain` (`texbrain_k8s_image`)
 - **Route:** `texbrain.local.<domain>` (LAN only), Authelia one_factor
@@ -19,8 +19,8 @@ the File System Access API. See repo-root `CLAUDE.md` for shared conventions.
 ## The image comes from a fork, and why
 
 [`DanielH2018/texbrain`](https://github.com/DanielH2018/texbrain) forks
-`swimmingbrain/texbrain` and adds three files: a `Dockerfile`, `docker/nginx.conf`, and
-an image workflow under `.github/`. It touches nothing under `src/`, so `git merge upstream/main`
+`swimmingbrain/texbrain` and adds four files: a `Dockerfile`, `.dockerignore`,
+`docker/nginx.conf`, and an image workflow under `.github/`. It touches nothing under `src/`, so `git merge upstream/main`
 stays conflict-free.
 
 Upstream publishes no container image, no tags and no releases.
@@ -34,7 +34,7 @@ PRs (`k8s/roles/texbrain/defaults/main.yml`,
 rebuilds and pushes, and Renovate then opens the digest bump against
 `texbrain_k8s_image`. Do not hand-edit the digest here.
 
-## Three nginx rules are load-bearing
+## Four nginx rules are load-bearing
 
 They live in the fork's `docker/nginx.conf`, commented there. Repeated here because a
 symptom shows up in this cluster, not in that repo:
@@ -45,12 +45,15 @@ symptom shows up in this cluster, not in that repo:
   how an open tab notices a new deploy. Cache it and a tab after a rollout requests chunks
   that no longer exist.
 - `immutable` on `_app/immutable/` — content-hashed by the build.
+- `.mjs` served as `application/javascript`: without it the browser refuses the pdf.js worker and
+  the PDF preview stays empty.
 
 ## Two things that look like bugs and are not
 
 - **The pod dials nothing, but the app reaches the internet.** jsDelivr serves on-demand TeX
-  packages beyond the 86 MB subset baked into the image, and a CORS proxy carries git
-  push/pull. Both are the *browser's* fetches, from the reader's machine. That is why
+  packages beyond the 86 MB subset baked into the image, and texlive.texlyre.org the ones it lacks.
+  Google Fonts serves the fonts, embed.diagrams.net the drawing editor, and a CORS proxy
+  (cors.isomorphic-git.org by default) carries git clone, pull and push. All are the *browser's* fetches, from the reader's machine. That is why
   the baseline fence needs no exception for texbrain, and why the `texbrain-egress` policy
   admits DNS alone
   (`tests/k8s/edge/test_app_egress.py::test_an_app_without_the_internet_has_no_address_rule`).

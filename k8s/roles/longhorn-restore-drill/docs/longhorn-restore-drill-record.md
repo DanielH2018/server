@@ -250,11 +250,11 @@ checks the data is real, and tears everything down.
 
 ## The drill's keys live in defaults/main.yml; the census names its ConfigMap and CronJob
 
-- **The drill's keys live here.** The eight `k3s_longhorn_restore_drill_*` keys are in
+- **The drill's keys live here.** The `k3s_longhorn_restore_drill_*` keys are in
   `defaults/main.yml`. A host package renders without a k8s role's defaults, so no host file can
   read one.
-- **The `DECIDED:` markers sit beside the keys** in `defaults/main.yml`: the 4 GiB size cap
-  and the 2700-second timeout. The script keeps its own, including the
+- **The `DECIDED:` markers sit beside the keys** in `defaults/main.yml`: the 4 GiB size cap,
+  the 2700-second timeout and the 1 GiB daily B2 budget. The script keeps its own, including the
   candidate list published from the full eligible set and the pinned run that leaves the global
   stamp alone.
 - **The census names the ConfigMap and the CronJob.**

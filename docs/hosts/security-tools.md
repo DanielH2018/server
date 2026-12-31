@@ -11,7 +11,8 @@ does, how to read its output and how to clear an alert.
 | acct | daniel-box, daniel-server, daniel-pi0 |
 
 daniel-pi0 runs no rsyslog, so on that host read `journalctl` where a command below reads a file
-under `/var/log` that rsyslog writes.
+under `/var/log` that rsyslog writes. The journal there keeps no SSH sign-in, good or failed,
+because it stores notice and above.
 
 ---
 
@@ -22,7 +23,7 @@ system binaries (`ls`, `ps`, `netstat`, etc.) have been replaced by trojaned ver
 hidden processes or ports, and checks for files and directories that rootkits commonly create.
 
 **Schedule:** Weekly, Wednesday at 2:00 AM, on every host. `homelab-rkhunter-check.timer` runs
-`/usr/lib/homelab/rkhunter-check`, which writes the warnings to syslog tagged `rkhunter` and writes
+`/usr/lib/homelab/rkhunter-check`, which writes the warnings to syslog tagged `rkhunter-check` and writes
 a verdict textfile that `RkhunterScanFailed` and `CheckNotReporting` read.
 
 **What the verdict means.** rkhunter exits 1 both when it finds a warning and when it fails, so the
@@ -49,7 +50,7 @@ healthy week has none. The `DECIDED:` marker in
 
 Find its cause first.
 
-- **On daniel-pi0,** rkhunter reports a user or group added to `/etc/passwd` or `/etc/group` once,
+- **On daniel-pi0 and daniel-pi5,** rkhunter reports a user or group added to `/etc/passwd` or `/etc/group` once,
   the week after a package or the operator adds it. Once you have confirmed the account is yours,
   run `sudo /usr/lib/homelab/rkhunter-check` again. rkhunter stored the new account list on the run
   that warned, so the rerun reads UP.
@@ -60,26 +61,11 @@ Find its cause first.
   `hosts/components/integrity-scans/templates/rkhunter.conf.local.j2`. The host package ships it
   after a merge.
 
-### Proving the alert pages
-
-Make rkhunter fail to start on one host and run the script by hand. `ionice` then cannot execute it
-and exits 126 without touching the log. The script reads a second time after a minute, then the
-verdict goes DOWN:
-
-```bash
-sudo chmod -x /usr/bin/rkhunter
-sudo /usr/lib/homelab/rkhunter-check
-sudo chmod +x /usr/bin/rkhunter
-```
-
-The verdict stays DOWN until the next run. To clear it, run `sudo /usr/lib/homelab/rkhunter-check`
-again; a scan takes two to three minutes.
-
 ### Checking for findings
 
 ```bash
 # From the weekly cron
-sudo journalctl -t rkhunter-check --since -7d
+journalctl -t rkhunter-check --since -7d
 sudo grep Warning /var/log/rkhunter.log
 
 # Full interactive scan with detailed output
@@ -135,7 +121,7 @@ snapshot.
 
 **Schedule:** Weekly, Monday at 3:00 AM, on daniel-box and daniel-server, whose host packages list
 the `aide-scan` component. `homelab-aide-check.timer` runs `/usr/lib/homelab/aide-check`, which
-writes the report to syslog tagged `aide` and writes a verdict textfile that `AideCheckFailed` and
+writes the report to syslog tagged `aide-check` and writes a verdict textfile that `AideCheckFailed` and
 `CheckNotReporting` read.
 
 Every `aide` command needs `--config=/usr/lib/homelab/aide.conf`. AIDE 0.18 has no default config
@@ -171,150 +157,31 @@ baseline, so the change stays in every report until someone reviews it.
 
 ### Which differences page
 
-A difference pages when it falls in one of the groups below and no package explains it.
+A difference pages when no package explains it and it is one of these:
 
-#### System trees
+- A file in a system tree (`/usr` except `/usr/local`, `/bin`, `/sbin`, `/lib*` and `/boot`) that
+  is added or changed and that no package owns with that content. A removed path pages while a
+  package still owns it.
+- A package's file under `/etc` that is changed or missing.
+- A login, privilege, startup or code-loading file, whether a package owns it or not. These include
+  sudoers, `/etc/ssh`, PAM, cron, the account files, `authorized_keys`, apt hooks and keys, `udev`
+  rules, systemd units and the shell startup files. A change to an account file or an
+  `authorized_keys` does not page when the host package declares it.
+- An entry in `/usr/local/bin` with the name of a command a package installs.
+- A change of owner, group, permissions, ACL or file capabilities on any of the above.
 
-The system trees are `/usr` except `/usr/local`, `/bin`, `/sbin`, `/lib*` and `/boot`.
+Every other file under `/etc` that no package owns is logged and does not page. So is the rest of
+`/usr/local`.
 
-- A file pages unless a package owns it and its MD5 matches the package's.
-- A package-owned symlink pages unless it still resolves to a package file.
-- A distro link whose target is missing, such as the kernel headers' `rust` link into a package
-  that is not installed, is explained when the target is in a system tree outside `/usr/local` and
-  its owner has a `dpkg.log` entry since the previous baseline.
-- A removed path pages while a package still owns it.
-
-#### Package-owned files under `/etc`
-
-A package-owned file under `/etc` pages when its content differs from the package's copy. An `/etc`
-file no package owns is logged and does not page. These are explained:
-
-- A `homelab-*` package's `/etc` link into `/run/homelab-secrets/`, where the secrets unit writes
-  each secret.
-- A conffile the host package's lines arm adds blocks to, such as the k3s kubeconfig block and the
-  fleet's `oom_score_adj` block in `/etc/zsh/zshenv`, when the file holds each declared block once,
-  between its markers and as declared, and the rest of the file matches the digest `dpkg` records.
-- A conffile the arm makes only `line:` edits to, such as `login.defs` or `ufw/sysctl.conf`, when
-  replaying those edits on the package's own copy gives the file. The lines they append may come in
-  any order.
-
-`/usr/lib/homelab/aide-originals` keeps that package copy for each installed version in
-`/var/lib/homelab-aide-originals`:
-
-- It fetches the copy from the configured archive at the start of a run that lacks one. That fetch
-  is the check's only network call.
-- It keeps a fetched copy only when its md5 matches `dpkg`'s digest. On every run it checks the
-  installed version's kept copy against that digest, and replaces a copy that fails.
-- It never deletes an older version's copy. A copy of an older version still explains the file:
-  under `--force-confold`, an upgrade that changes the conffile upstream leaves the edited file
-  built on the old copy.
-- An upgrade before the check's first run on a host leaves no old copy to keep, so that file pages
-  as `differs` until an operator restores the package copy.
-  `hosts/components/aide-scan/CLAUDE.md` has the steps.
-- A file whose package has no kept copy pages as `original unavailable`.
-
-`hosts/tests/host_checks/test_aide_check_lines.py` holds both case tables.
-
-#### Login, privilege, startup and code-loading files
-
-These page whether a package owns them or not:
-
-- sudoers, `/etc/ssh`, PAM and `/etc/security`, cron, `passwd`, `shadow`, `group`, `gshadow`
-- the loader config (`ld.so.preload`, `ld.so.conf.d`), `/etc/environment` and the shell startup
-  files (`/etc/profile.d`, `bash.bashrc`, root's)
-- apt hooks in `apt.conf` and `apt.conf.d`, device rules in `/etc/udev/rules.d`, module config
-- systemd units and drop-ins in `/etc/systemd/system`
-- apt sources and keys (`sources.list`, `sources.list.d`, `trusted.gpg.d`, `keyrings`)
-- `/etc/update-motd.d`, `/etc/init.d`, `/etc/rc.local`, everything in `/usr/local/sbin`, and every
-  `authorized_keys`
-
-Removing one pages too, and so does the removal of an enable link by `systemctl disable`. A removed
-`.dpkg-dist` or `.ucf-dist` copy does not page.
-
-**Units no package installs.** The host packages install their own units under
-`/usr/lib/systemd/system`, which a package owns. The script's `ROLE_WRITTEN` names the units left
-under `/etc/systemd/system` that no package installs: the k3s installer's `k3s.service` and
-`k3s-agent.service` with their `.env` files. A file
-`ROLE_WRITTEN` matches is passed over while no package owns it, and is judged like any packaged
-file once one does. `hosts/tests/host_checks/test_aide_check_role_written.py` fails when the list
-omits one of those installer files, and `test_aide_check_classify.py` in the same directory fails
-when it passes over a unit that no package owns and the list omits.
-
-**Account files.** A change to `passwd`, `group`, `shadow` or `gshadow` is explained when every line
-that differs from the script's copy in `/var/lib/aide/accounts` belongs to a user the host
-package's users arm declares in `/usr/lib/homelab/manifest.json`. All of these must hold:
-
-- The user has its declared uid, home and shell, and the gid of its same-named group.
-- That group's gid is its own and not 0, and its members are declared users.
-- The user's `shadow` line holds no password, and its `gshadow` line no administrator or member.
-
-Any other line pages. That covers a membership change to a group the setup script manages, such as
-`ssh-users`, and the expiry the arm writes into an undeclared user's `shadow` line.
-`hosts/tests/host_checks/test_aide_check_accounts.py` holds the case table.
-
-**`authorized_keys`.** A new or changed file is explained when every line added or removed is a
-whole line the package declares for that file, now or when the baseline advanced. The declared
-lines are those the lines arm writes there, from the same manifest. For
-`/var/lib/claude/.ssh/authorized_keys` they are those of
-`/usr/lib/homelab/claude-agent/authorized_keys`, which `claude-agent-setup` installs as it. A line
-with other options is another line, so it pages, and so does any change to a file with no declared
-line. The script keeps its copies of the key files and of the declarations in
-`/var/lib/aide/accounts`. `hosts/tests/host_checks/test_aide_check_authorized_keys.py` holds that
-case table.
-
-#### `/usr/local/bin` shadows
-
-An added or changed `/usr/local/bin` entry pages when it is named like a command a package
-installs, because root's `PATH` reaches `/usr/local/bin` first. The roles' own scripts there have
-no such twin and are logged.
-
-#### Ownership and mode changes
-
-An entry in any of the groups above, or a package-owned `/etc` file, pages when its owner, group,
-permissions, ACL or file capabilities change. A package digest cannot see any of them. `/etc`
-itself counts as a startup path here, so no package run explains a change to its mode.
-
-An `install` or `upgrade` entry in `dpkg.log` for a package that owns the path explains the change,
-but never for a login, privilege or startup file, and for a `homelab-*` package only under `/etc`,
-because those packages upgrade several times a day. The content is still checked against the
-package's digest.
-
-#### Files that package triggers regenerate
-
-The `dpkg.log` entries since the previous baseline explain these, not a package run of any kind:
-
-| Regenerated files | Entry needed |
-|---|---|
-| Initial RAM disk, kernel links, module index | kernel, `initramfs-tools` or `kmod` |
-| GRUB's files | GRUB or kernel |
-| EFI loaders under `/boot/efi/EFI/` | `grub-efi` or `shim` |
-| A compiled `.pyc` | the package that owns its source, or Python itself |
-| Other trigger caches | any package |
-
-- The inode number of the EFI loaders is not checked, because vfat assigns new ones at every mount.
-- No entry explains a regenerated file that a user other than root owns or can write.
-- The window opens 6 hours before the previous baseline was written, so a package run during that
-  scan counts.
-- `/boot/grub/grubenv` is the one exact path exempt from the requirement, because GRUB rewrites it
-  at every boot.
-
-#### Links, diversions and the rest
-
-- The top-level links `/bin`, `/sbin` and `/lib*` page unless they point at their `/usr`
-  counterpart.
-- A path at either end of a package diversion (`dpkg-divert`) must match the digest one of the two
-  packages records.
-- The rest of `/usr/local` is logged and never pages, because deploys rewrite it. Homes, `/var` and
-  `/opt` are not scanned beyond the files listed above.
-
-The script's header has the full lists, and its `DECIDED:` marker has the measurement behind them.
+The full rules are in the header of `hosts/components/aide-scan/templates/aide-check.sh.j2`.
+`/usr/lib/homelab/aide-check --help` prints it.
 
 ### Reviewing a DOWN
 
 The journal lists every unexplained path with its reason, under `aide-check`:
 
 ```bash
-sudo journalctl -t aide-check --since -7d | grep unexplained
+journalctl -t aide-check --since -7d | grep unexplained
 ```
 
 The capped report can stop before an unexplained entry, so for the first 50 of them the script also
@@ -323,23 +190,24 @@ changed, old and new, from the report's detail section. Those lines tell a conte
 change of times or mode:
 
 ```bash
-sudo journalctl -t aide-check --since -7d | grep 'detail: /etc/passwd'
+journalctl -t aide-check --since -7d | grep 'detail: /etc/passwd'
 ```
 
 A path whose reason ends in `original unavailable` had no package copy to replay the lines arm's
 edits on. The same run's `not kept:` lines name why the fetch failed:
 
 ```bash
-sudo journalctl -t aide-check --since -7d | grep 'not kept:'
+journalctl -t aide-check --since -7d | grep 'not kept:'
 ```
 
 A path that reads `differs from its package copy`, and that the lines arm edits, holds content the
-declared edits do not produce. Content that predates the arm is one cause. To restore such a file
+declared edits do not produce. Content that predates the arm is one cause. If no run kept the copy
+that the file was built on, `hosts/components/aide-scan/CLAUDE.md` has the recovery. To restore such a file
 (**operator-only**):
 
 1. Declare in the host package any line in the file that you want to keep.
 1. Copy the kept copy, `/var/lib/homelab-aide-originals/<package>/<version>/<path>`, over the file.
-1. Run `homelab-reconcile`, so the lines arm applies its edits again.
+1. Run `sudo systemctl start homelab-reconcile.service`, so the lines arm applies its edits again.
 1. Review the next AIDE run and accept it.
 
 Once every path is accounted for, accept the run's database as the baseline. This takes the scan
@@ -347,11 +215,14 @@ lock and moves `aide.db.new` over `aide.db`. It also moves the copies of the fou
 which the run took before its scan, into `/var/lib/aide/accounts`. Each copy is mode 0600. A run
 made before those copies existed leaves none, so the account rule above applies once a later run
 advances the baseline. `--accept` scans nothing and writes no verdict, and the alert clears on the
-next weekly run:
+next run that passes:
 
 ```bash
 sudo /usr/lib/homelab/aide-check --accept
 ```
+
+To clear the alert today, run `sudo systemctl start homelab-aide-check.service`. The scan takes
+about 3 to 4 minutes.
 
 It refuses when `aide.db` is missing, because a deleted baseline must stay an error rather than
 become a fresh, trusted one. `hosts/bootstrap-host.sh` creates the first baseline.
@@ -366,31 +237,14 @@ tree line carries its added, removed and changed counts, which show which tree a
 comes from:
 
 ```bash
-sudo journalctl -t aide-check --since -7d | grep -A15 'report by tree'
+journalctl -t aide-check --since -7d | grep -A15 'report by tree'
 ```
-
-### Proving the alert pages
-
-Force an error exit on one host and run the script by hand. Rename the database, run
-`sudo /usr/lib/homelab/aide-check`, then put the database back. AIDE exits 18 at once, the script
-reads a second time after a minute, and the verdict goes DOWN with
-`open (read-only) failed for file '/var/lib/aide/aide.db'` in its message:
-
-```bash
-sudo mv /var/lib/aide/aide.db /var/lib/aide/aide.db.held
-sudo /usr/lib/homelab/aide-check
-sudo mv /var/lib/aide/aide.db.held /var/lib/aide/aide.db
-```
-
-The verdict stays DOWN until the next run. To clear it, run `sudo /usr/lib/homelab/aide-check`
-again. That run scans every selected tree and takes a few minutes: 2 on daniel-box and 3 on
-daniel-server in December 2026.
 
 ### Checking for findings
 
 ```bash
 # From the weekly timer
-sudo journalctl -t aide-check --since -7d
+journalctl -t aide-check --since -7d
 
 # Run a manual check, which leaves the baseline alone
 sudo aide --config=/usr/lib/homelab/aide.conf --check
@@ -446,6 +300,11 @@ sudo ausearch -k identity
 
 # Raw log
 sudo tail -f /var/log/audit/audit.log
+
+# Failed SSH logins
+sudo grep -E 'Failed|Invalid user|Connection closed by authenticating' /var/log/auth.log
+# The same on daniel-pi0, which writes no auth.log: the last three days or so
+sudo ausearch -i -m USER_LOGIN -sv no
 ```
 
 Each result shows the user, process, timestamp, and whether the action succeeded.
@@ -461,8 +320,11 @@ clear or disable it.
 **Check for findings:**
 
 ```bash
-# All recent commands, newest first
-sudo lastcomm
+# The newest 100 commands since the last rotation, which is about midnight on the nodes
+sudo lastcomm | head -100
+# The day before, then an older day
+sudo lastcomm -f /var/log/account/pacct.0 | head -100
+sudo zcat /var/log/account/pacct.2.gz | lastcomm -f - | head -100
 
 # Filter by user
 sudo lastcomm ubuntu
@@ -483,6 +345,9 @@ apt-get S   root     pts/0   2.34 secs Mon May 30 23:14
 
 The `S` flag means the process ran with superuser privileges.
 
+daniel-box and daniel-server keep 30 days. daniel-pi0 rotates at 10 MB and keeps about 3 days.
+daniel-pi5 keeps no process accounting.
+
 ---
 
 ## unattended-upgrades (Automatic Security Patching)
@@ -502,7 +367,7 @@ upgrade runs once a week, on Saturday at 05:20 UTC, so a security update waits u
 
 ```bash
 # What was installed, and when
-sudo grep -E 'Package|Install|Upgrade' /var/log/unattended-upgrades/unattended-upgrades.log
+sudo grep -E 'Packages that will be upgraded|All upgrades installed' /var/log/unattended-upgrades/unattended-upgrades.log
 
 # Timer schedule and last run
 systemctl list-timers 'apt-daily*'
@@ -515,20 +380,6 @@ sudo unattended-upgrade --dry-run --debug
 > the weekly restart applies it, and nothing reboots the host automatically before then.
 
 ---
-
-## Quick Reference
-
-| Concern | Command |
-|---------|---------|
-| Sensitive file modified | `sudo ausearch -k identity` or `-k sshd` |
-| Rootkit / backdoor suspicion | `sudo rkhunter --check` |
-| Unexpected file change | `sudo aide --config=/usr/lib/homelab/aide.conf --check` |
-| `RkhunterScanFailed` | `sudo journalctl -t rkhunter-check --since -7d` and `/var/log/rkhunter.log` |
-| `AideCheckFailed` | `sudo journalctl -t aide-check --since -7d` |
-| Unusual commands run as root | `sudo lastcomm` |
-| Failed SSH logins | `sudo grep -E 'Failed\|Invalid user\|Connection closed by authenticating' /var/log/auth.log` |
-| Auto-patch history | `sudo grep Install /var/log/unattended-upgrades/unattended-upgrades.log` |
-| Any security cron warning | `sudo grep -E 'rkhunter\|aide\|apt-autoremove\|dpkg-purge' /var/log/syslog` |
 
 ## Why it works this way
 

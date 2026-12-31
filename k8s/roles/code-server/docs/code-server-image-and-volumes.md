@@ -57,8 +57,9 @@ The apt packages are the exception: the build resolves them, so that security up
 (the `DECIDED:` marker in the Dockerfile).
 
 Renovate has no datasource for a VS Code extension, so you bump those by hand. The base-image PR is
-the natural moment. The exception is `Anthropic.claude-code`, which moves in the same PR as every
-Renovate bump of the CLI. The `code-server build pins` group name says so.
+the natural moment. Two extensions are exceptions. `Anthropic.claude-code` moves in the same PR as
+every Renovate bump of the CLI. Renovate also bumps CodeLLDB, from its GitHub release; the PR text
+gives the command that finishes its sha256.
 
 ## Why Rust has no `rustup`
 

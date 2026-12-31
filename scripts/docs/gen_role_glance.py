@@ -91,22 +91,9 @@ SELF = "scripts/docs/gen_role_glance.py"
 HEADING = "## At a glance"
 SHARED_BUILDERS = REPO / "scripts" / "renderer" / "builders"
 # `generated_from:` is the literal the repo's other generated content carries; a reader
-# who greps for it finds every generated region at once. The marker names what moves the
-# block.
+# who greps for it finds every generated region at once.
 BEGIN_PREFIX = f"<!-- generated_from: {SELF} -- "
-
-
-def begin_marker(sources: str) -> str:
-    return (
-        f"{BEGIN_PREFIX}do not edit between this line and the closing marker. "
-        f"Regenerate with `uv run python {SELF}` after changing this role's {sources}. -->"
-    )
-
-
-BEGIN = begin_marker(
-    "defaults, templates or containers_list entry, or the Longhorn tier lists in "
-    "k8s/roles/longhorn-reconcile/defaults/main.yml"
-)
+BEGIN = f"{BEGIN_PREFIX}do not edit -->"
 END = "<!-- /generated_from -->"
 # Repeated from `renderer_lib/images.py`: importing it would pull the renderer into this hook's
 # `files` closure; a test holds them equal.
@@ -268,7 +255,7 @@ def glance_lines(
     return lines
 
 
-def render_block(lines: list[str], begin: str = BEGIN) -> str:
+def render_block(lines: list[str]) -> str:
     """The markers around the bullets, each bullet wrapped the way the prose beside it is."""
     wrapped = [
         textwrap.fill(
@@ -281,7 +268,7 @@ def render_block(lines: list[str], begin: str = BEGIN) -> str:
         )
         for line in lines
     ]
-    return "\n".join([begin, *wrapped, END]) + "\n"
+    return "\n".join([BEGIN, *wrapped, END]) + "\n"
 
 
 def render_doc(text: str, block: str) -> str:

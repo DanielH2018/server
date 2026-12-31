@@ -1,6 +1,5 @@
 # home-assistant — alerts and notifications
 
-Split out of the role's `CLAUDE.md` on 2026-08-15; the content is unchanged.
 The threshold-alert engine, the `bedroom_notify` routing script, and every automation
 that reports rather than actuates.
 
@@ -8,8 +7,8 @@ that reports rather than actuates.
   built-in `threshold` binary-sensors; the platform's native hysteresis (on past bound±hyst)
   stops an alert from bouncing. All but CO2 high and VOC high feed ONE automation `bedroom_threshold_alert`
   (files/automations/alerts.yaml) in **categories** — air quality (PM2.5/NOx, `upper`),
-  **air quality SEVERE** (the same 2, CO2 and VOC at a higher cutoff), battery (FP300/Tap Dial at 20%, the coin-cell
-  T1 and window sensor at 30%, `lower`), humidity (high `upper` + low `lower`), temperature, outdoor
+  **air quality SEVERE** (the same 2, CO2 and VOC at a higher cutoff), battery (alerts at 15% for the FP300 and the
+  Tap Dial, at 25% for the coin-cell T1 and window sensor), humidity (high `upper` + low `lower`), temperature, outdoor
   air, and `watch`. The `watch` category alerts when `sensor.pixel_watch_3_next_alarm` has held a
   past time for over 36 h, the sign that the watch stopped reporting while its entities stay
   available; `sensor.pixel_watch_next_alarm_overdue` (templates.yaml) carries the hours and the
@@ -32,7 +31,7 @@ that reports rather than actuates.
   and temperature 5m. The label-strip is `friendly_name | replace(' high','') | replace(' low','') | replace(' severe','')`.
   **Adding a metric** = one threshold sensor + its `_held` sensor + that sensor in its category's two trigger lists; a **new
   category** = two trigger blocks + one `cfg` entry. Thresholds (incl. the severe cutoffs CO2 2000 /
-  PM2.5 100 / VOC 400 / NOx 200) are starting points — tune in the ~2026-06-25 pass.
+  PM2.5 100 / VOC 400 / NOx 200) are starting points.
 - **Moderate CO2 and moderate VOC send no alert** (operator, VOC on 2026-12-24 and CO2 on 2026-12-25).
   `binary_sensor.bedroom_co2_high_held` and `binary_sensor.bedroom_voc_high_held` count as stale air for
   the "Open a window?" advice. Both are in neither of the
@@ -54,8 +53,9 @@ that reports rather than actuates.
   `service_not_found` Repair per calling automation until fixed 2026-06-20). **One-time phone setup:**
   mark the "Bedroom
   critical" channel as a DND exception in Android (after the first critical alert creates it) — high
-  importance alone doesn't pierce DND. Only **severe air quality** sets `pierce`; sensor-offline +
-  air-quality set `watch`; battery/humidity/recoveries are routine (silent while quiet, phone-only).
+  importance alone doesn't pierce DND. Four alerts set `pierce`: severe air quality
+  indoors or outdoors, the occupancy tripwire, a low UPS battery during a power cut, and "Close the
+  window" while outdoor PM2.5 is severe. Sensor-offline and air-quality set `watch`; battery/humidity/recoveries are routine (silent while quiet, phone-only).
 - **Every alert leaves a note under Home Assistant's bell**, whether it is pushed or held
   (operator, 2026-12-27). Home Assistant sends a phone message once, and a failed send leaves only a
   log line, so the note is the copy that remains. Its id is the alert's tag: a repeat replaces it, and
@@ -106,8 +106,7 @@ that reports rather than actuates.
   (Zigbee/sensor firmware + Marketplace integrations — the gap Renovate doesn't cover; LSIO container HA has
   no `update.home_assistant_*`). Generic over `states.update | selectattr('state','eq','on')` so new
   devices join automatically; gated to only fire when ≥1 update is pending. **Notify-only — never
-  auto-flashes.** Routine via `bedroom_notify`. Zigbee versions/names are opaque (build ints / IEEE)
-  until devices are renamed in Z2M.
+  auto-flashes.** Routine via `bedroom_notify`. Zigbee firmware versions show as build numbers.
 - **UPS power-event alert (since 2026-06-18).** `automation.ups_power_event` (homelab-wide, no
   `bedroom_` prefix) — nothing watched the UPS before. Driven off the **raw NUT flags**
   `sensor.apc_ups_status_data` (`OL`=online, `OB`=on battery, `LB`=low battery, `CHRG`=charging — more
@@ -183,11 +182,8 @@ that reports rather than actuates.
   `fan.tower_fan`. **Required dependency: Z2M
   availability must be ON** (enabled 2026-06-18 in the zigbee2mqtt role) — without it the battery
   Zigbee FP300 never goes `unavailable` and this automation can't see it fail.
-  **The Tap Dial (RDM002) is deliberately NOT watched (removed 2026-06-24).** It's a passive INPUT
-  device, so going quiet from disuse trips Z2M's 60-min passive timeout as a routine false positive —
-  nothing depends on the dial *reporting* (unlike the FP300/fan/AirGradient, which feed live
-  automations). A truly dead dial is still caught by `binary_sensor.bedroom_tap_dial_battery_low`
-  (the threshold engine) and is obvious on the next press, so offline detection added only noise.
+  **The Tap Dial (RDM002) is deliberately NOT watched.** It is a passive input: nothing depends on
+  it reporting, its battery alert covers a dying dial, and a dead one shows on the next press.
   An entity's `friendly_name` attribute is EMPTY while `unavailable`, so the push names the device
   from its detector's static `device` attribute. Battery-Zigbee offline detection is inherently
   coarse (~the Z2M passive timeout, 60 min), not minutes — a sleeping radio can't be pinged. Adding
@@ -212,5 +208,4 @@ that reports rather than actuates.
   on in an empty house. **Overrides (`bedroom_manual_off`/`bedroom_fan_manual`) are never written by
   home/away logic** — leave-off is unconditional, arrive routes through the apply_* scripts which
   read the overrides. Known gap: an HA restart while already away misses the `from:"home"` triggers
-  (no live transition); the gates still prevent away-on so it self-corrects. Prereq for the
-  unexpected-occupancy tripwire backlog item.
+  (no live transition); the gates still prevent away-on so it self-corrects.

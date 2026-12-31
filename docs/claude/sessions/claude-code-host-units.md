@@ -384,8 +384,7 @@ two steps of one unit.
   `minimumVersion` both users' settings name.
 - **Mode:** `claude_code_update_enabled`, true on both hosts. False in a host's
   `hosts/<host>/vars.yml` drops the timer, its unit and its script from that host's next package
-  version, and the toggle-gated `legacy:` entry removes the check file. The PR that sets it false
-  takes the host out of the two alert rules' `hosts:`.
+  version, and the toggle-gated `legacy:` entry removes the check file.
 - **Authoritative sources:** the release channel that `autoUpdatesChannel` names in the
   operator's `settings.json`, which the dotfiles repo owns.
 - **Abort valves:** `claude update` gets 240 seconds, and one run ends inside 5 minutes. A failed
@@ -420,13 +419,18 @@ two steps of one unit.
 
 ## Going back to the Claude Code version before
 
-A bad release reaches every batch on the host at once. As the operator, on that host:
+A bad release reaches every batch on the host at once. Do steps 1 to 3 on each host that has the
+bad release. As the operator, on that host:
 
 1. List the versions on disk with `ls -t ~/.local/share/claude/versions/`. The installer keeps
    at least the two newest, so the version before is there.
 1. Point the launcher at it:
    `ln -sfn ~/.local/share/claude/versions/<version> ~/.local/bin/claude`. For a version no
-   longer on disk, run `claude install <version>`. The next batch phase starts on it.
+   longer on disk, run `claude install <version>`. The next phase of a batch that runs as you
+   starts on it.
+1. Most batches run as the user `claude`. To move that copy too, run
+   `sudo /usr/lib/homelab/claude-update-agent`. It installs the version your launcher starts and
+   prints the version before and after.
 1. On daniel-box, to move the phone host too, run
    `sudo systemctl restart homelab-claude-rc.service`. It ends the host's phone sessions.
 1. To stop the next Sunday's run from moving it forward again, run
@@ -439,7 +443,7 @@ A bad release reaches every batch on the host at once. As the operator, on that 
 1. An interactive session updates itself in the background too. While you stay back, set
    `DISABLE_AUTOUPDATER` to `"1"` under `env` in the dotfiles repo's `settings.base.json`.
 
-To move forward again, take back steps 4 to 6, then on daniel-box first run
+To move forward again, take back steps 5 to 7, then on daniel-box first run
 `sudo systemctl start homelab-claude-update.service`.
 
 ## Autonomous-role contract (`sync-artifacts`, a mirror of another host's tree)
