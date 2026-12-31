@@ -192,7 +192,6 @@ def _seed_etc(etc) -> None:
         for doc in docs
         if doc["metadata"]["name"] == "crowdsec-config"
     ]
-    etc.mkdir(parents=True)
     # Modes set rather than left to the umask: root with every capability dropped reads these
     # through `other` bits.
     etc.chmod(0o755)
