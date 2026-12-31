@@ -114,6 +114,7 @@
         "y": 4
       },
       "id": 7,
+      "interval": "1m",
       "targets": [
         {
           "editorMode": "code",

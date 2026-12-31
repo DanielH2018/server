@@ -338,6 +338,7 @@
         "y": 10
       },
       "id": 35,
+      "interval": "1m",
       "options": {
         "legend": {
           "calcs": [
@@ -440,6 +441,7 @@
         "y": 10
       },
       "id": 53,
+      "interval": "1m",
       "options": {
         "legend": {
           "calcs": [
@@ -615,6 +617,7 @@
         "y": 29
       },
       "id": 50,
+      "interval": "1m",
       "options": {
         "legend": {
           "calcs": [
