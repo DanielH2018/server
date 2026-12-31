@@ -11,6 +11,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import _host_packages
 import pytest
 from renderer.renderer_lib import host as host_mode
 
@@ -27,7 +28,7 @@ INSTALLED = {
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi0")
+    return _host_packages.package("daniel-pi0")
 
 
 def _visudo(implementation: str) -> str | None:

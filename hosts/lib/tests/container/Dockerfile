@@ -29,27 +29,14 @@ ENV container=docker
 # docker-clean goes: it deletes downloaded debs after every apt run, and it sets an empty
 # Dir::Cache::pkgcache, so the common-path case would compare a pkgcache.bin that never
 # exists. The Ubuntu lists stay, so `tree`, which the Depends case's fixture needs, resolves
-# with no fetch. Its deb is downloaded here too, because snapshot.ubuntu.com answers 5xx
-# often enough to fail a case that fetches from it. The Pi package Depends on zram-tools,
-# earlyoom and locales, so their debs and recommends are downloaded the same way. It
-# also Depends on acct and rkhunter (H7.30), and the nodes' on aide and aide-common. The Pi cases unmount /etc/resolv.conf before the
-# install (`pi_host_seed`), so the container has no DNS and an apt that needs a fetch retries
-# until the case's 900 second timeout (run 41153975441). It also Depends on apparmor, auditd, jq,
-# libpam-tmpdir, unattended-upgrades, unzip and update-notifier-common (H7.58), and daniel-server's
-# on rsyslog (H7.59). The nodes' `apt-github-cli` component Depends on `gh`.
-# `validate_lib/node_units_case.py` installs nut-client and netplan.io to run the files that override them.
-# They download in a transaction of their own: in the one above, netplan.io changes what apt
-# resolves, and the Pi package's makedev drops out of the cache.
-# `validate_lib/node_package_case.py` installs each cluster node's real package, so the rest of
-# each node's Depends downloads in that node's own transaction, without Recommends, as the case
-# resolves it. Only an amd64 leg runs the case, so the arm64 image skips these.
-# tests/repo/ci_workflows/test_host_test_image_predownloads.py fails on a case Depends this list lacks. `age` generates the throwaway key the
-# secrets-unit case encrypts to (H4.1c). `git`, `gnupg` and `curl` are on an Ubuntu server
+# with no fetch, and so do the download steps below.
+# `git`, `gnupg` and `curl` are on an Ubuntu server
 # install, and bootstrap-host.sh calls each before it installs anything (H7.15a). `gcc`,
 # `libc6-dev` and `libyaml-dev` build PyYAML's C extension for the repo venv. They are
 # installed here, not downloaded: bootstrap_case.py's apt-get shim simulates every install, so
 # bootstrap-host.sh's own install of them would leave no compiler, and it skips that install
-# when all three are present.
+# when all three are present. `age` generates the throwaway key the
+# secrets-unit case encrypts to (H4.1c).
 RUN --mount=type=secret,id=runner-ca,target=/run/runner-ca.crt,mode=0444 \
     set -eu; \
     rm -f /etc/apt/apt.conf.d/docker-clean /etc/apt/sources.list; \
@@ -65,24 +52,61 @@ RUN --mount=type=secret,id=runner-ca,target=/run/runner-ca.crt,mode=0444 \
     apt-get -o Acquire::https::CaInfo=/run/runner-ca.crt update; \
     apt-get -o Acquire::https::CaInfo=/run/runner-ca.crt install -y --no-install-recommends \
         systemd systemd-sysv python3 ca-certificates age git gnupg curl \
-        gcc libc6-dev libyaml-dev; \
-    apt-get install -y --download-only tree zram-tools earlyoom locales \
-        acct rkhunter aide aide-common qrencode \
-        apparmor auditd jq libpam-tmpdir unattended-upgrades unzip update-notifier-common rsyslog \
-        gh; \
-    apt-get install -y --download-only nut-client netplan.io; \
+        gcc libc6-dev libyaml-dev;
+
+# Each download group below is a layer of its own. A build takes the steps before the first
+# changed one from the published image's cache (build-image.sh), so the large lists that change
+# least come first and the list that gains each new Depends comes last. A download installs
+# nothing, so the order of the groups does not change what any of them resolves.
+#
+# A case's Depends is downloaded here because snapshot.ubuntu.com answers 5xx often enough to
+# fail a case that fetches from it.
+# tests/repo/ci_workflows/test_host_test_image_predownloads.py fails on a case Depends these
+# lists lack.
+#
+# `validate_lib/node_package_case.py` installs each cluster node's real package, so the rest of
+# each node's Depends downloads in that node's own transaction, without Recommends, as the case
+# resolves it. Only an amd64 leg runs the case, so the arm64 image skips these.
+RUN set -eu; \
     if [ "$(dpkg --print-architecture)" = amd64 ]; then \
-        apt-get install -y --no-install-recommends --download-only nftables openssh-client \
-            dbus libpam-systemd; \
         apt-get install -y --no-install-recommends --download-only acl apparmor \
             libvirt-clients libvirt-daemon-system multipath-tools netcat-openbsd nfs-common \
             open-iscsi qemu-system-x86 qemu-utils systemd-container virtinst xorriso zsh; \
+    fi
+
+RUN set -eu; \
+    if [ "$(dpkg --print-architecture)" = amd64 ]; then \
         apt-get install -y --no-install-recommends --download-only acl apparmor apt-utils bat \
             btop chafa fd-find gron lua5.4 mosquitto-clients multipath-tools \
             netcat-openbsd nfs-common nodejs open-iscsi shellcheck squid-openssl strace \
             systemd-container zsh \
             zsh-autosuggestions zsh-syntax-highlighting; \
     fi
+
+RUN set -eu; \
+    if [ "$(dpkg --print-architecture)" = amd64 ]; then \
+        apt-get install -y --no-install-recommends --download-only nftables openssh-client \
+            dbus libpam-systemd; \
+    fi
+
+# `validate_lib/node_units_case.py` installs nut-client and netplan.io to run the files that
+# override them. They download in a transaction of their own: in one with the list below,
+# netplan.io changes what apt resolves, and the Pi package's makedev drops out of the cache.
+RUN set -eu; \
+    apt-get install -y --download-only nut-client netplan.io;
+
+# The Pi package Depends on zram-tools, earlyoom and locales, so their debs and recommends are
+# downloaded. It also Depends on acct and rkhunter (H7.30), and the nodes' on aide and
+# aide-common. The Pi cases unmount /etc/resolv.conf before the
+# install (`pi_host_seed`), so the container has no DNS and an apt that needs a fetch retries
+# until the case's 900 second timeout (run 41153975441). It also Depends on apparmor, auditd, jq,
+# libpam-tmpdir, unattended-upgrades, unzip and update-notifier-common (H7.58), and daniel-server's
+# on rsyslog (H7.59). The nodes' `apt-github-cli` component Depends on `gh`.
+RUN set -eu; \
+    apt-get install -y --download-only tree zram-tools earlyoom locales \
+        acct rkhunter aide aide-common qrencode \
+        apparmor auditd jq libpam-tmpdir unattended-upgrades unzip update-notifier-common rsyslog \
+        gh;
 
 # linux-raspi has no amd64 candidate and wireguard pulls a kernel: an empty package stands in, since
 # no case boots it.

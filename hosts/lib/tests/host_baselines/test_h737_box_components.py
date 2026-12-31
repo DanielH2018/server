@@ -10,6 +10,7 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_h737_box_components.py
 import fcntl
 import re
 
+import _host_packages
 import pytest
 from _setup_render import render_component_text
 
@@ -21,7 +22,7 @@ UNITS = "/usr/lib/systemd/system"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-box")
+    return _host_packages.package("daniel-box")
 
 
 @pytest.mark.parametrize(

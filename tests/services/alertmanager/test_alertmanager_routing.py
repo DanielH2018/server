@@ -19,6 +19,7 @@ Run: uv run pytest tests/services/alertmanager/test_alertmanager_routing.py
 
 import re
 
+import _host_packages
 import pytest
 from lib import yaml_fast
 from lib.host_alerts import HOST_SERVICE, rule_hosts
@@ -26,7 +27,6 @@ from validate.validate_lib.host_rules import inventory_hosts, jobs_of
 from lib.json_types import as_object
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
-from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.host_manifest import UNIT_DIR
 
 MUTE = "weekly-reboot"
@@ -462,7 +462,7 @@ def shipped_jobs() -> dict[str, bool]:
     hook = "\nOnFailure=homelab-alert@%n.service\n"
     jobs: dict[str, bool] = {}
     for host in HOSTS:
-        package = host_mode.render_host(host)
+        package = _host_packages.package(host)
         for unit in package.units():
             if unit.endswith(".service"):
                 text = package.files[str(UNIT_DIR / unit)][0].decode()

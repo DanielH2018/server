@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/crons.py
-generated_at: 2026-12-31 00:28 UTC
-generated_sha: 5d39c98088
+generated_at: 2026-12-31 03:02 UTC
+generated_sha: 400cde37ce
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 5d39c98088
 
 # Scheduled Jobs
 
-65 job(s) scheduled by the host packages' timers.
+58 job(s) scheduled by the host packages' timers.
 
 !!! warning "The state column is a heuristic"
     It is judged from the command text, and nothing in a unit declares its own blast radius. A job that runs a wrapper script reads as "read the script" rather than being guessed at. Treat it as a pointer, not an authority.
@@ -25,13 +25,13 @@ generated_sha: 5d39c98088
 | homelab-b2-retention.timer | `OnCalendar=*-*-* 7:30:00` | daniel-box | `ubuntu` | yes (backup) | `hosts/components/k3s-host-checks/component.yml` |
 | homelab-backprop.timer | `OnCalendar=Mon *-*-* 23:53:00` | daniel-box | `ubuntu` | read the script | `hosts/components/backprop/units/homelab-backprop.timer` |
 | homelab-board-sync.timer | `OnCalendar=*-*-* *:47:00` | daniel-box | `ubuntu` | read the script | `hosts/components/board-sync/units/homelab-board-sync.timer` |
-| homelab-builder.timer | `OnBootSec=2min, OnUnitActiveSec=2min` | daniel-box | `homelab-builder` | read the script | `hosts/components/builder/units/homelab-builder.timer` |
+| homelab-builder.timer | `OnBootSec=2min, OnUnitActiveSec=1min` | daniel-box | `homelab-builder` | read the script | `hosts/components/builder/units/homelab-builder.timer` |
 | homelab-checkout-sync.timer | `OnBootSec=10min, OnUnitActiveSec=10min` | daniel-box, daniel-server | `ubuntu` | read the script | `hosts/components/checkout-sync/units/homelab-checkout-sync.timer.j2` |
-| homelab-claude-agent-browser.timer | `OnBootSec=10min, OnUnitInactiveSec=6h` | daniel-box, daniel-server | `claude` | read the script | `hosts/components/claude-code/units/homelab-claude-agent-browser.timer` |
+| homelab-claude-agent-browser.timer | `OnBootSec=10min, OnUnitInactiveSec=6h` | daniel-box | `claude` | read the script | `hosts/components/claude-code/units/homelab-claude-agent-browser.timer` |
 | homelab-claude-cgroup-metrics.timer | `OnBootSec=30s, OnUnitActiveSec=30s` | daniel-box, daniel-server | `root` | read the script | `hosts/components/claude-code/templates/claude-cgroup-metrics.timer.j2` |
 | homelab-claude-clone-sync.timer | `OnBootSec=10min, OnUnitActiveSec=15min` | daniel-box, daniel-server | `claude` | read the script | `hosts/components/claude-code/templates/claude-clone-sync.timer.j2` |
-| homelab-claude-config-render.timer | `OnCalendar=*-*-* *:11/15:00` | daniel-box | `claude-triage-render` | read the script | `hosts/components/claude-code/component.yml` |
-| homelab-claude-dotfiles-mirror.timer | `OnCalendar=*-*-* *:07/15:00` | daniel-box | `root` | read the script | `hosts/components/claude-code/component.yml` |
+| homelab-claude-config-render.timer | `OnCalendar=*-*-* *:11:00` | daniel-box | `claude-triage-render` | read the script | `hosts/components/claude-code/component.yml` |
+| homelab-claude-dotfiles-mirror.timer | `OnCalendar=*-*-* *:07:00` | daniel-box | `root` | read the script | `hosts/components/claude-code/component.yml` |
 | homelab-claude-dotfiles-sync.timer | `OnBootSec=10min, OnUnitActiveSec=15min` | daniel-box, daniel-server | `claude` | read the script | `hosts/components/claude-code/templates/claude-dotfiles-sync.timer.j2` |
 | homelab-claude-fanout-server-lander.timer | `OnBootSec=5min, OnUnitActiveSec=10min` | daniel-box | `ubuntu` | read the script | `hosts/components/claude-code/templates/claude-fanout-server-lander.timer.j2` |
 | homelab-claude-guardrail-ack.timer | `OnCalendar=*-*-* *:02/5:00` | daniel-box, daniel-server | `root` | read the script | `hosts/components/claude-code/component.yml` |
@@ -39,7 +39,7 @@ generated_sha: 5d39c98088
 | homelab-claude-memory-sync.timer | `OnBootSec=5min, OnUnitActiveSec=15min` | daniel-box | `ubuntu` | yes (delete) | `hosts/components/claude-code/templates/claude-memory-sync.timer.j2` |
 | homelab-claude-otel-health.timer | `OnCalendar=*-*-* *:00/10:00` | daniel-box | `ubuntu` | read the script | `hosts/components/claude-code/component.yml` |
 | homelab-claude-pipeline-timeline.timer | `OnBootSec=15min, OnUnitActiveSec=1440min` | daniel-box | `ubuntu` | read the script | `hosts/components/claude-code/templates/claude-pipeline-timeline.timer.j2` |
-| homelab-claude-rc-restart.timer | `OnCalendar=weekly` | daniel-box, daniel-server (no enable link) | `root` | yes (restart) | `hosts/components/claude-code/templates/claude-rc-restart.timer.j2` |
+| homelab-claude-rc-restart.timer | `OnCalendar=weekly` | daniel-box | `root` | yes (restart) | `hosts/components/claude-code/templates/claude-rc-restart.timer.j2` |
 | homelab-claude-triage-poll.timer | `OnBootSec=5min, OnUnitActiveSec=2min` | daniel-box | `claude-triage-ctl` | read the script | `hosts/components/claude-code/templates/claude-triage-poll.timer.j2` |
 | homelab-claude-update.timer | `OnCalendar=Sun *-*-* 09:30:00 UTC` | daniel-box | `ubuntu` | read the script | `hosts/components/claude-code/component.yml` |
 | homelab-claude-update.timer | `OnCalendar=Sun *-*-* 11:30:00 UTC` | daniel-server | `ubuntu` | read the script | `hosts/components/claude-code/component.yml` |
@@ -54,7 +54,6 @@ generated_sha: 5d39c98088
 | homelab-github-interaction-limit.timer | `OnCalendar=*-*-* 06:50:00` | daniel-box | `root` | read the script | `hosts/components/github-checks/units/homelab-github-interaction-limit.timer.j2` |
 | homelab-github-ruleset-drift.timer | `OnCalendar=*-*-* 06:40:00` | daniel-box | `root` | read the script | `hosts/components/github-checks/units/homelab-github-ruleset-drift.timer.j2` |
 | homelab-host-pod-egress-check.timer | `OnCalendar=*-*-* *:41:00` | daniel-box, daniel-server | `root` | read the script | `hosts/components/host-pod-egress/component.yml` |
-| homelab-k3s-restart.timer | `OnCalendar=Mon..Fri *-*-02..31 11:32:00` | daniel-box | `root` | yes (restart) | `hosts/components/k3s-restart/units/homelab-k3s-restart.timer.j2` |
 | homelab-kernel-upgrade.timer | `OnCalendar=Sun *-*-* 06:00:00 UTC` | daniel-pi0 | `root` | read the script | `hosts/components/pi-tuning/units/homelab-kernel-upgrade.timer.j2` |
 | homelab-kubelet-shutdown-lock.timer | `OnCalendar=*:0/5` | daniel-box, daniel-pi5, daniel-server | `root` | read the script | `hosts/components/k3s-server/component.yml` |
 | homelab-longhorn-backup-health.timer | `OnCalendar=*:00/10` | daniel-box | `ubuntu` | yes (backup) | `hosts/components/k3s-host-checks/component.yml` |

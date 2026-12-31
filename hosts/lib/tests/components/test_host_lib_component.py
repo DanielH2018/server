@@ -14,6 +14,7 @@ import ast
 from collections.abc import Mapping
 from pathlib import PurePosixPath
 
+import _host_packages
 import pytest
 from _checkout_package import render_daniel_box
 from _reconcile_size import imported_modules
@@ -21,7 +22,6 @@ from _reconcile_size import imported_modules
 from lib import yaml_fast
 from lib.json_types import as_object, as_object_list
 from lib.repo_paths import REPO
-from renderer.renderer_lib import host as host_mode
 
 HOSTS_LIB_MODULES = frozenset(p.stem for p in (REPO / "hosts" / "lib").glob("*.py"))
 SHARED_DIR = PurePosixPath("/usr/lib/homelab")
@@ -134,7 +134,7 @@ def repeated_modules(files: Files) -> set[str]:
     "host", ["daniel-box", "daniel-server", "daniel-pi0", "daniel-pi5"]
 )
 def test_each_host_package_ships_what_its_scripts_import_is_clean(host):
-    files = host_mode.render_host(host).files
+    files = _host_packages.package(host).files
     assert unresolved(files) == set()
     assert without_append(files) == set()
     assert stray_copies(files) == set()
@@ -170,7 +170,7 @@ def test_a_module_two_components_copy_outside_host_lib_is_flagged():
 
 
 def test_the_census_reads_the_host_lib_importers():
-    files = host_mode.render_host("daniel-box").files
+    files = _host_packages.package("daniel-box").files
     importers = {
         dst for dst, body in _python(files).items() if "host_lib" in _imported(body)
     }

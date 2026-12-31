@@ -161,10 +161,9 @@ def test_no_external_address_within_the_wait_fails_the_tunnel_check(webui):
 def test_a_refused_webui_fails_the_reach_check():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    ui = qbittorrent_job.WebUI(f"http://127.0.0.1:{port}")
-    with pytest.raises(qbittorrent_job.Failed, match="kill-switch has eaten"):
-        qbittorrent_job.reach(ui, retry_seconds=0)
+        ui = qbittorrent_job.WebUI(f"http://127.0.0.1:{sock.getsockname()[1]}")
+        with pytest.raises(qbittorrent_job.Failed, match="kill-switch has eaten"):
+            qbittorrent_job.reach(ui, retry_seconds=0)
 
 
 def test_a_modcache_with_no_tarball_fails_the_job(webui, tmp_path, capsys):

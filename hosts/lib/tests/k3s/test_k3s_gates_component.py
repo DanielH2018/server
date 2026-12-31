@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 
+import _host_packages
 import pytest
 
 from renderer.renderer_lib import host as host_mode
@@ -16,7 +17,7 @@ from renderer.renderer_lib import host as host_mode
 
 @pytest.fixture(scope="module")
 def server() -> host_mode.Package:
-    return host_mode.render_host("daniel-server")
+    return _host_packages.package("daniel-server")
 
 
 def test_the_shipped_gates_import_from_the_package_layout_alone(server, tmp_path):

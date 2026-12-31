@@ -19,7 +19,7 @@ import subprocess
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 from lib.gh import gh, gh_json
@@ -30,8 +30,6 @@ TABLES_DIR = "scripts/dev/suite_tables"
 AFFECTED_NAME = "affected_tests.json"
 WEIGHTS_NAME = "pytest_shard_runner_weights.json"
 STORE_ARTIFACT = "pytest-suite-tables"
-# Older stored tables than this open an issue (`scheduled_report.py watch`).
-MAX_AGE = timedelta(days=3)
 
 _LIST_TIMEOUT_S = 20
 _DOWNLOAD_TIMEOUT_S = 60

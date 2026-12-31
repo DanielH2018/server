@@ -4,9 +4,9 @@ the retry of a failed installer.
 Run: uv run pytest hosts/lib/tests/bootstrap/test_bootstrap_host_k3s.py
 """
 
+import _host_packages
 import pytest
 from _bootstrap_host import AGENT_ENV, K3S_VERSION, FakeHost, stocked_server
-from renderer.renderer_lib import host as host_mode
 
 
 def test_the_agent_installs_k3s_in_agent_mode_and_never_prints_the_token(tmp_path):
@@ -79,7 +79,7 @@ def test_the_server_installs_in_server_mode_even_with_agent_variables_exported(
     [("daniel-box", "k3s.service"), ("daniel-server", "k3s-agent.service")],
 )
 def test_no_cluster_package_ships_an_enable_link_for_its_k3s_unit(node, unit):
-    links = host_mode.render_host(node).enable_links()
+    links = _host_packages.package(node).enable_links()
 
     assert "homelab-updater.timer" in links, "this reads some other list of links"
     assert unit not in links
