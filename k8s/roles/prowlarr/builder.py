@@ -6,8 +6,9 @@ from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import entry_port
 
 FLARESOLVERR = "flaresolverr"
-RUN = "prowlarr-run"
 TMP = "prowlarr-tmp"
+# The uid and gid that own `prowlarr-config`, which nothing else mounts.
+UID, GID = 911, 1001
 FS_APP = "flaresolverr-app"
 FS_TMP = "flaresolverr-tmp"
 SYNCED_APPS = ("sonarr", "radarr", "lidarr")
@@ -58,19 +59,10 @@ def deployment(ctx: Context) -> Manifest:
         "image": ctx["prowlarr_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
-        # The s6 privilege-drop set, with KILL so root's s6 can signal abc: without it the pod
-        # runs out its whole grace, and a host shutdown cuts off its volume.
-        #
-        # Read-only root: the LSIO init detects it and skips the PUID/PGID usermod, so abc keeps
-        # the image's uid 911 and the init re-owns /config to it.
-        "securityContext": workload.hardened_security_context(
-            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE", "KILL"],
-        ),
+        **servarr.process("prowlarr", UID, GID),
         "env": [
-            # Kept for TZ; on a read-only root the init ignores PUID and PGID.
-            *workload.lsio_env(ctx),
-            {"name": "S6_READ_ONLY_ROOT", "value": "1"},
-            # The image points TMPDIR at /run/prowlarr-temp, on the memory-backed /run. The
+            {"name": "TZ", "value": ctx["tz"]},
+            # The image points TMPDIR at /run/prowlarr-temp, which only its init makes. The
             # scheduled backup copies the whole database there before zipping it.
             {"name": "TMPDIR", "value": "/tmp"},
             *servarr.log_env(ctx),
@@ -79,9 +71,10 @@ def deployment(ctx: Context) -> Manifest:
         ],
         "volumeMounts": [
             {"name": "prowlarr-config", "mountPath": "/config"},
-            {"name": RUN, "mountPath": "/run"},
             {"name": TMP, "mountPath": "/tmp"},
         ],
+        # 6x the slowest boot seen (31 s), so it cannot kill a migration; liveness waits for it.
+        "startupProbe": {"httpGet": ping, "periodSeconds": 10, "failureThreshold": 18},
         "readinessProbe": {
             "httpGet": ping,
             "initialDelaySeconds": 15,
@@ -115,9 +108,10 @@ def deployment(ctx: Context) -> Manifest:
                     "labels": {"app": "prowlarr", "netpol-baseline": "enforced"}
                 },
                 "spec": {
-                    # No fsGroup: the image chowns /config itself. No media mount: prowlarr
-                    # never reads library files, so it gets no write access to them.
-                    **workload.pod_shell("homelab-standard"),
+                    # fsGroup makes an empty config claim writable, which nothing else does.
+                    # No media mount: prowlarr never reads library files, so it gets no write
+                    # access to them.
+                    **workload.pod_shell("homelab-standard", fs_group=GID),
                     **workload.node_affinity_preference("daniel-server"),
                     "containers": [
                         container,
@@ -129,13 +123,6 @@ def deployment(ctx: Context) -> Manifest:
                             "persistentVolumeClaim": {
                                 "claimName": ctx["prowlarr_k8s_claim"]
                             },
-                        },
-                        # Memory because s6 expects a tmpfs at /run; it counts against the
-                        # memory limit. kubelet makes it root-owned, which keeps the LSIO init
-                        # out of its non-root mode.
-                        {
-                            "name": RUN,
-                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
                         },
                         {"name": TMP, "emptyDir": {}},
                         servarr.exportarr_volume(ctx),
