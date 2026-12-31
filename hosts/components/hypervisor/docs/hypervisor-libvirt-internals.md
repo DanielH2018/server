@@ -141,7 +141,7 @@ validates libvirt XML.
 ### libvirt's UUID rules
 
 - **The templates pin both UUIDs.** libvirt refuses to define a network or filter under a name that
-  already exists with another UUID, even after `net-undefine`. Without a pinned `<uuid>` it makes a
+  already exists with another UUID, even after an undefine. Without a pinned `<uuid>` it makes a
   new one every time, so every define after the first fails.
   `hypervisor_staging_net_uuid` holds the live network's UUID.
 - Redefining a filter applies it again to every interface that uses it, so a rule change needs no
