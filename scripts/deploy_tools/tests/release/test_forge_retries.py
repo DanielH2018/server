@@ -10,8 +10,13 @@ from email.message import Message
 
 import pytest
 
-from deploy_tools import forge, forge_transport
-from deploy_tools.forge_transport import ForgeError, Response, retrying
+from deploy_tools import forge
+from deploy_tools.forge_transport import (
+    ForgeError,
+    Response,
+    retrying,
+    urllib_transport,
+)
 
 OK = Response(200)
 STALLED = ForgeError("GET https://ghcr: The read operation timed out")
@@ -63,7 +68,7 @@ class _Body(io.BytesIO):
     headers = Message()
 
 
-def test_the_live_clients_ride_out_two_dropped_answers(monkeypatch):
+def test_the_clients_ride_out_two_dropped_answers(monkeypatch):
     answers = [TimeoutError("read"), urllib.error.URLError("closed"), _Body(b"[]")]
 
     def urlopen(request, timeout):
@@ -73,7 +78,7 @@ def test_the_live_clients_ride_out_two_dropped_answers(monkeypatch):
         return answer
 
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
-    monkeypatch.setattr(forge_transport, "RETRY_PAUSE_S", 0)
-    github = forge.connect({"GITHUB_TOKEN": "job-token"}).github
+    patient = retrying(urllib_transport, lambda _: None)
+    github = forge.connect({"GITHUB_TOKEN": "job-token"}, patient).github
     assert github.commit_pulls("a" * 40) == []
     assert answers == []

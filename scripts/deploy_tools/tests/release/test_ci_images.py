@@ -15,6 +15,7 @@ import io
 import json
 import shutil
 import subprocess
+import time
 import urllib.request
 from email.message import Message
 
@@ -274,7 +275,7 @@ def test_a_dropped_or_cut_off_registry_answer_is_asked_for_again(monkeypatch):
         return answer
 
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
-    monkeypatch.setattr(ci_images.time, "sleep", lambda _: None)
+    monkeypatch.setattr(time, "sleep", lambda _: None)
     registry = ci_images.Registry("actor", "password")
     request = urllib.request.Request("https://ghcr.io/v2/")
     assert registry._open(request) == (200, {}, b"{}")
