@@ -41,8 +41,7 @@ http:
               - "*.local.{{ domain }}"
 {% endif %}
 {% endfor %}
-{# Path, not PathPrefix; CouchDB answers 401, which the blackbox `http_401` module accepts.
-   A Jinja comment: a YAML one is Secret data and moves traefik's checksum/restart. #}
+{# Path, not PathPrefix; CouchDB answers 401, which the blackbox `http_401` module accepts. #}
     livesync-probe:
       entryPoints:
         - https
