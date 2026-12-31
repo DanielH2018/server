@@ -20,7 +20,7 @@ from pathlib import Path as _Path
 
 from docs.catalog_lib.catalog_backup import claim_index
 from lib.estate import Estate, role_defaults
-from lib.repo_paths import K3S_SERVER, K8S_ROLES
+from lib.repo_paths import K8S_ROLES
 from lib.service_tiers import resolved_tier_lists
 
 SNAPSHOT_KEY = "k8s_autodeploy_snapshot_pvcs"
@@ -139,7 +139,7 @@ def nobackup_volumes(
 
 def _volume_shards() -> tuple[str, list[str]]:
     estate = Estate()
-    tiers = resolved_tier_lists(estate.role_vars(K3S_SERVER))
+    tiers = resolved_tier_lists(estate.group_vars)
     namespace = estate.group_vars["k8s_namespace"]
     return render_volume_shards(
         tiers["k3s_longhorn_r2_volumes"],

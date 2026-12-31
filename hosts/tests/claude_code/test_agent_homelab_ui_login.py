@@ -12,14 +12,14 @@ from _helpers import REPO
 from lib import yaml_fast
 from lib.json_types import as_object, as_object_list
 
-BOX_PACKAGE = REPO / "hosts" / "daniel-box" / "package.yml"
+COMPONENT = REPO / "hosts/components/claude-code/component.yml"
 
 
 def test_the_login_file_is_the_agents_alone_and_never_persisted() -> None:
-    package: dict = as_object(
-        yaml_fast.safe_load(BOX_PACKAGE.read_text()), "package.yml"
+    component: dict = as_object(
+        yaml_fast.safe_load(COMPONENT.read_text()), "component.yml"
     )
-    outputs: list[dict] = as_object_list(package["outputs"], "outputs")
+    outputs: list[dict] = as_object_list(component["outputs"], "outputs")
     (output,) = [
         o for o in outputs if o["path"].endswith("homelab-ui/credentials.json")
     ]

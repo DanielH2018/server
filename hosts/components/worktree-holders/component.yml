@@ -15,9 +15,8 @@
 depends:
   - netcat-openbsd
 defaults:
-  # Each host's list copies the `users:` entry of its package.yml; a clone is `<home>/server`.
-  # DECIDED: a copy of the agent users the host packages declare, not a read of the claude-code
-  # component's defaults. Dropping an agent here revokes its scan at the next package version,
+  # Each host's list copies the claude-code component's `users:`; a clone is `<home>/server`.
+  # DECIDED: a copy of the agent users that component declares, not a read of it. Dropping an agent here revokes its scan at the next package version,
   # because the service refuses a uid the map does not name.
   worktree_holders_agents_by_host:
     daniel-box:

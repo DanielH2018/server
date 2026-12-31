@@ -140,9 +140,8 @@ A bad apply here detaches volumes under every stateful service while host probes
 
 ## Host tasks and the backup plane
 
-Two host components install Longhorn's host half on each node: `k3s-server`
-(`hosts/components/k3s-server/component.yml`) on daniel-box and `k3s-agent`
-(`hosts/components/k3s-agent/component.yml`) on daniel-server. Each installs the `open-iscsi`,
+One host component installs Longhorn's host half on each node: `k3s-node`
+(`hosts/components/k3s-node/component.yml`). It installs the `open-iscsi`,
 `nfs-common` and `multipath-tools` packages and the multipathd drop-in
 `/etc/multipath/conf.d/50-homelab-longhorn.conf`. No host file writes a
 Longhorn object that Flux owns: this role owns the Settings and classes, the CSI sidecar

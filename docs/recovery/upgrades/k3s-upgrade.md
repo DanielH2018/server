@@ -255,7 +255,7 @@ that does not come back: each volume then has only its other replica. Kubelet's 
 It runs when the host shuts down, through the systemd-logind delay lock, and a restart of
 k3s-agent is not a host shutdown. A reboot of daniel-server is graceful: kubelet stops the
 workloads, then Longhorn, then the system pods, by the groups in `k3s_graceful_shutdown`
-in `hosts/components/k3s-server/component.yml`. That holds only while kubelet holds the delay
+in `hosts/components/k3s-node/defaults/main.yml`. That holds only while kubelet holds the delay
 lock. To check it, run `systemd-inhibit --list` on daniel-server: it lists a kubelet `shutdown`
 lock in `delay` mode. kubelet takes the lock at start, so a restart of k3s-agent is also what
 re-arms it.

@@ -127,7 +127,7 @@ These risks are minimal in an infrastructure repo but apply to:
 |------|-----------------|
 | `secrets/values/` | Every file must be SOPS-encrypted: `uv run python scripts/secrets_mgmt/secret.py check` fails on one that holds plaintext |
 | `k8s/roles/*/builder.py`, `builder_lib/`, `templates/config/` | **Main surface.** No hardcoded secrets; also privileged/hostPath/hostNetwork pods, over-broad RBAC, missing `securityContext`, secrets in env/ConfigMaps, IngressRoutes skipping the `authelia` middleware |
-| `hosts/components/k3s-server/` | Cluster RBAC, the read-only ServiceAccount |
+| `hosts/components/k3s-server/`, `hosts/components/k3s-node/` | The API server's flags, audit policy and authentication config, and each node's read-only kubeconfig |
 | `hosts/components/*/component.yml` and its templates | No hardcoded secrets; a secret arrives through a declared `outputs:` entry or a credential |
 | `estate/vars.yml`, `k8s/vars.yml`, `hosts/vars.yml` | No secrets, only non-sensitive vars |
 | `hosts/<host>/vars.yml` | No secrets |

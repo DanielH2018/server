@@ -129,9 +129,9 @@ out of the journal and syslog on purpose, and Alloy tails the file directly. The
 stage drops every line without a warn, error or fatal level. An empty stream on a quiet day is the filter working, so nothing watches
 this stream for freshness. No rule reads it. kubelet's `Failed to start node shutdown manager` line
 is the diagnosis to look up, and the alert reads the lock itself
-(`hosts/components/k3s-server/templates/kubelet-shutdown-lock-check.sh.j2`), because kubelet logs
+(`hosts/components/k3s-node/templates/kubelet-shutdown-lock-check.sh.j2`), because kubelet logs
 nothing on success. `tests/k8s/alloy/test_alloy_ships_k3s_log.py` runs the filter over real line
-shapes and holds the path to the `k3s_log_file` both k3s host components carry.
+shapes and holds the path to the `k3s_log_file` in `hosts/components/k3s-node/defaults/main.yml`.
 
 ## The API server's audit log
 

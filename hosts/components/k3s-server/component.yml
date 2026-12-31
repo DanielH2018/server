@@ -14,34 +14,13 @@
 # or read at startup, and a missing authentication config wedges the API server on its next
 # start. Reverting the PR that added a file deletes it.
 #
-# The rest of the server's host half: Longhorn's packages and multipath drop-in, the read-only kubeconfig, the inotify key, the join
-# rules and the address pin. k3s-agent renders this component's defaults and the pin's
-# template through `component: k3s-server`. `k3s-host-dns` holds the resolver.
-#
-# The wifi fallback's copy in /etc/netplan has no owner in dpkg, so emptying `k3s_node_wifi_link`
-# is the way back: the next package removes the copy.
-#
-# Both netplan files carry `manual:systemd-networkd.service`: `netplan apply` reconfigures the link
-# an SSH session rides on, so a change goes live at the next boot.
-#
-# FORWARD-ONLY for the address pin as well. Reverting the PR that added it deletes the file, and a
-# server that boots while the gateway's DHCP is down cannot bind server_ip. After a revert, restore
-# /etc/netplan/90-homelab-static-address.yaml by hand before the next reboot (operator-only).
+# `k3s-node` holds the half every node shares, and its defaults and templates load through
+# `component: k3s-node`. `k3s-host-dns` holds the resolver.
 #
 # ENFORCED: hosts/tests/k3s/test_k3s_server_component.py and
 # hosts/lib/tests/host_baselines/test_box_k3s_host_half.py.
-#
-# DECIDED: the wifi fallback reaches /etc/netplan through a copy, never an output's symlink.
-# `netplan generate` fails on a dangling link there, so a missing SOPS key would take every link
-# down at the next boot.
-depends:
-  - open-iscsi
-  - nfs-common
-  - multipath-tools
-  - zsh
+component: k3s-node
 defaults:
-  # Same path in the k3s-agent component, because Alloy tails one literal on every node.
-  k3s_log_file: /var/log/k3s.log
   # Shipped at literal paths under `files:` (a `dst:` is not rendered); a test holds each flag value
   # to a shipped file.
   k3s_audit_policy_path: /var/lib/rancher/k3s/server/audit.yaml
@@ -53,7 +32,8 @@ defaults:
   k3s_audit_log_maxbackup: 5     # rotated files kept
   k3s_audit_log_maxsize: 100     # MiB before rotating
   # Armed by `k3s_audit_log_enabled` in k8s/vars.yml; loki-homelab reads the same switch and
-  # `k3s_audit_log_path`.
+  # `k3s_audit_log_path`, and a component's default is invisible to a role. The apiserver reads the
+  # policy at startup and refuses to come up if it is missing.
   k3s_server_audit_args:
     - "audit-policy-file={{ k3s_audit_policy_path }}"
     - "audit-log-path={{ k3s_audit_log_path }}"
@@ -113,7 +93,10 @@ defaults:
   #                      indefinitely (the unit is Type=notify with TimeoutStartSec=0). Repair
   #                      with `k3s server --cluster-reset`, or rebuild the host
   #                      (docs/deploy/host-packages.md, *Rebuilding daniel-box*).
-  #   kubelet-arg        the two unsafe sysctls wg-easy needs; defaults/main.yml says why.
+  #   kubelet-arg        the two unsafe sysctls wg-easy needs. Both are namespaced, and /proc/sys
+  #                      is read-only in a pod even with NET_ADMIN, so the pod spec is the only
+  #                      route. A privileged init container is rejected: privilege stays in one
+  #                      component (k8s/roles/dri-device-plugin).
   #                      The image-gc pair starts image GC below Longhorn's 75% replica
   #                      scheduling floor, which the root filesystem shares: at the kubelet's
   #                      85 every superseded image stays. The kubelet refuses a low
@@ -185,6 +168,13 @@ defaults:
     etcd-snapshot-compress: true
     etcd-snapshot-schedule-cron: "0 */12 * * *"
     etcd-snapshot-retention: 28
+  # DECIDED: no swap for k3s.service on daniel-box (operator, 2026-12-03). With the fleet's swap
+  # share full, k3s is the only anon the kernel can page out, and a paged-out k3s loses its leader
+  # leases. k3s-agent does not ship this drop-in.
+  k3s_memory_swap_max: "0"
+  # The authentication config is a file, not `--oidc-*` flags: the flag takes one issuer, the JWT
+  # list both, and passing both hangs startup. A malformed file wedges the node (Type=notify, no
+  # start timeout): read /var/log/k3s.log, not the journal.
   # No trailing slash: the comparison against the token's `iss` is exact. Lists both hostnames
   # Authelia answers on.
   k3s_oidc_issuer_urls:
@@ -204,93 +194,18 @@ files:
   - {src: templates/authentication-config.yaml.j2, dst: /var/lib/rancher/k3s/server/authentication-config.yaml, mode: "0600", activate: "manual:k3s.service"}
   - {src: templates/registries.yaml.j2, dst: /etc/rancher/k3s/registries.yaml, mode: "0600", activate: "manual:k3s.service"}
   # No activation: the postinst's daemon-reload applies the weight to the running unit.
-  - {src: templates/cpu-weight.conf.j2, dst: /usr/lib/systemd/system/k3s.service.d/60-homelab-cpu-weight.conf}
-  - {src: templates/system-slice-cpu-weight.conf.j2, dst: /usr/lib/systemd/system/system.slice.d/60-homelab-cpu-weight.conf}
+  - {src: "component:templates/cpu-weight.conf.j2", dst: /usr/lib/systemd/system/k3s.service.d/60-homelab-cpu-weight.conf}
   # No activation either: the postinst's daemon-reload applies each MemoryLow and k3s's swap cap to the running unit.
-  - {src: templates/memory-low.conf.j2, dst: /usr/lib/systemd/system/k3s.service.d/60-homelab-memory-low.conf}
+  - {src: "component:templates/memory-low.conf.j2", dst: /usr/lib/systemd/system/k3s.service.d/60-homelab-memory-low.conf}
   - {src: templates/memory-swap-max.conf.j2, dst: /usr/lib/systemd/system/k3s.service.d/60-homelab-memory-swap-max.conf}
-  - {src: templates/system-slice-memory-low.conf.j2, dst: /usr/lib/systemd/system/system.slice.d/60-homelab-memory-low.conf}
-  - {src: templates/kubepods-memory-low.conf.j2, dst: /usr/lib/systemd/system/kubepods.slice.d/60-homelab-memory-low.conf}
-  - {src: units/homelab-kubepods-memory-low.path, dst: /usr/lib/systemd/system/homelab-kubepods-memory-low.path}
-  - {src: units/homelab-kubepods-memory-low.service, dst: /usr/lib/systemd/system/homelab-kubepods-memory-low.service}
   # kubelet reads its config only at start, so the first shutdown it governs follows the next
   # window's restart.
-  - {src: templates/kubelet-graceful-shutdown.conf.j2, dst: /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/50-homelab-graceful-shutdown.conf, mode: "0644", activate: "manual:k3s.service"}
-  # Without this file kubelet's shutdown manager never starts: logind keeps the 30 s that
-  # unattended-upgrades sets, and kubelet logs `Failed to start node shutdown manager` once at
-  # start. The reload makes the delay live at install; the manager starts at k3s's next start.
-  # DECIDED: a name that sorts last, not a same-name /etc file that masks unattended-upgrades' own.
-  # A mask stops working silently if the package renames its file.
-  - {src: templates/logind-kubelet-shutdown.conf.j2, dst: /usr/lib/systemd/logind.conf.d/zz-homelab-kubelet-shutdown.conf, activate: "reload:systemd-logind.service"}
-  - {src: templates/kubelet-shutdown-lock-check.sh.j2, dst: /usr/lib/homelab/kubelet-shutdown-lock-check, mode: "0755"}
-  - {src: units/homelab-kubelet-shutdown-lock.service, dst: /usr/lib/systemd/system/homelab-kubelet-shutdown-lock.service}
-  # The gateway check pings lan_router_ip bound to the static link, so a link with carrier but a
-  # silent gateway still pages.
-  - {src: templates/wired-gateway-check.sh.j2, dst: /usr/lib/homelab/wired-gateway-check, mode: "0755", when: "k3s_node_static_link | length > 0"}
-  - {src: units/homelab-wired-gateway.service.j2, dst: /usr/lib/systemd/system/homelab-wired-gateway.service, when: "k3s_node_static_link | length > 0"}
+  - {src: "component:templates/kubelet-graceful-shutdown.conf.j2", dst: /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/50-homelab-graceful-shutdown.conf, mode: "0644", activate: "manual:k3s.service"}
   - {src: templates/logrotate-k3s.j2, dst: /etc/logrotate.d/k3s}
   - {src: templates/tmpfiles-k3s.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-k3s-server.conf}
   # An empty marker: the deploy controller skips an addon file ending `.skip`, which releases
   # bundled CoreDNS to Flux's `coredns` tag.
   - {src: templates/coredns.yaml.skip, dst: /var/lib/rancher/k3s/server/manifests/coredns.yaml.skip}
-  # multipathd claims freshly attached /dev/longhorn devices and every mount reads "already in use".
-  - {src: templates/multipath-longhorn.conf, dst: /etc/multipath/conf.d/50-homelab-longhorn.conf, activate: "reload:multipathd.service"}
-  - {src: templates/k3s-readonly-kubeconfig.j2, dst: /usr/lib/homelab/k3s-readonly-kubeconfig, mode: "0755", activate: "try-restart:homelab-k3s-kubeconfig.service"}
-  - {src: units/homelab-k3s-kubeconfig.service.j2, dst: /usr/lib/systemd/system/homelab-k3s-kubeconfig.service}
-  # `k3s kubectl` hardcodes /etc/rancher/k3s/k3s.yaml and fails when unreadable, so shells name the
-  # fallback.
-  # Guarded on the file existing, which root has none of, so root keeps the admin config.
-  - {src: templates/k3s-kubeconfig-profile, dst: /etc/profile.d/k3s-kubeconfig.sh}
-  - {src: templates/netplan-static-address.yaml.j2, dst: /etc/netplan/90-homelab-static-address.yaml, mode: "0600", activate: "manual:systemd-networkd.service", when: "k3s_node_static_link | length > 0"}
-  - {src: templates/static-link-sysctl.conf.j2, dst: /etc/sysctl.d/90-homelab-static-link.conf, activate: sysctl, when: "k3s_node_static_link | length > 0"}
-  # kubelet log watchers and root-uid containers share the per-uid default of 128 inotify instances;
-  # the crowdsec agent exhausts it.
-  - {src: templates/90-homelab-k3s-node.conf, dst: /etc/sysctl.d/90-homelab-k3s-node.conf, activate: sysctl}
-  - {src: files/homelab-netplan-wifi, dst: /usr/lib/homelab/homelab-netplan-wifi, mode: "0755", when: "k3s_node_wifi_link | length > 0"}
-  - {src: units/homelab-netplan-wifi.service, dst: /usr/lib/systemd/system/homelab-netplan-wifi.service, when: "k3s_node_wifi_link | length > 0"}
-outputs:
-  # An output, not the /run/credstore credential: only an output has dependents, so a rotated token
-  # reaches ~/.kube/config without a boot.
-  - src: templates/k3s-readonly-token.j2
-    path: /etc/rancher/k3s/readonly-token
-    destination: k3s/readonly-token
-    owner: root
-    group: root
-    mode: "0600"
-    keys: [k3s_readonly_token]
-    persist: false
-    link: false
-    dependents: [homelab-k3s-kubeconfig.service]
-  - src: templates/netplan-wifi-fallback.json.j2
-    path: /etc/netplan/80-homelab-wifi-fallback.yaml
-    destination: netplan/80-homelab-wifi-fallback.yaml
-    owner: root
-    group: root
-    mode: "0600"
-    keys: [wifi_ssid, wifi_password]
-    persist: true
-    link: false
-    dependents: [homelab-netplan-wifi.service]
-    format: json   # homelab-secrets escapes each value, and JSON is YAML to netplan
-    when: "k3s_node_wifi_link | length > 0"
-enable:
-  homelab-k3s-kubeconfig.service: multi-user.target
-  homelab-kubelet-shutdown-lock.timer: timers.target
-  homelab-kubepods-memory-low.path: paths.target
-  homelab-wired-gateway.timer: {target: timers.target, when: "k3s_node_static_link | length > 0"}
-  homelab-netplan-wifi.service: {target: multi-user.target, when: "k3s_node_wifi_link | length > 0"}
-checks:
-  kubelet-shutdown-lock:
-    timer: homelab-kubelet-shutdown-lock.timer
-    on_calendar: "*:0/5"
-    about: The next shutdown skips the pod drain and can damage volumes. Restart the node's k3s unit.
-  # Three runs, because a node cut off from the gateway must page fast.
-  wired-gateway:
-    timer: homelab-wired-gateway.timer
-    on_calendar: "*:0/1"
-    deadline_s: 180
-    own_rule: WiredGatewayUnreachable
-    about: Reads whether the gateway answers over the wired link.
 legacy:
   # What the retired homelab-k3s-restart job left.
   - {path: /var/lib/node-exporter-textfile/homelab_k3s_restart.prom}
@@ -299,17 +214,6 @@ legacy:
   - {path: /var/lib/homelab-k3s-restart/failed.sha256}
   - {path: /var/lib/homelab-k3s-restart/last_success}
   - {path: /var/lib/homelab-k3s-restart}
-  # dpkg owns no copy in /etc/netplan, because `homelab-netplan-wifi` writes it.
-  - {path: /etc/netplan/80-homelab-wifi-fallback.yaml, when: "k3s_node_wifi_link | length == 0"}
-lines:
-  # zsh does not read /etc/profile.d; zshenv is the one file every invocation reads.
-  # `depends: zsh` installs it first, since the arm would create a missing /etc/zsh 0700.
-  - path: /etc/zsh/zshenv
-    marker: "# {mark} ANSIBLE MANAGED — k3s kubeconfig"
-    block: |
-      if [ -r /etc/profile.d/k3s-kubeconfig.sh ]; then
-        . /etc/profile.d/k3s-kubeconfig.sh
-      fi
 # Join rules from each agent. `keep`: no revert or floor deletes one, as the node leaves the cluster
 # without them.
 # The live rules carry no comment, so the arm adopts each by appending it again.

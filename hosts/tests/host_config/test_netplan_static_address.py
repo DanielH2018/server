@@ -57,7 +57,7 @@ def test_each_node_renders_its_own_address_pinned() -> None:
         link = hv.get("k3s_node_static_link")
         assert link, f"{host} sets no k3s_node_static_link, so its k3s still needs DHCP"
         text = render_component_text(
-            "k3s-server",
+            "k3s-node",
             _TEMPLATE,
             {"server_ip": hv["server_ip"], "k3s_node_static_link": link},
         )
