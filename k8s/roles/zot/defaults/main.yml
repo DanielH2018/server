@@ -1,7 +1,4 @@
 ---
-# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside a digest
-# (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
-# with no update signal at all.
 zot_k8s_image: ghcr.io/project-zot/zot:v2.1.24@sha256:d8e106547699efc16c0267d7ff29efd7b17d93ecfc8c3b4d76437c2a690d9030
 # The zot-htpasswd init container's `htpasswd`, which hashes the writer's password with bcrypt.
 zot_k8s_htpasswd_image: httpd:2.4-alpine@sha256:5f1037c652aeef1cba075073b478cccb3427c3926acf939f838f3eba33425b34
@@ -9,9 +6,6 @@ zot_k8s_htpasswd_image: httpd:2.4-alpine@sha256:5f1037c652aeef1cba075073b478cccb
 # `zot_writer_password`. Everyone else may only read.
 zot_k8s_writer_user: homelab-writer
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# `lib.k8s_roles.k8s_autodeploy_denylist` raises on a role that declares neither. The reason is what makes the stance reviewable, so replace the text below
-# with the property that actually decides it.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "zot becomes every node's pull path, and a version bump can change its retention or sync behaviour, which deletes or refetches cached images"
 
@@ -22,10 +16,6 @@ zot_k8s_mem_limit: 1Gi
 zot_k8s_cpu_request: "50m"
 zot_k8s_mem_request: 128Mi
 
-# The uid the container runs as, pinned rather than left to the image's named user.
-# `tests/k8s/workloads/test_container_security_context.py::test_every_asserting_container_pins_a_uid`
-# requires it: a pod asserting runAsNonRoot with no runAsUser still passes admission after a
-# tag bump moves that named user to a different uid. Read the image's own uid and set it here.
 # The image's own user is 0; zot needs no privilege beyond its store.
 zot_k8s_uid: 1000
 
@@ -34,7 +24,6 @@ k8s_claims:
   - name: "{{ zot_k8s_claim }}"
     storage_class: longhorn-nobackup
     no_backup_reason: a pull-through cache and a break-glass push target, refilled from the upstreams and the repo
-    # The registry role's three claims together: 30Gi, 40Gi and 10Gi.
     size: 80Gi
 
 # Retries per image sync. Each cut segment of a blob spends one, and ghcr.io cuts a signed URL
@@ -54,9 +43,7 @@ zot_k8s_keep_versions: 4
 zot_k8s_retention_delay: 24h
 zot_k8s_gc_interval: 12h
 
-# The keep-set tagger CronJob (files/zot_tagger.py). It reads the cluster, so it must not fire
-# inside daniel-box's k3s restart window (`k3s_restart_window`); `*/5` would fire inside it.
-# hosts/lib/tests/k3s/test_k3s_restart_window.py fails a schedule that does.
+# The keep-set tagger CronJob (files/zot_tagger.py).
 zot_k8s_tagger_schedule: "*/10 * * * *"
 # The platform both nodes run; the tagger tags only this child of an index.
 zot_k8s_tagger_platform: linux/amd64

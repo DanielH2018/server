@@ -66,6 +66,5 @@ KUBECTL_WRITES_RUN_AS_ADMIN = Census(
     allow={
         "docs/claude/claude-shell-permissions.md": "names a command a permission rule matches",
         "docs/deploy/homelab-render.md": "names the order in which `kubectl apply -f` reads a directory",
-        "docs/recovery/host-bring-up.md": "the hosts package rewrites this page",
     },
 )

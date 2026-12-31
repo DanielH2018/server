@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/crons.py
-generated_at: 2026-12-31 07:03 UTC
-generated_sha: d4e0732225
+generated_at: 2026-12-31 12:52 UTC
+generated_sha: 0905f6ab1f
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,25 +12,25 @@ generated_sha: d4e0732225
 
 # Scheduled Jobs
 
-64 job(s) scheduled by the host packages' timers, and 20 in the cluster.
+61 job(s) scheduled by the host packages' timers, and 21 in the cluster.
 
 ## Host timers
 
 | Job | Schedule | Host | User | What it does | Defined in |
 |---|---|---|---|---|---|
 | homelab-aide-check.timer | `OnCalendar=Mon *-*-* 03:00:00` | daniel-box, daniel-server | `root` | Run the weekly AIDE check and write its verdict | `hosts/components/aide-scan/units/homelab-aide-check.timer.j2` |
-| homelab-apt-autoremove.timer | `OnCalendar=Sun *-*-* 02:00:00` | daniel-box, daniel-pi0, daniel-pi5, daniel-server | `root` | Remove orphaned packages and write the apt-autoremove textfile verdict | `hosts/components/host-maintenance/component.yml` |
+| homelab-apt-autoremove.timer | `OnCalendar=Sun *-*-* 02:00:00` | daniel-box, daniel-pi0, daniel-pi5, daniel-server | `root` | Remove orphaned packages and their configs and write the apt-autoremove textfile verdict | `hosts/components/host-maintenance/component.yml` |
 | homelab-apt-stamps.timer | `OnCalendar=hourly` | daniel-box, daniel-pi0, daniel-pi5, daniel-server | `root` | Check the age of Ubuntu's package list and upgrade stamps and write the apt-stamps textfile verdict | `hosts/components/unattended-upgrades/component.yml` |
 | homelab-b2-retention.timer | `OnCalendar=*-*-* 7:30:00` | daniel-box | `ubuntu` | Extend the Object Lock retention of every Longhorn object in the B2 weekly bucket | `hosts/components/k3s-host-checks/component.yml` |
 | homelab-backprop.timer | `OnCalendar=Mon *-*-* 23:53:00` | daniel-box | `ubuntu` | File production signal that recurs past its weekly budget as findings | `hosts/components/backprop/units/homelab-backprop.timer` |
 | homelab-board-sync.timer | `OnCalendar=*-*-* *:47:00` | daniel-box | `ubuntu` | Resync the Project board with every open issue's state and labels | `hosts/components/board-sync/units/homelab-board-sync.timer` |
 | homelab-builder.timer | `OnBootSec=2min, OnUnitActiveSec=1min` | daniel-box | `homelab-builder` | Homelab host-package builder (stages packages from the newest green master commit) | `hosts/components/builder/units/homelab-builder.timer` |
 | homelab-checkout-sync.timer | `OnBootSec=10min, OnUnitActiveSec=10min` | daniel-box, daniel-server | `ubuntu` | Fast-forward the primary checkout to the newest green master commit | `hosts/components/checkout-sync/units/homelab-checkout-sync.timer.j2` |
-| homelab-claude-agent-browser.timer | `OnBootSec=10min, OnUnitInactiveSec=6h` | daniel-box, daniel-server | `claude` | Give the claude agent user its homelab-ui browser, or take it back | `hosts/components/claude-code/units/homelab-claude-agent-browser.timer` |
-| homelab-claude-cgroup-metrics.timer | `OnBootSec=30s, OnUnitActiveSec=30s` | daniel-box, daniel-server | `root` | Write claude-rc.service / user-1000.slice cgroup counters for node-exporter's textfile collector | `hosts/components/claude-code/templates/claude-cgroup-metrics.timer.j2` |
+| homelab-claude-agent-browser.timer | `OnBootSec=10min, OnUnitInactiveSec=6h` | daniel-box | `claude` | Give the claude agent user its homelab-ui browser, or take it back | `hosts/components/claude-code/units/homelab-claude-agent-browser.timer` |
+| homelab-claude-cgroup-metrics.timer | `OnBootSec=30s, OnUnitActiveSec=30s` | daniel-box, daniel-server | `root` | Write homelab-claude-rc.service / user-1000.slice cgroup counters for node-exporter's textfile collector | `hosts/components/claude-code/templates/claude-cgroup-metrics.timer.j2` |
 | homelab-claude-clone-sync.timer | `OnBootSec=10min, OnUnitActiveSec=15min` | daniel-box, daniel-server | `claude` | Fast-forward the claude agent user's clone to origin's master | `hosts/components/claude-code/templates/claude-clone-sync.timer.j2` |
-| homelab-claude-config-render.timer | `OnCalendar=*-*-* *:11/15:00` | daniel-box | `claude-triage-render` | Render the unattended sessions' Claude Code config from the verified dotfiles tag | `hosts/components/claude-code/component.yml` |
-| homelab-claude-dotfiles-mirror.timer | `OnCalendar=*-*-* *:07/15:00` | daniel-box | `root` | Mirror the dotfiles repo and record the newest tag the operator signed | `hosts/components/claude-code/component.yml` |
+| homelab-claude-config-render.timer | `OnCalendar=*-*-* *:11:00` | daniel-box | `claude-triage-render` | Render the unattended sessions' Claude Code config from the verified dotfiles tag | `hosts/components/claude-code/component.yml` |
+| homelab-claude-dotfiles-mirror.timer | `OnCalendar=*-*-* *:07:00` | daniel-box | `root` | Mirror the dotfiles repo and record the newest tag the operator signed | `hosts/components/claude-code/component.yml` |
 | homelab-claude-dotfiles-sync.timer | `OnBootSec=10min, OnUnitActiveSec=15min` | daniel-box, daniel-server | `claude` | Apply the operator's dotfiles to the claude agent user | `hosts/components/claude-code/templates/claude-dotfiles-sync.timer.j2` |
 | homelab-claude-fanout-server-lander.timer | `OnBootSec=5min, OnUnitActiveSec=10min` | daniel-box | `ubuntu` | Rule on the open PRs of finished daniel-server fan-out batches, and clean landed ones | `hosts/components/claude-code/templates/claude-fanout-server-lander.timer.j2` |
 | homelab-claude-guardrail-ack.timer | `OnCalendar=*-*-* *:02/5:00` | daniel-box, daniel-server | `root` | Post the Claude Code guardrail changes that nothing merged explains | `hosts/components/claude-code/component.yml` |
@@ -38,7 +38,7 @@ generated_sha: d4e0732225
 | homelab-claude-memory-sync.timer | `OnBootSec=5min, OnUnitActiveSec=15min` | daniel-box | `ubuntu` | Copy the Claude memory store from daniel-box to daniel-server | `hosts/components/claude-code/templates/claude-memory-sync.timer.j2` |
 | homelab-claude-otel-health.timer | `OnCalendar=*-*-* *:00/10:00` | daniel-box | `ubuntu` | Check that the OTLP receiver's loopback door is open and record the verdict | `hosts/components/claude-code/component.yml` |
 | homelab-claude-pipeline-timeline.timer | `OnBootSec=15min, OnUnitActiveSec=1440min` | daniel-box | `ubuntu` | Snapshot the per-PR pipeline timeline before its journal inputs rotate | `hosts/components/claude-code/templates/claude-pipeline-timeline.timer.j2` |
-| homelab-claude-rc-restart.timer | `OnCalendar=weekly` | daniel-box, daniel-server (no enable link) | `root` | Restart the Claude Code Remote Control host to adopt a background auto-update | `hosts/components/claude-code/templates/claude-rc-restart.timer.j2` |
+| homelab-claude-rc-restart.timer | `OnCalendar=weekly` | daniel-box | `root` | Restart the Claude Code Remote Control host to adopt a background auto-update | `hosts/components/claude-code/templates/claude-rc-restart.timer.j2` |
 | homelab-claude-triage-poll.timer | `OnBootSec=5min, OnUnitActiveSec=2min` | daniel-box | `claude-triage-ctl` | Poll Prometheus's ALERTS and start triage for alerts that just started firing | `hosts/components/claude-code/templates/claude-triage-poll.timer.j2` |
 | homelab-claude-update.timer | `OnCalendar=Sun *-*-* 09:30:00 UTC` | daniel-box | `ubuntu` | Update Claude Code and write the claude-update textfile verdict | `hosts/components/claude-code/component.yml` |
 | homelab-claude-update.timer | `OnCalendar=Sun *-*-* 11:30:00 UTC` | daniel-server | `ubuntu` | Update Claude Code and write the claude-update textfile verdict | `hosts/components/claude-code/component.yml` |
@@ -46,15 +46,12 @@ generated_sha: d4e0732225
 | homelab-crowdsec-probe.timer | `OnBootSec=1min, OnUnitActiveSec=1min` | daniel-pi0 | `ubuntu` | Probe the edge VIP from daniel-pi0 for crowdsec's off-cluster verify | `hosts/components/crowdsec-probe/units/homelab-crowdsec-probe.timer` |
 | homelab-disk-health.timer | `OnCalendar=*:00/10` | daniel-box | `ubuntu` | Check the root disk's headroom and report the verdict | `hosts/components/k3s-host-checks/component.yml` |
 | homelab-docs-refresh.timer | `OnCalendar=*-*-* 06,18:17:00` | daniel-box | `ubuntu` | Regenerate the docs, rebuild the site and publish the diff through a PR | `hosts/components/docs-refresh/component.yml` |
-| homelab-dpkg-purge.timer | `OnCalendar=Sun *-*-* 02:15:00` | daniel-box, daniel-pi0, daniel-pi5, daniel-server | `root` | Purge the config remnants of removed packages and write the dpkg-purge textfile verdict | `hosts/components/host-maintenance/component.yml` |
-| homelab-etcd-restore-drill.timer | `OnCalendar=Mon *-*-* 10:20:00` | daniel-box | `root` | Prove the off-box etcd snapshots can be listed | `hosts/components/k3s-host-checks/component.yml` |
-| homelab-etcd-restore-drill.timer | `OnCalendar=*-*-01 11:20:00` | daniel-server | `root` | Full etcd restore drill in a throwaway guest | `hosts/components/hypervisor/component.yml` |
-| homelab-etcd-token-drift.timer | `OnCalendar=*-*-* 2:45:00` | daniel-box | `root` | Compare the cluster token with the operator's stamp and report the verdict | `hosts/components/k3s-host-checks/component.yml` |
+| homelab-etcd-restore-drill.timer | `OnCalendar=Tue *-*-* 15:20:00` | daniel-server | `root` | Full etcd restore drill in a throwaway guest | `hosts/components/hypervisor/component.yml` |
+| homelab-etcd-token-drift.timer | `OnCalendar=*-*-* 2:45:00` | daniel-box | `root` | Check the off-site etcd copies: the cluster token, the listing and the bucket lock | `hosts/components/k3s-host-checks/component.yml` |
 | homelab-firmware-update.timer | `OnCalendar=Sun *-*-* 07:00:00` | daniel-box | `root` | Stage firmware updates with fwupdmgr and write the firmware-update textfile verdict | `hosts/components/host-maintenance/component.yml` |
 | homelab-github-interaction-limit.timer | `OnCalendar=*-*-* 06:50:00` | daniel-box | `root` | GitHub interaction-limit re-arm (textfile verdict) | `hosts/components/github-checks/units/homelab-github-interaction-limit.timer.j2` |
 | homelab-github-ruleset-drift.timer | `OnCalendar=*-*-* 06:40:00` | daniel-box | `root` | GitHub ruleset drift check (textfile verdict) | `hosts/components/github-checks/units/homelab-github-ruleset-drift.timer.j2` |
 | homelab-host-pod-egress-check.timer | `OnCalendar=*-*-* *:41:00` | daniel-box, daniel-server | `root` | Log new entries of table inet host_pod_egress and check that it is loaded | `hosts/components/host-pod-egress/component.yml` |
-| homelab-k3s-restart.timer | `OnCalendar=Mon..Fri *-*-02..31 11:32:00` | daniel-box | `root` | Restart k3s.service once for a changed k3s configuration, behind the gates | `hosts/components/k3s-restart/units/homelab-k3s-restart.timer.j2` |
 | homelab-kernel-upgrade.timer | `OnCalendar=Sun *-*-* 06:00:00 UTC` | daniel-pi0 | `root` | Install the Pi's kernel upgrades in the Sunday maintenance window | `hosts/components/pi-tuning/units/homelab-kernel-upgrade.timer.j2` |
 | homelab-kubelet-shutdown-lock.timer | `OnCalendar=*:0/5` | daniel-box | `root` | Check that kubelet holds its shutdown delay lock and write the textfile verdict | `hosts/components/k3s-server/component.yml` |
 | homelab-kubelet-shutdown-lock.timer | `OnCalendar=*:0/5` | daniel-pi5 | `root` | Check that kubelet holds its shutdown delay lock and write the textfile verdict | `hosts/daniel-pi5/package.yml` |
@@ -95,6 +92,7 @@ A timer's schedule shows its triggers as systemd reads them, each host's drop-in
 | failed-pod-reaper | `*/15 * * * *` | homelab | CronJob | `k8s/roles/failed-pod-reaper/builder.py` |
 | failed-pod-reaper-addons | `*/15 * * * *` | kube-system | CronJob | `k8s/roles/failed-pod-reaper/builder.py` |
 | karakeep-archive-pruner | `15 5 * * *` (America/Chicago) | homelab | CronJob | `k8s/roles/karakeep/builder.py` |
+| karakeep-tagger | `*/15 * * * *` (America/Chicago) | homelab | CronJob | `k8s/roles/karakeep/builder.py` |
 | longhorn-reconcile | `17 * * * *` | longhorn-system | CronJob | `k8s/roles/longhorn-reconcile/builder.py` |
 | longhorn-restore-drill | `10 12,14 * * *` | homelab | CronJob | `k8s/roles/longhorn-restore-drill/builder.py` |
 | longhorn-seed | `47 * * * *` | longhorn-system | CronJob | `k8s/roles/longhorn-seed/builder.py` |

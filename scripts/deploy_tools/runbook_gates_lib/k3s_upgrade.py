@@ -17,7 +17,7 @@ The gates, in the order the runbook gives them:
   4. Every production node is Ready.
 
 Gates 1, 2 and 4 are `hosts/lib/k3s_gates.py`'s checks, the ones each upgrade Plan's `prepare`
-container and `homelab-k3s-restart` run on the host.
+container runs on the host.
 
 Every cluster read goes through `lib.kubectl` with the cluster named `prod`, so the same
 identity check that guards `probe.py health` refuses a staging kubectl here. Gate 3 reads the

@@ -91,6 +91,8 @@ DIFF_REPORT = _report(
 # When aide.db was last advanced. The script opens its dpkg.log window there.
 BASELINE_EPOCH = 1_792_000_000
 DAY_S = 86_400
+# When the run that left a `pending` aide.db.new wrote it.
+PENDING_EPOCH = BASELINE_EPOCH + DAY_S
 # The line a bare `aide --check` logs, and the exit it comes with.
 ERROR_REPORT = (
     "  ERROR: missing configuration (use '--config' '--before' or '--after' "
@@ -172,7 +174,7 @@ def _run_check(
     log after the baseline, one `configure` line per `packages_ran` entry, as a package run does,
     and `packages_ran_before` writes the same lines a month before it, in the rotated log.
     `packages_upgraded` adds an `upgrade` line after the baseline for each package it names.
-    `pending` leaves an aide.db.new from an earlier run. `stubs` adds fake binaries in front of PATH.
+    `pending` leaves an aide.db.new from an earlier run, written at PENDING_EPOCH. `stubs` adds fake binaries in front of PATH.
     The last accepted copies of the account files hold ACCOUNT_FILES, with `snapshot` replacing
     a file's copy, or removing it for None. `pending_snapshot` leaves an earlier run's copies
     beside its aide.db.new, ACCOUNT_FILES with those files replaced. `accepted` adds files to the
@@ -231,6 +233,7 @@ def _run_check(
     )
     if pending:
         (aide_dir / "aide.db.new").write_text("reviewed\n")
+        os.utime(aide_dir / "aide.db.new", (PENDING_EPOCH, PENDING_EPOCH))
     copies = {"accounts": {**ACCOUNT_FILES, **(snapshot or {})}}
     if pending_snapshot is not None:
         copies["accounts.new"] = {**ACCOUNT_FILES, **pending_snapshot}

@@ -9,11 +9,7 @@ from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.builders.route_copies import origin_pull_ca_secret, route_copies
 from renderer.renderer_lib.digest_job import (
-    NOBODY,
-    VERIFY_KIND,
-    named_job,
-    script_configmap,
-    script_container,
+    digest_job,
 )
 
 from .builder_lib.grafana import (
@@ -83,12 +79,6 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     """
     name = "observability-verify"
     namespace = ctx["k8s_observability_namespace"]
-    script = "observability_verify.py"
-    configmap = script_configmap(
-        namespace,
-        name,
-        role_scripts(ctx, f"files/{script}"),
-    )
     env = [
         {"name": "PROMETHEUS_URL", "value": f"http://prometheus.{namespace}.svc:9090"},
         {
@@ -96,31 +86,16 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
             "value": config_marker(ctx["manifests_documents"]["prometheus.yaml"]),
         },
     ]
-    spec = {
+    head = {
         # A flaky check fails rather than passing on a retry.
         "backoffLimit": 0,
         # Above the script's `RELOAD_WAIT_SECONDS`, and below the 600s
         # `k8s_roles.ROLLOUT_TIMEOUT_DEFAULT` every `<tag>-verify` Kustomization takes.
         "activeDeadlineSeconds": 420,
-        "template": {
-            "metadata": {"labels": {"app": name}},
-            "spec": {
-                # The Job calls no API, so its pod mounts no token.
-                "automountServiceAccountToken": False,
-                "restartPolicy": "Never",
-                "enableServiceLinks": False,
-                "securityContext": NOBODY,
-                "containers": [script_container(ctx, "verify", "/verify", script, env)],
-                "volumes": [
-                    {
-                        "name": "script",
-                        "configMap": {"name": configmap["metadata"]["name"]},
-                    }
-                ],
-            },
-        },
     }
-    return {"job.yaml": [configmap, named_job(namespace, name, spec, VERIFY_KIND)]}
+    scripts = role_scripts(ctx, "files/observability_verify.py")
+    job = digest_job(ctx, name, scripts, head, env, namespace=namespace)
+    return {"job.yaml": job}
 
 
 def namespace_objects(ctx: Context) -> list[Manifest]:

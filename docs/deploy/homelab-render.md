@@ -265,12 +265,15 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 | `builders/wireguard.py` | the Mullvad WireGuard sidecar, with its netns-reset ConfigMap, volumes and sysctl |
 | `builders/servarr.py` | the \*arr Deployment, its exportarr sidecar and the Allowed Hosts env |
 | `builders/postgres.py` | a single-writer Postgres and the fence on its port |
-| `renderer_lib/digest_job.py` | the digest-named Job and its ServiceAccount |
+| `builders/rbac.py` | a ServiceAccount, and a Role or ClusterRole with its binding |
+| `builders/cron.py` | a CronJob (`cron_job`), and the pod of one that runs a Python script (`script_pod`) |
+| `renderer_lib/digest_job.py` | the digest-named Job and its script ConfigMap, and `roll_digest8`, which names a check Job after everything that rolls its workload |
 | `renderer_lib/digest8.py` | the digest a Job's spec carries |
 
 A route with no forward-auth names `session-strip`, a route written whole included.
 `tests/repo/_builder_shape_rows.py` fails a literal `securityContext`, `resources` or `PUID`/`PGID`
-entry, and a Deployment or DaemonSet that writes a field `spec_shell` or `pod_shell` owns. A root
+entry, and a Deployment or DaemonSet that writes a field `spec_shell` or `pod_shell` owns. It also
+fails a literal Role, ClusterRole, binding or CronJob outside the files its rows allow. A root
 container's `securityContext` stays literal.
 
 **Secrets.** A builder never holds a secret's value: it holds a `SecretRef`, whose one legal use

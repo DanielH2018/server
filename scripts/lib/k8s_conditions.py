@@ -42,8 +42,6 @@ class Condition:
         reason: `reason`, or "".
         message: `message`, or "".
         last_transition: `lastTransitionTime`, unparsed RFC3339, or "".
-        last_heartbeat: `lastHeartbeatTime`, unparsed RFC3339, or "". Only a Node's conditions
-            carry one.
         observed_generation: `observedGeneration`, or None when the entry has no integer one.
     """
 
@@ -51,11 +49,10 @@ class Condition:
     reason: str
     message: str
     last_transition: str
-    last_heartbeat: str
     observed_generation: int | None
 
 
-NO_CONDITION = Condition(ConditionStatus.UNKNOWN, "", "", "", "", None)
+NO_CONDITION = Condition(ConditionStatus.UNKNOWN, "", "", "", None)
 
 
 def parse_conditions(item: Mapping) -> dict[str, Condition]:
@@ -79,7 +76,6 @@ def parse_conditions(item: Mapping) -> dict[str, Condition]:
                 reason=str(raw.get("reason") or ""),
                 message=str(raw.get("message") or ""),
                 last_transition=str(raw.get("lastTransitionTime") or ""),
-                last_heartbeat=str(raw.get("lastHeartbeatTime") or ""),
                 observed_generation=generation
                 if isinstance(generation, int) and not isinstance(generation, bool)
                 else None,

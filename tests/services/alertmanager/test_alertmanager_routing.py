@@ -158,7 +158,6 @@ ROUTED = [
     (
         "k3s-upgrade.yaml",
         [
-            "K3sConfigRestartFailed/daniel-box",
             "K3sUpgradeJobFailed/system-upgrade",
         ],
     ),

@@ -367,14 +367,14 @@ def script_problem(
 
 def checks(is_scratch: Callable[[str], bool]) -> dict[str, Check]:
     """Command name -> its check. A command absent from the mapping is not a read."""
-    # rootq and rootq-socket take only reading verbs: `homelab_rootq.py:COMMANDS` and `TIER1`.
+    # rootq takes only reading verbs: `homelab_rootq.py:COMMANDS` and `TIER1`.
     plain = (
         "cat head tail less more grep egrep fgrep wc cut tr paste join comm tac nl fold fmt "
         "expand unexpand rev column seq basename dirname realpath readlink pwd printf echo "
         "true false test [ [[ ]] ls tree stat file du df diff cmp sha256sum sha1sum md5sum "
         "base64 od hexdump strings jq id whoami hostname uname uptime free ps pgrep nproc "
         "lscpu lsblk which type date printenv ss netstat dig nslookup host ping traceroute "
-        "tracepath getent cd : rootq rootq-socket"
+        "tracepath getent cd : rootq"
     ).split()
     table: dict[str, Check] = {name: _allowed for name in plain}
     table.update(

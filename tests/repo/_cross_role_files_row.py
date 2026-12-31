@@ -11,7 +11,7 @@ _SIDECAR_WHITELISTS = (
 BUILDERS_READ_ANOTHER_ROLES_FILE_ON_PURPOSE = Census(
     name="builders-read-another-roles-file-on-purpose",
     reason=(
-        "`lib.k8s_role_callers` reads a builder's `role_file(..., role=...)` as a dependency "
+        "`lib.k8s_lookups` reads a builder's `role_file(..., role=...)` as a dependency "
         "on that role, so an edit to the file re-renders and redeploys every reader. A "
         "builder that reads another role's file says why in `allow`."
     ),

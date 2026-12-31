@@ -5,6 +5,7 @@ A push must carry the recorded tree. A pull-request head needs a record for any 
 Run: uv run pytest scripts/dev/tests/ci/test_tested_tree.py
 """
 
+import http.client
 import time
 
 import pytest
@@ -101,6 +102,7 @@ def test_a_pr_that_merely_contains_the_commit_is_not_proven():
 
 def test_an_unreadable_api_is_not_proven():
     assert _prove(OSError("boom"), _status()) is False
+    assert _prove(http.client.IncompleteRead(b""), _status()) is False
     assert _prove(_pr(), ValueError("not json")) is False
     assert _prove({"message": "Not Found"}, _status()) is False
 

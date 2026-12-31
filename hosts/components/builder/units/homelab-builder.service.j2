@@ -38,11 +38,10 @@ ReadWritePaths=-/var/lib/gh-quota
 LoadCredential=github_token:/run/credstore/homelab_builder_github_token
 Environment=HOME=/var/lib/homelab-builder
 Environment=PYTHONDONTWRITEBYTECODE=1
-# ExecStartPre= installs the interpreter, so rebuilding the host needs no Ansible apply.
+# The render installs the built tree's interpreter here (hosts/lib/builder_python.py).
 Environment=UV_CACHE_DIR=/var/lib/homelab-builder/uv-cache
 Environment=UV_PYTHON_INSTALL_DIR=/var/lib/homelab-builder/python
 Environment=HOMELAB_UV=/usr/lib/homelab/bin/uv
-Environment=HOMELAB_PYTHON={{ host_python_version }}
 Environment=HOMELAB_NFPM=/usr/lib/homelab/bin/nfpm
 # journald here stores notice and above, so stdout and stderr log at notice or a traceback is lost.
 SyslogLevel=notice
@@ -52,10 +51,8 @@ ExecStartPre=+/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/homelab-bui
 # Reads the key fingerprint from the signer's GnuPG home, which the builder cannot read.
 # A home with no key leaves no file, so the builder refuses with reason="keyring".
 ExecStartPre=+/usr/lib/homelab/builder-fingerprint
-# Does not set UV_PYTHON_DOWNLOADS=never, which would refuse the install; a no-op once present.
-ExecStartPre=/usr/lib/homelab/bin/uv python install --no-bin {{ host_python_version }}
-# `env` sets UV_PYTHON_DOWNLOADS=never for this line only; the render overrides it once per run to
-# install the built tree's host_python_version, which can differ.
-ExecStart=/usr/bin/env UV_PYTHON_DOWNLOADS=never /usr/lib/homelab/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} /usr/lib/homelab/builder/host_package_builder.py
+# The host's python3, as the signer runs: the builder is stdlib-only, so a run needs no download
+# before it can report a fault. The package's python3 (>= 3.14) dependency is its floor.
+ExecStart=/usr/bin/python3 /usr/lib/homelab/builder/host_package_builder.py
 # `+` runs the copy as root outside the sandbox, `-` keeps a failed copy from failing the unit.
 ExecStopPost=-+/bin/sh /usr/lib/homelab/publish-textfile homelab_builder_ /var/lib/homelab-builder/homelab_builder.prom

@@ -66,9 +66,12 @@ class Cron:
         commit(self.repo, "init", **pages, **{"README.md": "prose\n"})
 
     def run(
-        self, build: str = REGENERATE, publish: str = "echo opened"
+        self, build: str = REGENERATE, publish: str = "echo opened", recheck: str = "1"
     ) -> tuple[str, str, list[str]]:
-        """Run the script: the verdict, its message and the steps `uv` was asked for."""
+        """Run the script: the verdict, its message and the steps `uv` was asked for.
+
+        `recheck` is empty for a first reading, which reads a down verdict again at once.
+        """
         calls = self.tmp / "calls"
         calls.write_text("")
         env = scrubbed_env(
@@ -78,7 +81,8 @@ class Cron:
             HOME=str(self.tmp / "home"),
             TMPDIR=str(self.tmp),
             TEXTFILE_DIR=str(self.tmp / "textfiles"),
-            HOMELAB_RECHECK="1",
+            HOMELAB_RECHECK=recheck,
+            HOMELAB_RECHECK_S="0",
         )
         done = run([str(self.script)], cwd=self.tmp, env=env)
         assert done.returncode == 0, done.stderr
@@ -146,6 +150,24 @@ def test_a_generator_failure_is_not_laundered_by_a_successful_publish(
     got, message, called = cron.run(**stubs)
     assert (got, called) == (verdict, steps), message
     assert reason in message
+
+
+def test_a_failed_generator_is_still_reported_after_its_pages_are_published(
+    cron: Cron,
+) -> None:
+    """A second reading finds the run's own PR waiting for CI and would report up."""
+    got, message, called = cron.run(build=REGENERATE + "exit 2", recheck="")
+    assert (got, called) == ("down", PUBLISHED), message
+
+
+@pytest.mark.parametrize("damage", ["index.lock", "index"])
+def test_a_tree_a_power_cut_damaged_is_built_again(cron: Cron, damage: str) -> None:
+    cron.run(build="true")
+    git_dir = Path(git_out(cron.tree, "rev-parse", "--absolute-git-dir"))
+    (git_dir / damage).write_bytes(b"")
+    got, message, _ = cron.run(build="true")
+    assert (got, message) == ("up", "no change")
+    assert git_out(cron.repo, "worktree", "list").count("\n") == 1
 
 
 def test_a_stray_write_names_an_unstaged_and_an_untracked_file_is_flagged(

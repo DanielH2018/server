@@ -468,9 +468,8 @@ ignore_names = [
   "ua",
   # Fixtures a test requests for their effect and never reads.
   "restore_sigint", "ssh_here",
-  # Read from the extensionless hosts/lib/homelab-reconcile and homelab-k3s-restart, which
-  # vulture does not read.
-  "refresh_pending", "last_heartbeat",
+  # Read from the extensionless hosts/lib/homelab-reconcile, which vulture does not read.
+  "refresh_pending",
   # Fields of a test dataclass, read through dataclasses.fields().
   "KUMA_URL", "NEW_SERVICE_TOKEN", "NEW_DISCORD_WEBHOOK_URL",
 ]

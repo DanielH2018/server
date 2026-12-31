@@ -64,6 +64,7 @@ Run: python3 scripts/dev/tested_tree.py prove --repo OWNER/NAME --sha SHA --tree
          --tested-tree TREE      # reads the batch's body from $BATCH_BODY
 """
 
+import http.client
 import json
 import os
 import re
@@ -116,7 +117,14 @@ STACK_BUDGET_S = 40
 
 Get = Callable[[str], JsonValue]
 # What a failed `Get` or an answer of the wrong shape raises.
-_BAD_LOOKUP = (OSError, ValueError, KeyError, TypeError, AttributeError)
+_BAD_LOOKUP = (
+    OSError,
+    http.client.HTTPException,
+    ValueError,
+    KeyError,
+    TypeError,
+    AttributeError,
+)
 
 
 class Record(NamedTuple):

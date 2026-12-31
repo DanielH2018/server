@@ -1,6 +1,6 @@
 """configarr's manifests: the nightly sync CronJob and the config Secret it reads."""
 
-from renderer.builders import workload
+from renderer.builders import cron, workload
 from renderer.builders.payload import opaque_secret, payload
 from renderer.builders.role import Context, Manifest
 
@@ -51,63 +51,42 @@ def cronjob(ctx: Context) -> Manifest:
             mem_request=ctx["configarr_k8s_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "batch/v1",
-        "kind": "CronJob",
-        "metadata": {"name": "configarr", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            "schedule": ctx["configarr_k8s_schedule"],
-            # Without this the schedule is UTC, which is not what "30 4" meant on
-            # daniel-server.
-            "timeZone": ctx["tz"],
-            # Forbid, not Replace: a still-running sync holds custom-format state mid-write,
-            # and a second would race the API.
-            "concurrencyPolicy": "Forbid",
-            # A missed schedule is not made up; ConfigarrSyncStale notices.
-            "startingDeadlineSeconds": 600,
-            "successfulJobsHistoryLimit": ctx["configarr_k8s_successful_history"],
-            "failedJobsHistoryLimit": ctx["configarr_k8s_failed_history"],
-            "jobTemplate": {
-                # On the Job, not just the pod, so the Flux gate Job copies it: sonarr's and
-                # radarr's fences admit `app: configarr`.
-                "metadata": {"labels": {"app": "configarr"}},
-                "spec": {
-                    "activeDeadlineSeconds": ctx["configarr_k8s_timeout"],
-                    "ttlSecondsAfterFinished": ctx["configarr_k8s_job_ttl_seconds"],
-                    # One more sync after a failed one, so an *arr that was restarting pages
-                    # nobody. ConfigarrSyncFailed fires when the second fails too.
-                    "backoffLimit": 1,
-                    "template": {
-                        "metadata": {
-                            "labels": {
-                                "app": "configarr",
-                                "netpol-baseline": "enforced",
-                            }
-                        },
-                        "spec": {
-                            "restartPolicy": "Never",
-                            "enableServiceLinks": False,
-                            "automountServiceAccountToken": False,
-                            "securityContext": {
-                                "runAsUser": ctx["puid"],
-                                "runAsGroup": ctx["pgid"],
-                                "runAsNonRoot": True,
-                            },
-                            "priorityClassName": "homelab-best-effort",
-                            "containers": [container],
-                            "volumes": [
-                                {
-                                    "name": "configarr-config",
-                                    "secret": {"secretName": "configarr-config"},
-                                },
-                                # An emptyDir, not a PVC: a cache of two public git repos,
-                                # re-cloned in seconds.
-                                {"name": "configarr-repos", "emptyDir": {}},
-                                {"name": "configarr-tmp", "emptyDir": {}},
-                            ],
-                        },
-                    },
-                },
+    return cron.cron_job(
+        "configarr",
+        ctx["k8s_namespace"],
+        ctx["configarr_k8s_schedule"],
+        {
+            "automountServiceAccountToken": False,
+            "securityContext": {
+                "runAsUser": ctx["puid"],
+                "runAsGroup": ctx["pgid"],
+                "runAsNonRoot": True,
             },
+            "containers": [container],
+            "volumes": [
+                {
+                    "name": "configarr-config",
+                    "secret": {"secretName": "configarr-config"},
+                },
+                # An emptyDir, not a PVC: a cache of two public git repos, re-cloned in
+                # seconds.
+                {"name": "configarr-repos", "emptyDir": {}},
+                {"name": "configarr-tmp", "emptyDir": {}},
+            ],
         },
-    }
+        deadline=ctx["configarr_k8s_timeout"],
+        ttl=ctx["configarr_k8s_job_ttl_seconds"],
+        # A scheduled sync never overlaps another: a running one holds custom-format state
+        # mid-write. A missed schedule is not made up; ConfigarrSyncStale notices.
+        starting_deadline=600,
+        labels={"netpol-baseline": "enforced"},
+        # Without this the schedule is UTC, which is not what "30 4" meant on daniel-server.
+        time_zone=ctx["tz"],
+        # One more sync after a failed one, so an *arr that was restarting pages nobody.
+        # ConfigarrSyncFailed fires when the second fails too.
+        retries=1,
+        history=(
+            ctx["configarr_k8s_successful_history"],
+            ctx["configarr_k8s_failed_history"],
+        ),
+    )

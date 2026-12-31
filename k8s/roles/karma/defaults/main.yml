@@ -1,12 +1,6 @@
 ---
-# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside a digest
-# (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
-# with no update signal at all.
 karma_k8s_image: ghcr.io/prymitive/karma:v0.134@sha256:479c7bfad3c176b9c35c5a48c2ad8fa72d748f204314daff748fb51488f043da
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# `lib.k8s_roles.k8s_autodeploy_denylist` raises on a role that declares neither. The reason is what makes the stance reviewable, so replace the text below
-# with the property that actually decides it.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "a stateless viewer over Alertmanager: a broken bump loses the dashboard, never an alert or a page"
 
