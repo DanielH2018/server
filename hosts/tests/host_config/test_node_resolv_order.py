@@ -10,9 +10,9 @@ the order is read from the rendered resolv.conf and the rendered Corefile.
 
 import re
 
+import _host_packages
 import pytest
 from _setup_render import COMPONENTS, rendered_component_text, role_context
-from renderer.renderer_lib import host as host_mode
 
 _TEMPLATE = "resolv.conf.j2"
 
@@ -69,7 +69,7 @@ def test_the_shipped_resolv_conf_keeps_pihole_first() -> None:
     for host in _PACKAGED_HOSTS:
         # The RENDERED file: a template that stopped interpolating the list renders no nameserver
         # lines, which `order_problems` reports.
-        rendered = host_mode.render_host(host).files["/etc/resolv.conf"][0].decode()
+        rendered = _host_packages.package(host).files["/etc/resolv.conf"][0].decode()
         problems = order_problems(
             nameserver_lines(rendered), options_line(rendered), vip
         )

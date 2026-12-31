@@ -22,6 +22,7 @@ import xml.etree.ElementTree as ET
 
 import os
 from pathlib import Path
+import _host_packages
 import pytest
 
 from lib.estate import shared_vars
@@ -29,7 +30,6 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from jinja2 import Undefined
 from lib.proc_testing import run, write_exec
-from renderer.renderer_lib import host as host_mode
 from lib.guard_jinja_env import make_env, register_ansible_filters, template_env
 from _helpers import REPO
 from _setup_render import component_check
@@ -238,7 +238,7 @@ def test_the_orchestrator_pins_the_guest_host_key():
 
 
 def test_the_timer_is_armed_by_the_flag_and_runs_the_cron_strings_slot():
-    package = host_mode.render_host("daniel-server")
+    package = _host_packages.package("daniel-server")
     timer = package.files["/usr/lib/systemd/system/homelab-etcd-restore-drill.timer"][
         0
     ].decode()
@@ -275,7 +275,7 @@ def test_the_drill_deadline_is_derived_from_the_cadence():
 
 def test_every_path_the_scripts_read_is_a_path_the_package_installs():
     """The `dst:` values are literals, so a drift would first fail the drill on the 1st."""
-    package = host_mode.render_host("daniel-server")
+    package = _host_packages.package("daniel-server")
     v = _vars()
     env = register_ansible_filters(make_env(undefined_cls=Undefined))
     share = v["hypervisor_etcd_drill_share_dir"]

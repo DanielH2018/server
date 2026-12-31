@@ -79,11 +79,6 @@ dev = [                              # `dev` is uv's default group for `uv run`/
   "common-expression-language>=0.10", # cel-rust; tests/_admission_cel.py runs the admission policies' CEL.
   # Not cel-python: it hard-imports google-re2, which has no Python 3.15 wheel.
 ]
-# Local test reruns only, absent from `default-groups`, so CI never installs it. docs/deploy/ci/ci-throughput.md
-# says how to run it. The cap keeps testmon below 2.4.0, which has not been measured here.
-local = [
-  "pytest-testmon>=2.4,<2.5",
-]
 # Tools only prek hooks and hand-run commands call, never a test. The CI jobs that run no lint
 # hook set UV_NO_GROUP=lint, so a lint tool's install (actionlint-py downloads its binary from
 # GitHub releases) cannot fail them. tests/repo/ci_workflows/test_ci_lint_group.py holds

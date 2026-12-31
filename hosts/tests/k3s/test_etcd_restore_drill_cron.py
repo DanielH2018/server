@@ -12,6 +12,7 @@ Run: uv run pytest hosts/tests/k3s/test_etcd_restore_drill_cron.py
 import json
 import re
 
+import _host_packages
 import pytest
 
 from renderer.renderer_lib import host as host_mode
@@ -24,7 +25,7 @@ TIMER = "homelab-etcd-restore-drill.timer"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-box")
+    return _host_packages.package("daniel-box")
 
 
 def _service(package) -> str:

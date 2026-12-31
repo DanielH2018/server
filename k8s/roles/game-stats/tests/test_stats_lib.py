@@ -238,7 +238,7 @@ def test_make_handler_serves_metrics_and_healthz_over_a_real_socket():
         ps, render, health_max_age=30, clock=lambda: NOW
     )
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
     thread.start()
     conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
 
