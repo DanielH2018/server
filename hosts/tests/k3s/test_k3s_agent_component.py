@@ -17,7 +17,7 @@ from _host_packages import text
 import pytest
 from _readonly_kubeconfig import UNIT as KUBECONFIG_UNIT
 from _readonly_kubeconfig import run_kubeconfig, written_kubeconfig
-from _wifi_fallback import WIFI_FILE, WIFI_RENDERED
+from _wifi_fallback import WIFI_FILE
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
 from lib.inventory_lists import host_vars_file
@@ -160,7 +160,7 @@ def test_the_wifi_secrets_reach_netplan_only_through_the_guarded_copy(package):
     assert (
         f"ConditionPathExists=/var/lib/homelab-secrets/{output['destination']}" in unit
     )
-    assert not {WIFI_FILE, WIFI_RENDERED} & {e.get("path") for e in package.legacy}
+    assert WIFI_FILE not in package.legacy
 
 
 def _run_wifi_copy(tmp_path, get_rc: int = 0, generate_rc: int = 0):
@@ -216,7 +216,7 @@ def test_a_rendered_file_netplan_refuses_leaves_the_old_one(
     ).read_text() == "old\n"
 
 
-def test_emptying_the_wifi_link_drops_the_units_and_retires_both_copies(tmp_path):
+def test_emptying_the_wifi_link_drops_the_units_and_removes_the_copy(tmp_path):
     """netplan refuses an empty `wifis:`, so the output must go rather than render empty."""
     host_vars = copy_host_files(tmp_path / "hosts", REPO_INVENTORY.host_vars)
     server = host_vars_file("daniel-server", host_vars)
@@ -230,4 +230,4 @@ def test_emptying_the_wifi_link_drops_the_units_and_retires_both_copies(tmp_path
     assert not [o for o in package.outputs if "wifi_password" in o["keys"]]
     assert "/usr/lib/homelab/homelab-netplan-wifi" not in package.files
     assert "/usr/lib/systemd/system/homelab-netplan-wifi.service" not in package.files
-    assert {WIFI_FILE, WIFI_RENDERED} <= {e.get("path") for e in package.legacy}
+    assert WIFI_FILE in package.legacy

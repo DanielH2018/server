@@ -146,6 +146,18 @@ def unknown_tiers(reg: Registry, tier_days: Mapping = DEFAULT_TIER_DAYS) -> list
     )
 
 
+def undated(reg: Registry, tier_days: Mapping = DEFAULT_TIER_DAYS) -> list[str]:
+    """Registry rows whose tier has a cadence but which carry no date, sorted.
+
+    `due_date` returns None for such a row too, so no reminder would ever come for it.
+    """
+    return sorted(
+        name
+        for name, entry in reg.entries.items()
+        if tier_days.get(entry.tier) and entry.last_rotated is None
+    )
+
+
 def registry_drift(registered: set, present: set) -> tuple[list, list]:
     """The secrets the registry has no row for, and the rows that name no secret, each sorted."""
     return sorted(present - registered), sorted(registered - present)

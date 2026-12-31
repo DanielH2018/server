@@ -60,7 +60,6 @@ def test_a_host_manifest_lists_units_links_policies_and_legacy_entries(hosts):
     text = package.files[MANIFEST][0].decode()
     reconcile = _reconcile()
     parsed = reconcile.parse_manifest(text)
-    legacy = (reconcile.LegacyPath("/usr/local/bin/beat.sh"),)
     assert parsed == reconcile.Manifest(
         units={
             "homelab-beat.service": "manual",
@@ -69,15 +68,12 @@ def test_a_host_manifest_lists_units_links_policies_and_legacy_entries(hosts):
             "homelab-updater.timer": None,
         },
         enable_links=frozenset({"homelab-beat.timer"}),
-        legacy=legacy,
+        legacy=("/usr/local/bin/beat.sh",),
         unknown_arms=(),
         activations={},
         arms=dict.fromkeys(("libvirt", "lines", "ufw", "users")),
         secrets_digest=None,
     )
-    assert [
-        json.loads(reconcile.legacy_key(e)) for e in parsed.legacy
-    ] == package.legacy
 
 
 @pytest.mark.parametrize("on", [True, False])
@@ -105,6 +101,14 @@ def test_a_units_entry_records_its_policy_only_while_its_when_holds(hosts, on):
             {"legacy": [{"path": "/usr/local/bin/x"}]},
             "packages/homelab-updater",
             "a shared package lists no legacy entry",
+        ),
+        (
+            {
+                "files": [{"src": "u", "dst": "/usr/lib/homelab/x"}],
+                "legacy": [{"path": "/usr/lib/homelab/x"}],
+            },
+            "daniel-pi0",
+            r"legacy lists \['/usr/lib/homelab/x'\], which a package installs",
         ),
         # No manifest lists it, so reconcile would never start the unit it arms.
         (
@@ -184,25 +188,20 @@ def test_a_legacy_entry_ships_without_its_when_only_while_it_holds(hosts, on):
 
     package = host_mode.render_host("daniel-pi0", root)
 
-    expected = [] if on else [{"path": "/x.prom"}]
-    assert package.legacy == expected
-    reconcile = _reconcile()
-    parsed = reconcile.parse_manifest(json.dumps(_manifest(package)))
-    assert [json.loads(reconcile.legacy_key(e)) for e in parsed.legacy] == expected
+    parsed = _reconcile().parse_manifest(json.dumps(_manifest(package)))
+    assert parsed.legacy == (() if on else ("/x.prom",))
 
 
 @pytest.mark.parametrize(
     "entry",
     [
-        "/x",
-        {"path": "/etc/../x"},
-        {"path": "rel"},
-        {"path": "/a", "x": 1},
-        {"path": "/a", "unit": "a.service"},
+        "/etc/../x",
+        "rel",
+        {"path": "/a"},
     ],
 )
 def test_reconcile_refuses_a_legacy_entry_that_is_not_a_path(entry):
     reconcile = _reconcile()
 
-    with pytest.raises(reconcile.ManifestError, match="not a path"):
+    with pytest.raises(reconcile.ManifestError, match="not a list of absolute paths"):
         reconcile.parse_manifest(json.dumps({"legacy": [entry]}))

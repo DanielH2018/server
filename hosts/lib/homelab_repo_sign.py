@@ -25,16 +25,15 @@ Publishing writes a fresh snapshot of the suite under `repo/.snapshots/`: the `a
 `arm64` `Packages` indexes and a `Release` from `apt-ftparchive`, whose `Valid-Until` is seven
 days after its `Date`, then `InRelease` and `Release.gpg` signed with the key whose
 fingerprint `/etc/homelab-builder/archive-key.fpr` holds. A symlink swap then points
-`repo/dists` at the snapshot, so a client never reads a half-written suite. Every published
+`repo/dists` at the snapshot, so a client never reads a half-written suite. The indexes list
+the newest KEEP_VERSIONS versions of each package and every file younger than KEEP_SECONDS. The
+run deletes the other pool files once the new indexes are live. Every published
 file is 0644 and every directory 0755, because `homelab-apt-repo.service` is a `DynamicUser`
 that reads the tree through the "other" bits.
 
 State, all under `SIGNER_DIR` (`/var/lib/homelab-signer`):
 
-  * `state.json`: the fingerprint that signed the published `Release`, the SHA-256 of
-    `index-cache.db`, and the last failure;
-  * `index-cache.db`: `apt-ftparchive`'s cache of each pool file's index row. It is disposable:
-    a run rebuilds one that is missing or does not match its recorded SHA-256;
+  * `state.json`: the fingerprint that signed the published `Release`, and the last failure;
   * `refused/<UTC time>/`: each refused `staged/` set, kept for the operator;
   * `homelab_repo.prom`: `homelab_repo_published_info{package,sha,version} 1` for the newest
     published version of each package, which the unit's `ExecStopPost=-+` line copies into
@@ -55,10 +54,8 @@ Run: /usr/bin/python3 homelab_repo_sign.py
 `--help` prints this text and exits 0.
 """
 
-import contextlib
 import email.utils
 import gzip
-import hashlib
 import json
 import os
 import re
@@ -88,8 +85,8 @@ COMPONENT = "main"
 ARCHITECTURES = ("amd64", "arm64")
 VALID_SECONDS = 7 * 24 * 3600
 RESIGN_AFTER_SECONDS = 24 * 3600
-# Two of these and two uncached runs fit in the unit's TimeoutStartSec= of 10 minutes.
-CACHED_INDEX_SECONDS = 180
+KEEP_VERSIONS = 3
+KEEP_SECONDS = 14 * 24 * 3600
 
 _CHOSEN = re.compile(r"[0-9a-f]{12}")
 _PACKAGE = re.compile(r"homelab-[a-z0-9][a-z0-9.+-]*")
@@ -143,6 +140,11 @@ def packages_stanzas(text: str) -> list[dict[str, str]]:
     return [release_fields(block) for block in text.split("\n\n") if block.strip()]
 
 
+def commit_count(version: str) -> int:
+    """`<count>` of a version `0.<count>+g<sha>`, the only form the refusal rule accepts."""
+    return int(version.removeprefix("0.").partition("+")[0])
+
+
 @dataclass
 class Signer:
     """One signer run. Every path and tool is a field, so a test can point it elsewhere."""
@@ -154,7 +156,6 @@ class Signer:
     gpg: str = "gpg"
     apt_ftparchive: str = "apt-ftparchive"
     dpkg_deb: str = "dpkg-deb"
-    dpkg: str = "dpkg"
     run: Callable[..., Any] = subprocess.run
     now: Callable[[], float] = time.time
 
@@ -165,8 +166,6 @@ class Signer:
         self.incoming = self.signer_dir / "incoming"
         self.snapshots = self.repo / ".snapshots"
         self.dists = self.repo / "dists"
-        # Outside repo/, which homelab-apt-repo.service serves.
-        self.index_cache = self.signer_dir / "index-cache.db"
         self.state: dict = {}
         self.staged_fd: int | None = None
 
@@ -366,10 +365,7 @@ class Signer:
             )
             if target.parent != pool:
                 raise Refusal(f"{target.name} would land outside the pool")
-            if target.exists():
-                # The cache compares mtimes in whole seconds, so it can miss a replacement.
-                self.drop_index_cache()
-            else:
+            if not target.exists():
                 self.new_in_pool.append(target)
             write_textfile(target, copy.read_bytes())
             written.append(target)
@@ -443,7 +439,7 @@ class Signer:
         snapshot = Path(tempfile.mkdtemp(dir=self.snapshots, prefix="suite-"))
         try:
             suite = snapshot / SUITE
-            self.write_indexes(suite)
+            expired = self.write_indexes(suite)
             self.sign(suite, fingerprint)
             for directory, _subdirs, files in os.walk(snapshot):
                 os.chmod(directory, 0o755)
@@ -459,21 +455,63 @@ class Signer:
         for old in self.snapshots.iterdir():
             if old != snapshot:
                 shutil.rmtree(old, ignore_errors=True)
+        for name in sorted(expired):
+            (self.repo / name).unlink(missing_ok=True)
         self.write_prom(suite)
 
-    def write_indexes(self, suite: Path) -> None:
-        # Popped, so a run that fails part-way records no digest for the next one to trust.
-        if self.state.pop("index_cache", None) != self.index_cache_digest():
-            self.drop_index_cache()
+    def expired(self, stanzas: list[dict[str, str]]) -> set[str]:
+        """The `Filename` of each stanza that is neither recent nor of a newest version."""
+        counts: dict[str, set[int]] = {}
+        for stanza in stanzas:
+            counts.setdefault(stanza["Package"], set()).add(
+                commit_count(stanza["Version"])
+            )
+        newest = {
+            package: sorted(found)[-KEEP_VERSIONS:] for package, found in counts.items()
+        }
+        oldest = self.now() - KEEP_SECONDS
+        return {
+            stanza["Filename"]
+            for stanza in stanzas
+            if commit_count(stanza["Version"]) not in newest[stanza["Package"]]
+            and (self.repo / stanza["Filename"]).stat().st_mtime < oldest
+        }
+
+    def write_indexes(self, suite: Path) -> set[str]:
+        """Write the `Packages` indexes and the `Release`. Return the pool files they leave out."""
+        blocks = {
+            arch: self._tool(
+                [
+                    self.apt_ftparchive,
+                    *("--arch", arch, "packages", f"pool/{COMPONENT}"),
+                ],
+                "index",
+                cwd=self.repo,
+            )
+            .decode()
+            .split("\n\n")
+            for arch in ARCHITECTURES
+        }
+        expired = self.expired(
+            [
+                release_fields(block)
+                for found in blocks.values()
+                for block in found
+                if block.strip()
+            ]
+        )
         # apt-ftparchive dates the Release and sets Valid-Until to that moment plus ValidTime, so
         # they are VALID_SECONDS apart.
         for arch in ARCHITECTURES:
             binary = suite / COMPONENT / f"binary-{arch}"
             binary.mkdir(parents=True)
-            index = self.packages_index(arch)
+            index = "\n\n".join(
+                block
+                for block in blocks[arch]
+                if release_fields(block).get("Filename") not in expired
+            ).encode()
             (binary / "Packages").write_bytes(index)
             (binary / "Packages.gz").write_bytes(gzip.compress(index, mtime=0))
-        self.state["index_cache"] = self.index_cache_digest()
         options = {
             "Origin": SUITE,
             "Label": SUITE,
@@ -488,50 +526,7 @@ class Signer:
             argv += ["-o", f"APT::FTPArchive::Release::{key}={value}"]
         release = self._tool([*argv, "release", "."], "index", cwd=suite)
         (suite / "Release").write_bytes(release)
-
-    def packages_index(self, arch: str) -> bytes:
-        """The `Packages` text for `arch`, the same bytes with the cache or without it."""
-        packages = ["--arch", arch, "packages", f"pool/{COMPONENT}"]
-        # Without AlwaysStat the tool serves a cached row for a file that changed under its name.
-        cache = [
-            "-o",
-            "APT::FTPArchive::AlwaysStat=true",
-            "--db",
-            str(self.index_cache),
-        ]
-        try:
-            proc = self.run(
-                [self.apt_ftparchive, *cache, *packages],
-                cwd=self.repo,
-                capture_output=True,
-                check=False,
-                timeout=CACHED_INDEX_SECONDS,
-            )
-            problem = proc.stderr.decode(errors="replace").strip()
-            # A cache the tool cannot open or write leaves its exit code at 0.
-            if proc.returncode == 0 and not problem:
-                return proc.stdout
-        except (OSError, subprocess.SubprocessError) as exc:
-            problem = f"{type(exc).__name__}: {exc}"
-        host_log(f"indexing {arch} without the cache: {problem}", stream=sys.stderr)
-        self.drop_index_cache()
-        return self._tool([self.apt_ftparchive, *packages], "index", cwd=self.repo)
-
-    def index_cache_digest(self) -> str | None:
-        """The cache file's SHA-256, or None when there is no readable cache.
-
-        apt-ftparchive does not detect a damaged cache: one flipped bit can change the index
-        under exit code 0, and a zeroed page can hang the tool.
-        """
-        try:
-            with open(self.index_cache, "rb") as handle:
-                return hashlib.file_digest(handle, "sha256").hexdigest()
-        except OSError:
-            return None
-
-    def drop_index_cache(self) -> None:
-        with contextlib.suppress(OSError):
-            self.index_cache.unlink(missing_ok=True)
+        return expired
 
     def sign(self, suite: Path, fingerprint: str) -> None:
         # The `!` makes gpg sign with that exact key, never a subkey or the second key in the home
@@ -603,7 +598,9 @@ class Signer:
                 package, version = stanza.get("Package"), stanza.get("Version")
                 if not package or not version:
                     continue
-                if package not in newest or self.newer(version, newest[package]):
+                if package not in newest or commit_count(version) > commit_count(
+                    newest[package]
+                ):
                     newest[package] = version
         lines = [
             "# HELP homelab_repo_published_info The newest version of each package the repository serves.",
@@ -616,12 +613,6 @@ class Signer:
                 f'version="{version}"}} 1'
             )
         write_textfile(self.signer_dir / PROM, ("\n".join(lines) + "\n").encode())
-
-    def newer(self, left: str, right: str) -> bool:
-        proc = self.run(
-            [self.dpkg, "--compare-versions", left, "gt", right], check=False
-        )
-        return proc.returncode == 0
 
 
 if __name__ == "__main__":

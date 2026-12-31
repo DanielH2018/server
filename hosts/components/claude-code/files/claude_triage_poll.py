@@ -54,8 +54,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 sys.path.append("/usr/lib/homelab")
+from flux_job_parse import parse_prom_result
 from host_lib import WARNING, atomic_write, log, parse_env_file, write_textfile
-from prom_envelope import PromAnswerError, prom_result
 from weekly_window import in_weekly_window
 
 CONFIG = "/etc/claude-triage/config.env"
@@ -123,8 +123,8 @@ def prom_vector(
         )
         return None
     try:
-        return prom_result(body)
-    except PromAnswerError as exc:
+        return parse_prom_result(body)
+    except ValueError as exc:
         log(
             f"Prometheus answered without a result: {exc}",
             WARNING,

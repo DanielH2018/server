@@ -221,42 +221,10 @@ def test_step_2_does_not_start_a_linked_unit_whose_output_is_missing(node):
     ]
 
 
-# Legacy entries wait for the secrets.
-
-
-def test_legacy_entries_wait_for_a_credential_and_retire_once_it_exists(node):
-    node.secrets(
-        outputs=[{"destination": UPSMON, "persist": True, "dependents": [NUT]}],
-        credentials=["kuma_push_token"],
-    )
-    node.manifest["legacy"].append({"path": "/usr/local/bin/old"})
-    (node.root / "usr/local/bin").mkdir(parents=True)
-    (node.root / "usr/local/bin/old").write_text("")
-
-    held = node.run()
-
-    assert held.returncode == 1
-    assert node.applied()["retired"] == []
-    assert (node.root / "usr/local/bin/old").exists()
-
-    node.credential("kuma_push_token")
-    released = node.run()
-
-    assert released.returncode == 0, released.stderr
-    assert len(node.applied()["retired"]) == 1
-    assert not (node.root / "usr/local/bin/old").exists()
-
-
-def test_a_secrets_json_reconcile_cannot_read_fails_the_run_and_keeps_the_legacy_entries(
-    node,
-):
+def test_a_secrets_json_reconcile_cannot_read_fails_the_run(node):
     (node.root / "usr/lib/homelab/secrets.json").write_text("not json")
-    node.manifest["legacy"].append({"path": "/usr/local/bin/old"})
 
-    result = node.run()
-
-    assert result.returncode == 1
-    assert node.applied()["retired"] == []
+    assert node.run().returncode == 1
 
 
 def test_a_new_user_exists_before_the_secrets_step_writes_an_output_it_owns(node):

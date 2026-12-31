@@ -80,14 +80,6 @@ def test_github_get_sends_the_token_and_parses_the_body():
     assert captured["req"].get_header("Authorization") is None
 
 
-def test_as_object_list_names_the_entry_that_is_not_an_object():
-    assert github_rest.as_object_list([{"n": 1}], "pulls") == [{"n": 1}]
-    with pytest.raises(
-        ValueError, match=r"pulls\[1\]: expected a JSON object, got str"
-    ):
-        github_rest.as_object_list([{"n": 1}, "x"], "pulls")
-
-
 def test_github_get_counts_an_authenticated_read_under_the_token_it_sends(
     monkeypatch, tmp_path
 ):

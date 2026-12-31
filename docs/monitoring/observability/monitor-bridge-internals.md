@@ -31,7 +31,7 @@ never takes alerting down.
 
 Two values have a copy on each side, because both a host check and a bridge row read them.
 `hosts/tests/host_checks/test_wan_probe_urls_match_the_bridge.py` holds the WAN probe URLs equal. The
-host scripts read a Prometheus answer through `hosts/lib/prom_envelope.py:prom_result`, and the bridge
+host scripts read a Prometheus answer through `scripts/renderer/job_files/flux_job_parse.py:parse_prom_result`, and the bridge
 reads it through `k8s/roles/monitor-bridge/files/bridge/net.py:_query_result`.
 
 ## Gate membership

@@ -1513,8 +1513,8 @@ cold-start.
 The `github-ruleset-drift` check found a live GitHub ruleset or repository setting that differs
 from the values `hosts/components/github-checks/defaults/main.yml` declares, or could not read one.
 
-- The check compares each ruleset's required status contexts, bypass actors, Renovate
-  exclusion and agent-branch fence.
+- The check compares each ruleset field by field: enforcement, target, refs, rules and bypass
+  actors. For the merge gate it also compares the required status contexts.
 - It compares the fork approval policy, and each repo's collaborators per role, deploy key
   titles, webhook count, allowed Actions, SHA pinning, default workflow token permission and
   Actions secret names.
