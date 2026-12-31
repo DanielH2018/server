@@ -1,12 +1,11 @@
 # airflow — nightly rollups of short-retention sources into a Postgres warehouse
 
 Airflow 3 with the KubernetesExecutor, plus one Postgres holding the metadata database and the
-`warehouse` database Grafana reads. See repo-root `CLAUDE.md` for shared conventions, and
-`docs/services/airflow-warehouse.md` for why the warehouse exists, the decisions behind it and
+`warehouse` database Grafana reads. See `docs/services/airflow-warehouse.md` for why the warehouse exists, the decisions behind it and
 the catalogue of what each DAG loads.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=airflow` gates the rollout
 - **Images:** `ghcr.io/danielh2018/airflow` (built here), `postgres` (`k8s_postgres_image`)
 - **Route:** `airflow.<domain>` · `airflow.local.<domain>`, Authelia two_factor
@@ -58,10 +57,6 @@ the catalogue of what each DAG loads.
   `tests/services/apps/test_airflow_task_image.py::test_the_build_context_holds_every_tracked_dag_and_dbt_file`
   fails on a tracked file the image would leave out. A file outside the two folders is a key
   under `image_builder_builds` in `defaults/main.yml` and a `COPY` in the Dockerfile.
-- Manifests: `k8s/roles/airflow/builder.py`. `_env` holds the env every Airflow container
-  shares, `_container` the mounts, and `_wait_for_migrations` the migration wait.
-- Resources, the claim and the Secret: `k8s/roles/airflow/defaults/main.yml`. The Postgres pin
-  is `k8s_postgres_image` in `k8s/vars.yml`.
 
 ## A change to what a DAG loads reaches only later runs; the operator reruns a day with `airflow tasks clear`
 
@@ -70,8 +65,9 @@ the catalogue of what each DAG loads.
 
 - **A change to what a DAG loads reaches only the runs after it deploys.** Airflow never
   reruns a run that succeeded, so every day loaded before keeps the old values. To reload
-  them, the operator runs `airflow tasks clear <dag_id> --yes` in the `airflow-scheduler`
-  container once the new image is live. A cleared day the source no longer wholly holds
+  them, the operator runs
+  `sudo k3s kubectl -n homelab exec deploy/airflow-scheduler -c airflow-scheduler -- airflow tasks clear <dag_id> --yes`
+  once the new image is live. A cleared day the source no longer wholly holds
   skips its `load`, so its old rows stay as they were.
 
 - **A run's ID names the day after the one it loads.** `scheduled__2026-11-09T00:00:00+00:00`
@@ -79,18 +75,7 @@ the catalogue of what each DAG loads.
 
 ## How the role is built: four Deployments, DAGs baked into the image, three additive fences
 
-- **Four Deployments.** `airflow` is the api-server: the UI behind Authelia two_factor, and
-  the execution API every task pod reports to. `airflow-scheduler` launches one pod per task.
-  `airflow-dag-processor` parses the DAGs. `airflow-postgres` holds both databases on
-  `airflow-postgres-data-19`. Each prefers daniel-server
-  (`k8s/roles/airflow/defaults/main.yml:airflow_k8s_node`).
-- **The DAGs are baked into the image.** `k8s/roles/airflow/templates/Dockerfile.j2` copies
-  `files/dags/` to `/opt/dags` and runs `k8s/roles/airflow/files/check_dags.py`, so a DAG that
-  fails to import fails the build. A DAG edit moves the content tag, and the next promotion
-  rolls every Airflow pod. `k8s/roles/airflow/files/dags/homelab_warehouse/` holds the DAGs'
-  shared code. `.airflowignore` keeps the dag-processor from parsing it, and the image's
-  `PYTHONPATH` makes it importable, because Airflow 3 does not put the DAG folder on
-  `sys.path`.
+- **A DAG edit rolls every Airflow pod,** and a DAG that fails to import fails the image build.
 - **The scheduler's init container runs `airflow db migrate`.** The api-server and the
   dag-processor wait in `airflow db check-migrations` before they start. The scheduler is
   `Recreate`, so two migrators never run at once.
@@ -104,14 +89,7 @@ the catalogue of what each DAG loads.
   image is the scheduler's, written into the ConfigMap's text.
   `tests/services/apps/test_airflow_task_image.py::test_the_task_pods_name_the_schedulers_image_at_ghcr`
   holds the two equal.
-- **One image runs every Airflow pod.** `k8s/roles/airflow/templates/Dockerfile.j2` adds dbt in a
-  venv of its own at `/opt/dbt`, so dbt's pins never move Airflow's. It installs dbt before it
-  copies the build context, so a DAG edit reuses that layer
-  (`tests/services/apps/test_airflow_task_image.py::test_dbt_installs_before_the_build_context_is_copied`).
-  A task that needs more memory asks for it through `executor_config`, and none names an image.
-- **The dbt project is `k8s/roles/airflow/files/dbt/`**, which the image holds at
-  `/opt/sports-dbt`. The image build runs `dbt parse`, so a model that will not parse fails
-  the build.
+- **A task that needs more memory asks for it through `executor_config`,** and none names an image.
 - **Three additive fences.** `networkpolicy.yaml`, which `k8s/roles/airflow/builder.py:manifests`
   writes, admits `airflow-task` and `airflow-dag-processor` to 8080, from the entry's
   `netpol_from`. The same file admits `blackbox-exporter` to the scheduler's health server on 8974, from the entry's
@@ -124,17 +102,12 @@ the catalogue of what each DAG loads.
   own whenever this role's PR also changes its `containers_list` entry's edges: the
   render-diff gate refuses one PR that both adds a `dependsOn` edge onto a tag and changes
   that tag's render.
-- **Backed up daily to R2.** The entry's `r2_backup_claims` puts the claim on the daily tier
-  beside the home-critical volumes. The warehouse holds daily history its sources discard:
-  Home Assistant's recorder keeps seven days, so a week-old restore would lose days no
-  backfill can re-derive. ADR 0007 records the exception.
+- **Backed up daily to R2** (`r2_backup_claims`, ADR 0007).
 
 ## A policy describes the one pod shape the scheduler writes
 
 - **`k8s/roles/airflow/builder.py:task_pod_policy` checks each pod the scheduler's
-  ServiceAccount writes.** It reads the `app: airflow-task` label before and after the write.
-  A task pod runs the `airflow`
-  image, unprivileged, as `airflow-task`, with `emptyDir` volumes and no added capability.
+  ServiceAccount writes.**
 - **A credential a DAG names in `secret_env` is also an entry in
   `k8s/roles/airflow/builder.py:TASK_SECRET_KEYS`**
   (`tests/services/apps/test_airflow_task_admission.py::test_every_pod_a_dag_asks_for_is_admitted`).
@@ -145,42 +118,14 @@ the catalogue of what each DAG loads.
 
 ## A move to the next Postgres major is a phase default, `airflow_k8s_postgres_phase`
 
-- **`off` serves one instance, `migrate` restores it into a second instance, and `cutover` serves from the next major.**
-  While the phase is `off`, the role declares no next image and no next claim. To start a move,
-  set the phase to `migrate` and add `airflow_k8s_postgres_next_image` and
-  `airflow_k8s_postgres_next_claim`, the next major's pin and a new claim name.
-  `scripts/renderer/builders/postgres.py:upgrade` reads them only outside `off`.
-  `scripts/renderer/builders/postgres.py:manifests` renders the successor, `<name>-next`, on the next claim in
-  `migrate`. Its one init script, `scripts/renderer/job_files/pg_restore_from_old.sh`,
-  pipes `pg_dumpall` from `airflow-postgres` into the local server, then compares roles, databases,
-  extensions and an exact `count(*)` per table. It leaves `$PGDATA/RESTORE_INCOMPLETE` until
-  every step passes, and the next pod stays unready while that file exists
-  (`tests/services/apps/test_postgres_upgrade.py::test_a_next_major_instance_is_unready_while_the_restore_marker_exists`).
-- **`cutover` keeps the old claim as the rollback point.** `airflow-postgres` serves from the next
-  image and claim, and the old claim stays declared and unmounted. A later PR ends the move, for
-  this role and sports-db together, because both run `k8s_postgres_image`:
-  it moves the next image into `k8s_postgres_image`, the next claim into
-  `airflow_k8s_postgres_claim`, sets the phase back to `off`, removes the old claim from
-  `k8s/services.yml`, repoints `k8s_autodeploy_snapshot_pvcs` and
-  `flux_snapshot_migrators`, and removes the next keys from the
-  defaults, and carries a `Removes-Object:` line in a commit message for the old PVC.
-  The renderer labels every claim `kustomize.toolkit.fluxcd.io/prune: disabled`, so the merge
-  leaves the old PVC and its volume in place. Once that PR settles, the operator deletes the
-  claim with `sudo k3s kubectl -n homelab delete pvc <old claim>`, and the StorageClass's
-  `Delete` policy removes the volume. Do it before the next 03:30 UTC `daily-backup`: a claim
-  that left its tier list joins the `default` group, which that job backs up even detached.
-- **A `migrate` PR's landing ends `unhealthy` by design.** `migrate` scales the scheduler to 0, so the
-  blackbox probe of its health server fails the alert plane of `probe.py health airflow` while
-  every workload is healthy. The gate's `failing:` line then names only
-  `http://airflow-scheduler.homelab.svc.cluster.local:8974/health`. Any other failing input or
-  tag is a fault. Before `cutover`, check that the successor's pod is Ready.
-- **A change that leaves `off` also lists the next claim under `r2_backup_claims` in `k8s/services.yml`.** A `longhorn` claim in no tier list backs up daily to B2.
+[`docs/recovery/upgrades/postgres-upgrade.md`](../../../docs/recovery/upgrades/postgres-upgrade.md)
+has the three phases, the steps and where airflow and sports-db differ. Both roles end a move together.
 
 ## Read a task's state from Airflow and its log from Loki
 
 - **Read a task's state from Airflow, never from Loki.** The operator reads a run's task
-  states with `airflow tasks states-for-dag-run <dag_id> <run_id>`, run by `kubectl exec`
-  in the `airflow-scheduler` container, or in the UI's Runs tab.
+  states with the same `exec` and `airflow tasks states-for-dag-run <dag_id> <run_id>`, or in the
+  UI's Runs tab.
 
 - **A task's log lives in loki-homelab, not in Airflow.** The task's supervisor writes every
   log line, the exception and its frames included, to the pod's stdout as JSON. The scheduler
@@ -190,14 +135,7 @@ the catalogue of what each DAG loads.
   scheduler also deletes a pod whose container crashed, such as an OOM kill. The provider's
   default would keep that pod.
 
-- **Every task pod lingers 15 seconds after its task exits.** Alloy publishes discovered pods
-  at most once every 5 seconds and re-globs their log files every 10. Kubelet removes a
-  pod's log file when the pod is deleted, so a pod gone before Alloy opens its file leaves
-  nothing in Loki. The `base` container's command in
-  `k8s/roles/airflow/builder.py:pod_template_configmap` runs the image's entrypoint, sleeps,
-  then exits with the task's status
-  (`tests/services/apps/test_airflow_task_log_linger.py::test_the_task_pod_outlives_alloys_file_sync_after_the_task_exits`,
-  `tests/services/apps/test_airflow_task_log_linger.py::test_the_executors_args_reach_the_entrypoint_and_its_status_is_the_pods`).
+- **Every task pod lingers 15 seconds after its task exits,** so that Alloy ships its log.
 
 - **A task instance's page has a `Logs in Grafana` button, under *Details* in *Extra Links*.** It opens that attempt's pod in
   Explore, around the time the attempt ran. The api-server builds the link when the page loads
@@ -235,19 +173,8 @@ the catalogue of what each DAG loads.
   makes a new one with the same access, stores it the same way, and deletes the old one on
   GitHub once the new one deploys.
 
-- **A warehouse DAG that misses a day pages through Healthchecks.io.** Each DAG's `check`
-  is `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:check_day`, which reads
-  the day back, the season for `nfl_player_week`, or whole tables for `nfl_win_probability`, then fails the task on a problem or
-  records the passed day in `meta.check_log`; a failed check removes that day's record. A DAG keyed by season records the day it ran,
-  so it needs a run every day, in season and out. A DAG that loads the sports-db store, such
-  as `nfl_pbp`, reads the store back and records its pass in the warehouse through
-  `check_day`'s `record_in`, so the one ledger survives a lost store, and a store outage names
-  each sports DAG in the `/fail` ping. At 06:00 UTC `warehouse_freshness` pings the
-  `airflow-warehouse-fresh` check, or its `/fail` naming each DAG with no passed record for
-  yesterday. It reads the ledger four times, 5 minutes apart, before it sends the `/fail`
-  (`k8s/roles/airflow/files/dags/homelab_warehouse/freshness.py:report`). Healthchecks.io also
-  alerts when no ping comes. A new warehouse DAG joins
-  `k8s/roles/airflow/files/dags/homelab_warehouse/freshness.py:WAREHOUSE_DAGS`;
+- **A warehouse DAG that misses a day pages through Healthchecks.io.** A new warehouse DAG joins
+  `k8s/roles/airflow/files/dags/homelab_warehouse/freshness.py:WAREHOUSE_DAGS`, and
   `k8s/roles/airflow/tests/test_freshness.py::test_every_dag_that_records_its_check_is_watched`
   fails until it does. To find what missed a day, read the ping's body in the Healthchecks.io
   console, then the DAG's runs in Airflow.

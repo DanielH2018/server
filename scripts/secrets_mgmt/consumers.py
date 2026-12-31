@@ -198,7 +198,7 @@ OUTSIDE_THE_TREE: Mapping[str, str] = MappingProxyType(
         "mqtt_password": "Home Assistant's MQTT integration",
         "nut_ha_password": "Home Assistant's NUT integration",
         "prowlarr_api_key": "the Prowlarr indexers in Sonarr, Radarr and Lidarr",
-        "qbittorrent_password": "the qBittorrent download client in Sonarr, Radarr and Lidarr",
+        "qbittorrent_password": "the qBittorrent download client in Sonarr, Radarr and Lidarr, and qui's qBittorrent instance",
         "radarr_api_key": "Maintainerr's Radarr connection",
         "sonarr_api_key": "Maintainerr's Sonarr connection",
     }

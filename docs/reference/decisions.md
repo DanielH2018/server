@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-31 03:07 UTC
-generated_sha: d3d2ecf2d2
+generated_at: 2026-12-31 03:15 UTC
+generated_sha: d328461b95
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: d3d2ecf2d2
 
 # Decision Notes in the Code
 
-699 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+700 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 ## k8s/roles
 
@@ -498,6 +498,7 @@ generated_sha: d3d2ecf2d2
 | a design finding keeps the medium floor, and the reviewer's prompt says when to grade one medium ([How Design Findings Are Graded](../adr/0051-a-design-finding-is-graded-by-what-leaving-it-costs.md)) | `scripts/dev/fanout_lib/review/review_record.py` | 2026-12-18 |
 | 0.5, not 0.6 (#3675). Judged against 86 batches' records, 5 of the 6 medium findings at 0.5-0.55 were material defects the fix round never saw; at 0.45 it was 3 of 7. | `scripts/dev/fanout_lib/review/review_record.py` | 2026-10-11 |
 | the operator ruled on 2026-11-11 that sizing may pick Fable and reach `xhigh`, and never `max`. The order raises effort one level, then moves up a model at a lower effort. The budgets scale with a model's price and its effort. | `scripts/dev/fanout_lib/sizing.py` | 2026-11-11 |
+| `status` reads the ruling the timer recorded and never evaluates `autoland.problems`, which costs one more GitHub call on every `status` and `cc-wait` poll. | `scripts/dev/fanout_lib/status.py` | 2026-12-31 |
 | the start waits for the lock and does not hold it, because the lock would last as long | `scripts/dev/fanout_lib/update_wait.py` | 2026-12-25 |
 | the leaves are imported as `dev.findings_lib.<leaf>`, never as bare siblings. A caller reaches this code as `dev.findings` with only `scripts/` on sys.path, so a bare `from issue_model import ...` would raise ModuleNotFoundError there while pytest stayed green. | `scripts/dev/findings.py` | 2026-09-06 |
 | another repo's citations resolve against nothing, as `place launch` has it: this repo's files would resolve them to paths that repo does not have. | `scripts/dev/findings_lib/boundaries.py` | 2026-11-19 |
@@ -606,9 +607,9 @@ generated_sha: d3d2ecf2d2
 | Marker | File | Decided |
 |---|---|---|
 | 8 chars, not 12 — minimum-not-width, and the assert fires before the scale-down. ([One Lock for Every Git Tree Write](../adr/0011-one-lock-serialises-every-deploy-path.md)) | `docs/adr/template.md` | 2026-08-24 |
-| the `slice-` prefix in `k3s-migration/` stays, against the rule above. | `docs/archive/README.md` | 2026-09-02 |
 | 8 chars, not 12 — minimum-not-width, and the assert fires before the scale-down. | `docs/archive/docs-ui-and-adrs/2-adrs-and-style.md` | 2026-08-24 |
-| `status` reads the ruling the timer recorded and does not evaluate | `docs/claude/sessions/issue-claiming-and-fanout.md` | 2026-12-26 |
+| 2026-12-02, the operator ruled that `prHourlyLimit` in `renovate.json` drops from 4 to 2, | `docs/deploy/ci/ci-throughput.md` | 2026-12-26 |
+| 2026-12-02, the operator ruled that `prHourlyLimit` in `renovate.json` drops from 4 to 2, | `docs/deploy/ci/ci-throughput.md` | 2026-12-26 |
 | 2026-12-02, the operator ruled that `prHourlyLimit` in `renovate.json` drops from 4 to 2, | `docs/deploy/ci/ci-throughput.md` | 2026-12-26 |
 
 ## other

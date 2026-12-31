@@ -75,6 +75,18 @@ PRIMED_SURFACES = frozenset(
 )
 
 
+# Sentences about how every role deploys, matched across line wraps.
+DEPLOY_RESTATEMENT = re.compile(
+    r"gates no apply|so a rotated value is live before"
+    r"|Kustomization's `?wait`? holds (?:the|both) rollouts?"
+)
+
+
+def _deploy_restatements(subject: Subject) -> list[str]:
+    folded = " ".join(subject.text.split())
+    return [f"says `{m.group()}`" for m in DEPLOY_RESTATEMENT.finditer(folded)]
+
+
 def _namespace_dir_files() -> list[str]:
     # A role ships its Python from `files/`; only its `tests/` is a namespace directory.
     return tracked("scripts/*", "tests/*", "hosts/tests/*", "k8s/roles/*/tests/*")
@@ -254,6 +266,35 @@ ROWS = (
         green=(Subject("a.md", f"prime from `{STANDING_SLUG}` first"),),
         min_matches=len(PRIMED_SURFACES),
         must_find=PRIMED_SURFACES,
+    ),
+    Census(
+        name="role-docs-do-not-restate-how-every-role-deploys",
+        reason=(
+            "Flux applies every merged change, substitutes each Secret and waits for the "
+            "rollout, the same for every role. A role file that says so again drifts when the "
+            "deploy plane changes. `docs/deploy/flux-deploy-plane.md` and "
+            "`docs/deploy/secret-rotation.md` hold these facts; a role file keeps only what is "
+            "special to its service. The two media roles left out still carry the sentences."
+        ),
+        files=lambda: tracked(
+            "k8s/roles/*/CLAUDE.md",
+            ":!k8s/roles/radarr/CLAUDE.md",
+            ":!k8s/roles/sonarr/CLAUDE.md",
+        ),
+        offence=_deploy_restatements,
+        red=(
+            Subject("a.md", "`k8s_autodeploy: true` gates no\n  apply."),
+            Subject("a.md", "so a rotated\n  value is live before it reconciles."),
+            Subject("a.md", "The Kustomization's `wait` holds the\n  rollout."),
+        ),
+        green=(
+            Subject("a.md", "`k8s_autodeploy: false` is about the revert."),
+            Subject(
+                "a.md", "A node that goes NotReady fails the Kustomization's wait."
+            ),
+        ),
+        min_matches=70,
+        must_find=frozenset({"k8s/roles/speedtest/CLAUDE.md"}),
     ),
     Census(
         name="no-template-hand-writes-depends-on",

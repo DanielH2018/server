@@ -119,8 +119,7 @@ The session secret is **`authelia_secret`**. Each `authelia_session*` string is 
 `authelia_session` entry, and nothing is untracked.
 
 `authelia_secret` is in `secrets/secret_rotation.yml` at tier `assisted`. Rotating it signs everyone
-out and loses no data. The date there can be older than the last change, so read
-`secret_rotation.py audit` before calling the key stale.
+out and loses no data.
 
 ## The `claude-ui` user
 
@@ -153,8 +152,8 @@ it, so they can stay.
 
 ## Why it works this way
 
-- **2026-09-09.** Codes moved from a file in the pod to email, so a password reset needs no operator
-  at a terminal.
+- **2026-09-09.** Codes moved from a file in the pod to email, so registering a second factor needs
+  no operator at a terminal. The portal offers no password reset.
 - **2026-09-10.** Three restarts in one day each signed everyone out. Sessions moved to redis.
 - **2026-09-10.** The first redis deploy left sign-in down for about seven minutes, because the new
   pod's packets were dropped until the network policy applied. `wait-for-redis` followed.

@@ -337,6 +337,7 @@ files = '''(?x)^(
   | docs/claude/sessions/claude-code-host-units\.md
   | docs/deploy/deploying\.md
   | docs/deploy/landing/deploy-page\.md
+  | docs/deploy/landing/landing\.md
   | k8s/roles/configarr/docs/configarr-anime-profile\.md
   | hosts/components/claude-code/component\.yml
   | hosts/components/claude-code/defaults/main\.yml
@@ -379,11 +380,11 @@ files = '''(?x)^(
   | k8s/roles/peanut/builder\.py
   | k8s/roles/pihole-exporter/CLAUDE\.md
   | k8s/roles/pihole/CLAUDE\.md
-  | k8s/roles/pihole/builder\.py
   | k8s/roles/qbittorrent/CLAUDE\.md
   | k8s/roles/qbittorrent/files/qbittorrent_job\.py
   | k8s/roles/slskd/CLAUDE\.md
   | k8s/roles/slskd/defaults/main\.yml
+  | scripts/deploy_tools/land_lib/options\.py
   | scripts/diagnostics/probe_lib/health_rollout\.py
   | scripts/renderer/builders/wireguard\.py
   | scripts/renderer/job_files/flux_job_connect\.py

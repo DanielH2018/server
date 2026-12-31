@@ -8,7 +8,6 @@ from docs.doc_values_lib.readers import (
     key,
     match,
     per,
-    phrase,
     rows,
     staged_count,
 )
@@ -86,21 +85,11 @@ VALUES = rows(
                 key("claude_code_triage_poll_storm_size", cardinal),
             ),
         ],
-        "hosts/components/deploy-ui/files/deploy_ui.html": [
+        "scripts/deploy_tools/land_lib/options.py": [
             (
-                "docs/deploy/landing/deploy-page.md",
-                r"polls each panel every (\d+) seconds",
-                match(r"\bBUSY_S=(\d+)"),
-            ),
-            (
-                "docs/deploy/landing/deploy-page.md",
-                r"`/api/log` every (\d+) seconds",
-                match(r"pollLog\(\);\},(\d+)\)", per(1000)),
-            ),
-            (
-                "docs/deploy/landing/deploy-page.md",
-                r"all of them ask once (a minute)",
-                match(r"\bIDLE_S=(\d+)", phrase({"60": "a minute"})),
+                "docs/deploy/landing/landing.md",
+                r"still open after (\d+) minutes",
+                constant("CI_TIMEOUT_S", per(60)),
             ),
         ],
         "scripts/lib/exit_codes.py": [

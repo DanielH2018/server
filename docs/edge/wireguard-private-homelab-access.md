@@ -52,11 +52,12 @@ Pi-hole's `local.<domain>` wildcard answers the cluster ingress VIP for every na
    `https://wg-easy.local.daniel-hunter.com` and log in. The page has no public name, so enrol a
    device before you travel with it.
 2. Create a client named `desktop-split` and **download its `.conf`**.
-3. Hand the `.conf` to your local Claude for editing.
+3. Edit the `.conf` yourself in a text editor. **Never give it to a Claude session**, because it
+   holds the device's private key.
 
-### A2. Edit the `.conf` into a split tunnel *(Claude)*
+### A2. Edit the `.conf` into a split tunnel
 
-Change **only** `AllowedIPs` (and the DNS line per A3); leave keys/Address untouched:
+Change only two lines, `AllowedIPs` and `DNS` (A3).
 ```ini
 [Interface]
 PrivateKey = <unchanged>
@@ -84,9 +85,9 @@ error.
 
 ### A3. DNS: pick one
 
-Both keep general DNS on Mullvad.
+The hosts file keeps general DNS on Mullvad.
 
-- **Hosts file, any OS.** Delete the `DNS =` line. Add these lines to the OS hosts file
+- **Hosts file, any OS (use this while Mullvad is on).** Delete the `DNS =` line. Add these lines to the OS hosts file
   (`/etc/hosts`, or `C:\Windows\System32\drivers\etc\hosts`). Every service is on the one ingress
   VIP:
   ```
@@ -98,11 +99,11 @@ Both keep general DNS on Mullvad.
   A hosts file has no wildcards, so list each name you use. A name you forget goes to Mullvad's
   resolver, which returns no `10.0.0.x` answer, and the browser shows **"Server not found."** A new
   service that fails this way is not an outage: check the file first.
-- **Split DNS on Linux (recommended).** Keep `DNS = 10.0.0.243, local.daniel-hunter.com`. With
-  `systemd-resolved` and `wg-quick`, the trailing domain sends only `*.local.daniel-hunter.com` to
-  Pi-hole, and every other lookup stays on Mullvad. A new service works with no edit on the client.
+- **Split DNS on Linux, only while Mullvad is off.** Keep `DNS = 10.0.0.243, local.daniel-hunter.com`.
+  Mullvad rejects DNS to every resolver but its own (A6), so with Mullvad on no `.local` name
+  resolves this way.
 
-### A4. Import and run *(Claude or you)*
+### A4. Import and run
 
 - Import the edited `.conf` into the standard **WireGuard** app, not the Mullvad app, as a separate
   tunnel.
@@ -165,8 +166,7 @@ Then pick one:
 2. **Use the hosts file** for the few names you always need. It works with Mullvad up, because a
    hosts entry sends no DNS query. It costs a line per service (A3).
 3. **Set `10.0.0.243` as Mullvad's custom DNS.** It works, but **avoid it**: all DNS then leaves
-   from your home address while HTTP leaves through Mullvad, which links the two. Split DNS in A3
-   exists to prevent that.
+   from your home address while HTTP leaves through Mullvad, which links the two.
 
 **On the home LAN, do not run the tunnel.** The VIPs are reachable there, and the tunnel brings the
 routing problem in A2. Part A is for remote access.

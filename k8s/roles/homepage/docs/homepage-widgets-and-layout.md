@@ -25,8 +25,8 @@ Most mistakes here render, deploy and leave the pod 1/1. Look at the page after 
   fails as a widget-proxy error. The key adds homepage to the target's fence, so a widget also
   deploys that fence. `homepage_widget_url` builds a URL only for an entry that carries the key
   (`scripts/renderer/template_filters/homepage_tiles.py`), ENFORCED by
-  `tests/services/homepage/test_homepage_tiles_filter.py`. The Headlamp, Pi-hole, qBittorrent,
-  Lidarr, Radarr and Sonarr widgets are the exceptions: they read Prometheus, whose fence names
+  `tests/services/homepage/test_homepage_tiles_filter.py`. The Headlamp, Pi-hole, Home Assistant,
+  qBittorrent, Lidarr, Radarr and Sonarr widgets are the exceptions: they read Prometheus, whose fence names
   homepage (`k8s/roles/netpol-baseline/builder.py:prometheus_callers`).
 - **A layout entry matches a group by NAME.** `layout:` in `settings.yaml.j2` and the group headings
   in `services.yaml.j2` must agree. A layout key that names no group does nothing. A group with no

@@ -42,8 +42,8 @@ def _code_list(items: list[str]) -> str:
 # land.sh verdicts and exit codes
 
 
-def enum_values(path: _Path, class_name: str) -> list[str]:
-    """The string values of a class's `NAME = "value"` members, in declaration order.
+def enum_members(path: _Path, class_name: str) -> dict[str, str]:
+    """A class's `NAME = "value"` string members, name to value, in declaration order.
 
     Args:
         path: the module holding the class.
@@ -54,16 +54,66 @@ def enum_values(path: _Path, class_name: str) -> list[str]:
     """
     for node in ast.parse(path.read_text()).body:
         if isinstance(node, ast.ClassDef) and node.name == class_name:
-            values = [
-                stmt.value.value
+            members = {
+                target.id: stmt.value.value
                 for stmt in node.body
                 if isinstance(stmt, ast.Assign)
                 and isinstance(stmt.value, ast.Constant)
                 and isinstance(stmt.value.value, str)
-            ]
-            if values:
-                return values
+                for target in stmt.targets
+                if isinstance(target, ast.Name)
+            }
+            if members:
+                return members
     raise KeyError(f"{path.name}: no class `{class_name}` with string members")
+
+
+def _module_dict(tree: ast.Module, name: str) -> ast.Dict:
+    for node in tree.body:
+        if (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == name
+            and isinstance(node.value, ast.Dict)
+        ):
+            return node.value
+    raise KeyError(f"no annotated dict `{name}`")
+
+
+def land_next_rows(
+    path: _Path, codes: dict[str, int]
+) -> list[tuple[str, str, str, str]]:
+    """`(verdict, cause or exit code, next, waits on)` for each row of `NEXT`, in its order.
+
+    Args:
+        path: `land_lib/outcome.py`, whose `NEXT` and `NEXT_LABELS` are read.
+        codes: each exit code's constant name to its value, for a `NEXT` key that names one.
+    """
+    tree = ast.parse(path.read_text())
+    members = {cls: enum_members(path, cls) for cls in ("Verdict", "Cause", "Next")}
+
+    def word(node: ast.expr) -> str:
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            return members[node.value.id][node.attr]
+        if isinstance(node, ast.Name):
+            return f"exit {codes[node.id]}"
+        assert isinstance(node, ast.Constant)
+        return "" if node.value is None else str(node.value)
+
+    labels_node = _module_dict(tree, "NEXT_LABELS")
+    labels = {
+        word(k): ast.literal_eval(v)
+        for k, v in zip(labels_node.keys, labels_node.values, strict=True)
+        if k is not None
+    }
+    rows = []
+    table = _module_dict(tree, "NEXT")
+    for key, value in zip(table.keys, table.values, strict=True):
+        assert isinstance(key, ast.Tuple)
+        verdict, when = (word(e) for e in key.elts)
+        action = word(value)
+        rows.append((verdict, when, action, labels[action]))
+    return rows
 
 
 def land_exit_codes() -> list[tuple[int, str, str]]:
@@ -75,34 +125,42 @@ def land_exit_codes() -> list[tuple[int, str, str]]:
 
 
 def render_land_verdicts(
-    codes: list[tuple[int, str, str]], verdicts: list[str], causes: list[str]
+    codes: list[tuple[int, str, str]],
+    next_rows: list[tuple[str, str, str, str]],
+    causes: list[str],
 ) -> str:
-    """Renders the `land.sh` exit-code table and the two closed vocabularies it prints.
+    """Renders the table of results and next steps, the exit codes and the causes.
 
     Args:
         codes: `(value, name, meaning)` for each exit code.
-        verdicts: the words the `VERDICT:` line can end with.
-        causes: the reasons a `deploy-failed` verdict carries in the landing annotation.
+        next_rows: `(verdict, cause or exit code, next, waits on)` for each result.
+        causes: the reasons a landing's annotation can name beside its verdict.
     """
-    lines = ["| Exit | Name | Meaning |", "|---|---|---|"]
+    lines = [
+        "| `VERDICT:` | Cause or exit code | `next=` | What the change waits on |",
+        "|---|---|---|---|",
+    ]
+    for verdict, when, action, waits in next_rows:
+        cause = f"`{when}`" if when else "any other"
+        lines.append(f"| `{verdict}` | {cause} | `{action}` | {md_cell(waits)} |")
+    lines += ["", "| Exit | Name | Meaning |", "|---|---|---|"]
     for value, name, meaning in codes:
         lines.append(f"| {value} | `{name}` | {md_cell(meaning)} |")
     lines += [
         "",
-        f"The `VERDICT:` line ends with one of {len(verdicts)} words: {_code_list(verdicts)}.",
-        "",
-        f"A `deploy-failed` verdict carries one of {len(causes)} causes in the landing "
-        f"annotation: {_code_list(causes)}.",
+        f"The landing annotation names one of {len(causes)} causes beside a verdict: "
+        f"{_code_list(causes)}.",
     ]
     return "\n".join(lines) + "\n"
 
 
 def _land_verdicts() -> tuple[str, list[str]]:
     outcome = REPO / LAND_OUTCOME
+    codes = land_exit_codes()
     return render_land_verdicts(
-        land_exit_codes(),
-        enum_values(outcome, "Verdict"),
-        enum_values(outcome, "Cause"),
+        codes,
+        land_next_rows(outcome, {name: value for value, name, _ in codes}),
+        list(enum_members(outcome, "Cause").values()),
     ), [EXIT_CODES, LAND_OUTCOME]
 
 
