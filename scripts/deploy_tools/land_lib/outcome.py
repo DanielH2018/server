@@ -26,9 +26,6 @@ class Verdict(StrEnum):
 
     SETTLED = "settled"
     UNHEALTHY = "unhealthy"
-    # The health gate failed only on inputs the PR's `Intended-Outage:` lines name
-    # (`gate_grade.py`). Not `settled`, so it regrades no earlier `unhealthy` landing.
-    INTENDED_OUTAGE = "intended-outage"
     DEPLOY_FAILED = "deploy-failed"
     NOTHING_TO_DEPLOY = "nothing-to-deploy"
     NEEDS_MANUAL_APPLY = "needs-manual-apply"
@@ -70,12 +67,12 @@ class Cause(StrEnum):
     again from each poll that reads an earlier commit's verification in flight. It rides beside
     `deferred`: the promotion applies this PR itself, and a later one may still cover it.
 
-    GATE_* NAME A HEALTH GATE THAT GRADED NOTHING, beside `deferred` from step 6.
-    `gate-unreadable` is a gate that could not read its store, and `gate-stale` a gate whose
-    tree was older than `origin/master`. Nothing gates health again after either, so
-    `land_probe` reads them as a give-up rather than a plain deferral. A promotion wait that
-    found no kubectl or no readable kubeconfig ends `gate-unreadable` too: nothing it waits on
-    can be read until the host's setup is fixed.
+    `gate-unreadable` rides beside `deferred` from step 6 for a health gate that could not grade
+    a workload: it could not read its store, or its tree was older than `origin/master`, past
+    every retry. Nothing gates health again after it, so `land_probe` reads it as a give-up
+    rather than a plain deferral. A promotion wait that found no kubectl or no readable
+    kubeconfig ends `gate-unreadable` too: nothing it waits on can be read until the host's
+    setup is fixed.
 
     `outside-diff` rides beside `unhealthy` when every unhealthy tag is one the PR's diff did not
     reach: it joined the gate as a dependent of a tag the diff changed. Its fault may be another
@@ -130,7 +127,6 @@ class Cause(StrEnum):
     PROMOTE_HELD = "promote-held"
     PROMOTE_TIMEOUT = "promote-timeout"
     GATE_UNREADABLE = "gate-unreadable"
-    GATE_STALE = "gate-stale"
     OUTSIDE_DIFF = "outside-diff"
     SOAK_FAILED = "soak-failed"
     LANDING_LIVE = "landing-live"
@@ -219,11 +215,6 @@ HINTS: dict[Verdict, tuple[str, str]] = {
         "bad",
         "Deployed, but a changed workload failed its health gate. The lines above name it.",
     ),
-    Verdict.INTENDED_OUTAGE: (
-        "warn",
-        "Deployed, with the outage the PR declared and no other fault. Land the PR that "
-        "restores the workload once the outage has served its purpose.",
-    ),
     Verdict.DEPLOY_FAILED: (
         "bad",
         "The deploy failed. Cause promote-held is the operator's DEPLOY_HOLD to clear. "
@@ -298,12 +289,10 @@ NEXT_LABELS: dict[Next, str] = {
 NEXT: dict[tuple[str, str | int | None], Next] = {
     (Verdict.SETTLED, None): Next.DONE,
     (Verdict.NOTHING_TO_DEPLOY, None): Next.DONE,
-    (Verdict.INTENDED_OUTAGE, None): Next.DONE,
     # A host's updater applies its package; cc-wait ends it with exit 4.
     (Verdict.DEFERRED, None): Next.DONE,
     (Verdict.DEFERRED, Cause.PROMOTE_TIMEOUT): Next.FIX_AND_RERUN,
     (Verdict.DEFERRED, Cause.GATE_UNREADABLE): Next.RERUN,
-    (Verdict.DEFERRED, Cause.GATE_STALE): Next.RERUN,
     (Verdict.DEFERRED, Cause.UPDATER_NOT_DUE): Next.OPERATOR,
     (Verdict.UNHEALTHY, None): Next.FIX_AND_RERUN,
     # The PR needs no fix unless its own change broke the dependent.
@@ -502,19 +491,9 @@ PROMOTE_TIMEOUT_NOTE = (
 # Nothing re-gates health, so this deferral never ends on its own. Recorded as
 # `Cause.GATE_UNREADABLE`, reported by `land_probe` as `gave-up`, a resume point.
 UNREADABLE_GATE_NOTE = (
-    "  The health gate could not read its store, so the deployed workloads were not graded. "
+    "  The health gate could not grade every deployed workload, and the lines above say why. "
     "This is NOT the ordinary deferral: nothing gates health again.\n"
-    "  Re-run land.sh to gate again once the store answers; Prometheus rolling is the usual "
-    "cause."
-)
-
-
-# The master moved while the gate ran, and a re-run reads the newer tip. Recorded as
-# `Cause.GATE_STALE`, reported as `gave-up`, a resume point.
-STALE_GATE_NOTE = (
-    "  The health gate's tree held an older role definition than origin/master, so those "
-    "workloads were not graded. This is NOT the ordinary deferral: nothing gates health again.\n"
-    "  Re-run land.sh; it gates from the origin/master it reads then. No store failed to answer."
+    "  Re-run land.sh to gate again."
 )
 
 

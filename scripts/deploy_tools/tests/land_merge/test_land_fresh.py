@@ -341,8 +341,9 @@ def test_a_grading_landing_stopped_at_its_first_read_records_that_its_pr_needs_a
 
     tools, calls = build_tools(Fakes())
     tools = dataclasses.replace(tools, gh_json=stopped)
+    armed = dataclasses.replace(opts, arm_merge=True, await_merge=True)
     with pytest.raises(fresh.Stopped):
-        land._land(opts, tools, None, ["--pr", "999"])
+        land._land(armed, tools, None, ["--pr", "999"])
     [ending] = [json.loads(args[1]) for op, args, _ in calls if op == "record"]
     assert (ending["verdict"], ending["next"]) == ("aborted", "rerun")
 

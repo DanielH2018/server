@@ -317,8 +317,7 @@ class Failing(NamedTuple):
     Attributes:
         line: what the gate prints.
         input: the alert's name, or the `instance` of a probe that reads 0. "" for a failure
-            that is no reading, such as a probe with no fresh sample, so that no PR's
-            `Intended-Outage:` line can cover it.
+            that is no reading, such as a probe with no fresh sample.
     """
 
     line: str

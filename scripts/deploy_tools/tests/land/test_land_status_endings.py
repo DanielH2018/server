@@ -103,17 +103,19 @@ def test_a_rerun_stopped_at_its_first_read_leaves_the_earlier_ending_standing(tm
     landing(records, "999", "daniel-box", [(State.GRADING, NOW - 400)]).end(
         Verdict.UNHEALTHY, Ending(next=Next.OPERATOR)
     )
-    _stopped_landing(records, gh_json=_stop)
+    _stopped_landing(records, arm=True, gh_json=_stop)
     assert _ended(tmp_path) == [("unhealthy", "operator")]
 
 
 def test_a_rerun_stopped_once_it_read_that_its_pr_merged_needs_a_rerun(tmp_path):
-    merged = {"state": "MERGED", "headRefOid": "5" * 40}
-    _stopped_landing(
-        tmp_path / line.DIR.name,
-        Fakes(gh_views={"headRefOid,state": merged}),
-        gh=_stop,
-    )
+    views = iter([{"state": "MERGED"}])
+
+    def gh_json(*_args, **_kwargs):
+        for view in views:
+            return view
+        _stop()
+
+    _stopped_landing(tmp_path / line.DIR.name, arm=True, gh_json=gh_json)
     assert _ended(tmp_path) == [("aborted", "rerun")]
 
 
@@ -139,5 +141,5 @@ def test_a_continued_landing_stopped_at_its_first_read_ends_its_parents_record(
     landing(records, "999", "daniel-box", [(State.HANDED_OFF, NOW - 60)])
     parent = Ledger(pr="999", t_start=0.0)
     monkeypatch.setenv(fresh.LEDGER_ENV, fresh.parent_ledger(parent, 0.0))
-    _stopped_landing(records, gh_json=_stop)
+    _stopped_landing(records, arm=True, gh_json=_stop)
     assert _ended(tmp_path) == [("aborted", "")]

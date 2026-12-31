@@ -6,6 +6,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_health_gate.
 import subprocess
 
 from deploy_tools.land_lib import health_gate
+from lib import failing_inputs
 from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_ROLLING
 
 ANSWERS = {
@@ -42,6 +43,15 @@ def test_only_an_unhealthy_or_timed_out_tag_fails_the_gate_and_is_named():
         "loki: 0/1 ready",
         f"traefik: probe.py health timed out after {health_gate.PROBE_TIMEOUT_S}s",
     ]
+
+
+def test_the_inputs_probe_names_print_as_a_failing_line():
+    def run(argv, **_):
+        out = f"airflow: FAILED\n{failing_inputs.render(['PVCFull', 'http://a'])}\n"
+        return subprocess.CompletedProcess(argv, 1, out, "")
+
+    result = health_gate.gate(["airflow"], tools=health_gate.GateTools(run=run))
+    assert result.lines[-1] == "airflow: failing: PVCFull, http://a"
 
 
 def test_a_gate_with_no_failing_tag_settles():

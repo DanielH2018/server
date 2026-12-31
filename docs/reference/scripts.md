@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-29 16:58 UTC
-generated_sha: 1e7eb7030
+generated_at: 2026-12-31 00:23 UTC
+generated_sha: 74966df877
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,9 +12,9 @@ generated_sha: 1e7eb7030
 
 # Scripts
 
-99 script(s) in `scripts/` that something or someone runs. Each summary is the script's own module docstring — change the docstring to change this page.
+91 script(s) in `scripts/` that something or someone runs. Each summary is the script's own module docstring — change the docstring to change this page.
 
-490 module(s) that are only imported are left out. Each is under `scripts/`, and its module docstring says what it holds.
+487 module(s) that are only imported are left out. Each is under `scripts/`, and its module docstring says what it holds.
 
 The sections below split them by **how each one is run**, which is derived from the tree rather than declared: a timer, a `prek.toml` entry, a workflow step, a Claude hook, a role's template or file, or another script that runs it. The *Reached by* column is the evidence, so a wrong answer is a wrong answer about a real file. The filter bar above the first table narrows all three at once: by section, by directory, or by any text in a row. A header click sorts by that column.
 
@@ -43,7 +43,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/docs/reference/hosts.py` | docs | Generate docs/reference/hosts.md — the hosts and what each one is. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/dev/k8s_autodeploy_counts.py` | dev | Print the k8s `k8s_autodeploy` stance counts, or the denylist, measured off the tree. | gen_doc_fragments.py (a timer runs it unattended) | — | — |
 | `scripts/docs/reference/networking.py` | docs | Generate docs/reference/networking.md — what is routed, and what fronts it. | build_docs.py (a timer runs it unattended) | — | — |
-| `scripts/diagnostics/probe.py` | diagnostics | Read-only homelab diagnostics. | decisions.py (a timer runs it unattended) | `test_probe.py` | [0, 1, 3, 64, 75](#scriptsdiagnosticsprobepy) |
+| `scripts/diagnostics/probe.py` | diagnostics | Read-only homelab diagnostics. | decisions.py (a timer runs it unattended) | `test_probe.py` | [0, 1, 3, 4, 64, 75](#scriptsdiagnosticsprobepy) |
 | `scripts/deploy_tools/publish_pr.py` | deploy_tools | Publish a cron's local commit as a pull request, and start the landing that merges it. | timer: homelab-docs-refresh.service.j2 (via docs-refresh.sh.j2) | `test_publish_pr.py` | [0, 1, 2, 3, 4](#scriptsdeploy_toolspublish_prpy) |
 | `scripts/secrets_mgmt/recovery_kit.py` | secrets_mgmt | The off-site recovery kit's refresh date: record it, and check its age. | timer: homelab-secret-rotation-audit.service.j2 (via secret-rotation-audit.sh.j2) | `test_recovery_kit.py` | [0, 1, 64](#scriptssecrets_mgmtrecovery_kitpy) |
 | `scripts/docs/reference/scripts.py` | docs | Generate docs/reference/scripts.md — every script you run and what it is for. | build_docs.py (a timer runs it unattended) | — | — |
@@ -55,7 +55,7 @@ The sections below split them by **how each one is run**, which is derived from 
 
 ## Run automatically, on a commit, CI run, deploy or session
 
-46 script(s) — every commit, CI run, deploy or Claude session runs it.
+39 script(s) — every commit, CI run, deploy or Claude session runs it.
 
 | Script | Directory | What it does | Reached by | Tests | Exit codes |
 |---|---|---|---|---|---|
@@ -73,25 +73,18 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/fact_status.py` | dev | Lint, report and diff notice for the fact stores — the one entry point. | prek hook (every commit) | — | [0, 1, 64, 2](#scriptsdevfact_statuspy) |
 | `scripts/deploy_tools/fresh_cluster_drill.py` | deploy_tools | The fresh-cluster case of the Flux deletion drill (`flux-deletion-drill.yml`). | CI: flux-deletion-drill.yml | `test_fresh_cluster_drill.py` | — |
 | `scripts/dev/gen_hook_settings.py` | dev | Render the `hooks` key of `.claude/settings.json` from the hook files' own declarations. | prek hook (every commit) | `test_gen_hook_settings.py` | — |
-| `scripts/dev/gen_host_rules.py` | dev | Render observability's host-plane rule groups from their tables. | prek hook (every commit) | `test_gen_host_rules.py` | — |
 | `scripts/docs/gen_role_glance.py` | docs | Generate the mechanical half of every role's `## At a glance` block, in place. | prek hook (every commit) | `test_gen_role_glance.py` | — |
 | `scripts/validate/grafana_dashboard_uids.py` | validate | Validate that every provisioned Grafana dashboard's datasource uid resolves to a real one. | prek hook (every commit) | — | — |
 | `scripts/dev/held_branches.py` | dev | Print the session branches the worktree pruner must not delete in this repo, one per line. | stale_branches.py (every commit, CI run, deploy or Claude session runs it) | `test_held_branches.py` | — |
 | `scripts/renderer/homelab_render.py` | renderer | homelab-render: render the k8s manifests and the host packages from the git tree alone. | CI: ci.yml | — | [0, 1, 2, 64](#scriptsrendererhomelab_renderpy) |
 | `scripts/validate/host_package_cases.py` | validate | Run the host_packages job's container cases: the updater against real apt, dpkg and systemd. | CI: ci.yml | — | — |
 | `scripts/validate/host_packages.py` | validate | Render, diff and lint the host packages: the checks behind CI's `host_packages` job. | CI: ci.yml | — | — |
-| `scripts/validate/jinja_bash_collisions.py` | validate | Flag bash's `${#var}` length expansion in a Jinja template, before anything renders it. | prek hook (every commit) | — | — |
-| `scripts/validate/k3s_binary_sum.py` | validate | Refuse a PR that moves `k3s_version` and leaves `k3s_binary_sha256_amd64` unchanged. | CI: ci.yml | — | — |
-| `scripts/deploy_tools/land.py` | deploy_tools | Follow a merged PR through to a verified deploy, in one invocation. | land.sh (every commit, CI run, deploy or Claude session runs it) | — | — |
-| `scripts/deploy_tools/land.sh` | deploy_tools | the entry point every doc, skill and hook names; it execs land.py beside it. | Claude hook: fanout-stop.py | — | [0, 1, 64, 75, 77](#scriptsdeploy_toolslandsh) |
 | `scripts/dev/prek_durations.py` | dev | Print the slowest prek hooks of one run as a Markdown table, read from prek's trace log. | CI: ci.yml | — | — |
 | `scripts/deploy_tools/promote.py` | deploy_tools | Decide which published master commit the cluster's `prod` tag moves to, wait on it, prune. | CI: ci.yml | — | — |
 | `scripts/dev/pytest_shard.py` | dev | Split the pytest suite into N fixed shards of whole test modules, for CI's matrix. | CI: ci.yml | — | — |
-| `scripts/dev/reject_robot_emoji.py` | dev | Reject a commit message that holds the robot emoji (U+1F916). | prek hook (every commit) | `test_reject_robot_emoji.py` | — |
 | `scripts/validate/render_diff_gates.py` | validate | Refuse a PR whose render diff Flux would apply unsafely. | CI: ci.yml | — | — |
 | `scripts/validate/render_templates.py` | validate | Render the repo's Jinja templates family by family, and check what each family renders. | prek hook (every commit) | — | — |
-| `scripts/dev/renovate_branch_sweep.py` | dev | Census the `renovate/*` branches no open PR and no Dependency Dashboard entry speaks for. | stale_branches.py (every commit, CI run, deploy or Claude session runs it) | `test_renovate_branch_sweep.py` | [0, 2, 64](#scriptsdevrenovate_branch_sweeppy) |
-| `scripts/validate/renovate_config.sh` | validate | Install a freshly-resolved Renovate, riding out npm's publish window, and run the checks named. | renovate_extract.py (every commit, CI run, deploy or Claude session runs it) | — | — |
+| `scripts/validate/renovate_config.sh` | validate | Install a Renovate at least a day old and run the checks named. | renovate_extract.py (every commit, CI run, deploy or Claude session runs it) | `test_renovate_config.py` | — |
 | `scripts/validate/renovate_extract.py` | validate | Check Renovate's own extract of this repo against the expected-dependency table. | CI: ci.yml | — | — |
 | `scripts/validate/root_ignored_files.py` | validate | Flag a root-level file that `.gitignore`'s `/*` rule hides from git. | prek hook (every commit) | — | — |
 | `scripts/dev/run_slot.py` | dev | Run a heavy command in one of daniel-box's test slots, or show who holds them. | Claude hook: block-footguns.py | `test_run_slot.py` | — |
@@ -99,7 +92,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/secrets_mgmt/secret.py` | secrets_mgmt | secret: one SOPS file per secret, under `secrets/values/`. | prek hook (every commit) | `test_secret.py` | — |
 | `scripts/dev/session_milestone.py` | dev | Files a pull request under its session milestone, and closes a milestone once it is done. | CI: session-milestone.yml | `test_session_milestone.py` | — |
 | `scripts/renderer/shadow_diff.py` | renderer | Shadow-render tooling beside `homelab-render`: the stub file, a tree's digest, the round trip. | CI: ci.yml | — | [0, 1, 2, 64](#scriptsrenderershadow_diffpy) |
-| `scripts/dev/stale_branches.py` | dev | Report the branches on origin that no open PR and no claim holds, idle for a week or more. | CI: stale-branches.yml | `test_stale_branches.py` | — |
+| `scripts/dev/stale_branches.py` | dev | Report the branches on origin that nothing holds, idle for a week or more. | CI: stale-branches.yml | `test_stale_branches.py` | — |
 | `scripts/dev/tested_tree.py` | dev | Say whether a CI run would test a tree that a green PR run already tested. | CI: ci.yml | `test_tested_tree.py` | — |
 | `scripts/dev/tighten_ratchets.py` | dev | Lower every ratchet allowlist entry to what its file is today. | prek hook (every commit) | — | — |
 | `scripts/dev/type_check.py` | dev | Type-check the Python a change can affect, with pyright. | prek hook (every commit) | `test_type_check.py` | — |
@@ -108,12 +101,11 @@ The sections below split them by **how each one is run**, which is derived from 
 
 ## Run by hand
 
-32 script(s) — a person runs it.
+31 script(s) — a person runs it.
 
 | Script | Directory | What it does | Reached by | Tests | Exit codes |
 |---|---|---|---|---|---|
 | `scripts/dev/fanout_lib/autoland.py` | dev | Say who each finished fan-out batch's open PR waits on. It lands nothing. | no automated caller in the tree | `test_fanout_autoland.py` | — |
-| `scripts/validate/cluster_dry_run.py` | validate | Dry-run the branch's k8s render against the live API server, with no secret decrypted. | no automated caller in the tree | — | — |
 | `scripts/dev/deploy_ui_preview.py` | dev | Serve this checkout's deploy page with live data, so a page change can be seen before a merge. | no automated caller in the tree | `test_deploy_ui_preview.py` | — |
 | `scripts/dev/duplicate_tests.py` | dev | List the test functions whose bodies are identical, grouped. | no automated caller in the tree | `test_duplicate_tests.py` | — |
 | `scripts/backup/etcd_restore_drill.sh` | backup | prove an off-box etcd snapshot actually restores, without an outage. | host_inputs.py (a person runs it) | — | — |
@@ -121,12 +113,14 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/fanout.py` | dev | The issue-fanout tooling: place batches, wait on them, run a review unit, sum the reviews. | clean.py (a person runs it) | — | — |
 | `scripts/diagnostics/flux_wait.py` | diagnostics | The `flux` source for cc-wait: one Flux Kustomization, Ready at an expected commit. | no automated caller in the tree | — | — |
 | `scripts/dev/label_worktree.py` | dev | Label this worktree with what it works on, for a worktree whose name Claude Code chose. | no automated caller in the tree | `test_label_worktree.py` | — |
+| `scripts/deploy_tools/land.py` | deploy_tools | Follow a merged PR through to a verified deploy, in one invocation. | land.sh (a person runs it) | — | — |
+| `scripts/deploy_tools/land.sh` | deploy_tools | the entry point every doc, skill and hook names; it execs land.py beside it. | fragments_deploy.py (a person runs it) | — | [0, 1, 64, 75, 77](#scriptsdeploy_toolslandsh) |
 | `scripts/deploy_tools/land_lib/land_probe.py` | deploy_tools | The `land` source for cc-wait: one detached landing's state, read from its log. | no automated caller in the tree | `test_land_probe.py` | — |
 | `scripts/diagnostics/landing_clear.py` | diagnostics | The `landing-clear` source for cc-wait: whether anything in CLAUDE.md's *When to wait* blocks. | no automated caller in the tree | `test_landing_clear.py` | — |
 | `scripts/backup/longhorn_reap.py` | backup | Delete Longhorn Backup and Snapshot objects that no RecurringJob will ever prune. | backups.py (a person runs it) | — | — |
 | `scripts/dev/new_k8s_service.py` | dev | Scaffold a k3s service role from its name, image and port, instead of copying a sibling. | no automated caller in the tree | `test_new_k8s_service.py` | — |
 | `scripts/dev/pipeline_timeline.py` | dev | Join each merged PR's stage timestamps into one row, and keep a dated snapshot of them. | no automated caller in the tree | `test_pipeline_timeline.py` | — |
-| `scripts/diagnostics/postflight.py` | diagnostics | Verify the post-deploy setup that Ansible can't do (docs/recovery/host-bring-up.md §9). | no automated caller in the tree | `test_postflight.py` | — |
+| `scripts/diagnostics/postflight.py` | diagnostics | Verify the post-deploy setup that no deploy can do (docs/recovery/host-bring-up.md §9). | no automated caller in the tree | `test_postflight.py` | — |
 | `scripts/dev/pr_changed_files.sh` | dev | List the files a pull request changes, and say whether its scoped CI run can be trusted. | no automated caller in the tree | — | — |
 | `scripts/backup/purge_hidden_versions.py` | backup | Delete the hidden versions of pruned Longhorn objects in the B2 weekly bucket now. | no automated caller in the tree | `test_purge_hidden_versions.py` | — |
 | `scripts/validate/refresh_vendored_schemas.py` | validate | Re-download the vendored JSON schemas this repo checks rendered config against. | no automated caller in the tree | `test_refresh_vendored_schemas.py` | — |
@@ -135,9 +129,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/run_as_cron.sh` | dev | run a command in the environment cron actually gives it. | no automated caller in the tree | `test_run_as_cron.py` | — |
 | `scripts/deploy_tools/runbook_gates.py` | deploy_tools | Run one runbook's stop conditions in order, exit code naming the first failure. | etcd_restore.py (a person runs it) | — | [0, 64, 69](#scriptsdeploy_toolsrunbook_gatespy) |
 | `scripts/freshrss/scrape_feed.py` | freshrss | Find a feed source for a site without RSS, and check FreshRSS XPath scraping rules. | no automated caller in the tree | `test_scrape_feed.py` | — |
-| `scripts/backup/seed_volume_backup.py` | backup | Give one Longhorn volume its first backup now, instead of waiting for its recurring job. | no automated caller in the tree | — | — |
 | `scripts/z2m/set_device_option.sh` | z2m | set one Zigbee2MQTT device option over MQTT and confirm it applied. | no automated caller in the tree | `test_set_device_option.py` | — |
-| `scripts/renderer/standalone_map.py` | renderer | Write the standalone-value guard's key map from a placeholder render. | no automated caller in the tree | — | — |
 | `scripts/diagnostics/storage_smoke.py` | diagnostics | Prove Longhorn can bind a volume on a new cluster, by binding one and removing it. | no automated caller in the tree | `test_storage_smoke.py` | — |
 | `scripts/diagnostics/ui_login.py` | diagnostics | Mint a Playwright storage-state file holding a logged-in Authelia session. | ui_mcp.sh (a person runs it) | `test_ui_login.py` | — |
 | `scripts/diagnostics/ui_mcp.sh` | diagnostics | Launch @playwright/mcp against this homelab's LAN routes. | no automated caller in the tree | — | — |
@@ -147,17 +139,17 @@ The sections below split them by **how each one is run**, which is derived from 
 
 ## Exit codes
 
-15 entry point(s) declare a contract in `scripts/lib/exit_codes.py`, which is where these tables are rendered from. Every other script here exits 0 or non-zero and says nothing more; 64 is a usage error and 75 a temporary failure wherever they appear, because each family names the same spine.
+14 entry point(s) declare a contract in `scripts/lib/exit_codes.py`, which is where these tables are rendered from. Every other script here exits 0 or non-zero and says nothing more; 64 is a usage error and 75 a temporary failure wherever they appear, because each family names the same spine.
 
 
 ### `scripts/deploy_tools/land.sh`
 
 | Exit | Name | Meaning | What to do |
 |---|---|---|---|
-| 0 | `LAND_SETTLED` | deployed and settled or with a declared outage, or nothing to deploy. | — |
+| 0 | `LAND_SETTLED` | deployed and settled, or nothing to deploy. | — |
 | 1 | `LAND_FAILED` | CI red or unproven, a change needing a hand, a tag no k8s entry declares, a held or failed promotion, a failed health gate, or a PR closed, conflicting or with red CI. | — |
 | 64 | `LAND_BAD_ARGS` | the command line is wrong. | — |
-| 75 | `LAND_GAVE_UP` | gave up waiting — a budget elapsed, no promotion covered the merge in time, the health gate could not read its store, or no host package containing the merge is published, or another landing of the PR is live, so no landing started. | — |
+| 75 | `LAND_GAVE_UP` | gave up waiting — a budget elapsed, no promotion covered the merge in time, the health gate could not grade, or no host package containing the merge is published, or another landing of the PR is live, so no landing started. | — |
 | 77 | `LAND_NEEDS_APPROVAL` | the landing policy needs the operator's approval of the head, and nothing merged. | — |
 
 ### `scripts/deploy_tools/await_ci.py`
@@ -187,6 +179,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | 0 | `PROBE_OK` | the probe read its source and observed nothing wrong. | — |
 | 1 | `PROBE_FAILED` | the probe read its source and observed a bad verdict. | The lines above the verdict name what failed. |
 | 3 | `PROBE_NOT_APPLICABLE` | `health`: the tag names nothing to check, so a deploy gate skips it. | — |
+| 4 | `PROBE_ROLLING` | `health`: a workload's rollout has not finished, and nothing else is wrong. | Ask again once the rollout has had time to finish. One that never finishes keeps this code. |
 | 64 | `PROBE_USAGE_ERROR` | an argument the probe cannot act on, so it read nothing. | stderr names the argument and the forms it accepts. Fix the invocation; a retry of the same one never succeeds. |
 | 75 | `PROBE_UNREADABLE` | the probe could not read its source, so it observed nothing. | stderr carries the failed read. Retry once the source answers; this is not a verdict about the thing probed. |
 
@@ -196,7 +189,7 @@ The sections below split them by **how each one is run**, which is derived from 
 |---|---|---|---|
 | 0 | `FANOUT_PLACE_OK` | `launch`: every batch launched with every issue claimed. `status`: every batch is running unthrottled, done, landed or cleaned. | — |
 | 1 | `FANOUT_PLACE_FAILED` | `launch`: refused before placing (a claim holder, a live batch, an issue fetch or label, a solo-only or shared-file issue), or a batch failed to launch. `status`: a batch is parked, needs-input, no-pr, no-verdict, no-report or throttled. `stop`: a stop timed out or failed, or a release failed. `stop`, `abandon` and `resume`: the run has no such batch. | stderr names the refusal; for `status`, read the batch's line. |
-| 3 | `FANOUT_PLACE_NOTHING_PLACED` | `launch` placed nothing: no host had headroom, the ssh budget or the live-batch cap refused, or every issue's claim was refused. | — |
+| 3 | `FANOUT_PLACE_NOTHING_PLACED` | `launch` placed nothing: no host had headroom, the live-batch cap refused, or every issue's claim was refused. | — |
 | 4 | `FANOUT_PLACE_NO_HOST_READABLE` | no host's headroom could be read. | — |
 | 5 | `FANOUT_PLACE_BATCH_FAILED` | `status`: a batch failed: its unit exited non-zero or its session set is_error. | Read the stderr tail on the batch's line. |
 | 6 | `FANOUT_PLACE_NO_SIGNING_HOST` | no candidate host signs commits GitHub verifies, or the registered signing keys could not be read. | — |
@@ -267,14 +260,6 @@ The sections below split them by **how each one is run**, which is derived from 
 | 3 | `RENOVATE_REBASE_SOAKING` | the PR is still soaking, or under --retick its soak status does not read SUCCESS, so nothing was written. | — |
 | 64 | `RENOVATE_REBASE_BAD_ARGS` | the arguments are not one PR number and an optional --retick. | — |
 
-### `scripts/dev/renovate_branch_sweep.py`
-
-| Exit | Name | Meaning | What to do |
-|---|---|---|---|
-| 0 | `RENOVATE_SWEEP_OK` | the report printed; an empty orphan set is the healthy answer. | — |
-| 2 | `RENOVATE_SWEEP_GH_FAILED` | `gh` or `git` failed, or no open Dependency Dashboard was found. | — |
-| 64 | `RENOVATE_SWEEP_BAD_ARGS` | the command line is wrong. | — |
-
 ### `scripts/renderer/homelab_render.py`
 
 | Exit | Name | Meaning | What to do |
@@ -335,7 +320,7 @@ uv run python scripts/docs/doc_values.py   # rewrite, exit 1 if a doc changed
 
 ```
 fanout.py place read
-fanout.py place launch --batch 1345,1386 [--batch 1288] [--host daniel-box] [--no-review]
+fanout.py place launch --batch 1345,1386 [--batch 1288] [--host daniel-box]
 fanout.py place status <run-id>
 fanout.py board
 fanout.py probe [--describe] <run-id>...

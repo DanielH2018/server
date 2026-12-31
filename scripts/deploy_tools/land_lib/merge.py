@@ -92,7 +92,7 @@ from deploy_tools.land_lib.pr_json import CommitMessage
 from deploy_tools.land_lib.core import landing_actions as act
 from deploy_tools.land_lib.core import landing_machine
 from deploy_tools.land_lib.core.landing_actions import Die, End
-from deploy_tools.land_lib.core.landing_state import Ci, LandingState, Setup
+from deploy_tools.land_lib.core.landing_state import Ci, LandingState, Setup, State
 from deploy_tools.land_lib.transitions import CHECKS
 
 
@@ -238,9 +238,17 @@ def _refuse_private_repo(ln: Landing) -> None:
 
 
 def arm_merge(ln: Landing) -> None:
-    """Check this PR and leave it for await_merge to merge, unless it is already merged."""
+    """Check this PR and leave it for await_merge to merge, unless it is already merged.
+
+    The landing enters `armed` only once it has read the PR, so a landing stopped at that read
+    writes no state record and the PR's earlier ending stands. A re-run of a merged PR stamps
+    the merge here, so a stop at any later point still names a re-run.
+    """
     pr = ln.opts.pr
     view = ln.view("state,title,body,reviewDecision")
+    if view.get("state") == "MERGED":
+        ln.ledger.t_merged = ln.tools.clock()
+    ln.transitions.enter(State.ARMED)
     if view.get("state") == "MERGED":
         say("already merged; --arm-merge is a no-op")
         return

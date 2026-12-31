@@ -1121,17 +1121,17 @@ a linked worktree that holds an older copy of a `k8s/`, `estate/` or `scripts/` 
 primary checkout. Rebasing the worktree onto `origin/master` also clears it. `land.sh` runs the probe as a subprocess, so the
 hook never sees the gate above.
 
-A gate that could not read is not a failed gate. `probe.py health` exits 75
+A gate that could not grade is not a failed gate. `probe.py health` exits 75
 (`PROBE_UNREADABLE`) when it cannot reach the store it reads, such as Traefik answering `no
-available server` while Prometheus rolls. The workload was not graded, healthy or not. When no
-other tag reads unhealthy, or only on inputs the PR declared (*A PR that stops a workload on
-purpose*), `land.sh` asks the gate again every 30 seconds for up to 5
-minutes (`health_verdict.GATE_RETRY_S`). The PRs that hit this roll the store
-themselves, and the store's roll takes about 30s. Only a store still unreadable after that
-ends the landing `deferred`, exit 75, cause `gate-unreadable`, with
-`outcome.UNREADABLE_GATE_NOTE`. No tick gates
-health, so `cc-wait land` reports this deferral as `gave-up`: re-run `land.sh` to grade the
-deploy. PR [#5533](https://github.com/DanielH2018/server/pull/5533)'s landing read `unhealthy` this way on 2026-10-18 while its pod was `1/1
+available server` while Prometheus rolls. It exits 75 as well when master moved while the gate
+ran, so that the gate's tree holds an older role definition than `origin/master`. The workload
+was not graded, healthy or not. When no other tag reads unhealthy, `land.sh` asks the gate
+again every 30 seconds for up to 5 minutes (`health_verdict.GATE_RETRY_S`). Each ask takes a
+new snapshot at the `origin/master` it reads then. The PRs that hit an unreadable store roll
+it themselves, and the store's roll takes about 30s. Only a gate that still cannot grade
+after that ends the landing `deferred`, exit 75, cause `gate-unreadable`, with
+`outcome.UNREADABLE_GATE_NOTE`; the lines above it say why. No tick gates health, so
+`cc-wait land` reports this deferral as `gave-up`: re-run `land.sh` to grade the deploy. PR [#5533](https://github.com/DanielH2018/server/pull/5533)'s landing read `unhealthy` this way on 2026-10-18 while its pod was `1/1
 Running`. Before the retry, 29 landings in the 14 days to 2026-11-09 deferred on an
 unreadable store, and 22 of them were never re-run.
 
@@ -1149,8 +1149,7 @@ its tree's HEAD, so a gate pinned to the merge commit deferred on every re-run o
 commit touched a landed role. The tip can carry a role change `promote` has not applied
 yet. The gate then grades the live workload against that newer definition, which the probe
 would otherwise refuse to grade at all. When master moves while the gate runs, the probe still
-refuses, and the landing ends `deferred`, cause `gate-stale`, with `outcome.STALE_GATE_NOTE`
-rather than the store wording. `cc-wait land` reports that deferral as `gave-up` too: re-run `land.sh`.
+refuses, and the next ask gates from the newer tip.
 
 ### An unhealthy tag the PR's diff did not reach
 
@@ -1170,51 +1169,6 @@ reach (`land_lib/health_verdict.py:health`).
 - **A widened changed set never sets the cause.** It gates every tag because no digests could
   be compared, so the PR's paths are the only evidence. The line says which unhealthy tags no
   path of the PR names, and the log says why the set widened.
-
-### A PR that stops a workload on purpose
-
-A drill, or a migration that holds a service at 0 replicas, fails the health gate by design. The
-PR declares it with one line per failing input, in the message of any of its commits. Push the
-line before the first `land.sh` of the PR, because a later one does not count:
-
-```text
-Intended-Outage: <tag> <input>
-```
-
-- `<tag>` is the deploy tag the gate reads as failing.
-- `<input>` is an alert's name, such as `PVCFull`, or the `instance` of a probe that
-  reads 0, such as `http://airflow-scheduler.homelab.svc.cluster.local:8974/health`. A failing
-  `probe.py health <tag>` prints each name on its `PROBE-FAILING:` line
-  (`scripts/lib/failing_inputs.py`).
-- The gate fails on a critical alert, a `verify="true"` alert, and a probe. Any other warning
-  alert never fails it and needs no line. `AirflowSchedulerDown` is one: the drill that fires it
-  declares the probe.
-
-When the declared inputs are the only ones failing, the landing ends `intended-outage`, exit 0,
-and the line names each input it saw. It ends `settled` when nothing failed. It stays
-`unhealthy` when any other input fails, on that tag or another
-(`scripts/deploy_tools/tests/land_deploy/test_land_gate_grade_properties.py::test_a_landing_is_green_only_when_every_failing_input_is_declared`).
-
-- **Some failures cannot be declared.** A rollout that did not finish, a probe that stopped
-  reporting and a container on the Pi print no `PROBE-FAILING:` line.
-- **A line added after the PR's first landing attempt never counts.** The `VERDICT:` line names
-  each one it ignored
-  (`scripts/deploy_tools/tests/land_deploy/test_land_gate_grade.py::test_a_line_added_after_an_unhealthy_landing_is_refused_by_name`).
-  Any landing is an attempt, one that ended before the merge included. A line the first attempt
-  held still counts after a rebase.
-- **A commit status records each attempt.** Before any other step, a landing posts
-  `homelab/landing-attempt/<pr>` on the PR's head (`land_lib/first_attempt.py`). GitHub stamps
-  the time, and its API cannot edit or delete a status, so the PR's author can add a later record
-  but cannot move the first. A landing that cannot post it ends `refused`.
-- **The gate reads the first record only when it needs one.** That is when a tag failed and the
-  PR's commits carry a line. It looks on every head GitHub's activity log lists for the branch,
-  so a force-push hides none. When the commits or the record cannot be read, no line counts, and
-  the `VERDICT:` line says why.
-- **The declaration does not reach the soak.** A declared alert that is critical or
-  `verify="true"` can still fail `flux/soak`, which ends the landing `deploy-failed` before the
-  gate runs.
-- **`intended-outage` is not `settled`.** A later landing that ends with it does not clear an
-  earlier `unhealthy` landing of the tags it gated on the deploy UI (`outcome.REGRADED_BY`).
 
 ### What the gate catches that promote's verdict and the soak do not
 
@@ -1239,11 +1193,10 @@ middleware before the backend is reached, and 19 dead Grafana panels sat behind 
 
 `deferred` (`LAND_GAVE_UP`, exit 75) means the landing gave up waiting and a re-run of
 `land.sh` completes it: no promotion covered the merge commit in time (cause `promote-timeout`),
-a host's package is not yet applied, or the health gate could not read its store (cause
-`gate-unreadable`) or found its tree older than `origin/master` (cause `gate-stale`; see *The
-health gate*). A host deferral whose updater timer is not armed, or not due inside the wait,
-carries cause `updater-not-due`. `cc-wait land` ends the wait as `gave-up`, exit 3, for each
-of those four causes, read from the `LAND-RESULT:` line rather than the note beside it. It ends
+a host's package is not yet applied, or the health gate could not grade a workload (cause
+`gate-unreadable`; see *The health gate*). A host deferral whose updater timer is not armed, or
+not due inside the wait, carries cause `updater-not-due`. `cc-wait land` ends the wait as
+`gave-up`, exit 3, for each of those three causes, read from the `LAND-RESULT:` line rather than the note beside it. It ends
 the wait as `deferred`, exit 4, for any other.
 
 **Read every remediation line, not the first one.** One PR can reach two of these at once, for
