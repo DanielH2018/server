@@ -401,8 +401,8 @@ def _mentions_a_shell_template(tree: ast.Module) -> bool:
     """Whether `tree` holds a `.sh.j2` string or names a template resolver.
 
     Every clause below needs one or the other, and most test modules have neither, so one walk
-    here spares them the scope-by-scope descent: ~4s of the static-ratchet-tests hook over
-    ~1400 modules. It reads the parsed constants rather than the source text, because
+    here spares them the scope-by-scope descent: ~4s over ~1400 modules. It reads the
+    parsed constants rather than the source text, because
     `"drill.sh" ".j2"` is one `.sh.j2` constant that no substring of the text spells.
     """
     for node in nodes(tree):
