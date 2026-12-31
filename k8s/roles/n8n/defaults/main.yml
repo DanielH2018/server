@@ -4,6 +4,11 @@ k8s_autodeploy_reason: "two reasons: (1) probe-less n8n-runners sub-deployment; 
 # Snapshotted before each revision because an n8n update runs a one-way database migration.
 k8s_autodeploy_snapshot_pvcs: [n8n-data]
 
+# n8n's own image, at the `stable` channel tag with a digest beside it. Dockerfile-runners.j2
+# holds why it is a channel and not a version, and the runners' `FROM` moves in lockstep with
+# this line. Every digest bump appends a row to base-pin-history.tsv.
+n8n_k8s_image: n8nio/n8n:stable@sha256:159f0a34add1ebc16dfc788997f2c2d7efafc505527ce735564245520df7d7b4
+
 n8n_k8s_cpu_limit: "2"
 n8n_k8s_mem_limit: 2048Mi
 n8n_k8s_cpu_request: "100m"
@@ -60,14 +65,12 @@ flux_cronjob_gates:
 # http://n8n:5679.
 n8n_k8s_broker_port: 5679
 
-# The budget of `n8n-prepull`. It covers both images pulled one after the other from a slow GHCR.
+# The budget of `n8n-prepull`. It covers both images pulled one after the other from a slow registry.
 flux_prepull_timeout: 3600s
 
-# No upstream tag carries the extra JS package or the runners config file. The Dockerfiles' FROM
-# lines are what moves, and Renovate's dockerfile manager watches those.
+# The runners alone are built: no upstream tag carries the extra JS package or the runners config
+# file. The Dockerfile's FROM line is what moves, and Renovate's dockerfile manager watches it.
 image_builder_builds:
-  - image_builder_name: n8n
-    image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
   - image_builder_name: n8n-runners
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile-runners.j2') }}"
     # The key must be the exact path the Dockerfile COPY names; the ConfigMap mount puts each key at

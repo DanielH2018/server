@@ -294,12 +294,12 @@
     },
     {
       "customType": "regex",
-      "description": "The fuzzball package both n8n images install: `npm install -g fuzzball@X.Y.Z` (#2213) and `pnpm add fuzzball@X.Y.Z` (#5391). The built-in npm manager reads package.json only, so one regex manager over both files moves both pins in one PR.",
+      "description": "The fuzzball package the n8n runners image installs: `pnpm add fuzzball@X.Y.Z` (#5391). The built-in npm manager reads package.json only, so a regex manager reads the Dockerfile line.",
       "managerFilePatterns": [
-        "/(^|/)k8s/roles/n8n/templates/Dockerfile(-runners)?\\.j2$/"
+        "/(^|/)k8s/roles/n8n/templates/Dockerfile-runners\\.j2$/"
       ],
       "matchStrings": [
-        "(?:npm install -g|pnpm add) fuzzball@(?<currentValue>[\\d.]+)"
+        "pnpm add fuzzball@(?<currentValue>[\\d.]+)"
       ],
       "depNameTemplate": "fuzzball",
       "datasourceTemplate": "npm"
@@ -492,13 +492,16 @@
       "pinDigests": false
     },
     {
-      "description": "Digest bumps on the k8s plane automerge after a 3-day soak, because about half the `*_image` pins sit on a digest and 20 on a mutable tag where only a digest bump can be offered. The denylist (`k8s_autodeploy`) is the safety boundary, and tests/deploy/test_channel_tag_digest_pins_stay_off_autodeploy.py holds the DECIDED marker for channel-tag pins (#1524). pinDigest sits beside digest (#2481), because it changes no content. A digest with no timestamp (GHCR, lscr.io, channel tags) cannot be aged, so `timestamp-optional` raises it unsoaked and `promote`'s verification is its only check (#3368). ENFORCED: the `no-timestamp-` rows of scripts/tests/test_renovate_package_rules.py.",
+      "description": "Digest bumps on the k8s plane automerge after a 3-day soak, because about half the `*_image` pins sit on a digest and 20 on a mutable tag where only a digest bump can be offered. The denylist (`k8s_autodeploy`) is the safety boundary, and tests/deploy/test_channel_tag_digest_pins_stay_off_autodeploy.py holds the DECIDED marker for channel-tag pins (#1524). pinDigest sits beside digest (#2481), because it changes no content. A digest with no timestamp (GHCR, lscr.io, channel tags) cannot be aged, so `timestamp-optional` raises it unsoaked and `promote`'s verification is its only check (#3368). ENFORCED: the `no-timestamp-` rows of scripts/tests/test_renovate_package_rules.py. `n8nio/n8n` stays out: its runners are a `FROM` pin this rule does not match, and the two must open in one PR.",
       "matchManagers": [
         "custom.regex"
       ],
       "matchFileNames": [
         "k8s/roles/**",
         "k8s/vars.yml"
+      ],
+      "matchPackageNames": [
+        "!n8nio/n8n"
       ],
       "matchUpdateTypes": [
         "digest",
@@ -1049,7 +1052,7 @@
       "automerge": false
     },
     {
-      "description": "n8n and its task runners are pinned twice, in k8s/roles/n8n/templates/Dockerfile.j2 and Dockerfile-runners.j2, and must move in lockstep, because a split fails every Code-node workflow at runtime. One group means one PR. NO automerge: these are built images with `k8s_autodeploy: false`. Both FROMs pin the `stable` channel tag with a digest, so a diff shows no version and PR #1440 proposed a downgrade through nine green checks (#1493). THE MANUAL HALF: resolve each new digest to its `org.opencontainers.image.version` label and append a row to k8s/roles/n8n/base-pin-history.tsv, which scripts/tests/test_renovate_dockerfiles.py requires.",
+      "description": "n8n and its task runners are pinned twice, in `n8n_k8s_image` (k8s/roles/n8n/defaults/main.yml) and in the FROM of k8s/roles/n8n/templates/Dockerfile-runners.j2, and must move in lockstep, because a split fails every Code-node workflow at runtime. One group means one PR. NO automerge: n8n is `k8s_autodeploy: false`. Both pins name the `stable` channel tag with a digest, so a diff shows no version and PR #1440 proposed a downgrade through nine green checks (#1493). THE MANUAL HALF: resolve each new digest to its `org.opencontainers.image.version` label and append a row to k8s/roles/n8n/base-pin-history.tsv, which scripts/tests/test_renovate_dockerfiles.py requires.",
       "matchDatasources": [
         "docker"
       ],
@@ -1064,12 +1067,12 @@
       "automerge": false
     },
     {
-      "description": "fuzzball, the one npm package the n8n image installs (#2213). Its own group, because a base digest bump carries the base-pin-history.tsv finish and a fuzzball bump does not. NO automerge, and the `k8s_autodeploy: false` marker follows the build coupling onto n8n (#1963).",
+      "description": "fuzzball, the one npm package the n8n runners image installs (#2213). Its own group, because a base digest bump carries the base-pin-history.tsv finish and a fuzzball bump does not. NO automerge, and the `k8s_autodeploy: false` marker follows the build coupling onto n8n (#1963).",
       "matchManagers": [
         "custom.regex"
       ],
       "matchFileNames": [
-        "k8s/roles/n8n/templates/Dockerfile.j2"
+        "k8s/roles/n8n/templates/Dockerfile-runners.j2"
       ],
       "matchDatasources": [
         "npm"
