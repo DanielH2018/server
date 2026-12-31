@@ -17,7 +17,7 @@ groups:
           severity: critical
           service: '{{ $labels.service }}'
         annotations:
-          summary: '{{ $labels.service }}: the probe is failing.'
+          summary: '{{ $labels.service }}: it does not answer its check.'
           description: >-
             blackbox_exporter's {{ $labels.module }} probe of {{ $labels.instance }} has failed for
             2 minutes. Read probe_http_status_code or probe_dns_lookup_time_seconds for this
@@ -31,7 +31,7 @@ groups:
           severity: warning
           service: '{{ $labels.service }}'
         annotations:
-          summary: '{{ $labels.service }}: the probe is failing.'
+          summary: '{{ $labels.service }}: it does not answer its check.'
           description: >-
             blackbox_exporter's {{ $labels.module }} probe of {{ $labels.instance }} has failed
             for 2 minutes. Read probe_http_status_code for this instance when the module is an

@@ -1,15 +1,15 @@
-CRITICAL: daniel-box: SystemdUnitsFailed (nut-monitor.service) has fired as a warning for 48 hours.
-Fix the warning SystemdUnitsFailed for daniel-box, which has fired for 48 hours; the Karma link lists it with its own description and runbook. This page resolves when the warning does. A warning that holds by design takes the rule label escalate: "false".
+CRITICAL: daniel-box: SystemdUnitsFailed (nut-monitor.service) is still not fixed after 2 days.
+It began as a warning, which does not ring your phone. The Karma link shows what is wrong and what to do. This page ends when the warning does.
 Started Tue Nov 17, 3:00 AM CST
 Runbook: https://docs.example.com/monitoring/alerting/alert-runbooks/#warningunresolved
 
-CRITICAL: daniel-box: SystemdUnitsFailed (homelab-claude-pipeline-timeline.service) has fired as a warning for 48 hours.
-Fix the warning SystemdUnitsFailed for daniel-box, which has fired for 48 hours; the Karma link lists it with its own description and runbook. This page resolves when the warning does. A warning that holds by design takes the rule label escalate: "false".
+CRITICAL: daniel-box: SystemdUnitsFailed (homelab-claude-pipeline-timeline.service) is still not fixed after 2 days.
+It began as a warning, which does not ring your phone. The Karma link shows what is wrong and what to do. This page ends when the warning does.
 Started Tue Nov 17, 3:00 AM CST
 Runbook: https://docs.example.com/monitoring/alerting/alert-runbooks/#warningunresolved
 
-CRITICAL: daniel-server: SystemdUnitsFailed (nut-monitor.service) has fired as a warning for 48 hours.
-Fix the warning SystemdUnitsFailed for daniel-server, which has fired for 48 hours; the Karma link lists it with its own description and runbook. This page resolves when the warning does. A warning that holds by design takes the rule label escalate: "false".
+CRITICAL: daniel-server: SystemdUnitsFailed (nut-monitor.service) is still not fixed after 2 days.
+It began as a warning, which does not ring your phone. The Karma link shows what is wrong and what to do. This page ends when the warning does.
 Started Tue Nov 17, 3:00 AM CST
 Runbook: https://docs.example.com/monitoring/alerting/alert-runbooks/#warningunresolved
 

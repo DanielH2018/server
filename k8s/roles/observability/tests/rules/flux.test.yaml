@@ -372,7 +372,7 @@ tests:
                 Flux applies nothing that homelab in flux-system owns, and zot deletes no old image
                 meanwhile. If its role sets flux_suspend, land the PR that removes it; otherwise it
                 was suspended by hand, and its resume is in docs/deploy/flux-deploy-plane.md.
-              runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/
+              runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/#stopping-one-service-flux_suspend
 
   # Resumed: suspended for 23h56m, then resumed, which drops the `suspended` label. The 10m
   # window still holds the suspended series at 24h, so only the `unless` on the resumed

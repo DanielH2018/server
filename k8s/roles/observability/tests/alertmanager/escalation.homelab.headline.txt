@@ -1,1 +1,1 @@
-daniel-box: SystemdUnitsFailed (nut-monitor.service) has fired as a warning for 48 hours. (3 alerts)
+daniel-box: SystemdUnitsFailed (nut-monitor.service) is still not fixed after 2 days. (3 alerts)

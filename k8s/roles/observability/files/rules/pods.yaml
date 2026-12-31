@@ -40,8 +40,7 @@ groups:
             namespace.
       # A restart reads up 0 for a scrape or two and the pod has no readinessProbe, so the 10m hold
       # rides it out.
-      # templates/config/alertmanager.yml.j2 inhibits ScrapeTargetDown{job="autofix-bridge"} while this
-      # fires.
+      # ScrapeTargetDown leaves the autofix-bridge job out, so this rule alone pages it.
       - alert: AutofixBridgeDown
         expr: up{job="autofix-bridge"} == 0 or absent(up{job="autofix-bridge"})
         for: 10m

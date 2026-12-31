@@ -1,10 +1,10 @@
-CRITICAL: longhorn: volume jellyfin-config is degraded.
-jellyfin-config has fewer healthy replicas than it asks for. Read `kubectl -n longhorn-system get volumes.longhorn.io` for its robustness.
+CRITICAL: longhorn: volume jellyfin-config has only one good copy.
+The app still runs. Longhorn makes the second copy again by itself once both servers are up. If this lasts an hour, check both servers and their free disk space.
 Started Sat Oct 24, 9:03 AM CDT
 
-CRITICAL: longhorn: volume sonarr-config is degraded.
-sonarr-config has fewer healthy replicas than it asks for. Read `kubectl -n longhorn-system get volumes.longhorn.io` for its robustness.
+CRITICAL: longhorn: volume sonarr-config has only one good copy.
+The app still runs. Longhorn makes the second copy again by itself once both servers are up. If this lasts an hour, check both servers and their free disk space.
 Started Sat Oct 24, 9:05 AM CDT
-Runbook: https://docs.example.com/recovery/longhorn-disaster-recovery/
+Runbook: https://docs.example.com/monitoring/alerting/alert-runbooks/#longhornvolumedegraded
 
 Karma: https://karma.daniel-hunter.com/?q=alertname%3DLonghornVolumeDegraded&q=service%3Dlonghorn

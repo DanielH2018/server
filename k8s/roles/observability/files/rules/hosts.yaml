@@ -429,6 +429,7 @@ groups:
             {{ $labels.mountpoint }} on {{ $labels.origin }} is read-only, which is an SD card
             remounting itself after an I/O error. Every other arm stays green through it. A reboot
             does not come back from it.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pifilesystemreadonly
       # `for: 10m` is ScrapeTargetDown's floor.
       # hosts: [daniel-pi0, daniel-pi5]
       - alert: PiMetricsMissing

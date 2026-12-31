@@ -47,7 +47,7 @@ groups:
             `kubectl -n system-upgrade get plans`, then the Job's pods. A refusing prepare gate that
             outlasts the Job deadline ends here too. docs/recovery/upgrades/k3s-upgrade.md says how to clear the hold
             and retry.
-          runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/
+          runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/#after-merging-the-pin
       # daniel-pi5's Job (the Plan `k3s-pi`). Its service is the host, so it stops no deploy.
       - alert: K3sUpgradeJobFailed
         expr: >-
@@ -86,7 +86,7 @@ groups:
             left one node behind, or has been absent, so the skew cannot be judged. Read
             `kubectl get nodes`, then `kubectl -n system-upgrade get plans`.
             docs/recovery/upgrades/k3s-upgrade.md says how to finish or retry it.
-          runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/
+          runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/#pause-and-resume
       # daniel-pi5 upgrades last and may be off when a bump lands, so it gets a day. The [30m]
       # window keeps the hold across a restart of kube-state-metrics.
       - alert: K3sNodeVersionSkew

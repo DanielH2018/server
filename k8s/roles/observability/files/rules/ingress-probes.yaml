@@ -16,10 +16,11 @@ groups:
           severity: critical
           service: '{{ $labels.service }}'
         annotations:
-          summary: '{{ $labels.service }}: the ingress probe is failing.'
+          summary: '{{ $labels.service }}: its page does not answer as it should.'
           description: >-
-            Read probe_http_status_code for {{ $labels.instance }}, then the workload's log.
-            blackbox_exporter's {{ $labels.module }} probe has failed for 2 minutes.
+            If this is authelia, no page that asks for a sign-in opens. The {{ $labels.module }}
+            probe of {{ $labels.instance }} has failed for 2 minutes. Read probe_http_status_code
+            for it, then the app's log.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ingressprobefailedcritical
       # The same, for every service outside home-critical and every page behind SSO: that probe
       # stops at Authelia, so its failure says nothing about the service.
@@ -30,7 +31,7 @@ groups:
           severity: warning
           service: '{{ $labels.service }}'
         annotations:
-          summary: '{{ $labels.service }}: the ingress probe is failing.'
+          summary: '{{ $labels.service }}: its page does not answer as it should.'
           description: >-
             blackbox_exporter's {{ $labels.module }} probe of {{ $labels.instance }} has failed for
             2 minutes. A probe behind SSO expects Authelia's 302 and never reaches the backend, so a
@@ -52,7 +53,7 @@ groups:
             from prometheus.yml or renders no target. No ingress probe can fire until the
             series is back.
       # Every target at 0 means the exporter itself is down; a single target at 0 is
-      # ScrapeTargetDown's, and an Alertmanager inhibit holds it back while this fires.
+      # ScrapeTargetDown's, which skips both of the exporter's jobs while this condition holds.
       - alert: BlackboxExporterDown
         expr: max(up{job="blackbox-ingress"}) == 0
         for: 5m

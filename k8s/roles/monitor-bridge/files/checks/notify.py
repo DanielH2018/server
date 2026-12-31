@@ -25,8 +25,8 @@ from verdicts.notify import discord_webhook_ok
 def _discord_webhooks(cfg: Config) -> list[tuple[str, str]]:
     """(label, url) pairs for each configured Discord webhook to verify (skips empties).
 
-    The Alertmanager webhook is Alertmanager's `discord` receiver, the delivery hop for every
-    alert; GitOps/Renovate's carries the
+    The Alertmanager webhook is the one Alertmanager's three receivers post to, the delivery hop
+    for every alert; GitOps/Renovate's carries the
     gitops-deploy rollback alert AND the Renovate agent's digests (whose "alive" marker greens
     regardless of delivery). No other check reads either, so both are verified together.
     """

@@ -39,10 +39,9 @@ groups:
         annotations:
           summary: '{{ $labels.origin }}: the Claude transcript scan found a credential.'
           description: >-
-            {{ $labels.check }} on {{ $labels.origin }} wrote verdict 0 without exit 3: a credential
-            reached a transcript or Loki (exit 1), or the run died before it reported an exit
-            status. As the user after the `@`, run `journalctl --user -u
-            claude-transcript-scan.service`.
+            A password or key may be saved in a Claude log. Find out which one, and replace it if it
+            is real. A scan that crashed gives this alert too. As the user after the `@` in {{
+            $labels.check }}, run `journalctl --user -u claude-transcript-scan.service`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscanfailed
       # hosts: [daniel-box, daniel-server]
       - alert: ClaudeTranscriptScanCouldNotRun
@@ -137,9 +136,8 @@ groups:
           description: >-
             longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
             unavailable backup target, a stale or errored backup, a failed job, or a restore drill
-            that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
-            docs/recovery/longhorn-disaster-recovery.md after it.
-          runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
+            that is overdue. The runbook says what each word in the summary means and what to do.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthfailed
       # One series, so one alert, per volume that failed its restore test and the retry. The
       # series ends only when that volume passes a test. The value is whole days until the last
       # copy that passed a test is deleted: 0 when none is left, -1 when the run could not tell.
@@ -304,7 +302,7 @@ groups:
             minutes (target {{ $labels.target }}). The next attach of that volume fails, and
             Longhorn deletes the pod every ~30s. Clean it up with
             docs/recovery/longhorn-disaster-recovery.md, "A stale iSCSI session blocks an attach".
-          runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
+          runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-stale-iscsi-session-blocks-an-attach
       # hosts: {job: node}
       - alert: IscsiSessionsNotReporting
         expr: |
@@ -474,13 +472,14 @@ groups:
           severity: critical
           service: '{{ $labels.origin }}'
         annotations:
-          summary: '{{ $labels.origin }}: the homelab package reconcile failed, so it holds for a newer version.'
+          summary: >-
+            {{ $labels.origin }}: the last homelab update failed, so it waits for a newer one.
           description: >-
             Read `journalctl -u homelab-updater -u homelab-reconcile` on {{ $labels.origin }} and
             fix the cause. A newer host package installs by itself, once. Otherwise run `sudo
             /usr/lib/homelab/homelab-updater --clear-hold`. homelab_host_reconcile_ok has read 0 for
             15 minutes.
-          runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+          runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#clearing-a-hosts-hold
       # The age is read from homelab_host_reboot_pending_since_seconds, not the file mtime, which
       # every package change rewrites.
       # 691200s is a weekly reboot slot plus a day; the 15m `for` covers the scrapes between boot
@@ -500,11 +499,10 @@ groups:
         annotations:
           summary: '{{ $labels.origin }}: a reboot has been owed for more than 8 days.'
           description: >-
-            Reconcile recorded a reboot-class package change on {{ $labels.origin }} more than 8
-            days ago, and the host has not booted since. Read `journalctl -t weekly-restart` on {{
-            $labels.origin }} and docs/deploy/host-packages.md, "Reboot-pending and
-            activation-pending", then reboot the host.
-          runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+            A package change on {{ $labels.origin }} has waited more than 8 days for a reboot. Read
+            `journalctl -t weekly-restart` there for why the weekly reboot did not run, then reboot
+            the host.
+          runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#hostrebootoverdue
       # Each limit exceeds the longest gap between two of the host's updater fires plus the
       # updater's TimeoutStartSec, as observability_expected_hosts holds it. daniel-pi0's is
       # longer, so it has a copy of its own.
@@ -531,7 +529,7 @@ groups:
             Read `systemctl status homelab-updater.timer` and `journalctl -u homelab-updater` on {{
             $labels.origin }}. No homelab-updater run there has succeeded in 60 minutes, or its
             exporter is up and serves no success timestamp. The runbook lists what leaves it stale.
-          runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+          runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#host-plane-pages
       - alert: HostUpdateStale
         expr: |
           (
@@ -554,7 +552,7 @@ groups:
             Read `systemctl status homelab-updater.timer` and `journalctl -u homelab-updater` on
             daniel-pi0. No homelab-updater run there has succeeded in 25 hours, or its exporter is
             up and serves no success timestamp. The runbook lists what leaves it stale.
-          runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+          runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#host-plane-pages
       # The daniel-pi0 verdicts that need a hold, each the `own_rule` of its check.
       # `for` outlasts the stop an initial_setup apply holds on purpose; wd_keepalive keeps the
       # watchdog meanwhile.

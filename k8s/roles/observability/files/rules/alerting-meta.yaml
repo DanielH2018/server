@@ -176,10 +176,8 @@ groups:
         annotations:
           summary: >-
             {{ $labels.escalated_service }}: {{ $labels.escalated_from }}{{ with or $labels.unit
-            $labels.check }} ({{ . }}){{ end }} has fired as a warning for 48 hours.
+            $labels.check }} ({{ . }}){{ end }} is still not fixed after 2 days.
           description: >-
-            Fix the warning {{ $labels.escalated_from }} for {{ $labels.escalated_service }}, which
-            has fired for 48 hours; the Karma link lists it with its own description and runbook.
-            This page resolves when the warning does. A warning that holds by design takes the rule
-            label escalate: "false".
+            It began as a warning, which does not ring your phone. The Karma link shows what is
+            wrong and what to do. This page ends when the warning does.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved

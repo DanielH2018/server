@@ -51,9 +51,11 @@ groups:
           severity: warning
           service: smartctl-exporter
         annotations:
-          summary: '{{ $labels.instance }}: {{ $labels.device }} has used {{ $value }}% of its rated endurance.'
+          summary: >-
+            {{ $labels.instance }}: {{ $labels.device }} estimates its own wear at {{ $value }}%.
           description: >-
-            The drive is near the writes it is rated for. Plan its replacement.
+            The drive's own estimate of its wear is high. It can pass 100% on a drive that still
+            works. Plan its replacement.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivewearhigh
       # A failed smartctl run leaves the exporter serving its last reading, with the target up.
       # In 21 days of node_exporter history neither drive went 10 minutes without a write.

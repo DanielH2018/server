@@ -111,9 +111,9 @@ tests:
               description: >-
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
                 unavailable backup target, a stale or errored backup, a failed job, or a restore
-                drill that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
-                docs/recovery/longhorn-disaster-recovery.md after it.
-              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
+                drill that is overdue. The runbook says what each word in the summary means and what
+                to do.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthfailed
   # The backup check is red for tier-coverage from minute 1, and a second problem class,
   # etcd-s3, joins at minute 4. The second class opens a second alert, and the bare
   # success arm stays quiet while a detail series names the problem.
@@ -144,9 +144,9 @@ tests:
               description: >-
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
                 unavailable backup target, a stale or errored backup, a failed job, or a restore
-                drill that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
-                docs/recovery/longhorn-disaster-recovery.md after it.
-              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
+                drill that is overdue. The runbook says what each word in the summary means and what
+                to do.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthfailed
       - eval_time: 5m
         alertname: LonghornBackupHealthFailed
         exp_alerts:
@@ -163,9 +163,9 @@ tests:
               description: >-
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
                 unavailable backup target, a stale or errored backup, a failed job, or a restore
-                drill that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
-                docs/recovery/longhorn-disaster-recovery.md after it.
-              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
+                drill that is overdue. The runbook says what each word in the summary means and what
+                to do.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthfailed
           - exp_labels:
               check: longhorn-backup-health
               detail: etcd-s3
@@ -179,9 +179,9 @@ tests:
               description: >-
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
                 unavailable backup target, a stale or errored backup, a failed job, or a restore
-                drill that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
-                docs/recovery/longhorn-disaster-recovery.md after it.
-              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
+                drill that is overdue. The runbook says what each word in the summary means and what
+                to do.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthfailed
 
   # Four volumes failed their restore test and the retry, so each opens its own alert and
   # LonghornBackupHealthFailed stays quiet. One run writes no series at minutes 20 to 29, which
@@ -407,14 +407,13 @@ tests:
               severity: critical
               service: daniel-pi0
             exp_annotations:
-              summary: >-
-                daniel-pi0: the homelab package reconcile failed, so it holds for a newer version.
+              summary: 'daniel-pi0: the last homelab update failed, so it waits for a newer one.'
               description: >-
                 Read `journalctl -u homelab-updater -u homelab-reconcile` on daniel-pi0 and fix the
                 cause. A newer host package installs by itself, once. Otherwise run
                 `sudo /usr/lib/homelab/homelab-updater --clear-hold`. homelab_host_reconcile_ok has
                 read 0 for 15 minutes.
-              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#clearing-a-hosts-hold
 
   - interval: 1m
     input_series:
@@ -433,14 +432,13 @@ tests:
               severity: critical
               service: daniel-box
             exp_annotations:
-              summary: >-
-                daniel-box: the homelab package reconcile failed, so it holds for a newer version.
+              summary: 'daniel-box: the last homelab update failed, so it waits for a newer one.'
               description: >-
                 Read `journalctl -u homelab-updater -u homelab-reconcile` on daniel-box and fix the
                 cause. A newer host package installs by itself, once. Otherwise run
                 `sudo /usr/lib/homelab/homelab-updater --clear-hold`. homelab_host_reconcile_ok has
                 read 0 for 15 minutes.
-              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#clearing-a-hosts-hold
 
   # One rule fires once for each host it holds for, and each alert names its own host. The
   # missing-series arm pairs `up` with the timestamp by host, so daniel-box's series does not
@@ -470,14 +468,13 @@ tests:
               severity: critical
               service: daniel-box
             exp_annotations:
-              summary: >-
-                daniel-box: the homelab package reconcile failed, so it holds for a newer version.
+              summary: 'daniel-box: the last homelab update failed, so it waits for a newer one.'
               description: >-
                 Read `journalctl -u homelab-updater -u homelab-reconcile` on daniel-box and fix the
                 cause. A newer host package installs by itself, once. Otherwise run
                 `sudo /usr/lib/homelab/homelab-updater --clear-hold`. homelab_host_reconcile_ok has
                 read 0 for 15 minutes.
-              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#clearing-a-hosts-hold
           - exp_labels:
               instance: daniel-server
               job: node
@@ -485,14 +482,13 @@ tests:
               severity: critical
               service: daniel-server
             exp_annotations:
-              summary: >-
-                daniel-server: the homelab package reconcile failed, so it holds for a newer version.
+              summary: 'daniel-server: the last homelab update failed, so it waits for a newer one.'
               description: >-
                 Read `journalctl -u homelab-updater -u homelab-reconcile` on daniel-server and fix
                 the cause. A newer host package installs by itself, once. Otherwise run
                 `sudo /usr/lib/homelab/homelab-updater --clear-hold`. homelab_host_reconcile_ok has
                 read 0 for 15 minutes.
-              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#clearing-a-hosts-hold
       - eval_time: 6m
         alertname: HostUpdateStale
         exp_alerts:
@@ -508,7 +504,7 @@ tests:
                 daniel-server. No homelab-updater run there has succeeded in 60 minutes, or
                 its exporter is up and serves no success timestamp. The runbook lists what leaves it
                 stale.
-              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#host-plane-pages
 
   - interval: 1m
     input_series:
@@ -536,7 +532,7 @@ tests:
                 daniel-box. No homelab-updater run there has succeeded in 60 minutes, or
                 its exporter is up and serves no success timestamp. The runbook lists what leaves it
                 stale.
-              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#host-plane-pages
 
   # A success timestamp that follows the clock keeps HostUpdateStale quiet.
   - interval: 1m
@@ -573,7 +569,7 @@ tests:
                 daniel-box. No homelab-updater run there has succeeded in 60 minutes, or
                 its exporter is up and serves no success timestamp. The runbook lists what leaves it
                 stale.
-              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#host-plane-pages
 
   - interval: 1m
     input_series:
@@ -613,7 +609,7 @@ tests:
                 Read `systemctl status homelab-updater.timer` and `journalctl -u homelab-updater` on
                 daniel-pi0. No homelab-updater run there has succeeded in 25 hours, or its exporter
                 is up and serves no success timestamp. The runbook lists what leaves it stale.
-              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#host-plane-pages
 
   - interval: 1m
     input_series:
@@ -649,7 +645,7 @@ tests:
                 Read `systemctl status homelab-updater.timer` and `journalctl -u homelab-updater` on
                 daniel-pi0. No homelab-updater run there has succeeded in 25 hours, or its exporter
                 is up and serves no success timestamp. The runbook lists what leaves it stale.
-              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#host-plane-pages
 
   - interval: 1m
     input_series:
@@ -917,7 +913,7 @@ tests:
                 iqn.2019-10.io.longhorn:pvc-1). The next attach of that volume fails, and
                 Longhorn deletes the pod every ~30s. Clean it up with
                 docs/recovery/longhorn-disaster-recovery.md, "A stale iSCSI session blocks an attach".
-              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
+              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-stale-iscsi-session-blocks-an-attach
       - eval_time: 16m
         alertname: IscsiSessionsNotReporting
         exp_alerts: []
@@ -1127,11 +1123,10 @@ tests:
             exp_annotations:
               summary: 'daniel-box: a reboot has been owed for more than 8 days.'
               description: >-
-                Reconcile recorded a reboot-class package change on daniel-box more than 8 days
-                ago, and the host has not booted since. Read `journalctl -t weekly-restart` on
-                daniel-box and docs/deploy/host-packages.md, "Reboot-pending and activation-pending",
-                then reboot the host.
-              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+                A package change on daniel-box has waited more than 8 days for a reboot. Read
+                `journalctl -t weekly-restart` there for why the weekly reboot did not run, then
+                reboot the host.
+              runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#hostrebootoverdue
 
   # daniel-box's rkhunter scan writes a fresh red verdict, and RkhunterScanFailed fires for it.
   - interval: 1m
@@ -1430,9 +1425,9 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the Claude transcript scan found a credential.'
               description: >-
-                claude-transcript-scan@claude on daniel-box wrote verdict 0 without exit 3: a
-                credential reached a transcript or Loki (exit 1), or the run died before it
-                reported an exit status. As the user after the `@`, run `journalctl --user -u
+                A password or key may be saved in a Claude log. Find out which one, and replace it
+                if it is real. A scan that crashed gives this alert too. As the user after the `@`
+                in claude-transcript-scan@claude, run `journalctl --user -u
                 claude-transcript-scan.service`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscanfailed
           - exp_labels:
@@ -1445,9 +1440,9 @@ tests:
             exp_annotations:
               summary: 'daniel-server: the Claude transcript scan found a credential.'
               description: >-
-                claude-transcript-scan@claude on daniel-server wrote verdict 0 without exit 3: a
-                credential reached a transcript or Loki (exit 1), or the run died before it
-                reported an exit status. As the user after the `@`, run `journalctl --user -u
+                A password or key may be saved in a Claude log. Find out which one, and replace it
+                if it is real. A scan that crashed gives this alert too. As the user after the `@`
+                in claude-transcript-scan@claude, run `journalctl --user -u
                 claude-transcript-scan.service`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetranscriptscanfailed
       - eval_time: 2m

@@ -1,1 +1,1 @@
-@everyone daniel-server: the homelab package reconcile failed, so it holds for a newer version.
+@everyone daniel-server: the last homelab update failed, so it waits for a newer one.

@@ -94,8 +94,10 @@ tests:
         exp_alerts:
           - exp_labels: {device: nvme0, instance: daniel-server, job: smartctl, severity: warning, service: smartctl-exporter}
             exp_annotations:
-              summary: 'daniel-server: nvme0 has used 81% of its rated endurance.'
-              description: "The drive is near the writes it is rated for. Plan its replacement."
+              summary: 'daniel-server: nvme0 estimates its own wear at 81%.'
+              description: >-
+                The drive's own estimate of its wear is high. It can pass 100% on a drive that still
+                works. Plan its replacement.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivewearhigh
 
   # daniel-box's counter moves at each 15-minute poll. daniel-server's stopped, its target up.

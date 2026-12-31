@@ -1,1 +1,1 @@
-longhorn: volume jellyfin-config is degraded. (2 alerts)
+longhorn: volume jellyfin-config has only one good copy. (2 alerts)

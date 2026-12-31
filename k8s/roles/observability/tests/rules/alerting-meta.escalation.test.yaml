@@ -40,12 +40,10 @@ tests:
               severity: critical
               service: alert-escalation
             exp_annotations:
-              summary: 'daniel-box: CheckFailed (docs-refresh) has fired as a warning for 48 hours.'
+              summary: 'daniel-box: CheckFailed (docs-refresh) is still not fixed after 2 days.'
               description: >-
-                Fix the warning CheckFailed for daniel-box, which has fired for 48 hours; the
-                Karma link lists it with its own description and runbook. This page resolves when
-                the warning does. A warning that holds by design takes the rule label escalate:
-                "false".
+                It began as a warning, which does not ring your phone. The Karma link shows what is
+                wrong and what to do. This page ends when the warning does.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
 
   - interval: 1h
@@ -72,13 +70,11 @@ tests:
               service: alert-escalation
             exp_annotations:
               summary: >-
-                daniel-box: SystemdUnitsFailed (nut-monitor.service) has fired as a warning for 48
-                hours.
+                daniel-box: SystemdUnitsFailed (nut-monitor.service) is still not fixed after 2
+                days.
               description: >-
-                Fix the warning SystemdUnitsFailed for daniel-box, which has fired for 48 hours; the
-                Karma link lists it with its own description and runbook. This page resolves when
-                the warning does. A warning that holds by design takes the rule label escalate:
-                "false".
+                It began as a warning, which does not ring your phone. The Karma link shows what is
+                wrong and what to do. This page ends when the warning does.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
           - exp_labels:
               escalated_from: SystemdUnitsFailed
@@ -90,13 +86,11 @@ tests:
               service: alert-escalation
             exp_annotations:
               summary: >-
-                daniel-box: SystemdUnitsFailed (systemd-fsck@dev-disk-by\x2duuid-1.service) has
-                fired as a warning for 48 hours.
+                daniel-box: SystemdUnitsFailed (systemd-fsck@dev-disk-by\x2duuid-1.service) is still
+                not fixed after 2 days.
               description: >-
-                Fix the warning SystemdUnitsFailed for daniel-box, which has fired for 48 hours; the
-                Karma link lists it with its own description and runbook. This page resolves when
-                the warning does. A warning that holds by design takes the rule label escalate:
-                "false".
+                It began as a warning, which does not ring your phone. The Karma link shows what is
+                wrong and what to do. This page ends when the warning does.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
 
   - interval: 1h
@@ -121,13 +115,11 @@ tests:
               service: alert-escalation
             exp_annotations:
               summary: >-
-                daniel-box: SystemdUnitsFailed (homelab-builder.service) has fired as a warning for
-                48 hours.
+                daniel-box: SystemdUnitsFailed (homelab-builder.service) is still not fixed after 2
+                days.
               description: >-
-                Fix the warning SystemdUnitsFailed for daniel-box, which has fired for 48 hours; the
-                Karma link lists it with its own description and runbook. This page resolves when
-                the warning does. A warning that holds by design takes the rule label escalate:
-                "false".
+                It began as a warning, which does not ring your phone. The Karma link shows what is
+                wrong and what to do. This page ends when the warning does.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
 
   - interval: 1h
@@ -152,12 +144,10 @@ tests:
               service: alert-escalation
             exp_annotations:
               summary: >-
-                daniel-box: CheckFailed (secret-rotation-audit) has fired as a warning for 48 hours.
+                daniel-box: CheckFailed (secret-rotation-audit) is still not fixed after 2 days.
               description: >-
-                Fix the warning CheckFailed for daniel-box, which has fired for 48 hours; the
-                Karma link lists it with its own description and runbook. This page resolves when
-                the warning does. A warning that holds by design takes the rule label escalate:
-                "false".
+                It began as a warning, which does not ring your phone. The Karma link shows what is
+                wrong and what to do. This page ends when the warning does.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
 
   # None of these escalate after 60 hours: a pending warning, a critical (it already emails),
@@ -215,12 +205,11 @@ tests:
               severity: critical
               service: alert-escalation
             exp_annotations:
-              summary: 'cloudflare-ddns: CloudflareDdnsUpdateFailing has fired as a warning for 48 hours.'
+              summary: >-
+                cloudflare-ddns: CloudflareDdnsUpdateFailing is still not fixed after 2 days.
               description: >-
-                Fix the warning CloudflareDdnsUpdateFailing for cloudflare-ddns, which has fired for 48 hours; the
-                Karma link lists it with its own description and runbook. This page resolves when
-                the warning does. A warning that holds by design takes the rule label escalate:
-                "false".
+                It began as a warning, which does not ring your phone. The Karma link shows what is
+                wrong and what to do. This page ends when the warning does.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
           - exp_labels:
               escalated_from: CloudflareDdnsUpdateSilent
@@ -228,12 +217,11 @@ tests:
               severity: critical
               service: alert-escalation
             exp_annotations:
-              summary: 'cloudflare-ddns: CloudflareDdnsUpdateSilent has fired as a warning for 48 hours.'
+              summary: >-
+                cloudflare-ddns: CloudflareDdnsUpdateSilent is still not fixed after 2 days.
               description: >-
-                Fix the warning CloudflareDdnsUpdateSilent for cloudflare-ddns, which has fired for 48 hours; the
-                Karma link lists it with its own description and runbook. This page resolves when
-                the warning does. A warning that holds by design takes the rule label escalate:
-                "false".
+                It began as a warning, which does not ring your phone. The Karma link shows what is
+                wrong and what to do. This page ends when the warning does.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
 
   # Ten hours with monitor-bridge down leave no sample, and they do not count against the age. Ten
@@ -258,12 +246,10 @@ tests:
               severity: critical
               service: alert-escalation
             exp_annotations:
-              summary: 'karakeep: KarakeepTaggingFailing has fired as a warning for 48 hours.'
+              summary: 'karakeep: KarakeepTaggingFailing is still not fixed after 2 days.'
               description: >-
-                Fix the warning KarakeepTaggingFailing for karakeep, which has fired for 48 hours; the
-                Karma link lists it with its own description and runbook. This page resolves when
-                the warning does. A warning that holds by design takes the rule label escalate:
-                "false".
+                It began as a warning, which does not ring your phone. The Karma link shows what is
+                wrong and what to do. This page ends when the warning does.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
 
   - interval: 1m

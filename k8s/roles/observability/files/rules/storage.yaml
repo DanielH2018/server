@@ -35,13 +35,15 @@ groups:
           severity: critical
           service: longhorn
         annotations:
-          summary: 'longhorn: volume {{ $labels.pvc }} is {{ $labels.state }}.'
+          summary: >-
+            longhorn: volume {{ $labels.pvc }} has {{ if eq $labels.state "faulted" }}no good copy
+            left{{ else }}only one good copy{{ end }}.
           description: >-
-            {{ $labels.volume }} (claim {{ $labels.pvc }}) has reported the robustness
-            {{ $labels.state }} for 15 minutes. With two replicas, degraded is one copy from data
-            loss and faulted is no healthy replica. `longhorn-disaster-recovery` has the rebuild
-            and revert procedures.
-          runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
+            {{ if eq $labels.state "faulted" }}The app has lost its disk. Delete nothing. The
+            runbook has the restore steps.{{ else }}The app still runs. Longhorn makes the second
+            copy again by itself once both servers are up. If this lasts an hour, check both servers
+            and their free disk space.{{ end }}
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornvolumedegraded
       # The one-hot shape guarantees a `state="healthy"` series per volume even at value 0, so its
       # absence means the exporter went away, which is not the same as healthy. The second arm
       # requires up == 1, so a failed scrape stays ScrapeTargetDown's page.
