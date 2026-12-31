@@ -14,7 +14,8 @@ nothing.
 
 Two more rules read every board. A count over `[$__interval]` needs a panel minimum that holds
 two scrapes, because `increase()` over one sample returns nothing. A query over `[$__range]` is
-asked once, because at each earlier step it also counts what lies before the chosen range.
+asked once or pins its window with `@ end()`, because at each earlier step it also counts what
+lies before the chosen range.
 
 Run: uv run pytest tests/services/dashboards/test_dashboard_queries_match_this_clusters_labels.py
 """
@@ -330,12 +331,16 @@ def test_a_step_window_of_one_scrape_is_flagged(tmp_path):
     assert step_windows_under_two_scrapes(board) == ["one scrape", "no minimum"]
 
 
+# `@ end()` pins a window to the range's end, so every step reads the same one.
+_PINNED_RANGE = re.compile(r"\[\$__range\]\s*@\s*end\(\)")
+
+
 def range_windows(board: Path) -> dict[str, bool]:
-    """Each panel with a `$__range` window, mapped to whether every such query is asked once."""
+    """Each panel whose `$__range` moves with the step, mapped to whether it is asked once."""
     asked_once = {}
     for panel in _panels(json.loads(board.read_text())):
         for target in panel.get("targets", []):
-            if "$__range" in target.get("expr", ""):
+            if "$__range" in _PINNED_RANGE.sub("", target.get("expr", "")):
                 once = bool(target.get("instant")) or (
                     target.get("queryType") == "instant"
                 )
@@ -373,6 +378,10 @@ def test_a_range_window_asked_at_every_step_is_flagged(tmp_path):
                         ],
                     },
                     {"title": "once", "targets": [{"expr": count, "instant": True}]},
+                    {
+                        "title": "pinned to the end",
+                        "targets": [{"expr": "changes(up[$__range] @ end()) > 0"}],
+                    },
                 ]
             }
         )

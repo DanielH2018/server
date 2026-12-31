@@ -141,8 +141,16 @@ class Pi:
             r'(minDequeueBatchSize\.timeout)="\d+"', r'\1="200"', text
         )
         assert batched == 1
-        # Its own messages stay out of this host's system log.
-        text = text.replace("global(", 'global(processInternalMessages="on" ', 1)
+        # Its own messages stay out of this host's system log, and out of what it ships.
+        for setting, changed in (
+            ("global(", 'global(processInternalMessages="on" '),
+            (
+                "if $syslogseverity <= 4",
+                'if $inputname == "rsyslogd" then stop\nif $syslogseverity <= 4',
+            ),
+        ):
+            assert text.count(setting) == 1, setting
+            text = text.replace(setting, changed)
         text, marks = re.subn(r'interval="\d+"', f'interval="{mark_every}"', text)
         assert marks == 1
         # imjournal reads only this host's journal. It hands rsyslog a message with its tag, which
