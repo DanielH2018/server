@@ -295,7 +295,7 @@ if [[ "$MODE" == accept ]]; then
     echo "${ACCEPTED}; the last verdict was not unexplained changes, so it stands until the next run"
     exit 0
   fi
-  if ! write_check_textfile aide-check 1 "$SCANNED" "$DEADLINE_S"; then
+  if ! write_listed_check aide-check 1 "$SCANNED"; then
     echo "${ACCEPTED}, but the textfile write failed, so the alert stays until the next run" >&2
     exit 1
   fi
