@@ -3,10 +3,14 @@
 The agent touches three lists of the host pod's spec, so it is three functions: the init
 container that seeds its `/etc/crowdsec`, the sidecar, and the volumes the two share. The host
 role places each in its own pod spec, names `crowdsec` in its `image_builder_uses`, and writes
-the `<app>-crowdsec` Secret, which carries `AGENT_PASSWORD`, `acquis.yaml` and the whitelist
-parser.
+the `<app>-crowdsec` Secret, which carries `AGENT_PASSWORD`, `acquis.yaml` and the three
+whitelist parsers.
 
-`docs/edge/crowdsec-waf-record.md` has what another protected app takes.
+DECIDED: the Secret stays a per-app shape in each host role rather than a shared one (#4088).
+The two copies differ in the log path, the `type` label and traefik's bouncer key, so a
+shared shape would take three arguments to save roughly ten lines.
+
+`docs/edge/crowdsec-waf-record.md` has what a third protected app takes.
 """
 
 from dataclasses import dataclass
@@ -44,7 +48,7 @@ def config_install(ctx: Context, log: AgentLog) -> Manifest:
     script = (
         "install -m 644 /seed/acquis.yaml /etc/crowdsec/ && "
         "install -d /etc/crowdsec/parsers/s02-enrich && "
-        "install -m 644 /seed/authenticated-app-whitelist.yaml "
+        "install -m 644 /seed/whitelist.yaml /seed/authenticated-app-whitelist.yaml "
         "/etc/crowdsec/parsers/s02-enrich/ && "
         f"install -m 640 /dev/null {log.directory}/{log.file}"
     )
@@ -72,7 +76,7 @@ def sidecar(
     log: AgentLog,
     collections: str,
     resources: Manifest,
-    parsers: str,
+    parsers: str = "",
 ) -> Manifest:
     """The agent container: it tails `log` and ships signals to the in-cluster LAPI.
 
@@ -91,7 +95,8 @@ def sidecar(
         log: The host app's log.
         collections: The hub collections the agent installs.
         resources: The container's `resources`.
-        parsers: The hub parsers the agent installs on top, as its `PARSERS` env.
+        parsers: The hub parsers the agent installs on top, as its `PARSERS` env. Empty
+            writes no such env.
     """
     env = [
         {"name": "TZ", "value": ctx["tz"]},
@@ -104,8 +109,9 @@ def sidecar(
         {"name": "AGENT_USERNAME", "value": ctx["crowdsec_k8s_sidecar_agents"][app]},
         workload.secret_env("AGENT_PASSWORD", f"{app}-crowdsec", "AGENT_PASSWORD"),
         {"name": "COLLECTIONS", "value": collections},
-        {"name": "PARSERS", "value": parsers},
     ]
+    if parsers:
+        env.append({"name": "PARSERS", "value": parsers})
     return {
         "name": "crowdsec-agent",
         "image": workload.built_image(ctx, "crowdsec"),
@@ -143,7 +149,8 @@ def volumes(app: str) -> list[Manifest]:
         },
         {"name": "crowdsec-etc", "emptyDir": {}},
         {"name": "crowdsec-data", "emptyDir": {}},
-        # DECIDED: `crowdsec-agent-tmp` in every host pod (#3741). The name says which
-        # container mounts it, in a pod where the app can have a /tmp volume of its own.
+        # DECIDED: `crowdsec-agent-tmp` in every host pod (#3741). Authelia's copy called it
+        # `crowdsec-tmp`; the longer name says which container mounts it, in a pod where the
+        # app has a /tmp volume of its own.
         {"name": "crowdsec-agent-tmp", "emptyDir": {}},
     ]

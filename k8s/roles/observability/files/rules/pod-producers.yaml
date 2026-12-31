@@ -1,5 +1,5 @@
-# The check producers that run in pods: the crowdsec-jobs sidecar's home allowlist and configarr's
-# sync Jobs. CrowdSecNotWatching reads the engine's and the Traefik agent's own counters. Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim.
+# The check producers that run in pods: the crowdsec-jobs sidecar's three jobs and configarr's
+# sync Jobs. Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim.
 #
 # TWO SOURCES.
 # - The sidecar serves `homelab_check_*` on the `crowdsec-jobs` scrape job, the series shape of
@@ -19,6 +19,30 @@ groups:
     rules:
       # A missing series stays quiet: CrowdSecJobStale owns a stopped job, the exporter-absent rule
       # a gone scrape job.
+      - alert: CrowdSecRemoteAllowlistFailed
+        expr: homelab_check_success{job="crowdsec-jobs", check="crowdsec-remote-allowlist"} == 0
+        labels:
+          severity: warning
+          service: crowdsec
+        annotations:
+          summary: 'crowdsec: the remote allowlist job failed its last run.'
+          description: >-
+            The crowdsec-jobs remote allowlist run failed, so a new VPN exit or phone address is
+            not exempt from CrowdSec bans. Causes: `kubectl` or `cscli` failing, no router
+            carrying the authelia middleware, or the list at its cap. Read the
+            crowdsec-remote-allowlist lines in the crowdsec-jobs container log.
+      - alert: CrowdSecAppSecVerifyFailed
+        expr: homelab_check_success{job="crowdsec-jobs", check="crowdsec-appsec-verify"} == 0
+        labels:
+          severity: critical
+          service: crowdsec
+        annotations:
+          summary: 'crowdsec: the engine has no enabled AppSec configuration or rule.'
+          description: >-
+            Run `cscli appsec-configs list` in the crowdsec pod, and read the crowdsec-appsec-verify
+            lines in the crowdsec-jobs container log. No appsec-config or appsec-rule is enabled, so
+            the inline WAF is not loaded and the edge is ban-list-only.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecappsecverifyfailed
       - alert: CrowdSecHomeAllowlistFailed
         expr: homelab_check_success{job="crowdsec-jobs", check="crowdsec-home-allowlist"} == 0
         labels:
@@ -59,44 +83,9 @@ groups:
           summary: 'crowdsec: Prometheus has no crowdsec-jobs scrape job.'
           description: >-
             No up{job="crowdsec-jobs"} series has existed for 10 minutes, so the job is gone from
-            prometheus.yml and the home allowlist verdict is UNMONITORED, which is not the same as
-            healthy.
+            prometheus.yml and the three crowdsec sidecar verdicts are UNMONITORED, which is not
+            the same as healthy.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecjobsexporterabsent
-      # CrowdSec can run, answer its probes and receive nothing: an agent that reads no access log,
-      # a bouncer that sends the filter no request, or a community list that no longer arrives. The
-      # `up` gate leaves a dead scrape to ScrapeTargetDown. The community list's `job` is named
-      # because each agent exports a constant 0 for that timestamp.
-      - alert: CrowdSecNotWatching
-        expr: |
-          (
-              label_replace(
-                sum(increase(traefik_entrypoint_requests_total{entrypoint="https"}[2h])) > 200
-                  unless on () (sum(increase(cs_parser_hits_ok_total{job="crowdsec-traefik-agent"}[2h])) > 20),
-                "part", "log reader", "", ""
-              )
-            or
-              label_replace(
-                sum(increase(traefik_entrypoint_requests_total{entrypoint="https"}[2h])) > 200
-                  unless on () (sum(increase(cs_appsec_reqs_total[2h])) > 20),
-                "part", "web filter", "", ""
-              )
-          )
-          and on () (min(min_over_time(up{job=~"crowdsec|crowdsec-traefik-agent"}[2h])) == 1)
-          or
-          label_replace(
-            max_over_time(cs_capi_last_pull_timestamp{job="crowdsec"}[1d]) < time() - 86400,
-            "part", "community list", "", ""
-          )
-        for: 15m
-        labels:
-          severity: warning
-          service: crowdsec
-        annotations:
-          summary: 'crowdsec: the {{ $labels.part }} is receiving nothing.'
-          description: >-
-            CrowdSec runs, but its {{ $labels.part }} is receiving next to nothing. Read the
-            `crowdsec` and `traefik` pod logs.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecnotwatching
       # configarr's runs are the CronJob controller's `configarr-<minutes>` Jobs and the Flux gate
       # Job `configarr-deploy-gate-<digest8>`; both perform the sync. kube-state-metrics exports
       # no Job labels, so the rules select by name. A running Job has neither outcome and is

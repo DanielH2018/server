@@ -1,6 +1,6 @@
 """The access-log-rotate sidecar ships the access log until the kubelet stops the pod.
 
-It replaces credentials on the way, and it exits for no other reason than the stop.
+It replaces two values on the way, and it exits for no other reason than the stop.
 
 The script is its container's PID 1, where an untrapped SIGTERM is ignored and the rollout waits
 out the whole grace period with every site down. A test process is not PID 1, so without the trap
@@ -27,7 +27,7 @@ from lib.proc_testing import run
 LOG = "/var/log/traefik/access.log"
 # The script drains for one second; the rest is slack for a loaded host.
 STOP_DEADLINE = 3
-# A stand-in for each value, with no entropy for gitleaks to read as a credential.
+# A stand-in for both values, with no entropy for gitleaks to read as a credential.
 VALUE = "f" * 64
 
 
@@ -185,7 +185,7 @@ def test_lines_that_arrive_during_a_rotation_ship_whole_and_in_order(tmp_path):
         ("/api/webhooks?page=2&token_hint=1", "/api/webhooks?page=2&token_hint=1"),
     ],
 )
-def test_a_line_ships_at_once_with_only_its_credentials_replaced(
+def test_a_line_ships_at_once_with_only_the_two_values_replaced(
     tmp_path, path, shipped
 ):
     log, out = tmp_path / "access.log", tmp_path / "out"

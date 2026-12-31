@@ -242,6 +242,7 @@ def default_ingressroutes(
     rate_limit: str = "rate-limit",
     native_lb: bool = False,
     public_middlewares: Sequence[str] = (),
+    pre_auth_middlewares: Sequence[str] = (),
     sticky: bool = False,
 ) -> list[Manifest]:
     """The IngressRoutes of the role's entry: the `.local.` route, then the public ones.
@@ -264,6 +265,8 @@ def default_ingressroutes(
             does.
         public_middlewares: Middleware names applied after those on the public host route
             only, as `ingressroutes` takes them.
+        pre_auth_middlewares: The role's own Middleware names, applied to each host route
+            between the rate limit and Authelia, as `ingressroutes` takes them.
         sticky: Keep each browser on one pod, as `ingressroutes` does.
     """
     entry = ctx["container_item"]
@@ -283,6 +286,7 @@ def default_ingressroutes(
         rate_limit,
         native_lb,
         public_middlewares,
+        pre_auth_middlewares,
         sticky,
     )
     bypass_routes = [
@@ -325,6 +329,7 @@ def ingressroutes(
     rate_limit: str = "rate-limit",
     native_lb: bool = False,
     public_middlewares: Sequence[str] = (),
+    pre_auth_middlewares: Sequence[str] = (),
     sticky: bool = False,
     same_origin_only: bool = False,
 ) -> list[Manifest]:
@@ -351,6 +356,9 @@ def ingressroutes(
             serving, whatever the Service's `publishNotReadyAddresses` says.
         public_middlewares: Middleware names applied after `extra_middlewares` on the
             public route only, such as an ipAllowList the `.local.` callers would fail.
+        pre_auth_middlewares: The role's own Middleware names, applied to each route after
+            the rate limit and before Authelia, such as one that deletes a request header
+            Authelia's forward-auth would refuse.
         sticky: Set a cookie that keeps each browser on the pod that first answered it,
             until that pod stops serving. It has no effect with `native_lb`.
         same_origin_only: Match a request only when it has no `Origin` header or its route's
@@ -378,6 +386,7 @@ def ingressroutes(
     # DECIDED: no retry middleware in the default chain; a route has no per-route opt-out, and a
     # retry replays a POST body a terminating backend already consumed.
     middlewares = [
+        *({"name": middleware} for middleware in pre_auth_middlewares),
         *_session_middlewares(ctx["container_item"]),
         *({"name": middleware} for middleware in extra_middlewares),
     ]

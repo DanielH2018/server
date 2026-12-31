@@ -1,7 +1,7 @@
 """The crowdsec-jobs sidecar exports each job's verdict, and the rules read it.
 
-`scripts/lib/check_exporter.py` serves `homelab_check_*` gauges for each job that exports a
-verdict. The first test reads the sidecar's exposition.
+`scripts/lib/check_exporter.py` serves `homelab_check_*` gauges for the three jobs that export a
+verdict (M6 batch B6b). The first test reads the sidecar's exposition.
 The rest hold the places that must agree on the port and on the job tags: the scrape job,
 the pod, and the rules' `check` literals.
 
@@ -34,7 +34,11 @@ def _samples(body: bytes) -> dict[str, float]:
 def test_a_deadline_is_three_periods_of_its_job():
     samples = _samples(cj.EXPOSITION.body())
     assert (
-        samples['homelab_check_deadline_seconds{check="crowdsec-home-allowlist"}']
+        samples['homelab_check_deadline_seconds{check="crowdsec-appsec-verify"}']
+        == 2700
+    )
+    assert (
+        samples['homelab_check_deadline_seconds{check="crowdsec-remote-allowlist"}']
         == 900
     )
 
@@ -90,6 +94,6 @@ def test_the_rules_name_exactly_the_jobs_the_sidecar_exports():
 
 def test_a_misspelt_check_literal_is_flagged():
     text = RULES.read_text().replace(
-        'check="crowdsec-home-allowlist"', 'check="crowdsec-home-alowlist"'
+        'check="crowdsec-appsec-verify"', 'check="crowdsec-appsec-verfy"'
     )
     assert _rule_checks(text) != set(PUSHING)

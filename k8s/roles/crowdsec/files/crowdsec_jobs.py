@@ -6,13 +6,15 @@ Each job needs `cscli` against the LAPI's own database, and only a container in 
 can run that without a `pods/exec` grant. So the jobs run here, beside the engine, rather than
 as CronJobs or as daniel-box root crons.
 
-Two jobs run, each on its UTC schedule:
+Four jobs run, each on its UTC schedule:
 
+    crowdsec-remote-allowlist  remote_allowlist.py  every 5 minutes  exports its verdict
+    crowdsec-appsec-verify     appsec_verify.py     every 15 minutes exports its verdict
     crowdsec-bouncer-prune     bouncer_prune.py     at minute 17     logs only
     crowdsec-home-allowlist    home_allowlist.py    every 5 minutes, exports its verdict
-                                                    two minutes after the crowdsec-home-ips CronJob
+                                                    one minute after the crowdsec-home-ips CronJob
 
-The home allowlist exports its verdict as gauges on `/metrics`, on the port in
+Each job but the prune exports its verdict as gauges on `/metrics`, on the port in
 `JOBS_METRICS_PORT`, which the `pod-producers` rules read. The exporter is
 `scripts/lib/check_exporter.py`, which the pod mounts at `lib/check_exporter.py`.
 
@@ -89,6 +91,22 @@ class Job:
 
 
 JOBS = (
+    Job(
+        "crowdsec-remote-allowlist",
+        "remote_allowlist.py",
+        period=5,
+        offset=0,
+        timeout_s=180,
+        exports=True,
+    ),
+    Job(
+        "crowdsec-appsec-verify",
+        "appsec_verify.py",
+        period=15,
+        offset=0,
+        timeout_s=300,
+        exports=True,
+    ),
     # No verdict export: a failed run only lets bouncer rows accumulate; its log line is the
     # evidence.
     Job(
@@ -99,13 +117,12 @@ JOBS = (
         timeout_s=600,
         exports=False,
     ),
-    # Two minutes after each crowdsec-home-ips slot: the kubelet refreshes the mounted ConfigMap
-    # about once a minute, so each run reads that slot's lookup.
+    # One minute after each crowdsec-home-ips slot, so each run reads that slot's lookup.
     Job(
         "crowdsec-home-allowlist",
         "home_allowlist.py",
         period=5,
-        offset=2,
+        offset=1,
         timeout_s=180,
         exports=True,
     ),
@@ -185,8 +202,8 @@ def run_job(
     """Runs `job`, prints its verdict and records it for `/metrics`.
 
     A run that fails is started once more after RECHECK_S, and only the second run is the
-    verdict, so one failed `cscli` call exports nothing. Every job only converges a list or reads
-    one, so a second run is safe.
+    verdict, so one failed `kubectl` or `cscli` call exports nothing. Every job only converges a
+    list or reads one, so a second run is safe.
 
     `export` is `Exposition.record`'s signature. Only a job that exports records, and
     only the scheduler passes it: a `--run` is a second process that serves nothing.

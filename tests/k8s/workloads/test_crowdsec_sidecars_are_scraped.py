@@ -22,7 +22,7 @@ from lib.json_types import as_object
 SIDECAR = "crowdsec-agent"
 METRICS_PORT = 6060
 
-SIDECAR_APPS = ("traefik",)
+SIDECAR_APPS = ("traefik", "authelia")
 
 
 def the_job_keeps_the_pod_on_its_metrics_port(job, app):
