@@ -202,7 +202,7 @@ scrape_configs:
         labels: {service: traefik, module: http_body_OK, page_tier: critical}
       - targets: ['{{ dns_k8s_vip }}:53']
         labels: {service: pihole, module: dns_a_homepage, page_tier: {{ 'critical' if services | in_service_tier('pihole', 'home-critical') else 'warning' }}}
-      - targets: ['{{ mqtt_k8s_vip }}:1883']
+      - targets: ['mosquitto.{{ k8s_namespace }}.svc.cluster.local:1883']
         labels: {service: mosquitto, module: tcp_connect, page_tier: {{ 'critical' if services | in_service_tier('mosquitto', 'home-critical') else 'warning' }}}
       - targets: ['{{ jellyfin_k8s_lan_ip }}:8096']
         labels: {service: jellyfin, module: tcp_connect, page_tier: warning, verify: "true"}

@@ -5,6 +5,7 @@
 | `nothing-to-deploy` | any other | `done` | Nothing deployed: the PR changed no service and no host package. A PR that changes a host package waits for that host to apply it and ends settled instead. A tag the verdict calls suspended deploys nothing until a PR removes its `flux_suspend`. |
 | `deferred` | any other | `done` | A host's updater applies its package on its own timer, so there is nothing to re-run. |
 | `deferred` | `promote-timeout` | `fix-and-rerun` | No promotion covered the merge commit in time. Read the promote workflow's failed `publish` jobs first, then re-run land.sh. |
+| `deferred` | `promote-stopped` | `dispatch-and-rerun` | The commit's promotion stopped before its CI passed, and nothing starts another until the next merge. Run the promote dispatch in the verdict, then re-run land.sh. |
 | `deferred` | `gate-unreadable` | `rerun` | The health gate could not grade a workload, and the landing's log says why. Nothing grades it later, so re-run land.sh. |
 | `deferred` | `updater-not-due` | `operator` | The host's updater timer is not armed, and starting the updater needs root. Report the command in the verdict to the operator and stop. Re-run land.sh once it has run. |
 | `unhealthy` | any other | `fix-and-rerun` | Deployed, but a changed workload failed its health gate, and the landing's log names it. Fix it in a new PR. |
@@ -40,4 +41,4 @@
 | 75 | `LAND_GAVE_UP` | gave up waiting — a budget elapsed, no promotion covered the merge in time, the health gate could not grade, or no host package containing the merge is published, or another landing of the PR is live, so no landing started. |
 | 77 | `LAND_NEEDS_APPROVAL` | the landing policy needs the operator's approval of the head, and nothing merged. |
 
-The landing annotation names one of 17 causes beside a verdict: `tag-miss`, `promote-held`, `promote-timeout`, `gate-unreadable`, `outside-diff`, `soak-failed`, `landing-live`, `reconcile-held`, `updater-not-due`, `own-red`, `master-moved`, `head-stale`, `checkout-behind`, `read-failed`, `needs-approval`, `pr-closed`, `invalid-cause`.
+The landing annotation names one of 18 causes beside a verdict: `tag-miss`, `promote-held`, `promote-timeout`, `promote-stopped`, `gate-unreadable`, `outside-diff`, `soak-failed`, `landing-live`, `reconcile-held`, `updater-not-due`, `own-red`, `master-moved`, `head-stale`, `checkout-behind`, `read-failed`, `needs-approval`, `pr-closed`, `invalid-cause`.

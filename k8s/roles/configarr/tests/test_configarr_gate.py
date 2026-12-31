@@ -92,7 +92,6 @@ def rendered(tmp_path_factory):
     code = homelab_render.cluster(
         out,
         [TAG],
-        None,
         ordering=Ordering,
         vendored=K8S_ROLES,
     )
@@ -155,7 +154,7 @@ def test_the_reconcile_waits_for_both_arrs_to_read_ready(tmp_path):
     under `wait: true` includes their rollouts.
     """
     out = tmp_path / "out"
-    assert homelab_render.cluster(out, [TAG], None) == RENDER_OK
+    assert homelab_render.cluster(out, [TAG]) == RENDER_OK
     manifests: list[dict] = as_object_list(
         list(yaml_fast.safe_load_all((out / "flux" / f"{TAG}.yaml").read_text())),
         f"{TAG}.yaml",

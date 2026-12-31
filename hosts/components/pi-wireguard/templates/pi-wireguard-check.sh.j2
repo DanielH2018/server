@@ -33,5 +33,4 @@ compare "devices" \
     $1 == "AllowedIPs" { gsub(/, */, " ", $2); print key, psk, $2 }' "$conf" | sort)" \
   "$(join <(wg show wg0 preshared-keys | sort) <(wg show wg0 allowed-ips | sort))"
 
-DEADLINE_S={{ checks["pi-wireguard"].deadline_s }}
-write_check_textfile pi-wireguard "$ok" "$(date +%s)" "$DEADLINE_S" || echo "textfile write failed" >&2
+CHECK_ONCE=1 finish_check pi-wireguard "$ok" || :

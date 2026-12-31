@@ -197,7 +197,7 @@ def test_the_cluster_vars_directory_generates_the_secret_from_the_files_tags_nam
 
 def test_a_shared_only_render_holds_the_root_and_cluster_vars_and_no_tag(tmp_path):
     out = tmp_path / "out"
-    assert homelab_render.cluster(out, None, None, shared_only=True) == RENDER_OK
+    assert homelab_render.cluster(out, None, shared_only=True) == RENDER_OK
     assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*.*")) == [
         "README.md",
         f"{CLUSTER_VARS_DIR}/kustomization.yaml",

@@ -42,8 +42,6 @@ k3s_metallb_ingress_vip: 10.0.0.240
 # primary node, whose kernel answers for these addresses while the wired link is down. Keep it to the
 # addresses in use, so a Service that needs another one widens it.
 k3s_metallb_pool: 10.0.0.241-10.0.0.246
-# MQTT is raw TCP: it crosses hosts by this VIP, not a Traefik hostname.
-mqtt_k8s_vip: 10.0.0.242
 # The cluster Pi-hole's pinned LAN DNS VIP. The pihole-dns Service claims it, and wg-easy's WG_DEFAULT_DNS points here.
 dns_k8s_vip: 10.0.0.243
 # Cluster DNS forwards here, not to the VIP: the LoadBalancer's externalTrafficPolicy: Local

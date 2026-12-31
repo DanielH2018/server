@@ -20,7 +20,8 @@ Usage:
 The deployment runs it as the container command with no arguments, and it loops forever.
 `--once` runs a single cycle and exits. `-h` and `--help` print this text and exit 0.
 
-Environment (all optional; builder.py:deployment sets them, the credentials from the role's render_secrets):
+Environment (all optional; builder.py:deployment sets DRY_RUN and the port, and the role's
+render_secrets the credentials):
 
     INTERVAL                   seconds between cycles (default 300)
     DRY_RUN                    true unless set to 0, false or no (default true)

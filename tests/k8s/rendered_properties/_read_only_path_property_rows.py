@@ -35,6 +35,8 @@ WRITABLE_PATHS = MappingProxyType(
         # npm caches under /home/node/.npm; SQLite's VACUUM copies the database to /tmp.
         "n8n": ("n8n", frozenset({"/home/node", "/tmp"})),
         "n8n-runners": ("n8n-runners", frozenset({"/home/runner", "/tmp"})),
+        # The image saves the login in /config/auth.yaml. Without it the page offers set-up.
+        "peanut": ("peanut", frozenset({"/config"})),
         # The script starts with `mktemp /tmp/...`, and `land.sh` never runs it.
         "longhorn-restore-drill": ("longhorn-restore-drill", frozenset({"/tmp"})),
     }

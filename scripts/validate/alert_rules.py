@@ -43,7 +43,7 @@ render that stopped producing one fails instead of checking nothing.
 
 THE RULE CONVENTIONS. `scripts/validate/alert_conventions.py:rule_problems` holds the rule
 files to the conventions promtool does not check, before the tools run. This script supplies
-the rule groups and the rendered `prometheus-rules` keys from the role's render.
+the rendered `prometheus-rules` keys from the role's render.
 
 THE HOST RULES. A rule about several hosts takes `service` from `origin`, and
 `scripts/validate/validate_lib/host_rules.py:host_rule_problems` holds such rules to the
@@ -54,14 +54,14 @@ rule plane, that posts on one bad reading and is not named there with its reason
 
 THE LOKI RULER. loki-homelab's ruler evaluates LogQL rules from that role's `files/rules/`,
 which the role's builder carries into the `loki-homelab-rules` ConfigMap one
-key per group in `loki_homelab_rule_groups`. Two checks cover them:
+key per file. Two checks cover them:
 
 - `lokitool rules lint --dry-run` parses each file's LogQL. Without `--dry-run` lint rewrites
   the file, so `LOKITOOL_ARGS` carries the flag and no call site adds it.
-- `alert_conventions.group_list_problems`, with the loki-homelab names, fails when the rule
-  files' stems, `loki_homelab_rule_groups` and the rendered ConfigMap's keys are not one set.
-  A file the list does not name never reaches the ruler. `LOKI_GROUP_FLOOR` names the group a
-  run must find, so an emptied directory, list and ConfigMap fail rather than agree on nothing.
+- `alert_conventions.rendered_group_problems`, with the loki-homelab names, fails when the
+  rule files' stems and the rendered ConfigMap's keys are not one set. `LOKI_GROUP_FLOOR`
+  names the group a run must find, so an emptied directory and ConfigMap fail rather than
+  agree on nothing.
 
 Nothing else in `rule_problems` reads that directory, and pint does not lint it. LogQL has no
 `promtool test rules` counterpart, so the fires-in-a-test conventions cannot apply, and the
@@ -140,8 +140,6 @@ from pathlib import Path
 
 from lib.cli_help import ArgumentParser
 from lib.git import git_stdout
-from lib.k8s_roles import k8s_entries
-from lib.render_context import render_context
 from lib.repo_paths import K8S_ROLES, REPO
 from validate.notification_renders import RENDER_CASES, render_problems
 from validate.validate_lib.alert_retries import retry_problems
@@ -153,7 +151,7 @@ from validate.alert_conventions import (
     RULE_TESTS_DIR,
     RULES_CONFIGMAP,
     RULES_DIR,
-    group_list_problems,
+    rendered_group_problems,
     rule_problems,
 )
 
@@ -209,7 +207,6 @@ TEMPLATE_DEFINE = re.compile(r'\{\{-? define "([^"]+)" -?\}\}')
 LOKI_ROLE_DIR = K8S_ROLES / LOKI_ROLE
 LOKI_RULES_DIR = LOKI_ROLE_DIR / "files" / "rules"
 LOKI_RULES_CONFIGMAP = "loki-homelab-rules"
-LOKI_RULE_GROUPS = "loki_homelab_rule_groups"
 LOKI_GROUP_FLOOR = frozenset({"homelab-logs"})
 # lokitool's arguments before the rule file. `--dry-run` keeps lint from rewriting the file.
 LOKITOOL_ARGS = ("rules", "lint", "--dry-run")
@@ -436,7 +433,7 @@ def _rendered_objects(role: str) -> dict[tuple[str, str], dict[str, str]]:
     """
     from renderer.renderer_lib.cluster import RenderError, render_tag
     from renderer.renderer_lib.documents import parse_documents
-    from renderer.shadow_diff import stub_vars
+    from renderer.template_filters.secret_stubs import stub_vars
 
     try:
         rendered = render_tag(role, stub_vars())
@@ -504,27 +501,22 @@ def go_template_problems(source: str, rendered: str, templates: str) -> list[str
     ]
 
 
-def rendered_rule_keys() -> tuple[list[str], set[str]]:
-    """`observability_rule_groups` and the rendered `prometheus-rules` ConfigMap's data keys.
+def rendered_rule_keys() -> set[str]:
+    """The rendered `prometheus-rules` ConfigMap's data keys.
 
     Raises:
         RuntimeError: the role failed to render.
     """
-    ctx = render_context(
-        ROLE_DIR, overrides={"container_item": k8s_entries()[ROLE]}, strict=True
-    )
-    keys = set(_rendered_objects(ROLE).get(("ConfigMap", RULES_CONFIGMAP), {}))
-    return list(ctx.get("observability_rule_groups") or []), keys
+    return set(_rendered_objects(ROLE).get(("ConfigMap", RULES_CONFIGMAP), {}))
 
 
-def rendered_loki_rule_keys() -> tuple[list[str], set[str]]:
-    """`loki_homelab_rule_groups` and the rendered `loki-homelab-rules` ConfigMap's data keys.
+def rendered_loki_rule_keys() -> set[str]:
+    """The rendered `loki-homelab-rules` ConfigMap's data keys.
 
     Raises:
         RuntimeError: the role failed to render.
     """
-    ctx = render_context(LOKI_ROLE_DIR, strict=True)
-    return list(ctx.get(LOKI_RULE_GROUPS) or []), set(
+    return set(
         _rendered_objects(LOKI_ROLE).get(("ConfigMap", LOKI_RULES_CONFIGMAP), {})
     )
 
@@ -548,22 +540,17 @@ def rendered_alloy_config() -> str:
     )
 
 
-def loki_group_problems(
-    groups: list[str], keys: set[str], rules_dir: Path = LOKI_RULES_DIR
-) -> list[str]:
-    """A problem for each group the Loki rule files, their list and their ConfigMap disagree on.
+def loki_group_problems(keys: set[str], rules_dir: Path = LOKI_RULES_DIR) -> list[str]:
+    """A problem for each group the Loki rule files and their ConfigMap disagree on.
 
     Args:
-        groups: `loki_homelab_rule_groups`.
         keys: The rendered `loki-homelab-rules` ConfigMap's data keys.
         rules_dir: The Loki rule files.
     """
-    return group_list_problems(
+    return rendered_group_problems(
         {p.stem for p in rules_dir.glob("*.yaml")},
-        groups,
         keys,
         floor=LOKI_GROUP_FLOOR,
-        list_name=LOKI_RULE_GROUPS,
         configmap=LOKI_RULES_CONFIGMAP,
         rules_path=f"{LOKI_ROLE}/files/rules",
     )
@@ -618,10 +605,10 @@ def tool_checks(
 def check_tree(
     run: Runner = run_tool,
     render: Callable[[], dict[str, str]] | None = None,
-    render_rules: Callable[[], tuple[list[str], set[str]]] | None = None,
+    render_rules: Callable[[], set[str]] | None = None,
     rules_dir: Path = RULES_DIR,
     tests_dir: Path = RULE_TESTS_DIR,
-    render_loki_rules: Callable[[], tuple[list[str], set[str]]] | None = None,
+    render_loki_rules: Callable[[], set[str]] | None = None,
     loki_rules_dir: Path = LOKI_RULES_DIR,
     render_cases: Path = RENDER_CASES,
     render_alloy: Callable[[], str] | None = None,
@@ -634,12 +621,12 @@ def check_tree(
     Args:
         run: Runs one tool invocation.
         render: Returns the rendered files; `rendered_files` unless a test passes another.
-        render_rules: Returns the rule groups and the rendered rule keys;
-            `rendered_rule_keys` unless a test passes another.
+        render_rules: Returns the rendered rule keys; `rendered_rule_keys` unless a test
+            passes another.
         rules_dir: The rule files.
         tests_dir: Their promtool tests.
-        render_loki_rules: Returns the Loki rule groups and the rendered Loki rule keys;
-            `rendered_loki_rule_keys` unless a test passes another.
+        render_loki_rules: Returns the rendered Loki rule keys; `rendered_loki_rule_keys`
+            unless a test passes another.
         loki_rules_dir: The Loki ruler's rule files.
         render_cases: The alert groups and expected text of the notification renders.
         render_alloy: Returns loki-homelab's rendered Alloy config; `rendered_alloy_config`
@@ -654,20 +641,19 @@ def check_tree(
     """
     try:
         found = (render or rendered_files)()
-        groups, keys = (render_rules or rendered_rule_keys)()
-        loki_groups, loki_keys = (render_loki_rules or rendered_loki_rule_keys)()
+        keys = (render_rules or rendered_rule_keys)()
+        loki_keys = (render_loki_rules or rendered_loki_rule_keys)()
         alloy_config = (render_alloy or rendered_alloy_config)()
     except RuntimeError as err:
         # A Go expression outside a raw block usually lands here, as a Jinja syntax error.
         return [str(err)]
     problems = floor_problems(found) + rule_problems(
-        groups,
         keys,
         rules_dir,
         tests_dir,
     )
     problems += host_rule_problems(rules_dir)
-    problems += loki_group_problems(loki_groups, loki_keys, loki_rules_dir)
+    problems += loki_group_problems(loki_keys, loki_rules_dir)
     # Over part of the tree, a row whose rule is in the other part would read as stale.
     whole_tree = (rules_dir, loki_rules_dir) == (RULES_DIR, LOKI_RULES_DIR)
     if whole_tree and "alertmanager.yml" in found:

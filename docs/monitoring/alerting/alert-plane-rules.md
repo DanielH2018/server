@@ -45,7 +45,7 @@ the second reading, and a check in CI refuses a new alert that has none:
 | Producer | Second reading | Delay it adds | What refuses a new one without it |
 |---|---|---|---|
 | A Prometheus or Loki rule | `for:` plus the route's `group_wait` outlasts one reading | the `for:` | `scripts/validate/validate_lib/alert_retries.py`, in the alert-rule check |
-| A host check that writes a verdict | `recheck_if_down` runs the script again after 60 seconds, and only the second run reports | 1 minute plus one run | `scripts/renderer/renderer_lib/host_retries.py`, when the host package renders |
+| A host check that writes a verdict | `recheck_if_down`, which `finish_check` calls, runs the script again after 60 seconds, and only the second run reports | 1 minute plus one run | `scripts/renderer/renderer_lib/host_retries.py`, when the host package renders |
 | A host unit that fails | the 5-minute `systemd-units` check starts an Ubuntu job, or a homelab job marked `X-HomelabRerun=yes`, again once in 6 hours, and `SystemdUnitsFailed` reports it until a run succeeds. A unit with an `OnFailure=` hook gets no run from the check | none: `SystemdUnitsFailed` already holds 10 minutes | the same render check, for a homelab job; an Ubuntu job needs nothing |
 | A Claude user timer | the unit runs again after 60 seconds, and `unit-verdict` in the dotfiles repo writes only the second failure | 1 minute plus one run | the alert-rule check, and `tests/unit-verdict.test.js` in the dotfiles repo |
 | A monitor-bridge check | the next 5-minute cycle reads the source again before the rule's `for:` ends | the `for:` | the alert-rule check |
@@ -160,8 +160,12 @@ the gateway bound to that link, so a link that keeps carrier with no working pat
 
 A host check reports through one file in `/var/lib/node-exporter-textfile/`, which node_exporter
 serves with `origin` set to the host. A shell check sources
-`hosts/components/check-lib/files/homelab-check-lib.sh` and calls `write_check_textfile`. A Python
-check calls `hosts/lib/host_lib.py:write_check_textfile`.
+`hosts/components/check-lib/files/homelab-check-lib.sh` and ends with `finish_check CHECK VERDICT`,
+which takes the second reading and writes the file. `CHECK_ONCE=1` leaves the second reading out.
+A producer that orders those steps itself calls `write_listed_check`. A Python check calls
+`hosts/lib/host_lib.py:write_check_textfile`. All of these read the check's deadline from the
+installed check list, and write nothing for a check the list does not hold. A check that no host
+package lists calls the library's `write_check_textfile` with its own deadline.
 
 A *check file* carries a verdict and follows this whole section. A *gauge set*, such as
 `claude_cgroup.prom`, carries measurements only. It writes no `homelab_check_*` series, because the
@@ -279,9 +283,11 @@ That entry is the only place a listed check's schedule and deadline are written:
   also reads the deadline, unless it writes its own, as a check does that a run may leave
   unwritten.
 
-The component's timer, unit and script read the entry as `checks["<check>"].deadline_s`, and the
-renderer writes the whole timer when the component ships no file for it. The render reads both
-values back from the packaged files, and fails when one differs from the entry.
+A producer reads the deadline from the installed list when it runs, so no packaged file holds it.
+A timer reads its schedule as `checks["<check>"].on_calendar` or `.every`, and the renderer writes
+the whole timer when the component ships no file for it. The render fails when the timer does not
+hold the entry's schedule, or when the producer does not name the check or passes a deadline of its
+own.
 `hosts/tests/host_checks/test_expected_checks.py` fails a timer that writes a check no component
 lists.
 

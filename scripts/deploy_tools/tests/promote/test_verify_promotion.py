@@ -284,6 +284,37 @@ def test_a_name_whose_footprint_t_changed_is_never_excused():
     assert verdict == vp.Verdict(vp.VerifyVerdict.FAILED, ("longhorn",))
 
 
+@pytest.mark.parametrize("t_changes", ["bento_pdf", "cluster_base"])
+def test_a_failed_change_that_a_hold_left_on_prod_fails_the_next_commit(t_changes):
+    """The soak waits for longhorn, whether or not T changes something it depends on."""
+    expected = vp.expected_set(
+        outage(longhorn="b", **{t_changes: "b"}),
+        outage(longhorn="b"),
+        last_good=OUTAGE_PROD,
+    )
+    clock = Clock()
+    verdict = vp.verify(
+        reads({T: {"flux/longhorn": "failure"}}, clock),
+        T,
+        PRIOR,
+        expected,
+        recorded={"longhorn": "failure"},
+    )
+    assert verdict == vp.Verdict(vp.VerifyVerdict.FAILED, ("longhorn",))
+    assert clock.sleeps == 0
+
+
+def test_a_failing_dependent_unchanged_since_last_good_stays_excused():
+    expected = vp.expected_set(
+        outage(metallb="b", cluster_base="b"), outage(metallb="b"), OUTAGE_PROD
+    )
+    states = {**EXPECTED_ELSEWHERE, **ok("metallb"), "flux/longhorn": "failure"}
+    verdict = vp.verify(
+        reads({T: states}), T, PRIOR, expected, recorded={"longhorn": "failure"}
+    )
+    assert verdict == vp.Verdict(vp.VerifyVerdict.GOOD, excused=("longhorn",))
+
+
 TWO_DOCUMENTS = bundle_files(
     digests(bento_pdf="b", sonarr="s"),
     **{

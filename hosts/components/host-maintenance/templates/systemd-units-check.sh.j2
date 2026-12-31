@@ -35,15 +35,10 @@ source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
   exit 1
 }
 
-DEADLINE_S={{ checks["systemd-units"].deadline_s }}
-
 # --plain drops the bullet column, so the unit name is the first field.
 if ! FAILED=$(systemctl --system list-units --state=failed --no-legend --plain 2>&1); then
   echo "systemctl list-units failed: ${FAILED}"
-  write_check_textfile systemd-units 0 "$(date +%s)" "$DEADLINE_S" || {
-    echo "textfile write failed" >&2
-    exit 1
-  }
+  CHECK_ONCE=1 finish_check systemd-units 0 || exit 1
   exit 0
 fi
 UNITS=$(awk 'NF { print $1 }' <<<"$FAILED")
@@ -87,11 +82,8 @@ if ((COUNT > 0)); then
 fi
 
 # A failed unit is the verdict, not this unit's failure: exiting 1 would list the checker beside it.
-write_check_textfile systemd-units "$SUCCESS" "$(date +%s)" "$DEADLINE_S" \
+CHECK_ONCE=1 finish_check systemd-units "$SUCCESS" \
   "# HELP homelab_systemd_failed_units System units in the failed state at the check's last run." \
   "# TYPE homelab_systemd_failed_units gauge" \
   "homelab_systemd_failed_units{check=\"systemd-units\"} $COUNT" \
-  "${PER_UNIT[@]}" || {
-  echo "textfile write failed" >&2
-  exit 1
-}
+  "${PER_UNIT[@]}" || exit 1

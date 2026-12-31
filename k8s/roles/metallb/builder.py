@@ -56,7 +56,7 @@ def l2_advertisement(ctx: Context) -> Manifest:
     client-IP preservation and two asymmetric nodes, this pin and the VIP-backed workloads'
     daniel-box nodeSelectors are one unit. Never move either alone.
 
-    THE FULL SET: traefik, pihole, mosquitto and jellyfin. Jellyfin is the odd one out: the
+    THE FULL SET: traefik, pihole and jellyfin. Jellyfin is the odd one out: the
     media-volume `local` PV's required nodeAffinity pins it here, not a nodeSelector of its
     own, so jellyfin-lan's VIP is safe only while that volume stays node-local. valheim and
     wg-easy pin here too, for their hostPorts on this node's address.

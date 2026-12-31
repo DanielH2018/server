@@ -54,15 +54,16 @@ from renderer.builders import role as builder
 from renderer.renderer_lib.context import template_context
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.key_models import key_errors, keys_model
-from renderer.renderer_lib.ordering import Ordering
+from renderer.renderer_lib.ordering import (
+    K8S_APPLIES_LAST,
+    Ordering,
+    build_k8s_dep_map,
+)
 from renderer.renderer_lib.task_inputs import (
     BUILT_IMAGE_TAGS,
     built_image_tags,
     used_builders,
 )
-
-
-from renderer.template_filters.toposort import K8S_APPLIES_LAST, build_k8s_dep_map
 
 # Each group variable naming a namespace that a role creates, mapped to that role. A deferred
 # document in that namespace gives `<tag>-deferred` an edge to the role.
@@ -174,9 +175,9 @@ def bundle_ordering(
 ) -> Ordering:
     """What the bundle generates `dependsOn` from: the full dependency map (D4.2).
 
-    The map is `build_k8s_dep_map` over every k8s service, the same
-    map `template_context` sorts with, never a `--role` subset, so a tag's edges do not depend on what else renders.
-    The suspended tags are read over every k8s role for the same reason (D5.1b).
+    The map is `build_k8s_dep_map` over every k8s service, never a `--role` subset, so a tag's
+    edges do not depend on what else renders. The suspended tags are read over every k8s role
+    for the same reason (D5.1b).
 
     Raises:
         ValueError: A role's `flux_suspend`, `flux_prune`,
@@ -187,11 +188,10 @@ def bundle_ordering(
     defaults, problems = role_defaults(tags, roles)
     if problems:
         raise ValueError("; ".join(problems))
-    k8s = k8s_services(services)
     group = shared_vars()
     return Ordering(
-        deps=build_k8s_dep_map(k8s, str(K8S_ROLES)),
-        applies_last=frozenset(K8S_APPLIES_LAST),
+        deps=build_k8s_dep_map(k8s_services(services)),
+        applies_last=K8S_APPLIES_LAST,
         namespace_roles={
             str(group[var]): role for var, role in NAMESPACE_ROLE_VARS.items()
         },
@@ -397,7 +397,7 @@ def attach_vendored(
         key_sets: A placeholder render's key set per directory. When passed, a tag whose
             own directory holds a placeholder and whose role vendors files is refused, so
             that directory never substitutes and no `${` in upstream bytes reaches Flux's
-            substitution (C1 *Vendored files*). A stub render passes none.
+            substitution (C1 *Vendored files*). The round trip's stub side passes none.
         roles: The role tree the vendored files are read from.
 
     Raises:

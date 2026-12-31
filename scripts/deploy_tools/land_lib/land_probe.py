@@ -26,6 +26,7 @@ nothing the updater does not. That ends the wait as `deferred`, exit 4, so a cal
 from a resume point without reading the verdict text. A `deferred` whose log carries
 cause `promote-timeout` on its `LAND-RESULT:` line stays `gave-up`: no promotion covered a tag
 Flux applies, and a publish refusal does not clear on its own. So does one with cause
+`promote-stopped`: the detail names the dispatch that promotes the commit. So does one with cause
 `gate-unreadable`: the health gate could not grade a workload, or the promotion wait found no
 kubectl or kubeconfig, and nothing gates health again. So does one with cause
 `updater-not-due`: the host's updater is not armed, and starting it

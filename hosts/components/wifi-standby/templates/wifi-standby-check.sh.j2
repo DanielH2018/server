@@ -20,12 +20,7 @@ source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
   exit 1
 }
 
-DEADLINE_S={{ checks["wifi-standby"].deadline_s }}
-
 SUCCESS=1
 "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/wifi-standby" || SUCCESS=0
 
-write_check_textfile wifi-standby "$SUCCESS" "$(date +%s)" "$DEADLINE_S" || {
-  echo "textfile write failed" >&2
-  exit 1
-}
+CHECK_ONCE=1 finish_check wifi-standby "$SUCCESS" || exit 1

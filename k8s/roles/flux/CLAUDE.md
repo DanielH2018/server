@@ -176,6 +176,11 @@ statuses. `docs/deploy/flux-deploy-plane.md` describes each object.
   OCIRepositories move off `oci://ghcr.io/danielh2018/homelab-manifests`, `prod` and
   `last-good`, or the `promote` signer, because a broken source cuts Flux off from the commit
   that would fix it.
+- **The API server refuses an older bundle.** `k8s/roles/flux/builder.py:source_guard` writes the
+  policy into `admission-policy.yaml`, a deferred file too, and compares the position that
+  `promote.yml`'s `publish` stamps
+  (`tests/k8s/flux/test_flux_source_guard.py::test_an_older_bundle_is_refused`). Its way out is
+  in `docs/deploy/flux-deploy-plane.md`, *An older bundle is refused*.
 - **The signer identity is pinned twice.** `flux_signer_subject` and `flux_signer_issuer` are
   the regular expressions the OCIRepository matches, and `scripts/deploy_tools/forge.py` holds
   the same identity for `promote.py`'s `cosign verify`.

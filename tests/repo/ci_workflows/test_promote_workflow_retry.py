@@ -203,6 +203,7 @@ def _run_push(workflow, tmp_path, **fakes: str):
         "RETRY_FUNCTIONS": workflow["env"]["RETRY_FUNCTIONS"],
         **{k: str(v) for k, v in _push(workflow)["env"].items()},
         "SHA": "ab" * 20,
+        "POSITION": "1234",
         "GITHUB_REPOSITORY": "owner/repo",
         "GH_ACTOR": "actor",
         "GITHUB_TOKEN": "fake",
@@ -234,6 +235,18 @@ def test_the_push_signs_only_a_digest_that_does_not_verify(
     assert result.returncode == 0, result.stdout + result.stderr
     calls = log.read_text().splitlines() if log.exists() else []
     assert len(calls) == signs, calls
+
+
+def test_the_push_stamps_the_position_and_refuses_one_that_is_no_count(
+    workflow, tmp_path
+):
+    # fact: docs/deploy/flux-deploy-plane.md#An older bundle is refused
+    log = tmp_path / "calls.log"
+    refused = _run_push(workflow, tmp_path, POSITION="")
+    assert refused.returncode == 1 and "not a commit count" in refused.stdout
+    assert not log.exists()
+    assert _run_push(workflow, tmp_path).returncode == 0
+    assert " --annotations=io.homelab.position=1234 " in log.read_text()
 
 
 # `decide` verifies the newest `sha-<C>`, so a tag ahead of its signature fails with `no signatures

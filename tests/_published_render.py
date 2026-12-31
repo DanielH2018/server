@@ -1,6 +1,6 @@
 """The placeholder render of the published tags, shared by every test module of a run.
 
-`homelab_render.cluster(out, published_tags(), None)` writes the bundle the publish job
+`homelab_render.cluster(out, published_tags())` writes the bundle the publish job
 renders. Three modules read it: the chained timeout's check of the published bundle, the
 landers' deadlines against the rendered soak, and the Job census.
 `render_share` builds it when collection finishes, on a worker the k8s render does not take,
@@ -29,7 +29,7 @@ def render() -> dict[str, bytes]:
     """
     with tempfile.TemporaryDirectory() as scratch:
         out = Path(scratch) / "out"
-        code = homelab_render.cluster(out, published_tags(), None)
+        code = homelab_render.cluster(out, published_tags())
         if code != RENDER_OK:
             raise RuntimeError(f"the published tags' render exited {code}")
         return {

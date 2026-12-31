@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from _host_packages import installed_check_list
 from _helpers import REPO
 from _shell_render import render_shell_script
 from lib.git_testing import commit, git, git_out, init_repo, scrubbed_env
@@ -81,6 +82,7 @@ class Cron:
             HOME=str(self.tmp / "home"),
             TMPDIR=str(self.tmp),
             TEXTFILE_DIR=str(self.tmp / "textfiles"),
+            CHECK_LIST=installed_check_list(self.tmp),
             HOMELAB_RECHECK=recheck,
             HOMELAB_RECHECK_S="0",
         )
