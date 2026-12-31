@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "Daily rollups from the Warehouse datasource, which Airflow loads each night from Prometheus, Home Assistant and Claude Code's telemetry (k8s/roles/airflow/CLAUDE.md). Prometheus keeps about three weeks and Home Assistant one; these panels keep every day since each DAG began. Volume figures are filesystem usage of mounted claims, from kubelet, not Longhorn's actual size.",
+  "description": "Daily rollups from the Warehouse datasource, which Airflow loads each night from Prometheus, Home Assistant and Claude Code's telemetry (k8s/roles/airflow/CLAUDE.md). Prometheus keeps about three weeks and Home Assistant one; these panels keep every day since each DAG began. Volume figures are filesystem usage of mounted claims, from kubelet, not Longhorn's actual size. A day runs from 6 PM to 6 PM Central (7 PM in summer).",
   "editable": true,
   "id": null,
   "panels": [
@@ -11,34 +11,86 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "Each claim's largest used size that day. A claim with no running pod has no row for the day.",
+      "description": "The newest seven whole days the store holds, against the median of the four weeks before. The change is coloured when it is more than 25% up or down. no data means nothing was loaded in the last three days, or there is no earlier week.",
       "fieldConfig": {
         "defaults": {
-          "unit": "bytes"
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "transparent",
+                  "text": "no data"
+                }
+              },
+              "type": "special"
+            }
+          ]
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Change"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "mode": "basic",
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "purple",
+                      "value": null
+                    },
+                    {
+                      "color": "transparent",
+                      "value": -25
+                    },
+                    {
+                      "color": "purple",
+                      "value": 26
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
-        "h": 9,
-        "w": 12,
+        "h": 11,
+        "w": 24,
         "x": 0,
         "y": 0
       },
-      "id": 1,
+      "id": 30,
       "options": {
-        "legend": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "displayMode": "table",
-          "placement": "right",
-          "sortBy": "Last *",
-          "sortDesc": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "cellHeight": "sm",
+        "showHeader": true
       },
       "targets": [
         {
@@ -47,109 +99,72 @@
             "uid": "warehouse"
           },
           "editorMode": "code",
-          "format": "time_series",
+          "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, key AS metric, \"max\" AS value FROM prom.series_daily WHERE metric = 'volume_used_bytes' AND $__timeFilter(day) ORDER BY 1",
+          "rawSql": "WITH d AS (\n  SELECT 1 AS n, day, value AS v FROM claude.usage_daily WHERE metric = 'cost_usd'\n  UNION ALL SELECT 2, day, kwh FROM prom.ups_energy_daily\n  UNION ALL SELECT 3, day, (lead(value) OVER (PARTITION BY wwn ORDER BY day) - value) * 512000 / 1e12\n    FROM smart.attribute_daily WHERE attribute = 'data_units_written'\n  UNION ALL SELECT 4, day, value FROM edge.counts_daily WHERE metric = 'entrypoint_requests'\n  UNION ALL SELECT 5, day, CASE WHEN detail LIKE '5%' THEN value ELSE 0 END FROM edge.counts_daily WHERE metric = 'entrypoint_requests'\n  UNION ALL SELECT 6, day, value FROM edge.counts_daily WHERE metric IN ('crowdsec_overflows', 'appsec_blocks')\n  UNION ALL SELECT 7, day, n FROM dns.counts_daily WHERE kind = 'total' AND key = 'queries'\n  UNION ALL SELECT 8, day, n FROM github.counts_daily WHERE metric = 'prs_merged'\n  UNION ALL SELECT 9, day, seconds / 3600.0 FROM github.counts_daily WHERE metric = 'ci_runs' AND detail <> 'cancelled'\n  UNION ALL SELECT 10, day, avg FROM ha.sensor_daily\n    WHERE entity_id = 'sensor.bedroom_airgradient_one_carbon_dioxide' AND coalesce(unavailable_s, 0) <= 14400\n), newest AS (\n  SELECT n, max(day) AS day FROM d WHERE v IS NOT NULL AND day < current_date GROUP BY n\n), weeks AS (\n  SELECT d.n, (newest.day - d.day) / 7 AS back,\n    CASE WHEN d.n = 10 THEN avg(d.v) ELSE sum(d.v) END AS v\n  FROM d JOIN newest USING (n)\n  WHERE newest.day >= current_date - 3 AND newest.day - d.day BETWEEN 0 AND 34\n  GROUP BY 1, 2\n), topics (n, topic) AS (\n  VALUES (1, 'Claude spend, list price (USD)'), (2, 'UPS energy (kWh)'),\n    (3, 'Disk writes, both servers (TB)'), (4, 'Web requests'),\n    (5, 'Server errors, by route and before the app'), (6, 'CrowdSec rule hits'),\n    (7, 'DNS queries'), (8, 'PRs merged'), (9, 'Actions run time (hours)'),\n    (10, 'Bedroom CO2, mean (ppm)')\n), t AS (\n  SELECT topics.n, topics.topic,\n    max(weeks.v) FILTER (WHERE weeks.back = 0) AS last7,\n    percentile_cont(0.5) WITHIN GROUP (ORDER BY weeks.v) FILTER (WHERE weeks.back BETWEEN 1 AND 4) AS usual\n  FROM topics LEFT JOIN weeks USING (n)\n  GROUP BY 1, 2\n)\nSELECT topic AS \"Topic\", round(last7::numeric, 1) AS \"Last 7 days\", round(usual::numeric, 1) AS \"Usual week\",\n  round((100 * (last7 - usual) / nullif(usual, 0))::numeric, 0) AS \"Change\"\nFROM t ORDER BY n",
+          "refId": "A"
+        }
+      ],
+      "title": "This week against a usual week",
+      "type": "table"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 11
+      },
+      "id": 31,
+      "panels": [],
+      "title": "Servers",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "warehouse"
+      },
+      "description": "Each claim with a row in the last seven days: its largest used size on its newest day, how full that was, and the change from its first day of the last 30. homelab/media-data is the whole disk of daniel-box, not the media alone.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 12
+      },
+      "id": 1,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "warehouse"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH v AS (\n  SELECT key, day, \"max\" AS bytes FROM prom.series_daily WHERE metric = 'volume_used_bytes' AND day >= current_date - 30\n), newest AS (\n  SELECT DISTINCT ON (key) key, day, bytes FROM v ORDER BY key, day DESC\n), oldest AS (\n  SELECT DISTINCT ON (key) key, bytes FROM v ORDER BY key, day\n), pct AS (\n  SELECT DISTINCT ON (key) key, \"max\" AS used FROM prom.series_daily\n  WHERE metric = 'volume_used_pct' AND day >= current_date - 7 ORDER BY key, day DESC\n)\nSELECT CASE WHEN newest.key = 'homelab/media-data' THEN 'homelab/media-data (whole disk of daniel-box)' ELSE newest.key END AS \"volume\",\n  round((newest.bytes / 1073741824)::numeric, 1) AS \"GiB now\",\n  round(pct.used::numeric, 1) AS \"percent full\",\n  round(((newest.bytes - oldest.bytes) / 1073741824)::numeric, 1) AS \"change in 30 days\"\nFROM newest\nJOIN oldest USING (key)\nLEFT JOIN pct USING (key)\nWHERE newest.day >= current_date - 7\nORDER BY \"percent full\" DESC NULLS LAST",
           "refId": "A"
         }
       ],
       "title": "Volume used",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
-      },
-      "description": "Change in each claim's largest used size from the day before.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 9,
-        "w": 12,
-        "x": 12,
-        "y": 0
-      },
-      "id": 2,
-      "options": {
-        "legend": {
-          "calcs": [
-            "sum"
-          ],
-          "displayMode": "table",
-          "placement": "right",
-          "sortBy": "Total",
-          "sortDesc": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT time, metric, value FROM (SELECT day::timestamptz AS time, key AS metric, \"max\" - lag(\"max\") OVER (PARTITION BY key ORDER BY day) AS value, day FROM prom.series_daily WHERE metric = 'volume_used_bytes') growth WHERE value IS NOT NULL AND $__timeFilter(day) ORDER BY 1",
-          "refId": "A"
-        }
-      ],
-      "title": "Volume growth per day",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
-      },
-      "description": "Mean and peak five-minute load average per host.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 9
-      },
-      "id": 3,
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, key || ' mean' AS metric, avg AS value FROM prom.series_daily WHERE metric = 'node_load5' AND $__timeFilter(day) UNION ALL SELECT day::timestamptz, key || ' peak', \"max\" FROM prom.series_daily WHERE metric = 'node_load5' AND $__timeFilter(day) ORDER BY 1",
-          "refId": "A"
-        }
-      ],
-      "title": "Load average (5m)",
-      "type": "timeseries"
+      "type": "table"
     },
     {
       "datasource": {
@@ -166,10 +181,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 9
+        "h": 9,
+        "w": 8,
+        "x": 0,
+        "y": 24
       },
       "id": 4,
       "options": {
@@ -203,53 +218,6 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "Mean and 95th-percentile GPU busy on daniel-box, from amdgpu's busy gauge.",
-      "fieldConfig": {
-        "defaults": {
-          "max": 100,
-          "min": 0,
-          "unit": "percent"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 17
-      },
-      "id": 5,
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, key || ' mean' AS metric, avg AS value FROM prom.series_daily WHERE metric = 'gpu_busy_pct' AND $__timeFilter(day) UNION ALL SELECT day::timestamptz, key || ' p95', p95 FROM prom.series_daily WHERE metric = 'gpu_busy_pct' AND $__timeFilter(day) ORDER BY 1",
-          "refId": "A"
-        }
-      ],
-      "title": "GPU busy",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
-      },
       "description": "95th-percentile CPU package temperature and the day's peak, per host.",
       "fieldConfig": {
         "defaults": {
@@ -258,10 +226,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 17
+        "h": 9,
+        "w": 8,
+        "x": 8,
+        "y": 24
       },
       "id": 6,
       "options": {
@@ -295,7 +263,71 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "Energy the UPS delivered each day, from its load and nominal real power.",
+      "description": "percentage_used is the drive's own estimate of its wear, not the maker's written-terabytes rating. The share of the maker's rating written sets the bytes written against that rating: 80 TB for daniel-box's CT1000E100SSD8, where sources give 80 or 100 TB, and 500 TB for daniel-server's SHPP41-500GM. Another model gets no such line. Days with no reading are joined across.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "spanNulls": true
+          },
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 24
+      },
+      "id": 23,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "warehouse"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamptz AS time, model || ', drive''s own estimate' AS metric, value FROM smart.attribute_daily WHERE attribute = 'percentage_used' AND $__timeFilter(day) UNION ALL SELECT day::timestamptz, model || ', share of the maker''s rating written', 100 * value * 512000 / CASE model WHEN 'CT1000E100SSD8' THEN 80e12 WHEN 'SHPP41-500GM' THEN 500e12 END FROM smart.attribute_daily WHERE attribute = 'data_units_written' AND $__timeFilter(day) ORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "title": "Disk wear",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 33
+      },
+      "id": 32,
+      "panels": [],
+      "title": "Home",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "warehouse"
+      },
+      "description": "Energy the UPS delivered each day, from its load and nominal real power, beside each smart plug's daily kWh from its own cumulative counter. A plug may sit behind the UPS, so the bars are not added up.",
       "fieldConfig": {
         "defaults": {
           "unit": "kwatth"
@@ -303,10 +335,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
+        "h": 9,
+        "w": 8,
         "x": 0,
-        "y": 25
+        "y": 34
       },
       "id": 7,
       "options": {
@@ -319,7 +351,8 @@
           "placement": "bottom"
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         },
         "xTickLabelSpacing": 100
       },
@@ -332,11 +365,11 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, 'kWh' AS metric, kwh AS value FROM prom.ups_energy_daily WHERE $__timeFilter(day) ORDER BY 1",
+          "rawSql": "SELECT day::timestamptz AS time, 'UPS' AS metric, kwh AS value FROM prom.ups_energy_daily WHERE $__timeFilter(day) UNION ALL SELECT day::timestamptz, replace(replace(entity_id, 'sensor.', ''), '_energy', ''), increase FROM ha.sensor_daily WHERE kind = 'total' AND $__timeFilter(day) ORDER BY 1",
           "refId": "A"
         }
       ],
-      "title": "UPS energy per day",
+      "title": "Energy per day: UPS and plugs",
       "type": "barchart"
     },
     {
@@ -344,86 +377,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "The day's lowest battery charge and shortest reported runtime. A dip marks an outage or a self-test.",
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "runtime min"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "s"
-              },
-              {
-                "id": "custom.axisPlacement",
-                "value": "right"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "charge min"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "percent"
-              },
-              {
-                "id": "min",
-                "value": 0
-              },
-              {
-                "id": "max",
-                "value": 100
-              }
-            ]
-          }
-        ]
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 25
-      },
-      "id": 8,
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, CASE metric WHEN 'ups_battery_charge_pct' THEN 'charge min' ELSE 'runtime min' END AS metric, \"min\" AS value FROM prom.series_daily WHERE metric IN ('ups_battery_charge_pct', 'ups_battery_runtime_s') AND $__timeFilter(day) ORDER BY 1",
-          "refId": "A"
-        }
-      ],
-      "title": "UPS battery",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
-      },
-      "description": "Each room sensor's time-weighted daily mean, from Home Assistant.",
+      "description": "Each room sensor's time-weighted daily mean, from Home Assistant. A day with over four hours missing is left out.",
       "fieldConfig": {
         "defaults": {
           "unit": "fahrenheit"
@@ -431,10 +385,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 33
+        "h": 9,
+        "w": 8,
+        "x": 8,
+        "y": 34
       },
       "id": 9,
       "options": {
@@ -456,7 +410,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, replace(replace(entity_id, 'sensor.', ''), '_temperature', '') AS metric, avg AS value FROM ha.sensor_daily WHERE entity_id LIKE '%\\_temperature' AND $__timeFilter(day) ORDER BY 1",
+          "rawSql": "SELECT day::timestamptz AS time, replace(replace(entity_id, 'sensor.', ''), '_temperature', '') AS metric, CASE WHEN unavailable_s > 14400 THEN NULL ELSE avg END AS value FROM ha.sensor_daily WHERE entity_id LIKE '%\\_temperature' AND $__timeFilter(day) ORDER BY 1",
           "refId": "A"
         }
       ],
@@ -468,7 +422,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "The bedroom AirGradient's time-weighted daily mean and peak CO2.",
+      "description": "The bedroom AirGradient's time-weighted daily mean and peak CO2. A day with over four hours missing is left out.",
       "fieldConfig": {
         "defaults": {
           "unit": "ppm"
@@ -476,10 +430,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 33
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 34
       },
       "id": 10,
       "options": {
@@ -501,7 +455,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, 'mean' AS metric, avg AS value FROM ha.sensor_daily WHERE entity_id = 'sensor.bedroom_airgradient_one_carbon_dioxide' AND $__timeFilter(day) UNION ALL SELECT day::timestamptz, 'peak', \"max\" FROM ha.sensor_daily WHERE entity_id = 'sensor.bedroom_airgradient_one_carbon_dioxide' AND $__timeFilter(day) ORDER BY 1",
+          "rawSql": "SELECT day::timestamptz AS time, 'mean' AS metric, CASE WHEN unavailable_s > 14400 THEN NULL ELSE avg END AS value FROM ha.sensor_daily WHERE entity_id = 'sensor.bedroom_airgradient_one_carbon_dioxide' AND $__timeFilter(day) UNION ALL SELECT day::timestamptz, 'peak', CASE WHEN unavailable_s > 14400 THEN NULL ELSE \"max\" END FROM ha.sensor_daily WHERE entity_id = 'sensor.bedroom_airgradient_one_carbon_dioxide' AND $__timeFilter(day) ORDER BY 1",
           "refId": "A"
         }
       ],
@@ -509,328 +463,17 @@
       "type": "timeseries"
     },
     {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
-      },
-      "description": "Each smart plug's daily kWh, from its own cumulative counter.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "kwatth"
-        },
-        "overrides": []
-      },
+      "collapsed": false,
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 41
-      },
-      "id": 11,
-      "options": {
-        "legend": {
-          "calcs": [
-            "mean",
-            "sum"
-          ],
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        },
-        "xTickLabelSpacing": 100
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, replace(replace(entity_id, 'sensor.', ''), '_energy', '') AS metric, increase AS value FROM ha.sensor_daily WHERE kind = 'total' AND $__timeFilter(day) ORDER BY 1",
-          "refId": "A"
-        }
-      ],
-      "title": "Plug energy per day",
-      "type": "barchart"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
-      },
-      "description": "Notional API-priced spend each day, by entrypoint: cli, claude-desktop, or sdk-cli for remote control and fan-out batches.",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "stacking": {
-              "group": "A",
-              "mode": "normal"
-            }
-          },
-          "unit": "currencyUSD"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 49
-      },
-      "id": 12,
-      "options": {
-        "legend": {
-          "calcs": [
-            "sum"
-          ],
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "stacking": "normal",
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        },
-        "xTickLabelSpacing": 100
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, COALESCE(NULLIF(entrypoint, ''), 'unlabelled') AS metric, sum(value) AS value FROM claude.usage_daily WHERE metric = 'cost_usd' AND $__timeFilter(day) GROUP BY 1, 2 ORDER BY 1",
-          "refId": "A"
-        }
-      ],
-      "title": "Claude Code spend per day",
-      "type": "barchart"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
-      },
-      "description": "Tokens each day by type. Cache reads dominate a long session.",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "stacking": {
-              "group": "A",
-              "mode": "normal"
-            }
-          },
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 49
-      },
-      "id": 13,
-      "options": {
-        "legend": {
-          "calcs": [
-            "sum"
-          ],
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "stacking": "normal",
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        },
-        "xTickLabelSpacing": 100
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, kind AS metric, sum(value) AS value FROM claude.usage_daily WHERE metric = 'tokens' AND $__timeFilter(day) GROUP BY 1, 2 ORDER BY 1",
-          "refId": "A"
-        }
-      ],
-      "title": "Claude Code tokens per day",
-      "type": "barchart"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
-      },
-      "description": "Sessions started and hours of active use each day, across every host and entrypoint.",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {},
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
+        "h": 1,
         "w": 24,
         "x": 0,
-        "y": 57
+        "y": 43
       },
-      "id": 14,
-      "options": {
-        "legend": {
-          "calcs": [
-            "sum"
-          ],
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "stacking": "none",
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, 'sessions' AS metric, sum(value) AS value FROM claude.usage_daily WHERE metric = 'sessions' AND $__timeFilter(day) GROUP BY 1 UNION ALL SELECT day::timestamptz, 'active hours', sum(value) / 3600 FROM claude.usage_daily WHERE metric = 'active_time_s' AND $__timeFilter(day) GROUP BY 1 ORDER BY 1",
-          "refId": "A"
-        }
-      ],
-      "title": "Claude Code sessions and active hours",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
-      },
-      "description": "User-sourced permission decisions by what answered them: a person (prompted), an automated approver within a second (machine), a grant reused within the session (remembered), or an SDK-session rule or unseen dialog (unresolved).",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "stacking": {
-              "group": "A",
-              "mode": "normal"
-            }
-          },
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 65
-      },
-      "id": 15,
-      "options": {
-        "legend": {
-          "calcs": [
-            "sum"
-          ],
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "stacking": "normal",
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        },
-        "xTickLabelSpacing": 100
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, outcome AS metric, sum(n) AS value FROM claude.decision_daily WHERE outcome IN ('prompted', 'machine', 'remembered', 'unresolved') AND $__timeFilter(day) GROUP BY 1, 2 ORDER BY 1",
-          "refId": "A"
-        }
-      ],
-      "title": "Claude Code permission prompts per day",
-      "type": "barchart"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
-      },
-      "description": "Tool calls that returned an error, by tool.",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "stacking": {
-              "group": "A",
-              "mode": "normal"
-            }
-          },
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 65
-      },
-      "id": 16,
-      "options": {
-        "legend": {
-          "calcs": [
-            "sum"
-          ],
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "stacking": "normal",
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        },
-        "xTickLabelSpacing": 100
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, tool AS metric, sum(n) AS value FROM claude.tool_result_daily WHERE NOT success AND $__timeFilter(day) GROUP BY 1, 2 ORDER BY 1",
-          "refId": "A"
-        }
-      ],
-      "title": "Claude Code tool failures per day",
-      "type": "barchart"
+      "id": 33,
+      "panels": [],
+      "title": "Network",
+      "type": "row"
     },
     {
       "datasource": {
@@ -854,7 +497,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 73
+        "y": 44
       },
       "id": 17,
       "options": {
@@ -893,7 +536,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "Server errors Traefik returned per route. A route that only ever answers 2xx does not appear.",
+      "description": "Server errors Traefik returned per route, and as one more series the ones it answered before the request reached an app, such as a sign-in check that fails or an app that is down. A route that only ever answers 2xx does not appear.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -910,7 +553,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 73
+        "y": 44
       },
       "id": 18,
       "options": {
@@ -937,7 +580,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, name AS metric, sum(value) AS value FROM edge.counts_daily WHERE metric = 'route_requests' AND detail LIKE '5%' AND $__timeFilter(day) GROUP BY 1, 2 ORDER BY 1",
+          "rawSql": "SELECT day::timestamptz AS time, name AS metric, sum(value) AS value FROM edge.counts_daily WHERE metric = 'route_requests' AND detail LIKE '5%' AND $__timeFilter(day) GROUP BY 1, 2 UNION ALL SELECT day::timestamptz, 'before the app (sign-in or protection)', coalesce(sum(value) FILTER (WHERE metric = 'entrypoint_requests'), 0) - coalesce(sum(value) FILTER (WHERE metric = 'route_requests'), 0) FROM edge.counts_daily WHERE metric IN ('entrypoint_requests', 'route_requests') AND detail LIKE '5%' AND $__timeFilter(day) GROUP BY 1 ORDER BY 1",
           "refId": "A"
         }
       ],
@@ -949,7 +592,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "Scenario overflows from the CrowdSec agent that reads Traefik's access log, plus requests the AppSec engine blocked.",
+      "description": "Scenario overflows from the CrowdSec agent that reads Traefik's access log, plus requests the AppSec engine blocked. One attacker causes many hits, because repeats within minutes count as well.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -966,7 +609,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 81
+        "y": 52
       },
       "id": 19,
       "options": {
@@ -997,214 +640,7 @@
           "refId": "A"
         }
       ],
-      "title": "CrowdSec detections per day",
-      "type": "barchart"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
-      },
-      "description": "The day's highest count of active decisions per origin. CAPI is the community blocklist; crowdsec is this instance's own detections.",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {},
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 81
-      },
-      "id": 20,
-      "options": {
-        "legend": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, name AS metric, value FROM edge.counts_daily WHERE metric = 'active_decisions_max' AND $__timeFilter(day) ORDER BY 1",
-          "refId": "A"
-        }
-      ],
-      "title": "CrowdSec active decisions",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
-      },
-      "description": "NVMe percentage_used per disk: the share of its rated write endurance spent. Days with no reading are joined across.",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "spanNulls": true
-          },
-          "unit": "percent"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 89
-      },
-      "id": 23,
-      "options": {
-        "legend": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, model AS metric, value FROM smart.attribute_daily WHERE attribute = 'percentage_used' AND $__timeFilter(day) ORDER BY 1",
-          "refId": "A"
-        }
-      ],
-      "title": "Disk wear",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
-      },
-      "description": "Bytes each disk wrote from a day's reading to the next one, divided by the days between them. A day's reading is its first after 00:00 UTC, so a point covers the UTC day it is dated. NVMe counts a data unit as 512,000 bytes.",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "spanNulls": true
-          },
-          "unit": "bytes"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 89
-      },
-      "id": 24,
-      "options": {
-        "legend": {
-          "calcs": [
-            "sum"
-          ],
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT time, metric, value FROM (SELECT day::timestamptz AS time, model AS metric, (lead(value) OVER w - value) * 512000 / (lead(day) OVER w - day) AS value FROM smart.attribute_daily WHERE attribute = 'data_units_written' WINDOW w AS (PARTITION BY wwn ORDER BY day)) t WHERE value IS NOT NULL AND $__timeFilter(time) ORDER BY 1",
-          "refId": "A"
-        }
-      ],
-      "title": "Disk data written per day",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
-      },
-      "description": "Queries both Pi-hole instances answered, split into permitted and blocked.",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "stacking": {
-              "group": "A",
-              "mode": "normal"
-            }
-          },
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 97
-      },
-      "id": 25,
-      "options": {
-        "legend": {
-          "calcs": [
-            "sum"
-          ],
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "stacking": "normal",
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        },
-        "xTickLabelSpacing": 100
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, 'permitted' AS metric, sum(n) FILTER (WHERE key = 'queries') - sum(n) FILTER (WHERE key = 'blocked') AS value FROM dns.counts_daily WHERE kind = 'total' AND $__timeFilter(day) GROUP BY 1 UNION ALL SELECT day::timestamptz, 'blocked', sum(n) FROM dns.counts_daily WHERE kind = 'total' AND key = 'blocked' AND $__timeFilter(day) GROUP BY 1 ORDER BY 1",
-          "refId": "A"
-        }
-      ],
-      "title": "DNS queries per day",
+      "title": "CrowdSec rule hits per day",
       "type": "barchart"
     },
     {
@@ -1229,7 +665,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 97
+        "y": 52
       },
       "id": 26,
       "options": {
@@ -1264,6 +700,75 @@
       "type": "barchart"
     },
     {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 60
+      },
+      "id": 34,
+      "panels": [],
+      "title": "Work",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "warehouse"
+      },
+      "description": "Notional API-priced spend each day, by entrypoint: cli, claude-desktop, or sdk-cli for remote control and fan-out batches.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            }
+          },
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 61
+      },
+      "id": 12,
+      "options": {
+        "legend": {
+          "calcs": [
+            "sum"
+          ],
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "stacking": "normal",
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "xTickLabelSpacing": 100
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "warehouse"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamptz AS time, COALESCE(NULLIF(entrypoint, ''), 'unlabelled') AS metric, sum(value) AS value FROM claude.usage_daily WHERE metric = 'cost_usd' AND $__timeFilter(day) GROUP BY 1, 2 ORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "title": "Claude Code spend per day",
+      "type": "barchart"
+    },
+    {
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
@@ -1283,9 +788,9 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 105
+        "w": 8,
+        "x": 8,
+        "y": 61
       },
       "id": 27,
       "options": {
@@ -1339,9 +844,9 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 105
+        "w": 8,
+        "x": 16,
+        "y": 61
       },
       "id": 28,
       "options": {
@@ -1374,55 +879,6 @@
       ],
       "title": "Actions run time per day",
       "type": "barchart"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "warehouse"
-      },
-      "description": "The day's Claude Code spend divided by the PRs merged that day, Renovate's excluded. Telemetry names no branch per session, so this is a daily ratio, not a cost per PR.",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {},
-          "unit": "currencyUSD"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 24,
-        "x": 0,
-        "y": 113
-      },
-      "id": 29,
-      "options": {
-        "legend": {
-          "calcs": [
-            "mean"
-          ],
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "warehouse"
-          },
-          "editorMode": "code",
-          "format": "time_series",
-          "rawQuery": true,
-          "rawSql": "WITH c AS (SELECT day, sum(value) AS usd FROM claude.usage_daily WHERE metric = 'cost_usd' GROUP BY day), p AS (SELECT day, sum(n) AS prs FROM github.counts_daily WHERE metric = 'prs_merged' AND key NOT LIKE '%[bot]' GROUP BY day) SELECT c.day::timestamptz AS time, 'USD per merged PR' AS metric, c.usd / p.prs AS value FROM c JOIN p USING (day) WHERE p.prs > 0 AND $__timeFilter(c.day) ORDER BY 1",
-          "refId": "A"
-        }
-      ],
-      "title": "Claude Code spend per merged PR",
-      "type": "timeseries"
     }
   ],
   "refresh": "",
