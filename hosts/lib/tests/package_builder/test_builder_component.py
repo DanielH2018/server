@@ -1,7 +1,8 @@
 """The rendered `builder` and `failure-alert` components in daniel-box's package.
 
 They hold the sandbox lists, the credential that keeps the token out of the settings, the
-interpreter install, the fingerprint script, the alert unit's credential and the ufw rules.
+interpreter the builder runs on, the fingerprint script, the alert unit's credential and the ufw
+rules.
 
 Run: uv run pytest hosts/lib/tests/package_builder/test_builder_component.py
 """
@@ -16,7 +17,7 @@ from _checkout_package import render_daniel_box
 
 from lib import yaml_fast
 from lib.estate import shared_vars
-from lib.json_types import as_object
+from lib.json_types import as_object, as_object_list
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
@@ -156,27 +157,71 @@ def test_the_token_is_a_credential_and_the_settings_hold_none(package):
     assert "GITHUB_TOKEN" not in text(package, SETTINGS)
 
 
-def test_the_interpreter_installs_in_exec_start_pre_and_only_exec_start_forbids_downloads(
-    package,
-):
-    unit = text(package, BUILDER)
-    got = directives(unit)
-    version = shared_vars()["host_python_version"]
-    pre = got["ExecStartPre"]
-    assert pre[-1] == f"/usr/lib/homelab/bin/uv python install --no-bin {version}"
-    assert not any("UV_PYTHON_DOWNLOADS" in line for line in pre)
-    assert not any("UV_PYTHON_DOWNLOADS" in line for line in got["Environment"])
-    [start] = got["ExecStart"]
-    assert start.startswith(
-        "/usr/bin/env UV_PYTHON_DOWNLOADS=never /usr/lib/homelab/bin/uv run "
-    )
-    assert "--no-python-downloads" in start
+def test_the_builder_runs_on_the_hosts_python_and_keeps_uv_for_the_render(package):
+    got = directives(text(package, BUILDER))
+    assert got["ExecStart"] == [
+        "/usr/bin/python3 /usr/lib/homelab/builder/host_package_builder.py"
+    ]
     env = dict(line.split("=", 1) for line in got["Environment"])
     assert env["HOMELAB_UV"] == "/usr/lib/homelab/bin/uv"
     assert env["HOMELAB_NFPM"] == "/usr/lib/homelab/bin/nfpm"
-    assert env["HOMELAB_PYTHON"] == version
     assert env["UV_PYTHON_INSTALL_DIR"].startswith(env["HOME"])
     assert env["UV_CACHE_DIR"].startswith(env["HOME"])
+
+
+# `-I -S` keeps PYTHONPATH, the working directory and every site-packages off the path, so only the
+# standard library and hosts/lib/ can answer an import.
+IMPORT_PROBE = """
+import importlib, importlib.util, sys
+sys.path.insert(0, sys.argv[1])
+for name in sys.argv[3:]:
+    importlib.import_module(name)
+spec = importlib.util.spec_from_file_location("gh_quota", sys.argv[2])
+spec.loader.exec_module(importlib.util.module_from_spec(spec))
+print(*sys.version_info[:2])
+"""
+
+
+def test_the_builders_modules_import_on_the_hosts_python_without_the_uv_environment(
+    tmp_path,
+):
+    """The builder ships its own fix, so a module only the repo's newer Python loads stops it.
+
+    ruff targets 3.14 and so holds the grammar, not a standard-library name 3.15 added. The CI
+    runner's /usr/bin/python3 is the release the hosts run.
+    """
+    component = as_object(
+        yaml_fast.safe_load(
+            (REPO / "hosts/components/builder/component.yml").read_text()
+        ),
+        "builder component.yml",
+    )
+    modules = [
+        str(entry["lib"]).removesuffix(".py")
+        for entry in as_object_list(component["files"], "files")
+        if str(entry.get("lib", "")).endswith(".py")
+    ]
+    assert "host_package_builder" in modules
+    done = subprocess.run(
+        [
+            "/usr/bin/python3",
+            "-I",
+            "-S",
+            "-B",
+            "-c",
+            IMPORT_PROBE,
+            str(REPO / "hosts" / "lib"),
+            # Loaded by path at run time (github_rest.py), so no import statement reaches it.
+            str(REPO / "hosts/components/gh-quota/files/gh_quota.py"),
+            *modules,
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    assert tuple(map(int, done.stdout.split())) >= (3, 14)
 
 
 def test_the_fingerprint_script_runs_as_root_before_the_builder(package):

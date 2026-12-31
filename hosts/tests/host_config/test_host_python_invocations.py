@@ -84,13 +84,20 @@ def _pinned_uv_commands() -> list[tuple[Path, str]]:
 
 
 _SYSTEM_INTERPRETER_EXEMPT = {
+    "homelab-builder.service.j2": (
+        "a uv install ahead of the builder would be a step that can stop every host's updates "
+        "outside the builder's report-once logic. The builder and the hosts/lib/ modules it "
+        "imports are stdlib-only, as hosts/lib/tests/package_builder/test_builder_component.py "
+        "holds by importing them on /usr/bin/python3. The render it runs stays on the built "
+        "tree's pin through uv"
+    ),
     "homelab-apt-repo.service.j2": (
         "runs only the stdlib's `http.server`, so no repo code runs under it; the unit "
         "is DynamicUser with ProtectHome=yes, which cannot reach the uv-installed interpreters "
         "under a user's home"
     ),
     "homelab-repo-sign.service.j2": (
-        "the signer cannot read the builder's pinned interpreter under its 0700 state "
+        "the signer cannot read the interpreters uv installs under the builder's 0700 state "
         "directory, and a second uv install would be one more task that can fail the attended "
         "apply. The script and the host_lib.py it imports are stdlib-only, and the package's "
         "python3 (>= 3.14) dependency is the floor they keep, as homelab-reconcile's is"
