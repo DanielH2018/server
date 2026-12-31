@@ -11,7 +11,6 @@ page says why the warehouse exists, what each DAG loads, the decisions behind it
 |---|---|
 | Prometheus, drive SMART readings included | 30d, with an 11GB size cap as the safety net |
 | Claude Code OTEL telemetry | ~30d |
-| Home Assistant recorder | 7 days (`purge_keep_days` in its `configuration.yaml`) |
 | GitHub PRs and CI runs | kept by GitHub, but costly to query live |
 | Traefik and CrowdSec counters | Prometheus, as above |
 | Pi-hole query DB | FTL default 91 days; the pihole role sets no `database.maxDBdays` |
@@ -34,6 +33,15 @@ Healthchecks.io when a DAG did not pass yesterday.
   copies `prom.cpu_temp_daily` and `prom.ups_energy_daily` into `prom.series_daily`, and leaves a
   row already there alone. A copied temperature row has no `avg`, and a copied UPS row has no
   `min`, `max` or `p95`. A day's energy in kWh is the `ups_load_w` row's `avg * 24 / 1000`.
+- **The Home Assistant sensor rows are keyed by entity**, such as `temperature_f` and
+  `energy_kwh`, and come from the `hass_*` series Prometheus scrapes, so no task signs in to Home
+  Assistant. Temperatures are converted to Fahrenheit. `unavailable_s` is the time Prometheus
+  scraped Home Assistant and the sensor was not `hass_entity_available`, so a Prometheus outage
+  shows in `samples` and not there. A sensor offline all day holds a row with no value, and the
+  day passes, because Home Assistant alerts on the device. A sensor Home Assistant exports
+  nothing for fails the day. A plug's energy for a day is its `energy_kwh` `max` less that of the
+  previous day. Each load also copies `ha.sensor_daily` into these rows, which have no `p95`,
+  `samples` or `max_gap_s`.
 - **The `speed_*` rows are the line's download, upload and ping**, one row per test server. The
   speed-test app and Prometheus keep about a month of results, so these rows are the only long
   record.
@@ -41,20 +49,6 @@ Healthchecks.io when a DAG did not pass yesterday.
   `actualSize` ([Longhorn for Cluster Storage](../adr/0006-longhorn-for-cluster-storage.md)).
   Kubelet reports only a claim that a running pod mounts, so a CronJob's claim has real gaps. The
   `volume_*` metrics check a floor on the row count and no gap.
-- **`ha_daily_rollup`** loads `ha.sensor_daily`, one row per day and declared sensor in
-  `k8s/roles/airflow/files/dags/homelab_warehouse/ha_rollup.py:SENSORS`. Home Assistant writes a
-  state when it changes, so the mean is weighted by how long each value held, and time spent
-  `unavailable` or `unknown` counts as a gap. Home Assistant records nothing while it is off, so a
-  stretch over
-  `k8s/roles/airflow/files/dags/homelab_warehouse/ha_rollup.py:MAX_SILENCE_S` in which no sensor
-  changed is a gap for every sensor. The DAG's `catchup` reaches back six days, so a DAG
-  outage longer than that loses days for good. A sensor out for more than four hours fails the day,
-  with one exception: when every sensor that shares an `offline_detector` is out, the whole device
-  is offline and Home Assistant alerts on it, so `check` logs the outage and passes.
-  `k8s/roles/airflow/tests/test_ha_rollup.py::test_the_backfill_window_matches_the_recorders_purge_setting`
-  holds the window to Home Assistant's setting. Task pods reach Home Assistant through its
-  `netpol_from` entry in `k8s/services.yml`. Only `load` holds `airflow_ha_token`, through its
-  `executor_config`.
 - **`claude_usage_rollup`** loads `claude.usage_daily`: spend, tokens, sessions and active time,
   summed by node, entrypoint, model and type, so no session id or account reaches the warehouse.
   Claude Code exports one cumulative counter per session, so
@@ -124,8 +118,8 @@ Healthchecks.io when a DAG did not pass yesterday.
   years. The operator ruled out a monthly `airflow db clean` job on 2026-12-23. The `PVCFull` alert
   (`k8s/roles/observability/files/rules/storage.yaml`) reopens the question.
 - **The claim is backed up daily to R2.** Airflow is not home-critical, so its entry declares the
-  claim in `r2_backup_claims`. Home Assistant discards its data within a week, so a week-old restore
-  would lose days that nothing can derive again.
+  claim in `r2_backup_claims`. The warehouse is the only copy of the history its sources have
+  dropped.
 - **The DAG reads the backfill window from the source.** Prometheus deletes whole blocks, and its
   size cap can delete one early, so each run reads
   `prometheus_tsdb_lowest_timestamp_seconds`.

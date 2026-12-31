@@ -1,4 +1,4 @@
-"""Daily host, UPS, volume and speed-test figures, rolled up from Prometheus into the warehouse.
+"""Daily host, UPS, volume, speed-test and Home Assistant sensor figures, from Prometheus.
 
 One run per UTC day. `load` replaces the day's rows in `prom.series_daily`, one per metric
 and key; `check` reads them back and fails the run on a missing key or a value out of bounds,
@@ -7,6 +7,7 @@ is skipped, so catchup reaches back only as far as the source still holds.
 """
 
 from datetime import date
+from functools import partial
 
 from homelab_warehouse import prom_rollup as pr
 from homelab_warehouse import prom_series as ps
@@ -16,11 +17,8 @@ from homelab_warehouse.warehouse import TableRows
 
 def rows(day: date) -> TableRows:
     window = pr.held_window(day)
-    series = []
-    for rollup in ps.ROLLUPS:
-        result = pr.fetch_range(pr.PROM_URL, rollup.query, window)
-        series += ps.series_rows(rollup, window, result)
-    return {ps.SERIES_TABLE: series}
+    fetch = partial(pr.fetch_range, pr.PROM_URL, window=window)
+    return {ps.SERIES_TABLE: ps.day_rows(window, fetch)}
 
 
 daily_rollup(

@@ -1,7 +1,7 @@
 """Whether every warehouse DAG's check passed for yesterday, reported to Healthchecks.io.
 
-A failed nightly load shows only in Airflow's UI, and Home Assistant keeps only seven days.
-A failure nobody sees for a week loses those days for good. So `warehouse_freshness` reads
+A failed nightly load shows only in Airflow's UI, and Prometheus keeps about 30 days. A
+failure nobody sees for that long loses those days for good. So `warehouse_freshness` reads
 `meta.check_log` each morning and pings one off-site Healthchecks.io check: success when every
 DAG's check passed for yesterday, `/fail` naming each one that did not on the task's last try.
 When nothing pings at all, because the scheduler or this DAG is down, Healthchecks.io alerts on
@@ -27,7 +27,6 @@ WAREHOUSE_DAGS = (
     "dns_daily_rollup",
     "edge_daily_rollup",
     "github_daily_rollup",
-    "ha_daily_rollup",
     "nfl_pbp",
     "nfl_player_week",
     "nfl_win_probability",

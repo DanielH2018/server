@@ -223,10 +223,6 @@ def series_increase(series: Mapping, baseline: float) -> float:
     return rise
 
 
-def _points(series: Mapping) -> dict[int, float]:
-    return {int(float(ts)): float(value) for ts, value in series["values"]}
-
-
 def max_gap_s(timestamps: Iterable[int], window: DayWindow) -> int:
     """The longest run of missing steps in `window`, in seconds; the whole day when empty."""
     present = sorted(t for t in timestamps if window.start <= t <= window.end)
@@ -257,11 +253,18 @@ class DayStats:
     max_gap_s: int
 
 
+def window_points(series: Mapping, window: DayWindow) -> dict[int, float]:
+    """One range-query series' values inside `window`, by their step's timestamp."""
+    return {
+        int(float(ts)): float(value)
+        for ts, value in series["values"]
+        if window.start <= int(float(ts)) <= window.end
+    }
+
+
 def day_stats(series: Mapping, window: DayWindow) -> DayStats | None:
     """The day's summary of one range-query series; None when it has no sample in `window`."""
-    points = {
-        t: v for t, v in _points(series).items() if window.start <= t <= window.end
-    }
+    points = window_points(series, window)
     if not points:
         return None
     values = list(points.values())

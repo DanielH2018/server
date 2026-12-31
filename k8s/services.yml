@@ -359,7 +359,6 @@ containers_list:
     tier: home-automation
     backup_claims: [home-assistant-config]
     netpol_from:
-      - airflow-task  # HA_URL in homelab_warehouse/ha_rollup.py
       - homelab-mcp  # HA_URL
       - monitor-bridge  # HA_URL
 
@@ -499,7 +498,7 @@ containers_list:
     # The claim alone: the app is retired (k8s/roles/vaultwarden/CLAUDE.md).
     r2_backup_claims: [vaultwarden-data]
   - name: airflow
-    # Holds daily history that its sources discard within a week.
+    # Holds the only copy of the daily history its sources have dropped.
     r2_backup_claims: [airflow-postgres-data-19]
     hostname: "airflow"
     port: 8080

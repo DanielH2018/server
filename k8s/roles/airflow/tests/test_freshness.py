@@ -14,14 +14,17 @@ DAGS = Path(__file__).parents[1] / "files/dags"
 
 
 def test_a_dag_that_passed_yesterday_is_fresh_and_one_that_did_not_is_named():
-    newest = {"prom_series_rollup": YESTERDAY, "ha_daily_rollup": date(2026, 11, 17)}
+    newest = {
+        "prom_series_rollup": YESTERDAY,
+        "claude_usage_rollup": date(2026, 11, 17),
+    }
 
     stale = fr.stale_dags(
-        newest, TODAY, ["prom_series_rollup", "ha_daily_rollup", "dns_daily_rollup"]
+        newest, TODAY, ["prom_series_rollup", "claude_usage_rollup", "dns_daily_rollup"]
     )
 
     assert stale == [
-        "ha_daily_rollup: newest passed day 2026-11-17",
+        "claude_usage_rollup: newest passed day 2026-11-17",
         "dns_daily_rollup: newest passed day none",
     ]
 
@@ -34,7 +37,7 @@ def test_a_fresh_warehouse_pings_success_and_a_stale_one_pings_fail():
         return open("/dev/null", "rb")
 
     fr.ping("k3y", [], opener=opener)
-    fr.ping("k3y", ["ha_daily_rollup: newest passed day none"], opener=opener)
+    fr.ping("k3y", ["claude_usage_rollup: newest passed day none"], opener=opener)
 
     assert sent == [
         (
@@ -45,7 +48,7 @@ def test_a_fresh_warehouse_pings_success_and_a_stale_one_pings_fail():
         (
             "https://hc-ping.com/k3y/airflow-warehouse-fresh/fail",
             "POST",
-            b"ha_daily_rollup: newest passed day none",
+            b"claude_usage_rollup: newest passed day none",
         ),
     ]
 
@@ -61,11 +64,11 @@ def test_a_stale_warehouse_pages_on_the_last_try_only():
         fr.report("k3y", stale, try_number=number, max_tries=3, opener=opener)
 
     for number in (1, 2, 3):
-        with pytest.raises(fr.WarehouseStale, match="ha_daily_rollup"):
-            attempt(number, ["ha_daily_rollup: newest passed day none"])
+        with pytest.raises(fr.WarehouseStale, match="claude_usage_rollup"):
+            attempt(number, ["claude_usage_rollup: newest passed day none"])
     assert sent == []
 
-    attempt(4, ["ha_daily_rollup: newest passed day none"])
+    attempt(4, ["claude_usage_rollup: newest passed day none"])
     attempt(2, [])
 
     check = "https://hc-ping.com/k3y/airflow-warehouse-fresh"

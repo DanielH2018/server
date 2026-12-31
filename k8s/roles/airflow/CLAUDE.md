@@ -99,7 +99,7 @@ the catalogue of what each DAG loads.
   `k8s/roles/airflow/builder.py:pod_template_configmap` gives task pods the execution-API URL,
   the `warehouse` connection as `warehouse_writer`, which owns that database alone and
   cannot connect to `airflow`, and the `sports` connection to sports-db as `sports_writer`.
-  A source's own credential, such as `HA_TOKEN`, reaches only the `load` that reads it,
+  A source's own credential, such as `GITHUB_TOKEN`, reaches only the `load` that reads it,
   through `secret_env`. The airflow Secret carries `sports_db_writer_password` as `SPORTS_WRITER_PASSWORD`. Their
   image is the scheduler's, written into the ConfigMap's text.
   `tests/services/apps/test_airflow_task_image.py::test_the_task_pods_name_the_schedulers_image_at_ghcr`
@@ -125,9 +125,8 @@ the catalogue of what each DAG loads.
   render-diff gate refuses one PR that both adds a `dependsOn` edge onto a tag and changes
   that tag's render.
 - **Backed up daily to R2.** The entry's `r2_backup_claims` puts the claim on the daily tier
-  beside the home-critical volumes. The warehouse holds daily history its sources discard:
-  Home Assistant's recorder keeps seven days, so a week-old restore would lose days no
-  backfill can re-derive. ADR 0007 records the exception.
+  beside the home-critical volumes. The warehouse is the only copy of the history its sources
+  have dropped. ADR 0007 records the exception.
 
 ## A policy describes the one pod shape the scheduler writes
 
@@ -226,11 +225,6 @@ the catalogue of what each DAG loads.
   `airflow_postgres_password`, `airflow_warehouse_writer_password` or
   `airflow_warehouse_reader_password`, the operator runs `ALTER ROLE … PASSWORD` in the pod
   after the new value deploys. Nothing else changes the stored hash.
-
-- **`airflow_ha_token` is a Home Assistant long-lived access token.** To rotate it, the
-  operator makes a new one in HA's UI as the user `readers`, under Profile → Security, takes the steps of
-  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, and deletes the old
-  token in HA once the new one deploys.
 
 - **`airflow_github_token` is a fine-grained GitHub token** with read-only access to this
   repo's Actions, issues, metadata and pull requests. It expires; to rotate it, the operator

@@ -35,8 +35,8 @@ The `longhorn-reconcile` role derives the set from the
 to those entries. Its hourly CronJob sets each Volume's `spec.backupTargetName` from the set.
 The daily tier holds the TLS material every route depends on, the SSO store behind every
 authenticated route, the home-automation stores that are slow to rebuild by hand, the
-leftover volume of the retired Vaultwarden app, n8n's workflow export, and the Airflow warehouse, whose daily history its
-sources discard within a week. The [Daily Backups to R2, Weekly to B2](../adr/0007-backup-tiering-r2-daily-b2-weekly.md) record lists each addition. These volumes are in R2 only, so a B2 account failure (cap,
+leftover volume of the retired Vaultwarden app, n8n's workflow export, and the Airflow warehouse, the only copy of the daily
+history its sources have dropped. The [Daily Backups to R2, Weekly to B2](../adr/0007-backup-tiering-r2-daily-b2-weekly.md) record lists each addition. These volumes are in R2 only, so a B2 account failure (cap,
 billing, key revocation) does not take them with it.
 
 To list what is actually routed where, rather than trusting this table:

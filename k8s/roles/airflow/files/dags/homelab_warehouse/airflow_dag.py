@@ -10,14 +10,14 @@ module by name satisfies it.
 Typical usage example:
 
     daily_rollup(
-        "ha_daily_rollup",
-        cron="30 0 * * *",
-        start=date(2026, 11, 12),
-        tag="home-assistant",
-        tables={ha.SENSOR_TABLE: ha.SENSOR_COLUMNS},
-        ddl=ha.DDL,
+        "prom_series_rollup",
+        cron="15 0 * * *",
+        start=date(2026, 10, 20),
+        tag="prometheus",
+        tables={ps.SERIES_TABLE: ps.SERIES_COLUMNS},
+        ddl=ps.SERIES_DDL,
         rows_of=rows,
-        problems_of=ha.quality_problems,
+        problems_of=ps.series_problems,
     )
 """
 
