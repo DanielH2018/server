@@ -262,8 +262,6 @@ line from the last few minutes, and `ip route get 10.0.0.1` names `eno1`.
 
 ## Why it works this way
 
-- **2026-08-30.** `n8n-files` restored to `files=0` and paged as not restore-proven. The empty
-  waiver came from it, with the size ceiling.
 - **2026-09-09.** k3s crash-looped about 3000 times over 5 hours, and the journal kept only
   systemd's `status=1/FAILURE` lines. k3s writes to its own file for that reason.
 - **2026-09-27.** The OIDC authenticator wedged after the weekly reboot, and Headlamp login was

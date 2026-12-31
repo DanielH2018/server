@@ -67,11 +67,14 @@ down.
   (`tests/longhorn/test_longhorn_restore_drill_state.py::test_the_next_run_sweeps_a_leftover_past_the_deadline_and_grace`).
   A delete that fails fails the run, so a stuck leftover blocks every scheduled drill.
 
-## Three bounds: operator pin, empty-restore waiver, one retry
+## Two bounds: operator pin, one retry
 
-- **An operator pin, an empty-restore waiver and one retry bound the drill**
+- **An operator pin and one retry bound the drill**
   (`tests/longhorn/test_longhorn_restore_drill_retry.py::test_a_retry_already_spent_leaves_the_rotation_alone`).
   `k8s/roles/longhorn-restore-drill/docs/longhorn-restore-drill-record.md` gives the reason for each.
+- **A volume that restores empty fails the drill, with no exception**
+  (`tests/longhorn/test_longhorn_restore_drill_empty_restore.py::test_a_volume_that_restores_empty_fails_and_stamps_nothing`).
+  Give a claim that may stay empty the `longhorn-nobackup` class.
 
 ## The drill never spends the B2 download cap a weekly backup needs
 

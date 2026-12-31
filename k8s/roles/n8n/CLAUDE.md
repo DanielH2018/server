@@ -13,16 +13,14 @@ from `k8s/roles/n8n/templates/Dockerfile-runners.j2` and
 - **Images:** `ghcr.io/danielh2018/n8n-runners` (built here), `n8nio/n8n` (`n8n_k8s_image`),
   `alpine` (`k8s_alpine_image`)
 - **Route:** `n8n.<domain>` · `n8n.local.<domain>`, Authelia two_factor
-- **Claims:** `n8n-data` (weekly -> B2 (default target)), `n8n-export` (daily -> R2),
-  `n8n-files` (weekly -> B2 (default target))
+- **Claims:** `n8n-data` (weekly -> B2 (default target)), `n8n-export` (daily -> R2)
 <!-- /generated_from -->
 
 - **`n8n-data` is snapshotted before each new revision** (`k8s_autodeploy_snapshot_pvcs`),
   because an n8n update runs a one-way database migration. A failed deploy that changes n8n
   then holds for the operator and does not reset `prod` (`docs/deploy/flux-deploy-plane.md`,
   *Snapshot roles hold without a reset*). The snapshot sits on the same volume, so it covers
-  a bad update and not a lost disk. `n8n-files` has no snapshot, so a revert of `n8n-data`
-  can leave the two out of step.
+  a bad update and not a lost disk.
 - **The runners image is built by CI.** The promote workflow's `images` job builds it and
   pushes `ghcr.io/danielh2018/n8n-runners` under its content tag. A changed build input moves
   the `sha-…` tag, so the pod template changes and Flux rolls the pod. Both Deployments pull
