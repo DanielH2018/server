@@ -154,8 +154,7 @@ def _deployment(ctx: Context) -> Manifest:
             {"name": "zot-auth", "mountPath": "/etc/zot-auth", "readOnly": True},
             {"name": "zot-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {**probe, "initialDelaySeconds": 5, "periodSeconds": 10},
-        "livenessProbe": {**probe, "initialDelaySeconds": 15, "periodSeconds": 30},
+        **workload.probes(probe),
         # zot syncs a missing image into its store's `.sync` directory before it answers, so the
         # claim, not memory, bounds the largest image.
         "resources": workload.container_resources(
@@ -335,6 +334,5 @@ def _tagger(ctx: Context) -> list[Manifest]:
             ttl=ctx["zot_k8s_tagger_job_ttl_seconds"],
             # A missed run is not made up: the next one reads the workloads again.
             starting_deadline=300,
-            labels={"netpol-baseline": "enforced"},
         ),
     ]

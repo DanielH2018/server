@@ -134,18 +134,9 @@ def deployment(
         # The database stores absolute in-container paths, so a media tree mounted anywhere
         # but /data still loads the library and fails every import.
         "volumeMounts": mounts,
-        # 6x the slowest boot seen (31 s), so it cannot kill a migration; liveness waits for it.
-        "startupProbe": {"httpGet": ping, "periodSeconds": 10, "failureThreshold": 18},
-        "readinessProbe": {
-            "httpGet": ping,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": ping,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-        },
+        # 6x the slowest boot seen (31 s), so it cannot kill a migration. The roles'
+        # ROLLOUT_TIMEOUT counts on it.
+        **workload.probes({"httpGet": ping}, start_seconds=180),
         "resources": workload.container_resources(
             cpu_limit=cpu_limit,
             mem_limit=mem_limit,
@@ -180,7 +171,6 @@ def deployment(
             ],
             "volumes": volumes,
         },
-        labels={"netpol-baseline": "enforced"},
     )
 
 

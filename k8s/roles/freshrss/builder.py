@@ -118,16 +118,7 @@ def feed_cache_deployment(ctx: Context) -> Manifest:
             {"name": "feed-cache-nginx-run", "mountPath": "/var/run"},
             {"name": "feed-cache-nginx-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": health}),
         "resources": workload.container_resources(
             cpu_limit="500m", mem_limit="128Mi", cpu_request="50m", mem_request="16Mi"
         ),
@@ -153,7 +144,6 @@ def feed_cache_deployment(ctx: Context) -> Manifest:
                 {"name": "feed-cache-nginx-tmp", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )
 
 
@@ -219,16 +209,7 @@ def deployment(ctx: Context) -> Manifest:
                 "mountPath": "/config/www/freshrss/data/cache",
             },
         ],
-        "readinessProbe": {
-            "httpGet": root,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": root,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": root}),
         "resources": workload.container_resources(
             cpu_limit="1", mem_limit="512Mi", cpu_request="100m", mem_request="64Mi"
         ),
@@ -272,5 +253,4 @@ def deployment(ctx: Context) -> Manifest:
                 },
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )
