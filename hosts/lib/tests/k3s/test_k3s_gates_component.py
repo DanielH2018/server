@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 
+import _host_packages
 import pytest
 import yaml
 
@@ -39,7 +40,7 @@ def test_every_package_listing_k3s_restart_also_lists_k3s_gates():
 
 @pytest.fixture(scope="module")
 def server() -> host_mode.Package:
-    return host_mode.render_host("daniel-server")
+    return _host_packages.package("daniel-server")
 
 
 def test_the_shipped_gates_import_from_the_package_layout_alone(server, tmp_path):

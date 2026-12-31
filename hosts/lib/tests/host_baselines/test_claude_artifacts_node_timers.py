@@ -6,11 +6,11 @@ directories the artifacts pod mounts.
 Run: uv run pytest hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py
 """
 
+import _host_packages
 import pytest
 
 from lib.render_context import render_context
 from lib.repo_paths import K8S_ROLES
-from renderer.renderer_lib import host as host_mode
 
 ARTIFACTS = K8S_ROLES / "artifacts"
 UNITS = "/usr/lib/systemd/system"
@@ -30,7 +30,7 @@ TIMERS = {
 
 @pytest.fixture(scope="module")
 def box() -> dict[str, tuple[bytes, int]]:
-    return host_mode.render_host("daniel-box").files
+    return _host_packages.package("daniel-box").files
 
 
 def _text(files: dict, path: str) -> str:
@@ -71,7 +71,7 @@ def test_the_package_creates_every_directory_the_artifacts_pod_mounts(box):
 
 def test_only_the_artifacts_node_ships_them():
     # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`sync-artifacts`, a mirror of another host's tree)
-    server = host_mode.render_host("daniel-server").files
+    server = _host_packages.package("daniel-server").files
     shipped = [
         path for path in server if "sync-artifacts" in path or "otel-health" in path
     ]

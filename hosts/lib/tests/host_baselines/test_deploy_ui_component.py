@@ -8,6 +8,7 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_deploy_ui_component.py
 
 import json
 
+import _host_packages
 import pytest
 
 from lib import yaml_fast
@@ -29,7 +30,7 @@ DEFAULTS: dict = as_object(
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host(HOST)
+    return _host_packages.package(HOST)
 
 
 @pytest.fixture(scope="module")
