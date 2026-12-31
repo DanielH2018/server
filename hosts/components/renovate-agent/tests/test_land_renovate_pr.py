@@ -364,3 +364,10 @@ def test_the_polkit_rule_admits_exactly_the_unit_names_the_lander_accepts():
     assert re.search(r'action\.lookup\("verb"\) !== "start"', rule), (
         "only `start` may pass"
     )
+
+
+def test_a_plus_sign_in_the_branch_name_reaches_github_encoded(tmp_path):
+    run = _Run({**GOOD, "headRefName": "renovate/k3s-1.35.x+k3s1"})
+    _main(tmp_path, run)
+    [activity] = [a[-1] for a in run.calls if "/activity?" in a[-1]]
+    assert "ref=refs/heads/renovate/k3s-1.35.x%2Bk3s1&" in activity

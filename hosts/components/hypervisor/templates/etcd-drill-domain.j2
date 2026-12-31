@@ -8,6 +8,9 @@
      defined domain. The disk is recreated from the base image every run. -->
 <domain type='kvm'>
   <name>{{ name }}</name>
+  <!-- Fixed: libvirt names a guest's AppArmor profile after its UUID and keeps the file, so a
+       new UUID per run would leave one behind each time. -->
+  <uuid>{{ name | to_uuid }}</uuid>
   <memory unit='MiB'>{{ hypervisor_etcd_drill_vm_memory_mib }}</memory>
   <currentMemory unit='MiB'>{{ hypervisor_etcd_drill_vm_memory_mib }}</currentMemory>
   <vcpu placement='static'>{{ hypervisor_etcd_drill_vm_vcpus }}</vcpu>

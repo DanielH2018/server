@@ -84,13 +84,20 @@ def _pinned_uv_commands() -> list[tuple[Path, str]]:
 
 
 _SYSTEM_INTERPRETER_EXEMPT = {
+    "homelab-builder.service.j2": (
+        "a uv install ahead of the builder would be a step that can stop every host's updates "
+        "outside the builder's report-once logic. The builder and the hosts/lib/ modules it "
+        "imports are stdlib-only, as hosts/lib/tests/package_builder/test_builder_component.py "
+        "holds by importing them on /usr/bin/python3. The render it runs stays on the built "
+        "tree's pin through uv"
+    ),
     "homelab-apt-repo.service.j2": (
         "runs only the stdlib's `http.server`, so no repo code runs under it; the unit "
         "is DynamicUser with ProtectHome=yes, which cannot reach the uv-installed interpreters "
         "under a user's home"
     ),
     "homelab-repo-sign.service.j2": (
-        "the signer cannot read the builder's pinned interpreter under its 0700 state "
+        "the signer cannot read the interpreters uv installs under the builder's 0700 state "
         "directory, and a second uv install would be one more task that can fail the attended "
         "apply. The script and the host_lib.py it imports are stdlib-only, and the package's "
         "python3 (>= 3.14) dependency is the floor they keep, as homelab-reconcile's is"
@@ -150,6 +157,18 @@ def test_the_pin_is_enforced_everywhere_except_the_deploy_pipeline():
     }
     assert set(exempt) == _DOWNLOADS_EXEMPT, "drop the exemption that matches no unit"
     assert not [name for name, c in exempt.items() if "--no-python-downloads" in c]
+
+
+def test_a_units_python_install_is_quiet():
+    """Without -q, every run of a unit logs `Python <pin> is already installed`."""
+    installs = [
+        (path.name, line.strip())
+        for path in tracked_matching(_REPO, "hosts/components/**/*.service*")
+        for line in re.sub(r"\\\n\s*", " ", path.read_text()).splitlines()
+        if "uv python install" in line and not line.lstrip().startswith("#")
+    ]
+    assert "claude-triage-poll.service.j2" in {name for name, _ in installs}
+    assert not [f"{name}: {line}" for name, line in installs if " -q " not in line]
 
 
 def test_hook_wrappers_pin_the_same_version_as_ansible():

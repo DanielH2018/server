@@ -79,16 +79,16 @@ def _minimatch_to_regex(glob: str) -> re.Pattern:
     return re.compile("^" + "".join(out) + "$")
 
 
-# Both n8n FROMs pin a channel tag with a digest beside it, so a digest bump shows no version
-# string. The ledger beside the Dockerfiles records the version each digest carries; the helpers
-# here parse it, and test_renovate_dockerfiles.py asserts against it.
+# Both n8n pins name a channel tag with a digest beside it, so a digest bump shows no version
+# string. The ledger in the role records the version each digest carries; the helpers here parse
+# it, and test_renovate_dockerfiles.py asserts against it.
 N8N_ROLE_DIR = REPO / "k8s/roles/n8n"
 N8N_PIN_HISTORY = N8N_ROLE_DIR / "base-pin-history.tsv"
 
 # Named rather than globbed: a census that discovers its subjects returns an empty set after a
 # rename, and `all()` over nothing passes.
 N8N_PINS = {
-    "n8nio/n8n": "templates/Dockerfile.j2",
+    "n8nio/n8n": "defaults/main.yml",
     "n8nio/runners": "templates/Dockerfile-runners.j2",
 }
 

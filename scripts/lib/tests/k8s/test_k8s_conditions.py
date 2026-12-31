@@ -11,7 +11,6 @@ def test_conditions_are_keyed_by_type_and_the_first_of_a_type_wins():
                     "reason": "Done",
                     "message": "ok",
                     "lastTransitionTime": "2026-11-20T10:00:00Z",
-                    "lastHeartbeatTime": "2026-11-20T10:05:00Z",
                     "observedGeneration": 3,
                 },
                 {"type": "Ready", "status": "False", "message": "later"},
@@ -26,8 +25,7 @@ def test_conditions_are_keyed_by_type_and_the_first_of_a_type_wins():
             "Done",
             "ok",
             "2026-11-20T10:00:00Z",
-            "2026-11-20T10:05:00Z",
             3,
         ),
-        "Stalled": Condition(ConditionStatus.UNKNOWN, "", "", "", "", None),
+        "Stalled": Condition(ConditionStatus.UNKNOWN, "", "", "", None),
     }

@@ -17,15 +17,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from _k8s_render import host_context, pod_template, rendered_docs
-from _netpol_baseline_render import env_of, verify_docs
+from _netpol_baseline_render import TAG, env_of, verify_docs
 from _netpol_peers import matches, may_admit
-from _role_copy import only_job
+from _role_copy import manifest_docs, only_job, render_role_copy
 
 import flux_job_verify
 import netpol_baseline_verify as verify
 from lib.render_guard import load_yaml
 from lib.repo_paths import K8S_ROLES
-from renderer.renderer_lib.restart import WORKLOAD_KINDS
+from lib.tag_kinds import VERIFY
+from renderer.renderer_lib.pod_names import WORKLOAD_KINDS
 from renderer.template_filters.scrape_jobs import entry_port
 
 VERIFY_LABELS = {"app": "netpol-baseline-verify", "netpol-probe": "control"}
@@ -316,7 +317,7 @@ def test_the_roles_grant_only_lists(flipped):
 @pytest.mark.parametrize(
     "variable",
     ["netpol_baseline_node_cidrs", "netpol_baseline_obs_node_cidrs"],
-    ids=["policy", "deferred-policy"],
+    ids=["homelab", "observability"],
 )
 def test_a_policy_change_renames_the_job(variable):
     """A policy the digest leaves out would change without Flux re-running the Job."""
@@ -325,6 +326,21 @@ def test_a_policy_change_renames_the_job(variable):
         for cidrs in (["10.42.0.1/32"], ["10.42.0.2/32"])
     ]
     assert names[0] != names[1]
+
+
+def test_a_new_k3s_version_renames_the_job(tmp_path):
+    """k3s enforces the policies, so the Job has to run again after an upgrade."""
+
+    def job_name(version: str) -> str:
+        def pin(role):
+            defaults = role.parent / "system-upgrade" / "defaults" / "main.yml"
+            defaults.parent.mkdir(parents=True)
+            defaults.write_text(f"k3s_version: {version}\n")
+
+        rendered = render_role_copy(tmp_path / version, TAG, pin)
+        return only_job(manifest_docs(rendered.kinds[VERIFY]))["metadata"]["name"]
+
+    assert job_name("v1.2.3") != job_name("v1.2.4")
 
 
 def _probe_port(row: dict) -> int:

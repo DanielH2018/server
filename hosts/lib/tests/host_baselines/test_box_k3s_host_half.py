@@ -33,7 +33,6 @@ TIMERS = {
     "disk-health": ("homelab-disk-health", "*:00/10"),
     "etcd-token-drift": ("homelab-etcd-token-drift", "*-*-* 2:45:00"),
     "b2-retention": ("homelab-b2-retention", "*-*-* 7:30:00"),
-    "etcd-restore-drill": ("homelab-etcd-restore-drill", "Mon *-*-* 10:20:00"),
 }
 
 

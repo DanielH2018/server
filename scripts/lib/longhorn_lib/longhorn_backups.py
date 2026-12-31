@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Longhorn Backup CRs as records, and the backup group and target names, defined once.
 
-WHY ONE READER. The backup-health cron, the two reapers and probe.py each fetched
+WHY ONE READER. The backup-health cron, the reaper and probe.py each fetched
 `backups.longhorn.io` and pulled the same `.status` fields out by hand, through `-o json` in
 some and pipe- or space-delimited jsonpath in others. The health cron alone fetched the list
 four times a run. `from_items` is that parsing done once, over the one `-o json` body every
@@ -194,11 +194,3 @@ def stamp_order(stamp: str) -> tuple[bool, float, str]:
     """
     epoch = rfc3339_to_epoch(stamp)
     return (epoch is not None, epoch or 0.0, stamp)
-
-
-def newest(backups: list[Backup]) -> Backup | None:
-    """The backup with the latest `created` time, or None when none carries a stamp."""
-    stamped = [b for b in backups if b.created.strip()]
-    if not stamped:
-        return None
-    return max(stamped, key=lambda b: stamp_order(b.created))

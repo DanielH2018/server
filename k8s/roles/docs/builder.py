@@ -76,8 +76,8 @@ def deployment(ctx: Context) -> Manifest:
             "template": {
                 "metadata": {"labels": {"app": "docs", "netpol-baseline": "enforced"}},
                 "spec": {
-                    # best-effort: a read-only documentation viewer loses an eviction race
-                    # to every workload that serves state.
+                    # best-effort: the scheduler preempts a read-only viewer before any
+                    # workload that serves state.
                     **workload.pod_shell(
                         "homelab-best-effort",
                         run_as_user=ctx["puid"],

@@ -1,5 +1,5 @@
 ---
-# Template for a new host: copy to `<hostname>.yml`. Never put a secret here (not SOPS-encrypted);
+# Template for a new host: copy to `hosts/<host>/vars.yml`. Never put a secret here (not SOPS-encrypted);
 # store it with `scripts/secrets_mgmt/secret.py set <name>`.
 
 # Required: no default exists, and the host's package fails to render or misbehaves without it
@@ -11,14 +11,8 @@ server_ip: 10.0.0.x
 # bare path.
 ssh_config_path: /etc/ssh/sshd_config
 
-# The k3s-host-checks component reads it to decide whether the host runs the B2 Object Lock sweep,
-# and `probe.py landing-verdicts` to decide which hosts to ask.
+# `probe.py landing-verdicts` reads it to decide which hosts to ask.
 has_repo_checkout: true
-
-# Hardware / capability flags: set only what this host actually has
-
-# Default: false. Intel iGPU present → /dev/dri passthrough for jellyfin transcode.
-# has_igpu: true
 
 # Optional overrides
 

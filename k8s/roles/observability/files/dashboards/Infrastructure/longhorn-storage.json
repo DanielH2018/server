@@ -116,7 +116,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "longhorn_disk_usage_bytes",
+          "expr": "max by (node) (longhorn_disk_usage_bytes)",
           "legendFormat": "{{node}} used",
           "refId": "A"
         },
@@ -125,11 +125,12 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "longhorn_disk_capacity_bytes",
+          "expr": "max by (node) (longhorn_disk_capacity_bytes)",
           "legendFormat": "{{node}} capacity",
           "refId": "B"
         }
       ],
+      "timeFrom": "30d",
       "title": "Disk used vs capacity, per node",
       "type": "timeseries"
     },
@@ -461,6 +462,7 @@
           "refId": "A"
         }
       ],
+      "timeFrom": "30d",
       "title": "Backup uploaded bytes (retained set)",
       "type": "timeseries"
     },
@@ -780,7 +782,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "avg(avg_over_time({container=\"monitor-bridge\"} |= \"B2 storage\" | regexp `B2 storage (?P<used_gb>[0-9.]+) GB of (?P<cap_gb>[0-9.]+) GB \\((?P<pct>[0-9]+)%\\), (?P<versions>[0-9]+) versions` | unwrap used_gb [$__auto]))",
+          "expr": "avg(avg_over_time({container=\"monitor-bridge\"} |= \"B2 storage\" | regexp `B2 storage (?:over [0-9]+%: )?(?P<used_gb>[0-9.]+) GB of (?P<cap_gb>[0-9.]+) GB \\((?P<pct>[0-9]+)%\\), (?P<versions>[0-9]+) versions` | unwrap used_gb [$__auto]))",
           "legendFormat": "stored",
           "queryType": "range",
           "refId": "A"
@@ -790,12 +792,13 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "avg(avg_over_time({container=\"monitor-bridge\"} |= \"B2 storage\" | regexp `B2 storage (?P<used_gb>[0-9.]+) GB of (?P<cap_gb>[0-9.]+) GB \\((?P<pct>[0-9]+)%\\), (?P<versions>[0-9]+) versions` | unwrap cap_gb [$__auto]))",
+          "expr": "avg(avg_over_time({container=\"monitor-bridge\"} |= \"B2 storage\" | regexp `B2 storage (?:over [0-9]+%: )?(?P<used_gb>[0-9.]+) GB of (?P<cap_gb>[0-9.]+) GB \\((?P<pct>[0-9]+)%\\), (?P<versions>[0-9]+) versions` | unwrap cap_gb [$__auto]))",
           "legendFormat": "cap",
           "queryType": "range",
           "refId": "B"
         }
       ],
+      "timeFrom": "30d",
       "title": "B2 stored vs free-tier cap",
       "type": "timeseries"
     },
@@ -822,7 +825,7 @@
               },
               {
                 "color": "red",
-                "value": 85
+                "value": 80
               }
             ]
           },
@@ -843,7 +846,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "avg(avg_over_time({container=\"monitor-bridge\"} |= \"B2 storage\" | regexp `B2 storage (?P<used_gb>[0-9.]+) GB of (?P<cap_gb>[0-9.]+) GB \\((?P<pct>[0-9]+)%\\), (?P<versions>[0-9]+) versions` | unwrap pct [$__auto]))",
+          "expr": "avg(avg_over_time({container=\"monitor-bridge\"} |= \"B2 storage\" | regexp `B2 storage (?:over [0-9]+%: )?(?P<used_gb>[0-9.]+) GB of (?P<cap_gb>[0-9.]+) GB \\((?P<pct>[0-9]+)%\\), (?P<versions>[0-9]+) versions` | unwrap pct [$__auto]))",
           "legendFormat": "used",
           "queryType": "range",
           "refId": "A"
@@ -882,12 +885,13 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "avg(avg_over_time({container=\"monitor-bridge\"} |= \"B2 storage\" | regexp `B2 storage (?P<used_gb>[0-9.]+) GB of (?P<cap_gb>[0-9.]+) GB \\((?P<pct>[0-9]+)%\\), (?P<versions>[0-9]+) versions` | unwrap versions [$__auto]))",
+          "expr": "avg(avg_over_time({container=\"monitor-bridge\"} |= \"B2 storage\" | regexp `B2 storage (?:over [0-9]+%: )?(?P<used_gb>[0-9.]+) GB of (?P<cap_gb>[0-9.]+) GB \\((?P<pct>[0-9]+)%\\), (?P<versions>[0-9]+) versions` | unwrap versions [$__auto]))",
           "legendFormat": "versions",
           "queryType": "range",
           "refId": "A"
         }
       ],
+      "timeFrom": "30d",
       "title": "B2 object versions",
       "type": "timeseries"
     },
@@ -969,6 +973,7 @@
           "refId": "B"
         }
       ],
+      "timeFrom": "30d",
       "title": "R2 stored vs free-tier allowance",
       "type": "timeseries"
     },
@@ -1091,6 +1096,7 @@
           "refId": "B"
         }
       ],
+      "timeFrom": "30d",
       "title": "R2 operations, month to date",
       "type": "timeseries"
     },
@@ -1348,7 +1354,7 @@
       "type": "timeseries"
     }
   ],
-  "refresh": "1m",
+  "refresh": "5m",
   "schemaVersion": 39,
   "tags": [
     "homelab",

@@ -60,7 +60,7 @@ groups:
             or on(job)
               label_replace(last_over_time(up{job=~"exportarr"}[30m]), "service", "exportarr", "", "")
             or on(job)
-              label_replace(last_over_time(up{job=~"kubernetes-cadvisor|kubernetes-kubelet|kubernetes-apiserver|etcd"}[30m]), "service", "k3s", "", "")
+              label_replace(last_over_time(up{job=~"kubernetes-cadvisor|kubernetes-kubelet"}[30m]), "service", "k3s", "", "")
             or on(job)
               label_replace(last_over_time(up{job=~"blackbox-ingress|blackbox-extra"}[30m]), "service", "blackbox-exporter", "", "")
             or on(job)

@@ -94,7 +94,7 @@ def test_the_sshd_settings_sit_in_the_first_drop_in_and_the_match_block_in_the_l
     assert settings["AllowTcpForwarding"] == "no"
     assert "sha1" not in settings["MACs"]
     assert settings["AuthorizedKeysFile"] == ".ssh/authorized_keys"
-    assert len(settings) == 17
+    assert len(settings) == 18
     match = _text(package, f"{SSHD_D}/90-homelab-match.conf")
     assert "    AllowTcpForwarding all\n" in match
 
@@ -117,7 +117,7 @@ def test_sshd_accepts_both_drop_ins_and_widens_forwarding_only_for_the_sys_user(
         timeout=60,
     )
     config = tmp_path / "sshd_config"
-    config.write_text(f"Include {drop_ins}/*.conf\nHostKey {key}\n")
+    config.write_text(f"Include {drop_ins}/*.conf\nHostKey {key}\nTCPKeepAlive no\n")
     user = render_context(None, "daniel-pi0", inventory=REPO_INVENTORY)["sys_user"]
 
     def effective(who: str) -> dict[str, str]:
@@ -139,6 +139,7 @@ def test_sshd_accepts_both_drop_ins_and_widens_forwarding_only_for_the_sys_user(
         return dict(line.split(None, 1) for line in done.stdout.splitlines())
 
     mine, other = effective(user), effective("nobody")
+    assert mine["tcpkeepalive"] == "yes"
     assert mine["passwordauthentication"] == other["passwordauthentication"] == "no"
     assert mine["allowtcpforwarding"] == "yes" and other["allowtcpforwarding"] == "no"
     assert {k for k in mine if mine[k] != other[k]} <= {
@@ -170,12 +171,7 @@ def test_ufw_and_login_defs_edits_keep_the_anchors_of_the_tasks_they_replace(pac
     for line, regexp in ufw.items():
         assert re.search(regexp, line.replace("=1", "=0"))
     defs = {e["line"].split("\t")[0]: e for e in _edits(package, "/etc/login.defs")}
-    assert set(defs) == {
-        "UMASK",
-        "PASS_MIN_DAYS",
-        "PASS_MAX_DAYS",
-        "PASS_WARN_AGE",
-    }
+    assert set(defs) == {"UMASK"}
     assert defs["UMASK"]["line"] == "UMASK\t\t027"
 
 

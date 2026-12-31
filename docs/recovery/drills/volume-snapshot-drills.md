@@ -51,7 +51,6 @@ Then pick the branch:
 
 - **Branch 1** when a role with a block attempted R and failed: its `<s>` or
   `<s>-verify` failed or timed out, or the soak named its service.
-- **Branch 3** when a `<s>-snapshot` Job failed on a full cap.
 - ***A verify Job that failed for an environmental reason*** below, when the only failure
   is a `<tag>-verify` Job whose log names an environmental cause, such as
   `crowdsec-verify` naming the evidence channel. Check this before Branch 2, whose forward
@@ -114,28 +113,12 @@ revert it.
 ### Branch 2: no role with a new version failed
 
 The failures are in roles without a block in the post, or in a `<s>-snapshot` Job that
-failed for a reason other than a full cap before `<s>` attempted R. No volume needs a
+failed before `<s>` attempted R. No volume needs a
 revert, so skip Branch 1's steps 1 to 4. The default is a forward revert: merge the revert of
 the commit that broke the failing tag by hand, then clear the hold and dispatch `promote`, in the
 order that [Undo a change](../../deploy/flux-deploy-plane.md#undo-a-change) gives under *While a hold
 stands*. The roles with a block stay at R, which they applied successfully. Reset `prod` instead only
 after confirming that the data of each still suits `last-good`'s image.
-
-### Branch 3: a snapshot Job failed on a full cap
-
-The role never applied R, so its data is unchanged. The Job's failure names the cap, the
-space in use and the headroom. `scripts/renderer/job_files/flux_snapshot.py:check_cap` holds
-the check. Delete that volume's older snapshots by hand. Then delete
-the failed Job so that Flux creates it again. Both are `kubectl` writes. Then clear the hold
-with `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server` and dispatch `promote`
-for R.
-
-To list the snapshots and see which are ready:
-
-```bash
-kubectl -n longhorn-system get snapshots.longhorn.io \
-  -o custom-columns=NAME:.metadata.name,READY:.status.readyToUse --no-headers | grep '^autodeploy-'
-```
 
 ### A verify Job that failed for an environmental reason
 
@@ -277,11 +260,9 @@ read the snapshot list. The per-run token gives that second snapshot its own nam
 the name could belong to a CR that is `markRemoved` but not gone, which `create` never adopts.
 
 **Known cost, not fixed here: renaming a service strands its old snapshots permanently.** The
-prune selects on `autodeploy-<tag>-`, and `scripts/backup/longhorn_reap.py snapshots` — the
-cluster-wide orphan reaper — skips any snapshot carrying no `RecurringJob` label, which every
-`autodeploy-*` snapshot does by construction. Rename a service and its snapshots under the old
-name become invisible to both the Job's prefix filter and the reaper: nothing prunes them,
-nothing reaps them, and they pin their blocks against `filesystem trim` forever.
+prune selects on `autodeploy-<tag>-`. Rename a service and that filter no longer matches its
+snapshots under the old name. Nothing prunes them, and they pin their blocks against
+`filesystem trim` until you delete them in the Longhorn UI.
 
 ### A snapshot name stays under 64 bytes
 

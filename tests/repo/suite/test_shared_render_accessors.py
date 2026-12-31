@@ -32,10 +32,10 @@ def test_every_build_role_dockerfile_is_rendered() -> None:
     assert BUILD_ROLES <= rendered, f"accessor lost {sorted(BUILD_ROLES - rendered)}"
 
 
-def test_both_n8n_dockerfiles_are_rendered() -> None:
-    """n8n builds two images from one role, so a one-Dockerfile-per-role accessor is short."""
+def test_a_suffixed_dockerfile_is_rendered() -> None:
+    """n8n's one build file is `Dockerfile-runners.j2`, so reading `Dockerfile.j2` alone is short."""
     n8n = {tpl for role, tpl, _ in rendered_build_texts() if role == "n8n"}
-    assert n8n == {"Dockerfile.j2", "Dockerfile-runners.j2"}
+    assert n8n == {"Dockerfile-runners.j2"}
 
 
 def test_an_unrendered_dockerfile_is_named_rather_than_missed() -> None:

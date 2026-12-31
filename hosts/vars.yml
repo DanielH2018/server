@@ -8,7 +8,6 @@ unattended_upgrades_origins_patterns:
   - "origin=Google LLC,codename=stable"
 # Two missed daily runs. daniel-pi0 overrides it, because its upgrade runs once a week.
 unattended_upgrades_max_age_days: 3
-has_igpu: false
 
 # A static LAN address for the node's WiFi link, outside the router's DHCP scope. Setting it keeps
 # that link silent on the LAN while the wired link has carrier (hosts/components/wifi-standby); it
@@ -18,9 +17,6 @@ k3s_node_wifi_standby_address: ""
 # Needs the primary checkout, uv, gh and local kubectl, which only daniel-box carries together.
 ops_cron_host: daniel-box
 has_fwupd: false
-# daniel-pi0 overrides false: rsyslog is masked there (journald is the log of record).
-# ENFORCED by hosts/tests/host_config/test_journald_syslog_forwarding.py.
-has_rsyslog: true
 has_repo_checkout: true
 
 # Global: the hypervisor role builds from gateway+netmask, the fence needs the prefix form.

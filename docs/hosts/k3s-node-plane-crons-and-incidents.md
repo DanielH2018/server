@@ -24,30 +24,17 @@ has the commands.
 - The `failed-restore` class is the exception. `LonghornRestoreTestFailed` pages it once per volume,
   from `homelab_restore_failed_days_left{volume="<pvc>"}`.
 
-Two of its checks read what the filesystem trim reported: one reads the failures, and one reads
-whether the job still runs.
-
 ### The trim
 
 The trim is the Longhorn `trim` RecurringJob, which the `longhorn-backup` role declares. Longhorn
-runs it from a CronJob of the same name in `longhorn-system`.
+runs it from a CronJob of the same name in `longhorn-system`. The CronJob alerts in
+`k8s/roles/observability/files/rules/pods.yaml` watch it: `CronJobFailed`, `CronJobStale` and
+`CronJobNeverScheduled`. The job runs inside longhorn-manager, so a manager that is not ready
+runs no trim. Longhorn can log a failed volume and still finish the Job as succeeded, and no
+alert reports that.
 
-- The check reads the newest Job's pod log, with `kubectl logs -l recurring-job.longhorn.io`. It
-  reports `down` on a per-volume failure line, because longhorn-manager can log a failed volume and
-  still finish the Job as succeeded. It also reports `down` on a Job whose `Failed` condition is
-  set.
-- It reports `down` on an absent or suspended CronJob, or one whose last scheduled run is older
-  than one period of its `spec.schedule` plus 2 hours.
-- The job runs inside longhorn-manager, so a manager that is not ready runs no trim. The missed run
-  shows that.
-
-**A reworded log line needs its regex changed in the same edit.** `_TRIM_FAILURE_RE` in
-`scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py` matches each line as written. The line
-shapes come from longhorn-manager's `app/recurringjob/volume.go`, so a Longhorn upgrade that
-rewords them blinds the check until the regex follows.
-
-The B2 Object Lock sweep is not one of these checks. Its `b2-retention` host check in
-`hosts/components/k3s-host-checks/component.yml` watches it.
+The B2 Object Lock sweep has its own `b2-retention` host check in
+`hosts/components/k3s-host-checks/component.yml`.
 
 ### The etcd upload and the drill
 
@@ -61,15 +48,16 @@ The B2 Object Lock sweep is not one of these checks. Its `b2-retention` host che
 
 ## The read-only checks
 
-The Longhorn backup check, the disk health check and the weekly etcd drill read the cluster or the
-bucket and write nothing to either. The Longhorn and disk checks write textfile metrics, such as
-`disk-health.prom`, that the `host-checks` rules page through Alertmanager.
+The Longhorn backup check, the disk health check and the daily etcd check read the cluster or the
+bucket. The etcd check also uploads and deletes one empty object there, to test the bucket lock.
+The Longhorn and disk checks write textfile metrics, such as `disk-health.prom`, that the
+`host-checks` rules page through Alertmanager.
 
-The etcd drill on daniel-box runs Monday at 10:20 with `--list-only`, because a full etcd restore
-cannot pass beside a live k3s. It is armed by `k3s_etcd_restore_drill_armed`. It also runs restore
-gate 3 (`runbook_gates.py etcd-restore --gate 3`) against the snapshot it listed, so the runbook's
-`ETCDSnapshotFile` read is exercised every week. A failed run repeats once after a minute, and the
-second result is the verdict.
+The etcd check on daniel-box runs daily at 02:45 UTC (`homelab-etcd-token-drift.timer`). It
+compares the cluster token with its off-box stamp, lists the off-site copies with
+`k3s etcd-snapshot list`, and tests the bucket lock over `etcd-snapshots/`. It runs restore gate 3
+(`runbook_gates.py etcd-restore --gate 3`) against the newest listed snapshot, so the runbook's
+`ETCDSnapshotFile` read is exercised every day. A down verdict is read once more after a minute.
 
 ## k3s's own output is in `/var/log/k3s.log`, not the journal
 
@@ -266,7 +254,7 @@ line from the last few minutes, and `ip route get 10.0.0.1` names `eno1`.
   when the installed version differs from the script's own pin. Never run an old copy of the script
   on an upgraded node, because it would install the older k3s.
 - The server's flags are `k3s_server_config` in `hosts/components/k3s-server/component.yml`. When
-  they change, `homelab-k3s-restart` restarts k3s once, inside its window.
+  they change, the Sunday reboot brings them live.
 - A backup-target change is a pull request to the `longhorn-backup` role, which Flux applies. The
   BackupTarget break-glass in `docs/recovery/break-glass.md` covers what a pull request cannot
   reach.
@@ -274,8 +262,6 @@ line from the last few minutes, and `ip route get 10.0.0.1` names `eno1`.
 
 ## Why it works this way
 
-- **2026-08-30.** `n8n-files` restored to `files=0` and paged as not restore-proven. The empty
-  waiver came from it, with the size ceiling.
 - **2026-09-09.** k3s crash-looped about 3000 times over 5 hours, and the journal kept only
   systemd's `status=1/FAILURE` lines. k3s writes to its own file for that reason.
 - **2026-09-27.** The OIDC authenticator wedged after the weekly reboot, and Headlamp login was

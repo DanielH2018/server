@@ -346,8 +346,10 @@ def test_a_header_listing_every_tag_splits_across_messages_that_each_fit(tmp_pat
     target = _bundle({t: "x" for t in tags} | {"sonarr": "s2"}, a=SONARR_SNAP)
     found = _parsed(tmp_path, target)
     assert found.widened
-    failed = tags[:40]
-    sent = stateful.messages(T, f"{T} stateful=x", FAILED, failed, found)
+    # Every tag failed, so the hold's own value is longer than one message.
+    hold = f"{T} stateful={','.join(tags * 3)}"
+    assert len(hold) > forge.DISCORD_MAX
+    sent = stateful.messages(T, hold, FAILED, tags, found)
     assert all(len(m) <= forge.DISCORD_MAX for m in sent), [len(m) for m in sent]
     text = "\n".join(sent)
     assert all(f"{t} (" in text for t in tags), "a changed tag went missing"

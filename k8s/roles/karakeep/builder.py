@@ -1,6 +1,6 @@
 """karakeep's manifests: the app, its headless Chrome, its search index and two CronJobs."""
 
-from renderer.builders import edge, workload
+from renderer.builders import cron, edge, workload
 from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 
@@ -266,37 +266,25 @@ def _cronjob(
         "volumeMounts": [{"name": volume, "mountPath": "/script", "readOnly": True}],
         "resources": resources,
     }
-    pod = {
-        "restartPolicy": "Never",
-        **workload.pod_shell("homelab-best-effort"),
-        "containers": [container],
-        "volumes": [{"name": volume, "configMap": {"name": configmap}}],
-    }
-    labels = {"app": name, "netpol-baseline": "enforced"}
-    return {
-        "apiVersion": "batch/v1",
-        "kind": "CronJob",
-        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            "schedule": schedule,
-            "timeZone": ctx["tz"],
-            # Forbid starts no run while the last one runs, the deploy gate's
-            # out-of-schedule Job included.
-            "concurrencyPolicy": "Forbid",
-            "startingDeadlineSeconds": 600,
-            "successfulJobsHistoryLimit": 3,
-            "failedJobsHistoryLimit": 3,
-            "jobTemplate": {
-                "spec": {
-                    "activeDeadlineSeconds": deadline_seconds,
-                    "ttlSecondsAfterFinished": ttl_seconds,
-                    # A run recomputes its list, so the second one only finishes the first.
-                    "backoffLimit": 1,
-                    "template": {"metadata": {"labels": labels}, "spec": pod},
-                }
-            },
+    return cron.cron_job(
+        name,
+        ctx["k8s_namespace"],
+        schedule,
+        {
+            **workload.pod_shell("homelab-best-effort"),
+            "containers": [container],
+            "volumes": [{"name": volume, "configMap": {"name": configmap}}],
         },
-    }
+        deadline=deadline_seconds,
+        ttl=ttl_seconds,
+        starting_deadline=600,
+        labels={"netpol-baseline": "enforced"},
+        job_labels=False,
+        time_zone=ctx["tz"],
+        # A run recomputes its list, so the second one only finishes the first.
+        retries=1,
+        history=(3, 3),
+    )
 
 
 def archive_pruner_cronjob(ctx: Context) -> Manifest:

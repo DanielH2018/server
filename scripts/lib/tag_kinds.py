@@ -68,9 +68,9 @@ DEFERRED = TagKind("-deferred", Edge.AFTER_TAG, False, None, Timeout.ROLE)
 SNAPSHOT = TagKind("-snapshot", Edge.BEFORE_TAG, True, None, Timeout.BUNDLE)
 PREPULL = TagKind("-prepull", Edge.BEFORE_TAG, True, None, Timeout.PREPULL)
 PRECHECK = TagKind(
-    "-precheck", Edge.BEFORE_TAG, False, "precheck", Timeout.JOB_DEADLINES
+    "-precheck", Edge.BEFORE_TAG, True, "precheck", Timeout.JOB_DEADLINES
 )
-VERIFY = TagKind("-verify", Edge.AFTER_TAG, False, "verify", Timeout.JOB_DEADLINES)
+VERIFY = TagKind("-verify", Edge.AFTER_TAG, True, "verify", Timeout.JOB_DEADLINES)
 TAG_KINDS = (DEFERRED, SNAPSHOT, PREPULL, PRECHECK, VERIFY)
 
 

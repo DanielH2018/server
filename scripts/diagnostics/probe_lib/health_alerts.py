@@ -3,7 +3,7 @@
 `run_health` calls `gate` after the rollout rollup passes. The selector is
 C7's *Health gate* in docs/archive/contracts.md, with its six departures from the
 literal `ALERTS{alertstate="firing",service="<tag>"}`. D5's soak reads the same set, so a
-change to `gated_selectors` is a contract change, not a local tweak.
+change to `alertmanager_api.is_gated` is a contract change, not a local tweak.
 
 Two halves, each judged against a reference time:
 
@@ -19,7 +19,7 @@ Two halves, each judged against a reference time:
 A would-fail result is re-read once after `REREAD_WAIT_S`, because a probe alert that fired
 during a slow rollout can still read firing at the first read. Every wait ends inside
 `PROCESS_DEADLINE`, so a plumbing check's settle wait shortens the probe polls rather than
-pushing the process past `detach_notify.PROBE_TIMEOUT_S`. A re-read that cannot fit raises
+pushing the process past `health_gate.PROBE_TIMEOUT_S`. A re-read that cannot fit raises
 `observability.Unreadable`, because the would-fail read it was meant to confirm stays unconfirmed.
 
 Every read goes through Prometheus' query-only IngressRoute, which admits `/api/v1/query`
@@ -80,18 +80,12 @@ def sample_value(series: JsonObject) -> float:
     return to_float(sample_raw(series))
 
 
-def note_selector(tag: str) -> str:
+def firing_selector(tag: str) -> str:
     """Every firing alert of `tag` the gate may name, gated or only noted."""
     return (
         f'ALERTS{{alertstate="firing",service="{tag}",shadow!="true",'
         'alertname!="Watchdog"}'
     )
-
-
-def gated_selectors(tag: str) -> tuple[str, str]:
-    """The two selectors whose union is C7's gated set for `tag`."""
-    base = note_selector(tag)[:-1]
-    return (base + ',severity="critical"}', base + ',verify="true"}')
 
 
 # An alert already firing at Prometheus start reads an activation within one evaluation, which this
@@ -111,7 +105,7 @@ FLUX_LOOKBACK = "7d"
 # The query door's Traefik `rate-limit` is 300/min per client, shared by every gate on a host.
 RATE_LIMITED = 429
 RETRY_DELAYS_S = (2, 4, 8, 16)
-# Restates `detach_notify.PROBE_TIMEOUT_S` (probe_lib may not import deploy_tools): its expiry
+# Restates `health_gate.PROBE_TIMEOUT_S` (probe_lib may not import deploy_tools): its expiry
 # grades a tag unhealthy, so every wait ends before it.
 PROBE_TIMEOUT_S = 300
 # Room after the last wait for the reads that follow it and the process exit.
@@ -328,10 +322,8 @@ def judge_alerts(
     tag: str, reference: float | None, query: Query
 ) -> tuple[list[Failing], list[str]]:
     """(failures, note lines) for the firing alerts of `tag` against `reference`."""
-    gated: dict[SeriesKey, JsonObject] = {}
-    for selector in gated_selectors(tag):
-        for series in query(selector):
-            gated[_key(series)] = series
+    firing = query(firing_selector(tag))
+    gated = {_key(s): s for s in firing if alertmanager_api.is_gated(_labels(s))}
     activations = {
         _key(s): sample_value(s) for s in query(f'ALERTS_FOR_STATE{{service="{tag}"}}')
     }
@@ -365,7 +357,7 @@ def judge_alerts(
         else:
             line = f"  {_name(series)} firing since {_when(active)}"
         failing.append(Failing(line, alertname))
-    for series in query(note_selector(tag)):
+    for series in firing:
         if _key(series) not in gated:
             notes.append(f"  note: {_name(series)} firing, outside the gated set")
     return failing, notes

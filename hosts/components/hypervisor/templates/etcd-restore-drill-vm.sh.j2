@@ -6,17 +6,17 @@
 #        etcd-restore-drill-vm.sh --rehearse-suc --repo DIR --rendered DIR --expect upgrade|red
 #                                 [--guest-version VERSION] [--plan NAME]
 #        etcd-restore-drill-vm.sh --rehearse-bootstrap --repo DIR
-# With no arguments it is the monthly drill. homelab-etcd-restore-drill.service runs it as root on
+# With no arguments it is the weekly drill. homelab-etcd-restore-drill.service runs it as root on
 # daniel-server, and its output goes to the journal. Running it by hand starts a real guest and a
 # real restore. Exit 0 = the drill passed; the evidence of each run is under
 # LOG_ROOT/<utc-run-id>/.
 #
-# The drill itself is scripts/backup/etcd_restore_drill.sh, which restores the newest off-box
-# snapshot into a scratch data-dir and reads the object graph back. It cannot pass beside a live
-# k3s (its header lists five structural reasons), so this script gives it a host with no k3s at
-# all: a transient libvirt guest built from the reviewed cloud image, made to look like a k3s
-# server node whose k3s is stopped — the binary, the cluster token and the R2 env file placed at
-# the paths the drill already reads. The drill runs there unmodified.
+# The drill itself is files/etcd-drill-guest-run.sh, which restores the newest off-box snapshot
+# into a scratch data-dir and reads the object graph back. `k3s server --cluster-reset` cannot run
+# beside a live k3s, so this script gives the drill a host with no k3s at all: a transient libvirt
+# guest built from the reviewed cloud image, made to look like a k3s server node whose k3s is
+# stopped — the binary, the cluster token and the R2 env file placed at the paths such a node
+# holds them.
 #
 # A second guest, the agent guest, joins the restored scratch server as a k3s agent under a node
 # name the snapshot does not hold. The drill passes only once that node registers, which proves the
@@ -43,7 +43,7 @@
 # restored etcd database, the token copies and the R2 credentials live on the guests' disks, which
 # step 8 deletes.
 #
-# A monthly drill that fails runs once more a minute later, and the second result is the verdict.
+# A weekly drill that fails runs once more a minute later, and the second result is the verdict.
 #
 # Exit 0 = the drill's verdict was written, passed or failed; the syslog line says which.
 # Non-zero = it could not be written. A rehearsal writes no verdict, so it exits non-zero when it
@@ -58,7 +58,7 @@
 # guest, with --repo's checkout supplying the pins. --expect upgrade passes when the Plan moves the
 # guest to its version and the Kustomization reads Ready; --expect red passes when the Plan's Job
 # fails and the Kustomization is not Ready. The guest is handed no token and no R2 credential, and
-# the run writes no stamp and no textfile, so the monthly drill's evidence is untouched.
+# the run writes no stamp and no textfile, so the weekly drill's evidence is untouched.
 # hosts/components/hypervisor/docs/hypervisor-libvirt-internals.md has the long form.
 #
 # --rehearse-bootstrap is the operator's guest drill of daniel-box's rebuild,
@@ -123,7 +123,6 @@ S3_ENV="{{ hypervisor_etcd_drill_s3_env }}"
 # node-token.
 # A mismatch fails the restore stage loudly.
 AGENT_ENV=/etc/systemd/system/k3s-agent.service.env
-DRILL_SCRIPT="{{ hypervisor_etcd_drill_script_path }}"
 GUEST_RUN_SCRIPT="{{ hypervisor_etcd_drill_guest_script_path }}"
 # The rehearsal mode's two files: the host-side helper and the guest-side script.
 SUC_HELPER="{{ hypervisor_suc_rehearsal_helper_path }}"
@@ -157,7 +156,7 @@ DEADLINE_S={{ checks["etcd-restore-drill-vm"].deadline_s }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 
 # DECIDED: a rehearsal writes no textfile verdict and no stamp. Both verdicts and the stamp answer
-# "did the MONTHLY drill run", and a rehearsal that refreshed them would hide a month the timer
+# "did the WEEKLY drill run", and a rehearsal that refreshed them would hide a week the timer
 # skipped. Its syslog lines carry their own tag for the same reason.
 if [[ "$BOOTSTRAP" == 1 ]]; then
   TAG=etcd-drill-bootstrap-drill
@@ -308,7 +307,7 @@ ssh_agent() {
 # the guest is a leak whether or not it is stale.
 #
 # DECIDED: a leak aborts the run before any credential is staged; a target that answers from
-# NEITHER side is reported and not fatal, because losing a month of restore-drill coverage to a
+# NEITHER side is reported and not fatal, because losing a week of restore-drill coverage to a
 # ClusterIP that moved is the worse trade.
 # DECIDED: the fence verdict is a check of its own, etcd-restore-drill-egress-fence, which the
 # EtcdRestoreDrillEgressFence* rules read. An unproven range leaves the drill PASSING, so the
@@ -537,7 +536,7 @@ rehearse_suc() {
   [[ -d "$RH_REPO" && -d "$RH_RENDERED" ]] || fail "--repo and --rendered must name directories"
   local f
   for f in "$XML" "$BASE_IMAGE" "$SEED" "$GUEST_HOSTKEY_PUB" "$IDENTITY" "$SUC_HELPER" "$SUC_GUEST_SCRIPT"; do
-    [[ -r "$f" ]] || fail "$f missing — run initial_setup --tags hypervisor"
+    [[ -r "$f" ]] || fail "$f missing — run /usr/lib/homelab/etcd-drill-prepare, or reinstall the host package for a script"
   done
   command -v qemu-img >/dev/null || fail "qemu-img not on PATH"
   # The helper needs PyYAML, so it runs in the repo's environment, which rendering the bundle
@@ -739,7 +738,7 @@ main() {
 
   # Everything the guest will be handed must exist HERE first, so a gap fails before a guest is
   # built.
-  [[ -r "$XML" ]]              || fail "guest definition $XML missing — run initial_setup --tags hypervisor"
+  [[ -r "$XML" ]]              || fail "guest definition $XML missing — reinstall the host package"
   [[ -r "$AGENT_XML" ]]        || fail "agent guest definition $AGENT_XML missing"
   [[ -r "$BASE_IMAGE" ]]       || fail "base image $BASE_IMAGE missing"
   [[ -r "$SEED" ]]             || fail "seed ISO $SEED missing"
@@ -747,15 +746,14 @@ main() {
   [[ -r "$IDENTITY" ]]         || fail "ssh identity $IDENTITY missing"
   [[ -r "$S3_ENV" ]]           || fail "R2 env $S3_ENV missing"
   [[ -r "$AGENT_ENV" ]]        || fail "$AGENT_ENV missing — is this host a k3s agent?"
-  [[ -x "$DRILL_SCRIPT" ]]     || fail "drill script $DRILL_SCRIPT missing — run initial_setup --tags hypervisor"
-  [[ -x "$GUEST_RUN_SCRIPT" ]] || fail "guest-side script $GUEST_RUN_SCRIPT missing"
+  [[ -x "$GUEST_RUN_SCRIPT" ]] || fail "drill script $GUEST_RUN_SCRIPT missing — reinstall the host package"
   command -v k3s >/dev/null    || fail "k3s not on PATH"
   command -v qemu-img >/dev/null || fail "qemu-img not on PATH"
   # The port the drill serves the agent on is the drill script's own; sourcing it runs nothing.
   local drill_port
   # shellcheck disable=SC2016
-  drill_port="$(bash -c 'source "$1"; printf %s "$PORT"' _ "$DRILL_SCRIPT")"
-  [[ "$drill_port" =~ ^[0-9]+$ ]] || fail "$DRILL_SCRIPT sets no numeric PORT to serve the agent on"
+  drill_port="$(bash -c 'source "$1"; printf %s "$PORT"' _ "$GUEST_RUN_SCRIPT")"
+  [[ "$drill_port" =~ ^[0-9]+$ ]] || fail "$GUEST_RUN_SCRIPT sets no numeric PORT to serve the agent on"
 
   local k3s_version
   k3s_version="$(k3s --version | head -1)"
@@ -778,7 +776,6 @@ main() {
   install -d -m 700 "$WORK/root/var/lib/rancher/k3s/server"
   (umask 077; printf '%s\n' "$K3S_TOKEN" > "$WORK/root/var/lib/rancher/k3s/server/token")
   install -D -m 600 "$S3_ENV" "$WORK/root/etc/rancher/k3s/etcd-s3.env"
-  install -D -m 755 "$DRILL_SCRIPT" "$WORK/root/usr/local/bin/etcd-restore-drill"
   install -D -m 755 "$GUEST_RUN_SCRIPT" "$WORK/root/usr/local/bin/etcd-drill-guest-run"
   # The agent guest gets k3s and the token as a systemd environment file, never argv, and no R2
   # credential.
@@ -852,7 +849,7 @@ main() {
     exit 0
   fi
   local reason
-  reason="$(grep -m1 -E 'etcd-restore-drill: |etcd-drill-guest-run: ' "$LOG_DIR/drill.out" | tail -c 200)"
+  reason="$(grep -m1 'etcd-drill-guest-run: ' "$LOG_DIR/drill.out" | tail -c 200)"
   [[ $rc -eq 124 ]] && reason="run exceeded ${RUN_TIMEOUT}s and was killed"
   [[ $rc -eq 125 ]] && reason="guest exited during the drill"
   fail "full restore drill FAILED (exit $rc): ${reason:-see $LOG_DIR/drill.out} snapshot=${snapshot:-unknown} fence=${FENCE_VERDICT}"

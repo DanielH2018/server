@@ -83,7 +83,7 @@ same name. Deleting a Job is **operator-only**.
 
 | Kustomization | What failed, and what still runs | Next step |
 |---|---|---|
-| `<tag>-snapshot` | The snapshot before the update. `<tag>` did not apply, so its data is unchanged. | Fix the cause and delete the Job, and Flux creates it again. The tag's next version also renames it. For a full snapshot cap, follow [Branch 3](../recovery/drills/volume-snapshot-drills.md#branch-3-a-snapshot-job-failed-on-a-full-cap). |
+| `<tag>-snapshot` | The snapshot before the update. `<tag>` did not apply, so its data is unchanged. | Fix the cause and delete the Job, and Flux creates it again. The tag's next version also renames it. |
 | `<tag>-prepull` | The image pull before the update, after three retries. `<tag>` did not apply. A pull that only outlasts its timeout keeps going, and a later retry applies `<tag>`. | Fix the cause and delete the Job, or land a new image tag, which renames it. |
 | `traefik-precheck` | The CrowdSec LAPI rejected the bouncer key. The old Traefik pod serves. | Follow *To recover from a failed `traefik-precheck`* in [Secret Rotation](secret-rotation.md). |
 | `pihole-precheck` | pihole-2 had no ready endpoint, so the first Pi-hole did not roll. | Repair pihole-2. Deleting the Job does not release the hold. When only a new version of the first Pi-hole repairs pihole-2, land a PR that sets `pihole_k8s_sibling_guard` to `false`. |
@@ -1204,9 +1204,10 @@ and uploads it.
 - The per-tag Kustomizations follow `<tag>` in that file, in the order
   `scripts/lib/tag_kinds.py:TAG_KINDS` gives: `-deferred`, `-snapshot`, `-prepull`, `-precheck`
   and `-verify`.
-- `<tag>`, `-snapshot` and `-prepull` take the default deletion policy, so removing one deletes
-  its objects. Every other Kustomization sets `deletionPolicy: Orphan`, `flux` included, so
-  deleting `flux` never deletes the Flux CRDs.
+- `<tag>`, `-snapshot`, `-prepull`, `-precheck` and `-verify` take the default deletion policy
+  (`scripts/lib/tag_kinds.py:TagKind`), so removing one deletes its objects. Every other
+  Kustomization sets `deletionPolicy: Orphan`, `flux` included, so deleting `flux` never deletes
+  the Flux CRDs.
 - `digests.json`, `images/digests.json` and the shared kinds, such as `cluster-vars` and `soak`,
   complete it.
 
@@ -1353,8 +1354,7 @@ applies. `scripts/backup/volume_revert.py` finds these snapshots by `--sha <dige
 
 - A volume whose newest `autodeploy-<tag>-` snapshot already carries that digest keeps it, and
   takes and prunes nothing.
-- The Job resolves every claim, and reads the snapshot cap of each, before it creates any
-  snapshot. A full cap fails the Job.
+- The Job resolves every claim before it creates any snapshot.
 - It then creates each snapshot, waits for it to be ready and prunes the claim to
   `volume_snapshot_retain`, at least 3. The copy from before the app's last image change is kept
   (`k8s/roles/volume-snapshot/CLAUDE.md`).
@@ -1474,30 +1474,21 @@ checks strip the suffix and read the prune exemption through `stem` and `prune_d
 
 A flux-owned service retires through its own render, in this order:
 
-1. **If the tag renders `<tag>-deferred`, `<tag>-verify` or `<tag>-precheck`, a first PR empties
-   that kind's files.** These kinds keep `deletionPolicy: Orphan`, so their objects outlive a
-   Kustomization that leaves the bundle. The builder's `deferred(ctx)`, `verify(ctx)` or
-   `precheck(ctx)` writes the kind's files. Keep the function and each file name it returns,
-   and map each name to an empty list, such as `return {"networkpolicy-observability.yaml": []}`. The
-   renderer writes a directory, and so a Kustomization, only for a kind that still has a file.
-   The Kustomization then holds no object, and its inventory prune deletes the old ones.
-   Deleting the function instead removes the Kustomization and leaves its objects behind, and
-   so does a `verify` or `precheck` that returns `{}`. The renderer adds a gate Job to
-   `<tag>-verify` for each `flux_cronjob_gates` entry. To remove a gate Job, the PR removes
-   the entry and the CronJob it names together, because
-   `tests/deploy/test_cronjob_only_roles_include_the_gate.py` and
-   `tests/deploy/test_k8s_autodeploy_batch_gates.py` refuse a CronJob that renders with no
-   gate. The CronJob's schedule therefore stops at this PR, before the rest of the service. A
-   role whose only verify Jobs are gates gains a `verify(ctx)` that returns
-   `{"job.yaml": []}`, which keeps the Kustomization. The PR also
-   removes each alert rule, `netpol_from` peer and test entry that names a workload it stops
-   rendering. An alert rule left behind can page once a CronJob's runs stop. The PR carries a `Removes-Object:` line
-   for each object (*Removing an object on purpose*). A `NO_RESTART` entry that
-   names an emptied workload goes too, because the renderer refuses a name with no workload in
-   the render. `promote` must move `prod` to a commit
-   that holds this PR, and the objects must read `NotFound`, before the next step.
+1. **If the tag renders `<tag>-deferred`, a first PR empties its files.** This kind keeps
+   `deletionPolicy: Orphan`, so its objects outlive a Kustomization that leaves the bundle.
+   The builder's `deferred(ctx)` writes the kind's files. Keep the function and each file name
+   it returns, and map each name to an empty list, such as
+   `return {"networkpolicy-observability.yaml": []}`. The renderer writes a directory, and so
+   a Kustomization, only for a kind that still has a file. The Kustomization then holds no
+   object, and its inventory prune deletes the old ones. Deleting the function instead removes
+   the Kustomization and leaves its objects behind. The PR also removes each alert rule,
+   `netpol_from` peer and test entry that names a workload it stops rendering. The PR carries a
+   `Removes-Object:` line for each object (*Removing an object on purpose*). A `NO_RESTART`
+   entry that names an emptied workload goes too, because the renderer refuses a name with no
+   workload in the render. `promote` must move `prod` to a commit that holds this PR, and the
+   objects must read `NotFound`, before the next step.
    `scripts/validate/tests/renders/test_validate_cross_plane_retirement.py` renders the
-   emptied form and the deleted function.
+   emptied form.
 1. **The retiring PR removes the `containers_list` entry and the role.** It carries a
    `Removes-Object:` line for each object with no prune exemption in every directory the tag
    still renders: `cluster/<tag>/` and each suffixed kind, whose objects arm 3 counts for
@@ -1505,9 +1496,9 @@ A flux-owned service retires through its own render, in this order:
    root prunes `<tag>`, whose finalizer deletes the objects of `cluster/<tag>/`. The Kustomization still exists
    when this PR merges, and the merge is what makes the root prune it. `land.sh` does not read
    the Kustomization before the merge.
-   `<tag>-snapshot` and `<tag>-prepull` need no first PR. The renderer derives them from
-   the role's claims and defaults, and both take the default deletion policy, so the root's
-   prune of each deletes its objects with it. A `-snapshot` directory holds a
+   `<tag>-snapshot`, `<tag>-prepull`, `<tag>-precheck` and `<tag>-verify` need no first PR.
+   All four take the default deletion policy, so the root's prune of each deletes its objects
+   with it. The renderer derives the first two from the role's claims and defaults. A `-snapshot` directory holds a
    ServiceAccount, Roles, RoleBindings, a ClusterRole, a ClusterRoleBinding, a ConfigMap and
    a Job, and a `-prepull` directory holds a ConfigMap and Jobs. Each is named
    `snapshot-<tag>` or `prepull-<tag>`.
@@ -1518,11 +1509,9 @@ A flux-owned service retires through its own render, in this order:
    `kustomize.toolkit.fluxcd.io/prune: disabled`, so the claim and its Longhorn volume
    outlive the retirement. Once the retiring PR is on master, and only when the data is no
    longer wanted, the operator deletes the claim with `sudo k3s kubectl delete pvc -n <namespace> <claim>`.
-   The agent's ServiceAccount cannot run that write. A `longhorn`-class claim that the entry
-   listed in `no_backup_claims` leaves the no-backup list with the entry. `longhorn-reconcile`
-   then moves its volume to the `default` group, and `daily-backup` backs up that volume even
-   while it is detached. To keep the volume out of B2, delete the claim after the `<tag>`
-   Kustomization reads `NotFound` and before the next `daily-backup` run.
+   The agent's ServiceAccount cannot run that write. The claim leaves the tier lists with the
+   entry, and `longhorn-reconcile` leaves its volume in the group and on the target it had. A
+   backed-up volume therefore stays on its schedule until the claim is deleted.
    `uv run python scripts/diagnostics/probe.py stray-claims` confirms the step: it exits 1
    naming each live claim that no role renders.
 

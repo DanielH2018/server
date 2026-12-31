@@ -26,20 +26,20 @@ groups it doesn't cover (`k8s/roles/headlamp/defaults/main.yml:headlamp_k8s_crd_
   `flux-view-flux-system` aggregates them into `view`
   (`tests/k8s/rbac/test_aggregated_clusterroles.py` pins them).
 
-## Keep the ServiceAccount and the OIDC Group bound together in every binding
+## Bind a grant to the OIDC Group, which is the identity a browser reads the cluster as
 
-Each binding in the builder's `rbac.yaml` names two
-subjects: the ServiceAccount, and the `headlamp_k8s_oidc_group` Group. They are deliberately the same grant twice.
+Each binding in the builder's `rbac.yaml` names one subject, the `headlamp_k8s_oidc_group`
+Group (`tests/k8s/rbac/test_k8s_manifests_rbac.py::test_headlamp_binds_the_oidc_group_alone`).
 
-- **A binding the Group is missing from is an empty resource list**, behind a login that
-  succeeded, with nothing logged. `test_headlamp_oidc_group_is_bound_wherever_the_serviceaccount_is`
-  in `tests/k8s/rbac/test_k8s_manifests_rbac.py` is the guard; adding a binding for
-  the SA alone is what it exists to catch.
-- **The SA is bound beside the Group.** A signed-in browser uses the Group's grants, not the
-  SA's. Dropping the SA's bindings is a separate change.
-- **The Group is what the dashboard uses under OIDC**, and `headlamp_k8s_oidc_group` is the API
-  server's groups prefix plus the Authelia group, so it is not a free choice.
-  `k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md`, *Why the dashboard uses the OIDC Group*, has why.
+- **A binding without the Group is an empty resource list**, behind a login that succeeded, with
+  nothing logged.
+- **The Group's name is not a free choice.** `headlamp_k8s_oidc_group` is the API server's
+  groups prefix plus the Authelia group. `k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md`,
+  *Why the dashboard uses the OIDC Group*, has why.
+- **The `headlamp` ServiceAccount has no binding.** The object and its token mount stay, because
+  `-in-cluster` reads the mount.
+- **`-enable-namespace-discovery` and cluster discovery call the API as the ServiceAccount**, so
+  either one needs a grant for that account first.
 
 ## Sign-in is OIDC: verify a changed value by logging in, not by a healthy pod
 

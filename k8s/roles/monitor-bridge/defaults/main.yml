@@ -5,10 +5,6 @@
 # (tests/services/scraping/test_deploy_pipeline_scrape.py).
 monitor_bridge_deploy_pipeline_port: 9180
 
-
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# FALSE: every threshold check in the fleet runs here, so a broken deploy cannot page about being
-# broken. The Deployment also renders no readinessProbe, so a rollout proves only that the pod runs.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "observability — this IS the alert pipeline; a broken deploy cannot page about being broken. ALSO no readinessProbe (probe-less) — two independent reasons"
 
@@ -60,7 +56,6 @@ render_secrets:
       healthchecks_api_read_only_key: healthchecks_api_read_only_key
       # Uptime Robot's read-only API key: it serves every `get*` method and changes nothing.
       uptimerobot_api_key: uptimerobot_api_key # gitleaks:allow — a SOPS key NAME, not a value
-      r2_s3_secret_key: r2_secret_access_key # gitleaks:allow — a SOPS key NAME, not a value
   # Consumed by `envFrom`, so every key becomes an env var; a credential that must stay out of the
   # environment goes in monitor-bridge-credentials.
   # Other settings are plain `env:` values because a Secret's quoted numeric literal fails Flux's
@@ -80,4 +75,3 @@ render_secrets:
       SMTP_PASSWORD: smtp_notify_app_password
       CF_ACCOUNT_ID: r2_account_id
       R2_BUCKET: r2_bucket
-      R2_S3_KEY_ID: r2_access_key_id

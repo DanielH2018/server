@@ -49,7 +49,7 @@ def test_nightly_run_drills_the_rotations_own_pick(drill) -> None:
 )
 def test_a_pin_drills_that_volume_not_the_rotations_pick(drill, pin: dict) -> None:
     """The oldest volume's stamp stays, so the rotation still picks it next."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#Three bounds: operator pin, empty-restore waiver, one retry
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#Two bounds: operator pin, one retry
     before = _attempted(drill, OLDEST)
     assert selected(drill, drill(**pin)) == PINNED
     assert _attempted(drill, OLDEST) == before

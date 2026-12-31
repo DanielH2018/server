@@ -272,7 +272,9 @@ That entry is the only place a listed check's schedule and deadline are written:
 - `deadline_s` is the longest gap between two verdicts that is still normal. A schedule that
   repeats every N minutes leaves it out and gets two periods plus 300 seconds, so one missed run
   does not page.
-- When two checks share a timer, one entry holds both values and the other reads them.
+- When two checks share a timer, one entry holds the schedule and the other reads it. The other
+  also reads the deadline, unless it writes its own, as a check does that a run may leave
+  unwritten.
 
 The component's timer, unit and script read the entry as `checks["<check>"].deadline_s`, and the
 renderer writes the whole timer when the component ships no file for it. The render reads both
@@ -338,12 +340,12 @@ A missed run delays work and hides no damage:
   reads already paged when they fired, so a missed week costs only the findings.
 - `homelab-board-sync` (daniel-box) writes the Project board, which nothing reads as
   truth. The issues and their `Claim:` comments stay authoritative.
-- `homelab-claude-agent-browser` (daniel-box, daniel-server) converges the homelab-ui
+- `homelab-claude-agent-browser` (daniel-box) converges the homelab-ui
   toolchain. A stopped timer leaves the last installed toolchain in place, and the next run
   catches up on a pin bump.
 - `homelab-claude-cgroup-metrics` (daniel-box, daniel-server) samples the Claude cgroups. A
   stopped sampler shows as a flat line on the dashboards.
-- `homelab-claude-rc-restart` (daniel-box, daniel-server) is a weekly `try-restart` that
+- `homelab-claude-rc-restart` (daniel-box) is a weekly `try-restart` that
   adopts an update. A miss only delays the update, and a deadline would page from the
   install until the first run.
 - `homelab-kernel-upgrade` (daniel-pi0) installs kernel packages before the Sunday reboot.

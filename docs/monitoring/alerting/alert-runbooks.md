@@ -471,12 +471,15 @@ serving.
 - Otherwise read the newest `failure-*.log` in `/var/lib/homelab/docs-refresh.d` on daniel-box.
 - After the repair, run `sudo systemctl start homelab-docs-refresh.service`.
 
-#### `etcd-restore-drill-vm`, `etcd-restore-drill-egress-fence`, `etcd-restore-drill-list-only` and `etcd-snapshot-offbox`
+#### `etcd-restore-drill-vm`, `etcd-restore-drill-egress-fence`, `etcd-restore-drill-list-only`, `etcd-snapshot-lock` and `etcd-snapshot-offbox`
 
 - [`k3s-etcd-restore.md`](../../recovery/k3s-etcd-restore.md) describes the two drills and says
   why the token stamp matters.
 - Read the newest run directory under `/var/log/etcd-restore-drill` on daniel-server for the
-  monthly drill. A run that dies before the fence leg writes no fence verdict.
+  weekly drill. A run that dies before the fence leg writes no fence verdict.
+- `etcd-restore-drill-list-only`, `etcd-snapshot-lock` and `etcd-snapshot-offbox` come from one
+  daily run on daniel-box. `journalctl -u homelab-etcd-token-drift` names each verdict and why.
+  A run with no answer from R2 writes neither of the first two.
 
 #### `longhorn-backup-health` and `recovery-kit`
 
@@ -569,21 +572,10 @@ therefore means the incident is over, not that memory came back for a moment.
   is files on a tmpfs, such as `/dev/shm`, which `MemAvailable` does not count. Read
   `df -h -t tmpfs` for the mount that holds them.
 
-### `K3sConfigRestartFailed`
-
-The last windowed restart of `k3s.service` on daniel-box did not end with the unit active,
-under a new MainPID, with the node Ready past its restart. A run killed after it restarted k3s
-ends here too.
-
-- Read `journalctl -u homelab-k3s-restart -p notice` on daniel-box.
-- Recover the node by hand if it is down.
-- The unit makes one attempt per config hash. To allow another attempt, run `sudo rm
-  /var/lib/homelab-k3s-restart/failed.sha256`. `docs/recovery/upgrades/k3s-upgrade.md` describes the unit.
-
 ### `K3sUnplannedRestart`
 
-k3s.service on daniel-box started in the last hour, and no homelab-k3s-restart success, host
-boot or k3s version change explains the start. The rule reads the start from the kubelet
+k3s.service on daniel-box started in the last hour, and no host boot or k3s version change
+explains the start. The rule reads the start from the kubelet
 scrape's `process_start_time_seconds`, because k3s serves the kubelet from its own process.
 The alert stays firing for 20 minutes past that hour, and through a second restart.
 
@@ -595,17 +587,6 @@ The alert stays firing for 20 minutes past that hour, and through a second resta
   `MemorySwapMax=0` in force reopens the systemd-oomd question that the operator closed on
   2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)).
 - A restart by hand also fires this alert. It resolves about 80 minutes after the start.
-
-### `K3sConfigRestartMetricsAbsent`
-
-No `homelab_k3s_restart_failed{host="daniel-box"}` series reaches Prometheus. The restart unit
-writes it on every run, so either its textfile never arrived or the timer stopped.
-
-- `K3sConfigRestartFailed` and `K3sConfigRestartPending` read empty while this fires, so a
-  failed or refused restart pages nothing.
-- Read `systemctl list-timers homelab-k3s-restart.timer` and
-  `journalctl -u homelab-k3s-restart -p notice` on daniel-box.
-- Then check the textfile directory for `homelab_k3s_restart.prom`.
 
 ### `SystemdUnitsFailed`
 
@@ -645,12 +626,14 @@ Alertmanager repeats it daily and `WarningUnresolved` never pages it.
 - The scan fails when a file changed that no package explains, when AIDE exited with an error
   and checked nothing, or when the previous week's run still held the lock.
 - Review every unexplained path before you accept it. `sudo /usr/lib/homelab/aide-check
-  --accept` records the new baseline.
+  --accept` records the new baseline. When the cause is `unexplained-changes`, it also clears
+  this alert.
 - A reason ending in `original unavailable` means the run could not fetch the package copy of a
   conffile the lines arm edits. `sudo journalctl -t aide-check --since -7d | grep 'not kept:'`
   names why; `docs/hosts/security-tools.md` has the rest.
-- `sudo systemctl start homelab-aide-check.service` re-runs the check. A pass clears this
-  alert. A DOWN run exits 0, so the unit fails only when the run could not write its verdict.
+- For any other cause, fix it and then run `sudo systemctl start homelab-aide-check.service`,
+  which re-runs the check. A pass clears this alert. A DOWN run exits 0, so the unit fails only
+  when the run could not write its verdict.
 
 ### `RkhunterScanFailed`
 
@@ -862,7 +845,7 @@ git tag -s -m "T2 config" t2-<n> origin/main
 git push origin t2-<n>
 ```
 
-The mirror runs every 15 minutes. `journalctl -t claude-dotfiles-mirror -n 1` then reads
+The mirror runs once an hour. `journalctl -t claude-dotfiles-mirror -n 1` then reads
 `verified tag t2-<n>`, and the alert clears.
 
 ### `ClaudeTriagePollNotReporting`
@@ -1136,13 +1119,12 @@ To read the full message, run `journalctl -t longhorn-backup-health -n 5` on dan
 
 | Word in the alert | What it means | What to do |
 |---|---|---|
-| `errored-backups`, `failed-jobs` | A backup failed in the last 24 hours. | Wait. It clears when a later backup of the same volume succeeds, or 24 hours after the failure. |
-| `freshness`, `tier-coverage` | A volume, or every volume, has no recent backup. | For a daily volume, wait for the next night's run. The `longhorn-seed` job repeats a missed weekly backup. If the alert is still there a day later, read the message. |
+| `errored-backups` | A backup failed in the last 24 hours. | Wait. It clears when a later backup of the same volume succeeds, or 24 hours after the failure. |
+| `tier-coverage` | A volume, or every volume, has no recent backup. | For a daily volume, wait for the next night's run. The `longhorn-seed` job repeats a missed weekly backup. If the alert is still there a day later, read the message. |
 | `targets` | A backup store does not answer, or none is set. | If `B2Unreachable` fires too, start there. Otherwise read the message for the store's own error. |
 | `restore-drill` | The test that restores a backup is overdue, or it leaves a volume out. | The backups exist, but nothing has proved them lately. The message names the volume. |
 | `etcd-s3` | The newest copy of the cluster's database outside the house is too old. | Run `kubectl get etcdsnapshotfiles.k3s.cattle.io` for the copies that exist. A row with an `s3://` location is outside the house. |
-| `trim` | The job that hands back free space failed or did not run. | No backup is at risk. Read the pod log that the message names. |
-| `recurring-jobs`, `backup-list`, `recurring-job-logs` | The check could not read the cluster. | Wait for the next run. If it stays, the Kubernetes API or its read-only account is the fault. |
+| `backup-list` | The check could not read the cluster. | Wait for the next run. If it stays, the Kubernetes API or its read-only account is the fault. |
 | `failed-restore` | A backup failed its restore test twice. | `LonghornRestoreTestFailed` reports this one, with its own steps. |
 
 An alert without a word means that the check itself failed. The same journal has its error.
@@ -1169,21 +1151,6 @@ with two replicas a rebuild or a new volume stays degraded.
 - The disk shares the node's root filesystem, so containerd's unused images count too. Run
   `sudo k3s crictl rmi --prune` on the node.
 - Then read `df -h /` and Longhorn's per-volume `actualSize` for what else holds the space.
-
-### `LonghornSnapshotNearCap`
-
-A claim's snapshot space is at 90% of its cap. Longhorn refuses new snapshots at the cap rather
-than pruning, so the next deploy of the service fails until snapshots are deleted by hand.
-
-- Delete snapshots of the volume by hand, keeping the ones a revert needs
-  (`docs/recovery/drills/volume-snapshot-drills.md`).
-
-### `LonghornSnapshotCapUnmonitored`
-
-A claim declares a snapshot cap and has no `longhorn_snapshot_actual_size_bytes` series, so
-its snapshot headroom is unmonitored, which is not the same as empty.
-
-- Check that the volume exists and that the `longhorn` scrape job still exports the series.
 
 ### `PVCFull`
 
@@ -1525,8 +1492,8 @@ cold-start.
 The `github-ruleset-drift` check found a live GitHub ruleset or repository setting that differs
 from the values `hosts/components/github-checks/defaults/main.yml` declares, or could not read one.
 
-- The check compares each ruleset's required status contexts, bypass actors, Renovate
-  exclusion and agent-branch fence.
+- The check compares each ruleset field by field: enforcement, target, refs, rules and bypass
+  actors. For the merge gate it also compares the required status contexts.
 - It compares the fork approval policy, and each repo's collaborators per role, deploy key
   titles, webhook count, allowed Actions, SHA pinning, default workflow token permission and
   Actions secret names.

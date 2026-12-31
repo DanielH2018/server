@@ -44,7 +44,6 @@ CLAUDE_READERS_MATCH_THE_DESKTOP_APP = Census(
         {
             f"{_AI}/claude-code-usage-observability.json",
             f"{_AI}/claude-code-pipeline-health-cost-by-host.json",
-            "k8s/roles/airflow/files/dags/homelab_warehouse/claude_decisions.py",
             "scripts/lib/obs_api.py",
         }
     ),

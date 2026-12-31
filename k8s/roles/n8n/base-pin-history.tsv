@@ -1,6 +1,6 @@
-# Adopted base-image pins for the two n8n Dockerfiles, oldest first, APPEND-ONLY.
+# Adopted pins of the two n8n images, oldest first, APPEND-ONLY.
 #
-# WHY THIS FILE EXISTS. Both FROMs pin a channel tag with a digest beside it
+# WHY THIS FILE EXISTS. Both pins name a channel tag with a digest beside it
 # (`n8nio/n8n:stable@sha256:...`). The tag text never moves, so the only thing a digest bump
 # changes in the diff is 64 hex characters, and a downgrade reads like an upgrade.
 #
@@ -16,10 +16,10 @@
 #      TOKEN=$(curl -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:n8nio/n8n:pull" | jq -r .token)
 #      then GET the digest's manifest, follow the amd64/linux entry, GET that manifest's
 #      `.config.digest` blob with `curl -sL`, and read
-#      `.config.Labels["org.opencontainers.image.version"]`. The two Dockerfiles carry different
+#      `.config.Labels["org.opencontainers.image.version"]`. The two pins carry different
 #      images, so resolve each against its own repository (`n8nio/n8n`, `n8nio/runners`).
 #   2. APPEND one line per image. Never edit the last line in place — the check compares the
-#      final entry against the live FROM, so an in-place edit passes while hiding the move.
+#      final entry against the live pin, so an in-place edit passes while hiding the move.
 #   3. If a version goes down, add `DOWNGRADE-ACK: <why>` as the note.
 #
 # ENFORCED: scripts/tests/test_renovate_dockerfiles.py — the live digests must equal the last

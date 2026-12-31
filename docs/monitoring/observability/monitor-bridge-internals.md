@@ -23,15 +23,15 @@ A check runs where its source is.
   Its ruling is
   `hosts/components/k3s-host-checks/templates/longhorn-backup-health.sh.j2:DECIDED: a host cron, not a monitor-bridge check`.
 
-The weekly etcd restore drill follows the rule. Its unit on daniel-box writes the
-`etcd-restore-drill-list-only` verdict
-(`hosts/components/k3s-host-checks/units/homelab-etcd-restore-drill.service.j2`), so the bridge mounts
+The daily etcd check follows the rule. Its unit on daniel-box writes the
+`etcd-restore-drill-list-only` and `etcd-snapshot-lock` verdicts
+(`hosts/components/k3s-host-checks/templates/etcd-token-drift.sh.j2`), so the bridge mounts
 no hostPath. The bridge stays pinned to `k8s/vars.yml:k8s_primary_node`, so a drain of daniel-server
 never takes alerting down.
 
 Two values have a copy on each side, because both a host check and a bridge row read them.
 `hosts/tests/host_checks/test_wan_probe_urls_match_the_bridge.py` holds the WAN probe URLs equal. The
-host scripts read a Prometheus answer through `hosts/lib/prom_envelope.py:prom_result`, and the bridge
+host scripts read a Prometheus answer through `scripts/renderer/job_files/flux_job_parse.py:parse_prom_result`, and the bridge
 reads it through `k8s/roles/monitor-bridge/files/bridge/net.py:_query_result`.
 
 ## Gate membership
@@ -173,9 +173,6 @@ member. This table is generated from that column.
 6. `uptimerobot_api_key`: Uptime Robot's **read-only** API key (Dashboard → Integrations & API →
    API), tier `assisted`. The `uptime_robot_monitors` check only lists the monitors, so it must never
    hold the main key, which can edit and delete them.
-7. `r2_access_key_id` / `r2_secret_access_key`: the R2 S3 key Longhorn and k3s write with, which the
-   `r2_etcd_lock` row uploads and deletes its canaries with. It needs no separate key: the canary
-   proves the lock against the key the lock must bind.
 
 ## The module table
 
@@ -191,9 +188,8 @@ member. This table is generated from that column.
 | `bridge/types.py` | `PushCheck`, `Check`, `CheckResult`, `CheckFn` — shared by `registry.py` and `check.py` without either importing the other |
 | `checks/<domain>.py` | the `check_*` bodies by domain: `service`, `notify`, `host_edge`, `b2`, `r2`, `cloudflare_ips`, `ha_http` (HA's stored HTTP settings and Repairs list, over a minimal stdlib websocket client), `healthchecks`, `domain_registration`, `dotfiles_mac` (the dotfiles repo's Mac test on main), `uptime_robot`, `wan` |
 | `bridge/config.py` + `config_{host,service,io}.py` | the `_env`/`_int`/`_num`/`_env_file` parsers, `class Config(HostConfig, ServiceConfig, IoConfig)`, `load_config(env)`; one builder per domain |
-| `bridge/net.py` | the transport: `_get_json`, `_get_json_conditional` (a GET answered from an `ETag` cache on a 304), `_get_bytes`, `_post_json`, `_request` (any method, raw body), `prom_scalar`, `prom_vector`, and `loki_count`. Every helper that reads a URL takes `cfg` FIRST. No check body calls its fetchers; they go through `bridge/sources.py` |
-| `bridge/sources.py` | `Sources(cfg)`, every query a gate or check body sends (`prom_scalar`, `prom_vector`, `loki_count`, `get_json`, `get_json_cached`, `get_bytes`, `post_json`, `send`). `cli.main()` builds one; `run_once` hands it to every body as `src`. |
-| `bridge/sigv4.py` | `sign()`, the AWS SigV4 headers for an S3 request, which the `r2_etcd_lock` row signs its R2 requests with. `tests/check_bodies/test_sigv4.py` holds it to signatures `curl --aws-sigv4` produced |
+| `bridge/net.py` | the transport: `_get_json`, `_get_json_conditional` (a GET answered from an `ETag` cache on a 304), `_get_bytes`, `_post_json`, `_request` (the GET the three `_get` helpers share), `prom_scalar`, `prom_vector`, and `loki_count`. Every helper that reads a URL takes `cfg` FIRST. No check body calls its fetchers; they go through `bridge/sources.py` |
+| `bridge/sources.py` | `Sources(cfg)`, every query a gate or check body sends (`prom_scalar`, `prom_vector`, `loki_count`, `get_json`, `get_json_cached`, `get_bytes`, `post_json`). `cli.main()` builds one; `run_once` hands it to every body as `src`. |
 | `bridge/streaks.py` | `State` (every streak counter and probe cache, carried as `src.state`), and `down_streak` (the consecutive-down step) |
 | `bridge/common.py` | the env readers, `log`, `touch_heartbeat`, `sanitize` and the Sonarr and Radarr queue helpers — shared verbatim with autofix-bridge's `autofix.py` |
 | `bridge/parsing.py` | duration/timestamp parsing, `endpoint_label`, `describe_fetch_failure` |

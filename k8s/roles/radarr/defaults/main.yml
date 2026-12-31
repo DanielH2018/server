@@ -5,18 +5,9 @@ image_builder_builds:
   - image_builder_name: radarr
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Migrating state: Recreate plus a ReadWriteOnce config volume, so a bad image can migrate the
-# library database before the gate observes a fault. The radarr-snapshot Job snapshots the claim
-# before each revision applies, so the operator can revert it. The linuxserver -lsNN scheme hides
-# a breaking bump as a routine patch bump.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the radarr-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump. WEIGHED: radarr also mounts media-data (shared RWX, not reverted); a revert rewinds import/rename history while the files stay where they were left, so it desyncs into duplicate-import attempts or a missed-file state, recoverable by a library rescan"
 k8s_autodeploy_snapshot_pvcs: [radarr-config]
-# Claims this role MOUNTS but does not revert — the WEIGHED clause in the reason above, stated
-# where a test can read it. media-data is rendered by k8s/media-volume, so no guard that reads
-# what this role creates can see the coupling.
-k8s_autodeploy_unreverted_claims: [media-data]
 
 # 30 M. longhorn, not longhorn-nobackup: radarr.db holds the library and the absolute
 # root-folder paths.

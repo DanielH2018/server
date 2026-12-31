@@ -37,7 +37,6 @@ containers_list:
         port: 6060
       - job: crowdsec-jobs
         port: 9182
-        interval: 1m
     netpol_from:  # the LAPI; the baseline admits traefik, on this port and on AppSec's
       - authelia  # its crowdsec-agent sidecar; refused, every sign-in route goes down
       - crowdsec-verify
@@ -65,7 +64,6 @@ containers_list:
         # Not the LoadBalancer Service, which would put :8080 on the LAN VIP.
         service: traefik-metrics
         port: 8080
-        interval: 1m
     tier: home-edge
     backup_claims: [traefik-acme]
   - name: authelia
@@ -322,7 +320,7 @@ containers_list:
         from: [karakeep]
         role_owned: true
   - name: n8n
-    weekly_backup_claims: {n8n-data: 0, n8n-files: 5}  # Sun, Fri
+    weekly_backup_claims: {n8n-data: 0}  # Sun
     # The nightly workflow export, so a workflow restores without n8n-data (ADR 0007).
     r2_backup_claims: [n8n-export]
     hostname: "n8n"
@@ -362,7 +360,6 @@ containers_list:
     tier: home-automation
     backup_claims: [home-assistant-config]
     netpol_from:
-      - airflow-task  # HA_URL in homelab_warehouse/ha_rollup.py
       - homelab-mcp  # HA_URL
       - monitor-bridge  # HA_URL
 
@@ -378,11 +375,10 @@ containers_list:
     # The port it dials on the Pi-holes, not one it serves.
     port: 80
     depends_on: [pihole]
-    # Each scrape logs in to both Pi-holes, hence 1m. A panel must sum over `hostname`.
+    # Each scrape logs in to both Pi-holes. A panel must sum over `hostname`.
     metrics:
       - job: pihole
         port: 9617
-        interval: 1m
 
   - name: ical-proxy
     port: 5000
@@ -422,7 +418,6 @@ containers_list:
     # Change `port` and the configmap's http_listen_port together.
     metrics:
       - job: loki-homelab
-        interval: 1m
   - name: game-stats
     weekly_backup_claims: {valheim-stats-data: 1}  # Mon
     depends_on: [loki-homelab]
@@ -435,13 +430,11 @@ containers_list:
     port: 9181
     metrics:
       - job: monitor-bridge
-        interval: 1m
   - name: node-exporter
   - name: autofix-bridge
     metrics:
       - job: autofix-bridge
         port: 9183
-        interval: 1m
   - name: nut
     tier: platform
   - name: nut-exporter
@@ -450,7 +443,6 @@ containers_list:
         port: 9199
         # `/metrics` carries no UPS reading.
         path: /ups_metrics
-        interval: 1m
         # The scrape fails if the exporter finds several UPSes and no `ups`.
         params:
           ups: ["{{ nut_ups_name | default('apc-ups') }}"]
@@ -502,13 +494,13 @@ containers_list:
     # The claim alone: the app is retired (k8s/roles/vaultwarden/CLAUDE.md).
     r2_backup_claims: [vaultwarden-data]
   - name: airflow
-    # Holds daily history that its sources discard within a week.
+    # Holds the only copy of the daily history its sources have dropped.
     r2_backup_claims: [airflow-postgres-data-19]
     hostname: "airflow"
     port: 8080
     auth_tier: two_factor  # the UI can clear and backfill runs, which write to the warehouse
     claude_access: {level: read_only}
-    netpol_from: [airflow-task, airflow-dag-processor]  # the execution API
+    netpol_from: [airflow-task]  # the execution API
     netpol_role_owned: true
     netpol_fences:
       - app: airflow-scheduler

@@ -71,14 +71,15 @@ RUN set -eu; \
     if [ "$(dpkg --print-architecture)" = amd64 ]; then \
         apt-get install -y --no-install-recommends --download-only acl apparmor \
             libvirt-clients libvirt-daemon-system multipath-tools netcat-openbsd nfs-common \
-            open-iscsi qemu-system-x86 qemu-utils virtinst xorriso zsh; \
+            open-iscsi qemu-system-x86 qemu-utils systemd-container virtinst xorriso zsh; \
     fi
 
 RUN set -eu; \
     if [ "$(dpkg --print-architecture)" = amd64 ]; then \
         apt-get install -y --no-install-recommends --download-only acl apparmor apt-utils bat \
             btop chafa fd-find gron lua5.4 mosquitto-clients multipath-tools \
-            netcat-openbsd nfs-common nodejs open-iscsi shellcheck squid-openssl strace zsh \
+            netcat-openbsd nfs-common nodejs open-iscsi shellcheck squid-openssl strace \
+            systemd-container zsh \
             zsh-autosuggestions zsh-syntax-highlighting; \
     fi
 
@@ -98,13 +99,13 @@ RUN set -eu; \
 # downloaded. It also Depends on acct and rkhunter (H7.30), and the nodes' on aide and
 # aide-common. The Pi cases unmount /etc/resolv.conf before the
 # install (`pi_host_seed`), so the container has no DNS and an apt that needs a fetch retries
-# until the case's 900 second timeout (run 41153975441). It also Depends on auditd, debsums, jq,
+# until the case's 900 second timeout (run 41153975441). It also Depends on apparmor, auditd, jq,
 # libpam-tmpdir, unattended-upgrades, unzip and update-notifier-common (H7.58), and daniel-server's
 # on rsyslog (H7.59). The nodes' `apt-github-cli` component Depends on `gh`.
 RUN set -eu; \
     apt-get install -y --download-only tree zram-tools earlyoom locales \
         acct rkhunter aide aide-common qrencode \
-        auditd debsums jq libpam-tmpdir unattended-upgrades unzip update-notifier-common rsyslog \
+        apparmor auditd jq libpam-tmpdir unattended-upgrades unzip update-notifier-common rsyslog \
         gh;
 
 # linux-raspi has no amd64 candidate and wireguard pulls a kernel: an empty package stands in, since
