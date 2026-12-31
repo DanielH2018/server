@@ -7,6 +7,10 @@ bound queues rather than fails. On any other host it does nothing.
 The second slot opens only while the host has `SECOND_SLOT_FLOOR_BYTES` of `MemAvailable`. The
 first never waits on memory, so the queue always drains.
 
+Runs get their slots in the order they came. The first in line holds `QUEUE_NAME` while it polls
+the slots, and the kernel queues the others behind that lock. A run from a checkout that takes no
+`QUEUE_NAME` can still take a slot out of turn.
+
 A slot is a `flock` on a file, so a killed run frees its slot. A run whose ancestor holds a slot
 takes none: a test that starts its own pytest would otherwise wait for its parent forever.
 `/proc/locks` names the holders, so this holds for a child whose environment was cleared.
@@ -41,6 +45,7 @@ from lib.progress import OnChange
 # Moves the slots into a directory on this host, whatever the host, so a test takes no real one.
 DIR_ENV = "HOMELAB_RUN_SLOT_DIR"
 SLOT_NAMES = ("homelab-run-slot-0.lock", "homelab-run-slot-1.lock")
+QUEUE_NAME = "homelab-run-slot-queue.lock"
 # DECIDED: two slots, the second only at 8 GiB of MemAvailable (operator ruling, 2026-12-22). Two
 # unconditional slots admit about 6 GiB of runs, and one slot queues 27-42% of them. A memory
 # check with no count admits every run that starts together.
@@ -163,13 +168,51 @@ def _cpu_limited() -> Generator[None]:
         resource.setrlimit(resource.RLIMIT_CPU, (soft, hard))
 
 
+def _take(
+    directory: Path,
+    say: Callable[[str], None],
+    available: Callable[[], int],
+    sleep: Callable[[float], None],
+) -> tuple[int, float]:
+    """Wait in line for a slot in `directory`.
+
+    Returns:
+        The slot's locked descriptor, and the seconds the run waited.
+
+    Raises:
+        OSError: A lock file or `/proc/locks` cannot be read.
+    """
+    paths = [str(directory / name) for name in SLOT_NAMES]
+    progress = OnChange(say)
+    began = time.monotonic()
+    waited = 0.0
+    queue = flock.lock_file(str(directory / QUEUE_NAME))
+    if queue is None:
+        progress(_waiting(directory, "another run is ahead in line; "))
+        queue = flock.lock_file(str(directory / QUEUE_NAME), wait=True)
+        waited = time.monotonic() - began
+    try:
+        while (
+            fd := flock.lock_below(paths, offered := slots_open(available()))
+        ) is None:
+            shut = max(offered, len(holders(directory))) < len(SLOT_NAMES)
+            why = "the second opens at 8 GiB of MemAvailable; " if shut else ""
+            progress(_waiting(directory, why))
+            sleep(POLL_S)
+            waited = time.monotonic() - began
+    finally:
+        if queue is not None:
+            os.close(queue)
+    return fd, waited
+
+
 @contextlib.contextmanager
 def hold(
     say: Callable[[str], None] = announce,
     available: Callable[[], int] = mem_available,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Generator[float]:
-    """Hold a slot for the `with` body, waiting for one first.
+    """Hold a slot for the `with` body, waiting in line for one first.
 
     Args:
         say: Gets a line when the wait starts, when its reason changes and when it ends.
@@ -183,20 +226,8 @@ def hold(
     if directory is None or {h.pid for h in holders(directory)} & set(_family()):
         yield 0.0
         return
-    paths = [str(directory / name) for name in SLOT_NAMES]
-    progress = OnChange(say)
-    began = time.monotonic()
-    waited = 0.0
     try:
-        while (
-            fd := flock.lock_below(paths, offered := slots_open(available()))
-        ) is None:
-            held = holders(directory)
-            shut = max(offered, len(held)) < len(SLOT_NAMES)
-            why = "the second opens at 8 GiB of MemAvailable; " if shut else ""
-            progress(f"waiting for a test slot ({why}held by {_named(held)})")
-            sleep(POLL_S)
-            waited = time.monotonic() - began
+        fd, waited = _take(directory, say, available, sleep)
     except OSError as exc:
         say(f"no test slot taken, running without one: {exc}")
         yield 0.0
@@ -210,8 +241,9 @@ def hold(
         os.close(fd)
 
 
-def _named(held: list[Holder]) -> str:
-    return "; ".join(map(str, held)) or "a run that just ended"
+def _waiting(directory: Path, why: str = "") -> str:
+    held = "; ".join(map(str, holders(directory))) or "a run that just ended"
+    return f"waiting for a test slot ({why}held by {held})"
 
 
 def status(directory: Path | None) -> str:
