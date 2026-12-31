@@ -31,7 +31,6 @@ def _snapshot(tag: str, volume: str, version: str, state: str, minute: int) -> S
         f"{at:%Y-%m-%dT%H:%M:%SZ}",
         state == READY,
         state == REMOVED,
-        0,
         "",
     )
 
@@ -48,7 +47,7 @@ def test_a_snapshot_is_kept_only_when_the_last_run_left_a_ready_one_of_this_vers
     unrelated = [
         _snapshot(TAG, "pvc-2", deploying, READY, later),
         _snapshot("radarr", VOLUME, deploying, READY, later),
-        Snapshot("daily-1", VOLUME, "2026-12-01T00:00:00Z", True, False, 0, ""),
+        Snapshot("daily-1", VOLUME, "2026-12-01T00:00:00Z", True, False, ""),
     ]
     listed = data.draw(st.permutations(runs + unrelated))
     expected = runs[-1] if history and history[-1] == (deploying, READY) else None
@@ -59,7 +58,7 @@ _IMAGES = st.sampled_from(["app:1", "app:2", "app:3"])
 
 
 def _copy(name: str, image: str, ready: bool = True) -> Snapshot:
-    return Snapshot(name, VOLUME, "", ready, False, 0, image)
+    return Snapshot(name, VOLUME, "", ready, False, image)
 
 
 @given(

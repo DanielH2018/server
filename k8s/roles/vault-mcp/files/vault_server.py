@@ -13,9 +13,10 @@ The hide rule, every read and both writes live in vault_notes.py; this file is t
 
 Usage:
 
-    python app.py
+    python vault_server.py
 
-Takes no arguments. The image runs it as the container command, and it serves MCP over HTTP
+Takes no arguments. The pod mounts it from a ConfigMap and runs it as the container command,
+and it serves MCP over HTTP
 until killed. `-h` and `--help` print this text and exit 0.
 
 Environment:

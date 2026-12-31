@@ -104,6 +104,8 @@ def _token_drift(
         tmp_path,
         "etcd-snapshot-offbox",
         host_paths={
+            # Absent, so the two verdicts that need R2 read down and reach nothing.
+            "/etc/rancher/k3s/etcd-s3.env": tmp_path / "no-etcd-s3.env",
             "/var/lib/rancher/k3s/server/token": token_file,
             "/var/lib/homelab/etcd-token.sha256": stamp_file,
         },

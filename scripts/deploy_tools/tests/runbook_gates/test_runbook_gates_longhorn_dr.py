@@ -6,9 +6,10 @@ Run: uv run pytest scripts/deploy_tools/tests/runbook_gates/test_runbook_gates_l
 
 import io
 import json
+from datetime import UTC, datetime
 
 import pytest
-from _gates_fakes import BOTH_ARMED, fake_tools, target
+from _gates_fakes import fake_tools, target
 from deploy_tools.runbook_gates_lib import longhorn_dr as gates
 from lib.longhorn_lib.longhorn_objects import BackupTarget, LonghornVolume
 
@@ -47,6 +48,21 @@ SYNCED = {
     ]
 }
 NO_VOLUMES = {"items": []}
+NOW = 1_800_000_000.0
+
+
+def _read_target(
+    name: str, *, url: str = "s3://bucket@auto/", ago_s: float = 60
+) -> dict:
+    """A target Longhorn last read `ago_s` before NOW."""
+    item = target(name, url, bool(url))
+    item["status"]["lastSyncedAt"] = datetime.fromtimestamp(NOW - ago_s, UTC).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+    return item
+
+
+READ_TARGETS = {"items": [_read_target("default"), _read_target("r2")]}
 
 
 def _targets(doc: dict) -> list[BackupTarget]:
@@ -61,7 +77,7 @@ def _volumes(doc: dict) -> list[LonghornVolume]:
     return [LonghornVolume.from_item(item) for item in doc["items"]]
 
 
-def _run(targets=BOTH_ARMED, backup_volumes=SYNCED, volumes=NO_VOLUMES):
+def _run(targets=READ_TARGETS, backup_volumes=SYNCED, volumes=NO_VOLUMES):
     tools = fake_tools(
         {
             gates.TARGETS_ARGS: targets,
@@ -70,32 +86,77 @@ def _run(targets=BOTH_ARMED, backup_volumes=SYNCED, volumes=NO_VOLUMES):
         }
     )
     out = io.StringIO()
-    code = gates.run_gates(tools=tools, out=out)
+    code = gates.run_gates(tools=tools, now=NOW, out=out)
     return code, out.getvalue()
 
 
-# Gate 1: both targets
+# Gate 1: each store was read since the rebuild
 
 
-def test_a_b2_only_bring_up_is_flagged():
-    doc = {
-        "items": [
-            target("default", "s3://bucket@us-east-005/longhorn", True),
-            target("r2", "", False),
-        ]
-    }
-    assert gates.unreachable_targets(_targets(doc), gates.REQUIRED_TARGETS) == [
-        "r2 (disarmed: backupTargetURL is empty)"
+def test_two_targets_read_within_the_hour_that_hold_volumes_are_clean():
+    assert (
+        gates.unread_targets(
+            _targets(
+                {
+                    "items": [
+                        _read_target("default", ago_s=3599),
+                        _read_target("r2"),
+                    ]
+                }
+            ),
+            _backup_volumes(SYNCED),
+            NOW,
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize(
+    ("r2", "says"),
+    [
+        pytest.param([], "r2 (no such backup target)", id="no-r2-target"),
+        pytest.param(
+            [_read_target("r2", url="")],
+            "r2 (disarmed: backupTargetURL is empty)",
+            id="a-b2-only-bring-up",
+        ),
+        pytest.param(
+            [target("r2", "s3://bucket@auto/", False)],
+            "r2 (armed, available=False)",
+            id="unavailable",
+        ),
+        pytest.param(
+            [target("r2", "s3://bucket@auto/", True)],
+            "r2 (never read — force a sync, step 3 of "
+            "docs/recovery/longhorn-disaster-recovery.md)",
+            id="never-read",
+        ),
+        pytest.param(
+            [_read_target("r2", ago_s=3600)],
+            "r2 (last read 60 minutes ago, the limit is under 60 — force a sync, step 3 of "
+            "docs/recovery/longhorn-disaster-recovery.md)",
+            id="read-an-hour-ago",
+        ),
+    ],
+)
+def test_a_target_not_read_since_the_rebuild_is_flagged(r2, says):
+    targets = {"items": [_read_target("default"), *r2]}
+    assert gates.unread_targets(_targets(targets), _backup_volumes(SYNCED), NOW) == [
+        says
     ]
-    assert gates.unreachable_targets(
-        _targets({"items": []}), gates.REQUIRED_TARGETS
+
+
+def test_a_read_target_with_no_backup_volume_is_flagged():
+    only_default = {"items": [_backup_volume("x", "default", None)]}
+    assert gates.unread_targets(
+        _targets(READ_TARGETS), _backup_volumes(only_default), NOW
     ) == [
-        "default (no such backup target)",
-        "r2 (no such backup target)",
+        "r2 (no BackupVolume yet — force a sync, step 3 of "
+        "docs/recovery/longhorn-disaster-recovery.md)"
     ]
 
 
-# Gate 3: nothing provisioned empty
+# Gate 2: nothing provisioned empty
 
 
 def test_no_live_volume_or_a_restored_one_is_clean():
@@ -141,17 +202,15 @@ def test_the_original_volume_an_etcd_restore_brings_back_is_flagged_as_such():
 def test_all_gates_passing_exits_zero():
     code, out = _run()
     assert code == 0, out
-    assert out.count(" ok — ") == 3
+    assert out.count(" ok — ") == 2
 
 
 @pytest.mark.parametrize(
     ("number", "docs"),
     [
         (1, {"targets": {"items": [target("default", "", False)]}}),
-        # `default` has synced and r2 has not.
-        (2, {"backup_volumes": {"items": [_backup_volume("x", "default", None)]}}),
         (
-            3,
+            2,
             {
                 "volumes": {
                     "items": [_volume("pvc-new-1", ("homelab", "radarr-config"))]

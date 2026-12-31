@@ -34,7 +34,8 @@ needs the operator. The cause decides, never the note beside it, and a 75 whose 
 `LAND-RESULT:` line stays `gave-up`.
 
 THE NEXT ACTION ENDS THE DETAIL. cc-wait prints only the state and the detail, so a landing whose
-`LAND-RESULT:` line carries `next` ends the detail with `; next=<action>`, its `outcome.NEXT` row.
+`LAND-RESULT:` line carries `next` ends the detail with the sentence that says what to do
+(`outcome.step`) and `; next=<action>`, its `outcome.NEXT` row.
 """
 
 import json
@@ -44,7 +45,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from deploy_tools.land_lib import detach
-from deploy_tools.land_lib.outcome import NEXT, Next, Verdict
+from deploy_tools.land_lib.outcome import NEXT, Next, Verdict, step
 from lib.cli_help import ArgumentParser, refuse_help_under_describe
 from lib.wait_reading import Reading
 
@@ -152,9 +153,10 @@ def read(log: Path, now: float | None = None) -> Reading[State]:
         if state == State.GAVE_UP and _is_plain_deferral(log):
             state = State.DEFERRED
         detail = verdict if code in _STATE_BY_RC else f"exit code {code}: {verdict}"
-        action = (detach.result_in(log) or {}).get("next")
-        if action:
-            detail += f"; next={action}"
+        result = detach.result_in(log) or {}
+        if action := result.get("next"):
+            todo = step(result.get("verdict", ""), result.get("cause", ""), code)
+            detail += f". To do: {todo.rstrip('.')}; next={action}"
         return Reading(state, detail)
     phases = _PHASE.findall(log.read_text(errors="replace"))
     return Reading(State.RUNNING, " ".join(phases[-1].split()) if phases else str(log))

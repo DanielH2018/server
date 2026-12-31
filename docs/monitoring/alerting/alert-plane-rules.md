@@ -272,7 +272,9 @@ That entry is the only place a listed check's schedule and deadline are written:
 - `deadline_s` is the longest gap between two verdicts that is still normal. A schedule that
   repeats every N minutes leaves it out and gets two periods plus 300 seconds, so one missed run
   does not page.
-- When two checks share a timer, one entry holds both values and the other reads them.
+- When two checks share a timer, one entry holds the schedule and the other reads it. The other
+  also reads the deadline, unless it writes its own, as a check does that a run may leave
+  unwritten.
 
 The component's timer, unit and script read the entry as `checks["<check>"].deadline_s`, and the
 renderer writes the whole timer when the component ships no file for it. The render reads both

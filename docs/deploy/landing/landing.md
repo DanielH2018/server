@@ -3,26 +3,19 @@
 `land.sh` merges a pull request and follows it to a verified deploy. One invocation arms the
 merge, waits for master CI on the merge commit, waits on the promotion and on the hosts, checks
 the health of what changed, and prints a `VERDICT:` line. The `land-after-merge` skill carries
-the invocation and what to do for each verdict.
+the invocation.
 
 ## Exit codes and verdicts
 
 The first table lists each verdict, the cause or exit code that changes it, its `next=` word and
-what the change waits on. The generator reads `scripts/lib/exit_codes.py` and
+what to do. The generator reads `scripts/lib/exit_codes.py` and
 `scripts/deploy_tools/land_lib/outcome.py`, so a verdict added there appears here without an
 edit.
 
 --8<-- "assets/generated/fragments/land-verdicts.md"
 
-Five `next=` words ask for a particular step:
-
-- `done`: nothing is left for the landing. Still exercise the change itself.
-- `wait:landing-clear`: run `cc-wait landing-clear`, then re-run the same `land.sh` command.
-- `follow:land`: another landing of the PR is live. Wait on it with the `cc-wait land` command
-  its verdict prints, and do not re-run `land.sh`.
-- `fix-builder-and-rerun`: repair the host package builder (`probe.py builder`), then re-run.
-- `operator`: the next step needs the operator, such as a `sudo` command or a soak failure to
-  triage. Report it and stop.
+`cc-wait land` ends its line with the same sentence and `next=` word. Exit 75 of `cc-wait` itself
+means that the landing still runs.
 
 ## Reading a `deploy-failed`
 
@@ -628,7 +621,7 @@ A field the landing never reached reads `-`.
       the hold to this PR, and nothing clears the PR of it.
 - `next` is what the session that ran the landing does next (`land_lib/outcome.py:NEXT`).
   *Exit codes and verdicts* lists it for each verdict. `cc-wait land` ends its detail with
-  `; next=<action>`.
+  what to do in a sentence (`outcome.py:step`) and `; next=<action>`.
 - `needs` is set beside cause `checkout-behind` only. It is the newest master commit that
   changed landing code, so a checkout at or past it holds all of master's landing code, even
   when newer commits sit on top.

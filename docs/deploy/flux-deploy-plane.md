@@ -83,7 +83,7 @@ same name. Deleting a Job is **operator-only**.
 
 | Kustomization | What failed, and what still runs | Next step |
 |---|---|---|
-| `<tag>-snapshot` | The snapshot before the update. `<tag>` did not apply, so its data is unchanged. | Fix the cause and delete the Job, and Flux creates it again. The tag's next version also renames it. For a full snapshot cap, follow [Branch 3](../recovery/drills/volume-snapshot-drills.md#branch-3-a-snapshot-job-failed-on-a-full-cap). |
+| `<tag>-snapshot` | The snapshot before the update. `<tag>` did not apply, so its data is unchanged. | Fix the cause and delete the Job, and Flux creates it again. The tag's next version also renames it. |
 | `<tag>-prepull` | The image pull before the update, after three retries. `<tag>` did not apply. A pull that only outlasts its timeout keeps going, and a later retry applies `<tag>`. | Fix the cause and delete the Job, or land a new image tag, which renames it. |
 | `traefik-precheck` | The CrowdSec LAPI rejected the bouncer key. The old Traefik pod serves. | Follow *To recover from a failed `traefik-precheck`* in [Secret Rotation](secret-rotation.md). |
 | `pihole-precheck` | pihole-2 had no ready endpoint, so the first Pi-hole did not roll. | Repair pihole-2. Deleting the Job does not release the hold. When only a new version of the first Pi-hole repairs pihole-2, land a PR that sets `pihole_k8s_sibling_guard` to `false`. |
@@ -1357,8 +1357,7 @@ applies. `scripts/backup/volume_revert.py` finds these snapshots by `--sha <dige
 
 - A volume whose newest `autodeploy-<tag>-` snapshot already carries that digest keeps it, and
   takes and prunes nothing.
-- The Job resolves every claim, and reads the snapshot cap of each, before it creates any
-  snapshot. A full cap fails the Job.
+- The Job resolves every claim before it creates any snapshot.
 - It then creates each snapshot, waits for it to be ready and prunes the claim to
   `volume_snapshot_retain`, at least 3. The copy from before the app's last image change is kept
   (`k8s/roles/volume-snapshot/CLAUDE.md`).
@@ -1522,11 +1521,9 @@ A flux-owned service retires through its own render, in this order:
    `kustomize.toolkit.fluxcd.io/prune: disabled`, so the claim and its Longhorn volume
    outlive the retirement. Once the retiring PR is on master, and only when the data is no
    longer wanted, the operator deletes the claim with `sudo k3s kubectl delete pvc -n <namespace> <claim>`.
-   The agent's ServiceAccount cannot run that write. A `longhorn`-class claim that the entry
-   listed in `no_backup_claims` leaves the no-backup list with the entry. `longhorn-reconcile`
-   then moves its volume to the `default` group, and `daily-backup` backs up that volume even
-   while it is detached. To keep the volume out of B2, delete the claim after the `<tag>`
-   Kustomization reads `NotFound` and before the next `daily-backup` run.
+   The agent's ServiceAccount cannot run that write. The claim leaves the tier lists with the
+   entry, and `longhorn-reconcile` leaves its volume in the group and on the target it had. A
+   backed-up volume therefore stays on its schedule until the claim is deleted.
    `uv run python scripts/diagnostics/probe.py stray-claims` confirms the step: it exits 1
    naming each live claim that no role renders.
 

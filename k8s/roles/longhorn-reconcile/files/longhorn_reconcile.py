@@ -1,62 +1,42 @@
 #!/usr/bin/env python3
-"""The `longhorn-reconcile` CronJob: hold each Longhorn volume's backup tier and the listed claims' snapshot limit.
+"""The `longhorn-reconcile` CronJob: hold each Longhorn volume's backup tier.
 
 Longhorn reads a volume's backup schedule off its own Volume CR labels
 (`recurring-job-group.longhorn.io/<group>`), and a PVC's StorageClass decides the group only at
-provision time. A volume that must LEAVE the daily set after it is bound cannot be moved by
-editing either, so this job reconciles the label. It also holds each volume's
-`spec.backupTargetName`.
+provision time. A volume whose tier changes after it is bound cannot be moved by editing either,
+so this job reconciles the label. It also holds each volume's `spec.backupTargetName`.
 
-What one run does, in this order, for each volume:
+The tier lists in git and the claim's StorageClass decide each volume's group and target:
 
-A volume with no group label sits in Longhorn's implicit `default`. For a claim on the weekly or
-the no-backup list the steps read it as `default`; any other such volume stays in no group.
+- A claim on the no-backup list, or of class `longhorn-nobackup`, goes to `no-backup`.
+- A claim on the weekly list goes to its weekday shard, `weekly-backup-d<N>`, the shard its
+  `containers_list` entry declares (0=Sunday).
+- A claim on the `r2` list goes to the daily group, `default`, and to the `r2` backup target.
+  A weekly or no-backup claim on `r2` returns to the `default` target, which is B2.
+- A claim on no list keeps the group and the target its volume has, so a retired app's volume
+  stays where it is. A volume with no group label at all gets `default`, so a new app is backed up
+  before anything lists it.
 
-1. A volume in the daily group (`default`) or a weekly shard whose claim is on the no-backup
-   list moves to `no-backup`.
-2. A volume in `no-backup` whose claim is `longhorn`-class and off the no-backup list leaves
-   it, for its shard when the claim is on the weekly list and for `default` when it is on
-   neither list. The class is the intent: most no-backup volumes were excluded by
-   `longhorn-nobackup` at creation and stay there, because sweeping them into the daily set
-   would be the transaction blowup this job exists to prevent.
-3. A volume in `default` whose claim is on the weekly list moves to its weekday shard,
-   `weekly-backup-d<N>`, the shard its `containers_list` entry declares (0=Sunday).
-4. A volume in a weekly shard group whose claim is off the weekly list returns to `default`.
-   One whose claim declares another shard moves to that shard. A volume that ends in `default`
-   or a shard also leaves `no-backup`.
+The rule covers a volume whose claim is in the PVC list and is `longhorn` or `longhorn-nobackup`.
+Every other volume keeps its labels and its target: one with no claim, one whose claim cannot be
+read, and one of another class, such as a restore drill's or a hand recovery's `longhorn-static`.
 
-The steps run against each volume's own labels, in that order. Then one more step sets the
-backup target:
+A volume ends in one group. One that sits in a backed-up group and in `no-backup` keeps the
+backed-up group, and of two backed-up groups the daily group wins, else the lowest shard.
 
-5. A volume whose claim is on the `r2` list and whose `spec.backupTargetName` is not `r2` moves
-   to `r2`. A volume on `r2` whose claim is on no `r2` list returns to `default`, the B2 target.
-   A volume whose target is blank, or any other name, and whose claim is not listed is left
-   alone.
+Every volume the rule covers also gets the per-job label `recurring-job.longhorn.io/trim:
+enabled`, which puts it in Longhorn's `trim` RecurringJob, and keeps it. Longhorn skips a
+detached volume by itself. The job writes no `recurring-job-group.longhorn.io/trim` key.
 
-Then one more step sets the trim label:
-
-6. A volume that is `attached` and has a Running ReplicaSet or StatefulSet workload gets the
-   per-job label `recurring-job.longhorn.io/trim: enabled`, which puts it in Longhorn's `trim`
-   RecurringJob. It loses the label when either condition stops holding. A volume that gains the
-   label and sits in the daily tier also gets `recurring-job-group.longhorn.io/default`
-   explicitly, because a volume with "a job of its own" no longer gets `default` from Longhorn.
-   The step writes no other group key, and never a `recurring-job-group.longhorn.io/trim` one.
-   Every run also prints `trim would-admit: <claims>`, the claims the rule admits.
-
-The steps write ONE merge patch per changed volume: the net of them, labels and target
-together.
-
-Last, for each claim in `RECONCILE_SNAPSHOT_LIMIT_CLAIMS`, the run holds
-`spec.snapshotMaxSize` of the claim's volume at twice its `spec.size`, in a patch of its own
-(`hold_snapshot_limits`). It writes no other volume's limit.
-
-A converged cluster writes nothing.
+Each changed volume takes ONE merge patch, labels and target together. A converged cluster
+writes nothing.
 
 A patch that moves a volume into another tier, a different set of group labels or another
 backup target, also stamps the annotation `homelab/tier-since` with the time of the run.
-`longhorn-backup-health` grants a volume with no backup from its tier's job a grace until that
-job's first run after the later of its creation and this stamp. A volume with no group label
-sits in `default`, so the trim step's explicit `default` label is no move and stamps nothing.
+`longhorn-backup-health` gives a volume with no backup from its tier's job a grace of that
+tier's age limit. It counts the grace from the day the volume joined the tier, which is the later
+of its creation and this stamp. A volume with no group label sits in `default`, so an explicit
+`default` label is no move and stamps nothing.
 
 It does not touch the CSI sidecar Deployments. Their memory request is the `longhorn` role's
 `system-managed-csi-components-resource-limits` Setting, which longhorn-manager enforces and
@@ -64,8 +44,7 @@ which clears any request another writer sets.
 
 Inputs: `/config/tiers.json` (the ConfigMap's `{"r2": [...], "weekly": {claim: shard}, "nobackup":
 [...]}`, claims as `namespace/pvcName`) and the environment: `RECONCILE_NAMESPACE`, and
-optionally `RECONCILE_TIERS_FILE` and `RECONCILE_SNAPSHOT_LIMIT_CLAIMS`, the space-separated
-claims that have a snapshot limit.
+optionally `RECONCILE_TIERS_FILE`.
 
 It talks to the API server with the pod's ServiceAccount token, and the API server's CA reaches
 `urlopen` through `SSL_CERT_FILE`, which the CronJob sets. Every call goes through
@@ -75,8 +54,10 @@ It talks to the API server with the pod's ServiceAccount token, and the API serv
 to check a change against a live cluster: run it with a read-only credential and expect no
 `would patch` line on a converged cluster.
 
-Exit 0 when every volume holds its desired state. Exit 1 when a read fails (before any write), a
-claim is on two tier lists, or a write fails. `-h` and `--help` print this text.
+Exit 0 when every volume holds its desired state. Exit 1 when a read fails or a claim is on two
+tier lists (both before any write), or a write fails. Exit 1 too when a claim listed for a backup
+is `longhorn-nobackup`: its volume is left as it is, and every other volume is reconciled first.
+`-h` and `--help` print this text.
 
 Usage:
 
@@ -88,7 +69,7 @@ import datetime
 import json
 import os
 import sys
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 from flux_job_kube import Kube
@@ -109,13 +90,13 @@ TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 TIERS_FILE = "/config/tiers.json"
 
 SHARDS = range(WEEKLY_SHARDS)
+BACKUP_CLASS = "longhorn"
+NO_BACKUP_CLASS = "longhorn-nobackup"
 ENABLED = "enabled"
 
 # A per-JOB label, never a `trim` group label: four readers treat every key under
 # GROUP_LABEL_PREFIX as a backup tier.
 TRIM_LABEL = "recurring-job.longhorn.io/trim"
-# A CronJob's Job leaves its volume detached between runs, and the trim must not attach it.
-TRIM_WORKLOAD_TYPES = ("ReplicaSet", "StatefulSet")
 
 
 class Failed(Exception):
@@ -133,7 +114,7 @@ def load_tiers(path: str | Path) -> dict:
 
     Raises:
         Failed: The file is unreadable or is not `{"r2": list, "weekly": {claim: 0-6}, "nobackup": list}`,
-            or one claim sits on both the weekly and the no-backup list.
+            or one claim sits on two of the lists.
     """
     try:
         doc = json.loads(Path(path).read_text())
@@ -149,11 +130,13 @@ def load_tiers(path: str | Path) -> dict:
     for claim, shard in weekly.items():
         if isinstance(shard, bool) or not isinstance(shard, int) or shard not in SHARDS:
             raise Failed(f"tier file: {claim} declares shard {shard!r}, not 0-6")
-    both = sorted(set(weekly) & set(nobackup))
-    if both:
-        # DECIDED: refuse, rather than pick. A claim on both lists has no single
-        # desired group, and picking one here would hide a wrong `containers_list` entry.
-        raise Failed(f"claim(s) on both the weekly and the no-backup list: {both}")
+    twice = sorted(
+        (set(weekly) & set(nobackup)) | (set(r2) & (set(weekly) | set(nobackup)))
+    )
+    if twice:
+        # DECIDED: refuse, rather than pick. A claim on two lists has no single
+        # desired tier, and picking one here would hide a wrong `containers_list` entry.
+        raise Failed(f"claim(s) on two tier lists: {twice}")
     return {
         "r2": set(r2),
         "weekly": weekly,
@@ -167,91 +150,51 @@ def claim_of(volume: dict) -> str:
     return f"{kubernetes.get('namespace', '')}/{kubernetes.get('pvcName', '')}"
 
 
+def listed_group(claim: str, storage_class: str, tiers: Mapping) -> str | None:
+    """The group the tier lists and the class name for `claim`, or None when neither names one."""
+    if claim in tiers["nobackup"] or storage_class == NO_BACKUP_CLASS:
+        return NO_BACKUP_GROUP
+    if claim in tiers["weekly"]:
+        return weekly_shard_group(tiers["weekly"][claim])
+    return DEFAULT_GROUP if claim in tiers["r2"] else None
+
+
+def covered(storage_class: str | None) -> bool:
+    """Whether the rule covers a volume whose claim has `storage_class` (module docstring)."""
+    return storage_class in (BACKUP_CLASS, NO_BACKUP_CLASS)
+
+
 def desired_labels(
     labels: Mapping[str, str],
     claim: str,
+    storage_class: str | None,
     tiers: Mapping,
-    class_claims: set[str],
-    trim: bool = False,
 ) -> dict[str, str]:
-    """`labels` after the reconcile steps (module docstring) for the volume serving `claim`.
+    """`labels` after the rule (module docstring) for the volume serving `claim`.
 
-    `trim` says whether the volume belongs in the trim job. Only the group labels and the trim
-    label move. Every other label is returned as it was.
+    `storage_class` is the claim's, or None when the PVC list holds no such claim. Only the group
+    labels and the trim label move. Every other label is returned as it was.
     """
-    weekly, nobackup = tiers["weekly"], tiers["nobackup"]
     state = dict(labels)
-    # A listed claim in no group is in Longhorn's implicit `default`, and leaves it like any other.
-    if claim in weekly or claim in nobackup:
-        state.update(dict.fromkeys(groups_of(state), ENABLED))
-
-    def has(group: str) -> bool:
-        return state.get(group_label(group)) == ENABLED
-
-    def move(to: str, leaving: str) -> None:
-        state[group_label(to)] = ENABLED
-        state.pop(group_label(leaving), None)
-
-    in_default = has(DEFAULT_GROUP)
-    # 1. The daily group and the shards, minus the no-backup list.
-    if claim in nobackup:
-        for group in (DEFAULT_GROUP, *(weekly_shard_group(s) for s in SHARDS)):
-            if has(group):
-                move(NO_BACKUP_GROUP, group)
-    # 2. Out of `no-backup`: the class asks for backups and the no-backup list does not
-    # override it. The weekly list names the shard, and an unlisted claim is daily.
-    if has(NO_BACKUP_GROUP) and claim in class_claims and claim not in nobackup:
-        to = weekly_shard_group(weekly[claim]) if claim in weekly else DEFAULT_GROUP
-        move(to, NO_BACKUP_GROUP)
-    # 3. The daily group, minus the weekly list. `in_default` is the state before step 1.
-    if in_default and claim in weekly:
-        move(weekly_shard_group(weekly[claim]), DEFAULT_GROUP)
-    # 4. Each shard's membership, in shard order.
-    for shard in SHARDS:
-        if not has(weekly_shard_group(shard)):
-            continue
-        if claim not in weekly:
-            move(DEFAULT_GROUP, weekly_shard_group(shard))
-        elif weekly[claim] != shard:
-            move(weekly_shard_group(weekly[claim]), weekly_shard_group(shard))
+    backed_up = [DEFAULT_GROUP, *(weekly_shard_group(s) for s in SHARDS)]
+    if covered(storage_class):
+        group = listed_group(claim, str(storage_class), tiers)
+        if group is None and not any(
+            k.startswith(GROUP_LABEL_PREFIX) and v == ENABLED for k, v in state.items()
+        ):
+            group = DEFAULT_GROUP
+        if group is not None:
+            for key in group_keys():
+                state.pop(key, None)
+            state[group_label(group)] = ENABLED
+        state[TRIM_LABEL] = ENABLED
     # DECIDED: a volume in a backed-up group as well as `no-backup` keeps the backed-up group
     # alone. `no-backup` runs no RecurringJob, so dropping it stops no backup; keeping it would.
-    if any(
-        has(group)
-        for group in (DEFAULT_GROUP, *(weekly_shard_group(s) for s in SHARDS))
-    ):
-        state.pop(group_label(NO_BACKUP_GROUP), None)
-    # A volume gaining the trim label in the daily tier is also put in `default`, so it keeps one
-    # group label.
-    if not trim:
-        state.pop(TRIM_LABEL, None)
-        return state
-    state[TRIM_LABEL] = ENABLED
-    other_groups = [NO_BACKUP_GROUP, *(weekly_shard_group(s) for s in SHARDS)]
-    if (
-        claim not in weekly
-        and claim not in nobackup
-        and not any(has(group) for group in other_groups)
-    ):
-        state[group_label(DEFAULT_GROUP)] = ENABLED
+    held = [g for g in backed_up if state.get(group_label(g)) == ENABLED]
+    if held:
+        for group in (*held[1:], NO_BACKUP_GROUP):
+            state.pop(group_label(group), None)
     return state
-
-
-def trim_rule(volume: dict) -> bool:
-    """The unbounded rule: the volume is attached and has a Running ReplicaSet or StatefulSet.
-
-    A CronJob's Job, a Failed or Succeeded pod and a scaled-to-zero workload do not qualify, so
-    the trim never attaches a volume that Longhorn keeps detached.
-    """
-    status = volume.get("status") or {}
-    if status.get("state") != "attached":
-        return False
-    return any(
-        workload.get("podStatus") == "Running"
-        and workload.get("workloadType") in TRIM_WORKLOAD_TYPES
-        for workload in (status.get("kubernetesStatus") or {}).get("workloadsStatus")
-        or []
-    )
 
 
 def target_of(volume: dict) -> str:
@@ -259,17 +202,17 @@ def target_of(volume: dict) -> str:
     return str((volume.get("spec") or {}).get("backupTargetName") or "")
 
 
-def desired_target(current: str, claim: str, r2: set[str]) -> str | None:
-    """The target to patch a volume to, or None when it is already where its claim belongs.
+def desired_target(current: str, claim: str, tiers: Mapping) -> str | None:
+    """The target to patch a listed claim's volume to, or None when it keeps its own.
 
-    A claim on the `r2` list goes to `r2`. A volume on `r2` whose claim is on no list returns
-    to `default`. Any other volume keeps what it has, a blank target included: only these two
-    cases change the routing, and sweeping a blank target onto `default` would patch every
-    volume that holds one.
+    A claim on the `r2` list goes to `r2`. A weekly or no-backup claim on `r2` returns to
+    `default`. Any other volume keeps what it has, a blank target included: sweeping a blank
+    target onto `default` would patch every volume that holds one.
     """
-    if claim in r2:
+    if claim in tiers["r2"]:
         return None if current == R2_TARGET else R2_TARGET
-    return B2_TARGET if current == R2_TARGET else None
+    listed = claim in tiers["weekly"] or claim in tiers["nobackup"]
+    return B2_TARGET if listed and current == R2_TARGET else None
 
 
 def group_keys() -> set[str]:
@@ -305,8 +248,17 @@ def tier_of(labels: Mapping[str, str], target: str) -> tuple[frozenset[str], str
     return groups_of(labels), target or B2_TARGET
 
 
+def stranded(classes: Mapping[str, str], tiers: Mapping) -> list[str]:
+    """The claims listed for a backup whose live class is `longhorn-nobackup`, sorted."""
+    return sorted(
+        claim
+        for claim in {*tiers["weekly"], *tiers["r2"]}
+        if classes.get(claim) == NO_BACKUP_CLASS
+    )
+
+
 def plan(
-    volumes: list[dict], class_claims: set[str], tiers: Mapping, now: str
+    volumes: list[dict], classes: Mapping[str, str], tiers: Mapping, now: str
 ) -> list[dict]:
     """One merge patch per volume whose group labels or backup target must change, by name.
 
@@ -314,19 +266,30 @@ def plan(
     label key to its new value, or to None to remove it, and is empty when only the target
     moves. `target` is the new `spec.backupTargetName`, or None when the volume keeps its own.
     `tier_since` is `now`, an RFC 3339 UTC time, when the patch moves the volume into another
-    tier, and None otherwise.
+    tier, and None otherwise. `classes` maps each live claim to its StorageClass. A `stranded`
+    claim's volume gets no patch.
     """
+    # DECIDED: leave it and fail the run at the end (`run`), rather than take the volume out of
+    # its backup without a word or stop the other volumes' changes.
+    skipped = stranded(classes, tiers)
     keys = label_keys()
     out = []
     for volume in sorted(volumes, key=lambda v: v["metadata"]["name"]):
         before = volume["metadata"].get("labels") or {}
         claim = claim_of(volume)
-        after = desired_labels(before, claim, tiers, class_claims, trim_rule(volume))
+        if claim in skipped:
+            continue
+        storage_class = classes.get(claim)
+        after = desired_labels(before, claim, storage_class, tiers)
         delta = {}
         for key in sorted(keys):
             if after.get(key) != before.get(key):
                 delta[key] = after.get(key)
-        target = desired_target(target_of(volume), claim, tiers["r2"])
+        target = (
+            desired_target(target_of(volume), claim, tiers)
+            if covered(storage_class)
+            else None
+        )
         moved = tier_of(before, target_of(volume)) != tier_of(
             after, target or target_of(volume)
         )
@@ -354,22 +317,13 @@ def describe(change: dict) -> str:
     return f"volume {change['name']} ({change['claim']}): {' '.join(parts)}"
 
 
-def would_admit(volumes: list[dict]) -> str:
-    """The `trim would-admit:` line: the claims the trim rule admits, sorted.
-
-    The arm labels exactly this set, so the line records which volumes joined the trim job on
-    this pass.
-    """
-    claims = sorted({claim_of(v) for v in volumes if trim_rule(v)})
-    return "trim would-admit: " + (", ".join(claims) if claims else "none")
-
-
-def class_claims_of(pvcs: list[dict]) -> set[str]:
-    """`namespace/name` of every PVC whose StorageClass is `longhorn`, the one that asks for backups."""
+def classes_of(pvcs: list[dict]) -> dict[str, str]:
+    """`namespace/name` of every PVC mapped to its StorageClass, or an empty string."""
     return {
-        f"{(pvc.get('metadata') or {}).get('namespace', '')}/{(pvc.get('metadata') or {}).get('name', '')}"
+        f"{(pvc.get('metadata') or {}).get('namespace', '')}/{(pvc.get('metadata') or {}).get('name', '')}": (
+            (pvc.get("spec") or {}).get("storageClassName") or ""
+        )
         for pvc in pvcs
-        if (pvc.get("spec") or {}).get("storageClassName") == "longhorn"
     }
 
 
@@ -377,7 +331,7 @@ def reconcile_labels(
     kube: Kube,
     volumes_path: str,
     volumes: list[dict],
-    pvcs: list[dict],
+    classes: Mapping[str, str],
     tiers: Mapping,
     report_only: bool,
     now: str,
@@ -386,7 +340,7 @@ def reconcile_labels(
 
     `now` is the RFC 3339 UTC time a tier move stamps.
     """
-    changes = plan(volumes, class_claims_of(pvcs), tiers, now)
+    changes = plan(volumes, classes, tiers, now)
     lines = []
     for change in changes:
         if not report_only:
@@ -405,7 +359,6 @@ def reconcile_labels(
             )
             _ok(status, answer, f"patching volume {change['name']}")
         lines.append(("would patch " if report_only else "patched ") + describe(change))
-    lines.append(would_admit(volumes))
     lines.append(
         f"{len(volumes)} volume(s) read, {len(changes)} volume change(s)"
         f"{' planned' if report_only else ''}"
@@ -413,67 +366,16 @@ def reconcile_labels(
     return lines
 
 
-def hold_snapshot_limits(
-    kube: Kube,
-    volumes_path: str,
-    volumes: list[dict],
-    pvcs: list[dict],
-    claims: Sequence[str],
-    report_only: bool,
-) -> Iterator[str]:
-    """Hold each claim's volume at a snapshot limit of twice its size. One report line per claim.
-
-    Longhorn accepts `"0"`, unlimited, or at least twice `spec.size`, so this is the smallest
-    legal limit. Longhorn's own webhook raises a set limit to the same value when a volume is
-    expanded.
-
-    The volume is the one the claim's `spec.volumeName` names. A claim that names no listed
-    volume gets a line and no write. The patch is separate from the tier patch and follows
-    every one of them, so a limit Longhorn refuses blocks no tier change.
-
-    DECIDED: the hourly job sets the limit, and jellyfin has no Job of its own for it (operator,
-    2026-12-29). A rebuilt claim's volume is unlimited until the next run, up to an hour, which
-    is harmless because the limit is loose.
-
-    Raises:
-        Failed: Longhorn refused a limit.
-    """
-    bound = {
-        f"{pvc['metadata']['namespace']}/{pvc['metadata']['name']}": (
-            pvc.get("spec") or {}
-        ).get("volumeName")
-        for pvc in pvcs
-    }
-    by_name = {volume["metadata"]["name"]: volume for volume in volumes}
-    for claim in claims:
-        name = bound.get(claim)
-        if name not in by_name:
-            yield f"snapshot limit: no volume is bound to {claim}, nothing set"
-            continue
-        spec = by_name[name]["spec"]
-        want = str(2 * int(spec["size"]))
-        if str(spec.get("snapshotMaxSize")) == want:
-            yield f"snapshot limit: volume {name} ({claim}) holds {want}"
-            continue
-        if not report_only:
-            status, answer = kube.call(
-                "PATCH", f"{volumes_path}/{name}", {"spec": {"snapshotMaxSize": want}}
-            )
-            _ok(status, answer, f"setting the snapshot limit of volume {name}")
-        verb = "would patch" if report_only else "patched"
-        yield f"{verb} volume {name} ({claim}): snapshotMaxSize={want}"
-
-
 def run(
     kube: Kube, env: Mapping[str, str], report_only: bool, now: str
 ) -> Iterator[str]:
     """The whole reconcile. Yields the report lines as each step makes them.
 
-    Both list reads happen before the first write, so a failed read changes nothing. The tier
-    lines come first, so a refused snapshot limit still prints what the tier step wrote.
+    Both list reads happen before the first write, so a failed read changes nothing.
 
     Raises:
-        Failed: A read or a write failed, or the tier input is unusable.
+        Failed: A read or a write failed, or the tier input is unusable. A `stranded` claim
+            raises it too, after every other volume's change is written.
     """
     tiers = load_tiers(env.get("RECONCILE_TIERS_FILE", TIERS_FILE))
     namespace = env["RECONCILE_NAMESPACE"]
@@ -485,13 +387,18 @@ def run(
         )
         or []
     )
+    classes = classes_of(pvcs)
     yield from reconcile_labels(
-        kube, volumes_path, volumes, pvcs, tiers, report_only, now
+        kube, volumes_path, volumes, classes, tiers, report_only, now
     )
-    claims = env.get("RECONCILE_SNAPSHOT_LIMIT_CLAIMS", "").split()
-    yield from hold_snapshot_limits(
-        kube, volumes_path, volumes, pvcs, claims, report_only
-    )
+    if wrong := stranded(classes, tiers):
+        raise Failed(
+            f"{', '.join(wrong)}: listed for a backup, but the claim's class is "
+            f"{NO_BACKUP_CLASS}, so its volume was left as it is. Either take the claim off its "
+            "backup list in k8s/services.yml, or recreate it on class "
+            f"{BACKUP_CLASS} as docs/adr/background/longhorn-backup-tiering.md, *Moving "
+            "`livesync-data` onto the weekly tier*, does"
+        )
 
 
 def main(

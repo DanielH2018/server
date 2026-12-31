@@ -95,70 +95,20 @@ pre-squash commits, so the follow-up PR opens CONFLICTING and GitHub runs no che
 
 ## Reading the verdict
 
-The `VERDICT:` line is the last line of the log. The line above it,
-`LAND-RESULT: verdict=… cause=… exit=… pr=… sha=… tags=<count> hold_sha=… hold_owner=… merge=… next=… needs=…`,
-carries the same outcome as logfmt for a script to read. `hold_sha` and `hold_owner` (`own`,
-`other` or `unattributed`) are set beside cause `promote-held`, and `merge` is the whole
-merge commit. `next` is the next action as one token, the landing's row of
-`land_lib/outcome.py:NEXT`, and `cc-wait land` ends its line with it. `docs/deploy/landing/landing.md`,
-*The `LAND-RESULT:` line*, has each field. `land.sh --help` lists the closed vocabulary;
-`land_lib/outcome.py:Verdict` is where it is defined. The fan-out pipeline resumes its agent
-for three of them: `scripts/deploy_tools/land_lib/outcome.py:Verdict.UNHEALTHY`,
-`scripts/deploy_tools/land_lib/outcome.py:Verdict.DEPLOY_FAILED` and
-`scripts/deploy_tools/land_lib/outcome.py:Verdict.NEEDS_MANUAL_APPLY`. Eight verdicts need a
-decision from you:
+`cc-wait land <n>` ends with the verdict, then `To do:` and one sentence, then the `next=` word. Do
+what the sentence says. [`docs/deploy/landing/landing.md`](../../../docs/deploy/landing/landing.md)
+lists the sentence for every verdict and cause, and says how each wait works.
 
-| Verdict | What to do |
-|---|---|
-| `settled` | Run the check the detail names after `check owed:`, which is the PR body's `Check after the deploy:` line. With none named, exercise the thing you actually changed. The gate sees the workload, not your change. |
-| `unhealthy` | The deploy went out, but a changed workload failed its health gate, and the lines above the verdict name it. Fix the workload in a new PR. With cause `outside-diff` (`next=rerun`), the PR's diff reached none of the unhealthy tags the detail names. Find out whether another change or this PR's dependency broke them, then re-run once they are healthy. |
-| `needs-manual-apply` | **Read every remediation line, not the first.** One PR can reach two, and each prints its own. |
-| `deferred` | The landing gave up waiting. With cause `promote-stopped` (`next=dispatch-and-rerun`), run the `promote` dispatch the detail prints, then re-run. With cause `promote-timeout`, no promotion covered a flux-owned tag in time: read the `promote` workflow's failed `publish` jobs first, then re-run. With cause `gate-unreadable`, the health gate could not grade a workload and the lines above the verdict say why, so the deploy went ungraded: re-run `land.sh`. |
-| `deferred`, for a host | A PR that changes a host's package waits for that host to apply it. When the line names the updater's start command (cause `updater-not-due`, `next=operator`), the host's timer is not armed. Starting the updater needs root, so report the command to the operator and stop. Once the operator has started it, re-run the same `land.sh` command: its first query finds the host settled. |
-| `refused` | The landing stopped before it deployed anything, and the detail says why: the landing policy, a closed PR, changes requested, a read GitHub refused. Fix what it names, then re-run. Three causes print `next=rerun` and need no fix, so re-run the same command. `master-moved` means master moved past the landing's own code after a fresh checkout, or changed a path the PR changes since its green run. `read-failed` means a GitHub read or a fetch still failed after its retries. `checkout-behind` comes only from a lander unit: re-run once `homelab-checkout-sync` has brought its checkout to the commit `needs` names. Cause `needs-approval` (`next=operator`) waits on the operator's review of the head. A k8s change refused with exit 75 and no cause waits on `DEPLOY_HOLD` or the reboot window: run `cc-wait landing-clear`, then re-run. When the PR is itself the fix for the hold, the operator merges it by hand. |
-| `ci-unproven` | GitHub never ran CI for the merge commit, and no later master commit can stand in for it, so a re-run alone never converges. The detail names the tip and the way out. When no commit has run CI, dispatch it with `gh workflow run ci.yml --ref master`, dispatch `promote` for the tip once CI is green, and re-run. When a red commit sits between the merge commit and a green one, dispatch `promote` for the tip with the `gh workflow run promote.yml` command it prints. `promote` refuses a commit without green CI, so no route skips CI. |
-| `unbuilt` | A host the landing would defer on has no package published at or after the merge, and the builder reports a failing reason, so no updater fire can apply it. Read `uv run python scripts/diagnostics/probe.py builder`, fix the builder, then re-run the same `land.sh` command. |
-| `handoff-timeout` | The lander unit outlived land.sh's wait and may still be running. Re-run the same command; it waits on the unit again rather than starting a second landing. |
-
-**`land.sh` deploys nothing itself.** It
-waits until a promotion covers the merge commit (`promote_lib/wait.py:land_wait`) and then gates the
-k8s tags. A `deploy-failed` with cause `promote-held` means `DEPLOY_HOLD` holds
-promotion, and clearing it is **operator-only**: stop and name the hold. To resume once the
-operator clears it or once a red master CI goes green, run `cc-wait landing-clear` in the
-background and re-run the same `land.sh` command when it ends 0. A `ci-red` with cause
-`own-red` is the exception: master is red on the merge commit and was green on its first
-parent, so this PR turned it red and no wait clears it. Fix master in a new PR, then re-run.
-`probe.py landing` names the
-same blockers and exits 1 while one holds. It ends 1 as
-`gh-unauthenticated` when `gh` has no login, which needs the operator, not a retry. Cause
-`soak-failed` means the soak Job failed on the promoted revision, which `verify` holds next:
-report the services the printed `kubectl` command names, and stop. Cause `reconcile-held`
-means a host's failed reconcile holds its updates. When this PR's host package is the fault, land
-the fix: a held host installs a newer host package by itself, once per version. Otherwise report
-the host and the `--clear-hold` command the detail names, which needs root, and stop. A
-`nothing-to-deploy` whose detail says a tag "is suspended" means Flux applies nothing for that
-tag until a PR removes its `flux_suspend`; the suspend PR itself ends this way. The same wait on a
-PR that also owes a plane ends `needs-manual-apply`, and one that changes a host package goes
-on to the host wait.
-
-A PR that changes a secret the cluster reads waits on promotion too, for the `cluster-vars`
-Kustomization and every Kustomization that depends on it
-(`docs/deploy/landing/landing.md`, *Which landings wait on promotion*).
-
-Every `deploy-failed`, and every give-up
-(`merge-timeout`, `ci-red`, `ci-timeout`, `merge-conflict`, `pr-ci-red`), deployed
-nothing and re-runs safely. To find why CI went red after `ci-red` or `pr-ci-red`, run
-`ghread run failures --pr <n>` or `ghread run failures <run-id>` first. It prints each failed
-job's test IDs and error lines in about 1 KB, where `ghread run logs --failed` prints 40 KB
-to 380 KB.
-
-**If the task comes back "stopped because the system is running low on memory", the landing was
-reaped, not failed.** Re-run the same command.
-
-## Where the rest is
-
-[`docs/deploy/landing/landing.md`](../../../docs/deploy/landing/landing.md) lists each verdict with
-its `next=` step, and says how each wait works.
+- **A settled landing still owes a check.** Run the one the verdict names after `check owed:`, which
+  is the PR body's `Check after the deploy:` line. With none named, exercise the thing you changed.
+- **Clearing `DEPLOY_HOLD` is operator-only.** Stop and name the hold.
+- **A landing that ended before the merge or the promotion re-runs safely.** `land.sh` deploys
+  nothing itself: `promote` and Flux do.
+- **To find why CI went red,** run `ghread run failures --pr <n>` or `ghread run failures <run-id>`.
+  It prints each failed job's test IDs and error lines in about 1 KB, where
+  `ghread run logs --failed` prints 40 KB to 380 KB.
+- **If the task comes back "stopped because the system is running low on memory", the landing was
+  reaped, not failed.** Re-run the same command.
 
 ## Before you start, and when to stop
 

@@ -56,7 +56,7 @@ in the loop, and the contract is written here so a later edit cannot quietly wid
   backup tier to the restore drill and the reapers, and the `DECIDED:` marker in
   `k8s/roles/longhorn-backup/builder.py:recurring_jobs` says why. It deletes no backup. Its abort valve is
   longhorn-manager itself: the job runs inside the manager, so a manager that is not ready runs no
-  trim. Checks 9 and 10 of the `k3s-host-checks` backup health read its pod log and its CronJob.
+  trim. The `CronJob*` alerts in `k8s/roles/observability/files/rules/pods.yaml` watch its CronJob.
 - **Arming.** `k3s_longhorn_backup_armed` and `k3s_longhorn_r2_armed` blank one target each.
 - **Abort valve.** The weekly tier is sharded across weekdays, so no day's deletions reach the
   B2 transaction cap (`docs/adr/background/longhorn-backup-tiering.md`).
