@@ -82,8 +82,8 @@ def deployment(ctx: Context) -> Manifest:
             secret_env("AUTH_SECRET"),
         ],
         "volumeMounts": [
+            # The image saves the login in /config/auth.yaml at every boot.
             {"name": "peanut-config", "mountPath": "/config"},
-            # auth.yaml is written again at every boot, so /app/config is writable scratch.
             {"name": "peanut-app-config", "mountPath": "/app/config"},
         ],
         "readinessProbe": {
@@ -115,7 +115,7 @@ def deployment(ctx: Context) -> Manifest:
                 "metadata": {"labels": {"app": NAME, "netpol-baseline": "enforced"}},
                 "spec": {
                     # No runAsUser: the image's own non-root user serves the page. fsGroup
-                    # makes the /app/config emptyDir group-writable without knowing that UID.
+                    # makes the emptyDirs group-writable without knowing that UID.
                     **workload.pod_shell("homelab-best-effort", fs_group=1000),
                     "initContainers": [seed],
                     **workload.node_affinity_preference("daniel-server"),
