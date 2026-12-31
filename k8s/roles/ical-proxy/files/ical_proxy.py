@@ -1,9 +1,10 @@
 """Flask proxy that republishes ICS calendar feeds Homepage can render directly.
 
 Fetches three Google Calendar ICS feeds and one Obsidian Tasks gist feed on a background
-refresh loop, parses each and writes it out again (for the Obsidian feed it also hoists a
-clickable link, a stable UID and a due date, and drops LOCATION, per VTODO), and serves the
-cached, processed result at /calendar{1,2,3,4}.ics.
+refresh loop, parses each and writes it out again, and serves the cached, processed result at
+/calendar{1,2,3,4}.ics. A long timed event of the first three feeds gets an all-day event for
+its later days. Each VTODO of the Obsidian feed gets a clickable link, a stable UID and a due
+date, and loses LOCATION.
 
 A failed refresh keeps serving the last good copy, so /calendar<n>.ics answers 200 however
 stale it is. /health answers 503, naming each stale feed, once a configured feed has gone
@@ -42,7 +43,8 @@ from icalendar.parser import Contentlines
 import requests, threading, time, os, re, hashlib
 
 from collections.abc import Callable, Iterator
-from datetime import date
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 app = Flask(__name__)
 
@@ -79,9 +81,53 @@ RAW_TODO_TEXT_RE = re.compile(r"(SUMMARY|DESCRIPTION)(?:;[^:]*)?:(.*)")
 VAULT_PARAM_RE = re.compile(r"vault=[^&\s]*&?")
 
 
+CENTRAL = ZoneInfo("America/Chicago")
+LONG_EVENT = timedelta(hours=20)
+
+
+def central(moment: datetime) -> datetime:
+    """Returns moment in US Central time; a moment with no zone is already Central."""
+    if moment.tzinfo is None:
+        return moment.replace(tzinfo=CENTRAL)
+    return moment.astimezone(CENTRAL)
+
+
+def later_days(event: icalendar.Event) -> icalendar.Event | None:
+    """Returns an all-day event for a long timed event's days after its first, or None.
+
+    Homepage shows a timed event on its first day only. An event is long at LONG_EVENT. A
+    repeating event and an edited instance of one get none.
+    """
+    if "RRULE" in event or "RECURRENCE-ID" in event:
+        return None
+    start, end = event.start, event.end
+    if not isinstance(start, datetime) or not isinstance(end, datetime):
+        return None
+    start, end = central(start), central(end)
+    if end.timestamp() - start.timestamp() < LONG_EVENT.total_seconds():
+        return None
+    first, last = start.date(), (end - timedelta(seconds=1)).date()
+    if last <= first:
+        return None
+    rest = icalendar.Event()
+    rest.add("UID", f"{event['UID']}-rest")
+    rest.add("SUMMARY", event.get("SUMMARY", ""))
+    rest.add("DTSTART", first + timedelta(days=1))
+    rest.add("DTEND", last + timedelta(days=1))
+    return rest
+
+
 def process_ics(raw_ics: str) -> str:
-    """Parses one ICS feed and writes it out again, so a body that is no calendar raises."""
-    return icalendar.Calendar.from_ical(raw_ics).to_ical().decode()
+    """Parses one ICS feed and writes it out again, with each long event's later days added.
+
+    A body that is no calendar raises.
+    """
+    calendar = icalendar.Calendar.from_ical(raw_ics)
+    for event in calendar.events:
+        rest = later_days(event)
+        if rest is not None:
+            calendar.add_component(rest)
+    return calendar.to_ical().decode()
 
 
 def obsidian_deep_link(uri: str) -> str:

@@ -255,3 +255,38 @@ def test_the_holidays_address_the_deployment_sets_is_served_at_calendar3(monkeyp
     assert url.endswith("/public/basic.ics")
     body = fresh.app.test_client().get("/calendar3.ics").get_data(as_text=True)
     assert "SUMMARY:New Year" in body
+
+
+def test_a_trip_gets_an_all_day_event_for_its_later_central_days():
+    # 08:00 on 4 July to 21:00 on 7 July, Central; the end is already 8 July in UTC.
+    trip = _event(
+        "UID:trip",
+        "SUMMARY:Trip",
+        "DTSTART:20260704T130000Z",
+        "DTEND:20260708T020000Z",
+    )
+    _, rest = _events(app.process_ics(_calendar(trip)))
+    assert (str(rest["UID"]), str(rest["SUMMARY"])) == ("trip-rest", "Trip")
+    assert rest.decoded("DTSTART") == date(2026, 7, 5)
+    assert rest.decoded("DTEND") == date(2026, 7, 8)
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ("DTSTART;VALUE=DATE:20260704", "DTEND;VALUE=DATE:20260708"),
+        (
+            "DTSTART:20260704T130000Z",
+            "DTEND:20260708T020000Z",
+            "RRULE:FREQ=YEARLY",
+        ),
+        (
+            "DTSTART:20260704T130000Z",
+            "DTEND:20260708T020000Z",
+            "RECURRENCE-ID:20260704T130000Z",
+        ),
+    ],
+)
+def test_an_all_day_or_repeating_event_gets_no_extra_one(lines):
+    feed = _calendar(_event("UID:trip", *lines))
+    assert len(_events(app.process_ics(feed))) == 1
