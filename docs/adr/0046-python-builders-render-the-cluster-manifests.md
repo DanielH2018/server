@@ -31,7 +31,8 @@ options were prototyped on karma, sonarr and authelia and run through the real r
 - Helm, rendered by `helm template` in `promote`;
 - Python builders in the cdk8s style, as plain functions that return the objects.
 
-`docs/internal/renderer-options-comparison.md` holds the measurements. The builders
+At commit `c9a04f6912`, the
+page *Renderer Options Compared* in `docs/internal/` holds the measurements. The builders
 port wrote the same objects as Jinja for all three roles, apart from three sonarr Job names. Those
 names come from a hash of the rendered Deployment's text. It passed the five secret rules and the
 Flux round trip unchanged. With comments stripped, it is 28% smaller than the Jinja it replaces, and

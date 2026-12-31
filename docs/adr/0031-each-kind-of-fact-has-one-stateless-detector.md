@@ -27,6 +27,8 @@ Change](0023-fact-support-is-a-diff-notice.md).
   measurement on 2026-11-13 failed the first one. Where this record says the gate, the advisory notice does that job.
 - **A replica memory store is read-only.** The operator ruled for it. A queue for memories written
   on a replica host waits until a count justifies it.
+- **The freshness page is gone** (2026-12-31). Each hand-written page ends with the date of its last
+  content change (`scripts/docs/_page_freshness.py`).
 
 ## Context
 

@@ -69,6 +69,13 @@ from lib.estate import REPO_INVENTORY, Estate, Inventory
 # Assembly
 
 
+def _auth_cell(tier: str, exempt_reason: str | None) -> str:
+    """The tier, followed by the reason its entry records for serving without Authelia."""
+    if exempt_reason and tier == "no Authelia":
+        return f"{tier}: {exempt_reason}"
+    return tier
+
+
 def build_rows(
     inventory: Inventory = REPO_INVENTORY,
     k8s_roles: Path = K8S_ROLES,
@@ -100,7 +107,7 @@ def build_rows(
                 name=entry["name"],
                 node=node_placement(k8s_roles / entry["name"], pv_nodes),
                 route=route,
-                auth_tier=auth_tier(entry, route),
+                auth_tier=_auth_cell(auth_tier(entry, route), entry.get("auth_exempt")),
                 backup_tier=backup_tier(
                     entry,
                     k8s_namespace,

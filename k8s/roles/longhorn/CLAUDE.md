@@ -8,7 +8,7 @@ the `media-local` class (`k8s/roles/media-volume/defaults/main.yml:media_volume_
 A bad apply here detaches volumes under every stateful service while host probes stay green.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=longhorn` gates the rollout
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
@@ -57,80 +57,16 @@ A bad apply here detaches volumes under every stateful service while host probes
 
 - **Ten patches change upstream objects**, all under `files/patches/`. The renderer lists them
   as the Kustomization's `patches:`, and each names its target by kind, name and namespace.
-  - `longhorn-manager.yaml` adds a memory request and no limit to the manager container.
-    A kustomize patch is copied verbatim and cannot read a variable, so the values live in the
-    patches themselves.
-    `tests/longhorn/test_longhorn_control_plane_resources.py::test_each_patched_container_sets_what_upstream_leaves_empty`
-    holds which keys each patched container sets, and fails when upstream sets one itself.
-  - `longhorn-global-manager.yaml` gives the Deployment v1.13 added a memory request, no
-    limit, and two replicas instead of upstream's three. The replicas elect one
-    leader, so on two nodes a third adds no failover.
-    `tests/longhorn/test_longhorn_control_plane_resources.py::test_the_global_manager_patch_runs_fewer_replicas_than_upstream`
-    holds the count above one and below upstream's.
-  - `longhorn-ui.yaml`, `longhorn-driver-deployer.yaml` and `longhorn-manager-pre-pull.yaml`
-    give requests and limits to the four containers upstream ships with no `resources`:
-    longhorn-ui, longhorn-driver-deployer, its `wait-longhorn-manager` init container, and the
-    manager DaemonSet's `pre-pull-share-manager-image` sidecar. None of them
-    sits in the storage data path, so unlike the manager they take a limit. The sidecar has
-    its own file because `longhorn-manager.yaml` names only the manager container.
-    `tests/k8s/workloads/test_namespace_resource_defaults.py::test_every_vendored_container_sets_requests_and_limits_or_is_exempt`
-    fails a render that leaves an upstream container without a request or a limit and not exempt.
-    `longhorn-driver-deployer.yaml` also sets the four `CSI_*_REPLICA_COUNT` variables, which
-    the deployer reads to size the four csi-* sidecar Deployments.
-    `tests/longhorn/test_longhorn_control_plane_resources.py::test_the_driver_deployer_patch_sets_every_csi_sidecar_replica_count`
-    holds three of them to one count, above one and below upstream's three, and
-    `csi-snapshotter` to none, because the cluster installs no Kubernetes snapshot type. Raise it
-    before you install one.
-  - `longhorn-manager-update-strategy.yaml` rolls the manager DaemonSet one pod at a time
-    instead of upstream's `maxUnavailable: 100%`. The manager pods serve the
-    admission webhook every claim's dry run calls, so one pod keeps serving it through a
-    roll. The patch header has why 100% is not load-bearing for an upgrade.
-    `tests/longhorn/test_longhorn_control_plane_resources.py::test_the_manager_daemonset_rolls_one_pod_at_a_time`
-    fails a render in which the DaemonSet keeps upstream's strategy.
-  - `longhorn-storageclass.yaml` replaces the class inside upstream's `longhorn-storageclass`
-    ConfigMap, which longhorn-manager reads to create the `longhorn` class. The class omits
-    `numberOfReplicas`, because a StorageClass parameter beats the `default-replica-count`
-    setting. `tests/longhorn/test_longhorn_storageclass.py::test_the_class_differs_from_upstreams_only_by_the_replica_count`
-    holds the class equal to upstream's minus that one parameter, so a release that adds a
-    parameter fails until the patch carries it.
-  - `longhorn-instance-manager-policy.yaml` adds a rule that names the nodes as the callers of
-    the instance manager's iSCSI port, for which upstream ships no rule. It replaces `ingress`
-    whole, so
-    `tests/longhorn/test_longhorn_instance_manager_policy.py::test_the_patch_is_upstreams_rules_with_the_nodes_named`
-    holds it equal to upstream's rules plus `k3s_cni0_gateways`. A third node needs its cni0
-    address in both, or no volume attaches there.
-  - `longhorn-csi-secret-bind.yaml` and `longhorn-csi-secret-role.yaml` are `$patch: delete`
-    patches. They drop upstream's ClusterRoleBinding and ClusterRole that give
-    `longhorn-csi-service-account` cluster-wide `get` on every Secret. Upstream needs that
-    grant only for a StorageClass with a `csi.storage.k8s.io/*-secret-*` parameter, and no
-    class here has one. A class that adds one needs both patches removed first, and
-    `tests/longhorn/test_longhorn_csi_secret_grant.py::test_no_longhorn_class_needs_the_dropped_grant`
-    fails until they are.
-    `tests/longhorn/test_longhorn_csi_secret_grant.py::test_the_patched_render_is_clean`
-    fails a render in which the account still reads Secrets cluster-wide. Under
-    `prune: false` the live objects stay until the operator deletes them (**operator-only**).
-- **The builder writes the Settings, the no-backup class, two NetworkPolicies and one admission
-  policy with its binding**
-  (`k8s/roles/longhorn/builder.py`; `docs/deploy/homelab-render.md`, *A role's builder*).
-  - `settings` writes the ten `Setting` objects, each from one
-    `k3s_longhorn_*` key in `defaults/main.yml`. Flux owns each Setting's `value`. longhorn-manager keeps its own
-    annotation and status on the object, and the render declares neither, so Flux never takes
-    them.
-  - `nobackup_class` writes the `longhorn-nobackup` class with
-    `kustomize.toolkit.fluxcd.io/force: enabled`, so Flux deletes and recreates the class when
-    an immutable parameter changes.
-  - `metrics_policy` writes the policy that admits Prometheus to
-    the manager's metrics port.
-  - `ui_policy` writes the policy that admits Traefik to the UI, and nothing else.
-  - `instance_manager_tolerations` writes the admission policy of the next section.
-  - `longhorn_images` writes the admission policy that holds every EngineImage and every
-    `*-image` Setting to `docker.io/longhornio/`
-    (`tests/longhorn/test_longhorn_write_policies.py::test_longhorn_takes_no_other_image`).
-    A release that publishes under another prefix fails
-    `tests/longhorn/test_longhorn_write_policies.py::test_longhorn_takes_every_image_its_manifest_names`,
-    so change `IMAGE_PREFIX` in the same PR as the bump. To remove the policy, land the
-    revert, then the operator deletes the binding and the policy (**operator-only**):
-    `sudo k3s kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy longhorn-images`.
+- **Each patch's header has its reason, and a test holds it.**
+- **A StorageClass with a secret parameter needs both `longhorn-csi-secret` patches removed first**
+  (`tests/longhorn/test_longhorn_csi_secret_grant.py::test_no_longhorn_class_needs_the_dropped_grant`).
+- **A third node needs its cni0 address in both `k3s_cni0_gateways` and
+  `longhorn-instance-manager-policy.yaml`,** or no volume attaches there.
+- **A release that publishes its images under another prefix needs `IMAGE_PREFIX` in the same PR as
+  the bump** (`tests/longhorn/test_longhorn_write_policies.py::test_longhorn_takes_every_image_its_manifest_names`).
+  To remove the `longhorn-images` policy, land the revert, then the operator deletes the binding and
+  the policy (**operator-only**):
+  `sudo k3s kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy longhorn-images`.
 - **A DataEngineSpecific Setting's value is a JSON map serialised as a string.**
   `default-replica-count` and both `snapshot-data-integrity` Settings render
   `{"v1":"...","v2":"..."}` in the compact form the manager stores, so the render equals the

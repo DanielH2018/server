@@ -1,21 +1,18 @@
 # Alert Runbooks
 
-Each critical alert links its runbook as its `runbook_url`, and the notification prints it as
-its `Runbook:` line. This page holds the runbook of each critical alert that no other page
-covers, one section per alert, named as the alert is. A warning has a section too when its
-edge cases did not fit its description. An alert's description says what to do
-first. Its section here says what the alert means, then the cases the description leaves out.
+An alert's description says what to do first. Its section here says what the alert means, then the cases
+the description leaves out. Each critical alert has a section here or a link to another page, and a warning
+has one when its cases did not fit its description.
 
-`tests/services/alert_rules/test_alert_runbook_urls.py` fails a critical rule with no `runbook_url` and a
-link to a section this page does not have. It also fails any alert, warning or critical, whose
-description is over the cap the notification can carry.
+## Clear or mute an alert
 
-Every summary reads `<service or host>: <what is wrong>`, so each line of a notification opens
-with the thing that broke. The subject is the rule's own `service` label, an inventory host,
-or labels of the firing series such as `{{ $labels.namespace }}/{{ $labels.pod }}`. The same
-test fails a summary in any other shape. It also fails a summary over its length cap as
-rendered. A templated summary is measured as the text a `promtool` test expects it to render,
-and a plain summary, or one no test renders, as its source.
+- **An alert clears by itself** a few minutes after its cause is gone. Nothing has to be pressed.
+- **A failed scheduled job clears after its next good run.** To run it at once, use
+  `sudo systemctl start <unit>.service` on its host. Do not start the weekly restart, the paid Renovate
+  agent or the etcd restore drill this way.
+- **To mute an alert for a while,** open Karma at
+  <span class="fqdn" data-host="karma.local">karma.local.&lt;domain&gt;</span> and press the bell on the
+  alert. The silence ends at the time you set.
 
 ## The alert plane
 
@@ -47,7 +44,7 @@ posts to the webhook itself, because a mute can cover any alert. This fires when
 that line.
 
 - Open Karma and read the mute: who made it, what it matches and when it ends.
-- Read the reason in the bridge's DOWN line. `DiscordWebhookDown` covers a dead webhook.
+- Read the reason in the bridge's DOWN line. [`DiscordDeliveryFailing`](#discorddeliveryfailing) covers a dead webhook.
 
 ### `WarningUnresolved`
 
@@ -145,8 +142,8 @@ link or no DNS. One failed cycle, such as the first one after a reboot, does not
 
 One of the two Discord webhooks no longer resolves, or the Gmail SMTP backstop login failed.
 One webhook is Alertmanager's. The other is the one the log calls `GitOps/Renovate`
-(`discord_alert_webhook`), which carries Flux errors, promotion holds, host job failures and
-Renovate digests.
+(`discord_alert_webhook`), which carries promotion holds, Renovate reports, and the few host jobs
+and Claude Code units that report a failure at once.
 
 - Read which: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN discord '`.
 - Rotate the named webhook in SOPS with the `add-secret` skill's flow, then let `promote`
@@ -208,10 +205,17 @@ It reads `node_exporter`, not the exporter. A sensor that declares no maximum is
 
 ### `CertExpiringSoon`
 
-Traefik serves a certificate that expires within 14 days, so its ACME renewal has failed.
+Traefik serves a certificate that expires within 14 days, so its renewal has failed. One certificate
+from Let's Encrypt covers every page. Traefik checks it at each start and about once a day.
 
-- Read Traefik's log for the ACME error.
-- Run `uv run scripts/diagnostics/probe.py cert <host>` for the chain Traefik serves.
+- Run `uv run scripts/diagnostics/probe.py cert auth.local.<domain>` for the certificate Traefik serves.
+  Use a `.local` name: a public name shows Cloudflare's own certificate, which looks healthy.
+- Read Traefik's log for the ACME error. The usual cause is the Cloudflare token `cloudflare_dns_token`,
+  which answers the renewal's check. [Rotate it](../../deploy/secret-rotation.md#daily-use). Landing a new
+  token restarts Traefik, which then tries again.
+- After any other repair, restart Traefik once with
+  `sudo k3s kubectl -n homelab rollout restart deploy/traefik --field-manager=homelab-operator`. Every
+  web page stops for a short time.
 
 ### `LanCannotReachEdge`
 
@@ -457,6 +461,16 @@ Down means the root filesystem on daniel-box is above its threshold, or `df` fai
 - Longhorn stops scheduling replicas on the node at 75%, so free space before that floor.
   `sudo k3s crictl rmi --prune` frees containerd's unused images.
 
+#### `docs-refresh`
+
+The job that builds this site at 06:17 and 18:17 UTC failed, so the pages are old. The site itself keeps
+serving.
+
+- Read the alert's text first. When it names a pull request, an earlier run's pull request has not
+  landed, and a new run cannot clear the alert until it has.
+- Otherwise read the newest `failure-*.log` in `/var/lib/homelab/docs-refresh.d` on daniel-box.
+- After the repair, run `sudo systemctl start homelab-docs-refresh.service`.
+
 #### `etcd-restore-drill-vm`, `etcd-restore-drill-egress-fence`, `etcd-restore-drill-list-only` and `etcd-snapshot-offbox`
 
 - [`k3s-etcd-restore.md`](../../recovery/k3s-etcd-restore.md) describes the two drills and says
@@ -468,7 +482,9 @@ Down means the root filesystem on daniel-box is above its threshold, or `df` fai
 
 - `LonghornBackupHealthFailed`, under *Storage* below, says what each word of the backup check means.
 - [`longhorn-disaster-recovery.md`](../../recovery/longhorn-disaster-recovery.md) covers the backup
-  plane and the recovery kit.
+  plane.
+- `recovery-kit` is down when the kit's last refresh is too old:
+  [Refresh the kit](../../recovery/break-glass.md#refresh-the-kit).
 
 #### `sd-card-health`
 
@@ -521,7 +537,13 @@ Down means `upsmon.conf` is unreadable or has no `MONITOR` line, `nut-monitor` i
 upsd runs on daniel-server, so daniel-box failing this check is expected while daniel-server is
 down. daniel-box has no power-cut shutdown until daniel-server returns.
 
-- Run `systemctl is-active nut-monitor` and `upsc <endpoint> ups.status` on the host.
+- Run `systemctl is-active nut-monitor` on the host. Then ask the UPS for its status. This prints
+  the status and not the password in the file:
+
+    ```bash
+    upsc "$(sudo awk '$1 == "MONITOR" {print $2; exit}' /var/lib/homelab-secrets/etc/nut/upsmon.conf)" ups.status
+    ```
+
 - The `ups-secondary-health` syslog tag holds the run's message.
 
 ### `HostDiskFull`
@@ -572,7 +594,7 @@ The alert stays firing for 20 minutes past that hour, and through a second resta
 - For an exit on a lost lease, read `free -h` and the top memory cgroups. Such an exit with
   `MemorySwapMax=0` in force reopens the systemd-oomd question that the operator closed on
   2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)).
-- A restart by hand also fires this alert. It resolves one hour after the start.
+- A restart by hand also fires this alert. It resolves about 80 minutes after the start.
 
 ### `K3sConfigRestartMetricsAbsent`
 
@@ -583,7 +605,7 @@ writes it on every run, so either its textfile never arrived or the timer stoppe
   failed or refused restart pages nothing.
 - Read `systemctl list-timers homelab-k3s-restart.timer` and
   `journalctl -u homelab-k3s-restart -p notice` on daniel-box.
-- Then check the textfile directory for `homelab-k3s-restart.prom`.
+- Then check the textfile directory for `homelab_k3s_restart.prom`.
 
 ### `SystemdUnitsFailed`
 
@@ -637,9 +659,9 @@ Alertmanager repeats it daily.
 
 - The scan fails when rkhunter raised a warning, a suspect file or a possible rootkit, or when
   it wrote no summary.
-- rkhunter reports an account change only on daniel-pi0. On a host that runs AIDE, the AIDE
-  check judges account changes and rkhunter's account tests are off. An account
-  change clears on the next run.
+- rkhunter reports an account change only on daniel-pi0 and daniel-pi5, which do not run AIDE. On a
+  host that runs AIDE, the AIDE check judges account changes and rkhunter's account tests are off.
+  An account change clears on the next run.
 - `sudo systemctl start homelab-rkhunter-check.service` re-runs the scan. A DOWN run exits 0,
   so the unit fails only when the run could not write its verdict.
 
@@ -750,10 +772,10 @@ outage.
 
 ### The dotfiles user timers
 
-The dotfiles repo installs five `systemctl --user` timers. Each unit's `ExecStopPost` writes
-its run's verdict to `/var/lib/node-exporter-textfile/<unit>@<user>.prom` as check
-`<unit>@<user>`. A failed run, a timeout or a reported finding writes 0. The six rules
-below fire on that 0, and the alert's `check` label names the user whose timer failed.
+The dotfiles repo installs `systemctl --user` timers. Each unit's `ExecStopPost` writes its run's
+verdict to `/var/lib/node-exporter-textfile/<unit>@<user>.prom` as check `<unit>@<user>`. A failed
+run, a timeout or a reported finding writes 0. The rules below, up to `OtelSavingsRollupFailed`,
+fire on that 0, and the alert's `check` label names the user whose timer failed.
 
 - The unit runs as that user. To read its journal from any login in the `systemd-journal`
   group, filter on the user's uid:
