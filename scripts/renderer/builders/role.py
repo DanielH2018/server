@@ -44,6 +44,11 @@ from renderer.builders.isolation import BuilderError, Shipped, run_builder
 from lib import secret_store
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.manifest_yaml import dump_manifests
+from renderer.renderer_lib.prune_label import (
+    EXEMPT_KINDS,
+    PRUNE_DISABLED,
+    PRUNE_LABEL,
+)
 from renderer.template_filters.role_label import label_documents
 
 type Context = Mapping[str, Any]
@@ -97,22 +102,44 @@ def _manifests(role_dir: Path, ctx: Context) -> tuple[Shipped, Shipped]:
     return own, later
 
 
+def _exempt_from_prune(document: Manifest) -> None:
+    """Set the prune label on `document`, in place, as the first of its labels.
+
+    Raises:
+        ValueError: The document carries the label with another value.
+    """
+    metadata = document["metadata"]
+    labels = metadata.get("labels") or {}
+    if labels.get(PRUNE_LABEL, PRUNE_DISABLED) != PRUNE_DISABLED:
+        raise ValueError(
+            f"{document['kind']}/{metadata['name']} carries {PRUNE_LABEL} as something other "
+            f"than {PRUNE_DISABLED}, and C3 exempts every one of its kind from prune"
+        )
+    metadata["labels"] = {PRUNE_LABEL: PRUNE_DISABLED, **labels}
+
+
 def texts(built: Mapping[str, list[Manifest]], label: str | None) -> dict[str, str]:
     """The text of each file of `built`, which is left as it was.
+
+    Every PersistentVolumeClaim and Namespace carries the prune label
+    (`renderer_lib/prune_label.py`), whatever `label` is.
 
     Args:
         built: What `build` returned.
         label: The role name to stamp as `homelab/role` on every document, or None for
-            files that carry no prune label.
+            files that carry no role label.
 
     Raises:
-        ValueError: `label_documents` refuses a document.
+        ValueError: `label_documents` or `_exempt_from_prune` refuses a document.
     """
     written = {}
     for name, documents in built.items():
         documents = copy.deepcopy(documents)
         if label is not None:
             label_documents(documents, label)
+        for document in documents:
+            if document.get("kind") in EXEMPT_KINDS:
+                _exempt_from_prune(document)
         written[name] = dump_manifests(documents)
     return written
 

@@ -153,9 +153,8 @@ documents and the digest of each secret's ciphertext (`scripts/lib/secret_store.
 Every render also labels each PersistentVolumeClaim and Namespace of a
 flux-owned tag `kustomize.toolkit.fluxcd.io/prune: disabled`, so Flux leaves the
 object in place when it leaves the render (*Prune exemptions* in
-[the contracts](../archive/contracts.md)). The label is
-inserted as text and moves no other byte. `scripts/renderer/renderer_lib/prune_label.py` holds
-the rule.
+[the contracts](../archive/contracts.md)). `scripts/renderer/builders/role.py:texts`
+sets the label before it writes a file, and refuses a document that carries another value.
 
 `cluster --out DIR --shared-only` writes the shared kinds, a root listing them and
 `digests.json`, and renders no tag. The publish job calls it when no tag is flux-owned, with
@@ -674,52 +673,49 @@ render checks only the tags it rendered, which CI's full render covers.
 
 `shadow_diff.py roundtrip` proves that Flux's substitution of the placeholder render gives the
 stub render back, object for object. `scripts/renderer/renderer_lib/roundtrip.py` holds its
-logic. It renders the requested tags in placeholder mode and in stub mode under `--out`. Then
-it builds every directory of each render with `flux build kustomization <dir> --dry-run`,
-through a throwaway Flux Kustomization:
+logic. It renders the requested tags under `--out` twice: with a placeholder for each secret,
+and with its stub (*The stub form*). Then it builds every directory of each render with
+`flux build kustomization <dir> --dry-run`, through a throwaway Flux Kustomization:
 
-- **Placeholder side, a directory that substitutes.** The Kustomization carries every key's
-  value inline in `postBuild.substitute`, and the build adds `--strict-substitute`.
-- **Placeholder side, a directory that does not substitute.** No `postBuild`, so the
-  comparison proves the renderer escaped nothing there.
+- **Placeholder side.** The Kustomization carries every key's stub inline in
+  `postBuild.substitute`, and the build adds `--strict-substitute`.
 - **Stub side.** No `postBuild`, so nothing is substituted.
+- **A directory that does not substitute** has no `postBuild` on either side. It is built once
+  when the two renders wrote the same bytes, and otherwise on both sides.
 
 `flux build` runs the controller's own substitution per resource and serialises both sides
 with the same code. `roundtrip` therefore compares the two outputs byte for byte, and names
 the first object that differs. It prints no file content.
 
-It runs two passes:
-
-1. **Each key's plain stub**, on both sides.
-2. **Every key outside the standalone-value guard `0123`**, on both sides, and every other key
-   its plain stub. A key is inside the guard when the placeholder render of this run finds it
-   standing alone under any tag (*The standalone-value guard*). The stub side is a stub-mode
-   render with the other keys set to `0123`, so Jinja writes the template's quotes around it
-   there. Flux drops them on the placeholder side (*What the pinned flux CLI does*). A
-   difference therefore marks a standalone use that the detection missed, for a key it found
-   standing alone nowhere. The pass cannot see a missed site of a key that stands alone under
-   another tag, because that key keeps its stub fleet-wide. `--unguard KEY` leaves `KEY` out
-   of the guard.
+A stub is a plain string, so that comparison cannot show a value that changes type. Flux drops
+the template's quotes (*What the pinned flux CLI does*), so `0123` becomes a number where it
+stands alone in a field. `scripts/renderer/renderer_lib/roundtrip.py:retyped` looks for that
+case in Python. A key is inside the standalone-value guard when the placeholder render of this
+run finds it standing alone under any tag (*The standalone-value guard*). `retyped` puts `0123`
+in the place of every key outside the guard, and reads each document as Flux does
+(`scripts/renderer/renderer_lib/flux_substitution.py:breakages`). A finding is a standalone use
+that the detection missed. It cannot see a missed site of a key that stands alone under another
+tag. `fluxprobe` holds that reading to the pinned CLI on fixtures, so no build of the whole tree
+checks this case.
 
 One thing is left out of the comparison, by count, and nothing else: the files a role's
-`render_sops_manifests` names. Placeholder mode emits no document for them, and each stub
-render drops the same files. Each pass counts the documents it dropped and fails unless the
+`render_sops_manifests` names. Placeholder mode emits no document for them, and the stub
+render drops the same files. `roundtrip` counts the documents it dropped and fails unless the
 count equals the number of entries in the tags it built.
 
 Every `checksum/...` pod annotation is compared. No hashed config holds a placeholder, because
 `domain` is published, so a placeholder that reaches one is a difference.
 
-Each pass prints a summary line, such as `roundtrip: 58 tags, 4 deferred directories, 47
-substituting, 450 objects, 0 differences, 4 documents in render_sops_manifests, with each
-key's R1 stub`. `R1 stub` is the tool's name for the plain stub. `roundtrip` exits 0 only when both
-passes find no difference and the
-exclusion count holds.
+It prints a summary line, such as `roundtrip: 58 tags, 4 deferred directories, 47
+substituting, 450 objects, 0 differences, 4 documents in render_sops_manifests`. `roundtrip`
+exits 0 only when it finds no difference and the exclusion count holds.
 
-It needs the pinned flux CLI. daniel-box has none, so it runs in CI's `flux_roundtrip` job.
+It needs the pinned flux CLI, which the host packages of daniel-box and daniel-server ship
+(`hosts/components/flux/component.yml`) and CI's `flux_roundtrip` job fetches.
 Where `flux` is not on `PATH`, it exits 2 and reports no pass. It also exits 2 when a render
 fails or no rendered directory substitutes, because nothing would pass through Flux's
 substitution. A setup failure therefore never exits 1, the code CI's red half requires. `--red-proof` changes one key's
-substitute value by one byte in the first pass, so a working round trip must exit 1. The CI
+substitute value by one byte, so a working round trip must exit 1. The CI
 job runs it that way too, and fails unless it does:
 
 ```bash
@@ -727,17 +723,10 @@ uv run python scripts/renderer/shadow_diff.py roundtrip --out /tmp/r2-roundtrip 
   --role configarr --role karakeep --role home-assistant
 ```
 
-The CI job round-trips every tag in both passes, with no `--role`. That covers every role with a
+The CI job round-trips every tag, with no `--role`. That covers every role with a
 `render_sops_manifests` entry.
 Its red half runs on `configarr`, `karakeep` and `home-assistant` only, because one changed byte
-is all it has to show. The job also round-trips `traefik` with `email` left out of the guard,
-and fails unless that run exits 1 and names `Deployment/homelab/traefik`. That proves the
-second pass still sees a standalone use the guard does not cover:
-
-```bash
-uv run python scripts/renderer/shadow_diff.py roundtrip --out /tmp/r2-roundtrip-unguard \
-  --role traefik --unguard email
-```
+is all it has to show.
 
 ### What the pinned flux CLI does
 
@@ -759,8 +748,7 @@ Measured on CI run 38426501907 with flux v2.9.6:
   `probe_n=0123`, and as the YAML `bool` value `true` for `probe_n=true`.** Flux substitutes
   into a resource it has already serialised, without the template's quotes. An all-digit or
   `true` value therefore changes type wherever it stands alone in a field. The probe asserts
-  both results. A bump that keeps the quotes fails it, and the round trip's second pass can
-  then go.
+  both results. A bump that keeps the quotes fails it, and `roundtrip.py:retyped` can then go.
 - **No template shape keeps a standalone value a string.** CI run
   [38432848015](https://github.com/DanielH2018/server/actions/runs/38432848015) built
   `0123`, `true`, `yes`, `1e3` and `null` through a double-quoted, a single-quoted and a
@@ -797,9 +785,8 @@ template shape fixes it, so the guard checks each value when `secret.py set` sto
 - **`secret.py set` checks the value.** It reads the standalone key sets from a placeholder
   render, and refuses a value the resolver refuses when its key is in one. It prints the key
   and never the value.
-- **The round trip reads the same sets.** In its second pass a key that stands alone under
-  any rendered tag keeps its plain stub (*The round trip*). No committed list of those keys
-  exists.
+- **The round trip reads the same sets.** It puts `0123` in the place of every key outside
+  them (*The round trip*). No committed list of those keys exists.
 - **The resolver** is `scripts/lib/plain_scalar.py:refused`. It refuses a value when either of
   two readers takes its bare text for anything but the same string. The first is PyYAML's
   `safe_load`, a YAML 1.1 reader, which types timestamps and sexagesimal numbers, and which

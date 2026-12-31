@@ -35,7 +35,7 @@ A render also writes the context of each image its tags' roles build, or of ever
 image under `--all-images`, and `--image-digests` pins their refs (`renderer_lib/images.py`).
 Every tag's restart targets get `checksum/restart`, hashed from the documents and each
 secret's ciphertext
-(`renderer_lib/restart.py`), and its claims and Namespaces the prune label (`prune_label.py`).
+(`renderer_lib/restart.py`).
 
 `host --host NAME` renders `hosts/NAME/package.yml` into `DIR/hosts/NAME/`, and `package --name
 PKG` renders the shared package `hosts/packages/PKG/` into `DIR/packages/PKG/`. Each writes
@@ -83,7 +83,6 @@ from renderer.renderer_lib.cluster import (
     write_cluster,
 )
 from renderer.renderer_lib.images import TAGS_FILE, check_images, image_files
-from renderer.renderer_lib.prune_label import label_tags
 from renderer.renderer_lib.cronjob_gate import attach_gates
 from renderer.renderer_lib.prepull import attach_prepulls
 from renderer.renderer_lib.snapshot import attach_snapshots
@@ -145,7 +144,7 @@ def cluster(
         published = [t.tag for t in result.tags] if roles else []
         digests = secret_store.digests(secrets_dir)
         tags = stamp_restarts(result, keys, digests)
-        tags = attach_vendored(label_tags(tags), result.key_sets, vendored)
+        tags = attach_vendored(tags, result.key_sets, vendored)
         # After the vendored files, which rebuild the kustomization, and before the Jobs
         # whose names carry a digest of the tag's directory.
         tags = attach_secret_files(tags, result.sops_manifests, published, secrets_dir)

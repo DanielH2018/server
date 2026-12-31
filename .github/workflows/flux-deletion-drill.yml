@@ -80,7 +80,7 @@ jobs:
               scripts/renderer/template_filters/flux_components.py \
               scripts/renderer/renderer_lib/bundle.py \
               scripts/renderer/renderer_lib/prune_label.py \
-              scripts/renderer/renderer_lib/restart.py \
+              scripts/renderer/builders/role.py \
               scripts/lib/k8s_roles.py \
               scripts/lib/tag_kinds.py \
               scripts/renderer/deletion_drill.py \

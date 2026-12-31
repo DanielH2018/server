@@ -9,13 +9,11 @@
   prints its path, and a text diff for every other file. It skips `digests.json`, whose
   hashes move on a reorder. It needs `dyff` on `PATH`; its library is
   `renderer_lib/tree_diff.py`.
-- `roundtrip --out DIR` (target slice R2) renders each tag in placeholder mode and in stub
-  mode, builds every directory of both with `flux build kustomization`, substituting each
-  key's stub where a directory substitutes, and compares the outputs byte for byte. A second
-  pass does the same with `0123` for every key the standalone-value guard does not cover,
-  which shows a standalone use the renderer's detection misses. `--unguard KEY` takes `KEY`
-  out of the guard, which proves that pass can fail. Its library is
-  `renderer_lib/roundtrip.py`.
+- `roundtrip --out DIR` (target slice R2) renders each tag with placeholders and with stubs,
+  builds every directory of both with `flux build kustomization`, substituting each key's
+  stub where a directory substitutes, and compares the outputs byte for byte. It also names
+  each object where a value such as `0123` would change type for a key the standalone-value
+  guard does not cover. Its library is `renderer_lib/roundtrip.py`.
 - `fluxprobe --out DIR` builds small fixtures with the flux CLI and fails unless each escape
   comes back as the round trip relies on. Its library is `renderer_lib/flux_probe.py`.
 
@@ -41,7 +39,6 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from lib import secret_store
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import SHADOW_OK, SHADOW_REFUSED
 from renderer.renderer_lib.cluster import (
@@ -53,7 +50,6 @@ from renderer.renderer_lib.flux_probe import probe
 from renderer.renderer_lib.roundtrip import (
     FluxMissing,
     Sides,
-    StubPass,
     compare_sides,
     find_flux,
     render_sides,
@@ -90,8 +86,8 @@ def _diff(base: Path, head: Path) -> int:
     return SHADOW_OK
 
 
-def red_proof(stub_pass: StubPass, sides: Sides) -> tuple[str, StubPass]:
-    """`stub_pass` with one key's substitute value changed by one byte, and that key.
+def red_proof(sides: Sides) -> tuple[str, Sides]:
+    """A key, and `sides` with that key's substitute value changed by one byte.
 
     The key is the first, in sorted order, of the first directory that substitutes, so a
     working round trip must report that directory.
@@ -101,10 +97,11 @@ def red_proof(stub_pass: StubPass, sides: Sides) -> tuple[str, StubPass]:
     """
     for name in sides.placeholder.substituting():
         key = sorted(sides.placeholder.key_sets[name])[0]
-        value = stub_pass.substitute[key]
+        value = sides.substitute[key]
         changed = value[:-1] + ("y" if value.endswith("x") else "x")
-        substitute = {**stub_pass.substitute, key: changed}
-        return key, dataclasses.replace(stub_pass, substitute=substitute)
+        return key, dataclasses.replace(
+            sides, substitute={**sides.substitute, key: changed}
+        )
     raise ValueError(
         "no rendered directory substitutes, so --red-proof has no value to change"
     )
@@ -114,36 +111,29 @@ def _roundtrip(
     out: Path,
     roles: list[str] | None,
     with_red_proof: bool,
-    unguard: frozenset[str],
-    render: Callable[
-        [Path, list[str], list[str], dict[str, object], frozenset[str]], Sides
-    ],
+    render: Callable[[Path, list[str], dict[str, object]], Sides],
 ) -> int:
     try:
         flux = find_flux()
     except FluxMissing as exc:
         return _refused("roundtrip", str(exc))
-    keys = secret_store.names()
-    stubs = stub_vars()
     # Every failure before the builds is a refusal, never exit 1. CI's red half accepts only
     # exit 1, so a setup failure or an empty substituting set cannot pass as a red proof.
     try:
-        sides = render(out, select_tags(roles), keys, stubs, unguard)
-        passes = list(sides.passes)
+        sides = render(out, select_tags(roles), stub_vars())
         if not sides.placeholder.substituting():
             raise RenderRefused(
                 "no rendered directory substitutes, so the round trip would prove nothing "
                 "about substitution"
             )
         if with_red_proof:
-            key, passes[0] = red_proof(passes[0], sides)
+            key, sides = red_proof(sides)
             print(f"roundtrip: red proof: {key}'s substitute value changed by one byte")
     except (RenderRefused, RenderError, ValueError) as exc:
         return _refused("roundtrip", str(exc))
-    reports = [compare_sides(sides, p, flux) for p in passes]
-    for report in reports:
-        print("\n".join(report.lines()))
-    return max(report.exit_code() for report in reports)
+    report = compare_sides(sides, flux)
+    print("\n".join(report.lines()))
+    return report.exit_code()
 
 
 def _fluxprobe(out: Path, red_proof: bool) -> int:
@@ -193,14 +183,6 @@ def build_parser() -> ArgumentParser:
         help="change one key's substitute value by one byte, so a working round trip "
         "exits 1",
     )
-    trip.add_argument(
-        "--unguard",
-        action="append",
-        default=[],
-        metavar="KEY",
-        help="set KEY to 0123 in the second pass although it stands alone in the render, "
-        "so that pass must fail; repeatable",
-    )
     fprobe = commands.add_parser(
         "fluxprobe", help="check the flux CLI's substitution on small fixtures"
     )
@@ -217,9 +199,7 @@ def build_parser() -> ArgumentParser:
 
 def main(
     argv: list[str] | None = None,
-    render: Callable[
-        [Path, list[str], list[str], dict[str, object], frozenset[str]], Sides
-    ] = render_sides,
+    render: Callable[[Path, list[str], dict[str, object]], Sides] = render_sides,
 ) -> int:
     """Run one subcommand and return its exit code.
 
@@ -235,8 +215,7 @@ def main(
     if args.command == "diff":
         return _diff(args.base, args.head)
     if args.command == "roundtrip":
-        unguard = frozenset(args.unguard)
-        return _roundtrip(args.out, args.roles, args.red_proof, unguard, render)
+        return _roundtrip(args.out, args.roles, args.red_proof, render)
     return _fluxprobe(args.out, args.red_proof)
 
 

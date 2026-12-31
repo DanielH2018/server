@@ -806,19 +806,6 @@ jobs:
           echo "roundtrip --red-proof exited $rc"
           [ "$rc" = 1 ]
 
-      # With `email` out of the guard, `${email}` in CF_API_EMAIL takes `0123` and loses its
-      # string type, so the second pass must see that use.
-      - name: Red-proof the round trip's second pass with email left out of the guard
-        run: |
-          set -euo pipefail
-          rc=0
-          uv run python scripts/renderer/shadow_diff.py roundtrip --out "$RUNNER_TEMP/rt-unguard" \
-            --role traefik --unguard email > "$RUNNER_TEMP/rt-unguard.log" || rc=$?
-          cat "$RUNNER_TEMP/rt-unguard.log"
-          echo "roundtrip with email left out of the guard exited $rc"
-          [ "$rc" = 1 ]
-          grep -qx 'traefik: Deployment/homelab/traefik differs' "$RUNNER_TEMP/rt-unguard.log"
-
       # promote's `images` job builds each context no signed bundle records a digest for, and
       # `render` needs it, so a context that cannot build stops every
       # promotion once merged. This builds, unpushed, each context whose tag the base commit

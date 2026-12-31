@@ -1,16 +1,17 @@
 """The round trip: build each placeholder directory and its stub twin with `flux build`, then compare.
 
-`shadow_diff.py roundtrip` renders both modes into one directory, each in C1's layout:
-`DIR/placeholder/`, and a stub render per pass. For every directory under `cluster/` it writes
-two throwaway Flux Kustomizations under `DIR/kustomizations/` that differ only in `postBuild`,
-and runs `flux build kustomization <dir> --dry-run --kustomization-file <file> --path <dir>`
-once per mode:
+`shadow_diff.py roundtrip` renders each tag twice into one directory, in C1's layout:
+`DIR/placeholder/` as Flux receives it, and `DIR/stub/` with each secret as its stub. For every
+directory under `cluster/` it writes two throwaway Flux Kustomizations under
+`DIR/kustomizations/` that differ only in `postBuild`, and runs `flux build kustomization <dir>
+--dry-run --kustomization-file <file> --path <dir>` once per side:
 
-- **Placeholder side, a directory that substitutes.** The file carries every key's R1 stub
-  value inline in `postBuild.substitute`, and the command adds `--strict-substitute`.
-- **Placeholder side, a directory that does not substitute.** The file has no `postBuild`, so
-  the comparison proves the renderer escaped nothing there.
+- **Placeholder side.** The file carries every key's stub inline in `postBuild.substitute`, and
+  the command adds `--strict-substitute`.
 - **Stub side.** The file has no `postBuild`, so nothing is substituted.
+
+A directory that does not substitute has no `postBuild` on either side, so `compare_sides`
+builds it once when the two renders wrote the same bytes.
 
 Which directories substitute comes from the render's own key sets
 (`placeholders.PlaceholderRender.key_sets`), never from the output. `flux build` runs the
@@ -18,20 +19,20 @@ controller's own `SubstituteVariables` per resource and serialises both sides wi
 code, so the outputs compare byte for byte, and the report names the first object that
 differs. It prints no file content: every value on either side is a stub.
 
-It runs two passes, `stub_passes`. The first substitutes each key's R1 stub, a plain-safe
-string. The second sets every key the standalone-value guard does not cover to
-`TYPE_HOSTILE_STUB` on both sides, and keeps every other key's R1 stub. The pinned CLI drops
-the template's quotes around a substituted value, so a value such as `0123` changes type where
-it stands alone in a field. The guard covers a key that the placeholder render found standing
-alone under any rendered tag, so a difference in the second pass marks a standalone use the
-renderer's detection missed.
+A stub is a plain-safe string, so the comparison cannot show a use whose YAML type
+substitution changes. `retyped` finds those in Python. The pinned CLI drops the template's
+quotes around a substituted value, so a value such as `0123` changes type where it stands
+alone in a field. The standalone-value guard covers a key that the placeholder render found
+standing alone under any rendered tag. `retyped` puts `0123` in the place of every other key
+and reads each document as Flux does (`flux_substitution.breakages`), so a finding marks a
+standalone use the renderer's detection missed. `flux_probe` holds that reading to the CLI.
 
 One thing is left out of the comparison, counted, and nothing else: a role's
 `render_sops_manifests` files, which are in neither build. Placeholder mode emits no document
-for them, and `render_sides` drops the same files from each stub render. Each pass counts the
+for them, and `render_sides` drops the same files from the stub render. The report counts the
 documents it dropped there, and fails unless the count equals the number of entries in the
 tags it built, so an entry that hides more than its one Secret cannot read as clean. Every
-requested tag is built in both passes: placeholder mode skips none.
+requested tag is built: placeholder mode skips none.
 
 `roundtrip` needs the pinned flux CLI. Where `flux` is not on `PATH`, it refuses and never
 reports a pass. `docs/deploy/homelab-render.md` is the operator's page.
@@ -58,11 +59,15 @@ from renderer.renderer_lib.cluster import (
     render_tag,
     write_cluster,
 )
+from renderer.renderer_lib.flux_substitution import breakages
 from renderer.renderer_lib.placeholders import (
     PlaceholderRender,
     exclude_sops_manifests,
+    references,
     render_placeholders,
     sops_manifests,
+    strings,
+    substitution_disabled,
 )
 
 PLACEHOLDER, STUB = "placeholder", "stub"
@@ -179,70 +184,25 @@ def first_difference(placeholder: str, stub: str) -> str | None:
     return "the outputs differ outside any object"
 
 
-# The value every key takes in the second pass. The pinned CLI substitutes into a resource it
-# has already serialised, and it drops the template's quotes: measured on CI, a `stringData`
-# value written `"${n}"` came back as the integer 83 for n=0123 and as a boolean for n=true
-# (docs/deploy/homelab-render.md, *What the pinned flux CLI does*). An all-digit stub with a leading
-# zero therefore shows every site where substitution would change a value's type.
-TYPE_HOSTILE_STUB = "0123"
-
-
-@dataclass(frozen=True)
-class StubPass:
-    """One stub value set a round trip compares the placeholder render against.
-
-    Attributes:
-        name: The directory under the round trip's root that holds this pass's stub render.
-        label: How the summary line names the pass.
-        values: The stub-mode render's overrides, as a stub file would hold them.
-        substitute: Each secret key mapped to the value the placeholder side substitutes.
-    """
-
-    name: str
-    label: str
-    values: dict
-    substitute: dict[str, str]
-
-
-def stub_passes(
-    stubs: dict, keys: list[str], guarded: frozenset[str]
-) -> list[StubPass]:
-    """The two passes: each key's R1 stub, then every key outside `guarded` at `TYPE_HOSTILE_STUB`.
-
-    The second pass's stub side is a stub-mode render with those keys set to the hostile stub,
-    so Jinja writes the template's quotes around it there. Flux does not on the placeholder
-    side, so a value whose YAML type substitution changes shows as a difference. A key in
-    `guarded` keeps its R1 stub, because the guard refuses a real value Flux would retype.
-    """
-    first = {k: str(stubs[k]) for k in keys}
-    hostile = {k: TYPE_HOSTILE_STUB for k in keys if k not in guarded}
-    return [
-        StubPass(STUB, "each key's R1 stub", stubs, first),
-        StubPass(
-            f"{STUB}-{TYPE_HOSTILE_STUB}",
-            f"every key outside the standalone guard {TYPE_HOSTILE_STUB}",
-            {**stubs, **hostile},
-            {**first, **hostile},
-        ),
-    ]
+# A value Flux publishes as a number where it stands alone in a field.
+NUMBER_LIKE = "0123"
 
 
 @dataclass
 class Report:
-    """The verdict of one pass of a round trip.
+    """The verdict of a round trip.
 
     Attributes:
-        label: The pass's label, from `StubPass.label`.
         tags: The tags rendered on both sides.
         directories: Every directory compared.
         substituting: The directories built with `postBuild`.
         objects: The objects the stub side built, summed over the directories.
-        differences: One line per directory whose two builds differ or fail.
+        differences: One line per directory whose two builds differ or fail, then one per
+            object `retyped` found.
         sops_entries: The `render_sops_manifests` entries of the tags built.
         sops_documents: The documents the stub render dropped for those entries.
     """
 
-    label: str
     tags: list[str]
     directories: list[str] = field(default_factory=list)
     substituting: list[str] = field(default_factory=list)
@@ -264,7 +224,7 @@ class Report:
             f"roundtrip: {len(self.tags)} tags, {deferred} deferred directories, "
             f"{len(self.substituting)} substituting, {self.objects} objects, "
             f"{len(self.differences)} differences, {self.sops_documents} documents in "
-            f"render_sops_manifests, with {self.label}"
+            "render_sops_manifests"
         )
         return lines
 
@@ -276,106 +236,120 @@ class Report:
 
 @dataclass(frozen=True)
 class Sides:
-    """The renders a round trip compares, written under one directory.
+    """The two renders a round trip compares, written under one directory.
 
     Attributes:
-        root: The directory every render and the throwaway Kustomizations live under.
+        root: The directory both renders and the throwaway Kustomizations live under.
         placeholder: The placeholder render, whose key sets decide `postBuild`.
-        tags: The tags rendered in every mode.
-        sops_entries: The `render_sops_manifests` entries of `tags`.
-        sops_documents: Each pass's name mapped to the documents its stub render dropped
-            for those entries.
-        passes: The stub passes, `stub_passes` over the keys the placeholder render found
-            standing alone.
+        substitute: Each secret mapped to the value the placeholder side substitutes.
+        sops_entries: The `render_sops_manifests` entries of the tags.
+        sops_documents: The documents the stub render dropped for those entries.
     """
 
     root: Path
     placeholder: PlaceholderRender
-    tags: list[str]
-    passes: list[StubPass]
+    substitute: dict[str, str]
     sops_entries: int = 0
-    sops_documents: dict[str, int] = field(default_factory=dict)
+    sops_documents: int = 0
 
-    def cluster(self, side: str) -> Path:
-        return self.root / side / "cluster"
+    def directory(self, side: str, name: str) -> Path:
+        return self.root / side / "cluster" / name
 
 
 def render_sides(
     root: Path,
     tags: list[str],
-    keys: list[str],
     stubs: dict[str, object],
-    unguard: frozenset[str] = frozenset(),
     stub_render: Callable[[str, dict], RenderedTag] = render_tag,
     vendored: Path = K8S_ROLES,
     placeholder_render: Callable[
         [list[str], list[str]], PlaceholderRender
     ] = render_placeholders,
 ) -> Sides:
-    """Render `tags` under `root`: `placeholder/`, and one stub render per pass.
+    """Render `tags` under `root`, into `placeholder/` and into `stub/`.
 
-    The placeholder render comes first, because its standalone key sets are the guard that
-    `stub_passes` builds the passes from. `stubs` holds each key's R1 stub, and `unguard`
-    names keys to leave out of the guard, which proves the second pass can fail.
-
-    Each stub render drops the `render_sops_manifests` files, as placeholder mode does, and
-    counts the documents it dropped. `stub_render` renders one tag in stub mode, and
-    `placeholder_render` renders the tags in placeholder mode. A test passes a `stub_render`
-    that changes the render, or a pair that reuses one render of a tag across its tests.
-    `vendored` is the role tree each tag's vendored files are read from; a test passes a
-    fixture tree.
+    The stub render drops the `render_sops_manifests` files, as placeholder mode does, and
+    counts the documents it dropped. `stubs` maps every secret to its stub. `stub_render`
+    renders one tag with them, and `placeholder_render` renders the tags in placeholder mode.
+    A test passes a `stub_render` that changes the render, or a pair that reuses one render of
+    a tag across its tests. `vendored` is the role tree each tag's vendored files are read
+    from; a test passes a fixture tree.
 
     Raises:
         RenderError: A template fails to render.
         RenderRefused: A directory to write already holds files.
     """
-    placeholder = placeholder_render(tags, keys)
-    guarded = frozenset().union(*placeholder.standalone.values()) - unguard
-    passes = stub_passes(stubs, keys, guarded)
-    rendered = [t.tag for t in placeholder.tags]
-    entries = {tag: sops_manifests(tag) for tag in rendered}
-    stub_renders: dict[str, list[RenderedTag]] = {}
-    dropped_documents: dict[str, int] = {}
-    for p in passes:
-        renders, count = [], 0
-        for tag in rendered:
-            kept, dropped = exclude_sops_manifests(
-                stub_render(tag, p.values), entries[tag]
-            )
-            renders.append(kept)
-            count += sum(len(documents(text)) for text in dropped.values() if text)
-        stub_renders[p.name] = renders
-        dropped_documents[p.name] = count
+    placeholder = placeholder_render(tags, list(stubs))
+    renders, entries, documents_dropped = [], 0, 0
+    for tag in placeholder.tags:
+        names = sops_manifests(tag.tag)
+        kept, dropped = exclude_sops_manifests(stub_render(tag.tag, stubs), names)
+        renders.append(kept)
+        entries += len(names)
+        documents_dropped += sum(
+            len(documents(text)) for text in dropped.values() if text
+        )
     # Both sides carry the vendored files, so `flux build` applies the patches on each.
     write_cluster(
         attach_vendored(placeholder.tags, placeholder.key_sets, vendored),
         root / PLACEHOLDER,
     )
-    for name, renders in stub_renders.items():
-        write_cluster(attach_vendored(renders, roles=vendored), root / name)
-    total = sum(len(names) for names in entries.values())
-    return Sides(root, placeholder, rendered, passes, total, dropped_documents)
+    write_cluster(attach_vendored(renders, roles=vendored), root / STUB)
+    substitute = {key: str(stub) for key, stub in stubs.items()}
+    return Sides(root, placeholder, substitute, entries, documents_dropped)
 
 
-def compare_sides(
-    sides: Sides,
-    stub_pass: StubPass,
-    flux: str,
-    run: Runner = subprocess.run,
-) -> Report:
-    """Build every directory of the placeholder render and of one pass's stub render, and compare.
+def retyped(placeholder: PlaceholderRender) -> list[str]:
+    """Each object where Flux would publish `NUMBER_LIKE` changed for a key outside the guard.
+
+    A key is inside the standalone-value guard when it stands alone anywhere in `placeholder`,
+    because `secret.py set` then refuses a value such as `NUMBER_LIKE` for it.
+    """
+    guarded = frozenset().union(*placeholder.standalone.values())
+    found = []
+    for tag in placeholder.tags:
+        for name, files in tag.directories().items():
+            free = placeholder.key_sets[name] - guarded
+            docs = [doc for text in files.values() for doc in documents(text)]
+            for doc in docs if free else []:
+                if substitution_disabled(doc):
+                    continue
+                obj = yaml_fast.safe_load(doc)
+                held = {key for text in strings(obj) for key in references(text)}
+                keys = [
+                    key
+                    for key in sorted(held & free)
+                    if breakages(obj, key, NUMBER_LIKE) != []
+                ]
+                if keys:
+                    found.append(
+                        f"{name}: {object_name(doc)} changes {NUMBER_LIKE} for "
+                        f"{', '.join(keys)}, which the standalone-value guard does not cover"
+                    )
+    return found
+
+
+def _same_files(one: Path, other: Path) -> bool:
+    """Whether two directories hold the same files with the same bytes."""
+    held = [
+        {p.relative_to(d): p.read_bytes() for p in d.rglob("*") if p.is_file()}
+        for d in (one, other)
+    ]
+    return held[0] == held[1]
+
+
+def compare_sides(sides: Sides, flux: str, run: Runner = subprocess.run) -> Report:
+    """Build every directory of both renders and compare, then add what `retyped` finds.
 
     Args:
         sides: The renders, from `render_sides`.
-        stub_pass: The pass whose stub render and substitute values to use.
         flux: The flux binary.
         run: The subprocess call; a test passes a stand-in.
     """
     report = Report(
-        stub_pass.label,
-        sides.tags,
+        [tag.tag for tag in sides.placeholder.tags],
         sops_entries=sides.sops_entries,
-        sops_documents=sides.sops_documents.get(stub_pass.name, 0),
+        sops_documents=sides.sops_documents,
     )
     kdir = sides.root / KUSTOMIZATIONS
     kdir.mkdir(parents=True, exist_ok=True)
@@ -383,14 +357,16 @@ def compare_sides(
         report.directories.append(name)
         if keys:
             report.substituting.append(name)
+        placeholder, stub = (sides.directory(s, name) for s in (PLACEHOLDER, STUB))
+        once = not keys and _same_files(placeholder, stub)
         outputs = {}
-        for side in (PLACEHOLDER, stub_pass.name):
+        for side in (STUB,) if once else (PLACEHOLDER, STUB):
             substitutes = side == PLACEHOLDER and bool(keys)
-            kfile = kdir / f"{name}.{stub_pass.name}.{side}.yaml"
+            kfile = kdir / f"{name}.{side}.yaml"
             kfile.write_text(
-                kustomization_file(name, stub_pass.substitute if substitutes else None)
+                kustomization_file(name, sides.substitute if substitutes else None)
             )
-            path = sides.cluster(side) / name
+            path = sides.directory(side, name)
             result = build(flux, name, path, kfile, substitutes, run)
             if result.returncode != 0:
                 tail = " ".join(result.stderr.strip().splitlines()[-3:])
@@ -401,9 +377,11 @@ def compare_sides(
                 break
             outputs[side] = result.stdout
         else:
-            stub, placeholder = outputs[stub_pass.name], outputs[PLACEHOLDER]
-            report.objects += len(documents(stub))
-            difference = first_difference(placeholder, stub)
+            report.objects += len(documents(outputs[STUB]))
+            difference = first_difference(
+                outputs.get(PLACEHOLDER, outputs[STUB]), outputs[STUB]
+            )
             if difference:
                 report.differences.append(f"{name}: {difference}")
+    report.differences += retyped(sides.placeholder)
     return report
