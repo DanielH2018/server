@@ -190,9 +190,9 @@ internals page lists which checks each gate suppresses.
     disables that part.
   - **Limit:** it does not prove that a route sends to the webhook.
     `tests/services/alertmanager/test_alertmanager_routing.py` checks the routing tree.
-- **The long-mute line** is no check row. The looping pod posts one line to the Alertmanager webhook
-  when a mute has been active for 23 of the last 24 hours. It posts the line itself, because a mute
-  can cover any alert.
+- **The long-mute line** is not a monitor of its own. The looping pod posts one line to the
+  Alertmanager webhook when a mute has been active for 23 of the last 24 hours. It posts the line
+  itself, because a mute can cover any alert.
   - The line goes out once for each mute. A bridge restart during a mute sends it again.
   - A refused post or a failed silence read is one log line, and the next cycle tries again.
   - **Measured 2026-12-28:** over the 25.7 days that Prometheus held, it would have posted twice.

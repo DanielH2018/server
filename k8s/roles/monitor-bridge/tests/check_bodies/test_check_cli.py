@@ -81,10 +81,13 @@ def test_no_arguments_means_loop_forever_and_export(cfg):
     assert _gauge(wired, "n8n") == 1.0
 
 
-def test_only_the_looping_pod_posts_the_long_mute_line(monkeypatch):
+def test_only_the_looping_pod_posts_the_long_mute_line():
     posted = []
-    monkeypatch.setattr(cli, "post_long_mute", lambda cfg, src: posted.append(src))
-    wired = _silence([])
+    wired = _silence([], DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/1/abc")
+    wired["sources"] = FakeSources(
+        prom_scalar=lambda _q: 24,
+        post_json=lambda url, _payload: posted.append(url),
+    )
 
     class _Slept(Exception):
         pass
@@ -96,7 +99,7 @@ def test_only_the_looping_pod_posts_the_long_mute_line(monkeypatch):
     assert posted == []
     with pytest.raises(_Slept):
         cli.main([], sleep=_sleep, **wired)
-    assert posted == [wired["sources"]]
+    assert posted == ["https://discord.com/api/webhooks/1/abc?wait=true"]
 
 
 def test_the_loop_publishes_the_deploy_pipeline_gauges_after_the_checks_run():
