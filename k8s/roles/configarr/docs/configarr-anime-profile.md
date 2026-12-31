@@ -12,8 +12,8 @@ episode within one quality once its score reaches 300. A higher quality, up to t
 |---|---|---|---|
 | `Fake/Mislabeled Remux Groups` | release group `^(NTRX)$` | **-10000** | rejected (profile `minFormatScore=0`); Sonarr's `WEB-1080p` and Radarr's `HD Bluray + WEB` score it -10000 too |
 | `Raw TV Recordings` | release title with a broadcast channel or `MPEG2` beside `WIDTHxHEIGHT`, and no subtitle tag | **-10000** | rejects the release; Sonarr's `WEB-1080p` scores it -10000 too |
-| `Trusted Anime Groups` | `^(TTGA)$`, `^(LostYears)$` | **+200** | preferred on upgrade |
-| `Anime English-Sub Groups` | `^(SubsPlease\|Erai-raws\|ASW\|EMBER\|ToonsHub)$` | **+300** | prefer releases that ship English soft subtitles |
+| `Trusted Anime Groups` | release group in `configarr_k8s_anime_trusted_groups` | **+4000** | preferred on upgrade |
+| `Anime English-Sub Groups` | `^(SubsPlease\|Erai-raws\|ASW\|EMBER\|ToonsHub\|VARYG)$` | **+300** | prefer releases that ship English soft subtitles |
 | `Anime Multi-Sub / Dual-Audio (title)` | release title `Multi-Sub`/`Dual-Audio` | **+100** | milder English-sub preference by title tag |
 
 ## Why `cutoffFormatScore` is 300
@@ -33,6 +33,10 @@ release therefore does not replace a web copy that scores 300 or more.
 The operator's `Anime Profile N_N_N` formats and their scores are the
 `configarr_k8s_anime_formats` table in `k8s/roles/configarr/defaults/main.yml`, and Configarr
 writes them to Sonarr. A Sonarr built from nothing gets the whole scheme on its first sync.
+
+**A trusted group is matched on the release group, never on the title.** A title pattern for the
+group AC also matched the sound format `E-AC-3`. That gave a French-subtitled copy 4000 points on
+2026-12-12. Rows for groups this library never met went with it (operator, 2026-12-31).
 
 ## Why it works this way
 
