@@ -150,8 +150,6 @@ _ENTRYPOINT_DROPS = {
     # s6-svscan at uid 0 like the LSIO set, but it does not drop.
     ("karakeep", "karakeep"),
     ("pihole", "unbound"),
-    # Whether it tolerates starting unprivileged is a deploy test, not a template question.
-    ("homepage", "homepage"),
 }
 
 # Root for host or network access that k8s cannot express any other way.
@@ -201,10 +199,8 @@ _UID_PIN_DECLINED = {
 _UNMEASURED_SHORT_LIVED = {
     ("crowdsec", "config-install"),
     # A `nc` retry loop from the crowdsec image, whose default user is root.
-    ("homepage", "seed-config"),
     ("livesync", "seed-config"),
     ("n8n", "wait-for-broker"),
-    ("peanut", "seed-config"),
 }
 
 _ROOT_ALLOWED = (
