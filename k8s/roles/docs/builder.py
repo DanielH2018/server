@@ -40,17 +40,7 @@ def deployment(ctx: Context) -> Manifest:
         "env": [{"name": "TZ", "value": ctx["tz"]}],
         "securityContext": workload.hardened_security_context(),
         "ports": [{"containerPort": port}],
-        "readinessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 3,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 10,
-            "periodSeconds": 30,
-            "failureThreshold": 3,
-        },
+        **workload.probes({"httpGet": health}),
         "volumeMounts": [
             {"name": CONF, "mountPath": "/etc/nginx/conf.d", "readOnly": True},
             {"name": SITE, "mountPath": "/usr/share/nginx/html", "readOnly": True},
@@ -96,5 +86,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": TMP, "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

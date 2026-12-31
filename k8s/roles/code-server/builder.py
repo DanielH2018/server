@@ -86,13 +86,7 @@ def deployment(ctx: Context) -> Manifest:
         ],
         # First boot runs 10-extensions.sh before the listener comes up: allow up to 5 min
         # before liveness takes over.
-        "startupProbe": {
-            "httpGet": health,
-            "periodSeconds": 10,
-            "failureThreshold": 30,
-        },
-        "readinessProbe": {"httpGet": health, "periodSeconds": 10},
-        "livenessProbe": {"httpGet": health, "periodSeconds": 30},
+        **workload.probes({"httpGet": health}),
         # A dev env that runs builds.
         "resources": workload.container_resources(
             cpu_limit="4", mem_limit="4096Mi", cpu_request="100m", mem_request="256Mi"
@@ -128,5 +122,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": TMP, "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

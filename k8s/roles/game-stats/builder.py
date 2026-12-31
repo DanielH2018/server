@@ -52,17 +52,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "METRICS_PORT", "value": str(port)},
         ],
         "ports": [{"containerPort": port}],
-        "livenessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 45,
-            "periodSeconds": 30,
-            "failureThreshold": 3,
-        },
-        "readinessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
+        **workload.probes({"httpGet": health}),
         "volumeMounts": [
             {"name": "valheim-stats-data", "mountPath": "/data"},
             {"name": "valheim-stats-script", "mountPath": "/app", "readOnly": True},
@@ -104,5 +94,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": "valheim-stats-tmp", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

@@ -212,7 +212,6 @@ def _deployment(
         name,
         {**workload.spec_shell(strategy), "replicas": replicas},
         {**shell, **affinity, **pod},
-        labels={"netpol-baseline": "enforced"},
     )
 
 
@@ -246,19 +245,9 @@ def api_deployment(ctx: Context) -> Manifest:
         ["airflow", "api-server", "--port", str(port), "--workers", "1"],
         workload.container_resources("1", "1Gi", "50m", "384Mi"),
         ports=[{"containerPort": port}],
-        readinessProbe={
-            **health,
-            "initialDelaySeconds": 20,
-            "periodSeconds": 10,
-            "timeoutSeconds": 5,
-        },
-        livenessProbe={
-            **health,
-            "initialDelaySeconds": 90,
-            "periodSeconds": 30,
-            "timeoutSeconds": 10,
-            "failureThreshold": 5,
-        },
+        **workload.probes(
+            health, live_timing={"timeoutSeconds": 10, "failureThreshold": 5}
+        ),
     )
     init = _wait_for_migrations(ctx)
     deployment = _platform_deployment(ctx, "RollingUpdate", [init], container)
@@ -341,7 +330,7 @@ def pod_template_configmap(ctx: Context) -> Manifest:
     pod = {
         "apiVersion": "v1",
         "kind": "Pod",
-        "metadata": {"labels": {"app": "airflow-task", "netpol-baseline": "enforced"}},
+        "metadata": {"labels": {"app": "airflow-task"}},
         "spec": {
             "restartPolicy": "Never",
             "enableServiceLinks": False,

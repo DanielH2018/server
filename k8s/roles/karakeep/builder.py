@@ -150,22 +150,6 @@ def _secret_env(name: str, key: str | None = None) -> Manifest:
     return workload.secret_env(name, "karakeep", key or name)
 
 
-def _http_probes(get: Manifest, ready_after: int, live_after: int) -> Manifest:
-    """A container's readiness and liveness probes, both an HTTP GET of `get`."""
-    return {
-        "readinessProbe": {
-            "httpGet": get,
-            "initialDelaySeconds": ready_after,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": get,
-            "initialDelaySeconds": live_after,
-            "periodSeconds": 30,
-        },
-    }
-
-
 def _wait_container(ctx: Context, name: str, script: str) -> Manifest:
     """An init container that runs the Python `script`, which returns once its targets listen."""
     return {
@@ -186,10 +170,10 @@ def _deployment(
     ctx: Context,
     name: str,
     strategy: str,
-    labels: Manifest,
     container: Manifest,
     volumes: list[Manifest],
     init: Manifest | None = None,
+    labels: Manifest | None = None,
 ) -> Manifest:
     """One of the role's three Deployments, each a single container on daniel-server."""
     return workload.deployment(
@@ -261,7 +245,6 @@ def _cronjob(
         deadline=deadline_seconds,
         ttl=ttl_seconds,
         starting_deadline=600,
-        labels={"netpol-baseline": "enforced"},
         job_labels=False,
         time_zone=ctx["tz"],
         # A run recomputes its list, so the second one only finishes the first.
@@ -335,7 +318,7 @@ def chrome_deployment(ctx: Context) -> Manifest:
             # fails.
             {"name": "chrome-fontconfig-cache", "mountPath": "/var/cache/fontconfig"},
         ],
-        **_http_probes(version, ready_after=15, live_after=60),
+        **workload.probes({"httpGet": version}),
         # Headless Chrome spikes, so a generous cap.
         "resources": workload.container_resources("2", "2048Mi", "100m", "640Mi"),
     }
@@ -343,14 +326,14 @@ def chrome_deployment(ctx: Context) -> Manifest:
         ctx,
         "karakeep-chrome",
         "RollingUpdate",
-        # Exempt from the baseline, which would admit every port and expose unauthenticated
-        # DevTools on 9222. The role's own fence admits app=karakeep alone.
-        {"netpol-baseline-exempt": "true"},
         container,
         [
             {"name": "chrome-tmp", "emptyDir": {}},
             {"name": "chrome-fontconfig-cache", "emptyDir": {}},
         ],
+        # Exempt from the baseline, which would admit every port and expose unauthenticated
+        # DevTools on 9222. The role's own fence admits app=karakeep alone.
+        labels={"netpol-baseline-exempt": "true"},
     )
 
 
@@ -381,7 +364,7 @@ def meilisearch_deployment(ctx: Context) -> Manifest:
             {"name": "meilisearch-data", "mountPath": "/meili_data"},
             {"name": "meilisearch-tmp", "mountPath": "/tmp"},
         ],
-        **_http_probes(health, ready_after=10, live_after=60),
+        **workload.probes({"httpGet": health}),
         "resources": workload.container_resources("1", "1024Mi", "100m", "832Mi"),
     }
     return _deployment(
@@ -390,7 +373,6 @@ def meilisearch_deployment(ctx: Context) -> Manifest:
         # A ReadWriteOnce claim: a rolling update would
         # deadlock on the volume.
         "Recreate",
-        {"netpol-baseline": "enforced"},
         container,
         # Starts empty and is never seeded. Rebuild it with Reindex All Bookmarks.
         [
@@ -478,7 +460,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "karakeep-run", "mountPath": "/run"},
             {"name": "karakeep-tmp", "mountPath": "/tmp"},
         ],
-        **_http_probes(root, ready_after=20, live_after=90),
+        **workload.probes({"httpGet": root}),
         "resources": workload.container_resources("2", "2048Mi", "100m", "960Mi"),
     }
     return _deployment(
@@ -487,7 +469,6 @@ def deployment(ctx: Context) -> Manifest:
         # A ReadWriteOnce claim: a rolling update would deadlock on the
         # volume.
         "Recreate",
-        {"netpol-baseline": "enforced"},
         container,
         [
             workload.claim_volume("karakeep-data"),

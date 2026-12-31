@@ -121,17 +121,7 @@ def deployment(ctx: Context) -> Manifest:
         ],
         "securityContext": workload.hardened_security_context(),
         "ports": [{"containerPort": port}],
-        "readinessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 3,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 10,
-            "periodSeconds": 30,
-            "failureThreshold": 3,
-        },
+        **workload.probes({"httpGet": health}),
         "volumeMounts": [
             {"name": "artifacts-config", "mountPath": "/config", "readOnly": True},
             *(
@@ -180,5 +170,4 @@ def deployment(ctx: Context) -> Manifest:
                 _host_dir("artifacts-stars", ctx["artifacts_stars_dir"]),
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

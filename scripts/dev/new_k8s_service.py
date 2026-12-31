@@ -139,23 +139,13 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def deployment(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
     uid = ctx["{prefix}_k8s_uid"]
-    root = {{"path": "/", "port": port}}
     container = {{
         "name": "{name}",
         "image": ctx["{prefix}_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{{"containerPort": port}}],
         "securityContext": workload.hardened_security_context(non_root=True),
-        "readinessProbe": {{
-            "httpGet": root,
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        }},
-        "livenessProbe": {{
-            "httpGet": root,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 30,
-        }},
+        **workload.probes({{"httpGet": {{"path": "/", "port": port}}}}),
         "resources": workload.container_resources(
             cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="64Mi"
         ),

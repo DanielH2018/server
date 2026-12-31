@@ -112,5 +112,4 @@ def deployment(ctx: Context, port: int) -> Manifest:
                 {"name": "autofix-bridge-tmp", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

@@ -77,16 +77,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "livesync-data", "mountPath": "/opt/couchdb/data"},
             local_d,
         ],
-        "readinessProbe": {
-            "exec": probe,
-            "initialDelaySeconds": 10,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "exec": probe,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"exec": probe}),
         "resources": workload.container_resources(
             cpu_limit="1", mem_limit="1024Mi", cpu_request="100m", mem_request="128Mi"
         ),
@@ -111,5 +102,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": "livesync-local-d", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

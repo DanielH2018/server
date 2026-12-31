@@ -1,20 +1,22 @@
 """Guard: every input to the code-server image build is pinned.
 
 Each guard names one input that would otherwise resolve from the network at build time: the base
-tag without a digest, NodeSource's `setup_22.x` script piped to bash, an unversioned
-`npm install -g`, and the CURRENT version of each VS Code extension, which for a
-platform-specific extension is whichever build the API lists first. test_pip_packages_are_pinned.py
-holds the pip packages. Every guard reads the RENDERED Dockerfile.
+tag without a digest, NodeSource's `setup_22.x` script piped to bash, and the CURRENT version of
+each VS Code extension, which for a platform-specific extension is whichever build the API lists
+first. test_pip_packages_are_pinned.py holds the pip packages. Every guard reads the RENDERED
+Dockerfile.
 
 Run: uv run pytest tests/services/apps/test_code_server_build_is_pinned.py
 """
 
 import re
+from pathlib import Path
 
 import pytest
 
 from _helpers import K8S_ROLES, load_defaults
 from _k8s_render import rendered_build_text, rendered_k8s_text
+from lib.proc_testing import run, write_exec
 
 ROLE = K8S_ROLES / "code-server"
 
@@ -26,6 +28,22 @@ def _rendered_dockerfile() -> str:
     extension URL come from a role default, so a source scan sees `{{ ... }}`.
     """
     return rendered_build_text("code-server")
+
+
+def _joined() -> str:
+    """The rendered Dockerfile with each continued instruction on one line."""
+    return re.sub(r"\\\n\s*", "", _rendered_dockerfile())
+
+
+def _pinned_extensions() -> list[dict]:
+    """The extension table with the Claude Code version filled in."""
+    defaults = load_defaults(ROLE)
+    key = "code_server_k8s_claude_code_version"
+    filled = "{{ " + key + " }}"
+    return [
+        {k: str(v).replace(filled, str(defaults[key])) for k, v in entry.items()}
+        for entry in defaults["code_server_k8s_extensions"]
+    ]
 
 
 # The second set names the per-platform extensions: their URL must select the linux-x64 build.
@@ -115,28 +133,30 @@ def test_the_base_image_carries_a_digest() -> None:
 
 
 def test_every_extension_is_pinned_by_version_and_sha256() -> None:
-    entries = load_defaults(ROLE)["code_server_k8s_extensions"]
+    entries = _pinned_extensions()
     names = {e["name"] for e in entries}
     missing = KNOWN_EXTENSIONS - names
     assert not missing, f"extension pin table lost {sorted(missing)}"
     assert not extension_pin_problems(entries)
 
 
-def test_the_cli_is_pinned_to_the_extension_release() -> None:
-    m = re.search(r"@anthropic-ai/claude-code@(\S+)", _rendered_dockerfile())
-    assert m, "npm install of @anthropic-ai/claude-code carries no version"
-    cli = m.group(1)
-    extension = next(
-        e
-        for e in load_defaults(ROLE)["code_server_k8s_extensions"]
-        if e["name"] == "Anthropic.claude-code"
+def test_the_claude_command_runs_the_pinned_extensions_program(tmp_path: Path) -> None:
+    """The start script is run with /config/extensions replaced by a tree of two versions."""
+    # fact: k8s/roles/code-server/CLAUDE.md#Every build input is pinned, and a floating input is refused
+    script = re.search(
+        r"^RUN printf .*'(DISABLE_AUTOUPDATER.*)'", _joined(), re.MULTILINE
     )
-    assert cli == str(extension["version"]), (
-        f"CLI pinned to {cli} but the Anthropic.claude-code extension to {extension['version']} — "
-        "the extension drives the CLI, so the two move together. Set the extension's version "
-        "and URL, then run `uv run python scripts/validate/asset_pins.py --refresh "
-        "'code_server_k8s_extensions[Anthropic.claude-code]'` for its sha256"
-    )
+    assert script, "no step writes the `claude` start script"
+    version = str(load_defaults(ROLE)["code_server_k8s_claude_code_version"])
+    for held in (version, "0.0.1"):
+        folder = tmp_path / f"anthropic.claude-code-{held}-{TARGET_PLATFORM}"
+        program = folder / "resources" / "native-binary"
+        program.mkdir(parents=True)
+        write_exec(program / "claude", f'#!/bin/bash\necho "{held} $*"\n')
+    command = script.group(1).replace("/config/extensions", str(tmp_path))
+    launcher = write_exec(tmp_path / "claude", f"#!/bin/bash\n{command}\n")
+    done = run([str(launcher), "-p", "two words"])
+    assert done.stdout == f"{version} -p two words\n", done.stderr
 
 
 @pytest.mark.parametrize(
@@ -198,7 +218,7 @@ def test_no_build_step_resolves_a_version_from_the_network() -> None:
 
 def test_the_rendered_build_verifies_every_extension() -> None:
     rendered = _rendered_dockerfile()
-    for e in load_defaults(ROLE)["code_server_k8s_extensions"]:
+    for e in _pinned_extensions():
         assert e["url"] in rendered, (
             f"{e['name']}: pinned URL not in the rendered Dockerfile"
         )
