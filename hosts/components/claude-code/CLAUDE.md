@@ -420,6 +420,6 @@ git refuses that clone as dubious ownership, and `ubuntu` cannot write to it.
 ## The root helpers: read `docs/claude/claude-tooling.md` before you change a helper, its allowlist or its grant
 
 `docs/claude/claude-tooling.md` holds the grant.
-rootq reads root-only host state through a sudo line, and the
-agent user reaches it through `homelab-rootq.socket`. Read that page before you change a
+rootq reads root-only host state through a sudo line, which the
+agent user does not have. Read that page before you change a
 helper, its allowlist or its grant.

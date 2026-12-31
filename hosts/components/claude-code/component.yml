@@ -163,10 +163,6 @@ files:
   - {src: files/homelab_rootq.py, dst: /usr/local/sbin/homelab-rootq, mode: "0755"}
   - {src: files/rootq.sh, dst: /usr/local/bin/rootq, mode: "0755"}
   - {src: templates/claude-rootq.sudoers.j2, dst: /etc/sudoers.d/homelab-rootq, mode: "0440"}
-  - {src: files/homelab_rootq_socket.py, dst: /usr/local/libexec/homelab-rootq-socket, mode: "0700"}
-  - {src: files/rootq_socket.py, dst: /usr/local/bin/rootq-socket, mode: "0755"}
-  - {src: templates/homelab-rootq.socket.j2, dst: /usr/lib/systemd/system/homelab-rootq.socket}
-  - {src: templates/homelab-rootq@.service.j2, dst: /usr/lib/systemd/system/homelab-rootq@.service}
   # Name and settings are pinned in templates/claude-land-pins.j2;
   # an /etc copy of the rule shadows /usr/share until reconcile retires it.
   - {src: templates/claude-land-approval-paths.j2, dst: /etc/claude-land/approval-paths, when: "claude_code_agent_user_enabled and claude_code_lander_enabled"}
@@ -229,7 +225,6 @@ enable:
   homelab-claude-dotfiles-sync.timer:
     target: timers.target
     when: claude_code_agent_user_enabled and claude_code_agent_dotfiles
-  homelab-rootq.socket: sockets.target
   homelab-claude-fanout-server-lander.timer:
     target: timers.target
     when: claude_code_fanout_server_lander_enabled

@@ -27,16 +27,10 @@ hosts/components/claude-code/files/claude_triage_run.py
 hosts/components/claude-code/files/claude_triage_session.py
 hosts/components/claude-code/files/claude-triage-settings-overlay.json
 hosts/components/claude-code/files/claude_triage_poll.py
-# The agent holds the grant, so it must not widen what the grant reaches.
+# The sudo grant runs these as root, so the agent must not widen what it reaches.
 hosts/components/claude-code/files/homelab_rootq.py
 hosts/components/claude-code/files/rootq.sh
 hosts/components/claude-code/templates/claude-rootq.sudoers.j2
-# The entries above cover only the script: the socket helper, client and the two connect-gating
-# units are grant points too.
-hosts/components/claude-code/files/homelab_rootq_socket.py
-hosts/components/claude-code/files/rootq_socket.py
-hosts/components/claude-code/templates/homelab-rootq.socket.j2
-hosts/components/claude-code/templates/homelab-rootq@.service.j2
 # The signer key and code that pick the dotfiles tag reaching T2's config, and the render that
 # applies it.
 hosts/components/claude-code/templates/claude-dotfiles-allowed-signers.j2

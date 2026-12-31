@@ -43,7 +43,6 @@ def test_the_remote_control_host_ships_disabled_and_restarts_only_by_hand(
         "homelab-claude-cgroup-metrics.timer",
         "homelab-claude-clone-sync.timer",
         "homelab-claude-dotfiles-sync.timer",
-        "homelab-rootq.socket",
     } <= set(manifest["enable_links"])
 
 

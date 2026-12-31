@@ -18,7 +18,7 @@ from dev.fanout_lib.account import AGENT, PROFILE_ENV
 from renderer.renderer_lib import host as host_mode
 
 
-def test_the_packaged_claude_agent_joins_only_the_holder_journal_ssh_and_socket_groups() -> (
+def test_the_packaged_claude_agent_joins_only_the_holder_journal_and_ssh_groups() -> (
     None
 ):
     """`usermod --groups` sets the whole list, so an added group has to be written into this one."""
@@ -29,7 +29,6 @@ def test_the_packaged_claude_agent_joins_only_the_holder_journal_ssh_and_socket_
     assert len(found) == 1
     assert set(found[0].split()) <= {
         b"worktree-holders",
-        b"homelab-rootq",
         b"systemd-journal",
         b"ssh-users",
     }

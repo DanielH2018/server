@@ -79,11 +79,10 @@ def test_systemd_verify_ignores_a_missing_execstart_binary(tmp_path):
 
 
 def test_discover_templates_finds_the_known_set():
-    # One member per suffix the glob names.
+    # One member per suffix the glob names that has a template. No socket template is one.
     assert {
         "deploy-ui.service.j2",
         "claude-triage-poll.timer.j2",
-        "homelab-rootq.socket.j2",
     } <= {p.name for p in v.discover_templates()}
 
 
