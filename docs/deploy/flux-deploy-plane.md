@@ -138,7 +138,7 @@ Kustomization outside that set, the reconcile is an apply that changes nothing.
 
 **Dependency requeues add more reconcile attempts than the applies do.** When `prod` moves,
 a Kustomization whose dependency has not yet applied the new revision reads
-`DependencyNotReady`. It requeues every 10 seconds, the `--requeue-dependency` the flux role
+`DependencyNotReady`. It requeues every 5 seconds, the `--requeue-dependency` the flux role
 sets, until the dependency is Ready (*The timeout follows the chain*). Each attempt patches the
 Kustomization's status, but it builds nothing and applies nothing. The deepest chain ends
 requeue most, and a Kustomization with no `dependsOn` never requeues. The requeues are
@@ -593,12 +593,15 @@ step 1, or run them from another logged-in machine.
     ```
 
     If an arm PR must merge, it merges and promotes now, and the hold its verify leaves is
-    cleared in step 9.
+    cleared in step 9. The DR hold from the break-glass scenario would stop that promotion, so set
+    the hold to `none` for it.
 
 2. Settle the hold, then choose the revision. The root applies whatever `prod` names and
    adopts what the operator applied by hand, so every document below is rendered at `prod`'s
    commit. A reset moves `prod`, so the hold comes first. Read it with
    `gh variable get DEPLOY_HOLD -R DanielH2018/server`:
+    - **The DR hold** (`dr-restore`), which the first step of the break-glass scenario sets. Wait
+      until no run of the `promote` workflow is queued or in progress, then go on.
     - **No hold.** When it reads `none`, wait until no run of the `promote` workflow is
       queued or in progress. Then set the DR hold with
       `gh variable set DEPLOY_HOLD --body dr-restore -R DanielH2018/server`. Without it, a
@@ -695,7 +698,7 @@ step 1, or run them from another logged-in machine.
     sudo .venv/bin/python -B scripts/diagnostics/storage_smoke.py
     ```
 
-7. Force the backupstore sync and wait for both targets to read available, as
+7. Wait for both targets to read available and for the first backupstore sync, as
    `docs/recovery/longhorn-disaster-recovery.md`'s step 3 says.
 
 8. Run the DR gates, then restore each volume and create its PV and PVC, as that document's
@@ -964,6 +967,11 @@ notification-controller posts on T:
   `prod`, and `verify` ignores any status on T updated more than a minute before that. A
   commit promoted a second time, after a hold on it was cleared, still carries the first
   promotion's statuses, and an old `failure` would otherwise hold it again at the first read.
+- **A second promotion of T resets those statuses.** Flux posts nothing for a result that
+  repeats its newest status on a commit, so `verify` would wait for a post that never comes.
+  Before the move, `tag` therefore posts `pending` for every `flux/` status on T, about one a
+  second. The first promotion of a commit has none to reset. A post that fails logs a warning
+  and does not stop the move.
 - **The verdict.** Every expected status `success` is `good`. Any `failure` or `error` is
   `failed`. A missing or `pending` status keeps the wait going and never reads as success, so
   the timeout ends it as `failed`, naming each name that had no `success`. *The timeout
@@ -1069,12 +1077,16 @@ every service, so its verdict covers no other change:
 
 - `decide` promotes the commits that merged before it, then the serial commit, then the ones that
   merged after. Each is a promotion of its own, and `settle` dispatches the next.
-- A commit before it that changes no deploy tag costs no promotion of its own.
+- When the newest commit before it changes no deploy tag against `prod`, `decide` promotes none
+  of them on their own. An older one would deploy a change that a later commit undid.
 - When a commit before it still has CI running or no bundle, `decide` waits up to 10 minutes for
   it (`serial.py:ISOLATE_WAIT_S`). After that, or when that commit's CI is red, the serial commit
   deploys with it, and `decide` prints which commits it carries.
 - A serial commit shares no verification through a superseding promotion either, unless the
   other commit changes no deploy tag.
+- Once a waiting commit's own promotion has failed, no commit deploys alone until `prod` passes
+  it. `decide` reads the failure from the commit's `homelab/promote-verdict` status and promotes
+  the newest eligible commit, because the fix merged after the commit it repairs.
 
 **A superseding promotion skips the wait.** With `promote.SUPERSEDE` on, a
 `decide` that finds a verification in flight may promote T over it instead of waiting, under
@@ -1153,7 +1165,8 @@ a `reconcile` that keeps failing.
 **Clearing a hold** is the operator's decision: set `DEPLOY_HOLD` back to `none` (*Publishing
 and promotion*), then dispatch `promote` with `-f sha=<master tip>`. An agent may run the clear
 once the operator approves its permission prompt. `decide` promotes the newest
-eligible commit.
+eligible commit, a fix that merged after the failed commit included. With no newer commit it
+promotes the failed one again.
 
 **A clear alone re-holds while a failed Job stands under an unchanged name.** Flux does not
 re-run a failed `<tag>-verify` Job, and the next promotion applies the same Job name, so the
@@ -1336,7 +1349,7 @@ only after its dependencies finish, so the wait sums five terms:
   name. A changed name on the path counts its own `timeout`. An unchanged ancestor counts no
   `timeout`: Flux still waits for it to reconcile T, but its apply changes nothing, and a
   healthy one passes its health check at once. Each edge on the path counts one
-  `--requeue-dependency` interval, 10 seconds. A Kustomization whose dependency is
+  `--requeue-dependency` interval, 5 seconds. A Kustomization whose dependency is
   not Ready requeues after that interval and no sooner. The walk covers every Kustomization in
   the bundle, so `cluster-vars` counts whenever it sits on the path.
 - **The queueing term.** The smaller of two bounds on when the last changed name, dependents
@@ -1928,7 +1941,7 @@ to `cluster/<tag>/` renames the Job and Flux runs it again before the change app
 - **The snapshot name** is `autodeploy-<tag>-<digest8>-<claim>-<token>`, the shape
   `volume-snapshot` writes. `<claim>` drops a leading `<tag>-`, and `<token>` is the UTC time
   the Job's pod starts. `volume-revert` reads these snapshots with
-  `volume_revert_sha=<digest8>`. The render fails when the longest name could pass 63 bytes,
+  `--sha <digest8>`. The render fails when the longest name could pass 63 bytes,
   and the Job checks again before it creates anything.
 - **The same version keeps its snapshot.** When a volume's newest `autodeploy-<tag>-` snapshot is
   ready and carries this `digest8`, the Job keeps it, and creates and prunes nothing for that
@@ -1988,9 +2001,12 @@ from. The Job's exit is the `flux/soak` status.
   changes on every commit. `digests.json` records `soak` over a render at an all-zero SHA, so a
   docs-only commit still has an empty changed set. `homelab_render.py cluster --revision`
   names R, and defaults to the checkout's `HEAD`, which the publish job pins.
-- **W.** The Job first waits W, 90 s past the last Ready pod, whatever R changes. That is one
-  60 s scrape and two 15 s rule evaluations, so a fault present at the last Ready is a pending
-  alert when W ends. The operator chose it on 2026-12-25
+- **W.** The Job first waits W, 90 s past the last Ready, whatever R changes. The last Ready is
+  the later of two times: when the last pod R created became Ready, and when the last
+  Kustomization R changed directly became Ready. The second covers a change that restarts no
+  pod, such as an alert rule or a NetworkPolicy. A Kustomization in the set through its
+  `dependsOn` chain alone does not count. W is one 60 s scrape and two 15 s rule evaluations,
+  so a fault present at the last Ready is a pending alert when W ends. The operator chose it on 2026-12-25
   (`flux_soak.py:SCRAPE_AND_EVAL_SECONDS`, `DECIDED:`). They accepted the cost: a fault that
   starts after W pages but does not undo the deploy.
 - **Past W.** When W ends, the Job judges the pods and reads the alerts that can fail it. With
@@ -2000,8 +2016,7 @@ from. The Job's exit is the `flux/soak` status.
   each published tag to the longest `for:` among the critical or `verify="true"` rules under
   `k8s/roles/observability/files/rules/` that can fire for it, and to the namespaces its tag
   renders into. A rule with no static `service` label counts for every tag. The Job stops
-  waiting at the longest entry among the changed tags plus 90 s, counted from the last Ready
-  pod. That is at least 210 s, because `IngressProbeFailedCritical` counts for every tag at
+  waiting at the longest entry among the changed tags plus 90 s, counted from the last Ready. That is at least 210 s, because `IngressProbeFailedCritical` counts for every tag at
   `for: 2m`. An alert pending when W ends moves that limit to the end of its own hold
   (`flux_soak.py:wait_limit`). An alert still pending at the limit does not fail R. The operator
   chose this rule on 2026-12-24 (`flux_soak.py:next_pause`, `DECIDED:`).

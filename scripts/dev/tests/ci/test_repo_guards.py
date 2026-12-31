@@ -3,6 +3,7 @@
 Run: uv run pytest scripts/dev/tests/ci/test_repo_guards.py
 """
 
+import json
 import subprocess
 
 import pytest
@@ -10,6 +11,7 @@ from dev import repo_guards
 from dev.affected_lib.table import Selection
 from dev.repo_guards import GUARDS
 from lib.repo_paths import REPO
+from lib.suite_tables import weights_path
 
 
 def test_every_guard_exists_and_the_list_covers_every_hook_file():
@@ -85,7 +87,9 @@ EVERYTHING = Selection([], True, "no table")
 
 def run_guards(run, advice=lambda: "", selection=EVERYTHING):
     """`repo_guards.run_guards` with a fake `run`, no advice and a fixed selection."""
-    return repo_guards.run_guards(run, advice, lambda base: selection)
+    return repo_guards.run_guards(
+        run, advice, lambda base: selection, lambda modules: frozenset()
+    )
 
 
 @pytest.mark.parametrize("code", [0, 1])
@@ -105,6 +109,42 @@ def test_a_selection_keeps_the_guards_that_hold_its_modules():
     outside = "scripts/dev/tests/ci/test_repo_guards.py"
     modules = [outside, node.split("::")[0], held]
     assert repo_guards.affected_guards(Selection(modules, False, "")) == (held, node)
+
+
+def test_a_quick_module_runs_whole_and_the_slow_one_is_counted_as_left_to_ci(capsys):
+    (node, sibling) = [
+        g
+        for g in GUARDS
+        if "::test_the_hook_matches" in g or "::test_every_path_the_hook" in g
+    ]
+    module = node.split("::")[0]
+    outside, slow = "k8s/roles/a/tests/test_quick.py", "k8s/roles/a/tests/test_slow.py"
+    selection = Selection([outside, slow, module], False, "")
+    calls = []
+    repo_guards.run_guards(
+        fake_run(calls=calls),
+        lambda: "",
+        lambda base: selection,
+        lambda modules: frozenset({outside, module}),
+    )
+    (argv,) = [argv for argv, _ in calls if "pytest" in argv]
+    assert argv[-2:] == [outside, module]
+    assert not {node, sibling, slow} & set(argv)
+    assert "1 of 3 selected modules run only in CI" in capsys.readouterr().out
+
+
+def test_a_module_is_quick_by_its_runner_weight_and_never_in_a_batch(tmp_path):
+    modules = ["a/test_edge.py", "a/test_over.py"]
+    assert repo_guards.quick_modules(modules, tmp_path) == frozenset()
+    table = weights_path(tmp_path)
+    table.parent.mkdir(parents=True)
+    limit = repo_guards.QUICK_SECONDS
+    table.write_text(json.dumps(dict(zip(modules, (limit, limit + 0.1), strict=True))))
+    assert repo_guards.quick_modules(modules, tmp_path) == {"a/test_edge.py"}
+    brief = tmp_path / repo_guards.BATCH_BRIEF
+    brief.parent.mkdir()
+    brief.write_text("")
+    assert repo_guards.quick_modules(modules, tmp_path) == frozenset()
 
 
 def test_a_branch_that_affects_no_guard_runs_the_ci_checks_alone():

@@ -45,8 +45,8 @@ Merging parks nothing: see *After merging the pin* below.
 1. Pass the gates.
 2. Record pre-upgrade state.
 3. Merge the pin. SUC upgrades daniel-box, then daniel-server, then daniel-pi5. The pin writes no `manual_plane`
-   line. Merge a **minor** bump just after a cluster snapshot (*When to merge a minor
-   bump*).
+   line. Take a cluster snapshot just before you merge a **minor** bump (*Before you merge a
+   minor bump*).
 4. Verify the server by its node label and version.
 5. Verify the agent by its node label and version.
 
@@ -89,18 +89,24 @@ bump moves those within a minor. A **minor** bump additionally needs Longhorn's 
 checked, and Longhorn upgraded on its own ladder first — that is `docs/recovery/upgrades/longhorn-upgrade.md`, a
 separate procedure with a separate pin (`k3s_longhorn_version`).
 
-## When to merge a minor bump
+## Before you merge a minor bump
 
-Merge a minor bump within an hour of a cluster snapshot. A minor cannot be downgraded, so a
-failed one goes back through `docs/recovery/k3s-etcd-restore.md`, and every change the cluster
-made after the snapshot is lost. k3s takes one at 00:00 and at 12:00 UTC, which is
-`etcd-snapshot-schedule-cron` in `hosts/components/k3s-server/component.yml`. To check that the
-newest one finished, read its time and its `READY` column:
+A minor cannot be downgraded, so a failed one goes back through `docs/recovery/k3s-etcd-restore.md`,
+and every change the cluster made after the snapshot is lost. Take a snapshot on the spot
+(**operator-only**), read its name, and run the gates of the restore on it. Merge when they pass:
 
 ```bash
+sudo k3s etcd-snapshot save
 kubectl get etcdsnapshotfiles.k3s.cattle.io --sort-by=.status.creationTime \
-  -o custom-columns=NAME:.metadata.name,CREATED:.status.creationTime,READY:.status.readyToUse
+  -o custom-columns=NAME:.spec.snapshotName,LOCATION:.spec.location,READY:.status.readyToUse \
+  | tail -2
+uv run python scripts/deploy_tools/runbook_gates.py etcd-restore <snapshot-name>
 ```
+
+[The Ubuntu upgrade page](ubuntu-upgrade.md) explains what the save prints. Nothing prunes a snapshot
+taken by hand. A week after the upgrade, delete it with
+`sudo k3s etcd-snapshot delete <snapshot-name>`. R2 refuses the delete of its copy for the first 7
+days.
 
 A patch bump can merge at any time, because a node can go back to the older patch by hand
 (*Rollback*).
@@ -359,8 +365,8 @@ downgrading the control plane, and a stored-object schema written by the newer a
 readable by the older one. For a minor bump the recovery path is `docs/recovery/k3s-etcd-restore.md`, not a
 re-pin.
 
-k3s takes automatic etcd snapshots (the cluster runs with `--cluster-init`). *When to merge a minor
-bump* has the command that shows the newest one.
+k3s takes automatic etcd snapshots (the cluster runs with `--cluster-init`). *Before you merge a minor
+bump* has the command that lists the newest.
 
 ## Pause and resume
 
