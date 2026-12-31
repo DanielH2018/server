@@ -1,4 +1,4 @@
-# HAND-MAINTAINED tripwire — hand-declared, like sanctioned_writers.yml.
+# HAND-MAINTAINED tripwire — the ONLY hand-declared state-model file.
 # CI fails if an automation/script writes one of these 3 override booleans without
 # being listed here (forces a conscious 'touching shared coordination state' ack).
 input_boolean.bedroom_fan_manual:
