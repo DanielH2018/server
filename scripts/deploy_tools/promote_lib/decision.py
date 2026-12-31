@@ -35,8 +35,7 @@ class Decision:
             Empty on the first run.
         no_reset: the forward-only tags T changes against `last-good`. When any is named, a
             failed verification writes DEPLOY_HOLD as T's SHA alone and leaves `prod` on T.
-        stateful: the snapshot roles whose data version T changes against `last-good`
-            (`stateful.record`). When any is named, a
+        stateful: the snapshot roles T changes against `last-good`. When any is named, a
             failed verification writes DEPLOY_HOLD as `<T> stateful=<names>` and leaves
             `prod` on T, whatever `no_reset` says. On a lost settle, `no_reset` and
             `stateful` name what `prod` changes against `last-good`, for `reconcile`.
@@ -108,8 +107,7 @@ def _promotion(
     forward-only tags T changes against `last-good` (`forward_only.no_reset_names`), which
     reads `last-good`'s bundle only when `last-good` and `prod` name different digests. And it
     records `prod`'s statuses for `verify`'s excuse (`verify.prior_statuses`), before the move.
-    And it names the snapshot roles whose data T may migrate, against the same bundle
-    (`stateful.record`).
+    And it names the snapshot roles T changes against the same bundle (`stateful.record`).
     When T `supersedes` P's verification in flight (D7.5), T's changed set, its record of
     statuses and its reboot-window timeout are taken against `last-good` rather than `prod`,
     so `verify` covers P's changes and T's.
@@ -146,7 +144,12 @@ def _promotion(
     no_reset = forward_only.no_reset_names(
         forward_only.changed_tags(target_digests, base), flagged
     )
-    record = stateful.record(target_bundle, base_bundle, digest)
+    record = stateful.record(
+        target_bundle,
+        target_digests,
+        verify.bundle_digests(base_bundle) if base_bundle is not None else None,
+        digest,
+    )
     recorded: Mapping[str, str] = {}
     if against_commit is not None and against is not None:
         recorded = verify.prior_statuses(
@@ -196,7 +199,7 @@ def _lost_settle(reads: Reads, settled: verify.Settled) -> Decision:
             flagged |= reads.forward_only(reads.last_good_commit())
         prod_digests = verify.bundle_digests(prod_bundle)
         base = verify.bundle_digests(base_bundle) if base_bundle is not None else None
-        record = stateful.record(prod_bundle, base_bundle, digest)
+        record = stateful.record(prod_bundle, prod_digests, base, digest)
     except READ_ERRORS as err:
         return Decision(
             "error",
@@ -204,7 +207,7 @@ def _lost_settle(reads: Reads, settled: verify.Settled) -> Decision:
             f"settle, and reading what {commit} changes against last-good, for reconcile's "
             f"hold, failed: {err}. The next run reads it again. Until one succeeds the hold's "
             f"form is unknown, so do not reset prod (operator-only) before checking whether "
-            f"{commit} changes a snapshot role's version or a forward-only tag",
+            f"{commit} changes a snapshot role or a forward-only tag",
         )
     no_reset = forward_only.no_reset_names(
         forward_only.changed_tags(prod_digests, base or {}), flagged

@@ -49,7 +49,7 @@ Find the value in this table, do what its row says, then clear.
 |---|---|---|
 | `<commit> failed=<names>` | Yes, to `last-good`. Not when the reset itself failed. | Read why the named parts failed. Land a fix or a revert (*Undo a change*). For a cause outside the commit, repair it, then see *A failed deploy Job*. |
 | `<commit> unverified` | The check ended with no verdict. `probe.py landing` shows whether `prod` is `last-good`. | When `prod` is not `last-good`, dispatch [the reset](#the-reset-input) first (**operator-only**). Then clear. |
-| `<commit> stateful=<names>` | No. The commit gives a snapshot role a new version, so a reset could put the old version on changed data. | Work [the revert runbook](../recovery/drills/volume-snapshot-drills.md#choosing-the-branch). Its last step clears the hold. |
+| `<commit> stateful=<names>` | No. The commit changes a service with a snapshot role, so a reset could put the old version on changed data. | Work [the revert runbook](../recovery/drills/volume-snapshot-drills.md#choosing-the-branch). Its last step clears the hold. |
 | `<commit>` alone | No. A [forward-only tag](#forward-only-tags) failed, or its gate refused the commit before anything moved. | Fix forward. Never revert. |
 | `<commit> suspended-changed=<tags>` | Nothing moved. | Merge a commit that reverts the change or resumes the tag, then clear. A clear without one holds again. |
 | A word that someone set | Nothing moved. | Ask whoever set it. Before you resume a suspended tag, follow [Break Glass](../recovery/break-glass.md#before-you-clear-deploy_hold-or-resume-a-suspended-tag). |
@@ -130,8 +130,8 @@ Dispatching it is **operator-only**.
 gh workflow run promote.yml -R DanielH2018/server --ref master -f reset_to_last_good=true
 ```
 
-- **Never reset across a snapshot role with a new version, or a changed forward-only tag.** The old
-  version would meet data that the new one may have changed. The reset does not check this.
+- **Never reset across a changed snapshot role or a changed forward-only tag.** The old version
+  would meet data that the new one may have changed. The reset does not check this.
 - **It refuses without a hold**, because the next promotion would move `prod` forward again.
 - **It refuses while a run is between its move of `prod` and its verdict.** The refusal names
   `prod`'s commit and the running `promote` runs. Wait for that run's `settle`, or cancel it with
@@ -989,8 +989,8 @@ of a promotion, and the header of `.github/workflows/promote.yml` describes ever
 1. `verify` runs `promote.py verify <target>` with `contents: read` and `statuses: read`, and
    prints `good` or `failed` (*Verification*).
 1. `settle` checks out no repository code. It moves `last-good` on `good`, and otherwise
-   writes the hold and resets `prod`, unless the target changes a forward-only tag or gives a
-   snapshot role a new version. Then it reads CI's green push runs on master, newest
+   writes the hold and resets `prod`, unless the target changes a forward-only tag or a
+   snapshot role. Then it reads CI's green push runs on master, newest
    first. When the newest is for a commit newer than the target, `settle`
    dispatches `promote` again with `-f sha=<that commit>`. The job token makes the dispatch,
    under `actions: write`, which only `settle` and `reconcile` hold. A run whose `tag` found `prod`
@@ -1137,25 +1137,17 @@ vendored file lacks.
 ### Snapshot roles hold without a reset
 
 A reset after a failed update would put the old image on data the failed image may have migrated.
-`promote` runs in CI and cannot reach Longhorn. So a failed revision that gives a snapshot role a
-new version holds without a reset (`scripts/deploy_tools/promote_lib/stateful.py`). One that changes
-only the role's settings is reset, because the same version reads the same data. The operator ruled
-on 2026-10-17 that any change to a snapshot role holds, and approved this narrower form on
-2026-12-31.
+`promote` runs in CI and cannot reach Longhorn. So a failed revision that changes a snapshot role
+holds without a reset (`scripts/deploy_tools/promote_lib/stateful.py`).
 
-- **A snapshot role** is a tag that renders a `<tag>-snapshot` Job. It counts when its data version
-  differs between the commit's bundle and `last-good`'s.
-- **The data version** is every image its workloads run, every claim it renders or snapshots, and its
-  `homelab/data-version` annotation. The annotation names a version that no image names, such as
-  Jellyfin's plugins.
-- **What it cannot tell counts too.** A role that `last-good` lacks counts, and so does every snapshot
-  role when `last-good`'s bundle cannot be read.
-- **A new version is enough.** A revision that gives sonarr a new image and breaks traefik holds
-  without a reset too, and traefik stays broken until the operator acts.
+- **A snapshot role** is a tag that renders a `<tag>-snapshot` Job. It counts when its `own`
+  digest in `digests.json` differs between the commit and `last-good`.
+- **A changed role is enough.** A revision that changes sonarr and breaks traefik holds without a
+  reset too, and traefik stays broken until the operator acts.
 - **The hold** reads `<commit> stateful=<names>`, with `unverified` when `verify` named nothing.
   It wins over the forward-only form.
 - **The post.** `promote.py hold` sends it to the Discord alert channel. It names every changed
-  tag and failed name, and prints the revert commands for each role in `stateful`.
+  tag and failed name, and prints the revert commands for each changed snapshot role.
 - **The way out** is **operator-only**:
   [the revert runbook](../recovery/drills/volume-snapshot-drills.md), then a clear of
   `DEPLOY_HOLD`.

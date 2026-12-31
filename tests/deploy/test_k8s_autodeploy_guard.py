@@ -6,30 +6,18 @@ probes and on batch workloads are test_k8s_autodeploy_rollout_gates.py and
 test_k8s_autodeploy_batch_gates.py.
 """
 
-import json
-
-import pytest
 from _autodeploy import (
     _K8S_ROLES,
     _auto_deployable,
     _role_defaults,
     _roles,
 )
-from _k8s_render import rendered_role_texts
 from _role_census import role_dirs
 from _autodeploy_claims import (
     _claim_name_refs,
     _migrating_state,
     _rendered_pvc_claims,
     _snapshot_pvcs,
-)
-from deploy_tools.promote_lib import stateful
-from deploy_tools.promote_lib.verify_promotion import DIGESTS_FILE
-from renderer.renderer_lib.bundle import CLUSTER_DIR
-from renderer.renderer_lib.snapshot import (
-    DATA_VERSION,
-    SnapshotClaim,
-    snapshot_files,
 )
 
 
@@ -48,7 +36,6 @@ def test_snapshot_pvc_declarations_match_rendered_claims() -> None:
     """
     declared = {role.name: _snapshot_pvcs(role) for role in _roles()}
     assert declared["prowlarr"] == {"prowlarr-config"}
-    assert declared["authelia"] == {"authelia-config"}
     not_rendered = {
         name: sorted(missing)
         for name, claims in declared.items()
@@ -71,71 +58,6 @@ def test_auto_deployable_migrating_state_roles_declare_snapshot_pvcs() -> None:
         "k8s_autodeploy_snapshot_pvcs, so a bad image swap can migrate the volume with no "
         f"pre-apply recovery point: {offenders}"
     )
-
-
-def test_a_snapshot_role_names_every_version_that_shapes_its_data() -> None:
-    """A version a snapshot role pins is in an image or in the `DATA_VERSION` annotation.
-
-    `promote` compares those two to decide whether a failed revision may have migrated the data.
-    A plugin pinned in a start script alone would read as a settings change, and be reset.
-    """
-    pins = {
-        (role.name, key): str(value)
-        for role in _roles()
-        if _snapshot_pvcs(role)
-        for key, value in _role_defaults(role).items()
-        if key.endswith("_version")
-    }
-    assert ("jellyfin", "jellyfin_k8s_anisync_version") in pins
-    named = {
-        name: "\n".join(
-            line
-            for _, _, text in rendered_role_texts(name)
-            for line in text.splitlines()
-            if DATA_VERSION in line or line.lstrip(" -").startswith("image:")
-        )
-        for name, _ in pins
-    }
-    hidden = [
-        key for (name, key), version in pins.items() if version not in named[name]
-    ]
-    assert not hidden, (
-        f"pinned outside every image and the {DATA_VERSION} annotation: {hidden}"
-    )
-
-
-@pytest.mark.parametrize(
-    ("setting", "held"),
-    [("authelia_k8s_image", ["authelia"]), ("authelia_k8s_cookie_name", [])],
-    ids=["version", "setting"],
-)
-def test_authelia_holds_without_a_reset_only_on_a_new_version(
-    setting: str, held: list[str]
-) -> None:
-    role = _K8S_ROLES / "authelia"
-    value = str(_role_defaults(role)[setting])
-
-    def bundle(own: str, new: str) -> dict[str, bytes]:
-        files = {
-            f"{CLUSTER_DIR}/authelia/{name}": text.replace(value, new).encode()
-            for _, name, text in rendered_role_texts("authelia")
-        }
-        claims = {c: SnapshotClaim("default", "app:1") for c in _snapshot_pvcs(role)}
-        job = snapshot_files(
-            "authelia", own * 8, claims, "img:1", 3, 600, 5, 540, {"s.py": ""}
-        )
-        files |= {
-            f"{CLUSTER_DIR}/authelia-snapshot/{name}": text.encode()
-            for name, text in job.items()
-        }
-        digests = {"authelia": {"own": own, "footprint": own}}
-        return files | {DIGESTS_FILE: json.dumps(digests).encode()}
-
-    before, after = bundle("a", value), bundle("b", "changed")
-    assert any(
-        before[name] != after[name] for name in before if "/authelia/" in name
-    ), f"{setting} is not in the render"
-    assert list(stateful.record(after, before, "")["stateful"]) == held
 
 
 def test_auto_deployable_roles_account_for_every_claim_they_mount() -> None:

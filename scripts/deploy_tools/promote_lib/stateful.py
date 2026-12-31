@@ -1,8 +1,8 @@
 """The hold on a role that keeps state: the no-reset rule in `decide`, and the post `promote.py hold` sends.
 
 THE NO-RESET RULE. In CI, `promote` cannot reach Longhorn, so resetting `prod` after a failed
-revision R would apply the old image onto data R may have migrated. So when R changes the data version
-of a snapshot role, a failed verification writes DEPLOY_HOLD as `<R> stateful=<names>`
+revision R would apply the old image onto data R may have migrated. So when R's changed tags
+include a snapshot role, a failed verification writes DEPLOY_HOLD as `<R> stateful=<names>`
 and leaves `prod` on R. `<names>` are the expected names that failed or timed out, and
 `unverified` when `verify` ended with no usable verdict. The value never takes C2's `failed=`
 form, and only the operator clears it. `settle` writes it
@@ -17,18 +17,13 @@ reset*, is the operator's view, and contracts.md C2 states it as *A hold without
   - A tag is a SNAPSHOT ROLE when R's bundle holds `cluster/<tag>-snapshot/job.yaml`, the Job
     D5.2a renders. Its `digest8` and claims come from that Job's `SNAPSHOT_DIGEST8` and
     `SNAPSHOT_CLAIMS`, so the post names exactly the snapshots the Job took or kept.
-  - A changed snapshot role is STATEFUL when its data version changed too (`_data_version`): an
-    image any of its workloads runs, a claim it renders or snapshots, or its
-    `snapshot.DATA_VERSION` annotation. The same versions with other settings read the same
-    data, so a reset is safe. A `last-good` bundle that is missing, unreadable or lacks the
-    role counts as changed.
-  - The TRIGGER is a stateful role, not a failed one. A revision that gives sonarr a new image
-    and breaks traefik holds without a reset too, because a reset would roll sonarr back onto
-    data R may have migrated.
+  - The TRIGGER is a changed snapshot role, not a failed one. A revision that changes a
+    snapshot role and breaks traefik holds without a reset too, because a reset would roll the
+    snapshot role back onto data R may have migrated.
 
 THE RECORD. `decide` computes it from R's bundle and `last-good`'s before `prod` moves, and
 writes it under `--bundle-dir` as STATEFUL_FILE beside the bundles. It holds every changed tag,
-each stateful role's `digest8` and claims, every snapshot role R renders, the soak Job's
+each changed snapshot role's `digest8` and claims, every snapshot role R renders, the soak Job's
 name when R renders one, and `sha-<R>`'s manifest digest, which `decide` read from GHCR.
 
 THE POST. `promote.py hold` runs in its own job after `settle`, once `settle` has written the
@@ -38,14 +33,15 @@ stateful hold. It posts to the deploy Discord channel:
     snapshot role or not, so the operator can pick the runbook's branch;
   - when `soak` failed, the soak Job's name and the read-only command that prints the
     services it named;
-  - for each stateful role, its `digest8`, each claim's snapshot prefix, and a command
+  - for each changed snapshot role, its `digest8`, each claim's snapshot prefix, and a command
     block in Branch 1's order: classify, two suspends, the `volume_revert.py` run, two
     resumes. Beside the classify command it prints `prod@sha256:<digest>`, the string a role
     that attempted R reads in `.status.lastAttemptedRevision`. CI cannot read the cluster, so
-    there is a block for EVERY stateful role, and the classify step picks which to revert.
+    there is a block for EVERY changed snapshot role, and the classify step picks which to
+    revert.
 Discord refuses a message over `forge.DISCORD_MAX` characters, so the header takes as many
 messages as its listings need, which a revision that changes every tag does, and then each
-stateful role takes one message, or two when its prefixes and its block together pass
+changed snapshot role takes one message, or two when its prefixes and its block together pass
 the limit. No line and no block is cut. Each block runs the revert once per claim namespace,
 and the header says when the revert script is not in the tree. Any failed send
 exits 1, so GitHub shows a red run.
@@ -72,7 +68,6 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-import yaml
 
 from lib import yaml_fast
 from lib.cli_help import ArgumentParser, error
@@ -82,10 +77,8 @@ from lib.repo_paths import REPO
 from deploy_tools import forge
 from deploy_tools.changed_set import own_digests
 from deploy_tools.promote_lib.prune import ReadError
-from deploy_tools.promote_lib.verify_promotion import VerifyVerdict, bundle_digests
+from deploy_tools.promote_lib.verify_promotion import VerifyVerdict
 from lib.tag_kinds import split_kind
-from renderer.renderer_lib.bundle import CLUSTER_DIR
-from renderer.renderer_lib.snapshot import DATA_VERSION
 
 STATEFUL_FILE = "stateful.json"
 SUSPENDED = "suspended-changed="
@@ -101,10 +94,6 @@ _SOAK_DIR = f"cluster/{SOAK}/"
 _SHA = re.compile(r"[0-9a-f]{40}")
 _NAMES = re.compile(r"[a-z0-9-]+(?:,[a-z0-9-]+)*")
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
-
-
-def _snapshot_job(tag: str) -> str:
-    return f"{CLUSTER_DIR}/{tag}-snapshot/job.yaml"
 
 
 def _jobs(raw: bytes) -> list[dict]:
@@ -163,51 +152,6 @@ def snapshot_roles(bundle: dict[str, bytes]) -> dict[str, dict]:
     return roles
 
 
-def _data_version(bundle: dict[str, bytes], tag: str) -> frozenset[tuple[str, str]]:
-    """What of `tag` in `bundle` decides which data its workloads can read, as (kind, value).
-
-    Raises:
-        yaml.YAMLError: a manifest of the tag is not YAML.
-        ReadError: its snapshot Job is unreadable (`snapshot_roles`).
-    """
-    found: set[tuple[str, str]] = set()
-
-    def walk(node: object) -> None:
-        if isinstance(node, dict):
-            meta = node.get("metadata")
-            if node.get("kind") == "PersistentVolumeClaim" and isinstance(meta, dict):
-                found.add(("claim", str(meta.get("name"))))
-            for key, value in node.items():
-                if key in ("image", DATA_VERSION) and isinstance(value, str):
-                    found.add((key, value))
-                walk(value)
-        elif isinstance(node, list):
-            for item in node:
-                walk(item)
-
-    for name in sorted(bundle):
-        if name.startswith(f"{CLUSTER_DIR}/{tag}/") and name.endswith(".yaml"):
-            for doc in yaml_fast.safe_load_all(bundle[name]):
-                walk(doc)
-    own = {n: raw for n, raw in bundle.items() if n == _snapshot_job(tag)}
-    for role in snapshot_roles(own).values():
-        found.update(("snapshot", claim["name"]) for claim in role["claims"])
-    return frozenset(found)
-
-
-def _same_data(
-    target: dict[str, bytes], base: dict[str, bytes] | None, tag: str
-) -> bool:
-    """Whether `tag` reads the same data in both bundles; False when `base` cannot say."""
-    if base is None or _snapshot_job(tag) not in base:
-        return False
-    try:
-        before = _data_version(base, tag)
-    except yaml.YAMLError, ReadError:
-        return False
-    return before == _data_version(target, tag)
-
-
 def soak_job(bundle: dict[str, bytes]) -> str:
     """The name of the soak Job R's bundle renders under `cluster/soak/`, or "" for none."""
     for name in sorted(bundle):
@@ -237,28 +181,28 @@ def changed_tags(target: object, base: object | None) -> tuple[list[str], str]:
 
 
 def record(
-    target: dict[str, bytes], base: dict[str, bytes] | None, digest: str
+    target: dict[str, bytes],
+    target_digests: object,
+    base_digests: object | None,
+    digest: str,
 ) -> dict:
     """The stateful record for R: what the post prints, and `stateful`, the roles that trigger.
 
     Args:
         target: R's bundle files.
-        base: `last-good`'s bundle files, or None when there is no `last-good`.
+        target_digests: R's parsed `digests.json`.
+        base_digests: `last-good`'s parsed `digests.json`, or None when there is none.
         digest: `sha-<R>`'s manifest digest, as `decide` read it from GHCR.
 
     Raises:
         ReadError: a snapshot Job in R's bundle is unreadable (`snapshot_roles`).
     """
     roles = snapshot_roles(target)
-    changed, widened = changed_tags(bundle_digests(target), bundle_digests(base))
+    changed, widened = changed_tags(target_digests, base_digests)
     if widened:
         # Unknown changes count every snapshot role as changed: the side that never resets.
         changed = sorted(set(changed) | set(roles))
-    stateful = [
-        tag
-        for tag in changed
-        if tag in roles and (widened or not _same_data(target, base, tag))
-    ]
+    stateful = sorted(set(changed) & set(roles))
     return {
         "digest": digest,
         "changed": changed,
@@ -289,8 +233,8 @@ class StatefulRecord:
         digest: `sha-<R>`'s manifest digest, `sha256:` and 64 hex.
         changed: every changed name, as `decide` sorted them.
         snapshot_roles: every snapshot role R's bundle renders.
-        stateful: each snapshot role whose data version changed, mapped to its `digest8` and
-            claims in `snapshot_roles`'s shape. Never empty.
+        stateful: each changed snapshot role, mapped to its `digest8` and claims in
+            `snapshot_roles`'s shape. Never empty.
         soak_job: the soak Job R's bundle renders, or "" for none.
         widened: why every name counts as changed, or "" when the digests decided it.
     """
@@ -351,7 +295,7 @@ def read(directory: Path) -> StatefulRecord:
     ):
         raise ValueError(f"{path}: a field does not have the shape `record` writes")
     if not stateful:
-        raise ValueError(f"{STATEFUL_FILE} names no stateful role")
+        raise ValueError(f"{STATEFUL_FILE} names no changed snapshot role")
     return StatefulRecord(
         digest=found["digest"],
         changed=tuple(found["changed"]),
@@ -382,7 +326,7 @@ def comparison(digest: str) -> str:
 
 
 def block(tag: str, role: dict, digest: str) -> str:
-    """One stateful role's commands, in Branch 1's order, as a fenced block."""
+    """One changed snapshot role's commands, in Branch 1's order, as a fenced block."""
     namespaces: dict[str, list[str]] = {}
     for claim in role["claims"]:
         namespaces.setdefault(claim["namespace"], []).append(claim["name"])
@@ -459,7 +403,7 @@ def messages(
     found: StatefulRecord,
     script_present: bool = True,
 ) -> list[str]:
-    """The post: the header, then one message per stateful role.
+    """The post: the header, then one message per changed snapshot role.
 
     The header takes as many messages as its listings need: a revision whose `changed` holds
     every tag must still post. A role whose prefixes and block together pass
@@ -485,8 +429,7 @@ def messages(
         failing = ["none named, because verify ended with no verdict"]
     header = [
         f"{marker} DEPLOY_HOLD set to `{hold}`. prod was NOT reset and stays on "
-        f"sha-{target}, because it changes the version or the claims of "
-        f"{', '.join(sorted(stateful))}.",
+        f"sha-{target}, because it changes the snapshot role(s) {', '.join(sorted(stateful))}.",
         *_listing("Changed tags", changed),
         *_listing("Failed or timed out", failing),
     ]
