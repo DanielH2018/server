@@ -16,7 +16,8 @@ Run: uv run pytest hosts/tests/host_checks/test_wired_gateway_check.py
 
 import re
 
-from _host_check_run import deadline, run_host_check
+from _host_packages import listed_deadline
+from _host_check_run import run_host_check
 from _host_packages import shipped_text
 from _shell_render import rendered_shell_text
 from lib.estate import Estate, host_vars
@@ -49,7 +50,7 @@ def _run(tmp_path, ping_rc: int) -> tuple[int, dict[str, str], str]:
 def test_a_reply_over_the_link_writes_success_1(tmp_path):
     code, series, argv = _run(tmp_path, ping_rc=0)
     assert (code, series["homelab_check_success"]) == (0, "1")
-    assert series["homelab_check_deadline_seconds"] == deadline(SCRIPT)
+    assert series["homelab_check_deadline_seconds"] == listed_deadline("wired-gateway")
     assert "-I eno1 10.0.0.1" in argv
 
 
@@ -75,5 +76,5 @@ def test_every_armed_timer_runs_three_times_per_deadline_on_its_own_link():
         [minutes] = re.findall(
             r"^OnCalendar=\*:0/(\d+)$", shipped_text(host, TIMER), re.M
         )
-        assert int(minutes) * 60 * 3 == int(deadline(SCRIPT)), host
+        assert int(minutes) * 60 * 3 == int(listed_deadline("wired-gateway")), host
         assert f"WIRED_LINK={link} " in shipped_text(host, SERVICE), host

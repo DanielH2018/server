@@ -185,6 +185,8 @@ def write_textfile(
         raise
 
 
+# The list of the checks the host package installs, with each one's deadline.
+CHECK_LIST = "/var/lib/node-exporter-textfile/homelab-expected-checks.prom"
 _CHECK_FAMILIES = (
     ("homelab_check_success", "1 when the check's last verdict was up, 0 when down."),
     (
@@ -202,12 +204,31 @@ _CHECK_FAMILIES = (
 )
 
 
+def _listed_deadline_s(check: str) -> int:
+    """The deadline of `check` in the installed list, which `CHECK_LIST` overrides.
+
+    Raises:
+        OSError: The list is unreadable or does not hold the check.
+    """
+    listed = os.environ.get("CHECK_LIST", CHECK_LIST)
+    prefix = f'homelab_check_expected_deadline_seconds{{check="{check}",'
+    try:
+        with open(listed, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError as exc:
+        raise OSError(f"no deadline for check {check} in {listed}: {exc}") from exc
+    for line in lines:
+        series, _, value = line.partition(" ")
+        if series.startswith(prefix) and value.isdigit():
+            return int(value)
+    raise OSError(f"no deadline for check {check} in {listed}")
+
+
 def write_check_textfile(
     path: str | os.PathLike[str],
     check: str,
     *,
     success: bool,
-    deadline_s: int,
     started: float,
     now: float | None = None,
     causes: tuple[str, ...] | list[str] = (),
@@ -215,16 +236,21 @@ def write_check_textfile(
 ) -> None:
     """Write the four `homelab_check_*` series for `check` to `path`, then each `detail` line.
 
+    The check's deadline is the one the installed list holds for it.
+
     A down verdict also writes one `homelab_check_detail` series per word of `causes`, which the
     check's alert prints. A word is a fixed one from the check, never free text or a file name.
 
-    The Python twin of `write_check_textfile` in homelab-check-lib.sh, with the same HELP and
+    The Python twin of `write_listed_check` in homelab-check-lib.sh, with the same HELP and
     TYPE lines. node-exporter merges a family across every textfile and drops each series whose
     file disagrees on HELP or TYPE, so a file that omits them loses all four series while its
-    mtime still reaches Prometheus. Raises what `write_textfile` raises.
+    mtime still reaches Prometheus.
+
+    Raises:
+        OSError: The list is unreadable or does not hold `check`, or the write failed.
     """
     now = time.time() if now is None else now
-    values = (int(success), int(now), deadline_s, int(now - started))
+    values = (int(success), int(now), _listed_deadline_s(check), int(now - started))
     lines = [
         line
         for (name, help_text), value in zip(_CHECK_FAMILIES, values, strict=True)

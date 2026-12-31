@@ -50,7 +50,6 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-DEADLINE_S={{ checks["ups-secondary-health"].deadline_s }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 
 UPSMON_CONF=/var/lib/homelab-secrets/etc/nut/upsmon.conf
@@ -95,10 +94,7 @@ fi
 # Unconditional: the durable record of the verdict message, which Loki keeps.
 # NOTICE, not INFO: journald caps MaxLevelStore=notice, dropping info lines before rsyslog.
 echo "status=${STATUS} ${MSG}" >&2
-recheck_if_down "$STATUS"
 
 # The textfile carries the verdict. A failed write logs.
-SUCCESS=0
-[[ "$STATUS" == "up" ]] && SUCCESS=1
-write_check_textfile ups-secondary-health "$SUCCESS" "$(date +%s)" "$DEADLINE_S" \
-  || echo "textfile write to ${TEXTFILE_DIR} failed (status=${STATUS})" >&2
+CHECK_FAIL_MSG="textfile write to ${TEXTFILE_DIR} failed (status=${STATUS})" \
+  finish_check ups-secondary-health "$STATUS" || :

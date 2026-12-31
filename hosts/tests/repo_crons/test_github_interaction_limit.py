@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 
+from _host_packages import installed_check_list
 from _helpers import load_defaults
 from _ruleset_drift import textfile_series
 from _shell_render import render_shell_script
@@ -98,6 +99,7 @@ def _run(
         **os.environ,
         "PATH": path_with(binstub),
         "TEXTFILE_DIR": str(textfile_dir),
+        "CHECK_LIST": installed_check_list(tmp_path),
     }
     proc = subprocess.run(
         ["bash", str(script)], env=env, capture_output=True, text=True, timeout=60
