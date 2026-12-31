@@ -86,8 +86,9 @@ each address CrowdSec banned. Both read lines the apps already write.
 
 - The log panels read the homelab Loki, which keeps a line for `loki_homelab_retention`
   (`k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_retention`). To keep these lines longer,
-  add a `retention_stream` entry for their containers in
-  `k8s/roles/loki-homelab/templates/config/loki.yaml.j2`, as the `k8s-audit` stream has.
+  add a `retention_stream` list to `limits_config` in
+  `k8s/roles/loki-homelab/templates/config/loki.yaml.j2`, with a `selector`, a `priority` and a
+  `period` for their containers.
 - Sonarr and Radarr log no line for an import that worked, and no *arr app logs its health changes.
   The media board reads health from exportarr's `<app>_system_health_issues` series instead.
 - The bans board holds visitors' addresses. Never copy a row into an issue, a pull request or a doc.

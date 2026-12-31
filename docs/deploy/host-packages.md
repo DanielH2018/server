@@ -725,7 +725,8 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     ```
 
 1. On a new cluster, skip this step, because k3s mints its own token at the first start and
-   writes it over this file. **To restore etcd**, put the server token in place, from
+   writes it over this file. **To restore etcd**, which only a surviving daniel-server calls for, put
+   the server token in place, from
    [the break-glass doc](../recovery/break-glass.md), item 2. Package files do not hold it.
    [The etcd restore doc](../recovery/k3s-etcd-restore.md) says why it must survive, and its
    restore commands hand the value to k3s:
@@ -774,10 +775,10 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     sudo test -s /etc/rancher/k3s/etcd-s3.env && echo rendered
     ```
 
-1. To restore etcd as well, do it now, while k3s is still stopped. Always restore it when
-   daniel-server survives, because the snapshot names the volume copies on its disk
+1. When daniel-server survives, restore etcd now, while k3s is still stopped, because the snapshot
+   names the volume copies on its disk
    ([the break-glass scenario](../recovery/break-glass.md#scenario-daniel-box-is-dead-daniel-server-survives)
-   has the order). A new disk holds no local
+   has the order). When both nodes are gone, skip this step. A new disk holds no local
    snapshot, so the restore reads R2. `homelab-secrets` renders
    `/etc/rancher/k3s/etcd-s3.env` from the host's secrets, and the package links it there. Follow
    *Restoring* in [the etcd restore doc](../recovery/k3s-etcd-restore.md), which also reads the config the
