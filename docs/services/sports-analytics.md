@@ -84,15 +84,17 @@ Grafana's "NFL season" board
   than 2 days ago and have no score. It turns red at 1, which catches an nflverse schedule that
   stopped updating while the nightly load still passes. It reads "no games loaded" when the
   season has no rows.
-- **Team EPA tiers** plots offensive EPA per play against defensive EPA prevented, so the best
-  teams sit top right. Hover a point for its team, because the chart cannot label points.
+- **Games** lists the season's games up to the week being played, newest week first: kickoff in
+  Central time, the model's home win probability, the spread, and the score once played. It starts
+  from `nfl.game`, so a game with no point spread still shows.
+- **Brier score, season** shows the model. A Brier score is the mean squared gap between
+  prediction and result. Lower is better, and a coin flip scores 0.25.
+- **Teams** lists each team's regular-season EPA per play on attack and in defence, the two added,
+  and the same sum over the team's last four games.
 - **QB leaderboard** ranks passers by QB EPA per pass play. A passer needs 10 pass plays per week
   the season has played. Click a name to see that player's weekly trend.
-- **Weekly target and carry share** and **Weekly PPR points** follow the chosen player.
-- **Team EPA per play by week** lists each offence's mean EPA in each week.
-- **Win probability: this week**, **last week's results** and **Brier score, season** show the
-  model. A Brier score is the mean squared gap between prediction and result. Lower is better,
-  and a coin flip scores 0.25.
+- **Weekly target and carry share**, **Weekly passing efficiency** and **Weekly PPR points** follow
+  the chosen player. The player list holds only players with PPR points in the season.
 
 Grafana is the only BI tool. Metabase is the candidate if the board hits a gap that matters.
 
