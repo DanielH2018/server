@@ -53,6 +53,7 @@ def turn_landing(landing, polls=(OPEN, MERGED), start=OPEN, **fakes_or_opts):
             "gh_stderr",
             "compare",
             "head_runs",
+            "pr_files",
         )
         if k in fakes_or_opts
     }

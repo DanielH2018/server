@@ -242,6 +242,12 @@ def test_a_flux_soak_success_on_r_settles():
     assert sim.sleeps == 2
 
 
+def test_once_only_the_soak_is_missing_the_wait_polls_every_10s_for_5_minutes():
+    sim = _soak_sim(soak={M: ["pending"] * 32 + ["success"]})
+    assert sim.wait().verdict == "settled"
+    assert sim.slept == [10] * 30 + [30] * 2
+
+
 @pytest.mark.parametrize("state", ["failure", "error"])
 def test_a_flux_soak_failure_on_r_ends_as_soak_failed_before_any_hold(state):
     sim = _soak_sim(soak={M: [state]})

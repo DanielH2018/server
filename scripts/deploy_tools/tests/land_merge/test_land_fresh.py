@@ -280,7 +280,7 @@ def test_land_runs_a_handed_over_turn_from_a_fresh_checkout_and_annotates_nothin
     tools, calls = build_tools(Fakes(fresh_rc=0))
     tools = dataclasses.replace(tools, gh_json=hand_over)
     opts = Options(pr="999", primary=PRIMARY, arm_merge=True, await_merge=True)
-    child = ["--pr", "999", "--arm-merge", "--await-merge", "--subject", "Kept"]
+    child = ["--pr", "999", "--arm-merge", "--await-merge", "--ci-timeout", "600"]
     assert land._land(opts, tools, None, child) == 0
     [handed] = [c for c in calls if c[0] == "fresh_landing"]
     assert handed[1][1] == child

@@ -269,8 +269,7 @@ contains `gh pr merge`, so it reaches the classifier as the single script invoca
 worktree-containment check already accepts.
 
 The arm is idempotent, so re-running after a `merge-conflict` or `merge-timeout` starts
-cleanly. `--subject` overrides the squash commit's subject; the PR's own title is used
-otherwise.
+cleanly. The PR's title is the squash commit's subject.
 
 **`land.sh` merges every PR directly, never arming GitHub's auto-merge.** The direct merge is
 pinned to the head SHA that `await_ci` read green and the landing policy checked. Auto-merge
@@ -377,6 +376,11 @@ jobs. Every landing that merges its PR directly takes the turn.
   drafts wait in the line for the next holder to stack. Otherwise each of them prints `a
   batch that tested PR #N was not green; it lands alone`, leaves the line and gets a run of
   its own.
+- A landing that formed no batch reads the line once more after it updates its branch and
+  before it marks its draft ready, because landings started together stand in the line just
+  after the first one read it (`merge._second_look`).
+- A landing that ends `pr-ci-red` converts its PR back to draft when it marked it ready, and
+  prints `converted PR #N back to draft`. Its fix push starts no run.
 - A draft that waits in line runs no tests on daniel-box. A trial from 2026-12-04 to
   2026-12-24 did that, and it flagged about 5% of the landings that failed in CI
   (`docs/internal/landing-architecture.md`, *Tried and removed: a waiting draft's tests
@@ -411,7 +415,9 @@ jobs. Every landing that merges its PR directly takes the turn.
   and master's run swept in full: 16 of 26 master runs on 2026-11-14 did. A green ready head
   that master moved past while it waited for the turn rejoins the same way once it takes the
   turn: the landing gives the turn back, prints `gave the landing turn back to wait in the line
-  as a draft`, and asks for it again as a draft (`merge.await_merge`).
+  as a draft`, and asks for it again as a draft (`merge.await_merge`). A PR whose first run
+  finished while the landing stood in line rejoins the same way when master changed a path it
+  changes.
 - A head the update would void or cannot make is left as it stands: a head GitHub reads as
   conflicting, one the landing policy admitted on an approval, and one `LAND_REQUIRE_HEAD`
   names. A refused update marks the PR ready again.
@@ -471,7 +477,8 @@ gate failed on the cancelled jobs. A cancelled run is no verdict, so `ci_stall.d
 counts a gate that `ci_verdict.gates_failed_by_cancellation` names like a skipped one.
 At least one gate must have skipped: a head whose runs were all cancelled is not a draft case.
 
-- The merge wait prints the cause on the first poll that reads such a head.
+- The merge wait prints the cause once such a head has stayed so for `stall.ANNOUNCE_AFTER_S` (30s).
+  A head the landing has just marked ready reads this way until GitHub registers its run.
 - Once the head has stayed so for `stall.GRACE_S` (180s), the wait reads the PR's
   draft state. A PR still a draft keeps waiting, because marking it ready starts its run.
 - A ready PR is converted to draft and back by the landing itself (`gh pr ready --undo <n>`,
@@ -533,10 +540,8 @@ every direct merge, and the landing waited about 75 minutes towards `merge-timeo
 
 **Under `LAND_REQUIRE_AUTHOR=<login>` the arm refuses a PR by any other author.**
 `renovate-agent-land@.service` sets it to `app/renovate`, so the unattended agent can only merge
-Renovate's PRs. `--any-author` lifts it for a session that is allowed to merge the
-PR; the unattended agent never passes it, because a `manual —` bump goes to a person through the
-digest. An interactive shell leaves the
-variable unset and never sees this.
+Renovate's PRs, and a `manual —` bump goes to a person through the digest. An interactive
+shell leaves the variable unset and never sees this.
 
 **A lander unit can set a landing policy, which `--arm-merge` checks before any merge call.**
 `land_lib/policy.py` owns the rules, and two settings switch them on.
@@ -560,7 +565,7 @@ bumps that a path list would refuse. With any of these but `LAND_APPROVER` set, 
 the landing, and a re-run checks the new head. `--verdict-file <path>` writes `PENDING`, then
 the landing's result line, its `LAND-RESULT:` line and a `cause=` line, for a unit to hand on to
 the agent that started it (`land_lib/outcome.py:VerdictFile`). A landing
-that sets neither setting is unchanged, and `--any-author` lifts neither.
+that sets neither setting is unchanged.
 `homelab-claude-land@<n>.service` (the `claude-code` component's template, shipped in the host
 packages of daniel-box and daniel-server) sets all four for the `claude` agent user's PRs, and a polkit rule lets that user
 start it and do nothing else. That user's profile sets `LAND_HANDOFF_UNIT=homelab-claude-land`,
@@ -618,8 +623,8 @@ The rule generalises: keep the prose out of the command string and inside a file
 ## The merge wait
 
 `--await-merge` polls the PR's state every 30s until it is merged and only then starts the
-landing. While the landing holds the landing turn, it polls every 10s instead
-(`docs/internal/landing-architecture.md`, *The holder polls every 10 s*). It reads the state, never the checks, so it is not hand-polling. Without it the session
+landing. While the landing holds the landing turn or stands in line for it, it polls every 10s
+instead (`docs/internal/landing-architecture.md`, *The holder and the line poll every 10 s*). It reads the state, never the checks, so it is not hand-polling. Without it the session
 has to notice the merge itself, which every landing on 2026-09-01 did with a hand-written
 `until MERGED` loop. A PR still open after 92 minutes exits `LAND_GAVE_UP`: it is not being merged, and the
 reason is on the PR. A landing that updates the branch waits 92 minutes more from the update,
@@ -804,7 +809,8 @@ A PR of documents and tests alone needs no render
 
 `land.sh` runs `promote_lib/wait.py:land_wait` on the merge commit. The wait never follows one
 `promote` run, because GitHub may evict a queued run and a later run may promote a newer commit.
-Instead it reads the cluster every 30 seconds:
+Instead it reads the cluster every 30 seconds, and every 10 seconds for at most 5 minutes
+once only the soak's status is missing (`promote_lib/wait.py:SOAK_POLL_S`):
 
 - **The changed set.** It waits on `homelab` and every Kustomization whose `footprint` differs
   between the merge commit's `digests.json` and the one on the newest published ancestor of its
@@ -911,7 +917,8 @@ flux-owned tag.
 `land-wait` reads the Kustomizations with the read-only `kubectl`, ancestry with
 `git merge-base --is-ancestor` in the primary checkout, `DEPLOY_HOLD` with
 `gh variable get`, and, once the tags have settled, R's `flux/soak` status. Each of the last
-two is one authenticated GitHub call per poll, at most 240 an hour. A read that fails keeps
+two is one authenticated GitHub call per poll, at most 240 an hour at the 30 s poll. The 10 s
+polls for the soak's status add at most 40 calls to a landing. A read that fails keeps
 the wait going, and an unreadable Kustomization list never reads as `settled`.
 
 `land.sh` runs from the primary checkout wherever you invoke it. One read asks about the primary:

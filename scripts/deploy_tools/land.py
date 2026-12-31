@@ -40,7 +40,7 @@ WITH ``LAND_HANDOFF_UNIT`` SET, THIS SCRIPT LANDS NOTHING ITSELF. The ``claude``
 profile sets it: that user cannot deploy, so land.sh starts ``<unit>@<pr>.service``,
 which lands the PR as the operator under the landing policy, and reports that landing's verdict
 and exit code as its own. ``--detach && cc-wait land <pr>`` works unchanged; ``--tags``,
-``--since``, ``--subject`` and ``--fresh`` are refused. The mechanics are ``land_lib/handoff.py``.
+``--since`` and ``--fresh`` are refused. The mechanics are ``land_lib/handoff.py``.
 
 WHAT THIS SCRIPT DOES NOT DO. It holds no check of its own: no health logic, no deploy
 staleness logic. promote and Flux apply every tag, `land_lib/health_gate.gate` owns the health

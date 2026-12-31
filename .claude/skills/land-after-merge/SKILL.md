@@ -95,8 +95,6 @@ pulls all of master, not just your commit, so a `--tags` override names your own
 
 ```bash
 ./scripts/deploy_tools/land.sh --pr <n> --tags sonarr,radarr ...   # gate these beside the changed set
-./scripts/deploy_tools/land.sh --pr <n> --any-author ...           # lift LAND_REQUIRE_AUTHOR
-./scripts/deploy_tools/land.sh --pr <n> --subject "..." ...        # override the squash subject
 ```
 
 **Without `--detach`, run it under `runlog`.** A backgrounded Bash call hands the script a
@@ -123,7 +121,9 @@ gh pr create --draft --fill --body-file <path>   # title from the commit, body f
 `--draft` is what lets the landing share a CI run. `ci.yml` runs no job on a draft, and
 `land.sh` marks the draft ready or tests it with the other drafts in line. A PR opened ready
 spends a full run at every push. Once it is green, its landing converts it back to draft and
-updates its branch when master has moved, so it then joins the line. Do not mark the draft ready
+updates its branch when master has moved, so it then joins the line. A landing that ends
+`pr-ci-red` converts the PR back to draft, so push the fix and run `land.sh` again: the push alone
+starts no CI run. Do not mark the draft ready
 yourself. When a PR has to show a CI result before anyone lands it, such as one waiting on
 the operator's review, `gh pr ready <n>` starts its run.
 

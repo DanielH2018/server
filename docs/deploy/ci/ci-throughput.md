@@ -408,7 +408,12 @@ it stands in the line (`stale_base.rejoin_line`). A PR that master moves past wh
 the turn gives the turn back once it takes it, and rejoins the line as a draft
 (`merge.await_merge`). It holds no turn for its run, and a holder can stack it. The landing
 updates the branch first, waits up to 60 s for GitHub to show the new head, and then marks the
-draft ready.
+draft ready. A PR that got its first run while the landing stood in line rejoins the same way when
+master changed a path it changes.
+
+A landing that ends `pr-ci-red` converts its PR back to draft when it marked it ready
+(`batch_github.back_to_draft`). The fix push then runs no job, and the next landing gives the PR
+one run at its turn. A fix pushed with no `land.sh` behind it gets no hosted run until one starts.
 
 A landing-code PR may be a batch member. To land one with no batch, use `LAND_BATCH=0`. A merge
 outside the turn during a batch's run breaks that batch.
@@ -443,15 +448,19 @@ it needs a head whose only run skipped.
   behind its own, up to six PRs with its own (`queue_machine.MAX_STACKED`, `land_lib/batch.py`).
   It builds the stack on GitHub (`land_lib/batch_stack.py`): a `queue/<its PR>` branch at master's
   tip, then one call to the `merges` endpoint for each head. It opens the batch's pull request and
-  waits for its run. On green it labels and merges its own PR. It then takes each member in the
-  order they were stacked: it labels the member, marks it ready, waits for the member's two short
-  jobs and squash-merges it. It writes `merged` into each member's place, and that member's own
-  landing then follows the deploy as it does for a merge made elsewhere.
+  waits for its run. On green it labels and merges its own PR. It then labels every member and
+  marks it ready, so their two short jobs run side by side, and takes the members in the order
+  they were stacked: it waits for each one's jobs and squash-merges it. It writes `merged` into
+  each member's place, and that member's own landing then follows the deploy as it does for a
+  merge made elsewhere.
+- **A second look at the line.** Landings started together stand in the line just after the first
+  of them read it. So a landing that formed no batch reads the line again after it updates its
+  branch and before it marks its draft ready, and batches the drafts that stand there
+  (`merge._second_look`).
 - **Who may be stacked.** A landing stacks only the heads it would have been allowed to land. It
   runs its own checks on each member, the landing policy included, and it stacks only landings of
   its own user. A PR that changes a forward-only pin's role joins no batch, because the
-  cluster-pin gate refuses a pin bump that shares its PR. A member merges under its PR's title,
-  whatever `--subject` its own landing was given.
+  cluster-pin gate refuses a pin bump that shares its PR. A member merges under its PR's title.
 - **Landing code.** A landing compares its own code with master once, when it forms the batch
   (`classify.code_lags_master`), not before each member's merge: until the last member merges,
   master moves only by the batch's own merges, and the batch's run tested those. A holder whose
@@ -463,13 +472,16 @@ it needs a head whose only run skipped.
   and both make the same tree. A head that conflicts with the PRs before it answers HTTP 409 and
   stays in the line.
 - **The label.** A labelled run on a head that carries a record skips every job and compares no
-  tree, so three rules hold it. A PR is labelled only by the landing that is about to merge it. It
-  is labelled only at the head the batch stacked and only while master is the commit that head was
-  stacked on, which for a member is the commit the PR before it merged as
-  (`stale_base.batch_tested`). A PR that was labelled and marked ready and then did not merge is
-  converted to draft and back with no label, which starts a full run, so no later landing merges
-  it on the skipped one. A member whose head moved, whose own landing left the line, or that
-  master moved under is never labelled, and it and the members after it land alone.
+  tree, so these rules hold it. A PR is labelled only by the landing that holds the turn and means
+  to merge it, and only at the head the batch stacked. A member is labelled only once the holder's
+  PR has merged and while master is that merge commit. It merges only while master is the commit it
+  was stacked on, which is the commit the PR before it merged as (`stale_base.batch_tested`). A PR
+  that was labelled and marked ready and then did not merge is converted to draft and back with no
+  label, which starts a full run, so no later landing merges it on the skipped one. A member that
+  fails a check, such as a moved head or a landing that left the line, does not merge, and neither
+  does any member after it. The operator ruled on 2026-12-31 that the members are labelled
+  together: a holder killed between those labels and the merges leaves members ready on a run that
+  tested them only behind each other, and master's own run tests what lands.
 - **A batch never fails a landing.** A batch that cannot be formed leaves the holder to land its
   own PR, and a failure while the members merge ends the batch and leaves the holder's deploy to
   go on. The members' merges come out of the two merge budgets `LAND_DEADLINE` already counts for
