@@ -34,9 +34,7 @@ _WORKLOAD_KINDS = {"Deployment", "StatefulSet", "DaemonSet"}
 PINNED_BY_VOLUME = {"jellyfin"}
 
 # A matcher that stopped matching names the member it lost.
-KNOWN_VIP_ROLES = frozenset(
-    {"jellyfin", "mosquitto", "pihole", "traefik", "valheim", "wg-easy"}
-)
+KNOWN_VIP_ROLES = frozenset({"jellyfin", "pihole", "traefik", "valheim", "wg-easy"})
 
 
 def announcing_nodes() -> set[str]:
