@@ -51,7 +51,6 @@ def test_the_lander_pins_land_sh_to_renovates_prs() -> None:
     check, and by `land.sh --arm-merge`, which reads LAND_REQUIRE_AUTHOR from the lander's
     unit. The login must be gh's spelling of Renovate, the one `renovate_identity` owns and the
     wrapper's census and the lander's check both read."""
-    # fact: hosts/components/renovate-agent/CLAUDE.md#Autonomous-role contract (it merges and deploys with no human in the loop)
     envs = directive(render("renovate-agent-land@.service.j2"), "Environment")
     required = [e for e in envs if e.startswith("LAND_REQUIRE_AUTHOR=")]
     assert required, "the unit sets no LAND_REQUIRE_AUTHOR"
@@ -205,7 +204,6 @@ def test_the_session_rule_admits_only_starting_the_session_unit() -> None:
 )
 def test_an_inventory_value_moves_no_cap(template: str) -> None:
     """A PR that edits only host_vars must not raise a cap or widen the permission mode."""
-    # fact: hosts/components/renovate-agent/CLAUDE.md#Autonomous-role contract (it merges and deploys with no human in the loop)
     moved = {
         "renovate_agent_max_prs": 97,
         "renovate_agent_model": "moved-model",
@@ -222,7 +220,6 @@ def test_an_inventory_value_moves_no_cap(template: str) -> None:
 
 def test_the_daily_run_starts_after_renovates_window_and_the_reboots() -> None:
     """An earlier start misses PRs still in CI, and on Sunday its landings cannot promote."""
-    # fact: hosts/components/renovate-agent/CLAUDE.md#Autonomous-role contract (it merges and deploys with no human in the loop)
     found = re.fullmatch(
         r"\*-\*-\* (\d\d):(\d\d):00 UTC", SPEC["checks"][NAME]["on_calendar"]
     )

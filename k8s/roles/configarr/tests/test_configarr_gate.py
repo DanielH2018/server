@@ -126,7 +126,6 @@ def _sync_rule_job_names() -> set[str]:
 
 
 def test_the_reconcile_gate_is_a_rerun_safe_mutation_the_sync_rules_count(rendered):
-    # fact: k8s/roles/configarr/CLAUDE.md#How the role runs: a nightly CronJob, a gate Job per revision, and the alert rules that judge the sync
     job = _gate(rendered, "configarr")
     assert job["metadata"]["name"].startswith(f"configarr{GATE_INFIX}")
     assert job["metadata"]["annotations"] == {
@@ -167,7 +166,6 @@ def test_the_reconcile_waits_for_both_arrs_to_read_ready(tmp_path):
 
 
 def test_a_second_sync_reports_no_change(rendered):
-    # fact: k8s/roles/configarr/CLAUDE.md#How the role runs: a nightly CronJob, a gate Job per revision, and the alert rules that judge the sync
     config = _config(rendered)
     # Non-vacuity: the render carries the local and hand-made definitions and both instances.
     names = {d["name"] for d in config["customFormatDefinitions"]}
@@ -177,7 +175,6 @@ def test_a_second_sync_reports_no_change(rendered):
 
 
 def test_every_synced_profile_rejects_the_fake_remux_groups(rendered):
-    # fact: k8s/roles/configarr/CLAUDE.md#Scope: Configarr owns every custom format in Sonarr, the Anime profile's shape and every Sonarr profile's sizes
     config = _config(rendered)
     scored = {
         (arr, target["name"], target["score"])
@@ -215,7 +212,6 @@ _NOT_RAW_TV = (
 
 
 def test_a_raw_tv_recording_is_rejected_and_a_subtitled_release_is_not(rendered):
-    # fact: k8s/roles/configarr/CLAUDE.md#Scope: Configarr owns every custom format in Sonarr, the Anime profile's shape and every Sonarr profile's sizes
     config = _config(rendered)
     [definition] = [
         d
@@ -344,7 +340,6 @@ def test_the_film_language_is_set_on_the_profile_the_guide_include_creates(rende
 def test_sonarr_sizes_come_from_the_series_preset_and_anime_from_the_anime_preset(
     rendered,
 ):
-    # fact: k8s/roles/configarr/CLAUDE.md#Scope: Configarr owns every custom format in Sonarr, the Anime profile's shape and every Sonarr profile's sizes
     series = _config(rendered)["sonarr"]["series"]
     assert series["quality_definition"] == {"type": "series"}
     profiles = series.get("quality_profiles") or []
@@ -357,7 +352,6 @@ def test_sonarr_sizes_come_from_the_series_preset_and_anime_from_the_anime_prese
 def test_the_anime_floor_rejects_a_negative_score_and_a_hand_set_score_survives(
     rendered,
 ):
-    # fact: k8s/roles/configarr/CLAUDE.md#Scope: Configarr owns every custom format in Sonarr, the Anime profile's shape and every Sonarr profile's sizes
     [anime] = _config(rendered)["sonarr"]["series"]["quality_profiles"]
     assert anime["min_format_score"] == 0
     assert anime["reset_unmatched_scores"] == {"enabled": False}

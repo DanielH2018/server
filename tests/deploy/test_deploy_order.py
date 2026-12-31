@@ -37,9 +37,6 @@ DOCUMENTED_ORDERINGS = {
     ("before", "after"), sorted(DOCUMENTED_ORDERINGS), ids=lambda s: s
 )
 def test_a_documented_ordering_is_declared_on_the_entry(before, after):
-    # fact: k8s/roles/mosquitto/CLAUDE.md#At a glance
-    # fact: k8s/roles/media-volume/CLAUDE.md#At a glance
-    # fact: k8s/roles/game-stats/CLAUDE.md#At a glance
     entries = {entry["name"]: entry for entry in k8s_services(K8S_SERVICES)}
     assert before in entries[after].get("depends_on", []), (
         f"{after}'s containers_list entry declares no `depends_on: [{before}]`; "

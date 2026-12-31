@@ -122,7 +122,6 @@ def test_fields_the_app_holds_survive_the_rewrite() -> None:
 
 
 def test_a_fallback_quality_ranks_below_every_allowed_quality() -> None:
-    # fact: k8s/roles/lidarr/CLAUDE.md#The seed Job owns the quality and release profiles, and Lidarr has no Opus tier by the operator's ruling
     body = declare(_profile("Standard", 3), STANDARD)
     ranked = [i["quality"]["name"] for i in body["items"] if i["allowed"]]
     assert ranked[0] == "FLAC"

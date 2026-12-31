@@ -76,7 +76,6 @@ def test_a_landing_whose_pr_cannot_be_read_stands_in_the_single_task_lane_is_cle
 def test_the_status_ranks_a_single_task_landing_before_an_older_bulk_one_and_marks_it(
     tmp_path,
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     records = tmp_path / line.DIR_NAME
     for pr in ("10", "20"):
         _landing(records, pr, "daniel-box", [(State.QUEUED, NOW - 60)])

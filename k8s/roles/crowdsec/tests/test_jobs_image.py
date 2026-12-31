@@ -250,7 +250,6 @@ def _run_in_engine_image(docker, data, etc, *command) -> subprocess.CompletedPro
 def test_the_lapi_register_init_runs_against_a_fresh_database_with_no_lapi(
     docker, crowdsec_image, tmp_path, record_property
 ):
-    # fact: k8s/roles/crowdsec/CLAUDE.md#The `lapi-register` initContainer holds the LAPI down if it fails
     # The pod's /etc/crowdsec holds the seed and no config.yaml when lapi-register runs; cscli opens
     # profiles.yaml before any `machines` command.
     etc = tmp_path / "etc"
@@ -385,7 +384,6 @@ def _wait_until(docker, name, *command) -> str:
 def test_the_engine_and_a_non_root_reader_start_and_parse_with_no_internet(
     docker, crowdsec_image, cut_off_network, tmp_path
 ):
-    # fact: k8s/roles/crowdsec/CLAUDE.md#One image runs every CrowdSec container, and its baked rules let it start with no internet
     machine = {"AGENT_USERNAME": "reader", "AGENT_PASSWORD": "a-test-password-0"}
     configs = {}
     for name in ("engine", "reader"):

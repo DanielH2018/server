@@ -134,7 +134,6 @@ def test_claims_json_carries_every_field_of_a_row(capsys):
 
 
 def test_reap_releases_a_stale_claim_and_leaves_a_live_one():
-    # fact: .claude/skills/issue-fanout/SKILL.md#5. Report
     live_wt = "worktree-issue-1140"
     tree = Worktree(
         path="/w/1140", head="abc", branch=live_wt, locked=False, lock_reason=""

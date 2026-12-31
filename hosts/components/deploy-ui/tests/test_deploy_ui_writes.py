@@ -56,7 +56,6 @@ def test_a_write_without_the_routes_key_is_flagged(creds, sent):
 
 @pytest.mark.parametrize("stored", [None, "\n"])
 def test_a_write_without_a_loaded_key_is_flagged(tmp_path, stored):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Trust
     if stored is not None:
         (tmp_path / w.PROXY_KEY).write_text(stored)
     for sent in (KEY, ""):

@@ -80,7 +80,6 @@ def _write_root_files(role, configuration="{}\n"):
 
 
 def test_assemble_rejects_ansible_markers(tmp_path):
-    # fact: k8s/roles/home-assistant/CLAUDE.md#The one convention that breaks edits
     role = tmp_path / "role"
     _write_root_files(role, "homeassistant:\n  name: {{ ha_name }}\n")
     for d in ("automations", "scripts", "custom_templates"):
@@ -229,10 +228,6 @@ def test_automation_file_list_is_clean_when_it_matches_the_directory(tmp_path):
 )
 def test_automation_file_list_flags_unlisted_file(tmp_path, subdir, var, listed, new):
     # HA would merge the file, but the ConfigMap would never carry it.
-    # fact: k8s/roles/home-assistant/CLAUDE.md#The one convention that breaks edits
-    # fact: .claude/skills/ha-edit-automation/SKILL.md#2. If it's math, put it in a tested macro — don't inline
-    # fact: .claude/skills/ha-edit-automation/SKILL.md#5. Deploy + confirm it loaded
-    # fact: .claude/agents/home-assistant-engineer.md#Method
     [error] = _role_with_shipped_list(tmp_path, [listed], [listed, new], subdir, var)
     assert f"{subdir}/{new} is not in {var}" in error
 

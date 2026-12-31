@@ -66,7 +66,6 @@ GROUP_BY = ["alertname", "check", "escalated_from"]
 
 @pytest.mark.parametrize("name", sorted(HOST_PLANE))
 def test_a_host_plane_alert_groups_by_alertname_and_check_across_hosts(name):
-    # fact: k8s/roles/observability/CLAUDE.md#One alert on several services is one message, because no route groups by `service`
     labels, receivers = PAGING[name]
     assert inherited("group_by", labels) == [GROUP_BY] * len(receivers)
 

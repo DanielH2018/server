@@ -42,7 +42,6 @@ DAYS = {day[:3].capitalize(): day for day in WEEKDAYS}
     ],
 )
 def test_moving_the_reboot_moves_the_mute(overrides):
-    # fact: k8s/roles/observability/CLAUDE.md#The weekly reboot mutes every page but the Watchdog and a rule that carries `mute: "false"`
     mute = mute_minutes(**overrides)
     assert mute == window_minutes(**overrides)
     assert mute != mute_minutes()

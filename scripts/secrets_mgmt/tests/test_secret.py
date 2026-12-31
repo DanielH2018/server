@@ -214,7 +214,6 @@ def test_set_refuses_on_a_render_failure_that_names_no_secret(fixture):
 def test_set_refuses_what_cannot_be_written_and_leaves_no_file(
     fixture, monkeypatch, capsys, name, value, message
 ):
-    # fact: k8s/roles/authelia/CLAUDE.md#The `claude-ui` user: rotate a password and its digest together, because a bad digest locks every user out
     fixture.referenced.update({"new_token", "new_user_argon2"})
     before = fixture.snapshot()
     assert _run(fixture, monkeypatch, "set", name, stdin=value) == 1

@@ -155,7 +155,6 @@ def _drill(tmp_path, body: str, start=None):
 def test_a_run_with_no_diagnosis_still_leaves_a_record_a_report_and_a_page(
     tmp_path,
 ) -> None:
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     denied = [{"tool_name": "Bash", "tool_input": {"command": "secret-sentinel"}}] * 2
     body = json.dumps(
         {
@@ -226,9 +225,7 @@ def test_a_malformed_episode_id_runs_nothing(tmp_path) -> None:
 
 
 def test_the_daily_cap_stops_a_run_before_any_session_starts(tmp_path) -> None:
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     # The fake would leave a diagnosed record if a session ran.
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     body = json.dumps(
         {"subtype": "success", "structured_output": {"confidence": "high"}}
     )
@@ -325,7 +322,6 @@ def _run_with_out(tmp_path, plant) -> tuple[dict, str]:
 def test_the_transcript_is_kept_beside_the_record_and_nothing_stays_in_out(
     tmp_path,
 ) -> None:
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     def plant(out: str) -> None:
         with open(os.path.join(out, host_lib.TRANSCRIPT_NAME), "w") as f:
             f.write('{"type":"user"}\n')
