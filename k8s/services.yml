@@ -380,6 +380,7 @@ containers_list:
       - job: pihole
         port: 9617
         interval: 1m
+        drop: pihole_top_(queries|ads)  # no reader
 
   - name: ical-proxy
     port: 5000

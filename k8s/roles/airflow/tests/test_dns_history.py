@@ -7,11 +7,14 @@ are built from the response schemas Pi-hole publishes at `/api/docs/specs/stats.
 
 import io
 import json
+import re
 import urllib.parse
 from datetime import date, datetime, timezone
+from pathlib import Path
 
 from dags.homelab_warehouse import dns_history as dh
 
+PIHOLE_DEFAULTS = Path(__file__).parents[2] / "pihole/defaults/main.yml"
 DAY = date(2026, 11, 19)
 DAY_START = int(datetime(2026, 11, 19, tzinfo=timezone.utc).timestamp())
 ANSWERS = {
@@ -136,8 +139,15 @@ def test_a_missing_instance_or_overcounted_clients_fail_the_check():
 
 
 def test_the_backfill_window_stays_a_day_inside_ftls_retention():
+    configured = re.search(
+        r"^pihole_k8s_query_history_days:\s*(\d+)$",
+        PIHOLE_DEFAULTS.read_text(),
+        re.M,
+    )
     now = datetime(2026, 11, 20, 6, tzinfo=timezone.utc)
 
-    assert dh.in_backfill_window(date(2026, 8, 23), now)
-    assert not dh.in_backfill_window(date(2026, 8, 22), now)
+    assert configured is not None
+    assert int(configured.group(1)) == dh.PIHOLE_KEEP_DAYS
+    assert dh.in_backfill_window(date(2026, 10, 22), now)
+    assert not dh.in_backfill_window(date(2026, 10, 21), now)
     assert not dh.in_backfill_window(date(2026, 11, 20), now)

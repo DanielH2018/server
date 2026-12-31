@@ -14,7 +14,7 @@ page says why the warehouse exists, what each DAG loads, the decisions behind it
 | Home Assistant recorder | 7 days (`purge_keep_days` in its `configuration.yaml`) |
 | GitHub PRs and CI runs | kept by GitHub, but costly to query live |
 | Traefik and CrowdSec counters | Prometheus, as above |
-| Pi-hole query DB | FTL default 91 days; the pihole role sets no `database.maxDBdays` |
+| Pi-hole query DB | 31 days (`k8s/roles/pihole/defaults/main.yml:pihole_k8s_query_history_days`) |
 
 ## The DAGs
 
@@ -91,7 +91,7 @@ Healthchecks.io when a DAG did not pass yesterday.
   `controller_busy_time`, `critical_comp_time`, `host_reads`, `host_writes`, `unsafe_shutdowns` and
   `warning_temp_time`.
 - **`dns_daily_rollup`** loads `dns.counts_daily` from both Pi-hole instances' query databases, which
-  keep 91 days. It holds each day's total, blocked and client counts, and every client's queries,
+  keep 31 days. It holds each day's total, blocked and client counts, and every client's queries,
   permitted and blocked summed, per instance. Task pods reach the API through netpol-baseline's `pihole` fence. Pi-hole
   v6 has no read-only credential, so only the `load` task holds the admin password, read from
   `pihole-env` by its `executor_config`. It logs out every session it opens, because Pi-hole caps

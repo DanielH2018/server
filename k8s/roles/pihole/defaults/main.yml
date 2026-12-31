@@ -18,6 +18,8 @@ pihole_k8s_claim_2: pihole-etc-2
 # is query history: stats, not state.
 pihole_k8s_storage_class: longhorn-nobackup
 pihole_k8s_size: 2Gi
+# How long FTL keeps each query. airflow's `dns_history.PIHOLE_KEEP_DAYS` follows it.
+pihole_k8s_query_history_days: 31
 
 k8s_claims:
   - name: "{{ pihole_k8s_claim }}"

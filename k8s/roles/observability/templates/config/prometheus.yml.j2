@@ -151,6 +151,12 @@ scrape_configs:
 {% endif %}
     static_configs:
       - targets: ['{{ job.target }}']
+{% if job.drop is defined %}
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        action: drop
+        regex: {{ job.drop }}
+{% endif %}
 {% endfor %}
   # Credentials come from the prometheus-scrape-credentials Secret; never inline them here, this
   # ConfigMap is world-readable.

@@ -179,6 +179,10 @@ def pihole(ctx: Context) -> Manifest:
             },
             {"name": "FTLCONF_dns_listeningMode", "value": "all"},
             {"name": "FTLCONF_misc_etc_dnsmasq_d", "value": "true"},
+            {
+                "name": "FTLCONF_database_maxDBdays",
+                "value": str(ctx["pihole_k8s_query_history_days"]),
+            },
         ],
         # envFrom keeps the password out of the pod spec, which the read-only kubeconfig can
         # read.

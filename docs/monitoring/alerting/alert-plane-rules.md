@@ -595,7 +595,6 @@ other name could fire a routed triage alert
 
 ## Content logging is on, so Loki's retention is as sensitive as the transcripts
 
-`OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_ASSISTANT_RESPONSES`, `OTEL_LOG_TOOL_DETAILS` and
-`OTEL_LOG_TOOL_CONTENT` are all `1`, so prompts, responses and tool output land in Loki
-**verbatim**. That is why the OTLP port is bound to loopback
+`OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_ASSISTANT_RESPONSES` and `OTEL_LOG_TOOL_DETAILS` are all
+`1`, so prompts, responses and commands land in Loki **verbatim**. Tool output does not. That is why the OTLP port is bound to loopback
 (`estate/vars.yml:observability_otlp_host_ip`).

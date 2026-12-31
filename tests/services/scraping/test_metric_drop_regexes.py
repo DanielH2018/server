@@ -63,10 +63,17 @@ MUST_DROP = [
         "apiserver_watch_cache_initialization_duration_seconds_bucket",
     ),
     ("kubernetes-kubelet", "apiserver_watch_events_dispatch_duration_seconds_bucket"),
+    ("pihole", "pihole_top_queries"),
+    ("pihole", "pihole_top_ads"),
 ]
 
 # (job, metric, why it matters) — the half that catches a rule widened past its intent.
 MUST_KEEP = [
+    (
+        "pihole",
+        "pihole_top_sources",
+        "another family, one word from pihole_top_queries",
+    ),
     (
         "kubernetes-cadvisor",
         "container_memory_failcnt",

@@ -1,6 +1,6 @@
 """Roll one day of each Pi-hole's query database up into `dns.counts_daily`, and check it.
 
-Both Pi-hole instances keep every query in their FTL database for 91 days. Each row is one
+Both Pi-hole instances keep every query in their FTL database for `PIHOLE_KEEP_DAYS` days. Each row is one
 count over the day, per instance: the day's total and blocked queries and client count, and each
 client's queries.
 
@@ -27,8 +27,8 @@ INSTANCES = {
     "pihole": "http://pihole.homelab.svc.cluster.local",
     "pihole-2": "http://pihole-2-web.homelab.svc.cluster.local",
 }
-# FTL's default database.maxDBdays, which the pihole role does not change.
-PIHOLE_KEEP_DAYS = 91
+# `pihole_k8s_query_history_days` in the pihole role, which a test holds to this.
+PIHOLE_KEEP_DAYS = 31
 TOP_CLIENTS = 1000
 MIN_DAILY_QUERIES = 1000
 
