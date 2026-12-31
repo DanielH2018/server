@@ -98,6 +98,11 @@ MUST_KEEP = [
         "_sum and _count survive deliberately, so rates and averages stay available",
     ),
     (
+        "kube-state-metrics",
+        "kube_cronjob_spec_suspend",
+        "CronJobNeverScheduled in observability's files/rules/pods.yaml stays quiet on it",
+    ),
+    (
         "flux",
         "gotk_reconcile_duration_seconds_count",
         "_sum and _count survive the bucket drop, so reconcile rates stay available",
