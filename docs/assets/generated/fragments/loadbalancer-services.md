@@ -5,5 +5,3 @@
 | `mosquitto` | `mosquitto-lan` | `Local` |
 | `pihole` | `pihole-dns` | `Local` |
 | `traefik` | `traefik` | `Local` |
-| `valheim` | `valheim` | `Local` |
-| `wg-easy` | `wg-easy-udp` | `Local` |

@@ -11,8 +11,6 @@ def test_the_tree_scan_finds_every_known_loadbalancer():
         ("pihole", "Local"),
         ("mosquitto", "Local"),
         ("jellyfin", "Local"),
-        ("wg-easy", "Local"),
-        ("valheim", "Local"),
     } <= found
 
 

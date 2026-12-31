@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every VIP-backed workload must be pinned to the node that announces the VIP.
+"""Every workload behind a VIP or a LAN hostPort must be pinned to the node that holds the address.
 
 MetalLB's L2Advertisement announces from
 daniel-box alone (k8s/roles/metallb/builder.py documents why that is
@@ -9,7 +9,8 @@ its own service black-hole every packet.
 
 The failure is silent in the worst way: the pod passes its probes, `kubectl get pods`
 shows Running, and only traffic from the LAN disappears. A VIP-backed workload with no pin
-survives only while the scheduler happens to place it correctly.
+survives only while the scheduler happens to place it correctly. A hostPort whose `hostIP` is
+the node's LAN address fails the same way: on another node, nothing holds that address.
 
 Run: uv run pytest tests/k8s/edge/test_vip_pins.py
 """
@@ -90,9 +91,21 @@ def test_the_speaker_keeps_to_the_wire_on_a_node_with_a_silent_wifi_link(
     assert spec.get("interfaces") == interfaces
 
 
+def _lan_host_port(doc: dict) -> bool:
+    """Whether a workload's container claims a hostPort on an address other than loopback."""
+    if doc["kind"] not in _WORKLOAD_KINDS:
+        return False
+    return any(
+        "hostPort" in port and port.get("hostIP") != "127.0.0.1"
+        for container in doc["spec"]["template"]["spec"].get("containers", [])
+        for port in container.get("ports", [])
+    )
+
+
 def _vip_roles(docs) -> set[str]:
-    """Roles owning a rendered Service that is both type: LoadBalancer and ETP Local."""
-    return {
+    """Roles behind a LoadBalancer Service with ETP Local, or a hostPort on a LAN address."""
+    docs = list(docs)
+    return {role for role, _tpl, doc in docs if _lan_host_port(doc)} | {
         role
         for role, _tpl, doc in docs
         if doc["kind"] == "Service"
@@ -139,7 +152,7 @@ def test_some_vip_services_exist():
     """Guard against the discovery logic silently matching nothing."""
     missing = KNOWN_VIP_ROLES - _vip_roles(rendered_docs())
     assert not missing, (
-        f"no LoadBalancer + ETP Local Service rendered for {sorted(missing)} — check the "
+        f"no LoadBalancer + ETP Local Service or LAN hostPort rendered for {sorted(missing)} — check the "
         "matcher before concluding the role moved off a VIP"
     )
 
@@ -173,3 +186,10 @@ def test_an_unpinned_vip_workload_is_flagged():
         f"x/d Deployment/x pins {_HOSTNAME}=None, not the announcing node 'a'"
     ]
     assert _pin_offences([("x", "s", service), ("x", "d", pinned)], "b") != []
+
+    host_port = {"hostPort": 51820, "hostIP": "192.0.2.10"}
+    loopback = {"hostPort": 3100, "hostIP": "127.0.0.1"}
+    lan_door = deployment({"containers": [{"ports": [host_port]}]})
+    assert _pin_offences([("x", "d", lan_door)], "a") != []
+    loopback_door = deployment({"containers": [{"ports": [loopback]}]})
+    assert _pin_offences([("x", "d", loopback_door)], "a") == []

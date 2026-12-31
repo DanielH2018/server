@@ -14,12 +14,10 @@
   current Valheim build on every start, so the game runs the newest release either way.
 - **Mods:** BepInEx, with 2 plugins pinned in `defaults/main.yml` — see *Modding* below. The second image is built from `templates/Dockerfile.j2` by the
   promote workflow's `images` job, and holds only the plugin DLLs.
-- **Host:** daniel-box, by a hard `nodeSelector` — a member of the **VIP unit** with traefik,
-  pihole and mosquitto. The pin and the MetalLB L2Advertisement nodeSelector move
-  together or not at all (`k8s/roles/metallb/builder.py:l2_advertisement`).
-- **Ports:** UDP 2456 (game) and 2457 (Steam query) via a LoadBalancer Service,
-  `externalTrafficPolicy: Local`, pinned to the node IP rather than a MetalLB VIP — the
-  router forward has to target a DHCP/ARP-known device.
+- **Host:** daniel-box, by a hard `nodeSelector`. The pin and the ports' `hostIP` read the same
+  variable, `k8s_primary_node`.
+- **Ports:** UDP 2456 (game) and 2457 (Steam query), as hostPorts on daniel-box's LAN address —
+  the router forward has to target a DHCP/ARP-known device. The role renders no Service.
 - **Storage:** two claims on deliberately different backup postures —
   `valheim-config` (`longhorn`, **backed up**) for worlds/lists/prefs, and
   `valheim-server` (`longhorn-nobackup`) for the SteamCMD install. The install claim is 20Gi
