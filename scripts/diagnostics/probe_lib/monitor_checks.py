@@ -154,18 +154,16 @@ def report(
             continue
         notes = []
         gate = table_gates.get(name)
-        if row.value == 0:
-            gate_row = rows.get(gate) if gate else None
-            if gate_row is not None and gate_row.value == 0:
-                state = "skipped"
-                notes.append(f"skipped: gate {gate} down")
-            else:
-                state = "down"
-                notes.append(
-                    "down"
-                    + (f": {', '.join(sorted(row.details))}" if row.details else "")
-                )
-                notes += [f"rule {alert}" for alert in rules.get(name, [])]
+        gate_row = rows.get(gate) if gate else None
+        if gate_row is not None and gate_row.value == 0:
+            state = "skipped"
+            notes.append(f"skipped: gate {gate} down")
+        elif row.value == 0:
+            state = "down"
+            notes.append(
+                "down" + (f": {', '.join(sorted(row.details))}" if row.details else "")
+            )
+            notes += [f"rule {alert}" for alert in rules.get(name, [])]
         else:
             state = "up"
             if isinstance(held, dict) and name in held:

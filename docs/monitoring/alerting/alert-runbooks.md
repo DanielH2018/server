@@ -137,9 +137,9 @@ link or no DNS. One failed cycle, such as the first one after a reboot, does not
 - Check the router and the modem first.
 - Read the probe's errors: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
   wan_reachable '`.
-- An inhibit rule holds the rows that need the internet while this fires: Discord delivery, R2
-  headroom, Cloudflare IP drift, Healthchecks.io console drift and the domain registration
-  read. They page again after the WAN returns if they are still down.
+- The bridge skips the rows that need the internet while this fires, and they read up: Discord
+  delivery, R2 headroom, Cloudflare IP drift, Healthchecks.io console drift and the domain
+  registration read among them. They page after the WAN returns if they are still down.
 
 ### `DiscordDeliveryFailing`
 

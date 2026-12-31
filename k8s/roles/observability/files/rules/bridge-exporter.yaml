@@ -9,12 +9,10 @@ groups:
   - name: bridge-exporter
     rules:
       # THE WAN FAMILY: the gate row and the rows behind it. Each rule reads one row's
-      # `homelab_check_success` gauge. A dependent whose gate reads down is skipped and exports 0 in
-      # the same cycle as the gate. The rules share `for: 10m`: the first cycle after a host restart
-      # runs before the pod has DNS, and a dependent with a shorter hold than the gate's would page
-      # before its inhibit source exists. `requires: wan` marks a dependent for the inhibit rule in
-      # templates/config/alertmanager.yml.j2, whose source is WANUnreachable. A row with no series
-      # stays quiet here: BridgeCheckStale owns a missing row.
+      # `homelab_check_success` gauge. A dependent whose gate reads down is skipped and reads up, so
+      # the gate's rule alone pages the outage. The rules share `for: 10m`: the first cycle after a
+      # host restart runs before the pod has DNS. A row with no series stays quiet here:
+      # BridgeCheckStale owns a missing row.
       # DECIDED: `service` names the thing checked, not the bridge that evaluates it, so a page
       # points the operator at the broken component. Only MonitorBridgeDown and BridgeCheckStale
       # keep `service: monitor-bridge`, because the bridge itself is what they report on.
@@ -38,7 +36,6 @@ groups:
         labels:
           severity: critical
           service: discord
-          requires: wan
         annotations:
           summary: >-
             discord: {{ with query "homelab_check_detail{job='monitor-bridge',check='discord'}"
@@ -56,7 +53,6 @@ groups:
         labels:
           severity: critical
           service: r2
-          requires: wan
         annotations:
           summary: >-
             r2: {{ with query "homelab_check_detail{job='monitor-bridge',check='r2_usage'}" }}the free-tier
@@ -74,7 +70,6 @@ groups:
         labels:
           severity: warning
           service: r2
-          requires: wan
         annotations:
           summary: "r2: the lock rule over etcd-snapshots/ departs from ADR-0041."
           description: >-
@@ -88,7 +83,6 @@ groups:
         labels:
           severity: warning
           service: cloudflare
-          requires: wan
         annotations:
           summary: >-
             cloudflare: {{ with query
@@ -107,7 +101,6 @@ groups:
         labels:
           severity: warning
           service: healthchecks
-          requires: wan
         annotations:
           summary: >-
             healthchecks: {{ with query
@@ -127,7 +120,6 @@ groups:
         labels:
           severity: warning
           service: dotfiles
-          requires: wan
         annotations:
           summary: >-
             dotfiles: {{ with query
@@ -146,7 +138,6 @@ groups:
         labels:
           severity: warning
           service: uptime-robot
-          requires: wan
         annotations:
           summary: >-
             uptime-robot: {{ with query
@@ -177,7 +168,6 @@ groups:
         labels:
           severity: warning
           service: domain
-          requires: wan
         annotations:
           summary: 'domain: monitor-bridge cannot read the registration expiry over RDAP.'
           description: >-
@@ -185,8 +175,7 @@ groups:
             days-left gauge holds its last read, or is absent after a restart. The
             monitor-bridge log names the error.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN domain_registration '`.
-      # No `requires` label: the gauge keeps its last value through an RDAP failure, so a WAN outage
-      # does not move it.
+      # The gauge keeps its last value through an RDAP failure, so a WAN outage does not move it.
       # A lapsed domain stops ACME renewal, every public route and the WireGuard endpoint name.
       # DECIDED: the warning fires only once auto-renew is overdue. Cloudflare Registrar first
       # tries to renew about 30 days before expiry, so a renewed domain never reaches 25 days.
@@ -261,8 +250,7 @@ groups:
             minutes a row has aged past its deadline or fewer rows export homelab_check_success than
             homelab_check_rows counts, so the run loop is hung or skipping rows.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#bridgecheckstale
-      # THE B2 FAMILY: the three rules share `for: 10m` so the weekly reboot's gate dip does not
-      # page, and the dependent must not page before its inhibit source exists.
+      # THE B2 FAMILY: the rules share `for: 10m` so the weekly reboot's gate dip does not page.
       # The gate row reports a cap denial as down, so a cap breach pages once, and the dependent's
       # body is not called while the gate reads down, keeping a billed listing off every cycle.
       # B2 is the WAN gate's peer, so a WAN outage lights both. BridgeCheckStale owns a missing row.
@@ -285,7 +273,6 @@ groups:
         labels:
           severity: critical
           service: b2
-          requires: b2
         annotations:
           summary: >-
             b2: {{ with query "homelab_check_detail{job='monitor-bridge',check='b2_storage'}" }}the

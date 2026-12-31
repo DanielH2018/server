@@ -78,9 +78,9 @@ observability's `bridge-exporter.yaml`** for it to page
 
 Two reachability gate rows run first each cycle and skip their dependents, so one outage pages
 once (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_table.py::test_the_gate_rows_are_the_two_gates_the_run_loop_skips_by`).
-A skipped check exports 0 and its body is not called
-(`k8s/roles/monitor-bridge/tests/bridge_core/test_check.py::test_a_down_gate_skips_its_dependents_and_exports_zero_for_both`),
-and Alertmanager's inhibit rules hold its page behind the gate's. A row names its gate in the
+A skipped check exports 1 and its body is not called, so only the gate's rule pages
+(`k8s/roles/monitor-bridge/tests/bridge_core/test_check.py::test_a_down_gate_skips_its_dependents_and_exports_them_up`).
+A row names its gate in the
 `gate` column (`k8s/roles/monitor-bridge/files/bridge/types.py:PushCheck`).
 
 - **A gate has no gate of its own** — a gate that cannot go red is not coverage
@@ -92,8 +92,8 @@ and Alertmanager's inhibit rules hold its page behind the gate's. A row names it
 - **The `*_CONSECUTIVE` streaks** (`k8s/roles/monitor-bridge/files/bridge/streaks.py:down_streak`)
   are the per-check hysteresis: a held cycle exports 1 with a `down streak n/N` note, so a
   streak delays a page, never suppresses one. The `startup_grace` rows' rules carry `for: 10m`
-  instead, which rides out the weekly reboot. So do the rules of both gates and of the rows
-  behind them, because a dependent that pages before its gate does has no inhibit source yet
+  instead, which rides out the weekly reboot, as do the rules of both gates and of the rows
+  behind them
   (`k8s/roles/monitor-bridge/tests/bridge_core/test_bridge_row_rules.py::test_every_rows_rule_follows_its_row`).
 
 ## Checks

@@ -36,7 +36,7 @@ reads it through `k8s/roles/monitor-bridge/files/bridge/net.py:_query_result`.
 
 ## Gate membership
 
-A gate is a check of a shared dependency, and a failed gate suppresses the checks behind it. Every
+A gate is a check of a shared dependency, and a failed gate skips the checks behind it, which read up. Every
 gate's members derive from the `gate` column of
 `k8s/roles/monitor-bridge/files/check_table.py`, and each member's row carries the reason it is a
 member. This table is generated from that column.

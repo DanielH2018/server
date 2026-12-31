@@ -64,7 +64,7 @@ def test_a_down_check_names_its_failing_members_and_fails():
 
 
 def test_a_row_behind_a_down_gate_is_skipped_not_down():
-    series = _check("wan_reachable", 0) + _check("discord", 0)
+    series = _check("wan_reachable", 0) + _check("discord")
     text, _ = _report(series, gates={"discord": "wan_reachable"})
     assert _line(text, "discord").endswith("skipped: gate wan_reachable down")
     assert "1 down, 1 skipped" in text.splitlines()[0]
