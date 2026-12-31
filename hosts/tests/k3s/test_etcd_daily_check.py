@@ -13,6 +13,7 @@ import time
 from email.utils import formatdate
 from pathlib import Path
 
+import _host_packages
 import pytest
 from _shell_render import render_shell_script
 from deploy_tools.runbook_gates_lib import etcd_restore as gates
@@ -282,7 +283,7 @@ def test_a_down_verdict_is_read_once_more_for_all_three(tmp_path):
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-box")
+    return _host_packages.package("daniel-box")
 
 
 def test_the_daily_unit_runs_the_packaged_script_with_k3s_on_its_path(package):
