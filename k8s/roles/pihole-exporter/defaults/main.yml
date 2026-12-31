@@ -11,8 +11,3 @@ k8s_autodeploy_reason: "read-only poller of Pi-hole's admin API with a readiness
 pihole_exporter_k8s_targets:
   - "pihole.{{ k8s_namespace }}.svc.cluster.local"
   - "pihole-2-web.{{ k8s_namespace }}.svc.cluster.local"
-
-pihole_exporter_k8s_cpu_limit: "200m"
-pihole_exporter_k8s_mem_limit: 64Mi
-pihole_exporter_k8s_cpu_request: "10m"
-pihole_exporter_k8s_mem_request: 16Mi

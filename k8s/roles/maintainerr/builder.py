@@ -53,11 +53,10 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
             "timeoutSeconds": 3,
         },
+        # Sharp draws the poster overlays in this process. Upstream states no RAM figure, and a
+        # first deploy that OOMs crashloops into the soak, so the limit leaves room.
         "resources": workload.container_resources(
-            cpu_limit=ctx["maintainerr_k8s_cpu_limit"],
-            mem_limit=ctx["maintainerr_k8s_mem_limit"],
-            cpu_request=ctx["maintainerr_k8s_cpu_request"],
-            mem_request=ctx["maintainerr_k8s_mem_request"],
+            cpu_limit="1", mem_limit="1024Mi", cpu_request="50m", mem_request="256Mi"
         ),
     }
     return workload.deployment(
@@ -79,7 +78,7 @@ def deployment(ctx: Context) -> Manifest:
             **workload.node_affinity_preference("daniel-server"),
             "containers": [container],
             "volumes": [
-                workload.claim_volume("maintainerr-data", ctx["maintainerr_k8s_claim"]),
+                workload.claim_volume("maintainerr-data"),
                 {"name": "maintainerr-tmp", "emptyDir": {}},
             ],
         },

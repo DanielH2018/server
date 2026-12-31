@@ -79,10 +79,7 @@ def deployment(ctx: Context) -> Manifest:
     }
     tz = {"name": "TZ", "value": ctx["tz"]}
     soularr_resources = workload.container_resources(
-        cpu_limit=ctx["slskd_k8s_soularr_cpu_limit"],
-        mem_limit=ctx["slskd_k8s_soularr_mem_limit"],
-        cpu_request=ctx["slskd_k8s_soularr_cpu_request"],
-        mem_request=ctx["slskd_k8s_soularr_mem_request"],
+        cpu_limit="500m", mem_limit="512Mi", cpu_request="20m", mem_request="64Mi"
     )
     sidecar = wireguard.sidecar(ctx, "slskd", dns=ctx["slskd_k8s_mullvad_dns"])
     dirs = {
@@ -161,10 +158,7 @@ def deployment(ctx: Context) -> Manifest:
             "failureThreshold": 5,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["slskd_k8s_cpu_limit"],
-            mem_limit=ctx["slskd_k8s_mem_limit"],
-            cpu_request=ctx["slskd_k8s_cpu_request"],
-            mem_request=ctx["slskd_k8s_mem_request"],
+            cpu_limit="1", mem_limit="1536Mi", cpu_request="100m", mem_request="192Mi"
         ),
     }
     soularr = {
@@ -210,7 +204,7 @@ def deployment(ctx: Context) -> Manifest:
             "volumes": [
                 {"name": "slskd-bundle", "emptyDir": {"sizeLimit": "256Mi"}},
                 {"name": "slskd-tmp", "emptyDir": {"sizeLimit": "256Mi"}},
-                workload.claim_volume("slskd-config", ctx["slskd_k8s_claim"]),
+                workload.claim_volume("slskd-config"),
                 workload.claim_volume("media", ctx["slskd_k8s_media_claim"]),
                 *wireguard.sidecar_volumes("slskd"),
                 {

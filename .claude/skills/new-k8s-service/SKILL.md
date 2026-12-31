@@ -30,7 +30,7 @@ That appends the `containers_list` entry and writes `builder.py`, whose `manifes
 returns the role's Deployment and the Service and routes of its entry
 (`docs/adr/0046-python-builders-render-the-cluster-manifests.md`). The role has no `tasks/`
 and no manifest template. Beside the builder go a `defaults/main.yml` holding the image pin,
-Renovate stance, resources and uid, and a `CLAUDE.md`. It then runs the role-glance generator
+Renovate stance and uid, and a `CLAUDE.md`. It then runs the role-glance generator
 over the new doc. Its output renders clean through `prek run --all-files` with no hand edits
 (`scripts/dev/tests/repo_tools/test_new_k8s_service.py::test_the_builder_writes_each_shared_default_the_entry_earns`).
 The script refuses an `--image` that lacks a tag or a digest, because the

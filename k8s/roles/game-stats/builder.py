@@ -96,9 +96,7 @@ def deployment(ctx: Context) -> Manifest:
             **workload.node_affinity_preference("daniel-server"),
             "containers": [container],
             "volumes": [
-                workload.claim_volume(
-                    "valheim-stats-data", ctx["game_stats_valheim_claim"]
-                ),
+                workload.claim_volume("valheim-stats-data"),
                 {
                     "name": "valheim-stats-script",
                     "configMap": {"name": "valheim-stats-script"},

@@ -62,10 +62,7 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["navidrome_k8s_cpu_limit"],
-            mem_limit=ctx["navidrome_k8s_mem_limit"],
-            cpu_request=ctx["navidrome_k8s_cpu_request"],
-            mem_request=ctx["navidrome_k8s_mem_request"],
+            cpu_limit="1", mem_limit="512Mi", cpu_request="50m", mem_request="64Mi"
         ),
     }
     return workload.deployment(

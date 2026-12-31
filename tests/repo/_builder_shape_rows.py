@@ -8,6 +8,7 @@ rows catch a hand-written copy that matches the shared shape today and drifts la
 """
 
 import ast
+import re
 from collections.abc import Iterator
 
 from _row_table import Census, Subject, tracked
@@ -550,6 +551,34 @@ def _secret_literals(subject: Subject) -> list[str]:
     return offences
 
 
+_LIMIT_VAR = re.compile(r"^\w+_(?:cpu|mem|memory)_(?:limit|request)(?:_mib)?:", re.M)
+
+
+_LIMITS_IN_PLACE = Census(
+    name="container-limits-live-in-the-builder",
+    reason=(
+        "A container's CPU and memory go in its builder's `container_resources()` call, or in "
+        "a constant beside it. A default that one builder reads is a second place to look."
+    ),
+    files=lambda: tracked("k8s/roles/*/defaults/main.yml"),
+    offence=lambda s: [
+        f"`{m.group().rstrip(':')}` belongs in the builder"
+        for m in _LIMIT_VAR.finditer(s.text)
+    ],
+    red=(
+        Subject("defaults/main.yml", "x_k8s_mem_limit: 256Mi\n"),
+        Subject("defaults/main.yml", "x_mem_limit_mib: 512\n"),
+    ),
+    green=(Subject("defaults/main.yml", "x_k8s_redis_maxmemory: 96mb\n"),),
+    must_find=frozenset({"k8s/roles/sonarr/defaults/main.yml"}),
+    allow={
+        "k8s/roles/longhorn/defaults/main.yml": (
+            "Longhorn creates its CSI pods itself, so no container here takes the numbers"
+        ),
+    },
+)
+
+
 _SECRETS = Census(
     name="builder-secrets-and-their-env-come-from-the-helpers",
     reason=(
@@ -580,6 +609,7 @@ BUILDER_SHAPE_ROWS = (
     _LSIO,
     _SECURITY_CONTEXT,
     _RESOURCES,
+    _LIMITS_IN_PLACE,
     _SHELL,
     _RBAC_GRANTS,
     _CRONJOBS,

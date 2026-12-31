@@ -64,10 +64,7 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["karma_k8s_cpu_limit"],
-            mem_limit=ctx["karma_k8s_mem_limit"],
-            cpu_request=ctx["karma_k8s_cpu_request"],
-            mem_request=ctx["karma_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="64Mi"
         ),
     }
     return workload.deployment(

@@ -53,7 +53,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   torrent state and the `.torrent` files under `backups/` on `qui-config`. That claim's weekly
   B2 backup shares Thursday's shard with `qbittorrent-config`.
 - **`GOMEMLIMIT` follows the memory limit.** The builder derives it from
-  `k8s/roles/qui/defaults/main.yml:qui_k8s_mem_limit_mib` by upstream's rule: the limit less
+  `k8s/roles/qui/builder.py:MEM_LIMIT_MIB` by upstream's rule: the limit less
   10%, or less 64 MiB when 10% is smaller. qui's memory grows with the torrent count, so when
   it OOMs, raise that one value.
 - **qui is the cluster's only source of qBittorrent metrics.** It serves Prometheus metrics
@@ -74,4 +74,4 @@ See repo-root `CLAUDE.md` for shared conventions.
 - Manifests: `k8s/roles/qui/builder.py`. Its Service and IngressRoute come from
   `scripts/renderer/builders/edge.py:default_service` and
   `scripts/renderer/builders/edge.py:default_ingressroutes`, off the containers_list entry.
-- Image pin, Renovate stance, resources and uid: `defaults/main.yml`.
+- Image pin, Renovate stance and uid: `defaults/main.yml`.

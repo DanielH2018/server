@@ -169,10 +169,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "vault-mcp-tmp", "mountPath": "/tmp"},
         ],
         "resources": workload.container_resources(
-            cpu_limit=ctx["vault_mcp_k8s_cpu_limit"],
-            mem_limit=ctx["vault_mcp_k8s_mem_limit"],
-            cpu_request=ctx["vault_mcp_k8s_cpu_request"],
-            mem_request=ctx["vault_mcp_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="512Mi", cpu_request="50m", mem_request="128Mi"
         ),
     }
     env = {
@@ -212,10 +209,7 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["vault_mcp_k8s_server_cpu_limit"],
-            mem_limit=ctx["vault_mcp_k8s_server_mem_limit"],
-            cpu_request=ctx["vault_mcp_k8s_server_cpu_request"],
-            mem_request=ctx["vault_mcp_k8s_server_mem_request"],
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="20m", mem_request="64Mi"
         ),
     }
     return workload.deployment(

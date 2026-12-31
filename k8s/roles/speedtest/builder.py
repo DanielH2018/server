@@ -92,10 +92,7 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["speedtest_k8s_cpu_limit"],
-            mem_limit=ctx["speedtest_k8s_mem_limit"],
-            cpu_request=ctx["speedtest_k8s_cpu_request"],
-            mem_request=ctx["speedtest_k8s_mem_request"],
+            cpu_limit="1", mem_limit="512Mi", cpu_request="100m", mem_request="64Mi"
         ),
     }
     return workload.deployment(
@@ -118,7 +115,7 @@ def deployment(ctx: Context) -> Manifest:
             ],
             "containers": [container],
             "volumes": [
-                workload.claim_volume("speedtest-config", ctx["speedtest_k8s_claim"]),
+                workload.claim_volume("speedtest-config"),
                 # Memory because s6 expects a tmpfs at /run; it counts against the
                 # memory limit. kubelet makes it root-owned, which keeps the LSIO init
                 # out of its non-root mode.

@@ -88,10 +88,7 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["livesync_k8s_cpu_limit"],
-            mem_limit=ctx["livesync_k8s_mem_limit"],
-            cpu_request=ctx["livesync_k8s_cpu_request"],
-            mem_request=ctx["livesync_k8s_mem_request"],
+            cpu_limit="1", mem_limit="1024Mi", cpu_request="100m", mem_request="128Mi"
         ),
     }
     return workload.deployment(
@@ -106,7 +103,7 @@ def deployment(ctx: Context) -> Manifest:
             **workload.node_affinity_preference("daniel-server"),
             "containers": [container],
             "volumes": [
-                workload.claim_volume("livesync-data", ctx["livesync_k8s_claim"]),
+                workload.claim_volume("livesync-data"),
                 {
                     "name": "livesync-config",
                     "configMap": {"name": "livesync-config"},

@@ -239,11 +239,9 @@ def pihole(ctx: Context) -> Manifest:
             "periodSeconds": 10,
             "failureThreshold": 60,
         },
+        # Use k8s-native units: "1.0" normalizes server-side and every apply reports "configured".
         "resources": workload.container_resources(
-            cpu_limit=ctx["pihole_k8s_cpu_limit"],
-            mem_limit=ctx["pihole_k8s_mem_limit"],
-            cpu_request=ctx["pihole_k8s_cpu_request"],
-            mem_request=ctx["pihole_k8s_mem_request"],
+            cpu_limit="1", mem_limit="512Mi", cpu_request="100m", mem_request="320Mi"
         ),
     }
 
@@ -291,10 +289,7 @@ def unbound(ctx: Context) -> Manifest:
             "failureThreshold": 3,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["pihole_k8s_unbound_cpu_limit"],
-            mem_limit=ctx["pihole_k8s_unbound_mem_limit"],
-            cpu_request=ctx["pihole_k8s_unbound_cpu_request"],
-            mem_request=ctx["pihole_k8s_unbound_mem_request"],
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="32Mi"
         ),
     }
 

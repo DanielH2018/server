@@ -86,7 +86,7 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   `k8s/roles/prowlarr/builder.py:ROLLOUT_TIMEOUT`, 780s for a cold pull.
 - **Size flaresolverr's memory from a burst, not from steady state.** A full deploy hands a
   cold pod prowlarr's whole indexer re-sync at once. Keep
-  `k8s/roles/prowlarr/defaults/main.yml:prowlarr_k8s_fs_mem_limit` at the measured burst,
+  its limit (`k8s/roles/prowlarr/builder.py:flaresolverr`) at the measured burst,
   and record any refutation of `prowlarr_k8s_fs_disable_media` beside the flag.
 - **Log churn drives PVC growth.** The four *arr apps take their log level and file count from
   `scripts/renderer/builders/servarr.py:log_env`.

@@ -189,10 +189,7 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["headlamp_k8s_cpu_limit"],
-            mem_limit=ctx["headlamp_k8s_mem_limit"],
-            cpu_request=ctx["headlamp_k8s_cpu_request"],
-            mem_request=ctx["headlamp_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="20m", mem_request="64Mi"
         ),
     }
     return workload.deployment(

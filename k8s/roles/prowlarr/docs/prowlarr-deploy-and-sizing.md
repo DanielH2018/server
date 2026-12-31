@@ -96,7 +96,7 @@ FlareSolverr starts a fresh Chromium for each solve. A full deploy of the *arr s
 pod Prowlarr's whole indexer re-sync at once, so size the memory limit from that burst. Upstream
 has no concurrency cap.
 
-- **The limit is `prowlarr_k8s_fs_mem_limit`, 2048Mi.** The request stays far lower.
+- **The limit is 2048Mi.** The request stays far lower.
 - **`prowlarr_k8s_fs_disable_media` stops the browser loading images and CSS.** It saves
   bandwidth, not memory: the 7-day peak was 1112Mi with it on and 934Mi without. Its risk is that
   a challenge needing an image or stylesheet stops solving. `ProwlarrIndexersFailing` warns only

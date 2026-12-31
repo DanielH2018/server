@@ -115,11 +115,12 @@ def deployment(ctx: Context) -> Manifest:
         # DECIDED: no startupProbe; its case is a first-boot DOCKER_MODS install, which this image
         # does not run, and the liveness initialDelaySeconds covers the boot.
         "livenessProbe": {**probe, "initialDelaySeconds": 90, "periodSeconds": 30},
+        # The working set peaks at 1.85-2.8GiB. The scheduler places the pod by this request.
         "resources": workload.container_resources(
-            cpu_limit=ctx["jellyfin_k8s_cpu_limit"],
-            mem_limit=ctx["jellyfin_k8s_mem_limit"],
-            cpu_request=ctx["jellyfin_k8s_cpu_request"],
-            mem_request=ctx["jellyfin_k8s_mem_request"],
+            cpu_limit="4",
+            mem_limit="4096Mi",
+            cpu_request="250m",
+            mem_request="2Gi",
             extended=ctx["jellyfin_k8s_dri_resource"],
         ),
     }

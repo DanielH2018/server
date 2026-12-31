@@ -48,10 +48,7 @@ def deployment(ctx: Context) -> Manifest:
             }
         ],
         "resources": workload.container_resources(
-            cpu_limit=ctx["cloudflare_ddns_k8s_cpu_limit"],
-            mem_limit=ctx["cloudflare_ddns_k8s_mem_limit"],
-            cpu_request=ctx["cloudflare_ddns_k8s_cpu_request"],
-            mem_request=ctx["cloudflare_ddns_k8s_mem_request"],
+            cpu_limit="250m", mem_limit="64Mi", cpu_request="50m", mem_request="16Mi"
         ),
     }
     return workload.deployment(

@@ -171,11 +171,10 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
             "timeoutSeconds": 5,
         },
+        # The working set peaks near 1.2 GiB, so 2Gi leaves room for recorder growth. Don't trim
+        # the recorder further to buy headroom; purge_keep_days is already 7.
         "resources": workload.container_resources(
-            cpu_limit=ctx["home_assistant_k8s_cpu_limit"],
-            mem_limit=ctx["home_assistant_k8s_mem_limit"],
-            cpu_request=ctx["home_assistant_k8s_cpu_request"],
-            mem_request=ctx["home_assistant_k8s_mem_request"],
+            cpu_limit="1", mem_limit="2Gi", cpu_request="100m", mem_request="640Mi"
         ),
     }
     return workload.deployment(
@@ -203,9 +202,7 @@ def deployment(ctx: Context) -> Manifest:
                     "name": "home-assistant-config-secrets",
                     "secret": {"secretName": "home-assistant-secrets"},
                 },
-                workload.claim_volume(
-                    "home-assistant-config", ctx["home_assistant_k8s_claim"]
-                ),
+                workload.claim_volume("home-assistant-config"),
                 {"name": "home-assistant-cache", "emptyDir": {}},
                 # Memory because s6 expects a tmpfs at /run; it counts against the
                 # memory limit. kubelet makes it root-owned, which keeps the LSIO init

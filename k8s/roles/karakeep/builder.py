@@ -150,16 +150,6 @@ def _secret_env(name: str, key: str | None = None) -> Manifest:
     return workload.secret_env(name, "karakeep", key or name)
 
 
-def _resources(ctx: Context, part: str) -> Manifest:
-    """The resources of one container, from the `karakeep_k8s_<part>*` defaults."""
-    return workload.container_resources(
-        *(
-            ctx[f"karakeep_k8s_{part}{quantity}"]
-            for quantity in ("cpu_limit", "mem_limit", "cpu_request", "mem_request")
-        )
-    )
-
-
 def _http_probes(get: Manifest, ready_after: int, live_after: int) -> Manifest:
     """A container's readiness and liveness probes, both an HTTP GET of `get`."""
     return {
@@ -311,7 +301,8 @@ def time_tagger_cronjob(ctx: Context) -> Manifest:
         "karakeep-tagger",
         configmap="karakeep-time-tagger",
         command=["python3", "/script/karakeep_time_tagger.py"],
-        resources=_resources(ctx, "tagger_"),
+        # cpu 1 is deliberate: tag bursts CFS-throttle at 0.5.
+        resources=workload.container_resources("1", "512Mi", "50m", "64Mi"),
         schedule=ctx["karakeep_k8s_tagger_schedule"],
         deadline_seconds=ctx["karakeep_k8s_tagger_deadline_seconds"],
         ttl_seconds=ctx["karakeep_k8s_tagger_job_ttl_seconds"],
@@ -345,7 +336,8 @@ def chrome_deployment(ctx: Context) -> Manifest:
             {"name": "chrome-fontconfig-cache", "mountPath": "/var/cache/fontconfig"},
         ],
         **_http_probes(version, ready_after=15, live_after=60),
-        "resources": _resources(ctx, "chrome_"),
+        # Headless Chrome spikes, so a generous cap.
+        "resources": workload.container_resources("2", "2048Mi", "100m", "640Mi"),
     }
     return _deployment(
         ctx,
@@ -390,7 +382,7 @@ def meilisearch_deployment(ctx: Context) -> Manifest:
             {"name": "meilisearch-tmp", "mountPath": "/tmp"},
         ],
         **_http_probes(health, ready_after=10, live_after=60),
-        "resources": _resources(ctx, "meili_"),
+        "resources": workload.container_resources("1", "1024Mi", "100m", "832Mi"),
     }
     return _deployment(
         ctx,
@@ -487,7 +479,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "karakeep-tmp", "mountPath": "/tmp"},
         ],
         **_http_probes(root, ready_after=20, live_after=90),
-        "resources": _resources(ctx, ""),
+        "resources": workload.container_resources("2", "2048Mi", "100m", "960Mi"),
     }
     return _deployment(
         ctx,
@@ -498,7 +490,7 @@ def deployment(ctx: Context) -> Manifest:
         {"netpol-baseline": "enforced"},
         container,
         [
-            workload.claim_volume("karakeep-data", ctx["karakeep_k8s_claim"]),
+            workload.claim_volume("karakeep-data"),
             # A Memory emptyDir: root lacks DAC_OVERRIDE on the node-owned image
             # directory. It counts against the memory limit.
             {

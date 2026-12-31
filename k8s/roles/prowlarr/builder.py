@@ -58,10 +58,10 @@ def deployment(ctx: Context) -> Manifest:
         # 911 and 1001 own `prowlarr-config`, which nothing else mounts.
         ids=(911, 1001),
         prefer_node="daniel-server",
-        cpu_limit=ctx["prowlarr_k8s_cpu_limit"],
-        mem_limit=ctx["prowlarr_k8s_mem_limit"],
-        cpu_request=ctx["prowlarr_k8s_cpu_request"],
-        mem_request=ctx["prowlarr_k8s_mem_request"],
+        cpu_limit="1",
+        mem_limit="1024Mi",
+        cpu_request="100m",
+        mem_request="320Mi",
     )
 
 
@@ -108,11 +108,9 @@ def flaresolverr(ctx: Context) -> Manifest:
             "initialDelaySeconds": 60,
             "periodSeconds": 30,
         },
+        # A burst of overlapping solves OOM-kills the pod at 1024Mi.
         "resources": workload.container_resources(
-            cpu_limit=ctx["prowlarr_k8s_fs_cpu_limit"],
-            mem_limit=ctx["prowlarr_k8s_fs_mem_limit"],
-            cpu_request=ctx["prowlarr_k8s_fs_cpu_request"],
-            mem_request=ctx["prowlarr_k8s_fs_mem_request"],
+            cpu_limit="2", mem_limit="2048Mi", cpu_request="100m", mem_request="512Mi"
         ),
     }
     return workload.deployment(

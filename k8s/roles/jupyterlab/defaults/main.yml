@@ -5,13 +5,6 @@ k8s_autodeploy_reason: "in-cluster-built registry image with no upstream version
 # Preferred, not required, beside sports-db: a down daniel-server moves the pod to daniel-box.
 jupyterlab_k8s_node: daniel-server
 
-# A kernel holds a whole query result in memory; one season of team-weeks is small, but a
-# season of plays read back is about 250 MiB.
-jupyterlab_k8s_cpu_limit: "2"
-jupyterlab_k8s_mem_limit: 2048Mi
-jupyterlab_k8s_cpu_request: "50m"
-jupyterlab_k8s_mem_request: 256Mi
-
 # The image's notebook user, which owns /home/notebook/work.
 jupyterlab_k8s_uid: 1000
 
@@ -20,12 +13,11 @@ jupyterlab_k8s_uid: 1000
 # The size is not free headroom: an empty ext4 volume's journal and inode table scale with the
 # device and Longhorn backs them up. The `longhorn` class expands in place.
 jupyterlab_k8s_claim: jupyterlab-work
-jupyterlab_k8s_size: 1Gi
 
 k8s_claims:
   - name: "{{ jupyterlab_k8s_claim }}"
     storage_class: longhorn
-    size: "{{ jupyterlab_k8s_size }}"
+    size: 1Gi
 
 # JupyterLab, plus the sports stack from k8s/templates/Dockerfile-sports-python.j2. A notebook
 # added under files/notebooks/ moves the content tag.

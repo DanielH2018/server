@@ -124,10 +124,7 @@ def deployment(ctx: Context) -> Manifest:
             "failureThreshold": 10,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["qbittorrent_k8s_cpu_limit"],
-            mem_limit=ctx["qbittorrent_k8s_mem_limit"],
-            cpu_request=ctx["qbittorrent_k8s_cpu_request"],
-            mem_request=ctx["qbittorrent_k8s_mem_request"],
+            cpu_limit="2", mem_limit="2048Mi", cpu_request="100m", mem_request="256Mi"
         ),
     }
     # fsGroup makes an empty config claim writable, which nothing else does. The sysctl merges
@@ -146,9 +143,7 @@ def deployment(ctx: Context) -> Manifest:
             "initContainers": [sidecar],
             "containers": [container],
             "volumes": [
-                workload.claim_volume(
-                    "qbittorrent-config", ctx["qbittorrent_k8s_claim"]
-                ),
+                workload.claim_volume("qbittorrent-config"),
                 workload.claim_volume("media", ctx["qbittorrent_k8s_media_claim"]),
                 *wireguard.sidecar_volumes("qbittorrent"),
                 {"name": TMP, "emptyDir": {}},

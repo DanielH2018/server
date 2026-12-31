@@ -156,11 +156,10 @@ def _deployment(ctx: Context) -> Manifest:
         ],
         "readinessProbe": {**probe, "initialDelaySeconds": 5, "periodSeconds": 10},
         "livenessProbe": {**probe, "initialDelaySeconds": 15, "periodSeconds": 30},
+        # zot syncs a missing image into its store's `.sync` directory before it answers, so the
+        # claim, not memory, bounds the largest image.
         "resources": workload.container_resources(
-            cpu_limit=ctx["zot_k8s_cpu_limit"],
-            mem_limit=ctx["zot_k8s_mem_limit"],
-            cpu_request=ctx["zot_k8s_cpu_request"],
-            mem_request=ctx["zot_k8s_mem_request"],
+            cpu_limit="1", mem_limit="1Gi", cpu_request="50m", mem_request="128Mi"
         ),
     }
     return workload.deployment(
@@ -180,7 +179,7 @@ def _deployment(ctx: Context) -> Manifest:
             "containers": [zot],
             "volumes": [
                 {"name": "zot-config", "configMap": {"name": "zot-config"}},
-                workload.claim_volume("zot-data", ctx["zot_k8s_claim"]),
+                workload.claim_volume("zot-data"),
                 {
                     "name": "zot-auth",
                     "emptyDir": {"medium": "Memory", "sizeLimit": "1Mi"},

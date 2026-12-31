@@ -86,10 +86,7 @@ def deployment(ctx: Context) -> Manifest:
             "failureThreshold": 3,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["nut_k8s_cpu_limit"],
-            mem_limit=ctx["nut_k8s_mem_limit"],
-            cpu_request=ctx["nut_k8s_cpu_request"],
-            mem_request=ctx["nut_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="128Mi", cpu_request="50m", mem_request="16Mi"
         ),
     }
     return workload.deployment(

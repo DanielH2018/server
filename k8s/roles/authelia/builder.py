@@ -95,11 +95,9 @@ def deployment(ctx: Context) -> Manifest:
         {"name": "authelia-tmp", "mountPath": "/tmp"},
         {"name": LOG.volume, "mountPath": LOG.directory},
     ]
+    # "1", not "1.0": Kubernetes rewrites 1.0 as 1, so every apply would report "configured".
     resources = workload.container_resources(
-        cpu_limit=ctx["authelia_k8s_cpu_limit"],
-        mem_limit=ctx["authelia_k8s_mem_limit"],
-        cpu_request=ctx["authelia_k8s_cpu_request"],
-        mem_request=ctx["authelia_k8s_mem_request"],
+        cpu_limit="1", mem_limit="512Mi", cpu_request="100m", mem_request="144Mi"
     )
     health = {"path": "/api/health", "port": "http"}
     portal = {
@@ -140,10 +138,10 @@ def deployment(ctx: Context) -> Manifest:
             LOG,
             ctx["authelia_k8s_agent_collections"],
             workload.container_resources(
-                cpu_limit=ctx["authelia_k8s_agent_cpu_limit"],
-                mem_limit=ctx["authelia_k8s_agent_mem_limit"],
-                cpu_request=ctx["authelia_k8s_agent_cpu_request"],
-                mem_request=ctx["authelia_k8s_agent_mem_request"],
+                cpu_limit="0.5",
+                mem_limit="256Mi",
+                cpu_request="50m",
+                mem_request="64Mi",
             ),
         ),
     ]
@@ -342,11 +340,11 @@ def redis_deployment(ctx: Context) -> Manifest:
         non_root=True, run_as_user=REDIS_UID, run_as_group=REDIS_GID
     )
     data = [{"name": "redis-data", "mountPath": "/data"}]
+    # Sessions are a CACHE with a one-month ceiling, not a record, so redis keeps them on a claim
+    # in no backup. They survive a restart of the store, a node reboot included, and a lost or
+    # damaged volume costs one new sign-in.
     resources = workload.container_resources(
-        cpu_limit=ctx["authelia_k8s_redis_cpu_limit"],
-        mem_limit=ctx["authelia_k8s_redis_mem_limit"],
-        cpu_request=ctx["authelia_k8s_redis_cpu_request"],
-        mem_request=ctx["authelia_k8s_redis_mem_request"],
+        cpu_limit="0.5", mem_limit="128Mi", cpu_request="10m", mem_request="16Mi"
     )
     redis = {
         "name": "redis",

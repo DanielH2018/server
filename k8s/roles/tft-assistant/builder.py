@@ -71,11 +71,9 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "tft-assistant-data", "mountPath": "/data", "readOnly": True},
             {"name": "tft-assistant-keep", "mountPath": "/state/keep"},
         ],
+        # The web container: the image's `serve` command over one static page and the edit store.
         "resources": workload.container_resources(
-            cpu_limit=ctx["tft_assistant_k8s_cpu_limit"],
-            mem_limit=ctx["tft_assistant_k8s_mem_limit"],
-            cpu_request=ctx["tft_assistant_k8s_cpu_request"],
-            mem_request=ctx["tft_assistant_k8s_mem_request"],
+            cpu_limit="200m", mem_limit="128Mi", cpu_request="10m", mem_request="48Mi"
         ),
     }
     crawler = {
@@ -90,11 +88,11 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "tft-assistant-keep", "mountPath": "/data/keep"},
             {"name": "tft-assistant-tmp", "mountPath": "/tmp"},
         ],
+        # The crawler idles on Riot's rate limit between builds. A build holds every board of a
+        # selection in memory, and the image analyses 20,000 matches at most, so the request
+        # covers a build, not the idle state between two.
         "resources": workload.container_resources(
-            cpu_limit=ctx["tft_assistant_k8s_crawler_cpu_limit"],
-            mem_limit=ctx["tft_assistant_k8s_crawler_mem_limit"],
-            cpu_request=ctx["tft_assistant_k8s_crawler_cpu_request"],
-            mem_request=ctx["tft_assistant_k8s_crawler_mem_request"],
+            cpu_limit="1500m", mem_limit="2Gi", cpu_request="100m", mem_request="1664Mi"
         ),
     }
     return workload.deployment(
@@ -120,12 +118,8 @@ def deployment(ctx: Context) -> Manifest:
             "terminationGracePeriodSeconds": 5,
             "containers": [web, crawler],
             "volumes": [
-                workload.claim_volume(
-                    "tft-assistant-data", ctx["tft_assistant_k8s_claim"]
-                ),
-                workload.claim_volume(
-                    "tft-assistant-keep", ctx["tft_assistant_k8s_keep_claim"]
-                ),
+                workload.claim_volume("tft-assistant-data"),
+                workload.claim_volume("tft-assistant-keep"),
                 {"name": "tft-assistant-tmp", "emptyDir": {}},
             ],
         },

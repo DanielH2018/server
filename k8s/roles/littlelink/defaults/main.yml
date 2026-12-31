@@ -6,8 +6,3 @@ littlelink_k8s_image: ghcr.io/timothystewart6/littlelink-server:latest@sha256:da
 
 k8s_autodeploy: true
 k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC, readinessProbe, digest-pinned image"
-
-littlelink_k8s_cpu_limit: "500m"
-littlelink_k8s_mem_limit: 256Mi
-littlelink_k8s_cpu_request: "50m"
-littlelink_k8s_mem_request: 16Mi

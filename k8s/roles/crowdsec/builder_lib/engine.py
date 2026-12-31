@@ -203,10 +203,7 @@ def engine(ctx: Context) -> Manifest:
             "timeoutSeconds": 10,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["crowdsec_k8s_cpu_limit"],
-            mem_limit=ctx["crowdsec_k8s_mem_limit"],
-            cpu_request=ctx["crowdsec_k8s_cpu_request"],
-            mem_request=ctx["crowdsec_k8s_mem_request"],
+            cpu_limit="1", mem_limit="512Mi", cpu_request="100m", mem_request="128Mi"
         ),
     }
 
@@ -266,11 +263,14 @@ def jobs_sidecar(ctx: Context) -> Manifest:
                 "mountPath": "/staging/var/lib/crowdsec/data/trace",
             },
         ],
+        # The limit is twice the peak of the overlapping allowlist and AppSec runs, because an
+        # OOM kill takes the whole pod out of Ready. Read the peak with
+        # `probe.py metric 'container_memory_working_set_bytes{container="crowdsec-jobs"}'`.
         "resources": workload.container_resources(
-            cpu_limit=ctx["crowdsec_k8s_jobs_cpu_limit"],
-            mem_limit=ctx["crowdsec_k8s_jobs_mem_limit"],
-            cpu_request=ctx["crowdsec_k8s_jobs_cpu_request"],
-            mem_request=ctx["crowdsec_k8s_jobs_mem_request"],
+            cpu_limit="500m",
+            mem_limit="512Mi",
+            cpu_request="10m",
+            mem_request="144Mi",
         ),
     }
 
@@ -279,7 +279,7 @@ def volumes(ctx: Context) -> list[Manifest]:
     return [
         {"name": "crowdsec-seed", "secret": {"secretName": "crowdsec-config"}},
         {"name": "crowdsec-etc", "emptyDir": {}},
-        workload.claim_volume("crowdsec-db", ctx["crowdsec_k8s_claim"]),
+        workload.claim_volume("crowdsec-db"),
         {"name": "crowdsec-tmp", "emptyDir": {}},
         sidecar_volume(ctx),
         {"name": "crowdsec-jobs-tools", "emptyDir": {}},

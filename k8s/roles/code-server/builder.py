@@ -93,11 +93,9 @@ def deployment(ctx: Context) -> Manifest:
         },
         "readinessProbe": {"httpGet": health, "periodSeconds": 10},
         "livenessProbe": {"httpGet": health, "periodSeconds": 30},
+        # A dev env that runs builds.
         "resources": workload.container_resources(
-            cpu_limit=ctx["code_server_k8s_cpu_limit"],
-            mem_limit=ctx["code_server_k8s_mem_limit"],
-            cpu_request=ctx["code_server_k8s_cpu_request"],
-            mem_request=ctx["code_server_k8s_mem_request"],
+            cpu_limit="4", mem_limit="4096Mi", cpu_request="100m", mem_request="256Mi"
         ),
     }
     return workload.deployment(

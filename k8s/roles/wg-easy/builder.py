@@ -123,10 +123,7 @@ def server(ctx: Context) -> Manifest:
             "failureThreshold": 5,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["wg_easy_k8s_cpu_limit"],
-            mem_limit=ctx["wg_easy_k8s_mem_limit"],
-            cpu_request=ctx["wg_easy_k8s_cpu_request"],
-            mem_request=ctx["wg_easy_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="80Mi"
         ),
     }
 
@@ -157,7 +154,7 @@ def deployment(ctx: Context) -> Manifest:
             "initContainers": [peer_cluster_drop(ctx)],
             "containers": [server(ctx)],
             "volumes": [
-                workload.claim_volume("wg-easy-config", ctx["wg_easy_k8s_claim"]),
+                workload.claim_volume("wg-easy-config"),
                 {
                     "name": "host-lib-modules",
                     "hostPath": {"path": "/lib/modules", "type": "Directory"},

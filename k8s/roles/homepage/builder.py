@@ -218,11 +218,9 @@ def deployment(ctx: Context) -> Manifest:
             "initialDelaySeconds": 30,
             "periodSeconds": 30,
         },
+        # The request is the 7-day p95 working set (226Mi) rounded up, and the limit puts it at 59%.
         "resources": workload.container_resources(
-            cpu_limit=ctx["homepage_k8s_cpu_limit"],
-            mem_limit=ctx["homepage_k8s_mem_limit"],
-            cpu_request=ctx["homepage_k8s_cpu_request"],
-            mem_request=ctx["homepage_k8s_mem_request"],
+            cpu_limit="2", mem_limit="384Mi", cpu_request="50m", mem_request="256Mi"
         ),
     }
     return workload.deployment(

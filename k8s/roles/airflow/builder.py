@@ -147,14 +147,6 @@ def _volumes(with_template: bool = True) -> list[Manifest]:
     ]
 
 
-def _resources(ctx: Context, component: str) -> Manifest:
-    """The `resources` of `component`, from its four `airflow_k8s_<component>_*` defaults."""
-    keys = ("cpu_limit", "mem_limit", "cpu_request", "mem_request")
-    return workload.container_resources(
-        **{key: ctx[f"airflow_k8s_{component}_{key}"] for key in keys}
-    )
-
-
 def _container(
     ctx: Context,
     name: str,
@@ -252,7 +244,7 @@ def api_deployment(ctx: Context) -> Manifest:
         ctx,
         "airflow",
         ["airflow", "api-server", "--port", str(port), "--workers", "1"],
-        _resources(ctx, "api"),
+        workload.container_resources("1", "1Gi", "50m", "384Mi"),
         ports=[{"containerPort": port}],
         readinessProbe={
             **health,
@@ -294,7 +286,7 @@ def scheduler_deployment(ctx: Context, health_port: int) -> Manifest:
         ctx,
         "airflow-scheduler",
         ["airflow", "scheduler"],
-        _resources(ctx, "scheduler"),
+        workload.container_resources("1", "1Gi", "50m", "512Mi"),
         ports=[{"containerPort": health_port}],
         env=_values(
             {
@@ -337,7 +329,8 @@ def pod_template_configmap(ctx: Context) -> Manifest:
         "securityContext": workload.hardened_security_context(non_root=True),
         "env": _env(ctx, platform=False),
         "volumeMounts": _mounts(with_template=False),
-        "resources": _resources(ctx, "task"),
+        # A rollup task holds a day of one query's samples.
+        "resources": workload.container_resources("1", "512Mi", "50m", "192Mi"),
     }
     security = {
         "runAsNonRoot": True,
@@ -515,7 +508,7 @@ def _postgres(ctx: Context) -> list[Manifest]:
         },
         claim=ctx["airflow_k8s_postgres_claim"],
         init_scripts={"10-warehouse.sh": init},
-        resources=_resources(ctx, "postgres"),
+        resources=workload.container_resources("1", "512Mi", "25m", "64Mi"),
         node=ctx["airflow_k8s_node"],
         upgrade=postgres.upgrade(ctx, "airflow_k8s"),
     )

@@ -254,7 +254,8 @@ A route with no forward-auth names `session-strip`, a route written whole includ
 entry, and a Deployment or DaemonSet that writes a field `spec_shell` or `pod_shell` owns. It also
 fails a literal Deployment, Opaque Secret, `secretKeyRef`, Role, ClusterRole, binding or CronJob
 outside the files its rows allow. A root
-container's `securityContext` stays literal.
+container's `securityContext` stays literal. A container's CPU and memory go in its
+`container_resources` call, and the same rows fail such a value in a role's `defaults/main.yml`.
 
 **Secrets.** A builder never holds a secret's value: it holds a `SecretRef`, whose one legal use
 is a bare f-string field. The render builds each role twice with two different tokens and refuses

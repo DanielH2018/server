@@ -228,10 +228,7 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["n8n_k8s_cpu_limit"],
-            mem_limit=ctx["n8n_k8s_mem_limit"],
-            cpu_request=ctx["n8n_k8s_cpu_request"],
-            mem_request=ctx["n8n_k8s_mem_request"],
+            cpu_limit="2", mem_limit="2048Mi", cpu_request="100m", mem_request="448Mi"
         ),
     }
     return workload.deployment(
@@ -310,10 +307,7 @@ def runners_deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["n8n_k8s_cpu_limit"],
-            mem_limit=ctx["n8n_k8s_mem_limit"],
-            cpu_request=ctx["n8n_k8s_cpu_request"],
-            mem_request=ctx["n8n_k8s_runners_mem_request"],
+            cpu_limit="2", mem_limit="2048Mi", cpu_request="100m", mem_request="128Mi"
         ),
     }
     return workload.deployment(
@@ -394,7 +388,7 @@ def export_cronjob(ctx: Context) -> Manifest:
                 },
             },
             {"name": "n8n-export-tmp", "emptyDir": {}},
-            workload.claim_volume("n8n-export", ctx["n8n_k8s_export_claim"]),
+            workload.claim_volume("n8n-export"),
         ],
     }
     return cron.cron_job(

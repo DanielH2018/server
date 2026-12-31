@@ -58,11 +58,9 @@ def deployment(ctx: Context) -> Manifest:
             {"name": CACHE, "mountPath": "/var/cache/nginx"},
             {"name": TMP, "mountPath": "/tmp"},
         ],
+        # The site is static files served from page cache; nginx is idle between loads.
         "resources": workload.container_resources(
-            cpu_limit=ctx["docs_k8s_cpu_limit"],
-            mem_limit=ctx["docs_k8s_mem_limit"],
-            cpu_request=ctx["docs_k8s_cpu_request"],
-            mem_request=ctx["docs_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="128Mi", cpu_request="10m", mem_request="32Mi"
         ),
     }
     return workload.deployment(

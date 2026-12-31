@@ -12,11 +12,6 @@ k8s_autodeploy_reason: "migrating state: a Postgres major bump cannot start on t
 # Preferred, not required: a down daniel-server moves the pod to daniel-box.
 sports_db_k8s_node: daniel-server
 
-sports_db_k8s_cpu_limit: "1"
-sports_db_k8s_mem_limit: 512Mi
-sports_db_k8s_cpu_request: "25m"
-sports_db_k8s_mem_request: 64Mi
-
 # The alpine postgres image's own `postgres` user.
 sports_db_k8s_uid: 70
 

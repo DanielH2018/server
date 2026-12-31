@@ -7,6 +7,8 @@ from renderer.template_filters.scrape_jobs import entry_port, metrics_port
 # Each connection is in qui's database. Every app also lists qui in its `netpol_from`.
 CONNECTED_APPS = ("qbittorrent", "sonarr", "radarr", "prowlarr")
 
+MEM_LIMIT_MIB = 512
+
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
@@ -29,7 +31,6 @@ def deployment(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
     metrics = metrics_port(ctx["services"], "qui")
     uid = ctx["qui_k8s_uid"]
-    mem_mib = ctx["qui_k8s_mem_limit_mib"]
     domain = ctx["domain"]
     container = {
         "name": "qui",
@@ -44,7 +45,7 @@ def deployment(ctx: Context) -> Manifest:
             # Upstream's rule: the limit less 10%, or less 64 MiB when 10% is smaller.
             {
                 "name": "GOMEMLIMIT",
-                "value": f"{min(mem_mib * 9 // 10, mem_mib - 64)}MiB",
+                "value": f"{min(MEM_LIMIT_MIB * 9 // 10, MEM_LIMIT_MIB - 64)}MiB",
             },
             {"name": "QUI__LOG_LEVEL", "value": "INFO"},
             # Every route here is HTTPS, so the cookie never needs plain HTTP.
@@ -94,11 +95,13 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
             "timeoutSeconds": 3,
         },
+        # Upstream states no RAM figure beyond "grows with the torrent count", so raise the limit
+        # if qui OOMs on a larger library.
         "resources": workload.container_resources(
-            cpu_limit=ctx["qui_k8s_cpu_limit"],
-            mem_limit=f"{mem_mib}Mi",
-            cpu_request=ctx["qui_k8s_cpu_request"],
-            mem_request=ctx["qui_k8s_mem_request"],
+            cpu_limit="1",
+            mem_limit=f"{MEM_LIMIT_MIB}Mi",
+            cpu_request="50m",
+            mem_request="128Mi",
         ),
     }
     return workload.deployment(
@@ -119,7 +122,7 @@ def deployment(ctx: Context) -> Manifest:
             **workload.node_affinity_preference("daniel-server"),
             "containers": [container],
             "volumes": [
-                workload.claim_volume("qui-config", ctx["qui_k8s_claim"]),
+                workload.claim_volume("qui-config"),
                 {"name": "qui-tmp", "emptyDir": {}},
             ],
         },

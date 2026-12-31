@@ -7,23 +7,17 @@ k8s_autodeploy_reason: "state coupled outside the volume — reverting the Couch
 # list into the livesync-snapshot Kustomization, whose Job snapshots it before livesync applies
 # Declared regardless of k8s_autodeploy.
 k8s_autodeploy_snapshot_pvcs: [livesync-data]
-livesync_k8s_cpu_limit: "1"
-livesync_k8s_mem_limit: 1024Mi
-livesync_k8s_cpu_request: "100m"
-livesync_k8s_mem_request: 128Mi
 
-# `longhorn` is the class the claim's weekly B2 shard in k8s/services.yml needs. The vault is
-# LiveSync E2EE ciphertext, so B2 holds nothing readable. The class is immutable on a bound
-# claim, so moving it means recreating the claim (docs/adr/background/longhorn-backup-tiering.md,
-# Moving `livesync-data` onto the weekly tier).
-livesync_k8s_claim: livesync-data
 livesync_k8s_storage_class: longhorn
-livesync_k8s_size: 2Gi
 
 k8s_claims:
-  - name: "{{ livesync_k8s_claim }}"
+  # `longhorn` is the class the claim's weekly B2 shard in k8s/services.yml needs. The vault is
+  # LiveSync E2EE ciphertext, so B2 holds nothing readable. The class is immutable on a bound
+  # claim, so moving it means recreating the claim (docs/adr/background/longhorn-backup-tiering.md,
+  # Moving `livesync-data` onto the weekly tier).
+  - name: livesync-data
     storage_class: "{{ livesync_k8s_storage_class }}"
-    size: "{{ livesync_k8s_size }}"
+    size: 2Gi
 
 render_secrets:
   - name: livesync

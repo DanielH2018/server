@@ -73,11 +73,10 @@ def deployment(ctx: Context) -> Manifest:
             "initialDelaySeconds": 15,
             "periodSeconds": 30,
         },
+        # icalendar's parse of a feed at MAX_FEED_BYTES (10 MB) peaks near 340 MiB; the steady
+        # working set sits near 108 MiB.
         "resources": workload.container_resources(
-            cpu_limit=ctx["ical_proxy_k8s_cpu_limit"],
-            mem_limit=ctx["ical_proxy_k8s_mem_limit"],
-            cpu_request=ctx["ical_proxy_k8s_cpu_request"],
-            mem_request=ctx["ical_proxy_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="448Mi", cpu_request="50m", mem_request="96Mi"
         ),
     }
     return workload.deployment(

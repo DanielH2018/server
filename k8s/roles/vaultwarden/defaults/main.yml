@@ -2,9 +2,7 @@
 k8s_autodeploy: true
 k8s_autodeploy_reason: "one claim that re-applies unchanged; no image pin and no workload"
 
-vaultwarden_k8s_claim: vaultwarden-data
-
 k8s_claims:
-  - name: "{{ vaultwarden_k8s_claim }}"
+  - name: vaultwarden-data
     storage_class: longhorn
     size: 1Gi

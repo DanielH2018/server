@@ -115,11 +115,9 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
             "failureThreshold": 4,
         },
+        # Needs headroom, not a tight cap: the server simulates the whole world in RAM.
         "resources": workload.container_resources(
-            cpu_limit=ctx["valheim_k8s_cpu_limit"],
-            mem_limit=ctx["valheim_k8s_mem_limit"],
-            cpu_request=ctx["valheim_k8s_cpu_request"],
-            mem_request=ctx["valheim_k8s_mem_request"],
+            cpu_limit="6", mem_limit="9216Mi", cpu_request="750m", mem_request="3712Mi"
         ),
     }
     return workload.deployment(
@@ -143,10 +141,8 @@ def deployment(ctx: Context) -> Manifest:
             # Room for the shutdown save instead of SIGKILL at the default 30s.
             "terminationGracePeriodSeconds": 120,
             "volumes": [
-                workload.claim_volume("valheim-config", ctx["valheim_k8s_claim"]),
-                workload.claim_volume(
-                    "valheim-server", ctx["valheim_k8s_server_claim"]
-                ),
+                workload.claim_volume("valheim-config"),
+                workload.claim_volume("valheim-server"),
             ],
         },
         labels={"netpol-baseline": "enforced"},

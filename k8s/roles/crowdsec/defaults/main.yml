@@ -17,15 +17,11 @@ image_builder_builds:
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — LAPI/AppSec/decision engine every bouncer queries; a failed deploy can open or close traffic unpredictably fleet-wide. COUPLING NOTE for a future promotion: crowdsec-db also holds LAPI machine registrations; a revert past an agent registration leaves that agent's stored password valid but the machine unknown"
 
-# Decision DB + hub state. Small: decisions are rows, the hub is megabytes.
-crowdsec_k8s_claim: crowdsec-db
-crowdsec_k8s_storage_class: longhorn
-crowdsec_k8s_size: 1Gi
-
 k8s_claims:
-  - name: "{{ crowdsec_k8s_claim }}"
-    storage_class: "{{ crowdsec_k8s_storage_class }}"
-    size: "{{ crowdsec_k8s_size }}"
+  # Decision DB + hub state. Small: decisions are rows, the hub is megabytes.
+  - name: crowdsec-db
+    storage_class: longhorn
+    size: 1Gi
 
 # Includes the two transitive deps `cscli hub upgrade` never installs, and two AppSec starter
 # collections (NOT the full OWASP CRS). The image bakes these in, for the readers' containers too:
@@ -43,21 +39,8 @@ crowdsec_k8s_baked_parsers: crowdsecurity/jellyfin-whitelist
 # the lapi-register initContainer.
 crowdsec_k8s_engine_machine: engine-local
 
-crowdsec_k8s_cpu_limit: "1"
-crowdsec_k8s_mem_limit: 512Mi
-crowdsec_k8s_cpu_request: 100m
-crowdsec_k8s_mem_request: 128Mi
-
 # The budget of `crowdsec-prepull`. It covers the engine pod's three images down to 1.0 MB/s.
 flux_prepull_timeout: 600s
-
-# Sized at twice the peak of the overlapping allowlist and AppSec runs, because an OOM kill takes
-# the whole pod out of Ready. Read the peak with
-# `probe.py metric 'container_memory_working_set_bytes{container="crowdsec-jobs"}'`.
-crowdsec_k8s_jobs_cpu_limit: "500m"
-crowdsec_k8s_jobs_mem_limit: 512Mi
-crowdsec_k8s_jobs_cpu_request: "10m"
-crowdsec_k8s_jobs_mem_request: 144Mi
 
 # The /64 is visible only on daniel-box's host network, so the crowdsec-home-ips CronJob runs there
 # and writes both halves to the ConfigMap; the crowdsec-jobs sidecar syncs the allowlist from it.

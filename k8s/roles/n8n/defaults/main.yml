@@ -9,12 +9,6 @@ k8s_autodeploy_snapshot_pvcs: [n8n-data]
 # this line. Every digest bump appends a row to base-pin-history.tsv.
 n8n_k8s_image: n8nio/n8n:stable@sha256:159f0a34add1ebc16dfc788997f2c2d7efafc505527ce735564245520df7d7b4
 
-n8n_k8s_cpu_limit: "2"
-n8n_k8s_mem_limit: 2048Mi
-n8n_k8s_cpu_request: "100m"
-n8n_k8s_mem_request: 448Mi
-n8n_k8s_runners_mem_request: 128Mi
-
 # Holds workflows, execution history, the encrypted credentials in
 # database.sqlite AND the key that decrypts them in `config`. `longhorn` is the class the claim's
 # weekly B2 shard in k8s/services.yml needs.
@@ -22,14 +16,7 @@ n8n_k8s_runners_mem_request: 128Mi
 # Losing this claim loses the credentials AND the key together — they are co-located by design
 # (see the role's CLAUDE.md on why the key is deliberately NOT also in SOPS).
 n8n_k8s_claim: n8n-data
-n8n_k8s_storage_class: longhorn
-n8n_k8s_size: 4Gi
 
-# The `n8n-export` CronJob's output: one pretty JSON file per workflow under /export/workflows,
-# credentials excluded. The services entry's `r2_backup_claims` puts it on the daily R2 tier, so a
-# workflow restores without the n8n-data claim.
-n8n_k8s_export_claim: n8n-export
-n8n_k8s_export_size: 256Mi
 # UTC, ahead of the 03:30 UTC daily backup (k3s_longhorn_backup_cron), so each backup holds that
 # night's export.
 n8n_k8s_export_schedule: "0 2 * * *"
@@ -40,11 +27,14 @@ n8n_k8s_export_job_ttl_seconds: 172800
 
 k8s_claims:
   - name: "{{ n8n_k8s_claim }}"
-    storage_class: "{{ n8n_k8s_storage_class }}"
-    size: "{{ n8n_k8s_size }}"
-  - name: "{{ n8n_k8s_export_claim }}"
     storage_class: longhorn
-    size: "{{ n8n_k8s_export_size }}"
+    size: 4Gi
+  # The `n8n-export` CronJob's output: one pretty JSON file per workflow under /export/workflows,
+  # credentials excluded. The services entry's `r2_backup_claims` puts it on the daily R2 tier, so a
+  # workflow restores without the n8n-data claim.
+  - name: n8n-export
+    storage_class: longhorn
+    size: 256Mi
 
 # One run of the export per role revision proves the new image's CLI still exports.
 flux_cronjob_gates:
