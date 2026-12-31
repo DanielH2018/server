@@ -158,6 +158,11 @@ Traefik records which TLS options a connection uses once, at the handshake. A cl
 while its host has no route gets the default options, and Traefik then answers 421 to every request
 on that connection. Only a new connection clears it.
 
+A route that changes to other TLS options has the same effect. Cloudflare keeps its connections to
+Traefik open, so a public name can answer 421 on and off until each old connection has been idle for
+3 minutes or Traefik restarts. Send no repeated checks to that name meanwhile, because each one keeps
+its connection open. Reverting the change starts the same fault again.
+
 The request never reaches a service, so the per-service error alerts stay quiet.
 `TraefikRouter421` posts a warning when one route keeps answering 421 for 10 minutes.
 
