@@ -527,8 +527,8 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
   (`hosts/components/claude-code/tests/test_claude_triage_run.py::test_the_transcript_is_kept_beside_the_record_and_nothing_stays_in_out`),
   the report under `/a/<host>-claude-triage/`, and a Discord page for every run
   (`hosts/components/claude-code/tests/test_claude_triage_run.py::test_a_run_with_no_diagnosis_still_leaves_a_record_a_report_and_a_page`).
-  The page gives the alert, the cause, the suggested fix and a link to that episode's report
-  (`hosts/components/claude-code/tests/test_claude_triage_page.py::test_a_diagnosed_run_pages_its_cause_fix_and_report_link`).
+  The page gives the alert, the summary, the suggested fix and a link to that episode's report
+  (`hosts/components/claude-code/tests/test_claude_triage_page.py::test_a_diagnosed_run_pages_its_summary_fix_and_report_link`).
   The report unit builds it as root from the record, with the link from the root-owned config,
   and each field the session wrote is a code span, so it holds no link and no mention
   (`hosts/components/claude-code/tests/test_claude_triage_page.py::test_session_text_stays_inside_code_spans`).

@@ -622,7 +622,7 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
   The page is `claude-triage-report-alert@<episode>:<state>.service`, which holds the webhook. A
   polkit rule lets the controller start the page, the run and the session unit, in fixed shapes
   only. A run that crashes pages through `OnFailure=homelab-alert@%n.service`.
-- **The page says what the run found.** It names the alert, the cause and the suggested fix,
+- **The page says what the run found.** It names the alert, the summary and the suggested fix,
   each cut to a fixed length, and links that episode's report. A run with no diagnosis says so
   and links the report. The report unit reads the run's record as root and builds the link
   from the root-owned config. Each field the session wrote is a code span, so Discord renders
