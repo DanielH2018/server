@@ -1,14 +1,13 @@
-"""netpol-baseline's manifests: the namespace baselines and the per-workload fences.
-
-`manifests` writes the homelab policies, and `deferred` the four observability ones.
-"""
+"""netpol-baseline's manifests: the namespace baselines and the per-workload fences."""
 
 import json
 from collections.abc import Sequence
 
+from lib import yaml_fast
 from lib.guard_jinja_env import ansible_bool
+from lib.json_types import as_object
 from renderer.builders import edge
-from renderer.builders.payload import role_scripts
+from renderer.builders.payload import role_file, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import (
@@ -34,27 +33,15 @@ def enabled(ctx: Context, lever: str) -> bool:
     return ansible_bool(ctx[lever])
 
 
-def allow_all() -> list[Manifest]:
-    """The ingress of a policy whose lever is off: one empty rule admits everything.
-
-    `ingress: []` would be the exact opposite and deny everything, which is the easiest
-    thing in these policies to get backwards.
-    """
-    return [{}]
-
-
 def policy(
     name: str,
     namespace: str,
     selector: Manifest,
     rules: Sequence[Manifest],
-    *,
-    enforced: bool,
 ) -> Manifest:
-    """An ingress-only NetworkPolicy that admits `rules`, or everything when not `enforced`.
+    """An ingress-only NetworkPolicy that admits `rules`.
 
     INGRESS ONLY: an egress rule would be enforced and cut DNS unless it admits CoreDNS.
-    The allow-all body is the rollback lever: Flux deletes a policy dropped from the render.
     """
     return {
         "apiVersion": "networking.k8s.io/v1",
@@ -63,7 +50,7 @@ def policy(
         "spec": {
             "podSelector": selector,
             "policyTypes": ["Ingress"],
-            "ingress": list(rules) if enforced else allow_all(),
+            "ingress": list(rules),
         },
     }
 
@@ -144,33 +131,31 @@ def fence_cidrs(
     return cidrs(addresses)
 
 
-def baseline_selector() -> Manifest:
-    """The pods a namespace baseline selects: every pod EXCEPT the opt-outs.
+def baseline(
+    name: str, namespace: str, peers: Sequence[Manifest], *, enforced: bool
+) -> Manifest:
+    """The policy on every pod of `namespace` except the opt-outs, admitting `peers`.
 
-    A bare `{}` would ADD this allow-list to tighter policies. DoesNotExist, not
-    `NotIn: ["true"]`, which reads two ways for an absent key.
+    When not `enforced` it admits everything. Policies add up, so that one rule opens each pod
+    it selects, whatever narrower fence the pod also has. `ingress: []` would be the exact
+    opposite and deny everything.
+
+    A bare `{}` selector would ADD this allow-list to the opt-outs' tighter policies.
+    DoesNotExist, not `NotIn: ["true"]`, which reads two ways for an absent key.
     """
-    return {
+    selector = {
         "matchExpressions": [
             {"key": "netpol-baseline-exempt", "operator": "DoesNotExist"}
         ]
     }
-
-
-HOMELAB_LEVER = "netpol_baseline_enforced"
+    return policy(name, namespace, selector, [rule(peers)] if enforced else [{}])
 
 
 def homelab_fence(
     ctx: Context, name: str, rules: list[Manifest], app_label: str = ""
 ) -> Manifest:
-    """A policy in `k8s_namespace` selecting `app: <app_label or name>`, behind the homelab lever."""
-    return policy(
-        name,
-        ctx["k8s_namespace"],
-        app_selector(app_label or name),
-        rules,
-        enforced=enabled(ctx, HOMELAB_LEVER),
-    )
+    """A policy in `k8s_namespace` selecting `app: <app_label or name>`."""
+    return policy(name, ctx["k8s_namespace"], app_selector(app_label or name), rules)
 
 
 def homelab_baseline(ctx: Context) -> Manifest:
@@ -178,22 +163,16 @@ def homelab_baseline(ctx: Context) -> Manifest:
 
     A caller it admits needs no grant in any other `homelab` fence, on any port.
     """
-    return policy(
+    return baseline(
         "baseline-ingress",
         ctx["k8s_namespace"],
-        baseline_selector(),
         [
-            rule(
-                [
-                    # Traefik is the front door for every web UI. Bare podSelector = this
-                    # namespace only.
-                    app("traefik"),
-                    namespaced(OBSERVABILITY, app_selector("prometheus")),
-                    *cidrs(ctx["netpol_baseline_node_cidrs"]),
-                ]
-            )
+            # Traefik is the front door for every web UI. Bare podSelector = this namespace only.
+            app("traefik"),
+            namespaced(OBSERVABILITY, app_selector("prometheus")),
+            *cidrs(ctx["netpol_baseline_node_cidrs"]),
         ],
-        enforced=enabled(ctx, HOMELAB_LEVER),
+        enforced=enabled(ctx, "netpol_baseline_enforced"),
     )
 
 
@@ -214,20 +193,14 @@ def callers(ctx: Context) -> list[Manifest]:
     (mosquitto). Each item carries its own pod label and port, because the entry's `port` describes the entry's workload, not the
     sub-workload. An item whose role renders it sets `role_owned: true`, and
     `caller_fences` skips it (authelia's session store, karakeep's backends).
-
-    With `netpol_baseline_enforced` off, each fence admits everything.
     """
     # DECIDED: an entry with `netpol_role_owned: true` is skipped here, because the renderer
     # ships that policy with the entry's own role.
-    fences = [
+    return [
         edge.networkpolicy(ctx, *fence)
         for entry in ctx["services"]
         for fence in caller_fences(entry, role_owned=False)
     ]
-    if not enabled(ctx, HOMELAB_LEVER):
-        for fence in fences:
-            fence["spec"]["ingress"] = allow_all()
-    return fences
 
 
 def jellyfin(ctx: Context) -> Manifest:
@@ -387,19 +360,12 @@ def wg_easy(ctx: Context) -> Manifest:
     return homelab_fence(ctx, "wg-easy", [rule(ports=[port(51820, "UDP")])])
 
 
-OBSERVABILITY_LEVER = "netpol_baseline_obs_enforced"
-
-
 def observability_fence(
     ctx: Context, name: str, app_label: str, rules: list[Manifest]
 ) -> Manifest:
-    """A policy in the observability namespace selecting `app: <app_label>`, behind its own lever."""
+    """A policy in the observability namespace selecting `app: <app_label>`."""
     return policy(
-        name,
-        ctx["k8s_observability_namespace"],
-        app_selector(app_label),
-        rules,
-        enforced=enabled(ctx, OBSERVABILITY_LEVER),
+        name, ctx["k8s_observability_namespace"], app_selector(app_label), rules
     )
 
 
@@ -407,24 +373,18 @@ def observability_baseline(ctx: Context) -> Manifest:
     """A NetworkPolicy selects pods only in its own namespace, so observability needs its own baseline."""
     # DECIDED: the observability baseline selects a whole other namespace and admits traefik
     # across namespaces plus node ipBlocks, so it stays bespoke.
-    return policy(
+    return baseline(
         "netpol-baseline-observability",
         ctx["k8s_observability_namespace"],
-        baseline_selector(),
         [
-            rule(
-                [
-                    # Traefik lives in the homelab namespace, so it needs a
-                    # namespaceSelector.
-                    namespaced(ctx["k8s_namespace"], app_selector("traefik")),
-                    # The whole namespace, which is sound while observability is the only
-                    # role that renders into it.
-                    {"podSelector": {}},
-                    *cidrs(ctx["netpol_baseline_obs_node_cidrs"]),
-                ]
-            )
+            # Traefik lives in the homelab namespace, so it needs a namespaceSelector.
+            namespaced(ctx["k8s_namespace"], app_selector("traefik")),
+            # The whole namespace, which is sound while observability is the only role that
+            # renders into it.
+            {"podSelector": {}},
+            *cidrs(ctx["netpol_baseline_obs_node_cidrs"]),
         ],
-        enforced=enabled(ctx, OBSERVABILITY_LEVER),
+        enforced=enabled(ctx, "netpol_baseline_obs_enforced"),
     )
 
 
@@ -512,12 +472,16 @@ def prometheus_callers(ctx: Context) -> Manifest:
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
+        "networkpolicy-alertmanager.yaml": [alertmanager_callers(ctx)],
         "networkpolicy-callers.yaml": callers(ctx),
         "networkpolicy-jellyfin.yaml": [jellyfin(ctx)],
+        "networkpolicy-loki.yaml": [loki_callers(ctx)],
         "networkpolicy-loki-homelab.yaml": [loki_homelab(ctx)],
         "networkpolicy-netpol-sentinel.yaml": [netpol_sentinel(ctx)],
         "networkpolicy-nut.yaml": [nut(ctx)],
+        "networkpolicy-observability.yaml": [observability_baseline(ctx)],
         "networkpolicy-pihole.yaml": [pihole(ctx)],
+        "networkpolicy-prometheus.yaml": [prometheus_callers(ctx)],
         "networkpolicy-tft-assistant.yaml": [tft_assistant(ctx)],
         "networkpolicy-traefik.yaml": [traefik(ctx)],
         "networkpolicy-valheim.yaml": [valheim(ctx)],
@@ -526,27 +490,14 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     }
 
 
-def deferred(ctx: Context) -> dict[str, list[Manifest]]:
-    """The observability namespace's policies, applied after every other tag's Kustomization."""
-    return {
-        "networkpolicy-alertmanager.yaml": [alertmanager_callers(ctx)],
-        "networkpolicy-loki.yaml": [loki_callers(ctx)],
-        "networkpolicy-observability.yaml": [observability_baseline(ctx)],
-        "networkpolicy-prometheus.yaml": [prometheus_callers(ctx)],
-    }
-
-
 def verify(ctx: Context) -> dict[str, list[Manifest]]:
     """`netpol-baseline-verify`: the Job that proves the policies fence what they claim to.
 
-    `netpol-baseline-verify` depends on `netpol-baseline-deferred`, so the Job starts once the
-    deferred observability policies have applied.
-
     The pod must be on no caller list, because every `refused` row must refuse it.
 
-    DECIDED: the spec carries a digest of every policy this builder writes, the deferred
-    observability four included, so a policy change reruns the Job. A fence another role
-    renders does not rerun it.
+    DECIDED: the spec carries a digest of every policy this builder writes and of the k3s
+    version, whose kube-router enforces them, so a change of either reruns the Job. A fence
+    another role renders does not rerun it.
 
     DECIDED: the readiness gate is an initContainer, not a step of the main container's
     script: its `SSL_CERT_FILE` replaces the image's CA bundle, which the liveness leg needs.
@@ -561,7 +512,13 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
         role_scripts(ctx, f"files/{script}"),
     )
     order = sorted(docs, key=lambda file: (file != "networkpolicy.yaml", file))
-    render_digest8 = digest8([doc for file in order for doc in docs[file]])
+    pins = as_object(
+        yaml_fast.safe_load(role_file(ctx, "defaults/main.yml", role="system-upgrade")),
+        "system-upgrade's defaults/main.yml",
+    )
+    render_digest8 = digest8(
+        [pins["k3s_version"], *(doc for file in order for doc in docs[file])]
+    )
     homelab = enabled(ctx, "netpol_baseline_enforced")
     gate_rows, leg_rows = probe_rows(ctx)
     gate_env = [
