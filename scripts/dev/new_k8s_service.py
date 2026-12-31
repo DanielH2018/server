@@ -113,7 +113,7 @@ def defaults_main(
 # `lib.k8s_roles.k8s_autodeploy_denylist` raises on a role that declares neither. The reason is what makes the stance reviewable, so replace the text below
 # with the property that actually decides it.
 k8s_autodeploy: {stance}
-k8s_autodeploy_reason: "{reason}"
+k8s_autodeploy_reason: {json.dumps(reason)}
 
 {prefix}_k8s_cpu_limit: "500m"
 {prefix}_k8s_mem_limit: 256Mi
@@ -417,9 +417,6 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default="TODO: the property that decides this stance",
         help="the reason written beside k8s_autodeploy",
     )
-    parser.add_argument(
-        "--force", action="store_true", help="overwrite an existing role directory"
-    )
     args = parser.parse_args(argv)
     args.hostname = args.hostname or args.name
     if args.route and not args.auth_exempt:
@@ -456,9 +453,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
 
     role = K8S_ROLES / args.name
-    if role.exists() and not args.force:
+    if role.exists():
         print(
-            f"error: {role.relative_to(REPO)} already exists; pass --force to overwrite",
+            f"error: {role.relative_to(REPO)} already exists; to scaffold it again, delete it "
+            f"and its entry in {K8S_SERVICES.relative_to(REPO)} first",
             file=sys.stderr,
         )
         return 1

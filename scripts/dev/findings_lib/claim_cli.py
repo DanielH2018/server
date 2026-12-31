@@ -22,6 +22,7 @@ import sys
 # DECIDED: imported as `dev.findings_lib.<leaf>`, never as bare siblings — see the marker in findings.py.
 from lib.exit_codes import FINDINGS_BAD_ARGS
 from lib.progress import count_line
+from lib.worktrees import WorktreeFacts
 from dev.findings_lib.claim import (
     PEER_UNREADABLE,
     another_claim_blocks,
@@ -31,7 +32,7 @@ from dev.findings_lib.claim import (
     stale_holder,
 )
 from dev.findings_lib.gh_calls import _load_issue, load_issues, open_pr_heads, run
-from dev.findings_lib.issue_model import now_iso, today_utc
+from dev.findings_lib.issue_model import Issue, now_iso, today_utc
 from dev.findings_lib.milestone import branch_of, open_numbers, reservations
 from dev.findings_lib.plans import (
     ClaimRefused,
@@ -103,6 +104,20 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
         lambda: open_numbers(tools.owner_name, gh_json=tools.gh_json)
     )
     closed_by_prs = functools.cache(lambda: open_pr_heads(tools))
+
+    def stale_on(facts: WorktreeFacts, issue: Issue) -> tuple[str, str] | None:
+        if not facts.ok:
+            return None
+        return stale_holder(
+            issue,
+            facts.trees,
+            facts.dirty,
+            facts.merged,
+            lambda _n: batch_holds(),
+            peer_trees,
+            tools.tree_held,
+        )
+
     refused = False
     for number in args.numbers:
         issue = _load_issue(number, tools)
@@ -113,19 +128,9 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
         # A stale claim on a reserved issue stands: reaping it would free nothing here.
         if another_claim_blocks(issue, args.worktree) and not barred:
             # Fail-safe like `cmd_reap`: a transient git error must not read as every worktree gone.
-            stale = (
-                stale_holder(
-                    issue,
-                    trees,
-                    dirty,
-                    merged,
-                    lambda _n: batch_holds(),
-                    peer_trees,
-                    tools.tree_held,
-                )
-                if ok
-                else None
-            )
+            # Asked again on a second read, because a session may have started and claimed after
+            # the first one.
+            stale = stale_on(facts, issue) and stale_on(tools.worktree_facts(), issue)
             if stale:
                 holder, why = stale
                 run(
@@ -301,12 +306,14 @@ def cmd_claims(args: argparse.Namespace, tools: FindingsTools) -> int:
 
 def cmd_reap(args: argparse.Namespace, tools: FindingsTools) -> int:
     """Releases every stale claim, printing why each was judged stale."""
+    # The issues first: a session that starts and claims between the two reads then shows its
+    # worktree without its claim, and never its claim without its worktree.
+    issues = load_issues(tools)
     trees, dirty, merged, ok = tools.worktree_facts()
     if not ok:
         # Must not read a git failure as "every worktree is gone" and release everything.
         print("reap: could not read git; refusing to release anything", file=sys.stderr)
         return 1
-    issues = load_issues(tools)
     by_number = {i.number: i for i in issues}
     reaped = 0
     states = claim_states(

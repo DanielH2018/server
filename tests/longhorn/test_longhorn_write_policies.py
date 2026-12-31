@@ -32,10 +32,9 @@ def _policy(role: str, name: str) -> dict:
 
 
 def _named_image(resource: str, image: str, name: str) -> dict:
-    metadata = {"metadata": {"name": name}}
     if resource == "engineimages":
-        return {**metadata, "spec": {"image": image}}
-    return {**metadata, "value": image}
+        return {"metadata": {"name": "ei-0"}, "spec": {"image": image}}
+    return {"metadata": {"name": name}, "value": image}
 
 
 def _image_verdict(
@@ -123,6 +122,19 @@ def _volume_patchers() -> set[str]:
     }
 
 
+def _volume_policies() -> dict[str, dict]:
+    """Every rendered policy that judges a Volume update, by name."""
+    return {
+        doc["metadata"]["name"]: doc
+        for _, _, doc in rendered_docs()
+        if doc["kind"] == "ValidatingAdmissionPolicy"
+        and any(
+            "volumes" in rule["resources"] and "UPDATE" in rule["operations"]
+            for rule in doc["spec"]["matchConstraints"]["resourceRules"]
+        )
+    }
+
+
 def _volume_verdicts(account: str, before: dict, after: dict) -> list[bool]:
     """Every rendered policy's results for one Volume update by `account`."""
     request = {
@@ -132,13 +144,8 @@ def _volume_verdicts(account: str, before: dict, after: dict) -> list[bool]:
     }
     return [
         result
-        for _, _, doc in rendered_docs()
-        if doc["kind"] == "ValidatingAdmissionPolicy"
-        and any(
-            "volumes" in rule["resources"] and "UPDATE" in rule["operations"]
-            for rule in doc["spec"]["matchConstraints"]["resourceRules"]
-        )
-        for result in verdicts(doc, request, after, before).values()
+        for policy in _volume_policies().values()
+        for result in verdicts(policy, request, after, before).values()
     ]
 
 
@@ -153,6 +160,7 @@ def test_no_job_that_may_patch_a_volume_can_give_it_an_owner():
     # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#Report-only first; RBAC stays at list and patch; a volume on two lists or in no group is never guessed at
     patchers = _volume_patchers()
     assert "system:serviceaccount:longhorn-system:longhorn-reconcile" in patchers
+    assert "longhorn-volume-owners" in _volume_policies()
     assert [
         account
         for account in sorted(patchers)

@@ -32,7 +32,7 @@ SYSTEM_PROMPT_FILE = "scripts/dev/fanout_lib/headless_system_prompt.md"
 PROMPTS_OFF = ("--permission-prompts", "none")
 
 
-# A batch runs up to six sessions, two CI waits and a second landing under one unit.
+# A batch runs up to six sessions and two landings under one unit.
 # `review_land.LAND_MARGIN_S` skips a landing started too close to this cap.
 
 # DECIDED: `RuntimeMaxSec=` here, where `claude-rc-restart.service.j2` rejects it: systemd records its
@@ -58,7 +58,6 @@ SNAPSHOT_PATHS = (
     "hosts/components/gh-quota/files",
     # `host_lib` and `ci_verdict`, which `probe.py` and the longhorn libs under `scripts/` import.
     "hosts/lib",
-    ".claude/hooks",
     "pyproject.toml",
     "uv.lock",
     ".python-version",

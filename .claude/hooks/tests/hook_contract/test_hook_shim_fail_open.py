@@ -3,7 +3,7 @@
 A hook that cannot change into the repo fails open (exit 0, normal permission flow), which is
 defensible for a permission hook: a broken guard must not brick every tool call. For the DENY/ASK
 guards a silent exit 0 is still an allow, so their `cd` arm emits an `ask` decision naming the
-hook. `bash-pretool` stands in front of five PreToolUse:Bash guards, so its `ask` reason names
+hook. `bash-pretool` stands in front of several PreToolUse:Bash guards, so its `ask` reason names
 every deny guard it stands in front of.
 
 Every registration runs `run-hook.sh <name> <flags>`, and the posture a session gets is the
@@ -12,9 +12,9 @@ against a runner whose `cd` target does not exist: the deny guards must ask, and
 hook must stay silent. `test_run_hook.py` covers the flags one at a time, and pins the runner's
 `# DECIDED:` marker.
 
-The deny guards also carry `gen_hook_settings.GUARD_SUFFIX` after the runner call, because a
-session whose `$CLAUDE_PROJECT_DIR` was deleted has no runner left to ask from. The
-last tests here run those commands under `/bin/sh`, the way the harness does.
+The deny guards also carry `GUARD_SUFFIX` after the runner call, because a session whose
+`$CLAUDE_PROJECT_DIR` was deleted has no runner left to ask from. The last tests here run
+those commands under `/bin/sh`, the way the harness does.
 
 Run: uv run pytest .claude/hooks/tests/hook_contract/test_hook_shim_fail_open.py
 """
@@ -26,7 +26,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from dev.gen_hook_settings import GUARD_SUFFIX
 from test_run_hook import _variant_runner
 
 from lib.proc_testing import write_exec
@@ -35,12 +34,65 @@ HOOKS = Path(__file__).resolve().parents[2]
 
 MERGED_DENY_GUARDS = ("block-protected-bash", "block-footguns")
 
+# DECIDED: `$CLAUDE_PROJECT_DIR`, so each session runs the hooks its own checkout carries. The cost
+# is that a half-finished edit to a hook can disable that session's own guard, which is accepted
+# because these hooks stop footguns and are not a boundary against the session itself.
+RUNNER = '"$CLAUDE_PROJECT_DIR"/.claude/hooks/run-hook.sh'
+
+# A missing runner exits 127 under `/bin/sh`, and the harness treats every exit but 2 as
+# non-blocking. The suffix denies only when the runner is not executable; every other exit passes
+# through. Written for dash, so no `[[` and no `$(...)`.
+#
+# DECIDED: guards only. On `Stop`, exit 2 means "keep working", so a missing script would
+# trap the session in a loop it cannot leave.
+GUARD_SUFFIX = (
+    ' || {{ rc=$?; [ -x "$CLAUDE_PROJECT_DIR"/.claude/hooks/run-hook.sh ] && exit $rc;'
+    ' echo "[{name}] $CLAUDE_PROJECT_DIR/.claude/hooks/run-hook.sh is missing'
+    " or not executable (exit $rc), so this call was checked by none of: {guards}. The"
+    ' checkout this session started in is gone; restart the session from a live checkout."'
+    " >&2; exit 2; }}"
+)
+
+# The harness runs no hook for an event name it does not know, and it never runs a hook whose
+# `if` stands on an event outside `IF_EVENTS`. Neither mistake prints anything.
+EVENTS = frozenset(
+    {
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "InstructionsLoaded",
+        "SessionStart",
+    }
+)
+IF_EVENTS = frozenset(
+    {
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "PermissionDenied",
+    }
+)
+
+
+HOOK_SETTINGS = json.loads(
+    (HOOKS.parent / "settings.json").read_text(encoding="utf-8")
+)["hooks"]
+
+
+def silent_events(hooks: dict) -> list[str]:
+    """Each event in a `hooks` object on which some registered hook would never run."""
+    return [f"{event}: unknown event" for event in hooks if event not in EVENTS] + [
+        f"{event}: `if` is not evaluated here"
+        for event, groups in hooks.items()
+        if event not in IF_EVENTS and any("if" in h for g in groups for h in g["hooks"])
+    ]
+
 
 def _commands() -> dict[str, str]:
     """`{hook name: command}` for every hook `settings.json` registers, as written."""
-    settings = json.loads((HOOKS.parent / "settings.json").read_text(encoding="utf-8"))
     out: dict[str, str] = {}
-    for groups in settings["hooks"].values():
+    for groups in HOOK_SETTINGS.values():
         for group in groups:
             for hook in group["hooks"]:
                 out[shlex.split(hook["command"])[1]] = hook["command"]
@@ -51,8 +103,8 @@ def _registered() -> dict[str, list[str]]:
     """`{hook name: runner flags}`, with a guard's missing-runner suffix cut off."""
     out: dict[str, list[str]] = {}
     for command in COMMANDS.values():
-        runner, name, *flags = shlex.split(command.split(" || ", 1)[0])
-        assert runner.endswith("/run-hook.sh"), command
+        assert command.startswith(f"{RUNNER} "), command
+        _, name, *flags = shlex.split(command.split(" || ", 1)[0])
         out[name] = flags
     return out
 
@@ -76,6 +128,20 @@ def test_the_registered_census_is_non_vacuous():
         if any(f.split("=")[0] == "--ask-on-cd" for f in flags)
     }
     assert asking == ASKING
+
+
+def test_every_registered_hook_is_on_an_event_that_runs_it():
+    assert silent_events(HOOK_SETTINGS) == []
+
+
+def test_reject_a_misspelled_event_and_an_if_the_harness_ignores():
+    hook = {"command": "x", "if": "Bash(git push*)"}
+    assert silent_events({"PreToolUze": [{"hooks": [{"command": "x"}]}]}) == [
+        "PreToolUze: unknown event"
+    ]
+    assert silent_events({"SessionStart": [{"hooks": [hook]}]}) == [
+        "SessionStart: `if` is not evaluated here"
+    ]
 
 
 @pytest.mark.parametrize("name", sorted(ASKING))
@@ -135,9 +201,11 @@ def _stub_checkout(tmp_path: Path) -> Path:
 
 
 def test_only_the_deny_guards_carry_the_missing_runner_suffix():
-    marker = GUARD_SUFFIX.split("{", 1)[0]
-    suffixed = {name for name, command in COMMANDS.items() if marker in command}
-    assert suffixed == ASKING
+    for name, command in COMMANDS.items():
+        call = " ".join([RUNNER, name, *REGISTERED[name]])
+        guards = [f.partition("=")[2] for f in REGISTERED[name] if "ask-on-cd" in f]
+        suffix = GUARD_SUFFIX.format(name=name, guards="".join(guards) or name)
+        assert command == (call + suffix if name in ASKING else call)
 
 
 @pytest.mark.parametrize("name", sorted(ASKING))
