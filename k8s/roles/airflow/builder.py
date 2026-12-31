@@ -277,7 +277,8 @@ def api_deployment(ctx: Context) -> Manifest:
     )
     init = _wait_for_migrations(ctx)
     deployment = _platform_deployment(ctx, "RollingUpdate", [init], container)
-    # Named, because a missing key leaves the live Deployment on the account it had before.
+    # A manifest that leaves the name out does not clear it: Kubernetes copies it back from the
+    # deprecated `serviceAccount` field.
     deployment["spec"]["template"]["spec"]["serviceAccountName"] = "default"
     return deployment
 
