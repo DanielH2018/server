@@ -190,11 +190,10 @@ _REDACTED_LINES = [
     f"GET /download?x=1apikey={_FAKE}",
     f"POST https://discord.com/api/webhooks/1111111111/{_FAKE}/slack",
     f'"RequestPath":"/api/webhook/{_FAKE}","RouterName":"ha"',
-    *(
-        f'"RequestPath":"/rest/ping?c=app&{name}={_FAKE}"'
-        for name in core.SUBSONIC_REST_PARAMS
-    ),
-    f'"RequestPath":"/rest/ping?c=app\\u0026p={_FAKE}"',
+    f'"RequestPath":"/rest/ping?c=app&u={_FAKE}"',
+    f'"RequestPath":"/share/img/abc?c=app\\u0026p={_FAKE}"',
+    f"Access to https://app.example/rest/ping?c=app&p={_FAKE} (method GET)",
+    f"to https://auth.example/?rd=https%3A%2F%2Fapp.example%2Fshare%2Fimg%2Fabc%3Fp%3D{_FAKE}",
     f"announce failed: https://tracker.example/{_FAKE}/announce",
     f"announce failed: https://tracker.example/announce.php/{_FAKE}",
     f"magnet:?tr=https%3A%2F%2Ftracker.example%2Fannounce%2F{_FAKE}",

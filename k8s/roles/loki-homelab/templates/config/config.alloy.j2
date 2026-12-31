@@ -80,6 +80,52 @@ loki.process "pods" {
   // captures the envelope as payload.
   stage.cri {}
 
+{# The pod CIDR is a /16, so its first two octets are the whole network prefix. #}
+{% set pod_net = k3s_pod_cidr.split('.')[:2] | join('[.]') %}
+  // Drop what these apps write while nothing happens: a health check answered with 200, a kubelet
+  // probe's connection to the MQTT broker, and redis's save messages. A failed check, a LAN client
+  // and redis's own warnings (`#`) still ship.
+  stage.match {
+    selector = "{container=~\"artifacts|bento-pdf|couchdb|texbrain|vault-mcp|homelab-mcp|tft-assistant|airflow-scheduler|ical-proxy\"}"
+    stage.drop {
+      expression          = "\"GET /(?:healthz?|health/jwks|api/health) HTTP/1[.][01]\" 200 |\" 200 [0-9]+ \"-\" \"kube-probe/| GET /_up 200 ok "
+      drop_counter_reason = "health_check_ok"
+    }
+  }
+  stage.match {
+    selector = "{container=\"mosquitto\"}"
+    stage.drop {
+      expression          = "^[0-9]+: (?:New connection from {{ pod_net }}[.]|Client {{ pod_net }}[.][0-9.]+ \\[[^\\]]*\\] disconnected: connection closed by client)"
+      drop_counter_reason = "mqtt_kubelet_probe"
+    }
+  }
+  stage.match {
+    selector = "{container=\"redis\"}"
+    stage.drop {
+      expression          = "^[0-9]+:[MC] .* [*] (?:[0-9]+ changes in |Background saving (?:started|terminated with success)|DB saved on disk|BGSAVE done|Fork CoW )"
+      drop_counter_reason = "redis_routine_save"
+    }
+  }
+
+  // Drop Authelia's record of blackbox-exporter opening the front page of an SSO-gated name. Any
+  // other path, a public name and an address outside the pod CIDR still ship.
+  stage.match {
+    selector = "{container=\"authelia\"}"
+    stage.drop {
+      expression          = "^\\{\"level\":\"info\",\"method\":\"GET\",\"msg\":\"Access to https://[a-z0-9-]+[.]local[.][^ /]+/ [(]method GET[)] is not authorized to user .u003canonymous.u003e, responding with status code 302 .*\"remote_ip\":\"{{ pod_net }}[.][0-9.]+\""
+      drop_counter_reason = "authelia_pod_probe"
+    }
+  }
+
+  // Tempo logs an error each time its own scheduler has no work for it.
+  stage.match {
+    selector = "{container=\"tempo\"}"
+    stage.drop {
+      expression          = " err=\"rpc error: code = NotFound desc = no jobs found\""
+      drop_counter_reason = "tempo_no_jobs"
+    }
+  }
+
   // Drop routine Traefik access lines, whose 2xx/3xx nothing reads out of Loki. THIS DOES NOT
   // TOUCH CROWDSEC: its agent sidecar tails the access.log file directly, and this stage reads the
   // access-log-rotate sidecar's STDOUT copy.
@@ -108,10 +154,14 @@ loki.process "pods" {
   }
   stage.match {
     selector = "{container=\"access-log-rotate\"}"
-{# The pod CIDR is a /16, so its first two octets are the whole network prefix. #}
     stage.drop {
-      expression          = "\"ClientHost\":\"{{ k3s_pod_cidr.split('.')[:2] | join('[.]') }}[.][0-9.]+\",.*\"DownstreamStatus\":302,"
+      expression          = "\"ClientHost\":\"{{ pod_net }}[.][0-9.]+\",.*\"DownstreamStatus\":302,"
       drop_counter_reason = "traefik_pod_probe_302"
+    }
+    // These two probes send no login, so the 401 is the healthy answer.
+    stage.drop {
+      expression          = "\"ClientHost\":\"{{ pod_net }}[.][0-9.]+\",.*\"DownstreamStatus\":401,.*\"RouterName\":\"(?:livesync-probe@file|homelab-vault-mcp-[0-9a-f]+@kubernetescrd)\""
+      drop_counter_reason = "traefik_pod_probe_401"
     }
   }
 
@@ -148,6 +198,12 @@ loki.process "pods" {
     stage.drop {
       expression          = "^\\{\"time\":\"[^\"]*\",\"level\":\"info\",\"message\":\"user profile successfully set\",\"identity\":\"homelab-writer\","
       drop_counter_reason = "zot_writer_login"
+    }
+    // The on-demand sync stores only the platforms a node pulled, and each garbage collection
+    // warns about the others.
+    stage.drop {
+      expression          = "^\\{\"time\":\"[^\"]*\",\"level\":\"warn\",\"message\":\"skipping missing (?:image )?manifest blob[^\"]*\",\"error\":\"blob not found: "
+      drop_counter_reason = "zot_gc_absent_platform"
     }
   }
 
@@ -237,10 +293,8 @@ loki.process "pods" {
   // prefix is a non-capturing group because RE2 has no lookbehind and a second capture group
   // would be replaced too. Prospective only: probe.py redacts the records already in Loki.
   //
-  // The Subsonic credentials `u`, `t`, `s` and `p` are redacted under /rest/ only, because a
-  // bare `p=` is pagination on other paths. RE2 cannot scope a match without consuming it, and
-  // a match that starts at the path ends at its value, so each name gets its own stage: one
-  // alternation would redact the first parameter on a URL and skip the rest.
+  // Under /rest/ and /share/img/ the whole query goes. The value's class steps over an escaped
+  // quote, so the record stays valid JSON.
   stage.match {
     selector = "{container=\"access-log-rotate\"}"
     stage.replace {
@@ -248,19 +302,17 @@ loki.process "pods" {
       replace    = "<redacted>"
     }
     stage.replace {
-      expression = "\"RequestPath\":\"/rest/[^\"\\s]*(?:[?&]|u0026)u=([^&\"\\s\\\\]+)"
+      expression = "\"RequestPath\":\"/(?:rest|share/img)/[^\"?\\s]*[?]((?:[^\"\\\\\\s]|\\\\.)+)"
       replace    = "<redacted>"
     }
+  }
+
+  // Authelia repeats the address it refused, and then the login redirect that carries it again.
+  // Both lose their query; the host and the path stay.
+  stage.match {
+    selector = "{container=\"authelia\"}"
     stage.replace {
-      expression = "\"RequestPath\":\"/rest/[^\"\\s]*(?:[?&]|u0026)t=([^&\"\\s\\\\]+)"
-      replace    = "<redacted>"
-    }
-    stage.replace {
-      expression = "\"RequestPath\":\"/rest/[^\"\\s]*(?:[?&]|u0026)s=([^&\"\\s\\\\]+)"
-      replace    = "<redacted>"
-    }
-    stage.replace {
-      expression = "\"RequestPath\":\"/rest/[^\"\\s]*(?:[?&]|u0026)p=([^&\"\\s\\\\]+)"
+      expression = "https://[^ ?\"]+[?]((?:[^ \"\\\\]|\\\\.)+)"
       replace    = "<redacted>"
     }
   }
@@ -341,7 +393,6 @@ loki.process "host" {
 // k3s's own output, warnings and worse only. The k3s units write it to a file because journald
 // stores nothing below notice and every k3s line is priority info.
 //
-//
 // The exact file, never `k3s.log*`: a glob would tail the rotated `.1` and the `.gz` files.
 // logrotate rotates with `copytruncate`, and the tailer resets to offset 0 on a size shrink.
 local.file_match "k3s" {
@@ -354,7 +405,7 @@ loki.source.file "k3s" {
 }
 
 // Measured 2026-10-29 over one day's k3s.log.1: 39444 lines (7.3 MB) on daniel-box and 49707
-// (10.0 MB) on daniel-server. The two stages below keep 1481 and 1389 lines (0.5 and 0.6 MB).
+// (10.0 MB) on daniel-server. The stage below keeps 1481 and 1389 lines (0.5 and 0.6 MB).
 loki.process "k3s" {
   forward_to = [loki.write.homelab.receiver]
 
@@ -375,15 +426,6 @@ loki.process "k3s" {
     selector            = "{job=\"{{ loki_streams.host_k3s.job }}\"} !~ \"^[WEF][0-9]{4} |^time=[^ ]* level=(warning|error|fatal|panic)|^[{].level.:.(warn|error|dpanic|panic|fatal).|^panic: |^fatal error: \""
     action              = "drop"
     drop_counter_reason = "k3s_below_warn"
-  }
-
-  // kube-router warns once per IPv6 ipBlock of the traefik NetworkPolicy on every policy sync,
-  // because the cluster is single-stack IPv4, and that is almost all of its warnings. Only that
-  // one message is dropped.
-  stage.match {
-    selector            = "{job=\"{{ loki_streams.host_k3s.job }}\"} |~ \"^W[0-9]{4} .* policy[.]go:[0-9]+[]] Ignoring IPv6 source IP blocks \""
-    action              = "drop"
-    drop_counter_reason = "k3s_kube_router_ipv6_ipblock"
   }
 }
 
