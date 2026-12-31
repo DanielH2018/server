@@ -6,7 +6,7 @@ and through it on the `traefik-crds` tag (`k8s/roles/traefik-crds/`) that holds 
 IngressRoute/Middleware CRDs those roles' manifests use.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=traefik` gates the rollout
 - **Images:** `ghcr.io/danielh2018/crowdsec` (built by crowdsec), `traefik`
   (`traefik_k8s_image`), `alpine` (`k8s_alpine_image`)
@@ -68,10 +68,6 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   and an edit to the copy (`tests/k8s/flux/test_vendored_manifests_match_their_pins.py`).
 - **Do not break the live pod to see a failed load — it is measured**, in that page's section on
   a wrong mount.
-- **The bouncer runs with `metricsUpdateIntervalSeconds: 0`**, because nothing reads its usage
-  metrics. The `DECIDED: no usage-metrics ticker` comment in `builder_lib/middlewares.py` has the
-  ruling, and the `the-bouncer-runs-no-usage-metrics-ticker` row of
-  `tests/k8s/rendered_properties/_edge_property_rows.py` pins the value.
 - **A change to the bouncer's settings rolls Traefik**, through the `checksum/bouncer` pod
   annotation (`builder_lib/middlewares.py:bouncer_checksum`). The plugin starts its poll once per
   process, so a Middleware edit alone leaves the old settings in force.
@@ -110,7 +106,7 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   that caused it.** **The only recovery is to make the client redial**, which
   is why a restart fixes it and a config change does not. It wedged the Pi's Alloy and the
   kube-apiserver's OIDC fetches for hours while fresh curls answered 200.
-  observability's `TraefikRouter421` pages on a per-router rate that stays up for 10 minutes.
+  observability's `TraefikRouter421` posts a warning on a per-router rate that stays up for 10 minutes.
 - **`allowEmptyServices` keeps a router whose backend has no ready endpoints**,
   which is what opened that router-less window on a reboot. `templates/config/traefik.yml.j2`
   carries the `DECIDED: keep a router` marker, and
@@ -122,11 +118,6 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
 - An initContainer runs `chmod 600 /data/acme.json` on every start: kubelet's `fsGroup`
   handling ORs group bits into every file on the volume at mount time, which flips
   Traefik's own `0600` back to `0660` and makes it refuse to load the ACME account.
-- **A second initContainer, `crowdsec-config-install`, seeds the CrowdSec sidecar's
-  `/etc/crowdsec`** with its acquisition and its whitelists, and creates the access log. It and
-  the sidecar come from `scripts/renderer/builders/crowdsec.py`, which authelia's pod shares. The
-  traefik `containers_list` entry declares `depends_on: [crowdsec]` because that sidecar logs
-  into the crowdsec engine's LAPI, whose machine credential the crowdsec role registers.
 - **Only the `traefik` container holds a Kubernetes token.** The pod does not automount one. The
   `traefik-api-token` volume projects the token, the CA and the namespace at the standard path,
   which is the only path Traefik's in-cluster client reads. The
@@ -138,6 +129,3 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   file keeps the full line, because the CrowdSec agent reads it there.
   `tests/services/traefik/test_traefik_access_log_rotate_stops.py` runs the script with BusyBox's
   tools.
-- Ports are unprivileged inside the pod (`8000`/`8443`/`8082`); the Service maps the
-  public `80`/`443` to them, avoiding `NET_BIND_SERVICE`. `runAsUser` is pinned to
-  `traefik_k8s_uid` (65532).

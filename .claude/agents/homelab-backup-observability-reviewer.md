@@ -53,8 +53,7 @@ operator's time).
 ## Tools (read-only)
 - `Read`/`Grep` `k8s/roles/{monitor-bridge,observability,loki-homelab,blackbox-exporter}` +
   their CLAUDE.md, the Longhorn config in `k8s/roles/longhorn*`, and the role crons/CronJobs
-  (`docs/reference/crons.md` lists the timers, and
-  `git grep -l CronJob -- 'k8s/roles/*/builder*.py' 'k8s/roles/*/builder_lib/'` finds the CronJobs).
+  (`docs/reference/crons.md` lists the timers and the CronJobs).
 - `uv run python scripts/diagnostics/probe.py targets` / `metric '<promql>'` / `loki-query '<logql>'` —
   live scrape-target, metric, and log state
   (`scripts/diagnostics/probe_lib/subcommands.py:SUBCOMMANDS` lists every subcommand). Never run a command that writes state.

@@ -62,10 +62,8 @@ own memory ceiling ([below](#the-weekly-upgrade)).
 ## Logs in RAM
 
 Log2Ram mounts `/var/log` as a tmpfs, which is RAM, to spare the SD card. It copies it to
-`/var/hdd.log` on the card at 23:55 each day and before each weekly upgrade. `pi-tuning` declares
-these values:
-
---8<-- "assets/generated/fragments/pi-log2ram.md"
+`/var/hdd.log` on the card at 23:55 each day and before each weekly upgrade.
+`hosts/components/pi-tuning/component.yml` sets `SIZE` and the other `/etc/log2ram.conf` values.
 
 A rebuilt Pi moves `/var/log` to RAM at its first reboot after `hosts/bootstrap-host.sh` installs the
 package.
@@ -219,7 +217,8 @@ repeats the table on any host with a systemd user manager.
 Each apt timer runs at one quiet time, up to 10 minutes late. Ubuntu's default fires the update
 twice a day at any hour, and each run is a burst this host cannot spare.
 
---8<-- "assets/generated/fragments/pi-apt-timers.md"
+The drop-ins `apt-daily-quiet-hour.conf` and `apt-daily-upgrade-quiet-hour.conf` in
+`hosts/components/pi-tuning/templates/` set the two times.
 
 Separately, `homelab-updater` installs the homelab packages whenever a new version is published.
 
@@ -340,9 +339,10 @@ visible: query `{job="syslog"} |= "status=down"`. `LokiPiLogsSilent` fires when 
 3 hours.
 
 The journal sits on the tmpfs, so a hard reboot erases it. `homelab-pi-journal-warnings.timer` copies
-its warning-and-above lines into `/var/log/pi-health/journal.log` every minute, about 8 KB a day. To
-read them, query `{machine="daniel-pi0", filename="/var/log/pi-health/journal.log"}`. A hard reboot
-loses at most the last minute and the forwarder's 15 s batch.
+its warning-and-above lines into `/var/log/pi-health/journal.log` every minute. To read them, query
+`{machine="daniel-pi0", filename="/var/log/pi-health/journal.log"}`. A hard reboot loses the last
+minute and the forwarder's 15 s batch. Loki can miss more, because the forwarder may skip lines
+until the file grows past its old read position. The file on the Pi still has them.
 
 - **The cursor sits in `/run`, and every run passes `-b`.** A cursor kept on the card would point into
   a journal from a boot that was lost.
@@ -390,12 +390,12 @@ Step 4 of `hosts/bootstrap-host.sh` does this once, and it persists on a running
   because the Pi is wired. A mask survives a package update. `has_rsyslog: false` in
   `hosts/daniel-pi0/vars.yml` keeps the `rsyslog-filter` component off the Pi. Flip it if you unmask
   rsyslog.
-- **Removed:** rsyslog's text logs, and `/var/log/aide/aide.log` in step 7.
+- **Removed:** rsyslog's text logs.
 
 To purge `appstream` by hand on a Pi that is already up:
 
 ```zsh
-ssh -t ubuntu@10.0.0.139 'sudo apt-get purge -y -o DPkg::Lock::Timeout=600 appstream'
+ssh -t daniel-pi0 'sudo apt-get purge -y -o DPkg::Lock::Timeout=600 appstream'
 ```
 
 ## Why it works this way

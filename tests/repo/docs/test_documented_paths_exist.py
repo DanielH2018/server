@@ -29,11 +29,18 @@ from lib.facts.citations import (
     node_citations,
     tracked_files,
 )
+from lib.repo_paths import CRON_STAGED
 
 
 _MIN_DOCS = 100
 
-DOCS = discover_docs()
+# A page the docs-refresh cron writes copies text from the tree, so a citation in it is checked
+# where it was written.
+DOCS = [
+    d
+    for d in discover_docs()
+    if not d.relative_to(REPO).as_posix().startswith(CRON_STAGED)
+]
 
 
 # Extensions this repo contains. A citation in another extension is another repository's file.
@@ -113,6 +120,13 @@ def test_a_citation_of_upstream_go_is_not_extracted(line):
     assert cited_paths(line) == []
 
 
+def test_a_line_numbered_repo_path_is_extracted():
+    """No doc may cite one, so the walk itself holds no proof that the pattern matches."""
+    assert cited_paths("see `scripts/diagnostics/probe.py:12`") == [
+        "scripts/diagnostics/probe.py"
+    ]
+
+
 def test_resolution_rejects_a_path_that_moved():
     """The proof this guard can go red, using a renamed file.
 
@@ -189,14 +203,7 @@ def _runtime_modules() -> list[Path]:
     ]
 
 
-# DECIDED: docs/reference/decisions.md is excluded here, not from DOCS itself -- it mirrors
-# `# DECIDED:` comments verbatim, so a node citation in it is a second copy, and a name that
-# wraps across two comment lines reads there as a shorter, nonexistent one.
-_NODE_CORPUS_EXCLUDED = frozenset({"docs/reference/decisions.md"})
-NODE_CORPUS = sorted(
-    {p for p in DOCS if p.relative_to(REPO).as_posix() not in _NODE_CORPUS_EXCLUDED}
-    | set(_runtime_modules())
-)
+NODE_CORPUS = sorted({*DOCS, *_runtime_modules()})
 
 
 def candidates(cited: str, source: Path) -> list[Path]:
@@ -218,17 +225,6 @@ def defines_test(path: Path, name: str) -> bool:
 
 def node_resolves(cited: str, name: str, source: Path) -> bool:
     return any(defines_test(p, name) for p in candidates(cited, source))
-
-
-def test_node_corpus_excludes_the_generated_decisions_page():
-    """decisions.md mirrors comment prose it did not author -- see the DECIDED marker above
-    NODE_CORPUS. A node citation appearing only because this page quoted it is not a claim
-    this page makes; the source file carries the same words and is checked in its own right
-    wherever it happens to also be a doc or a runtime module.
-    """
-    assert not any(
-        p.as_posix().endswith("docs/reference/decisions.md") for p in NODE_CORPUS
-    )
 
 
 def missing_tests(corpus: list[Path]) -> list[str]:
@@ -328,7 +324,6 @@ def test_a_pointer_at_a_renamed_heading_or_a_moved_doc_is_flagged(tmp_path):
 @pytest.mark.parametrize(
     ("corpus", "find", "floor"),
     [
-        pytest.param(DOCS, cited_paths, 1, id="line-numbered-paths"),
         pytest.param(LIVE_DOCS, guard_path_citations, 50, id="test-paths"),
         pytest.param(NODE_CORPUS, node_citations, 8, id="test-nodes"),
         pytest.param(POINTER_CORPUS, heading_pointers, 50, id="heading-pointers"),

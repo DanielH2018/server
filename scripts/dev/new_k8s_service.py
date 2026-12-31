@@ -23,8 +23,8 @@ builder:
 * `defaults/main.yml` holds what has no other home: the image pin Renovate's k8s-defaults
   manager bumps, the `k8s_autodeploy` stance `lib.k8s_roles.k8s_autodeploy_denylist` raises
   without, the resources, and the pinned uid.
-* `CLAUDE.md` carries the `## At a glance` markers. `scripts/docs/gen_role_glance.py`, which
-  this script runs last, writes the tag, image, route, claims and stance between them, so the
+* `CLAUDE.md` carries an empty `## At a glance` heading. `scripts/docs/gen_role_glance.py`,
+  which this script runs last, writes the tag, image, route, claims and stance under it, so the
   rest of the doc holds only what the generator cannot derive.
 
 WHY A GENERATOR AND NOT A SIBLING. A copied sibling's files carry its narration, and that
@@ -203,8 +203,8 @@ def deployment(ctx: Context) -> Manifest:
 def role_doc(name: str, route: bool) -> str:
     """A CLAUDE.md whose `## At a glance` block the generator fills in immediately after.
 
-    The markers have to be present and empty: `gen_role_glance.py` writes between them and
-    leaves everything else alone, so a doc without them is never filled. The block states the
+    `gen_role_glance.py` inserts its block under the heading and leaves everything else alone,
+    so a doc without the heading is never filled. The block states the
     deploy tag, image, route and claims, so the prose below it states
     none of them. It keeps the one fact the block omits: the Service and the route are the
     shared shapes, written off the entry.
@@ -220,11 +220,7 @@ def role_doc(name: str, route: bool) -> str:
     )
     return f"""# {name} — TODO: one line on what this service is for
 
-See repo-root `CLAUDE.md` for shared conventions.
-
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
-<!-- /generated_from -->
 
 ## Notable
 
@@ -431,9 +427,7 @@ def next_steps(args: argparse.Namespace, role: Path) -> str:
         f"{(role / 'defaults' / 'main.yml').relative_to(REPO)}.\n"
         f"\nThe namespace baseline admits Traefik and Prometheus to the pod. "
         f"For a tighter fence, label the pod `netpol-baseline-exempt` and write "
-        f"{args.name} its own NetworkPolicy.\n"
-        f"The regen-doc-fragments prek hook rewrites the Renovate stance fragment on "
-        f"your commit and fails once: stage what it wrote and commit again."
+        f"{args.name} its own NetworkPolicy."
     )
 
 

@@ -1,11 +1,10 @@
 # speedtest — speedtest-tracker
 
 `linuxserver/speedtest-tracker` (`speedtest_k8s_image` in
-`k8s/roles/speedtest/defaults/main.yml`), a periodic self-hosted speed test with history. See
-repo-root `CLAUDE.md` for shared conventions.
+`k8s/roles/speedtest/defaults/main.yml`), a periodic self-hosted speed test with history.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=speedtest` gates the rollout
 - **Image:** `lscr.io/linuxserver/speedtest-tracker` (`speedtest_k8s_image`)
 - **Route:** `speedtest.local.<domain>` (LAN only), Authelia one_factor
@@ -17,19 +16,8 @@ repo-root `CLAUDE.md` for shared conventions.
   starts. Losing the volume loses history, the app's API tokens and its Prometheus switch.
 - Flux applies this tag only after the authelia and traefik Kustomizations are Ready. The
   Deployment is `Recreate`, so a change that rolls it takes the service down briefly.
-- **The `speedtest-snapshot` Job snapshots `speedtest-config` before each revision applies**.
-  The speedtest Kustomization depends on `speedtest-snapshot`, so a revision applies
-  only after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks. The
-  snapshot is Longhorn-local, because the claim is `longhorn-nobackup`. A failed revision that
-  changes speedtest writes the stateful hold, and `promote` does not reset `prod`. Nothing
-  reverts the claim on its own: the operator follows the revert runbook in
-  `docs/recovery/drills/volume-snapshot-drills.md`. `k8s_autodeploy: true` still lets Renovate automerge the
-  image bump. The revert drill breaks speedtest on purpose.
-- **The APP_KEY Secret substitutes from `homelab-cluster-vars`.** `speedtest_app_key` is a
-  `${<key>}` placeholder in the published render. Flux substitutes the value from the
-  `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so a rotated
-  value is live before speedtest reconciles, and the restart checksum rolls the pod.
-  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
+- **A failed revision that changes speedtest holds;** revert with
+  `docs/recovery/drills/volume-snapshot-drills.md`. The revert drill breaks speedtest on purpose.
 - **The results page needs no app login** (`PUBLIC_DASHBOARD` in
   `k8s/roles/speedtest/builder.py:deployment`). `/admin` still asks for the app's own login, and
   Authelia gates the whole route.
@@ -37,8 +25,6 @@ repo-root `CLAUDE.md` for shared conventions.
   `speedtest_admin_email` and `speedtest_admin_password`, and the app reads them when it
   creates the admin in an empty database. A rebuilt instance therefore comes back with the same
   login, and a live database ignores a changed value. Changing the live password is a UI action.
-- **Its snapshot and rollout.** The `speedtest-snapshot` Job takes the pre-apply snapshot,
-  and the Kustomization's `wait` holds the rollout.
 - **REQUIRED one-time post-deploy step:** log in on the LAN name, which *Route* above gives, open
   **Settings -> Data Integration**, and turn on **Prometheus**. Without this the
   `speedtest` scrape job in observability's `k8s/roles/observability/templates/config/prometheus.yml.j2` returns 404 forever — see

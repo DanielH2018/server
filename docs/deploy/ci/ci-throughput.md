@@ -260,7 +260,9 @@ builds more than three. A bootstrap leg ends well before the last `host_packages
 if a bootstrap case step grows past about 120 s or a bootstrap leg ends last.
 
 A pull request that edits the test image's Dockerfile builds the image in each bootstrap leg.
-That build takes about 120 s.
+The build takes the steps before its first changed one from the last published image's cache
+(`hosts/lib/tests/container/build-image.sh`), and downloads the rest from snapshot.ubuntu.com, so
+its time follows that mirror's speed.
 
 ## The `hooks` and `host_packages` jobs run several legs each
 
@@ -291,44 +293,15 @@ case in a weekly file.
 legs read nothing from either step, and they start only after the build job.
 `.github/actions/gitleaks` fetches the release `prek.toml` pins for both jobs.
 
-### What bounds a node's install, measured
+### What bounds a node's install
 
-- **`Container.trim_postinsts` excludes the inputs of two slow Ubuntu maintainer scripts**,
-  `aide-common`'s and `rkhunter`'s `postinst`. No homelab package reads the `aide-common`
-  snippets, and `rkhunter`'s `postinst` ignores a failed baseline. Every other maintainer script
-  still runs, and so does every service start.
-- **Every apt call in the node case skips Recommends**, as `hosts/lib/homelab-updater` does with
-  `--no-install-recommends`. The test image pre-downloads the nodes' Depends the same way.
-- **The case installs `dbus` with the node package, not in the seed.** Every Ubuntu server has
-  `dbus` and `libpam-systemd`, and the minimal image has neither. `claude-agent-setup` runs
-  `loginctl`, which needs `systemd-logind` and so the system bus. `BUS_PACKAGES` adds both to the
-  package's own apt call. A bus that already runs when `polkitd` installs makes `polkitd` exit.
-- **`cap_apt_retry_delay` caps the retry wait of `apt` at 1 s** for the cases that fetch from a dead
-  source. The test image sets `Acquire::Retries "10"`, and apt otherwise doubles the wait up to
-  30 s.
-- **The first shard ends with `upgrade_path`, and no shard count shortens it.** The group is one
-  chain of cases on one container. Splitting it alone would save only seconds, so it stays one
-  group.
-- **The 30 s settle is the largest fixed step left in each node group.** `SETTLE_SECONDS` in
-  `node_package_case.py` waits for a forked service that dies, or for a restart loop, to show. A
-  shorter wait gives up part of that check. The operator ruled on 2026-12-24 that the 30 s stay.
-- **`case_seconds` times each install step**, so a case's `[DONE]` line names the three slowest
-  steps. Both shard logs share one job name, so `gh run view --log` returns only one of them. The
-  run's log archive (`actions/runs/<id>/logs`) holds both.
-
-## The test image is pulled in the background
-
-In each `host_packages` and `host_packages_bootstrap` leg, the `Start the test image for this
-release` step runs `build-image.sh` right after checkout, so setup and the hand-off restore
-overlap the pull. The `Build the test image for this release` step then waits for the pull and
-exits with its code. While it waits, `tail --pid` streams the script's log, so a slow cold build
-shows its apt fetches in the job log even when the job is cancelled. That step's duration is
-therefore only the part of the pull left after the restore.
-
-- **The image's large layer stays whole.** One 565 MB layer takes nearly all of the pull.
-  Splitting it would not obviously help, and a change to the image costs a cold build of up to 40
-  minutes on the first pull request.
-- **A stalled cache segment ends as a miss after 2 minutes.** The hand-off action's restore sets
+- Every apt call in the node case skips Recommends, as `hosts/lib/homelab-updater` does with
+  `--no-install-recommends`.
+- The 30 s settle, `SETTLE_SECONDS` in `node_package_case.py`, stays (operator ruling 2026-12-24).
+- Each apt download group of the test image is a layer of its own, so a changed package list reruns
+  only its own group and the groups after it. A change to the first step costs a cold build of up to
+  40 minutes on the first pull request.
+- A stalled cache segment ends as a miss after 2 minutes. The hand-off action's restore sets
   `SEGMENT_DOWNLOAD_TIMEOUT_MINS` to 2, and the bootstrap cases then download each pin.
 
 ## Renovate opens at most two pull requests an hour
@@ -343,17 +316,14 @@ limit: Renovate skips `prHourlyLimit` for a vulnerability alert, and `vulnerabil
 ## A landing's run is the pull request's only full run
 
 A PR stays a draft, and a draft runs no job. At its turn the landing updates the branch from
-master and marks the PR ready, and the run that starts tests the PR on the master it merges into.
-Master's own run then proves that tree and skips. Every rule in `scripts/deploy_tools/land_lib/`
-applies to it, and so does every check a pull-request run makes.
-[Landing a Pull Request](../landing/landing.md) has the turn and the line.
+master and marks the PR ready. The run that starts then tests the PR on the master it merges
+into, and master's own run proves that tree and skips.
+[Landing a Pull Request](../landing/landing.md#the-landing-turn) has the rules you meet, and
+`docs/internal/landing-architecture.md` says what a batch run proves.
 
 The queue is never what makes a merge correct. When master moves between a PR's run and its
 merge, the trees differ, nothing is proven, and master's run selects again against the newest
 green ancestor.
-
-A landing updates the branch at its turn because GitHub builds the tree a pull-request run tests
-when the PR's branch is pushed. Neither a ready flip nor a read of the PR builds it again.
 
 ### Who opens a draft, and what lands it
 
@@ -381,185 +351,35 @@ the line, so another landing can stack it.
 The landing converts a green ready PR that master moved past to draft and updates its branch, so
 it stands in the line (`stale_base.rejoin_line`). A PR that master moves past while it waits for
 the turn gives the turn back once it takes it, and rejoins the line as a draft
-(`merge.await_merge`). It holds no turn for its run, and a holder can stack it. The landing
-updates the branch first, waits up to 60 s for GitHub to show the new head, and then marks the
-draft ready.
+(`merge.await_merge`). The landing updates the branch first and then marks the draft ready,
+because GitHub builds the tree a pull-request run tests when the branch is pushed. A ready flip
+does not build it again.
 
 A landing-code PR may be a batch member. To land one with no batch, use `LAND_BATCH=0`. A merge
 outside the turn during a batch's run breaks that batch.
 
-`LAND_TURN_DIR` moves the turn's lock and line for a test that runs a whole landing.
-
 ### The limit on live landings
 
-The limit exists because every live landing polls GitHub on one token. The limit is one count of
-6 across both hosts (`land_lib/core/queue_machine.py:SLOTS`), held as lock files on daniel-box
-beside the turn (`land_lib/slots.py`). The turn is the slot before the merge, and the holder never
-waits for a slot while it holds the turn. Every landing, the holder and each batch member, takes a
-counted slot after its merge and holds it to its verdict. A landing that waits for the turn as a
-draft polls only a lock file, so any number can wait. A landing that cannot reach daniel-box
-counts on its own host. [GitHub API Quota](github-quota.md) has the account-wide design.
+Every live landing polls GitHub on one token, so both hosts share one count of 6 live landings
+(`land_lib/core/queue_machine.py:SLOTS`). [Landing a Pull
+Request](../landing/landing.md#the-landing-slots) has how a slot is held, and [GitHub API
+Quota](github-quota.md) the account-wide design.
 
 ### How a batch forms and merges
 
-A landing that waits for the turn with a draft that has had no CI run that ran jobs stands in the
-line. A ready flip is the one event that starts a member's short labelled run, and a PR that is
-already ready has no flip left to make. A green PR converted to draft does not qualify by itself:
-it needs a head whose only run skipped.
-
-- **The line.** The line holds one file per PR in `/run/lock/homelab-land-line` on daniel-box,
-  holding the head (`land_lib/line.py`). A landing refreshes its place on every poll and gives it
-  up when the wait ends. A place with no refresh for two minutes belongs to a landing that died,
-  and the next read of the line removes it. The holder of the turn writes what became of a PR
-  into that PR's place, and a landing whose place reads `merged` stops waiting. A landing reads
-  and answers only the places its own user wrote. For a landing on daniel-server that user is the
-  one its ssh logs in as on daniel-box.
-- **The batch.** A landing with a draft that takes the turn stacks more drafts from the line
-  behind its own, up to six PRs with its own (`queue_machine.MAX_STACKED`, `land_lib/batch.py`).
-  It builds the stack on GitHub (`land_lib/batch_stack.py`): a `queue/<its PR>` branch at master's
-  tip, then one call to the `merges` endpoint for each head. It opens the batch's pull request and
-  waits for its run. On green it labels and merges its own PR. It then takes each member in the
-  order they were stacked: it labels the member, marks it ready, waits for the member's two short
-  jobs and squash-merges it. It writes `merged` into each member's place, and that member's own
-  landing then follows the deploy as it does for a merge made elsewhere.
-- **Who may be stacked.** A landing stacks only the heads it would have been allowed to land. It
-  runs its own checks on each member, the landing policy included, and it stacks only landings of
-  its own user. A PR that changes a forward-only pin's role joins no batch, because the
-  cluster-pin gate refuses a pin bump that shares its PR. A member merges under its PR's title,
-  whatever `--subject` its own landing was given.
-- **Landing code.** A landing compares its own code with master once, when it forms the batch
-  (`classify.code_lags_master`), not before each member's merge: until the last member merges,
-  master moves only by the batch's own merges, and the batch's run tested those. A holder whose
-  code is older hands the turn to a landing of its PR from a fresh checkout of origin/master,
-  which forms the batch (`turn.HandOver`). The new landing inherits the turn's locked descriptor,
-  so no other landing takes the turn in between. A turn held over ssh, a lander unit's turn and a
-  turn already handed over are not handed on: that holder lands its PR alone.
-- **No push.** A `merges` call makes a commit with two parents where the squash merge makes one,
-  and both make the same tree. A head that conflicts with the PRs before it answers HTTP 409 and
-  stays in the line.
-- **The label.** A labelled run on a head that carries a record skips every job and compares no
-  tree, so three rules hold it. A PR is labelled only by the landing that is about to merge it. It
-  is labelled only at the head the batch stacked and only while master is the commit that head was
-  stacked on, which for a member is the commit the PR before it merged as
-  (`stale_base.batch_tested`). A PR that was labelled and marked ready and then did not merge is
-  converted to draft and back with no label, which starts a full run, so no later landing merges
-  it on the skipped one. A member whose head moved, whose own landing left the line, or that
-  master moved under is never labelled, and it and the members after it land alone.
-- **A batch never fails a landing.** A batch that cannot be formed leaves the holder to land its
-  own PR, and a failure while the members merge ends the batch and leaves the holder's deploy to
-  go on. The members' merges come out of the two merge budgets `LAND_DEADLINE` already counts for
-  the holder's own wait, up to ten minutes each. A member that no longer fits in what that wait
-  left lands alone, so a batch asks no lander unit for a longer deadline.
-
-### What a batch run proves
-
-- **A labelled PR run asks the proof.** `prove` runs on a pull request that carries the
-  `landing-batch` label, and `tested_tree.py prove-head` answers whether the head carries a
-  tested-tree record. A member's own run then takes two short jobs. The label only decides whether
-  `prove` takes a runner, so an unlabelled PR run pays nothing. The question does not compare
-  trees: the tree a pull-request run checks out is the merge GitHub built at the PR's last push,
-  and the batch tested a different one. The landing merges a head a batch tested only while master
-  is still the commit the batch stacked it on, and master's run compares the tree again after.
-- **The required checks beside the gate ask too.** `flux-deletion-drill` and
-  `renovate config validator` each run once on the batch's tip, and the gate's record says nothing
-  about them. Each starts with `.github/actions/batch-check`, which runs
-  `tested_tree.py prove-check`: the record names the batch's run, that run names its tip, and the
-  check passes on the member when it was green there. A check still running on the tip is waited
-  for, and a red, skipped or missing one is run in full. The landing holds its turn through that
-  wait.
-- **The batch's gate records each member's tree.** On a PR from a `queue/` branch of this
-  repository, the `pr_gates` job reads the member numbers from the PR's body, rebuilds each
-  stacked tree from the run's base and the members' heads, and answers a tree for a head only when
-  the last rebuilt tree is the tree the run tested (`tested_tree.py stack-batch`). The gate posts
-  those records once every job has passed. The run takes pull-request numbers only, because anyone
-  who can open a pull request could name a head and a tree of their choosing. A batch the run
-  cannot rebuild is not red: its members land one at a time.
-- **Only the last stacked tree is tested.** The record on an earlier member names a tree the run
-  never checked out, so an earlier commit of a batch can be red by itself. The operator accepted
-  this on 2026-11-13. `scripts/deploy_tools/await_ci.py` lets a descendant's verdict stand for a
-  commit that has none.
-- **A fork's head is never stacked.** A batch's run executes its members' code, and the gate posts
-  what that code answered with a token that can write statuses. `stack-batch` refuses a batch that
-  names a fork's head. That refusal is not the boundary: a pull-request run takes its workflow and
-  its scripts from the merge it tests. The boundaries are who can push a `queue/` branch and the
-  landing, which stacks no fork's head. The `agent branch fence` ruleset lets only the admin role
-  and Renovate create a branch outside `worktree-claude+**`, so only a landing that can already
-  merge to master can push a `queue/` branch.
-
-### A red batch
-
-The holder's own run splits a red batch in two: the holder's PR and its members
-(`land_lib/batch.py:_settle`).
-
-- When the batch's run is red or gives no verdict in 45 minutes, the holder forms no second batch
-  and gets a run of its own PR, which it owes in any case. Until that run decides, each member's
-  place reads `split`, which no holder stacks.
-- When the holder's run is red, the red PR was the holder's. The holder clears each member's
-  answer, so the next holder can stack them.
-- When it is green, or the holder's landing ends another way, the holder writes `alone` into each
-  member's place. A member's own landing reads it on its next poll, leaves the line, and waits for
-  the turn as a ready PR does. When it takes the turn it forms no batch and gets its own run,
-  which says whether it was the red one.
-- A place that carries an answer is not listed as waiting. A place keeps its first answer other
-  than `split`, so a later one cannot turn `merged` into `alone`. A member that takes the turn
-  while its place reads `split`, because the holder stepped out of the turn for a rate-limit wait,
-  lands alone.
-
-The split never costs a run more than every member landing alone would.
-
-### What shapes the batch
-
-- Only the `prek` gate reports on a push to master. The other two required contexts report on a
-  pull request alone, and both skip a draft, which reads as a pass. A draft member therefore lacks
-  only the gate, and GitHub refuses to merge a draft, so the landing marks it ready and its run
-  must pass the gate. Without the labelled proof that run is a full sweep.
-- The render-diff and cluster-pin gates take the run's base as `HEAD^1`, so on a batch they judge
-  the members together. Two rules can refuse a batch whose members each pass alone: the pin rule
-  above, and the rule that refuses a new edge beside a change to its dependent. Such a batch is a
-  red batch.
-- A squash merge of each member keeps one commit a PR on master, with the PR marked merged.
-  Merging the batch's own pull request would be one run and no member runs at all, and it was
-  refused: a rebase merge leaves the members' PRs closed and unmerged, and a merge commit puts
-  every commit of every member's branch on master.
-- `promote` publishes a bundle for a commit only when its `images` job runs, and a newer pending
-  `images` job evicts an older one. When a batch's commits reach master within a minute, the
-  middle ones can get no bundle, and `decide` promotes the newest commit that has one, which is
-  usually the batch's last. A landing of a middle commit already waits for a promotion of a later
-  commit to cover it.
+A landing that takes the turn with a draft stacks more drafts from the line behind its own, up to
+six PRs with its own (`queue_machine.MAX_STACKED`, `land_lib/batch.py`). One CI run tests the
+stack, and the holder then squash-merges its own PR and each member in order. A batch never fails
+a landing: a red batch splits itself, and a batch that cannot form leaves the holder to land its
+own PR. `docs/internal/landing-architecture.md` has what the run proves.
 
 ## No self-hosted runner and no paid plan
 
-**The operator ruled on 2026-11-20 that CI gets no self-hosted runner and no paid GitHub plan**,
-whose Pro tier allows 40 concurrent hosted jobs. The cap is therefore relieved only by taking
-fewer slots.
-[No Self-Hosted CI Runner](../../adr/0054-ci-gets-no-self-hosted-runner.md) is the record.
-
-The question reopens on one of three changes. The heavy jobs of launcher-dispatched runs come to
-hold more than about a third of the slots at the cap. The operator reopens the runner controller's
-credential or paid capacity. The repository goes private, which is the question of
-[CI Only on GitHub's Runners](../../adr/0018-the-repository-stays-public-and-ci-stays-hosted.md).
-
-Three facts decided against runner pods on 2026-11-20:
-
-- **Pods reach little of what holds the cap.** A launcher starts pods only for a run it
-  dispatched, so pods would serve batch runs and master pushes alone.
-- **A pod is slower than a hosted leg**, and wins only when the hosted wait is over about 100 s.
-- **The hosts are loaded when the cap binds, and short of memory.** One run's heavy jobs need
-  about 5 GiB under `kubepods`, outside the fleet's bound.
-
-The test jobs stay able to run in a pod that has no root:
-
-- `.github/actions/pytest-tools` puts SOPS, age, apt-utils and busybox in `~/.local/bin`, and
-  refreshes stale apt lists into a directory under `$RUNNER_TEMP`. `hooks` unpacks Vale into
-  `$RUNNER_TEMP/bin`.
-- One use of root remains: `.github/actions/setup` installs `libyaml-dev` when it is missing, and
-  adds the fallback apt mirror through `sudo -n`. A runner that refuses sudo keeps its list and
-  prints a notice.
-- The last step of `pytest-tools` fails a leg that lacks one of the binaries test modules skip
-  without. `tests/repo/ci_workflows/test_ci_baseline_binaries.py` holds that step's list against
-  every skip gate in the suite.
-- `test_no_resourcequota_is_declared_outside_the_runner_namespace` refuses a ResourceQuota
-  anywhere but `ci-runners`.
+**The operator ruled on 2026-11-20 that CI gets no self-hosted runner and no paid GitHub plan**
+([No Self-Hosted CI Runner](../../adr/0054-ci-gets-no-self-hosted-runner.md),
+[CI Only on GitHub's Runners](../../adr/0018-the-repository-stays-public-and-ci-stays-hosted.md)).
+The test jobs stay able to run without root: the last step of `pytest-tools` fails a leg that lacks
+a binary the suite skips without (`tests/repo/ci_workflows/test_ci_baseline_binaries.py`).
 
 ## Compare two versions of a step
 
@@ -580,21 +400,9 @@ that is `critical` in most of them: a cut to any other family leaves the wall ti
 A test that guards a speed-up counts work, never seconds, so it gives the same answer on every
 machine.
 
-## Why it works this way
-
-- **2026-11-14:** the operator ruled that every landing forms a batch and that sessions and the
-  fan-out open drafts. A branch's first run is red no more often than a later one, so a draft
-  gives up little by having no run when it opens.
-- **2026-11-15:** updating every stale ready PR inside the turn was refused, because each update
-  holds the turn for a whole run. A landing on the host was not trusted to test a stacked tree,
-  because a sweep on daniel-box read green for trees a runner failed: its locale, its tools and
-  its files differ.
-- **2026-11-20:** 1.38 full runs ran per merge, against an estimate of 0.3 to 0.4 for batches of
-  four. Most of the extra was held fan-out PRs marked ready too early, so a held PR stays a draft.
-  Count full runs, not runs with more than two jobs: a member's proof run has three jobs.
-
 ## See also
 
-- [Landing a Pull Request](../landing/landing.md) holds the turn, the line and the batch as built.
+- `docs/internal/landing-architecture.md` holds the turn, the line and the
+  batch as built.
 - [Self-hosted runner spike](../../archive/self-hosted-runner-spike.md) holds the 2026-09-22
   measurements behind [CI Only on GitHub's Runners](../../adr/0018-the-repository-stays-public-and-ci-stays-hosted.md).

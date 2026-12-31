@@ -8,8 +8,7 @@ may be a folder, which goes into the context whole. The renderer writes those co
 and their content tags, and promote's `images` job
 (`scripts/deploy_tools/ci_images.py`) builds each one and pushes it to GHCR. A build's
 variables hold no secret key (`scripts/renderer/renderer_lib/task_inputs.py:site_variables`),
-so a Dockerfile, a context template or a build var that names one fails to render. See
-repo-root `CLAUDE.md` for shared conventions.
+so a Dockerfile, a context template or a build var that names one fails to render.
 
 **No standalone deploy tag.** `--tags image-builder` selects nothing: it is not a
 `containers_list` entry (`k8s/services.yml`), and no render applies anything from
@@ -17,12 +16,9 @@ this role.
 
 ## At a glance
 
-- **Callers:** `ical-proxy`, `n8n`, `code-server`, `home-assistant`,
-  `nut`, `homelab-mcp`, `valheim`, `karakeep`, `airflow`, `vault-mcp`,
-  `sonarr`, `radarr`, `lidarr`, `qbittorrent`, `crowdsec`,
-  `jupyterlab`
-  (`scripts/renderer/renderer_lib/images.py:builder_roles`) — each lists its builds'
-  `image_builder_*` vars in its own `image_builder_builds` default.
+- **Callers:** every role that sets `image_builder_builds` in its defaults
+  (`scripts/renderer/renderer_lib/images.py:builder_roles`). Each lists its builds'
+  `image_builder_*` vars there.
 - **Renovate does not automerge here**
   (`k8s/roles/image-builder/defaults/main.yml:k8s_autodeploy`). The role pins no image
   and renders no workload, and its defaults sit under every build of the callers

@@ -9,10 +9,9 @@ again, so a fix that did not hold comes back as a regression.
 
 Almost every signal the homelab produces ends at a page, a gauge or a person. Alerts,
 monitor-bridge checks, autofix-bridge actions, landing verdicts, `DEPLOY_HOLD`, flaky CI
-reruns and Claude telemetry all measure a gap. None of them files it. This tool counts what
-recurs and files it. A red nightly sweep needs no signal here:
-`scripts/dev/scheduled_report.py` opens an issue for it on the same day, and the register reads
-that issue.
+reruns and Claude telemetry all measure a gap. None of them files it. The other automatic
+filer, `scripts/dev/scheduled_report.py`, files a failed or red workflow run on the same day, and
+the register reads that issue. It does not count a fault that recurs across sources. This tool counts what recurs and files it.
 
 ## Alert recurrence
 
