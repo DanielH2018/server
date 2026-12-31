@@ -9,7 +9,8 @@ import os
 import signal
 import subprocess
 import sys
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,7 @@ from lib.proc_testing import run
 
 PLENTY = 9 * 1024**3
 SHORT = 7 * 1024**3
+LOCKS = Path("/proc/locks")
 SCRIPTS = Path(run_slots.__file__).resolve().parents[1]
 
 # argv: MemAvailable in bytes. Holds a slot until its stdin closes.
@@ -28,6 +30,14 @@ say = lambda line: print(line, flush=True)
 with run_slots.hold(say, available=lambda: int(sys.argv[1]), sleep=lambda s: __import__("time").sleep(0.05)):
     print("held", flush=True)
     sys.stdin.read()
+"""
+
+# A run from a checkout that knows no line: it locks a slot's file and never the line's.
+_HOLD_OUT_OF_LINE = """import sys
+from lib import flock, run_slots
+fd = flock.lock_file(str(run_slots.slot_dir() / run_slots.SLOT_NAMES[0]))
+print("held" if fd is not None else "busy", flush=True)
+sys.stdin.read()
 """
 
 # argv: MemAvailable in bytes, then how many more generations to start under this one.
@@ -64,9 +74,9 @@ def start(slot_env):
     """Start a holder with the given MemAvailable; each is ended after the test."""
     started: list[subprocess.Popen[str]] = []
 
-    def _start(available: int) -> subprocess.Popen[str]:
+    def _start(available: int, program: str = _HOLD) -> subprocess.Popen[str]:
         proc = subprocess.Popen(
-            [sys.executable, "-c", _HOLD, str(available)],
+            [sys.executable, "-c", program, str(available)],
             env=slot_env,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -146,6 +156,63 @@ def test_a_killed_holder_frees_its_slot_for_the_run_that_waits(start):
     first.send_signal(signal.SIGKILL)
     assert _line(second).startswith("got a test slot after ")
     assert _line(second) == "held"
+
+
+def _soon[T](read: Callable[[], T]) -> T:
+    """What `read` returns once that is true, or its last answer after 20 s."""
+    end = time.monotonic() + 20
+    while not (answer := read()) and time.monotonic() < end:
+        time.sleep(0.02)
+    return answer
+
+
+def _wait_in_line(start, count: int) -> list[subprocess.Popen[str]]:
+    """Start `count` waiters, each only once the kernel lists the one before it."""
+    waiters = []
+    for _ in range(count):
+        waiter = start(SHORT)
+        assert _line(waiter).startswith("waiting")
+        assert _soon(lambda pid=waiter.pid: f" {pid} " in LOCKS.read_text())
+        waiters.append(waiter)
+    return waiters
+
+
+def _holder_after(ended: subprocess.Popen[str], directory: Path) -> int:
+    """End the run that holds the one open slot, and name the run that gets it."""
+    ended.kill()
+    ended.wait(timeout=30)
+    return _soon(lambda: run_slots.holders(directory))[0].pid
+
+
+def test_runs_get_a_slot_in_the_order_they_came(start, tmp_path):
+    holder = start(SHORT)
+    assert _line(holder) == "held"
+    for waiter in _wait_in_line(start, 4):
+        assert _holder_after(holder, tmp_path) == waiter.pid
+        holder = waiter
+
+
+@pytest.mark.parametrize("dies", [0, 1], ids=["the first in line", "one behind it"])
+def test_a_waiter_that_dies_does_not_block_the_ones_behind_it(start, tmp_path, dies):
+    holder = start(SHORT)
+    assert _line(holder) == "held"
+    waiters = _wait_in_line(start, 3)
+    dead = waiters.pop(dies)
+    dead.kill()
+    dead.wait(timeout=30)
+    for waiter in waiters:
+        assert _holder_after(holder, tmp_path) == waiter.pid
+        holder = waiter
+
+
+def test_a_run_that_knows_no_line_delays_a_waiter_only_while_it_holds_a_slot(
+    start, tmp_path
+):
+    older = start(SHORT, _HOLD_OUT_OF_LINE)
+    assert _line(older) == "held"
+    first, second = _wait_in_line(start, 2)
+    assert _holder_after(older, tmp_path) == first.pid
+    assert _holder_after(first, tmp_path) == second.pid
 
 
 def test_a_child_stuck_in_a_loop_is_ended_while_a_slot_is_held(slot_env):
