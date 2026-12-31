@@ -6,7 +6,7 @@ Run: uv run pytest scripts/renderer/tests/host/test_legacy_dropin_properties.py
 from dataclasses import dataclass
 from pathlib import Path
 
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 from test_renderer_host_manifest import _reconcile
 
@@ -56,10 +56,12 @@ def renders(path: str) -> bool:
     return True
 
 
+@example(case("/etc/systemd", "..", "", "", ""))
 @given(cases)
 def test_both_gates_accept_under_the_unit_dir_only_a_dropin_and_name_its_unit(c):
     parsed = RECONCILE.parse_legacy({"path": c.path})
     under = RECONCILE.ETC_UNIT_DIR in Path(c.path).parents
-    assert renders(c.path) == (parsed is not None) == (c.dropin or not under)
+    accepted = (c.dropin or not under) and ".." not in c.path.split("/")
+    assert renders(c.path) == (parsed is not None) == accepted
     if c.dropin:
         assert parsed.shadows == c.unit

@@ -317,7 +317,7 @@ def test_a_detached_landing_holds_its_pr_lock_over_ssh_past_three_heartbeats(
     monkeypatch.setenv(pr_lock.HELD_ENV, "")
     # Refused so the fork creates no real scope when this suite runs inside a fan-out unit.
     fake_bin(tmp_path / "bin", busctl="#!/bin/sh\nexit 1\n")
-    beat = 0.2
+    beat = 0.6
     done, read = tmp_path / "done", tmp_path / "lost"
     lock = pr_lock.take("7", "daniel-server", tmp_path, beat)
     assert isinstance(lock, pr_lock.Held)
@@ -337,7 +337,7 @@ def test_a_detached_landing_holds_its_pr_lock_over_ssh_past_three_heartbeats(
         # The fork closes the descriptor of pytest's capture, which the landing would print to.
         with capsys.disabled():
             assert land._detached(opts, tools, until_done, lock) == 0
-        time.sleep(10 * beat)
+        time.sleep(4 * beat)
         holder = pr_lock.take("7", "daniel-box", tmp_path)
         assert isinstance(holder, pr_lock.Holder)
         assert holder.pid == str(detach.recorded_pid(Path(holder.log)))

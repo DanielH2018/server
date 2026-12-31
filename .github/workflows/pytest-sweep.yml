@@ -42,6 +42,12 @@ concurrency:
 permissions:
   contents: read
 
+# `bash` named here runs every step with `-eo pipefail`, so a red pytest piped into `tee` fails its
+# step. GitHub's default shell leaves pipefail off.
+defaults:
+  run:
+    shell: bash
+
 env:
   # A fetch that stalls for 20 seconds fails, and `actions/checkout` retries it twice.
   GIT_HTTP_LOW_SPEED_LIMIT: "1000"
