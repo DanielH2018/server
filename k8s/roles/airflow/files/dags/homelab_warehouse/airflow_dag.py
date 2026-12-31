@@ -10,14 +10,14 @@ module by name satisfies it.
 Typical usage example:
 
     daily_rollup(
-        "ha_daily_rollup",
-        cron="30 0 * * *",
-        start=date(2026, 11, 12),
-        tag="home-assistant",
-        tables={ha.SENSOR_TABLE: ha.SENSOR_COLUMNS},
-        ddl=ha.DDL,
+        "prom_series_rollup",
+        cron="15 0 * * *",
+        start=date(2026, 10, 20),
+        tag="prometheus",
+        tables={ps.SERIES_TABLE: ps.SERIES_COLUMNS},
+        ddl=ps.SERIES_DDL,
         rows_of=rows,
-        problems_of=ha.quality_problems,
+        problems_of=ps.series_problems,
     )
 """
 
@@ -82,7 +82,7 @@ def daily_rollup(
       start: The first day the catchup loads.
       tag: The DAG's tag in the UI, beside `warehouse`.
       tables: Each table's schema-qualified name and its columns, in its rows' order.
-      ddl: `CREATE TABLE IF NOT EXISTS` statements for `tables`.
+      ddl: The statements that create and update `tables`, each safe to run again.
       rows_of: Reads a day from the source and returns each table's rows. It raises
         `DayNotHeld` for a day the source does not wholly hold, which skips the run.
       problems_of: Judges the day read back, as `warehouse.check_day` calls it.
