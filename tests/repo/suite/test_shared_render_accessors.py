@@ -80,9 +80,9 @@ def test_a_rendered_shell_template_has_its_role_defaults_expanded() -> None:
 
 def test_a_component_template_takes_its_defaults_and_the_host_that_lists_it() -> None:
     """The defaults are component.yml's `defaults:` map, and package.yml names the host."""
-    path = shell_template_path("components", "pi-heartbeats", "pi-sd-health.sh.j2")
+    path = shell_template_path("components", "pi-power-wake", "pi-power-wake.sh.j2")
     ctx = template_context(path)
-    assert ctx["optimize_pi_gz_integrity_state_file"].startswith("/var/lib/")
+    assert ctx["pi_power_wake_signal_ip"]
     assert ctx["server_ip"] == host_vars("daniel-pi0")["server_ip"]
 
 

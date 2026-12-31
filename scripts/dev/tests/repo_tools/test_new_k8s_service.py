@@ -39,6 +39,7 @@ def args():
             _IMAGE,
             "--port",
             "8080",
+            "--public",
             "--authelia",
             "one_factor",
             "--uid",
@@ -106,6 +107,7 @@ def _entry(args) -> dict:
                 args.route,
                 auth_tier=args.authelia,
                 auth_exempt=args.auth_exempt,
+                home_only=args.home_only,
             )
         ),
         "containers_list entry",
@@ -146,14 +148,36 @@ def test_authelia_writes_the_named_tier(args):
     }
 
 
+def test_home_only_keeps_the_entry_off_the_public_domain():
+    args = scaffold.parse_args(
+        ["widget", "--image", _IMAGE, "--port", "1", "--home-only"]
+    )
+    assert _entry(args)["public_route"] is False
+
+
+def test_a_service_whose_reach_is_not_named_is_refused(capsys):
+    with pytest.raises(SystemExit):
+        scaffold.parse_args(["widget", "--image", _IMAGE, "--port", "1"])
+    assert "--public --home-only --no-route is required" in capsys.readouterr().err
+
+
 def test_a_routed_service_is_gated_at_two_factor_by_default():
-    args = scaffold.parse_args(["widget", "--image", _IMAGE, "--port", "1"])
+    args = scaffold.parse_args(["widget", "--image", _IMAGE, "--port", "1", "--public"])
     assert _entry(args)["auth_tier"] == "two_factor"
 
 
 def test_auth_exempt_writes_the_reason_and_no_tier():
     args = scaffold.parse_args(
-        ["widget", "--image", _IMAGE, "--port", "1", "--auth-exempt", "apps: no SSO"]
+        [
+            "widget",
+            "--image",
+            _IMAGE,
+            "--port",
+            "1",
+            "--public",
+            "--auth-exempt",
+            "apps: no SSO",
+        ]
     )
     entry = _entry(args)
     assert entry["auth_exempt"] == "apps: no SSO"
@@ -197,7 +221,14 @@ def test_the_entry_lands_ahead_of_a_sorts_last_role_and_its_comment(tmp_path):
 def test_a_tag_only_image_is_refused_at_the_command_line(capsys):
     with pytest.raises(SystemExit):
         scaffold.parse_args(
-            ["widget", "--image", "ghcr.io/example/widget:1.0.0", "--port", "1"]
+            [
+                "widget",
+                "--image",
+                "ghcr.io/example/widget:1.0.0",
+                "--port",
+                "1",
+                "--public",
+            ]
         )
     assert "repo:tag@sha256:" in capsys.readouterr().err
 

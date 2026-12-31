@@ -1,22 +1,22 @@
-# The Pi's resolver and its own hostname.
+# The resolver and the host's own name line, for daniel-pi0 and daniel-server.
 #
 # - /etc/resolv.conf is templates/resolv.conf.j2, which daniel-box's k3s-host-dns renders too
-#   through `component: pi-resolver`, so the two hosts cannot fork. The nameserver
+#   through `component: pi-resolver`, so the hosts cannot fork. The nameserver
 #   ORDER is the whole failover mechanism: Pi-hole first, a public resolver behind it, and
-#   `rotate` stays unset. This is the break-glass host, and its WireGuard is the documented
-#   way in when the cluster's own is unreachable, so it must never depend on the cluster for DNS.
-#   hosts/tests/host_config/test_node_resolv_order.py holds the order.
+#   `rotate` stays unset. daniel-pi0 is the break-glass host, and its WireGuard is the
+#   documented way in when the cluster's own is unreachable, so it must never depend on the
+#   cluster for DNS. hosts/tests/host_config/test_node_resolv_order.py holds the order.
 # - The `127.0.1.1 <hostname>` line in /etc/hosts. sudo resolves the local hostname on every
-#   invocation and this file is the first hop; without the line each sudo on the Pi waits on
-#   the resolver, which is the cluster's Pi-hole VIP, exactly when an operator needs this host.
+#   invocation and this file is the first hop; without the line each sudo on the host waits on
+#   the resolver, which is the cluster's Pi-hole VIP, exactly when an operator needs the host.
 #   The regexp anchors on the ADDRESS, not the name, so an existing 127.0.1.1 line with a stale
 #   hostname is rewritten, not duplicated. cloud-init does not own /etc/hosts here
 #   (`manage_etc_hosts` is unset), and no package owns it.
 #
-# The file lands in /etc/resolv.conf as a regular file. A rebuilt Pi starts with the systemd-resolved
-# stub symlink; dpkg replaces the link with the file in step 5 of hosts/bootstrap-host.sh, and
-# step 6 stops and disables systemd-resolved. The order is the safety property: step 5 still
-# needs the stub to reach Ubuntu's archive.
+# The file lands in /etc/resolv.conf as a regular file. A rebuilt host starts with the
+# systemd-resolved stub symlink; dpkg replaces the link with the file in step 5 of
+# hosts/bootstrap-host.sh, and step 6 stops and disables systemd-resolved. The order is the safety
+# property: step 5 still needs the stub to reach Ubuntu's archive.
 defaults:
   common_resolver_nameservers:
     - "{{ dns_k8s_vip }}"
