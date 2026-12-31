@@ -28,7 +28,9 @@ internals page lists which checks each gate suppresses.
     second rule pages an n8n-wide fault promptly and as one alert.
   - **The streak** accumulates across cycles, counted by execution id, because n8n does not save
     successful executions. A workflow's streak resets once its latest error ages past
-    `N8N_FAIL_WINDOW`, and every streak resets on a bridge restart.
+    `N8N_FAIL_WINDOW`, and every streak resets on a bridge restart. A workflow that runs less often
+    than `N8N_FAIL_WINDOW` never passes a count of 1, so this check covers only workflows that run
+    at least every 2 hours.
   - **Access:** `n8n:5678` over `apps` with the `X-N8N-API-KEY` header, bypassing Authelia. An empty
     `N8N_API_KEY` disables the check. An unreachable API, or a reply with no `data` list, is
     `down`.
