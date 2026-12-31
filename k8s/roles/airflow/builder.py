@@ -276,7 +276,11 @@ def api_deployment(ctx: Context) -> Manifest:
         },
     )
     init = _wait_for_migrations(ctx)
-    return _platform_deployment(ctx, "RollingUpdate", [init], container)
+    deployment = _platform_deployment(ctx, "RollingUpdate", [init], container)
+    # A manifest that leaves the name out does not clear it: Kubernetes copies it back from the
+    # deprecated `serviceAccount` field.
+    deployment["spec"]["template"]["spec"]["serviceAccountName"] = "default"
+    return deployment
 
 
 def scheduler_deployment(ctx: Context, health_port: int) -> Manifest:
