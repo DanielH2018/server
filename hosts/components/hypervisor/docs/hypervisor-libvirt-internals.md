@@ -1,6 +1,6 @@
 # Virtual Machines on daniel-server
 
-daniel-server runs KVM and libvirt for one job: throwaway guests that drill restores. A monthly
+daniel-server runs KVM and libvirt for one job: throwaway guests that drill restores. A weekly
 timer restores an etcd snapshot in a guest behind a network fence, then deletes the guest. No guest
 runs between drills. `hosts/components/hypervisor/CLAUDE.md` holds the editing rules, and
 [k3s etcd restore](../../../../docs/recovery/k3s-etcd-restore.md) is the restore the drill runs.
@@ -8,7 +8,7 @@ runs between drills. `hosts/components/hypervisor/CLAUDE.md` holds the editing r
 ## What the drill does
 
 `homelab-etcd-restore-drill.timer` on daniel-server runs `/usr/lib/homelab/etcd-restore-drill-vm`
-on day 1 of each month at 11:20. A failed drill runs once more a minute later, and the second
+every Tuesday at 15:20 UTC. A failed drill runs once more a minute later, and the second
 result is the verdict.
 
 It reports two verdicts:
@@ -50,8 +50,8 @@ host without the pinned image then fails here until someone re-pins it.
 - The R2 write credentials, which `homelab-secrets` renders to memory behind
   `/etc/homelab/etcd-drill-s3.env`. So these credentials sit on this host as well as on daniel-box.
 
-`scripts/backup/etcd_restore_drill.sh` cannot pass beside a live k3s. The guest looks like a k3s
-server node whose k3s is stopped, so the script runs there unchanged.
+`k3s server --cluster-reset` cannot run beside a live k3s. The guest looks like a k3s server node
+whose k3s is stopped, and `files/etcd-drill-guest-run.sh` restores into it.
 
 `/var/log/etcd-restore-drill/<run-id>/` outlives the run: the drill's output, `restore.log`,
 `server.log`, `agent.log` and `egress-fence.log`. The drill prunes it after
@@ -179,7 +179,7 @@ production. It is run by hand and never scheduled. It also takes `--repo`, `--re
   condition is `False` with reason `JobFailed`. A Kustomization that is red for another reason
   does not pass. `rehearsal-verdict.txt` holds its reason and message.
 - **What it leaves alone.** No cluster token, no R2 credential, no stamp and no textfile verdict, so
-  a rehearsal never counts as the monthly drill. It takes the drill's lock, and ignores
+  a rehearsal never counts as the weekly drill. It takes the drill's lock, and ignores
   `hypervisor_etcd_drill_armed`, the timer's switch.
 - **Evidence.** The run directory also holds `rehearsal-snapshot.json` and `rehearsal-state.txt`.
 - **Not proven.** The guest has one node and no Longhorn. It proves the server Plan and the Flux

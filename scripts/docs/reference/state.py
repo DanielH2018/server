@@ -178,10 +178,9 @@ def longhorn_restore_drill_run(
 def etcd_restore_drill_run(
     state_dir: Path = Path("/var/lib/etcd-restore-drill"),
 ) -> LoopRun:
-    """The weekly etcd list-only restore drill.
+    """The listing of the off-box etcd snapshots, which restore gate 1 reads.
 
-    Cadence: daniel-box's `homelab-etcd-restore-drill.timer`. daniel-server ships a timer of the
-    same name for its monthly drill.
+    Cadence: daniel-box's `homelab-etcd-token-drift.timer`, whose daily run takes the listing.
     """
     if not state_dir.is_dir():
         return LoopRun(None, "state directory not reachable from here", unreadable=True)
@@ -246,7 +245,7 @@ def _loops(tools: Tools = DEFAULT_TOOLS) -> list[tuple[str, LoopRun, float | Non
         (
             "etcd-restore-drill",
             etcd_restore_drill_run(),
-            _timer_cadence("homelab-etcd-restore-drill.timer"),
+            _timer_cadence("homelab-etcd-token-drift.timer"),
         ),
     ]
 

@@ -20,7 +20,7 @@ LIST_ARGS = ("get", "etcdsnapshotfiles.k3s.cattle.io", "-o", "json")
 ARMED_KEY = "etcd-s3"
 SCHEDULE_KEY = "etcd-snapshot-schedule-cron"
 
-# A stale off-box copy is a backup-plane fault, so it ranks with check 2's stale backup.
+# A stale off-box copy is a backup-plane fault, so it ranks with an unavailable backup target.
 _RANK = 1
 _SLACK_S = 2 * 3600
 _KEY_VALUE_RE = re.compile(r"^(?P<key>[A-Za-z0-9_-]+):\s*(?P<value>.*?)\s*$")

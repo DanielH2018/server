@@ -96,8 +96,6 @@ def _request(
     headers: dict[str, str] | None,
     opener: Opener | None,
     read: Callable[[Any], _Body],
-    method: str = "GET",
-    data: bytes | None = None,
 ) -> _Body:
     # The explicit User-Agent is REQUIRED: Cloudflare 403s the default python-urllib UA (error
     # 1010), so webhook GETs would read as revoked.
@@ -105,7 +103,7 @@ def _request(
     hdrs = {"User-Agent": "monitor-bridge"}
     if headers is not None:
         hdrs.update(headers)
-    req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+    req = urllib.request.Request(url, headers=hdrs)
     try:
         with (opener or urllib.request.urlopen)(req, timeout=HTTP_TIMEOUT) as resp:
             return read(resp)

@@ -2,7 +2,7 @@
 
 Jellyfin runs two plugins that this repo installs and pins: Ani-Sync and Intro Skipper. The image
 brings a few of its own, and a sweep removes every other plugin at each start. This page covers
-the plugins, the move to a new Jellyfin line, the snapshot cap and the transcoding settings.
+the plugins, the move to a new Jellyfin line and the transcoding settings.
 `k8s/roles/jellyfin/CLAUDE.md` holds the rules for editing the role.
 
 ## Moving to a new Jellyfin line
@@ -101,19 +101,6 @@ Each installer also holds its own version at every start:
 - **The settings of a removed plugin stay** in `configurations/`. To bring one back, restore its
   installer, its `KEEP` name and its pins from Git history
   (`git log --diff-filter=D -- k8s/roles/jellyfin/templates/config/`), and it reads them again.
-
-## Why the snapshot cap is 16 GiB and deliberately loose
-
-Longhorn accepts no cap smaller than twice the volume's size, and a full cap refuses a new
-snapshot rather than pruning an old one. The hourly `longhorn-reconcile` job sets the cap. The
-role doc has the rules. About 1.9 GiB of snapshots
-sat against the cap on 2026-09-10.
-
-The cap can still fill over a long time. The copy from before the last image change has no age
-limit, and it grows while Jellyfin stays on one image. The operator accepted that on 2026-12-24.
-When the cap fills, `jellyfin-snapshot` fails and names the numbers. Follow
-[Branch 3](../../recovery/drills/volume-snapshot-drills.md#branch-3-a-snapshot-job-failed-on-a-full-cap),
-which ends by clearing the deploy hold.
 
 ## Transcoding settings
 

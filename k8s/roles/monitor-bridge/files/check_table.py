@@ -53,8 +53,6 @@ CHECKS: tuple[PushCheck, ...] = (
     PushCheck(name="long_mute", fn=notify.check_long_mute, runbook="monitoring/alerting/alert-runbooks"),
     # WAN-gated rather than startup-graced: the WAN gate covers the reboot transient.
     PushCheck(name="r2_usage", fn=r2.check_r2_usage, gate="wan_reachable", critical=True, runbook="adr/background/longhorn-backup-tiering"),
-    # Proves ADR-0041's R2 lock over etcd-snapshots/ with a daily canary; holds a verdict a day.
-    PushCheck(name="r2_etcd_lock", fn=r2.check_r2_etcd_lock, gate="wan_reachable", runbook="adr/background/longhorn-backup-tiering"),
     PushCheck(name="cloudflare_ips_drift", fn=cloudflare_ips.check_cloudflare_ips_drift, gate="wan_reachable"),
     # Same cache shape as cloudflare_ips_drift.
     PushCheck(name="healthchecks_drift", fn=healthchecks.check_healthchecks_drift, gate="wan_reachable", runbook="monitoring/alerting/healthchecks-io-deadman"),

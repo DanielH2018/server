@@ -132,9 +132,16 @@ def entries() -> list[tuple[Path, tuple[str, ...], bool]]:
     component command runs from its install directory, which has no such root.
     """
     launched = _hook_entries() + _wait_entries() + [*FANOUT_UNITS, *RUNBOOK_UNITS]
+    # A role script that names a runbook's `--no-project` run adds nothing: its `RUNBOOK_UNITS`
+    # row has the subcommand, which the script's own line does not give `role_entries`.
+    listed = {entry for entry, _ in RUNBOOK_UNITS}
     return sorted(
         {(entry, argv, True) for entry, argv in launched}
-        | {(entry, argv, False) for entry, argv in role_installs.role_entries()}
+        | {
+            (entry, argv, False)
+            for entry, argv in role_installs.role_entries()
+            if entry not in listed
+        }
         | set(_workflow_entries())
     )
 

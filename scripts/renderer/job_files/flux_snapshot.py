@@ -3,19 +3,19 @@
 The Job `snapshot-<tag>-<spec digest8>` runs this in `flux-system`, as the only work of the
 Kustomization `<tag>-snapshot`, which `<tag>` depends on (target slice D5, *Snapshots as a Job
 per role revision (D5.2a)*). It keeps every check the retired volume-snapshot task
-`tasks/claim.yml` made. Every claim is resolved, named and checked against its snapshot-space
-cap before any snapshot is created, so a failing claim leaves nothing behind. Then, per claim, it
-creates `autodeploy-<tag>-<digest8>-<claim>-<token>`, waits for `readyToUse`, and prunes that
-claim's `autodeploy-<tag>-` snapshots down to the retention window.
+`tasks/claim.yml` made. Every claim is resolved and named before any snapshot is created, so a
+failing claim leaves nothing behind. Then, per claim, it creates
+`autodeploy-<tag>-<digest8>-<claim>-<token>`, waits for `readyToUse`, and prunes that claim's
+`autodeploy-<tag>-` snapshots down to the retention window.
 
 Each snapshot records the app image of the revision it precedes, in the annotation
 `IMAGE_ANNOTATION`. The prune reads it to spare the snapshot from before the app's last update,
 which takes one of the window's places (`retained`).
 
 A claim whose newest `autodeploy-<tag>-` snapshot is ready and carries this revision's
-`<digest8>` keeps it: the Job creates and prunes nothing for that claim, and no cap can fail it.
-So a run that only a change to this script or its image started costs no recovery point. When the
-snapshot list cannot be read, every claim takes a snapshot.
+`<digest8>` keeps it: the Job creates and prunes nothing for that claim. So a run that only a
+change to this script or its image started costs no recovery point. When the snapshot list cannot
+be read, every claim takes a snapshot.
 
 A claim whose PVC is absent live is new in this revision when `<tag>`'s `status.inventory`
 does not list it, because `<tag>` has never applied it and it holds no data. The Job skips it
@@ -53,7 +53,7 @@ KUSTOMIZATIONS = (
 LONGHORN_DRIVER = "driver.longhorn.io"
 # `volume-snapshot`'s run token: the UTC time the Job's pod starts.
 TOKEN_FORMAT = "%Y%m%d%H%M%S"
-# Longhorn's delete webhook refuses a longer name, so nothing could prune the snapshot.
+# The longest valid label value. Longhorn selects linked clones by a snapshot's name.
 NAME_LIMIT = 63
 # The newest, the one before it, which a revert needs because a rollback snapshots and prunes
 # first, and the one from before the app's last update.
@@ -113,7 +113,6 @@ class Snapshot:
         created: Its `creationTimestamp`, which sorts as text.
         ready: Whether Longhorn reports it `readyToUse`.
         removed: Whether it is `markRemoved`, so Longhorn is already deleting it.
-        size: The bytes it holds.
         image: The app image of the revision it precedes, or "" when it records none.
     """
 
@@ -122,7 +121,6 @@ class Snapshot:
     created: str
     ready: bool
     removed: bool
-    size: int
     image: str
 
     @classmethod
@@ -134,7 +132,6 @@ class Snapshot:
             meta.get("creationTimestamp") or "",
             status.get("readyToUse") is True,
             bool(status.get("markRemoved")),
-            _bytes(status.get("size")),
             (meta.get("annotations") or {}).get(IMAGE_ANNOTATION) or "",
         )
 
@@ -278,48 +275,6 @@ def retained(live: Sequence[Snapshot], image: str, window: int) -> list[Snapshot
     return kept
 
 
-def _bytes(value: object) -> int:
-    text = str(value if value is not None else "").strip()
-    return int(text) if text.isdigit() else 0
-
-
-def check_cap(
-    kube: Kube,
-    volume: str,
-    snapshots: Iterable[Snapshot],
-    label: str,
-    log: Callable[[str], None],
-) -> None:
-    """Fail only when the volume's numbers positively say its snapshot-space cap is full.
-
-    A reached cap latches, because Longhorn refuses new snapshots rather than pruning, so
-    without this check every later revision would hold on a bare readiness timeout.
-    """
-    status, body = kube.call("GET", f"{LONGHORN}/volumes/{volume}")
-    # DECIDED: this gate FAILS OPEN, as a gate in front of every snapshot role must never turn a
-    # bad read into a fleet-wide deploy stop. `"0"`, an absent field and a failed read all mean
-    # no cap.
-    cap = (
-        _bytes((body.get("spec") or {}).get("snapshotMaxSize")) if status == 200 else 0
-    )
-    if not cap:
-        return
-    used = sum(
-        s.size
-        for s in snapshots
-        if s.volume == volume and s.name != "volume-head" and not s.removed
-    )
-    if used >= cap:
-        raise Failed(
-            f"Longhorn volume {volume} ({label}) is at its snapshot-space cap: {used} bytes "
-            f"of snapshots against a spec.snapshotMaxSize of {cap} bytes, {max(cap - used, 0)} "
-            "bytes of headroom. Longhorn refuses new snapshots rather than pruning. Delete "
-            "some of this volume's snapshots, then delete this failed Job so Flux creates it "
-            "again; Flux never re-runs a failed Job under the same name"
-        )
-    log(f"{label}: {used} of {cap} snapshot bytes used")
-
-
 def create(kube: Kube, name: str, volume: str, image: str) -> None:
     """Create the Snapshot CR `name`; an existing one fails and is never adopted."""
     body = {
@@ -439,7 +394,6 @@ def run(
         if kept:
             log(f"{label}: kept {kept.name}, taken before this same version")
             continue
-        check_cap(kube, volume, snapshots, label, log)
         planned.append((name, volume, claim.image, label))
     for name, volume, image, label in planned:
         create(kube, name, volume, image)
