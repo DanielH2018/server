@@ -7,7 +7,7 @@ variables, so no SOPS access is needed, then checks the output with the tool tha
 
   hosts    every file the host packages ship: `systemd-analyze verify` on units, `bash -n` and
            shellcheck on scripts, `node --check` on polkit rules, and a parse of YAML
-           (`render_lib/hosts.py`)
+           (`render_lib/package_files.py`)
   k8s      every file `render_tag` writes for a k8s role in stub mode: YAML, the vendored
            OpenAPI and CRD schemas, the joins across the whole tree, and `bash -n` and
            shellcheck on each ConfigMap script (`render_lib/k8s.py`)
@@ -33,7 +33,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from lib.cli_help import answer_help
-from validate.render_lib import hosts, k8s
+from validate.render_lib import k8s, package_files
 from validate.validate_lib.ok_lines import ok_printer
 
 Run = Callable[[Callable[[str], None]], tuple[int, int]]
@@ -67,7 +67,7 @@ def _family(run: Run, own: str) -> Family:
 
 FAMILIES: dict[str, Family] = {
     # Every file under hosts/: a package ships static files as well as templates.
-    "hosts": _family(hosts.run, r"hosts/.*"),
+    "hosts": _family(package_files.run, r"hosts/.*"),
     # Every `.j2` under a role, not only templates/: a manifest embeds a script or config from
     # anywhere in the role with `lookup()`. A role's builder and its parts write its manifests.
     "k8s": _family(

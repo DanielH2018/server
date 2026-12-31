@@ -1,4 +1,4 @@
-"""Tests for scripts/validate/render_lib/hosts.py, the check of every file a host package ships.
+"""Tests for scripts/validate/render_lib/package_files.py, the check of every file a host package ships.
 
 Each fixture tree holds the real shared updater, so its render emits the named member the check
 requires. The shell half's own rules are in `test_shell_lint.py`.
@@ -9,7 +9,7 @@ Run: uv run pytest scripts/validate/tests/renders/test_render_hosts.py
 import shutil
 
 import pytest
-from validate.render_lib import hosts as v
+from validate.render_lib import package_files as v
 
 # A module-wide skip would also hide the fails-closed test (which needs no real binary) and every
 # pure discovery/render test.

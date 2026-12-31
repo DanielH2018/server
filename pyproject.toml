@@ -202,7 +202,7 @@ forbidden_modules = ["docs.reference.scripts"]
 name = "the render rule modules never import their render family"
 type = "forbidden"
 source_modules = ["lib.k8s_yaml", "validate.validate_lib.k8s_net_rules", "validate.validate_lib.k8s_schema", "validate.validate_lib.shell_lint"]
-forbidden_modules = ["validate.render_lib.hosts", "validate.render_lib.k8s"]
+forbidden_modules = ["validate.render_lib.package_files", "validate.render_lib.k8s"]
 
 [[tool.importlinter.contracts]]
 name = "catalog_lib never imports service_catalog, and catalog_model imports no sibling"
