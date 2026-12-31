@@ -26,6 +26,9 @@ scrapes it through observability's `blackbox-ingress` job, one target per routed
   `k8s/roles/blackbox-exporter/builder.py:ingress_host_aliases`. Every ingress name is pinned
   to the ingress VIP, so a CoreDNS or Pi-hole fault stays out of the probe path. A routed `containers_list` change
   therefore rolls this pod.
+- **Move a probe off an address in one deploy, and remove the address in the next.** Flux deletes a
+  Service at once, and Prometheus loads its new target list about 90 seconds later. A `critical`
+  probe of the deleted address then fires `ExtraProbeFailedCritical`, which fails the soak.
 - **No deploy-order edge against `observability`.** The entry carries no `depends_on`, and no
   prose states an order between this role and Prometheus. An edge onto it would move
   `observability` last in the derived order, and under Flux it would hold every pager change

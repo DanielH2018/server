@@ -27,7 +27,6 @@ source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
   exit 1
 }
 
-DEADLINE_S={{ checks["apt-stamps"].deadline_s }}
 UPDATE_MAX_DAYS=3
 UPGRADE_MAX_DAYS={{ unattended_upgrades_max_age_days }}
 
@@ -47,10 +46,5 @@ check_stamp() {
 }
 check_stamp update-stamp "$UPDATE_MAX_DAYS"
 check_stamp upgrade-stamp "$UPGRADE_MAX_DAYS"
-recheck_if_down "$SUCCESS"
-
 # An old stamp is the verdict: exiting 1 would make SystemdUnitsFailed page the same cause twice.
-write_check_textfile apt-stamps "$SUCCESS" "$NOW" "$DEADLINE_S" || {
-  echo "textfile write failed" >&2
-  exit 1
-}
+CHECK_TS="$NOW" finish_check apt-stamps "$SUCCESS" || exit 1

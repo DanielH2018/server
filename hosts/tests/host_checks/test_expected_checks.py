@@ -29,7 +29,9 @@ SERIES = re.compile(
     r'homelab_check_expected_deadline_seconds\{check="([^"]+)",severity="(\w+)"'
     r'(?:,own_rule="(\w+)")?\} (\d+)'
 )
-WRITES = re.compile(r"write_check_textfile|homelab_check_deadline_seconds")
+WRITES = re.compile(
+    r"write_listed_check|finish_check|write_check_textfile|homelab_check_deadline_seconds"
+)
 # Its rule holds 7 minutes so that the unit's own hook pages first.
 LEFT_OUT = {"homelab-claude-triage-poll.timer"}
 RULES = K8S_ROLES / "observability" / "files" / "rules"

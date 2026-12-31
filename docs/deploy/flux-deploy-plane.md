@@ -960,16 +960,21 @@ the `kubectl` prefix, and the next reconcile would revert it.
 
 ## Publishing and promotion
 
-The `promote` workflow, `.github/workflows/promote.yml`, runs after each successful push run
-of CI on master. It publishes the commit as the OCI artifact
+The `promote` workflow, `.github/workflows/promote.yml`, starts on each push to master, beside
+CI's own run. Its first job, `contexts`, works while CI runs and then waits up to 25 minutes for
+the commit's green verdict (`scripts/deploy_tools/promote_lib/ci_contexts.py:ci_check`). Every job
+that pushes, signs or moves a tag needs that job, so a commit without green CI publishes nothing.
+A commit whose CI went red and then green on a re-run starts no promotion by itself: the next
+merge promotes it, or a dispatch does. A landing of that commit ends `deferred` and prints the
+dispatch. The workflow publishes the commit as the OCI artifact
 `ghcr.io/danielh2018/homelab-manifests:sha-<commit>` and moves the tag `prod` to the newest
 published master commit. The `OCIRepository` `homelab` follows `prod`. These are the main jobs
 of a promotion, and the header of `.github/workflows/promote.yml` describes every job:
 
 1. `contexts` checks out the triggering commit and refuses one that is not on master. It builds
    the bundle (*The bundle*), runs `promote.py check-bundle` over it, and scans it with
-   gitleaks in its step `Scan the bundle for secrets`. It holds read access only, and a refusal
-   at any step pushes nothing. When the commit needs an image built, the jobs `images` and
+   gitleaks in its step `Scan the bundle for secrets`. Its last step waits for the commit's
+   green CI. It holds read access only, and a refusal at any step pushes nothing. When the commit needs an image built, the jobs `images` and
    `render` do that work after it.
 1. `publish` checks out no repository code. It pushes the bundle as `sha-<commit>` and signs
    it with cosign, under a certificate that names the workflow's own identity.
@@ -1014,8 +1019,7 @@ Reading either variable with `gh variable get` stays allowed.
 
 A dispatch from master with the input `sha` publishes that commit. `decide` still promotes the
 newest eligible commit on master, so a dispatch with an old SHA is not a rollback. `contexts`
-refuses the SHA unless it is on `origin/master`, then re-reads its CI through the check-runs API
-with `promote.py ci-verdict`, and refuses anything but green.
+refuses the SHA unless it is on `origin/master`, and waits for its green CI as it does for a push.
 
 A dispatch of the workflow from master with the input `verify_drill` pushes the bundle
 unsigned to the tag `verify-drill`, for the flux role's signature drill. It skips `promote`
@@ -1035,6 +1039,9 @@ notification-controller posts on T, one per Kustomization.
   Kustomization that depends on one (`scripts/deploy_tools/changed_set.py`). A set that holds a
   tag also holds `soak`. A suspended Kustomization is left out. A failure of a name T did not
   change never holds, and the Flux alerts page it instead.
+- **After a hold that left `prod` on a failed commit.** `verify` also expects every name whose own
+  files changed since `last-good`, because the soak waits for those. A service the failed commit
+  broke therefore fails each promotion once Flux posts its failure, until a commit repairs it.
 - **The verdict.** Every expected status `success` is `good`. Any `failure` or `error` is
   `failed`. A status that is still missing or `pending` at the timeout is `failed` too, less the
   missing ones below.
@@ -1051,8 +1058,8 @@ notification-controller posts on T, one per Kustomization.
 - **Provisional failures.** While Longhorn upgrades, a failure of any other name can still turn
   into a success (`storage_rollout.py`). The same holds for `flux` and `soak` while
   `kustomize-controller` upgrades (`controller_rollout.py`).
-- **Excused dependents.** A dependent whose own files T did not change, and whose status read
-  `failure` before the move, is logged as `excused <name>`.
+- **Excused dependents.** A dependent whose own files changed neither in T nor since `last-good`,
+  and whose status read `failure` before the move, is logged as `excused <name>`.
 
 `settle` then applies the verdict. `good` tags the bundle `last-good`. Anything else writes one of
 the holds under *Clearing a hold*. For `failed=` and `unverified` it then resets `prod` to

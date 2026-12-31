@@ -27,7 +27,7 @@ records the decision. The run:
 
 It writes `checkout_sync.prom` in the node-exporter textfile directory: the
 `homelab_checkout_*` series and the four `homelab_check_*` series for check `checkout-sync`,
-whose verdict stays fresh for the unit's `DEADLINE_S` seconds.
+whose verdict stays fresh for the deadline the installed check list holds for it.
 `homelab_checkout_head_info{sha}` names the commit the checkout is on once the run is over, after a
 refusal too. The Renovate agent's runner waits on it, because it cannot read the checkout.
 A refusal exits 0 with `homelab_check_success` 0, which CheckFailed pages on for as long
@@ -314,7 +314,6 @@ class CheckoutSync:
                 self.textfile_dir / PROM,
                 CHECK,
                 success=reason is None,
-                deadline_s=int(self.env["DEADLINE_S"]),
                 started=self.started,
                 now=now,
                 causes=[reason] if reason else [],

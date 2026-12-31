@@ -266,27 +266,16 @@ ANY_STATUS=up
 [[ " $TOKEN_STATUS $LIST_STATUS $LOCK_STATUS " == *" down "* ]] && ANY_STATUS=down
 recheck_if_down "$ANY_STATUS"
 
-# Every verdict is logged: without the line a run that succeeded and a timer that never fired look
-# identical in the journal and in Loki. Sets SUCCESS for the write, and returns non-zero for a
-# verdict that was not measured.
-verdict() {
+# Logs a verdict and writes its check, unless the verdict was not measured. Every verdict is logged:
+# without the line a run that succeeded and a timer that never fired look identical in the journal
+# and in Loki.
+report() {
   echo "$1 status=$2 $3" >&2
-  SUCCESS=0
-  [[ "$2" == up ]] && SUCCESS=1
-  [[ "$2" != unmeasured ]]
+  [[ "$2" != unmeasured ]] || return 0
+  CHECK_ONCE=1 CHECK_FAIL_MSG="textfile write to ${TEXTFILE_DIR} failed ($1)" finish_check "$1" "$2" || :
 }
 
-# One literal call per check: the package render reads each check's deadline from these lines.
-if verdict etcd-snapshot-offbox "$TOKEN_STATUS" "$TOKEN_MSG"; then
-  write_check_textfile etcd-snapshot-offbox "$SUCCESS" "$(date +%s)" {{ checks["etcd-snapshot-offbox"].deadline_s }} ||
-    echo "textfile write to ${TEXTFILE_DIR} failed (etcd-snapshot-offbox)" >&2
-fi
+report etcd-snapshot-offbox "$TOKEN_STATUS" "$TOKEN_MSG"
 push_healthchecks "$TOKEN_STATUS"
-if verdict etcd-restore-drill-list-only "$LIST_STATUS" "$LIST_MSG"; then
-  write_check_textfile etcd-restore-drill-list-only "$SUCCESS" "$(date +%s)" {{ checks["etcd-restore-drill-list-only"].deadline_s }} ||
-    echo "textfile write to ${TEXTFILE_DIR} failed (etcd-restore-drill-list-only)" >&2
-fi
-if verdict etcd-snapshot-lock "$LOCK_STATUS" "$LOCK_MSG"; then
-  write_check_textfile etcd-snapshot-lock "$SUCCESS" "$(date +%s)" {{ checks["etcd-snapshot-lock"].deadline_s }} ||
-    echo "textfile write to ${TEXTFILE_DIR} failed (etcd-snapshot-lock)" >&2
-fi
+report etcd-restore-drill-list-only "$LIST_STATUS" "$LIST_MSG"
+report etcd-snapshot-lock "$LOCK_STATUS" "$LOCK_MSG"

@@ -14,5 +14,5 @@ Environment=PATH=/usr/local/bin:/usr/bin:/bin
 ExecStart=/home/{{ sys_user }}/.local/bin/uv run --quiet python scripts/backup/b2_extend_retention.py
 # Runs only after a sweep that exited 0, so a failed run leaves the last good time and
 # CheckNotReporting pages once that is a deadline old. SystemdUnitsFailed reports the failure.
-ExecStartPost=/bin/bash -c 'source /usr/lib/homelab/homelab-check-lib.sh && write_check_textfile b2-retention 1 "$(date +%%s)" {{ checks["b2-retention"].deadline_s }} || echo "b2-retention: textfile write failed (homelab-check-lib.sh missing or the textfile directory unwritable)" >&2'
+ExecStartPost=/bin/bash -c 'source /usr/lib/homelab/homelab-check-lib.sh && write_listed_check b2-retention 1 "$(date +%%s)" || echo "b2-retention: textfile write failed (homelab-check-lib.sh missing or the textfile directory unwritable)" >&2'
 SyslogIdentifier=b2-retention

@@ -15,18 +15,16 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route �
   rolls it drops every MQTT client briefly. `mosquitto-data` is on `longhorn-nobackup`, and the
   role declares no snapshot claim, so the tag renders no `-snapshot` Job.
 - **Its checks.** `secret.py set` refuses a hash that holds a colon (below). Observability
-  probes the LAN address at `critical`, and the soak reads that alert.
+  probes port 1883 at `critical`, and the soak reads that alert on every revision.
 - **Must deploy before `zigbee2mqtt`** — z2m resolves the broker by bare Service name. The edge is
   `depends_on: [mosquitto]` on zigbee2mqtt's `containers_list` entry, pinned by
   `tests/deploy/test_deploy_order.py::test_a_documented_ordering_is_declared_on_the_entry`.
-- **LAN address:** a MetalLB LoadBalancer Service pinned to `mqtt_k8s_vip`. Its client is
-  `scripts/z2m/set_device_option.sh`, the `z2m-device-setting` skill's publisher, which reads
-  the address from `k8s/vars.yml` and runs on daniel-box alone. The NetworkPolicy admits the
-  cni0 gateway addresses and three pod labels, so it refuses the script on daniel-server and any
-  device on the LAN. Observability's
-  `blackbox-extra` job probes `mqtt_k8s_vip`, at `critical`, so the soak checks it on every
-  revision. MetalLB ignores an annotation key it does not recognise, so a wrong prefix leaves the
-  Service on an auto-assigned address with every pod healthy; the probe is what catches that.
+- **LAN address, on its way out:** a MetalLB LoadBalancer Service pinned to `mqtt_k8s_vip`. No client
+  uses it. It goes in a deploy of its own, after the deploy that moves its probe to the Service name.
+- **The one client outside the cluster** is `scripts/z2m/set_device_option.sh`, the
+  `z2m-device-setting` skill's publisher, which reads the ClusterIP with `kubectl` and runs on
+  daniel-box alone. The NetworkPolicy admits the cni0 gateway addresses and three pod labels, so it
+  refuses the script on daniel-server and any device on the LAN.
 - **Persists:** `mosquitto-data` (`longhorn-nobackup`, 1Gi) — retained messages and QoS session
   state only, which the three known clients republish on reconnect; nothing worth a B2
   transaction.

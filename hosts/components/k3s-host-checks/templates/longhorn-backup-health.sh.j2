@@ -49,14 +49,13 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-DEADLINE_S={{ checks["longhorn-backup-health"].deadline_s }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 
 export KUBECONFIG=/home/{{ sys_user }}/.kube/config
 
 # Skip the first run after boot: `/fail` pages at once whatever the dead-man's grace. Exit 0, so the
 # skip is no failure.
-# A skipped run writes and pings nothing; DEADLINE_S and the dead-man's grace cover exactly one
+# A skipped run writes and pings nothing; the check's deadline and the dead-man's grace cover exactly one
 # skipped slot.
 if boot_grace_active {{ k3s_health_cron_boot_grace_s }}; then
   exit 0
@@ -77,83 +76,32 @@ export LONGHORN_RESTORE_DRILL_COVERAGE_SLACK_DAYS="{{ k3s_longhorn_restore_drill
 # Check 12's bound and arm state, which the `homelab-daniel-box` package writes here.
 export LONGHORN_ETCD_DROP_IN="/etc/rancher/k3s/config.yaml.d/50-homelab.yaml"
 
-# Last stdout line is `up|down<TAB>msg`; the reader exits 0, so nonzero or empty output means it
-# broke.
-# Stdout and stderr are captured separately: a merged stderr warning could become STATUS and ping
-# `/fail`.
-DETAILS=()
-FAILED_RESTORES=()
-if ! ERR_FILE=$(mktemp /tmp/longhorn-backup-health.XXXXXX); then
-  STATUS=down
-  MSG="longhorn backup health reader failed: mktemp could not create a stderr capture file"
-  echo "status=${STATUS} ${MSG}" >&2
-else
-  OUT=$(/usr/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} /usr/lib/homelab/longhorn-backup-health/longhorn_backup_health.py 2>"$ERR_FILE")
+# The reader prints one `up|down<TAB>message` line, logs to stderr, and fills the two files. Any other
+# ending means it broke, and a broken reader is a down verdict.
+STATUS=down MSG="longhorn backup health reader failed: mktemp could not create its working directory"
+export CHECK_CAUSES=""
+METRIC_LINES=()
+if WORK=$(mktemp -d /tmp/longhorn-backup-health.XXXXXX); then
+  trap 'rm -rf "$WORK"' EXIT
+  OUT=$(/usr/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} /usr/lib/homelab/longhorn-backup-health/longhorn_backup_health.py "$WORK/causes" "$WORK/metrics" 2>"$WORK/log")
   RC=$?
-  ERR=$(cat "$ERR_FILE" 2>/dev/null || true)
-  rm -f "$ERR_FILE"
-  # Verdict = last line opening with `up<TAB>`/`down<TAB>`: a multi-line message leaves its tail
-  # last.
-  # The class is a slug the reader fixes, so no label value needs escaping.
-  LAST_LINE="${OUT##*$'\n'}"
-  while IFS= read -r line; do
-    if [[ "$line" == up$'\t'* || "$line" == down$'\t'* ]]; then
-      LAST_LINE="$line"
-    elif [[ "$line" =~ ^detail$'\t'([a-z0-9-]+)$ ]]; then
-      DETAILS+=("${BASH_REMATCH[1]}")
-    elif [[ "$line" =~ ^failed-restore$'\t'([a-z0-9.-]+)$'\t'(-1|[0-9]+)$ ]]; then
-      FAILED_RESTORES+=("volume=\"${BASH_REMATCH[1]}\"} ${BASH_REMATCH[2]}")
-    elif [[ "$line" == log$'\t'* ]]; then
-      echo "${line#log$'\t'}" >&2
-    fi
-  done <<< "$OUT"
-  # STATUS must be `up` or `down` before anything trusts it: a tab-less last line would ping `/fail`
-  # on an undefined status, so treat it as a reader crash.
-  if [[ $RC -ne 0 || -z "$LAST_LINE" ]]; then
-    STATUS=down
-    DETAILS=() FAILED_RESTORES=()
-    MSG="longhorn backup health reader failed: ${ERR:-${OUT:-(no output)}}"
-    # The reader never logged its verdict on this path, so log here: it is the failure with no other
-    # journalctl record.
-    echo "status=${STATUS} ${MSG}" >&2
+  cat "$WORK/log" >&2
+  if [[ $RC -eq 0 && "$OUT" != *$'\n'* && "$OUT" =~ ^(up|down)$'\t'(.+)$ ]]; then
+    STATUS=${BASH_REMATCH[1]} MSG=${BASH_REMATCH[2]}
+    # One series per problem class on a down verdict, so a second problem opens its own alert.
+    CHECK_CAUSES=$(<"$WORK/causes")
+    mapfile -t METRIC_LINES <"$WORK/metrics"
   else
-    STATUS="${LAST_LINE%%$'\t'*}"
-    MSG="${LAST_LINE#*$'\t'}"
-    if [[ "$STATUS" != "up" && "$STATUS" != "down" ]]; then
-      # The whole output, flattened: what the reader printed ahead of the last line is the only
-      # explanation.
-      FLAT_OUT="${OUT//$'\n'/ | }"
-      echo "status=down reader printed an unrecognized status: ${FLAT_OUT}" >&2
-      MSG="longhorn backup health reader printed an unrecognized status: ${FLAT_OUT}"
-      STATUS=down
-      DETAILS=() FAILED_RESTORES=()
-    elif [[ -n "$ERR" ]]; then
-      # A green run's stderr may hold a kubectl RBAC or uv warning; log it too.
-      echo "status=${STATUS} stderr: ${ERR}" >&2
-    fi
+    MSG="$(<"$WORK/log") ${OUT}"
+    MSG="longhorn backup health reader failed (exit ${RC}): ${MSG//$'\n'/ | }"
+    echo "status=${STATUS} ${MSG}" >&2
   fi
 fi
 
 # Textfile before the ping: the verdict must not wait on the network. A failed write logs and the
 # ping still runs.
-recheck_if_down "$STATUS"
-SUCCESS=0
-[[ "$STATUS" == "up" ]] && SUCCESS=1
-# One series per problem class on a down verdict, so a second problem opens its own alert.
-export CHECK_CAUSES="${DETAILS[*]}"
-DETAIL_LINES=()
-# LonghornRestoreTestFailed names the volume and the days from this series.
-if [[ "$STATUS" == "down" && -n "${FAILED_RESTORES[*]}" ]]; then
-  DETAIL_LINES+=(
-    "# HELP homelab_restore_failed_days_left Whole days until the newest copy that passed a restore test is deleted, per volume that failed its test and the retry. 0: none is left. -1: unknown."
-    "# TYPE homelab_restore_failed_days_left gauge"
-  )
-  for failed in "${FAILED_RESTORES[@]}"; do
-    DETAIL_LINES+=("homelab_restore_failed_days_left{check=\"longhorn-backup-health\",${failed}")
-  done
-fi
-write_check_textfile longhorn-backup-health "$SUCCESS" "$(date +%s)" "$DEADLINE_S" "${DETAIL_LINES[@]}" \
-  || echo "textfile write to ${TEXTFILE_DIR} failed (status=${STATUS})" >&2
+CHECK_FAIL_MSG="textfile write to ${TEXTFILE_DIR} failed (status=${STATUS})" \
+  finish_check longhorn-backup-health "$STATUS" "${METRIC_LINES[@]}" || :
 
 # Off-site dead-man's switch: Prometheus runs on this cluster, so hc-ping.com alerts on the silence.
 # Skipped with no key. A credential, not inlined: this script is 0755.
