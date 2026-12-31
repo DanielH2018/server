@@ -25,53 +25,44 @@ def _write_unit(tmp_path, name: str, body: str):
     return path
 
 
-# The unknown-key wording depends on the systemd the runner ships (255 vs 259); this half of the red
-# proof runs on every image.
-@pytest.mark.parametrize(
-    ("line", "flagged"),
-    [
-        pytest.param(
-            "/tmp/typo.service:6: Unknown key name 'SuccessExitStatuss' in section "
-            "'Service', ignoring.",
-            True,
-            id="unknown-key-systemd-255",
-        ),
-        pytest.param(
-            "/tmp/typo.service:6: Unknown key 'SuccessExitStatuss' in section [Service], "
-            "ignoring.",
-            True,
-            id="unknown-key-systemd-259",
-        ),
-        pytest.param(
-            "notreal.service: Command /usr/local/bin/notreal is not executable: "
-            "No such file or directory",
-            False,
-            id="missing-execstart-binary",
-        ),
-    ],
-)
-def test_fail_message_matches_every_unknown_key_wording(line, flagged):
-    assert bool(v._FAIL_MESSAGE.search(line)) is flagged
+SERVICE = "[Unit]\nDescription=test\n\n[Service]\nType=oneshot\n"
+TIMER = "[Unit]\nDescription=test\n\n[Timer]\n"
 
 
 @requires_systemd_analyze
-def test_systemd_verify_is_flagged_for_a_bad_oncalendar(tmp_path):
-    unit = _write_unit(
-        tmp_path,
-        "badcal.timer",
-        "[Unit]\nDescription=test\n\n[Timer]\nOnCalendar=not-a-calendar-spec\n\n"
-        "[Install]\nWantedBy=timers.target\n",
-    )
-    err = v.systemd_verify(unit, "systemd-analyze")
-    assert err is not None
-    assert "Failed to parse" in err
+@pytest.mark.parametrize(
+    ("name", "body", "named"),
+    [
+        ("a.service", SERVICE + "ExecStart=/bin/true\nTypo=1\n", "a.service:7: "),
+        (
+            "a.service",
+            SERVICE + "ExecStart=/bin/true\nMemoryMax=2GB\n",
+            "a.service:7: ",
+        ),
+        ("a.service", SERVICE + "ExecStart=/bin/true\n[Servce]\n", "a.service:7: "),
+        ("a.service", SERVICE, "Service has no ExecStart="),
+        ("a@.service", SERVICE, "Service has no ExecStart="),
+        ("a.timer", TIMER + "OnCalendar=not-a-calendar-spec\n", "a.timer:5: "),
+    ],
+    ids=[
+        "unknown-key",
+        "ignored-value",
+        "unknown-section",
+        "no-execstart",
+        "template-with-no-execstart",
+        "bad-oncalendar",
+    ],
+)
+def test_a_unit_systemd_ignores_part_of_or_refuses_is_flagged(
+    tmp_path, name, body, named
+):
+    err = v.systemd_verify(_write_unit(tmp_path, name, body), "systemd-analyze")
+    assert err is not None and named in err
 
 
 @requires_systemd_analyze
 def test_systemd_verify_ignores_a_missing_execstart_binary(tmp_path):
-    # A structural check only: an ExecStart binary missing on the render host carries no
-    # `path:line:`
-    # prefix, so it never matches.
+    # systemd names the binary with no line number: the render host lacks what a host installs.
     unit = _write_unit(
         tmp_path,
         "notreal.service",
@@ -91,14 +82,22 @@ UNIT = "/usr/lib/systemd/system/homelab-fixture.service"
 SCRIPT = "/usr/lib/homelab/fixture"
 RULE = "/usr/share/polkit-1/rules.d/50-fixture.rules"
 CONFIG = "/etc/fixture.yaml"
+SLICE_DROPIN = "/usr/lib/systemd/system/user.slice.d/50-fixture.conf"
+PATHS = {
+    "unit": UNIT,
+    "script": SCRIPT,
+    "rule": RULE,
+    "config": CONFIG,
+    "slice_dropin": SLICE_DROPIN,
+}
 
 
 def _hosts_tree(tmp_path, dropin: str = PI_DROPIN, **shipped: str):
     """A hosts/ tree holding the real shared updater and a fixture daniel-pi0 package.
 
     The Pi package ships a drop-in over the shared `homelab-updater.timer`, as the real one does.
-    `shipped` maps `unit`, `script`, `rule` or `config` to the text of a template that a fixture
-    component ships at the path of that kind.
+    `shipped` maps a kind in `PATHS` to the text of a template that a fixture component ships at
+    the path of that kind.
     """
     root = tmp_path / "hosts"
     (root / "packages").mkdir(parents=True)
@@ -118,11 +117,10 @@ def _hosts_tree(tmp_path, dropin: str = PI_DROPIN, **shipped: str):
     if shipped:
         component = root / "components" / "fixture"
         (component / "templates").mkdir(parents=True)
-        paths = {"unit": UNIT, "script": SCRIPT, "rule": RULE, "config": CONFIG}
         files = "files:\n"
         for kind, text in shipped.items():
             (component / "templates" / f"{kind}.j2").write_text(text)
-            files += f"  - {{src: templates/{kind}.j2, dst: {paths[kind]}}}\n"
+            files += f"  - {{src: templates/{kind}.j2, dst: {PATHS[kind]}}}\n"
         (component / "component.yml").write_text(files)
         spec = "components: [fixture]\n" + spec
     (pi / "package.yml").write_text(spec)
@@ -150,6 +148,7 @@ def test_a_package_of_sound_files_is_clean(tmp_path, capsys):
         script='#!/bin/sh\necho "$1"\n',
         rule="polkit.addRule(function (action, subject) { return undefined; });\n",
         config="a: [1, 2]\n",
+        slice_dropin="[Slice]\nMemoryHigh=80%\n",
     )
     assert _failures(root, capsys) == []
 
@@ -163,6 +162,12 @@ def test_a_package_of_sound_files_is_clean(tmp_path, capsys):
             ONESHOT + "SuccessExitStatuss=75\n",
             "hosts/daniel-pi0: homelab-fixture.service: systemd-analyze verify: ",
             id="unit-key-typo",
+        ),
+        pytest.param(
+            "slice_dropin",
+            "[Slice]\nMemoryHihg=80%\n",
+            "hosts/daniel-pi0: user.slice: systemd-analyze verify: ",
+            id="slice-dropin-key-typo",
         ),
         pytest.param(
             "script",

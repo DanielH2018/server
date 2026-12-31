@@ -18,23 +18,23 @@ Two checks keep the run from passing over nothing. It fails unless it verified
 `homelab-updater.timer`, and it fails on a template under `hosts/` that no package loads, because
 the checks above never read that template's output.
 
-`systemd-analyze verify`'s EXIT STATUS is ignored — measured on systemd 255.4, it is 0 on
+`systemd-analyze verify`'s EXIT STATUS is ignored, because on systemd 255.4 it is 0 on
 `SuccessExitStatuss=75` (a typo'd key) and on `TimeoutStartSec=6zz0min` (an unparsable value) on
-at least one host, even though both print a diagnostic line. The only reliable signal is stderr:
-a line attributed to the rendered unit's own path (`<tmp>/<unit>:<line>: ...`) matching
-`Unknown key|Failed to parse|Assignment outside of section` — `Unknown key`, not the
-`Unknown key name` systemd 255 prints, because v257 reworded that one message and the narrower
-pattern silently matched nothing on the systemd 259 the ubuntu-26.04 runner carries.
-`--man=no --recursive-errors=no`
-drops `k3s.service: Failed to open ... Permission denied` noise from a followed `After=`/`Wants=`
-target that systemd-analyze cannot read outside its normal unit search path, and a bare
-`Command ... is not executable` (no `path:line:` prefix, so it never matches the attribution
-check) is deliberately not a failure — this check proves the unit PARSES, not that its ExecStart
-binary exists on the render host.
+at least one host, though both print a diagnostic line. Two kinds of stderr line fail a unit:
 
-The unit check is structural: it catches a typo'd DIRECTIVE KEY, not a wrong value
-(`TimeoutStartSec=45min` when the intent was 60) or a misspelled `OnFailure=` TARGET —
-`--recursive-errors=no` suppresses the line that would name a target unit systemd can't find.
+- a line that opens with the path and line number of the unit or of one of its drop-ins. systemd
+  prints one for each key, value or section it ignores, and rewords the text after the number
+  between versions, so the check reads the position alone;
+- `Unit <name> has a bad unit file setting.`, which systemd prints for a unit it does not start,
+  such as a service with no `ExecStart=`.
+
+`--man=no --recursive-errors=no` leaves out what systemd says of a followed `After=` or `Wants=`
+unit that it cannot read outside its normal search path. `Command ... is not executable` carries
+no line number, so an `ExecStart=` binary the render host lacks fails nothing.
+
+The unit check catches what systemd rejects. It does not catch a wrong value systemd accepts
+(`TimeoutStartSec=45min` when the intent was 60) or a misspelled `OnFailure=` target:
+`--recursive-errors=no` leaves out the line that would name a unit systemd cannot find.
 
 A missing `systemd-analyze` or shellcheck fails the run, so a missing tool never reads as a pass.
 """
@@ -60,11 +60,12 @@ from validate.validate_lib.shell_lint import is_shell, shell_errors
 
 HOSTS = host_mode.HOSTS
 
-# `Unknown key` matches both wordings systemd has used: v257 dropped the ` name` and squared the
-# section brackets, so the old `Unknown key name` matches nothing on systemd 259 and the check would
-# go vacuous. A line about a followed unit or an ExecStart binary carries no `:<lineno>:`, so it is
-# not flagged.
-_FAIL_MESSAGE = re.compile(r"Unknown key|Failed to parse|Assignment outside of section")
+# Any name matches, because systemd reports a template unit as an instance of it.
+_REFUSED = re.compile(r"(?m)^Unit .* has a bad unit file setting\.$")
+
+# The units a drop-in may extend. No package ships a slice or a mount whole, so the renderer's own
+# list of unit suffixes leaves those two out.
+_DROPIN_TARGETS = (*host_mode.UNIT_SUFFIXES, ".slice", ".mount")
 
 # A render that emits nothing must fail rather than verify zero units.
 HOST_NAMED_MEMBER = "homelab-updater.timer"
@@ -79,15 +80,18 @@ _UPSTREAM_SCRIPTS = ("homelab-daniel-pi0: /usr/lib/homelab/log2ram",)
 Verdicts = dict[str, str | None]
 
 
-def systemd_verify(unit_path: Path, systemd_analyze_bin: str) -> str | None:
+def systemd_verify(
+    unit_path: Path, systemd_analyze_bin: str, stub: bool = False
+) -> str | None:
     """Run `systemd-analyze verify` on the rendered unit; return an error string, or None.
 
-    The exit status is ignored by design — see the module docstring for the measured cases
-    where it reads 0 on a unit systemd itself printed a diagnostic for. The verdict comes from
-    scanning stderr for a line matching `_FAIL_MESSAGE` and attributed either to `unit_path`'s
-    own path or to a drop-in under `<unit_path>.d/`. systemd-analyze reads that directory
-    beside the unit and names the drop-in's own path in its diagnostic, so a check keyed on
-    the unit's path alone passed a typo'd drop-in.
+    The exit status is ignored; the module docstring says why, and which lines count.
+
+    Args:
+        unit_path: The unit, with its drop-ins in `<unit_path>.d/` beside it.
+        systemd_analyze_bin: The path of systemd-analyze.
+        stub: The unit is an empty one that stands in for a drop-in's target. systemd refuses
+            such a service or mount for the settings it lacks, so only its drop-ins count.
     """
     proc = subprocess.run(
         [
@@ -100,15 +104,11 @@ def systemd_verify(unit_path: Path, systemd_analyze_bin: str) -> str | None:
         capture_output=True,
         text=True,
     )
-    prefixes = (f"{unit_path}:", f"{unit_path}.d/")
-    hits = [
-        line
-        for line in proc.stderr.splitlines()
-        if line.startswith(prefixes) and _FAIL_MESSAGE.search(line)
-    ]
-    if hits:
-        return "\n".join(hits)
-    return None
+    if not stub and _REFUSED.search(proc.stderr):
+        return proc.stderr.strip()
+    numbered = re.compile(rf"{re.escape(str(unit_path))}(\.d/[^:]+)?:\d+: ")
+    hits = [line for line in proc.stderr.splitlines() if numbered.match(line)]
+    return "\n".join(hits) or None
 
 
 def render_component(name: str, hosts_root: Path, scratch: Path) -> host_mode.Package:
@@ -205,6 +205,7 @@ def check_unit_group(
     that name, which carries nothing the drop-in could be blamed for.
     """
     units: list[str] = []
+    stubs: set[str] = set()
     for package in packages:
         units += package.units()
         for dst, (content, _) in package.files.items():
@@ -215,12 +216,12 @@ def check_unit_group(
                 target.write_bytes(content)
     for dropin_dir in sorted(out_dir.glob("*.d")):
         unit = dropin_dir.name.removesuffix(".d")
-        if unit.endswith(host_mode.UNIT_SUFFIXES) and unit not in units:
+        if unit.endswith(_DROPIN_TARGETS) and unit not in units:
             (out_dir / unit).write_text("[Unit]\nDescription=stub\n")
-            units.append(unit)
+            stubs.add(unit)
     verdicts: Verdicts = {}
-    for unit in sorted(units):
-        err = systemd_verify(out_dir / unit, systemd_analyze_bin)
+    for unit in sorted([*units, *stubs]):
+        err = systemd_verify(out_dir / unit, systemd_analyze_bin, stub=unit in stubs)
         if err:
             print(f"\n----- rendered {unit} -----", file=sys.stderr)
             dump_numbered((out_dir / unit).read_text())
