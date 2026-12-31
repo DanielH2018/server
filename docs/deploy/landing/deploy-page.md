@@ -14,7 +14,7 @@ landing.
 
 Each landing in flight shows its place, its state and the time in that state. Gauges above show
 the landing turn, the landing slots, the deploy hold and master CI. A row has a `log` button,
-and a landing on daniel-box has a `cancel` button. `cancel` asks first, then stops the landing.
+and a live landing has a `cancel` button. `cancel` asks first, then stops the landing.
 *Recently finished landings* sits below, starts folded and shows the newest five.
 
 The page reads once a minute when nothing runs, so a landing can show up to a minute late.

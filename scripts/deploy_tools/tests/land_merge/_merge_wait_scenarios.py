@@ -98,7 +98,6 @@ class Scenario:
         compare: Whether master moved on a path the PR leaves alone, per compare read.
         runs: Which of `_RUNS` the head's `ci.yml` runs are.
         check_runs: Which of `_CHECK_RUNS` the head's check-runs are.
-        turn_lost: For a wait with no turn to offer, what each `ln.turn_lost` answers.
         merge_timeout: `--merge-timeout`.
         merge_poll: `--merge-poll`.
         direct: Whether this landing merges the PR itself.
@@ -127,7 +126,6 @@ class Scenario:
     compare: list[bool] = field(default_factory=lambda: [False])
     runs: int = 0
     check_runs: int = 0
-    turn_lost: list[bool] = field(default_factory=lambda: [False])
     merge_timeout: int = 300
     merge_poll: int = 30
     direct: bool = True
@@ -166,14 +164,12 @@ def scenario(rng: random.Random) -> Scenario:
         8,
     )
     merge_rc = some([0, 0, 1], 4)
-    lost = some([False, False, True], 3)
     # A wait whose PR never reads merged ends only on its budget, so the merge it retries on
-    # every poll is refused, and a lost turn is found again only finitely often.
+    # every poll is refused.
     if rng.random() < 0.7:
         polls.append((rng.choice(["MERGED", "MERGED", "CLOSED"]), "UNKNOWN", HEAD))
     else:
         merge_rc.append(1)
-    lost.append(False)
     ci: list[tuple[int, str]] = []
     for _ in range(rng.randint(1, 6)):
         code = rng.choice(
@@ -191,7 +187,6 @@ def scenario(rng: random.Random) -> Scenario:
         compare=some([False, True], 3),
         runs=rng.randrange(len(_RUNS)),
         check_runs=rng.randrange(len(_CHECK_RUNS)),
-        turn_lost=lost,
         merge_timeout=rng.choice([60, 300, 1800]),
         merge_poll=rng.choice([30, 30, 300]),
         direct=rng.random() < 0.85,
@@ -397,12 +392,3 @@ def arm(ln: Landing, sc: Scenario) -> None:
         ln.tested_head, ln.tested_on = HEAD, MERGE_SHA
     ln.batched_s = sc.batched_s
     ln.turn_interrupted = sc.interrupted
-    if sc.turn_by is TurnBy.NONE:
-        answers = iter(sc.turn_lost)
-        last = [False]
-
-        def lost() -> bool:
-            last[0] = next(answers, last[0])
-            return last[0]
-
-        ln.turn_lost = lost

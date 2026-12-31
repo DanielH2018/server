@@ -101,8 +101,15 @@ reaches only a setup role, which no landing applies.
 `deferred` means this landing gave up waiting and a re-run completes it: no promotion covered
 the merge in time, the builder has not published the host package, or the health gate could
 not grade a workload (exit 75), so the deploy went ungraded. Re-run land.sh to grade it.
-ONE LANDING OF A PR RUNS AT A TIME. A second `land.sh --pr <n>` started while one is live, on
-either host and as any user, ends `refused` with exit 75 before it forks or merges anything.
+EVERY LANDING RUNS ON daniel-box. Asked for on another host, `land.sh` starts the same landing
+on daniel-box and copies its log and its exit code back, so `--detach`, `--verdict-file` and
+`cc-wait land <pr>` work there unchanged. The landing goes on when the copy is killed or loses its
+network. A SIGTERM or SIGINT to the copying process stops the landing too. A daniel-box that does
+not answer leaves the landing to the host it was asked for on. `land_lib/remote.py` has the
+mechanics.
+
+ONE LANDING OF A PR RUNS AT A TIME. A second `land.sh --pr <n>` started while one is live, from
+any host and as any user, ends `refused` with exit 75 before it forks or merges anything.
 Its `LAND-RESULT:` line carries `cause=landing-live`, and its verdict names the live
 landing's host, pid and log and the `cc-wait land <n>` command that waits on it.
 `land_lib/pr_lock.py` has the rule.
@@ -117,7 +124,8 @@ landing prints the `LAND-RESULT:` and `VERDICT:` lines. It re-runs once: when ma
 code moves again before the fresh landing's own check, that landing ends `refused` and a
 re-run of the same command lands. The `land:` line on stderr, repeated in the verdict's
 detail, says which. `handoff-timeout` is land.sh giving up on a lander unit that is
-still running (`LAND_HANDOFF_UNIT` below); a re-run waits on it again. `unbuilt` replaces a
+still running (`LAND_HANDOFF_UNIT` below), or on a daniel-box that stopped answering while a
+landing may run there; a re-run waits on the unit again, or names the live landing. `unbuilt` replaces a
 host's `deferred` when the builder reports a failing reason and has published no package of
 that host at or after the merge, so no updater fire can apply it: fix the builder (`probe.py
 builder`), then re-run. Bad arguments (64) print no verdict.
@@ -165,6 +173,7 @@ from deploy_tools.land_lib import (
     pipeline,
     pr_lock,
     land_status,
+    remote,
     turn,
     verdict_map,
 )
@@ -236,6 +245,10 @@ def main(
     unit = os.environ.get(HANDOFF_ENV)
     if unit:
         return _hand_off(opts, unit, tools)
+    if remote.lands_there(tools.hostname()):
+        code = _land_there(opts, tools, sys.argv[1:] if argv is None else argv)
+        if code is not None:
+            return code
     if opts.detach:
         opts = _resolve_since(opts)
     child = fresh.child_argv(sys.argv[1:] if argv is None else argv, opts.since)
@@ -243,9 +256,9 @@ def main(
     if isinstance(lock, pr_lock.Holder):
         return _refuse_second(opts, tools, lock)
     if opts.fresh:
-        landing = functools.partial(_land_fresh, opts.primary, tools, child, lock)
+        landing = functools.partial(_land_fresh, opts.primary, tools, child)
     else:
-        landing = functools.partial(_land, opts, tools, classifier, child, lock)
+        landing = functools.partial(_land, opts, tools, classifier, child)
     try:
         if opts.detach:
             return _detached(opts, tools, landing, lock)
@@ -265,14 +278,58 @@ def _refuse_second(opts: Options, tools: Tools, holder: pr_lock.Holder) -> int:
     _prepare_stdio()
     ledger = Ledger(pr=opts.pr, t_start=tools.clock())
     ledger.cause = Cause.LANDING_LIVE
-    outcome = Outcome(
-        LAND_GAVE_UP, holder.refusal(opts.pr, tools.hostname()), Verdict.REFUSED
-    )
+    outcome = Outcome(LAND_GAVE_UP, holder.refusal(opts.pr), Verdict.REFUSED)
     written = _announce(ledger, outcome)
     if opts.verdict_file:
         with contextlib.suppress(OSError):
             written.write(opts.verdict_file)
     return outcome.rc
+
+
+def _land_there(opts: Options, tools: Tools, argv: list[str]) -> int | None:
+    """Land on the landing host and copy that landing here (`land_lib/remote.py`).
+
+    With `--detach` the copy is what this forks into the caller's log, once the landing runs
+    there, so the caller reads a refusal in the foreground.
+
+    Returns:
+        The exit code, or None when that host does not answer and the PR lands from this one.
+    """
+    there = tools.landing_host
+    if not there.answers():
+        print(
+            f"land: {there.name} does not answer over ssh; landing from this host, without "
+            f"the landing turn on {there.name}",
+            file=sys.stderr,
+        )
+        return None
+    _prepare_stdio()
+    # Before the start, so a landing that has nowhere to be read never starts.
+    log = _own_log(opts) if opts.detach else None
+    if opts.detach and log is None:
+        return 1
+    if opts.verdict_file:
+        VerdictFile(PENDING).write(opts.verdict_file)
+
+    def end(ended: remote.Ended) -> int:
+        if opts.verdict_file:
+            with contextlib.suppress(OSError):
+                ended.written.write(opts.verdict_file)
+        return ended.rc
+
+    def land() -> int:
+        started = remote.start(there, opts.pr, argv)
+        if isinstance(started, remote.Ended):
+            if log:
+                log.unlink(missing_ok=True)
+            return end(started)
+        if log is None:
+            return end(started.copy())
+        copying = tools.fork(log, lambda: end(started.copy()), f"land{opts.pr}")
+        detach.announce(copying, log, opts.pr)
+        return 0
+
+    return detach.until_stopped(land)
 
 
 def _announce(ledger: Ledger, outcome: Outcome) -> VerdictFile:
@@ -366,30 +423,29 @@ def _detached(
 
     The landing inherits `lock`, the PR lock this process took, and holds it to its end.
     """
-    try:
-        log = detach.log_path(opts.pr, Path(opts.log_dir) if opts.log_dir else None)
-    except detach.UntrustedLogDir as refused:
-        print(f"land: {refused}; nothing was landed", file=sys.stderr)
+    log = _own_log(opts)
+    if log is None:
         return 1
-    scope = f"land{opts.pr}"
-    if not lock:
-        pid = tools.fork(log, landing, scope)
-    else:
-        pid = tools.fork(log, landing, scope, keep=lock.keep, start=lock.for_fork(log))
-        lock.pass_on(pid)
+    pid = tools.fork(log, landing, f"land{opts.pr}", keep=lock.keep if lock else ())
+    if lock:
+        lock.pass_on(pid, log)
     detach.announce(pid, log, opts.pr)
     return 0
 
 
-def _land_fresh(
-    primary: Path, tools: Tools, argv: list[str], lock: pr_lock.Held | None
-) -> int:
-    """`--fresh`: the fresh checkout's landing's exit code, or 1 when none started.
-
-    That landing adopts `lock`, the PR lock this process holds (`pr_lock.take`).
-    """
+def _own_log(opts: Options) -> Path | None:
+    """The log a detached landing writes on this host, or None, said on stderr, without one."""
     try:
-        return tools.fresh_landing(primary, argv, pr_lock=lock)
+        return detach.log_path(opts.pr, Path(opts.log_dir) if opts.log_dir else None)
+    except detach.UntrustedLogDir as refused:
+        print(f"land: {refused}; nothing was landed", file=sys.stderr)
+        return None
+
+
+def _land_fresh(primary: Path, tools: Tools, argv: list[str]) -> int:
+    """`--fresh`: the fresh checkout's landing's exit code, or 1 when none started."""
+    try:
+        return tools.fresh_landing(primary, argv)
     except fresh.CheckoutFailed as failed:
         print(f"land: {failed}; nothing was landed", file=sys.stderr)
         return 1
@@ -400,9 +456,8 @@ def _land(
     tools: Tools,
     classifier: Classifier | None,
     child: list[str],
-    lock: pr_lock.Held | None = None,
 ) -> int:
-    """Run one landing to its verdict, holding the PR lock `lock`; its exit code.
+    """Run one landing to its verdict; its exit code.
 
     A caller that passes neither `--detach` nor `--fresh` reaches this from `main` directly.
 
@@ -414,14 +469,12 @@ def _land(
     A landing that hands its turn over (`turn.HandOver`) runs `child`, its own arguments,
     from a fresh checkout the same way, and that landing inherits the turn. So does a landing
     that finds its code older than master's before the merge (`fresh.LandFresh`), with no
-    turn to pass. Either landing adopts `lock`, so it reads whether the lock's ssh session
-    ended before its merge (`pr_lock.keep`). Each fresh checkout's landing starts its ledger
+    turn to pass. Each fresh checkout's landing starts its ledger
     from this one's (`fresh.inherit_ledger`), so its line counts this landing's time and waits
     too. Its merge budgets still count from its own start.
     """
     _prepare_stdio()
     ln = Landing(opts, tools, classifier)
-    ln.pr_lock = lock
     fresh.inherit_ledger(ln.ledger)
     rc = 1
     graded_here = True
@@ -467,7 +520,6 @@ def _land(
                 child,
                 fd,
                 parent=fresh.parent_ledger(ln.ledger, tools.clock()),
-                pr_lock=lock,
                 on_start=child_records,
             )
         except fresh.CheckoutFailed as failed:
