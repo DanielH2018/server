@@ -151,10 +151,10 @@ receivers:
       - to: "{{ email }}"
         send_resolved: false
         headers:
-          Subject: '{% raw %}{{ template "homelab.title" . }}{% endraw %}'
+          Subject: '{% raw %}{{ template "homelab.headline" . }}{% endraw %}'
         text: '{% raw %}{{ template "homelab.email" . }}{% endraw %}'
         # Empty drops the default HTML part, so the email is the plain-text Discord body without
-        # Markdown and with UTC times.
+        # Markdown and with Central times.
         html: ''
 {%   endif %}
 {% endfor %}

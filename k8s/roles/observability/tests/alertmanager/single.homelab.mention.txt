@@ -1,1 +1,1 @@
-@everyone
+@everyone daniel-server: the homelab package reconcile failed, so it holds for a newer version.

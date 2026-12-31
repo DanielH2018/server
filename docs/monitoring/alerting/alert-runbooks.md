@@ -47,7 +47,7 @@ posts to the webhook itself, because a mute can cover any alert. This fires when
 that line.
 
 - Open Karma and read the mute: who made it, what it matches and when it ends.
-- Read the reason in the bridge's DOWN line. `DiscordWebhookDown` covers a dead webhook.
+- Read the reason in the bridge's DOWN line. `DiscordDeliveryFailing` covers a dead webhook.
 
 ### `WarningUnresolved`
 

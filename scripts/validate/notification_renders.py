@@ -24,6 +24,7 @@ TEMPLATE_SOURCE = ROLE_DIR / "files" / "alertmanager" / "homelab.tmpl"
 RENDER_CASES = ROLE_DIR / "tests" / "alertmanager"
 RENDER_DEFINES = (
     "homelab.mention",
+    "homelab.headline",
     "homelab.title",
     "homelab.message",
     "homelab.email",

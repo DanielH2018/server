@@ -482,10 +482,13 @@ So Discord alone says that a critical cleared. An escalated warning is a critica
 `tests/services/alertmanager/test_alertmanager_routing.py::test_only_a_lasting_critical_posts_that_it_cleared`
 holds the split.
 
-A Discord message that carries at least one firing critical has `@everyone` as its `content`,
-which `homelab.mention` in `homelab.tmpl` renders. A warning and a resolved message carry no
-mention, so a channel set to notify on mentions alone notifies for a firing critical alert and
-for the failure page of each job `hosts/components/failure-alert/component.yml` lists.
+A Discord message that carries at least one firing critical has `@everyone` and a headline as its
+`content`, which `homelab.mention` in `homelab.tmpl` renders. The headline is the summary of the
+first firing critical, with the count of firing alerts when there are several, and it is also the
+email subject (`homelab.headline`). A warning and a resolved message carry no mention, so a
+channel set to notify on mentions alone notifies for a firing critical alert and for the failure
+page of each job `hosts/components/failure-alert/component.yml` lists. The email body states each
+start time in Central time.
 
 ## A warning that fires for 48 hours pages as a critical; a rule opts out with `escalate: "false"`
 
