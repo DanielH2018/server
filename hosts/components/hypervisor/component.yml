@@ -16,8 +16,6 @@ files:
   - {src: templates/etcd-restore-drill-vm.sh.j2, dst: /usr/lib/homelab/etcd-restore-drill-vm, mode: "0755"}
   - {src: templates/etcd-drill-prepare.sh.j2, dst: /usr/lib/homelab/etcd-drill-prepare, mode: "0755"}
   - {src: files/etcd-drill-guest-run.sh, dst: /usr/lib/homelab/etcd-drill/etcd-drill-guest-run.sh, mode: "0755"}
-  - {src: files/suc_rehearsal.py, dst: /usr/lib/homelab/etcd-drill/suc_rehearsal.py, mode: "0755"}
-  - {src: files/suc-rehearsal-guest-run.sh, dst: /usr/lib/homelab/etcd-drill/suc-rehearsal-guest-run.sh, mode: "0755"}
   - {src: files/bootstrap-drill-guest-run.sh, dst: /usr/lib/homelab/etcd-drill/bootstrap-drill-guest-run.sh, mode: "0755"}
   - {src: templates/etcd-drill-vm.xml.j2, dst: /usr/lib/homelab/etcd-drill/etcd-drill.xml}
   - {src: templates/etcd-drill-agent-vm.xml.j2, dst: /usr/lib/homelab/etcd-drill/etcd-drill-agent.xml}

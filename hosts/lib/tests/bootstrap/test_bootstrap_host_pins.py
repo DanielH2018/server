@@ -51,7 +51,6 @@ def k3s_pins(defaults: str) -> tuple[str, ...]:
     version = group(r"^k3s_version: (\S+)", defaults, re.MULTILINE)
     url = group(r'^k3s_install_script_url: "(.+?)"', defaults, re.MULTILINE)
     sha = group(r"^k3s_install_script_sha256: (\w+)", defaults, re.MULTILINE)
-    # suc_rehearsal.py fills the same template the same way.
     return version, url.replace("{{ k3s_version }}", version), sha
 
 

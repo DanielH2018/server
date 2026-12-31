@@ -1,7 +1,7 @@
 # k3s Backups and Checks on the Hosts
 
 The k3s nodes run backup and health checks outside the cluster's workloads, and daniel-box's host
-package ships most of them in the `k3s-host-checks` and `k3s-server` components. This page covers
+package ships most of them in the `k3s-host-checks` and `k3s-node` components. This page covers
 the checks on the backups, where k3s logs, and how the nodes keep their network.
 `hosts/components/k3s-host-checks/CLAUDE.md` holds the editing rules.
 
@@ -177,7 +177,7 @@ rules and routes, not tested.
 - **`WiredGatewayUnreachable`** pages once three minutes of pings to `lan_router_ip` over the wired
   link get no reply while the link keeps carrier. The fallback does not engage in that case,
   because the wired default route stays. Each node's `homelab-wired-gateway.timer` pings every
-  minute (`hosts/components/k3s-server/templates/wired-gateway-check.sh.j2`).
+  minute (`hosts/components/k3s-node/templates/wired-gateway-check.sh.j2`).
 
 ### Network card hangs
 

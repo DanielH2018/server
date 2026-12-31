@@ -1,6 +1,6 @@
 """Guards on how the weekly AIDE check judges a conffile the host package's lines arm edits.
 
-The lines arm adds a marker-delimited block to a package's conffile, as k3s-server and k3s-agent
+The lines arm adds a marker-delimited block to a package's conffile, as k3s-node
 add one to /etc/zsh/zshenv, so the file differs from the digest dpkg records. The change is
 explained only when removing exactly the declared blocks, each between its markers, leaves the
 file dpkg installed. The case table below is the rule.

@@ -26,9 +26,7 @@
 
 This component ships Claude Code's host setup. Its `templates/`, `files/` and
 `defaults/main.yml` sit beside this file. The renderer loads
-`defaults/main.yml` beneath `component.yml`'s `defaults:`, and each host's `package.yml` reaches
-the component's templates and defaults with `component: claude-code`. This file holds the rules
-for what they render. `docs/claude/sessions/claude-code-host-units.md` holds the detail and the reasons, under the same
+`defaults/main.yml` beneath `component.yml`'s `defaults:`. This file holds the rules for what they render. `docs/claude/sessions/claude-code-host-units.md` holds the detail and the reasons, under the same
 headings, and `docs/claude/sessions/claude-code-rc-caps.md` holds the record behind the caps.
 
 ## The host packages own it: an edit here changes both hosts' next package version
@@ -42,7 +40,8 @@ and `homelab-daniel-box`. The dotfiles repo installs the operator's own Claude C
   `claude-triage-report-alert@` keep their names, because other tools start them by name.
 - **A toggle decides each subject a host can switch off.** That subject's files, outputs and enable
   links all carry the toggle's `when:`. The agent user is the exception: the users arm takes no
-  `when:`, so switching the agent off means deleting the host's `users:` entry too.
+  `when:`, so switching the agent off means deleting the `users:` entry in `component.yml` too, which
+  takes the user off both hosts.
 - **The Remote Control host ships only where `claude_code_rc_enabled` is true**, and reconcile
   never restarts it (`policy: manual`).
 - **The lander and triage take their settings from a pins file**,
@@ -180,7 +179,7 @@ resume it with `claude --resume <id>`, then `/remote-control`.
 
 ## The agent user
 
-`homelab-claude-agent.service` builds the agent user each host's `package.yml` declares.
+`homelab-claude-agent.service` builds the agent user `component.yml` declares.
 `docs/claude/sessions/claude-agent-user.md` has its design. `claude` lands a PR through
 `homelab-claude-land@<n>.service`.
 

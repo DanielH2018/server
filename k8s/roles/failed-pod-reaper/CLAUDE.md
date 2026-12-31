@@ -20,7 +20,7 @@ namespace that runs a ReplicaSet.
 - **The CronJobs delete the ReplicaSet pods a reboot or a k3s restart leaves Failed or
   Succeeded**. Two kubelet paths make one, and nothing else deletes it, because the
   controller-manager's `terminated-pod-gc-threshold` is 12500 pods. Kubelet's graceful node
-  shutdown (`hosts/components/k3s-server/`) stops every running pod before a reboot and gives
+  shutdown (`hosts/components/k3s-node/`) stops every running pod before a reboot and gives
   it a `DisruptionTarget` condition with reason `TerminationByKubelet`. A pod whose containers
   exit 0 ends `Succeeded` with no reason, and one whose containers exit non-zero ends `Failed`
   with reason `Terminated`. Most end `Succeeded`: on 2026-11-29 the cluster held 127 of those

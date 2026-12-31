@@ -2,7 +2,7 @@
 
 kubelet logs its failure to take logind's shutdown delay lock once per start and logs nothing on
 success, so an alert on that line cannot resolve after a fix. `kubelet-shutdown-lock-check.sh`
-in the k3s-server component reads the lock itself, and THE VERDICT IS THE LOCK. A `kubelet` shutdown lock in `delay` mode writes success 1; any other
+in the k3s-node component reads the lock itself, and THE VERDICT IS THE LOCK. A `kubelet` shutdown lock in `delay` mode writes success 1; any other
 lock list, or a systemd-inhibit that cannot list, writes 0. Neither fails the unit.
 
 Run: uv run pytest hosts/tests/host_checks/test_kubelet_shutdown_lock_check.py
@@ -13,7 +13,7 @@ from _host_check_run import run_host_check
 from _shell_render import rendered_shell_text
 
 SCRIPT = rendered_shell_text(
-    "components", "k3s-server", "kubelet-shutdown-lock-check.sh.j2"
+    "components", "k3s-node", "kubelet-shutdown-lock-check.sh.j2"
 )
 
 # `systemd-inhibit --list --no-legend` on daniel-server with kubelet's lock held.

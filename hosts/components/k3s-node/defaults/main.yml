@@ -1,25 +1,15 @@
 ---
 
-# A FILE, not `--oidc-*` flags: the flag takes one issuer, the JWT list both. Passing both hangs
-# startup.
-# A MALFORMED FILE wedges the node (Type=notify, no start timeout): read /var/log/k3s.log, not the
-# journal.
+# Alloy tails this one literal on every node.
+k3s_log_file: /var/log/k3s.log
 
-# The apiserver reads the audit policy at STARTUP and refuses to come up if it is missing.
-# k3s_audit_log_* live in k8s/vars.yml: loki-homelab reads them, and a role default is
-# invisible to another role.
-
-# Namespaced sysctls; /proc/sys is ro in a pod even with NET_ADMIN, so the pod spec is the only
-# route.
-# A privileged init container is rejected: privilege stays in one component
-# (k8s/roles/dri-device-plugin).
-
-# Admin kubeconfig is root 0640 and sudo needs a TTY; k3s_readonly_sa_name gives unattended
-# read-only access.
-k3s_readonly_kubeconfig_server: https://127.0.0.1:6443
+# The admin kubeconfig is root 0640 and sudo needs a TTY; k3s_readonly_sa_name gives unattended
+# read-only access. An agent has no admin kubeconfig: it names the server's apiserver, not its own
+# proxy on 6444, so kubectl answers while k3s-agent is down.
+k3s_readonly_kubeconfig_server: "https://{{ '127.0.0.1' if inventory_hostname == 'daniel-box' else hosts['daniel-box'].server_ip }}:6443"
 # The file carrying the CA for that endpoint's certificate (kubeconfig or PEM); the kubeconfig
 # oneshot waits for it.
-k3s_readonly_kubeconfig_ca_source: /etc/rancher/k3s/k3s.yaml
+k3s_readonly_kubeconfig_ca_source: "{{ '/etc/rancher/k3s/k3s.yaml' if inventory_hostname == 'daniel-box' else '/var/lib/rancher/k3s/agent/server-ca.crt' }}"
 
 # The link that carries server_ip, pinned statically so k3s starts while the gateway's DHCP is down;
 # empty removes the pin.
@@ -53,17 +43,13 @@ k3s_kubepods_memory_low: 10G
 # DECIDED: 2560M stays (operator, 2026-12-25, #12842), though its peak rounds up to 3G, because k3s
 # passes 2560M only briefly and by a small margin. Contradict this with a peak from normal running.
 k3s_memory_low: 2560M
-# DECIDED: no swap for k3s.service on daniel-box (operator, 2026-12-03). With the fleet's swap
-# share full, k3s is the only anon the kernel can page out, and a paged-out k3s loses its leader
-# leases. k3s-agent does not ship this drop-in.
-k3s_memory_swap_max: "0"
 # system.slice: k3s's 2560M + other units' steady anon + 0.5 GiB kernel. A child's protection never
 # exceeds its parent's.
 k3s_system_slice_memory_low: 3G
 
-# Kubelet's graceful node shutdown, rendered into kubelet.conf.d on both k3s nodes. Here rather
-# than in component.yml's `defaults:`, because k3s-agent ships the same files and a borrowing
-# component reads only this file. Without it every shutdown of a node logs out Longhorn's iSCSI
+# Kubelet's graceful node shutdown, rendered into kubelet.conf.d on each k3s node. Here rather
+# than in component.yml's `defaults:`, because k3s-server and k3s-agent ship that file and a
+# borrowing component reads only this one. Without it every shutdown of a node logs out Longhorn's iSCSI
 # sessions under mounted ext4 filesystems: open-iscsi's stop runs logout-all.sh while the pods
 # still hold the mounts, and the journals abort. kubelet instead stops the workloads first, so their volumes unmount while Longhorn still serves them,
 # then Longhorn, then the system-critical pods.

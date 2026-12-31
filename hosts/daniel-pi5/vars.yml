@@ -18,7 +18,7 @@ k3s_agent_node_taints:
   - homelab/host=daniel-pi5:NoSchedule
 # Of 8 GiB. No fleet session runs here, so the reserve covers the OS, k3s and its page cache.
 k3s_agent_system_reserved_memory: 1Gi
-# Estimates, to re-derive from 14 days of peaks as k3s-server's defaults describe.
+# Estimates, to re-derive from 14 days of peaks as k3s-node's defaults describe.
 k3s_kubepods_memory_low: 2G
 k3s_memory_low: 768M
 k3s_system_slice_memory_low: 1G

@@ -77,7 +77,7 @@ RUN set -eu; \
 RUN set -eu; \
     if [ "$(dpkg --print-architecture)" = amd64 ]; then \
         apt-get install -y --no-install-recommends --download-only acl apparmor apt-utils bat \
-            btop chafa fd-find gron lua5.4 mosquitto-clients multipath-tools \
+            btop chafa fd-find inotify-tools mosquitto-clients multipath-tools \
             netcat-openbsd nfs-common nodejs open-iscsi shellcheck squid-openssl strace \
             systemd-container zsh \
             zsh-autosuggestions zsh-syntax-highlighting; \
