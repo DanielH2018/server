@@ -78,8 +78,8 @@ def split_k8s(ln: Landing) -> None:
         declared = ln.tools.flux.k8s_tags_at(ln.opts.primary, ln.merge_sha)
     except OWNER_READ_ERRORS as exc:
         ln.die(
-            f"could not read which tags Flux applies at {ln.merge_sha[:12]}, so nothing "
-            f"was deployed: {exc}",
+            f"could not read which tags Flux applies at {ln.merge_sha[:12]}, so this "
+            f"landing graded nothing: {exc}",
             1,
         )
     k8s = [tag for tag in ln.resolved_tags if tag in declared]

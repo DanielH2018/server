@@ -183,6 +183,7 @@ class WaitReads:
             `sha-<commit>` tag is published, or None when none is within ANCESTOR_WALK_MAX.
         in_flight: the commit `prod` names while its digest differs from `last-good`'s, the
             state `decide` waits on, or None when the two agree or neither exists.
+        last_good: the commit `last-good` names, the newest one `verify` passed.
         soak: the state of the newest `flux/soak` status on commit R, or None when R has
             none.
         reboot_window: `(seconds left, end)` while inside the reboot's no-promotion window.
@@ -196,6 +197,7 @@ class WaitReads:
     digests: Callable[[str], object | None]
     published_ancestor: Callable[[str], str | None]
     in_flight: Callable[[], str | None]
+    last_good: Callable[[], str]
     soak: Callable[[str], str | None]
     reboot_window: Callable[[], tuple[int, datetime] | None]
     sleep: Callable[[float], None]
@@ -438,6 +440,23 @@ def _pending(
     return pending, revision
 
 
+def _broken_before(
+    reads: WaitReads, merge: str, cs: ChangedSet, unready: set[str]
+) -> set[str]:
+    """`unready` when each of it only depends on what M changed and `last-good` covers M.
+
+    `verify` does not wait on a dependent that already failed on `prod`'s commit, so once it has
+    passed M, such a dependent is all that can still read unready. No later poll changes that.
+    The registry is asked only when nothing else is left to wait on.
+    """
+    if cs.widened or not unready or not unready <= cs.names - cs.direct:
+        return set()
+    try:
+        return unready if reads.is_ancestor(merge, reads.last_good()) else set()
+    except READ_ERRORS:
+        return set()
+
+
 def land_wait(
     reads: WaitReads,
     merge: str,
@@ -520,6 +539,9 @@ def land_wait(
             names -= removed
             pending = [(name, why) for name, why in pending if name not in removed]
             tags = [tag for tag in tags if tag not in removed]
+            unready = {name for name, _ in pending}
+            broken = _broken_before(reads, merge, cs, unready)
+            pending = [(name, why) for name, why in pending if name not in broken]
             on_ready(len(names) - len(pending), len(names))
             waiting = grouped(pending, noun="Kustomization")
             if SOAK in cs.names:
@@ -552,9 +574,15 @@ def land_wait(
                     if removed
                     else ""
                 )
+                if broken:
+                    gone += (
+                        f"; {', '.join(sorted(broken))} was broken before this merge, and "
+                        "the promotion passed without it"
+                    )
                 return WaitResult(
                     WaitVerdict.SETTLED,
-                    detail=f"{len(names)} Kustomizations applied {revision[:8]}{gone}",
+                    detail=f"{len(names) - len(broken)} Kustomizations applied "
+                    f"{revision[:8]}{gone}",
                     revision=revision,
                     widened=widened,
                     suspended=tuple(paused),
