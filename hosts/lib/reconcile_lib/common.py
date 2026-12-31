@@ -4,6 +4,7 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable
 from datetime import datetime
@@ -19,6 +20,11 @@ T = TypeVar("T")
 # failure.
 ERR = 3
 WARNING = 4
+
+# A call still running after this long is named while it runs.
+STILL_RUNNING_S = 5.0
+# A call that returns sooner than this is not logged.
+SLOW_S = 1.0
 
 
 def _is_journal(stream: TextIO) -> bool:
@@ -82,17 +88,28 @@ def _log_timing(message: str) -> None:
 
 
 def timed(action: str, call: Callable[[], T]) -> T:
-    """Return `call()`, logging `action` before it starts and how long it took after it returns.
+    """Return `call()`, logging `action` only when it takes longer than a moment.
 
-    systemd's start timeout kills the run mid-call, so the line before the call is the one that
-    names the action a timed-out run was in. Both lines carry no level, which stores them at the
-    SyslogLevel=notice homelab-reconcile.service sets. When TIMING_FILE is set, each line is also
-    appended there and the file closed before the call starts, so a killed run's last line lands too.
+    A call still running after STILL_RUNNING_S logs `<action> still running` while it runs.
+    systemd's start timeout kills the run mid-call, so that line names the action a timed-out run
+    was in. A call that took SLOW_S or more logs how long it took when it returns. Neither line
+    carries a level, which stores it at the SyslogLevel=notice homelab-reconcile.service sets.
+    When TIMING_FILE is set, each line is also appended there and the file closed, so a killed
+    run's last line lands too.
     """
-    _log_timing(f"{action} starts")
+    watch = threading.Timer(STILL_RUNNING_S, _log_timing, [f"{action} still running"])
+    watch.daemon = True
     started = time.monotonic()
-    result = call()
-    _log_timing(f"{action} took {time.monotonic() - started:.1f}s")
+    watch.start()
+    try:
+        result = call()
+    finally:
+        watch.cancel()
+        # A line being written lands before the `took` line below.
+        watch.join()
+    took = time.monotonic() - started
+    if took >= SLOW_S:
+        _log_timing(f"{action} took {took:.1f}s")
     return result
 
 

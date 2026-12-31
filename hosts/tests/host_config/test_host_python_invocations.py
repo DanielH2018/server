@@ -159,6 +159,18 @@ def test_the_pin_is_enforced_everywhere_except_the_deploy_pipeline():
     assert not [name for name, c in exempt.items() if "--no-python-downloads" in c]
 
 
+def test_a_units_python_install_is_quiet():
+    """Without -q, every run of a unit logs `Python <pin> is already installed`."""
+    installs = [
+        (path.name, line.strip())
+        for path in tracked_matching(_REPO, "hosts/components/**/*.service*")
+        for line in re.sub(r"\\\n\s*", " ", path.read_text()).splitlines()
+        if "uv python install" in line and not line.lstrip().startswith("#")
+    ]
+    assert "claude-triage-poll.service.j2" in {name for name, _ in installs}
+    assert not [f"{name}: {line}" for name, line in installs if " -q " not in line]
+
+
 def test_hook_wrappers_pin_the_same_version_as_ansible():
     """The hooks are plain shell, not Ansible templates, so they carry the version as a literal
     and cannot interpolate host_python_version. Nothing else couples the two, so a bump to the

@@ -364,12 +364,12 @@ upgrades a host's packages, but a hand `apt upgrade` still can. Each lever runs
 as root on the held host, from a LAN session:
 
 1. Read `journalctl -u homelab-updater -u homelab-reconcile` and fix the cause. Reconcile logs
-   `<action> starts` and `<action> took <N>s` around every command it calls. A run its start
-   timeout killed ends on the `starts` line of the action it was in, when the time ran out inside
-   a command or the `dpkg` lock wait. Python work between commands has no line, so a long gap after
-   a `took` line means that work. The wait for the apt transaction, post-invoke hooks included, runs
-   first in `homelab-reconcile-wait.service` under its own 5-minute limit, and logs `wait for apt
-   to release the dpkg lock took <N>s` with the same tag.
+   only its slow commands: `<action> still running` once one has run 5 seconds, and
+   `<action> took <N>s` for one that took 1 second or more. A run its start timeout killed ends
+   on the `still running` line of the action it was in, when the time ran out 5 seconds or more
+   into a command or the `dpkg` lock wait. The wait for the apt transaction, post-invoke hooks
+   included, runs first in `homelab-reconcile-wait.service` under its own 5-minute limit, and
+   logs `wait for apt to release the dpkg lock` in the same two forms.
 1. When the installed package is fine and the failure was transient, rerun reconcile. The
    command clears the hold only if reconcile passes:
 

@@ -1,4 +1,4 @@
-"""`hosts/lib/homelab-reconcile` says in the journal how long each action took.
+"""`hosts/lib/homelab-reconcile` says in the journal how long each slow action took.
 
 Each test makes one stub command slow by rewriting its wrapper, so the time a line must report
 comes from the test. Reconcile's stderr is its journal stream. A line counts when it names the
@@ -96,6 +96,8 @@ def test_wait_for_apt_returns_once_the_lock_is_free_and_acts_on_nothing(node):
 
 def test_a_closed_stderr_does_not_make_a_clean_run_exit_non_zero(node):
     ship_slow_unit(node)
+    change(node)
+    before(node, "systemctl", f"restart {SLOW_UNIT}", f"sleep {SLOW_SECONDS}")
     # The unwritten timing line stays buffered, and the interpreter's shutdown flush exits 120.
     node.applied_path.write_text(json.dumps({**node.applied(), "result": {}}))
     argv, env = node.command()
@@ -119,34 +121,34 @@ def _with_timing_log(env: dict[str, str]) -> dict[str, str]:
     return {**env, "HOMELAB_RECONCILE_TIMING_LOG": TIMING_LOG}
 
 
-def test_a_killed_runs_timing_file_ends_on_the_action_it_was_in(node, tmp_path):
+def test_a_killed_runs_timing_file_ends_on_the_action_it_was_in(node):
     ship_slow_unit(node)
     change(node)
     timing_file = node.root / TIMING_LOG.lstrip("/")
     timing_file.parent.mkdir(parents=True)
-    entered = tmp_path / "entered"
     before(
         node,
         "systemctl",
         f"restart {SLOW_UNIT}",
-        f"touch {shlex.quote(str(entered))}; sleep 3; exit 1",
+        # Past the 5 s after which reconcile names a command that is still running.
+        "sleep 7; exit 1",
     )
     argv, env = node.command()
     process = subprocess.Popen(
         argv, env=_with_timing_log(env), stdout=subprocess.PIPE, stderr=subprocess.PIPE
     )
+    still_running = f"systemctl restart {SLOW_UNIT} still running"
     deadline = time.monotonic() + 30
-    while not entered.exists():
+    while not (timing_file.exists() and still_running in timing_file.read_text()):
         assert process.poll() is None, process.communicate()
-        assert time.monotonic() < deadline, "reconcile never reached the restart"
+        assert time.monotonic() < deadline, "reconcile never named the slow restart"
         time.sleep(0.01)
 
     process.send_signal(signal.SIGTERM)
     process.communicate(timeout=60)
 
     lines = timing_file.read_text().splitlines()
-    assert any(seconds_on(line) for line in lines), lines
-    assert f"systemctl restart {SLOW_UNIT} starts" in lines[-1]
+    assert still_running in lines[-1]
     # A timestamp leads, because homelab-log-forwarder takes each line's time from it.
     assert re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d", lines[-1])
 
@@ -157,6 +159,7 @@ def test_a_timing_file_that_cannot_be_opened_leaves_the_run_and_the_journal_line
     ship_slow_unit(node)
     change(node)
     (node.root / TIMING_LOG.lstrip("/")).mkdir(parents=True)
+    before(node, "systemctl", f"restart {SLOW_UNIT}", f"sleep {SLOW_SECONDS}")
     node.applied_path.write_text(json.dumps({**node.applied(), "result": {}}))
     argv, env = node.command()
 
@@ -167,3 +170,16 @@ def test_a_timing_file_that_cannot_be_opened_leaves_the_run_and_the_journal_line
     assert result.returncode == 0, result.stderr
     assert node.applied()["result"].get("ok") is True
     assert timed_lines(result.stderr, SLOW_UNIT)
+
+
+def test_a_quick_command_leaves_no_timing_line(node):
+    ship_slow_unit(node)
+    change(node)
+    argv, env = node.command()
+
+    result = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=60)
+
+    assert result.returncode == 0, result.stderr
+    assert f"systemctl restart {SLOW_UNIT}" in node.calls()
+    assert not timed_lines(result.stderr, "systemctl")
+    assert "still running" not in result.stderr

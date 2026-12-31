@@ -112,6 +112,15 @@ def test_both_units_keep_a_state_directory_at_0711_and_log_at_notice(package):
         assert got["SyslogLevel"] == ["notice"]
 
 
+def test_the_apt_repository_drops_only_its_not_modified_request_lines(package):
+    [pattern] = directives(text(package, REPO_UNIT))["LogFilterPatterns"]
+    assert pattern.startswith("~")
+    deny = re.compile(pattern.removeprefix("~"))
+    line = '192.0.2.1 - - [31/Dec/2026 00:00:00] "GET /dists/InRelease HTTP/1.1" {} -'
+    assert deny.search(line.format(304))
+    assert not deny.search(line.format(200))
+
+
 def test_both_oneshots_page_through_the_shared_alert_template(package):
     # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
     builder = directives(text(package, BUILDER))

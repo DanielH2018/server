@@ -106,8 +106,8 @@ def device_script(tmp_path_factory) -> Path:
     return path
 
 
-def test_a_config_equal_to_the_running_vpn_passes_and_prints_no_value(pi):
-    assert pi.check() == ([f"{f}: match" for f in FIELDS], "1")
+def test_a_config_equal_to_the_running_vpn_passes_and_prints_nothing(pi):
+    assert pi.check() == ([], "1")
 
 
 @pytest.mark.parametrize(
@@ -126,7 +126,7 @@ def test_each_field_that_differs_fails_the_check_and_is_named_alone(
 ):
     (pi.root / reported).write_text(value + "\n")
     printed, verdict = pi.check()
-    assert [x for x in printed if "differ" in x] == [f"{field}: differ"]
+    assert printed == [f"{field}: differ"]
     assert verdict == "0"
 
 
