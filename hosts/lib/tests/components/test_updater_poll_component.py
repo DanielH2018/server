@@ -54,14 +54,14 @@ def test_every_hosts_poll_runs_each_minute():
     names = sorted(p.parent.name for p in (REPO / "hosts").glob("*/package.yml"))
     assert set(HOSTS) <= set(names)
     for name in names:
-        package = host_mode.render_host(name)
+        package = _host_packages.package(name)
         timer = f"{UNITS}/homelab-updater-poll.timer"
         dropins = [
-            _text(package, dst)
+            text(package, dst)
             for dst in sorted(package.files)
             if dst.startswith(f"{timer}.d/")
         ]
-        triggers, _ = timer_settings(_text(package, timer), dropins)
+        triggers, _ = timer_settings(text(package, timer), dropins)
         assert triggers["OnUnitActiveSec"] == ["1min"], name
         assert "homelab-updater-poll.timer" in package.enable_links(), name
 
