@@ -41,8 +41,7 @@ files (`scripts/validate/notification_renders.py:render_problems`).
 Never write either mute interval as a literal; both derive from `estate/vars.yml`
 (`tests/services/alertmanager/test_alertmanager_reboot_mute.py::test_moving_the_reboot_moves_the_mute`).
 A critical on one event carries `mute: "false"`, and a new one joins
-`tests/services/alertmanager/test_alertmanager_routing.py:THROUGH_THE_REBOOT`. Every other route is muted
-(`tests/services/alertmanager/test_alertmanager_routing.py::test_every_route_a_paging_alert_reaches_is_muted_unless_it_opts_out`).
+`tests/services/alertmanager/test_alertmanager_routing.py:THROUGH_THE_REBOOT`.
 
 ## One fault on every host is one message, so each grouping route nests the paging routes
 
@@ -139,8 +138,7 @@ its readers through the renderer's restart annotation.
 
 Prometheus' config and rules and the dashboard ConfigMaps reload in place and roll nothing
 (`k8s/roles/observability/builder_lib/metrics.py:DECIDED: the config and the rules reload in place`,
-`scripts/renderer/tests/manifests/test_renderer_restart_fleet.py::test_a_board_rule_or_scrape_config_edit_moves_no_restart_value`).
-The `observability-verify` Job fails
+`scripts/renderer/renderer_lib/restart.py:RELOADED_IN_PLACE`). The `observability-verify` Job fails
 the deploy when Prometheus refuses a config. A rule file that does not load shows only as
 `PrometheusRuleReloadFailed`.
 
