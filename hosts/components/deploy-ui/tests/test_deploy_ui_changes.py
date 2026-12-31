@@ -113,7 +113,7 @@ def make_app(tmp_path):
 
 
 def _records(tmp_path) -> Path:
-    return tmp_path / "run_lock" / line.DIR.name
+    return tmp_path / "run_lock" / line.DIR_NAME
 
 
 def test_a_batch_its_pr_and_its_landing_are_one_row_in_the_landing_stage_is_clean(

@@ -19,6 +19,8 @@ CONNECT_TIMEOUT_S = 10
 # The master must outlive the longest cc-wait poll, or every poll opens a new sshd login.
 MUX_PERSIST_S = 180
 CONTROL_DIR_NAME = "fanout-ssh"
+# Ends a session about 30 seconds after its network goes away, for one that outlives a command.
+KEEPALIVE = ("-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3")
 
 
 def ssh_command(connect_timeout_s: int = CONNECT_TIMEOUT_S) -> list[str]:
@@ -60,12 +62,12 @@ def _mux_opts(control: str) -> list[str]:
     """The options that share one connection per host through sockets in `control`.
 
     `ufw limit ssh` rejects a sixth NEW connection in 30s and counts none that reuse one.
-    ServerAlive bounds a master whose network went away.
+    `KEEPALIVE` bounds a master whose network went away.
     """
     return [
         "-o", "ControlMaster=auto", "-o", f"ControlPath={control}/%C",
         "-o", f"ControlPersist={MUX_PERSIST_S}",
-        "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3",
+        *KEEPALIVE,
     ]  # fmt: skip
 
 

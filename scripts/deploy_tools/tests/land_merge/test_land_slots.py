@@ -3,10 +3,8 @@
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_slots.py
 """
 
-import os
 import subprocess
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 
@@ -14,11 +12,9 @@ from _land_fakes import Fakes
 from _land_turn_fakes import HEAD, MERGED, OPEN, START_VIEW, UPDATED, call_order
 from deploy_tools.land_lib import batch, line, slots, turn
 from deploy_tools.land_lib import landing as landing_mod
-from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import Kind
 from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.promote_lib.wait import WaitResult, WaitVerdict
-from lib.proc_testing import fake_bin, path_with
 
 # A reset epoch decades away, so the quota always resets "far" from the real clock.
 _RESETS_IN_2096 = 4_000_000_000
@@ -64,41 +60,15 @@ def test_a_landing_that_cannot_open_the_slots_goes_on_without_one(landing, capsy
     assert "(read-only file system); going on without one" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("hostname", [turn.TURN_HOST, "daniel-server"])
-def test_a_cap_counts_every_held_slot_whichever_files_are_free(
-    hostname, tmp_path, ssh_here, monkeypatch
-):
-    monkeypatch.delenv(turn.TURN_DIR_ENV)
-    paths = slots._paths(tmp_path)
-    others = [slots.try_take([path], 1) for path in paths[1:3]]
-    take = slots._locker(hostname, tmp_path)
-    assert take(slots.SLOT_NAMES, 2) is None
-    release = take(slots.SLOT_NAMES, 3)
+def test_a_cap_counts_every_held_slot_whichever_files_are_free():
+    others = [slots.try_take([name], 1) for name in slots.SLOT_NAMES[1:3]]
+    assert slots.try_take(slots.SLOT_NAMES, 2) is None
+    release = slots.try_take(slots.SLOT_NAMES, 3)
     assert release
-    assert slots.try_take(paths, 3) is None
+    assert slots.try_take(slots.SLOT_NAMES, 3) is None
     for held in (release, *others):
         if held:
             held()
-
-
-def test_a_turn_host_that_does_not_answer_leaves_this_host_its_own_slots(
-    tmp_path, monkeypatch, capsys
-):
-    stubs = fake_bin(
-        tmp_path / "bin",
-        ssh="#!/usr/bin/env bash\necho 'ssh: no route' >&2\nexit 255\n",
-    )
-    monkeypatch.setenv("PATH", path_with(stubs))
-    monkeypatch.delenv(turn.TURN_DIR_ENV)
-    take = slots._locker("daniel-server", tmp_path)
-    held = [
-        take(slots.SLOT_NAMES, queue_machine.SLOTS) for _ in range(slots.FALLBACK_COUNT)
-    ]
-    assert None not in held and take(slots.SLOT_NAMES, queue_machine.SLOTS) is None
-    assert capsys.readouterr().out.count("daniel-box did not answer") == 1
-    for release in held:
-        if release:
-            release()
 
 
 _K8S = ["k8s/roles/sonarr/defaults/main.yml"]
@@ -280,7 +250,6 @@ def test_the_window_check_leaves_the_slots_free(landing):
     ln, _ = _merging(landing, _K8S, in_window=True)
     ln.tools = replace(ln.tools, try_slot=None)
     slots.refuse_before_merge(ln, HEAD)
-    moved = Path(os.environ[turn.TURN_DIR_ENV])
-    release = slots.try_take([moved / n for n in slots.SLOT_NAMES], 1)
+    release = slots.try_take(slots.SLOT_NAMES, 1)
     assert release
     release()

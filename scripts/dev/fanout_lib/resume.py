@@ -62,6 +62,7 @@ from lib.exit_codes import (
     FANOUT_PLACE_NOTHING_PLACED,
     FANOUT_PLACE_OK,
 )
+from lib.inventory_lists import LANDING_HOST
 
 # A PR that conflicts a third time is changing files master keeps changing.
 MAX_RESUMES = 2
@@ -235,7 +236,7 @@ def live_landing(tools: Tools, pr: str) -> str:
     path = lock_files.LOCK_DIR / lock_files.lock_name(pr)
     command = f"{lock_files.probe_command(str(path))}; cat {path} 2>/dev/null"
     try:
-        proc = tools.run(lock_files.TURN_HOST, command, LOCK_TIMEOUT_S, None)
+        proc = tools.run(LANDING_HOST, command, LOCK_TIMEOUT_S, None)
     except subprocess.TimeoutExpired:
         return ""
     state, _, record = proc.stdout.partition("\n")

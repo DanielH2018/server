@@ -28,12 +28,17 @@ checked, which auto-merge cannot do (`docs/deploy/landing/landing.md` has the de
 master, and GitHub's auto-merge applies no bypass, so `gh pr merge --auto` leaves the PR
 `BLOCKED` from either account. `land.sh` merges as the operator, which the bypass covers.
 
+**Every landing runs on daniel-box.** `land.sh` on daniel-server starts the landing there and
+copies its log and exit code back, so the command, `cc-wait land <n>` and the verdict are the same
+on either host. The landing goes on when the copy is killed outright or loses its network, and a
+SIGTERM to the copy stops it (`docs/deploy/landing/landing.md`, *Every landing runs on daniel-box*).
+
 Messages about the landing turn, a draft or a batch are normal waits, not faults.
 
 `cc-wait` waits at most 570s per run. Exit 75 means the landing is still running: re-run only
 `cc-wait land <n>`, never `land.sh`. A second `land.sh` for a PR whose landing is live ends
 `refused` with exit 75 and `cause=landing-live`, and its verdict prints the `cc-wait land <n>
---log <log>` command that waits on the live landing: run that. State `gave-up` (exit 3)
+--log <log>` command that waits on the live landing and the host to run it on: run that. State `gave-up` (exit 3)
 is `land.sh`'s own give-up, a resume point for the whole command. State `deferred` (exit 4) is
 not: a host's updater applies its package, so there is nothing to re-run. Where a task notification can
 wake the session, run the command with `run_in_background: true`. A headless `claude -p` agent
@@ -42,7 +47,7 @@ cannot be woken once its turn ends, so it runs the command in the foreground wit
 
 **To read a verdict after the wait, run `probe.py landing-verdicts <n>`**, never a grep of a
 task's output file. Every landing records its `VERDICT:` line as it exits, on the host it ran
-on, and the record outlives the session. The probe reads daniel-box's record and
+on, which is daniel-box unless daniel-box was down. The record outlives the session. The probe reads daniel-box's record and
 daniel-server's in one call, and each row names the host that recorded it. Exit 1 means
 neither host has a record. Exit 75 with a `note:` line means one host did not answer: that is
 no answer, so run it again.

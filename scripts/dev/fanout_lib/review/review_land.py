@@ -12,7 +12,7 @@ the login profile, and the unit does not. The `claude` agent user's profile sets
 cannot.
 
 A REFUSAL THAT CLEARS BY ITSELF is landed again here, up to `LAND_ATTEMPTS` times. The agent
-user's lander runs the host's own checkout and refuses as `checkout-behind` until
+user's landing runs daniel-box's own checkout and refuses as `checkout-behind` until
 `homelab-checkout-sync` brings it up to master, which takes a master CI run and a pass of that
 10-minute timer.
 

@@ -174,7 +174,7 @@ Three landings still end `refused` before the merge, with nothing merged:
 
 ## The landing turn
 
-One landing at a time, across both hosts, holds the landing turn between its CI run and its
+One landing at a time holds the landing turn between its CI run and its
 merge. `docs/internal/landing-architecture.md` says how the line, the
 batch and the split of a red batch work. [CI Speed and Limits](../ci/ci-throughput.md) says why
 CI runs this way.
@@ -207,7 +207,39 @@ CI runs this way.
   `git merge` is clean.
 - **A rate-limit wait gives the turn back**, and the landing asks for it again afterwards.
 - **The turn is not a safety gate.** A landing that waits `merge_timeout` for it, or that cannot
-  reach daniel-box, goes on without it.
+  open the lock file, goes on without it.
+
+### Every landing runs on daniel-box
+
+**`land.sh` on any other host starts the landing on daniel-box and copies it back.** The turn,
+the slots, the PR locks and the line are files on daniel-box, so a landing there holds each one
+as a plain local lock, and nothing holds a lock over ssh. `land_lib/remote.py` owns the start,
+the copy and the stop.
+
+- **The start.** One ssh command runs `land.sh --detach` in daniel-box's primary checkout, with
+  the caller's arguments. A refusal, such as a live landing of the PR, comes back in the
+  foreground with its exit code, and no log is left behind.
+- **The copy.** The caller's process copies that landing's log line by line and ends with its
+  exit code. Under `--detach` the copy is what runs in the background, into the caller's own
+  log, so `cc-wait land <n>` reads the same lines as on daniel-box. `--verdict-file` is written on
+  the caller's host. A broad landing's line there names the count of its tags, as its `VERDICT:`
+  line does, and not each tag.
+- **The settings.** The `LAND_*` settings of the caller travel in the command, except
+  `LAND_PRIMARY` and `LAND_HANDOFF_UNIT`. `LAND_SENT_KNOBS` names each one sent, and a landing that
+  misses one of them ends with exit 64 before it reads the PR (`options.parse_args`). So the
+  landing policy of a lander unit on daniel-server cannot fall off on the way.
+- **A lost link.** The copy connects again every 10 seconds and goes on from the line it
+  reached. After 900 seconds without an answer it ends `handoff-timeout` with exit 75. The
+  landing goes on, and a re-run of the same command names it.
+- **A stop.** A SIGTERM or SIGINT to the copying process stops the landing on daniel-box too, and
+  the process ends with the landing's own code, 143 for a SIGTERM. A process killed outright
+  passes nothing on, so the landing runs to its verdict.
+- **The records.** The verdict, the state record and the annotation are written on daniel-box.
+  `probe.py landing-verdicts` reads them from either host.
+- **daniel-box is down.** A host that gets no answer to three tries lands the PR itself, with the
+  lock files of its own `/run/lock`. That landing takes no turn on daniel-box. Once daniel-box was
+  asked to land the PR, the other host never lands it: a start that daniel-box did not confirm
+  ends `handoff-timeout`.
 
 ### The landing slots
 
@@ -218,14 +250,14 @@ holders.
 
 ### One landing of a PR at a time
 
-`land.sh` refuses a second landing of a pull request while one is live, across both hosts and
-every user (`land_lib/pr_lock.py`). The second call ends `VERDICT: refused`, exit 75,
+`land.sh` refuses a second landing of a pull request while one is live, whichever host or
+user asked for it (`land_lib/pr_lock.py`). The second call ends `VERDICT: refused`, exit 75,
 `cause=landing-live`. It merges nothing, and its verdict names the live landing's host, pid,
 user and log. Wait with the `cc-wait land <n> --log <log>` command it prints. A landing that
 hands its grading or its turn to a fresh checkout (`land_lib/fresh.py`) keeps the lock, and the
 checkout's landing takes none. The lock ends with its landing's process, so a landing that died
-blocks no re-run. The lock is not a safety gate: a landing that cannot reach daniel-box goes on
-without it.
+blocks no re-run. The lock is not a safety gate: a landing that cannot open the lock file
+goes on without it.
 
 ### Rules that refuse a merge
 
@@ -252,9 +284,7 @@ keeps its slot. The operator ruled this on 2026-11-28
 A batch leaves out a draft these rules bar, and inside the window it leaves out every k8s
 draft, because the holder merges its members before any of them holds a slot. A k8s PR
 can still pass while another landing is between its merge and its step 1, because the rule
-counts slots only. When daniel-box does not answer, the slots are on the landing's own host.
-A
-lander unit has no retry, so the refusal pages through its unit.
+counts slots only. A lander unit has no retry, so the refusal pages through its unit.
 
 **A PR whose commit must deploy alone does not hold other PRs back.** It takes the turn in
 its order, and no landing waits for its verdict. It can share a batch, except a PR that

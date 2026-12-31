@@ -46,7 +46,7 @@ def lock_dir(tmp_path):
 
 @pytest.fixture
 def records(lock_dir):
-    return lock_dir / line.DIR.name
+    return lock_dir / line.DIR_NAME
 
 
 @pytest.fixture
@@ -62,8 +62,8 @@ def hold(lock_dir):
         yield take
 
 
-def _rows(lock_dir, hostname="daniel-box"):
-    return _printed(lock_dir, hostname)["landings"]
+def _rows(lock_dir):
+    return _printed(lock_dir)["landings"]
 
 
 def _gone_pid() -> int:
@@ -72,9 +72,7 @@ def _gone_pid() -> int:
     return child.pid
 
 
-def test_landings_of_both_hosts_carry_state_progress_and_queue_is_clean(
-    lock_dir, records, hold
-):
+def test_each_landing_carries_its_state_progress_and_queue_is_clean(lock_dir, records):
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
     holder = _landing(
         records,
@@ -87,9 +85,8 @@ def test_landings_of_both_hosts_carry_state_progress_and_queue_is_clean(
         ],
     )
     holder.progress(4, 11, CHECKS)
-    _landing(records, "202", "daniel-server", [(State.QUEUED, NOW - 60)])
+    _landing(records, "202", "daniel-box", [(State.QUEUED, NOW - 60)])
     _landing(records, "303", "daniel-box", [(State.MERGED, NOW - 30)])
-    hold(lock_files.lock_name("202"))
     got = [
         {k: row[k] for k in ("pr", "host", "state", "progress", "queue", "position")}
         | {"merged": row["merged"], "passed": [h["state"] for h in row["history"]]}
@@ -108,7 +105,7 @@ def test_landings_of_both_hosts_carry_state_progress_and_queue_is_clean(
         },
         {
             "pr": "202",
-            "host": "daniel-server",
+            "host": "daniel-box",
             "state": "queued",
             "progress": None,
             "queue": "waiting",
@@ -181,9 +178,7 @@ def test_waiting_landings_rank_by_their_ticket_in_the_line_is_clean(lock_dir, re
     ]
 
 
-def test_a_landing_whose_process_is_gone_here_leaves_the_queue_is_flagged(
-    lock_dir, records
-):
+def test_a_landing_whose_process_is_gone_leaves_the_queue_is_flagged(lock_dir, records):
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
     _landing(records, "50", "daniel-box", [(State.QUEUED, NOW - 100)])
     [live] = _rows(lock_dir)
@@ -194,30 +189,11 @@ def test_a_landing_whose_process_is_gone_here_leaves_the_queue_is_flagged(
     assert (dead["alive"], dead["queue"], dead["position"]) == (False, "", None)
 
 
-def test_a_landing_on_another_host_without_its_pr_lock_is_unknown_not_dead_is_flagged(
-    lock_dir, records, hold
-):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    _landing(records, "55", "daniel-server", [(State.HOLDING, NOW - 100)])
-    _landing(records, "56", "daniel-box", [(State.QUEUED, NOW - 50)])
-    assert [
-        (r["pr"], r["alive"], r["queue"], r["position"]) for r in _rows(lock_dir)
-    ] == [
-        ("56", True, "waiting", 1),
-        ("55", None, "", None),
-    ]
-    hold(lock_files.lock_name("55"))
-    assert [(r["pr"], r["alive"], r["queue"]) for r in _rows(lock_dir)] == [
-        ("55", True, "turn"),
-        ("56", True, "waiting"),
-    ]
-
-
 def test_the_newest_record_of_a_pr_wins_and_a_verdict_leaves_the_queue_is_flagged(
     lock_dir, records
 ):
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    writer = _landing(records, "70", "daniel-server", [(State.QUEUED, NOW - 100)])
+    writer = _landing(records, "70", "daniel-box", [(State.QUEUED, NOW - 100)])
     mine = records / f"70.{os.getuid()}.state"
     older = json.loads(mine.read_text())
     (records / f"70.{os.getuid() + 1}.state").write_text(
@@ -225,7 +201,7 @@ def test_the_newest_record_of_a_pr_wins_and_a_verdict_leaves_the_queue_is_flagge
     )
     (records / "80.1000.state").write_text("{not json")
     _landing(
-        records, "90", "daniel-server", [(State.QUEUED, NOW - 3 * line.RECORD_KEPT_S)]
+        records, "90", "daniel-box", [(State.QUEUED, NOW - 3 * line.RECORD_KEPT_S)]
     )
     assert [(r["pr"], r["since"]) for r in _rows(lock_dir)] == [("70", NOW - 100)]
     writer.end("settled")
@@ -238,14 +214,14 @@ def test_an_unreadable_record_is_named_and_the_others_still_show_is_flagged(
     lock_dir, records
 ):
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    _landing(records, "11", "daniel-server", [(State.QUEUED, NOW - 30)])
+    _landing(records, "11", "daniel-box", [(State.QUEUED, NOW - 30)])
     hidden = records / "12.4242.state"
     hidden.write_text("{}")
     hidden.chmod(0)
     found = _printed(lock_dir)
     assert [r["pr"] for r in found["landings"]] == ["11"]
     assert found["unavailable"] == (
-        f"1 state record(s) in {line.DIR.name} cannot be read"
+        f"1 state record(s) in {line.DIR_NAME} cannot be read"
     )
 
 
@@ -311,7 +287,7 @@ def _batch_in_the_turn(lock_dir, records, hold, *published):
     theirs.write_text(f"101 {'c' * 40} 101 5\n")
     os.utime(theirs, (1, 1))
     line.here(records)("publish", *published)
-    hold(turn.LOCK.name)
+    hold(turn.LOCK_NAME)
     return _printed(lock_dir)["turn"]["batch"]
 
 
@@ -391,19 +367,19 @@ def _main(argv, hostname):
     return rc, out.getvalue(), err.getvalue()
 
 
-def test_status_prints_one_json_line_on_the_turn_host_is_clean(
+def test_status_prints_one_json_line_on_the_landing_host_is_clean(
     monkeypatch, lock_dir, hold
 ):
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
     monkeypatch.setenv(lock_files.TURN_DIR_ENV, str(lock_dir))
-    hold(turn.LOCK.name)
+    hold(turn.LOCK_NAME)
     rc, out, _ = _main(["--status"], "daniel-box")
     assert rc == 0 and out.count("\n") == 1
     found = json.loads(out)
     assert (found["landings"], found["turn"]["turn_held"]) == ([], True)
 
 
-def test_status_off_the_turn_host_refuses_rather_than_read_an_empty_line_is_flagged(
+def test_status_off_the_landing_host_refuses_rather_than_read_an_empty_line_is_flagged(
     monkeypatch,
 ):
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
