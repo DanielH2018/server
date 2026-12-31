@@ -208,16 +208,7 @@ def deployment(ctx: Context) -> Manifest:
                 "readOnly": True,
             },
         ],
-        "readinessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 30,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": health}),
         # The request is the 7-day p95 working set (226Mi) rounded up, and the limit puts it at 59%.
         "resources": workload.container_resources(
             cpu_limit="2", mem_limit="384Mi", cpu_request="50m", mem_request="256Mi"
@@ -256,5 +247,4 @@ def deployment(ctx: Context) -> Manifest:
                 },
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

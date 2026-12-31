@@ -69,5 +69,4 @@ def deployment(ctx: Context) -> Manifest:
                 }
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )
