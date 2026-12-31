@@ -35,7 +35,7 @@ firmware, kernel and reboot timers run then, and the reboot does not check for a
 
     ```bash
     sudo systemctl mask --now homelab-apt-autoremove.timer \
-      homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
+      apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
     ```
 
     - On daniel-pi0, also run `sudo systemctl mask --now homelab-kernel-upgrade.timer`.
@@ -61,8 +61,7 @@ firmware, kernel and reboot timers run then, and the reboot does not check for a
 
 1. On a cluster node, pause system-upgrade-controller and check the cluster, both from daniel-box.
    The label stops a promoted k3s bump from starting a Job on the node. Go on only when the gate
-   exits 0. daniel-box's restart runs at `k3s_restart_window` in
-   `hosts/daniel-box/vars.yml`, so pick a quiet slot outside that window.
+   exits 0.
 
     ```bash
     sudo k3s kubectl label node <node> homelab/k3s-upgrade-paused=true
@@ -282,9 +281,9 @@ firmware, kernel and reboot timers run then, and the reboot does not check for a
 
     ```bash
     sudo systemctl unmask homelab-apt-autoremove.timer \
-      homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
+      apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
     sudo systemctl start homelab-apt-autoremove.timer \
-      homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
+      apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
     ```
 
     - On daniel-pi0, do the same for `homelab-kernel-upgrade.timer`, then check that

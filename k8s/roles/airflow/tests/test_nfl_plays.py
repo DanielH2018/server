@@ -1,9 +1,11 @@
-"""The play-by-play, schedule and roster parses and their check, against nflverse's recorded files.
+"""The play-by-play, schedule, roster and player parses and their check, against recorded files.
 
 Each fixture is an nflverse-data release asset as downloaded on 2026-12-18, cut to a few rows
 with every column kept: `play_by_play_2026-12-18.csv.gz` holds the first 40 plays of
 2026_01_ATL_PIT, `games_2026-12-18.csv.gz` week 1 of 1999 and of 2026 from the all-seasons
 schedule, and the two roster files Pittsburgh's quarterbacks of 1999 and 2026.
+`stats_player_week_2026-12-17.csv.gz` is the 2026 `stats_player_week` asset as downloaded on
+2026-12-17, cut to weeks 1-14 of Aaron Rodgers, Jahmyr Gibbs and Jaxon Smith-Njigba.
 """
 
 import csv
@@ -20,7 +22,12 @@ from dags.homelab_warehouse.sports_tables import Table
 FIXTURES = Path(__file__).parent / "fixtures"
 PLAYS = (FIXTURES / "play_by_play_2026-12-18.csv.gz").read_bytes()
 GAMES = (FIXTURES / "games_2026-12-18.csv.gz").read_bytes()
+STATS = (FIXTURES / "stats_player_week_2026-12-17.csv.gz").read_bytes()
+ROSTER_2026 = (FIXTURES / "roster_2026_2026-12-18.csv.gz").read_bytes()
 DAY = date(2026, 12, 18)
+# The fixture schedule holds 1999 and 2026, so 1999 is the one current season it covers.
+IN_1999 = date(2000, 7, 1)
+JSN = "00-0038543"
 
 
 def as_dicts(table: Table, rows) -> list[dict]:
@@ -62,11 +69,11 @@ def test_a_play_by_play_file_gives_one_typed_row_per_play():
     assert plays[0]["posteam"] is None  # the game's opening row names no offence
 
 
-def test_a_season_of_games_is_picked_from_the_file_of_every_season():
-    games = as_dicts(pbp.GAME, pbp.game_rows(1999, GAMES))
+def test_every_season_of_games_loads_the_ones_after_the_current_season_too():
+    games = as_dicts(pbp.GAME, pbp.game_rows(GAMES, IN_1999))
 
-    assert len(games) == 15
-    assert {g["season"] for g in games} == {1999}
+    assert [g["season"] for g in games].count(1999) == 15
+    assert [g["season"] for g in games].count(2026) == 16
     assert games[0] == games[0] | {
         "game_id": "1999_01_MIN_ATL",
         "gameday": date(1999, 9, 12),
@@ -75,7 +82,44 @@ def test_a_season_of_games_is_picked_from_the_file_of_every_season():
         "spread_line": -4.0,
         "temp": None,
     }
-    assert len(pbp.game_rows(2026, GAMES)) == 16
+
+
+def test_a_schedule_file_missing_a_season_is_refused():
+    with pytest.raises(ValueError, match=r"no game of seasons .2000, 2001"):
+        pbp.game_rows(GAMES, DAY)
+
+
+def test_a_season_file_gives_one_row_per_player_and_week():
+    rows = as_dicts(pbp.PLAYER_WEEK, pbp.player_week_rows(STATS))
+
+    assert len(rows) == 35
+    week_1 = next(r for r in rows if r["player_id"] == JSN and r["week"] == 1)
+    assert week_1 == week_1 | {
+        "season": 2026,
+        "season_type": "REG",
+        "player_name": "Jaxon Smith-Njigba",
+        "position": "WR",
+        "team": "SEA",
+        "opponent_team": "NE",
+        "game_id": "2026_01_NE_SEA",
+        "receptions": 8,
+        "targets": 11,
+        "receiving_yards": 122,
+        "receiving_tds": 1,
+        "fantasy_points_ppr": 26.2,
+    }
+
+
+def test_a_season_loads_the_play_by_play_last():
+    files = {
+        pbp.roster_url(2026): ROSTER_2026,
+        pbp.player_week_url(2026): STATS,
+        pbp.play_url(2026): PLAYS,
+    }
+
+    tables = [table for table, _ in pbp.season_tables(2026, files.__getitem__)]
+
+    assert tables == [pbp.ROSTER, pbp.PLAYER_WEEK, pbp.PLAY]
 
 
 def test_a_1999_roster_lacks_three_columns_which_load_as_null():
@@ -101,17 +145,22 @@ def test_a_file_missing_a_column_that_is_not_optional_is_refused():
 
 
 def test_a_loaded_season_passes_its_check_and_an_empty_or_odd_one_fails():
-    games = as_dicts(pbp.GAME, pbp.game_rows(2026, GAMES))
-    rosters = as_dicts(
-        pbp.ROSTER,
-        pbp.roster_rows((FIXTURES / "roster_2026_2026-12-18.csv.gz").read_bytes()),
-    )
+    games = [
+        g
+        for g in as_dicts(pbp.GAME, pbp.game_rows(GAMES, IN_1999))
+        if g["season"] == 2026
+    ]
+    rosters = as_dicts(pbp.ROSTER, pbp.roster_rows(ROSTER_2026))
+    players = as_dicts(pbp.PLAYER_WEEK, pbp.player_week_rows(STATS))
     plays = as_dicts(pbp.PLAY, pbp.play_rows(PLAYS))
-    odd = dict(plays[2], week=23, season_type="PRE", epa=31.5)
+    odd_play = dict(plays[2], week=23, season_type="PRE", epa=31.5)
+    odd_player = dict(players[0], week=23, fantasy_points_ppr=120.0)
 
-    assert pbp.quality_problems(DAY, games, rosters, plays) == []
-    assert pbp.quality_problems(DAY, games, [], [odd]) == [
+    assert pbp.quality_problems(DAY, games, rosters, players, plays) == []
+    assert pbp.quality_problems(DAY, games, [], [odd_player], [odd_play]) == [
         "2026-12-18: nfl.roster loaded no rows for the season",
+        "2026-12-18: 2026 week 23 00-0023459: week 23 outside 1-22",
+        "2026-12-18: 2026 week 23 00-0023459: 120.0 PPR points",
         "2026-12-18: play 2026_01_ATL_PIT 68: week 23 outside 1-22",
         "2026-12-18: play 2026_01_ATL_PIT 68: season type PRE",
         "2026-12-18: play 2026_01_ATL_PIT 68: EPA 31.5",

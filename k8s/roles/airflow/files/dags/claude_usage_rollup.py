@@ -1,4 +1,4 @@
-"""Daily Claude Code spend, tokens, sessions, active time and output, from Prometheus.
+"""Daily Claude Code spend, tokens, sessions and active time, from Prometheus.
 
 One run per UTC day. `load` replaces the day's rows in `claude.usage_daily`, summed by node,
 entrypoint, model and type; `check` reads them back and fails the run on a negative row, an

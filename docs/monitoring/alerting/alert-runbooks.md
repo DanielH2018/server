@@ -572,21 +572,10 @@ therefore means the incident is over, not that memory came back for a moment.
   is files on a tmpfs, such as `/dev/shm`, which `MemAvailable` does not count. Read
   `df -h -t tmpfs` for the mount that holds them.
 
-### `K3sConfigRestartFailed`
-
-The last windowed restart of `k3s.service` on daniel-box did not end with the unit active,
-under a new MainPID, with the node Ready past its restart. A run killed after it restarted k3s
-ends here too.
-
-- Read `journalctl -u homelab-k3s-restart -p notice` on daniel-box.
-- Recover the node by hand if it is down.
-- The unit makes one attempt per config hash. To allow another attempt, run `sudo rm
-  /var/lib/homelab-k3s-restart/failed.sha256`. `docs/recovery/upgrades/k3s-upgrade.md` describes the unit.
-
 ### `K3sUnplannedRestart`
 
-k3s.service on daniel-box started in the last hour, and no homelab-k3s-restart success, host
-boot or k3s version change explains the start. The rule reads the start from the kubelet
+k3s.service on daniel-box started in the last hour, and no host boot or k3s version change
+explains the start. The rule reads the start from the kubelet
 scrape's `process_start_time_seconds`, because k3s serves the kubelet from its own process.
 The alert stays firing for 20 minutes past that hour, and through a second restart.
 
@@ -598,17 +587,6 @@ The alert stays firing for 20 minutes past that hour, and through a second resta
   `MemorySwapMax=0` in force reopens the systemd-oomd question that the operator closed on
   2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)).
 - A restart by hand also fires this alert. It resolves about 80 minutes after the start.
-
-### `K3sConfigRestartMetricsAbsent`
-
-No `homelab_k3s_restart_failed{host="daniel-box"}` series reaches Prometheus. The restart unit
-writes it on every run, so either its textfile never arrived or the timer stopped.
-
-- `K3sConfigRestartFailed` and `K3sConfigRestartPending` read empty while this fires, so a
-  failed or refused restart pages nothing.
-- Read `systemctl list-timers homelab-k3s-restart.timer` and
-  `journalctl -u homelab-k3s-restart -p notice` on daniel-box.
-- Then check the textfile directory for `homelab_k3s_restart.prom`.
 
 ### `SystemdUnitsFailed`
 
@@ -648,12 +626,14 @@ Alertmanager repeats it daily and `WarningUnresolved` never pages it.
 - The scan fails when a file changed that no package explains, when AIDE exited with an error
   and checked nothing, or when the previous week's run still held the lock.
 - Review every unexplained path before you accept it. `sudo /usr/lib/homelab/aide-check
-  --accept` records the new baseline.
+  --accept` records the new baseline. When the cause is `unexplained-changes`, it also clears
+  this alert.
 - A reason ending in `original unavailable` means the run could not fetch the package copy of a
   conffile the lines arm edits. `sudo journalctl -t aide-check --since -7d | grep 'not kept:'`
   names why; `docs/hosts/security-tools.md` has the rest.
-- `sudo systemctl start homelab-aide-check.service` re-runs the check. A pass clears this
-  alert. A DOWN run exits 0, so the unit fails only when the run could not write its verdict.
+- For any other cause, fix it and then run `sudo systemctl start homelab-aide-check.service`,
+  which re-runs the check. A pass clears this alert. A DOWN run exits 0, so the unit fails only
+  when the run could not write its verdict.
 
 ### `RkhunterScanFailed`
 
@@ -865,7 +845,7 @@ git tag -s -m "T2 config" t2-<n> origin/main
 git push origin t2-<n>
 ```
 
-The mirror runs every 15 minutes. `journalctl -t claude-dotfiles-mirror -n 1` then reads
+The mirror runs once an hour. `journalctl -t claude-dotfiles-mirror -n 1` then reads
 `verified tag t2-<n>`, and the alert clears.
 
 ### `ClaudeTriagePollNotReporting`
@@ -1512,8 +1492,8 @@ cold-start.
 The `github-ruleset-drift` check found a live GitHub ruleset or repository setting that differs
 from the values `hosts/components/github-checks/defaults/main.yml` declares, or could not read one.
 
-- The check compares each ruleset's required status contexts, bypass actors, Renovate
-  exclusion and agent-branch fence.
+- The check compares each ruleset field by field: enforcement, target, refs, rules and bypass
+  actors. For the merge gate it also compares the required status contexts.
 - It compares the fork approval policy, and each repo's collaborators per role, deploy key
   titles, webhook count, allowed Actions, SHA pinning, default workflow token permission and
   Actions secret names.

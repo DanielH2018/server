@@ -14,7 +14,6 @@ Run: uv run pytest scripts/backup/tests/test_longhorn_reap_backups_modes_cli.py
 import pytest
 
 from _reap_entrypoint_harness import (
-    BACKUPS_ENTRY,
     _backup,
     _delete_names,
     _run,
@@ -57,7 +56,6 @@ def _hand_made_fixtures():
 def test_hand_made_apply_deletes_what_its_rotation_superseded(tmp_path):
     # pvc-b holds one rotation backup, below the default floor of 2, so its backup stays.
     proc, calls = _run(
-        BACKUPS_ENTRY,
         ["--mode", "hand-made", "--apply"],
         _hand_made_fixtures(),
         tmp_path,
@@ -79,7 +77,6 @@ def test_hand_made_apply_deletes_what_its_rotation_superseded(tmp_path):
 
 def test_hand_made_raised_floor_keeps_what_the_default_floor_would_delete(tmp_path):
     proc, calls = _run(
-        BACKUPS_ENTRY,
         ["--mode", "hand-made", "--seed-floor", "3", "--apply"],
         _hand_made_fixtures(),
         tmp_path,
@@ -91,7 +88,6 @@ def test_hand_made_raised_floor_keeps_what_the_default_floor_would_delete(tmp_pa
 
 def test_hand_made_claim_narrows_the_apply_to_one_pvc(tmp_path):
     proc, calls = _run(
-        BACKUPS_ENTRY,
         ["--mode=hand-made", "--claim=wg-easy-config", "--seed-floor=1", "--apply"],
         _hand_made_fixtures(),
         tmp_path,
@@ -137,7 +133,7 @@ def test_every_modes_dry_run_names_its_candidate_and_cost_and_deletes_nothing(
     tmp_path, args, fixtures, candidate, count
 ):
     """A short list reads as cheap, while the spend is ~1.28 Class C per stored block."""
-    proc, calls = _run(BACKUPS_ENTRY, args, fixtures, tmp_path)
+    proc, calls = _run(args, fixtures, tmp_path)
     assert proc.returncode == 0, proc.stderr
     assert candidate in proc.stdout
     assert f"dry run — {count} " in proc.stdout
@@ -170,6 +166,6 @@ def test_every_modes_dry_run_names_its_candidate_and_cost_and_deletes_nothing(
 )
 def test_a_flag_that_belongs_to_another_mode_is_rejected(tmp_path, args):
     """A mode flag silently ignored would read as a scope the run did not have."""
-    proc, calls = _run(BACKUPS_ENTRY, args, {"volumes": []}, tmp_path)
+    proc, calls = _run(args, {"volumes": []}, tmp_path)
     assert proc.returncode == 64, proc.stdout
     assert calls == []

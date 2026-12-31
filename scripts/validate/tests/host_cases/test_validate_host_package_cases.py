@@ -28,6 +28,13 @@ def test_the_box_address_comes_from_the_shipped_source(tmp_path):
     assert fx.box_address(tmp_path) == BOX
 
 
+def test_the_disarmed_pi_package_renders_whole_without_its_timer_link(tmp_path):
+    """The render reads a copied tree, so a file it links from outside `hosts/` must resolve."""
+    root = fx.pi_disarmed_variant(tmp_path) / "root"
+    assert (root / "usr/lib/homelab/lib/json_types.py").is_file()
+    assert not list(root.rglob(f"*.wants/{fx.DISARMED_TIMER}"))
+
+
 def test_a_server_log_without_the_release_get_is_flagged():
     log = '127.0.0.1 - - [14/Oct/2026 10:00:00] "GET / HTTP/1.1" 200 -\n'
     assert not cases.release_fetched(log)

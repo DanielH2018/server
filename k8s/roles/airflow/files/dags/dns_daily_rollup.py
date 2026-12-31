@@ -1,27 +1,24 @@
-"""Daily DNS query counts per Pi-hole instance, client and domain, from FTL's database.
+"""Daily DNS query counts per Pi-hole instance and client, from Prometheus.
 
 One run per UTC day. `load` replaces the day's rows in `dns.counts_daily` for both instances;
 `check` reads them back and fails the run on an instance that answered almost nothing or whose
-clients add up to more than its total. Only `load` holds the Pi-hole admin password, read
-from `pihole-env` through its `executor_config`, because Pi-hole has no read-only credential.
+clients add up to more than its total.
 """
 
-import os
-from datetime import date, datetime, timezone
+from datetime import date
+from functools import partial
 
 from homelab_warehouse import dns_history as dh
-from homelab_warehouse.airflow_dag import daily_rollup, secret_env
-from homelab_warehouse.warehouse import DayNotHeld, TableRows
+from homelab_warehouse import prom_rollup as pr
+from homelab_warehouse.airflow_dag import daily_rollup
+from homelab_warehouse.warehouse import TableRows
 
 
 def rows(day: date) -> TableRows:
-    if not dh.in_backfill_window(day, datetime.now(timezone.utc)):
-        raise DayNotHeld("Pi-hole no longer holds the whole day")
-    counts = []
-    for instance, url in dh.INSTANCES.items():
-        with dh.PiholeSession(url, os.environ["PIHOLE_PASSWORD"]) as pihole:
-            counts += dh.instance_rows(day, instance, pihole.get)
-    return {dh.COUNTS_TABLE: counts}
+    window = pr.held_window(day)
+    return {
+        dh.COUNTS_TABLE: dh.day_rows(window, partial(pr.fetch_instant, pr.PROM_URL))
+    }
 
 
 daily_rollup(
@@ -33,7 +30,4 @@ daily_rollup(
     ddl=dh.DDL,
     rows_of=rows,
     problems_of=dh.quality_problems,
-    load_config=secret_env(
-        "PIHOLE_PASSWORD", secret="pihole-env", key="FTLCONF_webserver_api_password"
-    ),
 )

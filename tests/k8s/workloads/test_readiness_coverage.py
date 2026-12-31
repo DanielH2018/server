@@ -55,10 +55,6 @@ _NO_READINESS = {
         "airflow-scheduler",
     ): "its Service serves only the health probe, which must still reach it to read the 503",
     (
-        "airflow",
-        "airflow-dag-processor",
-    ): "no Service selects it; liveness is `airflow jobs check`",
-    (
         "crowdsec",
         "crowdsec-jobs",
     ): "sidecar running the crowdsec maintenance jobs; a probe would let a job's fault pull the "

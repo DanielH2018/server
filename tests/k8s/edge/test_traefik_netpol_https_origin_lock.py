@@ -1,17 +1,16 @@
-"""traefik's :8000 and :8443 admit Cloudflare, the LAN, the WireGuard clients and the pod CIDR only.
+"""traefik's :8000 and :8443 admit Cloudflare, the LAN and the pod CIDR only.
 
 Port 8443 is the https entrypoint's POD port, and a policy open to every source lets a client
 that resolved the origin IP and sent a public Host header reach the backend without passing
 Cloudflare's WAF, with no trusted X-Forwarded-For, sharing one rate-limit bucket keyed on ""
 with every other origin-direct request. The ipBlock list in
 the traefik policy in builder.py is the origin lock; `netpol_baseline_traefik_sources` in
-the role's defaults composes it from the four inventory ranges. Port 8000, the http->https
+the role's defaults composes it from the three inventory ranges. Port 8000, the http->https
 redirect entrypoint's POD port, admits the same list.
 
-Four things have to hold, and each drops a different caller if it stops holding:
+Three things have to hold, and each drops a different caller if it stops holding:
   - Cloudflare's IPv4 ranges, or the public names go dark.
   - `lan_subnet`, or every `.local.` route dies from a browser on the LAN.
-  - `wg_client_subnet`, or a WireGuard client whose traffic is not masqueraded is locked out.
   - `k3s_pod_cidr`, or the blackbox exporter, monitor-bridge and homepage's widgets lose every
     `.local.` name they reach through the VIP, and the verify Jobs lose their control, traefik:80.
 The rejecting half renders the policy with each source removed in turn and asserts the reader
@@ -48,7 +47,6 @@ EXPECTED = {
         c for c in CTX["cloudflare_ips"] if ipaddress.ip_network(c).version == 4
     ),
     "lan_subnet": frozenset([CTX["lan_subnet"]]),
-    "wg_client_subnet": frozenset([CTX["wg_client_subnet"]]),
     "k3s_pod_cidr": frozenset([CTX["k3s_pod_cidr"]]),
 }
 
@@ -103,7 +101,7 @@ def _missing_sources(admitted: frozenset[str] | None) -> set[str]:
 
 
 @pytest.mark.parametrize("pod_port", [HTTP_POD_PORT, HTTPS_POD_PORT])
-def test_each_entrypoint_port_admits_exactly_the_four_sources_is_clean(pod_port: int):
+def test_each_entrypoint_port_admits_exactly_the_three_sources_is_clean(pod_port: int):
     admitted = _sources_admitted(_policy({}), pod_port)
     assert admitted is not None, (
         f"pod port {pod_port} is open to every source, so it carries no origin lock"
@@ -117,17 +115,11 @@ def test_each_entrypoint_port_admits_exactly_the_four_sources_is_clean(pod_port:
 
 @pytest.mark.parametrize("dropped", sorted(EXPECTED))
 def test_a_render_that_drops_a_source_is_flagged(dropped: str):
-    """The rejecting half: each of the four, removed from the composed list, is named."""
+    """The rejecting half: each of the three, removed from the composed list, is named."""
     thinned = [c for c in CTX[SOURCES_VAR] if c not in EXPECTED[dropped]]
     assert len(thinned) < len(CTX[SOURCES_VAR])
     admitted = _sources_admitted(_policy({SOURCES_VAR: thinned}), HTTPS_POD_PORT)
     assert _missing_sources(admitted) == {dropped}
-
-
-def test_the_rollback_branch_still_renders_allow_all():
-    """`netpol_baseline_enforced: false` is the documented undo, and it must not keep the lock."""
-    policy = _policy({"netpol_baseline_enforced": False})
-    assert policy["spec"]["ingress"] == [{}], policy["spec"]["ingress"]
 
 
 def test_an_empty_source_list_fails_the_render_naming_the_variable():

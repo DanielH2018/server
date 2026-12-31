@@ -102,7 +102,6 @@ class LonghornSnapshot:
         volume: `.spec.volume`, the Longhorn volume it was taken of.
         created: `.status.creationTime`, raw RFC 3339.
         job: `.status.labels.RecurringJob`, the job that took it; "" for a hand-taken one.
-        removed: whether `.status.markRemoved` is set. An unpopulated one is absent, not false.
         ready: whether `.status.readyToUse` is exactly true.
     """
 
@@ -110,7 +109,6 @@ class LonghornSnapshot:
     volume: str
     created: str
     job: str
-    removed: bool
     ready: bool
 
     @classmethod
@@ -123,7 +121,6 @@ class LonghornSnapshot:
             volume=str(obj.spec.get("volume") or ""),
             created=str(obj.status.get("creationTime") or ""),
             job=str(labels.get("RecurringJob") or ""),
-            removed=bool(obj.status.get("markRemoved")),
             ready=obj.status.get("readyToUse") is True,
         )
 

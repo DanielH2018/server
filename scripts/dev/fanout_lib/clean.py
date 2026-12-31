@@ -5,7 +5,8 @@ The reverse state of launch. Never removes a dirty or unmerged tree, and names w
 
 import argparse
 import dataclasses
-import shlex
+import os
+import shutil
 import subprocess
 
 from pathlib import Path as _Path
@@ -30,13 +31,12 @@ from dev.fanout_lib.transport import Tools
 from lib.git import git
 from lib.worktrees import (
     REMOVABLE,
-    WORKTREE_HOLDERS_SOCKET,
     Worktree,
     classify,
-    escape_holder,
     is_dirty,
     is_merged,
     parse_worktree_list,
+    processes_using,
     remove,
 )
 
@@ -117,6 +117,18 @@ def delete_origin_branch(
     return True, ""
 
 
+def _branch_tip(repo: str, branch: str) -> str:
+    """The local `branch`'s commit, or "" when there is no such branch."""
+    return git(
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        f"refs/heads/{branch}",
+        cwd=repo,
+        check=False,
+    ).stdout.strip()
+
+
 def delete_branch(
     repo: str,
     branch: str,
@@ -129,15 +141,7 @@ def delete_branch(
     copy goes first, so a refused origin delete keeps the local branch and the next `clean`
     retries both. `landed` is `delete_origin_branch`'s.
     """
-    tip = git(
-        "rev-parse",
-        "--verify",
-        "--quiet",
-        f"refs/heads/{branch}",
-        cwd=repo,
-        check=False,
-    ).stdout.strip()
-    ok, err = delete_origin_branch(repo, branch, tip, landed)
+    ok, err = delete_origin_branch(repo, branch, _branch_tip(repo, branch), landed)
     if not ok:
         return False, err
     deleted = git("branch", "-D", branch, cwd=repo, check=False)
@@ -202,18 +206,13 @@ def clean_one(
     `remover` then fails. Every KEEP verdict leaves the lock exactly as it found it — a batch
     that is still running or still unmerged is never unlocked at all.
 
-    A directory `rm -rf`'d by hand rather than through the normal removal path stays
-    registered (`prunable`, per `git worktree list --porcelain`'s own label) with nothing
-    left to read — `dirty(tree.path)` raises `FileNotFoundError` trying to run git in a cwd
-    that no longer exists — so that specific failure hands the tree to
-    `_clean_missing_tree` instead of propagating.
+    A path with no `.git` file is not a checkout, so `_clean_gone_tree` answers it before
+    anything reads it: `git status` in such a directory reads the repo around it.
 
-    The two ways `dirty` fails mean opposite things, so they are answered differently. A
-    `FileNotFoundError` says the cwd itself is gone, which is the goal state — that tree is
-    handed to `_clean_missing_tree` to deregister. A `CalledProcessError` says the directory
-    is there and git refuses to read it, which a worktree carrying a submodule whose `.git`
-    file points at a missing gitdir does. Unreadable is not clean: the tree is kept,
-    naming git's own first line, so the operator reads why instead of a truncated traceback.
+    A `CalledProcessError` from `dirty` says git refuses to read the tree, which a worktree
+    carrying a submodule whose `.git` file points at a missing gitdir does. Unreadable is not
+    clean: the tree is kept, naming git's own first line, so the operator reads why instead of
+    a truncated traceback.
 
     Args:
         repo: the checkout `tree` is registered under.
@@ -229,14 +228,14 @@ def clean_one(
         `("removed" | "kept", reason)`. A tree removed whose branch then refuses to delete
         reads `kept`, naming the branch, so `cmd_clean` keeps the manifest pointing at it.
     """
+    if not _is_checkout(tree.path):
+        return _clean_gone_tree(repo, tree, ask, brancher)
     unlocked = dataclasses.replace(tree, locked=False, lock_reason="")
     merged = ask(repo, tree.head, tree.branch or "")
     if not merged and is_parked(tree.path):
         return "kept", PARKED_KEPT
     try:
         tree_is_dirty = dirty(tree.path)
-    except FileNotFoundError:
-        return _clean_missing_tree(repo, tree, merged, remover, brancher)
     except subprocess.CalledProcessError as exc:
         return "kept", f"— git status failed: {_first_line(exc, 'git status')}"
     verdict, reason = classify(unlocked, merged=merged, dirty=tree_is_dirty)
@@ -261,18 +260,17 @@ def cmd_clean_one(
     dirty: Callable[[str], bool] | None = None,
     clean: Callable[..., tuple[str, str]] | None = None,
 ) -> int:
-    """Hidden: runs ON the host holding the worktree. `clean` calls it over Tools.run.
+    """Hidden: runs ON the host holding the worktree. `clean` and `abandon` call it over Tools.run.
 
     `list_worktrees`, `ask`, `dirty` and `clean` are seams — parameters rather than patched
     module attributes, so a test can drive this without pinning a first-party module name.
     Every default reaches the real thing. `clean` replaces `clean_one` itself, so a test can
     read the default `ask` this function builds.
 
-    An absent worktree reads `removed`, not `kept` — it is the goal state, not a failure. This
-    is not how `clean` handles a gone tree: the copy of this script that a remote leg runs
-    lives inside the worktree, so `remote_clean_command`'s shell chain answers the absent-tree
-    case before this interpreter could start (Ruling 30). The path below stays for a
-    `clean-one` run by hand against a tree that is already gone.
+    `--discard` is `abandon`'s form: `discard_tree` removes the tree and branch unjudged.
+
+    A path that is not registered, or is no longer a checkout, names no branch of its own, so
+    it is judged by the batch's, `args.branch`.
     """
     target = resolve(args.repo)
     checkout = target.checkout
@@ -280,61 +278,115 @@ def cmd_clean_one(
     def default_list_worktrees() -> str:
         return git("worktree", "list", "--porcelain", cwd=checkout).stdout
 
-    read_worktrees = list_worktrees or default_list_worktrees
-
-    # Resolved paths, not string equality: a worktree launched through a symlinked REPO is still the
-    # tree `git worktree list` names by its target.
-    wanted = _Path(args.worktree).resolve()
-    tree = next(
-        (
-            t
-            for t in parse_worktree_list(read_worktrees())
-            if _Path(t.path).resolve() == wanted
-        ),
-        None,
-    )
-    if tree is None:
-        print(f"removed: {args.worktree} (already gone)")
-        return 0
-    state, why = (clean if clean is not None else clean_one)(
-        checkout,
-        tree,
-        ask=ask if ask is not None else partial(is_merged, base=target.base),
-        dirty=dirty if dirty is not None else is_dirty,
-    )
+    if args.discard:
+        state, why = discard_tree(checkout, args.worktree, args.branch)
+    else:
+        # Resolved paths, not string equality: a worktree launched through a symlinked REPO is
+        # still the tree `git worktree list` names by its target.
+        wanted = _Path(args.worktree).resolve()
+        listed = (list_worktrees or default_list_worktrees)()
+        tree = next(
+            (
+                t
+                for t in parse_worktree_list(listed)
+                if _Path(t.path).resolve() == wanted
+            ),
+            None,
+        )
+        if tree is None or not _is_checkout(args.worktree):
+            tree = Worktree(args.worktree, "", args.branch, False, "")
+        state, why = (clean if clean is not None else clean_one)(
+            checkout,
+            tree,
+            ask=ask if ask is not None else partial(is_merged, base=target.base),
+            dirty=dirty if dirty is not None else is_dirty,
+        )
     print(f"{state}: {args.worktree} {why}".rstrip())
     return 0
 
 
-def _clean_missing_tree(
+def _is_checkout(path: str) -> bool:
+    """Whether `path` holds the `.git` file every linked worktree carries.
+
+    The directory alone does not say: an agent that removes its own worktree on exit leaves a
+    `.remember/` stub at the same path, which a plugin hook writes into the session's cwd.
+    """
+    return os.path.exists(os.path.join(path, ".git"))
+
+
+def _busy(path: str) -> str:
+    """The `kept` reason while a live process uses `path`, or "" when none does."""
+    users = processes_using(path)
+    if not users:
+        return ""
+    pid, how = users[0]
+    # pid 0 is a scan that could not finish, and `how` says why.
+    return f"— {f'pid {pid}' if pid else f'{how}: a process'} {PID_BUSY}"
+
+
+def _clean_gone_tree(
     repo: str,
     tree: Worktree,
-    merged: bool,
-    remover: Callable[[str, Worktree], tuple[bool, str]],
+    ask: Callable[[str, str, str], bool],
     brancher: Callable[[str, str], tuple[bool, str]],
 ) -> tuple[str, str]:
-    """Deregister a worktree whose directory is already gone from disk.
+    """Clean up after a path that is no longer a checkout: gone, or a leftover directory.
 
-    There is nothing left there to protect — clean or dirty, locked or not — so this prunes
-    the stale registration unconditionally through the same `remover` seam (confirmed
-    empirically: `git worktree remove` accepts a path whose directory no longer exists,
-    without needing `--force`). The branch is a separate question: it may still hold commits
-    this worktree never landed, so it is dropped only when `merged` says it already landed.
+    Nothing there can be dirty, so the leftover goes unless a process uses it, and the
+    registration goes with it. `rmtree` only ever reaches a path that is not a checkout. The
+    registration goes before the branch, because git refuses `branch -D` for a branch a
+    registered worktree holds.
 
-    A branch delete that FAILS reports `kept`, naming the branch and git's own first line.
-    It must not report `removed: … (already gone)` regardless: that tells the operator the
-    branch is gone while it is still there, and `cmd_clean` deletes the run manifest on that
-    word, leaving nothing pointing at what survived. `kept` keeps the manifest.
+    The branch may still hold commits this tree never landed, so it is dropped only when `ask`
+    says it landed. Every other answer is `kept`, so `cmd_clean` keeps the manifest pointing
+    at what survived.
 
     Returns:
-        `("removed", "(already gone)")` once the registration and any merged branch are
-        gone, or `("kept", "— branch <name> not deleted: <git's first stderr line>")`.
+        `("removed", "(already gone)")` once no branch is left, else `("kept", reason)`.
     """
-    ok, err = remover(repo, tree)
-    if not ok:
-        return "kept", err
-    branch_err = _drop_merged_branch(repo, tree, merged, brancher)
+    busy = _busy(tree.path)
+    if busy:
+        return "kept", busy
+    if os.path.exists(tree.path):
+        try:
+            shutil.rmtree(tree.path)
+        except OSError as exc:
+            return "kept", f"— leftover directory not removed: {exc}"
+    unlock(repo, tree.path)
+    git("worktree", "remove", "--force", tree.path, cwd=repo, check=False)
+    tip = _branch_tip(repo, tree.branch) if tree.branch else ""
+    if not tip:
+        return "removed", "(already gone)"
+    if not ask(repo, tip, tree.branch or ""):
+        return "kept", f"— branch {tree.branch} unmerged, tree gone"
+    branch_err = _drop_merged_branch(repo, tree, True, brancher)
     return ("kept", branch_err) if branch_err else ("removed", "(already gone)")
+
+
+def discard_tree(repo: str, path: str, branch: str) -> tuple[str, str]:
+    """Remove the tree at `path` and `branch` whatever they hold, unless a process uses them.
+
+    It forces the removal, which `lib.worktrees.remove` never does. The order is what git
+    enforces: `worktree remove` refuses a locked tree, and `branch -D` refuses a branch a
+    registered worktree holds.
+
+    Returns:
+        `("removed", "(abandoned)")` once neither the tree nor the branch is left, else
+        `("kept", what survived)`.
+    """
+    busy = _busy(path)
+    if busy:
+        return "kept", busy
+    unlock(repo, path)
+    if not _is_checkout(path):
+        shutil.rmtree(path, ignore_errors=True)
+    git("worktree", "remove", "--force", path, cwd=repo, check=False)
+    if os.path.exists(path):
+        return "kept", "— worktree not removed"
+    if _branch_tip(repo, branch):
+        if git("branch", "-D", branch, cwd=repo, check=False).returncode != 0:
+            return "kept", f"— branch {branch} not deleted"
+    return "removed", "(abandoned)"
 
 
 _TRACEBACK_HEADER = "Traceback (most recent call last):"
@@ -373,110 +425,41 @@ def read_clean_result(proc: subprocess.CompletedProcess) -> tuple[str, str]:
     return "failed", f"clean failed (exit {proc.returncode}): {detail}"
 
 
-# `WT` is the worktree escaped the helper's way and arrives through ENVIRON, because `awk -v` would
-# read its backslashes as escapes. It prints `unknown (...)` for any answer
-# `lib.worktrees.read_answer` refuses, so the chain keeps the tree.
-_HOLDER_AWK = (
-    'NR == 1 { if ($0 != "ok") { bad = 1; if ($1 == "refused") refused = 1 }; next } '
-    "ended { bad = 1; next } "
-    '$0 == "end" { ended = 1; next } '
-    "NF != 3 || $1 !~ /^[0-9]+$/ "
-    '|| ($2 != "cwd" && $2 != "CLAUDE_PROJECT_DIR" && $2 != "unreadable") '
-    "{ bad = 1; next } "
-    'hit == "" && ($2 == "unreadable" || $3 == ENVIRON["WT"] '
-    '|| index($3, ENVIRON["WT"] "/") == 1) { hit = $1 } '
-    'END { if (refused) print "unknown (worktree-holders refused this uid)"; '
-    'else if (bad || !ended) print "unknown (worktree-holders answered garbled)"; '
-    "else print hit }"
-)
-
-
-def live_process_scan(
-    wt: str, sock: str = WORKTREE_HOLDERS_SOCKET, proc_root: str = "/proc"
-) -> str:
-    """Shell that sets `busy` to the first pid whose cwd or `CLAUDE_PROJECT_DIR` is in `wt`.
-
-    `lib.worktrees.processes_using` in shell, for the chains that run before or without an
-    interpreter (Ruling 30): `remove` refuses a tree a live process uses, and a chain
-    that deletes the tree itself skipped that check. `busy` is empty when nothing
-    uses the tree.
-
-    The root helper `initial_setup` installs answers first, through its socket, when this
-    uid may connect, so another uid's process outside this login slice is seen. The
-    socket needs no setuid, so a claude-rc.service shell, which runs with `NoNewPrivs`, asks
-    it too. `nc -U` is the client, since a shell has no unix-socket redirect. As in
-    `privileged_holders`, it fails closed once the socket is there: a failed connection, a
-    refusal, an answer without its framing, an `unreadable` line or a line of an unknown kind
-    sets `busy`. A socket that is absent, or that this uid's groups cannot write, skips the
-    helper with a warning on stderr. The helper reports only under the worktree root
-    `lib.worktrees.holder_root` names for the caller, so the `/proc` loop still runs when it
-    found nothing, for a tree outside that root. That loop cannot read another uid's process
-    and skips it.
-
-    Args:
-        wt: the worktree path.
-        sock: the helper's socket. A test seam.
-        proc_root: the directory the `/proc` loop walks, one entry per pid. A test seam: the
-            loop forks `readlink`, `tr` and `grep` per pid, so a test that needs only the
-            chain around the scan points this at an empty directory rather than pay for the
-            host's process count.
-    """
-    escaped = shlex.quote(escape_holder(wt))
-    return (
-        "busy=; "
-        f'if [ -S "{sock}" ] && [ -w "{sock}" ]; then '
-        f'if out=$(nc -U "{sock}" </dev/null 2>/dev/null); then '
-        f"busy=$(printf '%s\\n' \"$out\" | WT={escaped} awk -F '\\t' '{_HOLDER_AWK}'); "
-        'else busy="unknown (worktree-holders did not answer)"; fi; '
-        f"else echo \"warning: cannot connect to {sock}, so another uid's process outside "
-        'this login slice is invisible to the in-use check (#4170)" >&2; fi; '
-        'if [ -z "$busy" ]; then '
-        f"for p in {proc_root}/[0-9]*; do "
-        'c=$(readlink "$p/cwd" 2>/dev/null); '
-        f'case "$c" in "{wt}"|"{wt}"/*) busy=${{p#{proc_root}/}}; break;; esac; '
-        'if tr "\\0" "\\n" < "$p/environ" 2>/dev/null '
-        f'| grep -q -F -x -e "CLAUDE_PROJECT_DIR={wt}" '
-        f'|| tr "\\0" "\\n" < "$p/environ" 2>/dev/null '
-        f'| grep -q -F -e "CLAUDE_PROJECT_DIR={wt}/"; '
-        f"then busy=${{p#{proc_root}/}}; break; fi; done; fi; "
-    )
-
-
 # Neither ending counts toward a streak.
 UNIT_ACTIVE = "still active; stop it first"
 PID_BUSY = "still uses it"
-
-
-def busy_refusal(wt: str) -> str:
-    """The `kept:` line a chain prints when `live_process_scan` found a pid using `wt`."""
-    return f'echo "kept: {wt} — pid $busy {PID_BUSY}"'
-
 
 # The whole import root goes: `clean-one` imports across `scripts/dev`, `scripts/lib` and
 # `scripts/deploy_tools`.
 CLEAN_SNAPSHOT_PATHS = ("scripts",)
 
 
-def _origin_delete_leg(repo: str, branch: str) -> str:
-    """Shell that deletes origin's copy of the landed `branch`, as `delete_origin_branch` does.
+def clean_one_leg(
+    b: Batch, repo: str, server: str, target: Target, flags: str = ""
+) -> str:
+    """Shell that runs `fanout.py place clean-one` from a snapshot of `origin/master`'s `scripts/`.
 
-    It reads `$tip`, the local tip, and `$heads`, the merged PRs' heads, and leaves
-    `$origin_kept` empty once origin holds no copy, or set to why the copy stayed. Origin's tip
-    goes only when it is `$tip` or one of `$heads`, and the push leases on it.
+    It archives them from `server`'s object store into a temporary directory, runs them from
+    `repo`'s cwd, and removes the directory whatever the exit status, which it then returns.
+    A caller has fetched `repo`; `server` is fetched here when it is another checkout.
     """
+    snapshot = '"$snap"/server'
+    # DECIDED: the `clean-one` leg runs a snapshot of `origin/master`'s `scripts/`, because the
+    # batch worktree's copy is frozen at launch and a host's primary checkout can lag master.
     return (
-        "origin_kept=; "
-        f"if ! git -C {repo} remote get-url origin >/dev/null 2>&1; then :; "
-        f"elif ! listed=$(git -C {repo} ls-remote --heads origin refs/heads/{branch} "
-        "2>/dev/null); then origin_kept='origin unreadable'; "
-        "else otip=${listed%%[[:space:]]*}; "
-        'if [ -z "$otip" ]; then :; '
-        'elif [ "$otip" != "$tip" ] && ! printf \'%s\\n\' "$heads" | grep -q -x "$otip"; '
-        'then origin_kept="origin copy at $otip has not landed"; '
-        f"elif ! git -C {repo} push --quiet origin "
-        f'"--force-with-lease=refs/heads/{branch}:$otip" --delete {branch} 2>/dev/null; '
-        "then origin_kept='origin copy refused to delete'; "
-        "fi; fi; "
+        "snap=$(mktemp -d) && { "
+        + (
+            ""
+            if server == repo
+            else f"git -C {server} fetch --quiet origin {SERVER_TARGET.base_branch} && "
+        )
+        + f"{archive_command(server, snapshot, CLEAN_SNAPSHOT_PATHS)} && "
+        f"cd {repo} && {PROJECT_DIR_ENV}={server} PYTHONPATH={snapshot}/scripts "
+        f"uv run --no-project --no-python-downloads --python 3.15.3 "
+        f"python {snapshot}/scripts/dev/fanout.py place clean-one {b.worktree} {b.branch}"
+        + ("" if target.is_server else f" --repo {target.repo}")
+        + flags
+        + '; rc=$?; rm -rf "$snap"; (exit $rc); }'
     )
 
 
@@ -509,12 +492,9 @@ def remote_clean_command(
     fallback able to say "merged" at all. A failed fetch stops the command (`&&`) rather than
     silently falling through to that stale state.
 
-    The `clean-one` leg runs a snapshot of `origin/master`'s `scripts/`, on every host and
-    for every repo. The chain archives it from this repo's object store on `b.host` into a
-    temporary directory, runs `scripts/dev/fanout.py place` from there, and removes the
-    directory whatever the leg's exit status, which the chain then returns. `git archive`
-    reads the object store, so no checkout's work tree changes. Two other copies of the script
-    are on the host, and neither is current:
+    `clean_one_leg` then runs `clean-one`, which answers a standing tree and a gone one alike.
+    It runs a snapshot of `origin/master`'s `scripts/`, on every host and for every repo,
+    because neither other copy on the host is current:
 
     - The batch worktree's copy would freeze the merge judgement at whatever the batch was
       launched from. A batch started before `landed` existed would run a `clean-one` that has
@@ -525,7 +505,7 @@ def remote_clean_command(
       checkout stood 584 commits behind on 2026-11-19.
 
     The snapshot is as current as the fetch the chain has already run. For a batch of this
-    repo that fetch is the one above. For a batch of another repo the chain fetches this
+    repo that fetch is the one above. For a batch of another repo the leg fetches this
     repo's master as well, in the same call.
 
     A copy of the code outside any checkout cannot find the checkout from its own path, so
@@ -538,73 +518,6 @@ def remote_clean_command(
     project-free interpreter as `fanout_lib.session_banner.HEALTH_CMD` (`--no-project
     --no-python-downloads --python 3.15.3`): every import in `clean-one`'s own chain is
     stdlib, so the leg needs no venv and no lock file.
-
-    The absent-tree case is answered in shell BEFORE the interpreter is needed (Ruling 30).
-    The first pass deletes the worktree's own script, so an interpreter leg running it on the
-    second pass would hit a missing path, exit 2, read the batch as `kept`, and never delete
-    the run manifest. The shell answer also drops the stale registration and the merged branch, which `clean-one` does not.
-
-    "Absent" is decided by the `.git` file every linked worktree carries, not by the
-    directory. An agent that removes its own worktree on exit leaves a `.remember/`
-    stub at the same path — a plugin hook writes it into the session's cwd after the tree
-    is gone — so the directory exists while the checkout does not, and a `-e` test on the
-    path sent the chain into the interpreter leg with the same exit 2. Both legs run this
-    one chain, so the local/remote split the issue described was never the difference:
-    the daniel-server batches converged because their directories were fully gone. The
-    stub is removed BEFORE the registration, and not only because `launch` refuses a
-    batch whose path exists and a batch id recurs across runs: `git worktree remove`
-    accepts a registered path whose directory is missing, but refuses one whose directory
-    is present and not a checkout, and a registration that survives keeps `branch -D`
-    refusing — the executing test reads `kept: … not deleted` with the order the other way.
-    `rm -rf` here only ever reaches a path that is not a checkout: the `.git` test that
-    gates the branch is what makes it safe.
-
-    The absent-tree branch never prints `removed:` while the branch survives, which is
-    Ruling 23's contract: a gone branch is `removed:`, a merged one is deleted first and
-    only then `removed:`, and an unmerged one is `kept:`.
-
-    The merged test is `gh pr list --state merged --head <branch> --json headRefOid`, the same
-    forge oracle `lib.worktrees.is_merged` ends on, because this repo squash-merges: a
-    squashed branch is never an ancestor of `origin/master`, so `merge-base --is-ancestor`
-    calls every landed branch unmerged. Ancestry exits 1 for a branch that landed by squash or
-    rebase (Ruling 36).
-
-    It matches on the head SHA, never on "a merged PR exists under this branch name" (Ruling
-    38). Branch names are reused here — one branch can land several PRs, each with a different
-    tip — and a fan-out batch id is per-run, so a name match would delete a branch holding
-    work that never landed. `show-ref` has already found the local branch by the time this
-    runs, so `rev-parse` has a tip to compare. The count is forced to 0 unless it is all
-    digits, so a `gh` that is missing, unauthenticated or offline reads as not merged and the
-    branch survives with a `kept:` line.
-
-    A tip that differs from the merged head still counts when GitHub's compare calls it an
-    ancestor of that head (`ahead` or `identical`): `land.sh` merges master into a
-    stale-base branch on the remote, so the merged head is the local tip plus a merge commit.
-    Every local commit is then in the merged PR. A diverged tip, a tip never pushed, or a failed
-    `gh` keeps the branch.
-
-    A merged branch's origin copy is deleted before the local branch, by `_origin_delete_leg`,
-    because the ruleset keeps GitHub's delete-on-merge from removing it. A copy that stays
-    reads `kept:` with the local branch left, so the next pass retries both.
-
-    The stale registration goes FIRST, before anything looks at the branch. Git refuses
-    `branch -D` for a branch a registered worktree still holds, and a `rm -rf`'d directory
-    leaves that registration behind — so deleting the branch first could never work. It
-    printed `kept: … not deleted` for every merged gone-tree batch, and `cmd_clean` reads
-    `kept` as a tree to come back to once the PR merges, which it already had. Only an
-    executing test finds an ordering error here: the chain's shape can be asserted while the
-    ordering is wrong.
-
-    Deregistering is by path, naming this batch's own worktree, which replaces Ruling 37's
-    repo-global `git worktree prune` per the same issue. Ruling 37's safety claim held —
-    prune drops only registrations whose directory is missing and skips locked ones, so it
-    could not take another session's live tree. The complaint is breadth, not correctness: a
-    batch clean has no business deregistering trees no batch of this run created. `git
-    worktree remove` accepts a path whose directory is already gone (the same behaviour
-    `_clean_missing_tree` relies on), so it does the same job scoped to one path. Its
-    failure is swallowed: a second pass over the same batch finds nothing left to
-    deregister and must not stop the chain. The `worktree unlock` ahead of it releases this
-    batch's own launch lock, which `remove` otherwise refuses on.
 
     The batch's copy of the hooks sits under its login's state directory, not in the worktree.
     A batch that ends removes it (`batch_run.drops_hooks`) and a killed one cannot, so the
@@ -625,67 +538,17 @@ def remote_clean_command(
             is archived from, defaulting to `target.account`'s. A seam for the same reason as
             `repo`: a test that executes the chain points it at a scratch checkout.
     """
-    wt, branch = b.worktree, b.branch
+    wt = b.worktree
     repo = repo or target.checkout
     server = server or target.account.checkout
-    snapshot = '"$snap"/server'
     held_hooks = f'"$HOME"/{held_hook_root(STATE_SUBDIR, b.batch)}'
-    # DECIDED: the `clean-one` leg runs a snapshot of `origin/master`'s `scripts/`, because the
-    # batch worktree's copy is frozen at launch and a host's primary checkout can lag master.
-    clean_one_leg = (
-        "snap=$(mktemp -d) && { "
-        + (
-            ""
-            if server == repo
-            else f"git -C {server} fetch --quiet origin {SERVER_TARGET.base_branch} && "
-        )
-        + f"{archive_command(server, snapshot, CLEAN_SNAPSHOT_PATHS)} && "
-        f"cd {repo} && {PROJECT_DIR_ENV}={server} PYTHONPATH={snapshot}/scripts "
-        f"uv run --no-project --no-python-downloads --python 3.15.3 "
-        f"python {snapshot}/scripts/dev/fanout.py place clean-one {wt} {branch}"
-        + ("" if target.is_server else f" --repo {target.repo}")
-        + '; rc=$?; rm -rf "$snap"; (exit $rc); }'
-    )
-    gone_branch = f'echo "removed: {wt} (already gone)"'
-    # DECIDED: the gone-tree leg keeps its own `gh pr list` merged check in shell rather than
-    # calling `lib.worktrees.is_merged`, which needs a checkout to judge.
     return (
         f"if systemctl --user is-active --quiet {b.unit}; then "
         f'echo "kept: {wt} — unit {b.unit} {UNIT_ACTIVE}"; '
         f"else "
         f"systemctl --user reset-failed {b.unit} 2>/dev/null; "
         f"git -C {repo} fetch --quiet origin {target.base_branch} && "
-        f"{{ if [ ! -e {wt}/.git ]; then "
-        f"{live_process_scan(wt)}"
-        f'if [ -n "$busy" ]; then {busy_refusal(wt)}; else '
-        f"rm -rf {wt}; "
-        f"git -C {repo} worktree unlock {wt} 2>/dev/null; "
-        f"git -C {repo} worktree remove --force {wt} 2>/dev/null || true; "
-        f"if ! git -C {repo} show-ref --verify --quiet refs/heads/{branch}; then "
-        f"{gone_branch}; "
-        f"else tip=$(git -C {repo} rev-parse refs/heads/{branch} 2>/dev/null); "
-        f"heads=$(cd {repo} && gh pr list --state merged --head {branch} "
-        f"--json headRefOid --jq '.[].headRefOid' 2>/dev/null); "
-        f'merged=$(printf \'%s\\n\' "$heads" | grep -c -x "${{tip:-none}}"); '
-        f"case \"${{merged}}\" in ''|*[!0-9]*) merged=0;; esac; "
-        f'if [ "${{merged}}" -eq 0 ] && [ -n "${{tip}}" ]; then '
-        f"for h in $(printf '%s\\n' \"$heads\"); do "
-        f"st=$(cd {repo} && gh api "
-        f'"repos/{{owner}}/{{repo}}/compare/${{tip}}...${{h}}" --jq .status 2>/dev/null); '
-        f'case "${{st}}" in ahead|identical) merged=1;; esac; '
-        f"done; fi; "
-        f'if [ "${{merged}}" -gt 0 ]; then '
-        f"{_origin_delete_leg(repo, branch)}"
-        f'if [ -n "$origin_kept" ]; then '
-        f'echo "kept: {wt} — branch {branch} not deleted: $origin_kept"; '
-        f"else git -C {repo} branch -D {branch} >/dev/null 2>&1 && {gone_branch} "
-        f'|| echo "kept: {wt} — branch {branch} not deleted"; fi; '
-        f'else echo "kept: {wt} — branch {branch} unmerged, tree gone"; '
-        f"fi; "
-        f"fi; "
-        f"fi; "
-        f"else {clean_one_leg}; "
-        f"fi; "
+        f"{{ {clean_one_leg(b, repo, server, target)}; "
         f"rc=$?; [ -e {wt} ] || rm -rf {held_hooks}; (exit $rc); }}; "
         f"fi"
     )

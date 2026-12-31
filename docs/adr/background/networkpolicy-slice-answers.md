@@ -44,7 +44,8 @@ rules work.
 - **The baseline admits only `cni0` in `homelab`.** A host caller on the other node is refused.
   Admit the sending node's `flannel.1` in the callee's own policy, as nut's and zot's policies do.
 - **Mosquitto admits both kinds of source.** zigbee2mqtt dials the MetalLB VIP and is admitted by
-  its label. The node addresses are for the kubelet's probes, and they admit any host process.
+  its label. The nodes' `cni0` addresses come from the baseline, for the kubelet's probes, and they
+  admit any host process on the broker's node.
 - **A persistent connection does not reappear in a log.** zigbee2mqtt and Home Assistant hold MQTT
   sessions for days, so a short log window shows only kubelet probes.
 - **An address that looks unused may not be.** `flannel.1` addresses end in `.0`, which reads like a

@@ -39,7 +39,7 @@ apps, the internet. `scripts/renderer/builders/edge.py:egress` writes it, and
   only one of them.
 - **Some ports stay open to every source**, because their callers cannot be listed: Pi-hole's DNS,
   the media, game and VPN ports. Traefik's HTTP redirect and HTTPS ports admit only Cloudflare's
-  ranges, the LAN, the VPN clients and the pod network. Its `:8080` admits only Prometheus.
+  ranges, the LAN and the pod network. Its `:8080` admits only Prometheus.
 - **The observability intra-namespace peer is sound only while one role renders into the
   namespace.** A second role's pods would reach every fenced pod there with no policy change.
   `tests/k8s/rendered_properties/test_rendered_properties.py` enforces that.
@@ -76,11 +76,11 @@ is therefore always rendered, and a variable changes its body. Flip the variable
 
 | Variable | Effect |
 |---|---|
-| `netpol_baseline_enforced: false` | The `homelab` baseline and the per-workload policies behind it admit everything |
+| `netpol_baseline_enforced: false` | The `homelab` baseline admits everything, which opens every pod it selects |
 | `netpol_baseline_obs_enforced: false` | The same for `observability` |
 
-`netpol_baseline_enforced` unfences every `homelab` workload at once. To loosen one workload, add
-its caller instead. The two empty shapes are exact inverses:
+Policies add up, so an open baseline opens a pod that also has a narrower policy. An exempt
+workload keeps its own fence. To loosen one workload, add its caller instead. The two empty shapes are exact inverses:
 
 - `ingress: []`, an empty list, **denies everything**.
 - `ingress: [{}]`, one empty rule, **allows everything**.
