@@ -9,9 +9,13 @@ from _row_table import Census, Subject, tracked
 HOST_SHAPED = re.compile(
     r"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*\.(io|com|net|org|local|dev|lan)$"
 )
+# Parsing every tracked module is most of this row's time, and few hold such a literal.
+_MAY_HOLD_ONE = re.compile(r"\.(io|com|net|org|local|dev|lan)[\"']")
 
 
 def _host_membership_offence(subject: Subject) -> list[str]:
+    if not _MAY_HOLD_ONE.search(subject.text):
+        return []
     try:
         tree = ast.parse(subject.text)
     except SyntaxError:

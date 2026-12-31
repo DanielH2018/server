@@ -2,10 +2,11 @@
 
 import re
 
+import _host_packages
+from _host_packages import text
 import pytest
 
 from lib.repo_paths import REPO
-from renderer.renderer_lib import host as host_mode
 
 SYSTEM = "/usr/lib/systemd/system/"
 SERVICE = f"{SYSTEM}homelab-k3s-restart.service"
@@ -13,11 +14,7 @@ SERVICE = f"{SYSTEM}homelab-k3s-restart.service"
 
 @pytest.fixture(scope="module")
 def package():
-    return host_mode.render_host("daniel-box")
-
-
-def text(package, dst: str) -> str:
-    return package.files[dst][0].decode()
+    return _host_packages.package("daniel-box")
 
 
 def test_the_service_loads_the_credential_in_h4s_form_after_the_secrets_unit(package):

@@ -28,7 +28,7 @@ cause `promote-timeout` on its `LAND-RESULT:` line stays `gave-up`: no promotion
 Flux applies, and a publish refusal does not clear on its own. So does one with cause
 `gate-unreadable`: the health gate could not grade a workload, or the promotion wait found no
 kubectl or kubeconfig, and nothing gates health again. So does one with cause
-`updater-not-due`: the host's updater is not armed or not due inside the wait, and starting it
+`updater-not-due`: the host's updater is not armed, and starting it
 needs the operator. The cause decides, never the note beside it, and a 75 whose log holds no
 `LAND-RESULT:` line stays `gave-up`.
 

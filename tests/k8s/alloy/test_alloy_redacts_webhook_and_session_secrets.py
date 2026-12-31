@@ -19,7 +19,7 @@ import pytest
 from _alloy_pods_pipeline import ship
 
 # Real shapes and lengths, with no entropy for gitleaks to read as credentials.
-DISCORD_TOKEN = "x" * 68
+DISCORD_TOKEN = "x-x_" * 17
 HA_WEBHOOK_ID = "f" * 64
 CAST_TOKEN = "f" * 64
 

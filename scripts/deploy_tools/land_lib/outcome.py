@@ -88,8 +88,7 @@ class Cause(StrEnum):
     operator runs the detail's `homelab-updater --clear-hold`, which needs root.
 
     `updater-not-due` rides beside `deferred` from the host wait, when a host's updater timer
-    is not armed or its next fire is past the wait's 45 minutes, so the detail names the
-    updater's start command. Starting it needs root.
+    is not armed, so the detail names the updater's start command. Starting it needs root.
 
     `own-red` rides beside `ci-red` when master CI is red on the merge commit itself and green
     on its first parent: this PR's change turned master red, and no wait clears it.

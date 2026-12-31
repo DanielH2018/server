@@ -91,8 +91,7 @@ name that landed while it stood in the landing line. A change that adds such a g
 allowlist up to the merge.
 
 Nothing stops a session listing a dead name in `ignore_names`, or adding its file to the per-file
-ignores. The entry is visible in the diff, and for the ratchets the merge-base check refuses a
-raised entry.
+ignores, or raising a ratchet's entry. Each such line is visible in the diff.
 
 Two other options from the earlier record were settled later:
 

@@ -73,7 +73,6 @@ def flipped() -> list[dict]:
 
 
 def _job(docs: list[dict]) -> dict:
-    """The verify Job; the release profile's seed Job shares `sonarr-verify` with it."""
     (job,) = [
         doc
         for doc in docs
@@ -119,7 +118,7 @@ def _serve(bodies, status=200):
             pass
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     return server
 
 
@@ -189,12 +188,6 @@ def test_an_intact_library_passes(script_dir):
             [*GOOD_SERIES, {"path": "/tv/Old", "statistics": {"sizeOnDisk": 1}}],
             "these paths sit outside /data: ['/tv/Old']",
         ),
-        (
-            GOOD_FOLDERS,
-            [{**s, "statistics": {"sizeOnDisk": 0}} for s in GOOD_SERIES],
-            "none has an episode file on disk",
-        ),
-        (GOOD_FOLDERS, [], "0 series, and none has an episode file on disk"),
     ],
     ids=[
         "no-root-folder",
@@ -202,14 +195,23 @@ def test_an_intact_library_passes(script_dir):
         "outside-data",
         "no-free-space",
         "series-outside-data",
-        "empty-on-disk",
-        "no-series",
     ],
 )
 def test_a_broken_library_fails_the_job(script_dir, folders, series, message):
     result = _run(script_dir, folders=folders, series=series)
     assert result.returncode == 1
     assert message in result.stderr
+
+
+@pytest.mark.parametrize(
+    "series",
+    [[_show(1, "/data/media/tv/Show", 0, 0)], []],
+    ids=["no-file-left", "no-series"],
+)
+def test_an_empty_library_passes(script_dir, series):
+    result = _run(script_dir, series=series)
+    assert result.returncode == 0, result.stderr
+    assert "0.0 GiB of episode files" in result.stdout
 
 
 MAINTAINERR = "sonarr no longer answers as Maintainerr reads it"

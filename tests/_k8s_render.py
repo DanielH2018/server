@@ -402,7 +402,7 @@ BUILD_ROLES = frozenset(
 _BUILD_TEXTS: tuple[tuple[str, str, str], ...] | None = None
 
 
-def _render_build_files(overrides: dict | None = None):
+def _render_build_files():
     entries = k8s_entries()
     for role_dir in role_dirs():
         role = role_dir.name
@@ -411,7 +411,7 @@ def _render_build_files(overrides: dict | None = None):
         templates = sorted(role_dir.glob(f"templates/{BUILD_TEMPLATE_GLOB}"))
         if not templates:
             continue
-        ctx = role_context(role, _stubs(overrides))
+        ctx = role_context(role, _stubs(None))
         env = renderer_env(role_dir / "templates")
         for tpl in templates:
             try:
@@ -434,14 +434,6 @@ def rendered_build_texts() -> tuple[tuple[str, str, str], ...]:
     if _BUILD_TEXTS is None:
         _BUILD_TEXTS = tuple(_render_build_files())
     return _BUILD_TEXTS
-
-
-def render_build_texts(overrides: dict) -> tuple[tuple[str, str, str], ...]:
-    """`rendered_build_texts()` with `overrides` laid over every role's context, uncached.
-
-    The build-file counterpart of `render_texts`, for a census at a sentinel value.
-    """
-    return tuple(_render_build_files(overrides))
 
 
 def rendered_build_text(role: str, template: str = "Dockerfile.j2") -> str:

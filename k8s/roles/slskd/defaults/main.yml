@@ -41,8 +41,9 @@ slskd_k8s_uid: 1000
 
 # Seconds between Soularr's runs.
 slskd_k8s_soularr_interval: "1800"
-# allowed_filetypes is in preference order: lossy first, lossless after.
-slskd_k8s_soularr_filetypes: "mp3 320,mp3 v0,flac 16/44.1,flac"
+# allowed_filetypes is in preference order: lossy first, lossless after. A bare `flac` also
+# accepts 24-bit studio files.
+slskd_k8s_soularr_filetypes: "mp3 320,flac 16/44.1,flac 16/48"
 
 slskd_k8s_cpu_limit: "1"
 slskd_k8s_mem_limit: 1536Mi

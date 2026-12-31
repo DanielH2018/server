@@ -285,9 +285,8 @@ three minutes:
 ```bash
 uv run python scripts/dev/repo_guards.py
 ```
-Fix a red guard. Never skip or deselect it. On daniel-server your commits show the
-`static-ratchet-tests` hooks as skipped, so this run is the first to run those tests. When the render-diff gate prints a `[FAIL]` line
-for an object your change stops rendering on purpose, add a new commit whose message carries
+Fix a red guard. Never skip or deselect it. No commit hook runs these tests.
+When the render-diff gate prints a `[FAIL]` line for an object your change stops rendering on purpose, add a new commit whose message carries
 one `Removes-Object: <kind>/<namespace>/<name>` trailer per object, then run the script again.
 When the run ends with a `facts notice:` list,
 re-read each section it names and edit any sentence your change made false. When it ends with
