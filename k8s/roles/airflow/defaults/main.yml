@@ -6,7 +6,6 @@
 # and `airflow_k8s_postgres_next_claim`; declare neither while the phase is `off`.
 airflow_k8s_postgres_phase: "off"
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "migrating state: an Airflow base bump runs `airflow db migrate` against the metadata database on the airflow-postgres-data-19 claim, and a Postgres major bump cannot start on the old data directory at all, so both land by hand"
 # A base bump migrates the metadata schema in place, and the warehouse rollups exist nowhere
@@ -61,8 +60,7 @@ k8s_claims: >-
   + ([dict(name=airflow_k8s_postgres_next_claim, storage_class=airflow_k8s_postgres_storage_class, size=airflow_k8s_postgres_size)]
   if airflow_k8s_postgres_phase != 'off' else []) }}
 
-# A cold pull of the ~600 MB base is slow, and the Recreate workloads stop before it starts without
-# the prepull Job.
+# The budget of `airflow-prepull`. It covers a cold pull of the ~600 MB base from a slow registry.
 flux_prepull_timeout: 4500s
 
 image_builder_builds:

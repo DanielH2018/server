@@ -9,11 +9,6 @@ traefik_k8s_image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f
 # upstream's definitions. That copy's version must share this image's minor:
 # tests/k8s/edge/test_traefik_crds.py fails a minor bump here until the copy is refreshed.
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Platform: this is the ingress edge everything else routes through. A failed deploy removes
-# the ability to reach or observe anything else in the fleet, including this pod, and host
-# probes stay green straight through that kind of outage. Recreate + a PVC (the acme.json cert
-# store) compounds the risk but isn't the primary reason.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — ingress edge; a failed deploy removes the ability to reach or fix anything else, and host probes stay green through that kind of outage. COUPLING NOTE for a future promotion: the traefik-acme PVC holds the ACME account key and issued certs; reverting past a real rotation reinstates stale cert state"
 

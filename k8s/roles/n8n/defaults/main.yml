@@ -1,12 +1,4 @@
 ---
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Two independent reasons: (1) probe-less — the n8n-runners sub-deployment (which executes
-# every workflow's actual code) renders no readinessProbe, so `rollout status` would return on
-# Running and prove nothing for it; (2) migrating state — strategy is Recreate and n8n-data (the
-# `data` PVC, n8n_k8s_claim below) comes from k8s_claims below (hardcoded ReadWriteOnce)
-# and holds the credential-encryption key + SQLite database co-located (see the DR note in
-# CLAUDE.md) — a bad image swap can migrate it before the gate observes a fault. n8n-files
-# (n8n_k8s_files_claim) is a SEPARATE, unseeded claim for the /files mount.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "two reasons: (1) probe-less n8n-runners sub-deployment; (2) migrating state — Recreate + RWO PVC (n8n-data) holding the encryption key + credentials DB. COUPLING NOTE for a future promotion: n8n-files is deliberately excluded from the snapshot (n8n-export is a nightly copy re-derived from n8n-data), so reverting n8n-data alone can desync which workflow-referenced /files paths exist against the credentials/workflow state in n8n-data"
 # Snapshotted before each revision because an n8n update runs a one-way database migration.
@@ -49,8 +41,6 @@ n8n_k8s_export_deadline_seconds: 900
 # Two schedule periods, so the newest finished Job stays readable.
 n8n_k8s_export_job_ttl_seconds: 172800
 
-# The claims the renderer emits for this role. The n8n Kustomization applies them after the
-# n8n-snapshot Job.
 k8s_claims:
   - name: "{{ n8n_k8s_claim }}"
     storage_class: "{{ n8n_k8s_storage_class }}"
@@ -70,13 +60,7 @@ flux_cronjob_gates:
 # http://n8n:5679.
 n8n_k8s_broker_port: 5679
 
-# The budget of the n8n-prepull Kustomization, whose Job pulls both Deployments' images onto
-# their node before the n8n Kustomization applies (scripts/renderer/renderer_lib/prepull.py).
-# `n8n` is `Recreate`, so without it the old pod stops before the new pod's pull starts and n8n
-# is down for the whole pull. With it, the old pod keeps serving while the images arrive.
-# The budget covers both images pulled one after the other from a slow GHCR. The Job has no
-# deadline, so a slower pull costs that revision its verdict, the Job keeps pulling, and Flux
-# applies n8n on a later retry.
+# The budget of `n8n-prepull`. It covers both images pulled one after the other from a slow GHCR.
 flux_prepull_timeout: 3600s
 
 # No upstream tag carries the extra JS package or the runners config file. The Dockerfiles' FROM

@@ -1,8 +1,4 @@
 ---
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Denylisted on purpose, not by denylist absence: this role pins no image and renders no
-# workload, so there is nothing for `rollout status` to gate. Its context template defines the
-# images every caller consumes, so a bad edit here is upstream of every one of them.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "renders only build contexts, no workload, nothing for rollout status to gate; not a services entry; its context template defines the images other roles consume"
 

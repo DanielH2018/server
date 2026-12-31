@@ -6,7 +6,7 @@ those entries, so the next window restarts k3s once. Every failure here is silen
 restart: a flag that names a file the package does not ship wedges the API server (the unit is
 Type=notify with TimeoutStartSec=0), and a file with no activation never reaches the hash.
 
-The renders read the tracked secrets, as `test_host_package_two_writers.py` does, so a
+The renders read the tracked secrets, so a
 credential another component adds to the package cannot refuse them.
 """
 

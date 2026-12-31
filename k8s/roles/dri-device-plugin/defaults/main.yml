@@ -8,12 +8,6 @@
 # CI's Renovate extract check (scripts/validate/renovate_extract.py) refuses.
 dri_device_plugin_k8s_image: ghcr.io/squat/generic-device-plugin:latest@sha256:53898d86f5924e28739db357e2bfb08c48556cb2a52da1bf43d3a3d0c7b4ca48
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Under Flux the gate is the K8sExtendedResourceMissing verify alert the soak reads, not a
-# rollout wait. A readiness probe on /health would prove only the HTTP listener, not that the
-# plugin registered its gRPC socket with the kubelet — rollout status would go green on an
-# unregistered plugin. This workload advertises the /dev/dri render node as a schedulable
-# resource, which jellyfin's GPU transcoding depends on.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "no rollout gate proves the plugin works — the soak reads the K8sExtendedResourceMissing alert instead; even a /health readinessProbe would only prove the HTTP listener, not that the plugin registered its gRPC socket with the kubelet, and an unregistered plugin makes jellyfin unschedulable"
 

@@ -1,6 +1,4 @@
 ---
-# Auto-deploy stance. It gates no apply, because Flux applies the tag, and no automerge, because
-# the role pins no image: a bump of the shared `k8s_python_image` waits for a person.
 # DECIDED: `true`, as longhorn-reconcile's CronJob does. The image carries a stdlib script and
 # no state, and every bump runs the seed once as a gate Job in `longhorn-seed-verify`, which
 # fails the revision on a read or a create that errors.

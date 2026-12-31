@@ -1,7 +1,7 @@
 """An auto-deployable role accounts for the volumes it renders and mounts.
 
 A bad image can migrate a volume before anyone looks, so the pre-apply Longhorn snapshot must
-name the right claims, and a mounted claim no revert covers must be acknowledged. The guards on
+name the right claims, and a mounted claim no revert covers must be a known one. The guards on
 probes and on batch workloads are test_k8s_autodeploy_rollout_gates.py and
 test_k8s_autodeploy_batch_gates.py.
 """
@@ -12,7 +12,6 @@ import pytest
 from _autodeploy import (
     _K8S_ROLES,
     _auto_deployable,
-    _role_defaults,
     _roles,
 )
 from _k8s_render import rendered_role_texts
@@ -32,12 +31,46 @@ from renderer.renderer_lib.snapshot import (
     snapshot_files,
 )
 
+# The library every media role mounts from k8s/media-volume. A revert of one role's config volume
+# leaves it as it is, and a library rescan makes the two agree again.
+SHARED_NOT_REVERTED = {"media-data"}
+
 
 def test_a_builder_role_is_read_for_its_strategy_and_mounts() -> None:
     """Non-vacuity: jellyfin renders through a builder, and both readers still see it."""
     jellyfin = _K8S_ROLES / "jellyfin"
     assert _migrating_state(jellyfin)
     assert {"jellyfin-config", "media-data"} <= _claim_name_refs(jellyfin)
+
+
+def _restated_stances(text: str) -> list[str]:
+    """The comment block directly above `k8s_autodeploy:`, unless it opens with `# DECIDED:`."""
+    lines = text.splitlines()
+    at = next((n for n, x in enumerate(lines) if x.startswith("k8s_autodeploy:")), 0)
+    start = at
+    while start and lines[start - 1].startswith("#"):
+        start -= 1
+    block = lines[start:at]
+    return [] if not block or block[0].startswith("# DECIDED:") else block
+
+
+def test_a_stance_restated_in_a_comment_is_flagged() -> None:
+    stance = 'k8s_autodeploy: true\nk8s_autodeploy_reason: "stateless"\n'
+    assert _restated_stances("# Stateless: no PVC.\n" + stance)
+    assert not _restated_stances("# DECIDED: `true`. No state.\n# More.\n" + stance)
+
+
+def test_each_stance_is_explained_once_in_its_reason() -> None:
+    """`k8s_autodeploy_reason` holds why; a comment beside it is a copy that drifts."""
+    offenders = {
+        role.name: block
+        for role in role_dirs()
+        if (defaults := role / "defaults/main.yml").is_file()
+        and (block := _restated_stances(defaults.read_text()))
+    }
+    assert not offenders, (
+        f"move the comment above k8s_autodeploy into k8s_autodeploy_reason: {offenders}"
+    )
 
 
 def test_snapshot_pvc_declarations_match_rendered_claims() -> None:
@@ -139,17 +172,16 @@ def test_authelia_holds_without_a_reset_only_on_a_new_version(
 
 
 def test_auto_deployable_roles_account_for_every_claim_they_mount() -> None:
-    """Every claim an auto-deployable role mounts is either revert-covered or explicitly acked."""
+    """Every claim an auto-deployable role mounts is its own, snapshotted, or shared on purpose."""
     offenders = []
     for role in role_dirs():
         if not _auto_deployable(role):
             continue
-        acked = set(_role_defaults(role).get("k8s_autodeploy_unreverted_claims") or [])
         foreign = (
             _claim_name_refs(role)
             - _rendered_pvc_claims(role)
             - _snapshot_pvcs(role)
-            - acked
+            - SHARED_NOT_REVERTED
         )
         if foreign:
             offenders.append(f"  {role.name}: mounts {sorted(foreign)}")
@@ -157,7 +189,6 @@ def test_auto_deployable_roles_account_for_every_claim_they_mount() -> None:
     assert not offenders, (
         "auto-deployable role(s) mount state that k8s/volume-revert will NOT roll back, with "
         "nobody having recorded that the trade-off was weighed. Either add the claim to "
-        "k8s_autodeploy_snapshot_pvcs (if reverting it is safe) or list it in "
-        "k8s_autodeploy_unreverted_claims with the reason in k8s_autodeploy_reason:\n"
-        + "\n".join(offenders)
+        "k8s_autodeploy_snapshot_pvcs (if reverting it is safe) or set k8s_autodeploy to "
+        "false:\n" + "\n".join(offenders)
     )

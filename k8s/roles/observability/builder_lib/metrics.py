@@ -395,8 +395,7 @@ def prometheus(ctx: Context) -> list[Manifest]:
         "livenessProbe": _probe(
             "/-/healthy", 9090, 30, 30, timeoutSeconds=5, failureThreshold=10
         ),
-        # The request governs eviction order: below the working set, Prometheus is evicted
-        # early. The limit leaves headroom because an OOMKill loses the unflushed head
+        # The request covers the working set. The limit leaves headroom because an OOMKill loses the unflushed head
         # block.
         "resources": workload.container_resources(
             cpu_limit="1", mem_limit="3Gi", cpu_request="50m", mem_request="1728Mi"
