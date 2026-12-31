@@ -166,41 +166,12 @@ route:
       routes:
         {{ paging_routes() | indent(8) }}
     {{ paging_routes() | indent(4) }}
-# A bridge row behind a reachability gate exports 0 while the gate reads down, and its rule
-# carries `requires`; the gate's rule sources the inhibit, with no `equal` list.
 # Inhibition runs before routing, so a source and target must both be shadow or both live.
 inhibit_rules:
-  - source_matchers: ['alertname="WANUnreachable"']
-    target_matchers: ['requires="wan"']
-  # The same shape for B2: one cap breach pages once, and `b2_storage` is the dependent.
-  - source_matchers: ['alertname="B2Unreachable"']
-    target_matchers: ['requires="b2"']
   # A spent cap also fails weekly backups and their jobs. Both classes look back 24h, so the
   # backup check still pages once B2 answers again.
   - source_matchers: ['alertname="B2Unreachable"']
     target_matchers: ['alertname="LonghornBackupHealthFailed"', 'detail=~"errored-backups|failed-jobs"']
-  # A host check's own NotReporting alert outranks the catch-all deadman. Both compare
-  # the same timestamp with the same deadline, and HostCheckOverdue's `for: 2m` outlasts the
-  # evaluation interval by which a pair in another rule group can lag it, so the source is cached
-  # before the target fires. `equal` keeps another check or another host's copy paging.
-  - source_matchers: ['alertname=~".+NotReporting"']
-    target_matchers: ['alertname="HostCheckOverdue"']
-    equal: [check, origin]
-  # One dead blackbox_exporter pages once. A single dead target still pages through
-  # ScrapeTargetDown, since BlackboxExporterDown fires only when every ingress target reads 0.
-  # Both probe jobs scrape that one exporter.
-  # No `equal` list: the source is a `max()` carrying neither `job` nor `instance`.
-  - source_matchers: ['alertname="BlackboxExporterDown"']
-    target_matchers: ['alertname="ScrapeTargetDown"', 'job=~"blackbox-ingress|blackbox-extra"']
-  # `equal` keeps the other controllers paging, and keeps the absent() arm (no `instance`) from
-  # holding any scrape page.
-  - source_matchers: ['alertname="FluxControllerDown"']
-    target_matchers: ['alertname="ScrapeTargetDown"', 'job="flux"']
-    equal: [job, instance]
-  # AutofixBridgeDown holds the same-job ScrapeTargetDown warning so one outage pages once.
-  # No `equal` list: one target, and the source's absent() arm carries only `job`.
-  - source_matchers: ['alertname="AutofixBridgeDown"']
-    target_matchers: ['alertname="ScrapeTargetDown"', 'job="autofix-bridge"']
   # A failing triage poll pages once, as its SystemdUnitsFailed; a stopped timer fails no unit,
   # so ClaudeTriagePollNotReporting still pages.
   # `equal` names `origin` alone, because the source's `check` is `systemd-units`.
@@ -209,18 +180,8 @@ inhibit_rules:
     equal: [origin]
   # Prometheus cannot see an inhibit, so a held warning still escalates into WarningUnresolved
   # after 48h, naming it in `escalated_from`.
-  # Each rule below repeats one above for that escalation (test_warning_escalation_exemptions.py
-  # fails one that is missing); a `requires` target needs none.
-  - source_matchers: ['alertname=~".+NotReporting"']
-    target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="HostCheckOverdue"']
-    equal: [check, origin]
-  - source_matchers: ['alertname="BlackboxExporterDown"']
-    target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ScrapeTargetDown"', 'job=~"blackbox-ingress|blackbox-extra"']
-  - source_matchers: ['alertname="FluxControllerDown"']
-    target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ScrapeTargetDown"', 'job="flux"']
-    equal: [job, instance]
-  - source_matchers: ['alertname="AutofixBridgeDown"']
-    target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ScrapeTargetDown"', 'job="autofix-bridge"']
+  # The rule below repeats the one above for that escalation
+  # (test_warning_escalation_exemptions.py fails one that is missing).
   - source_matchers: ['alertname="SystemdUnitsFailed"', 'unit="homelab-claude-triage-poll.service"']
     target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ClaudeTriagePollNotReporting"']
     equal: [origin]

@@ -1038,6 +1038,22 @@ tests:
                 Read /var/lib/node-exporter-textfile/new-producer.prom on the host, then the
                 journal of the cron or timer that writes it.
 
+  # A check the host's list names is CheckNotReporting's to page.
+  - interval: 1m
+    input_series:
+      - series: 'homelab_check_last_run_timestamp_seconds{check="listed-producer", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x15'
+      - series: 'homelab_check_deadline_seconds{check="listed-producer", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '600x15'
+      - series: 'homelab_check_expected_deadline_seconds{check="listed-producer", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '600x15'
+      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x15'
+    alert_rule_test:
+      - eval_time: 13m
+        alertname: HostCheckOverdue
+        exp_alerts: []
+
   - interval: 1m
     input_series:
       - series: 'homelab_check_last_run_timestamp_seconds{check="new-producer", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -1175,10 +1191,8 @@ tests:
                 homelab-claude-triage-poll`. If you disabled the timer on purpose, delete this
                 rule.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudetriagepollnotreporting
-  # The triage poll's timer stopped after its clean run at 0, so the unit never fails. Its
-  # pair is pending from 12m to 19m, and HostCheckOverdue skips the check while it is, so the
-  # catch-all does not page at 14m. The pair fires at 19m and pages alone, as the
-  # Alertmanager inhibit it sits under needs a SystemdUnitsFailed source.
+  # The triage poll's timer stopped after its clean run at 0, so the unit never fails. Its own
+  # rule fires at 19m and pages alone, because HostCheckOverdue names the check in its selector.
   - interval: 1m
     input_series:
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'

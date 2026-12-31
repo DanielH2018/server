@@ -4,8 +4,8 @@
 Prometheus writes for every rule's alerts with the rule's labels. Its promtool test feeds
 `ALERTS` directly, so this module holds the real rules' labels to that selector: every paging
 warning escalates except the rules that carry `escalate: "false"`. It also walks the rendered
-Alertmanager config, so an escalation pages Discord and email, and the HostCheckOverdue
-duplicate stays inhibited after it escalates.
+Alertmanager config, so an escalation pages Discord and email, and an inhibited warning stays
+inhibited after it escalates.
 
 Run: uv run pytest tests/services/alertmanager/test_warning_escalation_exemptions.py
 """
@@ -16,11 +16,7 @@ from functools import cache
 from lib import yaml_fast
 from lib.json_types import as_object
 from _helpers import K8S_ROLES
-from test_alertmanager_host_check_inhibit import (
-    MATCHER,
-    _matcher,
-    inhibited,
-)
+from test_alertmanager_inhibits import MATCHER, _matcher, inhibited
 from test_alertmanager_routing import (
     inherited,
     reached,
@@ -162,13 +158,4 @@ def test_every_inhibited_warning_stays_inhibited_once_it_escalates():
             source[label] = target[label] = target.get(label, f"same-{label}")
         assert inhibited(escalated(target), [source]), rule
         held.add(target["alertname"])
-    assert {"HostCheckOverdue", "ScrapeTargetDown", "SomeWarning"} <= held
-
-
-def test_an_escalation_with_another_equal_label_still_pages():
-    pair = {"severity": "warning", "service": "daniel-box", "origin": "daniel-box"}
-    source = {"alertname": "CheckNotReporting", "check": "aide-check", **pair}
-    target = escalated({"alertname": "HostCheckOverdue", "check": "aide-check", **pair})
-    other = escalated({"alertname": "HostCheckOverdue", "check": "unpaired", **pair})
-    assert inhibited(target, [source])
-    assert not inhibited(other, [source])
+    assert "ClaudeTriagePollNotReporting" in held

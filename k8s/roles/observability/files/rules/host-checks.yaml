@@ -254,28 +254,21 @@ groups:
       # backstop, never the rule a check relies on: only the list says which series should exist, so
       # this rule cannot see a file that is gone, and a file that loses its deadline series silently
       # drops out of it. Both sides are restricted to the node jobs, because the pod exporters'
-      # rules in pods.yaml and pod-producers.yaml already compare against the deadline. It fires
-      # beside a `*NotReporting` rule at the same threshold, so an Alertmanager inhibit keyed on
-      # `check` and `origin` (templates/config/alertmanager.yml.j2) mutes it there.
-      # The `for: 2m` lets the other rule fire first. It can sit in another group, which Prometheus
-      # evaluates at its own offset inside the evaluation interval, so it can start up to
-      # one interval after this rule crosses. Without the hold, this rule's page would flush after
-      # group_wait, before the inhibit's source exists. A rule with a `for:` longer than this
-      # hold is still pending then, and Prometheus sends no pending alert, so this rule skips a
-      # check whose other rule is pending and fires 2m after it does, by when that rule holds it.
+      # rules in pods.yaml and pod-producers.yaml already compare against the deadline. It skips a
+      # listed check, which CheckNotReporting pages, and each check named in the selector, which
+      # has a NotReporting rule of its own.
       # A producer switched off on purpose writes homelab_check_disarmed{check="<name>"} 1 (the
-      # renovate-agent component does), and this rule skips that check, because the package then
-      # stops listing it and so leaves no inhibit source.
+      # renovate-agent component does), and this rule skips that check too.
       # hosts: all
       - alert: HostCheckOverdue
         expr: |
           (
-              time() - homelab_check_last_run_timestamp_seconds{job=~"node.*"}
+              time() - homelab_check_last_run_timestamp_seconds{job=~"node.*",check!~"claude-triage-poll|ghcr-mirror-pull|iscsi-sessions"}
             > on (check, origin)
               homelab_check_deadline_seconds{job=~"node.*"}
           )
           unless on (check, origin) (homelab_check_disarmed{job=~"node.*"} == 1)
-          unless on (check, origin) ALERTS{alertname=~".+NotReporting",alertstate="pending"}
+          unless on (check, origin) homelab_check_expected_deadline_seconds{job=~"node.*"}
           unless on (origin) (up{job=~"node.*"} == 0)
         for: 2m
         labels:

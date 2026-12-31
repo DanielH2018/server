@@ -184,9 +184,9 @@ period plus a margin.
 One `HostCheckOverdue` rule per host compares each check's timestamp with the
 `homelab_check_deadline_seconds` the check declares, so it covers a producer that no component
 lists. It cannot see a file that is gone, because only a check's name says which series should
-exist. It also fires on a stale file that `CheckNotReporting` pages. An Alertmanager inhibit keyed
-on `check` and `origin` mutes it wherever a `*NotReporting` rule fires, so it pages alone only for
-a check the host's list leaves out.
+exist. It skips every check a host package lists, which `CheckNotReporting` pages, and
+`claude-triage-poll`, `ghcr-mirror-pull` and `iscsi-sessions`, which have a `NotReporting` rule of
+their own. It therefore pages only a check nothing else watches.
 
 `SystemdUnitsFailed` covers the other gap, a failed unit with no verdict of its own:
 host-maintenance's `systemd-units` check counts every failed system unit on each host every 5
@@ -209,9 +209,7 @@ is its one report.
 The triage poll's `SystemdUnitsFailed` also inhibits `ClaudeTriagePollNotReporting` on the same
 `origin`, and that rule's `for: 7m` lets the source fire first at every phase of the 5-minute
 check, so a poll that fails every tick posts once
-(`tests/services/alertmanager/test_alertmanager_inhibits.py`). That
-rule is pending when `HostCheckOverdue` would fire, so `HostCheckOverdue` skips a check with a
-pending `*NotReporting` rule, and fires 2 minutes after that rule, held by it.
+(`tests/services/alertmanager/test_alertmanager_inhibits.py`).
 A check's unit therefore fails only when no verdict was written (*The producer metric contract*,
 the exit code), so one verdict never pages twice.
 
@@ -336,24 +334,26 @@ Two timers from the same survey are not exempt:
   `CheckNotReporting` pages a stopped timer, because the triage and Renovate
   sessions would otherwise keep reading old settings with no signal.
 
-## Scrape-target rules and their inhibits
+## Scrape-target rules
 
-`ScrapeTargetDown` and `ScrapeTargetFlapping` each read every target, and both take their
-`service` from `homelab:scrape_job_service:info`. `ScrapeTargetFlapping` pages a target that
+`ScrapeTargetDown` and `ScrapeTargetFlapping` each take their `service` from
+`homelab:scrape_job_service:info`. `ScrapeTargetFlapping` reads every target, and pages one that
 failed more than 30% of its scrapes over 30 minutes and went down at least twice, with no
 11-minute window of the 30 failing every scrape. That is the flapping case the per-series
 10-minute hold never fires on.
 `tests/services/alert_rules/test_scrape_target_rule_jobs.py` holds the two alerts to one mute and
 one service join.
 
-- `BlackboxExporterDown` holds back `ScrapeTargetDown` for the jobs `blackbox-ingress` and
-  `blackbox-extra` through an Alertmanager inhibit, so a dead exporter pages once
-  (`tests/services/alertmanager/test_alertmanager_inhibits.py`).
-- `FluxControllerDown`'s `up == 0` arm holds back `ScrapeTargetDown` for the same `job` and
-  `instance`, so a dead Flux controller pages once, as a critical
-  (`tests/services/alertmanager/test_alertmanager_inhibits.py`).
-- `AutofixBridgeDown` holds back `ScrapeTargetDown` for the same job through an inhibit in
-  `alertmanager.yml.j2`, so one dead exporter pages once.
+`ScrapeTargetDown` skips a failed scrape that another alert pages as a critical, so one outage
+pages once:
+
+- the jobs `flux`, `autofix-bridge` and `monitor-bridge`, which `FluxControllerDown`,
+  `AutofixBridgeDown` and `MonitorBridgeDown` page;
+- the jobs `blackbox-ingress` and `blackbox-extra` while every `blackbox-ingress` target fails,
+  which `BlackboxExporterDown` pages. A `blackbox-extra` outage with the ingress targets
+  answering still fires.
+
+A new job with a critical of its own needs its name in that expression, or it posts twice.
 
 ## Which rule file holds which rules
 
@@ -538,8 +538,8 @@ That recording rule in `files/rules/scrape-targets.yaml` maps each scrape job to
 owns it, because a static scrape job has no other source for one. Its last line catches a job that
 no other line names, with `service="unmapped"`.
 `tests/services/alert_rules/test_scrape_target_rule_jobs.py` fails until every rendered job is on
-exactly one line. *Scrape-target rules and their inhibits*, earlier on this page, covers the two
-alerts that read the mapping and the inhibits that make one dead exporter page once.
+exactly one line. *Scrape-target rules*, earlier on this page, covers the two alerts that read the
+mapping and the jobs `ScrapeTargetDown` leaves to another alert.
 
 ## `HostCheckOverdue` is the backstop, and a new host check needs a `checks:` entry
 

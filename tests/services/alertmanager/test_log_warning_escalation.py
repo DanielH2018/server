@@ -17,7 +17,7 @@ import pytest
 from lib import yaml_fast
 from lib.json_types import as_object
 from _helpers import K8S_ROLES
-from test_alertmanager_host_check_inhibit import inhibited
+from test_alertmanager_inhibits import inhibited
 from test_alertmanager_routing import reached, route_tree
 
 LOG_RULES = K8S_ROLES / "loki-homelab" / "files" / "rules" / "homelab-logs.yaml"

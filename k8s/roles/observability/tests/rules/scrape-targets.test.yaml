@@ -93,57 +93,51 @@ tests:
                 minutes, so its exporter is down or unreachable from Prometheus and its series
                 have gone stale. Read the exporter pod's events and log, or the host's unit for
                 a static target.
+  # These failed scrapes page as AutofixBridgeDown and MonitorBridgeDown.
   - interval: 1m
     input_series:
       - series: 'up{job="autofix-bridge", instance="autofix-bridge.homelab.svc:9183"}'
         values: '1x2 0x20'
+      - series: 'up{job="monitor-bridge", instance="monitor-bridge.homelab.svc:9181"}'
+        values: '1x2 0x20'
     alert_rule_test:
-      - eval_time: 9m
-        alertname: ScrapeTargetDown
-        exp_alerts: []
       - eval_time: 14m
         alertname: ScrapeTargetDown
-        exp_alerts:
-          - exp_labels:
-              job: autofix-bridge
-              instance: autofix-bridge.homelab.svc:9183
-              severity: warning
-              service: autofix-bridge
-            exp_annotations:
-              summary: >-
-                autofix-bridge: Prometheus cannot scrape the target autofix-bridge.homelab.svc:9183.
-              description: >-
-                autofix-bridge.homelab.svc:9183 of job autofix-bridge has failed its scrape for 10
-                minutes, so its exporter is down or unreachable from Prometheus and its series
-                have gone stale. Read the exporter pod's events and log, or the host's unit for
-                a static target.
-  # The exporter's failed scrape. The target carries service=homepage, and the rule's literal replaces it.
+        exp_alerts: []
+  # Every ingress probe fails, which BlackboxExporterDown pages, so neither job of the exporter does.
   - interval: 1m
     input_series:
       - series: 'up{job="blackbox-ingress", instance="blackbox-exporter.homelab.svc:9115", service="homepage", page_tier="critical"}'
         values: '1x2 0x20'
+      - series: 'up{job="blackbox-extra", instance="extra:9115"}'
+        values: '1x2 0x20'
     alert_rule_test:
-      - eval_time: 9m
+      - eval_time: 14m
         alertname: ScrapeTargetDown
         exp_alerts: []
+  # Every blackbox-extra probe fails while the ingress job answers. The target carries
+  # service=homepage, and the rule's literal replaces it.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="blackbox-ingress", instance="blackbox-exporter.homelab.svc:9115"}'
+        values: '1x22'
+      - series: 'up{job="blackbox-extra", instance="extra:9115", service="homepage"}'
+        values: '1x2 0x20'
+    alert_rule_test:
       - eval_time: 14m
         alertname: ScrapeTargetDown
         exp_alerts:
           - exp_labels:
-              job: blackbox-ingress
-              instance: blackbox-exporter.homelab.svc:9115
-              page_tier: critical
+              job: blackbox-extra
+              instance: extra:9115
               severity: warning
               service: blackbox-exporter
             exp_annotations:
-              summary: >-
-                blackbox-ingress: Prometheus cannot scrape the target
-                blackbox-exporter.homelab.svc:9115.
+              summary: 'blackbox-extra: Prometheus cannot scrape the target extra:9115.'
               description: >-
-                blackbox-exporter.homelab.svc:9115 of job blackbox-ingress has failed its scrape
-                for 10 minutes, so its exporter is down or unreachable from Prometheus and its
-                series have gone stale. Read the exporter pod's events and log, or the host's
-                unit for a static target.
+                extra:9115 of job blackbox-extra has failed its scrape for 10 minutes, so its
+                exporter is down or unreachable from Prometheus and its series have gone stale.
+                Read the exporter pod's events and log, or the host's unit for a static target.
   - interval: 1m
     input_series:
       - series: 'up{job="brand-new-exporter", instance="new:9100"}'
@@ -270,18 +264,7 @@ tests:
     alert_rule_test:
       - eval_time: 43m
         alertname: ScrapeTargetDown
-        exp_alerts:
-          - exp_labels:
-              job: flux
-              instance: flux:8080
-              severity: warning
-              service: flux
-            exp_annotations:
-              summary: 'flux: Prometheus cannot scrape the target flux:8080.'
-              description: >-
-                flux:8080 of job flux has failed its scrape for 10 minutes, so its exporter is
-                down or unreachable from Prometheus and its series have gone stale. Read the
-                exporter pod's events and log, or the host's unit for a static target.
+        exp_alerts: []
       - eval_time: 50m
         alertname: ScrapeTargetFlapping
         exp_alerts: []
@@ -293,7 +276,7 @@ tests:
         exp_alerts: []
   # The same outage, then one missed scrape 2 minutes after recovery. The outage and the
   # miss are two 1-to-0 transitions and the average stays under 0.7, but the outage's 10-minute
-  # all-failed window keeps the flap arm quiet, so ScrapeTargetDown's page stays the only one.
+  # all-failed window keeps the flap arm quiet, so the outage's own page stays the only one.
   - interval: 1m
     input_series:
       - series: 'up{job="flux", instance="flux:8080"}'
@@ -315,18 +298,7 @@ tests:
     alert_rule_test:
       - eval_time: 41m
         alertname: ScrapeTargetDown
-        exp_alerts:
-          - exp_labels:
-              job: flux
-              instance: flux:8080
-              severity: warning
-              service: flux
-            exp_annotations:
-              summary: 'flux: Prometheus cannot scrape the target flux:8080.'
-              description: >-
-                flux:8080 of job flux has failed its scrape for 10 minutes, so its exporter is
-                down or unreachable from Prometheus and its series have gone stale. Read the
-                exporter pod's events and log, or the host's unit for a static target.
+        exp_alerts: []
       - eval_time: 55m
         alertname: ScrapeTargetFlapping
         exp_alerts: []
