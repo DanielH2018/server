@@ -11,7 +11,7 @@ imports it.
 """
 
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path as _Path
 
@@ -42,9 +42,6 @@ class Value:
 
 
 CARDINALS = "zero one two three four five six seven eight nine ten".split()
-ORDINALS = (
-    "zeroth first second third fourth fifth sixth seventh eighth ninth tenth".split()
-)
 
 
 def one(values: Iterable, where: str) -> str:
@@ -119,33 +116,6 @@ def metrics_port(name: str) -> Reader:
     return lambda path: one(
         [scrape["port"] for scrape in _service(path, name)["metrics"]], name
     )
-
-
-def dependents(name: str) -> Reader:
-    return lambda path: cardinal(
-        str(sum(name in (e.get("depends_on") or []) for e in k8s_services(path)))
-    )
-
-
-def staged_paths(script: str) -> list[str]:
-    """The paths the docs-refresh cron's one `git add` command names.
-
-    The command may run over several lines that end in a backslash. A comment that
-    mentions `git add` is no command.
-    """
-    lines = [line.strip() for line in script.splitlines()]
-    starts = [i for i, line in enumerate(lines) if line.startswith("git add ")]
-    assert len(starts) == 1, f"expected one `git add` command, found {len(starts)}"
-    words: list[str] = []
-    for line in lines[starts[0] :]:
-        words += line.removesuffix("\\").split()
-        if not line.endswith("\\"):
-            break
-    return words[2:]
-
-
-def staged_count(words: Sequence[str], offset: int = 0) -> Reader:
-    return lambda script: words[len(staged_paths(script.read_text())) + offset]
 
 
 def rows(by_source: dict[str, list[tuple[str, str, Reader]]]) -> tuple[Value, ...]:

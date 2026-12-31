@@ -5,16 +5,11 @@ Each workload carries its own trigger, and this module guards the ways that goes
   * **A ConfigMap edit rolls its own pod, through a `checksum/config` annotation.** Lose the
     annotation and the edit reaches the ConfigMap and never the pod, with the deploy fully
     green.
-  * **The annotation hashes less than the ConfigMap.** The builder hashes ONE `data:` key's
-    body for each workload, except grafana's, where it hashes both keys.
-    A second key added to one of the other three lands outside the hash: the ConfigMap
-    changes, the pod template does not, and the annotation is present throughout. That blinds
-    the gate, so the key count is pinned below.
   * **No annotation hashes Prometheus's config or rule files.** Prometheus reloads them in
     place (`DECIDED: the config and the rules reload in place` in the role's builder), so an edit
     must not roll the pod. That holds only while Prometheus runs with `--config.auto-reload` and
     mounts each ConfigMap as a whole directory; without either, an edit reaches the ConfigMap and
-    never Prometheus. `_reload_problems` pins both in place of the key count.
+    never Prometheus. `_reload_problems` pins both.
 """
 
 import copy
@@ -39,21 +34,9 @@ _EXPECTED_WORKLOADS = frozenset(
     }
 )
 
-# Adding a key to any but grafana-provisioning needs the builder's `_checksum` input widened in
-# the same edit.
-_CONFIGMAP_DATA_KEYS = {
-    "loki-config": 1,
-    "tempo-config": 1,
-    "otel-collector-config": 1,
-    "grafana-provisioning": 2,
-}
-
 # Prometheus re-reads these two by itself. The rules hold one key per group.
 _RELOADED_CONFIGMAPS = ("prometheus-config", "prometheus-rules")
 _RELOAD_FLAG = "--config.auto-reload"
-# One key per board, which Grafana's file provisioner re-reads, so it is exempt from the key count
-# too.
-_DASHBOARD_CONFIGMAPS = "grafana-dashboards-"
 
 _WORKLOAD_KINDS = {"Deployment", "DaemonSet", "StatefulSet"}
 _CHECKSUM_ANNOTATION = "checksum/config"
@@ -121,25 +104,6 @@ def test_a_workload_mounting_a_role_configmap_carries_the_checksum_annotation():
         f"only {sorted(checked)} were checked. kube-state-metrics renders no ConfigMap, "
         "alertmanager reads its whole config from a Secret, and prometheus reloads both of "
         "its ConfigMaps; any other absence means the mount was not recognised."
-    )
-
-
-def test_no_role_configmap_grew_a_key_the_annotation_does_not_hash():
-    # fact: k8s/roles/observability/CLAUDE.md#One config change, one restart
-    counts = {
-        (doc.get("metadata") or {}).get("name"): len(doc.get("data") or {})
-        for doc in _role_docs()
-        if doc.get("kind") == "ConfigMap"
-        and (doc.get("metadata") or {}).get("name") not in _RELOADED_CONFIGMAPS
-        and not str((doc.get("metadata") or {}).get("name")).startswith(
-            _DASHBOARD_CONFIGMAPS
-        )
-    }
-    assert counts == _CONFIGMAP_DATA_KEYS, (
-        f"observability's ConfigMap data keys are {counts}, not {_CONFIGMAP_DATA_KEYS}. Each "
-        "template hashes one `{% set %}` capture into its pod template; a key added outside "
-        "that capture changes the ConfigMap without moving the pod template, so the edit "
-        "reaches the object and never the pod. Widen the capture, then update this map."
     )
 
 

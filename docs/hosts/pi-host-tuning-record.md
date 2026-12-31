@@ -125,7 +125,8 @@ same for `timeout`, which prints `300`. daniel-pi0 also needs `dtparam=watchdog=
 Each apt timer runs at one quiet time, up to 10 minutes late. Ubuntu's default fires the update
 twice a day at any hour, and each run is a burst this host cannot spare.
 
---8<-- "assets/generated/fragments/pi-apt-timers.md"
+The drop-ins `apt-daily-quiet-hour.conf` and `apt-daily-upgrade-quiet-hour.conf` in
+`hosts/components/pi-tuning/templates/` set the two times.
 
 Separately, `homelab-updater` installs the homelab packages whenever a new version is published.
 
@@ -278,12 +279,12 @@ Step 4 of `hosts/bootstrap-host.sh` does this once, and it persists on a running
 - **Masked:** `rsyslog.service`, because journald is the log of record, and `wpa_supplicant.service`,
   because the Pi is wired. A mask survives a package update. `hosts/daniel-pi0/package.yml` lists no
   `rsyslog-filter` component. Add it if you unmask rsyslog.
-- **Removed:** rsyslog's text logs, and `/var/log/aide/aide.log` in step 7.
+- **Removed:** rsyslog's text logs.
 
 To purge `appstream` by hand on a Pi that is already up:
 
 ```zsh
-ssh -t ubuntu@10.0.0.139 'sudo apt-get purge -y -o DPkg::Lock::Timeout=600 appstream'
+ssh -t daniel-pi0 'sudo apt-get purge -y -o DPkg::Lock::Timeout=600 appstream'
 ```
 
 ## Why it works this way

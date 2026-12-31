@@ -6,7 +6,7 @@ nothing else upgrades k3s. The decision is
 `docs/adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md`.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=system-upgrade` gates the rollout
 - **Images:** `rancher/system-upgrade-controller` (`system_upgrade_controller_image`), `python`
   (`k8s_python_image`)
@@ -50,7 +50,7 @@ nothing else upgrades k3s. The decision is
   in `defaults/main.yml`), because its render holds the Plan CRD and
   `scripts/renderer/tests/bundle/test_renderer_crd_census.py` refuses a CRD under prune. A Plan
   removed from the render stays live until the operator deletes it (**operator-only**):
-  `kubectl -n system-upgrade delete plan <name>`.
+  `sudo k3s kubectl -n system-upgrade delete plan <name>`.
 - **The tag is forward-only** (`flux_forward_only: true`). A failed or timed-out revision holds
   without a reset, so `promote` never lowers the Plans below a version a node already runs.
 - **The Kustomization judges the Plans.** `flux_health_check_exprs` and `flux_timeout` in
@@ -89,6 +89,22 @@ nothing else upgrades k3s. The decision is
   the mismatch red case, and
   `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`
   holds the census.
+
+## After a change to the API paths the gates read, the operator checks the ServiceAccount
+
+SUC's `prepare` container reads the API as the `k3s-plan` ServiceAccount. Impersonating it needs
+more than the read-only account holds, so these are **operator-only**. Each must print `yes`.
+The list is the API paths `hosts/lib/k3s_gates.py` reads in its two `prepare` modes. No check
+holds it, so a change to those paths updates it by hand.
+
+```bash
+cd /home/ubuntu/server && sudo k3s kubectl auth can-i list volumes.longhorn.io --as=system:serviceaccount:system-upgrade:k3s-plan
+cd /home/ubuntu/server && sudo k3s kubectl auth can-i list backups.longhorn.io --as=system:serviceaccount:system-upgrade:k3s-plan
+cd /home/ubuntu/server && sudo k3s kubectl auth can-i list nodes --as=system:serviceaccount:system-upgrade:k3s-plan
+cd /home/ubuntu/server && sudo k3s kubectl auth can-i get deployments.apps/coredns --as=system:serviceaccount:system-upgrade:k3s-plan -n kube-system
+cd /home/ubuntu/server && sudo k3s kubectl auth can-i get leases.coordination.k8s.io/kube-controller-manager --as=system:serviceaccount:system-upgrade:k3s-plan -n kube-system
+cd /home/ubuntu/server && sudo k3s kubectl auth can-i get plans.upgrade.cattle.io/k3s-server --as=system:serviceaccount:system-upgrade:k3s-plan
+```
 
 ## Autonomous-role contract
 

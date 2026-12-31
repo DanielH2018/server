@@ -4,16 +4,13 @@
 list in `k8s/roles/littlelink/builder.py:page_env`: the name, bio, avatar and buttons.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=littlelink` gates the rollout
 - **Image:** `ghcr.io/timothystewart6/littlelink-server` (`littlelink_k8s_image`)
 - **Route:** `www.<domain>` · `www.local.<domain>`, no Authelia
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Its rollout.** The Kustomization's `wait` holds the rollout.
-  `k8s_autodeploy` gates no apply: Flux applies every merged change. It still
-  decides whether Renovate automerges the image bump.
 - **Digest-pinned** so a k8s rollout re-pull can't silently change what
   runs; the `:latest` tag is kept alongside the digest so Renovate's `k8s-defaults` manager
   still tracks it.

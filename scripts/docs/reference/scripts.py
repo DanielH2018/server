@@ -2,8 +2,8 @@
 """Generate docs/reference/scripts.md — every script you run and what it is for.
 
 WHY THIS PAGE IS GENERATED. Every script in scripts/ already carries a module docstring that
-says what it does — several with a `Usage::` block. A hand-written index of them is stale the
-day someone adds one. The docstrings already ARE the documentation; this assembles them.
+says what it does. A hand-written index of them is stale the day someone adds one. The
+docstrings already ARE the documentation; this assembles them.
 
 A module that is only imported gets no row. Nobody runs it, and those rows were most of the
 page.
@@ -20,10 +20,10 @@ which is worse than a visible gap.
 
 HOW EACH SCRIPT IS RUN IS DERIVED, NOT DECLARED. A hand-kept list of "these ones are
 automated" is stale the first time someone adds a cron. The tree already says how every
-script is reached: `prek.toml` names the commit gates, the host components' timers name the
-scheduled ones, the workflows name the CI ones, and the import graph names the modules that
-are libraries rather than entry points. `lib.script_classify.classify()` reads those, so
-the page cannot drift from the tree. The classifier is `lib/script_classify.py`; this file
+script is reached: `prek.toml` names the commit gates, the host components' units and
+timers name the unattended ones, the workflows name the CI ones, and the import graph names
+the modules that are libraries rather than entry points. `lib.script_classify.classify()`
+reads those, so the page cannot drift from the tree. The classifier is `lib/script_classify.py`; this file
 assembles its answers into the page.
 
 THE TESTS COLUMN NAMES ONLY A DIRECT TEST. A `test_<name>.py` in the script's `tests/` sibling
@@ -37,8 +37,7 @@ acted on. An empty cell therefore means "no test named after it", not "nothing
 exercises it".
 
 WHAT IT CANNOT DECIDE. Whether a script is safe to run. The summary is whatever its author
-wrote, and nothing here judges blast radius — `docs/reference/crons.md` does that for the
-scheduled ones.
+wrote, and nothing here judges blast radius.
 
 Usage::
 
@@ -58,8 +57,6 @@ from lib.docs_provenance import md_cell as _md_cell
 from lib.exit_codes import CONTRACTS as _EXIT_CONTRACTS, contract as _exit_contract
 from lib.repo_paths import REPO, SCRIPTS
 from lib.script_classify import RUNS, candidates, classify
-
-_USAGE_RE = re.compile(r"^Usage::\s*$", re.MULTILINE)
 
 # The Directory cell of a script that sits directly in scripts/ rather than in a subdirectory.
 TOP_LEVEL = "(top level)"
@@ -96,23 +93,6 @@ def _shell_docstring(path: Path) -> str:
     return "\n".join(lines)
 
 
-def _usage(doc: str) -> str:
-    """The indented block after a `Usage::` marker, dedented. Empty when absent."""
-    match = _USAGE_RE.search(doc)
-    if not match:
-        return ""
-    block = []
-    for line in doc[match.end() :].splitlines():
-        if not line.strip():
-            if block:
-                break
-            continue
-        if not line.startswith((" ", "\t")):
-            break
-        block.append(line.strip())
-    return "\n".join(block)
-
-
 def _exit_codes_cell(rel_path: str) -> str:
     """The codes `rel_path` declares in `lib.exit_codes`, or "" when it declares none.
 
@@ -146,11 +126,11 @@ def build_rows(
         if path.suffix == ".py":
             doc = _python_docstring(path)
             if doc is None:
-                summary, usage = f"({path.name} could not be parsed)", ""
+                summary = f"({path.name} could not be parsed)"
             elif not doc.strip():
-                summary, usage = "(no module docstring)", ""
+                summary = "(no module docstring)"
             else:
-                summary, usage = doc.strip().splitlines()[0].strip(), _usage(doc)
+                summary = doc.strip().splitlines()[0].strip()
         else:
             doc = _shell_docstring(path)
             # First NON-EMPTY line: two scripts open `#!`, then a bare `#`.
@@ -158,7 +138,6 @@ def build_rows(
             summary = lines[0].strip() if lines else "(no leading comment)"
             # Two of them open "name.sh — what it does"; the name is already the row label.
             summary = re.sub(rf"^{re.escape(path.name)}\s+[—-]\s*", "", summary)
-            usage = _usage(doc)
 
         # A `*_lib` module is tested in the entrypoint's `tests/`, possibly prefixed with the
         # package name less `_lib`; the bare name is tried first.
@@ -186,7 +165,6 @@ def build_rows(
                 "path": str(path.relative_to(scripts.parent)),
                 "directory": within[0] if len(within) > 1 else TOP_LEVEL,
                 "summary": summary,
-                "usage": usage,
                 "tests": test,
                 "run": run,
                 "evidence": evidence,
@@ -199,8 +177,8 @@ def build_rows(
 def render_markdown(rows: list[dict[str, str]]) -> str:
     """Render `rows` as the "Scripts" reference page, grouped by how each script is run.
 
-    Splits the rows into scheduled / gate / adhoc sections and appends a usage block for each
-    of those scripts that documents its own invocation. A `library` row is only counted.
+    Splits the rows into adhoc / scheduled / gate sections, the ones a person runs first.
+    A `library` row is only counted.
 
     Args:
         rows: Script rows as returned by `build_rows`.
@@ -225,8 +203,9 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
     )
     parts.append(
         "The sections below split them by **how each one is run**, which is derived from the "
-        "tree rather than declared: a timer, a `prek.toml` entry, a workflow step, a Claude "
-        "hook, a role's template or file, or another script that runs it. The *Reached by* "
+        "tree rather than declared: a host unit or timer, a `prek.toml` entry, a workflow "
+        "step, a Claude hook, a role's or host component's template or file, or another script "
+        "that runs it. The *Reached by* "
         "column is the evidence, so a wrong answer is a wrong answer about a real file. The "
         "filter bar above the first table narrows all three at once: by section, by "
         "directory, or by any text in a row. A header click sorts by that column.\n"
@@ -234,8 +213,8 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
     parts.append(
         '!!! note "What this page does not tell you"\n'
         "    Whether a script is safe to run. The summary is whatever its author wrote, and "
-        "nothing here judges blast radius. For the ones that run unattended, and which of "
-        "those change state, see [Scheduled jobs](crons.md).\n"
+        "nothing here judges blast radius. For when the unattended ones run, see "
+        "[Scheduled jobs](crons.md).\n"
     )
     parts.append(
         '!!! note "Where the Tests column looks"\n'
@@ -250,9 +229,9 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
         "anything reaches it.\n"
     )
     for kind, heading in (
+        ("adhoc", "Run by hand"),
         ("scheduled", "Run automatically, on a schedule"),
         ("gate", "Run automatically, on a commit, CI run, deploy or session"),
-        ("adhoc", "Run by hand"),
     ):
         section = by_run[kind]
         parts.append(f"\n## {heading}\n")
@@ -289,18 +268,6 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
                 f"| {code.value} | `{code.const}` | {_md_cell(code.meaning)} | "
                 f"{_md_cell(code.remedy) or '—'} |"
             )
-
-    documented = [r for r in listed if r["usage"]]
-    parts.append(
-        f"\n## Usage\n\n{len(documented)} script(s) document how to invoke themselves. "
-        "The rest take `--help`, which every catalogued entry point answers with exit 0 "
-        "(`scripts/lib/tests/script_census/test_entry_points_answer_help.py`).\n"
-    )
-    for row in documented:
-        parts.append(f"\n### `{row['path']}`\n")
-        parts.append("```")
-        parts.append(row["usage"])
-        parts.append("```")
 
     return "\n".join(parts).rstrip("\n") + "\n"
 

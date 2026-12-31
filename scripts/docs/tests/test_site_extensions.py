@@ -5,6 +5,7 @@
 renders as running text.
 """
 
+import json
 import re
 import shutil
 import subprocess
@@ -13,8 +14,8 @@ from urllib.parse import urljoin, urlsplit
 
 import pytest
 
-from docs import _repo_links
-from lib.doc_freshness import hand_written_pages
+from docs import _repo_links, build_docs
+from docs._page_freshness import is_hand_written
 from lib.facts.citations import tracked_files
 from lib.git_testing import commit, init_repo
 from lib.repo_paths import REPO
@@ -35,8 +36,8 @@ def _items_shown_as_text(page: str) -> list[str]:
 
 
 @pytest.fixture(scope="module")
-def site(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
-    """Site-relative URL path -> HTML, from a build of this checkout's pages.
+def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The site directory of a build of this checkout's pages.
 
     Zensical refuses a docs directory outside the folder that holds its config, and both extensions
     read git. The build therefore runs in a copy that is a repo of its own, which also leaves the
@@ -56,8 +57,13 @@ def site(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
         check=False,
     )
     assert built.returncode == 0, built.stderr
-    pages = (root / "site").rglob("*.html")
-    return {_url(page.relative_to(root / "site")): page.read_text() for page in pages}
+    return root / "site"
+
+
+@pytest.fixture(scope="module")
+def site(built: Path) -> dict[str, str]:
+    """Site-relative URL path -> HTML."""
+    return {_url(p.relative_to(built)): p.read_text() for p in built.rglob("*.html")}
 
 
 def _url(page: Path) -> str:
@@ -90,18 +96,37 @@ def test_every_repo_path_link_reaches_a_page_and_its_anchor(
     assert not dead
 
 
-def test_every_hand_written_page_carries_its_freshness_footer(
+def test_every_hand_written_page_ends_with_the_date_of_its_last_change(
     site: dict[str, str],
 ) -> None:
-    stamped = sum('class="doc-freshness"' in page for page in site.values())
-    excluded = ("docs/internal/", "docs/adr/template.md")
+    stamped = sum(
+        '<p class="doc-freshness">Last content change: 2' in page
+        for page in site.values()
+    )
+    unbuilt = ("internal/", "assets/", "adr/template.md")
+    uris = [p.removeprefix("docs/") for p in tracked_files(REPO, ["docs/*.md"])]
     written = [
-        page
-        for page in hand_written_pages(REPO, tracked_files(REPO))
-        if not page.startswith(excluded)
+        uri
+        for uri in uris
+        if not uri.startswith(unbuilt)
+        and is_hand_written(uri, (REPO / "docs" / uri).read_text())
     ]
-    assert "docs/index.md" in written
+    assert "index.md" in written
     assert stamped == len(written)
+
+
+def test_the_search_returns_every_sidebar_page_and_no_other(built: Path) -> None:
+    """The file's shape is Zensical's own, so an upgrade that changes it fails here."""
+    listed = build_docs.sidebar_urls()
+
+    def pages() -> set[str]:
+        items = json.loads((built / "search.json").read_text())["items"]
+        return {item["location"].partition("#")[0] for item in items}
+
+    assert "claude/claude-tooling/" in pages() - listed
+    build_docs.search_the_sidebar(built)
+    assert {"", "adr/", "recovery/break-glass/"} <= listed
+    assert pages() == {url for url in listed if not url.startswith("https:")}
 
 
 def test_a_list_after_a_blank_line_is_clean() -> None:

@@ -35,6 +35,8 @@ Accepted on 2026-10-31. One of its reasons no longer holds, as *What changed sin
   `high` counter is not the signal, because healthy batches raise it every week.
 - **The limits did not change.** Without `MemoryHigh`, a stall becomes an OOM kill that loses the
   batch's work. A higher one spends daniel-box's headroom.
+- **daniel-pi5 is not the third node that reopens this.** It joined the cluster on 2026-12-25.
+  Its taint keeps other pods off it, so it adds no room for batches, and the decision stands.
 
 ## Context
 
@@ -98,7 +100,7 @@ normal batch. When a limit fires, `place status` names the unit's systemd `Resul
 
 Reopen this record when one of these holds:
 
-- A third node joins the cluster.
+- A third node that can run batches joins the cluster.
 - `placement.py` and `launch_gates.py` become the most-changed files in `fanout_lib` over 90 days.
 - Batches need a clean, throwaway environment, for example for a repo the operator does not trust.
 - Waiting batches outgrow what `cc-wait fanout-headroom` handles.
