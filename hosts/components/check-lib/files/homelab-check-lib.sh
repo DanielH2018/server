@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Shared host-check helpers for every host's checks. The check-lib and pi-heartbeats components
-# ship it as /usr/lib/homelab/homelab-check-lib.sh; sourced, not executed directly.
+# Shared host-check helpers for every host's checks. The check-lib component ships it as
+# /usr/lib/homelab/homelab-check-lib.sh; sourced, not executed directly.
 #
 # Consumers source it with `|| exit 1`, so a host that misses it fails its check loudly instead of
 # reporting green. The files it writes follow the producer metric contract
