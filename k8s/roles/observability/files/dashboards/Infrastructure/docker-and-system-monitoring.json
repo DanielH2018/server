@@ -15,7 +15,7 @@
       }
     ]
   },
-  "description": "A simple overview of the most important Docker host and container metrics. (cAdvisor/Prometheus)",
+  "description": "A simple overview of the most important host and container metrics. (cAdvisor/Prometheus)",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -110,7 +110,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Containers running on daniel-box and daniel-server. daniel-pi0's Docker containers are not counted.",
+      "description": "Containers running on daniel-box and daniel-server.",
       "fieldConfig": {
         "defaults": {
           "mappings": [],
@@ -714,21 +714,6 @@
         "overrides": [
           {
             "matcher": {
-              "id": "byName",
-              "options": "{id=\"/\",instance=\"cadvisor:8080\",job=\"prometheus\"}"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "#BA43A9",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
               "id": "byType",
               "options": "time"
             },
@@ -955,66 +940,6 @@
         "overrides": [
           {
             "matcher": {
-              "id": "byName",
-              "options": "Belegete Festplatte"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "#BF1B00",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Free Disk Space"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "#7EB26D",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Used Disk Space"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "#7EB26D",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "{}"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "#BF1B00",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
               "id": "byType",
               "options": "time"
             },
@@ -1124,21 +1049,6 @@
           "unit": "bytes"
         },
         "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Unavailable Memory"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "#7EB26D",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
           {
             "matcher": {
               "id": "byType",
@@ -1323,6 +1233,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "description": "A pod on the host's own network is left out, because its counters are the whole host's traffic. Network Traffic above has the hosts.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1411,14 +1322,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(container_network_receive_bytes_total{container=\"\", pod!=\"\"}[$__rate_interval])) by (namespace, pod)",
+          "expr": "sum(rate(container_network_receive_bytes_total{container=\"\", pod!=\"\"}[$__rate_interval])) by (namespace, pod) unless on (namespace, pod) kube_pod_info{host_network=\"true\"}",
           "intervalFactor": 2,
           "legendFormat": "{{namespace}}/{{pod}}",
           "refId": "A",
           "step": 240
         }
       ],
-      "title": "Received Network Traffic per Container",
+      "title": "Received Network Traffic per Pod",
       "type": "timeseries"
     },
     {
@@ -1426,6 +1337,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "description": "A pod on the host's own network is left out, because its counters are the whole host's traffic. Network Traffic above has the hosts.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1514,14 +1426,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(container_network_transmit_bytes_total{container=\"\", pod!=\"\"}[$__rate_interval])) by (namespace, pod)",
+          "expr": "sum(rate(container_network_transmit_bytes_total{container=\"\", pod!=\"\"}[$__rate_interval])) by (namespace, pod) unless on (namespace, pod) kube_pod_info{host_network=\"true\"}",
           "intervalFactor": 2,
           "legendFormat": "{{namespace}}/{{pod}}",
           "refId": "A",
           "step": 240
         }
       ],
-      "title": "Sent Network Traffic per Container",
+      "title": "Sent Network Traffic per Pod",
       "type": "timeseries"
     },
     {

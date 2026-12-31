@@ -76,8 +76,8 @@ except under `--json` or `--dry-run`.
 `lib/exit_codes.py`'s `CONTRACTS` holds the codes, and `--help` renders them.
 
 `metric` and `loki-query` print a formatted view by default (one `<labels> = <value>`
-line per series; log lines oldest→newest; each value of a stepped query after its UTC
-time) so you don't need to pipe into `python3 -c`
+line per series; log lines oldest→newest, each after its UTC time and, when several apps
+answer, the app's name; each value of a stepped query after its UTC time) so you don't need to pipe into `python3 -c`
 to reshape the JSON — pass `--json` for the raw response.
 
 `ha` is read-only (GET) and authenticates with the SOPS-encrypted claude_ha_token

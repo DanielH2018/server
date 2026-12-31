@@ -1155,7 +1155,7 @@ tests:
   # 180 Jobs an hour fires once it has held 2 hours; 30 an hour never does.
   - interval: 1m
     input_series:
-      - series: 'apiserver_request_total{job="kubernetes-apiserver", resource="jobs", verb="POST", code="201"}'
+      - series: 'apiserver_request_total{job="kubernetes-kubelet", instance="daniel-box", resource="jobs", verb="POST", code="201"}'
         values: '0+3x240'
     alert_rule_test:
       - eval_time: 90m
@@ -1174,7 +1174,7 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'apiserver_request_total{job="kubernetes-apiserver", resource="jobs", verb="POST", code="201"}'
+      - series: 'apiserver_request_total{job="kubernetes-kubelet", instance="daniel-box", resource="jobs", verb="POST", code="201"}'
         values: '0+0.5x240'
     alert_rule_test:
       - eval_time: 200m

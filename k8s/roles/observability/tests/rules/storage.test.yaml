@@ -144,18 +144,14 @@ tests:
         exp_alerts: []
 
   # PVC fullness. `full` is 90% full and fires after the 5m hold. `roomy` is 50% full. `media-data`
-  # is 99% full and excluded. The same claim scraped under two jobs reads once. valheim-server
-  # has 1 GiB free. zot-data's page names zot's retention count.
+  # is 99% full and excluded. valheim-server has 1 GiB free. zot-data's page names zot's
+  # retention count.
   # PVCCoverageShortfall stays quiet with 32 claims.
   - interval: 1m
     input_series:
       - series: 'kubelet_volume_stats_capacity_bytes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="full"}'
         values: '1000x30'
       - series: 'kubelet_volume_stats_available_bytes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="full"}'
-        values: '100x30'
-      - series: 'kubelet_volume_stats_capacity_bytes{job="kubernetes-apiserver", namespace="homelab", persistentvolumeclaim="full"}'
-        values: '1000x30'
-      - series: 'kubelet_volume_stats_available_bytes{job="kubernetes-apiserver", namespace="homelab", persistentvolumeclaim="full"}'
         values: '100x30'
       - series: 'kubelet_volume_stats_capacity_bytes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="roomy"}'
         values: '1000x30'
@@ -270,7 +266,7 @@ tests:
   # The claim census with one claim reporting: PVCCoverageShortfall fires and names the count.
   - interval: 1m
     input_series:
-      - series: 'kubelet_volume_stats_capacity_bytes{job="kubernetes-apiserver", namespace="homelab", persistentvolumeclaim="a"}'
+      - series: 'kubelet_volume_stats_capacity_bytes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="a"}'
         values: '1x30'
     alert_rule_test:
       - eval_time: 16m
@@ -352,7 +348,7 @@ tests:
   # case is no input at all: the bridge reads it as UP, so nothing fires.
   - interval: 1m
     input_series:
-      - series: 'apiserver_storage_size_bytes{job="kubernetes-apiserver", storage_cluster_id="etcd-0"}'
+      - series: 'apiserver_storage_size_bytes{job="kubernetes-kubelet", storage_cluster_id="etcd-0"}'
         values: '1932735283x30'
       - series: 'apiserver_storage_size_bytes{job="kubernetes-kubelet", storage_cluster_id="etcd-0"}'
         values: '1932735283x30'
@@ -375,7 +371,7 @@ tests:
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#etcddbnearquota
   - interval: 1m
     input_series:
-      - series: 'apiserver_storage_size_bytes{job="kubernetes-apiserver", storage_cluster_id="etcd-0"}'
+      - series: 'apiserver_storage_size_bytes{job="kubernetes-kubelet", storage_cluster_id="etcd-0"}'
         values: '1073741824x30'
     alert_rule_test:
       - eval_time: 20m

@@ -833,6 +833,7 @@
             "uid": "prometheus"
           },
           "decimals": 1,
+          "description": "Lines that a parser step did not take, per step. This is not a count of faults: a step passes on every line that another step is meant to read.",
           "fieldConfig": {
             "defaults": {
               "custom": {
@@ -889,7 +890,7 @@
               "refId": "A"
             }
           ],
-          "title": "Parsers nok",
+          "title": "Parsers, line passed on",
           "transparent": true,
           "type": "timeseries"
         }

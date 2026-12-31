@@ -132,21 +132,6 @@ k8s_default_limitrange:
 k3s_audit_log_enabled: true
 k3s_audit_log_dir: /var/lib/rancher/k3s/server/logs
 k3s_audit_log_path: "{{ k3s_audit_log_dir }}/audit.log"
-# Embedded etcd's metrics endpoint. Global because two planes read it: the k3s-server component
-# puts `etcd-expose-metrics` in k3s's config drop-in, and observability's prometheus.yml.j2 gates
-# its `etcd` scrape job on the same value.
-#
-# k3s serves etcd metrics on 2381 either way. The flag moves the bind from 127.0.0.1 to
-# 0.0.0.0, because Prometheus scrapes from the pod network and cannot reach a loopback-bound
-# port. The endpoint is plain HTTP with no auth, behind the host's default-deny UFW policy. It
-# exposes counters and latencies, never key material or object data.
-#
-# A change takes effect when the next `homelab-k3s-restart` window restarts k3s.
-#
-# DECIDED: off, and the DB-size risk is covered by a proxy instead. The flag opens an
-# unauthenticated :2381, and the `EtcdDBNearQuota` rule reads the DB size without it, from
-# `apiserver_storage_size_bytes`.
-k3s_etcd_expose_metrics: false
 # Post-rollout hold: `rollout status` passes on readiness alone, hiding a liveness crashloop.
 # Must exceed a probe's initialDelaySeconds + failureThreshold x periodSeconds (slowest ~35s).
 k8s_rollout_stabilise_seconds: 60
