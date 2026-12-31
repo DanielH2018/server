@@ -56,14 +56,18 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   `DNSMASQ_USER=root` runs FTL as root. The operator ruled on 2026-12-17 that FTL, the
   network-facing DNS parser, does not run as root, so the root stays writable; its call
   site's `writable_root` records that ruling.
-- **`templates/config/pihole-unbound.conf.j2` is unbound's whole configuration.** It replaces
-  the image's `unbound.conf`, so an option the image adds later reaches these pods only through
-  this template. unbound reads the image's own root hints and trust anchor in `/var/unbound`, so
-  an image bump is what refreshes them. The anchor is a `trust-anchor-file`, which unbound never
-  writes. A root key that ICANN introduces is therefore trusted only from an image built after
-  it: check that the pinned image's `root.key` names it before the root zone signs with it. The
-  `pihole-unbound-checks-signatures-without-writing` row of
-  `tests/k8s/rendered_properties/_config_property_rows.py` holds the anchor.
+- **unbound's run directory is a seeded emptyDir.** unbound rewrites its RFC 5011 trust anchor
+  in `/var/unbound` after each root-key probe and calls `fatal_exit` when it cannot. The
+  emptyDir hides the image's root hints and anchor, and the `scratch` image has no `cp`, so the
+  `unbound-seed` init container, on the pihole image, copies the role's
+  `k8s/roles/pihole/files/unbound/named.root` and
+  `k8s/roles/pihole/files/unbound/root-trust-anchor.ds` in from `pihole-dns-config`. Refresh
+  the hints when internic publishes a new `named.root`, and the anchor when IANA's
+  `root-anchors.xml` adds or retires a root KSK: a pod start seeds from these copies, not from
+  the image, so an image bump never refreshes them. The copy is `cp -f`, because a node crash
+  makes the same pod seed again, over an anchor that unbound's uid owns. The
+  `unbound-run-dir-is-a-seeded-emptydir` row of
+  `tests/k8s/rendered_properties/_volume_property_rows.py` holds both mounts and the `-f`.
 - **`pihole_k8s_dns_cluster_ip` is a pinned ClusterIP**, immutable once bound — cluster DNS
   forwards there rather than to the LAN VIP, since the VIP is subject to
   `externalTrafficPolicy: Local`. Recreating the Service needs a new address chosen deliberately.

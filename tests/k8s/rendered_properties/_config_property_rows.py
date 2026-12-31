@@ -215,31 +215,15 @@ def _local_wildcard_offence(role: str, data: dict) -> str | None:
 _PIHOLE_WILDCARD = "address=/local.example.com/10.0.0.2\nlocal=/local.example.com/\n"
 
 
-def _unbound_options(data: dict) -> dict[str, str]:
-    return {
-        name: value.strip()
-        for name, _, value in (
-            line.partition(":")
-            for line in map(str.strip, data.get("unbound.conf", "").splitlines())
-            if ":" in line and not line.startswith("#")
-        )
-    }
-
-
-def _unbound_anchor_offence(role: str, data: dict) -> str | None:
-    options = _unbound_options(data)
-    if "auto-trust-anchor-file" in options:
-        return "`auto-trust-anchor-file` is rewritten in place, and unbound's root is read-only"
-    if "trust-anchor-file" not in options:
-        return "no `trust-anchor-file`, so unbound accepts a forged answer"
-    return None
-
-
 def _unbound_recovery_offence(role: str, data: dict) -> str | None:
-    options = _unbound_options(data)
+    options = dict(
+        line.split(":", 1)
+        for line in map(str.strip, data.get("my_settings.conf", "").splitlines())
+        if ":" in line and not line.startswith("#")
+    )
     if int(options.get("infra-host-ttl", "900")) > 60:
         return "`infra-host-ttl` is over 60s, so unbound skips a recovered server for longer"
-    if options.get("infra-keep-probing", "no") != "yes":
+    if options.get("infra-keep-probing", "no").strip() != "yes":
         return (
             "`infra-keep-probing` is not `yes`, so unbound stops probing a dead server"
         )
@@ -410,29 +394,11 @@ CONFIG_PROPERTIES = (
         ),
         select=_pihole_dns_config,
         offence=_unbound_recovery_offence,
-        red=("pihole", {"unbound.conf": "server:\n    infra-keep-probing: yes\n"}),
-        green=("pihole", {"unbound.conf": _UNBOUND_RECOVERS}),
-        more_red=(("pihole", {"unbound.conf": "server:\n    infra-host-ttl: 60\n"}),),
-        must_find=frozenset({"pihole-dns-config"}),
-    ),
-    Property(
-        name="pihole-unbound-checks-signatures-without-writing",
-        reason=(
-            "unbound validates DNSSEC only with a trust anchor, and says nothing when it has "
-            "none. With `auto-trust-anchor-file` it calls `fatal_exit` when it cannot rewrite "
-            "the anchor after a root-key probe. Both render green."
+        red=("pihole", {"my_settings.conf": "server:\n    infra-keep-probing: yes\n"}),
+        green=("pihole", {"my_settings.conf": _UNBOUND_RECOVERS}),
+        more_red=(
+            ("pihole", {"my_settings.conf": "server:\n    infra-host-ttl: 60\n"}),
         ),
-        select=_pihole_dns_config,
-        offence=_unbound_anchor_offence,
-        red=(
-            "pihole",
-            {"unbound.conf": 'server:\n    auto-trust-anchor-file: "root.key"\n'},
-        ),
-        green=(
-            "pihole",
-            {"unbound.conf": 'server:\n    trust-anchor-file: "root.key"\n'},
-        ),
-        more_red=(("pihole", {"unbound.conf": "server:\n"}),),
         must_find=frozenset({"pihole-dns-config"}),
     ),
     Property(
