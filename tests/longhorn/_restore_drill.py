@@ -236,8 +236,8 @@ def harness(
 ) -> Harness:
     """A rendered drill plus a runner: `run(argv, env=..., restore=...)` -> CompletedProcess.
 
-    `actual_sizes` overrides a volume's `status.actualSize`, which the empty-content waiver reads
-    to decide whether a declared-empty volume is still empty. `no_pvc` names the volumes whose
+    `actual_sizes` overrides a volume's `status.actualSize`, which the size cap
+    reads. `no_pvc` names the volumes whose
     `kubernetesStatus.pvcName` is empty. `labels` gives a volume its label keys in place of
     the `default` group label. `cm=False` leaves the stamp ConfigMap absent. `on_r2` names the
     volumes whose backups go to R2 instead of B2, and `backup_sizes` overrides a backup's size.

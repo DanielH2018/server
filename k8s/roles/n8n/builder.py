@@ -213,7 +213,6 @@ def deployment(ctx: Context) -> Manifest:
             # and a Memory medium would charge it to the memory limit.
             {"name": "n8n-tmp", "mountPath": "/tmp"},
             {"name": "n8n-data", "mountPath": "/home/node/.n8n"},
-            {"name": "n8n-files", "mountPath": "/files"},
             # n8n's .cache is re-derived (kopia's .cache/ rule).
             {"name": "n8n-cache", "mountPath": "/home/node/.n8n/.cache"},
         ],
@@ -264,12 +263,6 @@ def deployment(ctx: Context) -> Manifest:
                             "name": "n8n-data",
                             "persistentVolumeClaim": {
                                 "claimName": ctx["n8n_k8s_claim"]
-                            },
-                        },
-                        {
-                            "name": "n8n-files",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["n8n_k8s_files_claim"]
                             },
                         },
                         {"name": "n8n-cache", "emptyDir": {}},

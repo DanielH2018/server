@@ -113,22 +113,14 @@ checks the data is real, and tears everything down.
   `tests/longhorn/test_longhorn_restore_drill_state.py::test_a_volume_a_live_run_can_hold_is_not_swept`,
   `tests/longhorn/test_longhorn_restore_drill_state.py::test_a_leftover_that_cannot_be_removed_fails_the_run_before_any_restore`.
 
-## Three bounds: operator pin, empty-restore waiver, one retry
+## Two bounds: operator pin, one retry
 
-- **The drill's three bounds** are an operator pin, an empty-restore waiver with a size ceiling and
-  one retry per failure. A test holds each. ENFORCED:
+- **The drill's two bounds** are an operator pin and one retry per failure. A test holds each. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_operator_pin.py::test_a_pin_drills_that_volume_not_the_rotations_pick`,
-  `tests/longhorn/test_longhorn_restore_drill_empty_waiver.py::test_an_undeclared_volume_that_restores_empty_fails_and_stamps_nothing`,
-  `tests/longhorn/test_longhorn_restore_drill_empty_waiver.py::test_a_filled_declared_volume_fails_and_stamps_nothing`,
   `tests/longhorn/test_longhorn_restore_drill_retry.py::test_a_retry_already_spent_leaves_the_rotation_alone`.
 - **The pin** is `RESTORE_DRILL_PIN` in the container, which `create job` cannot set, so the pinned form
   adds it to a rendered Job. A pinned run ignores the B2 budget, and the scheduled runs later that UTC
   day count it.
-- **A volume that is allowed to be empty** has its name in `k3s_longhorn_restore_drill_empty_ok_pvcs`, in
-  `k8s/roles/longhorn-restore-drill/defaults/main.yml`. The drill then waives its two content
-  assertions for that volume, and checks everything else. The waiver holds only while the source
-  volume's `status.actualSize` stays under `k3s_longhorn_restore_drill_empty_ok_max_actual_bytes`, in
-  the same file. Without that ceiling, an empty restore of a filled volume would count as proven.
 - **A failed attempt is retried on the next run, once per failure.** A failed restore from B2 waits for
   the next UTC day, because B2's daily cap may be what failed it. The `retries.<pvc>` key bounds it: a
   volume that fails its retry waits for its own turn. `LonghornRestoreTestFailed` pages that volume. It

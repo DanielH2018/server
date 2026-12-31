@@ -50,7 +50,7 @@ volume that holds only unwanted data goes to `no-backup`.
 - `home-assistant-config` (daily): `.cache/` is an emptyDir. `hacs_frontend/` stays, because it is
   static.
 - `zigbee2mqtt-data` (daily): `log/` is an emptyDir.
-- `n8n-data`, `n8n-files`: `.cache/` is an emptyDir. The database's write-ahead log (WAL) churn is
+- `n8n-data`: `.cache/` is an emptyDir. The database's write-ahead log (WAL) churn is
   accepted.
 - `karakeep-data`: Karakeep takes no screenshots
   (`CRAWLER_STORE_SCREENSHOT=false`), because screenshots cannot be split from the other assets by

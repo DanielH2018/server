@@ -322,7 +322,7 @@ containers_list:
         from: [karakeep]
         role_owned: true
   - name: n8n
-    weekly_backup_claims: {n8n-data: 0, n8n-files: 5}  # Sun, Fri
+    weekly_backup_claims: {n8n-data: 0}  # Sun
     # The nightly workflow export, so a workflow restores without n8n-data (ADR 0007).
     r2_backup_claims: [n8n-export]
     hostname: "n8n"
