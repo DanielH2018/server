@@ -15,7 +15,7 @@ PUSHED = " ".join(check.SHIPPED.values())
 
 
 def test_a_confined_forwarder_that_pushed_its_line_is_clean():
-    assert check.problems(PUSHED, f"{check.PROFILE} (enforce)\n", HELD) == []
+    assert check.problems(PUSHED, f"{check.PROFILE} (enforce)\n", HELD, "success") == []
 
 
 @pytest.mark.parametrize(
@@ -39,5 +39,10 @@ def test_a_confined_forwarder_that_pushed_its_line_is_clean():
     ],
 )
 def test_a_forwarder_outside_its_sandbox_is_flagged(pushed, label, opened, problem):
-    [found] = check.problems(pushed, label, opened)
+    [found] = check.problems(pushed, label, opened, "success")
     assert problem in found
+
+
+def test_a_forwarder_systemd_had_to_kill_is_flagged():
+    [found] = check.problems(PUSHED, check.PROFILE, HELD, "timeout")
+    assert "'timeout'" in found
