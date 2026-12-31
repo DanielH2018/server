@@ -9,6 +9,7 @@ Run: uv run pytest hosts/lib/tests/components/test_crowdsec_probe_component.py
 
 import re
 
+import _host_packages
 import pytest
 
 from renderer.renderer_lib import host as host_mode
@@ -19,7 +20,7 @@ SCRIPT = "/usr/lib/homelab/crowdsec-edge-probe"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi0")
+    return _host_packages.package("daniel-pi0")
 
 
 def _text(package: host_mode.Package, dst: str) -> str:

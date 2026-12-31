@@ -17,7 +17,8 @@ into `media/music`.
 <!-- /generated_from -->
 
 - **slskd shares nothing.** The operator ruled it on 2026-12-24. The pod names no shared
-  directory and mounts no library path, so `torrents/` is all it reaches of the media volume.
+  directory and mounts no library path, so `torrents/slskd` is all it reaches of the media
+  volume.
   - **It stays off Soulseek's distributed network** (`SLSKD_SLSK_NO_DNET`), which delivers
     and relays strangers' searches. Its own searches do not need it.
   - **The cost:** some Soulseek users refuse an account that shares nothing, so an album only

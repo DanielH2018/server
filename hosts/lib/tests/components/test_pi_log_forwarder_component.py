@@ -22,6 +22,7 @@ from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import _host_packages
 import leakguard
 import pytest
 
@@ -47,7 +48,7 @@ Entry = tuple[dict[str, str], str, str]
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi0")
+    return _host_packages.package("daniel-pi0")
 
 
 def _text(package: host_mode.Package, dst: str) -> str:
@@ -78,7 +79,9 @@ class Loki:
                 pass
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(
+            target=self.server.serve_forever, args=(0.01,), daemon=True
+        ).start()
 
     @property
     def url(self) -> str:

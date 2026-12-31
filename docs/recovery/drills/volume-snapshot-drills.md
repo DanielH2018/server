@@ -77,6 +77,7 @@ resumed `<s>` re-applies whatever `prod` names.
    The field manager keeps each suspend in place through every reconcile of the
    Kustomization that applies the suspended object: the root, and from the flux PR on,
    `flux-deferred`. The root therefore needs no suspend of its own.
+
 2. **Revert the volumes, one run per role.** Run the revert line of each role's block in the
    post, exactly as printed. Each line carries that role's own `digest8` and claims, and the
    script takes one service per run. Do not assemble the line by hand from another role's
@@ -101,6 +102,7 @@ resumed `<s>` re-applies whatever `prod` names.
 
    The snapshot Job for `last-good`'s digest runs again with a fresh token. Then `<s>`
    applies `last-good`'s spec, which restores the replica count.
+
 5. **Clear the hold.** Land the revert of the failed commit. Then clear the hold with
    `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server` and dispatch `promote`
    for the revert, as *Clearing a hold* in `docs/deploy/flux-deploy-plane.md` says.

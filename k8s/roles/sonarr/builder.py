@@ -1,6 +1,4 @@
-"""sonarr's manifests, and the verify and seed Jobs Flux runs in `sonarr-verify`."""
-
-import json
+"""sonarr's manifests, and the verify Job Flux runs in `sonarr-verify`."""
 
 from renderer.builders import edge, servarr, workload
 from renderer.builders.payload import role_scripts
@@ -37,17 +35,16 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def verify(ctx: Context) -> dict[str, list[Manifest]]:
-    """The Jobs of `sonarr-verify`, which Flux applies once `sonarr` is Ready.
+    """The Job of `sonarr-verify`, which Flux applies once `sonarr` is Ready.
 
-    Each Job's spec carries a digest of sonarr's Deployment, so every revision that rolls
+    The Job's spec carries a digest of sonarr's Deployment, so every revision that rolls
     sonarr renames the Job and Flux runs it again.
     """
     digest = digest8([deployment(ctx)])
     return {
         "job.yaml": verify_job(ctx, digest),
-        # No Role: the Jobs read sonarr's API over the pod network and exec into no pod.
+        # No Role: the Job reads sonarr's API over the pod network and execs into no pod.
         "rbac.yaml": [verify_sa(ctx, VERIFY_SA)],
-        "release-profile.yaml": release_profile_job(ctx, digest),
     }
 
 
@@ -107,47 +104,4 @@ def verify_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
             *_api_env(ctx),
             {"name": "SONARR_DEPLOYMENT_DIGEST8", "value": deployment_digest8},
         ],
-    )
-
-
-def release_profile_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
-    """The seed Job that declares the air-date Release Profile and its Auto Tagging rules.
-
-    `files/seed_sonarr_release_profile.py` has the rule and why anime is excluded. The Job
-    changes nothing when the profile already matches.
-
-    Adding a `release_profiles` block to configarr's config would delete this profile.
-
-    DECIDED: this Job owns the profile, not configarr, because configarr refuses a negative
-    `air_date_grace_period`, and the rule needs one.
-    """
-    declaration = {
-        "name": ctx["sonarr_k8s_air_date_profile_name"],
-        "air_date_grace_hours": int(ctx["sonarr_k8s_air_date_grace_hours"]),
-        "excluded_tags": ctx["sonarr_k8s_air_date_excluded_tags"],
-        "excluded_series_types": ctx["sonarr_k8s_air_date_excluded_series_types"],
-    }
-    return digest_job(
-        ctx,
-        "sonarr-release-profile",
-        role_scripts(ctx, "files/seed_sonarr_release_profile.py"),
-        # One retry: a second run reads the profile again and writes only what still
-        # differs. The deadline covers seven API calls of 30s and the helper's 60s of
-        # connect retries, under the 600s every `<tag>-verify` Kustomization waits.
-        {"backoffLimit": 1, "activeDeadlineSeconds": 300},
-        [
-            *_api_env(ctx),
-            {
-                "name": "SONARR_RELEASE_PROFILE",
-                "value": json.dumps(declaration, sort_keys=True),
-            },
-            {"name": "SONARR_DEPLOYMENT_DIGEST8", "value": deployment_digest8},
-        ],
-        sa=VERIFY_SA,
-        container="seed",
-        annotations={
-            "homelab/job-kind": "mutation",
-            "homelab/rerun-safe": "k8s/roles/sonarr/tests/test_seed_sonarr_release_profile.py"
-            "::test_a_second_run_changes_nothing",
-        },
     )

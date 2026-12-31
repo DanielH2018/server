@@ -83,8 +83,8 @@ once a month could go unseen. All three checks passed:
 
 **The `notice_replay` record.** The JSON below is a reconstruction, because `report` cannot re-run
 an earlier window. It was built on 2026-10-17 with `now` pinned to the window's end. It starts at
-the last lock commit before the window, so it counts 358 commits and 9 notices rather than 351 and
-8. The four content-form moves match the graded run exactly.
+the last lock commit before the window, so it counts 358 commits and 9 notices rather than 351
+and 8. The four content-form moves match the graded run exactly.
 
 ```json
 {

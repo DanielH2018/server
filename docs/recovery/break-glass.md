@@ -214,6 +214,7 @@ server. *The offline vault export* below is the operator's export routine.
    The second command checks that the layout holds the pinned digest and names it for
    containerd.
    Source: `docs/recovery/longhorn-disaster-recovery.md` ("The off-site recovery kit").
+
     - **The offline bootstrap files.** Copy `hosts/bootstrap-host.sh` and
       `hosts/keys/homelab-archive-keyring.gpg` from the clone into one directory first, because
       the script reads the keyring beside itself and finds none inside the clone. From that
@@ -414,6 +415,7 @@ reads, so the clone must already hold the re-keyed files.
     ```
 
     Go on only when `sha256sum` prints `OK`, and use the same shell for the next step.
+
 1. From `secrets/`, replace the old key with the fresh one in the list, then in every file the
    old key opens. `rotate` swaps the recipient and gives the file a new data key, as *Changing
    the keys every file is encrypted to* in `docs/deploy/secret-rotation.md` prescribes:
@@ -427,6 +429,7 @@ reads, so the clone must already hold the re-keyed files.
 
     Go on only when `grep -rl <old key> .` prints nothing. Then delete the copy with
     `rm -r "$sops_dir"`.
+
 1. Commit `secrets/.sops.yaml` and the re-encrypted files, merge them through a PR, and pull
    the merge into the clone that the second script run builds from. With GitHub unreachable,
    commit in the clone and follow
@@ -861,6 +864,7 @@ Check these before you start:
 
     Write down the fingerprint the last line prints, because step 8 compares it. The address must equal `server_ip` in `hosts/daniel-pi0/vars.yml`. No package
     pins the address, so correct the router's DHCP reservation if it differs.
+
 4. To create the age key and run the one-time host steps, run the script through `sh`, because
     the boot partition is FAT. It prints the new public key.
 
@@ -895,6 +899,7 @@ Check these before you start:
 
     Wait until `uv run python scripts/diagnostics/probe.py builder` lists a `homelab-daniel-pi0`
     version built from that merge.
+
 6. To install the packages and write the first integrity baselines, run the whole script. It
     takes over an hour on this board. When it stops, read the reason on stderr, fix the cause, and
     run the same command again. A rerun resumes an unfinished baseline.
@@ -915,6 +920,7 @@ Check these before you start:
     `active`.
     The Pi runs no AIDE, so a rebuilt Pi has no `aide.db` and no mask on
     `dailyaidecheck.timer`.
+
 8. To re-pin the host key, first trust it on daniel-box. The `pi-ssh-name` component pins the
     old key in `/etc/ssh/ssh_known_hosts`, and `ssh` refuses a changed key without asking. Run
     `ssh-keygen -R` once for `daniel-pi0` and once for the inventory's `server_ip`. Then run
@@ -928,6 +934,7 @@ Check these before you start:
     comment above it. That value is the repo's one copy of the key. Merge it through a PR.
     The next host package update on daniel-box and daniel-server ships the new
     `/etc/ssh/ssh_known_hosts`. Each other account that has the old key in its `known_hosts`, such as the agent user, needs the same `ssh-keygen -R`.
+
 9. To make the Pi report the applied version, start the updater on the Pi. Only the updater
     writes `homelab_host_applied_info`, and its poll starts it only for a newer publish.
 
@@ -938,6 +945,7 @@ Check these before you start:
     When it fails or logs a hold, read `journalctl -u homelab-updater -u homelab-reconcile`, fix
     the cause, and run `sudo /usr/lib/homelab/homelab-updater --clear-hold --install-newest`. A fix
     that is a newer host package installs by itself.
+
 10. To accept the rebuild, run these reads on daniel-box. An agent can run them.
 
     ```bash
@@ -954,6 +962,7 @@ Check these before you start:
     LAN* in `docs/edge/wireguard-private-homelab-access.md`, with a client config from before the
     rebuild. The encrypted secrets hold the keys, so nothing is restored by hand
     ([daniel-pi0 Runs WireGuard Without Docker](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)).
+
 11. To retire the old key after acceptance, remove it from the Pi's line, run step 5's
     commands, and merge through a PR. Item 12 says when a lost or exposed card also
     means rotating the file's values.
@@ -1321,6 +1330,7 @@ even though its `.cfg` survived. The [Locked Backup Buckets](../adr/0041-b2-week
     it fails with a 403 until step 6 lands. A 403 does not mean that R2 holds no snapshots.
     Fall back to daniel-box's local snapshots in
     `/var/lib/rancher/k3s/server/db/snapshots/` only when the dashboard lists none.
+
 5. To make the hidden B2 versions current again, delete each hide marker with
     `b2 file unhide`. It takes one file per call, and each call spends one Class C
     transaction to find its marker. The account has no payment card, so its caps stay fixed. Read
@@ -1335,6 +1345,7 @@ even though its `.cfg` survived. The [Locked Backup Buckets](../adr/0041-b2-week
     ```
 
     Then re-run step 4. `hidden.txt` must hold only `locks/` names.
+
 6. To give the cluster working credentials, mint a new B2 application key for the bucket
     without `bypassGovernance`, and a new R2 API token. Store each with
     [Rotating a value the cluster reads](../deploy/secret-rotation.md#rotating-a-value-the-cluster-reads)
@@ -1436,6 +1447,7 @@ gates read the API that daniel-box alone serves.
     was built from. The version just below the installed one can still hold the bad setting,
     because k3s restarts only in a weekday window. `dpkg` puts that version's `50-homelab.yaml`
     back, or removes the file when the version shipped none.
+
 3. Verify as `docs/recovery/upgrades/k3s-upgrade.md`'s *Verify the change, not just the workload* says, then
    `sudo rm /var/lib/homelab-k3s-restart/failed.sha256`, which the failed restart left behind.
 4. **Operator-only:** revert the bad change on master. When the builder has published the
@@ -1572,6 +1584,7 @@ controllers. Run these after the render and before the push:
    the PV's `type: Directory` refuses to mount a missing one. Then run
    `sudo k3s kubectl apply -f volumes/`. Plain `kubectl` on daniel-box is read-only, so each
    write in these steps goes through k3s's admin kubeconfig.
+
 1. Create zot's writer Secret, then apply zot's render without its Secret. A placeholder
    render leaves the Secret's value a placeholder. Applying `cluster/zot/` as rendered would
    overwrite the real Secret, and zot's `zot-htpasswd` init container would hash the

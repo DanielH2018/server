@@ -13,6 +13,8 @@ credential another component adds to the package cannot refuse them.
 import re
 import shutil
 
+import _host_packages
+from _host_packages import text
 import pytest
 from _helpers import load_yaml
 from _k8s_render import render_role_template
@@ -61,17 +63,13 @@ K3S_UNIT = {
 
 @pytest.fixture(scope="module")
 def package():
-    return host_mode.render_host("daniel-box")
+    return _host_packages.package("daniel-box")
 
 
 @pytest.fixture(scope="module", params=["daniel-box", "daniel-server"])
 def node_package(request):
     """Each k3s node's package: k3s-agent ships this component's templates too."""
-    return host_mode.render_host(request.param)
-
-
-def text(package, dst: str) -> str:
-    return package.files[dst][0].decode()
+    return _host_packages.package(request.param)
 
 
 def setting(content: str, key: str) -> str | None:

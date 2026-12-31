@@ -27,9 +27,7 @@ A k8s role reads a host's value through `hosts[<host>].<key>`, never as a bare n
 
 ## Rules a reader of this directory meets
 
-- **Python reads these files through `lib.estate`**, never by path. The
-  `inventory-files-are-read-through-lib-estate` row of
-  `scripts/tests/test_census_rows_test_modules.py` refuses a raw read.
+- **Python reads these files through `lib.estate`**, never by path.
 - **`host_python_version` stays one line of the form `host_python_version: "3.x.y"`.**
   `hosts/bootstrap-host.sh` and `hosts/lib/builder_python.py` read it with a line match,
   because they run before PyYAML is installed.

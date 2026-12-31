@@ -5,9 +5,8 @@ Run: uv run pytest hosts/lib/tests/components/test_hardware_watchdog_component.p
 
 import re
 
+import _host_packages
 import pytest
-
-from renderer.renderer_lib import host as host_mode
 
 CONF = "/usr/lib/systemd/system.conf.d/60-homelab-watchdog.conf"
 CHIP_LIMIT_S = 16  # The BCM2835 driver writes the timeout modulo this.
@@ -21,7 +20,7 @@ def resets_a_healthy_pi(timeout_s: int) -> bool:
 
 @pytest.mark.parametrize("host", ["daniel-pi0", "daniel-pi5"])
 def test_the_chip_outlasts_the_kernels_refresh_on_each_pi(host):
-    text = host_mode.render_host(host).files[CONF][0].decode()
+    text = _host_packages.shipped_text(host, CONF)
     timeouts = dict(re.findall(r"^(\w+)WatchdogSec=(\d+)$", text, re.M))
     assert set(timeouts) == {"Runtime", "Reboot"}
     assert not any(resets_a_healthy_pi(int(value)) for value in timeouts.values())

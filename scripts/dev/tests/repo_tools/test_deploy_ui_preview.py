@@ -15,7 +15,7 @@ from dev import deploy_ui_preview as preview
 
 @contextmanager
 def _running(server: ThreadingHTTPServer) -> Generator[str]:
-    thread = threading.Thread(target=server.serve_forever)
+    thread = threading.Thread(target=server.serve_forever, args=(0.01,))
     thread.start()
     try:
         yield f"http://127.0.0.1:{server.server_port}"

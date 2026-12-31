@@ -8,6 +8,7 @@ directory, because the stub never runs the pod and so cannot show the program ca
 Run: uv run pytest tests/longhorn/test_longhorn_restore_drill_sqlite.py
 """
 
+import contextlib
 import json
 import os
 import re
@@ -95,6 +96,18 @@ def _run_probe(root: Path, scratch: Path) -> subprocess.CompletedProcess:
     )
 
 
+# (offset, bytes): a whole page, which makes SQLite raise, and ten bytes inside one, which
+# `integrity_check` reports in its rows.
+PAGE_DAMAGE = (8192, b"\xff" * 4096)
+ROW_DAMAGE = (7 * 4096 + 1000, b"\0" * 10)
+
+
+def _overwrite(path: Path, offset: int, data: bytes) -> None:
+    with path.open("r+b") as handle:
+        handle.seek(offset)
+        handle.write(data)
+
+
 def _make_db(path: Path, rows: int = 2000) -> None:
     conn = sqlite3.connect(path)
     conn.execute("CREATE TABLE t(id INTEGER PRIMARY KEY, v TEXT)")
@@ -104,16 +117,29 @@ def _make_db(path: Path, rows: int = 2000) -> None:
     conn.close()
 
 
-def test_the_probe_reports_a_corrupt_database_as_bad(tmp_path: Path) -> None:
+def _integrity_rows(path: Path) -> list[tuple[str]]:
+    with contextlib.closing(sqlite3.connect(path)) as conn:
+        return conn.execute("PRAGMA integrity_check").fetchall()
+
+
+def test_ten_zeroed_bytes_are_damage_that_integrity_check_reports_in_rows(tmp_path):
+    """The second case below needs damage that raises nothing, so the row must be read."""
+    _make_db(tmp_path / "broken.db")
+    _overwrite(tmp_path / "broken.db", *ROW_DAMAGE)
+    rows = _integrity_rows(tmp_path / "broken.db")
+    assert rows
+    assert rows != [("ok",)]
+
+
+@pytest.mark.parametrize("damage", [PAGE_DAMAGE, ROW_DAMAGE], ids=["raises", "rows"])
+def test_the_probe_reports_a_corrupt_database_as_bad(tmp_path: Path, damage) -> None:
     """FLAGGED half of the program: overwritten pages are reported, never passed."""
     # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
     root = tmp_path / "drill"
     root.mkdir()
     _make_db(root / "good.db")
     _make_db(root / "broken.db")
-    data = bytearray((root / "broken.db").read_bytes())
-    data[8192:12288] = b"\xff" * 4096
-    (root / "broken.db").write_bytes(bytes(data))
+    _overwrite(root / "broken.db", *damage)
     (root / "notes.txt").write_text("not a database")
 
     proc = _run_probe(root, tmp_path / "scratch")
