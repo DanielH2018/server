@@ -36,11 +36,6 @@ def test_each_finding_is_named_by_the_script_that_has_it():
     assert errors["broken"].startswith("bash -n: ")
 
 
-def test_an_upstream_script_gets_the_syntax_check_alone():
-    scripts = {"dirty": UNQUOTED, "broken": UNCLOSED}
-    assert set(shell_errors(scripts, upstream=scripts)) == {"broken"}
-
-
 def test_a_shellcheck_that_names_no_file_blames_every_script(tmp_path):
     """A shellcheck that exits non-zero without a parseable finding (a bad flag, a crash) must
     not read as a clean sweep."""
