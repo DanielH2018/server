@@ -418,7 +418,7 @@ list derived from the diff, which a truncated file list falls back to.
 CI's **Render-diff gates** step, in the `pr_gates` job on pull requests only, runs
 `scripts/validate/render_diff_gates.py --base HEAD^1`. It renders the cluster at the base and
 at the merge commit with `homelab-render cluster`, each side with its own tree's renderer. A
-tag counts as changed when its `cluster/<tag>/` output moved. The gate refuses four shapes,
+tag counts as changed when its `cluster/<tag>/` output moved. The gate refuses five shapes,
 and keeps the arm numbers its history gave them:
 
 - **Arm 2, edge first.** A tag that is flux-owned at the base and at the head gains a
@@ -432,6 +432,9 @@ and keeps the arm numbers its history gave them:
   missing, or a tag whose base render holds a PersistentVolume leaves at all. The publish job
   runs the same rule against `prod`, so a PR whose checks ran on an old base still fails there
   (`docs/deploy/flux-deploy-plane.md`, *The tag rule*).
+- **Arm 7, a dropped account.** A workload that stays stops naming its ServiceAccount. The live
+  object keeps the old account, and creates no pod once that account is gone. **To move a
+  workload to the namespace's own account, write `serviceAccountName: default`.**
 
 The gate has no bypass, because a bypass would become the default route. A render that fails at
 either end exits 2, and the step fails without a verdict.
