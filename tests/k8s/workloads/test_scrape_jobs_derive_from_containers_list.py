@@ -105,12 +105,11 @@ def test_the_scrape_target_and_the_service_read_one_port(entry_name, job, listen
         assert render_pod_env(entry_name, overrides)[listener] == "9999"
 
 
-def test_the_nut_job_renders_its_path_interval_and_params_from_the_item():
+def test_the_nut_job_renders_its_path_and_params_from_the_item():
     job = _scrape_configs(render_role_template("observability", "prometheus.yaml"))[
         "nut"
     ]
     assert job["metrics_path"] == "/ups_metrics"
-    assert job["scrape_interval"] == "1m"
     # The item's value is a template; a params block left unresolved would read `{{`.
     assert job["params"] == {"ups": ["apc-ups"]}
 

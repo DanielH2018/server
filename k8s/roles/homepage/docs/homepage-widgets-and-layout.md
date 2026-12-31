@@ -178,8 +178,8 @@ Some tiles take their blocks from somewhere other than `fields:`:
   `_queue_total` series exists only while the queue holds an item, so *Queued* ends in
   `or vector(0)`.
 - **qBittorrent shows qui's counts.** *Leech* counts the torrents that are downloading, so a paused
-  one is left out. *Down* is the rate over the last minute, which is four scrapes. The tile is blank
-  while qui is down.
+  one is left out. *Down* is the average of the last three minutes, so one missed scrape does not
+  blank it. The tile is blank while qui is down.
 - **These four tiles are up to about a minute late, and blank while Prometheus is down.**
 - **The Longhorn widget reads through the Longhorn UI's LAN name.** It GETs
   `https://longhorn.local.<domain>/v1/nodes`, and

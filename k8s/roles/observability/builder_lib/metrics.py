@@ -347,9 +347,6 @@ def prometheus(ctx: Context) -> list[Manifest]:
             "resources": ["nodes", "nodes/metrics", "services", "endpoints", "pods"],
             "verbs": ["get", "list", "watch"],
         },
-        # /metrics on the API server is a non-resource URL, which `nodes/metrics` does not
-        # cover.
-        {"nonResourceURLs": ["/metrics"], "verbs": ["get"]},
     ]
     container = {
         "name": "prometheus",

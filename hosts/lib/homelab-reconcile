@@ -67,7 +67,6 @@ Its state and record, /var/lib/homelab-reconcile/applied.json:
      "files": {"<packaged path>": "<sha256>"},     (activated files, by the hash that ran)
      "actions": {"<packaged path>": "<action>"},   (their actions, for a file the package drops)
      "pending": {"<unit>": "<InvocationID>"},      (units owed a restart: the manual: actions)
-     "started": {"<unit>": <epoch>},               (when steps 2 or 3 last called the unit)
      "drift": {"<arm>": <items the arm left alone>},
      "ufw": {"ids": ["<rule id>", ...]},           (once any manifest has declared ufw)
      "users": {"names": [...], "expired": [...]}, "libvirt": {"networks": {...}, "nwfilters": {...}},  (likewise)
@@ -192,7 +191,6 @@ class AppliedState:
 
     units: dict[str, object]
     enable_links: frozenset[str]
-    started: dict[str, int]
     files: dict[str, str]
     actions: dict[str, str]
     pending: dict[str, str]
@@ -216,7 +214,6 @@ def parse_applied(raw: dict) -> AppliedState:
     return AppliedState(
         units=table("units"),
         enable_links=names("enable_links"),
-        started={u: when for u, when in table("started").items() if type(when) is int},
         files=table("files"),
         actions=table("actions"),
         pending=table("pending"),
@@ -526,14 +523,12 @@ def call_unit(unit: str, verb: str) -> bool:
 
 
 def bring_up(
-    unit: str, verb: str, outputs: list[SecretOutput], queued: set[str], started: dict
+    unit: str, verb: str, outputs: list[SecretOutput], queued: set[str]
 ) -> bool:
     """One `reset-failed` and one blocking `start` or `restart` of `unit`, behind the existence gate.
 
     A unit the gate skips, or whose call fails, joins pending.json, and the result is False.
-    A call that succeeds removes the unit from pending.json. `started` records when the call
-    was made, whatever its result: a unit that writes a result of its own should have written
-    one after that time (#6342).
+    A call that succeeds removes the unit from pending.json.
     """
     missing = missing_outputs(unit, outputs)
     if missing:
@@ -544,7 +539,6 @@ def bring_up(
     # (#8670). A unit crash-looping on its old config hits its start limit again within a
     # second of a batched reset, and its own restart is then refused.
     systemctl("reset-failed", unit)
-    started[unit] = int(time.time())
     if not call_unit(unit, verb):
         log(f"{verb} {unit} failed", ERR)
         update_pending({unit}, set())
@@ -562,7 +556,6 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
     units, links = manifest.units, set(manifest.enable_links)
     units_state: dict = {}
     links_state = set(links)
-    started = {unit: when for unit, when in prev.started.items() if unit in units}
     digest = manifest.secrets_digest
     manual = ALWAYS_MANUAL | ({SECRETS_UNIT} if digest else set())
     secrets = read_secrets_outputs() if digest else None
@@ -672,13 +665,11 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
         if starting and is_active(unit):
             continue
         starting = True
-        if not bring_up(unit, "start", outputs, queued, started):
+        if not bring_up(unit, "start", outputs, queued):
             ok = False
 
     # Step 3: restart the set. A failed or skipped unit keeps its old hash, so it stays changed.
-    failed = {
-        u for u in restart_set if not bring_up(u, "restart", outputs, queued, started)
-    }
+    failed = {u for u in restart_set if not bring_up(u, "restart", outputs, queued)}
     ok = ok and not failed
 
     # Step 3b: the `activate:` action of each packaged file whose hash changed or that is gone.
@@ -717,7 +708,6 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
         "files": files_state,
         "actions": actions_state,
         "pending": pending,
-        "started": started,
         "drift": drift,
         **arms,
     }
@@ -795,7 +785,6 @@ def main(argv: list[str]) -> int:
         "files",
         "actions",
         "pending",
-        "started",
         "drift",
         "libvirt",
         "ufw",
