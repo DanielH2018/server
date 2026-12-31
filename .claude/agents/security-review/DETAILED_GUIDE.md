@@ -74,10 +74,10 @@ opaque_secret(ctx, "my-service-env", {"PASSWORD": ctx["my_service_password"]})
   partial failure: Traefik 404s every router referencing it, so "the edge is down" and "the WAF is off"
   look different, but "the plugin silently disabled itself" (a wrong path under `/plugins-local`) looks like
   neither.
-- The CrowdSec agent is a sidecar in the traefik pod. You cannot run commands,
+- The CrowdSec agents are sidecars in the traefik and authelia pods. You cannot run commands,
   so name this check in the report for the operator:
   `kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli machines list` should show
-  `engine-local` and `k8s-traefik-agent` with recent heartbeats. A dead
+  `engine-local`, `k8s-traefik-agent` and `k8s-authelia-agent` with recent heartbeats. A dead
   agent is invisible from the outside, because the pod stays healthy and detection just stops.
 - Flag any service that routes traffic externally without going through Traefik
 

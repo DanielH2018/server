@@ -282,17 +282,13 @@ web page once an hour of reads has failed.
 - Check the `crowdsec` target of Prometheus. If Prometheus cannot read it, the count is missing and
   Traefik may be fine.
 
-### `CrowdSecNotWatching`
+### `CrowdSecAppSecVerifyFailed`
 
-CrowdSec runs and answers its probes, but one part of it receives next to nothing. The `part`
-label names it. A slow filter is not covered, because it still counts its requests.
+The `crowdsec-jobs` sidecar found no enabled appsec-config or appsec-rule, so the inline WAF is
+not loaded. The bouncer fails open, so the edge is ban-list-only.
 
-- `log reader`: the agent beside Traefik parsed 20 lines or fewer in two hours, while Traefik
-  served over 200 requests. Read the `crowdsec-agent` container's log in the `traefik` pod.
-- `web filter`: the request filter received 20 requests or fewer in the same time. Read the
-  `traefik` pod's log for bouncer errors, then the `crowdsec` pod's log.
-- `community list`: no pull of the community list has succeeded for a day. Read the `crowdsec`
-  pod's log for Central API errors.
+- Run `cscli appsec-configs list` in the `crowdsec` pod.
+- Read the `crowdsec-appsec-verify` lines in the `crowdsec-jobs` container's log.
 
 ### `CrowdSecJobStale`
 
@@ -305,7 +301,8 @@ scheduler is hung or skips the job at every slot.
 ### `CrowdSecJobsExporterAbsent`
 
 No `up{job="crowdsec-jobs"}` series has existed for 10 minutes, so the scrape job is gone from
-`prometheus.yml`. The home allowlist verdict is unmonitored, which is not the same as healthy.
+`prometheus.yml`. The three CrowdSec sidecar verdicts are unmonitored, which is not the same as
+healthy.
 
 - Read the rendered `prometheus.yml` for the `crowdsec-jobs` job.
 

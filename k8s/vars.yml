@@ -75,6 +75,7 @@ k8s_wireguard_location: us-qas
 # :6060.
 crowdsec_k8s_sidecar_agents:
   traefik: k8s-traefik-agent
+  authelia: k8s-authelia-agent
 crowdsec_k8s_lapi_port: 8080
 crowdsec_k8s_appsec_port: 7422
 zigbee_pan_id: 6754

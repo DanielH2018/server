@@ -1,8 +1,8 @@
 """The crowdsec-jobs sidecar's home allowlist: the ConfigMap's addresses into `home-ips`.
 
-`files/home_allowlist.py` reads a directory holding the ConfigMap's fields as files, the shape of
-its mount, and runs with a recording runner that answers `cscli allowlists inspect` from a list
-of stored entries, so each test reads the cscli writes the run made and its verdict. The rules it holds are the host script's,
+`files/home_allowlist.py` runs with a recording runner that answers `kubectl get configmap`
+from a dict and `cscli allowlists inspect` from a list of stored entries, so each test reads
+the cscli writes the run made and its verdict. The rules it holds are the host script's,
 ported: an empty or failed IPv6 value never removes a stored /64, an IPv6 fault is
 reported even when the IPv4 half synced, and an unreachable WAN is a skip.
 
@@ -12,13 +12,11 @@ Run: uv run pytest k8s/roles/crowdsec/tests/test_home_allowlist.py
 import json
 from datetime import UTC, datetime, timedelta
 
-import pytest
-
 import home_allowlist as ha
 import home_ips_discover
 
 NOW = datetime(2026, 10, 18, 13, 6, tzinfo=UTC)
-ENV = {"HOME_IPS_STALE_AFTER_S": "900"}
+ENV = {"HOME_IPS_CONFIGMAP": "crowdsec-home-ips", "HOME_IPS_STALE_AFTER_S": "900"}
 OLD_V6, NEW_V6 = "2601:600:a:b::/64", "2601:600:c:d::/64"
 
 
@@ -34,30 +32,34 @@ def _data(**fields):
     return {**base, **fields}
 
 
-@pytest.fixture
-def run(capsys, tmp_path):
+def _run(capsys, data, stored):
     """Runs main against `data` and `stored`; returns (exit code, cscli writes, printed line)."""
+    writes = []
 
-    def _run(data, stored):
-        writes = []
-        for field, value in data.items():
-            (tmp_path / field).write_text(value)
+    def runner(argv):
+        if argv[0] == ha.KUBECTL:
+            assert argv[1:] == [
+                "-n",
+                "homelab",
+                "get",
+                "configmap",
+                "crowdsec-home-ips",
+                "-o",
+                "json",
+            ]
+            return json.dumps({"data": data})
+        if argv[1:3] == ["allowlists", "inspect"]:
+            return json.dumps({"items": [{"value": v} for v in stored]})
+        writes.append(argv[1:])
+        return ""
 
-        def runner(argv):
-            if argv[1:3] == ["allowlists", "inspect"]:
-                return json.dumps({"items": [{"value": v} for v in stored]})
-            writes.append(argv[1:])
-            return ""
-
-        code = ha.main(runner=runner, env=ENV, now=NOW, lookup_dir=tmp_path)
-        return code, writes, capsys.readouterr().out.splitlines()[-1]
-
-    return _run
+    code = ha.main(runner=runner, env=ENV, now=NOW)
+    return code, writes, capsys.readouterr().out.splitlines()[-1]
 
 
-def test_a_new_prefix_replaces_the_stored_one(run):
+def test_a_new_prefix_replaces_the_stored_one(capsys):
     # fact: k8s/roles/crowdsec/CLAUDE.md#The home allowlist is a host-network lookup and a sidecar sync
-    code, writes, line = run(_data(ipv6_prefix=NEW_V6), ["98.42.7.9", OLD_V6])
+    code, writes, line = _run(capsys, _data(ipv6_prefix=NEW_V6), ["98.42.7.9", OLD_V6])
     assert code == 0
     # The new entry goes in before the old one comes out.
     assert writes == [
@@ -67,12 +69,12 @@ def test_a_new_prefix_replaces_the_stored_one(run):
     assert line == f"home allowlist updated: IPv6 {OLD_V6} -> {NEW_V6}"
 
 
-def test_a_failed_ipv6_lookup_keeps_the_stored_prefix_and_is_down(run):
+def test_a_failed_ipv6_lookup_keeps_the_stored_prefix_and_is_down(capsys):
     """The red half of the pair above: the discovery wrote an error and no prefix value."""
     # fact: k8s/roles/crowdsec/CLAUDE.md#The home allowlist is a host-network lookup and a sidecar sync
     data = _data(ipv4="98.42.7.10", ipv6_error="2 distinct global /64s")
     del data["ipv6_prefix"]
-    code, writes, line = run(data, ["98.42.7.9", OLD_V6])
+    code, writes, line = _run(capsys, data, ["98.42.7.9", OLD_V6])
     # The IPv4 half still syncs, and nothing touches the /64.
     assert writes == [
         ["allowlists", "add", "home-ips", "98.42.7.10", "-d", "home"],
@@ -82,43 +84,45 @@ def test_a_failed_ipv6_lookup_keeps_the_stored_prefix_and_is_down(run):
     assert line == "IPv6: 2 distinct global /64s; IPv4 98.42.7.9 -> 98.42.7.10"
 
 
-def test_an_empty_prefix_value_removes_nothing(run):
-    code, writes, _ = run(_data(ipv6_prefix=""), ["98.42.7.9", OLD_V6])
+def test_an_empty_prefix_value_removes_nothing(capsys):
+    code, writes, _ = _run(capsys, _data(ipv6_prefix=""), ["98.42.7.9", OLD_V6])
     assert (code, writes) == (0, [])
 
 
-def test_an_unreachable_wan_is_a_skip_not_a_fault(run):
+def test_an_unreachable_wan_is_a_skip_not_a_fault(capsys):
     # fact: k8s/roles/crowdsec/CLAUDE.md#The home allowlist is a host-network lookup and a sidecar sync
     error = f"{home_ips_discover.WAN_UNREACHABLE} — failed to resolve public IPv4"
-    code, writes, line = run(_data(ipv4_error=error), ["98.42.7.9", OLD_V6])
+    code, writes, line = _run(capsys, _data(ipv4_error=error), ["98.42.7.9", OLD_V6])
     assert (code, writes) == (0, [])
     assert line == f"skipped: {error}; home IPs unchanged"
 
 
-def test_a_plain_ipv4_lookup_failure_is_down(run):
-    code, _, line = run(_data(ipv4_error="invalid IPv4 from ipify"), ["98.42.7.9"])
+def test_a_plain_ipv4_lookup_failure_is_down(capsys):
+    code, _, line = _run(
+        capsys, _data(ipv4_error="invalid IPv4 from ipify"), ["98.42.7.9"]
+    )
     assert code == 1
     assert line.startswith("IPv4: invalid IPv4 from ipify;")
 
 
-def test_a_lookup_older_than_three_periods_is_down_and_writes_nothing(run):
+def test_a_lookup_older_than_three_periods_is_down_and_writes_nothing(capsys):
     # fact: k8s/roles/crowdsec/CLAUDE.md#The home allowlist is a host-network lookup and a sidecar sync
     stamp = (NOW - timedelta(seconds=901)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    code, writes, line = run(_data(looked_up_at=stamp), [])
+    code, writes, line = _run(capsys, _data(looked_up_at=stamp), [])
     assert (code, writes) == (1, [])
     assert line.startswith(
         "home-ips discovery is stale: last lookup 901s ago, past 900s"
     )
 
 
-def test_a_configmap_never_written_is_down(run):
-    code, writes, line = run({}, [])
+def test_a_configmap_never_written_is_down(capsys):
+    code, writes, line = _run(capsys, {}, [])
     assert (code, writes) == (1, [])
     assert "last lookup never" in line
 
 
-def test_an_empty_allowlist_gets_both_entries(run):
-    code, writes, _ = run(_data(), [])
+def test_an_empty_allowlist_gets_both_entries(capsys):
+    code, writes, _ = _run(capsys, _data(), [])
     assert code == 0
     assert writes == [
         ["allowlists", "add", "home-ips", "98.42.7.9", "-d", "home"],

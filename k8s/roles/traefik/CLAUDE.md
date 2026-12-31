@@ -69,12 +69,11 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
 - **Do not break the live pod to see a failed load — it is measured**, in that page's section on
   a wrong mount.
 - **The bouncer runs with `metricsUpdateIntervalSeconds: 0`**, because nothing reads its usage
-  metrics. The `DECIDED: no usage-metrics ticker` comment in `defaults/main.yml` has the
+  metrics. The `DECIDED: no usage-metrics ticker` comment in `builder_lib/middlewares.py` has the
   ruling, and the `the-bouncer-runs-no-usage-metrics-ticker` row of
   `tests/k8s/rendered_properties/_edge_property_rows.py` pins the value.
 - **A change to the bouncer's settings rolls Traefik**, through the `checksum/bouncer` pod
-  annotation (`builder_lib/middlewares.py:bouncer_checksum`). The settings are
-  `traefik_k8s_bouncer_settings`, which `crowdsec-verify` also digests. The plugin starts its poll once per
+  annotation (`builder_lib/middlewares.py:bouncer_checksum`). The plugin starts its poll once per
   process, so a Middleware edit alone leaves the old settings in force.
 - **`cloudflare-realip` is written in this repo** (`files/cloudflare-realip/`), and gated with
   the bouncer so the startupProbe covers it.
@@ -124,8 +123,8 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   handling ORs group bits into every file on the volume at mount time, which flips
   Traefik's own `0600` back to `0660` and makes it refuse to load the ACME account.
 - **A second initContainer, `crowdsec-config-install`, seeds the CrowdSec sidecar's
-  `/etc/crowdsec`** with its acquisition and its whitelist, and creates the access log. It and
-  the sidecar come from `scripts/renderer/builders/crowdsec.py`. The
+  `/etc/crowdsec`** with its acquisition and its whitelists, and creates the access log. It and
+  the sidecar come from `scripts/renderer/builders/crowdsec.py`, which authelia's pod shares. The
   traefik `containers_list` entry declares `depends_on: [crowdsec]` because that sidecar logs
   into the crowdsec engine's LAPI, whose machine credential the crowdsec role registers.
 - **Only the `traefik` container holds a Kubernetes token.** The pod does not automount one. The

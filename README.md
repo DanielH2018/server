@@ -146,7 +146,7 @@ that no package can do is verified by
   hook revisions (see [`renovate.json`](renovate.json)); it requires installing the Renovate
   GitHub App on the repo once. Watchtower was retired with the migration — image updates are
   PR-driven, not automatic.
-- **Security** — Authelia SSO + TOTP + OIDC, CrowdSec (cluster engine + an agent sidecar),
+- **Security** — Authelia SSO + TOTP + OIDC, CrowdSec (cluster engine + agent sidecars),
   key-only SSH, UFW (default-deny inbound), source-route rejection. See
   [`docs/hosts/security-tools.md`](docs/hosts/security-tools.md).
 
