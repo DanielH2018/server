@@ -1,7 +1,7 @@
 ---
 # A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
 # title. A `:latest@sha256:` pin turns a major release into a bare digest bump.
-speedtest_k8s_image: lscr.io/linuxserver/speedtest-tracker:v1.17.0-ls190@sha256:3f3a5ad975afdc6eb9f85f2b8837b6fc8a785fddb4588f61021e63f12c298037
+speedtest_k8s_image: lscr.io/linuxserver/speedtest-tracker:v1.19.0-ls192@sha256:d28fc3e10bd9b888b12f8ca695549c8e1166ff4dec7d4c7b5f036e5481211909
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Migrating state: Recreate plus a ReadWriteOnce volume. The speedtest-snapshot Job snapshots that

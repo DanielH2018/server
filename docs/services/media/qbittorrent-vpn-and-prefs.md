@@ -39,8 +39,9 @@ iptables -Z OUTPUT; s6-setuidgid abc curl …; iptables -L OUTPUT -v -n
 
 ## The mod cache
 
-The sidecar downloads the Mullvad mod at every start. It keeps a copy under `/modcache`, the
-claim `<app>-modcache`, so a registry outage does not stop the tunnel. LinuxServer's
+The sidecar installs the Mullvad mod at every start. It uses the copy under `/modcache`, the claim
+`<app>-modcache`, when that matches the pinned digest, and downloads it otherwise. So a registry
+outage does not stop the tunnel. LinuxServer's
 `docker-mods.v3` behaves like this:
 
 - When the registry lookup fails, it sets `MOD_OFFLINE="true"` itself. No env var is needed.
@@ -51,7 +52,14 @@ claim `<app>-modcache`, so a registry outage does not stop the tunnel. LinuxServ
 - It holds `/modcache/<name>.lock` while it downloads.
 
 A pod killed mid-download leaves the lock behind. Later starts wait on it, then skip the mod. If
-no other container is using the mod, delete `/modcache/<name>.lock`.
+no other container is using the mod, delete the lock. **Operator-only**, and nobody has run it:
+
+```bash
+sudo k3s kubectl -n homelab exec deploy/qbittorrent -c wireguard -- sh -c 'ls /modcache; rm -f /modcache/*.lock'
+```
+
+The sidecar installs the mod at its next restart, within about 5 minutes. slskd has the same
+cache: use `deploy/slskd`.
 
 ## The saved tunnel address
 

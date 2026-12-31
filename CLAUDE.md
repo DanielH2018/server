@@ -164,9 +164,8 @@ the `add-secret` skill; `.claude/rules/secrets.md` and `docs/deploy/secret-rotat
 ## Pre-commit Hooks
 
 `prek run --all-files` checks lint, templates and secrets before a commit. **It does not run
-the suite**, except the static checks `scripts/dev/repo_guards.py:hook_files` lists. CI runs only
-the test modules a diff can affect, so a green master is not a full sweep;
-`.github/workflows/pytest-sweep.yml` runs every module nightly.
+the suite.** CI runs only the test modules a diff can affect, so a green master is not a full
+sweep; `.github/workflows/pytest-sweep.yml` runs every module nightly.
 
 On daniel-box every pytest run and every large type check wait for one of two test slots;
 `uv run python scripts/dev/run_slot.py --status` names the holders

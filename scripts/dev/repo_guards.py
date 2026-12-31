@@ -62,7 +62,6 @@ from lib.facts.lint import vanished_advice
 from lib.facts.notice import branch_notice
 from lib.facts.retirements import retirement_advice
 from lib.repo_paths import REPO
-from lib.static_test_hooks import static_test_hooks
 
 # A higher limit finds little more: up to 3 s held every failing test of 47 of 68 red session runs
 # and added 33 s to a mean run, and up to 5 s held those of 55 and added 53 s.
@@ -74,23 +73,14 @@ CITED_BRANCH = "master"
 CITATION = re.compile(r"(?<![\w/&])#\d{2,}\b|\b20\d\d-\d\d-\d\d\b")
 
 
-def hook_files(repo: Path = REPO) -> list[str]:
-    """The test files and nodes the `static-ratchet-tests*` prek hooks run at commit time."""
-    words = (
-        word for entry in static_test_hooks(repo).values() for word in entry.split()
-    )
-    return [word for word in words if word.split("::", 1)[0].endswith(".py")]
-
-
 def covers(guard: str, module: str) -> bool:
     """Whether a failing test module falls under the guard's file, node or directory."""
     path = guard.split("::", 1)[0].rstrip("/")
     return module == path or module.startswith(f"{path}/")
 
 
-# The guards no hook runs; `guards()` adds every hook file a listed directory does not hold.
-LISTED = (
-    # The first set.
+# `--drop-candidates` asks the CI failure survey which of these failed within its window.
+GUARDS = (
     "tests/repo",
     "scripts/docs/tests",
     "scripts/lib/tests/script_census/test_entry_points_answer_help.py",
@@ -111,33 +101,27 @@ LISTED = (
     "scripts/validate/tests/host_cases/test_secrets_case.py",
     "scripts/lib/tests/script_census/test_cli_registry.py",
     "scripts/tests/test_renovate_dockerfiles.py",
+    "scripts/tests/test_census_rows_test_modules.py",
+    "scripts/tests/test_census_rows_test_renders.py",
+    "scripts/tests/test_scripts_import_direction.py",
+    "scripts/lib/tests/script_census/test_exit_codes.py",
+    "scripts/tests/test_prek_files_cover_entry_imports.py",
+    "hosts/tests/repo_crons/test_lander_deadlines_cover_the_soak.py",
+    "tests/deploy/test_renovate_per_package_manual_rules_carry_the_denylist_marker.py",
+    "tests/deploy/test_renovate_denylist_marker_reaches_the_pr_title.py",
+    "evals/tests/test_eval_cases.py",
+    "tests/deploy/test_landing_annotations.py",
+    "scripts/validate/tests/alerts/test_validate_alert_rules.py::test_the_tree_rules_meet_every_convention_is_clean",
+    "scripts/validate/tests/renders/test_render_units.py::test_discover_templates_finds_the_known_set",
 )
 
 
-def guards(repo: Path = REPO) -> tuple[str, ...]:
-    """`LISTED` plus each file the ratchet hooks run that no listed directory holds."""
-    hooks = [f for f in hook_files(repo) if not any(covers(g, f) for g in LISTED)]
-    return LISTED + tuple(dict.fromkeys(hooks))
-
-
-# `--drop-candidates` asks the CI failure survey which of these failed within its window.
-GUARDS = guards()
-
-
-def drop_candidates(
-    guards: Iterable[str], hooks: list[str], failing: set[str]
-) -> list[str]:
-    """The guards that hold none of the `failing` test modules.
-
-    A guard that holds a hook's file stays. A hook file passes at commit, so CI rarely reports
-    it, and a daniel-server fan-out batch skips the hook, so this list is its last run before
-    the PR. `test_repo_guards.py` requires the list to cover every hook file.
-    """
+def drop_candidates(guards: Iterable[str], failing: set[str]) -> list[str]:
+    """The guards that hold none of the `failing` test modules."""
     return [
         guard
         for guard in guards
         if not any(covers(guard, module) for module in failing)
-        and not any(hook.startswith(guard) for hook in hooks)
     ]
 
 
@@ -356,11 +340,11 @@ def main(
         for path, refs in quiet.items():
             print(f"{path}  {', '.join(refs)}")
         return OK
-    candidates = drop_candidates(guards, hook_files(), failing)
+    candidates = drop_candidates(guards, failing)
     for path in candidates:
         print(f"{path}: no CI failure since {since}")
     if not candidates:
-        print(f"every guard failed in CI since {since}, or a hook runs it")
+        print(f"every guard failed in CI since {since}")
     return OK
 
 
