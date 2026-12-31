@@ -18,7 +18,7 @@ OBSERVABILITY_MACRO_SERVICES = frozenset({"grafana", "kube-state-metrics"})
 
 
 def _macro_services(role: str, tpl: str, doc: dict):
-    if doc.get("kind") != "Service" or "selector" not in doc["spec"]:
+    if doc.get("kind") != "Service":
         return
     name = doc["metadata"]["name"]
     if (role == OBSERVABILITY and name in OBSERVABILITY_MACRO_SERVICES) or role in {

@@ -88,11 +88,6 @@ def test_the_alertmanager_door_is_get_only_and_admits_the_lan():
     assert match.count("PathPrefix(") == 2, match
 
 
-def test_the_loki_read_door_admits_no_push():
-    match = _match(DOORS[2])
-    assert "Method(`GET`)" in match, match
-
-
 def _admits(match: str, address: str) -> bool:
     cidrs = re.findall(r"ClientIP\(`([^`]+)`\)", match)
     assert cidrs, match

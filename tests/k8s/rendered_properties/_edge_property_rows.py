@@ -97,6 +97,9 @@ def _inline_credential_offence(role: str, doc: dict) -> str | None:
 _TRAEFIK_MUST_FIND = frozenset(
     {
         "Middleware/authelia/authelia",
+        "Middleware/observability/authelia",
+        "Middleware/observability/rate-limit",
+        "Middleware/observability/rate-limit-proxied",
         "Middleware/karakeep/csp-karakeep",
         "Middleware/traefik/compress",
         "Middleware/traefik/crowdsec",
@@ -111,6 +114,7 @@ _TRAEFIK_MUST_FIND = frozenset(
         "Middleware/traefik/rate-limit-tft-assistant-proxied",
         "TLSOption/traefik/modern",
         "TLSOption/traefik/cloudflare-origin-pull",
+        "TLSOption/observability/cloudflare-origin-pull",
     }
 )
 
@@ -445,7 +449,7 @@ EDGE_PROPERTIES = (
             ),
         ),
         # 104 traefik.io objects render: 78 IngressRoutes, 22 Middlewares, 4 TLSOptions.
-        min_matches=90,
+        min_matches=95,
         must_find=_TRAEFIK_MUST_FIND,
     ),
     Property(

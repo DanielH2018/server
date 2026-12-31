@@ -21,11 +21,9 @@ from _k8s_render import (
 from _manifest_guards import (
     ALL_VARS_VALUES,
     _k8s_entries,
-    _role_context,
     _route_files,
 )
 from _routers import Router, rendered, rendered_routers, routers
-from renderer.builders import edge
 
 
 def _k8s_authelia_config() -> dict:
@@ -65,7 +63,6 @@ def test_k8s_authelia_database_is_on_its_own_volume():
     "name",
     [
         "bento-pdf",
-        "longhorn-ui",
         "peanut",
         "pihole",
         "prowlarr",
@@ -87,23 +84,9 @@ def test_a_route_ruled_lan_only_renders_no_public_host_with_public_routes_on(nam
         for doc in docs:
             for route in doc["spec"]["routes"]:
                 hosts += re.findall(r"Host\(`([^`]+)`\)", route["match"])
-    assert f"{entry['hostname']}.local.{domain}" in hosts, hosts
+    assert f"{name}.local.{domain}" in hosts, hosts
     public = [h for h in hosts if not h.endswith(f".local.{domain}")]
     assert not public, f"{name} answers {public} on the public domain"
-
-
-def test_grafana_obeys_the_entrys_public_route():
-    """Its Service is not named after its entry, and the docs read the entry alone."""
-    entry = next(c for c in _k8s_entries() if c["name"] == "observability")
-    context = _role_context("observability", k8s_public_route=True)
-
-    def routes(**keys) -> list[str]:
-        item = {**context, "container_item": {**entry, **keys}}
-        built = edge.default_ingressroutes(item, service="grafana")
-        return [doc["metadata"]["name"] for doc in built]
-
-    assert routes() == ["grafana", "grafana-public"]
-    assert routes(public_route=False) == ["grafana"]
 
 
 def test_only_a_route_with_a_host_names_a_tls_option_and_none_is_called_default():

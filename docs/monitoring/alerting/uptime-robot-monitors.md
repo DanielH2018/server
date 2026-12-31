@@ -62,7 +62,7 @@ health checks passed.
   options*.
 - **What two monitors give up.** If one other service's public route breaks while the edge stays
   healthy, nothing external notices. That is rare, because every route renders from
-  `scripts/renderer/builders/edge.py:default_ingressroutes` and they break together far more often. The
+  `scripts/renderer/builders/edge.py:ingressroutes` and they break together far more often. The
   `blackbox-ingress` job probes each service from inside.
 - **Do not probe a service behind Authelia.** The probe sees only Authelia's 302, which proves the
   edge routes and nothing more. `homepage` is such a service.

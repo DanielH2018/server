@@ -23,10 +23,12 @@ _CONTEXT = {
 @pytest.mark.parametrize(
     "build",
     [
-        lambda: edge.default_ingressroutes(_CONTEXT),
+        lambda: edge.ingressroutes(
+            _CONTEXT, "freshrss", "freshrss", 8080, "homelab", public=True
+        ),
         lambda: [edge.monitoring_route(_CONTEXT, "/api", ["10.42.0.0/16"])],
     ],
-    ids=["default_ingressroutes", "monitoring_route"],
+    ids=["ingressroutes", "monitoring_route"],
 )
 def test_a_named_resolver_still_requests_the_wildcard_sans(build):
     """Without both wildcards Traefik requests one certificate per literal Host rule."""

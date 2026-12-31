@@ -11,8 +11,6 @@ from renderer.builders.payload import (
 )
 from renderer.builders.role import Context, Manifest
 
-from .middlewares import ORIGIN_PULL_CA
-
 BOUNCER_SOURCE = "files/plugins/crowdsec-bouncer"
 
 # The log the crowdsec-agent sidecar tails, shared through the `traefik-logs` volume.
@@ -137,19 +135,4 @@ def livesync_gate(ctx: Context) -> Manifest:
         ctx,
         "traefik-livesync-gate",
         {"livesync-gate.yml": payload(ctx, "config/livesync-gate.yml.j2")},
-    )
-
-
-def origin_pull_ca(ctx: Context) -> Manifest:
-    """The CA that the `cloudflare-origin-pull` option verifies a client with.
-
-    A Secret is the only shape `clientAuth.secretNames` reads, and the content is public.
-    `tls.ca` is the key Traefik's CRD provider reads first. A Secret without it builds the
-    option with no CA, which fails every handshake on the public names while the traefik pod
-    stays healthy.
-    """
-    return opaque_secret(
-        ctx,
-        ORIGIN_PULL_CA,
-        {"tls.ca": role_file(ctx, "files/cloudflare-origin-pull-ca.crt") + "\n"},
     )

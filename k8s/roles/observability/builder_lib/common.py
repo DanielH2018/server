@@ -77,13 +77,13 @@ def _lan_door(ctx: Context, name: str, match: str, service: str, port: int) -> M
         name: The route's name.
         match: The whole rule. It names its clients as OR'd `ClientIP` matchers: the
             multi-argument form fails rule parsing and the router vanishes.
-        service: The Service the route reaches, through its alias in `k8s_namespace`.
+        service: The Service the route reaches.
         port: The Service port.
     """
     return {
         "apiVersion": "traefik.io/v1alpha1",
         "kind": "IngressRoute",
-        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
+        "metadata": _metadata(ctx, name),
         "spec": {
             "entryPoints": ["https"],
             "routes": [

@@ -89,8 +89,7 @@ set `deletion_mode: disabled`, so their delete API answers 403.
 1. Rotate the value first. The deletion is only clean-up.
 2. Land a PR that sets `deletion_mode: filter-and-delete` in that store's `loki.yaml.j2`.
 3. Post one request to `/loki/api/v1/delete` with a selector and a line filter that match only the
-   leaked lines. Post it to the Service's cluster address, on the node that runs the Loki pod,
-   because the LAN read door admits `GET` alone. Wait until a GET of the same path reads `processed`. Loki starts the deletion
+   leaked lines, and wait until a GET of the same path reads `processed`. Loki starts the deletion
    24 hours after the request (`delete_request_cancel_period`), so this takes over a day. Do not
    post it again.
 4. Land the revert. Each of the two landings restarts that Loki.

@@ -97,8 +97,8 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   is not trusted, and `templates/config/traefik.yml.j2`'s `DECIDED:` comment has why.
 - **Every public `x.<domain>` router requires Cloudflare's origin-pull client certificate**
   — the `cloudflare-origin-pull` TLSOption, rendered by
-  `k8s/roles/traefik/builder_lib/middlewares.py:edge_middlewares`. Traefik picks TLS options by SNI, so
-  `scripts/renderer/builders/edge.py:default_ingressroutes` writes public and `.local.` hosts as two
+  `scripts/renderer/builders/route_copies.py`. Traefik picks TLS options by SNI, so
+  `scripts/renderer/builders/edge.py:ingressroutes` writes public and `.local.` hosts as two
   objects and only the public one names the option.
   `tests/k8s/edge/test_public_routes_require_cloudflare_origin_pull.py` holds two traps:
   every router on one host names the SAME option in the same namespace, or Traefik disables

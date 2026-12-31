@@ -18,7 +18,7 @@ the upstream `longhorn-frontend` Service (`k8s/roles/longhorn-ui/builder.py:mani
     `k8s_longhorn_namespace`, so a route written there answers 404.
   - Traefik follows the alias because its static config sets
     `allowExternalNameServices`
-    (`tests/services/traefik/test_traefik_watched_namespaces.py::test_an_alias_of_another_namespaces_service_is_followed`).
+    (`tests/services/traefik/test_traefik_watched_namespaces.py::test_the_longhorn_ui_alias_is_followed`).
   - The role has no Deployment to roll. The Kustomization's `wait` checks only that the routes
     and the Service applied.
 - **The page's route matches a request with no `Origin` header, or with its own origin.** Any

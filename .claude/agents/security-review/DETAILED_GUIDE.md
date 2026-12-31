@@ -59,7 +59,7 @@ opaque_secret(ctx, "my-service-env", {"PASSWORD": ctx["my_service_password"]})
 
 ### Authelia
 
-- A routed k8s service gets the `authelia` middleware from `scripts/renderer/builders/edge.py:default_ingressroutes`. A
+- A routed k8s service gets the `authelia` middleware from `scripts/renderer/builders/edge.py:ingressroutes`. A
   route without it carries `auth_exempt` on its `containers_list` entry in `k8s/services.yml`, and
   that entry should say why
 - Access rules come from `auth_exempt` and `auth_tier` on the `containers_list` entries

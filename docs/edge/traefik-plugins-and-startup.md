@@ -122,9 +122,8 @@ name asks for no certificate, because a LAN or WireGuard client has none.
 - Cloudflare shows the certificate because the zone has Authenticated Origin Pulls on. That is a
   setting in Cloudflare's console, which
   [External Dependencies](external-dependencies.md#cloudflare) lists.
-- The traefik role renders the `cloudflare-origin-pull` TLSOption
-  (`k8s/roles/traefik/builder_lib/middlewares.py:edge_middlewares`) and the Secret it checks
-  against (`k8s/roles/traefik/builder_lib/configs.py:origin_pull_ca`). The Secret holds Cloudflare's published certificate authority, which
+- `scripts/renderer/builders/route_copies.py` renders the `cloudflare-origin-pull` TLSOption and
+  the Secret it checks against. The Secret holds Cloudflare's published certificate authority, which
   expires on 2029-11-01.
 - `scripts/renderer/builders/edge.py:default_ingressroutes` renders each service's public and
   `.local.` names as two objects, `<name>-public` and `<name>`. Only the public one names the option.
@@ -133,9 +132,8 @@ name asks for no certificate, because a LAN or WireGuard client has none.
 
 - Every router on one host must name the same option, in the same namespace. If they differ,
   `core.strictTLSOptions` makes Traefik disable them all, and the host stops answering.
-- Traefik looks up the option and its Secret in the route's own namespace, so every route is in
-  `homelab`. A route to a Service elsewhere, such as `grafana`, dials an alias
-  (`scripts/renderer/builders/edge.py:alias_service`).
+- Traefik looks up the option and its Secret in the route's own namespace, so `observability` holds
+  its own copies for `grafana`.
 
 A request whose host name does not match the name in its handshake gets a 421, so nobody can avoid
 the certificate by handshaking as a LAN name.
