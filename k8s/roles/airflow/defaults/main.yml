@@ -31,10 +31,6 @@ airflow_k8s_scheduler_cpu_limit: "1"
 airflow_k8s_scheduler_mem_limit: 1Gi
 airflow_k8s_scheduler_cpu_request: "50m"
 airflow_k8s_scheduler_mem_request: 512Mi
-airflow_k8s_dag_processor_cpu_limit: "1"
-airflow_k8s_dag_processor_mem_limit: 768Mi
-airflow_k8s_dag_processor_cpu_request: "25m"
-airflow_k8s_dag_processor_mem_request: 256Mi
 airflow_k8s_postgres_cpu_limit: "1"
 airflow_k8s_postgres_mem_limit: 512Mi
 airflow_k8s_postgres_cpu_request: "25m"
@@ -91,8 +87,5 @@ render_secrets:
       SPORTS_WRITER_PASSWORD: sports_db_writer_password
       # Every component must share one value, or every task fails its first API call with a 403.
       AIRFLOW__API_AUTH__JWT_SECRET: airflow_api_jwt_secret
-      # A Home Assistant long-lived access token, made in HA's UI under the operator's
-      # profile. Only ha_daily_rollup's `load` holds it, through its `executor_config`.
-      HA_TOKEN: airflow_ha_token
       GITHUB_TOKEN: airflow_github_token
       HC_PING_KEY: healthchecks_ping_key

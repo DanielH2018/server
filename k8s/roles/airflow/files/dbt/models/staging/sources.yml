@@ -3,7 +3,7 @@ version: 2
 sources:
   - name: nfl
     schema: nfl
-    description: The raw nflverse tables the nfl_pbp and nfl_player_week DAGs load.
+    description: The raw nflverse tables the nfl_pbp DAG loads.
     tables:
       - name: play
         description: One row per play from nflverse play-by-play, 1999 onward.
