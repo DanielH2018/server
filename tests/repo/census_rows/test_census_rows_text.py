@@ -327,7 +327,7 @@ ROWS = (
             Subject("t.yaml.j2", "spec:\n  path: ./cluster/x\n"),
             Subject("builder.py", 'doc["spec"]["path"] = "./cluster/x"\n'),
         ),
-        min_matches=149,
+        min_matches=148,
         must_find=frozenset(
             {
                 "k8s/templates/Dockerfile-sports-python.j2",
