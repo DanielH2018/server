@@ -9,18 +9,27 @@ Run: uv run pytest k8s/roles/netpol-baseline/tests/test_netpol_baseline_verify.p
 """
 
 import contextlib
+import copy
 import json
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from _k8s_render import rendered_docs
-from _netpol_baseline_render import env_of, verify_docs
-from _role_copy import only_job
+from _k8s_render import host_context, pod_template, rendered_docs
+from _netpol_baseline_render import TAG, env_of, verify_docs
+from _netpol_peers import matches, may_admit
+from _role_copy import manifest_docs, only_job, render_role_copy
 
 import flux_job_verify
 import netpol_baseline_verify as verify
+from lib.render_guard import load_yaml
+from lib.repo_paths import K8S_ROLES
+from lib.tag_kinds import VERIFY
+from renderer.renderer_lib.pod_names import WORKLOAD_KINDS
+from renderer.template_filters.scrape_jobs import entry_port
+
+VERIFY_LABELS = {"app": "netpol-baseline-verify", "netpol-probe": "control"}
 
 
 def _serve(status=200, location=None):
@@ -308,7 +317,7 @@ def test_the_roles_grant_only_lists(flipped):
 @pytest.mark.parametrize(
     "variable",
     ["netpol_baseline_node_cidrs", "netpol_baseline_obs_node_cidrs"],
-    ids=["policy", "deferred-policy"],
+    ids=["homelab", "observability"],
 )
 def test_a_policy_change_renames_the_job(variable):
     """A policy the digest leaves out would change without Flux re-running the Job."""
@@ -319,12 +328,117 @@ def test_a_policy_change_renames_the_job(variable):
     assert names[0] != names[1]
 
 
-def test_no_rendered_policy_admits_the_verify_pod():
-    """Every `refused` row must refuse the Job, so no caller list may name its label."""
-    admitting = [
-        (role, doc["metadata"]["name"])
-        for role, _tpl, doc in rendered_docs()
-        if doc.get("kind") == "NetworkPolicy"
-        and "netpol-baseline-verify" in json.dumps(doc)
+def test_a_new_k3s_version_renames_the_job(tmp_path):
+    """k3s enforces the policies, so the Job has to run again after an upgrade."""
+
+    def job_name(version: str) -> str:
+        def pin(role):
+            defaults = role.parent / "system-upgrade" / "defaults" / "main.yml"
+            defaults.write_text(f"k3s_version: {version}\n")
+
+        rendered = render_role_copy(tmp_path / version, TAG, pin)
+        return only_job(manifest_docs(rendered.kinds[VERIFY]))["metadata"]["name"]
+
+    assert job_name("v1.2.3") != job_name("v1.2.4")
+
+
+def _probe_port(row: dict) -> int:
+    """The pod port the row's fence covers, as `probe_rows` resolves it."""
+    return row.get("port") or entry_port(host_context()["services"], row["service"])
+
+
+def _admitting(row: dict, docs: list[dict]) -> list[str]:
+    """Each policy that may admit the verify pod on the row's port.
+
+    Raises:
+        AssertionError: No policy selects the row's pods, so nothing fences them.
+    """
+    namespace = {"observability": "observability", "flux-system": "flux-system"}.get(
+        row["plane"], "homelab"
+    )
+    here = [d for d in docs if d["metadata"].get("namespace") == namespace]
+    (service,) = [
+        d
+        for d in here
+        if d["kind"] == "Service" and d["metadata"]["name"] == row["service"]
     ]
-    assert admitting == []
+    selector = {"matchLabels": service["spec"]["selector"]}
+    pods = [
+        labels
+        for d in here
+        if d["kind"] in WORKLOAD_KINDS
+        and matches(selector, labels := pod_template(d)["metadata"]["labels"])
+    ]
+    assert pods, f"no workload renders the pods behind {row['service']}"
+    context = host_context()
+    nodes = {*context["k3s_cni0_gateways"], *context["k3s_flannel_node_ips"]}
+    nodes = {address.partition("/")[0] for address in nodes}
+    found = []
+    for labels in pods:
+        fences = [
+            d
+            for d in here
+            if d["kind"] == "NetworkPolicy"
+            and "Ingress" in d["spec"].get("policyTypes", ["Ingress"])
+            and matches(d["spec"]["podSelector"], labels)
+        ]
+        assert fences, f"no policy selects {row['service']}"
+        found += [
+            d["metadata"]["name"]
+            for d in fences
+            if may_admit(d, _probe_port(row), "homelab", VERIFY_LABELS, nodes)
+        ]
+    return found
+
+
+@pytest.fixture(scope="module")
+def cluster_docs() -> list[dict]:
+    return [doc for _role, _tpl, doc in rendered_docs()]
+
+
+def test_every_refused_row_has_a_fence_that_refuses_the_verify_pod(cluster_docs):
+    """A refused row over an open fence would fail the Job on every deploy."""
+    # fact: k8s/roles/netpol-baseline/CLAUDE.md#Notable
+    pod = pod_template(only_job(verify_docs()))["metadata"]["labels"]
+    assert pod == VERIFY_LABELS
+    rows = [
+        row
+        for row in load_yaml(K8S_ROLES / "netpol-baseline/defaults/main.yml")[
+            "netpol_baseline_probe_targets"
+        ]
+        if row.get("expect") == "refused"
+    ]
+    exempt = {"n8n", "headlamp", "flaresolverr", "karakeep-chrome", "zot"}
+    assert exempt <= {row["service"] for row in rows}
+    assert {
+        (row["service"], _probe_port(row)): names
+        for row in rows
+        if (names := _admitting(row, cluster_docs))
+    } == {}
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"ports": [{"port": 8191}]},
+        {"from": [{"podSelector": {}}], "ports": [{"port": 8191}]},
+        {"from": [{"ipBlock": {"cidr": "10.42.0.0/16"}}]},
+        {
+            "from": [{"podSelector": {"matchLabels": {"app": VERIFY_LABELS["app"]}}}],
+            "ports": [{"port": 8191}],
+        },
+    ],
+    ids=["no-caller-list", "every-pod", "pod-range-on-every-port", "the-job-itself"],
+)
+def test_a_fence_that_opens_the_port_is_flagged(cluster_docs, rule):
+    docs = copy.deepcopy(cluster_docs)
+    (fence,) = [
+        d
+        for d in docs
+        if d["kind"] == "NetworkPolicy"
+        and d["metadata"]["name"] == "flaresolverr"
+        and "Ingress" in d["spec"]["policyTypes"]
+    ]
+    fence["spec"]["ingress"] = [rule]
+    row = {"service": "flaresolverr", "plane": "homelab", "port": 8191}
+    assert _admitting(row, docs) == ["flaresolverr"]

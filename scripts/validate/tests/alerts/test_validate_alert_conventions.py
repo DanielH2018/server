@@ -55,10 +55,9 @@ def _reload_rule(doc):
     return rule
 
 
-def _rule_problems(rules_dir, tests_dir, groups=("alerting-meta",)):
+def _rule_problems(rules_dir, tests_dir, keys=("alerting-meta.yaml",)):
     return alert_conventions.rule_problems(
-        list(groups),
-        {f"{g}.yaml" for g in groups},
+        set(keys),
         rules_dir,
         tests_dir,
         templates_file=rules_dir / "absent.tmpl",
@@ -70,26 +69,16 @@ def test_an_empty_rule_directory_is_flagged(tmp_path):
     tests_dir = tmp_path / "tests"
     rules_dir.mkdir()
     tests_dir.mkdir()
-    problems = alert_conventions.rule_problems([], set(), rules_dir, tests_dir)
+    problems = alert_conventions.rule_problems(set(), rules_dir, tests_dir)
     assert any("no files/rules/alerting-meta.yaml" in p for p in problems), problems
 
 
-def test_a_rule_file_the_list_does_not_name_is_flagged(tmp_path):
-    rules_dir, tests_dir = _rule_tree(tmp_path)
-    problems = _rule_problems(rules_dir, tests_dir, groups=())
-    assert any("observability_rule_groups does not name it" in p for p in problems), (
-        problems
-    )
-
-
-def test_a_rendered_configmap_missing_a_listed_group_is_flagged(tmp_path):
-    rules_dir, tests_dir = _rule_tree(tmp_path)
-    problems = alert_conventions.rule_problems(
-        ["alerting-meta"], set(), rules_dir, tests_dir, rules_dir / "absent.tmpl"
-    )
-    assert any(
-        "ConfigMap and observability_rule_groups disagree" in p for p in problems
-    )
+def test_a_rule_file_the_rendered_configmap_lacks_is_flagged(tmp_path):
+    problems = _rule_problems(*_rule_tree(tmp_path), keys=())
+    assert problems == [
+        "rule group alerting-meta: files/rules/ and the rendered prometheus-rules "
+        "ConfigMap disagree on it"
+    ]
 
 
 def test_an_alert_with_no_test_is_flagged(tmp_path):
@@ -222,7 +211,7 @@ def test_a_placeholder_in_a_rule_file_or_the_alertmanager_template_is_flagged(tm
     templates.parent.mkdir(parents=True)
     templates.write_text('{{ define "homelab.title" }}${title}{{ end }}\n')
     problems = alert_conventions.rule_problems(
-        ["alerting-meta"], {"alerting-meta.yaml"}, rules_dir, tests_dir, templates
+        {"alerting-meta.yaml"}, rules_dir, tests_dir, templates
     )
     assert {p.split(": holds `${`")[0] for p in problems} == {
         "files/rules/alerting-meta.yaml",

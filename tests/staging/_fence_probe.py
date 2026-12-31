@@ -16,6 +16,7 @@ import subprocess
 
 from lib.estate import host_vars, shared_vars
 from _helpers import REPO
+from _host_packages import installed_check_list
 from _shell_render import render_shell_script
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -121,7 +122,7 @@ def rendered_orchestrator():
     """The orchestrator as the shared accessor renders it, `hosts` repointed at three hosts.
 
     Everything else the template reads — the inventory, the role's own defaults — comes from
-    the accessor's own context, which is what `validate/render_lib/shell.py` renders and lints.
+    the accessor's own context.
     `hosts` alone needs an override: the accessor's base stubs only one host
     (`daniel-server`), and two of the fence's dials are OTHER hosts' addresses
     (`hosts['daniel-box'].server_ip`, `hosts['daniel-pi0'].server_ip`). Left at the
@@ -234,6 +235,7 @@ def run_fence(
             "EVIDENCE": str(evidence),
             "VERDICT": str(verdict),
             "STUB_POD_IP": pod_ip,
+            "CHECK_LIST": installed_check_list(tmp_path),
             "LOGGER_CALLS": str(tmp_path / "logger-calls"),
         },
         capture_output=True,

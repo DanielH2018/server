@@ -10,7 +10,8 @@ Run: uv run pytest tests/k8s/workloads/test_k8s_claims.py
 import re
 from collections import Counter
 
-from _k8s_render import rendered_docs, rendered_role_docs
+import pytest
+from _k8s_render import pod_spec, rendered_docs, rendered_role_docs
 
 
 def _from_k8s_claims(name: str, doc: dict) -> bool:
@@ -30,7 +31,6 @@ _KNOWN_CLAIMS = {
     ("homelab", "code-server-config"): ("longhorn", "10Gi"),
     ("homelab", "code-server-workspace"): ("longhorn", "1Gi"),
     ("homelab", "n8n-data"): ("longhorn", "4Gi"),
-    ("homelab", "n8n-files"): ("longhorn", "1Gi"),
     ("homelab", "valheim-config"): ("longhorn", "5Gi"),
     ("homelab", "valheim-server"): ("longhorn-nobackup", "20Gi"),
     ("homelab", "home-assistant-config"): ("longhorn", "4Gi"),
@@ -48,11 +48,31 @@ _KNOWN_CLAIMS = {
     ("homelab", "traefik-acme"): ("longhorn", "128Mi"),
     ("homelab", "wg-easy-config"): ("longhorn", "1Gi"),
     ("homelab", "media-data"): ("media-local", "400Gi"),
+    ("homelab", "airflow-postgres-data-19"): ("longhorn", "5Gi"),
+    ("homelab", "jupyterlab-work"): ("longhorn", "1Gi"),
+    ("homelab", "lidarr-backups"): ("longhorn", "1Gi"),
+    ("homelab", "lidarr-config"): ("longhorn", "2Gi"),
+    ("homelab", "maintainerr-data"): ("longhorn", "1Gi"),
+    ("homelab", "n8n-export"): ("longhorn", "256Mi"),
+    ("homelab", "qbittorrent-modcache"): ("longhorn-nobackup", "128Mi"),
+    ("homelab", "qui-config"): ("longhorn", "2Gi"),
+    ("homelab", "radarr-config"): ("longhorn", "2Gi"),
+    ("homelab", "slskd-config"): ("longhorn-nobackup", "2Gi"),
+    ("homelab", "slskd-modcache"): ("longhorn-nobackup", "128Mi"),
+    ("homelab", "sonarr-config"): ("longhorn", "2Gi"),
+    ("homelab", "speedtest-config"): ("longhorn-nobackup", "1Gi"),
+    ("homelab", "sports-db-data-19"): ("longhorn", "20Gi"),
+    ("homelab", "tft-assistant-data"): ("longhorn-nobackup", "10Gi"),
+    ("homelab", "tft-assistant-keep"): ("longhorn", "1Gi"),
+    ("homelab", "vault-mcp-db"): ("longhorn-nobackup", "2Gi"),
+    ("homelab", "vault-mcp-vault"): ("longhorn-nobackup", "2Gi"),
+    ("homelab", "vaultwarden-data"): ("longhorn", "1Gi"),
     # A render that dropped `namespace` would create empty claims in homelab beside the live ones.
     ("observability", "loki-data"): ("longhorn-nobackup", "10Gi"),
     ("observability", "prometheus-data"): ("longhorn-nobackup", "19Gi"),
     ("observability", "grafana-data"): ("longhorn-nobackup", "1Gi"),
     ("observability", "tempo-data"): ("longhorn-nobackup", "5Gi"),
+    ("observability", "alertmanager-data"): ("longhorn-nobackup", "1Gi"),
 }
 # Access modes are immutable too; every other claim is ReadWriteOnce.
 _RWX_CLAIMS = {("homelab", "media-data")}
@@ -91,8 +111,32 @@ def test_known_claims_render_from_k8s_claims_with_their_live_spec():
         key: (*spec, ["ReadWriteMany" if key in _RWX_CLAIMS else "ReadWriteOnce"])
         for key, spec in _KNOWN_CLAIMS.items()
     }
-    missing = {k: v for k, v in expected.items() if found.get(k) != v}
-    assert not missing, f"k8s_claims no longer renders {missing}; found {found}"
+    assert found == expected
+
+
+# Each image declares its data directory, so a claim mounted elsewhere starts an empty service
+# that reads healthy and writes to a directory the pod loses.
+@pytest.mark.parametrize(
+    ("role", "claim", "path"),
+    [
+        ("livesync", "livesync-data", "/opt/couchdb/data"),
+        ("navidrome", "navidrome-data", "/data"),
+        ("airflow", "airflow-postgres-data-19", "/var/lib/postgresql/data"),
+    ],
+)
+def test_a_claim_is_mounted_where_its_image_keeps_the_data(role, claim, path):
+    mounted = {
+        mount["mountPath"]
+        for _role, _name, doc in rendered_role_docs(role)
+        if doc["kind"] in {"Deployment", "StatefulSet"}
+        for spec in [pod_spec(doc)]
+        for volume in spec.get("volumes", [])
+        if volume.get("persistentVolumeClaim", {}).get("claimName") == claim
+        for container in spec["containers"]
+        for mount in container.get("volumeMounts", [])
+        if mount["name"] == volume["name"]
+    }
+    assert mounted == {path}
 
 
 def test_a_claim_rendered_twice_is_flagged():

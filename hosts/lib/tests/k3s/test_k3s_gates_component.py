@@ -1,8 +1,6 @@
 """The `k3s-gates` component: every node a k3s Plan selects ships the gate script.
 
-The k3s-agent Plan's `prepare` runs /host/usr/lib/homelab/k3s_gates.py on daniel-server, whose
-package does not list `k3s-restart`, so a component of its own must ship the file. The renderer
-already refuses one path from two components (scripts/renderer/tests/host/test_renderer_host_mode.py).
+The k3s-agent Plan's `prepare` runs /host/usr/lib/homelab/k3s_gates.py on daniel-server.
 
 Run: uv run pytest hosts/lib/tests/k3s/test_k3s_gates_component.py
 """
@@ -11,35 +9,15 @@ import os
 import subprocess
 import sys
 
+import _host_packages
 import pytest
-import yaml
 
-from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
-
-
-def _packages_listing(component: str) -> dict[str, list[str]]:
-    found = {}
-    for path in sorted((REPO / "hosts").glob("*/package.yml")):
-        components = yaml.safe_load(path.read_text()).get("components", [])
-        if component in components:
-            found[path.parent.name] = components
-    return found
-
-
-def test_every_package_listing_k3s_restart_also_lists_k3s_gates():
-    restart = _packages_listing("k3s-restart")
-    # A named member, so an empty census cannot pass.
-    assert "daniel-box" in restart
-    missing = [
-        host for host, components in restart.items() if "k3s-gates" not in components
-    ]
-    assert not missing, f"list k3s-gates beside k3s-restart in: {missing}"
 
 
 @pytest.fixture(scope="module")
 def server() -> host_mode.Package:
-    return host_mode.render_host("daniel-server")
+    return _host_packages.package("daniel-server")
 
 
 def test_the_shipped_gates_import_from_the_package_layout_alone(server, tmp_path):

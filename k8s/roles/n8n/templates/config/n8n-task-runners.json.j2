@@ -7,10 +7,15 @@
       "args": [
 				"--disallow-code-generation-from-strings",
 				"--disable-proto=delete",
+				"--no-experimental-webstorage",
 				"/opt/runners/task-runner-javascript/dist/start.js"
 			],
       "health-check-server-port": "1234",
-      "allowed-env": ["N8N_RUNNERS_AUTO_SHUTDOWN_TIMEOUT", "N8N_RUNNERS_TASK_TIMEOUT"],
+      "allowed-env": [
+        "GENERIC_TIMEZONE",
+        "N8N_RUNNERS_AUTO_SHUTDOWN_TIMEOUT",
+        "N8N_RUNNERS_TASK_TIMEOUT"
+      ],
       "env-overrides": {
         "NODE_FUNCTION_ALLOW_BUILTIN": "crypto",
         "NODE_FUNCTION_ALLOW_EXTERNAL": "fuzzball"

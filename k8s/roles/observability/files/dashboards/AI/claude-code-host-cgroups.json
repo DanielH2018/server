@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "The claude_cgroup_* textfile series for claude-rc.service and user.slice/user-1000.slice on every session host. Issue #1258: these were scraped from 2026-09-05 with nothing graphing them.",
+  "description": "The claude_cgroup_* textfile series for claude-rc.service and user.slice/user-1000.slice on every session host, and user.slice's memory by kind from claude_host_plane_memory_bytes. Issue #1258: these were scraped from 2026-09-05 with nothing graphing them.",
   "id": null,
   "panels": [
     {
@@ -22,7 +22,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "PSI memory.pressure, as the percent of wall time the cgroup spent stalled. `full` means EVERY task in the cgroup was stalled on memory — no forward progress at all; `some` means at least one was. ClaudeCgroupMemoryStalled fires when `full` holds over 10% for 10 minutes. This is the signal that would have narrated the 2026-09-05 incident: the claude-rc cgroup stalled in reclaim for about ten minutes before anything downstream failed.",
+      "description": "PSI memory.pressure, as the percent of wall time the cgroup spent stalled. `full` means EVERY task in the cgroup was stalled on memory — no forward progress at all; `some` means at least one was. ClaudeCgroupMemoryStalled fires when `full` holds over 10% for 10 minutes on the `fleet` cgroup. This is the signal that would have narrated the 2026-09-05 incident: the claude-rc cgroup stalled in reclaim for about ten minutes before anything downstream failed.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -120,7 +120,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Resident memory and swap held by each cgroup. On 2026-09-05 claude-rc held all 8 GiB of this box's swap plus 6.96 GB anon while k3s got 2.9 GB. The caps that bound this live in hosts/components/claude-code/defaults/main.yml (claude_code_rc_memory_high, claude_code_rc_memory_swap_max) and are not exposed as metrics, so read them there rather than off this panel.",
+      "description": "What user.slice holds, by kind: programs is memory only the programs can free, file cache is memory the system can take back, and kernel and swap are apart. claude-rc also has lines of its own. On 2026-09-05 claude-rc held all 8 GiB of this box's swap plus 6.96 GB of program memory while k3s got 2.9 GB. The caps that bound this live in hosts/components/claude-code/defaults/main.yml (claude_code_rc_memory_high, claude_code_rc_memory_swap_max) and are not exposed as metrics, so read them there rather than off this panel.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -145,8 +145,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "claude_cgroup_memory_current_bytes{origin=~\"$origin\"}",
-          "legendFormat": "{{origin}} {{cgroup}} memory",
+          "expr": "claude_host_plane_memory_bytes{plane=\"user\",kind=\"anon\",origin=~\"$origin\"}",
+          "legendFormat": "{{origin}} programs",
           "refId": "A"
         },
         {
@@ -154,9 +154,45 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "claude_cgroup_memory_swap_current_bytes{origin=~\"$origin\"}",
-          "legendFormat": "{{origin}} {{cgroup}} swap",
+          "expr": "claude_host_plane_memory_bytes{plane=\"user\",kind=\"file\",origin=~\"$origin\"}",
+          "legendFormat": "{{origin}} file cache",
           "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "claude_host_plane_memory_bytes{plane=\"user\",kind=\"kernel\",origin=~\"$origin\"}",
+          "legendFormat": "{{origin}} kernel",
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "claude_host_plane_memory_bytes{plane=\"user\",kind=\"swap\",origin=~\"$origin\"}",
+          "legendFormat": "{{origin}} swap",
+          "refId": "D"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "claude_cgroup_memory_current_bytes{cgroup=\"claude-rc\",origin=~\"$origin\"}",
+          "legendFormat": "{{origin}} claude-rc memory",
+          "refId": "E"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "claude_cgroup_memory_swap_current_bytes{cgroup=\"claude-rc\",origin=~\"$origin\"}",
+          "legendFormat": "{{origin}} claude-rc swap",
+          "refId": "F"
         }
       ],
       "title": "Memory and swap held",

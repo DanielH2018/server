@@ -1,16 +1,16 @@
 import hashlib
+import http.client
 import io
 import json
 import subprocess
 from pathlib import Path
 
+import _host_packages
 import github_rest
 import pytest
 from _checkout_package import render_daniel_box
 from _reconcile_size import imported_modules
 from gh_quota import Ledger
-
-from renderer.renderer_lib import host as host_mode
 
 
 GH_QUOTA_FILE = Path(__file__).parents[3] / "components/gh-quota/files/gh_quota.py"
@@ -81,12 +81,19 @@ def test_github_get_sends_the_token_and_parses_the_body():
     assert captured["req"].get_header("Authorization") is None
 
 
-def test_as_object_list_names_the_entry_that_is_not_an_object():
-    assert github_rest.as_object_list([{"n": 1}], "pulls") == [{"n": 1}]
-    with pytest.raises(
-        ValueError, match=r"pulls\[1\]: expected a JSON object, got str"
-    ):
-        github_rest.as_object_list([{"n": 1}, "x"], "pulls")
+@pytest.mark.parametrize("fault", ["open", "read"])
+def test_a_cut_off_answer_is_an_oserror_every_caller_handles(fault):
+    class CutOff(io.BytesIO):
+        def read(self, *_a):
+            raise http.client.IncompleteRead(b"{", 10)
+
+    def opener(_req, timeout=None):
+        if fault == "open":
+            raise http.client.BadStatusLine("")
+        return CutOff()
+
+    with pytest.raises(OSError, match="cut-off answer"):
+        github_rest.github_get("repos/o/n", None, user_agent="ua", opener=opener)
 
 
 def test_github_get_counts_an_authenticated_read_under_the_token_it_sends(
@@ -137,7 +144,7 @@ def test_every_sandboxed_unit_that_reads_through_github_rest_can_write_the_ledge
     }
     importing = {
         Path(dst).parent.name
-        for dst, (body, _mode) in host_mode.render_host("daniel-box").files.items()
+        for dst, (body, _mode) in _host_packages.package("daniel-box").files.items()
         if dst.endswith(".py") and "github_rest" in imported_modules(body.decode())
     }
     assert importing == reader_units.keys()

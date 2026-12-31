@@ -5,13 +5,13 @@
 listing its files. It reads the git tree and the files its flags name, and never contacts
 a cluster, a host, a registry or a decryption key.
 
-Without `--secret-stubs`, `cluster` renders in placeholder mode (target slice R2): every secret
-reference renders as `${<key>}`, and a directory whose render holds one escapes every other `$`
+`cluster` renders in placeholder mode (target slice R2): every secret reference renders as
+`${<key>}`, and a directory whose render holds one escapes every other `$`
 Flux would read as syntax. `renderer_lib/placeholders.py` holds the passes and the per-directory
 key sets. The mode leaves out each role's `render_sops_manifests` files, and runs the checks of
 `sops_entries.py` and `secret_checks.py` before it writes anything.
 
-A placeholder render with `--role` also writes the publish bundle beside `DIR/cluster/`, for
+A render with `--role` also writes the publish bundle beside `DIR/cluster/`, for
 the k8s tags it names (target slice D2): `DIR/flux/<tag>.yaml`,
 `DIR/flux/kustomization.yaml` and `DIR/digests.json`, plus each `SHARED_KINDS` member's
 `DIR/flux/<kind>.yaml` and `DIR/cluster/<kind>/`. A render that names no such tag writes no
@@ -31,11 +31,11 @@ One whose role sets `flux_prepull_timeout` gets its pre-pull Jobs in `DIR/cluste
 (`prepull.py`); one setting `flux_cronjob_gates`, its gate Jobs in `<tag>-verify/` (`cronjob_gate.py`).
 One whose builder defines `precheck` gets those check Jobs in `<tag>-precheck/`, which the
 tag waits on.
-A placeholder render also writes the context of each image its tags' roles build, or of every
+A render also writes the context of each image its tags' roles build, or of every
 image under `--all-images`, and `--image-digests` pins their refs (`renderer_lib/images.py`).
-In both modes, every tag's restart targets get `checksum/restart`, hashed from the
-placeholder-form documents and each secret's ciphertext
-(`renderer_lib/restart.py`), and its claims and Namespaces the prune label (`prune_label.py`).
+Every tag's restart targets get `checksum/restart`, hashed from the documents and each
+secret's ciphertext
+(`renderer_lib/restart.py`).
 
 `host --host NAME` renders `hosts/NAME/package.yml` into `DIR/hosts/NAME/`, and `package --name
 PKG` renders the shared package `hosts/packages/PKG/` into `DIR/packages/PKG/`. Each writes
@@ -43,18 +43,11 @@ PKG` renders the shared package `hosts/packages/PKG/` into `DIR/packages/PKG/`. 
 secret, except in a spec's declared outputs and compose files, which carry `${<key>}`
 placeholders (`renderer_lib/host_outputs.py`). Every other `${` stays literal.
 
-`--secret-stubs FILE` selects stub mode, R1's shadow mode. It takes the file that
-`shadow_diff.py stubs` writes, and every secret renders as its stub. A stub render is a
-comparison input and is never published.
-
 Exit codes: 0 rendered; 1 a template failed to render or a secret check failed; 2 refused
 before writing anything, a reserved tag name among the causes; 64 a usage error.
 
 Run: uv run python scripts/renderer/homelab_render.py cluster --out /tmp/r2-render
      uv run python scripts/renderer/homelab_render.py cluster --out /tmp/d3 --shared-only
-     uv run python scripts/renderer/shadow_diff.py stubs --out /tmp/r1-stubs.yml
-     uv run python scripts/renderer/homelab_render.py cluster --out /tmp/r1-render \\
-         --secret-stubs /tmp/r1-stubs.yml
      uv run python scripts/renderer/homelab_render.py host --host daniel-pi0 --out /tmp/h
      uv run pytest scripts/renderer/tests
 """
@@ -86,49 +79,27 @@ from renderer.renderer_lib.cluster import (
     RenderRefused,
     attach_vendored,
     bundle_ordering,
-    render_tag,
     select_tags,
     write_cluster,
 )
 from renderer.renderer_lib.images import TAGS_FILE, check_images, image_files
-from renderer.renderer_lib.prune_label import label_tags
 from renderer.renderer_lib.cronjob_gate import attach_gates
 from renderer.renderer_lib.prepull import attach_prepulls
 from renderer.renderer_lib.snapshot import attach_snapshots
 from renderer.renderer_lib.restart import opted_out, outside_secrets
 from renderer.renderer_lib.restart import restart_values, stamp
 from lib import secret_store
-from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.host import render_host, render_package, write_packages
 from renderer.renderer_lib.sops_entries import (
     attach_secret_files,
     sops_manifest_entries,
 )
-from renderer.renderer_lib.placeholders import (
-    Mode,
-    PlaceholderRender,
-    render_placeholders,
-    select_mode,
-)
-
-
-from renderer.template_filters.secret_stubs import (
-    homelab_unstubbed_keys,
-)
-
-
-def unstubbed(stubs: dict) -> list[str]:
-    """The secret keys the stub file leaves unset or sets to anything but their stub.
-
-    Names only, never a value. A stub file written before a key was added names that key.
-    """
-    return homelab_unstubbed_keys(secret_store.names(), stubs)
+from renderer.renderer_lib.placeholders import PlaceholderRender, render_placeholders
 
 
 def cluster(
     out: Path,
     roles: list[str] | None,
-    secret_stubs: Path | None,
     render: Callable[[list[str], list[str]], PlaceholderRender] = render_placeholders,
     kinds: frozenset[str] = SHARED_KINDS,
     shared_only: bool = False,
@@ -142,11 +113,10 @@ def cluster(
     Args:
         out: The directory to write.
         roles: The tags to render, or None for every render target.
-        secret_stubs: The stub file of a stub-mode render, or None for placeholder mode.
         render: The placeholder render; a test replaces it with one over fixture sets.
         kinds: The shared kinds, whose names no deploy tag may take; a test passes others.
         shared_only: Write the shared kinds, the root and the image contexts `render`
-            builds for no tag. The caller rejects it beside `roles` or `secret_stubs`.
+            builds for no tag. The caller rejects it beside `roles`.
         secrets_dir: The `secrets/` directory whose `values/` holds each secret's file; a
             test passes a fixture.
         ordering: Returns what `dependsOn` is generated from; a test passes a fixture map.
@@ -155,117 +125,6 @@ def cluster(
     """
     if shared_only:
         return _shared_cluster(out, secrets_dir, revision, render)
-    if select_mode(secret_stubs) is Mode.STUB and secret_stubs is not None:
-        return _stub_cluster(
-            out, roles, secret_stubs, kinds, render, secrets_dir, vendored
-        )
-    return _placeholder_cluster(
-        out,
-        roles,
-        render,
-        kinds,
-        secrets_dir,
-        ordering,
-        vendored,
-        revision,
-    )
-
-
-def stamp_restarts(
-    rendered: list[RenderedTag],
-    placeholder: PlaceholderRender,
-    keys: list[str],
-    digests: dict[str, str],
-) -> list[RenderedTag]:
-    """`rendered` with `checksum/restart` stamped on each workload that takes it.
-
-    Args:
-        rendered: The tags to stamp, in either render mode.
-        placeholder: A placeholder render holding every tag of `rendered`. The
-            value is hashed from it, so both modes stamp the same value.
-        keys: Every secret name (`secret_store.names`).
-        digests: Each secret's ciphertext digest (`secret_store.digests`).
-
-    Raises:
-        RenderError: `restart_values`, `opted_out` or `outside_secrets` refuses a tag.
-    """
-    forms = {t.tag: t for t in placeholder.tags}
-    stamped = []
-    for tag in rendered:
-        values = restart_values(
-            tag.tag,
-            forms[tag.tag].directories(),
-            keys,
-            digests,
-            placeholder.sops_manifests.get(tag.tag),
-            outside_secrets(tag.tag),
-            opted_out(tag.tag),
-        )
-        dirs = {
-            name: {
-                file: stamp(text, values, f"{name}/{file}")
-                for file, text in files.items()
-            }
-            for name, files in tag.directories().items()
-        }
-        stamped.append(tag.with_directories(dirs))
-    return stamped
-
-
-def _stub_cluster(
-    out: Path,
-    roles: list[str] | None,
-    secret_stubs: Path,
-    kinds: frozenset[str],
-    render: Callable[[list[str], list[str]], PlaceholderRender],
-    secrets_dir: Path,
-    vendored: Path,
-) -> int:
-    stubs = load_stubs(secret_stubs)
-    missing = unstubbed(stubs)
-    if missing:
-        print(
-            f"homelab-render: {secret_stubs} does not stub {missing}. Write a fresh one with "
-            "shadow_diff.py stubs. Nothing was written.",
-            file=sys.stderr,
-        )
-        return RENDER_REFUSED
-    try:
-        tags = select_tags(roles, kinds=kinds)
-        rendered = [render_tag(tag, stubs) for tag in tags]
-        # The stamp hashes the placeholder form, never the stub render.
-        keys = secret_store.names()
-        placeholder = render(tags, keys)
-        rendered = stamp_restarts(
-            rendered,
-            placeholder,
-            keys,
-            secret_store.digests(secrets_dir),
-        )
-        rendered = label_tags(rendered)
-        written = write_cluster(attach_vendored(rendered, roles=vendored), out)
-    except RenderRefused as exc:
-        print(f"homelab-render: {exc}. Nothing was written.", file=sys.stderr)
-        return RENDER_REFUSED
-    except RenderError as exc:
-        print(f"homelab-render: {exc}. Nothing was written.", file=sys.stderr)
-        return RENDER_FAILED
-    print(
-        f"homelab-render: {len(tags)} tags, {len(written)} files under {out / 'cluster'}"
-    )
-    return RENDER_OK
-
-
-def _placeholder_cluster(
-    out: Path,
-    roles: list[str] | None,
-    render: Callable[[list[str], list[str]], PlaceholderRender],
-    kinds: frozenset[str],
-    secrets_dir: Path,
-    ordering: Callable[[], Ordering],
-    vendored: Path,
-    revision: str | None,
-) -> int:
     try:
         tags = select_tags(roles, kinds=kinds)
         keys = secret_store.names()
@@ -284,8 +143,8 @@ def _placeholder_cluster(
             return RENDER_FAILED
         published = [t.tag for t in result.tags] if roles else []
         digests = secret_store.digests(secrets_dir)
-        tags = stamp_restarts(result.tags, result, keys, digests)
-        tags = attach_vendored(label_tags(tags), result.key_sets, vendored)
+        tags = stamp_restarts(result, keys, digests)
+        tags = attach_vendored(tags, result.key_sets, vendored)
         # After the vendored files, which rebuild the kustomization, and before the Jobs
         # whose names carry a digest of the tag's directory.
         tags = attach_secret_files(tags, result.sops_manifests, published, secrets_dir)
@@ -317,11 +176,46 @@ def _placeholder_cluster(
         f", {len(result.images)} image contexts and {TAGS_FILE}" if contexts else ""
     )
     print(
-        f"homelab-render: placeholder mode, {len(result.tags)} tags, "
+        f"homelab-render: {len(result.tags)} tags, "
         f"{len(result.substituting())} of {len(result.key_sets)} directories substitute, "
         f"{len(written)} files under {out}{publishing}{building}, the five secret rules pass"
     )
     return RENDER_OK
+
+
+def stamp_restarts(
+    result: PlaceholderRender, keys: list[str], digests: dict[str, str]
+) -> list[RenderedTag]:
+    """The tags of `result` with `checksum/restart` stamped on each workload that takes it.
+
+    Args:
+        result: The render to stamp.
+        keys: Every secret name (`secret_store.names`).
+        digests: Each secret's ciphertext digest (`secret_store.digests`).
+
+    Raises:
+        RenderError: `restart_values`, `opted_out` or `outside_secrets` refuses a tag.
+    """
+    stamped = []
+    for tag in result.tags:
+        values = restart_values(
+            tag.tag,
+            tag.directories(),
+            keys,
+            digests,
+            result.sops_manifests.get(tag.tag),
+            outside_secrets(tag.tag),
+            opted_out(tag.tag),
+        )
+        dirs = {
+            name: {
+                file: stamp(text, values, f"{name}/{file}")
+                for file, text in files.items()
+            }
+            for name, files in tag.directories().items()
+        }
+        stamped.append(tag.with_directories(dirs))
+    return stamped
 
 
 def _bundle(
@@ -454,18 +348,11 @@ def build_parser() -> ArgumentParser:
         "daniel-box",
     )
     render.add_argument(
-        "--secret-stubs",
-        type=Path,
-        metavar="FILE",
-        help="the stub file shadow_diff.py stubs writes, for a stub-mode render. Without "
-        "it, the render is in placeholder mode",
-    )
-    render.add_argument(
         "--shared-only",
         action="store_true",
         help="write the shared kinds, a root listing them and digests.json, and no tag: "
         "the publish job's bundle when no tag is flux-owned, with every image context "
-        "under --all-images. Takes neither --role nor --secret-stubs",
+        "under --all-images. Does not take --role",
     )
     render.add_argument(
         "--all-images",
@@ -509,16 +396,8 @@ def build_parser() -> ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if getattr(args, "shared_only", False) and (args.roles or args.secret_stubs):
-        parser.error(
-            "--shared-only renders no tag and only publishes, so it takes neither --role "
-            "nor --secret-stubs"
-        )
-    if getattr(args, "all_images", False) and args.secret_stubs:
-        parser.error(
-            "--all-images writes image contexts, which a stub-mode render never writes, "
-            "so it does not take --secret-stubs"
-        )
+    if getattr(args, "shared_only", False) and args.roles:
+        parser.error("--shared-only renders no tag, so it does not take --role")
     if args.command != "cluster":
         return packages(
             args.out, getattr(args, "host", None), getattr(args, "name", None)
@@ -534,7 +413,6 @@ def main(argv: list[str] | None = None) -> int:
     return cluster(
         args.out,
         args.roles,
-        args.secret_stubs,
         render=partial(
             render_placeholders,
             all_images=args.all_images,

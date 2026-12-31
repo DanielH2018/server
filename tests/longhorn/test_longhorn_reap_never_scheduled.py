@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""The two Longhorn reapers are operator-invoked only; nothing may schedule them.
+"""The Longhorn reaper is operator-invoked only; nothing may schedule it.
 
-`scripts/backup/longhorn_reap.py backups` and `longhorn_reap.py snapshots` delete stranded
-recovery points, and which ones are safe to delete depends on live state — when the
+`scripts/backup/longhorn_reap.py` deletes stranded recovery points, and which ones are safe to delete depends on live state — when the
 weekly tier has produced nothing, the strays are the only recovery a volume has. The k3s-host-checks
-component's autonomous-role contract therefore puts scheduling either out of contract, and this guard
+component's autonomous-role contract therefore puts scheduling it out of contract, and this guard
 fails a systemd unit naming the script.
 
 The census is STRUCTURAL, not textual. The names appear on purpose in `defaults/main.yml`
@@ -27,7 +26,6 @@ from _k8s_render import pod_spec, rendered_docs
 
 COMPONENTS = REPO / "hosts" / "components"
 BACKUP_SCRIPTS = REPO / "scripts" / "backup"
-# Both reapers are subcommands of one entry point, so its name covers either.
 REAPERS = frozenset({"longhorn_reap.py"})
 UNIT_SUFFIXES = (".service", ".timer", ".service.j2", ".timer.j2")
 
@@ -68,19 +66,19 @@ def scheduled_reapers(root: Path) -> list[tuple[str, str]]:
     ]
 
 
-def test_both_reapers_exist_in_scripts_backup() -> None:
+def test_the_reaper_exists_in_scripts_backup() -> None:
     """Non-vacuity: a renamed reaper would make the census below pass on nothing."""
     missing = sorted(r for r in REAPERS if not (BACKUP_SCRIPTS / r).exists())
     assert not missing, f"reaper script(s) gone or renamed: {missing}"
 
 
 def test_no_host_component_schedules_a_reaper() -> None:
-    """The contract itself: no unit names either reaper."""
+    """The contract itself: no unit names the reaper."""
     read = unit_texts(COMPONENTS)
     assert "k3s-host-checks/units/homelab-etcd-token-drift.service.j2" in read
     assert "failure-alert/units/homelab-alert@.service" in read
     assert scheduled_reapers(COMPONENTS) == [], (
-        "a reaper is scheduled; they are operator-invoked only "
+        "the reaper is scheduled; it is operator-invoked only "
         "(hosts/components/k3s-host-checks/CLAUDE.md)"
     )
 
@@ -95,7 +93,7 @@ def test_a_scratch_unit_naming_a_reaper_is_flagged(
     path = tmp_path / "scratch" / relative
     path.parent.mkdir(parents=True)
     path.write_text(
-        "[Service]\nExecStart=/srv/server/scripts/backup/longhorn_reap.py backups --apply\n"
+        "[Service]\nExecStart=/srv/server/scripts/backup/longhorn_reap.py --apply\n"
     )
     assert scheduled_reapers(tmp_path) == [(f"scratch/{relative}", "longhorn_reap.py")]
 
@@ -190,9 +188,7 @@ def _configmap(name: str, script: str) -> dict:
 def test_no_k8s_cronjob_runs_a_reaper() -> None:
     """The tree: no rendered CronJob, nor any ConfigMap one mounts, names a reaper."""
     hits, read = cronjob_reapers([doc for _, _, doc in rendered_docs()])
-    assert hits == [], (
-        f"a CronJob runs a reaper; they are operator-invoked only: {hits}"
-    )
+    assert hits == [], f"a CronJob runs the reaper; it is operator-invoked only: {hits}"
     missing = (CRONJOB_MEMBERS | MOUNTED_MEMBERS) - read
     assert not missing, f"the CronJob arm never read {sorted(missing)}"
 
@@ -201,7 +197,7 @@ def test_no_k8s_cronjob_runs_a_reaper() -> None:
     ("command", "configmap", "hit"),
     [
         pytest.param(
-            ["python3", "/repo/scripts/backup/longhorn_reap.py", "backups"],
+            ["python3", "/repo/scripts/backup/longhorn_reap.py"],
             None,
             "command",
             id="in-the-command",
@@ -223,6 +219,6 @@ def test_no_k8s_cronjob_runs_a_reaper() -> None:
 def test_a_cronjob_that_can_run_a_reaper_is_flagged(
     command: list[str], configmap: str | None, hit: str
 ) -> None:
-    script = _configmap("nightly-script", "python3 longhorn_reap.py snapshots --apply")
+    script = _configmap("nightly-script", "python3 longhorn_reap.py --apply")
     docs = [_cronjob(command, configmap), script]
     assert cronjob_reapers(docs)[0] == [("nightly", hit)]

@@ -7,7 +7,7 @@ RWX volume with the rest of the \*arr stack
 conventions.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=sonarr` gates the rollout
 - **Images:** `ghcr.io/danielh2018/sonarr` (built here), `alpine` (`k8s_alpine_image`),
   `ghcr.io/onedr0p/exportarr` (`k8s_exportarr_image`)
@@ -31,8 +31,7 @@ conventions.
   v4 tag is never offered, and a bump waits for a tick on the dependency dashboard.
   `k8s_autodeploy: true` lets Renovate automerge the exportarr pin, which the \*arr roles share.
   *Rolling back Sonarr* below has the way back to v4, which needs the volume as well as the image.
-- **`media-data` is neither snapshotted nor reverted** (`k8s_autodeploy_unreverted_claims`). A
-  revert can desync import/rename history from files left in place, recoverable by a library
+- **`media-data` is neither snapshotted nor reverted.** A revert of the config volume can desync import/rename history from files left in place, recoverable by a library
   rescan.
 - **Its snapshot and checks.** The `sonarr-snapshot` Job takes the pre-apply snapshot, and
   the Kustomization's `wait` holds the rollout. The `sonarr-verify` Job runs the library

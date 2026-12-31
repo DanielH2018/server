@@ -53,19 +53,12 @@ denylist the Renovate lander reads. `scripts/dev/autodeploy_renovate_paths.py` w
 denylist into `renovate.json`'s two no-automerge rules as paths, and the
 `autodeploy-renovate-paths` prek hook runs it on each commit that changes a role's flag. A role
 on the denylist gets a `manual —` PR.
-
-<!-- Generated from k8s_autodeploy_counts.py, which reads every role's own declaration; edit
-     the role's defaults/main.yml, not this table. -->
---8<-- "assets/generated/fragments/autodeploy-coverage.md"
+`uv run python scripts/dev/k8s_autodeploy_counts.py --denylist` prints the denylist.
 
 ### Who holds the tree lock
 
-This is the one list of the jobs that take `/var/lock/server-git-tree.lock`. Other docs link
-here rather than naming the holders themselves. The table is generated from the templates that
-take the lock, so a new holder appears in it without an edit. Cadences are in
-[Scheduled Jobs](../reference/crons.md).
-
---8<-- "assets/generated/fragments/tree-lock-holders.md"
+`homelab-checkout-sync.service` takes `/var/lock/server-git-tree.lock` around its whole run;
+[Scheduled Jobs](../reference/crons.md) has its cadence.
 
 No cron takes the lock. docs-refresh commits in its own worktree, which
 `hosts/components/docs-refresh/templates/docs-refresh.sh.j2:prepare_tree` prepares, so it never writes the primary
@@ -124,6 +117,12 @@ kubectl -n <namespace> logs <pod> --tail=50
   (`scripts/renderer/renderer_lib/restart.py`), so check that the annotation moved. For a stale
   Secret key, see `.claude/rules/k8s-templates.md`, *Removing a key from a Secret*.
 
+## Undo a change or lift a deploy hold
+
+[How Flux Deploys](flux-deploy-plane.md#a-held-or-failed-deploy) has the steps for a held or failed
+deploy. To back out a change that passed, follow
+[Undo a change](flux-deploy-plane.md#undo-a-change).
+
 ## Working alongside other sessions
 
 - Scope a landing to your own PR. A shared SHA range covers other sessions' work too, and
@@ -142,7 +141,7 @@ which target holds them from the BackupVolume's `spec.backupTargetName`:
 kubectl -n longhorn-system get backupvolumes.longhorn.io | grep <pvc-name>
 ```
 
-1. Run `scripts/backup/longhorn_reap.py backups` as a dry run; its `--help` has both command
+1. Run `scripts/backup/longhorn_reap.py` as a dry run; its `--help` has both command
    lines. It lists them under `orphaned (volume deleted)`, whichever target holds them. **Read the
    whole list.** The next command deletes the backups of every volume on it, so go on only when it
    names the retired service alone. Never run it while a restore is open: a volume that is not
@@ -156,7 +155,8 @@ kubectl -n longhorn-system get backupvolumes.longhorn.io | grep <pvc-name>
 
 ## The deploy queue page
 
-`deploy.<domain>` or `deploy.local.<domain>` (Authelia two-factor) shows landings in flight with the locks each
-holds, recently finished landings, and open PRs. It starts no landing: run `land.sh` from a
-terminal or a session. Its cancel button asks first, then SIGTERMs a listed landing, and one
-audit line per action reaches Loki under `deploy-ui`. The daemon is `hosts/components/deploy-ui/`; the route is `k8s/roles/deploy-ui/`.
+`deploy.<domain>` or `deploy.local.<domain>` (Authelia two-factor) shows landings in flight,
+recently finished landings and open changes. It starts no landing: run `land.sh` from a terminal
+or a session. Its cancel button asks first, then stops a listed landing.
+[The Deploy Page](landing/deploy-page.md#needs-attention) says what each row under *Needs
+attention* wants and which rows clear by themselves.

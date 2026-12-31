@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate docs/reference/hosts.md — the hosts and what each one is.
 
-STATIC PARSING ONLY. Reads hosts/*/vars.yml, k8s/services.yml and each
+STATIC PARSING ONLY. Reads hosts/*/vars.yml and each
 hosts/<host>/package.yml with yaml.safe_load and plain text parsing, never a live host or
 `kubectl`, so it runs from a fresh worktree with no age key and no cluster credential.
 
@@ -19,7 +19,6 @@ from lib.cli_help import ArgumentParser
 
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY, Estate, Inventory
-from lib.inventory_lists import K8S_HOST
 from lib.json_types import as_object, as_list
 from lib.repo_paths import REPO
 
@@ -63,10 +62,8 @@ def build_rows(
 ) -> list[dict[str, str]]:
     """Collect every host in `inventory` into one row of inventory facts each.
 
-    Every service is a k8s service, counted on the k8s host.
-
     Args:
-        inventory: The inventory: each host's `host_vars` file and the k8s service list.
+        inventory: The inventory: each host's `host_vars` file.
         hosts_root: The `hosts/` tree, read for each host's package.
 
     Returns:
@@ -77,14 +74,12 @@ def build_rows(
     for name in estate.hosts():
         data = estate.own_vars(name)
         components = _components(name, hosts_root)
-        declared = estate.services if name == K8S_HOST else ()
         rows.append(
             {
                 "name": name,
                 "role": ROLES.get(name, f"{UNKNOWN} (no description recorded)"),
                 "ip": str(data.get("server_ip", f"{UNKNOWN} (server_ip not declared)")),
                 "package": _package(name, components),
-                "services": str(len(declared)),
             }
         )
     return rows
@@ -103,7 +98,10 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
 
     parts = [generated_banner("scripts/docs/reference/hosts.py")]
     parts.append("# All Hosts\n")
-    parts.append(f"{len(rows)} host(s) in `hosts/`.\n")
+    parts.append(
+        f"{len(rows)} host(s) in `hosts/`. The Node column of [All Services](services.md) "
+        "says what runs on each node.\n"
+    )
 
     for row in sorted(rows, key=lambda r: r["name"]):
         parts.append(f"\n## {row['name']}\n")
@@ -112,7 +110,6 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
         parts.append("|---|---|")
         parts.append(f"| LAN address | `{row['ip']}` |")
         parts.append(f"| Host package | {row['package']} |")
-        parts.append(f"| Services declared | {row['services']} |")
 
     return "\n".join(parts).rstrip("\n") + "\n"
 

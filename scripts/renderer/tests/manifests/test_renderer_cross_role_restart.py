@@ -12,7 +12,8 @@ from _helpers import copy_digest_inputs, rotate_secret
 from lib.exit_codes import RENDER_OK
 from renderer.renderer_lib.documents import parse_documents
 from renderer import homelab_render
-from renderer.renderer_lib.restart import RESTART_ANNOTATION, any_pod_template
+from renderer.renderer_lib.pod_names import any_pod_template
+from renderer.renderer_lib.restart import RESTART_ANNOTATION
 
 TAG = "pihole-exporter"
 
@@ -20,7 +21,7 @@ TAG = "pihole-exporter"
 def _exporter_checksum(tree, name: str) -> str | None:
     """The exporter Deployment's `checksum/restart`, rendered from `tree`'s secrets."""
     out = tree / name
-    code = homelab_render.cluster(out, [TAG], None, secrets_dir=tree / "secrets")
+    code = homelab_render.cluster(out, [TAG], secrets_dir=tree / "secrets")
     assert code == RENDER_OK
     found = {}
     paths = sorted((out / "cluster" / TAG).glob("*.yaml"))

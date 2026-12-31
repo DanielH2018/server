@@ -31,19 +31,25 @@ _STALE_STDERR = (
 )
 
 
-def _unreadable_landing(landing, stderr="no available server\n"):
-    """A landing of homelab-mcp whose every probe.py health run exits 75, saying `stderr`."""
+def _unreadable_landing(landing, stderr="no available server\n", then=None):
+    """A landing of homelab-mcp whose probe.py health run exits 75, saying `stderr`.
+
+    Every run answers so, unless `then` is what each run after the first answers.
+    """
     ln, _ = landing()
     ln.merge_sha, ln.flux_tags = MERGE_SHA, ["homelab-mcp"]
     ln.classification = Classification(plane="")
 
+    first = subprocess.CompletedProcess(
+        [],
+        returncode=PROBE_UNREADABLE,
+        stdout="PROBE-VERDICT: unreadable (probe.py health, exit 75)\n",
+        stderr=stderr,
+    )
+    answers = [first]
+
     def run(argv, **kwargs):
-        return subprocess.CompletedProcess(
-            argv,
-            returncode=PROBE_UNREADABLE,
-            stdout="PROBE-VERDICT: unreadable (probe.py health, exit 75)\n",
-            stderr=stderr,
-        )
+        return answers.pop(0) if answers else (then or first)
 
     tools = health_gate.GateTools(run=run)
     ln.tools = replace(
@@ -53,27 +59,36 @@ def _unreadable_landing(landing, stderr="no available server\n"):
     return ln
 
 
-def test_a_store_that_does_not_answer_defers_with_the_store_wording(landing, capsys):
+def test_a_store_that_does_not_answer_defers_with_the_stores_own_line(landing, capsys):
     ln = _unreadable_landing(landing)
     with pytest.raises(Outcome) as exc:
         health_verdict.health(ln)
+    out = capsys.readouterr().out
     assert (exc.value.rc, exc.value.verdict) == (75, "deferred")
-    assert "could not read its store" in exc.value.detail
-    assert outcome.STALE_GATE_NOTE not in capsys.readouterr().out
+    assert "could not grade" in exc.value.detail
+    assert "could not read its store" in out
+    assert outcome.UNREADABLE_GATE_NOTE in out
 
 
-def test_a_stale_gate_tree_defers_without_blaming_the_store(landing, capsys):
-    """#7816: a re-run from a tree master has moved past refuses again, so the Prometheus
-    advice sent the operator into a loop."""
+def test_a_gate_tree_master_moved_past_is_asked_again_and_settles(landing):
+    healthy = subprocess.CompletedProcess([], 0, "all 1 workload healthy\n", "")
+    ln = _unreadable_landing(landing, stderr=_STALE_STDERR, then=healthy)
+    with pytest.raises(Outcome) as exc:
+        health_verdict.health(ln)
+    assert (exc.value.rc, exc.value.verdict) == (0, "settled")
+
+
+def test_a_gate_tree_stale_past_the_bound_defers_without_blaming_the_store(
+    landing, capsys
+):
+    """A deferral that names the store sends the operator to look at a healthy Prometheus."""
     ln = _unreadable_landing(landing, stderr=_STALE_STDERR)
     with pytest.raises(Outcome) as exc:
         health_verdict.health(ln)
     out = capsys.readouterr().out
     assert (exc.value.rc, exc.value.verdict) == (75, "deferred")
-    assert "older than origin/master" in exc.value.detail
+    assert "older than origin/master" in out
     assert "could not read its store" not in exc.value.detail + out
-    assert outcome.STALE_GATE_NOTE in out
-    assert outcome.UNREADABLE_GATE_NOTE not in out
 
 
 def _gate_give_up_cause(landing, stderr: str, logs: Path) -> tuple[str, Path]:

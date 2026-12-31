@@ -1,8 +1,8 @@
 """Roll each drive's SMART readings for a day into `smart.attribute_daily`, and check them.
 
 A day's row per drive and attribute is the reading in force as the day starts, 00:00 UTC, so
-the "Disk data written per day" panel gets a day's writes as the next row minus this one. When
-no exporter ran at midnight, it is the first reading taken later that day.
+a day's writes are the next row minus this one. When no exporter ran at midnight, it is the
+first reading taken later that day.
 
 Rows are long-form, one per attribute, because NVMe and ATA drives report different attribute
 sets. A drive is keyed by `wwn`, which holds its serial number in lower case, because the device

@@ -2,12 +2,12 @@
 
 Flux runs it from `k8s/roles/traefik/builder.py:precheck` as `traefik-precheck`, which
 `traefik` depends on.
-The engine registers a new key only when no bouncer row is named exactly `k8straefik`, and the
-hourly bouncer prune removes that row within two hours of an engine start. A rotation that lands
-while the row exists leaves the LAPI holding the old key's hash, and the new pod's startupProbe
-then fails on AppSec's 401. traefik rolls `Recreate`, so that failure is an edge outage. A failed
-precheck holds `traefik` instead, and the old pod keeps serving. Deleting the row is no repair:
-`cscli bouncers delete k8straefik` also deletes the serving pod's own row.
+The engine registers the key at its start, under a name that carries a digest of the key's
+ciphertext (`k8s/roles/crowdsec/builder_lib/config.py:env_secret`). A key no row holds means that
+start did not happen, or the hourly bouncer prune removed the new name's never-pulled row because
+Traefik's roll came more than an hour after it. The new pod's startupProbe would then fail on
+AppSec's 401, and traefik rolls `Recreate`, so that failure is an edge outage. A failed precheck
+holds `traefik` instead.
 
 DECIDED: the request is `HEAD /v1/decisions` with `X-Api-Key`, never a GET. A GET from this
 pod's IP would create a bouncer row and stamp its `last_pull`, and `bouncer_prune.py` would read
@@ -48,10 +48,8 @@ def check(env: Mapping[str, str], opener: Callable = open_url) -> str:
         return "the LAPI accepts the bouncer key"
     if status == 403:
         raise Rejected(
-            "the LAPI rejects the bouncer key (403). It still holds another key's hash for "
-            "k8straefik: wait for the hourly bouncer prune to remove the row named exactly "
-            "k8straefik, then promote again. Do not delete the row: that also deletes the "
-            "serving Traefik pod's row, and every route answers 403"
+            "the LAPI rejects the bouncer key (403): no bouncer row holds it. Check that the "
+            "crowdsec pod started with this key, restart it if it did not, then promote again"
         )
     raise Rejected(f"the LAPI answered {status}, not 200, to the bouncer key check")
 

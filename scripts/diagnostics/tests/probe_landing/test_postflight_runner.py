@@ -28,9 +28,7 @@ def test_a_workload_with_no_service_skips_not_fails(monkeypatch):
 
     stub_secret(monkeypatch)
     monkeypatch.setattr(postflight, "service_ip", absent)
-    only_checks(
-        monkeypatch, [("9.3", "sonarr", lambda: postflight.check_arr_key("sonarr"))]
-    )
+    only_checks(monkeypatch, [("sonarr", lambda: postflight.check_arr_key("sonarr"))])
     assert postflight.main([]) == 0
 
 
@@ -40,9 +38,7 @@ def test_check_raising_does_not_abort_the_run(monkeypatch):
     def boom():
         raise ValueError("bad json")
 
-    only_checks(
-        monkeypatch, [("9.1", "x", boom), ("9.2", "y", lambda: (postflight.OK, "fine"))]
-    )
+    only_checks(monkeypatch, [("x", boom), ("y", lambda: (postflight.OK, "fine"))])
     assert postflight.main([]) == 1
 
 
@@ -51,14 +47,14 @@ def test_an_ok_check_prints_only_in_the_count(monkeypatch, capsys):
     only_checks(
         monkeypatch,
         [
-            ("9.1", "x", lambda: (postflight.FAIL, "broken")),
-            ("9.2", "y", lambda: (postflight.OK, "fine")),
+            ("x", lambda: (postflight.FAIL, "broken")),
+            ("y", lambda: (postflight.OK, "fine")),
         ],
     )
     assert postflight.main([]) == 1
     out = capsys.readouterr().out
     assert "broken" in out and "fine" not in out
-    assert "1 of 2 §9 checks OK." in out
+    assert "1 of 2 checks OK." in out
 
 
 def test_a_run_with_a_skipped_check_does_not_claim_every_step_verified(
@@ -67,11 +63,11 @@ def test_a_run_with_a_skipped_check_does_not_claim_every_step_verified(
     only_checks(
         monkeypatch,
         [
-            ("9.1", "x", lambda: (postflight.SKIP, "not deployed here")),
-            ("9.2", "y", lambda: (postflight.OK, "fine")),
+            ("x", lambda: (postflight.SKIP, "not deployed here")),
+            ("y", lambda: (postflight.OK, "fine")),
         ],
     )
     assert postflight.main([]) == 0
     out = capsys.readouterr().out
-    assert out.splitlines()[-1] == "1 §9 check(s) skipped, so not verified."
-    assert "All §9" not in out
+    assert out.splitlines()[-1] == "1 check(s) skipped, so not verified."
+    assert "All post-deploy" not in out

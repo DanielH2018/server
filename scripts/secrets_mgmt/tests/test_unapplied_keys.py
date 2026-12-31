@@ -83,6 +83,17 @@ def test_a_new_secret_is_owed_only_when_an_app_holds_it_too(base, form):
     }
 
 
+def test_a_password_owes_a_step_until_its_digest_changes_with_it(tmp_path, form):
+    repo = init_repo(tmp_path / "repo")
+    old = commit(repo, "before", **form("login", "a"), **form("login_argon2", "a"))
+    half = commit(repo, "password only", **form("login", "b"))
+    whole = commit(repo, "and its digest", **form("login_argon2", "b"))
+    assert unapplied_keys(old, half, half, repo) == {
+        "login": "login_argon2 did not change, so Authelia keeps the old password"
+    }
+    assert "login" not in unapplied_keys(old, whole, whole, repo)
+
+
 def test_the_readers_are_read_from_the_commit_that_deploys(base, form):
     repo, old = base
     head = commit(repo, "rotate", **form("login_password", "new"))

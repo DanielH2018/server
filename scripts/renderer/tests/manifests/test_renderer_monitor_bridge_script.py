@@ -18,12 +18,8 @@ from lib.k8s_objects import K8sObject
 from lib.repo_paths import K8S_ROLES, SCRIPTS
 from renderer import homelab_render
 from renderer.renderer_lib.placeholders import references
-from renderer.renderer_lib.restart import (
-    RESTART_ANNOTATION,
-    pod_references,
-    pod_template,
-    restart_values,
-)
+from renderer.renderer_lib.pod_names import pod_references, pod_template
+from renderer.renderer_lib.restart import RESTART_ANNOTATION, restart_values
 
 # Some modules of each bridge, by the key each ships under: its role's own and a shared one.
 MODULES = {
@@ -49,7 +45,7 @@ ANNOTATION_BUDGET = ANNOTATION_CAP // 2
 def rendered(tmp_path_factory) -> dict[str, dict[str, str]]:
     """Each bridge's files, from one flux-owned render of both."""
     out = tmp_path_factory.mktemp("bridges") / "out"
-    assert homelab_render.cluster(out, list(MODULES), None) == RENDER_OK
+    assert homelab_render.cluster(out, list(MODULES)) == RENDER_OK
     files = {
         tag: {p.name: p.read_text() for p in (out / "cluster" / tag).glob("*.yaml")}
         for tag in MODULES

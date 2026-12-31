@@ -64,7 +64,7 @@ ROLE_PYTHON_HAS_TESTS = Census(
     ),
     red=(Subject("k8s/roles/newthing", ""),),
     green=(Subject("k8s/roles/thing", "k8s/roles/thing/tests/test_mod.py"),),
-    min_matches=25,
+    min_matches=24,
     must_find=frozenset(
         f"k8s/roles/{role}" for role in ("monitor-bridge", "karakeep", "ical-proxy")
     ),

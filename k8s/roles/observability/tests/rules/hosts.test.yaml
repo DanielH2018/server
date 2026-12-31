@@ -273,14 +273,14 @@ tests:
         eval_time: 75m
         exp_alerts: []
   # ClaudeCgroupMemoryStalled. box's fleet cgroup stalls 20% of wall time (12e6 usec a minute
-  # is 200000 usec a second, 20%) and fires after 10m. claude-rc at 1% and server's fleet at 5%
-  # stay under the 10% limit.
+  # is 200000 usec a second, 20%) and fires after 10m. server's fleet at 5% stays under the 10%
+  # limit. box's claude-rc stalls as much as its fleet and is not named a second time.
   - interval: 1m
     input_series:
       - series: 'claude_cgroup_memory_pressure_stalled_usec_total{cgroup="fleet", kind="full", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0+12000000x40'
       - series: 'claude_cgroup_memory_pressure_stalled_usec_total{cgroup="claude-rc", kind="full", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+600000x40'
+        values: '0+12000000x40'
       - series: 'claude_cgroup_memory_pressure_stalled_usec_total{cgroup="fleet", kind="full", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0+3000000x40'
     alert_rule_test:
@@ -300,92 +300,32 @@ tests:
             exp_annotations:
               summary: 'daniel-box: fleet is memory-stalled 20% of the time.'
               description: "The PSI `full` stall rate of daniel-box/fleet is over 10% of the last 5 minutes, for 10 minutes running. No task in the cgroup made progress, which is the 2026-09-05 shape (#1243) while it is still only a stall."
+  # HostMetricsFileOld. daniel-server's cgroup file was last written at time 0, so it passes
+  # 10 minutes and fires after the 10m hold.
   - interval: 1m
     input_series:
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x30'
-      - series: 'claude_cgroup_memory_pressure_stalled_usec_total{cgroup="claude-rc", kind="full", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x30'
-      - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '1x30'
-      - series: 'claude_cgroup_memory_pressure_stalled_usec_total{cgroup="fleet", kind="full", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '1x30'
+      - series: 'node_textfile_mtime_seconds{instance="daniel-server", job="node", origin="daniel-server", file="/var/lib/node-exporter-textfile/claude_cgroup.prom"}'
+        values: '0x30'
     alert_rule_test:
-      - alertname: ClaudeCgroupNotReporting
-        eval_time: 9m
-        exp_alerts: []
-      - alertname: ClaudeCgroupNotReporting
-        eval_time: 12m
-        exp_alerts:
-          - exp_labels:
-              cgroup: fleet
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              service: daniel-box
-              severity: warning
-            exp_annotations:
-              summary: 'daniel-box: no fleet cgroup metrics reported.'
-              description: "daniel-box is scraped but publishes no claude_cgroup_* series for fleet, so that cgroup is not being checked. Read /var/lib/node-exporter- textfile/claude_cgroup.prom and the claude-cgroup-metrics timer on the host."
-  - interval: 1m
-    input_series:
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x30'
-      - series: 'claude_cgroup_memory_pressure_stalled_usec_total{cgroup="fleet", kind="full", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x30'
-      - series: 'claude_cgroup_memory_pressure_stalled_usec_total{cgroup="claude-rc", kind="full", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1 stale 1 stale 1 stale 1 stale 1 stale 1 stale 1 stale 1 stale 1 stale 1 stale 1 stale 1 stale 1 stale 1 stale 1 stale'
-    alert_rule_test:
-      - alertname: ClaudeCgroupNotReporting
+      - alertname: HostMetricsFileOld
         eval_time: 20m
+        exp_alerts: []
+      - alertname: HostMetricsFileOld
+        eval_time: 22m
         exp_alerts:
-          - exp_labels:
-              cgroup: claude-rc
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              service: daniel-box
-              severity: warning
+          - exp_labels: {instance: daniel-server, job: node, origin: daniel-server, file: /var/lib/node-exporter-textfile/claude_cgroup.prom, severity: warning, service: daniel-server}
             exp_annotations:
-              summary: 'daniel-box: no claude-rc cgroup metrics reported.'
-              description: "daniel-box is scraped but publishes no claude_cgroup_* series for claude-rc, so that cgroup is not being checked. Read /var/lib/node-exporter- textfile/claude_cgroup.prom and the claude-cgroup-metrics timer on the host."
-  # daniel-server publishes no fleet cgroup. It runs no claude-rc unit, so only fleet is missing.
+              summary: 'daniel-server: claude_cgroup.prom is 22m 0s old, so its timer has stopped.'
+              description: 'Read `systemctl list-timers` on daniel-server, then the journal of the unit that writes /var/lib/node-exporter-textfile/claude_cgroup.prom.'
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmetricsfileold
+  # A cgroup file rewritten every minute.
   - interval: 1m
     input_series:
-      - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '1x30'
+      - series: 'node_textfile_mtime_seconds{instance="daniel-box", job="node", origin="daniel-box", file="/var/lib/node-exporter-textfile/claude_cgroup.prom"}'
+        values: '0+60x30'
     alert_rule_test:
-      - alertname: ClaudeCgroupNotReporting
-        eval_time: 9m
-        exp_alerts: []
-      - alertname: ClaudeCgroupNotReporting
-        eval_time: 12m
-        exp_alerts:
-          - exp_labels:
-              cgroup: fleet
-              instance: daniel-server
-              job: node
-              origin: daniel-server
-              service: daniel-server
-              severity: warning
-            exp_annotations:
-              summary: 'daniel-server: no fleet cgroup metrics reported.'
-              description: "daniel-server is scraped but publishes no claude_cgroup_* series for fleet, so that cgroup is not being checked. Read /var/lib/node-exporter- textfile/claude_cgroup.prom and the claude-cgroup-metrics timer on the host."
-  # ClaudeCgroupNotReporting stays quiet through one 3-minute gap, a unit restart.
-  - interval: 1m
-    input_series:
-      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x30'
-      - series: 'claude_cgroup_memory_pressure_stalled_usec_total{cgroup="fleet", kind="full", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x30'
-      - series: 'claude_cgroup_memory_pressure_stalled_usec_total{cgroup="claude-rc", kind="full", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x9 stale stale stale 1x17'
-    alert_rule_test:
-      - alertname: ClaudeCgroupNotReporting
-        eval_time: 15m
-        exp_alerts: []
-      - alertname: ClaudeCgroupNotReporting
-        eval_time: 20m
+      - alertname: HostMetricsFileOld
+        eval_time: 25m
         exp_alerts: []
   # HostTemperatureHot. Each limit source in order, held for 1h before the alert fires:
   # - box k10temp/Tctl declares nothing but is rated 100, so its limit is 90 and 91 fires.
@@ -703,12 +643,16 @@ tests:
             exp_annotations:
               summary: 'daniel-pi0: / is mounted read-only.'
               description: "/ on daniel-pi0 is read-only, which is an SD card remounting itself after an I/O error. Every other arm stays green through it. A reboot does not come back from it."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pifilesystemreadonly
+  # A second Pi whose scrape is dead stays quiet, because ScrapeTargetDown owns that outage.
   - interval: 1m
     input_series:
       - series: 'up{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x30'
       - series: 'node_load5{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x30'
+      - series: 'up{instance="dead-pi", job="node-pi", origin="daniel-pi0"}'
+        values: '0x30'
     alert_rule_test:
       - alertname: PiMetricsMissing
         eval_time: 9m
@@ -756,24 +700,6 @@ tests:
             exp_annotations:
               summary: 'daniel-pi0: no clock series published.'
               description: "daniel-pi0 is scraped but its node-exporter publishes no series for the clock arm of the Pi checks, so nothing is watching it. Read the exporter on the host."
-  # PiUndervoltageMissing. The Pi is scraped and publishes load only, so the undervoltage arm
-  # fires once, unshadowed, after 10m. A second Pi whose scrape is dead (up 0) stays quiet:
-  # ScrapeTargetDown owns that outage.
-  - interval: 1m
-    input_series:
-      - series: 'up{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
-        values: '1x30'
-      - series: 'node_load5{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
-        values: '1x30'
-      - series: 'up{instance="dead-pi", job="node-pi", origin="daniel-pi0"}'
-        values: '0x30'
-    alert_rule_test:
-      - alertname: PiUndervoltageMissing
-        eval_time: 9m
-        exp_alerts: []
-      - alertname: PiUndervoltageMissing
-        eval_time: 12m
-        exp_alerts:
           - exp_labels:
               arm: undervoltage
               instance: daniel-pi0
@@ -783,7 +709,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-pi0: no undervoltage series published.'
-              description: "daniel-pi0 is scraped but its node-exporter publishes no node_hwmon_in_lcrit_alarm_volts series, so PiUndervoltage has nothing to read and a latched undervoltage alarm goes unseen. A renamed sensor or a blind hwmon collector is the usual cause. Read the Pi's hwmon collector on the host."
+              description: "daniel-pi0 is scraped but its node-exporter publishes no series for the undervoltage arm of the Pi checks, so nothing is watching it. Read the exporter on the host."
   # HostClockUnsynchronised. box's kernel reports sync_status 0, so its alert fires after the
   # 15m hold. server is synchronised and still slewing an offset, so it stays silent.
   - interval: 1m
@@ -851,7 +777,7 @@ tests:
       - alertname: ClaudeCgroupMemoryStalled
         eval_time: 30m
         exp_alerts: []
-      - alertname: ClaudeCgroupNotReporting
+      - alertname: HostMetricsFileOld
         eval_time: 30m
         exp_alerts: []
       - alertname: HostTemperatureHot
@@ -867,9 +793,6 @@ tests:
         eval_time: 30m
         exp_alerts: []
       - alertname: PiUndervoltage
-        eval_time: 30m
-        exp_alerts: []
-      - alertname: PiUndervoltageMissing
         eval_time: 30m
         exp_alerts: []
       - alertname: PiMemoryLow
@@ -1070,3 +993,47 @@ tests:
       - alertname: UPSSensorAbsent
         eval_time: 20m
         exp_alerts: []
+
+  # HostFilesystemReadOnly: `/` on daniel-box and `/boot` on daniel-server turn read-only at
+  # minute 4 and fire a minute later. A volume mount is not the system disk.
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_readonly{mountpoint="/", device="/dev/mapper/root", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x3 1x5'
+      - series: 'node_filesystem_readonly{mountpoint="/boot", device="/dev/mapper/root", fstype="ext4", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '0x3 1x5'
+      - series: 'node_filesystem_readonly{mountpoint="/var/lib/kubelet/plugins/x", device="/dev/mapper/root", fstype="ext4", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '1x8'
+    alert_rule_test:
+      - alertname: HostFilesystemReadOnly
+        eval_time: 4m
+        exp_alerts: []
+      - alertname: HostFilesystemReadOnly
+        eval_time: 6m
+        exp_alerts:
+          - exp_labels:
+              device: /dev/mapper/root
+              fstype: ext4
+              instance: daniel-box
+              job: node
+              mountpoint: /
+              origin: daniel-box
+              service: daniel-box
+              severity: critical
+            exp_annotations:
+              summary: 'daniel-box: the system disk is read-only.'
+              description: "/ on daniel-box is mounted read-only, so nothing there can be written. Read `sudo dmesg --level=err,warn` on the host before a reboot."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostfilesystemreadonly
+          - exp_labels:
+              device: /dev/mapper/root
+              fstype: ext4
+              instance: daniel-server
+              job: node
+              mountpoint: /boot
+              origin: daniel-server
+              service: daniel-server
+              severity: critical
+            exp_annotations:
+              summary: 'daniel-server: the system disk is read-only.'
+              description: "/boot on daniel-server is mounted read-only, so nothing there can be written. Read `sudo dmesg --level=err,warn` on the host before a reboot."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostfilesystemreadonly

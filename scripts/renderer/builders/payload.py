@@ -9,7 +9,7 @@ Python script and the shared modules it imports.
 """
 
 import base64
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from pathlib import Path
 
 from lib.import_closure import closure
@@ -77,12 +77,25 @@ def role_file(ctx: Context, path: str, *, role: str | None = None) -> str:
     return role_file_path(Path(ctx["role_path"]), path, role).read_text().rstrip()
 
 
+def rule_files(ctx: Context) -> dict[str, str]:
+    """Each file of the role's `files/rules/` by name, as a rules ConfigMap's data holds it.
+
+    The text is read as it is, so the Go templates in a rule's annotations stay intact.
+    """
+    rules = Path(ctx["role_path"]) / "files" / "rules"
+    return {
+        path.name: role_file(ctx, f"files/rules/{path.name}") + "\n"
+        for path in sorted(rules.glob("*.yaml"))
+    }
+
+
 def role_scripts(
     ctx: Context,
     path: str,
     *,
     role: str | None = None,
     roots: Sequence[Path] = (JOB_FILES,),
+    image_packages: Collection[str] = (),
 ) -> dict[str, str]:
     """A role's Python script and every module it imports, each under the path it mounts at.
 
@@ -96,12 +109,16 @@ def role_scripts(
         role: The role holding the script. None for the rendering role.
         roots: Where a module that is not beside the script may come from. The default is the
             renderer's own directory of modules a pod script may share, each flat beside it.
+        image_packages: The top-level packages the pod's image installs, such as `flask`.
 
     Raises:
         lib.import_closure.UnresolvedImport: The script imports a module that would not ship.
     """
     script = role_file_path(Path(ctx["role_path"]), path, role)
-    return {name: file.read_text() for name, file in closure(script, roots).items()}
+    return {
+        name: file.read_text()
+        for name, file in closure(script, roots, image_packages).items()
+    }
 
 
 def flat_key(path: str) -> str:

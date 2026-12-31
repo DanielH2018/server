@@ -1,9 +1,9 @@
 WARNING: daniel-box: the apt-autoremove check failed.
-The weekly apt autoremove. Down means `apt-get autoremove` exited non-zero. Read `journalctl -u homelab-apt-autoremove` on daniel-box.
-Started 2026-11-15 03:30 UTC
+The weekly apt autoremove and config purge. Down means one half exited non-zero, and the log names it. Read `journalctl -u homelab-apt-autoremove` on daniel-box.
+Started Sat Nov 14, 9:30 PM CST
 
 WARNING: daniel-server: the apt-autoremove check failed.
-The weekly apt autoremove. Down means `apt-get autoremove` exited non-zero. Read `journalctl -u homelab-apt-autoremove` on daniel-server.
-Started 2026-11-15 03:30 UTC
+The weekly apt autoremove and config purge. Down means one half exited non-zero, and the log names it. Read `journalctl -u homelab-apt-autoremove` on daniel-server.
+Started Sat Nov 14, 9:30 PM CST
 
 Karma: https://karma.daniel-hunter.com/?q=alertname%3DCheckFailed&q=check%3Dapt-autoremove

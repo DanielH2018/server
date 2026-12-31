@@ -22,7 +22,7 @@ from _script_rbac import (
 from lib import yaml_fast
 from lib.json_types import as_object_list
 from lib.tag_kinds import PRECHECK
-from renderer import shadow_diff
+from renderer.template_filters.secret_stubs import stub_vars
 from renderer.renderer_lib import cluster
 
 
@@ -49,9 +49,7 @@ def _pihole_guard_calls(monkeypatch) -> list[tuple[str, str]]:
 
 
 def _pihole_guard_rbac() -> list[dict]:
-    text = cluster.render_tag("pihole", shadow_diff.stub_vars()).kinds[PRECHECK][
-        "rbac.yaml"
-    ]
+    text = cluster.render_tag("pihole", stub_vars()).kinds[PRECHECK]["rbac.yaml"]
     return as_object_list(list(yaml_fast.safe_load_all(text)), "pihole rbac.yaml")
 
 
@@ -95,9 +93,8 @@ def test_the_home_ips_role_grants_every_call_its_script_makes(monkeypatch) -> No
 def _reconcile_calls(monkeypatch, tmp_path) -> list[tuple[str, str]]:
     """H1.6: the longhorn-reconcile CronJob's calls on a run that has every write to make.
 
-    One volume sits in a group it must leave and lacks its claim's snapshot limit, so the run lists
-    both collections and sends both patches. It makes no Deployment call: the CSI request is a
-    Longhorn Setting.
+    One volume sits in a group it must leave, so the run lists both collections and patches it. It
+    makes no Deployment call: the CSI request is a Longhorn Setting.
     """
     script = role_script(monkeypatch, "longhorn-reconcile", "longhorn_reconcile")
     volume = {
@@ -108,11 +105,10 @@ def _reconcile_calls(monkeypatch, tmp_path) -> list[tuple[str, str]]:
         "status": {
             "kubernetesStatus": {"namespace": "homelab", "pvcName": "crowdsec-db"}
         },
-        "spec": {"size": "8589934592"},
     }
     claim = {
         "metadata": {"namespace": "homelab", "name": "crowdsec-db"},
-        "spec": {"volumeName": "pvc-1"},
+        "spec": {"storageClassName": "longhorn"},
     }
 
     def reply(_method: str, path: str) -> tuple[int, dict]:
@@ -131,17 +127,16 @@ def _reconcile_calls(monkeypatch, tmp_path) -> list[tuple[str, str]]:
     env = {
         "RECONCILE_NAMESPACE": "longhorn-system",
         "RECONCILE_TIERS_FILE": str(tiers),
-        "RECONCILE_SNAPSHOT_LIMIT_CLAIMS": "homelab/crowdsec-db",
     }
     assert script.main([], env, kube) == 0
-    assert [m for m, _ in calls].count("PATCH") == 2
+    assert [m for m, _ in calls].count("PATCH") == 1
     return calls
 
 
 def test_the_longhorn_reconcile_role_grants_every_call_its_script_makes(
     monkeypatch, tmp_path
 ) -> None:
-    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#Report-only first; RBAC stays at list and patch; a volume on two lists or in no group is never guessed at
+    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#Report-only first; RBAC stays at list and patch; a claim on two lists stops the run
     needs = rest_needs(_reconcile_calls(monkeypatch, tmp_path))
     # The script lists once and never reads one volume.
     assert needs == {

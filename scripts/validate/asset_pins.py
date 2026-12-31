@@ -58,6 +58,7 @@ nothing on stdout, so the report arrives when the run ends rather than pin by pi
 import argparse
 import dataclasses
 import hashlib
+import http.client
 import io
 import json
 import re
@@ -320,6 +321,9 @@ def fetch(
     A gzip `Content-Encoding` is decoded before the bytes reach the hasher, because the role
     downloads with `curl --compressed` and pins the hash of the decoded file. The VS Code
     Marketplace gzips every `vspackage` response, whether or not the request asked for it.
+
+    The chunks raise OSError when the server closes before it has sent the whole body.
+    `read(CHUNK)` returns such a body's last bytes and then an empty block, as a whole one's.
     """
     request = urllib.request.Request(
         url, headers={"User-Agent": "homelab-asset-pins", "Accept-Encoding": "gzip"}
@@ -336,8 +340,12 @@ def fetch(
         with response:
             while block := response.read(CHUNK):
                 yield decoder.decompress(block) if decoder else block
+        if response.length:
+            raise OSError(f"the download ended {response.length} bytes early")
         if decoder:
             yield decoder.flush()
+            if not decoder.eof:
+                raise OSError("the download ended inside its gzip stream")
 
     return response.status, chunks()
 
@@ -346,15 +354,15 @@ def _download_digest(pin: Pin, fetcher: Fetcher) -> tuple[str | None, str | None
     """Fetch `pin.url` and hash it with `pin.algorithm`; (digest, None) or (None, reason)."""
     if pin.error:
         return None, pin.error
+    hasher = hashlib.new(pin.algorithm)
     try:
         status, chunks = fetcher(pin.url)
-    except (urllib.error.URLError, OSError, TimeoutError) as exc:
+        if status != 200:
+            return None, f"HTTP {status} (must be 200)"
+        for block in chunks:
+            hasher.update(block)
+    except (OSError, http.client.HTTPException, zlib.error) as exc:
         return None, f"fetch failed: {exc}"
-    if status != 200:
-        return None, f"HTTP {status} (must be 200)"
-    hasher = hashlib.new(pin.algorithm)
-    for block in chunks:
-        hasher.update(block)
     return hasher.hexdigest(), None
 
 

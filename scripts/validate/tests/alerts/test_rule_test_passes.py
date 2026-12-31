@@ -50,8 +50,8 @@ class Tree:
         alert_rules.check_tree(
             run=self.run,
             render=dict,
-            render_rules=lambda: ([], set()),
-            render_loki_rules=lambda: ([], set()),
+            render_rules=set,
+            render_loki_rules=set,
             render_alloy=lambda: "",
             rules_dir=self.rules,
             tests_dir=self.tests,

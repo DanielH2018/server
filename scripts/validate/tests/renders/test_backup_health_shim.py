@@ -10,8 +10,8 @@ Run: uv run pytest scripts/validate/tests/renders/test_backup_health_shim.py
 
 import re
 
-from validate.render_lib import shell as v
-from validate.validate_lib.shipped_render import render_shipped_text
+from _shell_render import template_context
+from _shipped_render import render_shipped_text
 from lib.proc_testing import fake_bin, run, write_exec
 from lib.repo_paths import K3S_FILES, K3S_HOST_CHECKS
 
@@ -39,7 +39,7 @@ def test_backup_health_shim_exports_every_env_var_the_reader_requires():
         "did the call shape of _require_env or _require_int_env change?"
     )
 
-    ctx = v.template_context(BACKUP_HEALTH)
+    ctx = template_context(BACKUP_HEALTH)
     rendered = render_shipped_text(BACKUP_HEALTH, ctx)
     exported = set(
         re.findall(r"^export (LONGHORN_[A-Z0-9_]+)=", rendered, re.MULTILINE)
@@ -56,7 +56,7 @@ def _run_rendered_shim(tmp_path, fake_reader_body: str):
     """Run the real rendered backup-health shim with every external seam pointed at a fixture.
 
     The seams: the reader invocation becomes `fake_reader_body`; the shared check library is a
-    stub whose `write_check_textfile` records the success flag it receives and whose
+    stub whose `finish_check` records the verdict it receives and whose
     `boot_grace_active` always reports "not booting"; the healthchecks.io key credential is a
     tmp file; and `curl` is a stub on PATH that records its argv. Returns
     `(proc, verdict, curl_calls)` where `verdict` is `up` or `down` as the textfile write
@@ -68,11 +68,12 @@ def _run_rendered_shim(tmp_path, fake_reader_body: str):
     tmp_path rather than onto the wire. The assertions on `curl_calls` never print a URL for
     that reason.
     """
-    ctx = v.template_context(BACKUP_HEALTH)
+    ctx = template_context(BACKUP_HEALTH)
     script = render_shipped_text(BACKUP_HEALTH, ctx)
 
     fake_reader = write_exec(
-        tmp_path / "fake-reader.sh", "#!/usr/bin/env bash\n" + fake_reader_body
+        tmp_path / "fake-reader.sh",
+        '#!/usr/bin/env bash\n: >"$1"\n: >"$2"\n' + fake_reader_body,
     )
 
     credentials = tmp_path / "credentials"
@@ -87,21 +88,18 @@ def _run_rendered_shim(tmp_path, fake_reader_body: str):
     )
     curl_calls.touch()
 
-    # The shared check library is stubbed: the real file is absent on a CI runner. The stub records
-    # the success flag as the verdict; boot_grace_active is a shell FUNCTION, so the stub shadows
-    # it.
+    # The shared check library is stubbed: the real file is absent on a CI runner.
     check_lib = tmp_path / "homelab-check-lib.sh"
     check_lib.write_text(
         "boot_grace_active() { return 1; }\n"
-        "recheck_if_down() { return 0; }\n"
-        f'write_check_textfile() {{ printf "%s" "$2" > {textfile_call}; }}\n'
+        f'finish_check() {{ printf "%s" "$2" > {textfile_call}; }}\n'
     )
     script = script.replace("/usr/lib/homelab/homelab-check-lib.sh", str(check_lib))
     script = script.replace("${CREDENTIALS_DIRECTORY:-/nonexistent}", str(credentials))
     script = script.replace("$CREDENTIALS_DIRECTORY", str(credentials))
     reader_invocation = re.search(
         r"/usr/bin/uv run --no-project --no-python-downloads --python \S+ "
-        r"/usr/lib/homelab/longhorn-backup-health/longhorn_backup_health\.py",
+        r"/usr/lib/homelab/longhorn-backup-health/longhorn_backup_health\.py(?= )",
         script,
     )
     assert reader_invocation, "the reader invocation line moved; update this test"
@@ -110,8 +108,7 @@ def _run_rendered_shim(tmp_path, fake_reader_body: str):
     script_path = write_exec(tmp_path / "longhorn-backup-health.sh", script)
 
     proc = run(["bash", str(script_path)], stub_bin=stub_bin, timeout=30)
-    flag = textfile_call.read_text() if textfile_call.exists() else None
-    verdict = {"1": "up", "0": "down", None: None}[flag]
+    verdict = textfile_call.read_text() if textfile_call.exists() else None
     return proc, verdict, curl_calls.read_text().splitlines()
 
 
@@ -137,7 +134,7 @@ def test_backup_health_kubectl_stderr_does_not_contaminate_the_status(tmp_path):
         "printf 'up\\tbackup target(s) default available, 1 backed-up volume(s) covered\\n'\n",
     )
     assert proc.returncode == 0, proc.stderr
-    assert verdict is not None, "write_check_textfile was never called"
+    assert verdict is not None, "finish_check was never called"
     assert verdict == "up", (
         f"stderr contamination reached STATUS: got {verdict!r}, "
         f"stdout={proc.stdout!r} stderr={proc.stderr!r}"
@@ -145,18 +142,6 @@ def test_backup_health_kubectl_stderr_does_not_contaminate_the_status(tmp_path):
     lines = proc.stderr.splitlines()
     assert any("No such file or directory" in line for line in lines), lines
     _assert_pings_carry_only_the_fixture_key(curl_calls)
-
-
-def test_backup_health_writes_the_readers_log_lines_to_its_journal(tmp_path):
-    """A `log<TAB>` line reaches the shim's stderr bare, and stays out of the verdict and the ping."""
-    proc, verdict, curl_calls = _run_rendered_shim(
-        tmp_path,
-        "printf 'log\\tstatus=up reader note\\n'\nprintf 'up\\tall clean\\n'\n",
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert verdict == "up"
-    assert proc.stderr == "status=up reader note\n"
-    assert not any("reader note" in call for call in curl_calls), curl_calls
 
 
 def test_backup_health_reader_failure_is_logged_on_stderr(tmp_path):
@@ -170,7 +155,9 @@ def test_backup_health_reader_failure_is_logged_on_stderr(tmp_path):
     assert verdict == "down"
     lines = proc.stderr.splitlines()
     assert lines == [
-        "status=down longhorn backup health reader failed: Traceback: the reader broke"
+        "Traceback: the reader broke",
+        "status=down longhorn backup health reader failed (exit 1): "
+        "Traceback: the reader broke up\tall clean",
     ], lines
     _assert_pings_carry_only_the_fixture_key(curl_calls)
 
@@ -187,10 +174,9 @@ def test_backup_health_a_recognized_down_status_reaches_the_textfile_unchanged(
     _assert_pings_carry_only_the_fixture_key(curl_calls)
 
 
-def test_backup_health_a_tabless_last_line_is_flagged_not_pushed_as_is(tmp_path):
+def test_backup_health_a_tabless_line_is_flagged_not_pushed_as_is(tmp_path):
     """The flagged half. A stray final stdout line with no tab would make STATUS the whole
-    line — neither "up" nor "down" — written to the textfile as-is; `[[ "$STATUS" == "up" ]]`
-    then reads false and pings healthchecks.io `/fail` on a status no reader defines.
+    line — neither "up" nor "down" — written to the textfile as-is, and pings healthchecks.io `/fail` on a status no reader defines.
     """
     proc, verdict, curl_calls = _run_rendered_shim(
         tmp_path, "printf 'a stray line with no tab at all\\n'\n"
@@ -198,27 +184,9 @@ def test_backup_health_a_tabless_last_line_is_flagged_not_pushed_as_is(tmp_path)
     assert proc.returncode == 0, proc.stderr
     assert verdict == "down"
     lines = proc.stderr.splitlines()
-    assert any("unrecognized status" in line for line in lines), lines
+    assert any("reader failed (exit 0)" in line for line in lines), lines
     # And it must page — the whole point of catching this rather than pushing it as-is.
     assert any("/fail" in call for call in curl_calls), curl_calls
-
-
-def test_backup_health_a_verdict_split_across_lines_still_names_its_cause(tmp_path):
-    """A newline inside the verdict's message must not hide the cause behind its own tail.
-
-    A kubectl error's newline left `(+N more ...)` as the last
-    line, and the tile read "unrecognized status:" instead of the cause.
-    """
-    proc, verdict, curl_calls = _run_rendered_shim(
-        tmp_path,
-        "printf 'down\\tbackup target default unavailable: The connection to the server "
-        "127.0.0.1:6443 was refused\\n (+7 more: see journalctl -t longhorn-backup-health)\\n'\n",
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert verdict == "down"
-    pushed = " ".join(curl_calls)
-    assert "127.0.0.1:6443 was refused" in pushed
-    assert "unrecognized status" not in pushed
 
 
 def test_backup_health_pings_only_its_own_healthchecks_slug(tmp_path):

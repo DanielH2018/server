@@ -29,9 +29,10 @@ compaction) is first credited with every block its transcript shows it already h
 (`inherited_state`). Every injection is logged
 to `instructions.log` with reason `bash_path_match`, so the same log that measured the gap
 grades the fix. Each row ends in `bytes=<n>`, the UTF-8 size of the block injected for its
-doc, and the row of a doc delivered as a head, an outline or a pointer carries `form=head`,
-`form=outline` or `form=pointer` before that. The root
-`CLAUDE.md` is never injected: it loads at session start.
+doc, and the row of a doc delivered as a head or a pointer carries `form=head` or
+`form=pointer` before that. The root `CLAUDE.md` is never injected: it loads at session start.
+A command that names a doc itself and does not write it gets no block for that doc, because the
+command opens the file.
 
 ONLY DOCS THIS HOOK CHOSE ARE EVER READ. A path lifted from the command selects a directory;
 the files opened are `CLAUDE.md` at an ancestor of that directory and the rule files under
@@ -48,24 +49,25 @@ the budget, then the headings of the sections the head cut off, then a read poin
 EDITING RULES ARRIVE WITH A WRITE. A rule outside `READ_RULES` is injected only for a path the
 command writes (`block-protected-bash.written_paths`), or for every named path under an inline
 interpreter. Rules are mostly injected on reads, but 23% of rule-scoped writes go through
-Bash, so they are not dropped from Bash outright. The measurements are in
-`docs/claude/claude-tooling.md`. A rule in `POINTER_RULES` gets one pointer line on a read, logged
-`form=pointer`, and still arrives whole with the first write.
+Bash, so they are not dropped from Bash outright. A rule in `POINTER_RULES` gets one pointer
+line on a read, logged `form=pointer`, and still arrives whole with the first write.
 
 EACH SESSION HAS A BYTE BUDGET. Every byte the hook injects is charged to
 `SESSION_BUDGET_BYTES`: the preamble, the separators and every block. Role `CLAUDE.md` files
 and editing rules are inlined, whole or as a head, until their blocks would take the session
-past it. A doc after that arrives as its outline: the headings and a read pointer, logged
-`form=outline`. The rules in `ALWAYS_WHOLE` are charged but never outlined, because a
-read-only grep is where the secrets rule matters. The full preamble goes with a session's
-first injection, and every later one carries `_SHORT_PREAMBLE`.
+past it. A doc after that arrives as one pointer line that names it, logged `form=pointer`,
+and the doc itself still arrives with the first command that visibly writes a path it covers
+(`written_paths`; an inline interpreter alone does not count). The rules in `ALWAYS_WHOLE` are
+charged but never cut to a pointer for the budget, because a read-only grep is where the
+secrets rule matters. The full preamble goes with a session's first injection, and every later
+one carries `_SHORT_PREAMBLE`.
 
 THE HEAD, NOT THE HEADINGS. The over-budget form was the heading outline alone until #2650.
 Headings alone bought almost nothing over no injection: sessions read the full doc after only
 23% of outline injections, against 16% of Bash-only pairs with no hook. The head spends the
 same budget on text a session can act on without a second read: a role doc opens with its
 generated `## At a glance` block and its operative rules. No CI check holds a doc under the
-budget, so the head path is permanent: `--report` names each doc that reads as a head, and
+budget, by the operator's ruling, so the head path is permanent: `--report` names each doc that reads as a head, and
 `fact_status.py report` ranks those docs by the `form=head` rows they logged. A doc's
 budget is what `_fits_inline` leaves it, `INLINE_MAX_CHARS` less the preamble and the header,
 not `INLINE_MAX_CHARS` itself (#3245), and the head's notice states that budget.
@@ -111,15 +113,15 @@ MIN_HEAD_CHARS = 1500
 _PREAMBLE = tagged(
     "inject-nested-docs",
     "Project instructions for paths this command names. Claude Code "
-    "loads them for Read/Edit/Write but not for Bash, so this hook supplies each once per "
-    "session or subagent (an editing rule on the first write).\n\n",
+    "loads them for Read/Edit/Write but not for most Bash commands, so this hook supplies "
+    "each once per session or subagent (an editing rule on the first write).\n\n",
 )
 _SHORT_PREAMBLE = tagged(
     "inject-nested-docs",
     "More project instructions for paths this command names.\n\n",
 )
 
-# Everything a session is injected before its role docs and editing rules arrive as outlines.
+# Everything a session is injected before its role docs and editing rules arrive as pointers.
 SESSION_BUDGET_BYTES = 8000
 
 # How many headings the trailer names. The whole outline of the busiest role docs fits.
@@ -133,7 +135,7 @@ READ_RULES = frozenset({"secrets.md"})
 # Editing rules a read gets as one pointer line, so the first write still inlines them whole.
 POINTER_RULES = frozenset({"generated-docs.md"})
 
-# Inlined in full on every first match however much of the session budget is spent.
+# Inlined on every first match however much of the session budget is spent.
 ALWAYS_WHOLE = frozenset({"secrets.md", "generated-docs.md"})
 
 # The state-file entry recording that a doc's pointer, not the doc, was sent.
@@ -229,13 +231,6 @@ def named_paths(command: str, cwd: str) -> Iterator[tuple[str, str]]:
         if (root, rel) not in seen:
             seen.add((root, rel))
             yield root, rel
-
-
-def written_targets(command: str, cwd: str) -> set[tuple[str, str]] | None:
-    """Written (root, rel) pairs as `named_paths` resolves them; None under an interpreter."""
-    if _INLINE_INTERPRETER.search(command):
-        return None
-    return set(named_paths(" ".join(written_paths(command)), cwd))
 
 
 def _rule_name(doc: str) -> str | None:
@@ -452,21 +447,18 @@ def _notice(doc: str, text: str, header: str) -> str:
     )
 
 
-_OUTLINE_NOTICE_MARK = "so this is its outline."
 _POINTER_NOTICE_MARK = "so this is its pointer."
 _POINTER_FORM = "pointer"
 
 
 def _form(block: str) -> str | None:
-    """`head`, `outline`, `pointer` or None for a whole doc, read from the block's notice line.
+    """`head`, `pointer` or None for a whole doc, read from the block's notice line.
 
     Only the second line counts: a doc delivered whole may quote a notice in its body.
     """
     notice = (block.split("\n", 2) + [""])[1]
     if _HEAD_NOTICE_MARK in notice:
         return "head"
-    if _OUTLINE_NOTICE_MARK in notice:
-        return "outline"
     if _POINTER_NOTICE_MARK in notice:
         return _POINTER_FORM
     return None
@@ -481,14 +473,13 @@ def _pointer_block(doc: str, header: str) -> str:
     return f"{header}\n{notice}\n"
 
 
-def _outline_block(doc: str, text: str, header: str) -> str:
-    """A doc the session budget cannot pay for, as its headings and a read pointer."""
+def _budget_pointer_block(doc: str, header: str) -> str:
+    """A doc the session budget cannot pay for, as one line naming it."""
     notice = (
         f"This session has spent the {SESSION_BUDGET_BYTES:,} bytes this hook inlines, "
-        f"{_OUTLINE_NOTICE_MARK} Read `{doc}` before you change anything it covers."
+        f"{_POINTER_NOTICE_MARK} Read `{doc}` before you change anything it covers."
     )
-    headings = _outline(text.splitlines())[:TRAILER_MAX_HEADINGS]
-    return f"{header}\n{notice}\n" + "".join(f"  {h}\n" for h in headings)
+    return f"{header}\n{notice}\n"
 
 
 def _head_overhead(
@@ -611,8 +602,9 @@ def build_context(
 
     Every byte of the returned text is charged to `SESSION_BUDGET_BYTES`. A block outside
     `ALWAYS_WHOLE` that would take the session past it is replaced by the doc's
-    `_outline_block`, which is recorded and not re-sent. A `POINTER_RULES` rule on a read
-    is recorded under `_POINTER_KEY`, so its doc stays unsent for the first write.
+    `_budget_pointer_block`, unless the command visibly writes a path the doc covers. A
+    pointer, for the budget or for a `POINTER_RULES` rule on a read, is recorded under
+    `_POINTER_KEY`: it is not re-sent, and its doc stays unsent for the first write.
     """
     state_path = nested_docs_state_path(session_id, agent_id)
     state = injected_this_session(state_path)
@@ -621,20 +613,30 @@ def build_context(
         state = inherited_state(transcript_path, agent_id)
         remember(state_path, state)
     already = state.docs
-    written = written_targets(command, cwd)
+    visible = set(named_paths(" ".join(written_paths(command)), cwd))
+    # The docs that cover a path the command shows it writes.
+    changed = {doc for root, rel in visible for doc in docs_for(root, rel)}
+    # An inline interpreter counts as a write of every path the command names.
+    interpreter = bool(_INLINE_INTERPRETER.search(command))
     # doc -> (root, rel, floor, pointer); a write of the doc replaces a pointer to it.
     candidates = {}
     for root, rel in named_paths(command, cwd):
-        writes = written is None or (root, rel) in written
+        writes = interpreter or (root, rel) in visible
         for doc in docs_for(root, rel):
             if doc in already or (doc in candidates and not candidates[doc][3]):
                 continue
-            pointer = not writes and _is_edit_rule(doc)
-            if pointer and (
-                not _is_pointer_rule(doc)
-                or doc in candidates
-                or _POINTER_KEY + doc in already
+            if not writes and doc == rel:
+                continue
+            # A pointer already sent stands until a visible write, or a write of a rule
+            # the budget never cuts.
+            if (
+                _POINTER_KEY + doc in already
+                and doc not in changed
+                and not (writes and _is_always_whole(doc))
             ):
+                continue
+            pointer = not writes and _is_edit_rule(doc)
+            if pointer and (not _is_pointer_rule(doc) or doc in candidates):
                 continue
             if loaded_by_harness(session_id, doc, log_path, agent_id):
                 already.add(doc)
@@ -675,8 +677,11 @@ def build_context(
             if block is None:
                 continue
             size = separator + len(block.encode("utf-8"))
-            if spent + size > SESSION_BUDGET_BYTES and not _is_always_whole(doc):
-                block = _outline_block(doc, _read(root, doc), _header(doc, rel))
+            over = spent + size > SESSION_BUDGET_BYTES
+            if over and not _is_always_whole(doc) and doc not in changed:
+                if _POINTER_KEY + doc in already:
+                    continue
+                block = _budget_pointer_block(doc, _header(doc, rel))
                 if len(block) > remaining or block.count("\n") > remaining_lines:
                     continue
                 size = separator + len(block.encode("utf-8"))

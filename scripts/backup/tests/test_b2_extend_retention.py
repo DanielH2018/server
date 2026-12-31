@@ -158,6 +158,13 @@ def test_a_departing_bucket_or_key_is_locked_and_then_fails_the_run(
     assert f"FAILED: {fault}" in out
 
 
+def test_an_empty_backup_folder_fails_the_run(capsys):
+    transport = FakeTransport(_auth(), _bucket(), _listing(LOCK_FILE))
+    code, out, _ = _run(transport, capsys)
+    assert code == 1
+    assert f"no object under {PREFIX}" in out
+
+
 def test_an_object_a_prune_removed_after_the_listing_counts_as_gone(capsys):
     def update(payload):
         if payload["fileName"] == BLOCK:

@@ -16,6 +16,7 @@ import os
 import re
 from pathlib import Path
 
+import _host_packages
 import pytest
 from test_pi_sshd_apt_and_tuning import seeded_pi
 
@@ -29,7 +30,7 @@ LAN = "allow from {lan} to any port 22 proto tcp"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi0")
+    return _host_packages.package("daniel-pi0")
 
 
 @pytest.fixture(scope="module")
@@ -135,12 +136,11 @@ def _reboot(
     creds.mkdir()
     (creds / "healthchecks_ping_key").write_text("fixture-key")
     calls = tmp_path / "calls"
-    stubs = fake_bin(
-        tmp_path / "bin",
-        curl=f'echo "curl $*" >> {calls}\n',
-        shutdown=f'echo "shutdown $*" >> {calls}\n',
-        **{**queries, **replaced},
-    )
+    recorders = {
+        "curl": f'echo "curl $*" >> {calls}\n',
+        "shutdown": f'echo "shutdown $*" >> {calls}\n',
+    }
+    stubs = fake_bin(tmp_path / "bin", **{**recorders, **queries, **replaced})
     script = _text(package, "/usr/lib/homelab/homelab-reboot").replace(
         "/sbin/shutdown", "shutdown"
     )

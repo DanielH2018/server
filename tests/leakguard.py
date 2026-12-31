@@ -37,7 +37,8 @@ plugin strips them at load. It strips `AGENT_PROFILE_VARS` with them, because
 `lib.git_testing` gives a scratch repository its identity.
 
 `TEXTFILE_DIR` points at a temp directory, because `write_check_textfile` defaults to the directory
-node_exporter scrapes. `HOMELAB_RECHECK=1` and `HOMELAB_RECHECK_S=0` make a check script's first
+node_exporter scrapes. `CHECK_LIST` names a file that does not exist there, so no test reads the
+check list the host has installed. `HOMELAB_RECHECK=1` and `HOMELAB_RECHECK_S=0` make a check script's first
 reading stand; a test of the second reading passes its own `HOMELAB_RECHECK=""`.
 """
 
@@ -84,7 +85,6 @@ _LIVE_API_TESTS = frozenset(
     {
         "scripts/deploy_tools/tests/land_merge/test_land_detach.py::test_stopping_the_callers_unit_leaves_the_landing_running_to_its_verdict",
         # Restarts, stops and kills stand-in systemd user units.
-        "hosts/lib/tests/components/test_pi_watchdog_dropin.py::test_a_restart_leaves_the_watchdog_daemon_running_and_a_stop_or_a_crash_starts_the_keepalive",
     }
 )
 
@@ -136,6 +136,7 @@ def strip_env(environ, names) -> list[str]:
 # child still writes its textfile under the stub dir and records a shim call.
 CARRIED_VARS = (
     "TEXTFILE_DIR",
+    "CHECK_LIST",
     "LEAKGUARD_CALLS",
     "HOMELAB_RECHECK",
     "HOMELAB_RECHECK_S",
@@ -388,6 +389,7 @@ def pytest_configure(config: pytest.Config) -> None:
     textfile_dir = stub_dir / "textfile"
     textfile_dir.mkdir()
     os.environ["TEXTFILE_DIR"] = str(textfile_dir)
+    os.environ["CHECK_LIST"] = str(textfile_dir / "homelab-expected-checks.prom")
     os.environ["HOMELAB_RECHECK"] = "1"
     os.environ["HOMELAB_RECHECK_S"] = "0"
     # lib.github_rest loads the host's installed gh_quota.py, which can predate its PYTEST_VERSION rule.

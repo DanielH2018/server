@@ -1,18 +1,20 @@
 """The `k3s-server` component as daniel-box's package renders it (H6.4a, H6.4b).
 
 The package ships the files Ansible's `tasks/server.yml` wrote, so dpkg takes each path over, and
-the server's flags in config.yaml.d. It marks each file k3s reads at startup `manual:k3s.service`. `homelab-k3s-restart` hashes exactly
-those entries, so the next window restarts k3s once. Every failure here is silent until that
-restart: a flag that names a file the package does not ship wedges the API server (the unit is
-Type=notify with TimeoutStartSec=0), and a file with no activation never reaches the hash.
+the server's flags in config.yaml.d. It marks each file k3s reads at startup `manual:k3s.service`,
+so reconcile reports a change as waiting for k3s's next start. A failure here is silent until that
+start: a flag that names a file the package does not ship wedges the API server (the unit is
+Type=notify with TimeoutStartSec=0).
 
-The renders read the tracked secrets, as `test_host_package_two_writers.py` does, so a
+The renders read the tracked secrets, so a
 credential another component adds to the package cannot refuse them.
 """
 
 import re
 import shutil
 
+import _host_packages
+from _host_packages import text
 import pytest
 from _helpers import load_yaml
 from _k8s_render import render_role_template
@@ -42,7 +44,7 @@ GRACEFUL_SHUTDOWN = (
 )
 # The flags whose value is a file the apiserver reads at startup and refuses to start without.
 FILE_FLAGS = ("audit-policy-file", "authentication-config")
-# What the restart unit hashes: every file the package ships that k3s reads at startup.
+# Every file the package ships that k3s reads at startup, so a change waits for its next start.
 STARTUP_FILES = {
     DROPIN,
     CONFIG,
@@ -61,17 +63,13 @@ K3S_UNIT = {
 
 @pytest.fixture(scope="module")
 def package():
-    return host_mode.render_host("daniel-box")
+    return _host_packages.package("daniel-box")
 
 
 @pytest.fixture(scope="module", params=["daniel-box", "daniel-server"])
 def node_package(request):
     """Each k3s node's package: k3s-agent ships this component's templates too."""
-    return host_mode.render_host(request.param)
-
-
-def text(package, dst: str) -> str:
-    return package.files[dst][0].decode()
+    return _host_packages.package(request.param)
 
 
 def setting(content: str, key: str) -> str | None:
@@ -188,7 +186,9 @@ def test_the_unit_drop_in_replaces_the_installers_command_line(package):
     assert setting(content, "StandardError") == "inherit"
 
 
-def test_the_package_marks_exactly_the_startup_files_for_the_k3s_restart(package):
+def test_the_package_marks_exactly_the_startup_files_as_waiting_for_a_k3s_start(
+    package,
+):
     marked = {path for path, action in package.activations.items() if action == ACTION}
     assert marked == STARTUP_FILES
     assert package.policies[UNIT] == "windowed"

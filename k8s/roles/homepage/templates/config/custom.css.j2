@@ -172,7 +172,7 @@ li.service:not(#my-calendar) .service-container:has(> :nth-child(3):last-child) 
  *
  * Same reasoning as the three-stat rule above, at the other end: at a 50% basis a lone box sits
  * in the left half of the card with dead space beside it, which reads as a stat that failed to
- * load rather than as a tile with one number. FreshRSS is the only one — `fields: [unread]`.
+ * load rather than as a tile with one number. Karakeep and FreshRSS are the two.
  *
  * `:has(> :first-child:last-child)` is "exactly one child".
  *
@@ -233,14 +233,12 @@ li.service:not(#my-calendar) .service-container > div > div {
  * agree.
  */
 li.service:has(a[href*="speedtest."]) .service-block:nth-child(1) > .font-bold,
-li.service:has(a[href*="karakeep."]) .service-block:nth-child(1) > .font-bold,
 li.service:has(a[href*="peanut."]) .service-block:nth-child(1) > .font-bold,
 li.service:has(a[href*="peanut."]) .service-block:nth-child(2) > .font-bold {
   font-size: 0;
 }
 
 li.service:has(a[href*="speedtest."]) .service-block:nth-child(1) > .font-bold::after,
-li.service:has(a[href*="karakeep."]) .service-block:nth-child(1) > .font-bold::after,
 li.service:has(a[href*="peanut."]) .service-block:nth-child(1) > .font-bold::after,
 li.service:has(a[href*="peanut."]) .service-block:nth-child(2) > .font-bold::after {
   /* text-xs, the class the label carries — the parent's 0 would otherwise be inherited. */
@@ -251,11 +249,6 @@ li.service:has(a[href*="peanut."]) .service-block:nth-child(2) > .font-bold::aft
 /* Download -> Down. Ping keeps its own label. */
 li.service:has(a[href*="speedtest."]) .service-block:nth-child(1) > .font-bold::after {
   content: "Down";
-}
-
-/* Bookmarks -> Saved. Archived keeps its own label. */
-li.service:has(a[href*="karakeep."]) .service-block:nth-child(1) > .font-bold::after {
-  content: "Saved";
 }
 
 /* Battery Charge -> Charge, UPS Status -> Status */

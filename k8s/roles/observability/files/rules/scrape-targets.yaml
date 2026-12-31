@@ -1,8 +1,6 @@
 # Scrape health: every target Prometheus scrapes, read from the `up` series. Plain YAML, never
 # Jinja: builder.py:prometheus_rules carries this file verbatim.
 #
-# Every series below is read, with no job exempt.
-#
 # `homelab:scrape_job_service:info` is the table of which service owns each scrape job, and both
 # per-target alerts take their `service` from it. A new job gets one line there.
 # tests/services/alert_rules/test_scrape_target_rule_jobs.py fails until every job in the rendered
@@ -38,7 +36,7 @@ groups:
             or on(job)
               label_replace(last_over_time(up{job=~"flux"}[30m]), "service", "flux", "", "")
             or on(job)
-              label_replace(last_over_time(up{job=~"crowdsec|crowdsec-jobs|crowdsec-traefik-agent|crowdsec-authelia-agent"}[30m]), "service", "crowdsec", "", "")
+              label_replace(last_over_time(up{job=~"crowdsec|crowdsec-jobs|crowdsec-traefik-agent"}[30m]), "service", "crowdsec", "", "")
             or on(job)
               label_replace(last_over_time(up{job=~"traefik-k8s"}[30m]), "service", "traefik", "", "")
             or on(job)
@@ -60,7 +58,7 @@ groups:
             or on(job)
               label_replace(last_over_time(up{job=~"exportarr"}[30m]), "service", "exportarr", "", "")
             or on(job)
-              label_replace(last_over_time(up{job=~"kubernetes-cadvisor|kubernetes-kubelet|kubernetes-apiserver|etcd"}[30m]), "service", "k3s", "", "")
+              label_replace(last_over_time(up{job=~"kubernetes-cadvisor|kubernetes-kubelet"}[30m]), "service", "k3s", "", "")
             or on(job)
               label_replace(last_over_time(up{job=~"blackbox-ingress|blackbox-extra"}[30m]), "service", "blackbox-exporter", "", "")
             or on(job)
@@ -68,14 +66,13 @@ groups:
           )
       # The join shape of k8s-workloads.yaml: a missing or failed mapping changes the alert's
       # service to `unmapped` and never removes the alert.
-      # A parked game's exporter is scaled to 0, so its Service has no endpoint; `unless` mutes a
-      # job while kube-state-metrics reads 0 replicas for the same-named Deployment.
+      # A job left out here has a critical of its own that reads the same failed scrape. While the
+      # ingress probes all fail, BlackboxExporterDown stands for both jobs of that exporter.
       - alert: ScrapeTargetDown
         expr: |
           (
-              up == 0
-            unless on(job)
-              label_replace(kube_deployment_spec_replicas{namespace="homelab",deployment=~"valheim-stats"} == 0, "job", "$1", "deployment", "(.+)")
+              up{job!~"flux|autofix-bridge|monitor-bridge"} == 0
+            unless (up{job=~"blackbox-ingress|blackbox-extra"} and on() (max(up{job="blackbox-ingress"}) == 0))
           )
           * on(job) group_left(service)
           (
@@ -112,8 +109,6 @@ groups:
               resets(up[30m]) >= 2
             and
               min_over_time(max_over_time(up[11m])[30m:1m]) == 1
-            unless on(job)
-              label_replace(kube_deployment_spec_replicas{namespace="homelab",deployment=~"valheim-stats"} == 0, "job", "$1", "deployment", "(.+)")
           )
           * on(job) group_left(service)
           (

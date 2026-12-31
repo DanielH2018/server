@@ -5,7 +5,7 @@
 # Takes no arguments. homelab-disk-health.timer runs it as the deploy user. It reads the optional
 # healthchecks ping key from the unit's credential. Each run writes its verdict as
 # disk-health.prom in $TEXTFILE_DIR, for node_exporter's textfile collector, then pings
-# Healthchecks.io. Prometheus rules in host-checks.yaml page the verdict through Alertmanager.
+# Healthchecks.io. Prometheus rules in host-checks.yaml report the verdict through Alertmanager.
 # TEXTFILE_DIR defaults to /var/lib/node-exporter-textfile; a test points it elsewhere. Running
 # it by hand is safe.
 #
@@ -41,13 +41,12 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
 }
 
 # Skip the first run after boot: the dead-man's `/fail` pages at once whatever its grace.
-# The skipped run writes nothing; DEADLINE_S covers one skipped slot.
+# The skipped run writes nothing; the check's deadline covers one skipped slot.
 if boot_grace_active {{ k3s_health_cron_boot_grace_s }}; then
   exit 0
 fi
 
 MAX_PCT={{ k3s_disk_max_pct }}
-DEADLINE_S={{ checks["disk-health"].deadline_s }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 
 read -r USED_PCT AVAIL_KB < <(df -P / | awk 'NR==2 { sub("%","",$5); print $5, $4 }')
@@ -68,7 +67,6 @@ SUCCESS=0
 VERDICT_TS=$(date +%s)
 
 echo "status=${STATUS} ${MSG}" >&2
-recheck_if_down "$STATUS"
 
 # The disk-use value rides along only when `df` answered.
 RATIO_LINES=()
@@ -80,8 +78,8 @@ if [[ -n "${USED_PCT:-}" ]]; then
   )
 fi
 # A failed write logs and the ping still runs.
-write_check_textfile disk-health "$SUCCESS" "$VERDICT_TS" "$DEADLINE_S" "${RATIO_LINES[@]}" \
-  || echo "textfile write to ${TEXTFILE_DIR} failed (status=${STATUS})" >&2
+CHECK_TS="$VERDICT_TS" CHECK_FAIL_MSG="textfile write to ${TEXTFILE_DIR} failed (status=${STATUS})" \
+  finish_check disk-health "$SUCCESS" "${RATIO_LINES[@]}" || :
 
 # Off-site dead-man's switch: Prometheus runs on the cluster this watches. Skipped with no key.
 # A credential, not inlined: this script is 0755.

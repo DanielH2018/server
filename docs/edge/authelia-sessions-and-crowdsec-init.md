@@ -3,8 +3,7 @@
 Authelia is the sign-in page in front of most services. It offers two optional second factors and
 keeps sign-in sessions in its own redis, so a restart of the portal does not sign anyone out.
 
-`k8s/roles/authelia/CLAUDE.md` holds the rules for editing the role. How the pod's CrowdSec agent
-starts is in [CrowdSec Firewall](crowdsec-waf-record.md).
+`k8s/roles/authelia/CLAUDE.md` holds the rules for editing the role.
 
 ## Second factors
 
@@ -76,9 +75,11 @@ off.
 
 ### If the portal waits for redis
 
-The `wait-for-redis` init container runs last and pings redis for up to 2 minutes. It exists because
-Authelia gives up on redis after about 9.5 s at start, and a new pod's packets to redis are dropped
-until the network policy catches up. An `i/o timeout` in the portal's log points at this.
+The `wait-for-redis` init container runs last and pings redis up to 60 times, 2 seconds apart. Each
+try gives up after 2 seconds, so the wait lasts about 2 minutes against a refused connection and
+about 6 minutes when packets are dropped. It exists because Authelia gives up on redis after about
+9.5 s at start, and a new pod's packets to redis are dropped until the network policy catches up.
+An `i/o timeout` in the portal's log points at this.
 `tests/services/authelia/test_authelia_redis_sessions.py` pins it.
 
 ### Verify by surviving a restart
@@ -119,8 +120,7 @@ The session secret is **`authelia_secret`**. Each `authelia_session*` string is 
 `authelia_session` entry, and nothing is untracked.
 
 `authelia_secret` is in `secrets/secret_rotation.yml` at tier `assisted`. Rotating it signs everyone
-out and loses no data. The date there can be older than the last change, so read
-`secret_rotation.py audit` before calling the key stale.
+out and loses no data.
 
 ## The `claude-ui` user
 
@@ -153,8 +153,8 @@ it, so they can stay.
 
 ## Why it works this way
 
-- **2026-09-09.** Codes moved from a file in the pod to email, so a password reset needs no operator
-  at a terminal.
+- **2026-09-09.** Codes moved from a file in the pod to email, so registering a second factor needs
+  no operator at a terminal. The portal offers no password reset.
 - **2026-09-10.** Three restarts in one day each signed everyone out. Sessions moved to redis.
 - **2026-09-10.** The first redis deploy left sign-in down for about seven minutes, because the new
   pod's packets were dropped until the network policy applied. `wait-for-redis` followed.

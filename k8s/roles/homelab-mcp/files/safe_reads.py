@@ -19,7 +19,8 @@ class ToolRefused(ValueError):
 
 
 # DECIDED: a copy of monitor-bridge's envelope rule (`bridge/net.py:_query_result`), not an
-# import: the image carries only this role's files and obs_api, and obs_api stays a transport.
+# import: the pod's ConfigMap carries only this role's files and obs_api, and obs_api stays a
+# transport (operator, 2026-12-31: the code ships as a ConfigMap, not in the image).
 def _envelope_list(resp: object, key: str) -> list[dict]:
     """The list of objects at `resp["data"][key]` in a Prometheus or Loki answer.
 
@@ -117,7 +118,7 @@ def parse_targets(resp: dict) -> list[dict]:
 
 # Credentials the apps write into their own log lines. Alloy redacts new records on the way into
 # Loki, but the older records stay for its 744h retention and a pod's live log never passes
-# through Alloy. The image imports no first-party module, so everything down to
+# through Alloy. The pod ships no `probe_lib`, so everything down to
 # `redact_log_secrets` copies `scripts/diagnostics/probe_lib/core.py` rather than import it, and
 # `tests/test_safe_reads.py` requires both to print the same lines.
 _LOG_SECRET_RE = re.compile(r"(refresh_token[\"']?:\s*[\"']?)[0-9a-f]{32,}")
@@ -162,7 +163,7 @@ _ENCODED_QUERY_PARAM_RE = re.compile(
 _WHOLE_QUERY_RES = (
     re.compile(
         r"((?:(?<![A-Za-z0-9_.~%-])|https?://[^/\s\"?]+)/(?:rest|share/img)/[^\"?\s]*\?)"
-        r"(?:[^\"\\\s]|\\.)+"
+        r"(?!(?:<|\\u003c)redacted)(?:[^\"\\\s]|\\.)+"
     ),
     re.compile(
         r"(%3A%2F%2F[^%\s\"]+%2F(?:rest|share%2Fimg)%2F(?:(?!%3F)[^\"&\s])*%3F)[^\"&\s\\]+",

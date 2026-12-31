@@ -60,7 +60,12 @@ def test_a_changed_set_name_flux_does_not_own_is_not_gated(land_run):
 )
 def test_a_pr_of_documents_and_tests_alone_waits_on_no_promotion(land_run, path):
     fakes = Fakes(
-        gh_views={"files,changedFiles": {"files": [{"path": path}], "changedFiles": 1}},
+        gh_views={
+            "files,changedFiles,headRefOid": {
+                "files": [{"path": path}],
+                "changedFiles": 1,
+            }
+        },
         derived=([], "pr"),
     )
     rc, out, _, calls, _ = land_run([], fakes)
@@ -71,7 +76,7 @@ def test_a_pr_of_documents_and_tests_alone_waits_on_no_promotion(land_run, path)
 # The PR also changes daniel-pi0's package, which the host wait after the promotion covers.
 _AND_A_HOST = {
     "gh_views": {
-        "files,changedFiles": {
+        "files,changedFiles,headRefOid": {
             "files": [{"path": "hosts/daniel-pi0/package.yml"}],
             "changedFiles": 1,
         }

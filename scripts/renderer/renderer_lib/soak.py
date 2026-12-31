@@ -37,6 +37,8 @@ from pathlib import Path
 
 import yaml
 
+from renderer.builders import rbac as rbac_shapes
+from renderer.renderer_lib.digest_job import NOBODY
 from renderer.renderer_lib.manifest_yaml import dump, dump_all
 
 from lib import prom_duration, yaml_fast
@@ -210,24 +212,6 @@ def fleet_wait(services: Mapping[str, Mapping], stabilise: int) -> int:
     return max(stabilise, longest) + SCRAPE_AND_EVAL_SECONDS
 
 
-def _binding(kind: str, namespace: str | None) -> dict:
-    """The `soak` ServiceAccount's binding to the `kind` named `soak`, in `namespace` or none."""
-    metadata = {"name": SOAK} | ({"namespace": namespace} if namespace else {})
-    return {
-        "apiVersion": "rbac.authorization.k8s.io/v1",
-        "kind": f"{kind}Binding",
-        "metadata": metadata,
-        "roleRef": {
-            "apiGroup": "rbac.authorization.k8s.io",
-            "kind": kind,
-            "name": SOAK,
-        },
-        "subjects": [
-            {"kind": "ServiceAccount", "name": SOAK, "namespace": FLUX_NAMESPACE}
-        ],
-    }
-
-
 def rbac() -> list[dict]:
     """The ServiceAccount `soak` and the reads `flux_soak.py` makes, no more.
 
@@ -238,17 +222,12 @@ def rbac() -> list[dict]:
     revision: `soak` has no `dependsOn` edges, so Flux may apply it before the tag.
     `snapshot.rbac` puts its PVC read in a ClusterRole for the same reason.
     """
+    holder = (SOAK, FLUX_NAMESPACE)
     return [
-        {
-            "apiVersion": "v1",
-            "kind": "ServiceAccount",
-            "metadata": {"name": SOAK, "namespace": FLUX_NAMESPACE},
-        },
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "Role",
-            "metadata": {"name": SOAK, "namespace": FLUX_NAMESPACE},
-            "rules": [
+        rbac_shapes.account(SOAK, FLUX_NAMESPACE),
+        *rbac_shapes.grant(
+            SOAK,
+            [
                 {
                     "apiGroups": ["source.toolkit.fluxcd.io"],
                     "resources": ["ocirepositories"],
@@ -261,13 +240,12 @@ def rbac() -> list[dict]:
                 },
                 {"apiGroups": [""], "resources": ["events"], "verbs": ["list"]},
             ],
-        },
-        _binding("Role", FLUX_NAMESPACE),
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "ClusterRole",
-            "metadata": {"name": SOAK},
-            "rules": [
+            holder,
+            namespace=FLUX_NAMESPACE,
+        ),
+        *rbac_shapes.grant(
+            SOAK,
+            [
                 {"apiGroups": [""], "resources": ["pods"], "verbs": ["list"]},
                 {
                     "apiGroups": ["apps"],
@@ -275,8 +253,8 @@ def rbac() -> list[dict]:
                     "verbs": ["get", "list"],
                 },
             ],
-        },
-        _binding("ClusterRole", None),
+            holder,
+        ),
     ]
 
 
@@ -374,12 +352,7 @@ def soak_files(
                     "serviceAccountName": SOAK,
                     "restartPolicy": "Never",
                     "enableServiceLinks": False,
-                    "securityContext": {
-                        "runAsNonRoot": True,
-                        "runAsUser": 65534,
-                        "runAsGroup": 65534,
-                        "seccompProfile": {"type": "RuntimeDefault"},
-                    },
+                    "securityContext": dict(NOBODY),
                     "containers": [
                         {
                             # D5.3b3's annotation query selects `container="soak"`.

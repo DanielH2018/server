@@ -47,9 +47,9 @@ CASES = (
     Case(
         "filter",
         "authelia_service_rules",
-        "{{ services | authelia_service_rules('example.com', ['10.0.0.0/8']) | to_json }}",
-        ENTRIES,
-        '[{"domain": ["app.local.example.com"], "policy": "one_factor", "networks": ["10.0.0.0/8"]}]',
+        "{{ services | authelia_service_rules('example.com') | to_json }}",
+        {"services": [{**ENTRIES["services"][0], "auth_tier": "two_factor"}]},
+        '[{"domain": ["app.local.example.com"], "policy": "two_factor"}]',
     ),
     Case(
         "filter",

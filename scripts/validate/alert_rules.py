@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Check the alert plane's inputs and the Alloy and collector configs with the tools that load them.
+"""Check the alert plane's inputs and five server configs with the tools that load them.
 
 A `prometheus.yml` that Prometheus rejects at startup leaves the `Recreate` Deployment with no
 running Prometheus, and monitor-bridge reads that Prometheus every cycle. Neither `check-yaml`
 nor the k8s manifest validator can see it, because the file is valid YAML inside a valid
 ConfigMap. Only Prometheus's own parser can, and promtool is that parser.
 
-THE TOOL PHASE. The script renders the observability role through the renderer in stub mode,
-so every secret is its stub. It extracts each rendered file `RENDERED` names and runs:
+THE TOOL PHASE. The script renders the observability, loki-homelab and traefik roles through the
+renderer in stub mode, so every secret is its stub. It extracts each rendered file `RENDERED`
+names and runs:
 
 - `promtool check config --syntax-only` on `prometheus.yml`. `--syntax-only` skips the files
   the config references, such as the scrape-credential and service-account paths, which do
@@ -24,6 +25,8 @@ so every secret is its stub. It extracts each rendered file `RENDERED` names and
   under the role's `tests/alertmanager/`, compared with its expected text
   (`scripts/validate/notification_renders.py`).
 - `otelcol-contrib validate` on the collector's `config.yaml` (THE COLLECTOR, below).
+- `loki -verify-config` on both Loki servers' `loki.yaml`, and `traefik healthcheck` on Traefik's
+  `traefik.yml` (LOKI AND TRAEFIK, below).
 - `pint --offline lint` on the role's `files/rules/`, with `scripts/validate/pint/offline.hcl`.
   pint checks what promtool does not, such as a required label's value. `--offline` skips every
   check that queries a Prometheus, because CI cannot reach the cluster;
@@ -40,7 +43,7 @@ render that stopped producing one fails instead of checking nothing.
 
 THE RULE CONVENTIONS. `scripts/validate/alert_conventions.py:rule_problems` holds the rule
 files to the conventions promtool does not check, before the tools run. This script supplies
-the rule groups and the rendered `prometheus-rules` keys from the role's render.
+the rendered `prometheus-rules` keys from the role's render.
 
 THE HOST RULES. A rule about several hosts takes `service` from `origin`, and
 `scripts/validate/validate_lib/host_rules.py:host_rule_problems` holds such rules to the
@@ -49,40 +52,16 @@ inventory, so a new host that a matcher skips is flagged.
 THE SECOND READING. `scripts/validate/validate_lib/alert_retries.py:retry_problems` refuses an alert, in either
 rule plane, that posts on one bad reading and is not named there with its reason.
 
-THE THIRD `service` SOURCE. An alert carries `service` as a literal, through a join to a
-service mapping's recording rule, or from its scrape job's targets. The third source is for an alert like
-`probe_success{job="x"} == 0`, whose series carry `service` because every target of the job
-sets it. `alert_conventions.service_from_job` and `rule_test_problems` accept an alert with no
-literal `service` on this source only when all three conditions hold:
-
-1. Every vector selector in its expression carries a `job` matcher by equality, and all of them
-   name the same job. A regex matcher, a selector with no `job` matcher, or two jobs fail.
-2. Every target of that job in the rendered `prometheus.yml` sets `service` in its `labels`.
-   A job that discovers its targets sets no static label, so it fails, and so does a job with
-   one target that lacks `service`. So does a job whose `relabel_configs` or
-   `metric_relabel_configs` can drop or rewrite `service` or `job`, because the static label
-   would then never reach the series.
-3. Every `exp_alerts` entry for the alert in its promtool test lists `service` in
-   `exp_labels`. promtool compares whole label sets, so an expression that drops `service`
-   fails that case in the tool phase. An aggregation whose `by` omits it, a `without
-   (service)`, an `absent()` and vector matching with `on()` all fail there, without a lexical
-   check having to name each shape.
-
-The script hands the rendered `prometheus.yml` to `rule_problems` for condition 2. The second
-`promtool test rules` proof shows condition 3 rests on promtool: its bad fixture is an
-aggregation whose firing case lists `service`, and promtool fails it because the fired alert
-carries none.
-
 THE LOKI RULER. loki-homelab's ruler evaluates LogQL rules from that role's `files/rules/`,
 which the role's builder carries into the `loki-homelab-rules` ConfigMap one
-key per group in `loki_homelab_rule_groups`. Two checks cover them:
+key per file. Two checks cover them:
 
 - `lokitool rules lint --dry-run` parses each file's LogQL. Without `--dry-run` lint rewrites
   the file, so `LOKITOOL_ARGS` carries the flag and no call site adds it.
-- `alert_conventions.group_list_problems`, with the loki-homelab names, fails when the rule
-  files' stems, `loki_homelab_rule_groups` and the rendered ConfigMap's keys are not one set.
-  A file the list does not name never reaches the ruler. `LOKI_GROUP_FLOOR` names the group a
-  run must find, so an emptied directory, list and ConfigMap fail rather than agree on nothing.
+- `alert_conventions.rendered_group_problems`, with the loki-homelab names, fails when the
+  rule files' stems and the rendered ConfigMap's keys are not one set. `LOKI_GROUP_FLOOR`
+  names the group a run must find, so an emptied directory and ConfigMap fail rather than
+  agree on nothing.
 
 Nothing else in `rule_problems` reads that directory, and pint does not lint it. LogQL has no
 `promtool test rules` counterpart, so the fires-in-a-test conventions cannot apply, and the
@@ -119,10 +98,16 @@ refuses a key fails its PR rather than its deploy. The config reads `NODE_NAME`,
 gets from the downward API, so the run sets it: without it the `resource/node` processor fails
 to build.
 
+LOKI AND TRAEFIK. Each refuses to start on a key it does not know. Traefik's Deployment is
+`Recreate`, so a refused `traefik.yml` leaves the cluster with no ingress. `loki -verify-config`
+loads the config and exits. Traefik has no such command. Its `healthcheck` loads the config, then
+asks the ping port, where nothing listens outside the pod. So a refused connection means that the
+config loaded, and any other failure is the config's.
+
 THE TOOLS. `scripts/validate/alert_tools.sh` provisions promtool, amtool and otelcol-contrib at
-the observability role's image tags, lokitool and alloy at loki-homelab's, and pint at the
-version it pins, into `alert-tools/` under the git common dir, which every worktree of a clone
-shares. Every tool call goes through it.
+the observability role's image tags, loki, lokitool and alloy at loki-homelab's, traefik at the
+traefik role's, and pint at the version it pins, into `alert-tools/` under the git common dir,
+which every worktree of a clone shares. Every tool call goes through it.
 
 THE REMEMBERED PASSES. With `--skip-passed`, a rule-test file that passed `promtool test rules`
 is skipped until one of its inputs changes (`validate_lib/rule_test_passes.py`). The passes live
@@ -155,8 +140,6 @@ from pathlib import Path
 
 from lib.cli_help import ArgumentParser
 from lib.git import git_stdout
-from lib.k8s_roles import k8s_entries
-from lib.render_context import render_context
 from lib.repo_paths import K8S_ROLES, REPO
 from validate.notification_renders import RENDER_CASES, render_problems
 from validate.validate_lib.alert_retries import retry_problems
@@ -168,7 +151,7 @@ from validate.alert_conventions import (
     RULE_TESTS_DIR,
     RULES_CONFIGMAP,
     RULES_DIR,
-    group_list_problems,
+    rendered_group_problems,
     rule_problems,
 )
 
@@ -189,15 +172,31 @@ PINT_ARGS = (
     "lint",
 )
 
-# Each file the tools check, mapped to the kind and name of the object that carries it.
+LOKI_ROLE = "loki-homelab"
+
+# Each file the tools check, mapped to the role that renders it, the kind and name of the object
+# that carries it, and its key there.
 RENDERED = {
-    "prometheus.yml": ("ConfigMap", "prometheus-config"),
-    "alertmanager.yml": ("Secret", "alertmanager-config"),
-    "homelab.tmpl": ("Secret", "alertmanager-config"),
-    "config.yaml": ("ConfigMap", "otel-collector-config"),
+    "prometheus.yml": (ROLE, "ConfigMap", "prometheus-config", "prometheus.yml"),
+    "alertmanager.yml": (ROLE, "Secret", "alertmanager-config", "alertmanager.yml"),
+    "homelab.tmpl": (ROLE, "Secret", "alertmanager-config", "homelab.tmpl"),
+    "config.yaml": (ROLE, "ConfigMap", "otel-collector-config", "config.yaml"),
+    "loki.yaml": (ROLE, "ConfigMap", "loki-config", "loki.yaml"),
+    "loki-homelab.yaml": (LOKI_ROLE, "ConfigMap", "loki-homelab-config", "loki.yaml"),
+    "traefik.yml": ("traefik", "ConfigMap", "traefik-static", "traefik.yml"),
 }
 
-FLOOR = frozenset({"prometheus.yml", "alertmanager.yml", "homelab.tmpl", "config.yaml"})
+FLOOR = frozenset(
+    {
+        "prometheus.yml",
+        "alertmanager.yml",
+        "homelab.tmpl",
+        "config.yaml",
+        "loki.yaml",
+        "loki-homelab.yaml",
+        "traefik.yml",
+    }
+)
 
 # `{{ .Status }}` is the Watchdog's payload and is required whatever the source holds.
 ALERTMANAGER_SOURCE = ROLE_DIR / "templates" / "config" / "alertmanager.yml.j2"
@@ -205,14 +204,19 @@ WATCHDOG_STATUS = "{{ .Status }}"
 RAW_BLOCK = re.compile(r"\{% raw %\}(.*?)\{% endraw %\}", re.DOTALL)
 TEMPLATE_DEFINE = re.compile(r'\{\{-? define "([^"]+)" -?\}\}')
 
-LOKI_ROLE = "loki-homelab"
 LOKI_ROLE_DIR = K8S_ROLES / LOKI_ROLE
 LOKI_RULES_DIR = LOKI_ROLE_DIR / "files" / "rules"
 LOKI_RULES_CONFIGMAP = "loki-homelab-rules"
-LOKI_RULE_GROUPS = "loki_homelab_rule_groups"
 LOKI_GROUP_FLOOR = frozenset({"homelab-logs"})
 # lokitool's arguments before the rule file. `--dry-run` keeps lint from rewriting the file.
 LOKITOOL_ARGS = ("rules", "lint", "--dry-run")
+LOKI_ARGS = ("-verify-config", "-config.file")
+TRAEFIK_ARGS = ("healthcheck", "--configFile")
+# `traefik healthcheck` got as far as the ping port, free or taken, so it loaded the config.
+TRAEFIK_LOADED = re.compile(
+    r"/ping\": dial tcp \S*:\d+: connect: connection refused|^Bad healthcheck status",
+    re.M,
+)
 
 ALLOY_CONFIGMAP = "loki-homelab-alloy-config"
 ALLOY_CONFIG_KEY = "config.alloy"
@@ -241,7 +245,7 @@ class Proof:
     """One tool's red proof: a fixture it must accept and one it must reject.
 
     Attributes:
-        tool: `promtool`, `amtool`, `pint`, `lokitool`, `alloy` or `otelcol-contrib`.
+        tool: A tool `alert_tools.sh` runs.
         args: The tool's arguments, ending before the fixture path.
         good: The fixture the tool must accept.
         bad: The fixture the tool must reject.
@@ -270,13 +274,6 @@ PROOFS = (
         "good-rules.test.yaml",
         "bad-rules.test.yaml",
         "alertname: FixtureTargetDown, time: 3m",
-    ),
-    Proof(
-        "promtool",
-        ("test", "rules"),
-        "good-job-service-rules.test.yaml",
-        "bad-job-service-rules.test.yaml",
-        "alertname: FixtureProbesAggregated, time: 3m",
     ),
     Proof(
         "amtool",
@@ -319,6 +316,20 @@ PROOFS = (
         "good-collector.yaml",
         "bad-collector.yaml",
         "use resource_constant_labels instead",
+    ),
+    Proof(
+        "loki",
+        LOKI_ARGS,
+        "good-loki.yaml",
+        "bad-loki.yaml",
+        "field auth_enable not found",
+    ),
+    Proof(
+        "traefik",
+        TRAEFIK_ARGS,
+        "good-traefik.yml",
+        "bad-traefik.yml",
+        "field not found, node: graceTimeoutSeconds",
     ),
 )
 
@@ -387,8 +398,9 @@ def run_alloy_load(config: Path) -> tuple[int, str]:
 def run_tool(argv: list[str]) -> tuple[int, str]:
     """Run `alert_tools.sh <argv>` and return its exit code and combined output.
 
-    `alloy run <config>` is the exception: it goes through `run_alloy_load`, because the
-    process never ends on its own when the config loads. Every other tool gets a `TMPDIR` of
+    `alloy run <config>` goes through `run_alloy_load`, because the process never ends on its own
+    when the config loads. `traefik healthcheck` reads as 0 once it loaded its config, though
+    nothing answers its ping port. Every other tool gets a `TMPDIR` of
     its own under `SCRATCH_ROOT`, removed when it ends.
     """
     if argv[:2] == ["alloy", "run"]:
@@ -406,7 +418,10 @@ def run_tool(argv: list[str]) -> tuple[int, str]:
                 "TMPDIR": scratch,
             },
         )
-    return proc.returncode, proc.stdout + proc.stderr
+    output = proc.stdout + proc.stderr
+    if argv[0] == "traefik" and TRAEFIK_LOADED.search(output):
+        return 0, output
+    return proc.returncode, output
 
 
 @functools.cache
@@ -418,7 +433,7 @@ def _rendered_objects(role: str) -> dict[tuple[str, str], dict[str, str]]:
     """
     from renderer.renderer_lib.cluster import RenderError, render_tag
     from renderer.renderer_lib.documents import parse_documents
-    from renderer.shadow_diff import stub_vars
+    from renderer.template_filters.secret_stubs import stub_vars
 
     try:
         rendered = render_tag(role, stub_vars())
@@ -432,19 +447,19 @@ def _rendered_objects(role: str) -> dict[tuple[str, str], dict[str, str]]:
 
 
 def rendered_files() -> dict[str, str]:
-    """The text of every file `RENDERED` names, from the observability role's render.
+    """The text of every file `RENDERED` names, from its role's render.
 
     A file whose object or key the render does not produce is left out, which `FLOOR` turns
     into a problem rather than a silent skip.
 
     Raises:
-        RuntimeError: the role failed to render.
+        RuntimeError: a role failed to render.
     """
-    objects = _rendered_objects(ROLE)
     return {
-        key: objects[obj][key]
-        for key, obj in RENDERED.items()
-        if key in objects.get(obj, {})
+        name: data[key]
+        for name, (role, kind, obj, key) in RENDERED.items()
+        for data in [_rendered_objects(role).get((kind, obj), {})]
+        if key in data
     }
 
 
@@ -486,27 +501,22 @@ def go_template_problems(source: str, rendered: str, templates: str) -> list[str
     ]
 
 
-def rendered_rule_keys() -> tuple[list[str], set[str]]:
-    """`observability_rule_groups` and the rendered `prometheus-rules` ConfigMap's data keys.
+def rendered_rule_keys() -> set[str]:
+    """The rendered `prometheus-rules` ConfigMap's data keys.
 
     Raises:
         RuntimeError: the role failed to render.
     """
-    ctx = render_context(
-        ROLE_DIR, overrides={"container_item": k8s_entries()[ROLE]}, strict=True
-    )
-    keys = set(_rendered_objects(ROLE).get(("ConfigMap", RULES_CONFIGMAP), {}))
-    return list(ctx.get("observability_rule_groups") or []), keys
+    return set(_rendered_objects(ROLE).get(("ConfigMap", RULES_CONFIGMAP), {}))
 
 
-def rendered_loki_rule_keys() -> tuple[list[str], set[str]]:
-    """`loki_homelab_rule_groups` and the rendered `loki-homelab-rules` ConfigMap's data keys.
+def rendered_loki_rule_keys() -> set[str]:
+    """The rendered `loki-homelab-rules` ConfigMap's data keys.
 
     Raises:
         RuntimeError: the role failed to render.
     """
-    ctx = render_context(LOKI_ROLE_DIR, strict=True)
-    return list(ctx.get(LOKI_RULE_GROUPS) or []), set(
+    return set(
         _rendered_objects(LOKI_ROLE).get(("ConfigMap", LOKI_RULES_CONFIGMAP), {})
     )
 
@@ -530,22 +540,17 @@ def rendered_alloy_config() -> str:
     )
 
 
-def loki_group_problems(
-    groups: list[str], keys: set[str], rules_dir: Path = LOKI_RULES_DIR
-) -> list[str]:
-    """A problem for each group the Loki rule files, their list and their ConfigMap disagree on.
+def loki_group_problems(keys: set[str], rules_dir: Path = LOKI_RULES_DIR) -> list[str]:
+    """A problem for each group the Loki rule files and their ConfigMap disagree on.
 
     Args:
-        groups: `loki_homelab_rule_groups`.
         keys: The rendered `loki-homelab-rules` ConfigMap's data keys.
         rules_dir: The Loki rule files.
     """
-    return group_list_problems(
+    return rendered_group_problems(
         {p.stem for p in rules_dir.glob("*.yaml")},
-        groups,
         keys,
         floor=LOKI_GROUP_FLOOR,
-        list_name=LOKI_RULE_GROUPS,
         configmap=LOKI_RULES_CONFIGMAP,
         rules_path=f"{LOKI_ROLE}/files/rules",
     )
@@ -576,6 +581,13 @@ def tool_checks(
             ["otelcol-contrib", "validate", "--config", str(rendered["config.yaml"])]
         )
     checks += [
+        ["loki", *LOKI_ARGS, str(rendered[name])]
+        for name in ("loki.yaml", "loki-homelab.yaml")
+        if name in rendered
+    ]
+    if "traefik.yml" in rendered:
+        checks.append(["traefik", *TRAEFIK_ARGS, str(rendered["traefik.yml"])])
+    checks += [
         ["promtool", "check", "rules", str(p)] for p in sorted(rules_dir.glob("*.yaml"))
     ]
     checks += [
@@ -593,10 +605,10 @@ def tool_checks(
 def check_tree(
     run: Runner = run_tool,
     render: Callable[[], dict[str, str]] | None = None,
-    render_rules: Callable[[], tuple[list[str], set[str]]] | None = None,
+    render_rules: Callable[[], set[str]] | None = None,
     rules_dir: Path = RULES_DIR,
     tests_dir: Path = RULE_TESTS_DIR,
-    render_loki_rules: Callable[[], tuple[list[str], set[str]]] | None = None,
+    render_loki_rules: Callable[[], set[str]] | None = None,
     loki_rules_dir: Path = LOKI_RULES_DIR,
     render_cases: Path = RENDER_CASES,
     render_alloy: Callable[[], str] | None = None,
@@ -609,12 +621,12 @@ def check_tree(
     Args:
         run: Runs one tool invocation.
         render: Returns the rendered files; `rendered_files` unless a test passes another.
-        render_rules: Returns the rule groups and the rendered rule keys;
-            `rendered_rule_keys` unless a test passes another.
+        render_rules: Returns the rendered rule keys; `rendered_rule_keys` unless a test
+            passes another.
         rules_dir: The rule files.
         tests_dir: Their promtool tests.
-        render_loki_rules: Returns the Loki rule groups and the rendered Loki rule keys;
-            `rendered_loki_rule_keys` unless a test passes another.
+        render_loki_rules: Returns the rendered Loki rule keys; `rendered_loki_rule_keys`
+            unless a test passes another.
         loki_rules_dir: The Loki ruler's rule files.
         render_cases: The alert groups and expected text of the notification renders.
         render_alloy: Returns loki-homelab's rendered Alloy config; `rendered_alloy_config`
@@ -629,21 +641,19 @@ def check_tree(
     """
     try:
         found = (render or rendered_files)()
-        groups, keys = (render_rules or rendered_rule_keys)()
-        loki_groups, loki_keys = (render_loki_rules or rendered_loki_rule_keys)()
+        keys = (render_rules or rendered_rule_keys)()
+        loki_keys = (render_loki_rules or rendered_loki_rule_keys)()
         alloy_config = (render_alloy or rendered_alloy_config)()
     except RuntimeError as err:
         # A Go expression outside a raw block usually lands here, as a Jinja syntax error.
         return [str(err)]
     problems = floor_problems(found) + rule_problems(
-        groups,
         keys,
         rules_dir,
         tests_dir,
-        prometheus_yml=found.get("prometheus.yml"),
     )
     problems += host_rule_problems(rules_dir)
-    problems += loki_group_problems(loki_groups, loki_keys, loki_rules_dir)
+    problems += loki_group_problems(loki_keys, loki_rules_dir)
     # Over part of the tree, a row whose rule is in the other part would read as stale.
     whole_tree = (rules_dir, loki_rules_dir) == (RULES_DIR, LOKI_RULES_DIR)
     if whole_tree and "alertmanager.yml" in found:

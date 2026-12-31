@@ -10,6 +10,7 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_claude_code_on_daniel_box
 import json
 import re
 
+import _host_packages
 import pytest
 import yaml
 
@@ -32,7 +33,6 @@ SLICE_ONE = (
     f"{UNITS}/user.slice.d/homelab-claude-fleet-caps.conf",
     f"{UNITS}/claude-stop-alert@.service",
     f"{UNITS}/fanout-alert@.service",
-    f"{UNITS}/homelab-rootq.socket",
     f"{UNITS}/homelab-claude-land@.service",
     "/usr/share/polkit-1/rules.d/50-claude-land.rules",
     "/etc/claude-land/approval-paths",
@@ -70,12 +70,12 @@ AGENT_UID = {"daniel-box": 900, "daniel-server": 900}
 
 @pytest.fixture(scope="module")
 def box() -> host_mode.Package:
-    return host_mode.render_host("daniel-box")
+    return _host_packages.package("daniel-box")
 
 
 @pytest.fixture(scope="module")
 def server() -> host_mode.Package:
-    return host_mode.render_host("daniel-server")
+    return _host_packages.package("daniel-server")
 
 
 def slice_caps(package) -> set[str]:
@@ -101,13 +101,20 @@ def test_daniel_server_ships_no_slice_two_subject(server):
     assert [path for path in SLICE_TWO if path in server.files] == []
 
 
-def test_daniel_server_ships_the_browser_only_to_take_it_back(server):
-    # The browser unit ships wherever the agent exists; with homelab-ui off its script removes the
-    # toolchain.
-    browser = f"{UNITS}/homelab-claude-agent-browser.service"
-    assert [p for p in SLICE_THREE if p in server.files] == [browser]
-    script = server.files["/usr/lib/homelab/claude-agent-browser"][0].decode()
-    assert "mcp remove" in script and "npm install" not in script
+def test_daniel_server_ships_no_part_it_switches_off(server):
+    remote_control = [path for path in SLICE_ONE if "claude-rc" in path]
+    assert remote_control
+    switched_off = (*remote_control, *SLICE_THREE)
+    assert [path for path in switched_off if path in server.files] == []
+
+
+def test_the_remote_control_host_restarts_only_by_hand_and_names_its_siblings(box):
+    manifest = json.loads(box.files["/usr/lib/homelab/manifest.json"][0])
+    assert manifest["units"]["homelab-claude-rc.service"] == {"policy": "manual"}
+    rc = box.files[f"{UNITS}/homelab-claude-rc.service"][0].decode()
+    assert "\nOnFailure=homelab-claude-rc-alert.service\n" in rc
+    restart = box.files[f"{UNITS}/homelab-claude-rc-restart.service"][0].decode()
+    assert "try-restart homelab-claude-rc.service\n" in restart
 
 
 SETUP = "/usr/lib/homelab/claude-agent-setup"
@@ -208,9 +215,7 @@ TIMER_TEXTFILES = {
 
 
 def retired_textfiles(package) -> set[str]:
-    return {
-        e["path"] for e in package.legacy if e.get("path", "").startswith(TEXTFILES)
-    }
+    return {path for path in package.legacy if path.startswith(TEXTFILES)}
 
 
 @pytest.mark.parametrize("toggle", sorted(TIMER_TEXTFILES))

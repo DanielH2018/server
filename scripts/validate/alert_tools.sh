@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Provision promtool, amtool, pint, lokitool, alloy and otelcol-contrib, then run one of them.
+# Provision the tools that load the alert plane's and the servers' configs, then run one of them.
 #
-# PROMTOOL, AMTOOL, LOKITOOL, ALLOY AND OTELCOL-CONTRIB FOLLOW THE IMAGE PINS.
+# EVERY TOOL BUT PINT FOLLOWS AN IMAGE PIN.
 # `observability_k8s_prometheus_image`, `observability_k8s_alertmanager_image` and
 # `observability_k8s_collector_image` in the observability role's defaults,
-# `loki_homelab_k8s_alloy_image` in the loki-homelab role's and `k8s_loki_image` in k8s/vars.yml
+# `loki_homelab_k8s_alloy_image` in the loki-homelab role's, `traefik_k8s_image` in the traefik
+# role's and `k8s_loki_image` in k8s/vars.yml (for lokitool and loki)
 # decide which release is fetched. A Renovate image bump therefore moves the tool in the same PR,
 # and the tool CI checks with is the one the pod runs.
 #
@@ -13,7 +14,8 @@
 #
 # THE SUMS FILE DECIDES WHAT IS UNPACKED. Each archive is checked against its release's sums
 # file, `sha256sums.txt` for Prometheus's projects, `checksums.txt` for pint, `SHA256SUMS`
-# for Loki and the archive's own `.sha256` for the collector, before anything unpacks it. The
+# for Loki, `traefik_v<version>_checksums.txt` for Traefik and the archive's own `.sha256` for
+# the collector, before anything unpacks it. The
 # collector's sums file holds the bare digest with no file name. A digest missing from the sums file fails the same
 # way as a wrong one, so a partial download or a renamed asset never reaches the cache.
 #
@@ -41,24 +43,23 @@
 # worktree pruner's few-day age-out. The prune takes the cache lock without waiting, so a run
 # that finds a provision in progress skips it.
 #
-# ALLOY AND OTELCOL-CONTRIB ARE PROVISIONED ONLY WHEN ASKED FOR. Alloy's release binary is
-# 570 MB unpacked (167 MB zipped) and the collector's 413 MB (115 MB as a tarball), against
-# about 100 MB for each other tool, and only their config checks run them. The other four tools
-# do not wait on those fetches.
+# ALLOY, OTELCOL-CONTRIB, LOKI AND TRAEFIK ARE PROVISIONED ONLY WHEN ASKED FOR. Alloy's release
+# binary is 570 MB unpacked (167 MB zipped) and the collector's 413 MB (115 MB as a tarball), and
+# only the four config checks run these programs. The other four tools do not wait on those fetches.
 #
 # ALERT_TOOLS_ARCHIVES KEEPS THE DOWNLOADS. When it names a directory, each verified archive and
 # its sums file are copied to `$ALERT_TOOLS_ARCHIVES/<name>-<version>/`, and a later fetch of
 # that version reads them from there instead of curling. The digest is checked either way. CI
-# points it at a cached directory for Alloy and the collector, whose unpacked trees are too
-# large to cache.
+# points it at a cached directory for the four tools provisioned on demand, and keys that cache on
+# `--archive-key`.
 #
 # With no arguments the script provisions the four other tools and exits 0. That is how CI
-# provisions before the hooks run. With `promtool ...`, `amtool ...`, `pint ...`,
-# `lokitool ...`, `alloy ...` or `otelcol-contrib ...` it provisions, then runs that tool with
+# provisions before the hooks run. With a tool's name it provisions, then runs that tool with
 # the remaining arguments. With `--cache-key` it fetches nothing and prints the four other
-# tools' versions, which CI keys its cache of them on.
+# tools' versions, which CI keys its cache of them on. `--archive-key` prints the versions of the
+# four provisioned on demand.
 #
-# Run: scripts/validate/alert_tools.sh [--cache-key|promtool|amtool|pint|lokitool|alloy|otelcol-contrib [arg ...]]
+# Run: scripts/validate/alert_tools.sh [--cache-key|--archive-key|promtool|amtool|pint|lokitool|alloy|otelcol-contrib|loki|traefik [arg ...]]
 set -euo pipefail
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
@@ -202,9 +203,20 @@ pint_version="0.91.0"
 prometheus_version="$(image_version "$defaults" observability_k8s_prometheus_image)"
 alertmanager_version="$(image_version "$defaults" observability_k8s_alertmanager_image)"
 loki_version="$(image_version "$repo/k8s/vars.yml" k8s_loki_image)"
+# Functions, so a missing pin of one of these fails only a call that needs it.
+alloy_pin() { image_version "$loki_defaults" loki_homelab_k8s_alloy_image; }
+collector_pin() { image_version "$defaults" observability_k8s_collector_image; }
+traefik_pin() { image_version "$repo/k8s/roles/traefik/defaults/main.yml" traefik_k8s_image; }
 # CI keys its cache of these four tools on this line, so the key moves only when a pin does.
 if [[ "${1:-}" == "--cache-key" ]]; then
   echo "prometheus-$prometheus_version-alertmanager-$alertmanager_version-pint-$pint_version-loki-$loki_version"
+  exit 0
+fi
+if [[ "${1:-}" == "--archive-key" ]]; then
+  alloy_version="$(alloy_pin)"
+  collector_version="$(collector_pin)"
+  traefik_version="$(traefik_pin)"
+  echo "alloy-$alloy_version-otelcol-$collector_version-loki-$loki_version-traefik-$traefik_version"
   exit 0
 fi
 prometheus_base="prometheus-$prometheus_version.linux-$arch"
@@ -226,25 +238,44 @@ case "${1:-}" in
   "") exit 0 ;;
   promtool) tool="$cache/prometheus-$prometheus_version/promtool" ;;
   amtool) tool="$cache/alertmanager-$alertmanager_version/amtool" ;;
-  pint) tool="$cache/pint-$pint_version/pint" ;;
+  pint)
+    tool="$cache/pint-$pint_version/pint"
+    # scripts/validate/pint/live.hcl reads it as ENV_PROMETHEUS_CLUSTER_IP.
+    PROMETHEUS_CLUSTER_IP="$(awk '$1 == "observability_prometheus_cluster_ip:" {print $2}' "$repo/k8s/vars.yml")"
+    export PROMETHEUS_CLUSTER_IP
+    ;;
   lokitool) tool="$cache/loki-$loki_version/lokitool" ;;
   alloy)
-    alloy_version="$(image_version "$loki_defaults" loki_homelab_k8s_alloy_image)"
+    alloy_version="$(alloy_pin)"
     provision alloy "$alloy_version" \
       "https://github.com/grafana/alloy/releases/download/v$alloy_version" \
       "alloy-linux-$arch" zip SHA256SUMS "alloy-linux-$arch" alloy
     tool="$cache/alloy-$alloy_version/alloy"
     ;;
   otelcol-contrib)
-    collector_version="$(image_version "$defaults" observability_k8s_collector_image)"
+    collector_version="$(collector_pin)"
     collector_base="otelcol-contrib_${collector_version}_linux_$arch"
     provision otelcol-contrib "$collector_version" \
       "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v$collector_version" \
       "$collector_base" tar.gz "$collector_base.tar.gz.sha256" otelcol-contrib otelcol-contrib
     tool="$cache/otelcol-contrib-$collector_version/otelcol-contrib"
     ;;
+  loki)
+    # Not `loki`, which names lokitool's directory: the prune of one would match the other.
+    provision lokiserver "$loki_version" \
+      "https://github.com/grafana/loki/releases/download/v$loki_version" \
+      "loki-linux-$arch" zip SHA256SUMS "loki-linux-$arch" loki
+    tool="$cache/lokiserver-$loki_version/loki"
+    ;;
+  traefik)
+    traefik_version="$(traefik_pin)"
+    provision traefik "$traefik_version" \
+      "https://github.com/traefik/traefik/releases/download/v$traefik_version" \
+      "traefik_v${traefik_version}_linux_$arch" tar.gz "traefik_v${traefik_version}_checksums.txt" traefik traefik
+    tool="$cache/traefik-$traefik_version/traefik"
+    ;;
   *)
-    echo "alert_tools.sh: unknown tool '$1'; expected promtool, amtool, pint, lokitool, alloy or otelcol-contrib" >&2
+    echo "alert_tools.sh: unknown tool '$1'; expected promtool, amtool, pint, lokitool, alloy, otelcol-contrib, loki or traefik" >&2
     exit 2
     ;;
 esac

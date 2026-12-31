@@ -126,25 +126,24 @@ class Landing:
         # Set once a batch that tested this landing's PR was not green: it forms no batch.
         self.lands_alone = False
         self.split_members: list[Any] = []
-        # The PR lock `land.py` took for this landing (`pr_lock.Held`); None when it holds none.
-        self.pr_lock: Any = None
         # Frees this landing's slot before its verdict; `slots.held` sets it while one is held.
         self.give_up_slot: Callable[[], None] = lambda: None
         # Set only while this landing holds the turn, so never for a batch member.
         self.give_back_turn: Callable[[], None] | None = None
         self.step_out_of_turn: Callable[[Callable[[], Any], str], Any] | None = None
-        # Set once a wait stepped out of the turn, because master may have moved; the merge wait
-        # clears it.
+        # Set once a wait stepped out of the turn, or a head got its run while the landing stood
+        # in line, because master may have moved; the merge wait clears it.
         self.turn_interrupted = False
+        # The drafts, as (PR, head), the batch's last look at the line read.
+        self.line_seen: frozenset[tuple[str, str]] = frozenset()
+        # Set once the landing marked its own draft ready, so a red run turns it back to draft.
+        self.marked_ready = False
         # The head its landing stands in the line with while it waits for the turn; "" once the
         # PR is marked ready, or for a head that is no draft.
         self.line_head = ""
         # Whether the landing stands in the bulk lane of the line, once `lane.bulk` decided.
         self.bulk: bool | None = None
         self.hand_over_turn: Callable[[str], None] | None = None
-        # Whether the turn this landing holds over ssh has ended unasked; a batch member reads
-        # the holder's.
-        self.turn_lost: Callable[[], bool] = lambda: False
         # Whether this landing holds the turn; a batch member reads the holder's.
         self.holds_turn: Callable[[], bool] = lambda: self.give_back_turn is not None
         # The head `changed_paths` last read the PR's file list at, and that list.

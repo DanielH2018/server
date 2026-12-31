@@ -5,7 +5,7 @@ Serves the 15 `@mcp.tool()` functions in `files/app.py`, all read-only.
 `CLAUDE.md` for shared conventions.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=homelab-mcp` gates the rollout
 - **Image:** `ghcr.io/danielh2018/homelab-mcp` (built here)
 - **Route:** `mcp.local.<domain>` (no browser page, LAN only), no Authelia
@@ -35,24 +35,26 @@ Serves the 15 `@mcp.tool()` functions in `files/app.py`, all read-only.
   pod logs a traceback
   (`k8s/roles/homelab-mcp/tests/test_tools_off_the_loop.py::test_a_malformed_backend_answer_tells_the_client_only_the_tool_name`).
 
-## A build-context file goes in `image_builder_context_files`, and an edit to one moves the image tag
+## A module the server imports ships by its import, and an edit to one rolls the pod without a build
 
-- `image_builder_context_files` (not `image_builder_context`) carries `app.py`,
-  `safe_reads.py`, `k8s_reads.py`, `refusing_server.py` and `obs_api.py` verbatim into the
-  build — they embed PromQL whose `{{...}}` braces a Jinja render would otherwise eat. The renderer reads the same list
-  for the context it writes.
-- **vault-mcp's image carries `files/safe_reads.py` too**, for `allowed_hosts_and_origins`,
-  and `files/refusing_server.py` (`k8s/roles/vault-mcp/defaults/main.yml:image_builder_builds`).
-  An edit to either moves both content tags, so the next promotion rebuilds both images.
+- `k8s/roles/homelab-mcp/builder.py:script_configmap` puts `app.py` and each module it imports in
+  the `homelab-mcp-script` ConfigMap, which the pod mounts at `/app`. `role_scripts` reads the list
+  from the imports, unrendered, because `app.py` embeds PromQL whose `{{...}}` braces a Jinja
+  render would eat. The image holds the base and the pip packages alone, so a new pip package goes
+  in `templates/Dockerfile.j2` and in the builder's `image_packages`. The render fails on an import
+  that neither holds
+  (`scripts/lib/tests/script_census/test_import_closure.py::test_an_import_that_would_not_ship_is_refused`).
+- **vault-mcp's ConfigMap carries `files/safe_reads.py` too**, for `allowed_hosts_and_origins`,
+  and `files/refusing_server.py` (`k8s/roles/vault-mcp/builder.py:script_configmap`).
+  An edit to either rolls both pods.
 - **Every Prometheus and Loki read goes through `obs_api`**, the client probe.py and
-  postflight share (`scripts/lib/obs_api.py`). The image carries it
-  flat at `/app/obs_api.py`, so it stays stdlib-only with no first-party import;
-  `scripts/lib/tests/utils/test_obs_api.py` imports it with `scripts/` off the path. The file
-  is part of the build context, so a merged edit to it alone moves homelab-mcp's content tag,
-  and the next promotion builds the image and rolls the pod.
-- The build paths in `defaults/main.yml` come from `role_file()`. The render context resolves
-  them against this role before image-builder reads them, so they name this role's files even
-  though image-builder's defaults sit under the build.
+  postflight share (`scripts/lib/obs_api.py`). The pod holds it flat at `/app/obs_api.py`, so it
+  stays stdlib-only with no first-party import;
+  `scripts/lib/tests/utils/test_obs_api.py` imports it with `scripts/` off the path. A merged
+  edit to it alone moves homelab-mcp's restart checksum, and the next promotion rolls the pod.
+- The `image_builder_dockerfile` path in `defaults/main.yml` comes from `role_file()`. The render
+  context resolves it against this role before image-builder reads it, so it names this role's
+  file even though image-builder's defaults sit under the build.
 
 ## Keep the `homelab-mcp-probe` router an exact Path on /health; the bearer token stays in the gate Secret
 
@@ -77,11 +79,6 @@ Serves the 15 `@mcp.tool()` functions in `files/app.py`, all read-only.
 
 ## A token rotation crosses two Kustomizations, and bearer calls fail until both apply
 
-- **The token Secret substitutes from `homelab-cluster-vars`.** `homelab_mcp_token` and
-  `claude_ha_token` are `${<key>}` placeholders in the published render. Flux substitutes the
-  values from the `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so
-  a rotated value is live before homelab-mcp reconciles, and the restart checksum rolls the
-  pod. `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
 - **A `homelab_mcp_token` rotation crosses two Kustomizations.** traefik's gate Secret
   matches the same token in the `homelab-mcp-local` router's `Authorization` header. One
   promotion carries both copies, but traefik's Kustomization applies the edge's copy and
@@ -94,10 +91,6 @@ Serves the 15 `@mcp.tool()` functions in `files/app.py`, all read-only.
 - **RBAC:** `k8s/roles/homelab-mcp/builder.py:rbac` grants a dedicated `homelab-mcp` ServiceAccount
   `get`/`list` on pods, `pods/log`, nodes, deployments and daemonsets — no `watch`, no
   secrets, no exec. Deliberately narrower than the shell's own read-only ServiceAccount.
-- **Flux prunes the cluster-scoped RBAC.** Flux prunes by its own inventory, which holds the `homelab-mcp-read`
-  ClusterRole and ClusterRoleBinding,
-  so dropping one from the builder's `rbac.yaml` deletes it live at the next promotion.
-  Deleting the Kustomization deletes them too, because the tag takes the default deletion policy.
 - Flux renders the pull of `ghcr.io/danielh2018/homelab-mcp:<content tag>`.
   `k8s/roles/homelab-mcp/docs/homelab-mcp-deploy-path.md` has the image build, the rollout and the
   Deployment shape.

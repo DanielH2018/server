@@ -242,6 +242,12 @@ def test_a_flux_soak_success_on_r_settles():
     assert sim.sleeps == 2
 
 
+def test_once_only_the_soak_is_missing_the_wait_polls_every_10s_for_5_minutes():
+    sim = _soak_sim(soak={M: ["pending"] * 32 + ["success"]})
+    assert sim.wait().verdict == "settled"
+    assert sim.slept == [10] * 30 + [30] * 2
+
+
 @pytest.mark.parametrize("state", ["failure", "error"])
 def test_a_flux_soak_failure_on_r_ends_as_soak_failed_before_any_hold(state):
     sim = _soak_sim(soak={M: [state]})
@@ -295,6 +301,23 @@ def _changed_set_sim(**kwargs: object) -> Sim:
 def test_an_unchanged_tag_that_is_not_ready_does_not_block_settled():
     result = _changed_set_sim().wait()
     assert result.verdict == "settled" and not result.widened
+
+
+def _broken_dependent_sim(last_good: str) -> Sim:
+    """bento-pdf moved and applied M; sonarr, which depends on it, is not Ready at M."""
+    sonarr = kustomization("sonarr", f"master@sha1:{M}", False)
+    sonarr["spec"] = {**sonarr.get("spec", {}), "dependsOn": [{"name": "bento-pdf"}]}
+    return _changed_set_sim(polls=[[*at(M, "bento-pdf"), sonarr]], last_good=last_good)
+
+
+def test_a_dependent_broken_before_the_merge_does_not_block_settled():
+    result = _broken_dependent_sim(last_good=M).wait()
+    assert result.verdict == "settled"
+    assert "sonarr was broken before this merge" in result.detail
+
+
+def test_a_dependent_blocks_settled_until_verify_has_passed_the_merge():
+    assert _broken_dependent_sim(last_good=P).wait().verdict == "gave-up"
 
 
 @pytest.mark.parametrize(

@@ -10,6 +10,9 @@
 # ArrHealthFailing fires per app after its hour, across a pod change, for an error. It stays
 # silent for a 30-minute error that clears, for a warning, one failing notification among them,
 # and for Prowlarr's application check, which ProwlarrAppSyncFailing pages.
+#
+# ProwlarrIndexersFailing fires at the 8001st unavailable minute of a week, and not for an ignored
+# tracker.
 rule_files:
   - ../../files/rules/arr-apps.yaml
 evaluation_interval: 1m
@@ -221,3 +224,28 @@ tests:
               description: >-
                 The app's own DownloadClientCheck has failed for an hour, and the app's System,
                 Status page has the detail.
+
+  # 8000 unavailable minutes of the week are quiet, the 8001st fires, and 1337x never does.
+  - interval: 1m
+    input_series:
+      - series: 'prowlarr_indexer_unavailable{job="exportarr", arr="prowlarr", indexer="EZTV"}'
+        values: '1x8100'
+      - series: 'prowlarr_indexer_unavailable{job="exportarr", arr="prowlarr", indexer="1337x"}'
+        values: '1x8100'
+    alert_rule_test:
+      - eval_time: 7999m
+        alertname: ProwlarrIndexersFailing
+        exp_alerts: []
+      - eval_time: 8000m
+        alertname: ProwlarrIndexersFailing
+        exp_alerts:
+          - exp_labels:
+              indexer: EZTV
+              severity: warning
+              service: prowlarr
+            exp_annotations:
+              summary: 'prowlarr: EZTV has been failing for most of a week.'
+              description: >-
+                Prowlarr held this indexer unavailable for more than 8000 of the last 10080 minutes.
+                Test it on Prowlarr's Indexers page, then fix or remove it. The Pirate Bay and 1337x
+                are left out as chronic flappers.

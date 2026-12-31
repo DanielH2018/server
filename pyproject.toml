@@ -63,7 +63,7 @@ dev = [                              # `dev` is uv's default group for `uv run`/
   "pytest>=8",
   "requests",                       # ical-proxy ical_proxy.py imports requests (test_app.py)
   "flask",                          # ical-proxy ical_proxy.py imports flask at module top (test_app.py)
-  "shellcheck-py==0.12.0.1",        # validate.render_lib.shell; pinned to match prek.toml's shellcheck-py rev
+  "shellcheck-py==0.12.0.1",        # validate.validate_lib.shell_lint; pinned to match prek.toml's shellcheck-py rev
   "pytest-xdist",                   # -n auto in addopts below; pytest was 13.5s of CI's hook budget
   "jsonschema",                     # validate.render_lib.k8s checks every object against the
   "zensical==0.1.7",                # builds the docs site; test_site_extensions.py runs a real build.
@@ -78,11 +78,6 @@ dev = [                              # `dev` is uv's default group for `uv run`/
   "httpx",                          # homelab-mcp app.py's own client; mcp 2.x brings httpx2, not httpx
   "common-expression-language>=0.10", # cel-rust; tests/_admission_cel.py runs the admission policies' CEL.
   # Not cel-python: it hard-imports google-re2, which has no Python 3.15 wheel.
-]
-# Local test reruns only, absent from `default-groups`, so CI never installs it. docs/deploy/ci/ci-throughput.md
-# says how to run it. The cap keeps testmon below 2.4.0, which has not been measured here.
-local = [
-  "pytest-testmon>=2.4,<2.5",
 ]
 # Tools only prek hooks and hand-run commands call, never a test. The CI jobs that run no lint
 # hook set UV_NO_GROUP=lint, so a lint tool's install (actionlint-py downloads its binary from
@@ -99,7 +94,7 @@ lint = [
   # diagnostics get read. The nodejs extra installs Node as a locked wheel, so the hook
   # downloads no Node at run time.
   "vulture>=2.16",                  # dead-name gate (prek hook); [tool.vulture] holds its ignore list
-  "rumdl==0.4.3",                  # markdownlint's rule set for CLAUDE.md (the `rumdl` prek hook);
+  "rumdl==0.4.4",                  # markdownlint's rule set for CLAUDE.md (the `rumdl` prek hook);
   # [tool.rumdl] holds its config. Pinned exactly for pyright's reason: a
   # release can add a rule and turn master red on an unrelated PR.
   "claude-worktree",                # signatures for pyright only; scripts/lib/_claude_worktree.py
@@ -157,7 +152,7 @@ pythonpath = [
   # tests/services/crowdsec imports crowdsec_verify.py by bare name, which otherwise resolves only
   # when a crowdsec role test collected first.
   "k8s/roles/crowdsec/files",
-  # vault-mcp's image ships homelab-mcp's safe_reads.py and refusing_server.py beside
+  # vault-mcp's pod mounts homelab-mcp's safe_reads.py and refusing_server.py beside
   # vault_server.py, so its tests import them from here.
   "k8s/roles/homelab-mcp/files",
   "k8s/roles/home-assistant/simulator",
@@ -202,7 +197,7 @@ forbidden_modules = ["docs.reference.scripts"]
 name = "the render rule modules never import their render family"
 type = "forbidden"
 source_modules = ["lib.k8s_yaml", "validate.validate_lib.k8s_net_rules", "validate.validate_lib.k8s_schema", "validate.validate_lib.shell_lint"]
-forbidden_modules = ["validate.render_lib.k8s", "validate.render_lib.shell"]
+forbidden_modules = ["validate.render_lib.package_files", "validate.render_lib.k8s"]
 
 [[tool.importlinter.contracts]]
 name = "catalog_lib never imports service_catalog, and catalog_model imports no sibling"
@@ -270,7 +265,6 @@ ignore_imports = [
   "deploy_tools.land_lib.health_gate -> diagnostics.probe_lib.health_checkout",
   "deploy_tools.land_lib.host_published -> diagnostics.probe_lib.builder",
   "deploy_tools.land_lib.host_wait -> diagnostics.probe_lib.builder",
-  "deploy_tools.land_lib.record_endings -> diagnostics.probe_lib.landing_verdicts",
   # The landing picks a lane from the milestone's branch.
   "deploy_tools.land_lib.lane -> dev.findings_lib.milestone",
   # The soak Job's timeout comes from promote's chain, read inside one function.
@@ -442,7 +436,7 @@ ignore_names = [
   # TypedDict keys: the gh JSON shapes in land_lib/pr_json.py, and a monitor-bridge cache.
   "messageHeadline", "messageBody", "baseRefName", "changedFiles",
   "headRefName", "headRefOid", "isCrossRepository", "isDraft", "mergeCommit",
-  "reviewDecision", "previous_filename", "submitted_at", "commit_id",
+  "reviewDecision", "mergeable", "previous_filename", "submitted_at", "commit_id",
   "expiry",
   # The IngressProbeTarget key the blackbox ingress template reads.
   "behind_sso",
@@ -473,9 +467,8 @@ ignore_names = [
   "ua",
   # Fixtures a test requests for their effect and never reads.
   "restore_sigint", "ssh_here",
-  # Read from the extensionless hosts/lib/homelab-reconcile and homelab-k3s-restart, which
-  # vulture does not read.
-  "refresh_pending", "last_heartbeat",
+  # Read from the extensionless hosts/lib/homelab-reconcile, which vulture does not read.
+  "refresh_pending",
   # Fields of a test dataclass, read through dataclasses.fields().
   "KUMA_URL", "NEW_SERVICE_TOKEN", "NEW_DISCORD_WEBHOOK_URL",
 ]

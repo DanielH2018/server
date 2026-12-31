@@ -5,11 +5,15 @@
 Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_consumers.py
 """
 
-from secrets_mgmt.consumers import tree_keys
+from secrets_mgmt.consumers import OUTSIDE_THE_TREE, tree_keys
 
 
 # DECIDED: no test here asserts a cross-host token is not badly overdue, because overdue is runtime
 # state that turns a test red with no code change. The daily audit reports it.
+
+
+def test_a_rotated_qbittorrent_password_is_owed_in_qui():
+    assert "qui" in OUTSIDE_THE_TREE["qbittorrent_password"]
 
 
 def test_a_host_reads_an_outputs_keys_unless_its_condition_is_false(tmp_path):

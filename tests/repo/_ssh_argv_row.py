@@ -21,6 +21,8 @@ def _docstrings(tree: ast.Module) -> set[ast.expr]:
 
 def _own_ssh_command(subject: Subject) -> list[str]:
     """Each argv that starts with `"ssh"`, and each ssh option spelled in a string."""
+    if "ssh" not in subject.text and not _OPTION.search(subject.text):
+        return []
     try:
         tree = ast.parse(subject.text)
     except SyntaxError:
@@ -63,8 +65,8 @@ SSH_COMMANDS_COME_FROM_LIB = Census(
     min_matches=400,
     must_find=frozenset(
         {
-            "scripts/deploy_tools/land_lib/line.py",
             "scripts/deploy_tools/land_lib/lock_files.py",
+            "scripts/deploy_tools/land_lib/remote.py",
             "scripts/dev/fanout_lib/transport.py",
             "scripts/dev/pipeline_timeline.py",
             "scripts/diagnostics/probe_lib/core.py",
@@ -75,9 +77,6 @@ SSH_COMMANDS_COME_FROM_LIB = Census(
         "scripts/lib/ssh.py": "the owner of the ssh command line",
         "scripts/docs/doc_values_lib/rows_hosts.py": (
             "a pattern that reads a host script's connect timeout to check a doc against it"
-        ),
-        "scripts/deploy_tools/land_lib/turn.py": (
-            "a lock session held open for a whole landing, with keepalives no other call sets"
         ),
     },
 )

@@ -21,7 +21,6 @@ ROWS = [
     },
     {
         "name": "n8n",
-        "gate": "startup_grace",
     },
     {
         "name": "etcd_restore_drill",
@@ -39,7 +38,7 @@ def test_bridge_checks_renders_one_row_per_check_in_order():
         "| Check | Gate | Critical | Runbook |",
         "|---|---|---|---|",
         "| `disk` | `prometheus` | yes |  |",
-        "| `n8n` | `startup_grace` |  |  |",
+        "| `n8n` | none |  |  |",
         "| `etcd_restore_drill` | none |  | `k3s-etcd-restore` |",
         "| `prometheus` | is a gate |  |  |",
     ]
@@ -50,9 +49,7 @@ def test_gate_sets_group_members_by_the_gate_column():
         "| Gate value | Held by | Members | Checks |",
         "|---|---|---|---|",
         "| `prometheus` | `prometheus` gate, which suppresses them | 1 | `disk` |",
-        "| `startup_grace` | their rule's `for: 10m`, which rides out the weekly reboot "
-        "| 1 | `n8n` |",
-        "| ungated | nothing | 1 | `etcd_restore_drill` |",
+        "| ungated | nothing | 2 | `n8n`, `etcd_restore_drill` |",
     ]
 
 
@@ -145,7 +142,7 @@ def test_every_live_check_has_a_bullet_and_every_bullet_a_live_check():
     names = {row["name"] for row in rows}
     page = CHECKS_PAGE.read_text()
     titles = live_check_titles(page)
-    assert len(titles) >= 16
+    assert len(titles) >= 14
     assert {"arr_queue", "b2_storage"} <= set(titles)
     assert title_drift(page, names) == (set(), set())
 

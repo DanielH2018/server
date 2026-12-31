@@ -5,7 +5,7 @@ through qBittorrent, and imports them by hardlink into `/data/media/music`, whic
 serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_subpath`).
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=lidarr` gates the rollout
 - **Images:** `ghcr.io/danielh2018/lidarr` (built here), `alpine` (`k8s_alpine_image`),
   `ghcr.io/onedr0p/exportarr` (`k8s_exportarr_image`)
@@ -30,8 +30,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   it before Lidarr first starts.
 - **The `lidarr-snapshot` Job snapshots `lidarr-config` before each revision applies**
   (`k8s/roles/lidarr/defaults/main.yml:k8s_autodeploy_snapshot_pvcs`), as radarr's does, and
-  `media-data` is mounted but never reverted
-  (`k8s/roles/lidarr/defaults/main.yml:k8s_autodeploy_unreverted_claims`).
+  `media-data` is mounted but never reverted.
 - **Mounts all of `media-data` at `/data`**
   (`k8s/roles/lidarr/defaults/main.yml:lidarr_k8s_media_claim`). The root folder is
   `/data/media/music`, and

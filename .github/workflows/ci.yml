@@ -242,21 +242,22 @@ jobs:
       # version alert_tools.sh pins, for the `validate-alert-rules` hook. The script fetches
       # each release archive, checks it against its release's sums file, and unpacks the
       # binary into alert-tools/ under the git common dir, .git/alert-tools/ in this checkout.
-      # Alloy and otelcol-contrib are not fetched here: the red-proof step below provisions them
-      # on first use, from the archives the release cache step restores.
+      # Alloy, otelcol-contrib, loki and traefik are not fetched here: the red-proof step below
+      # provisions them on first use, from the archives the release cache step restores.
       # It is the tool path the hook itself calls, so CI and a worktree provision the same way.
-      # The script's stamps skip every tool the restored cache already holds. Alloy and the
-      # collector stay out of the entry because they are large unpacked. The children are
-      # listed, because a `!` pattern filters only paths the globs above it expand, never a
-      # directory's contents.
-      # These six steps run only in the leg that runs `validate-alert-rules`, which reads them.
+      # The script's stamps skip every tool the restored cache already holds. Those four stay
+      # out of the entry because they are large unpacked. The children are listed, because a
+      # `!` pattern filters only paths the globs above it expand, never a directory's contents.
+      # These five steps run only in the leg that runs `validate-alert-rules`, which reads them.
       - name: Read the pins of the cached alert tools
         id: tool-pins
         if: matrix.hooks == 'validate-alert-rules'
         run: |
           set -euo pipefail
           key="$(scripts/validate/alert_tools.sh --cache-key)"
+          archives="$(scripts/validate/alert_tools.sh --archive-key)"
           echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "archives=$archives" >> "$GITHUB_OUTPUT"
 
       - name: Cache promtool, amtool, pint and lokitool
         if: matrix.hooks == 'validate-alert-rules'
@@ -266,35 +267,23 @@ jobs:
             .git/alert-tools/*
             !.git/alert-tools/alloy-*
             !.git/alert-tools/otelcol-contrib-*
+            !.git/alert-tools/lokiserver-*
+            !.git/alert-tools/traefik-*
           key: alert-tools-${{ runner.os }}-${{ steps.tool-pins.outputs.key }}
 
       - name: Provision promtool, amtool, pint and lokitool
         if: matrix.hooks == 'validate-alert-rules'
         run: scripts/validate/alert_tools.sh
 
-      # The pytest shards install none of the binaries, so this step shows the hook's tool phase can
-      # fail.
-      - name: Read the Alloy and collector pins
-        id: pins
-        if: matrix.hooks == 'validate-alert-rules'
-        run: |
-          set -euo pipefail
-          alloy=$(sed -nE 's/^loki_homelab_k8s_alloy_image: *[^:]+:v?([0-9]+\.[0-9]+\.[0-9]+)(@.*)?$/\1/p' \
-            k8s/roles/loki-homelab/defaults/main.yml)
-          [ -n "$alloy" ] || { echo "::error::loki-homelab pins no Alloy image tag"; exit 1; }
-          collector=$(sed -nE 's/^observability_k8s_collector_image: *[^:]+:v?([0-9]+\.[0-9]+\.[0-9]+)(@.*)?$/\1/p' \
-            k8s/roles/observability/defaults/main.yml)
-          [ -n "$collector" ] || { echo "::error::observability pins no collector image tag"; exit 1; }
-          echo "alloy=$alloy" >> "$GITHUB_OUTPUT"
-          echo "collector=$collector" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the Alloy and collector release archives
+      - name: Cache the Alloy, collector, Loki and Traefik release archives
         if: matrix.hooks == 'validate-alert-rules'
         uses: actions/cache@v6.1.0
         with:
           path: ${{ runner.temp }}/pinned/archives
-          key: release-archives-${{ runner.os }}-alloy-${{ steps.pins.outputs.alloy }}-otelcol-${{ steps.pins.outputs.collector }}
+          key: release-archives-${{ runner.os }}-${{ steps.tool-pins.outputs.archives }}
 
+      # The pytest shards install none of the binaries, so this step shows the hook's tool phase can
+      # fail.
       - name: Prove each alert tool rejects its bad fixture
         if: matrix.hooks == 'validate-alert-rules'
         env:
@@ -487,7 +476,8 @@ jobs:
         run: .venv/bin/python -P -c "import lib.repo_paths"
 
       # They refuse an edge added beside a change to its dependent, and an object a flux-owned tag
-      # drops without a `Removes-Object:` line.
+      # drops without a `Removes-Object:` line. This job fetches no dyff, so the step's difference
+      # is one line; scripts/dev/repo_guards.py prints it before the PR opens.
       - name: Render-diff gates
         if: github.event_name == 'pull_request'
         timeout-minutes: 8
@@ -804,19 +794,6 @@ jobs:
             --role configarr --role karakeep --role home-assistant --red-proof || rc=$?
           echo "roundtrip --red-proof exited $rc"
           [ "$rc" = 1 ]
-
-      # With `email` out of the guard, `${email}` in CF_API_EMAIL takes `0123` and loses its
-      # string type, so the second pass must see that use.
-      - name: Red-proof the round trip's second pass with email left out of the guard
-        run: |
-          set -euo pipefail
-          rc=0
-          uv run python scripts/renderer/shadow_diff.py roundtrip --out "$RUNNER_TEMP/rt-unguard" \
-            --role traefik --unguard email > "$RUNNER_TEMP/rt-unguard.log" || rc=$?
-          cat "$RUNNER_TEMP/rt-unguard.log"
-          echo "roundtrip with email left out of the guard exited $rc"
-          [ "$rc" = 1 ]
-          grep -qx 'traefik: Deployment/homelab/traefik differs' "$RUNNER_TEMP/rt-unguard.log"
 
       # promote's `images` job builds each context no signed bundle records a digest for, and
       # `render` needs it, so a context that cannot build stops every

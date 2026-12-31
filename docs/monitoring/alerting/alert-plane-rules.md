@@ -1,8 +1,8 @@
 # Alert Rules
 
 Prometheus and the `loki-homelab` ruler evaluate the alert rules, and Alertmanager sends what
-fires to Discord and email. This page says how an alert reaches you, which rule file holds which
-alerts, which inhibits mute which alerts, and how a host check reports.
+fires to Discord and email. This page says how an alert reaches you, which inhibits mute which
+alerts, and how a host check reports.
 `k8s/roles/observability/CLAUDE.md` holds the rules for editing the alert plane.
 
 ## Alertmanager and kube-state-metrics wiring
@@ -13,8 +13,7 @@ they are suspended. The Prometheus job drops every other CronJob family. `CronJo
 judges, so a new CronJob needs no rule of its own. `CronJobNeverScheduled` covers a CronJob that
 has no clocks yet: it fires three days after creation, or three days after the job was last
 suspended. No rule reports a deleted CronJob, because every series goes with the object. The
-`pods` group also reads the autofix-bridge exporter and the cloudflare-ddns Deployment's
-availability. The `pod-producers` group judges
+`pods` group also reads the autofix-bridge exporter. The `pod-producers` group judges
 configarr's sync Jobs from `kube_job_status_*`, selecting them by name, because
 kube-state-metrics exports no Job labels.
 
@@ -46,7 +45,7 @@ the second reading, and a check in CI refuses a new alert that has none:
 | Producer | Second reading | Delay it adds | What refuses a new one without it |
 |---|---|---|---|
 | A Prometheus or Loki rule | `for:` plus the route's `group_wait` outlasts one reading | the `for:` | `scripts/validate/validate_lib/alert_retries.py`, in the alert-rule check |
-| A host check that writes a verdict | `recheck_if_down` runs the script again after 60 seconds, and only the second run reports | 1 minute plus one run | `scripts/renderer/renderer_lib/host_retries.py`, when the host package renders |
+| A host check that writes a verdict | `recheck_if_down`, which `finish_check` calls, runs the script again after 60 seconds, and only the second run reports | 1 minute plus one run | `scripts/renderer/renderer_lib/host_retries.py`, when the host package renders |
 | A host unit that fails | the 5-minute `systemd-units` check starts an Ubuntu job, or a homelab job marked `X-HomelabRerun=yes`, again once in 6 hours, and `SystemdUnitsFailed` reports it until a run succeeds. A unit with an `OnFailure=` hook gets no run from the check | none: `SystemdUnitsFailed` already holds 10 minutes | the same render check, for a homelab job; an Ubuntu job needs nothing |
 | A Claude user timer | the unit runs again after 60 seconds, and `unit-verdict` in the dotfiles repo writes only the second failure | 1 minute plus one run | the alert-rule check, and `tests/unit-verdict.test.js` in the dotfiles repo |
 | A monitor-bridge check | the next 5-minute cycle reads the source again before the rule's `for:` ends | the `for:` | the alert-rule check |
@@ -74,6 +73,41 @@ where the second reading comes from when the check cannot see it.
 
 To take one reading from a check by hand, set `HOMELAB_RECHECK=1` in its environment.
 
+## How an alert becomes a message
+
+Alertmanager groups alerts by name, `check` and `escalated_from`, and a group is one message whose
+title lists the services and hosts:
+
+- One alert on several services or hosts is one message, so an edge or DNS fault that fails many
+  probes at once is one message.
+- Two failed checks are two messages, because both fire as `CheckFailed` and `check` differs.
+- An escalated warning has a message of its own, because `escalated_from` names it.
+- The four warnings for a workload that is not running share one message: `K8sContainerCrashLooping`,
+  `K8sDaemonSetUnavailable`, `K8sDeploymentReplicasUnavailable` and `K8sDeploymentZeroAvailable`.
+
+A new group of warnings waits 15 minutes before its first message. `IngressProbeFailedCritical` waits two minutes longer than other critical alerts.
+A rule about one event must therefore stay firing for longer than the warning wait. It is critical,
+or it reads a window well over 15 minutes, or it sets `keep_firing_for`.
+
+Three receivers post to the one Discord webhook, because `send_resolved` belongs to the receiver:
+
+| Receiver | Takes | Posts that it cleared | Mails |
+|---|---|---|---|
+| `critical` | every other critical | yes | yes |
+| `critical-event` | a rule that carries `mute: "false"` | no | yes |
+| `warning` | every other alert | no | no |
+
+An email never says that an alert cleared. Only a firing critical carries `@everyone`. Its headline
+is the summary of the first firing critical, with the count of firing alerts when there are several,
+and it is also the email subject. The email body states each start time in Central time.
+
+The weekly reboot mutes every alert but the Watchdog and a rule that carries `mute: "false"`.
+The label is for a critical
+on one event. A critical that lasts needs no label, because it posts when the mute ends.
+
+The routes and the reasons are in `k8s/roles/observability/templates/config/alertmanager.yml.j2`,
+and the tests under `tests/services/alertmanager/` hold them.
+
 ## Warning escalation
 
 `WarningUnresolved` in `files/rules/alerting-meta.yaml` reads firing warnings from `ALERTS` and
@@ -94,8 +128,9 @@ The `loki-homelab` ruler never writes `ALERTS`. monitor-bridge reads the ruler's
 cycle and serves them as `homelab_log_alert`
 (`k8s/roles/monitor-bridge/files/log_alerts.py:firing`). `WarningUnresolved` has a second arm that
 reads that series for the log warnings it names one by one: `LokiSecurityLogSilent`,
-`TftAssistantCrawlFailing`, `KarakeepTaggingFailing`, `ConfigarrSyncLoggedError` and
-`CloudflareDdnsUpdateFailing`. The other log warnings do not escalate.
+`TftAssistantCrawlFailing`, `KarakeepTaggingFailing`, `ConfigarrSyncLoggedError`,
+`CloudflareDdnsUpdateFailing` and `CloudflareDdnsUpdateSilent`. The other log warnings do not
+escalate.
 
 - The arm counts the series' samples of the last 48 hours against `up` of the `monitor-bridge` job,
   so a gap of about 2 hours does not restart the age, and minutes with monitor-bridge down do not
@@ -125,8 +160,12 @@ the gateway bound to that link, so a link that keeps carrier with no working pat
 
 A host check reports through one file in `/var/lib/node-exporter-textfile/`, which node_exporter
 serves with `origin` set to the host. A shell check sources
-`hosts/components/check-lib/files/homelab-check-lib.sh` and calls `write_check_textfile`. A Python
-check calls `hosts/lib/host_lib.py:write_check_textfile`.
+`hosts/components/check-lib/files/homelab-check-lib.sh` and ends with `finish_check CHECK VERDICT`,
+which takes the second reading and writes the file. `CHECK_ONCE=1` leaves the second reading out.
+A producer that orders those steps itself calls `write_listed_check`. A Python check calls
+`hosts/lib/host_lib.py:write_check_textfile`. All of these read the check's deadline from the
+installed check list, and write nothing for a check the list does not hold. A check that no host
+package lists calls the library's `write_check_textfile` with its own deadline.
 
 A *check file* carries a verdict and follows this whole section. A *gauge set*, such as
 `claude_cgroup.prom`, carries measurements only. It writes no `homelab_check_*` series, because the
@@ -181,12 +220,12 @@ period plus a margin.
 
 ## HostCheckOverdue and the systemd-units check
 
-One `HostCheckOverdue` rule per host compares each check's timestamp with the
+One `HostCheckOverdue` rule covers every host. It compares each check's timestamp with the
 `homelab_check_deadline_seconds` the check declares, so it covers a producer that no component
 lists. It cannot see a file that is gone, because only a check's name says which series should
-exist. It also fires on a stale file that `CheckNotReporting` pages. An Alertmanager inhibit keyed
-on `check` and `origin` mutes it wherever a `*NotReporting` rule fires, so it pages alone only for
-a check the host's list leaves out.
+exist. It skips every check a host package lists, which `CheckNotReporting` pages, and
+`claude-triage-poll`, `ghcr-mirror-pull` and `iscsi-sessions`, which have a `NotReporting` rule of
+their own. It therefore pages only a check nothing else watches.
 
 `SystemdUnitsFailed` covers the other gap, a failed unit with no verdict of its own:
 host-maintenance's `systemd-units` check counts every failed system unit on each host every 5
@@ -209,9 +248,7 @@ is its one report.
 The triage poll's `SystemdUnitsFailed` also inhibits `ClaudeTriagePollNotReporting` on the same
 `origin`, and that rule's `for: 7m` lets the source fire first at every phase of the 5-minute
 check, so a poll that fails every tick posts once
-(`tests/services/alertmanager/test_alertmanager_inhibits.py`). That
-rule is pending when `HostCheckOverdue` would fire, so `HostCheckOverdue` skips a check with a
-pending `*NotReporting` rule, and fires 2 minutes after that rule, held by it.
+(`tests/services/alertmanager/test_alertmanager_inhibits.py`).
 A check's unit therefore fails only when no verdict was written (*The producer metric contract*,
 the exit code), so one verdict never pages twice.
 
@@ -242,11 +279,15 @@ That entry is the only place a listed check's schedule and deadline are written:
 - `deadline_s` is the longest gap between two verdicts that is still normal. A schedule that
   repeats every N minutes leaves it out and gets two periods plus 300 seconds, so one missed run
   does not page.
-- When two checks share a timer, one entry holds both values and the other reads them.
+- When two checks share a timer, one entry holds the schedule and the other reads it. The other
+  also reads the deadline, unless it writes its own, as a check does that a run may leave
+  unwritten.
 
-The component's timer, unit and script read the entry as `checks["<check>"].deadline_s`, and the
-renderer writes the whole timer when the component ships no file for it. The render reads both
-values back from the packaged files, and fails when one differs from the entry.
+A producer reads the deadline from the installed list when it runs, so no packaged file holds it.
+A timer reads its schedule as `checks["<check>"].on_calendar` or `.every`, and the renderer writes
+the whole timer when the component ships no file for it. The render fails when the timer does not
+hold the entry's schedule, or when the producer does not name the check or passes a deadline of its
+own.
 `hosts/tests/host_checks/test_expected_checks.py` fails a timer that writes a check no component
 lists.
 
@@ -259,6 +300,12 @@ Two rules read the list, in `files/rules/expected-checks.yaml`, and page every c
   host exports no list. A check with no result is late one deadline after its last run, or after
   the list first named it.
 
+The critical `CheckNotReporting` holds 15 minutes past the deadline, because the first run after a
+boot can be that late. A stopped check therefore rings its deadline plus 15 minutes after its last
+run: 40 minutes for a 1500 s deadline. A host with no list rings after 30 minutes, and only the
+critical copy reports it. The warning copy has no `for:`, and the 15-minute wait of a warning
+delays its message.
+
 No other rule may name a check that is on the list, apart from the check's own `own_rule`
 (`hosts/tests/host_checks/test_expected_checks.py::test_only_a_checks_own_rule_names_it`).
 `CheckFailed` leaves these verdicts to their own alert, through `own_rule`:
@@ -267,9 +314,6 @@ No other rule may name a check that is on the list, apart from the check's own `
 - `longhorn-backup-health`: `LonghornBackupHealthFailed` fires once per class of problem, and
   `LonghornRestoreTestFailed` once per volume that failed its restore test and the retry.
 - `wired-gateway`: `WiredGatewayUnreachable` holds 3 minutes and yields to a link that is down.
-- `kubelet-shutdown-lock`: `KubeletShutdownLockMissing` holds 15 minutes, for a k3s restart.
-- `pi-watchdog-health`, `pi-audit-health` and `pi-power-wake`: each `Failed` rule holds 30 minutes.
-- `pi-wireguard`: `PiWireguardFailed` holds 10 minutes, for a restart of the tunnel.
 - `aide-check` and `rkhunter-check`: `AideCheckFailed` and `RkhunterScanFailed` carry
   `escalate: "false"`.
 - `github-ruleset-drift`, `github-interaction-limit`, `renovate-running` and `renovate-lookups`: each
@@ -292,14 +336,8 @@ entry gives. A timer that is not listed here and has no deadline is a gap to fil
 
 Covered by a signal downstream of the timer:
 
-- `homelab-pi-gz-integrity` (daniel-pi0) writes the verdict that `pi-sd-health` reads.
-  `pi-sd-health` reports `down` on a verdict older than
-  `hosts/components/pi-heartbeats/component.yml:optimize_pi_gz_integrity_max_age_h`, and
-  `CheckFailed` pages it.
-- `homelab-log2ram-hold` (daniel-pi0) also runs at every boot. An upgrade that gets past
-  the hold unmounts the `/var/log` tmpfs, which `CheckFailed` pages for `pi-sd-health`.
 - `homelab-updater-poll` (every host) only shortens the wait for a published package.
-  `homelab-updater.timer` still runs, daily on daniel-pi0 and every 5 minutes on the two nodes,
+  `homelab-updater.timer` still runs, daily on daniel-pi0 and every 5 minutes on the other hosts,
   and `HostUpdateStale` pages an updater with no success inside the host's `limit_seconds`.
 - `homelab-promote-window-end` (daniel-box) promotes what merged in the weekly no-promotion
   window. After a missed run those commits wait for the next merge, and `PromotionStalled` pages
@@ -314,288 +352,33 @@ A missed run delays work and hides no damage:
   reads already paged when they fired, so a missed week costs only the findings.
 - `homelab-board-sync` (daniel-box) writes the Project board, which nothing reads as
   truth. The issues and their `Claim:` comments stay authoritative.
-- `homelab-claude-agent-browser` (daniel-box, daniel-server) converges the homelab-ui
+- `homelab-claude-agent-browser` (daniel-box) converges the homelab-ui
   toolchain. A stopped timer leaves the last installed toolchain in place, and the next run
   catches up on a pin bump.
-- `homelab-claude-cgroup-metrics` (daniel-box, daniel-server) samples the Claude cgroups. A
-  stopped sampler shows as a flat line on the dashboards.
-- `homelab-claude-rc-restart` (daniel-box, daniel-server) is a weekly `try-restart` that
+- `homelab-claude-rc-restart` (daniel-box) is a weekly `try-restart` that
   adopts an update. A miss only delays the update, and a deadline would page from the
   install until the first run.
 - `homelab-kernel-upgrade` (daniel-pi0) installs kernel packages before the Sunday reboot.
   A missed Sunday leaves the kernel one week older. A hand stop lasts until the next package
   install, and `hosts/lib/tests/host_baselines/test_pi_kernel_window.py` holds the enable link.
 
-Two timers from the same survey are not exempt:
+## Scrape-target rules
 
-- `homelab-pi-journal-warnings` (daniel-pi0) has a deadline of its own.
-  `CheckNotReporting` pages a stopped timer, because a stopped copy would
-  otherwise show only after the hard reboot the copy exists for. A failed copy fails the
-  unit, which `SystemdUnitsFailed` pages.
-- `homelab-claude-config-render` (daniel-box) has a deadline of its own.
-  `CheckNotReporting` pages a stopped timer, because the triage and Renovate
-  sessions would otherwise keep reading old settings with no signal.
-
-## Scrape-target rules and their inhibits
-
-`ScrapeTargetDown` and `ScrapeTargetFlapping` each read every target, and both take their
-`service` from `homelab:scrape_job_service:info`. `ScrapeTargetFlapping` pages a target that
+`ScrapeTargetDown` and `ScrapeTargetFlapping` each take their `service` from
+`homelab:scrape_job_service:info`. `ScrapeTargetFlapping` reads every target, and pages one that
 failed more than 30% of its scrapes over 30 minutes and went down at least twice, with no
 11-minute window of the 30 failing every scrape. That is the flapping case the per-series
 10-minute hold never fires on.
 `tests/services/alert_rules/test_scrape_target_rule_jobs.py` holds the two alerts to one mute and
 one service join.
 
-- `BlackboxExporterDown` holds back `ScrapeTargetDown` for the jobs `blackbox-ingress` and
-  `blackbox-extra` through an Alertmanager inhibit, so a dead exporter pages once
-  (`tests/services/alertmanager/test_alertmanager_inhibits.py`).
-- `FluxControllerDown`'s `up == 0` arm holds back `ScrapeTargetDown` for the same `job` and
-  `instance`, so a dead Flux controller pages once, as a critical
-  (`tests/services/alertmanager/test_alertmanager_inhibits.py`).
-- `AutofixBridgeDown` holds back `ScrapeTargetDown` for the same job through an inhibit in
-  `alertmanager.yml.j2`, so one dead exporter pages once.
+`ScrapeTargetDown` skips a failed scrape that another alert pages as a critical, so one outage
+pages once:
 
-## Which rule file holds which rules
+- the jobs `flux`, `autofix-bridge` and `monitor-bridge`, which `FluxControllerDown`,
+  `AutofixBridgeDown` and `MonitorBridgeDown` page;
+- the jobs `blackbox-ingress` and `blackbox-extra` while every `blackbox-ingress` target fails,
+  which `BlackboxExporterDown` pages. A `blackbox-extra` outage with the ingress targets
+  answering still fires.
 
-- `files/rules/scrape-targets.yaml` and `files/rules/log-pipeline.yaml` hold the scrape-target
-  and log-pipeline rules.
-- `files/rules/expected-checks.yaml` holds `CheckFailed` and `CheckNotReporting`.
-- `files/rules/host-checks.yaml` holds each `own_rule`, `HostCheckOverdue`, and the host rules that
-  read something other than a listed check.
-- `files/rules/pod-producers.yaml` holds the pod-producer rules.
-- `files/rules/extra-probes.yaml` holds the rules for the hand-written probes. Its per-target
-  alerts take `service` from the `blackbox-extra` scrape job, so their rule labels carry none.
-- `files/rules/pods.yaml` holds the rules for autofix-bridge, the cloudflare-ddns
-  Deployment, and every CronJob that no other rule judges.
-
-## hosts.yaml
-
-`files/rules/hosts.yaml` holds the host rules. Its disk, memory,
-temperature and UPS rules cover the two cluster nodes, and its Pi pressure rules cover the Pi's
-memory and disk. `HostClockUnsynchronised` pages a host whose kernel reports its clock as
-not synchronized for 15 minutes. A rule about several hosts takes `service` from `origin`, as
-in `host-checks`.
-
-## blackbox-ingress
-
-The `blackbox-ingress` probes are the only ones on the ingress names. Each target sets `service`, `module` and `page_tier`, and the `ingress-probes` rules take
-`service` from the target rather than from a literal.
-
-## Per-workload service label
-
-For `k8s/roles/observability/files/rules/workload-service.yaml`, kube-state-metrics
-exports the `homelab/role` and `kustomize.toolkit.fluxcd.io/name` labels through its
-`--metric-labels-allowlist`. It collects ReplicaSets only for `kube_replicaset_owner`, the hop
-from a pod to its Deployment, and the `kube-state-metrics` scrape job drops the other
-`kube_replicaset_*` families. It collects Jobs for the configarr and zot-tagger rules and for
-`K3sUpgradeJobFailed`, and the scrape job keeps five `kube_job_*` families of the seventeen.
-
-## The role doc's alert-plane rules in full
-
-`k8s/roles/observability/CLAUDE.md` keeps one short rule under each heading below. The sections after this one keep the full text of each rule, with the tests that enforce it.
-
-## A summary reads `<service or host>: <what is wrong>` and fits its cap once rendered
-
-The subject is the rule's own `service` label, an inventory host, or labels of the firing series, and
-`tests/services/alert_rules/test_alert_runbook_urls.py::test_every_alert_summary_opens_with_its_service_or_host_is_clean`
-fails any other shape. A summary holds a `: `, so its YAML scalar is quoted or folded.
-A summary fits `SUMMARY_CAP` as rendered, and
-`tests/services/alert_rules/test_alert_runbook_urls.py::test_every_alert_summary_fits_the_cap_once_rendered_is_clean`
-measures the `summary` a promtool test's `exp_annotations` holds, so a templated summary's
-render needs a test case that asserts it.
-
-## To change the notification text, edit homelab.tmpl and rewrite the renders
-
-`files/alertmanager/homelab.tmpl` writes
-the Discord and email bodies, and `k8s/roles/observability/tests/alertmanager/` holds
-seven alert groups with the text each body must render for them.
-`scripts/validate/notification_renders.py:render_problems` fails any difference. To change the
-text, edit the template, run `uv run python scripts/validate/alert_rules.py --write-renders`,
-and review the rewritten `.txt` files.
-
-## The weekly reboot mutes every page but the Watchdog and a rule that carries `mute: "false"`, and the Pi has an earlier mute
-
-The `weekly-reboot` time
-interval derives from the reboot cron's `weekly_reboot_*` values and the mute's lead and
-recovery allowance in `estate/vars.yml`. A schedule written here as a literal would stop
-following the reboot.
-`tests/services/alertmanager/test_alertmanager_reboot_mute.py::test_moving_the_reboot_moves_the_mute`
-holds the interval to that sum, and
-`tests/services/alertmanager/test_alertmanager_routing.py::test_every_route_a_paging_alert_reaches_is_muted_unless_it_opts_out`
-walks the routing tree to prove the alerts reach the mute.
-
-A rule that carries `mute: "false"` posts when it fires, reboot or not. The label is for a critical
-on one event, which clears with its window. A fault that stays needs no label, because an alert
-still firing when the mute ends posts then. The rules that carry it are in `homelab-logs.yaml`, and
-`tests/services/alertmanager/test_alertmanager_routing.py::test_only_the_named_rules_post_through_the_reboot`
-names them.
-
-daniel-pi0's alerts are also muted from its kernel install to the reboot. The Pi installs
-kernel packages `pi_kernel_upgrade_lead_minutes` before the reboot's cron, and the install
-saturates its SD card. The `pi-kernel-upgrade` interval runs from that start to the opening
-of `weekly-reboot`, and only the `service="daniel-pi0"` route carries it. The Pi's timer and the
-interval read the one variable in `estate/vars.yml`.
-`tests/services/alertmanager/test_alertmanager_reboot_mute.py::test_the_pi_kernel_install_starts_when_its_mute_opens`
-holds the two together.
-
-## One fault on every host is one message, so each grouping route nests the paging routes
-
-Alertmanager groups by `alertname` and `service`,
-and a host-plane rule's `service` is its host. The route for a `service` that names an
-inventory host groups by `alertname` and `check`, and the title lists the hosts the group carries.
-`check` keeps two failed checks in two messages, because both fire as `CheckFailed`.
-The route for `WarningUnresolved` groups by `escalated_from` and `check`, so one message names the
-warning it escalates and lists the services. The route for `IngressProbeFailed` groups by `alertname`
-alone too, because an edge or DNS fault fails many probes at once. Each grouping route nests the
-paging routes, because an alert stops at the first route it matches.
-`tests/services/alertmanager/test_alertmanager_grouping.py::test_a_host_plane_alert_groups_by_alertname_and_check_across_hosts`
-walks the tree with inheritance.
-
-daniel-pi0's warnings share one message, grouped by `service`. After the first notice, that group
-sends at most one message per `pi_pace`. When the Pi is
-short of memory its alerts clear and fire again within minutes, and each change was a message.
-The Pi's critical alerts keep the root pace. No message announces an alert that fires and clears between two of those messages.
-`probe.py alerts` still lists it.
-`tests/services/alertmanager/test_alertmanager_grouping.py::test_the_pis_warnings_share_one_message_at_a_slower_pace`
-holds the pace.
-
-The four warnings for a pod, a Deployment or a DaemonSet that is not running share one message,
-whatever the workload: `K8sContainerCrashLooping`, `K8sDaemonSetUnavailable`,
-`K8sDeploymentReplicasUnavailable` and `K8sDeploymentZeroAvailable`. One node or storage fault fires
-several of them on many workloads.
-`tests/services/alertmanager/test_alertmanager_grouping.py::test_the_workload_warnings_share_one_message`
-holds the group. `FluxNotReady` sends at most one message per 30 minutes after its first, because
-the Kustomizations behind one stalled one turn not ready one at a time.
-
-## A warning waits 15 minutes and posts no resolved notice; only a firing critical mentions
-
-A new group of warnings waits 15 minutes before its first Discord message, so a warning that
-clears inside that time posts nothing. A critical keeps
-the root `group_wait`, with one exception: `IngressProbeFailedCritical` waits two minutes longer, so
-a probe that recovers in that time posts nothing. The wait is Alertmanager's and not the rule's
-`for:`, because the deploy soak waits on a pending alert for as long as the longest such `for:`.
-A warning that joins a group already open goes out at that group's next flush, one
-`group_interval` later at most.
-`tests/services/alertmanager/test_alertmanager_grouping.py::test_a_warning_waits_fifteen_minutes_before_its_first_message`
-holds the wait.
-
-A rule that reports one event must therefore stay firing for longer than the wait. It is either
-critical, or it reads a window well over 15 minutes, as `ContainerOOMKilled`,
-`ClaudeCgroupMemoryEvent` and `PiUndervoltage` read one hour, or it sets `keep_firing_for`, as
-`K3sUnplannedRestart` and `OtelCollectorExportFailing` do for 20 minutes.
-
-Discord gets no resolved notice for a warning. A critical posts through the `discord`
-receiver, which sends both the firing and the resolved message. Every other alert posts through
-`discord-warnings`, the same webhook with `send_resolved: false`. No group holds both severities,
-because each critical route stops a critical before the warning route. Email carries only
-critical alerts, and its receiver sends no resolved message either
-(`tests/services/alertmanager/test_alertmanager_routing.py::test_email_reports_no_resolved_alert`).
-So Discord alone says that a critical cleared. An escalated warning is a critical
-`WarningUnresolved`, so its resolved notice posts.
-`tests/services/alertmanager/test_alertmanager_routing.py::test_only_a_critical_posts_that_it_cleared`
-holds the split.
-
-A Discord message that carries at least one firing critical has `@everyone` as its `content`,
-which `homelab.mention` in `homelab.tmpl` renders. A warning and a resolved message carry no
-mention, so a channel set to notify on mentions alone notifies for a firing critical alert and
-for the failure page of each job `hosts/components/failure-alert/component.yml` lists.
-
-## A warning that fires for 48 hours pages as a critical; a rule opts out with `escalate: "false"`
-
-*Warning escalation*, earlier on this page, covers how `WarningUnresolved` escalates. Shadow
-and drill alerts never escalate, and neither does a rule labelled `escalate: "false"`. Such a rule
-holds until a person acts, or longer than 48 hours after a fix. `K8sJobCreationRateHigh` is exempt
-because it stays a warning.
-`tests/services/alertmanager/test_warning_escalation_exemptions.py:HOLDS_BY_DESIGN` lists the exempt
-rules. Its module holds that list to the
-rules, and fails an inhibit on a warning with no copy in
-`templates/config/alertmanager.yml.j2`. A warning from the log store escalates only when
-`homelab-logs.yaml` carries a copy of it (*Warning escalation*).
-
-## A new host takes a host-table entry, then every rule the host check names
-
-A node has no workload-service join, so a rule about several hosts is written once and takes
-`service` from the series' `origin` label (`scripts/lib/host_alerts.py:HOST_SERVICE`). Its
-matchers pick the hosts, by scrape job where every host of a job runs the producer and by a list
-of names where only some do. A value that differs by host, such as a link name or an update limit,
-keeps a rule of its own with a literal `service`.
-
-A `# hosts:` comment above such a rule names the hosts it must reach: every host, a list, a scrape
-job, a host-package component or a host_vars key.
-`scripts/validate/validate_lib/host_rules.py:host_rule_problems` compares each comment with the
-rule's matchers, inside the `validate-alert-rules` hook. It fails a host the matchers skip, and a
-link device or an update limit that differs from the inventory. It also fails an inventory host
-that `k8s/roles/observability/defaults/main.yml:observability_expected_hosts` does not list, so
-every host pages for its reconcile and its updates.
-`docs/deploy/host-packages.md` is the runbook for both pages.
-
-The soak Job leaves a rule that takes `service` from `origin` out of every deploy's wait, because
-no deploy tag is a host.
-
-## A new scrape job needs its owner in `homelab:scrape_job_service:info`
-
-That recording rule in `files/rules/scrape-targets.yaml` maps each scrape job to the service that
-owns it, because a static scrape job has no other source for one. Its last line catches a job that
-no other line names, with `service="unmapped"`.
-`tests/services/alert_rules/test_scrape_target_rule_jobs.py` fails until every rendered job is on
-exactly one line. *Scrape-target rules and their inhibits*, earlier on this page, covers the two
-alerts that read the mapping and the inhibits that make one dead exporter page once.
-
-## `HostCheckOverdue` is the backstop, and a new host check needs a `checks:` entry
-
-*HostCheckOverdue and the systemd-units check* and *The installed check list*, earlier on this
-page, hold the full text. The entry matters because `HostCheckOverdue` cannot see a file that is
-gone.
-`tests/services/alertmanager/test_alertmanager_routing.py::test_the_jobs_that_page_from_their_own_hook_reach_only_the_blackhole`
-holds the route that keeps a hook-paged unit failure from paging twice.
-
-## An Alertmanager config edit stays in Jinja raw blocks, and a rule group ships only once named
-
-Alertmanager's config, credentials included, is the `alertmanager-config` Secret, and every Go template
-expression in it sits in a Jinja raw block. Each rule group is a plain-YAML file in
-`files/rules/` with a promtool test in `tests/rules/`, and ships only once
-`observability_rule_groups` names it.
-
-## A dead node exporter pages once, through `ScrapeTargetDown`
-
-A missing-data arm in `hosts.yaml` starts from `up == 1`, so it fires only while the scrape
-succeeds and the series is absent. No Alertmanager inhibit is needed. A node target that leaves
-discovery has no `up` series, and `CheckNotReporting` fires for that host as a critical.
-
-## A new routed entry reloads Prometheus, because `blackbox-ingress` renders one target per entry
-
-The job is hand-written in `k8s/roles/observability/templates/config/prometheus.yml.j2` and renders one target per entry the
-`ingress_probe_targets` filter yields. An entry opts out with `probe: false`. A new routed
-entry therefore changes `prometheus.yml`, which Prometheus reloads without a restart. The
-`observability-verify` Job fails the deploy when the running config does not take the edit
-(`k8s/roles/observability/tests/test_observability_verify.py::test_a_config_that_never_loads_fails`).
-`tests/services/scraping/test_blackbox_ingress_targets.py` pins the targets to the entries with
-a hostname.
-
-## A per-workload alert takes its `service` label from a recording rule, and Jobs run `restartPolicy: Never`
-
-`k8s/roles/observability/files/rules/workload-service.yaml` records one series per
-Deployment, DaemonSet, pod and CronJob, each carrying the deploy tag as `service`. A Deployment
-or DaemonSet with no label resolves through a literal override table in the rule, then to `k3s`
-in the add-on namespaces, then to `unmapped`. A CronJob's tag is its name less the suffix that
-names the job, which
-`tests/services/alert_rules/test_pods_rule_literals.py::test_every_rendered_cronjob_fits_the_two_cronjob_rules`
-holds to the role that renders it.
-`tests/k8s/workloads/test_workload_service_overrides.py` derives the table from the render. The
-pod mapping leaves out Job-owned and ownerless pods outside the add-on namespaces. That holds
-only while every rendered Job runs under `restartPolicy: Never`, which the
-`job-restart-policy-is-never` row of `tests/k8s/rendered_properties/test_rendered_properties.py` enforces.
-
-## Prometheus keeps only the `claude_code_*` names from the collector, so a forged series fires no alert
-
-The fenced triage and
-Renovate sessions export here, and they read untrusted text. A metric they forged under any
-other name could fire a routed triage alert
-(`hosts/tests/claude_code/test_claude_triage_alert_inputs.py::test_no_routed_alert_reads_a_series_a_session_can_send_is_clean`).
-
-## Content logging is on, so Loki's retention is as sensitive as the transcripts
-
-`OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_ASSISTANT_RESPONSES`, `OTEL_LOG_TOOL_DETAILS` and
-`OTEL_LOG_TOOL_CONTENT` are all `1`, so prompts, responses and tool output land in Loki
-**verbatim**. That is why the OTLP port is bound to loopback
-(`estate/vars.yml:observability_otlp_host_ip`).
+A new job with a critical of its own needs its name in that expression, or it posts twice.

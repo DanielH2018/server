@@ -1,9 +1,11 @@
 ---
 # The k3s services, one entry per deploy tag. A service's description is its role's CLAUDE.md.
 #
-# List order is only the toposort's tiebreak. scripts/renderer/template_filters/toposort.py
-# derives the CRD, authelia and applies-last edges; any other constraint is `depends_on:`.
+# List order sets no deploy order. scripts/renderer/renderer_lib/ordering.py derives the
+# traefik, authelia and applies-last edges; any other constraint is `depends_on:`.
 #
+# public_route: false renders a routed entry's .local. name alone, for home network use. An
+#   entry without it also answers on the public domain.
 # auth_exempt: why a routed entry serves without Authelia's forward-auth. An entry with a
 #   hostname and no auth_exempt is gated (lib/container_entry.py:gated).
 # api_only: why a routed entry serves no page a browser can open. The docs site prints no
@@ -22,7 +24,8 @@
 #   `longhorn`-class claim in none of these keys is backed up daily to B2.
 # metrics: scrape jobs (scripts/renderer/template_filters/scrape_jobs.py).
 # netpol_from: callers the baseline does not admit, rendered by netpol-baseline.
-# netpol_role_owned, role_owned: the role renders that fence itself, so it ships with the role.
+# netpol_role_owned, role_owned: the renderer ships that fence with the role, in its
+#   networkpolicy-fences.yaml, for a pod the baseline exempts or whose start waits on the peer.
 # homepage_widget: adds homepage to the callers.
 containers_list:
   - name: crowdsec
@@ -34,9 +37,7 @@ containers_list:
         port: 6060
       - job: crowdsec-jobs
         port: 9182
-        interval: 1m
     netpol_from:  # the LAPI; the baseline admits traefik, on this port and on AppSec's
-      - authelia  # its crowdsec-agent sidecar; refused, every sign-in route goes down
       - crowdsec-verify
       - traefik-precheck  # holds `traefik` until it reaches the LAPI
   - name: cluster-base
@@ -62,7 +63,6 @@ containers_list:
         # Not the LoadBalancer Service, which would put :8080 on the LAN VIP.
         service: traefik-metrics
         port: 8080
-        interval: 1m
     tier: home-edge
     backup_claims: [traefik-acme]
   - name: authelia
@@ -132,7 +132,7 @@ containers_list:
       - configarr
       - monitor-bridge
       - autofix-bridge
-      - prowlarr
+      - prowlarr  # pushes its indexers; refused, the list goes stale and nothing alerts
       - maintainerr  # unmonitors and deletes what its rules collect
       - qui  # cross-seed ID lookups
       - sonarr-verify
@@ -149,7 +149,7 @@ containers_list:
       - sonarr
       - radarr
       - lidarr
-      - qbittorrent-reach-probe
+      - qbittorrent-reach-probe  # the control of qbittorrent's own check
       - qbittorrent-prefs
       - autofix-bridge
       - qui
@@ -168,7 +168,7 @@ containers_list:
       - configarr
       - monitor-bridge
       - autofix-bridge
-      - prowlarr
+      - prowlarr  # pushes its indexers; refused, the list goes stale and nothing alerts
       - maintainerr  # unmonitors and deletes what its rules collect
       - qui  # cross-seed ID lookups
   - name: prowlarr
@@ -184,7 +184,6 @@ containers_list:
         port: 9707
     netpol_role_owned: true
     netpol_from:
-      - monitor-bridge
       - sonarr
       - radarr
       - lidarr
@@ -231,8 +230,6 @@ containers_list:
     metrics:
       - job: speedtest
         path: /prometheus
-    netpol_from:
-      - monitor-bridge  # SPEEDTEST_URL
   - name: cloudflare-ddns
   - name: freshrss
     weekly_backup_claims: {freshrss-config: 5}  # Fri
@@ -259,6 +256,7 @@ containers_list:
     hostname: "livesync"
     probe: false  # blackbox-extra's http_401 target covers it
     port: 5984
+    depends_on: [traefik]  # traefik's file provider holds its route
     # A bare `Host(livesync…)` router added beside traefik's livesync-gate-secret would bypass
     # the token gate.
     auth_exempt: >-
@@ -305,7 +303,7 @@ containers_list:
       - /api/assets
       - /api/health
     netpol_from:
-      - karakeep-time-tagger  # its init container waits on karakeep:3000
+      - karakeep-tagger  # REST API
       - karakeep-archive-pruner  # REST API
       - freshrss  # the Karakeep button posts from FreshRSS's PHP; its URL is a FreshRSS setting
     netpol_fences:
@@ -319,7 +317,7 @@ containers_list:
         from: [karakeep]
         role_owned: true
   - name: n8n
-    weekly_backup_claims: {n8n-data: 0, n8n-files: 5}  # Sun, Fri
+    weekly_backup_claims: {n8n-data: 0}  # Sun
     # The nightly workflow export, so a workflow restores without n8n-data (ADR 0007).
     r2_backup_claims: [n8n-export]
     hostname: "n8n"
@@ -335,7 +333,7 @@ containers_list:
     netpol_fences:
       - app: mosquitto
         port: 1883
-        # blackbox-exporter probes the mosquitto-lan VIP, and arrives as its own pod IP.
+        # blackbox-exporter probes the broker's port.
         from: [zigbee2mqtt, home-assistant, blackbox-exporter]
 
   - name: zigbee2mqtt
@@ -359,7 +357,6 @@ containers_list:
     tier: home-automation
     backup_claims: [home-assistant-config]
     netpol_from:
-      - airflow-task  # HA_URL in homelab_warehouse/ha_rollup.py
       - homelab-mcp  # HA_URL
       - monitor-bridge  # HA_URL
 
@@ -375,11 +372,10 @@ containers_list:
     # The port it dials on the Pi-holes, not one it serves.
     port: 80
     depends_on: [pihole]
-    # Each scrape logs in to both Pi-holes, hence 1m. A panel must sum over `hostname`.
+    # Each scrape logs in to both Pi-holes. A panel must sum over `hostname`.
     metrics:
       - job: pihole
         port: 9617
-        interval: 1m
 
   - name: ical-proxy
     port: 5000
@@ -419,26 +415,20 @@ containers_list:
     # Change `port` and the configmap's http_listen_port together.
     metrics:
       - job: loki-homelab
-        interval: 1m
   - name: game-stats
     weekly_backup_claims: {valheim-stats-data: 1}  # Mon
+    port: 9420
     depends_on: [loki-homelab]
-    metrics:
-      - job: valheim-stats
-        service: valheim-stats
-        port: 9420
   - name: monitor-bridge
     tier: platform
     port: 9181
     metrics:
       - job: monitor-bridge
-        interval: 1m
   - name: node-exporter
   - name: autofix-bridge
     metrics:
       - job: autofix-bridge
         port: 9183
-        interval: 1m
   - name: nut
     tier: platform
   - name: nut-exporter
@@ -447,7 +437,6 @@ containers_list:
         port: 9199
         # `/metrics` carries no UPS reading.
         path: /ups_metrics
-        interval: 1m
         # The scrape fails if the exporter finds several UPSes and no `ups`.
         params:
           ups: ["{{ nut_ups_name | default('apc-ups') }}"]
@@ -499,13 +488,13 @@ containers_list:
     # The claim alone: the app is retired (k8s/roles/vaultwarden/CLAUDE.md).
     r2_backup_claims: [vaultwarden-data]
   - name: airflow
-    # Holds daily history that its sources discard within a week.
+    # Holds the only copy of the daily history its sources have dropped.
     r2_backup_claims: [airflow-postgres-data-19]
     hostname: "airflow"
     port: 8080
     auth_tier: two_factor  # the UI can clear and backfill runs, which write to the warehouse
     claude_access: {level: read_only}
-    netpol_from: [airflow-task, airflow-dag-processor]  # the execution API
+    netpol_from: [airflow-task]  # the execution API
     netpol_role_owned: true
     netpol_fences:
       - app: airflow-scheduler

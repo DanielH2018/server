@@ -1,7 +1,7 @@
 """A script another one imports and runs in process inherits that caller's kind.
 
-`deploy_lib/run.py` calls `staleness.main` on every deploy. Without this rule the helper
-reads as a `library`, which says a break costs nothing unattended when it stops every deploy. A
+Without this rule such a helper reads as a `library`, which says that a break costs nothing
+unattended, when it stops each run of the caller. A
 plain module with no `__main__` guard stays a library: it has no run of its own to inherit.
 
 Run: uv run pytest scripts/lib/tests/script_census/test_script_classify_in_process.py

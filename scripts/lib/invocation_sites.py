@@ -94,7 +94,7 @@ def systemd_exec_lines(repo: Path = REPO) -> list[tuple[str, str]]:
     """(location, line text) for every `ExecStart*=` line in a systemd `*.service.j2`.
 
     Covers the setup roles and the host components, whose units run some tooling from the
-    checkout (`homelab-etcd-restore-drill.service`).
+    checkout (`homelab-b2-retention.service`).
     """
     out = []
     units = tracked_matching(

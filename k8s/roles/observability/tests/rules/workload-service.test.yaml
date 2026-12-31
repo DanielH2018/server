@@ -11,44 +11,26 @@ rule_files:
 evaluation_interval: 1m
 tests:
   # Every Deployment step, one workload each:
-  # - valheim resolves through label_homelab_role (step 1);
-  # - sonarr through the Flux label (step 2);
-  # - pihole-3 carries only kustomize.toolkit.fluxcd.io/name=pihole-deferred. Its name is outside
-  #   the override table, so only the `-deferred` strip can map it to pihole (step 2);
-  # - radarr carries both labels with different values, and yields one series, from step 1;
-  # - authelia, authelia-redis, nut and pihole-2 carry no tag label and resolve through the
-  #   override table (step 3);
-  # - coredns and controller carry no tag label in the add-on namespaces and map to k3s (step 4);
-  # - stray carries no tag label outside the table and maps to unmapped (step 5);
+  # - valheim and sonarr resolve through the Flux label (step 1);
+  # - pihole-2 carries kustomize.toolkit.fluxcd.io/name=pihole-deferred, so only the `-deferred`
+  #   strip can map it to pihole (step 1);
+  # - coredns and controller carry no Flux label in the add-on namespaces and map to k3s (step 2);
+  # - stray carries no Flux label and maps to unmapped (step 3);
   # - ghost has a label series and no status series, so it is outside the domain.
   - interval: 1m
     input_series:
       - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim"}'
         values: '0x10'
-      - series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim", label_app="valheim", label_homelab_role="valheim"}'
+      - series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim", label_app="valheim", label_kustomize_toolkit_fluxcd_io_name="valheim"}'
         values: '1x10'
       - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="sonarr"}'
         values: '0x10'
       - series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="sonarr", label_app="sonarr", label_kustomize_toolkit_fluxcd_io_name="sonarr"}'
         values: '1x10'
-      - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="pihole-3"}'
-        values: '0x10'
-      - series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="pihole-3", label_kustomize_toolkit_fluxcd_io_name="pihole-deferred"}'
-        values: '1x10'
-      - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="radarr"}'
-        values: '0x10'
-      - series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="radarr", label_app="radarr", label_homelab_role="radarr", label_kustomize_toolkit_fluxcd_io_name="media"}'
-        values: '1x10'
-      - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="authelia"}'
-        values: '0x10'
-      - series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="authelia"}'
-        values: '1x10'
-      - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="authelia-redis"}'
-        values: '0x10'
-      - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="nut"}'
-        values: '0x10'
       - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="pihole-2"}'
         values: '0x10'
+      - series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="pihole-2", label_kustomize_toolkit_fluxcd_io_name="pihole-deferred"}'
+        values: '1x10'
       - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="kube-system", deployment="coredns"}'
         values: '0x10'
       - series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="kube-system", deployment="coredns"}'
@@ -59,7 +41,7 @@ tests:
         values: '0x10'
       - series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="stray", label_app="stray"}'
         values: '1x10'
-      - series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="ghost", label_homelab_role="ghost"}'
+      - series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="ghost", label_kustomize_toolkit_fluxcd_io_name="ghost"}'
         values: '1x10'
     promql_expr_test:
       - expr: homelab:deployment_service:info
@@ -68,16 +50,6 @@ tests:
           - labels: 'homelab:deployment_service:info{namespace="homelab", deployment="valheim", service="valheim"}'
             value: 1
           - labels: 'homelab:deployment_service:info{namespace="homelab", deployment="sonarr", service="sonarr"}'
-            value: 1
-          - labels: 'homelab:deployment_service:info{namespace="homelab", deployment="pihole-3", service="pihole"}'
-            value: 1
-          - labels: 'homelab:deployment_service:info{namespace="homelab", deployment="radarr", service="radarr"}'
-            value: 1
-          - labels: 'homelab:deployment_service:info{namespace="homelab", deployment="authelia", service="authelia"}'
-            value: 1
-          - labels: 'homelab:deployment_service:info{namespace="homelab", deployment="authelia-redis", service="authelia"}'
-            value: 1
-          - labels: 'homelab:deployment_service:info{namespace="homelab", deployment="nut", service="nut"}'
             value: 1
           - labels: 'homelab:deployment_service:info{namespace="homelab", deployment="pihole-2", service="pihole"}'
             value: 1
@@ -89,13 +61,10 @@ tests:
             value: 1
 
   # kube_deployment_labels is absent, as when the allowlist loses its labels. Every Deployment
-  # stays in the mapping: labelled ones fall to unmapped, the table and the add-on namespaces
-  # still resolve.
+  # stays in the mapping: the add-on namespaces still resolve, and the rest fall to unmapped.
   - interval: 1m
     input_series:
       - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim"}'
-        values: '0x10'
-      - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="authelia"}'
         values: '0x10'
       - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="kube-system", deployment="coredns"}'
         values: '0x10'
@@ -105,22 +74,20 @@ tests:
         exp_samples:
           - labels: 'homelab:deployment_service:info{namespace="homelab", deployment="valheim", service="unmapped"}'
             value: 1
-          - labels: 'homelab:deployment_service:info{namespace="homelab", deployment="authelia", service="authelia"}'
-            value: 1
           - labels: 'homelab:deployment_service:info{namespace="kube-system", deployment="coredns", service="k3s"}'
             value: 1
 
   # Every DaemonSet step:
-  # - dri-device-plugin sits in kube-system and carries its own label, so step 1 wins over the
+  # - dri-device-plugin sits in kube-system and carries the Flux label, so step 1 wins over the
   #   add-on namespace step;
-  # - node-exporter resolves through the Flux label (step 2);
-  # - longhorn-manager and speaker carry no tag label in the add-on namespaces and map to k3s;
-  # - stray-agent carries no tag label in homelab and maps to unmapped.
+  # - node-exporter resolves through the Flux label (step 1);
+  # - longhorn-manager and speaker carry no Flux label in the add-on namespaces and map to k3s;
+  # - stray-agent carries no Flux label in homelab and maps to unmapped.
   - interval: 1m
     input_series:
       - series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="kube-system", daemonset="dri-device-plugin"}'
         values: '0x10'
-      - series: 'kube_daemonset_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="kube-system", daemonset="dri-device-plugin", label_homelab_role="dri-device-plugin"}'
+      - series: 'kube_daemonset_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="kube-system", daemonset="dri-device-plugin", label_kustomize_toolkit_fluxcd_io_name="dri-device-plugin"}'
         values: '1x10'
       - series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="observability", daemonset="node-exporter"}'
         values: '0x10'
@@ -161,7 +128,7 @@ tests:
     input_series:
       - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim"}'
         values: '0x10'
-      - series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim", label_homelab_role="valheim"}'
+      - series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim", label_kustomize_toolkit_fluxcd_io_name="valheim"}'
         values: '1x10'
       - series: 'kube_replicaset_owner{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", replicaset="valheim-7d9f8", owner_kind="Deployment", owner_name="valheim", owner_is_controller="true"}'
         values: '1x10'
@@ -171,7 +138,7 @@ tests:
         values: '1x10'
       - series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="kube-system", daemonset="dri-device-plugin"}'
         values: '0x10'
-      - series: 'kube_daemonset_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="kube-system", daemonset="dri-device-plugin", label_homelab_role="dri-device-plugin"}'
+      - series: 'kube_daemonset_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="kube-system", daemonset="dri-device-plugin", label_kustomize_toolkit_fluxcd_io_name="dri-device-plugin"}'
         values: '1x10'
       - series: 'kube_pod_owner{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="kube-system", pod="dri-device-plugin-q8w2n", uid="a2", owner_kind="DaemonSet", owner_name="dri-device-plugin", owner_is_controller="true"}'
         values: '1x10'
@@ -204,7 +171,7 @@ tests:
     input_series:
       - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim"}'
         values: '0x10'
-      - series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim", label_homelab_role="valheim"}'
+      - series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim", label_kustomize_toolkit_fluxcd_io_name="valheim"}'
         values: '1x10'
       - series: 'kube_pod_owner{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="valheim-7d9f8-x2k4p", uid="a1", owner_kind="ReplicaSet", owner_name="valheim-7d9f8", owner_is_controller="true"}'
         values: '1x10'

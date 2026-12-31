@@ -8,13 +8,12 @@ sets). Run it on the rebuilt cluster after bring-up and before the first restore
 
 The gates, in the order the runbook gives them:
 
-  1. Both backup targets are armed and available. The four R2 volumes restore only from the
-     `r2` target, so a B2-only bring-up leaves them with nothing to restore from; and an armed
-     target that is not `available` cannot list what it holds.
-  2. The backupstore has synced. A new target syncs once by itself, and nothing syncs after that,
-     because the poll interval is 0. Until the first sync, no `BackupVolume` exists and there is
-     nothing to restore. Every required target must show at least one.
-  3. No backed-up volume has already been provisioned empty. For each `BackupVolume`, the
+  1. Each store was read since the rebuild. Both targets, `default` and `r2`, are required by
+     name: the daily-tier volumes restore only from `r2`, so a B2-only bring-up leaves them with
+     nothing to restore from. Each must be armed, marked available, last read under an hour ago
+     and hold at least one `BackupVolume`. The poll interval is 0, so after the one sync a new
+     target makes by itself nothing reads a store until a sync is forced.
+  2. No backed-up volume has already been provisioned empty. For each `BackupVolume`, the
      PVC it was taken from (its `KubernetesStatus` label) must not be bound to a live volume
      that was not created from a backup. A live cluster fails this gate on every volume —
      which is correct, because this runbook is for a cluster that has lost them.
@@ -34,7 +33,7 @@ in backupstore`, and the runbook's step 3 says what to do when you see it.
 
 Exit codes:
   0      every gate passed
-  1..3   the first gate that failed, by its number above
+  1..2   the first gate that failed, by its number above
   69     the cluster could not be asked (no kubectl, no readable kubeconfig, wrong cluster,
          or a list that returned nothing parseable)
 
@@ -43,7 +42,8 @@ Usage:
 """
 
 import sys
-from collections.abc import Iterable, Mapping, Sequence
+import time
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TextIO
 
@@ -55,7 +55,6 @@ from deploy_tools.runbook_gates_lib.gate_runner import (
     VOLUMES_ARGS,
     Gate,
     cluster_items,
-    unreachable_targets,
 )
 from lib.k8s_objects import K8sObject
 from lib.longhorn_lib.longhorn_objects import BackupTarget, LonghornVolume
@@ -68,8 +67,8 @@ from lib.longhorn_lib import longhorn_backups
 
 RUNBOOK = "docs/recovery/longhorn-disaster-recovery.md"
 
-# Both targets must hold what they hold for a full recovery; the upgrade runbook needs only B2.
-REQUIRED_TARGETS = (longhorn_backups.B2_TARGET, longhorn_backups.R2_TARGET)
+# The oldest a target's last read may be.
+SYNC_MAX_AGE_S = 3600
 
 BACKUP_VOLUMES_ARGS = (
     "-n",
@@ -111,16 +110,37 @@ class BackupVolume:
         )
 
 
-def unsynced_targets(
-    backup_volumes: Sequence[BackupVolume], required: Iterable[str] = REQUIRED_TARGETS
+def unread_targets(
+    targets: Sequence[BackupTarget],
+    backup_volumes: Sequence[BackupVolume],
+    now: float,
 ) -> list[str]:
-    """Required targets with no `BackupVolume` — the sync has not happened for them."""
-    synced = {backup_volume.target for backup_volume in backup_volumes}
-    return [
-        f"{name} (no BackupVolume yet — force a sync, step 3 of {RUNBOOK})"
-        for name in required
-        if name not in synced
-    ]
+    """Why each of `default` and `r2` has not been read since the rebuild, or nothing."""
+    seen = {target.name: target for target in targets}
+    held = {backup_volume.target for backup_volume in backup_volumes}
+    force = f"force a sync, step 3 of {RUNBOOK}"
+    found = []
+    for name in (longhorn_backups.B2_TARGET, longhorn_backups.R2_TARGET):
+        target = seen.get(name)
+        if target is None:
+            found.append(f"{name} (no such backup target)")
+            continue
+        if target.url is None:
+            found.append(f"{name} (disarmed: backupTargetURL is empty)")
+            continue
+        read_s = longhorn_backups.rfc3339_to_epoch(target.synced)
+        if not target.available:
+            found.append(f"{name} (armed, available=False)")
+        elif read_s is None:
+            found.append(f"{name} (never read — {force})")
+        elif now - read_s >= SYNC_MAX_AGE_S:
+            found.append(
+                f"{name} (last read {int((now - read_s) / 60)} minutes ago, the limit "
+                f"is under 60 — {force})"
+            )
+        elif name not in held:
+            found.append(f"{name} (no BackupVolume yet — {force})")
+    return found
 
 
 def provisioned_empty(
@@ -162,31 +182,29 @@ def _backup_volumes(tools: Tools) -> list[BackupVolume]:
     return cluster_items(tools, BACKUP_VOLUMES_ARGS, BackupVolume.from_item)
 
 
-def _gate_targets(tools: Tools) -> list[str]:
+def _gate_read(tools: Tools, now: float) -> list[str]:
     targets = cluster_items(tools, TARGETS_ARGS, BackupTarget.from_item)
-    return unreachable_targets(targets, REQUIRED_TARGETS)
+    return unread_targets(targets, _backup_volumes(tools), now)
 
 
-def _gate_synced(tools: Tools) -> list[str]:
-    return unsynced_targets(_backup_volumes(tools))
-
-
-def _gate_not_provisioned(tools: Tools) -> list[str]:
+def _gate_not_provisioned(tools: Tools, _now: float) -> list[str]:
     volumes = cluster_items(tools, VOLUMES_ARGS, LonghornVolume.from_item)
     return provisioned_empty(_backup_volumes(tools), volumes)
 
 
 # Order is the runbook's, and the exit code is the position. Append; never reorder.
 GATES = (
-    Gate(1, "both backup targets armed and available", _gate_targets),
-    Gate(2, "the backupstore has synced on every target", _gate_synced),
-    Gate(3, "no backed-up volume provisioned empty", _gate_not_provisioned),
+    Gate(1, "each store was read since the rebuild", _gate_read),
+    Gate(2, "no backed-up volume provisioned empty", _gate_not_provisioned),
 )
 
 
-def run_gates(tools: Tools = DEFAULT_TOOLS, out: TextIO = sys.stdout) -> int:
+def run_gates(
+    tools: Tools = DEFAULT_TOOLS, now: float | None = None, out: TextIO = sys.stdout
+) -> int:
     """Run every gate in order, print one line per gate, and return the exit code."""
-    return gate_runner.run_gates(GATES, RUNBOOK, tools, out=out)
+    now = time.time() if now is None else now
+    return gate_runner.run_gates(GATES, RUNBOOK, tools, now, out=out)
 
 
 def main(argv: list[str] | None = None) -> int:

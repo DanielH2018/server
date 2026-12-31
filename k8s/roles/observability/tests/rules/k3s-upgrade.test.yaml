@@ -13,7 +13,7 @@
 # failed Job and its old version never raise the `system-upgrade` alert, which stops a deploy.
 #
 # K3sUnplannedRestart has a case that fires it for a start no planned cause explains, and one
-# silent case for each cause it excludes: a homelab-k3s-restart success, a boot and an upgrade.
+# silent case for each cause it excludes: a boot and an upgrade.
 # A crash ten minutes after a boot still fires.
 rule_files:
   - ../../files/rules/k3s-upgrade.yaml
@@ -42,7 +42,7 @@ tests:
                 left one node behind, or has been absent, so the skew cannot be judged. Read
                 `kubectl get nodes`, then `kubectl -n system-upgrade get plans`.
                 docs/recovery/upgrades/k3s-upgrade.md says how to finish or retry it.
-              runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/
+              runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/#pause-and-resume
       - eval_time: 2h
         alertname: K3sUpgradeJobFailed
         exp_alerts: []
@@ -73,7 +73,7 @@ tests:
                 left one node behind, or has been absent, so the skew cannot be judged. Read
                 `kubectl get nodes`, then `kubectl -n system-upgrade get plans`.
                 docs/recovery/upgrades/k3s-upgrade.md says how to finish or retry it.
-              runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/
+              runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/#pause-and-resume
 
   # daniel-pi5 alone is behind: only its own rule fires, after a day, across a 20-minute gap in
   # the scrape.
@@ -183,7 +183,7 @@ tests:
                 Plan's conditions with `kubectl -n system-upgrade get plans`, then the Job's pods. A
                 refusing prepare gate that outlasts the Job deadline ends here too.
                 docs/recovery/upgrades/k3s-upgrade.md says how to clear the hold and retry.
-              runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/
+              runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/#after-merging-the-pin
       - eval_time: 2h
         alertname: K3sUpgradeJobFailed
         exp_alerts: *failed
@@ -267,90 +267,6 @@ tests:
         alertname: K3sUpgradeJobFailed
         exp_alerts: []
 
-  - interval: 1m
-    input_series:
-      - series: 'homelab_k3s_restart_failed{host="daniel-box"}'
-        values: '0 0 1 1 1'
-      - series: 'homelab_k3s_restart_failed{host="daniel-server"}'
-        values: '1x5'
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: K3sConfigRestartFailed
-        exp_alerts: []
-      - eval_time: 3m
-        alertname: K3sConfigRestartFailed
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              service: daniel-box
-              host: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: homelab-k3s-restart failed to restart k3s.'
-              description: >-
-                Read `journalctl -u homelab-k3s-restart -p notice` on daniel-box and recover the
-                node by hand if it is down. The last windowed restart of k3s.service did not end
-                active, under a new MainPID, with the node Ready. The runbook says how to allow
-                another attempt.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sconfigrestartfailed
-
-  - interval: 1m
-    input_series:
-      - series: 'homelab_k3s_restart_pending{host="daniel-box"}'
-        values: '1x4400'
-    alert_rule_test:
-      - eval_time: 71h
-        alertname: K3sConfigRestartPending
-        exp_alerts: []
-      - eval_time: 72h
-        alertname: K3sConfigRestartPending
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              service: daniel-box
-              host: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: a k3s config change has waited 72 hours for a restart.'
-              description: >-
-                homelab-k3s-restart has refused to restart k3s.service on daniel-box at every
-                window for 72 hours. Read `journalctl -u homelab-k3s-restart -p notice` for the
-                refusing gate, which is a Longhorn volume, a node, CoreDNS, a SUC run, a Flux
-                promotion, or an unreadable API.
-  - interval: 1m
-    input_series:
-      - series: 'homelab_k3s_restart_pending{host="daniel-box"}'
-        values: '1x2400 0x2400'
-    alert_rule_test:
-      - eval_time: 80h
-        alertname: K3sConfigRestartPending
-        exp_alerts: []
-
-  - interval: 1m
-    input_series:
-      - series: 'homelab_k3s_restart_failed{host="daniel-box"}'
-        values: '0x30 stale'
-    alert_rule_test:
-      - eval_time: 29m
-        alertname: K3sConfigRestartMetricsAbsent
-        exp_alerts: []
-      - eval_time: 90m
-        alertname: K3sConfigRestartMetricsAbsent
-        exp_alerts: []
-      - eval_time: 91m
-        alertname: K3sConfigRestartMetricsAbsent
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              service: daniel-box
-              host: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: homelab-k3s-restart has written no metrics in an hour.'
-              description: >-
-                No homelab_k3s_restart_failed series carries host="daniel-box", so either the
-                unit's textfile never reached Prometheus or the timer stopped. Read `systemctl
-                list-timers homelab-k3s-restart.timer` and `journalctl -u homelab-k3s-restart -p
-                notice` on daniel-box.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sconfigrestartmetricsabsent
-
   # K3sUnplannedRestart: k3s on daniel-box restarts at 90.5m with no planned cause. Pending from
   # the 91m scrape, it fires at 98m, inside 10 minutes. An hour after the start the expression
   # goes false, and `keep_firing_for` resolves it 20 minutes later.
@@ -359,8 +275,6 @@ tests:
       - series: 'process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box", plan_upgrade_cattle_io_k3s_server="abc"}'
         values: '0x90 5430x70'
       - series: 'node_boot_time_seconds{job="node", instance="daniel-box", origin="daniel-box"}'
-        values: '0x160'
-      - series: 'homelab_k3s_restart_last_success_timestamp_seconds{job="node", instance="daniel-box", host="daniel-box"}'
         values: '0x160'
       - series: 'kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box", git_version="v1.37.2+k3s1"}'
         values: '1x160'
@@ -379,11 +293,11 @@ tests:
               service: daniel-box
               instance: daniel-box
             exp_annotations:
-              summary: 'daniel-box: k3s restarted outside homelab-k3s-restart, a boot and an upgrade.'
+              summary: 'daniel-box: k3s restarted outside a boot and an upgrade.'
               description: >-
-                k3s.service on daniel-box started 7m 30s ago, and no
-                homelab-k3s-restart run, boot or upgrade explains it. Read `journalctl -u k3s -p
-                warning` on daniel-box for the exit.
+                k3s.service on daniel-box started 7m 30s ago, and no boot or upgrade explains it.
+                A restart by hand fires this too. Read `journalctl -u k3s -p warning` on
+                daniel-box for the exit.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sunplannedrestart
       - eval_time: 172m
         alertname: K3sUnplannedRestart
@@ -397,8 +311,6 @@ tests:
         values: '0x90 5430x11 _ 6210x60'
       - series: 'node_boot_time_seconds{job="node", instance="daniel-box", origin="daniel-box"}'
         values: '0x170'
-      - series: 'homelab_k3s_restart_last_success_timestamp_seconds{job="node", instance="daniel-box", host="daniel-box"}'
-        values: '0x170'
       - series: 'kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box", git_version="v1.37.2+k3s1"}'
         values: '1x170'
     alert_rule_test:
@@ -410,32 +322,12 @@ tests:
               service: daniel-box
               instance: daniel-box
             exp_annotations:
-              summary: 'daniel-box: k3s restarted outside homelab-k3s-restart, a boot and an upgrade.'
+              summary: 'daniel-box: k3s restarted outside a boot and an upgrade.'
               description: >-
-                k3s.service on daniel-box started 4m 30s ago, and no homelab-k3s-restart run,
-                boot or upgrade explains it. Read `journalctl -u k3s -p warning` on daniel-box
-                for the exit.
+                k3s.service on daniel-box started 4m 30s ago, and no boot or upgrade explains it.
+                A restart by hand fires this too. Read `journalctl -u k3s -p warning` on
+                daniel-box for the exit.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sunplannedrestart
-
-  # homelab-k3s-restart restarts k3s at 90.5m and records its success at 95m. The condition is
-  # pending until that sample arrives, and the 7m hold outlasts it.
-  - interval: 1m
-    input_series:
-      - series: 'process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box"}'
-        values: '0x90 5430x70'
-      - series: 'node_boot_time_seconds{job="node", instance="daniel-box", origin="daniel-box"}'
-        values: '0x160'
-      - series: 'homelab_k3s_restart_last_success_timestamp_seconds{job="node", instance="daniel-box", host="daniel-box"}'
-        values: '0x95 5700x65'
-      - series: 'kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box", git_version="v1.37.2+k3s1"}'
-        values: '1x160'
-    alert_rule_test:
-      - eval_time: 98m
-        alertname: K3sUnplannedRestart
-        exp_alerts: []
-      - eval_time: 120m
-        alertname: K3sUnplannedRestart
-        exp_alerts: []
 
   # A boot at 90m starts k3s 40 seconds later.
   - interval: 1m
@@ -444,8 +336,6 @@ tests:
         values: '0x90 5440x70'
       - series: 'node_boot_time_seconds{job="node", instance="daniel-box", origin="daniel-box"}'
         values: '0x90 5400x70'
-      - series: 'homelab_k3s_restart_last_success_timestamp_seconds{job="node", instance="daniel-box", host="daniel-box"}'
-        values: '0x160'
       - series: 'kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box", git_version="v1.37.2+k3s1"}'
         values: '1x160'
     alert_rule_test:
@@ -461,8 +351,6 @@ tests:
         values: '0x90 5440x9 6010x60'
       - series: 'node_boot_time_seconds{job="node", instance="daniel-box", origin="daniel-box"}'
         values: '0x90 5400x70'
-      - series: 'homelab_k3s_restart_last_success_timestamp_seconds{job="node", instance="daniel-box", host="daniel-box"}'
-        values: '0x160'
       - series: 'kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box", git_version="v1.37.2+k3s1"}'
         values: '1x160'
     alert_rule_test:
@@ -477,11 +365,11 @@ tests:
               service: daniel-box
               instance: daniel-box
             exp_annotations:
-              summary: 'daniel-box: k3s restarted outside homelab-k3s-restart, a boot and an upgrade.'
+              summary: 'daniel-box: k3s restarted outside a boot and an upgrade.'
               description: >-
-                k3s.service on daniel-box started 7m 50s ago, and no homelab-k3s-restart run,
-                boot or upgrade explains it. Read `journalctl -u k3s -p warning` on daniel-box
-                for the exit.
+                k3s.service on daniel-box started 7m 50s ago, and no boot or upgrade explains it.
+                A restart by hand fires this too. Read `journalctl -u k3s -p warning` on
+                daniel-box for the exit.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sunplannedrestart
 
   # A SUC upgrade restarts k3s at 90.5m on a version that did not run an hour earlier.
@@ -490,8 +378,6 @@ tests:
       - series: 'process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box"}'
         values: '0x90 5430x70'
       - series: 'node_boot_time_seconds{job="node", instance="daniel-box", origin="daniel-box"}'
-        values: '0x160'
-      - series: 'homelab_k3s_restart_last_success_timestamp_seconds{job="node", instance="daniel-box", host="daniel-box"}'
         values: '0x160'
       - series: 'kubernetes_build_info{job="kubernetes-kubelet", instance="daniel-box", git_version="v1.37.1+k3s1"}'
         values: '1x90 stale'

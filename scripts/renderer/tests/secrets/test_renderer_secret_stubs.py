@@ -5,22 +5,14 @@ Run: uv run pytest scripts/renderer/tests/secrets/test_renderer_secret_stubs.py
 
 import re
 
-from lib import secret_store
-from renderer.template_filters.secret_stubs import (
-    homelab_secret_stub,
-    homelab_unstubbed_keys,
-)
+from renderer.template_filters.secret_stubs import stub_vars
 
 ACCOUNT = "mullvad_account"
 DNS_LABEL = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 
 
-def _stub_map() -> dict[str, str]:
-    return {key: homelab_secret_stub(key) for key in secret_store.names()}
-
-
 def test_every_stub_is_a_dns_label():
-    stubs = _stub_map()
+    stubs = {key: str(stub) for key, stub in stub_vars().items()}
     bad = {
         key: stub
         for key, stub in stubs.items()
@@ -29,11 +21,3 @@ def test_every_stub_is_a_dns_label():
     assert not bad
     assert stubs["email"] == "stub-email"
     assert stubs[ACCOUNT] == "stub-mullvad-account"
-
-
-def test_unstubbed_keys_names_exactly_the_changed_or_missing_key_is_flagged():
-    stubs = _stub_map()
-    changed = stubs | {"email": "a@example.org"}
-    assert homelab_unstubbed_keys(list(stubs), changed) == ["email"]
-    missing = {key: value for key, value in stubs.items() if key != ACCOUNT}
-    assert homelab_unstubbed_keys(list(stubs), missing) == [ACCOUNT]

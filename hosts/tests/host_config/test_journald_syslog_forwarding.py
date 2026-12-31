@@ -14,7 +14,6 @@ import re
 
 import pytest
 from lib import yaml_fast
-from lib.estate import host_vars, shared_vars
 from lib.json_types import as_object
 from _host_packages import HOSTS, shipped_text
 from lib.repo_paths import REPO
@@ -39,11 +38,6 @@ def lists_the_filter(host: str) -> bool:
 def filter_text(host: str) -> str:
     """The filter `host` takes from its package, or nothing when it does not list one."""
     return shipped_text(host, FILTER_DEST) if lists_the_filter(host) else ""
-
-
-def has_rsyslog(host: str) -> bool:
-    flag = host_vars(host).get("has_rsyslog")
-    return shared_vars()["has_rsyslog"] if flag is None else flag
 
 
 def setting(content: str, key: str) -> str | None:
@@ -76,7 +70,7 @@ def test_journald_forwards_at_info(host: str):
     )
 
 
-@pytest.mark.parametrize("host", [h for h in HOSTS if has_rsyslog(h)])
+@pytest.mark.parametrize("host", [h for h in HOSTS if lists_the_filter(h)])
 def test_filter_exempts_every_facility_that_bypasses_journald(host: str):
     content = filter_text(host)
     [action] = re.findall(r"^if \(\$syslogseverity >= 6\).*\{\s*(\w+)", content, re.M)
@@ -89,27 +83,9 @@ def test_filter_exempts_every_facility_that_bypasses_journald(host: str):
     )
 
 
-def filter_listing_errors(hosts, lists, rsyslog) -> list[str]:
-    """Each host whose package lists the filter where `has_rsyslog` says it must not, or the
-    reverse."""
-    return [h for h in hosts if lists(h) != rsyslog(h)]
-
-
-def test_the_filter_component_lists_exactly_on_hosts_with_rsyslog():
+def test_every_host_but_the_one_with_rsyslog_masked_lists_the_filter():
     """A masked rsyslog has no use for the filter, and `rsyslogd -N1` would hold the host."""
-    assert lists_the_filter("daniel-server")
-    assert lists_the_filter("daniel-box")
-    assert not lists_the_filter("daniel-pi0")
-    assert filter_listing_errors(HOSTS, lists_the_filter, has_rsyslog) == []
-    assert shared_vars().get("has_rsyslog") is True, (
-        "has_rsyslog has no true default in hosts/vars.yml, so a new host would list no "
-        "filter while its rsyslog runs"
-    )
-
-
-def test_a_host_with_rsyslog_and_no_filter_is_detected():
-    hosts = ["a", "b"]
-    assert filter_listing_errors(hosts, lambda h: h == "a", lambda h: True) == ["b"]
+    assert [h for h in HOSTS if not lists_the_filter(h)] == ["daniel-pi0"]
 
 
 @pytest.mark.parametrize("dropped", sorted(MUST_BE_EXEMPT))

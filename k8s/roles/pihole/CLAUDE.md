@@ -4,7 +4,7 @@ Pi-hole plus an unbound sidecar, deployed as two independent pods for deploy-tim
 continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instances_are_rendered`).
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=pihole` gates the rollout
 - **Images:** `pihole/pihole` (`pihole_k8s_image`), `klutchell/unbound`
   (`pihole_k8s_unbound_image`)
@@ -51,9 +51,6 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   `pihole-env`, or moving the password to another key, needs the same edit in that
   declaration; `k8s/roles/pihole-exporter/CLAUDE.md` names the test that refuses a
   drift.
-- **Airflow's `dns_daily_rollup` reads the same key by name**
-  (the `load_config` of `k8s/roles/airflow/files/dags/dns_daily_rollup.py`). Its task pods start
-  fresh each night, so a rotation needs no restart there, but a rename needs that edit too.
 - **The pihole container keeps a writable root filesystem; unbound runs read-only.** Pi-hole's
   `start.sh` runs `setcap` on `/usr/bin/pihole-FTL` and exits when the write fails, unless
   `DNSMASQ_USER=root` runs FTL as root. The operator ruled on 2026-12-17 that FTL, the
@@ -67,40 +64,21 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   `k8s/roles/pihole/files/unbound/root-trust-anchor.ds` in from `pihole-dns-config`. Refresh
   the hints when internic publishes a new `named.root`, and the anchor when IANA's
   `root-anchors.xml` adds or retires a root KSK: a pod start seeds from these copies, not from
-  the image, so an image bump never refreshes them. The
+  the image, so an image bump never refreshes them. The copy is `cp -f`, because a node crash
+  makes the same pod seed again, over an anchor that unbound's uid owns. The
   `unbound-run-dir-is-a-seeded-emptydir` row of
-  `tests/k8s/rendered_properties/_volume_property_rows.py` holds both mounts.
+  `tests/k8s/rendered_properties/_volume_property_rows.py` holds both mounts and the `-f`.
 - **`pihole_k8s_dns_cluster_ip` is a pinned ClusterIP**, immutable once bound — cluster DNS
   forwards there rather than to the LAN VIP, since the VIP is subject to
   `externalTrafficPolicy: Local`. Recreating the Service needs a new address chosen deliberately.
 
 ## Flux applies it
 
-- **Its restart.** The renderer stamps the restart annotation on both instances, because both
-  read this render's ConfigMaps and Secret.
-- **The gravity reconcile is `k8s/roles/pihole/builder.py:verify`, a mutation Job.** It runs
-  `files/pihole_gravity.py` against each FTL's v6 REST API, through the `pihole` and
-  `pihole-2-web` Services, with the password from `pihole-env`. So it needs no `pods/exec` and
-  no Role. It adds what is absent, sets `enabled` where it differs, reads the result back, and
-  rebuilds gravity on both instances only after a change. A declared list written after gravity
-  last finished also counts as a change, so the run after a failed rebuild rebuilds again.
-  `k8s/roles/netpol-baseline/builder.py:pihole` admits its label, `app: pihole-gravity`, on
-  port 80.
-- **The one-at-a-time roll is Kustomization order.** Instance 1 renders in
-  `pihole`, instance 2 in `pihole-deferred`, and `pihole-deferred` depends on `pihole` with
-  `wait: true`. A shared ConfigMap edit moves the restart annotation the renderer stamps on
-  both instances, and instance 2 rolls only after instance 1 is Ready. `pihole-verify` depends
-  on `pihole-deferred`, so the reconcile meets two Ready instances.
-  `tests/test_pihole_gravity.py` pins that order.
-- **Its ready-endpoint check.** `wait: true` on `pihole` holds instance 1
-  Ready and `wait: true` on `pihole-deferred` holds instance 2 Ready. `pihole-dns` selects both
-  by `app: pihole`, so two Ready Deployments are two ready endpoints.
-- **Observability's `PiholeLanAddressNotPinned` rule checks the pinned VIP.** The rule
-  reads `pihole-dns`'s LoadBalancer ingress from kube-state-metrics, at `warning` with
-  `verify="true"`, so the soak checks it on every revision. Its address is a literal, so moving
-  `dns_k8s_vip` is an edit to that rule too.
-  `tests/services/alert_rules/test_lan_address_rules_agree.py` holds the literal to the rendered
-  Service.
+- **The gravity reconcile is `k8s/roles/pihole/builder.py:verify`, a mutation Job** that runs
+  `files/pihole_gravity.py` against each FTL.
+- **Instance 2 rolls only after instance 1 is Ready** (`tests/test_pihole_gravity.py`).
+- **Observability's probe checks the pinned VIP.** The `blackbox-extra` job asks
+  `dns_k8s_vip` for a record, at `critical`, so the soak checks it on every revision.
 
 ## The sibling guard and its break-glass
 
@@ -109,27 +87,14 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   `pihole-deferred` without a cycle. The renderer writes its Jobs to
   `pihole-precheck`, which `pihole` depends on
   (`k8s/roles/pihole/tests/test_pihole_precheck.py::test_pihole_waits_on_the_guard_for_longer_than_its_deadline`).
-  `k8s/roles/pihole/files/pihole_sibling_guard.py:run` reads the
-  EndpointSlices of `pihole` and `pihole-2-web`, which each select one instance
-  (`k8s/roles/pihole/tests/test_pihole_sibling_guard.py::test_the_guard_reads_the_two_single_instance_services`).
-  It fails while
-  pihole-2 has no ready, non-terminating endpoint for 300s, so Flux holds `pihole` and instance 1
-  keeps serving
+  `k8s/roles/pihole/files/pihole_sibling_guard.py:run` fails while pihole-2 has no ready endpoint,
+  so instance 1 rolls only while pihole-2 answers
   (`k8s/roles/pihole/tests/test_pihole_sibling_guard.py::test_a_sibling_with_no_ready_endpoint_holds_instance_1`).
-  An endpoint with no `ready` condition counts as ready, as the API reads it
-  (`k8s/roles/pihole/tests/test_pihole_sibling_guard.py::test_a_ready_sibling_lets_instance_1_roll`).
-  It passes at once when `pihole` has no EndpointSlice at all, so a first apply
-  cannot deadlock on an instance 2 that only `pihole-deferred` creates
-  (`k8s/roles/pihole/tests/test_pihole_sibling_guard.py::test_a_first_apply_passes_without_reading_the_sibling`).
-  An API read that gets no
-  answer, a 429 or a 5xx is retried inside the 300s wait
-  (`k8s/roles/pihole/tests/test_pihole_sibling_guard.py::test_a_transient_read_is_retried_inside_the_wait`).
-  Its Role grants `get` and `list` on
-  EndpointSlices in pihole's namespace (`k8s/roles/pihole/builder.py:precheck`).
-- **The guard re-runs only on a revision that rolls instance 1.** Its name embeds a digest of
-  instance 1's parsed Deployment, the shared ConfigMap and the `pihole-env` Secret's text. Both `precheck` and `verify`
-  hash `manifests_documents['secret.yaml']`, the builder's Secret with each secret written as `${key}`,
-  so a change to instance 2's Deployment alone keeps the name and reaches pihole-2 past a passed guard
+- **The guard re-runs only on a revision that rolls instance 1.** Its name embeds
+  `scripts/renderer/renderer_lib/digest_job.py:roll_digest8` of `deployment.yaml` alone:
+  instance 1's Deployment, the ConfigMap and Secret its pod names, and the ciphertext digest
+  of each key that Secret holds. A change to instance 2's Deployment alone keeps the name and
+  reaches pihole-2 past a passed guard
   (`k8s/roles/pihole/tests/test_pihole_sibling_guard.py::test_the_guard_renames_exactly_when_instance_1_rolls`).
 - **A failed guard also holds `pihole-deferred`**, which depends on `pihole`. A revision that
   rolls instance 1 and would also fix a down pihole-2 cannot reach it while the guard fails.

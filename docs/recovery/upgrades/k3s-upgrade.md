@@ -14,7 +14,8 @@ the minor whose Kubernetes schemas are vendored under `scripts/validate/schemas/
 because `test_vendored_core_schemas_match_the_cluster` fails a k3s pin that names a different
 Kubernetes tag from the one the schemas came from. The schemas are Kubernetes' own
 OpenAPI files, so they exist the day the release does. A minor upgrade is one PR that moves
-`k3s_version`, `k3s_install_script_sha256`, `K8S_SCHEMA_VERSION` and the cap together, then runs
+`k3s_version`, `k3s_install_script_sha256`, `k3s_binary_sha256_amd64`, `k3s_binary_sha256_arm64`,
+`K8S_SCHEMA_VERSION` and the cap together, then runs
 `uv run python scripts/validate/refresh_vendored_schemas.py` to vendor the new tag's schemas,
 then follows this page before merging. A patch bump needs the refresh too, because the test
 compares the full tag. `test_renovate_k3s_cap_follows_the_schema` holds the cap one minor above
@@ -35,6 +36,10 @@ hand. Refresh the default with this command, then copy the value into `hosts/boo
 uv run python scripts/validate/asset_pins.py --refresh k3s-io/k3s
 ```
 
+The command does not fill the two binary sums beside it. Copy `k3s_binary_sha256_amd64` from the `k3s`
+line of the release's `sha256sum-amd64.txt`, and `k3s_binary_sha256_arm64` from the `k3s-arm64` line of
+`sha256sum-arm64.txt`. CI refuses a version that moves without both.
+
 ## Sequence at a glance
 
 Merging the pin upgrades daniel-box and daniel-server through SUC, so the merge comes before either verification.
@@ -44,8 +49,7 @@ Merging parks nothing: see *After merging the pin* below.
 
 1. Pass the gates.
 2. Record pre-upgrade state.
-3. Merge the pin. SUC upgrades daniel-box, then daniel-server, then daniel-pi5. The pin writes no `manual_plane`
-   line. Take a cluster snapshot just before you merge a **minor** bump (*Before you merge a
+3. Merge the pin. SUC upgrades daniel-box, then daniel-server, then daniel-pi5. Take a cluster snapshot just before you merge a **minor** bump (*Before you merge a
    minor bump*).
 4. Verify the server by its node label and version.
 5. Verify the agent by its node label and version.
@@ -75,19 +79,27 @@ also means the `DEPLOY_HOLD` variable could not be read, which is not a hold.
 4. **daniel-box and daniel-server Ready.** The gate does not read daniel-pi5.
 
 Gates 1, 2 and 4 are the checks in `hosts/lib/k3s_gates.py`. Each upgrade Plan's `prepare`
-container and `homelab-k3s-restart` run the same ones on the host.
+container runs the same ones on the host.
 
 ## Read the release notes for what this cluster actually runs
 
-k3s release notes lead with warnings about bundled components. Three of them are disabled here
+k3s release notes lead with warnings about bundled components. Some of them are disabled here
 (the `disable` list in `k3s_server_config`, `hosts/components/k3s-server/component.yml`), so a warning
-about the bundled Traefik chart, klipper-lb or local-path does not apply. Traefik is a repo-owned
+about the bundled Traefik chart, klipper-lb, local-path or the Gateway API CRDs does not apply. Traefik is a repo-owned
 role, and its chart version has nothing to do with the k3s pin.
 
 What does apply: the Kubernetes minor itself, containerd, runc, flannel, CoreDNS and etcd. A patch
 bump moves those within a minor. A **minor** bump additionally needs Longhorn's support matrix
 checked, and Longhorn upgraded on its own ladder first — that is `docs/recovery/upgrades/longhorn-upgrade.md`, a
 separate procedure with a separate pin (`k3s_longhorn_version`).
+
+**Before the minor bump to v1.40, move Traefik's Service off `spec.externalIPs`.** Kubernetes
+turns the field off in kube-proxy in v1.40 at the earliest, with a setting that turns it back on,
+and removes it in v1.43 at the earliest
+([Kubernetes blog, 2026-05-14](https://kubernetes.io/blog/2026/05/14/kubernetes-v1-36-deprecation-and-removal-of-service-externalips/)).
+The router's forwards for ports 80 and 443 reach Traefik through that field, so every public page
+stops without it. wg-easy and Valheim show the replacement, a `hostPort` with a `hostIP`. The
+property row `only-traefik-sets-external-ips` keeps the field out of every other role.
 
 ## Before you merge a minor bump
 
@@ -125,44 +137,29 @@ systemctl show k3s -p ExecMainStartTimestamp
 ssh daniel-server 'systemctl show k3s-agent -p ExecMainStartTimestamp; sha256sum /usr/local/bin/k3s'
 ```
 
-## Before the Plan first selects a node (**operator-only**)
-
-SUC's `prepare` container reads the API as the `k3s-plan` ServiceAccount. Impersonating it needs
-more than the read-only account holds, so no agent runs these. Each must print `yes`.
-The list is the API paths `hosts/lib/k3s_gates.py` reads in its two `prepare` modes. No check
-holds it, so a change to those paths updates it by hand.
-
-```bash
-cd /home/ubuntu/server && sudo k3s kubectl auth can-i list volumes.longhorn.io --as=system:serviceaccount:system-upgrade:k3s-plan
-cd /home/ubuntu/server && sudo k3s kubectl auth can-i list backups.longhorn.io --as=system:serviceaccount:system-upgrade:k3s-plan
-cd /home/ubuntu/server && sudo k3s kubectl auth can-i list nodes --as=system:serviceaccount:system-upgrade:k3s-plan
-cd /home/ubuntu/server && sudo k3s kubectl auth can-i get deployments.apps/coredns --as=system:serviceaccount:system-upgrade:k3s-plan -n kube-system
-cd /home/ubuntu/server && sudo k3s kubectl auth can-i get leases.coordination.k8s.io/kube-controller-manager --as=system:serviceaccount:system-upgrade:k3s-plan -n kube-system
-cd /home/ubuntu/server && sudo k3s kubectl auth can-i get plans.upgrade.cattle.io/k3s-server --as=system:serviceaccount:system-upgrade:k3s-plan
-```
-
 ## Upgrade the server node
 
 SUC upgrades daniel-box. Merging a `k3s_version` bump makes Flux apply the `system-upgrade` tag,
 the `k3s-server` Plan resolves the new version, its `prepare` container waits for the gates, and
 the upgrade container replaces the binary. No hand command is part of the upgrade.
-The apiserver, Traefik's ingress path and Pi-hole DNS go away for the length of the restart,
-because they all sit behind this node.
+The apiserver goes away for the length of the restart. The containers keep running, because the unit has
+`KillMode=process`, so ingress and Pi-hole DNS keep serving. No probe failed during the restarts of
+2026-12-22 and 2026-12-29.
 
 The server's flags are daniel-box's package's: they live in
-`hosts/components/k3s-server/component.yml`, and `homelab-k3s-restart` applies a change inside
-its window.
+`hosts/components/k3s-server/component.yml`, and a change goes live at the Sunday reboot.
 
-Widening the Plan is a selector change only, so it keeps the Plan's version and hash. The
-Kustomization can read Current before any Job exists. The evidence is the node: its
-`plan.upgrade.cattle.io/k3s-server` label equals the Plan's `status.latestHash`, the Job shows a
-`completionTime`, and `ExecMainStartTimestamp` for `k3s` did not move.
+The evidence is each node. Its label `plan.upgrade.cattle.io/k3s-server` or
+`plan.upgrade.cattle.io/k3s-agent` equals that Plan's `status.latestHash`, its Job shows a
+`completionTime`, and `kubectl get nodes` shows the new version. Run this block for daniel-box, and again
+for daniel-server once the `k3s-agent` Plan has run:
 
 ```bash
 kubectl -n system-upgrade get plans -o custom-columns='NAME:.metadata.name,HASH:.status.latestHash,VERSION:.status.latestVersion'
-kubectl get nodes -L plan.upgrade.cattle.io/k3s-server
+kubectl get nodes -L plan.upgrade.cattle.io/k3s-server,plan.upgrade.cattle.io/k3s-agent
 kubectl -n system-upgrade get jobs -o custom-columns=NAME:.metadata.name,DONE:.status.completionTime
 systemctl show k3s -p ExecMainStartTimestamp
+ssh daniel-server 'systemctl show k3s-agent -p ExecMainStartTimestamp'
 ```
 
 A **minor** bump first passes the guest rehearsal
@@ -180,15 +177,14 @@ dig +short @10.0.0.243 <a-known-name>        # Pi-hole answering on its MetalLB 
 
 ### Move CoreDNS to the image the new k3s bundles
 
-`k3s_server` does not move the CoreDNS image. The `coredns.yaml.skip` marker stops k3s applying
+A k3s upgrade does not move the CoreDNS image. The `coredns.yaml.skip` marker stops k3s applying
 its bundled CoreDNS add-on, so the Deployment keeps the image it had before the upgrade.
 Flux applies the k8s `coredns` role, and the role's `coredns_image` pin is the only thing that
-moves the image. No task on the host reads the staged manifest any more. A k3s bump therefore
+moves the image. A k3s bump therefore
 carries the CoreDNS port in the same PR as the `k3s_version` move:
 
-1. Read k3s's manifest at the new tag, and diff it against the old tag. The tag's `+` is
-   `%2B` in the URL:
-   `gh api -H 'Accept: application/vnd.github.raw' 'repos/k3s-io/k3s/contents/manifests/coredns.yaml?ref=<tag>'`.
+1. Read k3s's manifest at the new tag, and diff it against the old tag:
+   `curl -fsSL https://raw.githubusercontent.com/k3s-io/k3s/<tag>/manifests/coredns.yaml`.
 2. Port each change into `k8s/roles/coredns/`. The image goes into `coredns_image`
    as `repo:tag@sha256:<digest>`, and the `Corefile` into
    `templates/config/coredns-corefile.j2`, without k3s's two
@@ -244,23 +240,12 @@ Do not run `hosts/bootstrap-host.sh` to upgrade. It runs the installer only for 
 binary or a version other than its pin. The agent's flags are daniel-server's package's: they live in
 `hosts/components/k3s-agent/component.yml` and take effect at the agent's next start.
 
-The evidence is the node, as for the server: its `plan.upgrade.cattle.io/k3s-agent` label equals
-the agent Plan's `status.latestHash`, the Job shows a `completionTime`, and
-`kubectl get nodes -o wide` shows daniel-server on the new version. A selector-only change, such
-as the one that first selected daniel-server, also leaves the agent's `ExecMainStartTimestamp` where it was.
+The evidence block under *Upgrade the server node* covers daniel-server too.
 
-```bash
-kubectl -n system-upgrade get plans -o custom-columns='NAME:.metadata.name,HASH:.status.latestHash,VERSION:.status.latestVersion'
-kubectl get nodes -L plan.upgrade.cattle.io/k3s-agent
-kubectl -n system-upgrade get jobs -o custom-columns=NAME:.metadata.name,DONE:.status.completionTime
-kubectl get nodes -o wide
-ssh daniel-server 'systemctl show k3s-agent -p ExecMainStartTimestamp'
-```
-
-Restarting the agent is ungraceful from Longhorn's point of view: `kubectl drain` and `cordon` are
-write verbs, and the ServiceAccount available here is read-only, so there is no drain step to run.
-Every replica on daniel-server detaches and reattaches. That is the single riskiest moment in this
-procedure, and the reason gate 1 exists. Kubelet's graceful node shutdown does not help here.
+SUC does not drain daniel-server first. The restart stops only the k3s process, so Longhorn's
+instance-manager and the replicas on the node keep running. During the upgrade of 2026-12-22 no volume
+degraded, and Longhorn's CSI sidecars and its global manager restarted once. Gate 1 exists for a node
+that does not come back: each volume then has only its other replica. Kubelet's graceful node shutdown does not help here.
 It runs when the host shuts down, through the systemd-logind delay lock, and a restart of
 k3s-agent is not a host shutdown. A reboot of daniel-server is graceful: kubelet stops the
 workloads, then Longhorn, then the system pods, by the groups in `k3s_graceful_shutdown`
@@ -340,8 +325,7 @@ Ready, then re-run the same `land.sh` command.
 
 The primary
 checkout needs no hand `git pull --ff-only`: `homelab-checkout-sync.timer` fast-forwards it to
-the newest green master commit every 10 minutes, and the retired deployer's `local..origin`
-range no longer exists to cancel.
+the newest green master commit every 10 minutes.
 
 ## Rollback
 
@@ -368,6 +352,30 @@ re-pin.
 k3s takes automatic etcd snapshots (the cluster runs with `--cluster-init`). *Before you merge a minor
 bump* has the command that lists the newest.
 
+## Apply a k3s setting before Sunday
+
+A merged k3s setting reaches the host within minutes, and k3s reads it at its next start. To apply
+an urgent one sooner, restart k3s by hand on daniel-box (**operator-only**). DNS, sign-in and every
+site are away for up to a minute.
+
+1. Check the cluster. Go on only when the gate prints `PASS`:
+
+    ```bash
+    sudo python3 /usr/lib/homelab/k3s_gates.py host --server https://127.0.0.1:6443 \
+      --token-file /run/credstore/k3s_readonly_token \
+      --ca-file /var/lib/rancher/k3s/agent/server-ca.crt
+    ```
+
+1. Restart it:
+
+    ```bash
+    sudo systemctl restart k3s
+    ```
+
+`K3sUnplannedRestart` fires for a restart by hand and clears an hour after the start. When the
+command does not return, follow [the break-glass
+scenario](../break-glass.md#scenario-systemctl-restart-k3s-never-returns-after-an-api-server-flag-change).
+
 ## Pause and resume
 
 Each lever is **operator-only**, except the pull request:
@@ -376,7 +384,6 @@ Each lever is **operator-only**, except the pull request:
 |---|---|---|
 | SUC on one node, at once | `sudo k3s kubectl label node <n> homelab/k3s-upgrade-paused=true` | the same command with `homelab/k3s-upgrade-paused-` |
 | SUC on every node, daniel-pi5 included | a PR that sets `system_upgrade_nodes: []` | a PR that restores the list |
-| The windowed restart on one host | `sudo systemctl mask --now homelab-k3s-restart.timer` | `sudo systemctl unmask homelab-k3s-restart.timer`, then `start` it |
 | Every package change on one host | `sudo systemctl mask --now homelab-updater.timer` | `sudo systemctl unmask homelab-updater.timer`, then `start` it |
 
 ### Check a node's binary after a pause

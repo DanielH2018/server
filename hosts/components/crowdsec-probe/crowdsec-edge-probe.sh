@@ -17,8 +17,8 @@
 # textfile itself, so they survive a reboot.
 #
 # The status file is for a person reading the Pi. It is `*.status`, not `*.log`, so
-# homelab-log-forwarder does not ship it. It sits on log2ram's tmpfs, bounded by one rename: at
-# ~40 B a line, 256 KiB is about four and a half days.
+# homelab-log-forwarder does not ship it. One rename bounds it: at ~40 B a line,
+# 256 KiB is about four and a half days.
 #
 # Usage: crowdsec-edge-probe <hostname> <vip>
 # Runs as homelab-crowdsec-probe.service, fired by homelab-crowdsec-probe.timer every minute. It

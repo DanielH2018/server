@@ -1,5 +1,5 @@
 {
-  "receiver": "discord-warnings",
+  "receiver": "warning",
   "status": "firing",
   "groupLabels": {"alertname": "HostTemperatureNotReporting", "service": "daniel-box"},
   "commonLabels": {"alertname": "HostTemperatureNotReporting", "service": "daniel-box", "severity": "warning"},

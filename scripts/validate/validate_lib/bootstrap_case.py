@@ -126,8 +126,8 @@ COPY = "/root/bootstrap"
 TOOLS_SEED = "/srv/tools-seed"
 # The image's Acquire::Retries 10 backs off 181 s on every fetch an offline container cannot make.
 NO_RETRIES = "/etc/apt/apt.conf.d/90bootstrap-case-no-retries"
-# A join address and token for the agent, which the installer writes and nothing contacts.
-AGENT_ENV = "K3S_URL=https://192.0.2.10:6443 K3S_TOKEN=bootstrap-case-token"
+# A join token for the agent, which the installer writes and nothing uses.
+AGENT_ENV = "K3S_TOKEN=bootstrap-case-token"
 AGENT_UNIT = "k3s-agent.service"
 UNITS = {
     "daniel-box": "k3s.service",
@@ -141,12 +141,9 @@ PHASE = re.compile(r"^bootstrap-host: .+ took \d+s$", re.MULTILINE)
 def simulation_problems(host: str, stdout: str) -> list[str]:
     """Each package step 5 must install that apt's simulation in `stdout` does not.
 
-    The three homelab packages on every host, and on the Pi the log2ram its package depends on,
-    which apt resolves from Ubuntu's archive.
+    The three homelab packages, on every host.
     """
     want = ["homelab-tools", "homelab-updater", f"homelab-{host}"]
-    if host == "daniel-pi0":
-        want.append("log2ram")
     return [
         f"apt's simulation installs no {package}"
         for package in want

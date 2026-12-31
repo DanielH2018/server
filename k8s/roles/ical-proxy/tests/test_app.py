@@ -111,12 +111,6 @@ def _events(feed):
     return icalendar.Calendar.from_ical(feed).walk("VEVENT")
 
 
-def _rrule(event) -> icalendar.vRecur:
-    rule = event["RRULE"]
-    assert isinstance(rule, icalendar.vRecur)
-    return rule
-
-
 def test_an_override_of_the_first_occurrence_keeps_the_master():
     feed = _calendar(
         _event(
@@ -136,55 +130,6 @@ def test_an_override_of_the_first_occurrence_keeps_the_master():
         (str(e["UID"]), "RECURRENCE-ID" in e) for e in _events(app.process_ics(feed))
     ]
     assert kept == [("s", False), ("s", True)]
-
-
-def test_the_earlier_of_two_matching_series_ends_the_day_before_the_later_starts():
-    feed = _calendar(
-        _event(
-            "UID:new",
-            "DTSTART;VALUE=DATE:20260301",
-            "RRULE:FREQ=WEEKLY;BYDAY=TU",
-            "SUMMARY:Gym",
-        ),
-        _event(
-            "UID:old",
-            "DTSTART;VALUE=DATE:20250101",
-            "RRULE:FREQ=WEEKLY;BYDAY=TU",
-            "SUMMARY:Gym",
-        ),
-    )
-    rules = {str(e["UID"]): _rrule(e) for e in _events(app.process_ics(feed))}
-    assert rules["old"]["UNTIL"] == [date(2026, 2, 28)]
-    assert "UNTIL" not in rules["new"]
-
-
-def test_a_folded_rrule_keeps_every_part_when_capped():
-    folded = ("RRULE:FREQ=WEEKLY;BYDAY=TU,TH;INTER", " VAL=2;WKST=SU")
-    feed = _calendar(
-        _event("UID:old", "DTSTART;VALUE=DATE:20250101", *folded, "SUMMARY:Gym"),
-        _event("UID:new", "DTSTART;VALUE=DATE:20260301", *folded, "SUMMARY:Gym"),
-    )
-    rules = {str(e["UID"]): _rrule(e) for e in _events(app.process_ics(feed))}
-    assert rules["old"]["INTERVAL"] == [2]
-    assert rules["old"]["UNTIL"] == [date(2026, 2, 28)]
-
-
-def test_series_with_different_rules_are_not_capped():
-    feed = _calendar(
-        _event(
-            "UID:a",
-            "DTSTART;VALUE=DATE:20250101",
-            "RRULE:FREQ=WEEKLY;BYDAY=TU",
-            "SUMMARY:Gym",
-        ),
-        _event(
-            "UID:b",
-            "DTSTART;VALUE=DATE:20260301",
-            "RRULE:FREQ=WEEKLY;BYDAY=TH",
-            "SUMMARY:Gym",
-        ),
-    )
-    assert all("UNTIL" not in _rrule(e) for e in _events(app.process_ics(feed)))
 
 
 def test_a_fetch_error_logs_the_feed_key_and_never_its_url(capsys):
@@ -310,3 +255,38 @@ def test_the_holidays_address_the_deployment_sets_is_served_at_calendar3(monkeyp
     assert url.endswith("/public/basic.ics")
     body = fresh.app.test_client().get("/calendar3.ics").get_data(as_text=True)
     assert "SUMMARY:New Year" in body
+
+
+def test_a_trip_gets_an_all_day_event_for_its_later_central_days():
+    # 08:00 on 4 July to 21:00 on 7 July, Central; the end is already 8 July in UTC.
+    trip = _event(
+        "UID:trip",
+        "SUMMARY:Trip",
+        "DTSTART:20260704T130000Z",
+        "DTEND:20260708T020000Z",
+    )
+    _, rest = _events(app.process_ics(_calendar(trip)))
+    assert (str(rest["UID"]), str(rest["SUMMARY"])) == ("trip-rest", "Trip")
+    assert rest.decoded("DTSTART") == date(2026, 7, 5)
+    assert rest.decoded("DTEND") == date(2026, 7, 8)
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ("DTSTART;VALUE=DATE:20260704", "DTEND;VALUE=DATE:20260708"),
+        (
+            "DTSTART:20260704T130000Z",
+            "DTEND:20260708T020000Z",
+            "RRULE:FREQ=YEARLY",
+        ),
+        (
+            "DTSTART:20260704T130000Z",
+            "DTEND:20260708T020000Z",
+            "RECURRENCE-ID:20260704T130000Z",
+        ),
+    ],
+)
+def test_an_all_day_or_repeating_event_gets_no_extra_one(lines):
+    feed = _calendar(_event("UID:trip", *lines))
+    assert len(_events(app.process_ics(feed))) == 1

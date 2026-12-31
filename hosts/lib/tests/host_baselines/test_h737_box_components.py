@@ -10,7 +10,9 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_h737_box_components.py
 import fcntl
 import re
 
+import _host_packages
 import pytest
+from _helpers import REPO
 from _setup_render import render_component_text
 
 from lib.proc_testing import fake_bin, path_with, run, write_exec
@@ -21,7 +23,7 @@ UNITS = "/usr/lib/systemd/system"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-box")
+    return _host_packages.package("daniel-box")
 
 
 @pytest.mark.parametrize(
@@ -38,7 +40,7 @@ def test_each_timer_ships_and_is_enabled(package, timer):
 
 
 def _setup_script(tmp_path, stubs):
-    """The rendered setup script, pointed at `tmp_path` and at `stubs` for the users' PATH."""
+    """The rendered setup script and the toolchain script it starts, pointed at `tmp_path`."""
     home, operator = tmp_path / "home", tmp_path / "operator"
     trees = {name: tmp_path / name for name in ("ctl", "tools", "clone", "exchange")}
     body = render_component_text(
@@ -46,7 +48,19 @@ def _setup_script(tmp_path, stubs):
         "renovate-agent-setup.sh.j2",
         {"renovate_agent_home": str(home)},
     )
-    body = body.replace("operator=/home/ubuntu", f"operator={operator}")
+    # The installed script, with `stubs` first on the PATH it gives the controller.
+    installed = "/usr/lib/homelab/session-toolchain"
+    toolchain = (REPO / "hosts/lib/session-toolchain").read_text()
+    copy = write_exec(
+        tmp_path / "session-toolchain",
+        toolchain.replace("PATH=/usr/bin:/bin", f"PATH={stubs}:/usr/bin:/bin"),
+    )
+    for real, scratch in (
+        ("OPERATOR_HOME=/home/ubuntu", f"OPERATOR_HOME={operator}"),
+        (installed, str(copy)),
+    ):
+        assert real in body, real
+        body = body.replace(real, scratch)
     for name, pinned in (
         ("ctl", "/var/lib/renovate-agent-ctl"),
         ("tools", "/var/lib/renovate-agent-tools"),
@@ -54,7 +68,6 @@ def _setup_script(tmp_path, stubs):
         ("exchange", "/var/lib/renovate-agent-exchange"),
     ):
         body = body.replace(pinned, str(trees[name]))
-    body = body.replace("PATH=/usr/bin:/bin", f"PATH={stubs}:/usr/bin:/bin")
     for tree in (home, *trees.values()):
         tree.mkdir()
     return write_exec(tmp_path / "setup.sh", body), home, trees, operator
@@ -139,7 +152,7 @@ def test_the_controller_runs_every_write_into_its_trees(
         ),
         ("renovate-agent-ctl", rf"mkdir -p {tools}/\.local/bin .*"),
         ("renovate-agent-ctl", rf"{tools}/\.local/bin/uv python install \S+"),
-        ("renovate-agent-ctl", r"env HOME=\S+ CLAUDE_INSTALL_ALLOW_SUDO=1 bash \S+"),
+        ("renovate-agent-ctl", r"env HOME=\S+ bash \S+"),
         ("renovate-agent-ctl", rf"git clone --quiet \S+ {clone}"),
         ("renovate-agent-ctl", rf"chmod -R g\+rX,g-w {tools} {clone}"),
     ]

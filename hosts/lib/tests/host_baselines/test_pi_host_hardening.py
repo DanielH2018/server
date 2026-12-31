@@ -11,6 +11,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import _host_packages
 import pytest
 from renderer.renderer_lib import host as host_mode
 
@@ -21,13 +22,13 @@ VISUDO_PATHS = ("/usr/sbin/visudo", "/usr/sbin/visudo.ws", "/usr/lib/cargo/bin/v
 # `Install required packages`, `Install Raspberry Pi-specific packages` and `Install auditd`.
 INSTALLED = {
     *("unzip", "unattended-upgrades", "update-notifier-common"),
-    *("libpam-tmpdir", "debsums", "jq", "linux-raspi", "wireguard", "auditd"),
+    *("libpam-tmpdir", "jq", "linux-raspi", "wireguard", "auditd"),
 }
 
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi0")
+    return _host_packages.package("daniel-pi0")
 
 
 def _visudo(implementation: str) -> str | None:

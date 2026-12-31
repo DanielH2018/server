@@ -597,9 +597,9 @@ def build_parser() -> ArgumentParser:
     # the name still shows in the `{...}` choices.
     clean_one_parser = sub.add_parser("clean-one")
     clean_one_parser.add_argument("worktree")
-    # `branch` is unused by clean.cmd_clean_one; it is a positional only so `ps` names the batch.
     clean_one_parser.add_argument("branch")
     clean_one_parser.add_argument("--repo", default=SERVER)
+    clean_one_parser.add_argument("--discard", action="store_true")
     clean_one_parser.set_defaults(fn=clean_mod.cmd_clean_one)
     return p
 

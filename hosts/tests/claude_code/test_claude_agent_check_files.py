@@ -5,9 +5,9 @@ Run: uv run pytest hosts/tests/claude_code/test_claude_agent_check_files.py
 
 import re
 
+import _host_packages
 import pytest
 
-from renderer.renderer_lib import host as host_mode
 
 TEXTFILE_DIR = "/var/lib/node-exporter-textfile"
 AGENT = "claude"
@@ -17,7 +17,7 @@ GROUPS_LINE = re.compile(r"^groups=\((?P<groups>[^)]*)\)$", re.MULTILINE)
 
 def rendered_files(host: str) -> dict[str, str]:
     """The text of every file the host's package ships, by destination path."""
-    package = host_mode.render_host(host)
+    package = _host_packages.package(host)
     return {
         dst: body[0].decode(errors="replace") for dst, body in package.files.items()
     }
@@ -74,7 +74,7 @@ def test_the_agent_gets_no_write_on_the_directory_itself_is_clean(host):
 def test_a_group_an_acl_or_a_setfacl_on_the_directory_is_flagged():
     clean = {
         "/usr/lib/tmpfiles.d/x.conf": f"d {TEXTFILE_DIR} 2775 root ubuntu -\n",
-        SETUP: "groups=(worktree-holders homelab-rootq)\n",
+        SETUP: "groups=(worktree-holders ssh-users)\n",
     }
     assert directory_grants(clean) == []
     in_group = {**clean, SETUP: "groups=(worktree-holders ubuntu)\n"}

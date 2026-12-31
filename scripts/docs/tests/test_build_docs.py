@@ -79,7 +79,7 @@ def test_every_generator_resolves_to_an_importable_module():
     """The driver derives the module from the path; a moved generator must fail HERE.
 
     Without this the failure surfaces as a stale page twelve hours later, reported by
-    nothing but the freshness table.
+    nothing but the date on that page.
     """
     for argv, _out in build_docs.GENERATORS:
         module = build_docs._module_name(argv[0])
@@ -96,7 +96,6 @@ REFERENCE = "scripts/docs/reference"
         "scripts/docs/service_catalog.py",
         f"{REFERENCE}/crons.py",
         f"{REFERENCE}/decisions.py",
-        f"{REFERENCE}/freshness.py",
         f"{REFERENCE}/hosts.py",
         f"{REFERENCE}/networking.py",
         f"{REFERENCE}/scripts.py",
@@ -151,6 +150,7 @@ def _fake_build(monkeypatch, built, failing=None):
         if "zensical" in argv:
             built.mkdir(exist_ok=True)
             (built / "index.html").write_text("new")
+            (built / "search.json").write_text('{"items": []}')
         return subprocess.CompletedProcess(argv, int(failing in argv), "", "error")
 
     monkeypatch.setattr(build_docs.subprocess, "run", fake_run)

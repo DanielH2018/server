@@ -30,12 +30,7 @@ VERIFY_SCRIPTS_USE_FLUX_JOB_VERIFY = Census(
         "with its own `Failed` class or argparse `main` is a copy of that module. Import both "
         "from it."
     ),
-    # appsec_verify.py is a job the crowdsec-jobs sidecar runs, not a Flux verify Job.
-    files=lambda: [
-        rel
-        for rel in tracked("k8s/roles/*/files/*verify*.py")
-        if rel != "k8s/roles/crowdsec/files/appsec_verify.py"
-    ],
+    files=lambda: tracked("k8s/roles/*/files/*verify*.py"),
     offence=_own_main,
     red=(
         Subject("a_verify.py", "class Failed(Exception):\n    pass\n"),
@@ -49,7 +44,7 @@ VERIFY_SCRIPTS_USE_FLUX_JOB_VERIFY = Census(
             "# class Failed(Exception) lives in flux_job_verify\n",
         ),
     ),
-    min_matches=9,
+    min_matches=6,
     must_find=frozenset(
         {
             "k8s/roles/jellyfin/files/jellyfin_verify.py",

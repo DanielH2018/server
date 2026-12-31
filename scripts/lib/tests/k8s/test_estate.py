@@ -68,9 +68,9 @@ def test_source_names_the_layer_a_value_comes_from(estate):
 
 
 def test_a_cluster_render_reads_no_every_host_default(estate):
-    (estate.inventory.host_vars / "vars.yml").write_text("has_igpu: false\n")
-    assert "has_igpu" in estate.inventory.shared_layer()
-    assert "has_igpu" not in estate.inventory.shared_layer(cluster=True)
+    (estate.inventory.host_vars / "vars.yml").write_text("every_host_only: 1\n")
+    assert "every_host_only" in estate.inventory.shared_layer()
+    assert "every_host_only" not in estate.inventory.shared_layer(cluster=True)
 
 
 def test_a_key_in_two_shared_files_is_refused(estate):

@@ -1,4 +1,4 @@
-"""repo_guards runs every listed guard, and it proposes only a guard no failing module is in.
+"""repo_guards runs every listed guard the branch can affect, beside CI's two branch checks.
 
 Run: uv run pytest scripts/dev/tests/ci/test_repo_guards.py
 """
@@ -79,7 +79,9 @@ def test_a_run_names_every_guard_and_returns_pytests_exit_code(code):
 
 def test_a_selection_keeps_the_guards_that_hold_its_modules():
     (node,) = [
-        g for g in GUARDS if g.endswith("::test_discover_templates_finds_the_known_set")
+        g
+        for g in GUARDS
+        if g.endswith("::test_the_tree_rules_meet_every_convention_is_clean")
     ]
     held = "tests/repo/ratchets/test_allowlist_ratchets.py"
     outside = "scripts/dev/tests/ci/test_repo_guards.py"
@@ -185,53 +187,3 @@ def test_advice_that_cannot_run_says_why_in_one_line_per_source(tmp_path):
     assert repo_guards.advice(tmp_path, sources) == (
         "facts notice skipped: KeyError: 'boom'"
     )
-
-
-def test_a_drop_candidate_holds_no_failing_module():
-    guards = ["quiet_test.py", "failing_tests", "node_test.py::test_x"]
-    failing = {"failing_tests/test_one.py", "node_test.py", "failing_tests_other.py"}
-    assert repo_guards.drop_candidates(guards, failing) == ["quiet_test.py"]
-
-
-def test_drop_candidates_prints_the_quiet_guard_and_runs_nothing(capsys):
-    def run(argv, **kwargs):
-        pytest.fail(f"ran {argv}")
-
-    windows = []
-
-    def survey(since, until, branch):
-        windows.append((until - since).days)
-        return {"failing_test.py"}, 0
-
-    guards = ["quiet_test.py", "failing_test.py"]
-    assert repo_guards.main(["--drop-candidates"], guards, run, survey) == 0
-    out = capsys.readouterr().out
-    assert "quiet_test.py: no CI failure since" in out
-    assert "failing_test.py" not in out
-    assert windows == [7 * repo_guards.DEFAULT_WEEKS]
-
-
-def test_drop_candidates_warns_when_a_red_attempt_had_no_readable_log(capsys):
-    def survey(since, until, branch):
-        return set(), 2
-
-    assert (
-        repo_guards.main(["--drop-candidates"], ["quiet_test.py"], survey=survey) == 0
-    )
-    out = capsys.readouterr().out
-    assert "2 red attempts since" in out
-    assert "had no readable log" in out
-    assert "quiet_test.py: no CI failure since" in out
-
-
-def test_only_a_file_citing_an_issue_or_a_date_is_a_cited_candidate(tmp_path):
-    checks = tmp_path / "tests" / "repo"
-    checks.mkdir(parents=True)
-    (checks / "test_issue.py").write_text('"""Guards the #1620 outage."""\n')
-    (checks / "test_dated.py").write_text("# The 2026-11-18 audit found it.\n")
-    (checks / "test_plain.py").write_text('"""Holds every unit to a level."""\n')
-    (checks / "_helper.py").write_text("# #4508\n")
-    assert repo_guards.citing_checks(tmp_path) == {
-        "tests/repo/test_dated.py": ["2026-11-18"],
-        "tests/repo/test_issue.py": ["#1620"],
-    }

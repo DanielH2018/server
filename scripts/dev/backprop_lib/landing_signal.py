@@ -33,13 +33,12 @@ from diagnostics.probe_lib import landing_verdicts
 WINDOW_DAYS = 7
 # Distinct PRs in WINDOW_DAYS that end on one failing verdict before it is a gap.
 PR_BUDGET = 3
-# Verdicts that are not a failure of the pipeline: a landing that deployed, stopped a workload
-# its PR declared, had nothing to deploy, or waits on a host that applies it later; and the two that describe the PR itself,
+# Verdicts that are not a failure of the pipeline: a landing that deployed, had nothing to
+# deploy, or waits on a host that applies it later; and the two that describe the PR itself,
 # its conflict with master or its own red CI.
 NOT_FAILURES = frozenset(
     {
         outcome.Verdict.SETTLED,
-        outcome.Verdict.INTENDED_OUTAGE,
         outcome.Verdict.NOTHING_TO_DEPLOY,
         outcome.Verdict.DEFERRED,
         outcome.Verdict.MERGE_CONFLICT,

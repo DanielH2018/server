@@ -2,9 +2,10 @@
 
 Two of those budgets also read the environment, the way land.sh did before the port
 (`land.sh:108-109` at f319437c^): `LAND_PRIMARY` names the checkout every git
-call runs in, and `LAND_MERGE_POLL` is the poll interval of a landing that does not hold the
-landing turn. A test that runs the shim as a process has no other way to aim a landing away
-from the live checkout. A landing that holds the turn polls at `Options.turn_poll` instead.
+call runs in, and `LAND_MERGE_POLL` is the poll interval of a landing that neither holds the
+landing turn nor stands in line for it. A test that runs the shim as a process has no other way
+to aim a landing away from the live checkout. A landing that holds the turn or waits for it
+polls at `Options.turn_poll` instead.
 """
 
 import argparse
@@ -18,6 +19,8 @@ from lib.repo_paths import PRIMARY_CHECKOUT
 
 MERGE_POLL_S = 30
 # Every landing behind the turn's holder waits on its polls, and one landing holds it at a time.
+# A landing in the line polls this often too, to see the turn free: it reads only a lock and the
+# line's files on the turn host, and calls GitHub for neither.
 TURN_POLL_S = 10
 # ci.yml's longest `timeout-minutes` chain into the `prek` gate (82 min) plus 10 min of runner
 # queueing; test_land_ci_budget.py holds it to the workflow.
@@ -44,7 +47,10 @@ DEADLINE_ENV = "LAND_DEADLINE"
 WINDOW_GRACE_ENV = "LAND_WINDOW_GRACE"
 # `0` turns off testing the drafts in the line with the turn holder's own PR.
 BATCH_ENV = "LAND_BATCH"
+# The settings another host's land.sh sent with this landing, comma-separated (`remote.py`).
+SENT_KNOBS_ENV = "LAND_SENT_KNOBS"
 _SHA = re.compile(r"[0-9a-f]{40}")
+_DIGITS = re.compile(r"[0-9]+")
 
 # Named as a set so the deploy-tools tests can clear all of them: the renovate agent's unit
 # exports LAND_REQUIRE_AUTHOR, and a test that inherited it exercised a refusal rather than the
@@ -80,10 +86,16 @@ def _require_author_from_env() -> str:
 
     renovate-agent-land@.service sets it, because that role's contract is "never a PR by another
     author" (`hosts/components/renovate-agent/CLAUDE.md`) and nothing checked it.
-    An interactive session leaves it unset, so a person's own PR arms as before; the agent's
-    session inherits it from the unit and cannot arm a human's PR without `--any-author`.
+    An interactive session leaves it unset, so a person's own PR arms as before.
     """
     return os.environ.get(REQUIRE_AUTHOR_ENV) or ""
+
+
+def _pr_number(value: str) -> str:
+    """`value` as a PR number; argparse refuses anything but digits."""
+    if not _DIGITS.fullmatch(value):
+        raise argparse.ArgumentTypeError(f"a PR number is digits, not {value!r}")
+    return value
 
 
 def _require_head_from_env(parser: argparse.ArgumentParser) -> str | None:
@@ -96,6 +108,20 @@ def _require_head_from_env(parser: argparse.ArgumentParser) -> str | None:
     if head is not None and not _SHA.fullmatch(head):
         parser.error(f"{REQUIRE_HEAD_ENV} must be a 40-hex commit SHA, not {head!r}")
     return head
+
+
+def _refuse_lost_knobs(parser: argparse.ArgumentParser) -> None:
+    """Refuse through `parser.error` a landing that lacks a setting `SENT_KNOBS_ENV` names.
+
+    A lost LAND_APPROVAL_PATHS or LAND_REQUIRE_AUTHOR would turn that check off unseen.
+    """
+    sent = [n for n in os.environ.get(SENT_KNOBS_ENV, "").split(",") if n]
+    lost = [name for name in sent if not os.environ.get(name)]
+    if lost:
+        parser.error(
+            f"the host that asked for this landing sent {', '.join(lost)}, which did not "
+            "arrive; nothing was landed"
+        )
 
 
 @dataclass(frozen=True)
@@ -112,7 +138,6 @@ class Options:
     ci_timeout: int = CI_TIMEOUT_S
     await_merge: bool = False
     arm_merge: bool = False
-    subject: str = ""
     # The PR author `--arm-merge` insists on; "" arms any author's PR.
     require_author: str = ""
     # The landing policy (`policy.py`); both "" leave it off.
@@ -151,9 +176,9 @@ class Options:
 
     @property
     def turn_poll(self) -> int:
-        """The seconds between two polls of a landing that holds the turn.
+        """The seconds between two polls of a landing that holds the turn or stands in line.
 
-        `TURN_POLL_S`, or `merge_poll` when that is shorter, so holding the turn never slows a
+        `TURN_POLL_S`, or `merge_poll` when that is shorter, so the turn never slows a
         landing's polls.
         """
         return min(TURN_POLL_S, self.merge_poll)
@@ -175,14 +200,15 @@ def parse_args(argv: list[str] | None, description: str) -> Options:
         prog="land.sh",
         description=description,
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        # `allow_abbrev=False`: argparse would otherwise resolve `--su` to `--subject` instead of
+        # `allow_abbrev=False`: argparse would otherwise resolve `--sin` to `--since` instead of
         # rejecting it.
         allow_abbrev=False,
     )
     which = parser.add_mutually_exclusive_group(required=True)
-    which.add_argument("--pr", help="the PR number")
+    which.add_argument("--pr", type=_pr_number, help="the PR number")
     which.add_argument(
         "--regate",
+        type=_pr_number,
         metavar="PR",
         help="re-run a merged pin bump's upgrade gates and re-post homelab/upgrade-gates; "
         "never merges or deploys",
@@ -217,16 +243,6 @@ def parse_args(argv: list[str] | None, description: str) -> Options:
         help="check the PR, then merge it directly once CI is green (needs --await-merge)",
     )
     parser.add_argument(
-        "--subject",
-        default="",
-        help="the squash commit's subject (default: the PR title)",
-    )
-    parser.add_argument(
-        "--any-author",
-        action="store_true",
-        help="arm a PR by any author, overriding LAND_REQUIRE_AUTHOR",
-    )
-    parser.add_argument(
         "--detach",
         action="store_true",
         help="fork the landing into a logfile this script names, and return",
@@ -249,6 +265,7 @@ def parse_args(argv: list[str] | None, description: str) -> Options:
         help="write PENDING here, then the landing's one-line result",
     )
     ns = parser.parse_args(argv)
+    _refuse_lost_knobs(parser)
     if ns.regate and (
         ns.arm_merge or ns.await_merge or ns.tags or ns.detach or ns.fresh
     ):
@@ -272,9 +289,7 @@ def parse_args(argv: list[str] | None, description: str) -> Options:
         ci_timeout=ns.ci_timeout,
         await_merge=ns.await_merge,
         arm_merge=ns.arm_merge,
-        subject=ns.subject,
-        require_author="" if ns.any_author else _require_author_from_env(),
-        # Not lifted by --any-author: the policy is the unit's, not the caller's.
+        require_author=_require_author_from_env(),
         require_branch_prefix=os.environ.get(REQUIRE_BRANCH_PREFIX_ENV) or "",
         approval_paths=os.environ.get(APPROVAL_PATHS_ENV) or "",
         approver=os.environ.get(APPROVER_ENV) or "",

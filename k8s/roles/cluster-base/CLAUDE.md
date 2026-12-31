@@ -12,7 +12,7 @@ and the read-only kubeconfig
 Secret holds.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=cluster-base` gates the rollout
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
@@ -29,7 +29,8 @@ Secret holds.
   policy (`hosts/components/k3s-server/`) read the same two keys, and a changed audit policy
   takes a k3s restart.
 - **`k3s_readonly_crd_api_groups` lives in this role's defaults.** It keeps its `k3s_` name
-  because the key's readers are in this role alone. `headlamp_k8s_crd_api_groups` mirrors it.
+  because the key's readers are in this role alone. `headlamp_k8s_crd_api_groups` holds
+  these groups and three more, so add a new group to both lists.
 - **Every `priorityClassName` in the `flux` render names a class this role renders**, or a
   Kubernetes built-in.
   `tests/k8s/flux/test_flux_priority_classes_come_from_cluster_base.py::test_every_flux_priority_class_is_built_in_or_rendered_here`

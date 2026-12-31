@@ -13,7 +13,7 @@ declares the targets. It also renders `k3s-etcd-snapshot-s3-config` in `kube-sys
 reads for its native etcd snapshot uploads to R2.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=longhorn-backup` gates the rollout
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
@@ -56,7 +56,7 @@ in the loop, and the contract is written here so a later edit cannot quietly wid
   backup tier to the restore drill and the reapers, and the `DECIDED:` marker in
   `k8s/roles/longhorn-backup/builder.py:recurring_jobs` says why. It deletes no backup. Its abort valve is
   longhorn-manager itself: the job runs inside the manager, so a manager that is not ready runs no
-  trim. Checks 9 and 10 of the `k3s-host-checks` backup health read its pod log and its CronJob.
+  trim. The `CronJob*` alerts in `k8s/roles/observability/files/rules/pods.yaml` watch its CronJob.
 - **Arming.** `k3s_longhorn_backup_armed` and `k3s_longhorn_r2_armed` blank one target each.
 - **Abort valve.** The weekly tier is sharded across weekdays, so no day's deletions reach the
   B2 transaction cap (`docs/adr/background/longhorn-backup-tiering.md`).
@@ -90,7 +90,7 @@ in the loop, and the contract is written here so a later edit cannot quietly wid
 - **Flux applies it.** Its `containers_list` entry is in `k8s/services.yml` and
   `depends_on: [longhorn]`, because `longhorn`'s vendored file defines the BackupTarget and
   RecurringJob CRDs. While `longhorn` is not Ready, this tag applies nothing, so a disarm PR promotes and does
-  not reach the cluster. The BackupTarget break-glass below is the lever for that state.
+  not reach the cluster. The BackupTarget break-glass in *The incident levers*, above, is the lever for that state.
 - **The tag is forward-only and never pruned.** `flux_forward_only: true` makes a failed
   revision hold and leave `prod`, because a reset to a revision before a disarm would re-arm B2.
   `flux_prune: false` keeps a render that drops a target or a job from deleting it. Each has a

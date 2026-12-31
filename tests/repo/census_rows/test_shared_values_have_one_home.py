@@ -23,6 +23,8 @@ from lib.json_types import as_object
 SHARED_SHAPE = re.compile(
     r"(?:/[^/]+){2,}/?|\d+(?:\.\d+){3}(?:/\d+)?|[\w.-]+:\d+", re.ASCII
 )
+# The address a URL names, so `http://<address>:<port>` cannot repeat a bare one.
+URL_ADDRESS = re.compile(r"\w+://(\d+(?:\.\d+){3})", re.ASCII)
 # Loopback and Cloudflare's public resolvers, which two files can name for unrelated reasons.
 COMMON = frozenset({"127.0.0.1", "1.1.1.1", "1.0.0.1"})
 
@@ -45,9 +47,11 @@ def values_with_two_homes(layers: Layers) -> list[str]:
     homes: dict[str, dict[str, str]] = defaultdict(dict)
     for layer, files in layers.items():
         for path, doc in files.items():
-            for value in _strings(doc):
-                if SHARED_SHAPE.fullmatch(value) and value not in COMMON:
-                    homes[value].setdefault(layer, path)
+            for text in _strings(doc):
+                shared = [text] if SHARED_SHAPE.fullmatch(text) else []
+                for value in shared + URL_ADDRESS.findall(text):
+                    if value not in COMMON:
+                        homes[value].setdefault(layer, path)
     return [
         f"{value} is defined in {' and '.join(sorted(found.values()))}"
         for value, found in sorted(homes.items())
@@ -124,6 +128,10 @@ def test_a_copy_on_each_side_is_flagged():
         "10.43.171.124 is defined in host.yml and role.yml"
     ]
     assert values_with_two_homes({"role": role, "host": {}}) == []
+    url = {"host.yml": {"urls": ["http://10.43.171.124:3493"]}}
+    assert values_with_two_homes({"role": role, "host": url}) == [
+        "10.43.171.124 is defined in host.yml and role.yml"
+    ]
 
 
 def test_no_image_has_two_homes_is_clean():

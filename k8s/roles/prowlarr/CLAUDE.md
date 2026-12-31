@@ -5,7 +5,7 @@ Prowlarr, with a `flaresolverr` Deployment beside it
 challenges for the indexers by rendering attacker-supplied pages in a headless browser.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=prowlarr` gates the rollout
 - **Images:** `lscr.io/linuxserver/prowlarr` (`prowlarr_k8s_image`),
   `ghcr.io/flaresolverr/flaresolverr` (`prowlarr_k8s_flaresolverr_image`), `python`
@@ -25,20 +25,18 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   whatever `k8s_public_route` says. The operator ruled it: WireGuard
   covers remote use.
 
-## Both root filesystems are read-only; prowlarr's abc runs as uid 911
+## Both root filesystems are read-only; prowlarr starts its own program as uid 911
 
-- **prowlarr runs with `readOnlyRootFilesystem: true` and `S6_READ_ONLY_ROOT=1`.** The LSIO
-  init detects the read-only root and skips its writes outside `/config` and `/run`. `/run` is
-  a 64Mi Memory emptyDir, and `/tmp` is a disk emptyDir. Any other path a new image version
-  writes needs its own emptyDir.
-- **`TMPDIR` names `/tmp`, not the image's `/run/prowlarr-temp`.** Prowlarr's scheduled backup
-  copies the whole `prowlarr.db` into its temp folder before zipping it. On the 64Mi `/run`,
-  the first backup after the database outgrew it would evict the pod.
-- **abc keeps the image's uid 911, and `/config` is owned by 911.** On a read-only root the
-  init skips the `usermod` that applies `PUID` and `PGID`, then re-owns `/config` to abc.
-  Nothing else mounts `prowlarr-config`: exportarr and the `prowlarr-app-keys` seed reach
-  Prowlarr over its API. A writable root would chown `/config` back to the estate uid on its
-  next start.
+- **The pod runs Prowlarr's program, not the image's init**
+  (`scripts/renderer/builders/servarr.py:process`), with `readOnlyRootFilesystem: true` and no
+  capability. `/tmp` is a disk emptyDir. Any other path a new image version writes needs its
+  own emptyDir.
+- **`TMPDIR` names `/tmp`.** The image points it at a directory under `/run` that only the
+  init makes. Prowlarr's scheduled backup copies the whole `prowlarr.db` there before zipping
+  it.
+- **uid 911 and gid 1001 own `/config`, and nothing re-owns it at start.** `fsGroup` makes an
+  empty claim writable, such as one a rebuild starts from. Nothing else mounts
+  `prowlarr-config`: exportarr and the `prowlarr-app-keys` seed reach Prowlarr over its API.
 - **flaresolverr's `/app` is an emptyDir seeded from its image.** undetected_chromedriver
   patches `/app/chromedriver` in place, and the image's `HOME` is `/app`, where Chrome keeps
   its cache. The `seed-app` init container
@@ -67,7 +65,7 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   stale key the snapshot restored.
 - **flaresolverr admits ingress from prowlarr alone**
   (`k8s/roles/prowlarr/builder.py:flaresolverr_fence`). A pod that must reach prowlarr but not
-  flaresolverr, such as `prowlarr-verify`, never joins the fence's allow list.
+  flaresolverr, such as the key repair's `prowlarr-verify`, never joins the fence's allow list.
 - **Prowlarr reaches Sonarr, Radarr, Lidarr, flaresolverr, DNS and the internet, and no other
   private address**, through the `prowlarr-egress` policy
   (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).

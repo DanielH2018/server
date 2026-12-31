@@ -15,6 +15,8 @@ Run: uv run pytest hosts/tests/host_config/test_nut_host_secondary.py
 
 import re
 
+from _host_packages import installed_check_list
+import _host_packages
 import pytest
 from lib import yaml_fast
 from _helpers import K8S_ROLES
@@ -25,7 +27,6 @@ from lib.estate import shared_vars
 from lib.json_types import as_list, as_object
 from lib.proc_testing import fake_bin, run, write_exec
 from lib.repo_paths import REPO
-from renderer.renderer_lib import host as host_mode
 
 
 NUT_DEFAULTS = K8S_ROLES / "nut" / "defaults" / "main.yml"
@@ -56,7 +57,7 @@ def test_daniel_boxs_package_names_the_pinned_clusterip():
         "nut service.yaml",
     )
     assert service["spec"]["clusterIP"] == "10.43.0.9"
-    package = host_mode.render_host("daniel-box")
+    package = _host_packages.package("daniel-box")
     template = "/usr/lib/homelab/secret-templates/etc/nut/upsmon.conf"
     monitor = [
         ln
@@ -76,7 +77,7 @@ def test_a_ups_last_seen_in_alarm_or_off_is_not_presumed_dead(host):
     A restart of the nut pod drops the connection, so a worn-battery alarm would power off both
     nodes with mains on.
     """
-    package = host_mode.render_host(host)
+    package = _host_packages.package(host)
     template = "/usr/lib/homelab/secret-templates/etc/nut/upsmon.conf"
     directives = package.files[template][0].decode().splitlines()
     assert "ALARMCRITICAL 0" in directives
@@ -181,12 +182,14 @@ def test_the_ups_driver_runs_as_root():
 @pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
 def test_a_package_install_cannot_refuse_the_poweroff(host):
     """logind refuses a plain poweroff under apt's block inhibitor, and upsmon never retries."""
-    package = host_mode.render_host(host)
+    package = _host_packages.package(host)
     template = "/usr/lib/homelab/secret-templates/etc/nut/upsmon.conf"
     directives = package.files[template][0].decode().splitlines()
     assert (
         'SHUTDOWNCMD "/usr/bin/systemctl poweroff --check-inhibitors=no"' in directives
     )
+    # At 0, upsmon runs and never powers the host off, and its health check stays green.
+    assert "MINSUPPLIES 1" in directives
 
 
 def test_a_delay_below_the_blip_window_is_flagged():
@@ -258,7 +261,11 @@ def _run_watchdog(
     textfile_dir.mkdir()
     result = run(
         ["bash", str(script)],
-        env={"TEXTFILE_DIR": str(textfile_dir), "PATH": "/usr/bin:/bin"},
+        env={
+            "TEXTFILE_DIR": str(textfile_dir),
+            "CHECK_LIST": installed_check_list(tmp_path),
+            "PATH": "/usr/bin:/bin",
+        },
         stub_bin=stubs,
         check=True,
     )

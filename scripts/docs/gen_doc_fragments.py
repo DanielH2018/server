@@ -26,12 +26,10 @@ run a commit. When a fragment's content last changed is its git history.
 STATIC PARSING ONLY, like every generator here. Role defaults and the inventory are read
 through `lib.estate`, which parses the YAML and applies Ansible's precedence, and Python
 constants with `ast`, never by importing the rotation tool --
-it bootstraps sys.path and read the environment on import. There are two exceptions. The
-k8s Renovate stance comes from `scripts/dev/k8s_autodeploy_counts.py` and the `lib.k8s_roles`
-derivation it wraps, which only walk role directories and `yaml.safe_load` their defaults.
-The rotation registry comes from `rotation_tools.load_registry` and `secret_registry`, the
-leaves the rotation tool imports, which read nothing on import. Each is imported rather than
-re-derived, so the fragment and the tool cannot disagree.
+it bootstraps sys.path and read the environment on import. The one exception is the rotation
+cadences, which come from `rotation_tools.DEFAULT_TIER_DAYS`, a leaf the rotation tool imports
+that reads nothing on import. It is imported rather than re-derived, so the fragment and the
+tool cannot disagree.
 
 WHERE THE PIECES LIVE. `fragment_readers.py` parses the tree, `fragment_renderers.py` turns
 what a reader returned into markdown, and this file holds the seam: the source paths, the
@@ -55,25 +53,20 @@ Usage::
 """
 
 import re
-from collections import Counter
 from collections.abc import Callable
 
 from lib.json_types import as_object
 from pathlib import Path as _Path
 
-from dev.k8s_autodeploy_counts import autodeploy_stances
 from docs.fragment_readers import (
     container_udp_port,
 )
 from docs.fragment_renderers import (
-    render_autodeploy_coverage,
     DeadmanInputs,
     render_deadman_cadences,
-    render_etcd_offbox_retention,
     render_lan_addresses,
     render_longhorn_tiers,
     render_secret_tiers,
-    render_traefik_ports,
 )
 from docs.fragments_lib import (
     fragments_bridge,
@@ -100,16 +93,13 @@ from lib.repo_paths import (
 )
 from lib.service_tiers import resolved_tier_lists
 from renderer.renderer_lib.host_spec import ComponentFile, load_spec
-from secrets_mgmt.rotation_tools import DEFAULT_TIER_DAYS, load_registry
+from secrets_mgmt.rotation_tools import DEFAULT_TIER_DAYS
 
 SELF = "scripts/docs/gen_doc_fragments.py"
 DEFAULT_OUT_DIR = "docs/assets/generated/fragments"
 
-SECRET_REGISTRY = REPO / "secrets/secret_rotation.yml"
 OBSERVABILITY_ROLE = K8S_ROLES / "observability"
-TRAEFIK_ROLE = K8S_ROLES / "traefik"
 WAREHOUSE_FRESHNESS = K8S_ROLES / "airflow/files/dags/homelab_warehouse/freshness.py"
-K3S_SERVER_COMPONENT = REPO / "hosts" / "components" / "k3s-server" / "component.yml"
 PI_WIREGUARD_COMPONENT = REPO / "hosts/components/pi-wireguard/component.yml"
 
 
@@ -132,32 +122,6 @@ def _longhorn() -> tuple[str, list[str]]:
         "k8s/roles/longhorn-backup/defaults/main.yml",
         "k8s/roles/longhorn-reconcile/defaults/main.yml",
     ]
-
-
-def _autodeploy_coverage() -> tuple[str, list[str]]:
-    eligible, denied, not_declaring = autodeploy_stances()
-    return render_autodeploy_coverage(eligible, denied, not_declaring), [
-        "scripts/dev/k8s_autodeploy_counts.py",
-    ]
-
-
-def _etcd_offbox_retention() -> tuple[str, list[str]]:
-    spec = as_object(
-        yaml_fast.safe_load(K3S_SERVER_COMPONENT.read_text()), K3S_SERVER_COMPONENT.name
-    )
-    defaults = as_object(spec["defaults"], "k3s-server defaults")
-    config = as_object(defaults["k3s_server_config"], "k3s_server_config")
-    retention = int(str(config["etcd-snapshot-retention"]))
-    return render_etcd_offbox_retention(retention), [
-        str(K3S_SERVER_COMPONENT.relative_to(REPO))
-    ]
-
-
-def _traefik_ports() -> tuple[str, list[str]]:
-    d = Estate().role_vars(TRAEFIK_ROLE)
-    return render_traefik_ports(
-        d["traefik_k8s_http_port"], d["traefik_k8s_https_port"]
-    ), ["k8s/roles/traefik/defaults/main.yml"]
 
 
 def deadman_inputs(estate: Estate | None = None) -> DeadmanInputs:
@@ -226,21 +190,14 @@ def _lan() -> tuple[str, list[str]]:
 
 
 def _secrets() -> tuple[str, list[str]]:
-    return render_secret_tiers(
-        DEFAULT_TIER_DAYS,
-        Counter(e.tier for e in load_registry(SECRET_REGISTRY).entries.values()),
-    ), [
+    return render_secret_tiers(DEFAULT_TIER_DAYS), [
         "scripts/secrets_mgmt/rotation_tools.py:DEFAULT_TIER_DAYS",
-        "secrets/secret_rotation.yml",
     ]
 
 
 # name -> () -> (body, sources). The name is the file stem a page includes.
 FRAGMENTS: dict[str, Callable[[], tuple[str, list[str]]]] = {
     "longhorn-tiers": _longhorn,
-    "autodeploy-coverage": _autodeploy_coverage,
-    "etcd-offbox-retention": _etcd_offbox_retention,
-    "traefik-ports": _traefik_ports,
     "secret-tiers": _secrets,
     "deadman-cadences": _deadman,
     "lan-addresses": _lan,

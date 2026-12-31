@@ -5,11 +5,12 @@ Run: uv run pytest hosts/components/pi-wireguard/tests/test_pi_wireguard.py
 
 from pathlib import Path
 
+import _host_packages
 import pytest
+from _host_packages import installed_check_list
 from _shell_render import rendered_shell_text
 from lib.proc_testing import fake_bin, run
 from lib.repo_paths import REPO
-from renderer.renderer_lib import host as host_mode
 
 CHECK = rendered_shell_text("components", "pi-wireguard", "pi-wireguard-check.sh.j2")
 CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
@@ -49,6 +50,10 @@ case "$1" in
   genpsk) echo new-psk ;;
   pubkey) echo "public-of-$(cat)" ;;
   show) cat "$PI/$3" ;;
+  set)
+    [ ! -e "$PI/refuse" ] || { echo "Unable to modify interface" >&2; exit 1; }
+    echo "$*" >>"$PI/sets"
+    ;;
 esac
 """,
     "ip": 'case "$*" in *address*) cat "$PI/address" ;; *) cat "$PI/link" ;; esac\n',
@@ -78,6 +83,7 @@ class Pi:
             "WG_CONF": str(self.conf),
             "CHECK_LIB": str(CHECK_LIB),
             "TEXTFILE_DIR": str(self.root),
+            "CHECK_LIST": installed_check_list(self.root),
         }
         return run(list(argv), stub_bin=self.bin, env=env)
 
@@ -100,14 +106,14 @@ def pi(tmp_path) -> Pi:
 
 @pytest.fixture(scope="module")
 def device_script(tmp_path_factory) -> Path:
-    package = host_mode.render_host("daniel-pi0")
+    package = _host_packages.package("daniel-pi0")
     path = tmp_path_factory.mktemp("device") / "pi-wireguard-device"
     path.write_bytes(package.files["/usr/lib/homelab/pi-wireguard-device"][0])
     return path
 
 
-def test_a_config_equal_to_the_running_vpn_passes_and_prints_no_value(pi):
-    assert pi.check() == ([f"{f}: match" for f in FIELDS], "1")
+def test_a_config_equal_to_the_running_vpn_passes_and_prints_nothing(pi):
+    assert pi.check() == ([], "1")
 
 
 @pytest.mark.parametrize(
@@ -126,7 +132,7 @@ def test_each_field_that_differs_fails_the_check_and_is_named_alone(
 ):
     (pi.root / reported).write_text(value + "\n")
     printed, verdict = pi.check()
-    assert [x for x in printed if "differ" in x] == [f"{field}: differ"]
+    assert printed == [f"{field}: differ"]
     assert verdict == "0"
 
 
@@ -169,6 +175,33 @@ def test_removing_a_device_leaves_every_other_one_as_it_was(pi, device_script):
     assert "tablet  10.8.0.4/32" in listed.splitlines()
     done = pi.command("python3", str(device_script), "remove", "tablet")
     assert done.stdout.strip() == devices.strip()
+
+
+@pytest.mark.parametrize("refused", [False, True], ids=["cut off", "wg refuses"])
+def test_removing_a_device_cuts_it_off_the_running_interface_or_says_it_did_not(
+    pi, device_script, refused
+):
+    if refused:
+        (pi.root / "refuse").touch()
+    done = pi.command("python3", str(device_script), "remove", "one")
+    assert done.stdout.startswith("# Client: two")
+    sets = pi.root / "sets"
+    if refused:
+        assert done.returncode != 0
+        assert "one: still connected" in done.stderr
+    else:
+        assert done.returncode == 0, done.stderr
+        assert sets.read_text() == "set wg0 peer zz-one= remove\n"
+
+
+def test_the_last_device_is_cut_off_although_it_stays_in_the_list(pi, device_script):
+    server, _, _ = CONF.partition("\n\n")
+    only = pi.command("python3", str(device_script), "remove", "two").stdout
+    pi.conf.write_text(f"{server}\n\n{only}")
+    done = pi.command("python3", str(device_script), "remove", "one")
+    assert (done.returncode, done.stdout) == (1, "")
+    assert "cut off" in done.stderr
+    assert (pi.root / "sets").read_text().endswith("set wg0 peer zz-one= remove\n")
 
 
 @pytest.mark.parametrize("argv", [("add", "one"), ("remove", "three"), ("add", "a\nb")])

@@ -47,9 +47,9 @@ files or deploy. You are read-only.
   - Known trap: Pi-hole answers **AAAA `::`** per query type, which wedges grpc-go clients on
     `.local` names — they must dial the VIP with authority/SNI overrides.
 - **CrowdSec/WAF:** a banned IP gets 403s at Traefik. The engine runs in-cluster, fed by
-  an agent sidecar in the traefik and authelia pods. Authenticated remote addresses are
-  allowlisted by `k8s/roles/crowdsec/files/remote_allowlist.py`.
-  RFC1918 / the WG gateway are exempt by design. Don't flag the allowlist as WAF-weakening.
+  an agent sidecar in the traefik pod. The home public addresses are
+  allowlisted by `k8s/roles/crowdsec/files/home_allowlist.py`.
+  RFC1918 / the WG gateway are exempt by design. Don't flag either as WAF-weakening.
   Note burst-testing a **public** hostname can self-ban the homelab's own IPv6 — burst
   `.local` names instead.
 - **qBittorrent is special:** it binds to `wg0` (Mullvad). If unbound, Mullvad's kill-switch
@@ -73,9 +73,8 @@ files or deploy. You are read-only.
 - `dig +short <host>` / `getent hosts <host>` — confirm which side of split-horizon resolved.
 - `rootq ufw` / `rootq nft` on the node you run on, or `ssh daniel-server rootq ufw` from
   daniel-box — the firewall path on a cluster node, through the read-only root reader
-  (`docs/claude/claude-tooling.md`). A session running as the `claude` agent user runs
-  `rootq-socket ufw` instead. The Pi has no rootq, so its firewall rules have no read
-  path: name that check in the report.
+  (`docs/claude/claude-tooling.md`). A session running as the `claude` agent user has no rootq,
+  and the Pi has none either. In both cases, name that check in the report.
 
 ## Method
 

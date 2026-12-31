@@ -73,7 +73,7 @@ class _NoDigestMirror(_Mirror):
 
 def _serve(handler: type[BaseHTTPRequestHandler]) -> Iterator[str]:
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{server.server_address[1]}"
     server.shutdown()
@@ -193,10 +193,9 @@ def test_both_not_reporting_rules_carry_the_scripts_deadline(dirs, mirror):
         for r in group["rules"]
         if r.get("alert") == "GhcrMirrorPullNotReporting"
     ]
-    assert len(exprs) == 2
-    for expr in exprs:
-        assert re.findall(r"> (\d+)", expr) == [deadline]
-        assert re.findall(r"\[(\d+)s\]", expr) == [deadline]
+    [expr] = exprs
+    assert re.findall(r"> (\d+)", expr) == [deadline]
+    assert re.findall(r"\[(\d+)s\]", expr) == [deadline, deadline]
 
 
 def test_the_daemonset_reads_the_tag_nut_renders_and_the_exporter_reads_its_file():

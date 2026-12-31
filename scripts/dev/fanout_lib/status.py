@@ -57,6 +57,24 @@ NEXT_STEP = {
 # The same, for a PR ruled eligible, and for one with no ruling or one `reason_of` does not name.
 ELIGIBLE_STEP = "{land}"
 UNRULED_STEP = "read its body and its review comment for an operator step, then {land}"
+# The next step for a state that no ruling and no final line explains, ending its status line.
+STUCK_STEP = {
+    BatchState.NO_PR: (
+        "nothing sends the agent back to work: finish the batch by hand, or run "
+        "`place abandon`, which discards its commits"
+    ),
+    BatchState.NO_REPORT: (
+        "check GitHub for its work before you place its issues again; a PR it left open "
+        "may be unreviewed, so read the diff before `land.sh`"
+    ),
+    BatchState.NO_VERDICT: "land its PR with `land.sh`, as `claude` for a `claude` batch",
+    BatchState.FAILED: (
+        "read .fanout/stderr.log in its worktree, then finish the batch by hand or run "
+        "`place abandon`; a PR from a unit killed before its review ended is unreviewed, "
+        "and `place resume` runs nothing for it until you have read the diff and run "
+        "`land.sh`"
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -227,10 +245,10 @@ def parse_status(batches: Sequence[Batch], stdout: str) -> list[BatchStatus]:
             named = final_state(_section(body, "report"))
             if named:
                 # Tested first, so a blocker line wins whatever URL follows it: the review hold ends
-                # on the full PR URL, which reads as `done` on daniel-server. `m` still fills the PR
-                # url below.
+                # on the full PR URL, which reads as `done` for a batch that does not land. `m`
+                # still fills the PR url below.
                 state = named
-            elif m and lands(b.host, b.repo, b.account) and not landed:
+            elif m and lands(b.repo, b.account) and not landed:
                 # Any other batch stops at the PR, so its PR URL is the finish; here a PR URL only
                 # means `gh pr create` returned.
                 state = BatchState.NO_VERDICT
@@ -394,6 +412,8 @@ def status_line(
         line += f" no merged PR for {branch}"
     elif state == BatchState.NO_VERDICT:
         line += " — land.sh printed no VERDICT"
+    if state in STUCK_STEP:
+        line += f"; next: {STUCK_STEP[state]}"
     if s.throttled:
         # The unit still holds its reservation, so it stays `running`; it needs a hand all the same.
         return line, FANOUT_PLACE_FAILED
@@ -449,6 +469,8 @@ def landing_step(step: str, pr: str, account: Account) -> str:
     return step.format(land=how)
 
 
+# DECIDED: `status` reads the ruling the timer recorded and never evaluates
+# `autoland.problems`, which costs one more GitHub call on every `status` and `cc-wait` poll.
 def with_ruling(
     s: BatchStatus, ruling: str | None, account: Account = OWN
 ) -> BatchStatus:
@@ -463,6 +485,8 @@ def with_ruling(
     Returns:
         `landed` when GitHub holds the PR as merged, else `needs-input` naming the next step:
         nothing lands such a PR by itself.
+
+    The ruling is as old as the timer's newest pass, ten minutes at most.
     """
     if s.merged:
         return dataclasses.replace(s, state=BatchState.LANDED)
@@ -492,7 +516,7 @@ def _stopped_at_pr(b: Batch, s: BatchStatus) -> bool:
     """
     return (
         b.repo == SERVER
-        and not lands(b.host, b.repo, b.account)
+        and not lands(b.repo, b.account)
         and s.state == BatchState.DONE
         and bool(s.pr_url)
         and not VERDICT.search(s.final_text)

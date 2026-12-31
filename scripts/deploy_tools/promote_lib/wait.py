@@ -122,6 +122,10 @@ READ_ERRORS = (WaitReadError, forge.ForgeError)
 
 # At most 240 GitHub calls an hour, well inside a token's 5,000.
 POLL_S = 30
+# The poll once only the soak's verdict is missing, so a landing reads it soon after it posts.
+# A verdict that does not arrive within `SOAK_POLL_FOR_S` is waited for at the plain poll.
+SOAK_POLL_S = 10
+SOAK_POLL_FOR_S = 5 * 60
 
 # The promote timeout from the chained derivation for a one-tag bundle that substitutes when a
 # rotation changes `cluster-vars` too. `_TAGS_S` is the tags' share: cluster-vars 10m, one requeue
@@ -152,6 +156,8 @@ UNREADABLE_CAUSE = "gate-unreadable"
 SOAK_CAUSE = "soak-failed"
 SOAK_CONTEXT = "flux/soak"
 SOAK_FAILED_STATES = frozenset({"failure", "error"})
+# `_soak_state`'s answers for a verdict that has not arrived yet.
+SOAK_MISSING_STATES = frozenset({"no status", "pending"})
 # Prints the services a failed soak named; the renderer labels the soak Job's pod `app: soak`.
 SOAK_READ = (
     "kubectl -n flux-system get pods -l app=soak -o "
@@ -177,6 +183,7 @@ class WaitReads:
             `sha-<commit>` tag is published, or None when none is within ANCESTOR_WALK_MAX.
         in_flight: the commit `prod` names while its digest differs from `last-good`'s, the
             state `decide` waits on, or None when the two agree or neither exists.
+        last_good: the commit `last-good` names, the newest one `verify` passed.
         soak: the state of the newest `flux/soak` status on commit R, or None when R has
             none.
         reboot_window: `(seconds left, end)` while inside the reboot's no-promotion window.
@@ -190,6 +197,7 @@ class WaitReads:
     digests: Callable[[str], object | None]
     published_ancestor: Callable[[str], str | None]
     in_flight: Callable[[], str | None]
+    last_good: Callable[[], str]
     soak: Callable[[str], str | None]
     reboot_window: Callable[[], tuple[int, datetime] | None]
     sleep: Callable[[float], None]
@@ -432,6 +440,23 @@ def _pending(
     return pending, revision
 
 
+def _broken_before(
+    reads: WaitReads, merge: str, cs: ChangedSet, unready: set[str]
+) -> set[str]:
+    """`unready` when each of it only depends on what M changed and `last-good` covers M.
+
+    `verify` does not wait on a dependent that already failed on `prod`'s commit, so once it has
+    passed M, such a dependent is all that can still read unready. No later poll changes that.
+    The registry is asked only when nothing else is left to wait on.
+    """
+    if cs.widened or not unready or not unready <= cs.names - cs.direct:
+        return set()
+    try:
+        return unready if reads.is_ancestor(merge, reads.last_good()) else set()
+    except READ_ERRORS:
+        return set()
+
+
 def land_wait(
     reads: WaitReads,
     merge: str,
@@ -470,6 +495,7 @@ def land_wait(
     window_seen = False
     # The earlier commit last read in flight, and when it was first read so.
     earlier, earlier_since = "", 0.0
+    soak_fast_until: float | None = None
     expected = _Expected(reads, merge)
     widened = ""
     progress = OnChange(lambda line: print(f"  promotion wait: {line}", flush=True))
@@ -477,6 +503,7 @@ def land_wait(
     tags = own = sorted(set(services))
     while True:
         line = ""
+        soak_only = False
         try:
             items = reads.kustomizations()
         except KubectlSetupError as err:
@@ -512,12 +539,16 @@ def land_wait(
             names -= removed
             pending = [(name, why) for name, why in pending if name not in removed]
             tags = [tag for tag in tags if tag not in removed]
+            unready = {name for name, _ in pending}
+            broken = _broken_before(reads, merge, cs, unready)
+            pending = [(name, why) for name, why in pending if name not in broken]
             on_ready(len(names) - len(pending), len(names))
             waiting = grouped(pending, noun="Kustomization")
             if SOAK in cs.names:
                 deadline = max(deadline, started + soak_deadline_s(items))
             if not pending and not all_paused and SOAK in cs.names:
                 soak = _soak_state(reads, revision)
+                soak_only = soak in SOAK_MISSING_STATES
                 no_verdict = (
                     _soak_no_verdict(reads, revision)
                     if soak in SOAK_FAILED_STATES
@@ -543,9 +574,15 @@ def land_wait(
                     if removed
                     else ""
                 )
+                if broken:
+                    gone += (
+                        f"; {', '.join(sorted(broken))} was broken before this merge, and "
+                        "the promotion passed without it"
+                    )
                 return WaitResult(
                     WaitVerdict.SETTLED,
-                    detail=f"{len(names)} Kustomizations applied {revision[:8]}{gone}",
+                    detail=f"{len(names) - len(broken)} Kustomizations applied "
+                    f"{revision[:8]}{gone}",
                     revision=revision,
                     widened=widened,
                     suspended=tuple(paused),
@@ -608,7 +645,10 @@ def land_wait(
                 widened=widened,
                 tags=tuple(tags),
             )
-        reads.sleep(poll_s)
+        if soak_only and soak_fast_until is None:
+            soak_fast_until = now + SOAK_POLL_FOR_S
+        fast = soak_only and soak_fast_until is not None and now < soak_fast_until
+        reads.sleep(min(SOAK_POLL_S, poll_s) if fast else poll_s)
 
 
 def soak_deadline_s(items: list[dict]) -> int:

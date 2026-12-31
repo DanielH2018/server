@@ -30,7 +30,7 @@ the site says how the thing works today, and links here for the reason.
 | [Game Servers Are Started from the Deploy Page](0033-game-server-replicas-are-runtime-state.md) | The deploy page starts and stops a game server, and git does not record which are running | 2026-11-14 |
 | [A GitHub API Budget per Session](0034-github-quota-is-budgeted-per-session-in-the-wrappers.md) | Each Claude session gets a share of the GitHub API quota | 2026-11-14 |
 | [No Turn Limit for Two Claude Agents](0035-skeptic-and-implementer-carry-no-maxturns.md) | The skeptic and implementer agents carry no turn cap | 2026-11-14 |
-| [The Ansible Folder Is Renamed](0030-the-ansible-tree-is-renamed-for-what-it-holds.md) | The `ansible/` folder is renamed for what it holds: `k8s/`, `hosts/` and `estate/` | 2026-11-13 |
+| [The Ansible Folder Is Renamed](0030-the-ansible-tree-is-renamed-for-what-it-holds.md) | The `ansible/` folder is split into `k8s/`, `secrets/` and `tests/`. [Variables Live with What They Describe](0042-each-variable-lives-with-what-it-describes.md) changes part of it | 2026-11-13 |
 | [One Check per Kind of Fact](0031-each-kind-of-fact-has-one-stateless-detector.md) | Each kind of documented fact has one home and one stateless detector | 2026-11-13 |
 | [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) | Each host is configured by its own package, and Ansible is gone | 2026-11-12 |
 | [A Limited Jinja for Templates](0028-the-renderer-supports-a-closed-jinja-subset.md) | The renderer accepts a fixed list of Jinja features and refuses the rest | 2026-11-06 |
@@ -81,7 +81,6 @@ Some decisions were worked out at length first. These documents hold that eviden
 | [Longhorn Backup Tiers](background/longhorn-backup-tiering.md) | [Daily Backups to R2, Weekly to B2](0007-backup-tiering-r2-daily-b2-weekly.md), [16 MiB Longhorn Blocks](0008-16-mib-longhorn-blocks.md), [Locked Backup Buckets](0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) |
 | [NetworkPolicy default-deny](background/networkpolicy-default-deny.md) | [Pods Refuse Traffic by Default](0009-networkpolicy-default-deny-ingress.md) |
 | [Where Variables Live](background/variable-layout-migration.md) | [Variables Live with What They Describe](0042-each-variable-lives-with-what-it-describes.md) |
-| `docs/internal/renderer-options-comparison.md` | [Python Builds the Cluster Manifests](0046-python-builders-render-the-cluster-manifests.md) |
 | [Argo and Flux evaluation](../archive/gitops-argo-flux-evaluation.md) | [A Homemade Deployer over Argo CD and Flux](0010-pull-based-gitops-over-argo-and-flux.md) |
 | [Self-hosted runner spike](../archive/self-hosted-runner-spike.md) | [CI Only on GitHub's Runners](0018-the-repository-stays-public-and-ci-stays-hosted.md) |
 
@@ -122,23 +121,15 @@ marker could carry goes stale without failing, so it has another home:
 A longer marker fails `tests/repo/ratchets/test_allowlist_ratchets.py`, in every tracked file but
 Markdown. `tests/repo/long_rulings_allowlist.txt` lists the files that still hold longer ones.
 
-To read the evidence behind a line, run `why.py`. It searches history for the marker's opening
-words, so it finds the first commit after a file moved, where `git blame` stops at the move:
-
-```bash
-uv run python scripts/dev/why.py k8s/roles/netpol-baseline/builder.py:300
-```
+To read the evidence behind a marker, get its line with `rg -n "DECIDED:" <file>`, then run
+`uv run python scripts/dev/why.py <file>:<line>`. It searches history for the marker's opening
+words, so it finds the first commit after a file moved, where `git blame` stops at the move. When
+another ruling opens with the same words, it prints that commit as well as the line's own.
 
 To shorten a marker, cut its end and keep its opening words, or that search loses it.
 
-Cite a marker by its text, not its line. This command finds the live example wherever it lands:
-
-```bash
-git grep -n 'DECIDED:' -- hosts scripts
-```
-
-The marker it finds reads `the lock order is server-deploy-all.lock first … then each service's
-own lock in sorted order.`
+Cite a marker by its text, not its line. This finds one wherever it stands:
+`git grep -n 'a routed entry is gated unless it records why not' -- scripts`.
 
 A marker is a prior, not a verdict. Contradict one with new evidence at a cited `file:line`, and
 name the marker you are contradicting. The marker is what carries the decision to the agent that

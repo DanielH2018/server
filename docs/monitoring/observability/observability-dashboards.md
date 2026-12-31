@@ -33,7 +33,8 @@ one compact view of host totals beside per-container usage.
 - CPU and memory select `container!=""` and group by `namespace, pod, container`. Do not group on
   `name`, which kubelet's cAdvisor sets to a containerd ID hash.
 - Network selects `container="", pod!=""` and groups by `namespace, pod`, because the network
-  namespace belongs to the pod sandbox.
+  namespace belongs to the pod sandbox. It leaves out each pod on the host's network
+  (`kube_pod_info{host_network="true"}`), because such a pod reports the whole host's traffic.
 - The host panels read node_exporter (`job=~"$server"`), because cAdvisor's `id="/"` network series
   counts a packet several times.
 
@@ -102,7 +103,7 @@ All three leave a healthy pod, a passing `-m ui` suite and a blank panel.
 - **A ported board's label names are not this cluster's.** CrowdSec here exports no `machine` label.
   A `label_values(up, machine)` variable that returns nothing interpolates empty into every panel.
   The boards key on `instance`, and no CrowdSec job attaches a `node` label.
-- **`[1m]` against a 1-minute scrape returns nothing.** Every application job here sets
+- **`[1m]` against a 1-minute scrape returns nothing.** Every job scrapes at the global
   `scrape_interval: 1m` (`k8s/roles/observability/templates/config/prometheus.yml.j2`), so a
   `rate()` or `increase()` over `[1m]`, or over `$__interval`, sees one sample.
     - **For a rate, use `$__rate_interval`,** which Grafana derives from the datasource's
@@ -187,8 +188,10 @@ it:
    settings file's mtime and the collector's start time:
 
    ```bash
-   kubectl -n observability get pod -l app=otel-collector -o jsonpath='{.items[0].status.startTime}'
+   kubectl -n observability get pod -l app=otel-collector -o custom-columns=NODE:.spec.nodeName,START:.status.startTime
    ```
+
+   Read the row of the host the session runs on.
 
 2. **An idle session emits only `claude_code.session.count`.** It is re-sent every export interval,
    so the collector's accepted-points counter climbs while carrying nothing useful.
@@ -221,11 +224,12 @@ otelq metric 'group by (__name__) ({__name__=~"claude.*"})' --rows
 ```
 
 `otelq` ships with the workstation dotfiles, not with this role. On a host without it, curl the
-ClusterIPs. `k8s/roles/observability/defaults/main.yml` pins the Loki, Prometheus and Tempo
-addresses. The collector's can change if its Service is recreated, so resolve it first:
+addresses. `k8s/roles/observability/defaults/main.yml` pins those of Loki, Prometheus and Tempo. The
+collector has no Service and runs one pod per node, so take the IP of the pod on the host that ran
+the probe:
 
 ```bash
-kubectl -n observability get svc -o custom-columns=NAME:.metadata.name,IP:.spec.clusterIP
+kubectl -n observability get pod -l app=otel-collector -o wide
 ```
 
 ```bash

@@ -82,3 +82,16 @@ def test_the_live_packages_ship_the_named_timers_to_the_hosts_that_run_them():
         "daniel-server",
     }
     assert hosts["homelab-worktree-sweep.timer"] == {"daniel-box", "daniel-server"}
+
+
+def test_a_timer_two_components_ship_is_traced_to_the_one_each_host_lists():
+    sources = {
+        t.host: t.source.split("/")[2]
+        for t in p.package_timers()
+        if t.unit == "homelab-wired-gateway.timer"
+    }
+    assert sources == {
+        "daniel-box": "k3s-server",
+        "daniel-server": "package.yml",
+        "daniel-pi5": "package.yml",
+    }

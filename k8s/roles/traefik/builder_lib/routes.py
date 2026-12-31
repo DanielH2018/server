@@ -71,8 +71,8 @@ def service(ctx: Context) -> Manifest:
             "namespace": ctx["k8s_namespace"],
             "annotations": {
                 # Prefix metallb.io/, not deprecated metallb.universe.tf/: it claims the VIP from
-                # the pool. A wrong key is silent: it auto-assigns;
-                # TraefikIngressAddressNotPinned checks the result.
+                # the pool. A wrong key is silent: it auto-assigns; the edge self-check probe
+                # dials the VIP and checks the result.
                 "metallb.io/loadBalancerIPs": ctx["k3s_metallb_ingress_vip"]
             },
         },

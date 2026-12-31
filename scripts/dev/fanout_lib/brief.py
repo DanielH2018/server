@@ -26,7 +26,7 @@ from dev.findings_lib.issue_model import (
 )
 from lib.inventory_lists import LANDING_HOST
 
-# `land.sh` runs on the landing host, so only batches placed there land.
+# The host whose journal and landing lock every landing shares.
 LANDS = LANDING_HOST
 # The launch gate refuses any other label: this repo is public, so an unlabelled issue is text an
 # arbitrary account wrote, read by an agent under `--permission-mode auto`.
@@ -123,14 +123,14 @@ def _snapshot_root(batch: str, target: Target) -> str:
     return f"{_worktree_path(batch, target)}/.fanout/server"
 
 
-def lands(host: str, repo: str, account: Account) -> bool:
-    """Whether a batch in `repo` that runs as `account` on `host` lands its own PR, whatever it changes.
+def lands(repo: str, account: Account) -> bool:
+    """Whether a batch in `repo` that runs as `account` lands its own PR, whatever it changes.
 
-    Only the operator's batches of this repo on the landing host do. `land.sh` serves this
+    Only the operator's batches of this repo do, on either host. `land.sh` serves this
     repo alone, and another repo lands through its own tooling, run by the orchestrator. Every
     other batch of this repo lands only a PR `review_ci.pipeline_lands` passes.
     """
-    return repo == SERVER and host == LANDS and not account.prefix
+    return repo == SERVER and not account.prefix
 
 
 def fence_for(text: str) -> str:
@@ -184,7 +184,7 @@ For `needs-manual-apply`, do exactly one of these two things, never neither:
   printed, verbatim. Then list that issue number under a `MANUAL APPLY PENDING` heading in your
   final report.
 
-A verdict that is none of `settled`, `intended-outage`, `deferred` and `nothing-to-deploy`, with no
+A verdict that is none of `settled`, `deferred` and `nothing-to-deploy`, with no
 `MANUAL APPLY PENDING` heading and no rotation, leaves the pending change in prose only, which
 nothing tracks.
 """
@@ -207,10 +207,9 @@ def drafts_pr(target: Target) -> bool:
     review runs, so CI on the first push was wasted: from 2026-10-16 to 2026-10-18, 27 PR runs
     were cancelled by such a push, and 50 more finished on a head such a push replaced.
     After a completed review, `review_ci.land_draft` lands the draft unless `operator_hold.hold`
-    holds it or `review_ci.pipeline_lands` leaves it. A PR held for a
-    person (`Record.person_lands`) stays a draft until that person's `land.sh`, and
-    `review_ci.ready_gate` marks any other PR ready. Another repo's CI does not
-    skip drafts, so a draft there would save no run.
+    holds it or `review_ci.pipeline_lands` leaves it. A PR the pipeline does not land
+    (`Record.person_lands`) stays a draft until a person's `land.sh`. Another repo's CI does
+    not skip drafts, so a draft there would save no run.
     """
     return target.is_server
 
@@ -219,8 +218,8 @@ def _review_landing(target: Target) -> str:
     create = "`gh pr create --draft`" if drafts_pr(target) else "`gh pr create`"
     draft = (
         "\nThe PR stays a draft, with no CI, until the review and its fix round are done. Do "
-        "not mark it ready: the pipeline does, or lands the draft, so no CI run is spent on a "
-        "head the review replaces.\n"
+        "not mark it ready: its landing does, so no CI run is spent on a head the review "
+        "replaces.\n"
         if drafts_pr(target)
         else ""
     )
@@ -436,7 +435,7 @@ def _continuing(pr: OpenPr, branch: str, target: Target) -> str:
     )
     undraft = (
         f"\nThe PR is not a draft, so every push starts CI. Run `gh pr ready {number} --undo` "
-        "before your first push; the pipeline marks it ready after the review.\n"
+        "before your first push; its landing marks it ready.\n"
         if drafts_pr(target) and not pr.draft
         else ""
     )
@@ -471,10 +470,7 @@ def _own_branch(branch: str, continuing: bool) -> str:
             f"the first push is\n`git push -u origin {branch}`, and the PR command carries "
             f"`--head {branch}`."
         )
-    return (
-        f"{use}\nA push or a PR to any other branch is refused: a PR on another branch skips "
-        "this batch's review and landing."
-    )
+    return f"{use}\nA PR on another branch skips this batch's review and landing."
 
 
 def render_brief(

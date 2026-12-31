@@ -18,7 +18,6 @@ WRITABLE_PATHS = MappingProxyType(
     {
         "crowdsec": ("crowdsec", CROWDSEC_WRITABLE_PATHS),
         "traefik": ("crowdsec-agent", CROWDSEC_WRITABLE_PATHS),
-        "authelia": ("crowdsec-agent", CROWDSEC_WRITABLE_PATHS),
         # /run: the image's own is node-owned, and s6's preinit exits 111 when it cannot chown
         # it. A root-owned emptyDir leaves nothing to chown.
         "karakeep": (
@@ -26,8 +25,6 @@ WRITABLE_PATHS = MappingProxyType(
             frozenset({"/tmp", "/app/apps/web/.next/cache", "/run"}),
         ),
         "karakeep-meilisearch": ("meilisearch", frozenset({"/tmp"})),
-        # /tmp holds the liveness stamp, so the probe kills a pod without it.
-        "karakeep-time-tagger": ("time-tagger", frozenset({"/tmp"})),
         # A missing fontconfig cache only logs, and rescans the font tree on every start.
         "karakeep-chrome": ("chrome", frozenset({"/tmp", "/var/cache/fontconfig"})),
         # The entrypoint appends the admin to local.d/docker.ini under `set -e`.
@@ -38,6 +35,8 @@ WRITABLE_PATHS = MappingProxyType(
         # npm caches under /home/node/.npm; SQLite's VACUUM copies the database to /tmp.
         "n8n": ("n8n", frozenset({"/home/node", "/tmp"})),
         "n8n-runners": ("n8n-runners", frozenset({"/home/runner", "/tmp"})),
+        # The image saves the login in /config/auth.yaml. Without it the page offers set-up.
+        "peanut": ("peanut", frozenset({"/config"})),
         # The script starts with `mktemp /tmp/...`, and `land.sh` never runs it.
         "longhorn-restore-drill": ("longhorn-restore-drill", frozenset({"/tmp"})),
     }

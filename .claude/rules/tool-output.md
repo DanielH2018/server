@@ -32,7 +32,7 @@ below.
    (`flux_wait.py`). A reader takes a logfmt field by name, so a new field goes at the end
    and no field is renamed. Grade on an
    exit code or that line, never on a sentence's wording. Rewording a message must not change
-   what a caller decides: `detach_notify` once matched health's prose, and a reworded line
+   what a caller decides: the landing's health gate once matched health's prose, and a reworded line
    could have read a failed deploy as skipped.
 
 Two smaller rules:

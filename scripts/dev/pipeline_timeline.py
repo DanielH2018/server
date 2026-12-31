@@ -88,20 +88,21 @@ import shlex
 import statistics
 import subprocess
 import sys as _sys
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 
 from deploy_tools.land_lib.outcome import Verdict
+from dev.ci_failures import runs_in_range
 from dev.ci_slot_cost import JobTimes, job_times, read_jobs
 from dev.fanout_lib import lander_read, operator_waits
 from dev.fanout_lib.account import AGENT, AGENT_HOSTS
 from dev.fanout_lib.ci_reruns import NO_RERUN, rerun_fields, rerun_line
 from dev.fanout_lib.review.api import RECORD_NAME, SAVED_FORMAT
 from dev.fanout_lib.stops import load_stops, stop_lines
-from lib.cli_help import ArgumentParser, answer_help
+from lib.cli_help import ArgumentParser, answer_help, warn
 from lib.gh import gh_json
 from lib.ssh import ssh_command
 
@@ -123,6 +124,8 @@ PULL_TIMEOUT_S = 120
 LEDGER_TAG = "landing-annotation"
 # How far before --since an issue may have been filed and still be joined to a PR after it.
 ISSUE_LOOKBACK = timedelta(days=21)
+# The most rows GitHub answers one search with.
+SEARCH_CAP = 1000
 GAPS = ("issue_to_batch", "batch_to_pr", "pr_to_land", "land_to_merge", "merge_to_done")
 
 _JOURNAL_LINE = re.compile(r"^(?P<ts>\d+(?:\.\d+)?) \S+ \S+: (?P<msg>.*)$")
@@ -257,6 +260,22 @@ def ci_by_branch(runs: list[WorkflowRun]) -> dict[str, dict]:
             row["ci_runs"] += 1
             row["first_ci"] = row["first_ci"] or run.conclusion
     return out
+
+
+def ci_runs(
+    prs: list[dict],
+    today: date,
+    read: Callable[..., list[WorkflowRun]] = runs_in_range,
+) -> list[WorkflowRun]:
+    """Every CI run since the oldest of `prs` was opened.
+
+    `gh run list` answers with 1,000 runs at most and says nothing of the rest, so this reads
+    the range in windows below that.
+    """
+    if not prs:
+        return []
+    oldest = min(datetime.fromisoformat(str(pr["createdAt"])) for pr in prs)
+    return read(oldest.date(), today, workflow=CI_WORKFLOW)
 
 
 def read_job_times(run_id: int) -> JobTimes:
@@ -590,11 +609,7 @@ def main(argv: list[str] | None = None) -> int:
         "--search", f"merged:>={args.since}",
         "--json", "number,title,createdAt,mergedAt,headRefName,body",
     ))  # fmt: skip
-    ci = ci_by_branch([WorkflowRun.parse(run) for run in _objects(gh_json(
-        "run", "list", "--workflow", CI_WORKFLOW, "--event", "pull_request",
-        "--limit", "5000", "--created", f">={(since - ISSUE_LOOKBACK).date().isoformat()}",
-        "--json", "databaseId,headBranch,conclusion,createdAt",
-    ))])  # fmt: skip
+    ci = ci_by_branch(ci_runs(prs, datetime.now(UTC).date()))
     jobs: dict[int, JobTimes] = {}
     if not args.no_ci_jobs:
         wanted = {
@@ -611,6 +626,10 @@ def main(argv: list[str] | None = None) -> int:
         "--search", f"created:>={(since - ISSUE_LOOKBACK).date().isoformat()}",
         "--json", "number,createdAt",
     ))  # fmt: skip
+    if len(issues) == SEARCH_CAP:
+        warn(
+            f"GitHub listed {SEARCH_CAP} issues and no more, so older ones are missing"
+        )
     landings = parse_landings(_journal_lines("-t", LEDGER_TAG, since=args.since))
     holds = parse_holds(lander_journal(args.since))
     directories = [REVIEW_DIR]

@@ -21,7 +21,7 @@ Job census in `scripts/renderer/tests/_job_census.py` reads the directory like a
 
 Each claim's namespace is the namespace of the PersistentVolumeClaim `<tag>` renders under that
 name. A snapshot claim the tag renders no PVC for fails the render, as does a snapshot name
-that could pass Longhorn's 63-byte delete limit.
+longer than `NAME_LIMIT`.
 """
 
 import json
@@ -31,6 +31,8 @@ from dataclasses import dataclass
 from lib.tag_kinds import SNAPSHOT
 from pathlib import Path
 
+from renderer.builders import rbac as rbac_shapes
+from renderer.renderer_lib.digest_job import NOBODY
 from renderer.renderer_lib.manifest_yaml import dump, dump_all
 
 from lib import yaml_fast
@@ -56,8 +58,12 @@ from renderer.renderer_lib.prepull import pod_specs
 SCRIPT = JOB_FILES / "flux_snapshot.py"
 SNAPSHOT_DEFAULTS = K8S_ROLES / "volume-snapshot" / "defaults" / "main.yml"
 MOUNT = "/opt/snapshot"
-# Longhorn's delete webhook refuses a longer snapshot name through every route.
+# The longest valid label value. Longhorn before v1.13.1 refused to delete a longer name.
 NAME_LIMIT = 63
+# On a workload's own metadata: a version that decides what the app's data looks like and that no
+# image names, such as a plugin its start script pins. `promote` resets no failed revision that
+# changes it.
+DATA_VERSION = "homelab/data-version"
 # `%Y%m%d%H%M%S`, the token the Job appends at run time.
 TOKEN_WIDTH = 14
 # Below the Kustomization's `timeout`, so the Job fails with its own message before Flux reports a
@@ -213,23 +219,6 @@ def snapshot_claims(
     }
 
 
-def _binding(kind: str, name: str, namespace: str | None) -> dict:
-    meta = {"name": name} | ({"namespace": namespace} if namespace else {})
-    return {
-        "apiVersion": "rbac.authorization.k8s.io/v1",
-        "kind": f"{kind}Binding",
-        "metadata": meta,
-        "roleRef": {
-            "apiGroup": "rbac.authorization.k8s.io",
-            "kind": kind,
-            "name": name,
-        },
-        "subjects": [
-            {"kind": "ServiceAccount", "name": name, "namespace": FLUX_NAMESPACE}
-        ],
-    }
-
-
 def rbac(tag: str, claims: Iterable[str]) -> list[dict]:
     """The ServiceAccount `snapshot-<tag>` and the grants `flux_snapshot.py` uses, no more.
 
@@ -257,45 +246,28 @@ def rbac(tag: str, claims: Iterable[str]) -> list[dict]:
             }
         ],
     }
-    docs: list[dict] = [
-        {
-            "apiVersion": "v1",
-            "kind": "ServiceAccount",
-            "metadata": {"name": name, "namespace": FLUX_NAMESPACE},
-        }
-    ]
+    holder = (name, FLUX_NAMESPACE)
+    docs: list[dict] = [rbac_shapes.account(name, FLUX_NAMESPACE)]
     for namespace, held in sorted(rules.items()):
-        docs.append(
+        docs += rbac_shapes.grant(name, held, holder, namespace=namespace)
+    docs += rbac_shapes.grant(
+        name,
+        [
             {
-                "apiVersion": "rbac.authorization.k8s.io/v1",
-                "kind": "Role",
-                "metadata": {"name": name, "namespace": namespace},
-                "rules": held,
-            }
-        )
-        docs.append(_binding("Role", name, namespace))
-    docs.append(
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "ClusterRole",
-            "metadata": {"name": name},
-            "rules": [
-                {
-                    "apiGroups": [""],
-                    "resources": ["persistentvolumeclaims"],
-                    "resourceNames": sorted(claims),
-                    "verbs": ["get"],
-                },
-                # Longhorn generates a PV's name, so this grant cannot be narrowed.
-                {
-                    "apiGroups": [""],
-                    "resources": ["persistentvolumes"],
-                    "verbs": ["get"],
-                },
-            ],
-        }
+                "apiGroups": [""],
+                "resources": ["persistentvolumeclaims"],
+                "resourceNames": sorted(claims),
+                "verbs": ["get"],
+            },
+            # Longhorn generates a PV's name, so this grant cannot be narrowed.
+            {
+                "apiGroups": [""],
+                "resources": ["persistentvolumes"],
+                "verbs": ["get"],
+            },
+        ],
+        holder,
     )
-    docs.append(_binding("ClusterRole", name, None))
     return docs
 
 
@@ -374,12 +346,7 @@ def snapshot_files(
                     "serviceAccountName": base,
                     "restartPolicy": "Never",
                     "enableServiceLinks": False,
-                    "securityContext": {
-                        "runAsNonRoot": True,
-                        "runAsUser": 65534,
-                        "runAsGroup": 65534,
-                        "seccompProfile": {"type": "RuntimeDefault"},
-                    },
+                    "securityContext": dict(NOBODY),
                     "containers": [
                         {
                             "name": "snapshot",

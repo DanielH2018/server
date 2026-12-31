@@ -1,4 +1,4 @@
-"""The authenticated-app whitelist names routers the render really produces, and both agents load it.
+"""The authenticated-app whitelist names routers the render really produces, and the agent loads it.
 
 The whitelist's expressions match Traefik router names, which Traefik derives from each
 IngressRoute's namespace, name and match. A renamed route or a changed match moves the name,
@@ -9,18 +9,18 @@ What this does NOT prove: that CrowdSec evaluates the expressions as intended. T
 `cscli explain` over real access-log lines, recorded in the PR that added the file.
 """
 
+import hashlib
 import re
 
 import yaml
 from _k8s_render import rendered_role_docs, rendered_docs
 
-import remote_allowlist as ra
 from lib.repo_paths import K8S_ROLES
 
 WHITELIST = K8S_ROLES / "crowdsec/files/crowdsec-authenticated-app-whitelist.yaml"
 SEED = "authenticated-app-whitelist.yaml"
-# Both pods carrying an agent sidecar; a third must join this set rather than slip past it.
-AGENT_ROLES = frozenset({"traefik", "authelia"})
+# Each pod carrying an agent sidecar; another must join this set rather than slip past it.
+AGENT_ROLES = frozenset({"traefik"})
 
 
 def _expressions():
@@ -33,6 +33,20 @@ def _router_pattern(expression):
     return found.group(1)
 
 
+def _router_name(namespace, name, match):
+    """Traefik's name for one route of a kubernetescrd IngressRoute, as its CRD provider builds it."""
+    digest = hashlib.sha256(match.encode()).hexdigest()[:20]
+    return f"{namespace}-{name}-{digest}@kubernetescrd"
+
+
+def test_router_name_matches_the_live_traefik_router():
+    # Observed in Traefik's access log; the oracle for the sha256 derivation.
+    match = "Host(`karakeep.daniel-hunter.com`) && PathPrefix(`/api/trpc/`)"
+    assert _router_name("homelab", "karakeep-public-api-trpc", match) == (
+        "homelab-karakeep-public-api-trpc-121339d25e3ce6f2e046@kubernetescrd"
+    )
+
+
 def _crd_router(role, ingressroute):
     [doc] = [
         doc
@@ -41,7 +55,7 @@ def _crd_router(role, ingressroute):
     ]
     [route] = doc["spec"]["routes"]
     meta = doc["metadata"]
-    return ra.router_name(meta["namespace"], meta["name"], route["match"])
+    return _router_name(meta["namespace"], meta["name"], route["match"])
 
 
 def test_the_crd_patterns_match_the_routers_traefik_derives_and_no_sibling():
@@ -81,7 +95,7 @@ def _pods():
     }
 
 
-def test_both_agents_seed_the_whitelist_into_s02_enrich():
+def test_each_agent_seeds_the_whitelist_into_s02_enrich():
     secrets = {
         role: doc["stringData"]
         for role, _template, doc in rendered_docs()
@@ -98,6 +112,6 @@ def test_both_agents_seed_the_whitelist_into_s02_enrich():
         command = " ".join(install["command"])
         assert re.search(rf"/seed/{SEED}\s+/etc/crowdsec/parsers/s02-enrich/", command)
         [agent] = [c for c in pod["containers"] if c["name"] == "crowdsec-agent"]
-        parsers = {e["name"]: e.get("value") for e in agent["env"]}.get("PARSERS")
-        assert ("jellyfin-whitelist" in (parsers or "")) == (role == "traefik")
+        parsers = {e["name"]: e.get("value") for e in agent["env"]}["PARSERS"]
+        assert "jellyfin-whitelist" in parsers
     assert _pods().keys() == AGENT_ROLES

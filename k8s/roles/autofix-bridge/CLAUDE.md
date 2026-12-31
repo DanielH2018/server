@@ -4,7 +4,7 @@ The homelab's **auto-remediation home** — where a read-only monitor-bridge sig
 sanctioned automatic *fix* (`k8s/roles/autofix-bridge/files/autofix.py`).
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=autofix-bridge` gates the rollout
 - **Image:** `python` (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
@@ -36,7 +36,8 @@ the container's name, because it names the *check* and the rules select it. A gr
   edit to `check_exporter.py` rolls the crowdsec and monitor-bridge pods too. The renderer's restart annotation (`RESTART_ANNOTATION` in
   `scripts/renderer/renderer_lib/restart.py`) hashes the ConfigMap into the pod template. `scripts/renderer/tests/manifests/test_renderer_monitor_bridge_script.py` holds both the
   embed and the checksum.
-- Manifests: `builder.py:deployment`, which carries every setting as an `env` value,
+- Manifests: `builder.py:deployment`, whose `env` holds only the settings that differ from the
+  defaults `files/autofix.py` reads them with,
   the `autofix-bridge-env` Secret from
   `k8s/roles/autofix-bridge/defaults/main.yml:render_secrets`, which carries only the
   credentials, and
@@ -126,7 +127,7 @@ re-opens that**: re-check the three premises in
 `docs/monitoring/alerting/autofix-bridge-actuators.md` first.
 
 Two host-plane jobs are retired with no successor. Nothing prunes disk on the cluster nodes, so
-monitor-bridge's Root Disk pager is alerting without remediation — deliberately. Nothing scans
+`HostDiskFull` alerts without remediation, deliberately. Nothing scans
 the library for a re-encode labelled as a Remux: Configarr's `Fake/Mislabeled Remux Groups`
 format rejects the known release groups, and a file from any other group raises no warning.
 
@@ -135,30 +136,10 @@ format rejects the known release groups, and a file from any other group raises 
 
 ## Where it runs, what it reaches and how Flux applies it
 
-- **Stdlib only**, no web UI, no Authelia
-- **Host:** daniel-box — pinned by `nodeSelector`, so a daniel-server drain or cold boot
-  cannot take the remediation loop down with it
-- **Reaches:** `sonarr:8989`, `radarr:7878` and `lidarr:8686` (queue read, blocklist and
-  search writes), `qbittorrent:8080` (torrent and DHT reads for the Lidarr actuator)
-- **Depends on:** sonarr, radarr, lidarr and qbittorrent, at runtime
-- The Deployment is `Recreate` with one replica, so a roll stops the loop until the new pod
-  starts. It has no readinessProbe, so the Kustomization's `wait` reads the pod Ready as soon as
-  its container starts.
-- **The env Secret substitutes from `homelab-cluster-vars`.** The
-  Sonarr, Radarr, Lidarr and qBittorrent API keys are `${<key>}` placeholders in the published
-  render. Flux substitutes the values from the `homelab-cluster-vars` Secret. The Kustomization
-  depends on `cluster-vars`, so a rotated value is live before autofix-bridge reconciles, and the
-  restart checksum rolls the pod. `docs/deploy/secret-rotation.md`, *Rotating a value the cluster
-  reads*, has the steps.
-- **Its rollout.** The Kustomization's `wait` holds the rollout. The restart checksum the
-  renderer stamps on the Deployment rolls the pod.
+- **Host:** daniel-box, pinned by `nodeSelector`, so a daniel-server drain or cold boot
+  cannot take the remediation loop down with it.
 
 ## The cycle's verdict is exported on `CHECK_EXPORTER_PORT`, and a cycle that raises records 0
 
-`files/autofix.py` serves
-`homelab_check_success`, `homelab_check_last_run_timestamp_seconds` and
-`homelab_check_deadline_seconds`, labelled `check="arr-autoblock"`, on
-`CHECK_EXPORTER_PORT` through the shared `scripts/lib/check_exporter.py`. The `autofix-bridge` item on this
-role's `containers_list` entry renders the scrape job, the Service
-`builder.py` writes and the container port. A cycle that raises records 0. The `pods` rule group (`ArrAutoBlockFailing`,
-`AutofixBridgeDown`, `AutofixBridgeStale`) reads it and pages.
+`files/autofix.py` serves the cycle's verdict as `check="arr-autoblock"`, and a cycle that raises
+records 0.

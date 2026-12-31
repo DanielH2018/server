@@ -11,6 +11,8 @@ import pwd
 import re
 import sys
 
+from _host_packages import installed_check_list
+import _host_packages
 import pytest
 import yaml
 
@@ -38,7 +40,7 @@ TRAEFIK_DEFAULTS = REPO / "k8s/roles/traefik/defaults/main.yml"
 
 @pytest.fixture(scope="module")
 def packages() -> dict[str, host_mode.Package]:
-    return {node: host_mode.render_host(node) for node in NODES}
+    return {node: _host_packages.package(node) for node in NODES}
 
 
 @pytest.fixture(scope="module")
@@ -275,6 +277,7 @@ def test_the_check_writes_what_the_recorder_reports(
             "PATH": "/usr/bin:/bin",
             "HOMELAB_LIB_DIR": str(tmp_path),
             "TEXTFILE_DIR": str(tmp_path),
+            "CHECK_LIST": installed_check_list(tmp_path),
             "HOMELAB_RECHECK_S": "0",
         },
     )

@@ -9,7 +9,7 @@ own red half: `cosign verify` under promote's identity must refuse the drill dig
 registry must answer that the digest has no referrer and no legacy `.sig` tag. cosign's refusal
 alone is not enough, because cosign v3.1.3 reads a registry error on its bundle probe as "no
 bundle". The last test runs the step's own script against a fake cosign and curl, since
-`workflow_run` never runs a branch's copy of the file.
+no pull request runs its own copy of the file.
 
 These checks stay a file beside the promote rows in `_promote_workflow_rows.py` because the
 last test runs the step's script. `drill_problems` names every broken property. The real

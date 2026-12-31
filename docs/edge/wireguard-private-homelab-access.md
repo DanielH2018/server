@@ -5,6 +5,8 @@ you give a device by default. The backup VPN on daniel-pi0 is for when the clust
 [The Pi's backup VPN](#the-pis-backup-vpn)). This page sets up a client that keeps Mullvad as the
 everyday VPN and sends only homelab traffic through WireGuard, to the `.local` names.
 
+For a phone, go to [Part B](#part-b-mobile-one-vpn-at-a-time).
+
 ## Why use the private path
 
 - **The public path** is Mullvad exit, Cloudflare, Traefik, CrowdSec. CrowdSec judges the Mullvad
@@ -52,11 +54,12 @@ Pi-hole's `local.<domain>` wildcard answers the cluster ingress VIP for every na
    `https://wg-easy.local.daniel-hunter.com` and log in. The page has no public name, so enrol a
    device before you travel with it.
 2. Create a client named `desktop-split` and **download its `.conf`**.
-3. Hand the `.conf` to your local Claude for editing.
+3. Edit the `.conf` yourself in a text editor. **Never give it to a Claude session**, because it
+   holds the device's private key.
 
-### A2. Edit the `.conf` into a split tunnel *(Claude)*
+### A2. Edit the `.conf` into a split tunnel
 
-Change **only** `AllowedIPs` (and the DNS line per A3); leave keys/Address untouched:
+Change only two lines, `AllowedIPs` and `DNS` (A3).
 ```ini
 [Interface]
 PrivateKey = <unchanged>
@@ -84,9 +87,9 @@ error.
 
 ### A3. DNS: pick one
 
-Both keep general DNS on Mullvad.
+The hosts file keeps general DNS on Mullvad.
 
-- **Hosts file, any OS.** Delete the `DNS =` line. Add these lines to the OS hosts file
+- **Hosts file, any OS (use this while Mullvad is on).** Delete the `DNS =` line. Add these lines to the OS hosts file
   (`/etc/hosts`, or `C:\Windows\System32\drivers\etc\hosts`). Every service is on the one ingress
   VIP:
   ```
@@ -98,11 +101,11 @@ Both keep general DNS on Mullvad.
   A hosts file has no wildcards, so list each name you use. A name you forget goes to Mullvad's
   resolver, which returns no `10.0.0.x` answer, and the browser shows **"Server not found."** A new
   service that fails this way is not an outage: check the file first.
-- **Split DNS on Linux (recommended).** Keep `DNS = 10.0.0.243, local.daniel-hunter.com`. With
-  `systemd-resolved` and `wg-quick`, the trailing domain sends only `*.local.daniel-hunter.com` to
-  Pi-hole, and every other lookup stays on Mullvad. A new service works with no edit on the client.
+- **Split DNS on Linux, only while Mullvad is off.** Keep `DNS = 10.0.0.243, local.daniel-hunter.com`.
+  Mullvad rejects DNS to every resolver but its own (A6), so with Mullvad on no `.local` name
+  resolves this way.
 
-### A4. Import and run *(Claude or you)*
+### A4. Import and run
 
 - Import the edited `.conf` into the standard **WireGuard** app, not the Mullvad app, as a separate
   tunnel.
@@ -165,8 +168,7 @@ Then pick one:
 2. **Use the hosts file** for the few names you always need. It works with Mullvad up, because a
    hosts entry sends no DNS query. It costs a line per service (A3).
 3. **Set `10.0.0.243` as Mullvad's custom DNS.** It works, but **avoid it**: all DNS then leaves
-   from your home address while HTTP leaves through Mullvad, which links the two. Split DNS in A3
-   exists to prevent that.
+   from your home address while HTTP leaves through Mullvad, which links the two.
 
 **On the home LAN, do not run the tunnel.** The VIPs are reachable there, and the tunnel brings the
 routing problem in A2. Part A is for remote access.
@@ -191,6 +193,10 @@ iOS and Android allow one active VPN, so you switch between Mullvad and WireGuar
 wg-easy runs in the cluster on daniel-box, and the router forwards `51820/udp` to it. A service that
 times out over WireGuard is almost always a client's `AllowedIPs` (A2).
 
+No service reads a VPN device's own address. A device on the main VPN arrives with the `wg-easy`
+pod's address, and a device on the Pi's VPN with daniel-pi0's LAN address. Only SSH to daniel-pi0
+itself, over its own VPN, shows an address from `wg_client_subnet`.
+
 ## The Pi's backup VPN
 
 `daniel-pi0` runs the backup VPN with the kernel's own WireGuard, with no container and no web page
@@ -202,8 +208,9 @@ rest.
 ### Check that it runs
 
 On the Pi, `sudo /usr/lib/homelab/pi-wireguard-check` compares the config with the running
-interface. It prints `match` or `differ` for each field and never a value. A timer runs it every
-5 minutes, and `PiWireguardFailed` fires when the check fails for 10 minutes.
+interface. It prints `differ` for each field that differs, nothing when all match, and never a
+value. A timer runs it every 5 minutes, and `CheckFailed` for check `pi-wireguard` fires when a run
+fails.
 
 ### Add a device
 
@@ -227,6 +234,15 @@ Pi-hole runs on the cluster and this VPN is for when the cluster is down. Public
 
 `pi-wireguard-device list` prints each device's name and address. To remove one, run the command
 above with `remove` in place of `add`, then land the changed file the same way.
+
+`remove` also cuts the device off the running interface, so it loses its way in at once. When that
+step fails, the command says the device is still connected and still prints the new list. The last
+device is cut off too, but it cannot leave the list, so add its replacement first and remove it
+again.
+
+Until the Pi installs the change, its config file still names the device. A restart of the VPN or
+of the Pi brings the device back, and `PiWireguardFailed` fires after 10 minutes because the
+interface and the config differ.
 
 ### Prove the path from outside the LAN
 

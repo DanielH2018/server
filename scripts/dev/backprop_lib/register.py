@@ -21,9 +21,7 @@ from lib.progress import count_line
 REPO = Path(__file__).resolve().parents[3]
 FINDINGS = REPO / "scripts" / "dev" / "findings.py"
 SOURCE = "backprop"
-# The first line of the comment that confirms a fix held; a run posts it once per finding.
-HELD_MARKER = "Held, measured by backprop.py:"
-# Every lookup is a GitHub search or issue read, and search allows 30 a minute.
+# Every lookup is a GitHub search, which allows 30 a minute.
 MAX_LOOKUPS = 24
 # The gaps one signal may look up, so the first signal in a run cannot spend every lookup.
 SIGNAL_LOOKUPS = 10
@@ -38,7 +36,6 @@ TITLE_SUFFIXES = {
     "autofix": " drives autofix-bridge blocklisting past its weekly budget",
     "hooks": " hooks report errors past their weekly budget",
     "landings": " ends landings across PRs past its weekly budget",
-    "sweep": " fails the nightly sweep past its weekly budget",
     # No signal files this title. Its closed findings stay in the register, and without this row
     # they would rule on another signal's gap.
     "triage": " keeps falling with no triage route",
@@ -54,7 +51,9 @@ class Gap:
         scope: where it recurred: a service, a host, a test file.
         suffix: the rest of the title, after `<name> (<scope>)`. It carries no count, because
             `findings.py open` fingerprints the title.
-        starts: epoch seconds of each occurrence, newest first.
+        starts: epoch seconds of each occurrence, newest first. A signal that reads only a
+            count over its window gives each one the window's start, so none counts against a
+            fix until the whole window lies after it.
         budget: the count that makes a gap.
         severity: the finding's severity: high, medium or low.
         detail: the finding body's Markdown, before the regression note and the footer.
@@ -257,15 +256,6 @@ def history(term: str, findings: Findings, repo: str | None = None) -> list[Issu
     ]
 
 
-def has_comment_starting(number: int, marker: str, findings: Findings) -> bool:
-    """Whether finding `number` carries a comment that opens with `marker`."""
-    proc = findings("show", str(number), "--json")
-    if proc.returncode != 0:
-        raise Unread(f"findings.py show {number}: {proc.stderr.strip()[-300:]}")
-    comments = json.loads(proc.stdout).get("comments") or []
-    return any(str(c.get("body", "")).startswith(marker) for c in comments)
-
-
 def _body_file(text: str) -> str:
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as fh:
         fh.write(text)
@@ -286,15 +276,14 @@ class Written:
 
 
 def _written(proc: subprocess.CompletedProcess, label: str, kind: str) -> Written:
-    """The result of one `findings.py` write of `kind`: an action's kind, or `comment`. Pure.
+    """The result of one `findings.py` write of `kind`, an action's kind. Pure.
 
-    A refused action means the operator closed or ruled on the finding. A comment is refused
-    only for a fault in the request, so that is a failure.
+    A refused action means the operator closed or ruled on the finding, so it is no failure.
     """
     if proc.returncode == 0:
         return Written(f"{label}: {(proc.stdout.strip().splitlines() or [kind])[-1]}")
     why = (proc.stderr.strip() or proc.stdout.strip())[-300:]
-    if proc.returncode == FINDINGS_REFUSED and kind != "comment":
+    if proc.returncode == FINDINGS_REFUSED:
         return Written(f"{label}: {kind} refused: {why}")
     return Written(f"{label}: {kind} failed: {why}", failed=True)
 
@@ -341,29 +330,6 @@ def write(action: Action, findings: Findings) -> Written:
     return _written(proc, label, action.kind)
 
 
-@dataclass(frozen=True)
-class HeldComment:
-    """A comment confirming that a fix held, waiting to be posted.
-
-    Attributes:
-        number: the finding it goes on.
-        text: its Markdown, opening with HELD_MARKER.
-        label: the subject, as the report's line names it.
-    """
-
-    number: int
-    text: str
-    label: str
-
-
-def comment(held: HeldComment, findings: Findings) -> Written:
-    """Post `held` on its finding."""
-    body = _body_file(held.text)
-    proc = findings("comment", str(held.number), "--body-file", body)
-    Path(body).unlink(missing_ok=True)
-    return _written(proc, held.label, "comment")
-
-
 @dataclass
 class Outcome:
     """One signal's decisions in a run, and the writes it carried out.
@@ -373,8 +339,7 @@ class Outcome:
         gaps: every gap the signal found, worst first.
         actions: the decision for each gap that was looked up.
         unlooked: the gaps the shared lookup budget did not reach.
-        notes: extra rows the signal reports, such as a fix that held.
-        comments: the comments confirming held fixes that the write step posts.
+        notes: extra rows the signal reports, such as a landing it did not count.
         done: one result per write carried out.
         unwritten: the decided writes the budget left out; 0 in a dry run.
     """
@@ -384,7 +349,6 @@ class Outcome:
     actions: list[Action] = field(default_factory=list)
     unlooked: list[Gap] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
-    comments: list[HeldComment] = field(default_factory=list)
     done: list[Written] = field(default_factory=list)
     unwritten: int = 0
 
@@ -413,24 +377,20 @@ def look_up(
 def carry_out(out: Outcome, budget: Budget, findings: Findings) -> None:
     """Make the writes `out` decided, as far as the budget allows, and record them on it.
 
-    New findings and regressions go first, then the comments on held fixes, then the touches,
-    because a touch only counts one more sighting. A failed write spends budget too: a failed
+    New findings and regressions go first, then the touches, because a touch only counts one
+    more sighting. A failed write spends budget too: a failed
     `open` may have created its issue. A dry run writes nothing.
     """
     if not budget.file:
         return
     filings = [a for a in out.actions if a.kind in {"open", "regression"}]
     touches = [a for a in out.actions if a.kind == "touch"]
-    for item in [*filings, *out.comments, *touches]:
+    for action in [*filings, *touches]:
         if budget.writes <= 0:
             out.unwritten += 1
             continue
         budget.writes -= 1
-        out.done.append(
-            comment(item, findings)
-            if isinstance(item, HeldComment)
-            else write(item, findings)
-        )
+        out.done.append(write(action, findings))
 
 
 def settle(

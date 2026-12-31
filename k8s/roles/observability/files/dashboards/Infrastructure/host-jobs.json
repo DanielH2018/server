@@ -374,6 +374,10 @@
         "showHeader": true,
         "sortBy": [
           {
+            "desc": false,
+            "displayName": "Verdict"
+          },
+          {
             "desc": true,
             "displayName": "Age / deadline"
           }

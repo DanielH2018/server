@@ -1,6 +1,6 @@
 """`scripts/validate/alert_rules.py`'s Python phase, with the tools faked.
 
-The pytest shards install no promtool, amtool, pint, lokitool, alloy or otelcol-contrib, so
+The pytest shards install none of the tools, so
 every tool call here goes through a fake runner. CI's `alert_rules.py --prove-red` step runs the real
 binaries against the fixtures under `fixtures/alert_rules/`.
 
@@ -40,11 +40,17 @@ def test_the_render_produces_every_floor_file_is_clean():
         "alertmanager.yml",
         "homelab.tmpl",
         "config.yaml",
+        "loki.yaml",
+        "loki-homelab.yaml",
+        "traefik.yml",
     }
     assert "scrape_configs:" in found["prometheus.yml"]
     assert "receivers:" in found["alertmanager.yml"]
     assert 'define "homelab.title"' in found["homelab.tmpl"]
     assert "pipelines:" in found["config.yaml"]
+    assert "schema_config:" in found["loki.yaml"]
+    assert "schema_config:" in found["loki-homelab.yaml"]
+    assert "entryPoints:" in found["traefik.yml"]
     assert alert_rules.floor_problems(found) == []
 
 
@@ -69,12 +75,18 @@ def test_every_discovered_input_gets_its_tool_check(tmp_path):
     config = tmp_path / "prometheus.yml"
     am_config = tmp_path / "alertmanager.yml"
     collector = tmp_path / "config.yaml"
+    loki = tmp_path / "loki.yaml"
+    loki_homelab = tmp_path / "loki-homelab.yaml"
+    traefik = tmp_path / "traefik.yml"
 
     checks = alert_rules.tool_checks(
         {
             "prometheus.yml": config,
             "alertmanager.yml": am_config,
             "config.yaml": collector,
+            "loki.yaml": loki,
+            "loki-homelab.yaml": loki_homelab,
+            "traefik.yml": traefik,
         },
         rules,
         tests,
@@ -85,6 +97,9 @@ def test_every_discovered_input_gets_its_tool_check(tmp_path):
         ["amtool", "check-config", str(am_config)],
         ["promtool", "check", "config", "--syntax-only", str(config)],
         ["otelcol-contrib", "validate", "--config", str(collector)],
+        ["loki", "-verify-config", "-config.file", str(loki)],
+        ["loki", "-verify-config", "-config.file", str(loki_homelab)],
+        ["traefik", "healthcheck", "--configFile", str(traefik)],
         ["promtool", "check", "rules", str(rules / "meta.yaml")],
         ["promtool", "test", "rules", str(tests / "meta.test.yaml")],
         ["pint", *alert_rules.PINT_ARGS, str(rules)],
@@ -103,6 +118,8 @@ def test_the_tree_with_tools_that_pass_is_clean():
         pytest.param("amtool check-config", id="alertmanager"),
         pytest.param("alloy run", id="alloy"),
         pytest.param("otelcol-contrib validate --config", id="collector"),
+        pytest.param("loki -verify-config", id="loki"),
+        pytest.param("traefik healthcheck --configFile", id="traefik"),
     ],
 )
 def test_a_tool_rejecting_the_rendered_config_is_flagged(command):
@@ -113,13 +130,15 @@ def test_a_tool_rejecting_the_rendered_config_is_flagged(command):
             else _tools_pass(argv)
         )
     )
-    assert len(problems) == 1, problems
-    assert problems[0].startswith(f"`{command} "), problems
-    assert "FAILED: bad field" in problems[0], problems
+    # Two servers run Loki, so its command runs twice.
+    assert len(problems) == (2 if command.startswith("loki ") else 1), problems
+    for problem in problems:
+        assert problem.startswith(f"`{command} "), problems
+        assert "FAILED: bad field" in problem, problems
 
 
 def test_a_lokitool_rejection_of_a_loki_rule_file_is_flagged():
-    # fact: k8s/roles/loki-homelab/CLAUDE.md#A new rule file joins `loki_homelab_rule_groups` in the same commit, and every rules edit restarts Loki
+    # fact: k8s/roles/loki-homelab/CLAUDE.md#A rules edit restarts nothing, and the ruler keeps the old rules when a file does not parse
     problems = alert_rules.check_tree(
         run=lambda argv: (
             (1, "could not parse expression")
@@ -151,6 +170,7 @@ def test_go_templates_that_survive_the_render_are_clean():
     assert '{{ template "homelab.title" . }}' in alert_rules.RAW_BLOCK.findall(source)
     assert set(alert_rules.TEMPLATE_DEFINE.findall(templates)) == {
         "homelab.mention",
+        "homelab.headline",
         "homelab.title",
         "homelab.message",
         "homelab.email",
@@ -202,9 +222,6 @@ def test_every_tool_command_has_a_red_proof():
     checks = alert_rules.tool_checks({key: Path(key) for key in alert_rules.FLOOR})
     commands = {tuple(argv[:-1]) for argv in checks} | {("alloy", "run")}
     assert commands == {(p.tool, *p.args) for p in alert_rules.PROOFS}
-    # `promtool test rules` has a second proof: condition 3 of the third `service` source rests on
-    # promtool.
-    assert "bad-job-service-rules.test.yaml" in {p.bad for p in alert_rules.PROOFS}
 
 
 def test_ci_provisions_the_tools_then_runs_the_red_proof():
@@ -223,27 +240,23 @@ def test_ci_provisions_the_tools_then_runs_the_red_proof():
 
 
 def test_the_tree_rules_meet_every_convention_is_clean():
-    groups, keys = alert_rules.rendered_rule_keys()
-    # The ingress-probes rules take `service` from their scrape job, so the conventions read the
-    # rendered prometheus.yml.
-    prometheus_yml = alert_rules.rendered_files()["prometheus.yml"]
-    assert alert_rules.rule_problems(groups, keys, prometheus_yml=prometheus_yml) == []
+    assert alert_rules.rule_problems(alert_rules.rendered_rule_keys()) == []
 
 
-def test_a_loki_rule_file_the_list_does_not_name_is_flagged(tmp_path):
-    # fact: k8s/roles/loki-homelab/CLAUDE.md#A new rule file joins `loki_homelab_rule_groups` in the same commit, and every rules edit restarts Loki
+def test_a_loki_rule_file_the_rendered_configmap_lacks_is_flagged(tmp_path):
+    # fact: k8s/roles/loki-homelab/CLAUDE.md#A rules edit restarts nothing, and the ruler keeps the old rules when a file does not parse
     for stem in ("homelab-logs", "stray"):
         (tmp_path / f"{stem}.yaml").write_text("groups: []\n")
 
     problems = alert_rules.check_tree(
         run=_tools_pass,
-        render_loki_rules=lambda: (["homelab-logs"], {"homelab-logs.yaml"}),
+        render_loki_rules=lambda: {"homelab-logs.yaml"},
         loki_rules_dir=tmp_path,
     )
 
     assert problems == [
-        "loki-homelab/files/rules/stray.yaml: loki_homelab_rule_groups does not name it, "
-        "so it never reaches the loki-homelab-rules ConfigMap. Add the group to the list."
+        "rule group stray: loki-homelab/files/rules/ and the rendered loki-homelab-rules "
+        "ConfigMap disagree on it"
     ]
 
 

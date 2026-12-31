@@ -50,7 +50,7 @@ cmd_prepare() {
   # Step 1 of bootstrap-host.sh refuses any other hostname; the seed names the guest etcd-drill.
   hostnamectl set-hostname daniel-box || die "cannot set the hostname"
   grep -q '[[:space:]]daniel-box$' "$ROOT/etc/hosts" || echo "127.0.1.1 daniel-box" >>"$ROOT/etc/hosts"
-  # First-boot cloud-init and apt-daily jobs hold dpkg's lock, which step 5 does not wait for.
+  # First-boot cloud-init and apt-daily jobs hold dpkg's lock, which the installs below do not wait for.
   # The stop waits for a running job to end.
   cloud-init status --wait >/dev/null 2>&1 || true
   systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service \

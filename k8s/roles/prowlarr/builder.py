@@ -1,16 +1,14 @@
-"""prowlarr's manifests, flaresolverr beside it, and the Jobs Flux runs in `prowlarr-verify`."""
+"""prowlarr's manifests, and flaresolverr beside it."""
 
-from renderer.builders import edge, servarr, workload
+from renderer.builders import cron, edge, servarr, workload
 from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest8 import digest8
-from renderer.renderer_lib.digest_job import digest_job, verify_sa
-from renderer.template_filters.homepage_tiles import netpol_callers
 from renderer.template_filters.scrape_jobs import entry_port
 
 FLARESOLVERR = "flaresolverr"
-RUN = "prowlarr-run"
 TMP = "prowlarr-tmp"
+# The uid and gid that own `prowlarr-config`, which nothing else mounts.
+UID, GID = 911, 1001
 FS_APP = "flaresolverr-app"
 FS_TMP = "flaresolverr-tmp"
 SYNCED_APPS = ("sonarr", "radarr", "lidarr")
@@ -34,12 +32,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             # It opens whatever page an indexer names.
             edge.egress(ctx, FLARESOLVERR),
         ],
-        # Keep traefik, which covers a pod lacking the baseline label, and prowlarr-verify,
-        # the verify Job's control leg. prowlarr-verify must never join flaresolverr's fence.
         "networkpolicy-prowlarr.yaml": [
-            edge.networkpolicy(
-                ctx, entry["name"], entry["port"], netpol_callers(entry)
-            ),
             edge.egress(
                 ctx,
                 entry["name"],
@@ -58,53 +51,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     }
 
 
-def verify(ctx: Context) -> dict[str, list[Manifest]]:
-    """The Jobs of `prowlarr-verify`, which Flux applies once `prowlarr` is Ready."""
-    return {
-        "job.yaml": verify_job(ctx),
-        # No Role: the Jobs dial prowlarr and flaresolverr over the pod network and exec into
-        # no pod.
-        "rbac.yaml": [verify_sa(ctx, "prowlarr-verify")],
-    }
-
-
-def verify_job(ctx: Context) -> list[Manifest]:
-    """The Job that proves flaresolverr's fence refuses a pod it does not list.
-
-    The pod is `app: prowlarr-verify`. It dials prowlarr as the control, which prowlarr's
-    `netpol_from` admits, and flaresolverr, whose fence must refuse it.
-    k8s/roles/prowlarr/tests/test_prowlarr_verify.py fails if that fence admits the label.
-
-    DECIDED: the spec embeds a digest of flaresolverr's NetworkPolicy and Deployment, not
-    prowlarr's Deployment. The fence is what this Job tests, so an edit to it alone must rename
-    the Job, and a Deployment roll replaces the pod the policy selects.
-    """
-    entry = ctx["container_item"]
-    namespace = ctx["k8s_namespace"]
-    fs_port = ctx["prowlarr_k8s_flaresolverr_port"]
-    return digest_job(
-        ctx,
-        "prowlarr-verify",
-        role_scripts(ctx, "files/prowlarr_verify.py"),
-        # A flaky check fails rather than passing on a retry.
-        {"backoffLimit": 0, "activeDeadlineSeconds": 180},
-        [
-            {
-                "name": "CONTROL_URL",
-                "value": f"http://{entry['name']}.{namespace}.svc.cluster.local:{entry['port']}/",
-            },
-            {
-                "name": "FLARESOLVERR_URL",
-                "value": f"http://{FLARESOLVERR}.{namespace}.svc.cluster.local:{fs_port}/",
-            },
-            {
-                "name": "PROWLARR_RENDER_DIGEST8",
-                "value": digest8([flaresolverr_fence(ctx), flaresolverr(ctx)]),
-            },
-        ],
-    )
-
-
 def deployment(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
     ping = {"path": "/ping", "port": port, "httpHeaders": servarr.PROBE_HOST_HEADER}
@@ -113,19 +59,10 @@ def deployment(ctx: Context) -> Manifest:
         "image": ctx["prowlarr_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
-        # The s6 privilege-drop set, with KILL so root's s6 can signal abc: without it the pod
-        # runs out its whole grace, and a host shutdown cuts off its volume.
-        #
-        # Read-only root: the LSIO init detects it and skips the PUID/PGID usermod, so abc keeps
-        # the image's uid 911 and the init re-owns /config to it.
-        "securityContext": workload.hardened_security_context(
-            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE", "KILL"],
-        ),
+        **servarr.process("prowlarr", UID, GID),
         "env": [
-            # Kept for TZ; on a read-only root the init ignores PUID and PGID.
-            *workload.lsio_env(ctx),
-            {"name": "S6_READ_ONLY_ROOT", "value": "1"},
-            # The image points TMPDIR at /run/prowlarr-temp, on the memory-backed /run. The
+            {"name": "TZ", "value": ctx["tz"]},
+            # The image points TMPDIR at /run/prowlarr-temp, which only its init makes. The
             # scheduled backup copies the whole database there before zipping it.
             {"name": "TMPDIR", "value": "/tmp"},
             *servarr.log_env(ctx),
@@ -134,9 +71,10 @@ def deployment(ctx: Context) -> Manifest:
         ],
         "volumeMounts": [
             {"name": "prowlarr-config", "mountPath": "/config"},
-            {"name": RUN, "mountPath": "/run"},
             {"name": TMP, "mountPath": "/tmp"},
         ],
+        # 6x the slowest boot seen (31 s), so it cannot kill a migration; liveness waits for it.
+        "startupProbe": {"httpGet": ping, "periodSeconds": 10, "failureThreshold": 18},
         "readinessProbe": {
             "httpGet": ping,
             "initialDelaySeconds": 15,
@@ -170,9 +108,10 @@ def deployment(ctx: Context) -> Manifest:
                     "labels": {"app": "prowlarr", "netpol-baseline": "enforced"}
                 },
                 "spec": {
-                    # No fsGroup: the image chowns /config itself. No media mount: prowlarr
-                    # never reads library files, so it gets no write access to them.
-                    **workload.pod_shell("homelab-standard"),
+                    # fsGroup makes an empty config claim writable, which nothing else does.
+                    # No media mount: prowlarr never reads library files, so it gets no write
+                    # access to them.
+                    **workload.pod_shell("homelab-standard", fs_group=GID),
                     **workload.node_affinity_preference("daniel-server"),
                     "containers": [
                         container,
@@ -184,13 +123,6 @@ def deployment(ctx: Context) -> Manifest:
                             "persistentVolumeClaim": {
                                 "claimName": ctx["prowlarr_k8s_claim"]
                             },
-                        },
-                        # Memory because s6 expects a tmpfs at /run; it counts against the
-                        # memory limit. kubelet makes it root-owned, which keeps the LSIO init
-                        # out of its non-root mode.
-                        {
-                            "name": RUN,
-                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
                         },
                         {"name": TMP, "emptyDir": {}},
                         servarr.exportarr_volume(ctx),
@@ -221,8 +153,7 @@ def flaresolverr(ctx: Context) -> Manifest:
         ),
         "env": [
             # At info the log is mostly readiness probes; a solve failure logs at ERROR.
-            # monitor-bridge's prowlarr_indexers check, not this log, reports a failing
-            # challenge.
+            # ProwlarrIndexersFailing, not this log, reports a failing challenge.
             {"name": "LOG_LEVEL", "value": "warning"},
             {
                 "name": "DISABLE_MEDIA",
@@ -381,54 +312,32 @@ def app_keys(ctx: Context) -> list[Manifest]:
             cpu_limit="100m", mem_limit="64Mi", cpu_request="10m", mem_request="32Mi"
         ),
     }
-    cronjob = {
-        "apiVersion": "batch/v1",
-        "kind": "CronJob",
-        "metadata": {"name": "prowlarr-app-keys", "namespace": namespace},
-        "spec": {
-            "schedule": ctx["prowlarr_k8s_app_keys_schedule"],
-            "timeZone": "Etc/UTC",
-            # The gate Job runs outside this policy. Two runs at once each PUT the same key.
-            "concurrencyPolicy": "Forbid",
-            "startingDeadlineSeconds": 600,
-            "successfulJobsHistoryLimit": 1,
-            "failedJobsHistoryLimit": 2,
-            "jobTemplate": {
-                "spec": {
-                    # Under the 600s every verify Kustomization waits.
-                    "activeDeadlineSeconds": 300,
-                    "ttlSecondsAfterFinished": ctx[
-                        "prowlarr_k8s_app_keys_job_ttl_seconds"
-                    ],
-                    # A rerun tests each entry again and writes only a key Prowlarr still
-                    # rejects.
-                    "backoffLimit": 1,
-                    "template": {
-                        "metadata": {
-                            "labels": {
-                                "app": "prowlarr-verify",
-                                "netpol-baseline": "enforced",
-                            }
-                        },
-                        "spec": {
-                            "restartPolicy": "Never",
-                            "enableServiceLinks": False,
-                            # The seed reads Prowlarr's API, not the Kubernetes API.
-                            "automountServiceAccountToken": False,
-                            "priorityClassName": "homelab-best-effort",
-                            "containers": [container],
-                            "volumes": [
-                                {
-                                    "name": "prowlarr-app-keys",
-                                    "configMap": {"name": "prowlarr-app-keys"},
-                                }
-                            ],
-                        },
-                    },
+    # `Forbid` does not cover the deploy gate's Job, which the CronJob does not own. Two
+    # runs at once each PUT the same key.
+    cronjob = cron.cron_job(
+        "prowlarr-app-keys",
+        namespace,
+        ctx["prowlarr_k8s_app_keys_schedule"],
+        {
+            # The seed reads Prowlarr's API, not the Kubernetes API.
+            "automountServiceAccountToken": False,
+            "containers": [container],
+            "volumes": [
+                {
+                    "name": "prowlarr-app-keys",
+                    "configMap": {"name": "prowlarr-app-keys"},
                 }
-            },
+            ],
         },
-    }
+        # Under the 600s every verify Kustomization waits.
+        deadline=300,
+        ttl=ctx["prowlarr_k8s_app_keys_job_ttl_seconds"],
+        starting_deadline=600,
+        labels={"app": "prowlarr-verify", "netpol-baseline": "enforced"},
+        job_labels=False,
+        # A rerun tests each entry again and writes only a key Prowlarr still rejects.
+        retries=1,
+    )
     return [configmap, cronjob]
 
 

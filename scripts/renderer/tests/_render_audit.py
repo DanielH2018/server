@@ -4,7 +4,7 @@ R1's exit criterion 2: a render reads only the repo and gives the same bytes twi
 takes the tags at positions `k`, `k + PARTS`, ... of the sorted `render_targets` list and
 renders them twice, each time in a subprocess with its own `PYTHONHASHSEED`. The subprocess is
 `_render_audit_child.py`, which installs an audit hook before it imports the renderer. The hook
-ends the process on any `open` outside the repo, the output directory, the stub file and the
+ends the process on any `open` outside the repo, the output directory and the
 interpreter's own prefixes and import path, on any `socket.connect`, and on any program start. Each render runs
 with ansible-core unimportable, which is the every-tag half of R4's exit criterion 4.
 
@@ -31,7 +31,7 @@ from pathlib import Path
 from renderer.renderer_lib.targets import render_targets
 from lib.proc_testing import run
 from lib.repo_paths import REPO, SCRIPTS
-from renderer import shadow_diff
+from renderer.renderer_lib.bundle import SHARED_KINDS
 from renderer.renderer_lib.shadow import CLUSTER, digest_line, directory_digests
 
 CHILD = Path(__file__).resolve().with_name("_render_audit_child.py")
@@ -141,7 +141,7 @@ def check_part(module_file: str, tmp_path: Path, record_property) -> None:
 
     Args:
         module_file: The calling module's `__file__`. Its name gives the part's position.
-        tmp_path: The test's own directory, for the stub file and both renders.
+        tmp_path: The test's own directory, for both renders.
         record_property: The test's fixture of that name. It carries the digest lines to
             `log_digest_lines`.
     """
@@ -150,18 +150,15 @@ def check_part(module_file: str, tmp_path: Path, record_property) -> None:
     module = f"position {position} of {PARTS}"
     tags = part_tags(position)
     assert len(tags) >= PART_FLOOR, f"only {len(tags)} tags at position {position}"
-    stubs = tmp_path / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(stubs)]) == 0
 
     outs = []
     for seed in SEEDS:
         out = tmp_path / f"seed-{seed}"
         spec = {
-            "allow": [str(REPO), str(out), str(stubs)],
+            "allow": [str(REPO), str(out)],
             "step": "render",
             "out": str(out),
             "tags": tags,
-            "stubs": str(stubs),
         }
         done = run_step(spec, seed, RENDER_TIMEOUT)
         assert done.returncode == 0, f"seed {seed}: {done.stderr}"
@@ -178,9 +175,14 @@ def report_digests(root: Path, module: str, record_property) -> None:
     """Write one digest line per directory under `root/cluster/` to CI's summary and artifact.
 
     The job summary gets them when `GITHUB_STEP_SUMMARY` is set. When `GITHUB_SHA` is set,
-    `record_property` carries them to `log_digest_lines`, which saves them to a file.
+    `record_property` carries them to `log_digest_lines`, which saves them to a file. The
+    shared kinds get no line, because their files depend on which tags the render names.
     """
-    lines = [digest_line(n, h) for n, h in directory_digests(root).items()]
+    lines = [
+        digest_line(n, h)
+        for n, h in directory_digests(root).items()
+        if n not in SHARED_KINDS
+    ]
     write_summary(module, lines)
     if sha := os.environ.get("GITHUB_SHA"):
         record_property(DIGEST_PROPERTY, {"sha": sha, "module": module, "lines": lines})

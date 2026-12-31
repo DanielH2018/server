@@ -108,7 +108,7 @@ def test_a_full_page_files_nothing_new_and_changes_no_other_decision(issues, oth
 
 @given(
     code=st.integers(0, 5) | st.integers(-15, 255),
-    kind=st.sampled_from(["open", "touch", "regression", "comment"]),
+    kind=st.sampled_from(["open", "touch", "regression"]),
     stdout=st.text(),
     stderr=st.text(),
 )
@@ -116,5 +116,4 @@ def test_a_write_fails_unless_it_exits_0_or_the_register_refuses_an_action(
     code, kind, stdout, stderr
 ):
     proc = subprocess.CompletedProcess([], code, stdout, stderr)
-    fine = code == 0 or (code == 3 and kind != "comment")
-    assert register._written(proc, "svc/FooDown", kind).failed == (not fine)
+    assert register._written(proc, "svc/FooDown", kind).failed == (code not in {0, 3})

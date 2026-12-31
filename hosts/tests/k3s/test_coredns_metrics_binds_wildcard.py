@@ -13,7 +13,6 @@ node address is a one-word edit that renders, parses, and deploys green.
 
 The exposure argument is settled elsewhere: UFW's INPUT is default-deny, and
 `hosts/components/k3s-host-dns/component.yml` opens this port to the pod CIDR and the agent nodes only.
-`test_coredns_metrics_port_allows_agent_nodes.py` guards that half.
 """
 
 import re

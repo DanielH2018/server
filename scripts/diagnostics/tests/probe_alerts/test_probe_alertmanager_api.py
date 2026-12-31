@@ -18,7 +18,7 @@ LABELS = {"alertname": "PodCrashLooping", "severity": "critical", "service": TAG
 
 def _firing_critical(promql):
     """A Prometheus holding one gated alert of TAG with no readable activation time."""
-    if promql.startswith("ALERTS{") and 'severity="critical"' in promql:
+    if promql.startswith("ALERTS{"):
         return [{"metric": {"__name__": "ALERTS", **LABELS}, "value": [0, "1"]}]
     return []
 

@@ -1,24 +1,23 @@
 # crowdsec — WAF / behavioural bouncer in front of Traefik
 
 CrowdSec LAPI plus remote agents. The LAPI pod's `lapi-register` initContainer registers the
-agent machines and creates the two operator allowlists before the LAPI serves.
+agent machines and creates the `home-ips` allowlist before the LAPI serves.
 
 This file holds the rules; `docs/edge/crowdsec-waf-record.md` holds the record behind them: the
 stalled bouncer pull, the partial-line measurements, the start without the internet, the removed
 Metabase dashboard and the dashboard findings.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=crowdsec` gates the rollout
-- **Images:** `ghcr.io/danielh2018/crowdsec` (built here), `python` (`k8s_python_image`),
-  `alpine/k8s` (`k8s_kubectl_image`)
+- **Images:** `ghcr.io/danielh2018/crowdsec` (built here), `python` (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `crowdsec-db` (no backup (listed in k3s_longhorn_nobackup_volumes))
 <!-- /generated_from -->
 
 ## One image runs every CrowdSec container, and its baked rules let it start with no internet
 
-The engine and the traefik and authelia sidecars run the image
+The engine and the traefik sidecar run the image
 `k8s/roles/crowdsec/templates/Dockerfile.j2` builds: the upstream release its `FROM` line pins,
 with the hub's rules and data files baked in. `k8s/roles/crowdsec/files/crowdsec-start.sh` is
 its entrypoint. Its header describes the start, and
@@ -32,7 +31,7 @@ runs it on a network with no way out.
 - **CrowdSec exits when it holds Central API credentials and cannot log in with them.** The script
   therefore keeps the engine's registration in `central_api_credentials.yaml`, and copies it to
   `online_api_credentials.yaml`, the file CrowdSec reads, only after a login has worked.
-- **`CrowdsecRefreshFailing` pages after 2 hours of failed retries.** Loki's ruler reads the
+- **`CrowdsecRefreshFailing` posts a warning after 2 hours of failed retries.** Loki's ruler reads the
   script's `still missing` line
   (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`), because a container on old rules still
   serves its metrics.
@@ -46,8 +45,8 @@ runs it on a network with no way out.
   serves, so they age until the next Renovate bump of the `FROM` line. A start runs them only
   while a call fails or runs past its limit. To refresh them sooner, move the tag (`k8s/roles/image-builder/CLAUDE.md`,
   *A package refresh that no pin moves*).
-- **An image change rolls Traefik and Authelia too**, because both name the image through
-  `image_builder_uses`. `land.sh` derives all three tags from a change to a file the image is
+- **An image change rolls Traefik too**, because it names the image through
+  `image_builder_uses`. `land.sh` derives both tags from a change to a file the image is
   built from (`scripts/renderer/renderer_lib/task_inputs.py:image_users`).
 - **Read which rules a start took** with
   `probe.py loki-query '{container=~"crowdsec.*"} |= "crowdsec_start"'`. Each start prints one
@@ -66,12 +65,16 @@ allowlist that already exists. Any other failure leaves the pod in `Init:Error`,
 of its Service for every bouncer, and the `crowdsec` Kustomization's wait red. Read
 `kubectl -n homelab logs deploy/crowdsec -c lapi-register` first.
 
-## Never `cscli bouncers delete k8straefik@<ip>`: LAPI adds a bouncer row per Traefik pod IP, and an hourly job prunes them
+## Never `cscli bouncers delete` a `k8straefik…@<ip>` row: LAPI adds one per Traefik pod IP, and an hourly job prunes them
 
-LAPI creates a `k8straefik@<pod IP>` row per new client IP, and every Traefik restart brings one.
-The `crowdsec-jobs` sidecar runs `files/bouncer_prune.py` hourly to clear them. Two rules: **`cscli bouncers delete k8straefik@<ip>` is not the tool** (it exits 0 without
+The engine registers Traefik's key as `k8straefik_<digest>`, the digest being of the key's
+ciphertext (`builder_lib/config.py:env_secret`), so a rotated key takes a new name and is accepted
+at the engine's first start. LAPI creates a `<name>@<pod IP>` row per new client IP, and every
+Traefik restart brings one. It takes the name from the oldest row holding the key, so a row can
+carry an earlier spelling than the configured one.
+The `crowdsec-jobs` sidecar runs `files/bouncer_prune.py` hourly to clear them. Two rules: **`cscli bouncers delete <name>@<ip>` is not the tool** (it exits 0 without
 deleting, and deleting the parent takes every row holding the key), and **the module refuses to
-prune unless a `k8straefik*` row pulled in the last 50 minutes**, because pruning the last row
+prune unless a `k8straefik` or `k8straefik_*` row pulled in the last 50 minutes**, because pruning the last row
 makes LAPI answer 403 to the edge. Read a run with
 `probe.py loki-query '{container="crowdsec-jobs"} |= "crowdsec-bouncer-prune"'`.
 
@@ -81,31 +84,17 @@ precheck sends `HEAD /v1/decisions` for that reason: LAPI answers a HEAD from th
 alone, adding no row and stamping no `last_pull`. The `DECIDED:` note in
 `k8s/roles/traefik/files/traefik_bouncer_key_precheck.py` cites the upstream code.
 
-## The two operator allowlists, and how to unban yourself
+## The home allowlist, and how to unban yourself
 
-Both are LAPI allowlists (`cscli allowlists`), each fed every 5 min, and an allowlisted address
-raises no decision, local or CAPI. **`home-ips`** holds the home public IPv4 address and IPv6
-/64, fed in two halves (below). **`remote-ips`** is `files/remote_allowlist.py`, run by
-the `crowdsec-jobs` sidecar (below): a client address that got
-a 2xx on an `authelia`-gated router, an IPv6 client as its /64
-(`k8s/roles/crowdsec/files/remote_allowlist.py:entry_value`), kept 7 days, capped at
-`k8s/roles/crowdsec/files/remote_allowlist.py:CAP` entries, which is what covers a VPN
-exit or a phone. Its module docstring is the design.
+**`home-ips`** is a LAPI allowlist (`cscli allowlists`) holding the home public IPv4 address and
+IPv6 /64, fed every 5 min in two halves (below). An allowlisted address raises no decision, local
+or CAPI. No list exempts an address away from home.
 
-**`remote-ips` never holds an address `home-ips` covers.** The job reads `home-ips` on every
-run, skips a sighting inside it, and prunes a live entry inside it. Without that skip, rotating
-home IPv6 privacy addresses fill the cap, the job refuses the operator's VPN exit, and CrowdSec
-bans it.
+To see what is exempt: `… exec deploy/crowdsec -c crowdsec -- cscli allowlists inspect home-ips`.
+An entry the job did not write is removed on its next run, because the job owns that list whole.
 
-To see what is exempt: `… exec deploy/crowdsec -c crowdsec -- cscli allowlists inspect
-remote-ips` (or `home-ips`); to withdraw one, `… cscli allowlists remove remote-ips <ip>`. A
-`home-ips` entry the job did not write is removed on its next run, because the job owns that
-list whole.
-
-**Neither list lifts a ban already in force**, and the remote job cannot see a banned address at
-all — a 403 is not a 2xx — so the first burst from a new exit still bans it for up to the cron
-period. To lift a ban by hand (a Claude session cannot; the read-only ServiceAccount is refused
-`pods/exec`):
+**The list lifts no ban already in force.** To lift one by hand (a Claude session cannot; the
+read-only ServiceAccount is refused `pods/exec`):
 
 ```bash
 sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli decisions delete --ip <ip>
@@ -113,35 +102,23 @@ sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli decisions 
 
 ## `UnmarshalJSON : unexpected end of JSON input` is a partial-line read the engine image fixes
 
-The tailer read a Traefik access-log line before Traefik finished writing it. Each occurrence
-was one request the WAF never saw, about 0.05% of traffic.
-
-Only the engine binary fixes it. crowdsecurity/crowdsec#4678 sets `CompleteLines: true` on the
-file datasource's tailer, and every release from v1.8.2 carries it. `CompleteLines` is not an
-`acquis.yaml` key, so nothing in this repo can set it. The `FROM` line of
-`k8s/roles/crowdsec/templates/Dockerfile.j2` pins a release carrying the fix.
-A recurrence therefore means the pinned image lost the fix, not that a config changed.
-`docs/edge/crowdsec-waf-record.md` has the measurements and the dates. To check, run
-`probe.py loki-query '{container="crowdsec-agent"} |= "UnmarshalJSON"' --since 24h`, which
-returns nothing while the fix holds.
+`docs/edge/crowdsec-waf-record.md` has the cause, the fix and the check, under the same heading.
 
 ## The authenticated-app whitelist keeps normal use from scoring
 
-`files/crowdsec-authenticated-app-whitelist.yaml` is a parse-time whitelist that both agent
-sidecars load into `s02-enrich`. It drops a Traefik access-log event when one named router's
+`files/crowdsec-authenticated-app-whitelist.yaml` is a parse-time whitelist that the Traefik
+agent sidecar loads into `s02-enrich`. It drops a Traefik access-log event when one named router's
 backend answered behind its own authentication. Each rule keys on `OriginStatus`, which is 0
 when Traefik answered without reaching the backend, so the bouncer's 403s, Authelia redirects
 and the LiveSync gate's no-router 404s still score. Its header has the argument for each rule.
-It covers what banned the operator from a fresh address before `remote-ips` could learn it:
-
-- a stale Homepage tab's widget burst, which Homepage answers with 403s and 404s;
-- LiveSync's existence checks, which CouchDB answers with 404s;
-- a Jellyfin episode's stream segments, which trip `http-crawl-non_statics` on their own.
 
 The Traefik agent also installs the hub's `crowdsecurity/jellyfin-whitelist`, from
 `k8s/roles/traefik/defaults/main.yml:traefik_k8s_agent_parsers`.
 `tests/test_authenticated_app_whitelist.py` derives the router names from the render, so a
 renamed route fails there rather than exempting nothing.
+
+No file here exempts the home network. The upstream image installs the hub's parser for private
+addresses, which drops their events.
 
 ## Flux applies it, Traefik depends on it, and `crowdsec-prepull` pulls the engine images first
 
@@ -153,19 +130,18 @@ renamed route fails there rather than exempting nothing.
   callers inside the pod. Every machine is added there, by `lapi-register` or the
   entrypoint's `cscli machines add`. `crowdsec-db` is on the no-backup tier because decisions
   expire and re-derive from logs.
-- **The `crowdsec-prepull` Kustomization pulls the engine pod's three images before the
+- **The `crowdsec-prepull` Kustomization pulls the engine pod's images before the
   `Recreate`**, so the LAPI serves through the pull (`flux_prepull_timeout` in
   `defaults/main.yml`). The pod's `nodeSelector` pins it to `k8s_primary_node`, and the
-  Job copies that pin, so the images land on the node the pod runs on. The traefik and authelia
-  pods are pinned to the same node and apply after `crowdsec`, so they find the image there.
+  Job copies that pin, so the images land on the node the pod runs on. The traefik
+  pod is pinned to the same node and applies after `crowdsec`, so it finds the image there.
 
-## The `crowdsec-jobs` sidecar runs four jobs beside the LAPI
+## The `crowdsec-jobs` sidecar runs two jobs beside the LAPI
 
 `files/crowdsec_jobs.py` runs in the `crowdsec-jobs` container of the engine pod
 (`k8s/roles/crowdsec/builder_lib/engine.py:jobs_sidecar`) and starts each job on a UTC schedule: the
-remote allowlist every 5 minutes, the AppSec verify every 15, the bouncer prune at minute 17,
-and the home allowlist every 5 minutes from minute 1. No daniel-box cron runs them. The operator
-chose the sidecar over a `pods/exec` grant.
+bouncer prune at minute 17, and the home allowlist every 5 minutes from minute 2. No daniel-box
+cron runs them. The operator chose the sidecar over a `pods/exec` grant.
 
 - **cscli in the sidecar is a copy of the engine's own**, made by the `jobs-cscli` initContainer
   from the engine's image. It reads the shared `/etc/crowdsec` (read-only) and `crowdsec-db`, so
@@ -179,30 +155,21 @@ chose the sidecar over a `pods/exec` grant.
 - **The scheduler is the jobs' wrapper.** It runs each job as a child process, kills one past its
   timeout, runs a failed job once more before it reports, skips a slot whose previous run is still
   going, and prints `<UTC time> <pod>
-  <tag>: status=<up|down> <summary>` to the container log, flushed per line. It exports the
-  remote allowlist, AppSec verify and home allowlist verdicts as gauges on `/metrics` for the
-  `pod-producers` rules.
+  <tag>: status=<up|down> <summary>` to the container log, flushed per line. It exports the home
+  allowlist verdict as gauges on `/metrics` for the `pod-producers` rules.
   Read the jobs with `probe.py loki-query '{container="crowdsec-jobs"}'`.
-- **Only the sidecar holds a Kubernetes token.** The pod does not automount one; a projected
-  volume at `/var/run/crowdsec-jobs` reaches the sidecar alone, and `kubectl` finds it through
-  the kubeconfig in the `crowdsec-jobs` ConfigMap. Its Role reads every homelab pod's log,
-  which is why the engine container, which parses attacker-controlled requests, must not
-  hold it.
+- **The pod holds no Kubernetes token.** Both jobs run `cscli` against the database, and the home
+  allowlist reads its ConfigMap as files mounted at `/home-ips`.
 - **A job edit restarts the LAPI.** The ConfigMap is part of the role's render, so the shared
   rollout restart rolls the whole pod.
 - **A sidecar crash takes the LAPI out of its Service** until the container restarts, because
   pod Ready needs every container. The scheduler never exits on a job's failure, and its memory
   limit is twice the measured peak (`k8s/roles/crowdsec/defaults/main.yml:crowdsec_k8s_jobs_mem_limit`).
-- **The sidecar exports three verdicts on `/metrics`.** `scripts/lib/check_exporter.py` serves `homelab_check_success`,
-  `homelab_check_last_run_timestamp_seconds` and `homelab_check_deadline_seconds` per job tag,
-  on the port of the `crowdsec-jobs` item in this role's `metrics` list. The sidecar's
-  `/jobs` volume mounts it at `lib/check_exporter.py`. observability's `crowdsec-jobs` scrape job and the `pod-producers`
-  rules read it, and netpol-baseline's Prometheus grant admits the port. autofix-bridge and
-  monitor-bridge ship the same file, so an edit to it rolls three pods. Its module docstring
-  names every transport of the `homelab_check_*` series.
+- **An edit to `scripts/lib/check_exporter.py` restarts three pods,** the CrowdSec engine among
+  them.
 - **Run a job by hand** (operator-only, the read-only ServiceAccount is refused `pods/exec`):
   `sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec-jobs -- python3
-  /jobs/crowdsec_jobs.py --run crowdsec-appsec-verify`. It prints and exports as a scheduled run does.
+  /jobs/crowdsec_jobs.py --run crowdsec-home-allowlist`. It prints and exports as a scheduled run does.
 
 ## The home allowlist is a host-network lookup and a sidecar sync
 
@@ -234,18 +201,8 @@ operator split the job in two:
   (`k8s/roles/crowdsec/tests/test_home_allowlist.py::test_a_failed_ipv6_lookup_keeps_the_stored_prefix_and_is_down`).
   The IPv4 half still syncs when IPv6 fails
   (`k8s/roles/crowdsec/tests/test_home_ips_discover.py::test_a_failed_ipv6_lookup_writes_its_error_and_leaves_the_stored_prefix`).
-- **What the "CrowdSec Home Allowlist" tile means.** DOWN when `looked_up_at` is older than
-  three CronJob periods (`k8s/roles/crowdsec/defaults/main.yml:crowdsec_k8s_home_ips_stale_after_seconds`,
-  `k8s/roles/crowdsec/tests/test_home_allowlist.py::test_a_lookup_older_than_three_periods_is_down_and_writes_nothing`),
-  so a dead discovery pages. DOWN when a lookup or a cscli call failed. UP with
-  `skipped: WAN unreachable` when ipify failed and no WAN probe answered, because the WAN
-  Reachable tile owns that fault
-  (`k8s/roles/crowdsec/tests/test_home_allowlist.py::test_an_unreachable_wan_is_a_skip_not_a_fault`).
-- **Two distinct global /64s fail the IPv6 lookup** rather than pick one
+- **Two distinct global /64s fail the IPv6 lookup on purpose,** rather than pick one
   (`k8s/roles/crowdsec/tests/test_home_ips_discover.py::test_a_failed_ipv6_lookup_writes_its_error_and_leaves_the_stored_prefix`).
-  daniel-server held
-  one /64 on 2026-10-18, mixing /64 SLAAC and /128 DHCPv6 addresses inside it. A second /64
-  appearing on daniel-box reads as a DOWN naming the count.
 - **Read it:** `probe.py loki-query '{container="crowdsec-jobs"} |= "crowdsec-home-allowlist"'`
   for the sync, and the newest `crowdsec-home-ips-*` Job's log for the lookup. The lookup's log
   line names each family's outcome and never an address.
@@ -258,8 +215,9 @@ The `traefik` edge comes from `flux_verify_after` in `defaults/main.yml`. Withou
 Job raced traefik's `Recreate` roll, because traefik also depends on `crowdsec`. It could then
 pass against the old Traefik pod, which still held a key the LAPI accepted. The edge orders a
 run only when the Job is renamed, which is on every revision that rolls the crowdsec pod, a
-bouncer-key rotation included. A revision that rolls Traefik alone keeps the completed Job, so
-nothing re-proves the ban against that roll.
+bouncer-key rotation included. A change to Traefik's image, the bouncer plugin's version or the
+bouncer's settings renames it too (`k8s/roles/crowdsec/builder.py:EDGE_VALUES`). Any other
+revision that rolls Traefik alone keeps the completed Job.
 
 - **`files/crowdsec_verify.py` bans daniel-pi0 through LAPI's machine API**, with no
   `pods/exec`. It sends the same `POST /v1/alerts` that `cscli decisions add` sends, reads it
@@ -279,22 +237,7 @@ nothing re-proves the ban against that roll.
   read the LAPI log's `GET /v1/decisions/stream` lines from the traefik pod. They are absent
   when the plugin's metrics ticker stalled or the traefik pod cannot reach LAPI.
 - **A 403 in the probe file at a roll is a ban on the Pi, not a restart window.**
-  Every probe 403 from 2026-10-19 to 2026-10-28 follows a ban on `10.0.0.139` in the LAPI log,
-  issued by a verify run. The edge refused only the Pi while it was banned,
-  and a LAPI restart with no ban produced no 403 for any client. `crowdsecAppsecFailureBlock`
-  therefore keeps its default of `true`. `docs/edge/crowdsec-waf-record.md` has the measurements.
-- **The fence peers are in place.** netpol-baseline's LAPI fence admits `crowdsec-verify` on
-  the LAPI port alone, and `prometheus-callers` admits it from `homelab`. The probe table's
-  `crowdsec` and `prometheus` rows are their refused legs.
-- **The spec carries a digest of the pod's roll inputs**, so every change that rolls the
-  crowdsec pod renames the Job. The function's docstring lists the inputs.
-- **The `lapi-register` initContainer registers the `crowdsec-verify` machine**, so the Job
-  can log in. `tests/test_crowdsec_verify.py` holds the red fixtures, and
-  `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`
-  runs the Job census over the render.
-- **The `crowdsec-home-ips` CronJob's one-off run is a second gate Job** in `crowdsec-verify`, from
-  `flux_cronjob_gates` in `defaults/main.yml`. The Job keeps no ownerReference to the CronJob, so a
-  scheduled firing can overlap it, and both patch the same ConfigMap with one lookup's values.
+  `docs/edge/crowdsec-waf-record.md` has the measurements.
 - **A Pi that Prometheus cannot scrape pauses the verdict, for a while.** While
   `CHANNEL_UP` is not 1, the script waits rather than bans, and a poll in the window
   that finds the scrape down does not count against it. `OUTAGE_GRACE_SECONDS` in
@@ -306,13 +249,13 @@ nothing re-proves the ban against that roll.
 
 ## Every crowdsec agent runs on a read-only root, so the entrypoint writes only to volumes
 
-The engine and the agent sidecar in traefik and authelia
+The engine and the agent sidecar in traefik
 (`scripts/renderer/builders/crowdsec.py`) run the image's `crowdsec_start.sh`, which ends in
 upstream's `docker_start.sh`. They copy the staged config into `/etc/crowdsec` and the data files
 into `/var/lib/crowdsec/data`, download the hub's newer ones there, and edit YAML with `yq -i`,
 which writes its temp file to `/tmp`.
 Each of these containers therefore needs an emptyDir at `/etc/crowdsec` and at `/tmp`, and
-the `read-only-write-paths-are-emptydirs` row holds all three workloads
+the `read-only-write-paths-are-emptydirs` row holds both workloads
 (`tests/k8s/rendered_properties/_read_only_path_property_rows.py:WRITABLE_PATHS`).
 
 One write still targets the image root. A Go panic writes its crash file through the
@@ -321,9 +264,9 @@ stack still reaches the container log, so read a crash from Loki rather than the
 
 ## Read the Prometheus job before writing a CrowdSec query, because `node` is not a CrowdSec label
 
-Three CrowdSec containers run here and one job in
+Two CrowdSec containers run here and one job in
 `k8s/roles/observability/templates/config/prometheus.yml.j2` covers each: `crowdsec` (the engine pod, LAPI
-plus AppSec), `crowdsec-traefik-agent` and `crowdsec-authelia-agent` (the two sidecars). The
+plus AppSec) and `crowdsec-traefik-agent` (the sidecar). The
 `crowdsec` job renders from the `metrics` item on this role's `containers_list` entry, which is
 also where the engine's `:6060` is defined. The sidecar jobs render one per entry of
 `k8s/vars.yml:crowdsec_k8s_sidecar_agents`, which the `lapi-register` initContainer also reads.

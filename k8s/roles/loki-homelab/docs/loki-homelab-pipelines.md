@@ -22,10 +22,10 @@ redact:
 - The whole query of a `/rest/` or `/share/img/` request in the same lines.
 - The whole query of each `https://` address in Authelia's lines.
 
-The `access-log-rotate` sidecar replaces the webhook id and `access_token` before it prints a line
-(`k8s/roles/traefik/templates/config/access-log-rotate.j2`), and these stages cover the other
-names. `tests/k8s/alloy/test_alloy_redacts_access_log_query_credentials.py` fails when the sidecar
-and the stages replace those two values differently.
+The `access-log-rotate` sidecar replaces the same values before it prints a line
+(`k8s/roles/traefik/templates/config/access-log-rotate.j2`), so `kubectl logs` does not show them
+either. `tests/k8s/alloy/test_alloy_redacts_access_log_query_credentials.py` fails when the sidecar
+and the stages replace a value differently.
 
 `tests/k8s/alloy/_alloy_pods_pipeline.py` runs the rendered stages over a line, scoped as Alloy
 scopes them, and the `test_alloy_redacts_*` files under `tests/k8s/` check both what is redacted and
@@ -44,8 +44,9 @@ line shapes.
 
 ## Access-log drop
 
-The stages drop Traefik's fast 200, 204 and 304 lines. Requests to Authelia's `/api/firstfactor` and
-`/api/secondfactor` endpoints are the exception and always ship, so a completed login is on record.
+The stages drop Traefik's fast 200, 204 and 304 lines. Requests to Authelia's `/api/firstfactor`,
+`/api/secondfactor` and `/api/oidc/consent` endpoints are the exception and always ship, so a
+completed login or a given consent is on record.
 
 The stages also drop blackbox-exporter's `http_sso_302` probes of every SSO-gated name, which come from
 the pod CIDR and are most of the 302s in a day. The drop counts as `traefik_pod_probe_302` in
@@ -65,7 +66,7 @@ of a `.local.` name only, so a deeper path and a public name still ship.
 - `zot_gc_absent_platform` takes zot's garbage-collection warning about a platform no node pulled.
 
 `tests/k8s/alloy/test_alloy_drops_routine_success_lines.py` holds each shape both ways. Karma and
-Meilisearch run at warn, Tempo at error, and Airflow's dag-processor silences two of its loggers.
+Meilisearch run at warn and Tempo at error.
 
 ## Routine info lines of Flux and CrowdSec
 
@@ -102,7 +103,7 @@ read them:
 |---|---|
 | `HostLogErrors` | syslog's fatal-pattern lines, counted per machine and program over 6h |
 | `HostOutOfMemoryKill` | the first host-wide out-of-memory kill, on daniel-pi0 too through its journal.log arm |
-| `HostFilesystemRemountedReadOnly` | the first ext4 read-only remount, over a 1h range that outlasts the weekly reboot's mute |
+| `HostFilesystemRemountedReadOnly` | the first ext4 error or read-only remount, over a 1h range that outlasts the weekly reboot's mute; a remount during an unmount does not count |
 
 `HostFilesystemRemountedReadOnly` catches a remount that clears while the node hosting Prometheus
 boots, before any scrape. A remount that persists is `KubeletCSIMountReadOnly`'s, because this rule
@@ -145,7 +146,8 @@ the apiserver's own file on daniel-box keeps every request for about a day. The 
 
 auditd's log ships as `{job="audit"}` on each node. It carries the records of the Claude Code
 guardrail watches that `claude-guardrail-audit` loads, under the keys `claude-guardrail` and
-`claude-memory`. The `loki.process "host_audit"` stage drops the kernel's BPF, netfilter and
+`claude-memory`, and of the account, ssh and sudo watches that the `host-hardening` component ships,
+under `identity`, `sshd` and `actions`. `HostAccessRulesChanged` reads the last two. The `loki.process "host_audit"` stage drops the kernel's BPF, netfilter and
 systemd-service records and their SYSCALL lines that carry no key. One event spans several lines that
 share `msg=audit(<time>:<serial>)`, so find the key on the SYSCALL line, then read the PATH line with
 the same serial. `tests/k8s/alloy/test_alloy_ships_audit_log.py` runs the drops over real line shapes.

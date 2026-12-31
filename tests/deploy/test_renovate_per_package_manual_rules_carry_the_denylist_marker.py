@@ -13,8 +13,8 @@ role owns ends its parenthetical with the marker, and one whose pin no denied ro
 not, so a role promoted out of the denylist drops the marker with it. Who owns a pin is read
 from `scripts/validate/renovate_expected_deps.tsv`, the table CI holds against Renovate's own
 extract: the role whose file Renovate extracts a dep from owns it, matched by depName or by
-packageName where the two differ. The n8n Dockerfiles' FROM lines are the built-in
-`dockerfile` manager's rows, so n8n owns its base image. A pin no role owns fails rather than
+packageName where the two differ. The `FROM` line of n8n's runners Dockerfile is a built-in
+`dockerfile` manager row, so n8n owns that base image. A pin no role owns fails rather than
 passing as "not denied".
 `test_renovate_agent_unit.py` reads the marker out of every such groupName and pins that the
 prompt names the same phrase.

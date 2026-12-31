@@ -10,8 +10,8 @@ The 5678 rule names exactly three callers: traefik, where the auth middleware ru
 monitor-bridge, whose check_n8n dials the API with X-N8N-API-KEY, and freshrss-feed-cache,
 which forwards only the webhooks `k8s/roles/freshrss/tests/test_n8n_feeds.py` admits. A rule with no `from:` is the
 hole; a rule with an extra peer is a widening nobody asked for. The predicate has a passing and
-a rejecting input, then runs on the real rendered policy. The `n8n-verify` Job proves the fence
-live, and `k8s/roles/n8n/tests/test_n8n_verify.py` holds that Job to it.
+a rejecting input, then runs on the real rendered policy. The `netpol-baseline-verify` Job
+proves the fence live on both ports.
 
 Run: uv run pytest tests/services/apps/test_n8n_web_port_is_fenced.py
 """

@@ -18,12 +18,13 @@ import urllib.parse
 
 import pytest
 
+import bouncer_prune
 import crowdsec_verify as cv
 import flux_job_verify
 from _helpers import rotate_secret
 from _jobs_layout import crowdsec_pod
 from _role_copy import env_of, manifest_docs, only_job, render_role, render_role_copy
-from lib.tag_kinds import DEFERRED, VERIFY
+from lib.tag_kinds import VERIFY
 
 TAG = "crowdsec"
 PI = "10.0.0.139"
@@ -254,7 +255,7 @@ def _policy(name: str) -> dict:
     rendered = render_role("netpol-baseline")
     (policy,) = [
         doc
-        for doc in manifest_docs({**rendered.files, **rendered.kinds[DEFERRED]})
+        for doc in manifest_docs(rendered.files)
         if doc["kind"] == "NetworkPolicy" and doc["metadata"]["name"] == name
     ]
     return policy
@@ -281,9 +282,9 @@ def test_prometheus_admits_the_job_from_the_homelab_namespace_only(flipped):
     assert (job_app, 9090) not in _admitted(policy)
 
 
-def _edit_a_whitelist(role) -> None:
-    path = role / "files" / "crowdsec-whitelist.yaml"
-    path.write_text(path.read_text() + "# a whitelist-only edit\n")
+def _edit_the_profiles(role) -> None:
+    path = role / "files" / "crowdsec-profiles.yaml"
+    path.write_text(path.read_text() + "# a profiles-only edit\n")
 
 
 def _edit_a_job(role) -> None:
@@ -313,12 +314,70 @@ _ADD_A_SECRET_KEY = _edit_the_secret_builder(
 
 @pytest.mark.parametrize(
     "edit",
-    [_edit_a_whitelist, _edit_a_job, _rotate_the_bouncer_key, _ADD_A_SECRET_KEY],
+    [_edit_the_profiles, _edit_a_job, _rotate_the_bouncer_key, _ADD_A_SECRET_KEY],
     ids=["whitelist", "job", "rotation", "secret-key"],
 )
 def test_a_change_that_rolls_the_pod_renames_the_job(edit, flipped, tmp_path):
     """Each rolls crowdsec through `checksum/restart` and leaves the Deployment's text alone."""
-    after = manifest_docs(render_role_copy(tmp_path, TAG, edit).kinds[VERIFY])
+    copy = render_role_copy(tmp_path, TAG, edit)
+    after = manifest_docs(copy.kinds[VERIFY])
     before_env, after_env = env_of(only_job(flipped)), env_of(only_job(after))
     assert before_env["CROWDSEC_ROLL_DIGEST8"] != after_env["CROWDSEC_ROLL_DIGEST8"]
     assert only_job(flipped)["metadata"]["name"] != only_job(after)["metadata"]["name"]
+
+
+def _edit_traefik_defaults(old: str, new: str):
+    def edit(role) -> None:
+        path = role.parent / "traefik" / "defaults" / "main.yml"
+        text = path.read_text()
+        assert old in text, old
+        path.write_text(text.replace(old, new, 1))
+
+    return edit
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "renames"),
+    [
+        ("traefik_k8s_image: traefik:", "traefik_k8s_image: traefik:9", True),
+        (
+            "traefik_k8s_bouncer_plugin_version: v",
+            "traefik_k8s_bouncer_plugin_version: v9",
+            True,
+        ),
+        ("updateMaxFailure: 59", "updateMaxFailure: 58", True),
+        (
+            "traefik_k8s_agent_mem_limit: ",
+            "# unrelated\ntraefik_k8s_agent_mem_limit: 1",
+            False,
+        ),
+    ],
+    ids=["image", "plugin-version", "bouncer-setting", "unrelated-value"],
+)
+def test_the_job_reruns_when_the_edge_it_proves_changes_and_only_then(
+    old, new, renames, flipped, tmp_path
+):
+    edit = _edit_traefik_defaults(old, new)
+    after = manifest_docs(render_role_copy(tmp_path, TAG, edit).kinds[VERIFY])
+    changed = (
+        only_job(flipped)["metadata"]["name"] != only_job(after)["metadata"]["name"]
+    )
+    assert changed is renames
+
+
+def _bouncer_name(tree, edit) -> str:
+    """The name the rendered `crowdsec-env` Secret registers Traefik's key under."""
+    files = render_role_copy(tree, TAG, edit).files
+    [env] = [d for d in manifest_docs(files) if d["metadata"]["name"] == "crowdsec-env"]
+    [name] = [k for k in env["stringData"] if k.startswith("BOUNCER_KEY_")]
+    return name.removeprefix("BOUNCER_KEY_")
+
+
+def test_a_rotated_bouncer_key_is_registered_under_a_new_name_the_prune_counts(
+    tmp_path,
+):
+    before = _bouncer_name(tmp_path / "before", None)
+    after = _bouncer_name(tmp_path / "after", _rotate_the_bouncer_key)
+    assert before != after
+    assert bouncer_prune.is_edge(before)
+    assert bouncer_prune.is_edge(f"{after}@10.42.0.9")

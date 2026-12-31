@@ -1,224 +1,18 @@
 # Restoring the k3s Control Plane
 
-**The restore is drilled.** `etcd-restore-drill-vm` restores the newest off-box snapshot in a
-throwaway guest on daniel-server every month (*The full drill runs monthly in a throwaway guest*
-below). The first full pass, on 2026-09-11, restored `offbox-daniel-box-1789094702.zip`
-and served its object graph — 8 namespaces, 72 Deployments, 45 PVCs, 48 CRDs, 51 Secrets — in 50
-seconds end to end.
+This restore puts the cluster's own database on daniel-box back to an etcd snapshot.
+**It rolls the whole cluster back to the snapshot's moment.** The steps, in order:
 
-A weekly `--list-only` drill on daniel-box (armed by `k3s_etcd_restore_drill_armed`) proves the listing leg. Its unit writes the
-`etcd-restore-drill-list-only` textfile verdict after every run.
-`CheckFailed` pages on a failed run, and `CheckNotReporting` pages when no run has reported for 8
-days. The two alerts name the weekly check `etcd-restore-drill-list-only` and the monthly drill
-`etcd-restore-drill-vm`.
+1. [Find a snapshot](#listing-what-is-available).
+2. [Run the gates](#the-gates-before-stopping-k3s) before you stop k3s.
+3. [Restore, then rejoin daniel-server and daniel-pi5](#restoring).
+4. [Check the cluster](#after-the-restore).
 
-The monthly drill also exercises the agent handshake against a restored server. A second
-throwaway guest joins the restored scratch server as a k3s agent, under a node name the snapshot
-does not hold. The drill passes only once that Node registers.
+**A new or rebuilt machine also needs the saved cluster token** ([Break Glass](break-glass.md)
+item 2). Without it, a snapshot restores nothing.
 
-No drill exercises the other steps after the object graph comes back: daniel-server rejoining
-under its own node name and node password, the Longhorn reattach, and the restore onto a
-replacement host rather than into a scratch data-dir. Those steps are unverified until a real
-restore runs ([#12780](https://github.com/DanielH2018/server/issues/12780)).
-
-A scratch restore alongside the running k3s does not work: `k3s server --cluster-reset`
-assumes it is the only k3s on the host. The header of `scripts/backup/etcd_restore_drill.sh`
-records the five obstacles found, including how k3s reads `--cluster-reset-restore-path` and
-the port layout of the isolation flags. The full drill therefore runs in a throwaway guest
-(below). A real restore on daniel-box under a scheduled outage would also prove daniel-server's
-own rejoin and the Longhorn reattach, and it has never been done.
-
-## The full drill runs monthly in a throwaway guest
-
-`hosts/components/hypervisor` ships `etcd-restore-drill-vm` on daniel-server,
-and `homelab-etcd-restore-drill.timer` runs it as root on the first day of each month, 11:20 UTC (the `etcd-restore-drill-vm` entry in that component's `component.yml`). One run:
-
-1. builds two transient libvirt guests (2 GiB / 2 vCPU / 20 G each) from the same pinned cloud
-   image as the staging guest, on the staging network and behind its egress fence. `etcd-drill`
-   runs the restore. `etcd-drill-agent` joins it as a k3s agent, and it takes a dynamic DHCP
-   lease that the orchestrator reads back from libvirt. The fence leg dials from each guest
-   before either holds a credential, so each reaches R2 and nothing on the LAN;
-2. copies into `etcd-drill` daniel-server's own `k3s` binary, the cluster token (daniel-server's
-   `K3S_TOKEN`, which is the server token — k3s writes the same value to `token` and
-   `node-token` when no `--agent-token` is set) and the R2 env file, at the paths
-   `etcd_restore_drill.sh` reads. `etcd-drill-agent` gets the binary and the token, as a systemd
-   environment file, and no R2 credential;
-3. starts `k3s agent` in `etcd-drill-agent` against the drill guest's scratch server, with
-   `--node-name etcd-drill-agent` and `--disable-apiserver-lb`. The agent retries until the
-   scratch server answers, and the second flag keeps it off the daniel-box address that the
-   restored `kubernetes` endpoints still name;
-4. lists the bucket with a SigV4 `ListObjectsV2` to name the newest `offbox-*` snapshot,
-   downloads that object with a SigV4 GET, and runs the drill against it with
-   `--local-snapshot` and `--await-agent etcd-drill-agent`. The guest cannot list through k3s:
-   `k3s etcd-snapshot list` asks a running k3s server's supervisor API (since k3s 1.29), and
-   there is no server in the guest. So it downloads the object itself and restores the local file.
-   After the object graph passes, the drill waits for Node `etcd-drill-agent` to register,
-   and fails if any restored pod is bound to it. Both k3s stages run with
-   `--disable-scheduler`, so none is;
-5. pulls the drill's stdout, `restore.log`, `server.log` and the agent's journal (`agent.log`)
-   out to `/var/log/etcd-restore-drill/<run-id>/` on daniel-server (pruned after 400 days),
-   then destroys both guests and deletes their disks — pass or fail, so no restored etcd
-   database, token copy or credential outlives a run;
-6. stamps `/var/lib/etcd-restore-drill/last-success-full` on daniel-server and writes the verdict
-   to the `etcd-restore-drill-vm` textfile. `CheckFailed` (critical for this check) reads the verdict,
-   and `CheckNotReporting` reads the file against a deadline
-   of 35 days, the longest month plus four days.
-
-To run it by hand on daniel-server: `sudo systemctl start homelab-etcd-restore-drill.service`, and
-read it with `journalctl -u homelab-etcd-restore-drill`. It takes a lock,
-so a run that overlaps the timer refuses rather than building a second pair of guests.
-
-What this proves: everything the script header says. The off-box snapshot is complete and
-readable by this k3s version, and its object graph comes back. An agent holding the cluster
-token also joins the restored server: it trusts the restored CA through the token's hash, and
-the restored server issues its certificates.
-
-What it does not prove: daniel-server rejoining under its own name, which is the path the
-*Restoring* section takes. That rejoin also checks the node password that the restored
-`daniel-server.node-password.k3s` Secret holds, and it needs the stale client certificates
-removed. The drill's agent cannot take that name: its kubelet would start every restored pod
-bound to daniel-server, with real credentials and internet egress. The drill does not prove
-the Longhorn reattach or a restore onto a replacement host either. Only a real restore
-(*Restoring* below) does. The weekly `--list-only` drill on daniel-box and its textfile verdict
-are unchanged.
-
-The stamp `/var/lib/etcd-restore-drill/last-success-full` on daniel-server records the latest
-pass, and each run's logs sit under `/var/log/etcd-restore-drill/<run-id>/`.
-
-## What these snapshots do and do not cover
-
-An etcd snapshot is the cluster's **object store**: Deployments, Services, Secrets, ConfigMaps,
-CRs, and the PVC objects with their volume bindings. It is **not** the contents of those volumes.
-
-| Loss | Restored from |
-|---|---|
-| Cluster objects (a bad delete, a corrupted etcd, daniel-box's disk) | the etcd snapshot, here |
-| PVC *contents* (the data inside a volume) | the replica on a surviving node when there is one, otherwise Longhorn backups — B2 by default, R2 for the daily tier (`longhorn-disaster-recovery.md`, *Two targets*) |
-
-When daniel-box is dead and daniel-server survives, restore the snapshot first: it names the volume
-copies on daniel-server's disk. When both are gone, restore no snapshot. Build a new cluster from the
-repo by
-[the total-loss procedure](longhorn-disaster-recovery.md#procedure-fresh-host-total-loss).
-
-### Since 2026-08-20, a snapshot alone cannot give you the Secrets back — the CLUSTER TOKEN is what must survive
-
-`--secrets-encryption` is armed (`k3s_server_config` in `hosts/components/k3s-server/component.yml`), so Secrets are stored
-in etcd encrypted with a key held at `/var/lib/rancher/k3s/server/cred/encryption-config.json` on
-daniel-box.
-
-**That key IS in the snapshot.** k3s stores the bootstrap set's file *contents* in the datastore under `/bootstrap`,
-encrypted with the cluster token — `ControlRuntimeBootstrap` includes `EncryptionConfig`
-(`pkg/daemons/config/types.go`), `ReadFromDisk` reads each path's bytes into `File.Content`
-(`pkg/bootstrap/bootstrap.go`), and `pkg/cluster/storage.go` describes the blob as "CA certs and
-keys, encryption passphrases, etc — encrypted with the join token." `secrets-encrypt rotate-keys`
-calls `cluster.Save`, so the stored copy tracks rotations. `k3s_version` in the
-`system-upgrade` role's defaults pins the running release, and the monthly drill guest has no
-key of its own, so a bump that broke decryption from the blob would fail the drill. An etcd snapshot is an unfiltered
-datastore image, so it carries that blob.
-
-**The artifact that has to survive daniel-box is therefore `/var/lib/rancher/k3s/server/token`,
-not `encryption-config.json`.** Without the token nothing in the blob decrypts — CA certs, service
-key and encryption config alike — so a rebuilt host restores *nothing*, not merely Secrets. It is
-not in this repo: no file under `secrets/values/` holds it.
-
-**Out-of-band copy taken 2026-08-23** — the operator's password manager. That is the whole fix for
-the failure mode, and it is deliberately not machine-checkable: no automated check asserts the
-copy still exists, so this dated line is the only record. Re-verify by hash rather than by eye,
-which exposes nothing:
-
-```bash
-sudo sha256sum /var/lib/rancher/k3s/server/token   # compare against the saved copy's hash
-```
-
-The token changes only on a deliberate rotation, so the copy stays valid until one happens. **If
-you ever rotate it, this line is stale the moment you do** — re-copy first, then update the date.
-
-### Baseline the drift stamp when you take the copy
-
-Whether the copy still *exists* is not machine-checkable, as above. Whether the LIVE token still
-matches what you copied is a hash comparison, and `etcd-token-drift.sh` makes it daily: it reports
-DOWN when the live token no longer matches the stamp, because a snapshot nobody can
-decrypt is not a backup. Until the stamp exists the arm reports the baseline as missing, which is
-the correct reading — the restore path is unproven until you take the copy.
-
-Run this on daniel-box **at the same moment you save the token to the password manager**, and only
-then:
-
-```bash
-sudo sh -c 'sha256sum /var/lib/rancher/k3s/server/token | awk "{print \$1}" \
-  | install -m 0600 -D /dev/stdin /var/lib/homelab/etcd-token.sha256'
-```
-
-**No package or unit writes this file, and none may be added.** A unit that creates the stamp from
-the live token would cure the mismatch before the daily arm could report it, turning the check
-into a tautology on any host that lost its stamp — the same reason the hash is not recorded in
-`host_vars`. Re-run the command by hand after a deliberate rotation, once the new token is copied.
-
-The stamp proves *unchanged since stamped*. It does not prove the off-box copy is still readable,
-still in the password manager, or still correct — a green arm is not a reason to skip re-copying.
-
-- **Restoring onto daniel-box with its disk intact**: nothing changes, everything is already there.
-- **Restoring onto a rebuilt or replacement host**: supply the token in `K3S_TOKEN`, as
-  *Restoring* below does. The file at `<data-dir>/server/token` is not enough. Without
-  `K3S_TOKEN`, `--cluster-reset` only checks that the file exists, then mints a random token and
-  writes it over the file. `--token-file` does not satisfy the check either (measured twice,
-  2026-08-22; see `scripts/backup/etcd_restore_drill.sh`).
-
-This is the trade the encryption buys: the snapshot in R2 no longer carries every homelab
-credential in plaintext, and in exchange the token becomes a second thing that has to survive
-daniel-box. Keep it somewhere that is neither daniel-box's disk nor the R2 bucket the snapshot is
-in — putting the token next to the snapshot restores exactly the exposure the encryption removed.
-
-Snapshots taken **before** 2026-08-20 predate the change and restore without any of this.
-
-Rebuilding from the repo is the other recovery path. **It is the wrong one for a dead daniel-box
-while daniel-server survives.** Restore the snapshot first there, because it holds the Longhorn
-objects that name every volume copy on daniel-server's disk. A cluster built from the repo knows
-none of those copies, so its volumes would come from backups up to a week old, or from none.
-[daniel-box is dead, daniel-server survives](break-glass.md#scenario-daniel-box-is-dead-daniel-server-survives)
-has the order: restore the snapshot, rejoin daniel-server, read its replicas, and use a backup only
-for a volume with no usable copy. Nobody has rehearsed that order on the real servers.
-
-When no volume copy survives, build a new cluster from the repo, which is the source of truth.
-`hosts/bootstrap-host.sh` installs the host package and k3s,
-then Flux applies every workload ([Bootstrapping Flux on a rebuilt
-cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster)). That path does not
-bring back an object that the repo does not declare. To look one up, open the snapshot later in a
-throwaway guest.
-
-## Where the snapshots are
-
-- Local, k3s's own schedule: `/var/lib/rancher/k3s/server/db/snapshots/`, 00:00 and 12:00.
-  Each one is compressed and named `offbox-*`, and 28 are kept. The flags are the
-  `etcd-snapshot-*` keys of `k3s_server_config` in `hosts/components/k3s-server/component.yml`.
-- Off-box, on R2 at `s3://<r2_bucket>/etcd-snapshots/`. k3s's own schedule uploads each 00:00
-  and 12:00 snapshot. It reads every S3 value from the `k3s-etcd-snapshot-s3-config` Secret in
-  `kube-system`, which the `longhorn-backup` role renders. To disarm the upload, set `etcd-s3:
-  false` in `k3s_server_config`. Each is named `offbox-<node>-<unix-timestamp>.zip`. It is
-  compressed, and the extension is literally `.zip`. The name matters: with `--etcd-s3`,
-  `--cluster-reset-restore-path` takes that bare name. A local restore takes the file's full path
-  (*Restoring* below).
-- Credentials for a restore: `/etc/rancher/k3s/etcd-s3.env` on daniel-box (0600 root), a package link to the file `homelab-secrets` renders
-  from the `r2_*` SOPS secrets. `hosts/components/k3s-host-checks/component.yml` declares it.
-  The Secret cannot serve a restore, because a restore runs when the API may be gone.
-
-<!-- Generated from etcd-snapshot-retention in the k3s-server component; edit that. -->
---8<-- "assets/generated/fragments/etcd-offbox-retention.md"
-
-Native retention counts every S3 entry under the `offbox-daniel-box` name prefix, and it prunes the
-oldest first.
-
-Check 12 of `longhorn-backup-health` watches the upload. It reports DOWN when the newest ready S3
-snapshot is older than the schedule's period plus two hours (14 hours), when none exists, or
-when the drop-in's `etcd-s3` is false, missing or unreadable.
-
-The `CheckFailed` and `CheckNotReporting` alerts for `etcd-snapshot-offbox` (read from the
-node_exporter textfile verdict of `etcd-token-drift.sh`, the daily token comparison) plus the
-`etcd-snapshot-offbox` Healthchecks.io check cover that comparison. They keep the name of the
-retired upload cron, so no rule or dead-man changed name.
-The Healthchecks ping is sent from the first run regardless — but it is discarded until the check
-is created by hand in the console, because the slug is sent bare and never with `?create=1`. See
-`healthchecks-io-deadman.md` for its schedule and grace.
+**While daniel-server is alive, do not rebuild the cluster from the repo.** The snapshot names the
+volume copies on daniel-server's disk ([Restore or rebuild](#restore-or-rebuild)).
 
 ## Listing what is available
 
@@ -246,13 +40,13 @@ file sets: `--s3` fails with `Cannot use two forms of the same flag: etcd-s3 s3`
 
 `k3s etcd-snapshot list` lists through a running k3s server's supervisor API, so it cannot list
 once k3s is stopped. It fails before it reaches S3. On v1.37.1+k3s1 a closed `--etcd-server` port
-gives this error (measured 2026-11-04 on daniel-box, with a scratch data-dir and a closed port):
+gives this error:
 
 ```text
 level=fatal msg="Error: failed to get CA certs: Get \"https://127.0.0.1:1/cacerts\": dial tcp 127.0.0.1:1: connect: connection refused"
 ```
 
-To list with no k3s server, send R2 a SigV4 `ListObjectsV2` request. The monthly drill guest has
+To list with no k3s server, send R2 a SigV4 `ListObjectsV2` request. The weekly drill guest has
 no k3s server and lists the same way, in `hosts/components/hypervisor/files/etcd-drill-guest-run.sh`.
 
 ```bash
@@ -270,18 +64,15 @@ The command prints one bare name per line, with the newest last. That name is th
 `--cluster-reset-restore-path` takes with `--etcd-s3`. The credentials reach curl on stdin, so no
 key goes on the command line.
 
-The operator ran this block as root on daniel-box on 2026-11-05 with k3s running. It printed bare
-names with the newest last. The drill guest's script sends the same request to R2.
-
-The error quoted above the block was measured with a scratch data-dir and a closed port.
-[#7106](https://github.com/DanielH2018/server/issues/7106) tracks reading it against port 6443 at
-the next scheduled k3s outage.
+The operator ran this block on daniel-box on 2026-11-05 with k3s running. The error above comes from
+a scratch data-dir and a closed port, and
+[#7106](https://github.com/DanielH2018/server/issues/7106) tracks reading it against port 6443.
 
 ## The gates — before stopping k3s
 
-Three conditions decide whether the snapshot you are about to restore is a backup at all. Two
-are recorded on daniel-box by crons rather than checked by hand; the third is the cluster's own
-record of the snapshot you name. They run as one script, in order, and the exit code names the
+Three conditions decide whether the snapshot you are about to restore is a backup at all.
+Gate 1 reads a stamp that the daily check writes. Gate 2 reads the stamp you wrote when you took the
+token copy. Gate 3 reads the cluster's own record of the snapshot you name. They run as one script, in order, and the exit code names the
 first gate that refused (the shape `docs/recovery/upgrades/k3s-upgrade.md` set):
 
 ```bash
@@ -295,13 +86,13 @@ prints what it found; exit 69 means gate 3 could not ask the cluster, which is n
 the snapshot (see the note under gate 3). Run it on daniel-box, before `systemctl stop k3s` —
 gate 3 needs the API server up.
 
-1. **The off-box listing leg is proven.** The weekly `--list-only` drill's stamp
+1. **The off-box listing leg is proven.** The daily check's stamp
    (`/var/lib/etcd-restore-drill/last-success-list-only`) must say `mode=list-only` and be
    younger than eight days — the credentials, bucket and folder worked, and the listing
-   returned real snapshots. A stale stamp means the drill has been failing; find out why
-   before trusting the bucket.
+   returned real snapshots. A stale stamp means that the listing has failed, or R2 has given no
+   answer, for a week. Find out why before trusting the bucket.
 2. **The cluster token has an off-box baseline.** `/var/lib/homelab/etcd-token.sha256` must
-   exist — see *Baseline the drift stamp when you take the copy* above. The stamp is root-only,
+   exist — see *Baseline the drift stamp when you take the copy* below. The stamp is root-only,
    so the gate checks that it exists; whether the live token still matches it is the daily
    cron's verdict, in `CheckFailed` for `etcd-snapshot-offbox`. A missing stamp means no baseline was
    ever taken, and every snapshot since 2026-08-20 is undecryptable without that copy.
@@ -314,13 +105,13 @@ gate 3 needs the API server up.
    what is available*, run as root, read the bucket itself. The read needs `k3s.cattle.io` in
    `k3s_readonly_crd_api_groups`; without it the gate exits 69 on a Forbidden.
 
-   **This gate is drilled weekly, unlike gates 1 and 2.** Since 2026-09-24 the `--list-only`
-   drill on daniel-box runs `runbook_gates.py etcd-restore --gate 3` against the snapshot it just
-   listed, and treats any non-zero exit — 69 included — as a drill failure. So a k3s
-   change to the `ETCDSnapshotFile` CR, or a loss of the read-only ServiceAccount's access to
-   it, fires `CheckFailed` within about a week rather than waiting for the day you
-   read this page. The drill cannot run gates 1 and 2: gate 1 reads the stamp that drill
-   writes, and gate 2's stamp is taken by hand.
+   **This gate runs daily, unlike gates 1 and 2.** The daily check on daniel-box runs
+   `runbook_gates.py etcd-restore --gate 3` against the snapshot it just listed, and treats any
+   non-zero exit — 69 included — as a failed listing. So a k3s change to the
+   `ETCDSnapshotFile` CR, or a loss of the read-only ServiceAccount's access to it, fires
+   `CheckFailed` within about a day rather than waiting for the day you read this page. The
+   check cannot run gates 1 and 2: gate 1 reads the stamp that check writes, and gate 2's stamp
+   is taken by hand.
 
    **Exit 69 is the expected path when the API server is already down**, which is a large
    share of the reasons to be reading this page at all. It means gate 3 could not look, not
@@ -338,14 +129,12 @@ gate 3 needs the API server up.
 Single-server cluster, so this is a `--cluster-reset` restore on daniel-box. **It rolls the whole
 cluster back to the snapshot's moment** — anything created since is gone.
 
-**First mask the two timers that restart or replace k3s unattended**, so neither fires while
-k3s is stopped or half restored. `homelab-k3s-restart.timer` would restart the unit inside its
-window, and `homelab-updater.timer` installs package changes that reach it. Mask them before the
-stop, and unmask them only once the checks under *After the restore* pass. Do not start the
-restore on a weekday between 11:32 and 11:40 (host time) without masking first.
+**First mask the timer that installs package changes**, so it does not fire while k3s is stopped
+or half restored. Mask it before the stop, and unmask it only once the checks under *After the
+restore* pass.
 
 ```bash
-sudo systemctl mask --now homelab-k3s-restart.timer homelab-updater.timer
+sudo systemctl mask --now homelab-updater.timer
 ```
 
 **On a rebuilt host, put the saved token in place next**, if it is not there yet:
@@ -385,8 +174,8 @@ config Secret it fails with `cannot use S3 config secret when restoring snapshot
 
 A local restore passes the snapshot's full path, and gate 3 checks the name at the end of it. k3s
 v1.37.4 opens that path as given. k3s v1.36 joined it onto `db/snapshots` a second time, so the
-full path fails there. This is the form `scripts/backup/etcd_restore_drill.sh` restores with, and
-the full drill passed with it on 2026-12-29:
+full path fails there. The full drill passed with this form on 2026-12-29. The weekly drill runs
+the S3 form above:
 
 ```bash
 sudo -i
@@ -420,7 +209,8 @@ If it does not rejoin, check the agent's env file on daniel-server,
 `sudoedit`, then restart `k3s-agent`. A rerun of `hosts/bootstrap-host.sh` does not help here: it
 skips the installer on a node where k3s is installed, so it never rewrites that file.
 
-**daniel-pi5 is an agent too.** Run the same three commands on it. If it does not rejoin, check the
+**daniel-pi5 is an agent too.** Run the same three commands on it
+(`ssh ubuntu@daniel-pi5.lan`). If it does not rejoin, check the
 same env file on daniel-pi5.
 
 [Rebuilding a cluster node](../deploy/host-packages.md#rebuilding-a-cluster-node) in
@@ -447,10 +237,147 @@ same env file on daniel-pi5.
    Kustomization inventory names once the bundle stops declaring it. An object that no inventory
    names stays, so read `kubectl get ingressroute,deployment -A` for a retired name.
 
-Last, unmask the two timers once steps 1 to 4 pass, and start them so the next window and the next
-update run on schedule:
+Last, unmask the timer once steps 1 to 4 pass, and start it so the next update runs on schedule:
 
 ```bash
-sudo systemctl unmask homelab-k3s-restart.timer homelab-updater.timer
-sudo systemctl start homelab-k3s-restart.timer homelab-updater.timer
+sudo systemctl unmask homelab-updater.timer
+sudo systemctl start homelab-updater.timer
 ```
+
+## What a snapshot covers
+
+An etcd snapshot is the cluster's **object store**: Deployments, Services, Secrets, ConfigMaps,
+CRs, and the PVC objects with their volume bindings. It is **not** the contents of those volumes.
+
+| Loss | Restored from |
+|---|---|
+| Cluster objects (a bad delete, a corrupted etcd, daniel-box's disk) | the etcd snapshot, here |
+| PVC *contents* (the data inside a volume) | the replica on a surviving node when there is one, otherwise Longhorn backups — B2 by default, R2 for the daily tier (`longhorn-disaster-recovery.md`, *Two targets*) |
+
+When daniel-box is dead and daniel-server survives, restore the snapshot first: it names the volume
+copies on daniel-server's disk. When both are gone, restore no snapshot. Build a new cluster from the
+repo by
+[the total-loss procedure](longhorn-disaster-recovery.md#procedure-fresh-host-total-loss).
+
+## The Secrets need the cluster token as well as a snapshot
+
+`--secrets-encryption` is armed (`k3s_server_config` in `hosts/components/k3s-server/component.yml`), so
+k3s stores Secrets in etcd encrypted. The key is in the snapshot, inside a blob that k3s encrypts with
+the cluster token, beside the CA certificates.
+
+**The file that must survive daniel-box is therefore `/var/lib/rancher/k3s/server/token`.** Without the
+token nothing in the blob decrypts, so a rebuilt host restores *nothing*, not merely Secrets. No file
+under `secrets/values/` holds it.
+
+**Out-of-band copy taken 2026-08-23**, in the operator's password manager. No check can assert that the
+copy still exists, so this dated line is the only record. To verify the copy without exposing it,
+compare the hashes:
+
+```bash
+sudo sha256sum /var/lib/rancher/k3s/server/token   # compare against the saved copy's hash
+```
+
+The token changes only on a deliberate rotation. **After a rotation, copy the token again first**, then
+update the date above.
+
+Keep the copy somewhere that is neither daniel-box's disk nor the R2 bucket that holds the snapshots. A
+token beside the snapshot exposes every homelab credential in it.
+
+- **Restoring onto daniel-box with its disk intact**: the token file is already there.
+- **Restoring onto a rebuilt or replacement host**: supply the token in `K3S_TOKEN`, as
+  *Restoring* below does. The file at `<data-dir>/server/token` is not enough. Without
+  `K3S_TOKEN`, `--cluster-reset` only checks that the file exists, then mints a random token and
+  writes it over the file. `--token-file` does not satisfy the check either (measured twice,
+  2026-08-22; see the header of `hosts/components/hypervisor/files/etcd-drill-guest-run.sh`).
+
+Snapshots taken before 2026-08-20 hold no encrypted Secrets and restore without the token.
+
+### Baseline the drift stamp when you take the copy
+
+`etcd-token-drift.sh` compares the live token with a stamp every day. It reports DOWN when they
+differ, and it reports a missing baseline until the stamp exists.
+
+Run this on daniel-box **at the same moment you save the token to the password manager**, and only
+then:
+
+```bash
+sudo sh -c 'sha256sum /var/lib/rancher/k3s/server/token | awk "{print \$1}" \
+  | install -m 0600 -D /dev/stdin /var/lib/homelab/etcd-token.sha256'
+```
+
+**No package or unit writes this file, and none may be added.** A unit that creates the stamp from
+the live token would remove the mismatch before the daily check could report it. Re-run the command
+by hand after a deliberate rotation, once the new token is copied.
+
+The stamp proves *unchanged since stamped*. It does not prove the off-box copy is still readable,
+still in the password manager, or still correct — a green arm is not a reason to skip re-copying.
+
+## Restore or rebuild
+
+Rebuilding from the repo is the other recovery path. **It is the wrong one for a dead daniel-box
+while daniel-server survives.** Restore the snapshot first there, because it holds the Longhorn
+objects that name every volume copy on daniel-server's disk. A cluster built from the repo knows
+none of those copies, so its volumes would come from backups up to a week old, or from none.
+[daniel-box is dead, daniel-server survives](break-glass.md#scenario-daniel-box-is-dead-daniel-server-survives)
+has the order: restore the snapshot, rejoin daniel-server, read its replicas, and use a backup only
+for a volume with no usable copy. Nobody has rehearsed that order on the real servers.
+
+When no volume copy survives, build a new cluster from the repo, which is the source of truth.
+`hosts/bootstrap-host.sh` installs the host package and k3s,
+then Flux applies every workload ([Bootstrapping Flux on a rebuilt
+cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster)). That path does not
+bring back an object that the repo does not declare. To look one up, open the snapshot later in a
+throwaway guest.
+
+## Where the snapshots are
+
+- Local, k3s's own schedule: `/var/lib/rancher/k3s/server/db/snapshots/`, 00:00 and 12:00.
+  Each one is compressed and named `offbox-*`, and 28 are kept (`etcd-snapshot-retention`). The
+  same count is kept off-box. The flags are the `etcd-snapshot-*` keys of `k3s_server_config` in
+  `hosts/components/k3s-server/component.yml`.
+- Off-box, on R2 at `s3://<r2_bucket>/etcd-snapshots/`. k3s's own schedule uploads each 00:00
+  and 12:00 snapshot. It reads every S3 value from the `k3s-etcd-snapshot-s3-config` Secret in
+  `kube-system`, which the `longhorn-backup` role renders. To disarm the upload, set `etcd-s3:
+  false` in `k3s_server_config`. Each is named `offbox-<node>-<unix-timestamp>.zip`. It is
+  compressed, and the extension is literally `.zip`. The name matters: with `--etcd-s3`,
+  `--cluster-reset-restore-path` takes that bare name. A local restore takes the file's full path
+  (*Restoring* above).
+- Credentials for a restore: `/etc/rancher/k3s/etcd-s3.env` on daniel-box (0600 root), a package link to the file `homelab-secrets` renders
+  from the `r2_*` SOPS secrets. `hosts/components/k3s-host-checks/component.yml` declares it.
+  The Secret cannot serve a restore, because a restore runs when the API may be gone.
+
+Native retention counts every S3 entry under the `offbox-daniel-box` name prefix, and it prunes the
+oldest first.
+
+Check 12 of `longhorn-backup-health` watches the upload. It reports DOWN when the newest ready S3
+snapshot is older than the schedule's period plus two hours (14 hours), when none exists, or
+when the drop-in's `etcd-s3` is false, missing or unreadable.
+
+The `CheckFailed` and `CheckNotReporting` alerts for `etcd-snapshot-offbox` (read from the
+node_exporter textfile verdict of `etcd-token-drift.sh`, the daily token comparison) plus the
+`etcd-snapshot-offbox` Healthchecks.io check cover that comparison. `healthchecks-io-deadman.md` has
+the schedule and the grace of that check.
+
+## The full drill runs weekly in a throwaway guest
+
+- **It proves** that the newest off-box snapshot is complete, that the pinned k3s version reads it, that
+  the object graph comes back, and that an agent with the cluster token joins the restored server.
+- **It does not prove** that daniel-server rejoins under its own node name and node password, that
+  Longhorn reattaches its volumes, or that a restore works on a replacement host. Those steps are
+  unverified ([#12780](https://github.com/DanielH2018/server/issues/12780)).
+- **It does not cover daniel-box's k3s settings file**, which turns S3 on through a cluster Secret. The
+  guest has no such file. The restore command's explicit `--etcd-s3-*` flags make k3s ignore the Secret.
+- **To run it by hand** on daniel-server: `sudo systemctl start homelab-etcd-restore-drill.service`. Read
+  it with `journalctl -u homelab-etcd-restore-drill`.
+- **The evidence** is on daniel-server: `/var/lib/etcd-restore-drill/last-success-full` records the latest
+  pass, and `/var/log/etcd-restore-drill/<run-id>/` holds each run's logs.
+- **A test restore beside a running k3s fails**, because `k3s server --cluster-reset` assumes that it is
+  the only k3s on the host.
+
+`homelab-etcd-restore-drill.timer` starts the drill every Tuesday at 15:20 UTC. In the guest, k3s
+downloads the snapshot from R2 with the flags [Restoring](#restoring) gives. A daily check on
+daniel-box (`homelab-etcd-token-drift.timer`, 02:45 UTC) proves the listing and gate 3, and tests the
+[bucket lock](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md). `CheckFailed` and
+`CheckNotReporting` name the drill `etcd-restore-drill-vm`, the listing `etcd-restore-drill-list-only`
+and the lock `etcd-snapshot-lock`.
+`hosts/components/hypervisor/docs/hypervisor-libvirt-internals.md` describes how the weekly drill works.

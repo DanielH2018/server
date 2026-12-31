@@ -6,9 +6,10 @@ does so without importing a single script it classifies.
 
 WHY IT IS DERIVED RATHER THAN DECLARED. A hand-kept list of "these ones are automated" is
 stale the first time someone adds a timer. The tree already says how every script is reached:
-``prek.toml`` names the commit gates, the host components' timers name the scheduled ones,
-the workflows name the CI ones, and the import graph names the modules that are libraries rather
-than entry points. ``classify`` reads those, so the page cannot drift from the tree.
+``prek.toml`` names the commit gates, the host components' units and timers name the
+unattended ones, the workflows name the CI ones, and the import graph names the modules that
+are libraries rather than entry points. ``classify`` reads those, so the page cannot drift from
+the tree.
 
 The census helpers (``candidates``, ``by_name``) live here rather than in the generator
 because ``classify`` is their heaviest caller, and because the ``--help`` test needs the same
@@ -20,17 +21,18 @@ predicate behind ``candidates``: nothing outside this module calls it, so it sta
 import ast
 import functools
 import re
+import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
+from lib.import_closure import files_run, imports
 from lib.invocation_sites import (
     claude_hook_files as _claude_hook_files,
     workflow_files as _workflow_files,
 )
+from lib import yaml_fast
+from lib.json_types import as_list, as_object
 from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO, SCRIPTS, builder_files
-from lib.script_imports import (
-    import_graph as _import_graph,
-    is_test_file as _is_test_file,
-)
 
 __all__ = [
     "ARGV_RE",
@@ -61,11 +63,16 @@ _PRECEDENCE = ("adhoc", "library", "gate", "scheduled")
 
 # `*` on the directory group: a script may sit any number of directories under scripts/.
 _SCRIPT_REF_RE = re.compile(
-    r"(?:\./|/)?scripts/(?:[A-Za-z0-9_]+/)*([A-Za-z0-9_-]+\.(?:py|sh))"
+    r"(?:\./|/)?(scripts/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_-]+\.(?:py|sh))"
 )
 
 # A whole string literal that is a script path: one argv element, not a sentence naming a script.
-ARGV_RE = re.compile(r"(?:\./)?scripts/(?:[A-Za-z0-9_]+/)*([A-Za-z0-9_-]+\.(?:py|sh))")
+ARGV_RE = re.compile(r"(?:\./)?(scripts/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_-]+\.(?:py|sh))")
+
+# A shell assignment whose whole value is a script's path, such as the line that sets a launcher.
+_ASSIGNED_PATH_RE = re.compile(
+    r"[A-Za-z_]\w*=(?:\{\{[^{}]*\}\}|[^\s{}])*scripts/\S+\.(?:py|sh)"
+)
 
 # A line that RUNS a script, not one that mentions it; docs and comments name scripts far more
 # often.
@@ -75,7 +82,7 @@ _RUN_CONTEXT_RE = re.compile(
 
 
 def _invoked_in(text: str) -> set[str]:
-    """Script filenames this text actually invokes.
+    """The `scripts/...` paths this text actually invokes.
 
     Three exclusions carry the precision. A comment line is a mention. A line carrying a
     backtick is prose citing a command, which is how every CLAUDE.md and half the role
@@ -91,7 +98,7 @@ def _invoked_in(text: str) -> set[str]:
             continue
         if "`" in line or stripped.startswith("echo"):
             continue
-        if not _RUN_CONTEXT_RE.search(line):
+        if not (_RUN_CONTEXT_RE.search(line) or _ASSIGNED_PATH_RE.fullmatch(stripped)):
             continue
         found.update(_SCRIPT_REF_RE.findall(line))
     return found
@@ -118,7 +125,7 @@ def _nodes(text: str) -> list[ast.AST]:
 
 
 def _argv_references(nodes: list[ast.AST]) -> set[str]:
-    """Script filenames named by a string literal in Python source, given as its `_nodes`.
+    """The `scripts/...` paths a string literal in Python source names, given as its `_nodes`.
 
     `build_docs.py` runs the reference generators through `subprocess`, so the path is one
     element of an argv list and the word `python` is several lines away — the line scan
@@ -197,7 +204,7 @@ def _literal_segments(node: ast.AST) -> list[str]:
 
 
 def _constructed_path_references(nodes: list[ast.AST]) -> set[str]:
-    """Script filenames an expression assembles out of separate path segments, from `_nodes`.
+    """The `scripts/...` paths an expression assembles from separate segments, from `_nodes`.
 
     A caller can build `os.path.join(repo, "scripts", "deploy_tools",
     "staging_expectations.py")`, so no string literal in the file spells the filename next to
@@ -215,6 +222,19 @@ def _constructed_path_references(nodes: list[ast.AST]) -> set[str]:
     return found
 
 
+def _in_tree(refs: set[str], catalogue: dict[str, Path]) -> set[str]:
+    """The filenames of the `refs` paths that are a catalogued script at that very path.
+
+    A path that names no file is a sample string or a stale mention, so it reaches nothing.
+    """
+    found: set[str] = set()
+    for ref in refs:
+        name = ref.rsplit("/", 1)[-1]
+        if name in catalogue and catalogue[name].as_posix().endswith(f"/{ref}"):
+            found.add(name)
+    return found
+
+
 def _invoked_by(path: Path, catalogue: dict[str, Path]) -> set[str]:
     """Everything one file invokes, by whichever reading its language allows.
 
@@ -228,43 +248,78 @@ def _invoked_by(path: Path, catalogue: dict[str, Path]) -> set[str]:
     if path.suffix == ".py":
         nodes = _nodes(text)
         found |= _argv_references(nodes) | _constructed_path_references(nodes)
-    found.discard(path.name)
-    return {n for n in found if n in catalogue}
+    return _in_tree(found, catalogue) - {path.name}
 
 
-def _component_timer_jobs(repo: Path) -> dict[str, str]:
-    """Script filename -> the host-component unit that reaches it (H7.10).
+def _component_unit_jobs(
+    repo: Path, catalogue: dict[str, Path]
+) -> list[tuple[str, str, str]]:
+    """(script filename, kind, evidence) for each script a host component's unit reaches.
 
-    A timer's service in `hosts/components/*/units/` runs a script directly, or a shipped
-    wrapper whose template sits in the same component. The wrapper installs under
-    `/usr/lib/homelab/<name>`, so a wrapper is matched by the template's stem.
+    A unit under `units/` or `templates/` runs a script directly, or a shipped wrapper whose
+    template sits in a component. The wrapper installs under `/usr/lib/homelab/<name>`, so a
+    wrapper is matched by the template's stem. No timer starts a `name@.service` template unit:
+    a session or another program starts it on demand.
     """
     components = repo / "hosts" / "components"
     wrappers = {
         path.name.removesuffix(".sh.j2"): path
         for path in components.glob("*/*/*.sh.j2")
     }
-    reached: dict[str, str] = {}
-    for unit in sorted(components.glob("*/units/*.service*")):
-        text = file_text(unit)
-        for line in text.splitlines():
+    units = sorted(
+        [
+            *components.glob("*/units/*.service*"),
+            *components.glob("*/templates/*.service.j2"),
+        ]
+    )
+    reached: list[tuple[str, str, str]] = []
+    for unit in units:
+        on_demand = unit.name.partition(".")[0].endswith("@")
+        kind, label = ("gate", "unit") if on_demand else ("scheduled", "timer")
+        for line in file_text(unit).replace("\\\n", " ").splitlines():
             if not line.startswith("ExecStart"):
                 continue
             command = line.partition("=")[2]
-            for script in _invoked_in(command):
-                reached.setdefault(script, unit.name)
+            direct = _in_tree(set(_SCRIPT_REF_RE.findall(command)), catalogue)
+            reached += [(script, kind, f"{label}: {unit.name}") for script in direct]
             wrapper = wrappers.get(Path(command.split()[0].lstrip("+")).name)
             if wrapper is not None:
-                for script in _invoked_in(file_text(wrapper)):
-                    reached.setdefault(script, f"{unit.name} (via {wrapper.name})")
+                reached += [
+                    (script, kind, f"{label}: {unit.name} (via {wrapper.name})")
+                    for script in _in_tree(_invoked_in(file_text(wrapper)), catalogue)
+                ]
+    return reached
+
+
+def _component_shared_jobs(
+    repo: Path, catalogue: dict[str, Path]
+) -> list[tuple[str, str, str]]:
+    """(script filename, kind, evidence) for each script a component with a timer ships.
+
+    A `shared:` file entry installs a script of this tree under another name, so the unit that
+    runs it spells no `scripts/` path. A module nothing can run is left to its importers.
+    """
+    reached: list[tuple[str, str, str]] = []
+    for path in sorted((repo / "hosts" / "components").glob("*/component.yml")):
+        spec = as_object(yaml_fast.safe_load(file_text(path)) or {}, str(path))
+        enabled = as_object(spec.get("enable") or {}, f"{path} enable")
+        if not any(unit.endswith(".timer") for unit in enabled):
+            continue
+        for entry in as_list(spec.get("files") or [], f"{path} files"):
+            name = str(as_object(entry, f"{path} files entry").get("shared", ""))
+            script = catalogue.get(name)
+            if script is None:
+                continue
+            if script.suffix == ".sh" or _has_main_guard(file_text(script)):
+                rel = path.relative_to(repo).as_posix()
+                reached.append((name, "scheduled", f"timer: {rel} ships it"))
     return reached
 
 
 def _invocation_sites(repo: Path) -> list[tuple[Path, str, str]]:
     """(file, kind, evidence) for every file in the tree that can invoke a script.
 
-    Systemd units are not scanned here: the units that reach `scripts/` since H7.10 are the
-    host components' timers, which `_component_timer_jobs` reads.
+    Systemd units are not scanned here: `_component_unit_jobs` reads the host components' units.
     """
     sites: list[tuple[Path, str, str]] = []
 
@@ -278,22 +333,60 @@ def _invocation_sites(repo: Path) -> list[tuple[Path, str, str]]:
     for path in _claude_hook_files(repo):
         sites.append((path, "gate", f"Claude hook: {path.name}"))
 
-    roles = repo / "k8s" / "roles"
+    trees = (
+        (repo / "k8s" / "roles", "deploy"),
+        (repo / "hosts" / "components", "host package"),
+    )
     patterns = (
         "*/templates/*",
         "*/files/*",
         "*/files/*/*",
     )
-    for pattern in patterns:
-        for path in sorted(roles.glob(pattern)):
-            if not path.is_file() or "__pycache__" in path.parts:
-                continue
-            if path.name.startswith("test_"):
-                continue
-            rel = path.relative_to(repo).as_posix()
-            sites.append((path, "gate", f"deploy: {rel}"))
+    for tree, label in trees:
+        for pattern in patterns:
+            for path in sorted(tree.glob(pattern)):
+                if not path.is_file() or "__pycache__" in path.parts:
+                    continue
+                if path.name.startswith("test_"):
+                    continue
+                rel = path.relative_to(repo).as_posix()
+                sites.append((path, "gate", f"{label}: {rel}"))
 
     return sites
+
+
+def _is_test_file(path: Path) -> bool:
+    """Whether pytest, not a person or a cron, is what runs `path`."""
+    return path.name.startswith("test_") or path.name == "conftest.py"
+
+
+def _pytest_pythonpath(scripts: Path) -> list[Path]:
+    """The directories pytest puts on a test's path; none for a tree with no `pyproject.toml`."""
+    pyproject = scripts.parent / "pyproject.toml"
+    if not pyproject.is_file():
+        return []
+    options = tomllib.loads(pyproject.read_text())["tool"]["pytest"]["ini_options"]
+    return [scripts.parent / entry for entry in options.get("pythonpath", [])]
+
+
+def _import_graph(scripts: Path, keep: Callable[[Path], bool]) -> dict[str, set[str]]:
+    """Module stem -> the filenames satisfying `keep` that import it.
+
+    An import credits a script only when it resolves to a file under `scripts/`. A match on the
+    name alone would credit a script with the standard library's `secrets`.
+    """
+    pythonpath = _pytest_pythonpath(scripts)
+    found: dict[str, set[str]] = {}
+    for path in filter(keep, _walk(scripts)):
+        if path.suffix != ".py":
+            continue
+        dirs = [path.parent, scripts, *(pythonpath if _is_test_file(path) else [])]
+        for module, names in imports(path, _nodes(file_text(path))):
+            _, files = files_run(module, names, dirs) or (path, [])
+            for file in files:
+                if scripts in file.parents and file.stem != path.stem:
+                    found.setdefault(file.stem, set()).add(path.name)
+    return found
 
 
 def importers(scripts: Path) -> dict[str, set[str]]:
@@ -369,11 +462,14 @@ def classify(repo: Path = REPO, scripts: Path = SCRIPTS) -> dict[str, tuple[str,
         verdicts[script] = (kind, evidence)
         return True
 
-    for script, unit in _component_timer_jobs(repo).items():
-        record(script, "scheduled", f"timer: {unit}")
-
     catalogue = candidates(scripts)
     by_path = {p.name: p for p in catalogue}
+    for script, kind, evidence in [
+        *_component_unit_jobs(repo, by_path),
+        *_component_shared_jobs(repo, by_path),
+    ]:
+        record(script, kind, evidence)
+
     invoked = functools.cache(lambda path: _invoked_by(path, by_path))
     for path, kind, evidence in _invocation_sites(repo):
         for script in invoked(path):

@@ -46,8 +46,7 @@ the next bundle. The Kustomization depends on authelia's and traefik's.
   `docs/recovery/drills/volume-snapshot-drills.md`.
 - **Renovate automerges the image bump** (`k8s_autodeploy: true`). The linuxserver `-lsNN` tags
   can hide a breaking bump as a routine patch.
-- **The `prowlarr-verify` Kustomization checks the result.** It proves FlareSolverr's
-  NetworkPolicy and runs the API-key repair once.
+- **The `prowlarr-verify` Kustomization runs the API-key repair once.**
 - **Both Deployments wait 780s.** A cold pull on daniel-server took 8m54s for FlareSolverr's
   image and 3m41s for Prowlarr's. `k8s/roles/prowlarr/builder.py:ROLLOUT_TIMEOUT` sets Flux's
   `timeout` and each `progressDeadlineSeconds`. Move them together.
@@ -82,13 +81,14 @@ without a write.
 `k8s/roles/prowlarr/builder.py:flaresolverr_fence` admits only Prowlarr, because FlareSolverr
 renders attacker-supplied pages.
 
-`k8s/roles/prowlarr/builder.py:verify_job` runs `files/prowlarr_verify.py`. Prowlarr's port must
-answer, as the control, and FlareSolverr's must refuse. Its pod carries `app: prowlarr-verify`,
-which Prowlarr admits and FlareSolverr must never admit. An edit to that fence or to
-FlareSolverr's Deployment makes Flux run it again.
+A row of `k8s/roles/netpol-baseline/defaults/main.yml:netpol_baseline_probe_targets` proves that an
+unlisted pod is refused. `netpol-baseline-verify` runs it when a policy of its own role changes, not
+when FlareSolverr's fence does. Before a merge,
+`k8s/roles/netpol-baseline/tests/test_netpol_baseline_verify.py::test_every_refused_row_has_a_fence_that_refuses_the_verify_pod`
+reads the rendered fence.
 
-The `flaresolverr-egress` policy admits the internet and DNS, and no private address. The Job
-does not test it, so an edit to it alone does not run the Job.
+The `flaresolverr-egress` policy admits the internet and DNS, and no private address. No Job
+tests it live.
 
 ## FlareSolverr's memory
 
@@ -99,9 +99,9 @@ has no concurrency cap.
 - **The limit is `prowlarr_k8s_fs_mem_limit`, 2048Mi.** The request stays far lower.
 - **`prowlarr_k8s_fs_disable_media` stops the browser loading images and CSS.** It saves
   bandwidth, not memory: the 7-day peak was 1112Mi with it on and 934Mi without. Its risk is that
-  a challenge needing an image or stylesheet stops solving. The `prowlarr_indexers` check
-  pages only after an indexer has failed for a week, and never for 1337x or The Pirate Bay. To
-  revert, set it false, deploy, and record why beside the flag.
+  a challenge needing an image or stylesheet stops solving. `ProwlarrIndexersFailing` warns only
+  after an indexer has failed for a week, and never for 1337x or The Pirate Bay. To revert, set it
+  false, deploy, and record why beside the flag.
 - **Log churn drives the claim's growth.** `scripts/renderer/builders/servarr.py:log_env` lowers
   upstream's defaults for all four *arr apps, and says why.
 

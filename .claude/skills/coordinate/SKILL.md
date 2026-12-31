@@ -157,8 +157,7 @@ Run these in order on the first turn. `<branch>` is your worktree's branch, whic
    the grouping rules you will refill under.
 
 5. **Launch, watch and refill**, once the brief carries the approval or the operator has
-   approved at the gate. `launch` reviews every batch unless told otherwise, so pass no
-   review flag. Before every `launch`, bring the worktree to master, because the lock keeps
+   approved at the gate. `launch` reviews every batch. Before every `launch`, bring the worktree to master, because the lock keeps
    it from following master and `launch` runs this tree's fan-out code:
 
     ```bash
@@ -169,9 +168,9 @@ Run these in order on the first turn. `<branch>` is your worktree's branch, whic
     limits:
 
     - **Run as many batches as `launch` accepts.** Its headroom check and per-host caps are
-      the bound. Sequence a batch only where a rule requires it: shared cited files, a k8s
-      change while another k8s landing is in flight, at
-      most one SOPS batch, and a solo-only issue, which gets its own session.
+      the bound. Sequence a batch only where a rule requires it: shared cited files, two
+      batches that set the same secret, a path every tag renders, and a solo-only issue,
+      which gets its own session.
     - **Refill from the milestone first, then from the pool.** After `cc-wait
       fanout-headroom` ends `room`, refill from `next --milestone "<title>"`. When that
       lists nothing, refill from the pool's batchable issues in `next --milestone none`.
@@ -205,56 +204,28 @@ quotes, or an answer at the gate.
 
 Land and re-land **only the PRs of your own runs**, without asking, inside `CLAUDE.md`'s
 *When to wait*. A review batch lands its own draft on either host, so most PRs need nothing
-from you. `place status` names the ones that do.
+from you.
 
-- **A `claude` batch's PR is landed as `claude`.** Use the ssh command `place status` prints. A
-  plain `land.sh` is for one that ended `refused` with cause `needs-approval`, after you have
-  read its whole diff (issue-fanout, *A PR of the `claude` user's*).
-- **A daniel-server PR its own batch did not land is yours**
-  (`docs/claude/sessions/issue-claiming-and-fanout.md`, *Who lands a daniel-server batch's PR*). It reads
-  `needs-input: #N is not landed` in `place status`, with the next step and the ruling a timer
-  on daniel-box made. An operator step goes under `asks:`, and you land that PR only after the
-  operator rules. Its ruling can end `(also held: <reason>)`, which never makes the PR yours
-  before then (`scripts/dev/fanout_lib/operator_hold.py:first`). Land every other such PR with
-  `land.sh`, by the step the line names. A PR held for the landing code's own surface is a
-  draft with no CI until your `land.sh` marks it ready.
-- **A batch ending `needs-input: the review did not complete` is yours, on either host.** Its
-  PR is a draft with no CI. Push the worktree first when the line says to, review the diff
-  at the head it names, then run the `land.sh` command it gives. If you find a defect, do
-  not land the PR. Post the defect on the issue, `place abandon` the batch, and relaunch the
-  same issues, which continues the open PR and reviews it again (issue-fanout, *A relaunch
-  finishes an open PR on the batch's branch*). `place resume` runs nothing for such a PR until your
-  `land.sh` has run. The same holds for a batch whose unit was killed before its review ended:
-  `status` reads it as `failed`, or as `no-report` after a reboot, and its PR is unreviewed.
-- **A batch ending `needs-input: operator ruling asked` or `needs-input: pass its operator
-  step to the operator` waits on the operator, not on you.**
-  Its review or its PR body asked for a ruling (`scripts/dev/fanout_lib/operator_hold.py:hold`).
-  Put it under `asks:` with the reason the line names, and land it only after the operator
-  rules. When the line also names a push or a review of the diff, do that before you land
-  it.
-- **Re-land each `parked` PR.** Run `cc-wait landing-clear`, then the `land.sh` command the
-  park line names. A park line that opens `another landing has it` is the exception: run
-  the `cc-wait land` command it quotes and read that landing's verdict. A park line ending
-  `unattributed` also goes under `asks:` for the root.
-- **A PR that conflicts with master is `place resume`'s to resolve. Spawn no agent for
-  it.** That covers a landing that ends `merge-conflict` and a batch that ends
-  `needs-input: PR #N conflicts with master`, whose PR conflicted before CI ran and has no
-  landing. Run `uv run python scripts/dev/fanout.py place resume <run-id> <batch>` from
-  this session, then `cc-wait fanout <run-id>`. It restarts the batch's implementer to
-  rebase, has a fresh reviewer read the resolution, and lands the PR. A PR
-  `scripts/dev/fanout_lib/own_surface.py:pr_problems` holds ends `needs-input: the conflict resolution of <PR> passed its
-  review`: land it with the `land.sh` command that line names. With a question for the
-  operator open, the line reads `needs-input: pass its operator step to the operator` and
-  names no command: put it under `asks:`. A refusal
-  names its reason and the command that fits. Past
-  `scripts/dev/fanout_lib/resume.py:MAX_RESUMES` resumes of one batch it names the
-  conflicting files: put the PR under `asks:` (`docs/claude/sessions/issue-claiming-and-fanout.md`, *A
-  conflict found after the batch has ended*).
-- **A re-land of a merged PR starts no promotion, and neither does clearing the hold.** The
-  re-land settles only if master took a later merge. Otherwise it ends `deferred`, cause
-  `promote-timeout`, unless the operator dispatched `promote` for the tip. When nothing
-  has merged since the hold, ask for that dispatch under `asks:` before re-landing
-  (`docs/deploy/landing/landing.md`, *A PR that merged behind a hold*).
+- **Follow the line `place status` prints** for each PR the pipeline did not land
+  (`docs/claude/sessions/issue-claiming-and-fanout.md`, *Who lands a batch's PR*).
+  A `claude` batch's line is an ssh command. A plain `land.sh` is for a landing that ended
+  `refused` with cause `needs-approval` (issue-fanout, *A PR of the `claude` user's*).
+- **A `parked` PR is re-landed.** Run `cc-wait landing-clear`, then the `land.sh` command its
+  line names. A line that opens `another landing has it` quotes a `cc-wait land` command to run
+  instead. A line ending `unattributed` also goes under `asks:`.
+- **An operator ruling or operator step goes under `asks:`** with the reason the line names.
+  Land that PR only after the operator rules. A ruling can end `(also held: <reason>)`, which
+  never makes the PR yours before then.
+- **A conflict with master is `place resume`'s to resolve, so spawn no agent for it.** Run
+  `uv run python scripts/dev/fanout.py place resume <run-id> <batch>`, then `cc-wait fanout
+  <run-id>`. Past `scripts/dev/fanout_lib/resume.py:MAX_RESUMES` resumes, put the PR under
+  `asks:`.
+- **A PR whose review did not complete, or whose batch was killed before its review ended, is
+  unreviewed.** Review its diff before `land.sh`. If you find a defect, post it on the issue,
+  `place abandon` the batch and relaunch the same issues.
+- **A re-land of a merged PR starts no promotion, and neither does clearing the hold.** When
+  nothing has merged since the hold, ask under `asks:` for a `promote` dispatch before you
+  re-land (`docs/deploy/landing/landing.md`, *A PR that merged behind a hold*).
 
 Done when: every PR of your runs is `landed` or named in the recap with its reason.
 

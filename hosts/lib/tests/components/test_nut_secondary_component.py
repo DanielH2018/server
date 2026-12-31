@@ -7,6 +7,8 @@ also hold the nut-monitor drop-in and its boot order, and the watchdog unit.
 Run: uv run pytest hosts/lib/tests/components/test_nut_secondary_component.py
 """
 
+from _host_packages import text
+import _host_packages
 import pytest
 import yaml
 
@@ -20,7 +22,7 @@ CONF = "/etc/nut/upsmon.conf"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-server")
+    return _host_packages.package("daniel-server")
 
 
 def test_the_output_is_persisted_root_nut_0640_and_restarts_nut_monitor(package):
@@ -49,10 +51,6 @@ def test_the_monitor_line_names_the_loopback_upsd_and_a_placeholder(package):
 UNITS = "/usr/lib/systemd/system"
 DROPIN = f"{UNITS}/nut-monitor.service.d/50-homelab.conf"
 WATCHDOG_UNIT = f"{UNITS}/homelab-ups-watchdog.service"
-
-
-def text(package: host_mode.Package, dst: str) -> str:
-    return package.files[dst][0].decode()
 
 
 def boot_order_problems(dropin: str) -> list[str]:
@@ -97,7 +95,7 @@ def test_nut_monitor_logs_at_a_level_journald_stores(package):
 
 def test_the_watchdog_ships_as_a_plain_package_script_on_a_timer(package):
     script = "/usr/lib/homelab/ups-secondary-health"
-    assert "write_check_textfile ups-secondary-health" in text(package, script)
+    assert "finish_check ups-secondary-health" in text(package, script)
     assert package.files[script][1] == 0o755
     assert f"ExecStart={script}" in text(package, WATCHDOG_UNIT)
     assert f"{UNITS}/timers.target.wants/homelab-ups-watchdog.timer" in package.links

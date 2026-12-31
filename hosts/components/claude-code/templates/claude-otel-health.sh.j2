@@ -33,8 +33,6 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-DEADLINE_S={{ checks["claude-otel-health"].deadline_s }}
-
 if timeout 5 bash -c "exec 3<>/dev/tcp/{{ observability_otlp_host_ip }}/{{ observability_otlp_port }}" 2>/dev/null; then
   STATUS=up
   MSG="OTLP receiver reachable on {{ observability_otlp_host_ip }}:{{ observability_otlp_port }}"
@@ -43,9 +41,7 @@ else
   MSG="OTLP receiver unreachable on {{ observability_otlp_host_ip }}:{{ observability_otlp_port }}"
 fi
 
-SUCCESS=0
-[ "$STATUS" = up ] && SUCCESS=1
 # The journal line first, so `journalctl -t claude-otel-health` reads the outcome.
 echo "status=${STATUS} ${MSG}" >&2
-write_check_textfile claude-otel-health "$SUCCESS" "$(date +%s)" "$DEADLINE_S" \
-  || echo "textfile write failed (status=${STATUS})" >&2
+CHECK_ONCE=1 CHECK_FAIL_MSG="textfile write failed (status=${STATUS})" \
+  finish_check claude-otel-health "$STATUS" || :

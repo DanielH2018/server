@@ -112,7 +112,10 @@ def test_run_cycle_applies_exactly_the_entries_up_to_end_ns(
     log, end_points, page_limit
 ):
     applied, store, _ = _run_cycles(log, end_points, page_limit)
-    expected = Counter(e for e in log if e[0] <= end_points[-1])
+    expected = Counter()
+    for ts in {ts for ts, _ in log if ts <= end_points[-1]}:
+        # A timestamp that holds more than a page gives its first page and no more.
+        expected.update([e for e in log if e[0] == ts][:page_limit])
     assert Counter(applied) == expected
     assert Counter(e for _, events in store.saved for e in events) == expected
 
@@ -141,23 +144,24 @@ class _Stop(BaseException):
     """Ends poll_forever's loop from the sleep between cycles."""
 
 
-def test_poll_forever_stamps_last_poll_ok_and_stops_on_once():
+def test_poll_forever_stamps_last_poll_ok_after_a_cycle():
     ps = stats_lib.PollState("state")
     described = []
 
     def fake_run_cycle(state, store, cursor, end_ns, fetch, apply_fn, page_limit):
         return cursor + 1
 
-    with mock.patch("stats_lib.run_cycle", fake_run_cycle):
+    with (
+        mock.patch("stats_lib.run_cycle", fake_run_cycle),
+        mock.patch("stats_lib.time.sleep", side_effect=_Stop),
+        pytest.raises(_Stop),
+    ):
         stats_lib.poll_forever(
             ps,
             store=None,
             cursor=0,
             fetch=None,
             apply_fn=None,
-            page_limit=5000,
-            once=True,
-            backfill=False,
             poll_interval=20,
             on_poll_ok=lambda state: described.append(state) or "described",
         )
@@ -177,6 +181,8 @@ def test_poll_forever_logs_and_continues_on_a_cycle_exception():
     with (
         mock.patch("stats_lib.run_cycle", boom),
         mock.patch("stats_lib.log", lambda *args: logged.append(args)),
+        mock.patch("stats_lib.time.sleep", side_effect=_Stop),
+        pytest.raises(_Stop),
     ):
         stats_lib.poll_forever(
             ps,
@@ -184,9 +190,6 @@ def test_poll_forever_logs_and_continues_on_a_cycle_exception():
             cursor=0,
             fetch=None,
             apply_fn=None,
-            page_limit=5000,
-            once=True,
-            backfill=False,
             poll_interval=20,
             on_poll_ok=lambda state: "unused",
         )
@@ -219,8 +222,6 @@ def test_poll_forever_does_not_reapply_pages_saved_before_a_fetch_failed():
                 fetch=fetch,
                 apply_fn=apply_fn,
                 page_limit=2,
-                once=False,
-                backfill=False,
                 poll_interval=20,
                 on_poll_ok=lambda state: "ok",
             )
@@ -238,7 +239,7 @@ def test_make_handler_serves_metrics_and_healthz_over_a_real_socket():
         ps, render, health_max_age=30, clock=lambda: NOW
     )
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
     thread.start()
     conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
 
@@ -321,12 +322,11 @@ class _FakeRunStore(_FakeStore):
         return self.saved[-1][0] if self.saved else self._cursor
 
 
-def test_run_with_once_runs_a_single_cycle_and_starts_no_metrics_server():
+def test_run_serves_metrics_and_polls_from_the_stored_cursor():
     config = stats_lib.RunConfig(
         service_name="test-stats",
         loki_url="http://loki:3100",
         backfill_days=36500,  # keeps the stored cursor below inside the window
-        page_limit=3,
         poll_interval=20,
         metrics_port=9420,
         health_max_age=90,
@@ -336,9 +336,13 @@ def test_run_with_once_runs_a_single_cycle_and_starts_no_metrics_server():
 
     def fake_fetch(start_ns, end_ns, limit):
         fetches.append(start_ns)
-        return [(2_000, "a")] if len(fetches) == 1 else []
+        return [(2_000, "a")]
 
-    with mock.patch.object(stats_lib, "start_metrics_server") as start_server:
+    with (
+        mock.patch.object(stats_lib, "start_metrics_server") as start_server,
+        mock.patch("stats_lib.time.sleep", side_effect=_Stop),
+        pytest.raises(_Stop),
+    ):
         stats_lib.run(
             config,
             store,
@@ -346,9 +350,8 @@ def test_run_with_once_runs_a_single_cycle_and_starts_no_metrics_server():
             lambda state, entries: (list(entries), entries[-1][0]),
             lambda state, now: "x 1\n",
             lambda state: "0 players",
-            argv=["--once"],
         )
 
-    start_server.assert_not_called()
+    assert start_server.call_args.args[1] == 9420
     assert fetches == [1_000]
     assert [c for c, _ in store.saved] == [2_000]

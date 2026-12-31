@@ -49,15 +49,10 @@ _NO_READINESS = {
         "traefik",
         "access-log-rotate",
     ): "sidecar; a tail/rotate hiccup must never gate the edge proxy's Service",
-    ("authelia", "crowdsec-agent"): "same shape as traefik's sidecar; would gate SSO",
     (
         "airflow",
         "airflow-scheduler",
     ): "its Service serves only the health probe, which must still reach it to read the 503",
-    (
-        "airflow",
-        "airflow-dag-processor",
-    ): "no Service selects it; liveness is `airflow jobs check`",
     (
         "crowdsec",
         "crowdsec-jobs",
@@ -86,7 +81,6 @@ _NO_READINESS = {
     "probe would log a join attempt every cycle",
     # No Service fronts these; a livenessProbe restarts them and an Alertmanager rule pages.
     ("autofix-bridge", "autofix-bridge"): "no Service; liveness plus AutofixBridgeDown",
-    ("karakeep", "time-tagger"): "no Service; liveness probe covers a hung worker",
     (
         "monitor-bridge",
         "monitor-bridge",
@@ -137,10 +131,6 @@ _NO_LIVENESS = {
         "crowdsec-agent",
     ): "its shell loop restarts an agent that exits; `cscli lapi status` tests the engine, so an "
     "engine outage would restart this container and take the edge out of its Service",
-    (
-        "authelia",
-        "crowdsec-agent",
-    ): "same shape as traefik's sidecar; an engine outage would take SSO out of its Service",
     (
         "vault-mcp",
         "livesync-cli",

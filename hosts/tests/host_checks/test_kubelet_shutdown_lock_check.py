@@ -8,7 +8,8 @@ lock list, or a systemd-inhibit that cannot list, writes 0. Neither fails the un
 Run: uv run pytest hosts/tests/host_checks/test_kubelet_shutdown_lock_check.py
 """
 
-from _host_check_run import deadline, run_host_check
+from _host_packages import listed_deadline
+from _host_check_run import run_host_check
 from _shell_render import rendered_shell_text
 
 SCRIPT = rendered_shell_text(
@@ -37,7 +38,9 @@ def _run(tmp_path, listed: str, rc: int = 0) -> tuple[int, dict[str, str]]:
 def test_a_held_kubelet_delay_lock_writes_success_1(tmp_path):
     code, series = _run(tmp_path, UNATTENDED + KUBELET)
     assert (code, series["homelab_check_success"]) == (0, "1")
-    assert series["homelab_check_deadline_seconds"] == deadline(SCRIPT)
+    assert series["homelab_check_deadline_seconds"] == listed_deadline(
+        "kubelet-shutdown-lock"
+    )
 
 
 def test_no_kubelet_lock_writes_success_0(tmp_path):

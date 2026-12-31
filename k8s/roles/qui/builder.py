@@ -18,11 +18,11 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def outbound(ctx: Context) -> Manifest:
-    """The connected apps, the internet, and Authelia by its LAN name for the OIDC sign-in."""
+    """The connected apps and the internet."""
     apps = [
         edge.app_rule(app, entry_port(ctx["services"], app)) for app in CONNECTED_APPS
     ]
-    return edge.egress(ctx, "qui", [*apps, edge.lan_route_rule()])
+    return edge.egress(ctx, "qui", apps)
 
 
 def deployment(ctx: Context) -> Manifest:
@@ -30,7 +30,6 @@ def deployment(ctx: Context) -> Manifest:
     metrics = metrics_port(ctx["services"], "qui")
     uid = ctx["qui_k8s_uid"]
     mem_mib = ctx["qui_k8s_mem_limit_mib"]
-    domain = ctx["domain"]
     container = {
         "name": "qui",
         "image": ctx["qui_k8s_image"],
@@ -64,18 +63,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "QUI__METRICS_PORT", "value": str(metrics)},
             # DECIDED: qui keeps its own login behind Authelia. Auth-disabled mode would admit any
             # address in QUI__AUTH_DISABLED_ALLOWED_CIDRS, and Traefik's changing pod address
-            # means the whole pod CIDR. The password form is the way in off the LAN.
-            {"name": "QUI__OIDC_ENABLED", "value": "true"},
-            # Authelia derives its issuer from the request host, and the `qui` client
-            # registers only the LAN callback, so the issuer and the redirect both use LAN
-            # names.
-            {"name": "QUI__OIDC_ISSUER", "value": f"https://auth.local.{domain}"},
-            {
-                "name": "QUI__OIDC_REDIRECT_URL",
-                "value": f"https://qui.local.{domain}/api/auth/oidc/callback",
-            },
-            {"name": "QUI__OIDC_CLIENT_ID", "value": "qui"},
-            workload.secret_env("QUI__OIDC_CLIENT_SECRET", "qui-oidc", "client_secret"),
+            # means the whole pod CIDR.
         ],
         "securityContext": workload.hardened_security_context(non_root=True),
         "volumeMounts": [

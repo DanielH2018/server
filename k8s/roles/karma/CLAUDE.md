@@ -1,9 +1,7 @@
 # karma — the alert UI over Alertmanager
 
-See repo-root `CLAUDE.md` for shared conventions.
-
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=karma` gates the rollout
 - **Image:** `ghcr.io/prymitive/karma` (`karma_k8s_image`)
 - **Route:** `karma.<domain>` · `karma.local.<domain>`, Authelia two_factor
@@ -42,9 +40,8 @@ See repo-root `CLAUDE.md` for shared conventions.
   a read to another POST path, add it to `post_reads` in `k8s/services.yml`.
 - **Karma authenticates by the `Remote-User` header** that Authelia's forwardAuth sets, so a
   silence records who made it. `/health` bypasses that check, and both probes use it.
-- **The default filters hide resolved alerts, the `blackhole` receiver** (`shadow` and `drill`
-  alerts, and the `SystemdUnitsFailed` of a job that posts from its own hook), **and the `email` receiver.** Every email route continues from a
-  discord route, so a critical would otherwise show twice, once per receiver. The Watchdog is
+- **The default filters hide resolved alerts and the `blackhole` receiver** (`shadow` and `drill`
+  alerts, and the `SystemdUnitsFailed` of a job that posts from its own hook). The Watchdog is
   a healthcheck filter: Karma hides it, and shows an error when it stops firing.
 - **The alert history graph queries Prometheus through its Service.** Prometheus stamps its pod
   name on each alert's source link, so `history.rewrite` in the config replaces that address, and

@@ -23,4 +23,4 @@ SyslogLevel=notice
 TimeoutStartSec=30min
 ExecStart=/usr/bin/uv run --no-python-downloads python scripts/dev/fanout.py land-server
 {% from 'templates/timer-textfile.j2' import timer_textfile with context %}
-{{ timer_textfile('claude-fanout-server-lander', checks['claude-fanout-server-lander'].deadline_s) }}
+{{ timer_textfile('claude-fanout-server-lander') }}

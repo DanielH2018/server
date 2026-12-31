@@ -9,6 +9,7 @@ import subprocess
 
 import claude_dotfiles_mirror as mirror
 import pytest
+from _host_packages import installed_check_list
 from lib.git_testing import git_out, init_repo
 
 
@@ -96,10 +97,11 @@ def test_the_textfile_dates_the_recorded_tags_signature(world, tmp_path, monkeyp
     origin, allowed, _, config, state = world
     _commit(origin, "one")
     _tag(origin, "t2-1", allowed)
-    config |= {"state_dir": str(state), "deadline_s": 60}
+    config |= {"state_dir": str(state)}
     config_path = tmp_path / "config.json"
     config_path.write_text(json.dumps(config))
     monkeypatch.setenv("TEXTFILE_DIR", str(tmp_path))
+    monkeypatch.setenv("CHECK_LIST", installed_check_list(tmp_path))
 
     assert mirror.main(["claude_dotfiles_mirror.py", str(config_path)]) == 0
 

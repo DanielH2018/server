@@ -9,7 +9,7 @@ cluster gets Flux from `docs/deploy/flux-deploy-plane.md`'s *Bootstrapping Flux 
 which is the operator's view.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=flux` gates the rollout
 - **Image:** `gcr.io/go-containerregistry/crane` (`flux_drill_crane_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
@@ -134,12 +134,11 @@ an entry.
 
 ## The `flux-system` fence
 
-Upstream's `allow-egress` stays: it selects every pod in `flux-system` and admits ingress only
-from pods there, so it is the namespace's default-deny, and its same-namespace rule carries
-artifact fetches and controller events. `k8s/roles/flux/builder.py:prometheus_fence` adds
-`flux-allow-prometheus`, which admits only the `app: prometheus` pods in `observability` to
-the metrics port 8080
-(`tests/k8s/workloads/test_flux_role.py::test_all_namespace_peers_is_clean_on_the_rendered_fence`).
+Upstream's `allow-egress` stays: it is the namespace's default-deny, and its same-namespace rule
+carries artifact fetches and controller events. `k8s/roles/flux/builder.py:prometheus_fence` adds
+`flux-allow-prometheus` for the metrics port 8080
+(`tests/k8s/workloads/test_flux_role.py::test_all_namespace_peers_is_clean_on_the_rendered_fence`),
+and *The `flux-system` fence* in `docs/deploy/flux-deploy-plane.md` says what each policy admits.
 Its egress rule is empty, which admits every destination. Egress is enforced
 (`docs/adr/0009-networkpolicy-default-deny-ingress.md`), so narrowing that rule takes effect. A change that adds a Receiver adds its fence with it.
 
@@ -150,20 +149,18 @@ and the soak hold the rollout.
 
 Nothing in this role restarts a controller. No controller reads a Secret or ConfigMap through
 its pod spec, so the renderer stamps no restart annotation on the three. A NetworkPolicy edit,
-or a rotation of either Secret in the builder's `secret.yaml` or of the Secret
-`flux-github-status`, therefore rolls nothing.
+a new break-glass public key in the builder's `secret.yaml` or a rotation of the Secret
+`flux-github-status` therefore rolls nothing.
 
 **Each controller's memory request covers its peak working set.** `flux_controller_resources`
 (`k8s/roles/flux/defaults/main.yml:flux_controller_resources`) raises upstream's 64Mi, and the
-memory limit stays at 1Gi. The kubelet ranks pods for eviction by working set over request.
-*Flux controller memory, measured* in `docs/deploy/flux-deploy-plane.md` has the peaks the
-requests are sized to.
+memory limit stays at 1Gi. When a node runs out of memory, the kernel spares a pod with a
+larger request longer. *Flux controller memory, measured* in
+`docs/deploy/flux-deploy-plane.md` has the peaks the requests are sized to.
 
 **kustomize-controller's CPU limit goes with its short `--requeue-dependency`.** Each requeue
 costs CPU, so `flux_controller_resources` raises its limit to 2 CPUs. Never lower the limit
 without returning the flag to 30 seconds.
-
-The idle-floor and following-`prod` measurements are in `docs/deploy/flux-deploy-plane.md`, *Flux controller memory, measured*.
 
 ## What Flux follows
 
@@ -179,6 +176,11 @@ statuses. `docs/deploy/flux-deploy-plane.md` describes each object.
   OCIRepositories move off `oci://ghcr.io/danielh2018/homelab-manifests`, `prod` and
   `last-good`, or the `promote` signer, because a broken source cuts Flux off from the commit
   that would fix it.
+- **The API server refuses an older bundle.** `k8s/roles/flux/builder.py:source_guard` writes the
+  policy into `admission-policy.yaml`, a deferred file too, and compares the position that
+  `promote.yml`'s `publish` stamps
+  (`tests/k8s/flux/test_flux_source_guard.py::test_an_older_bundle_is_refused`). Its way out is
+  in `docs/deploy/flux-deploy-plane.md`, *An older bundle is refused*.
 - **The signer identity is pinned twice.** `flux_signer_subject` and `flux_signer_issuer` are
   the regular expressions the OCIRepository matches, and `scripts/deploy_tools/forge.py` holds
   the same identity for `promote.py`'s `cosign verify`.
@@ -201,14 +203,11 @@ that the digest has no referrer and no legacy `.sig` tag
 (`tests/repo/ci_workflows/test_promote_drill_workflow.py::test_the_refusal_step_passes_only_on_a_registry_that_holds_no_signature`). GHCR serves no referrers API, so
 cosign keeps a digest's bundle in the referrers tag `sha256-<hex>`.
 
-`docs/deploy/flux-deploy-plane.md`, *Why it works this way*, records the first dispatch's
-false green.
-
 ## `PROMOTE_TOKEN` and the GitHub App credentials rotate operator-only, and each reaches the cluster differently
 
-- **`PROMOTE_TOKEN` rotation (operator-only).** The promote workflow reads `DEPLOY_HOLD` and
-  writes `PROD_DIGEST` with the repository secret `PROMOTE_TOKEN`, a fine-grained token with
-  Variables read and write on two repositories, `DanielH2018/server` and
+- **`PROMOTE_TOKEN` rotation (operator-only).** The promote workflow reads and writes
+  `DEPLOY_HOLD` and `PROD_DIGEST` with the repository secret `PROMOTE_TOKEN`, a fine-grained
+  token with Variables read and write on two repositories, `DanielH2018/server` and
   `DanielH2018/dotfiles`, and a 90-day expiry. To rotate it, mint the
   replacement, set it with `gh secret set PROMOTE_TOKEN -R DanielH2018/server`, store the copy
   with `uv run python scripts/secrets_mgmt/secret.py set promote_token`, and commit

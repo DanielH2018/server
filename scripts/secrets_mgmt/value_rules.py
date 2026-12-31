@@ -57,6 +57,11 @@ def refusals(name: str, value: str, whole: bool, use: ClusterUse) -> list[str]:
     """
     if not value:
         return [f"{name}: empty, and SOPS leaves an empty value unencrypted"]
+    if "-----BEGIN " in value and "-----END " not in value:
+        return [
+            f"{name}: a key block with a beginning and no end; a paste at the prompt keeps one "
+            "line, so send the key from its file with `< <file>`"
+        ]
     if whole:
         return []
     substituted = name in use.keys

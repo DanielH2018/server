@@ -1,14 +1,7 @@
 ---
-# A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
-# title. A `:latest@sha256:` pin turns a major release into a bare digest bump.
 freshrss_k8s_image: lscr.io/linuxserver/freshrss:1.31.1-ls338@sha256:f54cd78fc48507fe330383e998189b40b33643e31983ac36072a4f569b36c96e
 freshrss_k8s_cache_image: nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Migrating state — strategy is Recreate and the config volume is ReadWriteOnce.
-# Auto-deploy is allowed because Flux's freshrss-snapshot Job snapshots the claim below before
-# each revision applies. A failed revision that changes freshrss writes the stateful hold without
-# a reset, and the operator reverts the claim through docs/recovery/drills/volume-snapshot-drills.md.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the freshrss-snapshot Job before each revision and an operator revert to it after a failed one"
 k8s_autodeploy_snapshot_pvcs: [freshrss-config]
@@ -16,7 +9,6 @@ freshrss_k8s_cpu_limit: "1"
 freshrss_k8s_mem_limit: 512Mi
 freshrss_k8s_cpu_request: "100m"
 freshrss_k8s_mem_request: 64Mi
-# Mirrors resources('0.50', '128M', '0.05', '16M') for the nginx sidecar.
 freshrss_k8s_cache_cpu_limit: "500m"
 freshrss_k8s_cache_mem_limit: 128Mi
 freshrss_k8s_cache_cpu_request: "50m"
@@ -56,9 +48,8 @@ freshrss_k8s_app_config:
     archiving.keep_favourites: true
     archiving.keep_labels: true
     archiving.keep_unreads: false
-    extensions_enabled:
-      Karakeep Button: true
-      Toggle Sidebar: true
+    extensions_enabled.Karakeep Button: true
+    extensions_enabled.Toggle Sidebar: true
   xpath:
     Hazy Research:
       item: "//section[contains(@class,'Blog_post')]"
@@ -69,11 +60,10 @@ freshrss_k8s_app_config:
       itemUid: "concat(substring('https://hazyresearch.stanford.edu', 1, 33 * not(starts-with(.//h2/a/@href, 'http'))), .//h2/a/@href)"
       itemUri: "concat(substring('https://hazyresearch.stanford.edu', 1, 33 * not(starts-with(.//h2/a/@href, 'http'))), .//h2/a/@href)"
     Baseten:
-      item: "//*[local-name()='url'][contains(*[local-name()='loc'],'/blog/') and not(contains(*[local-name()='loc'],'/blog/category')) and substring-after(*[local-name()='loc'],'/blog/') != '']"
-      itemTimestamp: "string(*[local-name()='lastmod'])"
-      itemTitle: "translate(substring-after(*[local-name()='loc'],'/blog/'),'-/',' ')"
-      itemUid: "string(*[local-name()='loc'])"
-      itemUri: "string(*[local-name()='loc'])"
+      item: "//h3[a[starts-with(@href,'/blog/')]]"
+      itemTitle: "normalize-space(a)"
+      itemUid: "concat('https://www.baseten.co', a/@href)"
+      itemUri: "concat('https://www.baseten.co', a/@href)"
     Uber Engineering:
       item: "//div[@data-testid='newsroom-article-feed-card']"
       itemThumbnail: "string(.//img/@src)"

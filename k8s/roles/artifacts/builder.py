@@ -168,8 +168,8 @@ def deployment(ctx: Context) -> Manifest:
                 "spec": {
                     # Artifacts are written 0660 ubuntu:ubuntu, with no other-read. Any
                     # other uid or gid reads an empty index, not a permission error.
-                    # best-effort: a read-only viewer over a hostPath loses an eviction race
-                    # to every workload that serves state.
+                    # best-effort: the scheduler preempts a read-only viewer before any
+                    # workload that serves state.
                     **workload.pod_shell(
                         "homelab-best-effort",
                         run_as_user=ctx["puid"],

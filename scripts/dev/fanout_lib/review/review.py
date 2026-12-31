@@ -14,10 +14,10 @@ THE PHASES, each one `claude -p` in the batch's worktree:
    Before it, this repo's batch runs `base_check`, and the reviewer is told which of the PR's
    new tests pass with its code changes taken out. When this review or a delta review does
    not complete, the batch ends `needs input:` on every host and lands nothing
-   (`Pipeline._unreviewed`). The PR stays a draft with no CI until a person has read the
-   diff and runs `land.sh`. `run_resume` runs nothing until that landing has run. A unit
-   killed before its review ended leaves the same hold: `BatchRun.save_unreviewed`
-   records it before each step that leaves commits for a reviewer to read.
+   (`Pipeline._unreviewed`), until a person has read the diff and runs `land.sh`.
+   `run_resume` runs nothing until that landing has run. A unit killed before its review
+   ended leaves the same hold: `BatchRun.save_unreviewed` records it before each step that
+   leaves commits for a reviewer to read.
 3. fix — only when a finding passes `actionable`; `fix_round` runs it. It resumes the
    implementer session.
 4. delta review — a fresh reviewer reads the fix's commits inside the whole change. A finding
@@ -34,9 +34,8 @@ THE PHASES, each one `claude -p` in the batch's worktree:
    for this repo's batch on a host that does not land. While the PR waits on an operator
    ruling, this line and the one for a failed review name that step and no `land.sh`
    command.
-4c. ready — on a host that does not land, `review_ci.ready_gate` marks a draft PR ready and
-   waits for its CI run. A PR held for a person (`Record.person_lands`) stays a draft, and
-   that person's `land.sh` marks it ready at its turn.
+4c. draft — a PR of this repo that no landing here takes stays a draft with no CI, whatever
+   holds it (`Record.person_lands`), and a person's `land.sh` marks it ready at its turn.
 5. land — on the deploy host, the pipeline lands the PR as the draft it is
    (`review_ci.land_draft`, which runs `land.sh` through `review_land`). A PR that waits on
    an operator ruling (`operator_hold.hold`) is not landed, and the batch ends
@@ -50,15 +49,6 @@ THE PHASES, each one `claude -p` in the batch's worktree:
    commit the last review did not (`ci_resume`). The implementer is resumed as the `apply` phase only for a
    verdict that needs a decision. Before the landing, and on every other host instead of it, the
    pipeline files what is left with `findings.py open` (`leftovers`), with no session.
-5b. CI wait — on a host that does not land, for this repo's batch only, `review_ci`
-   waits for the PR's CI with `cc-wait gh-ci --pr` before the comment and before the leftovers
-   are filed. A red verdict resumes the implementer once, as the `ci-fix` phase, with each failed
-   check's name and log tail, and the wait runs again on the new head. A resume that pushed
-   nothing re-runs the failed jobs once before that wait. A batch still red, or given no
-   verdict within `review_ci.CI_WAIT_S` (`CI_WAIT_MAX_S` while its checks are still running),
-   ends `needs input:` and nothing lands it. A
-   `cancelled` run is no verdict and is waited on again. The result goes in the record as
-   `ci_gate` and on the PR comment.
 
 DECIDED: the fix round resumes the implementer session rather than starting a fresh one. The
 implementer already holds the change's context, and the delta review is the independent check
@@ -100,14 +90,12 @@ from dev.fanout_lib.review.base_check import BaseCheck
 from dev.fanout_lib.review.body_refs import stray_refs_hold
 from dev.fanout_lib.review.processes import reaping
 from dev.fanout_lib.review.review_ci import (
-    awaits_ci,
-    ci_gate,
+    lands_by_rule,
     left_to_a_person,
     needs_input,
     operator_held,
     pipeline_lands,
     pr_head,
-    ready_gate,
 )
 from dev.fanout_lib.land_result import last_verdict
 from dev.fanout_lib.review.ci_resume import repair
@@ -124,6 +112,7 @@ from dev.fanout_lib.review.review_land import report as landing_report
 from dev.fanout_lib.review.review_record import (
     Phase,
     actionable,
+    blocker,
     comment_body,
     findings_of,
     held_for_findings,
@@ -131,6 +120,9 @@ from dev.fanout_lib.review.review_record import (
     issues_section,
     last_review,
 )
+
+# What the PR comment says of `Record.implementer_ask`, whose own text stays off the PR.
+IMPLEMENTER_ASKS = "the implementer ended with a question; the batch's report has it"
 
 
 class Pipeline(BatchRun):
@@ -191,6 +183,10 @@ class Pipeline(BatchRun):
             "review", self._reviewer(), review_prompt(issues, base, head, passing)
         )
         found, error = findings_of(review, self.record)
+        # After the review, whose own ask is the one the record keeps.
+        self.record.implementer_ask = blocker(impl.report)
+        if self.record.implementer_ask and not self.record.operator_ask:
+            self.record.operator_ask = IMPLEMENTER_ASKS
         self.record.review_error = error
         self.record.findings = found or []
         self.record.actionable = actionable(self.record.findings)
@@ -205,37 +201,34 @@ class Pipeline(BatchRun):
             if self.record.fix_rounds
             else "a review whose fix round had no session"
         )
-        # First, because a failed delta review leaves findings nobody judged, and
-        # `held_for_findings` lets the ready gate spend a CI run.
+        # First, because a failed delta review leaves findings nobody judged.
         held = (
             self._unreviewed()
             or held_for_findings(self.record, self.state_dir, fixed)
             or self._body_held()
             or self._unpushed()
         )
-        # A kill in the CI wait or the landing leaves the review's own result on record.
+        # A kill in the landing leaves the review's own result on record.
         self.save()
-        # A PR this pipeline or a person lands stays a draft, since `land.sh` gives it its one CI
-        # run. Any other is marked ready, since a draft gets no CI.
         lands_it = held is None and pipeline_lands(self, self.record.head)
-        waits = not lands_it and not self.record.person_lands
-        ready = ready_gate(self) if waits else None
-        final = held or ready
-        if final is None and waits and awaits_ci(self.host, self.target):
-            # Before the comment, so the comment carries the CI gate beside the others.
-            last, final = ci_gate(self, last)
         # Before the comment, so the comment names the hold `land_draft` would refuse on.
         operator = operator_held(self) if lands_it else None
+        left = not lands_it or operator is not None
+        self.record.person_lands = self.target.is_server and left
         comment = ["gh", "pr", "comment", self.record.pr, "--body-file", "-"]
         self.run(comment, comment_body(self.record))
-        final = final or self._finish(last, lands_it, operator)
+        final = held or self._finish(last, lands_it, operator)
+        asked = self.record.implementer_ask
+        said = str(final.get("result") or "")
+        if asked and asked not in said:
+            final = {**final, "result": f"{said}\n{asked}"}
         self.record.settle(final, has_pr=True)
         self.save()
-        held = sum(1 for f in self.record.remaining if is_held(f))
-        if held:
+        secret = sum(1 for f in self.record.remaining if is_held(f))
+        if secret:
             final = dict(final)
             final["result"] = (
-                f"{held} unresolved security findings are held off the public tracker; "
+                f"{secret} unresolved security findings are held off the public tracker; "
                 f"read them in {self.state_dir}.\n{final.get('result') or ''}"
             )
         return final
@@ -270,7 +263,7 @@ class Pipeline(BatchRun):
     def _unpushed(self) -> dict | None:
         """A `needs input:` report when the PR's head is not the head the last review read."""
         # `pipeline_lands` compares the two heads for these batches.
-        if awaits_ci(self.host, self.target):
+        if lands_by_rule(self):
             return None
         behind = self._behind()
         return left_to_a_person(self, behind, self._push_step()) if behind else None
@@ -329,8 +322,7 @@ class Pipeline(BatchRun):
         Args:
             pr: the batch's PR URL.
             line: the `VERDICT:` line of the landing that stopped.
-            landed: that landing's `resume.LandingLog.stamp`, "" when no landing has run or
-                its log holds no time.
+            landed: that landing's `resume.LandingLog.stamp`, "" when its log holds no time.
 
         Returns:
             The report the unit writes to `report.json`, as `run_all` returns it.
@@ -360,6 +352,7 @@ class Pipeline(BatchRun):
         )
         record.head = reviewed.head
         record.operator_ask = reviewed.operator_ask
+        record.session_cost = reviewed.session_cost
         self.range_base = (
             self._git("merge-base", record.head, self.target.base)
             if record.head

@@ -18,7 +18,7 @@ import pytest
 from _authelia_render import authelia_doc, config, pod_spec
 from lib.k8s_objects import K8sObject
 from lib.proc_testing import fake_bin, run
-from renderer.renderer_lib.restart import pod_references, pod_template
+from renderer.renderer_lib.pod_names import pod_references, pod_template
 
 REDIS_PORT = 6379
 REDIS_SERVICE = "authelia-redis"
@@ -82,11 +82,12 @@ def test_the_wait_gates_on_pong_rather_than_the_exit_code():
     """The portal exits after 9.5s without redis, and a new redis pod's policy can lag longer.
 
     `redis-cli` exits 0 on a NOAUTH reply, so the exit code is not the signal. The password
-    reaches it through `REDISCLI_AUTH` rather than argv.
+    reaches it through `REDISCLI_AUTH` rather than argv. `-t` bounds one try, because a try
+    with no limit outlives the outage by the kernel's connect timeout.
     """
     (wait,) = [c for c in pod_spec()["initContainers"] if c["name"] == "wait-for-redis"]
     script = wait["command"][-1]
-    assert f"redis-cli -h {REDIS_SERVICE} -p {REDIS_PORT} ping" in script
+    assert f"redis-cli -h {REDIS_SERVICE} -p {REDIS_PORT} -t 2 ping" in script
     assert "PONG" in script
     assert "REDISCLI_AUTH" in {e["name"] for e in wait["env"]}
 

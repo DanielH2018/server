@@ -8,8 +8,7 @@ job as three gauges per row, labelled `check="<row>"`, and one gauge for the who
 - `homelab_check_last_run_timestamp_seconds` is when the cycle recorded the row.
 - `homelab_check_deadline_seconds` is how old that timestamp may grow before the row is stale:
   `check_exporter.DEADLINE_PERIODS` cycles. `INTERVAL` is 300s, so 900s.
-- `homelab_check_rows` is the count of enabled rows in `CHECKS`, gate rows included. It is not
-  `registry.build_checks`' length, because that drops every gate row.
+- `homelab_check_rows` is the count of enabled rows in `CHECKS`, gate rows included.
 - `homelab_check_detail{check="<row>", detail="<member>"}` is 1 for each member a down row names
   in its result's `details`: an indexer, a drive, an R2 arm. An up row has none, so a summary
   that reads it falls back to its category text. Each detail is a member's name and never a
@@ -21,7 +20,7 @@ job as three gauges per row, labelled `check="<row>"`, and one gauge for the who
   selector reads both, under a name of its own, so no reader of `ALERTS` starts to count it.
 
 The value is the end state's verdict, taken before suppression. A row whose gate reads down
-exports 0 with a fresh timestamp and its body is not called.
+exports 1 with a fresh timestamp and its body is not called.
 
 The three `homelab_check_*` series take their names and HELP text from
 `scripts/lib/check_exporter.py`, which the pod mounts at `lib/check_exporter.py`. It serves

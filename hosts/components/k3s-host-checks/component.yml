@@ -2,8 +2,8 @@
 # starts each oneshot, and each logs to the journal under its unit's SyslogIdentifier.
 #
 # A package that lists this component also lists `check-lib`, whose library each script sources,
-# `host-lib`, whose host_lib.py the backup-health reader imports, `secrets-unit`, and the credential `healthchecks_ping_key`. The drill's gate and the B2 timer
-# run from the primary checkout, so the host must hold one.
+# `host-lib`, whose host_lib.py the backup-health reader imports, `secrets-unit`, and the credential `healthchecks_ping_key`. The etcd check's restore gate and
+# the B2 timer run from the primary checkout, so the host must hold one.
 files:
   - {src: templates/longhorn-backup-health.sh.j2, dst: /usr/lib/homelab/longhorn-backup-health.sh, mode: "0755"}
   - {src: templates/disk-health.sh.j2, dst: /usr/lib/homelab/disk-health.sh, mode: "0755"}
@@ -16,7 +16,6 @@ files:
   - {shared: longhorn_backup_health_logic.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_backup_health_logic.py, mode: "0755"}
   - {shared: longhorn_backups.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_backups.py, mode: "0755"}
   - {shared: longhorn_cluster_state.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_cluster_state.py, mode: "0755"}
-  - {shared: longhorn_cron_evidence_logic.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_cron_evidence_logic.py, mode: "0755"}
   - {shared: longhorn_etcd_s3_logic.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_etcd_s3_logic.py, mode: "0755"}
   - {shared: longhorn_failed_restores_logic.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_failed_restores_logic.py, mode: "0755"}
   - {shared: longhorn_objects.py, dst: /usr/lib/homelab/longhorn-backup-health/lib/longhorn_lib/longhorn_objects.py, mode: "0755"}
@@ -26,8 +25,6 @@ files:
   - {src: units/homelab-disk-health.service.j2, dst: /usr/lib/systemd/system/homelab-disk-health.service}
   - {src: units/homelab-etcd-token-drift.service.j2, dst: /usr/lib/systemd/system/homelab-etcd-token-drift.service}
   - {src: units/homelab-b2-retention.service.j2, dst: /usr/lib/systemd/system/homelab-b2-retention.service}
-  - {shared: etcd_restore_drill.sh, dst: /usr/lib/homelab/etcd-restore-drill, mode: "0755", when: k3s_etcd_restore_drill_armed}
-  - {src: units/homelab-etcd-restore-drill.service.j2, dst: /usr/lib/systemd/system/homelab-etcd-restore-drill.service, when: k3s_etcd_restore_drill_armed}
 # 0600 root: R2 write credentials for the bucket that also holds every Longhorn backup.
 # A restore cannot use the Secret k3s's schedule uploads with, because the API may be gone.
 outputs:
@@ -44,12 +41,10 @@ enable:
   homelab-disk-health.timer: timers.target
   homelab-etcd-token-drift.timer: timers.target
   homelab-b2-retention.timer: timers.target
-  homelab-etcd-restore-drill.timer: {target: timers.target, when: k3s_etcd_restore_drill_armed}
 checks:
   disk-health:
     timer: homelab-disk-health.timer
     on_calendar: "*:00/10"
-    severity: critical
     about: Watches the root disk. Down means its use is over the threshold or df failed. Longhorn stops scheduling replicas at 75%.
   # Each run queries the k8s API, and nothing changes faster than the daily backup.
   longhorn-backup-health:
@@ -58,29 +53,28 @@ checks:
     severity: critical
     own_rule: LonghornBackupHealthFailed
     about: Watches the Longhorn backup plane.
-  # A day plus an hour.
+  # A day plus an hour. The Healthchecks.io schedule of this slug is set by hand to the same time.
   etcd-snapshot-offbox:
     timer: homelab-etcd-token-drift.timer
     on_calendar: "*-*-* 2:45:00"
     deadline_s: 90000
     severity: critical
     about: Compares the cluster token with its off-box stamp. Down means the token changed or the two could not be compared.
+  # The two below need the network: two runs plus an hour, so one run with no answer stays quiet.
+  etcd-restore-drill-list-only:
+    timer: homelab-etcd-token-drift.timer
+    deadline_s: 176400
+    about: Lists the off-site etcd copies. Down means the R2 credentials, the listing or restore gate 3 failed.
+  etcd-snapshot-lock:
+    timer: homelab-etcd-token-drift.timer
+    deadline_s: 176400
+    about: Tests the lock on the off-site etcd copies. Down means R2 let a fresh test object be deleted or refused it, or a lock outlasts 7 days.
   # The B2 bucket has no default retention: each run locks every Longhorn object to now plus
   # RETENTION_DAYS, and a new block stays unlocked until the next run. Only a run that succeeded
   # writes the verdict, so the deadline, a day plus two hours, is what reports a sweep that stopped.
   b2-retention:
     timer: homelab-b2-retention.timer
-    on_calendar: "*-*-* 7:30:00"
+    on_calendar: "*-*-* 08:45:00"
     deadline_s: 93600
     severity: critical
-    about: Locks the B2 weekly backups. Only a good run reports, so none has for 26 hours. Read journalctl -t b2-retention.
-  # Clear of every backup window (02:45 snapshot, 03:30 and 04:30 Longhorn), the 06:10 trim
-  # and the 12:10 and 14:10 Longhorn drills, on a day someone is around. The deadline is a week plus a day.
-  etcd-restore-drill-list-only:
-    timer: homelab-etcd-restore-drill.timer
-    on_calendar: "Mon *-*-* 10:20:00"
-    deadline_s: 691200
-    about: The weekly etcd drill's off-box leg. Down means the R2 credentials, the listing or restore gate 3 failed.
-# How these take a second reading before they page (host_retries.py).
-second_reading:
-  homelab-etcd-restore-drill.service: ExecStart= runs a failed drill again, and the second result is the verdict.
+    about: Locks the B2 weekly backups. Only a good run reports. Read journalctl -t b2-retention.

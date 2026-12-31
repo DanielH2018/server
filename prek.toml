@@ -108,28 +108,27 @@ id = "shellcheck"
 priority = 100
 stages = ["pre-commit"]
 
-# Render every non-k8s template family with stubbed vars and check the output with the tool that
-# reads it: every *.sh.j2 with bash -n
-# and shellcheck, every systemd unit (templates and the host packages' units) with
-# systemd-analyze verify and the polkit rules with node --check, and every other host component
-# template for a variable nothing defines. check-yaml and shellcheck never see
-# a `.j2`, so without this hook a broken render first fails on a host. shellcheck comes via the
-# `shellcheck-py` dev dependency, and the run fails closed when shellcheck or systemd-analyze is
-# missing. `scripts/validate/render_templates.py` names the families and their modules.
+# Render every host package and every k8s role with stubbed vars, and check each file with the tool
+# that reads it: scripts with bash -n and shellcheck, systemd units with systemd-analyze verify,
+# polkit rules with node --check, manifests against the vendored schemas. check-yaml and shellcheck
+# never see a `.j2`, so without this hook a broken render first fails on a host. shellcheck comes
+# via the `shellcheck-py` dev dependency, and the run fails closed when shellcheck or
+# systemd-analyze is missing. `scripts/validate/render_templates.py` names the families and their
+# modules.
 [[repos]]
 repo = "local"
 
 [[repos.hooks]]
 id = "validate-render-templates"
 priority = 100
-name = "Validate rendered shell, unit, host component and k8s manifest templates"
+name = "Validate the rendered host packages and k8s manifests"
 entry = "uv run --frozen python scripts/validate/render_templates.py"
 language = "system"
 # Serial, so a full sweep is one invocation and not one per argv batch.
 require_serial = true
 # `files` names the script folders the render imports from, test folders left out.
 # scripts/tests/test_prek_files_cover_entry_imports.py fails when an import falls outside it.
-files = "^(hosts/.*|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|secrets/secret_rotation\\.yml)$"
+files = "^(hosts/.*|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml)$"
 
 [[repos.hooks]]
 id = "validate-ha-config"
@@ -152,21 +151,22 @@ files = "^(k8s/roles/observability/files/dashboards/.*\\.json|k8s/roles/observab
 # Check the alert plane's inputs with the tools that load them. promtool checks the rendered
 # prometheus.yml, every rule file and every rule test; amtool checks the Alertmanager config;
 # pint lints the rule files offline under scripts/validate/pint/offline.hcl.
-# lokitool parses loki-homelab's LogQL rule files, and the hook fails when those files,
-# loki_homelab_rule_groups and the rendered loki-homelab-rules ConfigMap disagree. alloy boots
+# lokitool parses loki-homelab's LogQL rule files, and the hook fails when those files
+# and the rendered loki-homelab-rules ConfigMap disagree. alloy boots
 # the pinned Alloy on loki-homelab's rendered config.alloy, because Alloy's parser rejects
 # selectors that Loki accepts and `alloy validate` does not build the components.
 # otelcol-contrib validates the observability role's rendered collector config, so a collector
 # bump that refuses a key fails its PR rather than crash-looping the DaemonSet.
-# scripts/validate/alert_tools.sh provisions promtool, amtool and otelcol-contrib at the
-# observability role's image tags, lokitool and alloy at loki-homelab's, and pint at its own
-# pin, into alert-tools/ under the git common dir, shared by every worktree of the clone. CI's `alert_rules.py --prove-red` step
-# is the tools' red proof.
+# loki and traefik load the rendered Loki and Traefik configs, because each refuses to start on a
+# key it does not know, and Traefik's Deployment stops the old pod first.
+# scripts/validate/alert_tools.sh provisions each tool at its server's image tag, and pint at its
+# own pin, into alert-tools/ under the git common dir, shared by every worktree of the clone.
+# CI's `alert_rules.py --prove-red` step is the tools' red proof.
 #
 # The `files` regex names every input the hook reads, because a PR run skips a hook no
 # changed file matches: the role's rule, rule-test and Alertmanager sources and the templates
 # that render them, and the collector's template; loki-homelab's rule files, its builder and payload templates and its defaults, which
-# list the groups and pin lokitool's version; the pint configs; its defaults, whose image tags
+# list the groups and pin lokitool's version; the traefik role's builder, static config and defaults; the pint configs; its defaults, whose image tags
 # set the tool versions; the inventory and
 # the scrape_jobs filter, which feed prometheus.yml's loops; and the render's import closure,
 # as validate-render-templates names it. pass_filenames = false, so prek runs one instance and
@@ -177,11 +177,11 @@ files = "^(k8s/roles/observability/files/dashboards/.*\\.json|k8s/roles/observab
 [[repos.hooks]]
 id = "validate-alert-rules"
 priority = 100
-name = "Validate the alert plane and the Alloy and collector configs with promtool, amtool, pint, lokitool, alloy and otelcol-contrib"
+name = "Validate the alert plane and the Alloy, collector, Loki and Traefik configs with the programs that load them"
 entry = "uv run --frozen python scripts/validate/alert_rules.py --skip-passed"
 language = "system"
 pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|hosts/[^/]+/package\\.yml|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/validate/alert_.*|scripts/validate/pint/.*)$"
+files = "^(hosts/lib/host_lib\\.py|hosts/[^/]+/package\\.yml|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|k8s/roles/traefik/(builder\\.py|builder_lib/.*|templates/config/traefik\\.yml\\.j2|defaults/main\\.yml)|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/validate/alert_.*|scripts/validate/pint/.*)$"
 
 # A hidden file is never staged, so no `files` pattern can trigger this: it runs on every commit.
 [[repos.hooks]]
@@ -318,7 +318,7 @@ name = "Docs fragments match their sources"
 entry = "uv run --frozen python scripts/docs/gen_doc_fragments.py --fix"
 language = "system"
 pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|k8s/services\\.yml|(k8s|estate)/.*|hosts/([^/]+/)?vars\\.yml|scripts/renderer/template_filters/.*|hosts/components/.*|hosts/[^/]+/(package|vars)\\.yml|secrets/secret_rotation\\.yml|scripts/.*\\.py|docs/assets/generated/fragments/.*)$"
+files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|k8s/services\\.yml|(k8s|estate)/.*|hosts/([^/]+/)?vars\\.yml|scripts/renderer/template_filters/.*|hosts/components/.*|hosts/[^/]+/(package|vars)\\.yml|scripts/.*\\.py|docs/assets/generated/fragments/.*)$"
 
 # Its own hook, not a mode of `regen-doc-fragments`, so the cron cannot rewrite a doc by mistake.
 [[repos.hooks]]
@@ -327,68 +327,8 @@ name = "Stated values in docs match the tree"
 entry = "uv run --frozen python scripts/docs/doc_values.py"
 language = "system"
 pass_filenames = false
-files = '''(?x)^(
-  \.claude/rules/generated-docs\.md
-  | \.claude/skills/renovate-prs/SKILL\.md
-  | \.claude/skills/worktree-cleanup/SKILL\.md
-  | k8s/services\.yml
-  | docs/claude/claude-tooling\.md
-  | docs/claude/sessions/claude-code-host-units\.md
-  | docs/deploy/deploying\.md
-  | docs/deploy/landing/deploy-page\.md
-  | k8s/roles/configarr/docs/configarr-anime-profile\.md
-  | hosts/components/claude-code/component\.yml
-  | hosts/components/claude-code/defaults/main\.yml
-  | hosts/components/claude-code/templates/claude-triage-pins\.j2
-  | hosts/components/claude-code/templates/sync-artifacts\.sh\.j2
-  | hosts/components/deploy-ui/files/deploy_ui\.html
-  | hosts/components/docs-refresh/templates/docs-refresh\.sh\.j2
-  | hosts/components/worktree-sweep/units/homelab-worktree-sweep\.timer
-  | hosts/daniel-box/vars\.yml
-  | k8s/roles/autofix-bridge/CLAUDE\.md
-  | k8s/roles/autofix-bridge/builder\.py
-  | k8s/roles/bento-pdf/CLAUDE\.md
-  | k8s/roles/bento-pdf/defaults/main\.yml
-  | k8s/roles/cloudflare-ddns/CLAUDE\.md
-  | k8s/roles/cluster-base/CLAUDE\.md
-  | k8s/roles/cluster-base/builder\.py
-  | k8s/roles/configarr/CLAUDE\.md
-  | k8s/roles/configarr/templates/config/config\.yml\.j2
-  | k8s/roles/crowdsec/CLAUDE\.md
-  | k8s/roles/crowdsec/defaults/main\.yml
-  | k8s/roles/docs/CLAUDE\.md
-  | k8s/roles/flux/CLAUDE\.md
-  | k8s/roles/flux/builder\.py
-  | k8s/roles/game-stats/CLAUDE\.md
-  | k8s/roles/ical-proxy/CLAUDE\.md
-  | k8s/roles/ical-proxy/builder\.py
-  | k8s/roles/loki-homelab/CLAUDE\.md
-  | k8s/roles/loki-homelab/defaults/main\.yml
-  | k8s/roles/loki-homelab/files/rules/homelab-logs\.yaml
-  | k8s/roles/loki-homelab/templates/config/loki\.yaml\.j2
-  | k8s/roles/longhorn-backup/CLAUDE\.md
-  | k8s/roles/media-volume/CLAUDE\.md
-  | k8s/roles/metallb/CLAUDE\.md
-  | k8s/roles/metallb/builder\.py
-  | k8s/roles/netpol-baseline/builder\.py
-  | k8s/roles/node-exporter/CLAUDE\.md
-  | k8s/roles/node-exporter/builder\.py
-  | k8s/roles/nut-exporter/CLAUDE\.md
-  | k8s/roles/peanut/CLAUDE\.md
-  | k8s/roles/peanut/builder\.py
-  | k8s/roles/pihole-exporter/CLAUDE\.md
-  | k8s/roles/pihole/CLAUDE\.md
-  | k8s/roles/pihole/builder\.py
-  | k8s/roles/qbittorrent/CLAUDE\.md
-  | k8s/roles/qbittorrent/files/qbittorrent_job\.py
-  | k8s/roles/slskd/CLAUDE\.md
-  | k8s/roles/slskd/defaults/main\.yml
-  | scripts/diagnostics/probe_lib/health_rollout\.py
-  | scripts/renderer/builders/wireguard\.py
-  | scripts/renderer/job_files/flux_job_connect\.py
-  | secrets/secret_rotation\.yml
-  | scripts/(docs|lib)/.*\.py
-)$'''
+# Every row's doc and source runs it. The docs-refresh cron's two staged directories do not.
+exclude = "^docs/(reference|assets/generated)/"
 
 # Lower each ratchet allowlist entry to what its file is today, so a PR that sheds a patch or a
 # copy from a listed file needs no hand edit. An entry has to MATCH its file (the `DECIDED:` marker in
@@ -443,22 +383,6 @@ entry = "uv run --frozen python scripts/dev/autodeploy_renovate_paths.py --fix"
 language = "system"
 pass_filenames = false
 files = "^(renovate\\.json|k8s/roles/[^/]+/(defaults/main\\.yml|templates/Dockerfile[^/]*)|scripts/dev/autodeploy_renovate_paths\\.py|scripts/lib/.*\\.py)$"
-
-# The `hooks` key of .claude/settings.json is rendered from the `# gen-hooks:` block each file
-# under .claude/hooks/ carries (scripts/dev/gen_hook_settings.py). `--check` fails on a hook
-# file that declares nothing -- the exists-but-unregistered gap the two tests beside it cannot
-# see, since test_hook_scripts_executable.py reads only the registered side -- and on a
-# settings.json that drifted from the declarations. Run the generator without `--check` and
-# commit what it writes. `files` names the generator itself, the way `ruff` names
-# pyproject.toml above: a change to the render is a change to what the committed file must be.
-[[repos.hooks]]
-id = "gen-hook-settings"
-priority = 100
-name = "Hook registrations match the .claude/hooks/ declarations"
-entry = "uv run --frozen python scripts/dev/gen_hook_settings.py --check"
-language = "system"
-pass_filenames = false
-files = "^(\\.claude/hooks/[^/]+\\.(sh|py)|\\.claude/settings\\.json|scripts/dev/gen_hook_settings\\.py|scripts/lib/(cli_help|exit_codes|repo_paths)\\.py)$"
 
 # `files` names pyproject.toml and uv.lock too: a commit that only enables a rule changes what every
 # .py must satisfy, and `uv run --frozen` runs the ruff pinned in the lock.

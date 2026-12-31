@@ -8,6 +8,7 @@ stubs.
 import hashlib
 
 import pytest
+from _host_packages import installed_check_list
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, run, write_exec
 from lib.repo_paths import REPO
@@ -26,6 +27,9 @@ CHECK_LIB_STUB = f"""\
 boot_grace_active() {{ [[ "${{BOOT_GRACE:-0}}" == "1" ]]; }}
 wan_reachable() {{ [[ "${{WAN_UP:-1}}" == "1" ]]; }}
 """
+
+
+PING = "https://hc-ping.com/ping-key/etcd-snapshot-offbox"
 
 
 def _run(
@@ -57,14 +61,14 @@ def _run(
     script = write_exec(tmp_path / f"{tag}.sh", body)
     bin_dir = fake_bin(
         tmp_path / "bin",
-        curl="exit 0\n",
-        **(stubs or {}),
+        **{"curl": "exit 0\n", **(stubs or {})},
     )
     write_exec(uv, uv_body)
     result = run(
         ["bash", str(script)],
         env={
             "TEXTFILE_DIR": str(textfile_dir),
+            "CHECK_LIST": installed_check_list(tmp_path),
             "PATH": "/usr/bin:/bin",
             **(env or {}),
         },
@@ -80,8 +84,18 @@ def _series(textfile_dir, tag) -> dict[str, str]:
     return dict(line.rsplit(" ", 1) for line in lines if not line.startswith("#"))
 
 
-def _token_drift(tmp_path, token: str | None, stamp: str | None) -> tuple[str, str]:
-    """Run etcd-token-drift.sh against a stand-in token and stamp; (success, logged text)."""
+def _token_drift(
+    tmp_path, token: str | None, stamp: str | None
+) -> tuple[str, str, str]:
+    """Run etcd-token-drift.sh against a stand-in token and stamp.
+
+    Returns:
+        The textfile's success value, the logged text and the address of the off-site ping.
+    """
+    credentials = tmp_path / "credentials"
+    credentials.mkdir()
+    (credentials / "healthchecks_ping_key").write_text("ping-key")
+    pinged = tmp_path / "pinged"
     token_file = tmp_path / "token"
     stamp_file = tmp_path / "etcd-token.sha256"
     if token is not None:
@@ -92,22 +106,27 @@ def _token_drift(tmp_path, token: str | None, stamp: str | None) -> tuple[str, s
         tmp_path,
         "etcd-snapshot-offbox",
         host_paths={
+            # Absent, so the two verdicts that need R2 read down and reach nothing.
+            "/etc/rancher/k3s/etcd-s3.env": tmp_path / "no-etcd-s3.env",
             "/var/lib/rancher/k3s/server/token": token_file,
             "/var/lib/homelab/etcd-token.sha256": stamp_file,
         },
+        env={"CREDENTIALS_DIRECTORY": str(credentials)},
+        stubs={"curl": f"#!/bin/bash\nprintf '%s' \"${{@: -1}}\" >{pinged}\n"},
     )
     series = _series(textfile_dir, "etcd-snapshot-offbox")
     assert series['homelab_check_deadline_seconds{check="etcd-snapshot-offbox"}'] == (
         "90000"
     )
     success = series['homelab_check_success{check="etcd-snapshot-offbox"}']
-    return success, (tmp_path / "logged").read_text()
+    return success, (tmp_path / "logged").read_text(), pinged.read_text()
 
 
 def test_a_matching_token_is_clean(tmp_path):
     token_hash = hashlib.sha256(b"token").hexdigest()
-    success, logged = _token_drift(tmp_path, "token", token_hash + "\n")
+    success, logged, pinged = _token_drift(tmp_path, "token", token_hash + "\n")
     assert success == "1"
+    assert pinged == PING
     assert "cluster token unchanged since stamped" in logged
 
 
@@ -121,13 +140,24 @@ def test_a_matching_token_is_clean(tmp_path):
     ],
 )
 def test_a_token_fault_is_flagged(tmp_path, token, stamp, named):
-    success, logged = _token_drift(tmp_path, token, stamp)
+    success, logged, pinged = _token_drift(tmp_path, token, stamp)
     assert success == "0"
+    assert pinged == f"{PING}/fail"
     assert named in logged
 
 
+def _reader(status: str, causes: str = "", metrics: str = "") -> str:
+    """A `uv` stub's body: the reader's one verdict line and the two files it fills."""
+    return (
+        "#!/bin/bash\n"
+        f"printf '%s' '{causes}' >\"${{@: -2:1}}\"\n"
+        f"printf '%s' '{metrics}' >\"${{@: -1}}\"\n"
+        f"printf '{status}\\ta message\\n'\n"
+    )
+
+
 def test_a_reader_verdict_is_written_and_a_boot_grace_run_writes_nothing(tmp_path):
-    reader = "printf 'down\\tbackups in Error state\\n'\n"
+    reader = _reader("down")
     textfile_dir = _run(tmp_path, "longhorn-backup-health", uv_body=reader)
     series = _series(textfile_dir, "longhorn-backup-health")
     assert series['homelab_check_success{check="longhorn-backup-health"}'] == "0"
@@ -144,10 +174,7 @@ def test_a_reader_verdict_is_written_and_a_boot_grace_run_writes_nothing(tmp_pat
 
 
 def test_each_problem_class_the_reader_names_is_a_detail_series(tmp_path):
-    reader = (
-        "printf 'detail\\ttier-coverage\\ndetail\\tetcd-s3\\n"
-        "down\\tvolume uncovered; etcd snapshot stale\\n'\n"
-    )
+    reader = _reader("down", causes="tier-coverage etcd-s3")
     textfile_dir = _run(tmp_path, "longhorn-backup-health", uv_body=reader)
     series = _series(textfile_dir, "longhorn-backup-health")
     details = {k: v for k, v in series.items() if k.startswith("homelab_check_detail")}
@@ -157,12 +184,12 @@ def test_each_problem_class_the_reader_names_is_a_detail_series(tmp_path):
     }
 
 
-def test_each_volume_that_failed_its_restore_test_is_a_series_of_its_days(tmp_path):
-    reader = (
-        "printf 'detail\\tfailed-restore\\nfailed-restore\\tnotes-data\\t7\\n"
-        "failed-restore\\tairflow-postgres-data-19\\t-1\\n"
-        "down\\tvolumes failed\\n'\n"
-    )
+def test_the_readers_metric_lines_reach_the_textfile(tmp_path):
+    lines = [
+        f'homelab_restore_failed_days_left{{check="longhorn-backup-health",volume="{pvc}"}} {days}'
+        for pvc, days in (("notes-data", 7), ("airflow-postgres-data-19", -1))
+    ]
+    reader = _reader("down", causes="failed-restore", metrics="\n".join(lines))
     textfile_dir = _run(tmp_path, "longhorn-backup-health", uv_body=reader)
     series = _series(textfile_dir, "longhorn-backup-health")
     name = 'homelab_restore_failed_days_left{check="longhorn-backup-health",volume='
@@ -173,7 +200,7 @@ def test_each_volume_that_failed_its_restore_test_is_a_series_of_its_days(tmp_pa
 
 
 def test_a_crashed_reader_writes_red_with_no_detail_series(tmp_path):
-    reader = "printf 'detail\\ttier-coverage\\n'\nexit 1\n"
+    reader = _reader("down", causes="tier-coverage") + "exit 1\n"
     textfile_dir = _run(tmp_path, "longhorn-backup-health", uv_body=reader)
     series = _series(textfile_dir, "longhorn-backup-health")
     assert series['homelab_check_success{check="longhorn-backup-health"}'] == "0"

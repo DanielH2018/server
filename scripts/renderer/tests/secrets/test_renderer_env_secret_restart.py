@@ -22,14 +22,15 @@ from lib.k8s_roles import k8s_tags
 from render_share import placeholder_renderer
 from renderer import homelab_render
 from lib.tag_kinds import DEFERRED
-from renderer.renderer_lib.restart import RESTART_ANNOTATION, pod_template
+from renderer.renderer_lib.pod_names import pod_template
+from renderer.renderer_lib.restart import RESTART_ANNOTATION
 from renderer.renderer_lib.restart import opted_out, outside_secrets, sops_secrets
 
 # secretKeyRef on an extra rollout, envFrom.secretRef, a workload rendered in a
 # deferred directory, and authelia's session store.
 MEMBERS = frozenset(
     {
-        ("karakeep", "karakeep-time-tagger"),
+        ("karakeep", "karakeep-meilisearch"),
         ("code-server", "code-server"),
         ("pihole", "pihole-2"),
         ("authelia", "authelia-redis"),
@@ -113,7 +114,7 @@ def shipped(flux_tags) -> dict[str, set[str]]:
 @pytest.fixture(scope="module")
 def render(tmp_path_factory) -> Path:
     out = tmp_path_factory.mktemp("env-secret-restart") / "out"
-    code = homelab_render.cluster(out, None, None, render=placeholder_renderer())
+    code = homelab_render.cluster(out, None, render=placeholder_renderer())
     assert code == RENDER_OK
     return out
 
@@ -137,7 +138,7 @@ def _strip_annotation(path: Path) -> None:
 @pytest.mark.parametrize(
     ("tag", "workload", "file"),
     [
-        ("karakeep", "karakeep-time-tagger", "deployment-time-tagger.yaml"),
+        ("karakeep", "karakeep-meilisearch", "deployment-meilisearch.yaml"),
         ("code-server", "code-server", "deployment.yaml"),
     ],
     ids=["secretKeyRef", "envFrom-secretRef"],

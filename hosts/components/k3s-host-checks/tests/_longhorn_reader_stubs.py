@@ -36,16 +36,6 @@ DRILL_CM_ARGS = [
     "json",
 ]
 
-# The trim CronJob read as the stubs match it, in the Longhorn namespace.
-TRIM_CRONJOB_ARGS = [
-    "get",
-    "cronjobs.batch",
-    "trim",
-    "--ignore-not-found",
-    "-o",
-    "json",
-]
-
 
 def fresh_drill_cm(**data: str) -> str:
     """`STUB_DRILL_CM`: a stamp ConfigMap whose drill passed an hour before NOW, plus `data`."""
@@ -76,37 +66,34 @@ def etcd_snapshots_body(*entries: tuple[str, float, bool]) -> str:
     )
 
 
-def trim_cronjob_body(schedule: str = "10 6 * * *", last_s: float = NOW - 3600) -> str:
-    """`STUB_TRIM_CRONJOB`: the trim CronJob, last scheduled at `last_s`."""
-    return json.dumps(
-        {
-            "kind": "CronJob",
-            "metadata": {
-                "name": "trim",
-                "creationTimestamp": _rfc3339(NOW - 30 * 86400),
-            },
-            "spec": {"schedule": schedule},
-            "status": {"lastScheduleTime": _rfc3339(last_s)},
-        }
-    )
-
-
 # Runs main(now=NOW) as a subprocess: env parsing, sys.path bootstrap and the up/down contract stay
 # real.
 # `-P` keeps cwd off sys.path; a non-`__main__` run_name stops the entry line firing a clock-reading
 # run.
 _MAIN_WITH_NOW = (
-    "import runpy, sys; "
+    "import pathlib, runpy, sys; "
     "g = runpy.run_path(sys.argv[1], run_name='longhorn_backup_health'); "
-    "sys.exit(g['main'](now=float(sys.argv[2])))"
+    "out = pathlib.Path(sys.argv[2]); "
+    "sys.exit(g['main'](out / 'causes', out / 'metrics', now=float(sys.argv[3])))"
 )
 
 
-def reader_argv(now: float | None = None) -> list[str]:
-    """The subprocess argv that runs the reader — bare, or through main(now=...)."""
+def reader_argv(out: Path, now: float | None = None) -> list[str]:
+    """The subprocess argv that runs the reader — bare, or through main(now=...).
+
+    The reader writes its two files, `causes` and `metrics`, into the directory `out`.
+    """
     if now is None:
-        return [sys.executable, str(READER)]
-    return [sys.executable, "-P", "-c", _MAIN_WITH_NOW, str(READER), repr(now)]
+        return [sys.executable, str(READER), str(out / "causes"), str(out / "metrics")]
+    return [
+        sys.executable,
+        "-P",
+        "-c",
+        _MAIN_WITH_NOW,
+        str(READER),
+        str(out),
+        repr(now),
+    ]
 
 
 # Cluster object lists the stub kubectls answer, driven by STUB_* env knobs so one test flips the
@@ -171,7 +158,6 @@ def _reader_env(tmp_path, **overrides) -> dict:
     env = dict(os.environ)
     env["PYTHONPATH"] = f"{HOST_LIB_DIR}:{SCRIPTS_ROOT}:{env.get('PYTHONPATH', '')}"
     env["STUB_DRILL_CM"] = fresh_drill_cm()
-    env["STUB_TRIM_CRONJOB"] = trim_cronjob_body()
     env["STUB_ETCD_SNAPSHOTS"] = etcd_snapshots_body(
         ("s3://b/offbox", NOW - 3600, True)
     )
@@ -220,25 +206,41 @@ def _backup_list_body(*backups: tuple[str, str, str]) -> str:
     return json.dumps({"items": items})
 
 
+def _volume_item(
+    name: str,
+    group: str,
+    claim: str,
+    created_ts: str,
+    target: str = "default",
+    tier_since: str = "",
+) -> dict:
+    """One Volume of `kubectl get volumes.longhorn.io -o json`, in `group`."""
+    namespace, pvc = claim.split("/")
+    annotations = {"homelab/tier-since": tier_since} if tier_since else {}
+    return {
+        "metadata": {
+            "name": name,
+            "creationTimestamp": created_ts,
+            "labels": {"recurring-job-group.longhorn.io/" + group: "enabled"},
+            "annotations": annotations,
+        },
+        "spec": {"backupTargetName": target},
+        "status": {"kubernetesStatus": {"namespace": namespace, "pvcName": pvc}},
+    }
+
+
 def _green_path_stub_kubectl(tmp_path, snapshot_ts: str) -> Path:
     """A stub kubectl answering every query the reader's green path issues, from fixtures.
 
     Dispatches on argv (after stripping the `-n <namespace>` host_lib.kubectl_runner inserts),
-    not on raw text matching, so it stays exact even though several distinct queries all target
-    `volumes.longhorn.io` with different -o jsonpath shapes. The backup list is one `-o json`
-    fetch; any other backup query is an UNEXPECTED ARGS failure. Two volumes:
-    `pvc-web-data` in the daily tier and `pvc-weekly-data` in weekly shard d4, each with one
-    backup from its own job. Every other tier's label selector matches nothing.
+    so it stays exact. Two volumes: `pvc-web-data` in the daily tier and `pvc-weekly-data` in
+    weekly shard d4, each with one backup from its own job.
 
-    The RecurringJob pod-log read answers `STUB_POD_LOGS` (empty by default), and only to the
-    exact flags the reader passes: without `--tail=-1` kubectl returns 10 lines per pod, and a
-    reader that dropped it would pass every test while reading nothing in production.
-
-    `STUB_BACKUPS` replaces the backup list, and `STUB_FAILED_JOBS` the empty Job list.
+    `STUB_BACKUPS` replaces the backup list and `STUB_VOLUMES` the volume list.
 
     The restore drill's stamp ConfigMap answers `STUB_DRILL_CM`, and only under
-    `DRILL_NAMESPACE`; empty is how `--ignore-not-found` reports an absent ConfigMap. The trim
-    CronJob answers `STUB_TRIM_CRONJOB` the same way. `_reader_env` sets both.
+    `DRILL_NAMESPACE`; empty is how `--ignore-not-found` reports an absent ConfigMap.
+    `_reader_env` sets it.
 
     Each dispatch arm carries a branch NAME, and two env knobs turn one named branch red without
     disturbing the others: `STUB_FAIL_BRANCH` makes it exit 124 (host_lib's timeout code)
@@ -252,8 +254,8 @@ import os
 import sys
 __CLUSTER_OBJECTS__
 
-SNAPSHOT_TS = "__SNAPSHOT_TS__"
 BACKUP_LIST = __BACKUP_LIST__
+VOLUME_LIST = __VOLUME_LIST__
 
 args = sys.argv[1:]
 ns = None
@@ -264,8 +266,6 @@ if "-n" in args:
 
 if args == __DRILL_CM_ARGS__ and ns == "__DRILL_NAMESPACE__":
     branch, body = "drill-stamps", os.environ.get("STUB_DRILL_CM", "")
-elif args == __TRIM_CRONJOB_ARGS__:
-    branch, body = "trim-cronjob", os.environ.get("STUB_TRIM_CRONJOB", "")
 elif args == ["get", "etcdsnapshotfiles.k3s.cattle.io", "-o", "json"]:
     branch, body = "etcd-snapshots", os.environ.get("STUB_ETCD_SNAPSHOTS", "")
 elif args == ["get", "backuptargets.longhorn.io", "-o", "json"]:
@@ -274,21 +274,8 @@ elif args == ["get", "recurringjobs.longhorn.io", "-o", "json"]:
     branch, body = "jobs", _jobs_body()
 elif args == ["get", "backups.longhorn.io", "-o", "json"]:
     branch, body = "backups", os.environ.get("STUB_BACKUPS", BACKUP_LIST)
-elif args[:2] == ["get", "jobs.batch"] and args[-1] == "json":
-    branch, body = "failed-jobs", os.environ.get("STUB_FAILED_JOBS", '{"items": []}')
-elif args == [
-    "logs", "-l", "recurring-job.longhorn.io", "--prefix", "--tail=-1", "--ignore-errors"
-]:
-    branch, body = "pod-logs", os.environ.get("STUB_POD_LOGS", "")
-elif args[:2] == ["get", "volumes.longhorn.io"] and "-l" in args:
-    sel = args[args.index("-l") + 1]
-    branch = "tier-" + sel.split("/")[-1].split("=")[0]
-    if sel == "recurring-job-group.longhorn.io/default=enabled":
-        body = "pvc-web-data\t%s\tdefault/web-data\tdefault\t\n" % SNAPSHOT_TS
-    elif sel == "recurring-job-group.longhorn.io/weekly-backup-d4=enabled":
-        body = "pvc-weekly-data\t%s\tdefault/weekly-data\tdefault\t\n" % SNAPSHOT_TS
-    else:
-        body = ""
+elif args == ["get", "volumes.longhorn.io", "-o", "json"]:
+    branch, body = "volumes", os.environ.get("STUB_VOLUMES", VOLUME_LIST)
 else:
     sys.stderr.write("UNEXPECTED ARGS: %r\n" % (args,))
     sys.exit(1)
@@ -301,9 +288,7 @@ if branch == os.environ.get("STUB_NULL_BRANCH"):
 
 sys.stdout.write(body)
 """.replace("__CLUSTER_OBJECTS__", _CLUSTER_OBJECTS_PY)
-        .replace("__SNAPSHOT_TS__", snapshot_ts)
         .replace("__DRILL_CM_ARGS__", repr(DRILL_CM_ARGS))
-        .replace("__TRIM_CRONJOB_ARGS__", repr(TRIM_CRONJOB_ARGS))
         .replace("__DRILL_NAMESPACE__", DRILL_NAMESPACE)
         .replace(
             "__BACKUP_LIST__",
@@ -314,6 +299,29 @@ sys.stdout.write(body)
                 )
             ),
         )
+        .replace(
+            "__VOLUME_LIST__",
+            repr(
+                json.dumps(
+                    {
+                        "items": [
+                            _volume_item(
+                                "pvc-web-data",
+                                "default",
+                                "default/web-data",
+                                snapshot_ts,
+                            ),
+                            _volume_item(
+                                "pvc-weekly-data",
+                                "weekly-backup-d4",
+                                "default/weekly-data",
+                                snapshot_ts,
+                            ),
+                        ]
+                    }
+                )
+            ),
+        )
     )
     return write_exec(stub, script)
 
@@ -321,35 +329,37 @@ sys.stdout.write(body)
 def run_reader(
     tmp_path: Path, stub: Path | None = None, now: float = NOW, **env_overrides: str
 ) -> str:
-    """Run the reader through main(now=...) and return its stdout.
+    """Run the reader through main(now=...); return its log, then its verdict as the last line.
 
     `stub` defaults to the green-path kubectl with a one-minute-old backup of each volume, so a
     test names only the knob it turns.
     """
     stub = stub or _green_path_stub_kubectl(tmp_path, _rfc3339(NOW - 60))
     proc = subprocess.run(
-        reader_argv(now=now),
+        reader_argv(tmp_path, now=now),
         capture_output=True,
         text=True,
         env=_reader_env(tmp_path, LONGHORN_BACKUP_KUBECTL=str(stub), **env_overrides),
         timeout=30,
     )
     assert proc.returncode == 0, proc.stderr
-    return proc.stdout
+    assert len(proc.stdout.splitlines()) == 1, proc.stdout
+    return proc.stderr + proc.stdout
 
 
-def verdict(stdout: str) -> str:
-    """The reader's `up|down<TAB>msg` line: the last line of its stdout."""
-    return stdout.splitlines()[-1]
+def verdict(out: str) -> str:
+    """The reader's `up|down<TAB>msg` line."""
+    return out.splitlines()[-1]
 
 
-def logged(stdout: str) -> str:
-    """The messages of the reader's `log<TAB>` lines, one per line, as the wrapper writes them."""
-    return "\n".join(
-        line.removeprefix("log\t")
-        for line in stdout.splitlines()
-        if line.startswith("log\t")
-    )
+def logged(out: str) -> str:
+    """What the reader logged ahead of its verdict."""
+    return "\n".join(out.splitlines()[:-1])
+
+
+def causes(tmp_path: Path) -> list[str]:
+    """The problem classes the last `run_reader` in `tmp_path` named."""
+    return (tmp_path / "causes").read_text().split()
 
 
 def _grace_pair_stub_kubectl(
@@ -362,15 +372,26 @@ def _grace_pair_stub_kubectl(
     """Two daily-tier volumes: `pvc-old` already backed up, `pvc-new` created at `created_ts`.
 
     `pvc-new` carries `new_target` as its backup target and `tier_since` as its
-    `homelab/tier-since` annotation, each blank when empty. Like live kubectl, the stub prints
-    the annotation only when the fetch's jsonpath names that key.
-
-    `pvc-old` has a matching coverage row so checks 2/3/5/6 stay clean regardless of the cron
-    parse — only `pvc-new`'s fate (graced silently vs. paged as uncovered) depends on whether
-    LONGHORN_BACKUP_CRON parses.
+    `homelab/tier-since` annotation, each blank when empty. `pvc-old` has a matching backup, so
+    only `pvc-new`'s fate (graced or uncovered) moves the verdict.
     """
     stub = tmp_path / "stub-kubectl-grace"
     backup_list = _backup_list_body(("pvc-old", old_backup_ts, "daily-backup"))
+    volume_list = json.dumps(
+        {
+            "items": [
+                _volume_item("pvc-old", "default", "default/old-data", old_backup_ts),
+                _volume_item(
+                    "pvc-new",
+                    "default",
+                    "default/new-data",
+                    created_ts,
+                    new_target,
+                    tier_since,
+                ),
+            ]
+        }
+    )
     script = f"""#!/usr/bin/env python3
 import os
 import sys
@@ -391,8 +412,6 @@ def emit(text, rc=0):
 
 if args == {DRILL_CM_ARGS!r} and ns == {DRILL_NAMESPACE!r}:
     emit(os.environ.get("STUB_DRILL_CM", ""))
-elif args == {TRIM_CRONJOB_ARGS!r}:
-    emit(os.environ.get("STUB_TRIM_CRONJOB", ""))
 elif args == ["get", "etcdsnapshotfiles.k3s.cattle.io", "-o", "json"]:
     emit(os.environ.get("STUB_ETCD_SNAPSHOTS", ""))
 elif args == ["get", "backuptargets.longhorn.io", "-o", "json"]:
@@ -401,24 +420,8 @@ elif args == ["get", "recurringjobs.longhorn.io", "-o", "json"]:
     emit(_jobs_body())
 elif args == ["get", "backups.longhorn.io", "-o", "json"]:
     emit({backup_list!r})
-elif args[:2] == ["get", "jobs.batch"] and args[-1] == "json":
-    emit('{{"items": []}}')
-elif args[:1] == ["logs"]:
-    emit("")
-elif args[:2] == ["get", "volumes.longhorn.io"] and "-l" in args:
-    sel = args[args.index("-l") + 1]
-    asks_stamp = "{{.metadata.annotations.homelab/tier-since}}" in args[-1]
-    if sel == "recurring-job-group.longhorn.io/default=enabled":
-        emit(
-            "pvc-old\\t{old_backup_ts}\\tdefault/old-data\\tdefault\\t\\n"
-            "pvc-new\\t{created_ts}\\tdefault/new-data\\t{new_target}\\t"
-            + ("{tier_since}" if asks_stamp else "")
-            + "\\n"
-        )
-    else:
-        emit("")
-elif args[:2] == ["get", "volumes.longhorn.io"]:
-    emit("")
+elif args == ["get", "volumes.longhorn.io", "-o", "json"]:
+    emit({volume_list!r})
 else:
     sys.stderr.write("UNEXPECTED ARGS: %r\\n" % (args,))
     sys.exit(1)

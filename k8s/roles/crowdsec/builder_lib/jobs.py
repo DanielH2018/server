@@ -1,15 +1,13 @@
-"""The jobs sidecar's code and identity, and the CronJob that looks up the home addresses."""
+"""The jobs sidecar's code, and the CronJob that looks up the home addresses."""
 
 from lib.repo_paths import JOB_FILES, SCRIPTS
-from renderer.builders import workload
+from renderer.builders import cron, rbac
 from renderer.builders.payload import flat_key, key_items, role_scripts
 from renderer.builders.role import Context, Manifest
 
 # The scheduler, then each job it starts by path.
 SIDECAR_SCRIPTS = (
     "crowdsec_jobs.py",
-    "remote_allowlist.py",
-    "appsec_verify.py",
     "bouncer_prune.py",
     "home_allowlist.py",
     "home_ips_discover.py",
@@ -17,39 +15,10 @@ SIDECAR_SCRIPTS = (
 # What the `crowdsec-home-ips` CronJob runs, out of the `crowdsec-jobs` ConfigMap.
 HOME_IPS = "files/home_ips_discover.py"
 
-KUBECONFIG = """\
-apiVersion: v1
-kind: Config
-clusters:
-  - name: in-cluster
-    cluster:
-      server: https://kubernetes.default.svc
-      certificate-authority: /var/run/crowdsec-jobs/ca.crt
-users:
-  - name: crowdsec-jobs
-    user:
-      tokenFile: /var/run/crowdsec-jobs/token
-contexts:
-  - name: crowdsec-jobs
-    context:
-      cluster: in-cluster
-      user: crowdsec-jobs
-      namespace: %s
-current-context: crowdsec-jobs
-"""
-
-
-def _named(ctx: Context, kind: str, name: str) -> Manifest:
-    return {
-        "apiVersion": "v1",
-        "kind": kind,
-        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
-    }
-
 
 def _sidecar_code(ctx: Context) -> dict[str, str]:
-    """Each file the sidecar mounts at /jobs: its scripts, what they import and the kubeconfig."""
-    code = {"kubeconfig": KUBECONFIG % ctx["k8s_namespace"]}
+    """Each file the sidecar mounts at /jobs: its scripts and what they import."""
+    code: dict[str, str] = {}
     for script in SIDECAR_SCRIPTS:
         code |= role_scripts(ctx, f"files/{script}", roots=(JOB_FILES, SCRIPTS))
     return code
@@ -64,7 +33,7 @@ def sidecar_volume(ctx: Context) -> Manifest:
 
 
 def jobs_configmap(ctx: Context) -> list[Manifest]:
-    """The `crowdsec-jobs` ConfigMap: the scheduler, its jobs and kubectl's kubeconfig.
+    """The `crowdsec-jobs` ConfigMap: the scheduler and its jobs.
 
     Python puts the scheduler's own directory on sys.path, so the scripts sit flat at the
     mount, and a module of `scripts/` at its path there. The `crowdsec-home-ips` CronJob
@@ -76,91 +45,10 @@ def jobs_configmap(ctx: Context) -> list[Manifest]:
     """
     return [
         {
-            **_named(ctx, "ConfigMap", "crowdsec-jobs"),
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {"name": "crowdsec-jobs", "namespace": ctx["k8s_namespace"]},
             "data": {flat_key(p): text for p, text in _sidecar_code(ctx).items()},
-        },
-    ]
-
-
-def jobs_rbac(ctx: Context) -> list[Manifest]:
-    """The `crowdsec-jobs` sidecar's identity.
-
-    The remote and the home allowlist call the Kubernetes API; the other two jobs run
-    cscli alone. The rules follow the calls those scripts make:
-
-        logs deploy/traefik -c access-log-rotate   get on deployments.apps, list on pods,
-                                                   get on pods/log, in homelab
-        get ingressroute -A                        get and list on ingressroutes.traefik.io,
-                                                   cluster-wide
-        get configmap crowdsec-home-ips            get on that one ConfigMap, in homelab
-
-    The ClusterRole is cluster-wide because routes live in two namespaces. Narrowing the
-    read to homelab would change which routers count as authelia-gated.
-
-    `pods/log` cannot name the Traefik pod, whose name changes on every rollout, so the
-    grant reads every homelab pod's log. That is why the token reaches the sidecar alone,
-    through a projected volume, and never the engine container.
-    tests/k8s/rbac/test_rbac_against_script.py runs each module's main with a recording
-    runner and holds these rules to the calls it records.
-    """
-    namespace = ctx["k8s_namespace"]
-    subject = [
-        {"kind": "ServiceAccount", "name": "crowdsec-jobs", "namespace": namespace}
-    ]
-    return [
-        {
-            **_named(ctx, "ServiceAccount", "crowdsec-jobs"),
-            "automountServiceAccountToken": False,
-        },
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "Role",
-            "metadata": {"name": "crowdsec-jobs", "namespace": namespace},
-            "rules": [
-                {"apiGroups": ["apps"], "resources": ["deployments"], "verbs": ["get"]},
-                {"apiGroups": [""], "resources": ["pods"], "verbs": ["list"]},
-                {"apiGroups": [""], "resources": ["pods/log"], "verbs": ["get"]},
-                {
-                    "apiGroups": [""],
-                    "resources": ["configmaps"],
-                    "verbs": ["get"],
-                    "resourceNames": [ctx["crowdsec_k8s_home_ips_configmap"]],
-                },
-            ],
-        },
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "RoleBinding",
-            "metadata": {"name": "crowdsec-jobs", "namespace": namespace},
-            "roleRef": {
-                "apiGroup": "rbac.authorization.k8s.io",
-                "kind": "Role",
-                "name": "crowdsec-jobs",
-            },
-            "subjects": subject,
-        },
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "ClusterRole",
-            "metadata": {"name": "crowdsec-jobs"},
-            "rules": [
-                {
-                    "apiGroups": ["traefik.io"],
-                    "resources": ["ingressroutes"],
-                    "verbs": ["get", "list"],
-                }
-            ],
-        },
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "ClusterRoleBinding",
-            "metadata": {"name": "crowdsec-jobs"},
-            "roleRef": {
-                "apiGroup": "rbac.authorization.k8s.io",
-                "kind": "ClusterRole",
-                "name": "crowdsec-jobs",
-            },
-            "subjects": subject,
         },
     ]
 
@@ -168,8 +56,8 @@ def jobs_rbac(ctx: Context) -> list[Manifest]:
 def home_ips_configmap(ctx: Context) -> Manifest:
     """The home addresses the `crowdsec-home-ips` CronJob looks up.
 
-    The crowdsec-jobs sidecar's home allowlist reads it (files/home_ips_discover.py,
-    files/home_allowlist.py).
+    The crowdsec-jobs sidecar mounts it, and its home allowlist reads the files
+    (files/home_ips_discover.py, files/home_allowlist.py).
     """
     # DECIDED: rendered with no `data` keys, so each field has one writer: Flux owns none, and an
     # apply reverts nothing the CronJob wrote. The object must exist before the first run, because
@@ -194,12 +82,10 @@ def home_ips_rbac(ctx: Context) -> list[Manifest]:
     """
     namespace = ctx["k8s_namespace"]
     return [
-        _named(ctx, "ServiceAccount", "crowdsec-home-ips"),
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "Role",
-            "metadata": {"name": "crowdsec-home-ips", "namespace": namespace},
-            "rules": [
+        rbac.account("crowdsec-home-ips", namespace),
+        *rbac.grant(
+            "crowdsec-home-ips",
+            [
                 {
                     "apiGroups": [""],
                     "resources": ["configmaps"],
@@ -207,24 +93,9 @@ def home_ips_rbac(ctx: Context) -> list[Manifest]:
                     "resourceNames": [ctx["crowdsec_k8s_home_ips_configmap"]],
                 }
             ],
-        },
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "RoleBinding",
-            "metadata": {"name": "crowdsec-home-ips", "namespace": namespace},
-            "roleRef": {
-                "apiGroup": "rbac.authorization.k8s.io",
-                "kind": "Role",
-                "name": "crowdsec-home-ips",
-            },
-            "subjects": [
-                {
-                    "kind": "ServiceAccount",
-                    "name": "crowdsec-home-ips",
-                    "namespace": namespace,
-                }
-            ],
-        },
+            ("crowdsec-home-ips", namespace),
+            namespace=namespace,
+        ),
     ]
 
 
@@ -239,112 +110,36 @@ def home_ips_cronjob(ctx: Context) -> Manifest:
     crowdsec-jobs ConfigMap; `items` mounts only the files this job runs.
     """
     period = ctx["crowdsec_k8s_home_ips_period_minutes"]
-    labels = {"app": "crowdsec-home-ips"}
-    return {
-        "apiVersion": "batch/v1",
-        "kind": "CronJob",
-        "metadata": {"name": "crowdsec-home-ips", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            "schedule": f"*/{period} * * * *",
-            "timeZone": "Etc/UTC",
-            "concurrencyPolicy": "Forbid",
-            # A missed run is not made up: the next one looks the addresses up again.
-            "startingDeadlineSeconds": period * 60,
-            "successfulJobsHistoryLimit": 1,
-            "failedJobsHistoryLimit": 2,
-            "jobTemplate": {
-                "metadata": {"labels": labels},
-                "spec": {
-                    "activeDeadlineSeconds": ctx[
-                        "crowdsec_k8s_home_ips_deadline_seconds"
-                    ],
-                    "ttlSecondsAfterFinished": ctx[
-                        "crowdsec_k8s_home_ips_job_ttl_seconds"
-                    ],
-                    # No retry: the next run is one period away, and the sidecar pages a
-                    # stale lookup.
-                    "backoffLimit": 0,
-                    "template": {
-                        "metadata": {
-                            "labels": {
-                                **labels,
-                                # Inert: nothing selects this label, and the host
-                                # network is outside NetworkPolicy selection anyway.
-                                "netpol-baseline": "enforced",
-                            }
-                        },
-                        "spec": home_ips_pod(ctx),
-                    },
-                },
+    pod = cron.script_pod(
+        ctx,
+        "crowdsec-home-ips",
+        "/jobs/home_ips_discover.py",
+        [
+            {"name": "HOME_IPS_NAMESPACE", "value": ctx["k8s_namespace"]},
+            {
+                "name": "HOME_IPS_CONFIGMAP",
+                "value": ctx["crowdsec_k8s_home_ips_configmap"],
             },
-        },
-    }
-
-
-def home_ips_pod(ctx: Context) -> Manifest:
-    return {
-        "restartPolicy": "Never",
-        "enableServiceLinks": False,
-        "hostNetwork": True,
-        "dnsPolicy": "ClusterFirstWithHostNet",
-        "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
-        "serviceAccountName": "crowdsec-home-ips",
-        "automountServiceAccountToken": True,
-        "securityContext": {
-            "runAsNonRoot": True,
-            "runAsUser": 65534,
-            "runAsGroup": 65534,
-            "seccompProfile": {"type": "RuntimeDefault"},
-        },
-        "priorityClassName": "homelab-best-effort",
-        "containers": [
-            {
-                "name": "crowdsec-home-ips",
-                "image": ctx["k8s_python_image"],
-                "imagePullPolicy": "IfNotPresent",
-                "command": ["python3", "/jobs/home_ips_discover.py"],
-                "env": [
-                    {"name": "HOME_IPS_NAMESPACE", "value": ctx["k8s_namespace"]},
-                    {
-                        "name": "HOME_IPS_CONFIGMAP",
-                        "value": ctx["crowdsec_k8s_home_ips_configmap"],
-                    },
-                    {
-                        "name": "WAN_PROBE_URLS",
-                        "value": " ".join(ctx["wan_probe_urls"]),
-                    },
-                    # The API server's CA, which the automounted token volume carries.
-                    {
-                        "name": "SSL_CERT_FILE",
-                        "value": "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt",
-                    },
-                    # The ConfigMap mount is read-only, so Python cannot write __pycache__
-                    # there.
-                    {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
-                ],
-                "securityContext": workload.hardened_security_context(),
-                "volumeMounts": [
-                    {
-                        "name": "crowdsec-home-ips-code",
-                        "mountPath": "/jobs",
-                        "readOnly": True,
-                    }
-                ],
-                "resources": workload.container_resources(
-                    cpu_limit="100m",
-                    mem_limit="64Mi",
-                    cpu_request="10m",
-                    mem_request="32Mi",
-                ),
-            }
+            {"name": "WAN_PROBE_URLS", "value": " ".join(ctx["wan_probe_urls"])},
         ],
-        "volumes": [
-            {
-                "name": "crowdsec-home-ips-code",
-                "configMap": {
-                    "name": "crowdsec-jobs",
-                    "items": key_items(role_scripts(ctx, HOME_IPS)),
-                },
-            }
-        ],
-    }
+        {"name": "crowdsec-jobs", "items": key_items(role_scripts(ctx, HOME_IPS))},
+    )
+    return cron.cron_job(
+        "crowdsec-home-ips",
+        ctx["k8s_namespace"],
+        f"*/{period} * * * *",
+        {
+            **pod,
+            "hostNetwork": True,
+            "dnsPolicy": "ClusterFirstWithHostNet",
+            "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
+        },
+        deadline=ctx["crowdsec_k8s_home_ips_deadline_seconds"],
+        ttl=ctx["crowdsec_k8s_home_ips_job_ttl_seconds"],
+        # A missed run is not made up, and a failed one is not retried: the next one looks
+        # the addresses up again, and the sidecar pages a stale lookup.
+        starting_deadline=period * 60,
+        # Inert: nothing selects this label, and the host network is outside NetworkPolicy
+        # selection anyway.
+        labels={"netpol-baseline": "enforced"},
+    )

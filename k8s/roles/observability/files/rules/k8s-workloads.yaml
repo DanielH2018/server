@@ -109,26 +109,6 @@ groups:
             Traefik and crowdsec both run, but crowdsec has counted no ban list read from Traefik
             for over 10 minutes. Traefik refuses every web page once an hour of reads has failed.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecnotreadbytraefik
-      - alert: K8sDeploymentRolloutStalled
-        expr: |
-          (
-              kube_deployment_status_replicas_updated
-            < on(namespace, deployment)
-              kube_deployment_spec_replicas
-          )
-          * on(namespace, deployment) group_left(service)
-            (
-                homelab:deployment_service:info
-              or on(namespace, deployment)
-                label_replace(group by (namespace, deployment) (kube_deployment_status_replicas_updated), "service", "unmapped", "", "")
-            )
-        for: 15m
-        labels:
-          severity: warning
-        annotations:
-          summary: '{{ $labels.namespace }}/{{ $labels.deployment }}: the rollout has stalled.'
-          description: >-
-            {{ $labels.deployment }} has had fewer updated replicas than it wants for 15 minutes.
       # The 1h window is the evidence and the 30m window the recency gate: a pod that crash
       # looped and then recovered stops firing about 30 minutes after its last restart. The windows
       # hold the alert, so it has no `for:`.
@@ -260,7 +240,7 @@ groups:
       # `escalate: "false"` keeps it a warning.
       - alert: K8sJobCreationRateHigh
         expr: |
-          sum(rate(apiserver_request_total{job="kubernetes-apiserver", resource="jobs", verb="POST", code=~"2.."}[1h])) * 3600 > 100
+          sum(rate(apiserver_request_total{job="kubernetes-kubelet", instance="daniel-box", resource="jobs", verb="POST", code=~"2.."}[1h])) * 3600 > 100
         for: 2h
         labels:
           severity: warning
@@ -292,6 +272,24 @@ groups:
           description: >-
             No node reports allocatable resource="devic_es_dri" above 0 for 5 minutes, so jellyfin
             cannot schedule. Check the dri-device-plugin DaemonSet.
+      # A count, not `up == 0` with a hold, so a crash loop that answers in between still fires.
+      - alert: K3sServerDown
+        expr: |
+          sum by (instance) (
+              count_over_time(up{job="kubernetes-kubelet", instance="daniel-box"}[10m])
+            -
+              sum_over_time(up{job="kubernetes-kubelet", instance="daniel-box"}[10m])
+          ) > 5
+        labels:
+          severity: critical
+          service: daniel-box
+        annotations:
+          summary: 'daniel-box: k3s does not answer, so nothing restarts or deploys.'
+          description: >-
+            More than 5 of the last 10 scrapes of the kubelet on daniel-box failed. Running apps
+            mostly stay up. Backup, Flux and volume claim alerts that come with this one are its
+            effects. Read `tail -n 200 /var/log/k3s.log` on daniel-box.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sserverdown
       # The nodes kube-state-metrics reports, unless daniel-server is among them and ready. That
       # covers Unknown, False and a vanished series under one label set, so a change from one to
       # another never restarts the hold. A dead kube-state-metrics leaves the count empty, which
@@ -376,7 +374,6 @@ groups:
         expr: |
           label_replace(absent(kube_deployment_spec_replicas), "family", "kube_deployment_spec_replicas", "", "")
           or label_replace(absent(kube_deployment_status_replicas_available), "family", "kube_deployment_status_replicas_available", "", "")
-          or label_replace(absent(kube_deployment_status_replicas_updated), "family", "kube_deployment_status_replicas_updated", "", "")
           or label_replace(absent(kube_pod_container_status_restarts_total), "family", "kube_pod_container_status_restarts_total", "", "")
           or label_replace(absent(kube_pod_owner), "family", "kube_pod_owner", "", "")
           or label_replace(absent(kube_replicaset_owner), "family", "kube_replicaset_owner", "", "")
@@ -385,6 +382,7 @@ groups:
           or label_replace(absent(kube_deployment_status_replicas_unavailable), "family", "kube_deployment_status_replicas_unavailable", "", "")
           or label_replace(absent(kube_daemonset_status_number_unavailable), "family", "kube_daemonset_status_number_unavailable", "", "")
           or label_replace(absent(kube_node_status_allocatable), "family", "kube_node_status_allocatable", "", "")
+          or label_replace(absent(kube_cronjob_status_last_schedule_time), "family", "kube_cronjob_status_last_schedule_time", "", "")
         for: 5m
         labels:
           severity: warning
@@ -392,7 +390,7 @@ groups:
         annotations:
           summary: 'observability: Prometheus holds no {{ $labels.family }} series.'
           description: >-
-            An alert or mapping in k8s-workloads that reads {{ $labels.family }} evaluates to
+            An alert or mapping that reads {{ $labels.family }} evaluates to
             nothing. Check kube-state-metrics' --resources and its scrape job's
             metric_relabel_configs.
       # Two clauses. The first is any mapping series with service="unmapped": a workload no
@@ -439,5 +437,5 @@ groups:
             workload-service.
           description: >-
             {{ with $labels.deployment }}Deployment {{ . }}{{ end }}{{ with $labels.daemonset }}DaemonSet {{ . }}{{ end }}{{ with $labels.pod }}Pod {{ . }}{{ end }}
-            has had no deploy tag for 30 minutes, so its alerts carry service="unmapped". Add
-            it to the override table in workload-service.yaml, or label it.
+            has had no deploy tag for 30 minutes, so its alerts carry service="unmapped".
+            Apply it through Flux, or add a step to workload-service.yaml.

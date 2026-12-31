@@ -69,7 +69,7 @@ class Place:
         pr: Its PR's number, as the line names the PR's file.
         head: The head of its draft that has had no CI run, which a holder can stack, or ""
             for a landing with nothing to stack.
-        ticket: When its landing first asked for the turn, in nanoseconds on the turn host's
+        ticket: When its landing first asked for the turn, in nanoseconds on the landing host's
             clock. 0 before the landing first stands.
         kind: What its PR changes, or None while its files are not read.
         bulk: Whether its landing is one of the many a fan-out or a milestone lands

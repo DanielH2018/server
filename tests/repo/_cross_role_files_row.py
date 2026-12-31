@@ -3,15 +3,10 @@
 from _row_table import Census, Subject, tracked
 from lib.k8s_lookups import cross_role_files
 
-_SIDECAR_WHITELISTS = (
-    "the CrowdSec agent sidecar loads the whitelists crowdsec's role owns, so a whitelist "
-    "edit rolls this pod with crowdsec's"
-)
-
 BUILDERS_READ_ANOTHER_ROLES_FILE_ON_PURPOSE = Census(
     name="builders-read-another-roles-file-on-purpose",
     reason=(
-        "`lib.k8s_role_callers` reads a builder's `role_file(..., role=...)` as a dependency "
+        "`lib.k8s_lookups` reads a builder's `role_file(..., role=...)` as a dependency "
         "on that role, so an edit to the file re-renders and redeploys every reader. A "
         "builder that reads another role's file says why in `allow`."
     ),
@@ -30,11 +25,20 @@ BUILDERS_READ_ANOTHER_ROLES_FILE_ON_PURPOSE = Census(
         }
     ),
     allow={
-        "k8s/roles/authelia/builder.py": _SIDECAR_WHITELISTS,
-        "k8s/roles/traefik/builder_lib/configs.py": _SIDECAR_WHITELISTS,
+        "k8s/roles/crowdsec/builder.py": (
+            "its verify Job proves Traefik enforces a ban, so it digests Traefik's image, "
+            "bouncer version and bouncer settings, and a change to one runs the check again"
+        ),
+        "k8s/roles/traefik/builder_lib/configs.py": (
+            "the CrowdSec agent sidecar loads the whitelist crowdsec's role owns, so a "
+            "whitelist edit rolls this pod"
+        ),
         "k8s/roles/k3s-pi/builder.py": (
             "its Plan upgrades daniel-pi5 to the k3s pin system-upgrade holds, so one pin "
             "change moves every node's Plan"
+        ),
+        "k8s/roles/netpol-baseline/builder.py": (
+            "its verify Job runs again at each k3s version, which system-upgrade pins"
         ),
         "k8s/roles/slskd/builder.py": (
             "its WireGuard sidecar runs qbittorrent's netns reset, the one script both "

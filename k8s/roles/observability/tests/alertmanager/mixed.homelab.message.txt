@@ -1,17 +1,17 @@
 **Firing (2)**
 
-**CRITICAL** longhorn: volume jellyfin-config is degraded.
-jellyfin-config has fewer healthy replicas than it asks for. Read `kubectl -n longhorn-system get volumes.longhorn.io` for its robustness.
+**CRITICAL** longhorn: volume jellyfin-config has only one good copy.
+The app still runs. Longhorn makes the second copy again by itself once both servers are up. If this lasts an hour, check both servers and their free disk space.
 Started <t:1792850580:R>
 
-**CRITICAL** longhorn: volume sonarr-config is degraded.
-sonarr-config has fewer healthy replicas than it asks for. Read `kubectl -n longhorn-system get volumes.longhorn.io` for its robustness.
+**CRITICAL** longhorn: volume sonarr-config has only one good copy.
+The app still runs. Longhorn makes the second copy again by itself once both servers are up. If this lasts an hour, check both servers and their free disk space.
 Started <t:1792850730:R>
-Runbook: https://docs.example.com/recovery/longhorn-disaster-recovery/
+Runbook: https://docs.example.com/monitoring/alerting/alert-runbooks/#longhornvolumedegraded
 
 Karma: https://karma.daniel-hunter.com/?q=alertname%3DLonghornVolumeDegraded&q=service%3Dlonghorn
 
 **Resolved (1)**
 
-longhorn: volume radarr-config is degraded.
+longhorn: volume radarr-config has only one good copy.
 Cleared <t:1792851000:R>, after starting <t:1792849200:f>

@@ -9,11 +9,6 @@ traefik_k8s_image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f
 # upstream's definitions. That copy's version must share this image's minor:
 # tests/k8s/edge/test_traefik_crds.py fails a minor bump here until the copy is refreshed.
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Platform: this is the ingress edge everything else routes through. A failed deploy removes
-# the ability to reach or observe anything else in the fleet, including this pod, and host
-# probes stay green straight through that kind of outage. Recreate + a PVC (the acme.json cert
-# store) compounds the risk but isn't the primary reason.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — ingress edge; a failed deploy removes the ability to reach or fix anything else, and host probes stay green through that kind of outage. COUPLING NOTE for a future promotion: the traefik-acme PVC holds the ACME account key and issued certs; reverting past a real rotation reinstates stale cert state"
 
@@ -40,8 +35,8 @@ traefik_k8s_watched_namespaces:
   - "{{ k8s_observability_namespace }}"
 
 # The `traefik-precheck` Job, which refuses a bouncer key the LAPI rejects before Traefik rolls
-# (`k8s/roles/traefik/builder.py:precheck`). Off renders no Job, ConfigMap or Secret, and
-# `traefik-precheck` keeps only the ServiceAccount.
+# (`k8s/roles/traefik/builder.py:precheck`). Off renders no object, and the empty
+# `traefik-precheck` Kustomization stays, because `traefik` depends on it.
 # A change that removes the fence peer sets this false first, and re-enabling takes two steps too.
 #
 # DECIDED: the Job and its fence peer land in separate revisions, the peer first. In one revision
@@ -73,7 +68,7 @@ image_builder_uses: [crowdsec]
 
 # The CrowdSec bouncer plugin and the log-tailing agent sidecar. The sidecar parses this pod's
 # access log locally and ships signals to the in-cluster LAPI, so its collections are the
-# HTTP-side subset; the authelia parsers stay with the agent that reads that log.
+# HTTP-side ones.
 # The plugin's source ships from files/plugins/crowdsec-bouncer/, so Traefik downloads nothing at
 # start. After a version bump, refresh the copy; CI fails until the two agree:
 #   uv run python scripts/dev/vendor_manifest.py traefik
@@ -85,6 +80,31 @@ traefik_k8s_vendored_plugins:
     url: "https://{{ traefik_k8s_bouncer_plugin_module }}/archive/refs/tags/{{ traefik_k8s_bouncer_plugin_version }}.tar.gz"
     fetched_url: "https://github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin/archive/refs/tags/v1.8.5.tar.gz"
     tree_sha256: "8680d9eaef6da5f35b2f4bc6fea773d57a8721683403c2bed9befd7dcbd346d8"
+
+# What the `crowdsec` bouncer Middleware configures. `crowdsec-verify` digests this value, so a
+# change here runs that check again. The key is a file path, not inline: a Middleware CRD is
+# readable by the read-only kubeconfig, so an inline crowdsecLapiKey would expose the
+# ban-management API.
+traefik_k8s_bouncer_settings:
+  enabled: true
+  crowdsecLapiKeyFile: /secrets/crowdsec/lapi_key
+  crowdsecLapiHost: "crowdsec:{{ crowdsec_k8s_lapi_port }}"
+  crowdsecMode: stream
+  updateIntervalSeconds: 60
+  # DECIDED: a dead LAPI turns into a blanket 403 after an hour, so the pages used for the repair
+  # stay up. The default 0 closes at one missed poll, which every roll causes, and -1 never closes.
+  updateMaxFailure: 59
+  # DECIDED: no usage-metrics ticker. Nothing here reads the bouncer's usage metrics, and 0 is the
+  # value that starts no ticker.
+  metricsUpdateIntervalSeconds: 0
+  # AppSec: inline WAF that blocks a first-hit payload, unlike the reactive stream ban-list.
+  # UnreachableBlock false fails open so an appsec outage cannot take down the edge.
+  crowdsecAppsecEnabled: true
+  crowdsecAppsecHost: "crowdsec:{{ crowdsec_k8s_appsec_port }}"
+  crowdsecAppsecUnreachableBlock: false
+  # Each request waits for its AppSec answer. Unset, the wait is the plugin's httpTimeoutSeconds,
+  # 10 s. The stream poll keeps that longer limit.
+  crowdsecAppsecTimeoutMilliseconds: 500
 
 # In-repo local plugin, no version to pin. The name and module must agree with the manifest's
 # `import`; tests/k8s/edge/test_traefik_local_plugins.py checks them.

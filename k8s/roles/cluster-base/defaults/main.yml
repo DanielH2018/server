@@ -4,7 +4,7 @@
 
 # A CRD group left off this list makes `kubectl get` on it fall back to sudo; `view` covers only
 # Flux's six.
-# headlamp_k8s_crd_api_groups mirrors this list.
+# headlamp_k8s_crd_api_groups holds these groups and three more, so add a new group to both.
 k3s_readonly_crd_api_groups:
   - traefik.io
   - metallb.io
@@ -22,6 +22,5 @@ k3s_readonly_crd_api_groups:
 # (docs/deploy/flux-deploy-plane.md, *Plumbing tags are never pruned*).
 flux_prune: false
 
-# Flux applies the tag, so this gates no apply.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — the PriorityClasses every pod names and the read-only identity every diagnostic runs as; a bad apply stops pod admission or locks out kubectl, and host probes stay green through both"

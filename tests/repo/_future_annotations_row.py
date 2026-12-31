@@ -44,7 +44,7 @@ NO_FUTURE_ANNOTATIONS = Census(
     # /usr/bin/python3.
     must_find=frozenset(
         {
-            "scripts/renderer/template_filters/toposort.py",
+            "scripts/renderer/renderer_lib/ordering.py",
             ".claude/hooks/block-footguns.py",
             "scripts/lib/repo_paths.py",
             "tests/_helpers.py",

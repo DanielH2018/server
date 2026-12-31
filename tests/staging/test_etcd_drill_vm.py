@@ -2,15 +2,15 @@
 """The full etcd restore drill's throwaway guest, its cron, and the alarm derived from it.
 
 hosts/components/hypervisor builds a transient libvirt guest per run and drives
-scripts/backup/etcd_restore_drill.sh inside it. Three things here can drift silently and each
+files/etcd-drill-guest-run.sh inside it. Three things here can drift silently and each
 reads green from every other gate:
 
 - the guest's MAC and the staging network's DHCP reservation for it (a mismatch boots a guest
   on a dynamic lease, and the orchestrator waits on an address nothing answers);
 - the drill's deadline and the schedule it is sized for, both in the `etcd-restore-drill-vm`
-  entry of component.yml (a deadline shorter than the period pages every month for nothing; one far longer lets a dead
+  entry of component.yml (a deadline shorter than the period pages every week for nothing; one far longer lets a dead
   drill sit green for a year);
-- the timer's shape: root, armed by the flag, day-of-month cadence, off every backup window.
+- the timer's shape: root, armed by the flag, weekly cadence, off every backup window.
 
 This guest is the only one on the staging network, so
 these checks are also what holds the network template to a shape a guest can actually use. Run:
@@ -22,6 +22,7 @@ import xml.etree.ElementTree as ET
 
 import os
 from pathlib import Path
+import _host_packages
 import pytest
 
 from lib.estate import shared_vars
@@ -29,7 +30,6 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from jinja2 import Undefined
 from lib.proc_testing import run, write_exec
-from renderer.renderer_lib import host as host_mode
 from lib.guard_jinja_env import make_env, register_ansible_filters, template_env
 from _helpers import REPO
 from _setup_render import component_check
@@ -108,6 +108,16 @@ def test_each_drill_guest_renders_as_a_kvm_domain_with_its_own_disks(template, p
         "the drill guest must not boot the shared base image directly — the orchestrator "
         "deletes its disk on every exit, which would destroy the pinned download"
     )
+
+
+def test_the_two_drill_guests_keep_their_own_fixed_uuid():
+    """libvirt keeps one AppArmor file per UUID, so a UUID made per run leaves one behind."""
+    uuids = [
+        ET.fromstring(_render(template)).findtext("uuid")
+        for template in ("etcd-drill-vm.xml.j2", "etcd-drill-agent-vm.xml.j2")
+    ]
+    assert all(uuids), uuids
+    assert len(set(uuids)) == 2, "libvirt refuses a second guest under one UUID"
 
 
 def test_the_drill_guest_mac_matches_its_dhcp_reservation():
@@ -238,11 +248,11 @@ def test_the_orchestrator_pins_the_guest_host_key():
 
 
 def test_the_timer_is_armed_by_the_flag_and_runs_the_cron_strings_slot():
-    package = host_mode.render_host("daniel-server")
+    package = _host_packages.package("daniel-server")
     timer = package.files["/usr/lib/systemd/system/homelab-etcd-restore-drill.timer"][
         0
     ].decode()
-    assert "OnCalendar=*-*-01 11:20:00" in timer
+    assert "OnCalendar=Tue *-*-* 15:20:00" in timer
     assert (
         "/usr/lib/systemd/system/timers.target.wants/homelab-etcd-restore-drill.timer"
         in package.links
@@ -262,20 +272,21 @@ def test_the_timer_is_armed_by_the_flag_and_runs_the_cron_strings_slot():
 def test_the_drill_deadline_is_derived_from_the_cadence():
     """Longer than the longest possible gap between runs, shorter than two of them."""
     check = component_check("hypervisor", "etcd-restore-drill-vm")
-    monthly = re.fullmatch(r"\*-\*-\d\d (\d\d):\d\d:00", check["on_calendar"])
-    assert monthly, "expected a day-of-month schedule"
-    assert int(monthly[1]) not in range(2, 7), "the backup window on daniel-box"
-    longest_gap_s = 31 * 86400
+    weekly = re.fullmatch(r"(\w{3}) \*-\*-\* (\d\d):\d\d:00", check["on_calendar"])
+    assert weekly, "expected one weekday a week"
+    assert weekly[1] != "Sun", "the weekly reboot and the weekly backups run on Sunday"
+    assert int(weekly[2]) not in range(2, 7), "the backup window on daniel-box"
+    longest_gap_s = 7 * 86400
     deadline = check["deadline_s"]
     assert longest_gap_s < deadline < 2 * longest_gap_s, (
-        f"deadline_s={deadline}: below {longest_gap_s} it pages on every "
-        f"31-day month; above {2 * longest_gap_s} a dead drill sits green for a whole extra cycle"
+        f"deadline_s={deadline}: below {longest_gap_s} it pages every week; above "
+        f"{2 * longest_gap_s} a dead drill sits green for a whole extra cycle"
     )
 
 
 def test_every_path_the_scripts_read_is_a_path_the_package_installs():
-    """The `dst:` values are literals, so a drift would first fail the drill on the 1st."""
-    package = host_mode.render_host("daniel-server")
+    """The `dst:` values are literals, so a drift would first fail the drill at its next run."""
+    package = _host_packages.package("daniel-server")
     v = _vars()
     env = register_ansible_filters(make_env(undefined_cls=Undefined))
     share = v["hypervisor_etcd_drill_share_dir"]
@@ -284,7 +295,6 @@ def test_every_path_the_scripts_read_is_a_path_the_package_installs():
         for key in (
             "hypervisor_etcd_drill_runner_path",
             "hypervisor_etcd_drill_prepare_path",
-            "hypervisor_etcd_drill_script_path",
             "hypervisor_etcd_drill_guest_script_path",
             "hypervisor_etcd_drill_vm_xml",
             "hypervisor_etcd_drill_agent_xml",

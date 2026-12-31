@@ -119,10 +119,6 @@ SHIMMED_PATHS = Census(
             "the shim only exports the command; the reader runs it, and every test that runs "
             "the reader passes `LONGHORN_BACKUP_KUBECTL` a stub"
         ),
-        "k8s/roles/crowdsec/builder_lib/engine.py": (
-            "a builder source: `/usr/bin/kubectl` is a file the `jobs-kubectl` init container "
-            "copies out of its image, and no test runs the builder's commands"
-        ),
         "k8s/roles/system-upgrade/builder.py": (
             "a builder source: `/usr/local/bin/k3s` is the node's binary a verify Job mounts "
             "by hostPath to hash it, and no test runs the builder's commands"
@@ -227,10 +223,6 @@ RESET_PATHS = Census(
             "root's children get a fixed environment; its tests import it, so each child is "
             "the test's direct child and leakguard's `Popen` wrapper shims that `env`"
         ),
-        "hosts/components/claude-code/files/homelab_rootq_socket.py": (
-            "root's children get a fixed environment; it runs only `/usr/local/sbin/"
-            "homelab-rootq` by absolute path, which is no shimmed binary"
-        ),
         "hosts/components/github-checks/templates/github-ruleset-drift.sh.j2": (
             "cron ships a bare PATH; `_ruleset_drift.py` rewrites this exact line to put its "
             "stub directory first, and asserts the line is still there"
@@ -239,13 +231,8 @@ RESET_PATHS = Census(
             "cron ships a bare PATH; `test_github_interaction_limit.py` rewrites this exact "
             "line to put its stub directory first, and asserts the line is still there"
         ),
-        "hosts/components/renovate-agent/templates/renovate-agent-setup.sh.j2": (
+        "hosts/lib/session-toolchain": (
             "the reset applies only under root's `runuser`, which every test stubs, and the "
-            "commands it carries (`mkdir`, `cp`, `git`, the agent's `uv` and installer) are "
-            "none of `SHIMMED_BINARIES`"
-        ),
-        "hosts/components/claude-code/templates/claude-triage-setup.sh.j2": (
-            "the reset applies only under root's `runuser`, as in renovate-agent-setup, and the "
             "commands it carries (`mkdir`, `cp`, `git`, the controller's `uv`, `claude` and "
             "installer) are none of `SHIMMED_BINARIES`"
         ),

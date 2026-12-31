@@ -52,7 +52,7 @@ class Package:
         description: The package description.
         scripts: Each maintainer script's name, such as `postinst`, mapped to its bytes.
         policies: Each unit given a restart policy, mapped to `manual` or `windowed`.
-        legacy: The legacy entries reconcile retires, each with its values rendered.
+        legacy: The rendered path of each leftover file or directory reconcile removes.
         tools: Each pinned upstream binary, by name and then by each architecture whose package
             ships it (`host_tools.py`). A package with tools renders one tree per architecture.
         secrets: Whether the package lists the `secrets-unit` component (`host_outputs.py`).
@@ -77,7 +77,7 @@ class Package:
     description: str = ""
     scripts: dict[str, bytes] = field(default_factory=dict)
     policies: dict[str, str] = field(default_factory=dict)
-    legacy: list[dict[str, str]] = field(default_factory=list)
+    legacy: list[str] = field(default_factory=list)
     tools: dict[str, dict[str, Pin]] = field(default_factory=dict)
     secrets: bool = False
     credentials: list[str] = field(default_factory=list)

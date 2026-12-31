@@ -434,7 +434,7 @@ EDGE_PROPERTIES = (
                 },
             ),
             (
-                "jupyterlab",
+                "traefik",
                 {"spec": {"headers": {"customRequestHeaders": {"Authorization": ""}}}},
             ),
             (
@@ -471,7 +471,7 @@ EDGE_PROPERTIES = (
     Property(
         name="home-critical-workloads-pinned-to-the-vip-node",
         reason=(
-            "Traefik, pihole and mosquitto run on the node that announces their MetalLB VIPs, "
+            "Traefik and pihole run on the node that announces their MetalLB VIPs, "
             "so the house already goes down with that node. The rest of a home-critical "
             "entry's workloads are pinned there too (#3452): HA and authelia on daniel-server "
             "made a second node whose loss broke SSO and home automation. The selector reads "
@@ -569,7 +569,7 @@ EDGE_PROPERTIES = (
         reason=(
             "The plugin's default is 600, so an unset key starts the ticker too. The "
             "`DECIDED: no usage-metrics ticker` comment in traefik's "
-            "builder_lib/middlewares.py has the ruling."
+            "defaults/main.yml has the ruling."
         ),
         select=_bouncer_plugins,
         offence=_metrics_ticker_offence,
@@ -582,7 +582,7 @@ EDGE_PROPERTIES = (
         name="a-crowdsec-outage-pages-before-the-edge-closes",
         reason=(
             "The bouncer answers 403 on every route after updateMaxFailure missed polls, one a "
-            "minute. The `DECIDED:` comment in traefik's builder_lib/middlewares.py has the ruling."
+            "minute. The `DECIDED:` comment in traefik's defaults/main.yml has the ruling."
         ),
         select=_bouncer_plugins,
         offence=_outage_wait_offence,

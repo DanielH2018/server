@@ -17,10 +17,9 @@ terms of them rather than restating the integer.
 
 THE FAMILIES ARE STILL DISJOINT VOCABULARIES OVER THE SAME SMALL INTEGERS, outside the spine.
 2 means "the CI gate is disarmed" to await_ci.py and "the branch is on origin with no PR" to
-publish_pr.py; 3 means "the probe does not apply" to probe.py and "the branch has no PR" to
-publish_pr.py's unlanded group. The prefixes are what let a reader tell which contract a value belongs to, so they are
-not decoration: `publish_pr.py` in particular defines two groups of its own that both start
-at 0 with different meanings, and they are `PUBLISH_*` and `UNLANDED_*` here for that reason.
+publish_pr.py; 3 means "the probe does not apply" to probe.py and "nothing was placed" to
+`fanout.py place`. The prefixes are what let a reader tell which contract a value belongs to,
+so they are not decoration.
 
 `CONTRACTS` AT THE BOTTOM IS THE ONE RENDERABLE COPY. `lib/exit_messages.py` prints a failing
 code's name and meaning from it, `docs/reference/scripts.md` renders its Exit-codes column from
@@ -68,20 +67,12 @@ LAND_GAVE_UP = TEMP_FAIL
 # `SuccessExitStatus=`, so nothing but that refusal may exit with it.
 LAND_NEEDS_APPROVAL = 77
 
-# scripts/deploy_tools/publish_pr.py, `publish`
+# scripts/deploy_tools/publish_pr.py
 # What state the tree is in afterwards. 1 promises the commit is still local and there is
 # nothing to clean up on origin; 2 promises the opposite.
 PUBLISH_PUBLISHED = OK
 PUBLISH_STILL_LOCAL = FAILED
 PUBLISH_PUSHED_NO_PR = 2
-
-# scripts/deploy_tools/publish_pr.py, `unlanded`
-# A different question, and deliberately a different vocabulary over the same integers.
-UNLANDED_NOTHING = OK
-UNLANDED_ORIGIN_UNREADABLE = FAILED
-UNLANDED_PR_OPEN = 2
-UNLANDED_NO_PR = 3
-UNLANDED_PR_RED = 4
 
 # scripts/diagnostics/probe.py
 # Every verdict subcommand: 0 and 1 are what the probe observed, and 75 means it observed
@@ -212,7 +203,7 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
         _c(
             LAND_SETTLED,
             "LAND_SETTLED",
-            "deployed and settled or with a declared outage, or nothing to deploy.",
+            "deployed and settled, or nothing to deploy.",
         ),
         _c(
             LAND_FAILED,
@@ -225,7 +216,7 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
             LAND_GAVE_UP,
             "LAND_GAVE_UP",
             "gave up waiting — a budget elapsed, no promotion covered the merge in time, "
-            "the health gate could not read its store, "
+            "the health gate could not grade, "
             "or no host package containing the merge is published, "
             "or another landing of the PR is live, so no landing started.",
         ),
@@ -251,19 +242,12 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
         _c(
             PUBLISH_STILL_LOCAL,
             "PUBLISH_STILL_LOCAL",
-            "`publish`: the commit is still local and there is nothing to clean up on origin. "
-            "`unlanded`: origin was unreadable.",
+            "`publish`: the commit is still local and there is nothing to clean up on origin.",
         ),
         _c(
             PUBLISH_PUSHED_NO_PR,
             "PUBLISH_PUSHED_NO_PR",
-            "`publish`: pushed but no PR was opened. `unlanded`: a PR is open.",
-        ),
-        _c(UNLANDED_NO_PR, "UNLANDED_NO_PR", "`unlanded`: a branch with no PR."),
-        _c(
-            UNLANDED_PR_RED,
-            "UNLANDED_PR_RED",
-            "`unlanded`: a PR with a failed check, or a conflicting PR whose close failed.",
+            "`publish`: pushed but no PR was opened.",
         ),
     ),
     "scripts/diagnostics/probe.py": (
@@ -514,8 +498,8 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
             RENDER_REFUSED,
             "RENDER_REFUSED",
             "the render was refused before anything was written.",
-            "Pass a fresh stubs file, name only renderable tags or packages that exist, "
-            "and render into an empty --out.",
+            "Name only renderable tags or packages that exist, and render into an empty "
+            "--out.",
         ),
         _c(RENDER_BAD_ARGS, "RENDER_BAD_ARGS", "the command line is wrong."),
     ),

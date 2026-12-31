@@ -1,4 +1,4 @@
-"""The backup-health reader takes arm state and run times from the cluster, not from the shim.
+"""The backup-health reader takes each target's arm state from the cluster, not from the shim.
 
 Each test renders `longhorn-backup-health.sh.j2` once and runs the reader against a stubbed
 kubectl, changing only what the stub answers. The environment stays what the rendered shim
@@ -13,7 +13,6 @@ Run: uv run pytest hosts/components/k3s-host-checks/tests/test_longhorn_host_rea
 """
 
 import re
-import time
 
 import pytest
 from _longhorn_reader_stubs import (
@@ -25,8 +24,8 @@ from _longhorn_reader_stubs import (
     verdict,
 )
 from lib.repo_paths import K3S_HOST_CHECKS
-from validate.render_lib import shell as v
-from validate.validate_lib.shipped_render import render_shipped_text
+from _shell_render import template_context
+from _shipped_render import render_shipped_text
 
 SHIM = K3S_HOST_CHECKS / "templates" / "longhorn-backup-health.sh.j2"
 
@@ -38,7 +37,7 @@ _THRESHOLD = re.compile(
 
 def _shim_thresholds() -> dict[str, str]:
     """The threshold exports of the rendered shim, as the cron would give the reader."""
-    rendered = render_shipped_text(SHIM, v.template_context(SHIM))
+    rendered = render_shipped_text(SHIM, template_context(SHIM))
     exports = dict(re.findall(r'^export (LONGHORN_\w+)="([^"]*)"', rendered, re.M))
     return {k: val for k, val in exports.items() if _THRESHOLD.fullmatch(k)}
 
@@ -66,56 +65,22 @@ def test_the_same_script_with_the_url_blanked_is_clean_and_names_the_disarm(tmp_
     out = _run(tmp_path, STUB_DEFAULT_AVAILABLE="false", STUB_DEFAULT_URL="")
     assert verdict(out).startswith("up\t"), out
     assert "DISARMED: default (2 volume(s) not checked)" in out
-    assert "backup target(s) r2 available" in out
-
-
-def _daily_cron_at(epoch: float) -> str:
-    """A daily cron that fires at the local time of `epoch`, which the reader reads in local time."""
-    when = time.localtime(epoch)
-    return f"{when.tm_min} {when.tm_hour} * * *"
-
-
-def test_the_daily_job_cron_moves_the_first_run_grace(tmp_path):
-    """`pvc-new` was created eight hours before the pinned clock; only the stub's cron differs.
-
-    The grace lasts until six hours after the volume's first scheduled run. A daily job at
-    created + 1h ends it at created + 7h, before the clock. A job at created + 5h ends it at
-    created + 11h, after the clock.
-    """
-    created = NOW - 8 * 3600
-    stub = _grace_pair_stub_kubectl(
-        tmp_path, created_ts=_rfc3339(created), old_backup_ts=_rfc3339(NOW - 3600)
-    )
-    early = _run(
-        tmp_path, stub, STUB_R2_URL="", STUB_DAILY_CRON=_daily_cron_at(created + 3600)
-    )
-    late = _run(
-        tmp_path,
-        stub,
-        STUB_R2_URL="",
-        STUB_DAILY_CRON=_daily_cron_at(created + 5 * 3600),
-    )
-    assert early.splitlines()[-1].startswith("down\t") and "new-data" in early, early
-    assert (
-        verdict(late).startswith("up\t")
-        and "awaiting their first scheduled backup" in late
-    ), late
+    assert "backup target(s) r2 armed" in out
 
 
 def test_a_failed_target_list_is_flagged_and_never_read_as_a_disarm(tmp_path):
     """The list fails while the stub's URL is blank: the volumes stay checked, not suppressed.
 
-    `pvc-new` is uncovered (created 8h ago, cron an hour after). It is reported only if the
+    `pvc-new` is uncovered (created 40h ago, never backed up). It is reported only if the
     reader kept `default` in the watched set after it could not read the list.
     """
-    created = NOW - 8 * 3600
+    created = NOW - 40 * 3600
     stub = _grace_pair_stub_kubectl(
         tmp_path, created_ts=_rfc3339(created), old_backup_ts=_rfc3339(NOW - 3600)
     )
     out = _run(
         tmp_path,
         stub,
-        STUB_DAILY_CRON=_daily_cron_at(created + 3600),
         STUB_DEFAULT_URL="",
         STUB_FAIL_TARGET_LIST="1",
     )
