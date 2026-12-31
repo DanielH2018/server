@@ -1035,6 +1035,9 @@ notification-controller posts on T, one per Kustomization.
   Kustomization that depends on one (`scripts/deploy_tools/changed_set.py`). A set that holds a
   tag also holds `soak`. A suspended Kustomization is left out. A failure of a name T did not
   change never holds, and the Flux alerts page it instead.
+- **After a hold that left `prod` on a failed commit.** `verify` also expects every name whose own
+  files changed since `last-good`, because the soak waits for those. A service the failed commit
+  broke therefore fails each promotion once Flux posts its failure, until a commit repairs it.
 - **The verdict.** Every expected status `success` is `good`. Any `failure` or `error` is
   `failed`. A status that is still missing or `pending` at the timeout is `failed` too, less the
   missing ones below.
@@ -1051,8 +1054,8 @@ notification-controller posts on T, one per Kustomization.
 - **Provisional failures.** While Longhorn upgrades, a failure of any other name can still turn
   into a success (`storage_rollout.py`). The same holds for `flux` and `soak` while
   `kustomize-controller` upgrades (`controller_rollout.py`).
-- **Excused dependents.** A dependent whose own files T did not change, and whose status read
-  `failure` before the move, is logged as `excused <name>`.
+- **Excused dependents.** A dependent whose own files changed neither in T nor since `last-good`,
+  and whose status read `failure` before the move, is logged as `excused <name>`.
 
 `settle` then applies the verdict. `good` tags the bundle `last-good`. Anything else writes one of
 the holds under *Clearing a hold*. For `failed=` and `unverified` it then resets `prod` to
