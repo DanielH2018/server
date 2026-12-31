@@ -1,4 +1,4 @@
-"""valheim's manifests: the dedicated server and the UDP Service on the node's address."""
+"""valheim's manifests: the dedicated server, with its UDP ports on the node's address."""
 
 from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
@@ -41,33 +41,6 @@ VOLUME_MOUNTS = [
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
-        "service.yaml": [service(ctx)],
-    }
-
-
-def service(ctx: Context) -> Manifest:
-    """The Service on the node's own address, which the router's port-forward targets.
-
-    The router forwards only to a DHCP/ARP-known device. Raw UDP reaches no Traefik, so the
-    join password is the only access control. Never publish 9001 (supervisord).
-    """
-    return {
-        "apiVersion": "v1",
-        "kind": "Service",
-        "metadata": {"name": "valheim", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # LoadBalancer: externalTrafficPolicy needs an external type; traffic arrives on
-            # the externalIP.
-            "type": "LoadBalancer",
-            "externalTrafficPolicy": "Local",
-            "externalIPs": [ctx["hosts"][ctx["k8s_primary_node"]]["server_ip"]],
-            "selector": {"app": "valheim"},
-            "allocateLoadBalancerNodePorts": False,
-            "ports": [
-                {"name": name, "port": port, "targetPort": port, "protocol": "UDP"}
-                for name, port in (("game", GAME_PORT), ("query", QUERY_PORT))
-            ],
-        },
     }
 
 
@@ -87,13 +60,25 @@ def mods_init(ctx: Context) -> Manifest:
 
 
 def deployment(ctx: Context) -> Manifest:
+    """The game server.
+
+    Its two UDP ports are hostPorts on the node's LAN address, because the router forwards only
+    to a device it knows by DHCP or ARP. Raw UDP reaches no Traefik, so the join password is the
+    only access control. Never publish 9001 (supervisord).
+    """
     server = {
         "name": "valheim",
         "image": ctx["valheim_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [
-            {"name": "game", "containerPort": GAME_PORT, "protocol": "UDP"},
-            {"name": "query", "containerPort": QUERY_PORT, "protocol": "UDP"},
+            {
+                "name": name,
+                "containerPort": port,
+                "hostPort": port,
+                "hostIP": ctx["hosts"][ctx["k8s_primary_node"]]["server_ip"],
+                "protocol": "UDP",
+            }
+            for name, port in (("game", GAME_PORT), ("query", QUERY_PORT))
         ],
         "env": [
             {"name": "SERVER_NAME", "value": ctx["valheim_k8s_server_name"]},
@@ -159,9 +144,8 @@ def deployment(ctx: Context) -> Manifest:
                     "labels": {"app": "valheim", "netpol-baseline": "enforced"}
                 },
                 "spec": {
-                    # Pinned to the VIP-announcing node: with externalTrafficPolicy Local, a
-                    # pod on the other node makes the announcer drop LAN traffic while the
-                    # pod reports healthy. Moves only with the L2Advertisement nodeSelector.
+                    # Pinned to the node that holds the hostIP: elsewhere the pod is healthy
+                    # and its ports answer nobody.
                     "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
                     **workload.pod_shell("homelab-standard"),
                     **(
