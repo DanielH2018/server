@@ -13,19 +13,16 @@ and deleting the parent deletes every child with it. Prune deletes every bouncer
 included, whose `last_pull` (or `created_at`, when it never pulled) is older than the
 duration. That is safe for exactly one reason and this module exists to check it: LAPI answers
 403 only when NO row carries the key. While one row does, a pull from any IP re-creates
-`<name>@<ip>` on the spot with a zero stream cursor, so the bouncer gets a full resync
+`k8straefik@<ip>` on the spot with a zero stream cursor, so the bouncer gets a full resync
 rather than an error. A prune run while no row has pulled inside the window, such as during a
 Traefik outage longer than the window, would delete the last row, and the edge would fail its
 stream until `updateMaxFailure` turned that into a blanket 403. So a run whose prune leaves no
-edge row pulled inside `WINDOW - MARGIN` refuses, and says why.
+`k8straefik` row pulled inside `WINDOW - MARGIN` refuses, and says why.
 
-An edge row is one whose base name is `k8straefik`, or `k8straefik_<digest>`: the configured name
-carries a digest of the key (`builder_lib/config.py:env_secret`). LAPI names a new IP's row
-after the oldest row holding the key, so both spellings can be live at once.
-
-A base row that stops pulling goes too. Nothing is lost: the image entrypoint adds the
-configured name again at every engine start when it is missing, and `api_key` carries no unique
-constraint to refuse two rows with one key.
+The base row goes too, since it last pulled in August. Nothing is lost: the image entrypoint
+re-adds `k8straefik` from `BOUNCER_KEY_k8straefik` at every engine start when the name is
+missing, and `api_key` carries no unique constraint to refuse it. The retired
+`dockertraefik`, which never pulled, is pruned on the first run.
 
 Runs hourly at minute 17 in the `crowdsec-jobs` sidecar of the crowdsec pod, started by
 `crowdsec_jobs.py`, which owns the log line. This module owns the decision, and its last stdout
@@ -91,12 +88,6 @@ def base_name(name: str) -> str:
     return name.split("@", 1)[0]
 
 
-def is_edge(name: str, edge: str = EDGE_BOUNCER) -> bool:
-    """Whether the row `name` is the edge's: `edge` or `edge_<digest>`, with or without `@<ip>`."""
-    base = base_name(name)
-    return base == edge or base.startswith(f"{edge}_")
-
-
 def pull_times(rows: Sequence[Mapping]) -> dict[str, datetime]:
     """Each row's raw `last_pull` mapped to its parsed time, for the rows that ever pulled."""
     return {r["last_pull"]: t for r in rows if (t := parse_time(r.get("last_pull")))}
@@ -117,7 +108,7 @@ def report(
     among them: the number to compare with the live Traefik pod's start.
     """
     gone = sorted({r["name"] for r in before} - {r["name"] for r in after})
-    left = [r for r in after if is_edge(r["name"], edge)]
+    left = [r for r in after if base_name(r["name"]) == edge]
     pulled = pull_times(left)
     oldest = min(pulled, key=pulled.__getitem__, default="none")
     state = f"{len(left)} {edge} rows left, oldest last pull {oldest}"
@@ -137,7 +128,7 @@ def plan(
     """What `cscli bouncers prune -d <window>` would delete from `rows`, and whether that is safe."""
     cutoff = now - window
     prune = sorted(r["name"] for r in rows if last_seen(r) < cutoff)
-    pulled = pull_times([r for r in rows if is_edge(r["name"], edge)])
+    pulled = pull_times([r for r in rows if base_name(r["name"]) == edge])
     newest = max(pulled, key=pulled.__getitem__, default=None)
     if newest is None or pulled[newest] < cutoff + margin:
         return Plan(

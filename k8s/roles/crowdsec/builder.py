@@ -1,12 +1,12 @@
 """crowdsec's manifests: the LAPI pod, the jobs sidecar's code and the home-IP lookup."""
 
-from lib import yaml_fast
-from lib.json_types import as_object
 from renderer.builders import workload
-from renderer.builders.payload import role_file, role_scripts
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest8 import digest8
-from renderer.renderer_lib.digest_job import digest_job, roll_digest8
+from renderer.renderer_lib.digest_job import (
+    digest_job,
+    roll_digest8,
+)
 
 from .builder_lib.config import config_secret, env_secret
 from .builder_lib.engine import deployment, service
@@ -15,24 +15,8 @@ from .builder_lib.jobs import (
     home_ips_cronjob,
     home_ips_rbac,
     jobs_configmap,
+    jobs_rbac,
 )
-
-
-# What decides how Traefik enforces a ban, among the values of traefik's defaults.
-EDGE_VALUES = (
-    "traefik_k8s_image",
-    "traefik_k8s_bouncer_plugin_version",
-    "traefik_k8s_bouncer_settings",
-)
-
-
-def _edge_digest8(ctx: Context) -> str:
-    """The digest of EDGE_VALUES as traefik's defaults write them, and of nothing else there."""
-    defaults = as_object(
-        yaml_fast.safe_load(role_file(ctx, "defaults/main.yml", role="traefik")),
-        "traefik's defaults/main.yml",
-    )
-    return digest8([defaults[name] for name in EDGE_VALUES])
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
@@ -43,6 +27,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "home-ips-cronjob.yaml": [home_ips_cronjob(ctx)],
         "home-ips-rbac.yaml": home_ips_rbac(ctx),
         "jobs-configmap.yaml": jobs_configmap(ctx),
+        "jobs-rbac.yaml": jobs_rbac(ctx),
         "service.yaml": [service(ctx)],
     }
 
@@ -56,10 +41,9 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     the `lapi-register` initContainer on the crowdsec pod registers.
 
     The spec carries `roll_digest8` of the inputs that roll the crowdsec pod: the Deployment,
-    the `crowdsec-jobs` and home-IP ConfigMaps, and the `crowdsec-config` and
+    the `crowdsec-jobs` ConfigMap, and the `crowdsec-config` and
     `crowdsec-env` Secrets. So every change that rolls the pod renames the Job, and Flux runs
-    it again. It also carries a digest of `EDGE_VALUES`, so the check runs again when Traefik's
-    image, the bouncer plugin's version or the bouncer's settings change.
+    it again.
 
     The pod is `app: crowdsec-verify`, execs into nothing, and dials two fences that list it:
     the LAPI port of netpol-baseline's `crowdsec`, and Prometheus through
@@ -92,7 +76,6 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
             "name": "CROWDSEC_ROLL_DIGEST8",
             "value": roll_digest8(ctx, "deployment.yaml"),
         },
-        {"name": "TRAEFIK_ROLL_DIGEST8", "value": _edge_digest8(ctx)},
     ]
     head = {
         # A retry would ban the Pi a second time, and a flaky check must fail rather than

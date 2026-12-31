@@ -5,17 +5,11 @@ server:
   disable_healthcheck: true
   buffers:
     read: 16384
-  # The one authorization endpoint served, which Traefik's forward-auth calls. It takes the
-  # session cookie.
-  endpoints:
-    authz:
-      forward-auth:
-        implementation: 'ForwardAuth'
-        authn_strategies:
-          - name: 'CookieSession'
 log:
   level: {{ authelia_k8s_log_level }}
   format: json
+  file_path: /var/log/authelia/authelia.log
+  keep_stdout: true
 theme: dark
 totp:
   issuer: authelia.com
@@ -87,18 +81,23 @@ access_control:
         - "group:admins"
     - domain: "karma.{{ domain }}"
       policy: deny
-    # The entries whose `auth_tier` is two_factor, ahead of the one_factor wildcard. The public
-    # name stays on the two_factor wildcard.
-    # Domains sort within the rule so a containers_list reorder does not roll Authelia.
-{% for rule in services | authelia_service_rules(domain) %}
+    # One rule per tier from each entry's `auth_tier`; the public name stays on the two_factor
+    # wildcard.
+    # Domains sort within a rule so a containers_list reorder does not roll Authelia.
+{% for rule in services | authelia_service_rules(domain, rfc1918_networks) %}
     - domain:
 {% for host in rule.domain %}
         - "{{ host }}"
 {% endfor %}
       policy: {{ rule.policy }}
+{% if rule.networks is defined %}
+      networks:
+{% for net in rule.networks %}
+        - {{ net }}
 {% endfor %}
-    # Every other `.local` name is one_factor from RFC1918, an `auth_tier: one_factor` entry's
-    # among them.
+{% endif %}
+{% endfor %}
+    # A `.local` name nothing above claims is still one_factor from RFC1918.
     - domain: "*.local.{{ domain }}"
       policy: one_factor
       networks:
@@ -208,6 +207,13 @@ identity_providers:
 {% for net in rfc1918_networks %}
               - '{{ net }}'
 {% endfor %}
+      # one_factor, the tier of qui's route. qui keeps one user account, so a second Authelia
+      # user would log in as the operator.
+      qui:
+        default_policy: 'deny'
+        rules:
+          - policy: 'one_factor'
+            subject: 'user:{{ authelia_user }}'
 {% if authelia_k8s_vault_mcp_client | bool %}
       vault_mcp:
         default_policy: 'deny'
@@ -293,6 +299,32 @@ identity_providers:
         # Headlamp redeems the code with golang.org/x/oauth2 at AuthStyleAutoDetect, which
         # tries HTTP Basic first. Authelia enforces one method for the whole exchange, so
         # naming the one the client reaches for first avoids a failed probe per token call.
+        token_endpoint_auth_method: 'client_secret_basic'
+      - client_id: 'qui'
+        client_name: 'qui'
+        client_secret: '{{ qui_oidc_client_secret_hash }}'
+        public: false
+        authorization_policy: 'qui'
+        require_pkce: true
+        pkce_challenge_method: 'S256'
+        # The LAN name only: qui's issuer is the LAN portal, whose authorize endpoint a
+        # browser off the LAN cannot reach. qui sends this one URL, set by
+        # QUI__OIDC_REDIRECT_URL.
+        redirect_uris:
+          - 'https://qui.local.{{ domain }}/api/auth/oidc/callback'
+        # The scopes qui requests; Authelia refuses an authorize call naming one not listed.
+        scopes:
+          - 'openid'
+          - 'profile'
+          - 'email'
+        response_types:
+          - 'code'
+        grant_types:
+          - 'authorization_code'
+        access_token_signed_response_alg: 'none'
+        userinfo_signed_response_alg: 'none'
+        consent_mode: 'implicit'
+        # qui redeems the code with golang.org/x/oauth2, which tries HTTP Basic first.
         token_endpoint_auth_method: 'client_secret_basic'
 {% if authelia_k8s_vault_mcp_client | bool %}
       # The claude.ai custom connector, added with "Use your own OAuth client": Authelia has

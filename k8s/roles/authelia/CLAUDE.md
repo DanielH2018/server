@@ -2,7 +2,7 @@
 
 Authelia guards most public routes as a Traefik forward-auth middleware. The second factors, the
 redis incident and the notifier's history are in `docs/edge/authelia-sessions-and-crowdsec-init.md`;
-the OIDC clients are below.
+the OIDC clients are below. How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
 
 `builder.py` renders the role's manifests (`docs/deploy/homelab-render.md`, *A role's builder*).
 `configuration.yml` and `users_database.yml` stay Jinja templates under `templates/config/`, which
@@ -11,7 +11,8 @@ the builder embeds in the `authelia-config` Secret.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=authelia` gates the rollout
-- **Images:** `authelia/authelia` (`authelia_k8s_image`), `redis` (`authelia_k8s_redis_image`)
+- **Images:** `ghcr.io/danielh2018/crowdsec` (built by crowdsec), `authelia/authelia`
+  (`authelia_k8s_image`), `redis` (`authelia_k8s_redis_image`)
 - **Route:** `auth.<domain>` · `auth.local.<domain>`, no Authelia
 - **Claims:** `authelia-config` (daily -> R2), `authelia-redis-data` (no backup (StorageClass
   longhorn-nobackup))
@@ -36,6 +37,9 @@ the builder embeds in the `authelia-config` Secret.
   Cloudflare arrives from a public IP and is forced to two_factor.
 - **A cookie whose `default_redirection_url` equals its `authelia_url` crash-loops Authelia**,
   which refuses that config at boot.
+
+The pod's crowdsec-agent sidecar restarts its agent inside the container, so verify it by
+`up{job="crowdsec-authelia-agent"}`, never by the restart count.
 
 ## A 431 behind SSO is Authelia's read buffer, and `authelia_session*` is a cookie name, not a secret
 
@@ -73,11 +77,10 @@ the builder embeds in the `authelia-config` Secret.
 
 A service's policy is the `auth_tier: one_factor | two_factor` on its gated entry in
 `k8s/services.yml`, not a rule in this role. `templates/config/configuration.yml.j2` renders
-one rule that names every `two_factor` entry through `template_filters/authelia_access.py`, ahead
-of the `*.local` one_factor wildcard, which is the tier of a `one_factor` entry. It also renders a
-`deny` that keeps `claude-ui` on LAN names, the rules for Claude's accounts, Karma's pair and two
-wildcards. The generated rule names only the LAN name, so the public name keeps the `*.<domain>`
-wildcard's `two_factor` whatever the entry declares.
+one rule per tier from those entries through `template_filters/authelia_access.py`, plus a `deny`
+that keeps `claude-ui` on LAN names, the rules for Claude's accounts, Karma's
+pair and two wildcards. A generated rule names only the LAN name, so
+the public name keeps the `*.<domain>` wildcard's `two_factor` whatever the entry declares.
 
 **Claude's three accounts change nothing on a `.local` name.** One rule at the end of theirs
 refuses every POST, PUT, PATCH and DELETE on `*.local.<domain>`. An app that reads with POST
@@ -107,7 +110,8 @@ the wildcard by omission. ENFORCED:
 ## OIDC clients: Grafana stays `one_factor` on the LAN, and `vault-mcp` is a public client
 
 The relying parties are in `templates/config/configuration.yml.j2`:
-`grafana`, `headlamp` and `vault-mcp`. **Headlamp takes the
+`grafana`, `headlamp`, `qui` and `vault-mcp`. The `qui` client's policy admits the
+operator alone (`k8s/roles/qui/CLAUDE.md`). **Headlamp takes the
 `lan_one_factor` policy**: `one_factor` from RFC1918 and `two_factor` elsewhere, as its route does.
 Grafana's `grafana` policy is the same, and refuses `claude-unix` first, as its route does.
 Grafana must stay `one_factor` on the LAN, because `two_factor` stalls the headless `-m ui` browser
