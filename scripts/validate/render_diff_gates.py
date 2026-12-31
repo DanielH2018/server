@@ -9,9 +9,11 @@ teardown. The numbers of the arms that stay are kept, because docs and commit me
 them. A tag counts for arm 2 whenever its
 `cluster/<tag>/` or `cluster/<tag>-deferred/` output moves, an image bump included.
 
-- **Arm 2, edge first.** A tag that is a k8s entry at both ends gains a `dependsOn` edge, and
-  its own render moves in the same PR. A tag the PR adds is not judged: its Kustomization is
-  born with its edges.
+- **Arm 2, edge first.** A tag that is a k8s entry at both ends gains a `dependsOn` edge onto
+  another tag, and its own render moves in the same PR. Each side's edges are the ones its
+  rendered `flux/<tag>.yaml` names. An edge onto a shared kind or a per-tag kind such as
+  `<tag>-snapshot` does not count, because the change that needs it adds it. A tag the PR adds
+  is not judged: its Kustomization is born with its edges.
 - **Arm 3, a dropped object (D5.1f, D6.19).** A tag that is a k8s entry at the base loses an object of
   any kind from its render, or leaves the render whole, and no commit in `base..head` carries `Removes-Object:
   <kind>/<namespace>/<name>` for it (`lib/removes_object.py`), compared with the trailing
@@ -56,30 +58,22 @@ from deploy_tools.changed_set import suspended_changed
 from deploy_tools.object_loss import bundle_documents, prune_disabled, stem
 from deploy_tools import tag_rule
 from deploy_tools.promote_lib.prune import ReadError
-from lib import removes_object, yaml_fast
+from lib import removes_object
 from lib.cli_help import ArgumentParser
 from renderer.renderer_lib.targets import render_targets
 from lib.git import extract, git_env, git_stdout
-from lib.json_types import as_object
 from lib.k8s_roles import role_dirs
 from lib.render_guard import k8s_services
 from lib.repo_paths import REPO
 from lib.tag_kinds import DEFERRED, split_kind
-from renderer.renderer_lib.bundle import DIGESTS, SHARED_KINDS
-from renderer.renderer_lib.cluster import NAMESPACE_ROLE_VARS
-from renderer.renderer_lib.ordering import (
-    Ordering,
-    kustomization_edges,
-)
-
-from renderer.template_filters.toposort import K8S_APPLIES_LAST, build_k8s_dep_map
+from renderer.renderer_lib.bundle import DIGESTS, FLUX_DIR, SHARED_KINDS
+from renderer.renderer_lib.documents import parse_documents
+from renderer.renderer_lib.ordering import SUSPENDED_DEPS
 from validate.validate_lib.scratch import SCRATCH_ROOT
 
 CLEAN, REFUSED, UNJUDGED = 0, 1, 2
 SERVICES = Path("k8s/services.yml")
 ROLES_DIR = Path("k8s/roles")
-# The namespace keys.
-CLUSTER_VARS = Path("k8s/vars.yml")
 
 
 class RenderFailed(RuntimeError):
@@ -93,11 +87,8 @@ class Snapshot:
     Attributes:
         renders: Each tag mapped to a digest of its `cluster/<tag>/` and
             `cluster/<tag>-deferred/` output. A tag the render left out is absent.
-        deps: Each k8s entry mapped to its `build_k8s_dep_map` edges. Its keys are every
-            tag Flux applies on that side.
-        deferred: Each `<tag>-deferred` directory mapped to its files, for the namespace
-            edges `kustomization_edges` derives.
-        namespace_roles: Each namespace a role creates mapped to that role.
+        deps: Each k8s entry mapped to the names its rendered Kustomizations depend on
+            (`_depends_on`). Its keys are every tag Flux applies on that side.
         objects: Each rendered directory's tag mapped to its objects, as
             `<kind>/<namespace>/<name>`; a per-tag kind's directory counts for `<tag>`.
         unpruned: The objects labelled or annotated `kustomize.toolkit.fluxcd.io/prune:
@@ -108,27 +99,12 @@ class Snapshot:
     """
 
     renders: Mapping[str, str]
-    deps: Mapping[str, Iterable[str]]
-    deferred: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
-    namespace_roles: Mapping[str, str] = field(default_factory=dict)
+    deps: Mapping[str, Collection[str]]
     objects: Mapping[str, Iterable[str]] = field(default_factory=dict)
     unpruned: Iterable[str] = ()
     digests: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
     tags: Collection[str] = ()
     role_names: Collection[str] = ()
-
-    def depends_on(self, tag: str) -> frozenset[str]:
-        """The `dependsOn` names the renderer writes for `tag` and its deferred apply."""
-        ordering = Ordering(
-            deps=self.deps,
-            applies_last=frozenset(K8S_APPLIES_LAST),
-            namespace_roles=self.namespace_roles,
-        )
-        directories = {name: {} for name in self.renders} | dict(self.deferred)
-        edges = kustomization_edges(self.deps, directories, ordering)
-        return frozenset().union(
-            *(edges[n].kept for n in (tag, DEFERRED.name(tag)) if n in edges)
-        )
 
 
 def counted(base: Snapshot, head: Snapshot) -> set[str]:
@@ -146,7 +122,8 @@ def problems(base: Snapshot, head: Snapshot) -> list[str]:
     for tag in sorted(counted(base, head)):
         if tag not in base.deps or tag not in head.deps:
             continue
-        gained = head.depends_on(tag) - base.depends_on(tag)
+        gained = set(head.deps[tag]) - set(base.deps[tag]) - {tag}
+        gained &= head.deps.keys()
         if gained:
             found.append(
                 f"arm 2: {tag} gains dependsOn {sorted(gained)} and its own render moves "
@@ -221,6 +198,24 @@ def _objects(dirs: Mapping[str, Mapping[str, str]]) -> tuple[dict, frozenset[str
     )
 
 
+def _depends_on(tag: str, flux_file: Path) -> frozenset[str]:
+    """The names `<tag>` and `<tag>-deferred` depend on in the tag's rendered `flux_file`.
+
+    An edge onto a suspended tag counts, from the annotation the renderer moves it to, so the
+    PR that resumes a tag adds no edge to its dependents. Empty for a tag the render left out.
+    """
+    if not flux_file.is_file():
+        return frozenset()
+    found: set[str] = set()
+    for obj, _ in parse_documents([flux_file.read_text()]):
+        if obj.name in (tag, DEFERRED.name(tag)):
+            found.update(dep["name"] for dep in obj.spec.get("dependsOn", ()))
+            found.update(
+                filter(None, obj.annotations.get(SUSPENDED_DEPS, "").split(","))
+            )
+    return frozenset(found)
+
+
 def _digest(files: Mapping[str, str]) -> str:
     h = hashlib.sha256()
     for name in sorted(files):
@@ -247,8 +242,7 @@ def snapshot(
     """Render `tree` with its own renderer and read what the gate judges.
 
     The render runs `tree`'s `homelab_render.py` under `python`, so each side of a PR renders
-    with its own code. The dependency map is this checkout's `build_k8s_dep_map` over `tree`'s
-    vars files and templates.
+    with its own code and names the edges that code writes.
 
     Every tag is passed with `--role`, so the render writes the publish bundle and its
     `digests.json`. The shared kinds' directories are left out of what
@@ -264,8 +258,7 @@ def snapshot(
         RenderFailed: The render exited non-zero.
     """
     services = tree / SERVICES
-    k8s = k8s_services(services)
-    names = {e["name"] for e in k8s}
+    names = {e["name"] for e in k8s_services(services)}
     roles_dir = tree / ROLES_DIR
     roles = list(roles) or targets(services, roles_dir)
     with tempfile.TemporaryDirectory(prefix="cross-plane-", dir=SCRATCH_ROOT) as out:
@@ -303,6 +296,10 @@ def snapshot(
             )
         except ValueError as exc:
             raise RenderFailed(f"{DIGESTS} is not JSON: {exc}") from exc
+        deps = {
+            name: _depends_on(name, Path(out) / FLUX_DIR / f"{name}.yaml")
+            for name in names
+        }
         tags = tag_rule.bundle_tags(
             path.relative_to(out).as_posix() for path in Path(out).rglob("*.yaml")
         )
@@ -314,19 +311,10 @@ def snapshot(
         for tag in names
         if tag in dirs
     }
-    group = as_object(
-        yaml_fast.safe_load((tree / CLUSTER_VARS).read_text()), str(CLUSTER_VARS)
-    )
     objects, unpruned = _objects(dirs)
     return Snapshot(
         renders=renders,
-        deps=build_k8s_dep_map(k8s, str(roles_dir)),
-        deferred={n: f for n, f in dirs.items() if n.endswith(DEFERRED.suffix)},
-        namespace_roles={
-            str(group[var]): role
-            for var, role in NAMESPACE_ROLE_VARS.items()
-            if var in group
-        },
+        deps=deps,
         objects=objects,
         unpruned=unpruned,
         digests=digests if isinstance(digests, dict) else {},

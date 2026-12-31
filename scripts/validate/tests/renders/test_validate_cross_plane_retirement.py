@@ -17,7 +17,6 @@ from validate import render_diff_gates as gate
 
 ROLES = ("netpol-baseline",)
 ROLE = "k8s/roles/netpol-baseline"
-DEFERRED = "netpol-baseline-deferred"
 
 
 def _rewrite_deferred_files(tree: Path, statement: str) -> None:
@@ -44,7 +43,8 @@ def test_an_emptied_deferred_file_keeps_the_kustomization_and_drops_every_object
     extract("HEAD", tmp_path, gate.RENDER_TREES, repo=REPO)
     _rewrite_deferred_files(tmp_path, "files = {name: [] for name in files}")
     head = gate.snapshot(tmp_path, ROLES)
-    assert head.deferred[DEFERRED].keys() == head_snapshot.deferred[DEFERRED].keys()
+    # `<tag>-deferred` depends on `<tag>`, so the edge is there while its Kustomization is.
+    assert ROLES[0] in head.deps[ROLES[0]]
     before, after = head_snapshot.objects[ROLES[0]], head.objects[ROLES[0]]
     # The verify Job is renamed with the policies it digests, which the gate does not count.
     lost = {i for i in set(before) - set(after) if not i.startswith("Job/")}

@@ -126,7 +126,7 @@ and a `config.alloy` edit rolls Alloy.
   the LogQL check without paging. The host crons'
   `status=` lines land here too, as the local record of each verdict.
 - Flux applies this tag only after the traefik Kustomization is Ready
-  (`scripts/renderer/template_filters/toposort.py:_entry_is_routed`). The Loki Deployment is
+  (`scripts/renderer/renderer_lib/ordering.py:kustomization_edges`). The Loki Deployment is
   `Recreate` (`k8s/roles/loki-homelab/builder.py:deployment`), so a change that rolls it takes log
   queries, pushes and the ruler down briefly.
 - **Its rollout.** The renderer stamps the restart checksum on `loki-homelab` and `alloy`,

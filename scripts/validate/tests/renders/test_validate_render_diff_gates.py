@@ -1,8 +1,7 @@
 """The render-diff gate: each arm on two synthetic snapshots, and `gate()` over all of them.
 
-The synthetic dependency map is built by the play's own `build_k8s_dep_map`. Which roles'
-output an inventory edit moves only shows in a real render, so that test and the two on what
-`snapshot` reads render bento-pdf, authelia and texbrain from HEAD's tree.
+Which roles' output an inventory edit moves only shows in a real render, so that test and the
+ones on what `snapshot` reads render bento-pdf, authelia and texbrain from HEAD's tree.
 
 Run: uv run pytest scripts/validate/tests/renders/test_validate_render_diff_gates.py
 """
@@ -15,28 +14,27 @@ from pathlib import Path
 import pytest
 
 from deploy_tools.object_loss import PRUNE_KEY, prune_disabled
+from renderer.renderer_lib.bundle import tag_kustomization
+from renderer.renderer_lib.manifest_yaml import dump_all
+from renderer.renderer_lib.ordering import Edges
 from renderer.renderer_lib.targets import render_targets
 from lib.git import extract
 from lib.git_testing import git, git_out, init_repo
 from lib.repo_paths import REPO
 from validate import render_diff_gates as gate
-from renderer.template_filters.toposort import build_k8s_dep_map
 
 
 def snap(moved=(), absent=(), texbrain_deps=(), side="base"):
-    """A snapshot of five fixture entries, less `absent`; a tag in `moved` renders differently per side."""
-    entries: list[dict] = [
-        {"name": "authelia"},
-        {"name": "traefik"},
-        {"name": "bento-pdf", "hostname": "bento-pdf"},
-        {"name": "texbrain", "hostname": "texbrain", "depends_on": list(texbrain_deps)},
-        {"name": "netpol-baseline"},
-    ]
-    entries = [e for e in entries if e["name"] not in absent]
-    names = [e["name"] for e in entries]
+    """A snapshot of four fixture entries, less `absent`; a tag in `moved` renders differently per side."""
+    deps = {
+        "authelia": {"traefik"},
+        "traefik": set(),
+        "bento-pdf": {"authelia", "traefik"},
+        "texbrain": {"authelia", "traefik", *texbrain_deps},
+    }
+    deps = {name: edges for name, edges in deps.items() if name not in absent}
     return gate.Snapshot(
-        renders={n: f"{n}-{side}" if n in moved else n for n in names},
-        deps=build_k8s_dep_map(entries, "/nonexistent"),
+        renders={n: f"{n}-{side}" if n in moved else n for n in deps}, deps=deps
     )
 
 
@@ -57,11 +55,37 @@ def test_the_edge_alone_is_clean():
     assert judge(set(), ["bento-pdf"]) == []
 
 
+def test_a_first_secret_claim_or_deferred_file_adds_no_counted_edge():
+    own = ["cluster-vars", "homelab-namespace", "texbrain-snapshot", "texbrain"]
+    assert judge({"texbrain"}, own) == []
+
+
+def test_an_edge_onto_a_suspended_tag_counts_from_the_annotation(tmp_path):
+    kustomizations = (
+        tag_kustomization(
+            name, True, "10m", edges=Edges(frozenset(kept), frozenset(suspended))
+        )
+        for name, kept, suspended in (
+            ("texbrain", ["traefik"], ["bento-pdf", "zot"]),
+            ("texbrain-deferred", ["texbrain"], []),
+            ("texbrain-verify", ["karma"], []),
+        )
+    )
+    flux_file = tmp_path / "texbrain.yaml"
+    flux_file.write_text(dump_all(kustomizations))
+    assert gate._depends_on("texbrain", flux_file) == {
+        "bento-pdf",
+        "cluster-vars",
+        "texbrain",
+        "traefik",
+        "zot",
+    }
+
+
 def test_a_tag_the_pr_adds_with_its_edges_is_clean():
     base = snap(absent={"texbrain"})
     head = snap(side="head", texbrain_deps=["bento-pdf"])
     assert "texbrain" in gate.counted(base, head)
-    assert "bento-pdf" in head.depends_on("texbrain")
     assert gate.problems(base, head) == []
 
 
@@ -191,15 +215,12 @@ def _side(
     own: str = "a",
     suspended: bool = False,
     tags: tuple[str, ...] = ("flux", "bento-pdf"),
-    namespace: str = "homelab",
+    deps: tuple[str, ...] = (),
 ) -> gate.Snapshot:
-    """One side of a PR: bento-pdf at digest `own`, with a deferred Role in `namespace`."""
-    role = f"kind: Role\nmetadata:\n  name: r\n  namespace: {namespace}\n"
+    """One side of a PR: bento-pdf at digest `own`, depending on `deps`."""
     return gate.Snapshot(
         renders={"bento-pdf": own},
-        deps={"bento-pdf": [], "media-volume": []},
-        deferred={"bento-pdf-deferred": {"role.yaml": role}},
-        namespace_roles={"media": "media-volume"},
+        deps={"bento-pdf": deps, "media-volume": ()},
         digests={"bento-pdf": {"own": own, "footprint": own, "suspended": suspended}},
         tags=tags,
         role_names={"flux", "bento-pdf"},
@@ -246,10 +267,10 @@ def test_gate_reads_the_trailers_from_the_prs_commits(tmp_path, messages, expect
     [
         pytest.param(
             _side(),
-            _side(own="b", namespace="media"),
+            _side(own="b", deps=("media-volume",)),
             gate.REFUSED,
             ["arm 2"],
-            id="a-deferred-file-gains-a-namespace-edge-beside-a-change",
+            id="a-tag-gains-an-edge-beside-a-change",
         ),
         pytest.param(
             _side(suspended=True),
@@ -289,6 +310,8 @@ def test_gate_refuses_what_each_arm_finds_and_never_passes_a_failed_render(
     assert re.findall(r"^\[FAIL\] (arm \d):", capsys.readouterr().err, re.M) == arms
 
 
-def test_a_real_render_gives_arm_6_its_tags_and_role_names(head_snapshot):
+def test_a_real_render_gives_arm_2_its_edges_and_arm_6_its_tags(head_snapshot):
+    assert {"authelia", "traefik"} <= head_snapshot.deps["bento-pdf"]
+    assert head_snapshot.deps["zot"] == frozenset()
     assert set(ROLES) <= set(head_snapshot.tags)
     assert {"flux", "bento-pdf", "media-volume"} <= set(head_snapshot.role_names)

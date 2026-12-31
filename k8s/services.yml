@@ -1,8 +1,8 @@
 ---
 # The k3s services, one entry per deploy tag. A service's description is its role's CLAUDE.md.
 #
-# List order is only the toposort's tiebreak. scripts/renderer/template_filters/toposort.py
-# derives the CRD, authelia and applies-last edges; any other constraint is `depends_on:`.
+# List order sets no deploy order. scripts/renderer/renderer_lib/ordering.py derives the
+# traefik, authelia and applies-last edges; any other constraint is `depends_on:`.
 #
 # auth_exempt: why a routed entry serves without Authelia's forward-auth. An entry with a
 #   hostname and no auth_exempt is gated (lib/container_entry.py:gated).
@@ -259,6 +259,7 @@ containers_list:
     hostname: "livesync"
     probe: false  # blackbox-extra's http_401 target covers it
     port: 5984
+    depends_on: [traefik]  # traefik's file provider holds its route
     # A bare `Host(livesync…)` router added beside traefik's livesync-gate-secret would bypass
     # the token gate.
     auth_exempt: >-

@@ -153,16 +153,16 @@ The scaffolder appends the entry to `containers_list` in
 `k8s/services.yml`, at the end
 of the list but ahead of netpol-baseline. **The entry is born owned by Flux**, because Flux
 applies every k8s entry, and no `owner` key marks it. netpol-baseline is ordered after every other entry, because it
-is in `K8S_APPLIES_LAST`. Otherwise, where in the list doesn't matter: the renderer toposorts
-on `build_k8s_dep_map` / `toposort_containers` (`scripts/renderer/template_filters/toposort.py`), and
-three edges are derived automatically —
+is in `K8S_APPLIES_LAST`. Otherwise, where in the list doesn't matter: Flux applies each
+service after the ones it depends on, and the renderer derives three edges
+(`scripts/renderer/renderer_lib/ordering.py`) —
 
-- a routed entry — one carrying a `hostname` — gets an edge onto `traefik`, as does a role
-  whose own templates render a Traefik CRD without declaring a host,
+- a role that renders a `traefik.io/` object, such as its IngressRoute, gets an edge onto
+  `traefik`,
 - a gated entry, one with a `hostname` and no `auth_exempt`, gets one onto `authelia`, and
 - each `K8S_APPLIES_LAST` role gets one onto the new entry.
 
-If the new entry needs an ordering constraint no template carries — crowdsec before traefik,
+If the new entry needs any other ordering constraint — crowdsec before traefik,
 sonarr and radarr before configarr, dri-device-plugin before jellyfin — declare it
 with `depends_on: [<name>]` on the entry rather than moving it in the list.
 

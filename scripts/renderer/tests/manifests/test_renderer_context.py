@@ -1,4 +1,4 @@
-"""The context `renderer_lib.context` builds: the toposorted `services` and the `hosts` layer.
+"""The context `renderer_lib.context` builds: `services` in file order and the `hosts` layer.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_context.py
 """
@@ -12,7 +12,7 @@ from lib.estate import Estate, Inventory
 from lib.render_guard import StrictChainableUndefined, load_yaml
 from lib.repo_paths import K8S_ROLES, K8S_SERVICES
 from renderer import shadow_diff
-from renderer.renderer_lib.context import sorted_services, template_context
+from renderer.renderer_lib.context import template_context
 
 ROLE = K8S_ROLES / "littlelink"
 
@@ -20,10 +20,6 @@ ROLE = K8S_ROLES / "littlelink"
 @pytest.fixture(scope="module")
 def ctx():
     return template_context(ROLE, shadow_diff.stub_vars())
-
-
-def _names(entries):
-    return [e["name"] for e in entries]
 
 
 def test_the_pi_client_ip_is_the_pis_own_server_ip(ctx):
@@ -38,16 +34,14 @@ def _render(ctx, text):
     return env.from_string(text).render(ctx)
 
 
-def test_template_context_installs_the_sorted_view_over_a_reordered_list(tmp_path):
+def test_the_services_keep_the_files_order(tmp_path):
     reordered = load_yaml(K8S_SERVICES)["containers_list"][::-1]
     services = tmp_path / "services.yml"
     services.write_text(yaml.safe_dump({"containers_list": reordered}))
     inventory = Inventory(services=services)
     ctx = template_context(ROLE, shadow_diff.stub_vars(), inventory=inventory)
 
-    expected = _names(sorted_services(reordered))
-    assert expected != _names(reordered)
-    assert _names(ctx["services"]) == expected
+    assert [e["name"] for e in ctx["services"]] == [e["name"] for e in reordered]
 
 
 def test_a_value_naming_an_undefined_variable_is_flagged(tmp_path):

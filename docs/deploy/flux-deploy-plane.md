@@ -1553,16 +1553,20 @@ placeholder gets both fields, one without gets neither and keeps `${HOME}` as wr
 
 ### Ordering: `dependsOn`
 
-The renderer generates every `dependsOn` from its own dependency map, and no template
-writes one. The `no-template-hand-writes-depends-on` row of
+The renderer generates every `dependsOn` from the service entries and the rendered objects,
+and no template writes one. The `no-template-hand-writes-depends-on` row of
 `tests/repo/census_rows/test_census_rows_text.py` fails a template that does.
-`scripts/renderer/renderer_lib/cluster.py:bundle_ordering` builds the map with `build_k8s_dep_map` over the full k8s
-`containers_list`, so a `--role` render gives a tag
-the same toposort edges as a full one. The `<tag>-deferred` edges come from the tags the
+`scripts/renderer/renderer_lib/cluster.py:bundle_ordering` builds the dependency map with
+`build_k8s_dep_map` over the full k8s `containers_list`, so a `--role` render gives a tag
+the same edges as a full one. The `<tag>-deferred` edges come from the tags the
 render publishes, and the publish job renders every published tag. The edges are:
 
-- **A tag's toposort edges.** `<tag>` depends on each member of its `build_k8s_dep_map`
-  edges, whether or not the render names that member with `--role`.
+- **The edges an entry states.** `<tag>` depends on each name in its entry's `depends_on`, and
+  on `authelia` when the entry is gated, whether or not the render names that tag with `--role`.
+- **`traefik`**, for a tag that renders a `traefik.io/` object in any of its directories. An
+  object that reaches the API server before its CRD fails the apply, and `traefik` depends on
+  the `traefik-crds` tag. The LiveSync route is in Traefik's file provider, so its entry states
+  the edge.
 - **An edge to a name that is no k8s tag fails the render.** The keys of the dependency map
   are every k8s tag. A `dependsOn` naming any other name would name a missing Kustomization,
   which fails every reconcile, so `kustomization_edges` in

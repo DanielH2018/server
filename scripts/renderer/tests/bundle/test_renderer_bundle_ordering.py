@@ -14,7 +14,7 @@ from renderer import homelab_render
 from renderer.renderer_lib import cluster as cluster_mod
 from renderer.renderer_lib.bundle import SHARED_KINDS
 from lib.tag_kinds import TAG_KINDS
-from renderer.renderer_lib.ordering import Ordering
+from renderer.renderer_lib.ordering import Ordering, build_k8s_dep_map
 
 
 def _docs(ordering: Ordering, tags, directories=None) -> dict[str, dict]:
@@ -55,10 +55,42 @@ def test_the_render_refuses_a_cycle_and_writes_nothing(tmp_path, capsys):
     assert not out.exists() or list(out.iterdir()) == []
 
 
+@pytest.mark.parametrize("suffix", ["", *(kind.suffix for kind in TAG_KINDS)])
+def test_a_tag_that_renders_a_traefik_object_waits_on_traefik(suffix):
+    # fact: k8s/roles/traefik-crds/CLAUDE.md#traefik-crds — the Traefik CRDs, in a tag of their own
+    # fact: k8s/roles/traefik/CLAUDE.md#traefik — the cluster ingress edge
+    route = {
+        "r.yaml": "apiVersion: traefik.io/v1alpha1\nkind: IngressRoute\nmetadata: {name: r}\n"
+    }
+    directories = {tag: configmap() for tag in ("bento-pdf", "traefik", "zot")}
+    directories |= {f"{tag}{suffix}": route for tag in ("bento-pdf", "traefik")}
+    docs = _docs(Ordering(), ["bento-pdf", "traefik", "zot"], directories)
+    assert "traefik" in depends(docs["bento-pdf"])
+    assert "traefik" not in depends(docs["traefik"])
+    assert "traefik" not in depends(docs["zot"])
+
+
+def test_an_entry_depends_on_what_it_declares_on_authelia_if_gated_or_on_all_if_last():
+    entries = [
+        {"name": "netpol-baseline"},
+        {"name": "authelia", "hostname": "auth"},
+        {"name": "gated", "hostname": "gated", "depends_on": ["zot"]},
+        {"name": "exempt", "hostname": "exempt", "auth_exempt": "its own login"},
+        {"name": "zot"},
+    ]
+    assert build_k8s_dep_map(entries) == {
+        "netpol-baseline": ["authelia", "exempt", "gated", "zot"],
+        "authelia": [],
+        "gated": ["authelia", "zot"],
+        "exempt": [],
+        "zot": [],
+    }
+
+
 def test_the_live_ordering_reads_the_dep_map_and_its_rules():
-    """bento-pdf is routed behind Authelia, so the dependency map gives it both edges."""
+    """bento-pdf is behind Authelia, so the dependency map gives it that edge."""
     ordering = cluster_mod.bundle_ordering()
-    assert {"authelia", "traefik"} <= set(ordering.deps["bento-pdf"])
+    assert "authelia" in ordering.deps["bento-pdf"]
     assert "netpol-baseline" in ordering.applies_last
     assert ordering.namespace_roles == {"observability": "observability"}
 

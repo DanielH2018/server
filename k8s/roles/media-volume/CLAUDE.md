@@ -23,7 +23,7 @@ No route — infra role, no Deployment of its own.
 - **Must run before any role that mounts `media-data`** — the seven mounters (`sonarr`,
   `qbittorrent`, `radarr`, `jellyfin`, `navidrome`, `lidarr`, `slskd`) each carry
   `depends_on: [media-volume]` on their `containers_list` entry, and every pair is pinned by
-  `tests/deploy/test_k8s_toposort.py::test_documented_pairwise_ordering_survives_an_adversarial_list`.
+  `tests/deploy/test_deploy_order.py::test_a_documented_ordering_is_declared_on_the_entry`.
 - **Storage:** a **static local PV** (`media-local` StorageClass) at `media_volume_host_path`
   (`/srv/media`, 400Gi advisory only — no quota behind it), deliberately not a dynamic
   `local-path` PVC — see `defaults/main.yml` for the three reasons (naming, reclaim policy,

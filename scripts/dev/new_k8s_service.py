@@ -61,7 +61,7 @@ from lib.repo_paths import K8S_ROLES, K8S_SERVICES, REPO
 
 
 from renderer.template_filters.authelia_access import AUTH_TIERS
-from renderer.template_filters.toposort import K8S_APPLIES_LAST
+from renderer.renderer_lib.ordering import K8S_APPLIES_LAST
 
 
 STRATEGIES = ("RollingUpdate", "Recreate")
@@ -247,10 +247,10 @@ def entry_lines(
 ) -> str:
     """The service entry, as the block this script appends to k8s/services.yml.
 
-    Position in the list does not set the deploy order: `scripts/renderer/template_filters/toposort.py`
-    derives the ordering edges from the templates and the entry, and gives each
-    `K8S_APPLIES_LAST` role (netpol-baseline) an edge onto every other entry. An edge no
-    template carries goes in `depends_on:` here, never in the position.
+    Position in the list does not set the deploy order: `scripts/renderer/renderer_lib/ordering.py`
+    derives the edges from the entry and the rendered objects, and gives each
+    `K8S_APPLIES_LAST` role (netpol-baseline) an edge onto every other entry. Any other edge
+    goes in `depends_on:` here, never in the position.
 
     Every entry is Flux's; it carries no `owner` key (H1.9).
     """
@@ -272,7 +272,7 @@ def append_entry(services: Path, entry: str) -> None:
     `containers_list` would otherwise hold an entry written at the end of the file, where it
     parses as a malformed top-level mapping. Appended within the
     list rather than inserted alphabetically because the list's order does not set the deploy
-    order — `scripts/renderer/template_filters/toposort.py` derives that from the entries and templates.
+    order, which `scripts/renderer/renderer_lib/ordering.py` derives.
 
     A `K8S_APPLIES_LAST` entry (netpol-baseline) and the comment block above it stay after the
     new entry, so the list reads in the order the deploy applies. The deploy applies it last

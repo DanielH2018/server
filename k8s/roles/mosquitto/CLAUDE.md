@@ -19,7 +19,7 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
   Kustomization's `wait` holds the rollout.
 - **Must deploy before `zigbee2mqtt`** â€” z2m resolves the broker by bare Service name. The edge is
   `depends_on: [mosquitto]` on zigbee2mqtt's `containers_list` entry, pinned by
-  `tests/deploy/test_k8s_toposort.py::test_documented_pairwise_ordering_survives_an_adversarial_list`.
+  `tests/deploy/test_deploy_order.py::test_a_documented_ordering_is_declared_on_the_entry`.
 - **LAN address:** a MetalLB LoadBalancer Service pinned to `mqtt_k8s_vip`. Its client is
   `scripts/z2m/set_device_option.sh`, the `z2m-device-setting` skill's publisher, which reads
   the address from `k8s/vars.yml` and runs on daniel-box alone. The NetworkPolicy admits the

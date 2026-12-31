@@ -258,9 +258,8 @@ ROWS = (
     Census(
         name="no-template-hand-writes-depends-on",
         reason=(
-            "The renderer generates every Flux `dependsOn` from toposort.py's map, so the play "
-            "and Flux order roles by one source (D4.2). A hand-written edge would drift from "
-            "it. A role's manifests come from its `builder.py` and `builder_lib/`, and from the "
+            "The renderer generates every Flux `dependsOn` in ordering.py (D4.2). A hand-written "
+            "edge would drift from it. A role's manifests come from its `builder.py` and `builder_lib/`, and from the "
             "templates they still render; no k8s role applies a static manifest from `files/`. "
             "A builder names the key quoted (a dict key, a subscript, `setdefault`) or as a "
             "keyword argument. Left out: the flux role's vendored `gotk-components.yaml`, whose "

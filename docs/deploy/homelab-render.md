@@ -213,11 +213,9 @@ A role's templates render with these variables:
 - role defaults, `estate/vars.yml` and `k8s/vars.yml`, in that rising precedence, with the stub file's
   variables over both. No host's host_vars merge in: a template or a builder names the host it
   reads, as jellyfin's builder reads the `render_gid` of `hosts[k8s_primary_node]`;
-- `services`: every entry of `k8s/services.yml`, in the dependency order of
-  `toposort_containers`. `scripts/renderer/renderer_lib/context.py` sorts it with
-  `scripts/renderer/template_filters/toposort.py`, and templates read that order. An entry's position
-  in the list therefore does not matter: an ordering no template carries goes in
-  `depends_on:` on the entry;
+- `services`: every entry of `k8s/services.yml`, in the file's order. Homepage tiles and scrape
+  jobs keep that order. It sets no deploy order (`docs/deploy/flux-deploy-plane.md`,
+  *Ordering: `dependsOn`*);
 - `container_item`, the tag's own entry from that list;
 - `hosts`, one entry per `hosts/<host>/vars.yml`, holding that host's literal
   `server_ip`, `claude_agent_ssh_login_enabled`, `ssh_host_ed25519_key`,
@@ -243,10 +241,7 @@ below to what the builder returns, and checks the builder's list against the rol
 
 - **The file list.** `scripts/lib/k8s_roles.py:resolved_manifest_files` names the files the
   builder must write: `service.yaml` for an entry with a `port` and `ingressroute.yaml` for
-  one with a `hostname`, less those the builder's `OMITTED_DEFAULTS` lists. Such
-  a route leaves no string in the role, so
-  `scripts/renderer/template_filters/toposort.py` derives the traefik edge from the entry's
-  `hostname`. An entry's `public_route: false` makes the default route LAN-only: it renders
+  one with a `hostname`, less those the builder's `OMITTED_DEFAULTS` lists. An entry's `public_route: false` makes the default route LAN-only: it renders
   the `.local.` name and no public one, whatever `k8s_public_route` says.
 - **The claims.** Each `k8s_claims` entry renders to `claim-<name>.yaml` through
   `scripts/renderer/builders/role.py:claim`.
@@ -304,8 +299,8 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   `docs/deploy/flux-deploy-plane.md`'s *Restart triggers* has their rule. A value that is no literal
   is refused.
 - **The file list is what the builder returns.** `render_tag` refuses a builder that leaves
-  out a `service.yaml` or `ingressroute.yaml` its entry earns, because the docs generators and the
-  traefik edge read the entry. `OMITTED_DEFAULTS` drops one. A lever that adds
+  out a `service.yaml` or `ingressroute.yaml` its entry earns, because the docs generators
+  read the entry. `OMITTED_DEFAULTS` drops one. A lever that adds
   or drops a file is a branch in `manifests`, as authelia's three are.
 - **The deferred files.** A builder that defines `deferred(ctx)` writes the role's
   `<tag>-deferred` files with it, in the shape `manifests` returns. The render refuses one
@@ -444,13 +439,8 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   embeds.
   `scripts/docs/catalog_lib/catalog_backup.py` reads the claims a builder role's pods
   mount, and the PVCs it writes, from its stub-mode manifests.
-  `scripts/renderer/builders/traefik_writers.py:builder_writes_traefik_crd` reads a
-  builder's syntax tree, because the renderer derives the order before it renders a tag. A
-  builder writes a Traefik object when it spells a `traefik.io/` `apiVersion` or calls a
-  library function that returns one
-  (`scripts/renderer/builders/traefik_writers.py:traefik_writers`).
-  `tests/deploy/test_k8s_toposort.py::test_the_derived_traefik_edge_agrees_with_the_render`
-  holds that reading to the render. The route guards of `tests/k8s/edge/` read a builder
+  `scripts/renderer/renderer_lib/ordering.py:kustomization_edges` reads the Traefik objects a
+  tag renders, for its edge onto `traefik`. The route guards of `tests/k8s/edge/` read a builder
   role's IngressRoutes from its render through `tests/k8s/_manifest_guards.py:_route_files`.
   `scripts/docs/fragments_lib/fragments_hosts.py:read_loadbalancers` reads a builder role's
   LoadBalancer Services from its render.

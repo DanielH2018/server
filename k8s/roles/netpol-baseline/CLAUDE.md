@@ -56,7 +56,7 @@ tighter or looser allow-list than the baseline
   `tests/k8s/edge/test_netpol_baseline_labels.py` pins the set against the policies.
 - **`netpol_baseline_node_cidrs` are `/32` host addresses on purpose** — a `/16` here would
   silently cancel the whole policy.
-- **Flux orders the role last.** `K8S_APPLIES_LAST` in `scripts/renderer/template_filters/toposort.py`
+- **Flux orders the role last.** `K8S_APPLIES_LAST` in `scripts/renderer/renderer_lib/ordering.py`
   gives the role an edge onto every other k8s entry. The renderer's ordering turns that into
   a dependency of `netpol-baseline` on every other flux-owned tag and on every other tag's
   `-deferred` Kustomization. `netpol-baseline-deferred` depends on `netpol-baseline`, and

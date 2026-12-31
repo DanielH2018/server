@@ -25,7 +25,7 @@ netpol-baseline Loki policy and the claim.
   the rollout.
 - **Must sort AFTER `loki-homelab`**: `depends_on: [loki-homelab]` on the `containers_list`
   entry, pinned by
-  `tests/deploy/test_k8s_toposort.py::test_documented_pairwise_ordering_survives_an_adversarial_list`.
+  `tests/deploy/test_deploy_order.py::test_a_documented_ordering_is_declared_on_the_entry`.
 - **Scraped by:** observability prometheus, `job_name: valheim-stats`.
   The job renders from the `metrics` item on this role's `containers_list` entry, which is
   where `:9420` is defined; the Deployment and Service read it back through `metrics_port`.

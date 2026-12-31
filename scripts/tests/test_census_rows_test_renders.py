@@ -391,7 +391,6 @@ ROWS = (
         must_find=frozenset(
             {
                 "hosts/tests/host_checks/test_aide_check.py",
-                "tests/deploy/test_k8s_toposort.py",
                 "tests/k8s/edge/test_vip_pins.py",
                 "tests/k8s/workloads/test_volume_names_descriptive.py",
                 "tests/longhorn/test_pvc_sizes_match_block_size.py",
