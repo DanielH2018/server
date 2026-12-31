@@ -1,14 +1,14 @@
 # n8n — Workflow automation
 
 n8n with an external task runner in its own Deployment
-(`runners_deployment` in `k8s/roles/n8n/builder.py`). See repo-root `CLAUDE.md`.
+(`runners_deployment` in `k8s/roles/n8n/builder.py`).
 
 Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
 `k8s/roles/n8n/templates/Dockerfile-runners.j2` and
 `k8s/roles/n8n/templates/config/n8n-task-runners.json.j2`.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=n8n` gates the rollout
 - **Images:** `ghcr.io/danielh2018/n8n` (built here), `ghcr.io/danielh2018/n8n-runners` (built
   here), `alpine` (`k8s_alpine_image`)
@@ -17,7 +17,6 @@ Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
   `n8n-files` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-- `k8s_autodeploy: false` stops Renovate's automerge of a base-digest bump.
 - **`n8n-data` is snapshotted before each new revision** (`k8s_autodeploy_snapshot_pvcs`),
   because an n8n update runs a one-way database migration. A failed deploy that changes n8n
   then holds for the operator and does not reset `prod` (`docs/deploy/flux-deploy-plane.md`,
@@ -40,14 +39,13 @@ Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
   affinity would close that gap, at the cost of no failover while daniel-box is down; that
   is an operator choice this role has not made. `defaults/main.yml` has the measurements, and
   `docs/deploy/flux-deploy-plane.md`, *The pre-pull Job*, has the mechanism.
-- **Its builds and checks.** The `images` job builds both images, and the Kustomization's
-  `wait` holds the rollout. `netpol-baseline-verify` proves that
-  n8n's fence refuses a stranger.
+- **Its builds and checks.** The `images` job builds both images, and `netpol-baseline-verify`
+  proves that n8n's fence refuses a stranger.
 - **Base images:** each Dockerfile is `FROM` the upstream `:stable` channel tag with a digest
   beside it. Renovate bumps the digest, the tag holds the channel, and no `*_image:` var names
   an upstream image. A merged bump moves both content tags, and `promote` builds and rolls
   them.
-- **Host:** daniel-box · **Port:** 5678 · **Depends on:** traefik, authelia
+- **Port:** 5678 · **Depends on:** traefik, authelia
 - **Network:** the cluster pod network. The broker binds `0.0.0.0:5679` (n8n has no
   per-interface bind option), so the `n8n-broker` NetworkPolicy in
   `k8s/roles/n8n/builder.py:networkpolicy` is what fences 5679 to `app: n8n-runners`.

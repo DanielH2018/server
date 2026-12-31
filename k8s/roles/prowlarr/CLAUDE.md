@@ -5,7 +5,7 @@ Prowlarr, with a `flaresolverr` Deployment beside it
 challenges for the indexers by rendering attacker-supplied pages in a headless browser.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=prowlarr` gates the rollout
 - **Images:** `lscr.io/linuxserver/prowlarr` (`prowlarr_k8s_image`),
   `ghcr.io/flaresolverr/flaresolverr` (`prowlarr_k8s_flaresolverr_image`), `python`

@@ -1,10 +1,10 @@
 # freshrss — RSS feed aggregator
 
 FreshRSS with a small nginx feed-cache Deployment beside it
-(`k8s/roles/freshrss/builder.py:feed_cache_deployment`). See repo-root `CLAUDE.md`.
+(`k8s/roles/freshrss/builder.py:feed_cache_deployment`).
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=freshrss` gates the rollout
 - **Images:** `lscr.io/linuxserver/freshrss` (`freshrss_k8s_image`), `nginx`
   (`freshrss_k8s_cache_image`), `python` (`k8s_python_image`)
@@ -20,18 +20,11 @@ FreshRSS with a small nginx feed-cache Deployment beside it
 - Flux applies this tag only after the authelia and traefik Kustomizations are Ready. The FreshRSS
   Deployment is `Recreate`, so a change that rolls it takes the service down briefly. The feed
   cache is a one-replica `RollingUpdate`.
-- **The `freshrss-snapshot` Job snapshots `freshrss-config` before each revision applies**.
-  The freshrss Kustomization depends on `freshrss-snapshot`, so a revision applies
-  only after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the Job's checks. A
-  failed revision that changes freshrss writes the stateful hold, and `promote` does not reset
-  `prod`, because an image bump may already have migrated the config volume. Nothing
-  reverts the claim on its own: the operator follows the revert runbook in
-  `docs/recovery/drills/volume-snapshot-drills.md`. `k8s_autodeploy: true` still lets Renovate automerge the
-  digest bump.
-- **Its snapshot and rollout.** The `freshrss-snapshot` Job takes the pre-apply snapshot, and
-  the Kustomization's `wait` holds the rollout. nginx rereads
-  `conf.d` only on start. The restart checksum the renderer stamps on the feed-cache
-  Deployment rolls nginx, so an edit to `files/nginx-feed-cache.conf` reaches it.
+- **A failed revision that changes freshrss holds;** revert with
+  `docs/recovery/drills/volume-snapshot-drills.md`, because an image bump may already have migrated
+  the config volume.
+- **nginx rereads `conf.d` only on start.** The restart checksum on the feed-cache Deployment rolls
+  nginx, so an edit to `files/nginx-feed-cache.conf` reaches it.
 
 ## Notable
 
@@ -118,7 +111,7 @@ volume restore silently reverts.
   `k8s/roles/freshrss/files/config_check.py` against the volume, read-only, and prints one
   `freshrss-config-check:` line per file. A pinned key that differs reads `drift` with the
   live and git values. A null key prints its live value under `unpinned`; copy that value
-  into the snapshot to pin it. Read it with `kubectl logs deploy/freshrss -c config-check`.
+  into the snapshot to pin it. Read it with `kubectl -n homelab logs deploy/freshrss -c config-check`.
 - **It never writes, pages nobody and always exits 0**, so a parse failure cannot hold the pod
   down. It does not apply a value: change a setting in the UI, then update the snapshot.
 - **It prints only the keys the snapshot names, and every feed's XPath rules.**

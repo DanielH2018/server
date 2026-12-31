@@ -4,7 +4,7 @@ Pinned to daniel-server — the APC UPS is USB-attached there;
 the pin is physical and never unwinds (`k8s/roles/nut/builder.py:deployment`).
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=nut` gates the rollout
 - **Image:** `ghcr.io/danielh2018/nut` (built here)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
@@ -36,13 +36,12 @@ the pin is physical and never unwinds (`k8s/roles/nut/builder.py:deployment`).
   signed bundle records and pushes it to GHCR (`scripts/deploy_tools/ci_images.py`). So a merged edit to
   `files/entrypoint.sh`, `files/upssched-cmd` or `templates/Dockerfile.j2` moves the content
   tag, and the next promotion builds the image and rolls the pod.
-- **Its image build and rollout.** Promote's `images` job builds the image, and the
-  Deployment's ref reads the GHCR tag. The renderer stamps the restart
-  checksum on the Deployment, and the Kustomization's `wait` holds the rollout. Its builder's `PRUNE_LABEL = False` keeps the `homelab/role` label off nut's
+- **Its builder's `PRUNE_LABEL = False`** keeps the `homelab/role` label off nut's
   objects in the render. Flux's own `prune: true` tracks them by the Kustomization's inventory,
   so it needs no label.
 - **Exposure:** hostPort `127.0.0.1:3493` (host secondary upsmon) + ClusterIP Service
-  `nut:3493` (peanut web UI, Home Assistant's NUT integration).
+  `nut:3493` (daniel-box's upsmon, nut-exporter, the peanut web UI, Home Assistant's NUT
+  integration).
 - **privileged: true** — k8s has no compose `devices:` equivalent; a hostPath'd
   `/dev/bus/usb` is refused by a non-privileged device cgroup. See `k8s/roles/nut/builder.py:deployment`
   for the containment reasoning; a USB device plugin is the noted unprivileged follow-up.
@@ -140,9 +139,14 @@ the delay stays inside that band while a host beyond `ups_host` is armed. It als
 renders the address literally into `upsmon.conf`. A Service recreate keeps the address. Both
 read `estate/vars.yml:nut_k8s_cluster_ip`.
 
-**Manual shutdown drill (operator-only).** It powers both nodes off, so have
-console access to each: `kubectl -n homelab exec deploy/nut -- upsmon -c fsd` → host poweroff
-within ~15 s (HOSTSYNC).
+**Manual shutdown drill (operator-only).** It powers both nodes off within about 15 s (HOSTSYNC),
+and daniel-pi0 does not wake them, because no mains outage came first. So have hands at each power
+button, and take the checks in `docs/recovery/break-glass.md`, *a planned shutdown of the whole
+lab*, first:
+
+```bash
+sudo k3s kubectl -n homelab exec deploy/nut -- upsmon -c fsd
+```
 
 **A watchdog re-proves the link.** `hosts/components/nut-secondary/templates/ups-secondary-health.sh.j2`
 checks it every 10 minutes, from the persisted

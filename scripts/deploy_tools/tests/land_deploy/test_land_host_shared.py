@@ -13,12 +13,9 @@ from _land_fakes import make_landing
 from deploy_tools.land_lib import host_wait
 from deploy_tools.land_lib.host_wait import HostReads, HostTarget
 from deploy_tools.land_lib.outcome import Outcome
-from lib.systemd_timer import timer_settings
 from test_land_host_wait import (
     MERGE,
     PARENT,
-    QUARTER_HOUR_DROPIN,
-    SHARED_TIMER,
     _at,
     _git,
     _nfpm,
@@ -74,8 +71,7 @@ def test_a_host_reached_only_through_a_shared_package_waits_on_that_package(tmp_
 
 
 def _box(via: frozenset[str]) -> HostTarget:
-    triggers, delay = timer_settings(SHARED_TIMER, [QUARTER_HOUR_DROPIN])
-    return HostTarget("daniel-box", armed=True, triggers=triggers, delay=delay, via=via)
+    return HostTarget("daniel-box", armed=True, via=via)
 
 
 def _box_series(installed: str) -> dict:

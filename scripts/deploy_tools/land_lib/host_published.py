@@ -5,11 +5,14 @@ updater fire installs only what the builder has published, so a deferral on a ho
 package was never built at the merge names a fire that cannot apply it. During the builder
 outage of 2026-11-02, five landings read `deferred` that way and hid the outage.
 
-It reads the two series `probe.py builder` reads from daniel-box's textfiles, through the
+It also names the trial host when a failed reconcile there holds the builder's rollout gate.
+
+It reads the series `probe.py builder` reads from daniel-box's textfiles, through the
 Prometheus query the host wait already uses:
 
 - `homelab_repo_published_info{package,sha,version}`: each version the repository serves;
-- `homelab_builder_unbuilt_since_timestamp_seconds{reason,sha}`: the builder's reason;
+- `homelab_builder_unbuilt_since_timestamp_seconds{reason,sha}`: the builder's reason, and
+  under reason `canary` the trial host as `host`;
 - `homelab_builder_fetch_timestamp_seconds`: when the builder last fetched master. A reason
   from a run that fetched before the landing saw master CI green at the merge may describe an
   ancestor the merge fixes, so it is not trusted until a later run replaces it.
@@ -23,20 +26,66 @@ Typical usage example (`host_wait.py`'s, before it ends a landing `deferred`):
 from collections.abc import Callable
 from pathlib import Path
 
+from deploy_tools.land_lib.host_prometheus import PrometheusUnreachable
 from deploy_tools.land_lib.outcome import say
 from diagnostics.probe_lib.builder import HEALTHY
 
 PUBLISHED = "homelab_repo_published_info"
 UNBUILT_SINCE = "homelab_builder_unbuilt_since_timestamp_seconds"
 FETCHED = "homelab_builder_fetch_timestamp_seconds"
+RECONCILE_OK = "homelab_host_reconcile_ok"
 # `no-green` is included: the host wait runs only once master CI is green, so the builder has not
 # run since.
 LAGGING = HEALTHY | {"no-green"}
+# What a query that gives no usable answer raises.
+UNREADABLE = (
+    PrometheusUnreachable,
+    OSError,
+    ValueError,
+    KeyError,
+    IndexError,
+    TypeError,
+)
 
 
 def package_of(host: str) -> str:
     """The host package's name, as `renderer_lib/host.py` names it."""
     return f"homelab-{host}"
+
+
+def failed_trial[Reads](
+    reads: Reads, query: Callable[[str, Reads], list[dict]]
+) -> str | None:
+    """Why the builder publishes no other host's package, when its trial host failed.
+
+    While the builder's rollout gate is open its reason is `canary`, and the series names the
+    trial host and the commit on trial. A trial host at `homelab_host_reconcile_ok` 0 does not
+    close the gate, so every other host's package waits behind it.
+
+    Args:
+        reads: `host_wait.HostReads`, passed through to `query`.
+        query: `host_prometheus.query`.
+
+    Returns:
+        One sentence naming the trial host and the commit, or None when no gate is open, the
+        trial host reconciles, or a series cannot be read.
+    """
+    try:
+        builder = query(UNBUILT_SINCE, reads)
+        gate = builder[0]["metric"] if builder else {}
+        if gate.get("reason") != "canary":
+            return None
+        host, sha = gate["host"], gate["sha"]
+        rows = query(f'{RECONCILE_OK}{{host="{host}"}}', reads)
+        if not rows or float(rows[0]["value"][1]) != 0:
+            return None
+    except UNREADABLE as exc:
+        say(f"the builder's rollout gate could not be read ({exc})")
+        return None
+    return (
+        f"{host} reports a failed reconcile while the builder holds the other hosts' "
+        f"packages for it at {sha}, so none is published until {host} reconciles"
+    )
 
 
 def unbuilt_hosts[Reads](
@@ -77,7 +126,7 @@ def unbuilt_hosts[Reads](
         published = [s["metric"] for s in query(PUBLISHED, reads)]
         builder = [s["metric"] for s in query(UNBUILT_SINCE, reads)]
         fetched = [float(s["value"][1]) for s in query(FETCHED, reads)]
-    except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+    except UNREADABLE as exc:
         say(f"the builder's published versions could not be read ({exc}); deferring")
         return []
     if not builder:

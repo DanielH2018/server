@@ -8,7 +8,7 @@ This file holds the rules; `docs/services/media/qbittorrent-vpn-and-prefs.md` sa
 modcache and the prefs Job work, and lists the outages behind them.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=qbittorrent` gates the rollout
 - **Images:** `ghcr.io/danielh2018/qbittorrent` (built here), `lscr.io/linuxserver/wireguard`
   (`k8s_wireguard_image`)
@@ -138,11 +138,11 @@ and reads back to prove the write, so a second run reports "nothing to do".
 qBittorrent marks a file matching `*.exe`, `*.7z`, `*.iso` or another pattern in
 `k8s/roles/qbittorrent/files/desired_prefs.py:EXCLUDED_FILE_NAMES` "do not
 download" when a torrent is added. A fake episode that is only such a file then
-downloads and seeds nothing. Sonarr refuses an archive as a user-rejected extension
-(`userRejectedExtensions` in `k8s/roles/configarr/templates/config/config.yml.j2`), and
-autofix-bridge blocklists the release and searches again. A fake that no program removes pages
-as `ArrQueueNeedsReview`. RAR volumes are on the list too, because nothing in this
-stack unpacks them, so a RAR release cannot be imported anyway
+downloads and seeds nothing. Sonarr still flags the empty download, so
+`ArrQueueNeedsReview` still pages and a human still removes it. Sonarr's own list of rejected
+extensions is no way round that: it refuses `.zip`, `.7z`, `.rar` and `.iso` as entries. RAR
+volumes are on the list too, because nothing in this stack unpacks them, so a RAR release
+cannot be imported anyway
 (`k8s/roles/qbittorrent/tests/test_desired_prefs.py::test_excluded_file_names_skip_fakes_and_keep_real_releases`). The comment above the keys in
 `desired_prefs.py` has the observed fake shapes.
 

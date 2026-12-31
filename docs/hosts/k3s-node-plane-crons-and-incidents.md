@@ -2,83 +2,16 @@
 
 The k3s nodes run backup and health checks outside the cluster's workloads, and daniel-box's host
 package ships most of them in the `k3s-host-checks` and `k3s-server` components. This page covers
-the restore drill, the checks on the backups, where k3s logs, and how the nodes keep their network.
+the checks on the backups, where k3s logs, and how the nodes keep their network.
 `hosts/components/k3s-host-checks/CLAUDE.md` holds the editing rules.
 
-## The restore drill's waivers and its retry bound
+## The daily restore test
 
-The drill restores the newest backup of one eligible volume into a new volume, mounts it in a
-throwaway pod, checks the data is real, and tears everything down. It is the CronJob
-`longhorn-restore-drill` in `homelab` (`k8s/roles/longhorn-restore-drill/`), and it runs twice a
-day, at 12:10 and 14:10 UTC, after that day's backup jobs.
+[Assurance gap](../recovery/longhorn-disaster-recovery.md#assurance-gap-known-narrowing) says what the test
+proves, and [Running the restore test by hand](../recovery/longhorn-disaster-recovery.md#running-the-restore-test-by-hand)
+has the commands.
 
-### Running it by hand
-
-A hand run is **operator-only**, because the agent's kubeconfig cannot create a Job. Run it outside
-the 12:10 and 14:10 UTC slots, and after the 04:30 UTC weekly backup, because a restore from B2
-spends the download cap that backup needs. A plain run creates a Job from the CronJob:
-
-```bash
-kubectl -n homelab create job --from=cronjob/longhorn-restore-drill longhorn-restore-drill-manual-1
-```
-
-A pinned run drills one volume without disturbing the rotation. It sets `RESTORE_DRILL_PIN` in the
-container, which `create job` cannot do. Render the Job with `--dry-run=client -o json`, add the
-variable with `jq`, and create it:
-
-```bash
-kubectl -n homelab create job --from=cronjob/longhorn-restore-drill longhorn-restore-drill-pin-1 \
-  --dry-run=client -o json \
-  | jq '.spec.template.spec.containers[0].env += [{"name":"RESTORE_DRILL_PIN","value":"<pvc>"}]' \
-  | kubectl create -f -
-```
-
-A hand run stamps the `success.<pvc>` key but not `last-success`. So it proves the volume without
-hiding a dead scheduled run from the freshness check, and it leaves the published candidate list
-whole, so the coverage check's window keeps its size. A pinned run ignores the B2 budget, and the
-scheduled runs later that UTC day count it. Do not backdate an `attempts.<pvc>` key to
-steer the rotation. Read the result in the pod log, with
-`probe.py loki-query '{container="longhorn-restore-drill"}'`.
-
-### How it chooses a volume
-
-- A volume is eligible by its `recurring-job-group.longhorn.io/*` label. The `no-backup` group is
-  excluded by name.
-- The drill takes the volume least recently **attempted**, not least recently succeeded, so one
-  broken volume cannot starve the rest.
-- After the UTC day's first restore from B2, a run takes only a volume that is on R2 or that fits
-  what is left of `k3s_longhorn_restore_drill_b2_daily_budget_bytes`. The day's first B2 restore
-  may be larger than the budget.
-- **A failed attempt is retried on the next run, once per failure.** A failed restore from B2 waits
-  for the next UTC day, because B2's daily cap may be what failed it. The `retries.<pvc>` key bounds
-  it: a volume that fails its retry waits for its own turn. `LonghornRestoreTestFailed` pages that
-  volume. It reads the `failing.<pvc>` key, the first retry since the volume's last pass.
-
-### A volume that is allowed to be empty
-
-The name goes in `k3s_longhorn_restore_drill_empty_ok_pvcs`, in
-`k8s/roles/longhorn-restore-drill/defaults/main.yml`. The drill then waives its two content
-assertions for that volume, and checks everything else. The waiver holds only while the source
-volume's `status.actualSize` stays under
-`k3s_longhorn_restore_drill_empty_ok_max_actual_bytes`, in the same file. Over that ceiling the
-drill withholds the waiver, so a volume that has filled up passes or fails on the ordinary
-assertions. Without the ceiling, an empty restore of a filled volume would count as proven.
-
-### Where the drill keeps its state
-
-The state is the ConfigMap `longhorn-restore-drill-stamps`. The script reads it once per run and
-writes each stamp with a merge `patch`, as the `longhorn-restore-drill` ServiceAccount, whose Role
-grants `get` and `patch` on that one ConfigMap. The key table is in
-`docs/recovery/longhorn-disaster-recovery.md`.
-
-- A missing ConfigMap fails the run with `stamp ConfigMap absent`. A failed patch fails it before
-  the restore starts.
-- At the Job's deadline, the script catches the kubelet's SIGTERM and removes the restored
-  Volume, PV, PVC and the probe pod. After a SIGKILL those objects stay, and the next run sweeps them.
-- The `mktemp` template ends in `XXXXXX`, because `alpine/k8s` ships busybox, whose `mktemp`
-  rejects a suffix.
-
-## The trim and the B2 Object Lock sweep are evidence only because two checks read them
+## What checks the backups and the trim
 
 `longhorn-backup-health.sh` checks the backups every 10 minutes. It writes
 `longhorn-backup-health.prom`, and the Prometheus rule `LonghornBackupHealthFailed` reads it.
@@ -91,8 +24,8 @@ grants `get` and `patch` on that one ConfigMap. The key table is in
 - The `failed-restore` class is the exception. `LonghornRestoreTestFailed` pages it once per volume,
   from `homelab_restore_failed_days_left{volume="<pvc>"}`.
 
-Two of its checks read what the filesystem trim and the B2 Object Lock sweep reported. One reads
-the failures, and one reads whether each job still runs.
+Two of its checks read what the filesystem trim reported: one reads the failures, and one reads
+whether the job still runs.
 
 ### The trim
 
@@ -164,14 +97,16 @@ crash loop's reason outlives the file's four rotations. Alloy drops every info l
 ServiceAccount keep working, so `kubectl`, the controllers and every probe read green.
 `/var/log/k3s.log` repeats `oidc authenticator: initializing plugin` errors, one per issuer.
 
-To recover without restarting the control plane, close **both** sockets, one per issuer. On
-daniel-box, `sudo ss -tnp | grep k3s-server` names them: one to the ingress address on 443, and one
-from the host's own IPv6 address to Cloudflare on 443. Closing only the first leaves the public
-issuer's errors running. The apiserver redials on its next 10s tick.
+To recover, restart k3s: `sudo systemctl restart k3s.service`. The services keep running, and only
+the API goes away for the restart.
 
-Then confirm that the errors stop in `/var/log/k3s.log` and that a Headlamp login works. This
-recovery is reasoned from the retry loop and has not been measured. Restarting k3s also works, and
-is the heavier option.
+To avoid even that, close **both** sockets, one per issuer. List them on daniel-box with
+`sudo ss -tnp | grep k3s-server`: one goes to the ingress address on 443, and one from the host's
+own IPv6 address to Cloudflare on 443. Then run `sudo ss -K dst <address> dport = :443` once for
+each address. Closing only the first leaves the public issuer's errors running. The apiserver
+redials on its next 10s tick. This second way is reasoned from the retry loop and was never tried.
+
+After either way, confirm that the errors stop in `/var/log/k3s.log` and that a Headlamp login works.
 
 The cause: `k3s_oidc_issuer_urls` in `hosts/components/k3s-server/component.yml` points the
 apiserver at two names Authelia serves behind Traefik, so every boot races workloads this same
@@ -180,7 +115,7 @@ answers the first fetch with a 421, the connection keeps that answer and the api
 redials. [When a client keeps getting a 421](../edge/traefik-plugins-and-startup.md#when-a-client-keeps-getting-a-421)
 has the mechanism.
 
-## Both nodes pin their LAN address, because k3s binds it
+## Every node pins its LAN address, because k3s binds it
 
 k3s binds `server_ip` itself, through etcd's peer listener and the apiserver's advertise address. A
 node that takes its address from DHCP cannot start k3s while the gateway's DHCP server is down.
@@ -249,7 +184,8 @@ rules and routes, not tested.
 - **`WiredLinkDown`** is critical and pages Discord and email once the link that
   `k3s_node_static_link` names has had no carrier, or has been down, for 5 minutes. The node stays Ready on WiFi, so nothing else reports a pulled
   cable or a dead switch port. [Alert runbooks](../monitoring/alerting/alert-runbooks.md) says what
-  to do. The rule names each node's `k3s_node_static_link`.
+  to do. The rule covers daniel-box and daniel-server. daniel-pi5 has no WiFi fallback, so a pulled
+  cable takes that node off the network.
 - **`WiredGatewayUnreachable`** pages once three minutes of pings to `lan_router_ip` over the wired
   link get no reply while the link keeps carrier. The fallback does not engage in that case,
   because the wired default route stays. Each node's `homelab-wired-gateway.timer` pings every
@@ -306,7 +242,8 @@ media streaming slow down while it carries them.
 To change the network or its password, run `secret.py set wifi_ssid` or
 `secret.py set wifi_password` (**operator-only**), which reads the value from a hidden prompt,
 and commit the secret's file with the rotation registry. Each node's package restarts
-`homelab-netplan-wifi.service`. To back the fallback out, empty
+`homelab-netplan-wifi.service`. The new value goes live at each node's next boot, which the weekly
+reboot provides. Until then the fallback uses the old network name and password. To back the fallback out, empty
 `k3s_node_wifi_link`: the next package drops the file.
 
 To check the fallback, unplug the node's cable and confirm four things. First, `ip route get
@@ -325,15 +262,15 @@ line from the last few minutes, and `ip route get 10.0.0.1` names `eno1`.
 
 ## What installs or restarts k3s
 
-- `hosts/bootstrap-host.sh` runs the k3s installer only when the host has no k3s binary. A moved
-  `k3s_version` does not reinstall it, because the system-upgrade controller upgrades the server.
+- `hosts/bootstrap-host.sh` runs the k3s installer when the binary or the unit file is missing, or
+  when the installed version differs from the script's own pin. Never run an old copy of the script
+  on an upgraded node, because it would install the older k3s.
 - The server's flags are `k3s_server_config` in `hosts/components/k3s-server/component.yml`. When
   they change, `homelab-k3s-restart` restarts k3s once, inside its window.
 - A backup-target change is a pull request to the `longhorn-backup` role, which Flux applies. The
   BackupTarget break-glass in `docs/recovery/break-glass.md` covers what a pull request cannot
   reach.
-- The read-only kubeconfig comes from `homelab-k3s-kubeconfig.service`, in daniel-box's and
-  daniel-server's packages.
+- The read-only kubeconfig comes from `homelab-k3s-kubeconfig.service`, in every node's package.
 
 ## Why it works this way
 

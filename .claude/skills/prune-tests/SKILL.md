@@ -49,7 +49,8 @@ computed by the code under test, an assertion on a private attribute, and an ass
 which internal helper ran.
 
 These signals are narrow on purpose. A grep for `not ... .exists()` matches sandbox checks
-under `tmp_path`, and the suite uses no mock library, so the usual mock signals find nothing.
+under `tmp_path`, and only about eight files import `unittest.mock`, so the usual mock signals
+find little.
 
 ## 2. Classify each candidate
 

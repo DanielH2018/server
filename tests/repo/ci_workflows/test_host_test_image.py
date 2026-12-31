@@ -107,6 +107,24 @@ def test_a_tag_that_does_not_pull_is_built(tmp_path: Path) -> None:
     assert _docker_verbs(calls) == ["pull", "buildx build"]
 
 
+def test_a_build_reads_the_published_cache_tag(tmp_path: Path) -> None:
+    result, calls = _build(tmp_path)
+    assert result.returncode == 0, result.stderr
+    [build] = [call for call in calls if call.startswith("buildx build")]
+    assert f"--cache-from type=registry,ref={IMAGE}:26.04-arm64-cache " in build
+    assert "--cache-to" not in build
+
+
+def test_a_publish_writes_the_cache_inline_and_moves_the_cache_tag(
+    tmp_path: Path,
+) -> None:
+    result, calls = _build(tmp_path, "--publish")
+    assert result.returncode == 0, result.stderr
+    [build] = [call for call in calls if call.startswith("buildx build")]
+    assert "--cache-to type=inline " in build
+    assert f"push {IMAGE}:26.04-arm64-cache" in calls
+
+
 def test_a_publish_never_rebuilds_a_tag_that_exists(tmp_path: Path) -> None:
     result, calls = _build(tmp_path, "--publish", inspect="exists")
     assert result.returncode == 0, result.stderr
