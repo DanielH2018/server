@@ -85,7 +85,7 @@ def crowdsec_secret(ctx: Context) -> Manifest:
     """The Secret of two consumers: the traefik container's key file and the sidecar's seed.
 
     The traefik container mounts `lapi_key`, which stays out of the Middleware CRD because the
-    read-only kubeconfig can read CRDs. The sidecar reads `acquis.yaml` and the whitelists.
+    read-only kubeconfig can read CRDs. The sidecar reads `acquis.yaml` and the whitelist.
     """
     return opaque_secret(
         ctx,
@@ -96,10 +96,6 @@ def crowdsec_secret(ctx: Context) -> Manifest:
             "acquis.yaml": (
                 f"filenames:\n  - {LOG_DIRECTORY}/{LOG_FILE}\nlabels:\n  type: traefik\n"
             ),
-            "whitelist.yaml": role_file(
-                ctx, "files/crowdsec-whitelist.yaml", role="crowdsec"
-            )
-            + "\n",
             "authenticated-app-whitelist.yaml": role_file(
                 ctx,
                 "files/crowdsec-authenticated-app-whitelist.yaml",

@@ -132,38 +132,10 @@ def edge_middlewares(ctx: Context) -> list[Manifest]:
 
 
 def _bouncer(ctx: Context) -> Manifest:
-    # The key is a file path, not inline: a Middleware CRD is readable by the read-only
-    # kubeconfig, so an inline crowdsecLapiKey would expose the ban-management API.
     return _middleware(
         ctx,
         "crowdsec",
-        {
-            "plugin": {
-                "bouncer": {
-                    "enabled": True,
-                    "crowdsecLapiKeyFile": "/secrets/crowdsec/lapi_key",
-                    "crowdsecLapiHost": f"crowdsec:{ctx['crowdsec_k8s_lapi_port']}",
-                    "crowdsecMode": "stream",
-                    "updateIntervalSeconds": 60,
-                    # DECIDED: a dead LAPI turns into a blanket 403 after an hour, so the pages used for
-                    # the repair stay up. The default 0 closes at one missed poll, which every roll
-                    # causes, and -1 never closes.
-                    "updateMaxFailure": 59,
-                    # DECIDED: no usage-metrics ticker. Nothing here reads the bouncer's usage
-                    # metrics, and 0 is the value that starts no ticker.
-                    "metricsUpdateIntervalSeconds": 0,
-                    # AppSec: inline WAF that blocks a first-hit payload, unlike the reactive
-                    # stream ban-list. UnreachableBlock false fails open so an appsec outage
-                    # cannot take down the edge.
-                    "crowdsecAppsecEnabled": True,
-                    "crowdsecAppsecHost": f"crowdsec:{ctx['crowdsec_k8s_appsec_port']}",
-                    "crowdsecAppsecUnreachableBlock": False,
-                    # Each request waits for its AppSec answer. Unset, the wait is the plugin's
-                    # httpTimeoutSeconds, 10 s. The stream poll keeps that longer limit.
-                    "crowdsecAppsecTimeoutMilliseconds": 500,
-                }
-            }
-        },
+        {"plugin": {"bouncer": dict(ctx["traefik_k8s_bouncer_settings"])}},
     )
 
 

@@ -65,12 +65,6 @@ def test_reconcile_adopts_the_ssh_and_join_rules_and_leaves_the_hand_added_rule(
         "fail": [],
     }
 
-    for objects in package.libvirt.values():
-        for declared in objects:
-            xml = node.root / declared["path"].lstrip("/")
-            xml.parent.mkdir(parents=True, exist_ok=True)
-            xml.write_bytes(package.files[declared["path"]][0])
-
     result = node.run()
 
     assert result.returncode == 0, result.stderr

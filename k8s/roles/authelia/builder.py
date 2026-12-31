@@ -1,4 +1,4 @@
-"""authelia's manifests: the portal, its redis session store and its CrowdSec agent.
+"""authelia's manifests: the portal and its redis session store.
 
 The `authelia_k8s_redis_sessions` lever adds the four redis files. Turned off, it stops
 rendering them, and Flux deletes their live objects. The redis claim is not one of the four
@@ -6,8 +6,8 @@ files, so it stays.
 """
 
 from lib.guard_jinja_env import ansible_bool
-from renderer.builders import crowdsec, edge, workload
-from renderer.builders.payload import opaque_secret, payload, role_file
+from renderer.builders import edge, workload
+from renderer.builders.payload import opaque_secret, payload
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.service_tier import tier_priority_class
 
@@ -20,7 +20,6 @@ REDIS_PORT = 6379
 # The redis image's own `redis` user and group, and the file its save rule writes.
 REDIS_UID, REDIS_GID = 999, 1000
 REDIS_DUMP = "dump.rdb"
-LOG = crowdsec.AgentLog("authelia-logs", "/var/log/authelia", "authelia.log")
 REDIS_AUTH = {
     "name": "REDISCLI_AUTH",
     "valueFrom": {"secretKeyRef": {"name": "authelia-redis", "key": "REDISCLI_AUTH"}},
@@ -58,7 +57,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             {"key.pem": ctx["authelia_oidc_rsa_key_content"]},
         )
     ]
-    files["crowdsec-secret.yaml"] = [crowdsec_secret(ctx)]
     return files
 
 
@@ -96,7 +94,6 @@ def deployment(ctx: Context) -> Manifest:
         {"name": "authelia-oidc-jwk", "mountPath": "/oidc-jwk", "readOnly": True},
         {"name": "authelia-config", "mountPath": "/config"},
         {"name": "authelia-tmp", "mountPath": "/tmp"},
-        {"name": LOG.volume, "mountPath": LOG.directory},
     ]
     resources = workload.container_resources(
         cpu_limit=ctx["authelia_k8s_cpu_limit"],
@@ -127,29 +124,11 @@ def deployment(ctx: Context) -> Manifest:
         },
         "resources": resources,
     }
-    # The agent's seed first. It needs no network, so it overlaps the policy lag that
+    # The seed first. It needs no network, so it overlaps the policy lag that
     # `wait-for-redis` waits out last.
-    init = [
-        crowdsec.config_install(ctx, LOG),
-        seed_claude_totp(ctx, env, mounts, resources),
-    ]
+    init = [seed_claude_totp(ctx, env, mounts, resources)]
     if ansible_bool(ctx["authelia_k8s_redis_sessions"]):
         init.append(wait_for_redis(ctx))
-    containers = [
-        portal,
-        crowdsec.sidecar(
-            ctx,
-            "authelia",
-            LOG,
-            ctx["authelia_k8s_agent_collections"],
-            workload.container_resources(
-                cpu_limit=ctx["authelia_k8s_agent_cpu_limit"],
-                mem_limit=ctx["authelia_k8s_agent_mem_limit"],
-                cpu_request=ctx["authelia_k8s_agent_cpu_request"],
-                mem_request=ctx["authelia_k8s_agent_mem_request"],
-            ),
-        ),
-    ]
     # 0440, not 0400: secret files are owned root:fsGroup, and a non-root container reads
     # them through the group bit.
     volumes = [
@@ -166,8 +145,6 @@ def deployment(ctx: Context) -> Manifest:
             "persistentVolumeClaim": {"claimName": "authelia-config"},
         },
         {"name": "authelia-tmp", "emptyDir": {}},
-        {"name": LOG.volume, "emptyDir": {"sizeLimit": ctx["authelia_k8s_log_size"]}},
-        *crowdsec.volumes("authelia"),
     ]
     return _deployment(
         ctx,
@@ -182,7 +159,7 @@ def deployment(ctx: Context) -> Manifest:
                 fs_group=gid,
             ),
             "initContainers": init,
-            "containers": containers,
+            "containers": [portal],
             "volumes": volumes,
         },
     )
@@ -288,16 +265,17 @@ def wait_for_redis(ctx: Context) -> Manifest:
     are dropped for longer than that, and each exit takes SSO down under Recreate.
     """
     # `redis-cli`, not `nc -z`: the redis image has no busybox `nc`. PONG in the output is
-    # the gate, because redis-cli exits 0 on a NOAUTH reply. Bounded at 60 x 2s, so a dead
-    # redis fails the pod.
+    # the gate, because redis-cli exits 0 on a NOAUTH reply. `-t 2` bounds one try: without it
+    # a try whose packets are dropped waits for the kernel to give up, about two minutes after
+    # redis is ready. Bounded at 60 tries, so a dead redis fails the pod.
     script = (
         "i=0; "
-        f"until redis-cli -h authelia-redis -p {REDIS_PORT} ping 2>/dev/null | grep -q PONG; do\n"
+        f"until redis-cli -h authelia-redis -p {REDIS_PORT} -t 2 ping 2>/dev/null | grep -q PONG; do\n"
         "  i=$((i+1));\n"
-        '  [ "$i" -ge 60 ] && echo "authelia-redis still unreachable after 120s" >&2 && exit 1;\n'
+        '  [ "$i" -ge 60 ] && echo "authelia-redis still unreachable after 60 tries" >&2 && exit 1;\n'
         "  sleep 2;\n"
         "done; "
-        'echo "authelia-redis reachable after $((i*2))s"'
+        'echo "authelia-redis reachable after $i failed tries"'
     )
     return {
         "name": "wait-for-redis",
@@ -437,29 +415,6 @@ def redis_secret(ctx: Context) -> Manifest:
     )
     return opaque_secret(
         ctx, "authelia-redis", {"REDISCLI_AUTH": password, "redis.conf": conf}
-    )
-
-
-def crowdsec_secret(ctx: Context) -> Manifest:
-    """What the agent's config seed installs, and the agent's LAPI password."""
-    whitelist = role_file(ctx, "files/crowdsec-whitelist.yaml", role="crowdsec")
-    apps = role_file(
-        ctx, "files/crowdsec-authenticated-app-whitelist.yaml", role="crowdsec"
-    )
-    return opaque_secret(
-        ctx,
-        "authelia-crowdsec",
-        {
-            "AGENT_PASSWORD": ctx["crowdsec_k8s_agent_password"],
-            "acquis.yaml": (
-                "filenames:\n"
-                f"  - {LOG.directory}/{LOG.file}\n"
-                "labels:\n"
-                "  type: authelia\n"
-            ),
-            "whitelist.yaml": f"{whitelist}\n",
-            "authenticated-app-whitelist.yaml": f"{apps}\n",
-        },
     )
 
 

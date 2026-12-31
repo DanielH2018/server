@@ -24,8 +24,8 @@
 # first k3s-agent.service drop-in, so the package marks k3s-agent.service `windowed` and
 # reconcile never restarts it. A change to those files goes live at
 # the agent's next start: the Sunday weekly reboot, a SUC upgrade, or a hand restart. The
-# component is forward-only. The `hypervisor` component carries the weekly etcd restore drill and
-# its libvirt state, and reads the `r2_*` keys.
+# component is forward-only. The `hypervisor` component carries the weekly etcd restore drill
+# and reads the `r2_*` keys.
 #
 # `claude-code` ships the agent user and the Claude Code setup, and
 # `failure-alert` the page its oneshots name. Both need `discord_alert_webhook`, and the agent's gh

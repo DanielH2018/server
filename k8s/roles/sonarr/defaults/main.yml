@@ -1,9 +1,6 @@
 ---
-# Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
-# content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
-image_builder_builds:
-  - image_builder_name: sonarr
-    image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
+# The v5 beta channel; renovate.json's Sonarr rule offers only develop-5 tags.
+sonarr_k8s_image: lscr.io/linuxserver/sonarr:develop-5.0.0.3190-ls218@sha256:32c580d56da3fd982399f559d265301c72829fabddddf43e9403ae13a72772c1
 
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the sonarr-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump. WEIGHED: sonarr also mounts media-data (shared RWX, not reverted); a revert rewinds import/rename history while the files stay where they were left, so it desyncs into duplicate-import attempts or a missed-file state, recoverable by a library rescan. The Sonarr image itself takes no automerge: renovate.json has a rule for the v5 beta channel"

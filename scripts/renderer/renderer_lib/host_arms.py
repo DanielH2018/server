@@ -21,17 +21,7 @@ A `ufw:` key declares firewall rules for reconcile's ufw arm (`hosts/lib/reconci
 Each `spec` is the rule exactly as `ufw show added` prints it after `ufw `, and each value renders
 with the host's context. `keep` defaults to false, `position` to `last` and `before` to none.
 A rule may add `when: <expression>`, and ships only while it holds. Only a host package carries
-rules, because only its manifest reaches reconcile, and the same holds for the three arms below.
-
-A `libvirt:` key declares networks and nwfilters (`hosts/lib/reconcile_lib/libvirt.py`)::
-
-    libvirt:
-      networks:  [{name: staging, src: templates/staging-net.xml.j2}]
-      nwfilters: [{name: staging-egress-fence, src: templates/staging-fence.xml.j2}]
-
-Each `src` renders to the object's XML, which must carry the declared `<name>` and a `<uuid>`: the
-pinned UUID is what lets `net-define` replace the live object instead of colliding with it. The
-XML installs under `/usr/lib/homelab/libvirt/<kind>/<name>.xml`.
+rules, because only its manifest reaches reconcile, and the same holds for the two arms below.
 
 A `users:` key declares system users with a fixed uid and gid (`hosts/lib/reconcile_lib/users.py`)::
 
@@ -56,7 +46,6 @@ from collections.abc import Callable
 import re
 from pathlib import Path
 from typing import Protocol
-from xml.etree import ElementTree
 
 from lib import host_modules
 from reconcile_lib.activate import ACTION, KINDS, UNIT_KINDS
@@ -70,11 +59,7 @@ from renderer.renderer_lib.cluster import RenderRefused
 TMPFILES_DIRS = ("/usr/lib/tmpfiles.d/", "/etc/tmpfiles.d/")
 UFW_RULE_KEYS = frozenset({"id", "spec", "keep", "position", "before", "when"})
 # The keys a package or component spec may carry for an arm, and the shapes the other arms read.
-ARM_KEYS = frozenset({"ufw", "libvirt", "users", "lines"})
-LIBVIRT_DIR = "/usr/lib/homelab/libvirt"
-LIBVIRT_ROOTS = {"networks": "network", "nwfilters": "filter"}
-LIBVIRT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
-UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+ARM_KEYS = frozenset({"ufw", "users", "lines"})
 SYSUSERS = "/usr/lib/sysusers.d/homelab.conf"
 USER_KEYS = frozenset({"name", "uid", "gid", "home", "shell", "comment"})
 USER_IDS = ("uid", "gid")
@@ -88,7 +73,6 @@ class Package(Protocol):
     files: dict[str, tuple[bytes, int]]
     activations: dict[str, str]
     ufw_rules: list[dict]
-    libvirt: dict[str, list[dict]]
     users: list[dict]
     lines: list[dict]
 
@@ -187,14 +171,12 @@ def add_arms(
     directory: Path,
     arms: dict,
     render: Callable[[str], str],
-    render_file: Callable[[str], str],
     ships: Callable[[object], bool],
 ) -> None:
-    """Record each arm's declarations from a spec's `ufw`, `libvirt`, `users` and `lines` keys.
+    """Record each arm's declarations from a spec's `ufw`, `users` and `lines` keys.
 
     Args:
         render: Renders one string with the host's context.
-        render_file: Renders one template of `directory` with the host's context.
         ships: Whether an entry's optional `when:` holds in the host's context.
 
     Raises:
@@ -202,8 +184,6 @@ def add_arms(
     """
     if "ufw" in arms:
         add_ufw(package, directory, arms["ufw"], render, ships)
-    if "libvirt" in arms:
-        add_libvirt(package, directory, arms["libvirt"], render_file)
     if "users" in arms:
         add_users(package, directory, arms["users"])
     if "lines" in arms:
@@ -212,68 +192,7 @@ def add_arms(
 
 def has_arms(package: Package) -> bool:
     """Whether the package declares state for any arm."""
-    return bool(
-        package.ufw_rules
-        or any(package.libvirt.values())
-        or package.users
-        or package.lines
-    )
-
-
-def _checked_xml(directory: Path, kind: str, name: str, xml: str) -> None:
-    """Refuse XML that is not a `kind` object named `name` with a pinned UUID."""
-    try:
-        root = ElementTree.fromstring(xml)
-    except ElementTree.ParseError as exc:
-        raise RenderRefused(f"{directory}: libvirt {name} is not XML: {exc}") from exc
-    uuid = (root.findtext("uuid") or "").strip()
-    # libvirt holds a network's name in a child element and an nwfilter's in an attribute of the root.
-    found = root.get("name") if kind == "nwfilters" else root.findtext("name")
-    if root.tag != LIBVIRT_ROOTS[kind] or found != name:
-        raise RenderRefused(
-            f"{directory}: libvirt {kind} {name}: the XML root must be "
-            f"<{LIBVIRT_ROOTS[kind]}> with the declared name"
-        )
-    if not UUID.fullmatch(uuid):
-        raise RenderRefused(
-            f"{directory}: libvirt {kind} {name} pins no <uuid>; net-define would "
-            "collide with the live object under another one"
-        )
-
-
-def add_libvirt(
-    package: Package,
-    directory: Path,
-    section: object,
-    render_file: Callable[[str], str],
-) -> None:
-    """Install each declared object's XML and record it for the libvirt arm.
-
-    Raises:
-        RenderRefused: The map is malformed, or an object's XML is not what the arm defines.
-    """
-    if not isinstance(section, dict) or not set(section) <= set(LIBVIRT_ROOTS):
-        raise RenderRefused(
-            f"{directory}: libvirt {section!r} is not a map of networks and nwfilters"
-        )
-    for kind in LIBVIRT_ROOTS:
-        for entry in section.get(kind) or []:
-            if not (
-                isinstance(entry, dict)
-                and set(entry) == {"name", "src"}
-                and isinstance(entry["name"], str)
-                and LIBVIRT_NAME.fullmatch(entry["name"])
-            ):
-                raise RenderRefused(
-                    f"{directory}: libvirt {kind} entry {entry!r} needs a plain name and a src"
-                )
-            name, dst = entry["name"], f"{LIBVIRT_DIR}/{kind}/{entry['name']}.xml"
-            xml = render_file(str(entry["src"]))
-            _checked_xml(directory, kind, name, xml)
-            if dst in package.files:
-                raise RenderRefused(f"{package.name}: two files install {dst}")
-            package.files[dst] = (xml.encode(), 0o644)
-            package.libvirt[kind].append({"name": name, "path": dst})
+    return bool(package.ufw_rules or package.users or package.lines)
 
 
 def add_users(package: Package, directory: Path, users: object) -> None:
@@ -369,11 +288,6 @@ def arm_sections(package: Package) -> dict[str, dict]:
     ufw = ufw_section(package.name, package.ufw_rules)
     if ufw:
         sections["ufw"] = ufw
-    if any(package.libvirt.values()):
-        sections["libvirt"] = {
-            kind: sorted(objects, key=lambda o: o["name"])
-            for kind, objects in package.libvirt.items()
-        }
     if package.users:
         sections["users"] = {"users": sorted(package.users, key=lambda u: u["uid"])}
     if package.lines:

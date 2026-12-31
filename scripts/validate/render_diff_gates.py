@@ -13,7 +13,9 @@ them. A tag counts for arm 2 whenever its
   another tag, and its own render moves in the same PR. Each side's edges are the ones its
   rendered `flux/<tag>.yaml` names. An edge onto a shared kind or a per-tag kind such as
   `<tag>-snapshot` does not count, because the change that needs it adds it. A tag the PR adds
-  is not judged: its Kustomization is born with its edges.
+  is not judged: its Kustomization is born with its edges. Nor does the edge a
+  `K8S_APPLIES_LAST` tag gains onto that added tag count: a permission for a pod that does not
+  exist yet admits nothing, so its order does not matter.
 - **Arm 3, a dropped object (D5.1f, D6.19).** A tag that is a k8s entry at the base loses an object of
   any kind from its render, or leaves the render whole, and no commit in `base..head` carries `Removes-Object:
   <kind>/<namespace>/<name>` for it (`lib/removes_object.py`), compared with the trailing
@@ -80,7 +82,7 @@ from lib.repo_paths import REPO
 from lib.tag_kinds import DEFERRED, split_kind
 from renderer.renderer_lib.bundle import DIGESTS, FLUX_DIR, SHARED_KINDS
 from renderer.renderer_lib.documents import parse_documents
-from renderer.renderer_lib.ordering import SUSPENDED_DEPS
+from renderer.renderer_lib.ordering import K8S_APPLIES_LAST, SUSPENDED_DEPS
 from renderer.renderer_lib.pod_names import any_pod_template
 from renderer.renderer_lib.tree_diff import diff_trees
 from validate.validate_lib.scratch import SCRATCH_ROOT
@@ -146,11 +148,14 @@ def counted(base: Snapshot, head: Snapshot) -> set[str]:
 def problems(base: Snapshot, head: Snapshot) -> list[str]:
     """Arm 2's reasons the PR must be split, one line each; empty when it may land as one."""
     found = []
+    added = head.deps.keys() - base.deps.keys()
     for tag in sorted(counted(base, head)):
         if tag not in base.deps or tag not in head.deps:
             continue
         gained = set(head.deps[tag]) - set(base.deps[tag]) - {tag}
         gained &= head.deps.keys()
+        if tag in K8S_APPLIES_LAST:
+            gained -= added
         if gained:
             found.append(
                 f"arm 2: {tag} gains dependsOn {sorted(gained)} and its own render moves "

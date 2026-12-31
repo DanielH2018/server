@@ -65,19 +65,6 @@ authelia_k8s_mem_request: 144Mi
 # Per-provider startup failures surface only at debug: set it here in a PR and revert after.
 authelia_k8s_log_level: info
 
-# The agent sidecar runs the image the crowdsec role builds.
-image_builder_uses: [crowdsec]
-
-# The machine NAME is crowdsec_k8s_sidecar_agents.authelia in k8s/vars.yml, which the crowdsec role
-# registers.
-authelia_k8s_agent_collections: LePresidente/authelia
-authelia_k8s_agent_cpu_limit: "0.5"
-authelia_k8s_agent_mem_limit: 256Mi
-authelia_k8s_agent_cpu_request: 50m
-authelia_k8s_agent_mem_request: 64Mi
-# Bounds a runaway auth log on the emptyDir shared with the sidecar.
-authelia_k8s_log_size: 512Mi
-
 # The dedicated identity the headless UI tier logs in as, for the `two_factor` services
 # (code-server, n8n, longhorn). Not a credential: the username is plaintext on purpose so
 # the manifest guards and `test_ui_login.py` can assert on it without decrypting anything.

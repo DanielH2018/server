@@ -191,9 +191,11 @@ rules. A gated entry without a tier fails `validate/render_lib/k8s.py`
 and the deploy. Pick `two_factor` for anything that acts on a stolen password alone (a shell,
 a deploy trigger, a volume delete) and say why in the comment above the entry.
 
-**A new role and the fence that admits it cannot share a PR.** The render-diff gate refuses
-netpol-baseline gaining a `dependsOn` edge while its render moves, and a fence may only name a pod
-label some rendered pod carries. Ship the role at 0 replicas, then start it in the fence PR.
+**A new role and the fence that admits it share a PR**, unless the role cannot get Ready without
+the fence: an init container or a Job that waits for the target. netpol-baseline applies after the
+new role is Ready, so the two would wait for each other and the promotion would roll back. In that
+case ship the role at 0 replicas, then start it in the fence PR. A fence may only name a pod label
+some rendered pod carries, so it cannot land first.
 
 ## 3. Secrets
 

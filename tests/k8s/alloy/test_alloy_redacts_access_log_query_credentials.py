@@ -11,7 +11,7 @@ The redaction has two ways to be wrong, and each has a test below:
 The stages are READ OUT of the rendered config by `_alloy_pods_pipeline`. `probe.py` redacts the
 records already in Loki with the same names (`redact_log_secrets`), so two tests hold the
 two implementations equal: a name added to one and not the other fails here. The sidecar replaces
-two of the values before they reach its stdout, and the last test holds it to these stages.
+the same values before they reach its stdout, and the last tests hold it to these stages.
 """
 
 import json
@@ -174,18 +174,37 @@ def _sidecar(lines: list[str]) -> list[str]:
     ).stdout.splitlines()
 
 
-def test_the_sidecar_replaces_its_two_values_as_alloy_does() -> None:
+def test_the_sidecar_replaces_every_value_alloy_does() -> None:
     value = "f" * 64
     lines = [
         _access_line(path)
         for path in (
             f"/api/webhook/{value}",
             f"/api/webhook/{value}/x?a=1",
-            f"/x?access_token={value}",
-            f"/x?a=1\\u0026access_token={value}/+=.\\u0026b=2",
-            "/api/webhooks?page=2",
+            *(f"/x?{name}={value}" for name in GENERIC_NAMES),
+            rf"/x?a=1\u0026Token={value}/+=.\u0026b=2\u0026code={value}",
+            *(
+                rf"{path}?size=3\u0026u={value}\u0026t={value}"
+                for path in WHOLE_QUERY_PATHS
+            ),
+            rf"/rest/ping?a=\"{value}\"\u0026token={value}",
         )
     ]
     shipped = [_ship(line) for line in lines]
     assert value not in "".join(shipped)
     assert _sidecar(lines) == shipped
+
+
+def test_the_sidecar_leaves_a_line_with_no_credential_as_it_is() -> None:
+    lines = [
+        _access_line(path)
+        for path in (
+            "/api/webhooks?page=2",
+            "/api/items?encode=1&barcode=2&tokens=3",
+            "/api/items?api_key=",
+            "/search?q=api_key=1",
+            "/api/rest/ping?p=2",
+            "/rest/ping",
+        )
+    ]
+    assert _sidecar(lines) == lines

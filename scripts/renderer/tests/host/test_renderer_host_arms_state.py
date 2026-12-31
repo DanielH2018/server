@@ -1,4 +1,4 @@
-"""The `libvirt:`, `users:` and `lines:` keys: what the renderer accepts, and what reaches reconcile.
+"""The `users:` and `lines:` keys: what the renderer accepts, and what reaches reconcile.
 
 The shape matches `test_renderer_host_arms.py`, which holds the `activate:` and `ufw:` cases.
 Reconcile's own parsers judge each manifest section, so the renderer cannot accept a value the
@@ -17,9 +17,6 @@ from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.cluster import RenderRefused
 
-UUID = "6f1c8e2a-0b1d-4c3e-8a5f-1234567890ab"
-NET = f"<network><name>staging</name><uuid>{UUID}</uuid><bridge name='{{{{ bridge }}}}'/></network>\n"
-PLAIN_NET = f"<network><name>staging</name><uuid>{UUID}</uuid></network>\n"
 CLAUDE = {
     "name": "claude",
     "uid": 1001,
@@ -38,71 +35,6 @@ ZSHENV = {
     "block": "export HOMELAB=1",
     "marker": "# {mark} MANAGED",
 }
-
-
-def libvirt(xml: str = NET, **entry) -> tuple[dict, dict]:
-    spec = {"networks": [{"name": "staging", "src": "net.xml.j2"} | entry]}
-    return {"libvirt": spec}, {"net.xml.j2": xml}
-
-
-# libvirt
-
-
-def _render_xml(hosts, component: dict, sources: dict):
-    root = hosts({"components": ["c"]}, {"c": component}, sources)
-    return host_mode.render_host("daniel-pi0", root)
-
-
-def test_a_network_renders_with_the_host_context_and_reconcile_accepts_the_section(
-    hosts,
-):
-    component, sources = libvirt()
-    root = hosts(
-        {"components": ["c"]},
-        {"c": {"defaults": {"bridge": "virbr-stage"}} | component},
-        sources,
-    )
-
-    package = host_mode.render_host("daniel-pi0", root)
-    manifest = _manifest(package)
-
-    path = "/usr/lib/homelab/libvirt/networks/staging.xml"
-    assert b"virbr-stage" in package.files[path][0]
-    assert manifest["libvirt"] == {
-        "networks": [{"name": "staging", "path": path}],
-        "nwfilters": [],
-    }
-    assert manifest["reconcilers"] == ["libvirt"]
-    parsed = _reconcile().parse_manifest(json.dumps(manifest))
-    assert parsed.arms["libvirt"] == manifest["libvirt"]
-
-
-@pytest.mark.parametrize(
-    ("xml", "name"),
-    [
-        pytest.param(
-            "<network><name>staging</name></network>", "staging", id="no-uuid"
-        ),
-        pytest.param(
-            "<network><name>staging</name><uuid>not-a-uuid</uuid></network>",
-            "staging",
-            id="bad-uuid",
-        ),
-        pytest.param(PLAIN_NET, "other", id="name"),
-        pytest.param(PLAIN_NET.replace("staging", "../x"), "../x", id="path-in-name"),
-        pytest.param(
-            f"<filter name='staging'><uuid>{UUID}</uuid></filter>", "staging", id="root"
-        ),
-        pytest.param("<network><name>staging</name>", "staging", id="not-xml"),
-    ],
-)
-def test_xml_that_pins_no_uuid_or_misnames_the_object_fails_the_render(
-    hosts, xml, name
-):
-    component, sources = libvirt(xml, name=name)
-
-    with pytest.raises(RenderRefused, match="libvirt"):
-        _render_xml(hosts, component, sources)
 
 
 # users
@@ -214,7 +146,6 @@ def test_an_edit_the_arm_would_refuse_fails_the_render(hosts, edits):
     "component",
     [
         pytest.param((_with(), {}), id="ufw"),
-        pytest.param(libvirt(PLAIN_NET), id="libvirt"),
         pytest.param(({"users": [CLAUDE]}, {}), id="users"),
         pytest.param(({"lines": [SYSCTL]}, {}), id="lines"),
     ],
@@ -225,7 +156,7 @@ def test_a_shared_package_declares_no_arm_state(hosts, component):
         {"components": ["c"]}, {"c": spec}, sources, where="packages/homelab-updater"
     )
 
-    with pytest.raises(RenderRefused, match="declares no ufw, libvirt, users or lines"):
+    with pytest.raises(RenderRefused, match="declares no ufw, users or lines"):
         host_mode.render_package("homelab-updater", root)
 
 
@@ -237,15 +168,3 @@ def test_every_host_package_in_the_tree_renders_a_manifest_reconcile_accepts():
     for name in names:
         manifest = _manifest(host_mode.render_host(name))
         _reconcile().parse_manifest(json.dumps(manifest))
-
-
-def test_an_nwfilter_is_named_by_its_roots_attribute(hosts):
-    """libvirt holds a filter's name in `<filter name=...>`, where a network has a child element."""
-    component = {"libvirt": {"nwfilters": [{"name": "fence", "src": "f.xml.j2"}]}}
-    named = f"<filter name='fence' chain='root'><uuid>{UUID}</uuid></filter>"
-    root = hosts({"components": ["c"]}, {"c": component}, {"f.xml.j2": named})
-    package = host_mode.render_host("daniel-pi0", root)
-    assert [o["name"] for o in package.libvirt["nwfilters"]] == ["fence"]
-    other = f"<filter name='other' chain='root'><uuid>{UUID}</uuid></filter>"
-    with pytest.raises(RenderRefused, match="libvirt"):
-        _render_xml(hosts, component, {"f.xml.j2": other})

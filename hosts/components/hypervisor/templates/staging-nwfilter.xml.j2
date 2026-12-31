@@ -43,7 +43,7 @@
          virsh -c qemu:///system destroy <the domain holding it>
          virsh -c qemu:///system nwfilter-undefine {{ hypervisor_staging_nwfilter_name }}
 
-       The next reconcile defines the filter again. -->
+       The next etcd-drill-prepare defines the filter again. -->
   <uuid>{{ hypervisor_staging_nwfilter_name | to_uuid }}</uuid>
   <!-- DECIDED: the cluster's pod and Service ranges are fenced alongside the LAN, and the
        Service range is fenced even though it also contains the guest's OWN Services. A pod IP or a

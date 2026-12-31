@@ -45,8 +45,6 @@ SYSCTL_KEYS = {
     "net.ipv6.conf.all.accept_source_route": "0",
     "net.ipv6.conf.default.accept_source_route": "0",
     "net.ipv4.icmp_echo_ignore_broadcasts": "1",
-    "net.ipv4.conf.all.log_martians": "1",
-    "net.ipv4.conf.default.log_martians": "1",
     "kernel.sysrq": "0",
     "kernel.dmesg_restrict": "1",
     "kernel.kptr_restrict": "2",
@@ -164,12 +162,12 @@ def test_the_sysctl_files_hold_exactly_the_keys_ansible_set(package):
 def test_ufw_and_login_defs_edits_keep_the_anchors_of_the_tasks_they_replace(package):
     ufw = {e["line"]: e["regexp"] for e in _edits(package, "/etc/ufw/sysctl.conf")}
     assert set(ufw) == {
-        "net/ipv4/conf/all/log_martians=1",
-        "net/ipv4/conf/default/log_martians=1",
+        "net/ipv4/conf/all/log_martians=0",
+        "net/ipv4/conf/default/log_martians=0",
     }
-    # Ubuntu ships the stock line uncommented at 0, so the edit must replace that line.
+    # Earlier package versions wrote 1, so the edit must replace that line.
     for line, regexp in ufw.items():
-        assert re.search(regexp, line.replace("=1", "=0"))
+        assert re.search(regexp, line.replace("=0", "=1"))
     defs = {e["line"].split("\t")[0]: e for e in _edits(package, "/etc/login.defs")}
     assert set(defs) == {"UMASK"}
     assert defs["UMASK"]["line"] == "UMASK\t\t027"
