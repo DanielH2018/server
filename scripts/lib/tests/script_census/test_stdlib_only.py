@@ -28,6 +28,7 @@ import pytest
 
 from dev.fanout_lib import review_unit
 from dev.fanout_lib.brief import _snapshot_root
+from dev.fanout_lib.abandon import remote_abandon_command
 from dev.fanout_lib.clean import remote_clean_command
 from dev.fanout_lib.launch import review_command, worktree_path
 from dev.fanout_lib.manifest import Batch
@@ -152,6 +153,7 @@ def _launchers() -> dict[str, str]:
         ).read_text(encoding="utf-8"),
         "review_command": review_command("1"),
         "remote_clean_command": remote_clean_command(BATCH),
+        "remote_abandon_command": remote_abandon_command(BATCH),
         "stop_post": stop_post("1", SERVER_TARGET),
         "HEALTH_CMD": HEALTH_CMD,
     }

@@ -46,14 +46,16 @@ B = Batch(
 )
 
 
-def _tree(path: str = B.worktree, lock_reason: str = "") -> Worktree:
-    return Worktree(path, "abc", B.branch, bool(lock_reason), lock_reason)
+def _tree(path: Path, lock_reason: str = "") -> Worktree:
+    """A registered tree at `path`, which holds the `.git` file that marks a checkout."""
+    (path / ".git").write_text("gitdir: elsewhere\n")
+    return Worktree(str(path), "abc", B.branch, bool(lock_reason), lock_reason)
 
 
-def test_a_removed_tree_whose_branch_refuses_to_delete_is_reported_as_kept():
+def test_a_removed_tree_whose_branch_refuses_to_delete_is_reported_as_kept(tmp_path):
     state, why = clean_one(
         "/r",
-        _tree(),
+        _tree(tmp_path),
         ask=lambda *a, **k: True,
         dirty=lambda p: False,
         remover=lambda r, t: (True, ""),
@@ -73,7 +75,7 @@ def test_a_parked_batch_is_kept_until_its_pr_has_merged(tmp_path, merged, verdic
     (tmp_path / ".fanout" / "report.json").write_text(json.dumps(report) + "\n")
     got = clean_one(
         "/r",
-        _tree(str(tmp_path)),
+        _tree(tmp_path),
         ask=lambda *a, **k: merged,
         dirty=lambda p: False,
         remover=lambda r, t: (True, ""),
@@ -82,8 +84,8 @@ def test_a_parked_batch_is_kept_until_its_pr_has_merged(tmp_path, merged, verdic
     assert got == verdict
 
 
-def test_the_lock_is_released_only_for_a_tree_about_to_be_removed():
-    tree = _tree(lock_reason="fanout-b")
+def test_the_lock_is_released_only_for_a_tree_about_to_be_removed(tmp_path):
+    tree = _tree(tmp_path, lock_reason="fanout-b")
     calls = []
 
     def unlocker(repo, path):
@@ -254,7 +256,9 @@ def test_cmd_clean_one_default_ask_merges_into_the_targets_base():
         seen["base"] = ask.keywords["base"]
         return "kept", "(fake)"
 
-    args = argparse.Namespace(worktree=B.worktree, repo="DanielH2018/server")
+    args = argparse.Namespace(
+        worktree=B.worktree, branch=B.branch, repo="DanielH2018/server", discard=False
+    )
     code = cmd_clean_one(
         args,
         Tools(),
@@ -268,9 +272,12 @@ def test_cmd_clean_one_default_ask_merges_into_the_targets_base():
 def test_cmd_clean_one_matches_a_symlinked_path_spelling(tmp_path, capsys):
     real = tmp_path / "real"
     real.mkdir()
+    (real / ".git").write_text("gitdir: elsewhere\n")
     link = tmp_path / "link"
     link.symlink_to(real)
-    args = argparse.Namespace(worktree=str(link), repo="DanielH2018/server")
+    args = argparse.Namespace(
+        worktree=str(link), branch=B.branch, repo="DanielH2018/server", discard=False
+    )
     code = cmd_clean_one(
         args,
         Tools(),
@@ -282,6 +289,31 @@ def test_cmd_clean_one_matches_a_symlinked_path_spelling(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "already gone" not in out
     assert "kept:" in out
+
+
+def test_cmd_clean_one_judges_an_unregistered_tree_by_the_batchs_branch(
+    tmp_path, capsys
+):
+    """An unregistered path read as removed retired the run while its branch still held work."""
+    primary, worktree = _scratch_with_a_stale_primary(tmp_path)
+    git(primary, "worktree", "unlock", str(worktree))
+    git(primary, "worktree", "remove", str(worktree))
+    args = argparse.Namespace(
+        worktree=str(worktree),
+        branch=B.branch,
+        repo="DanielH2018/server",
+        discard=False,
+    )
+
+    def clean(_checkout, tree, **seams):
+        return clean_one(str(primary), tree, **seams)
+
+    cmd_clean_one(
+        args, Tools(), list_worktrees=lambda: "", ask=lambda *a: False, clean=clean
+    )
+
+    out = capsys.readouterr().out
+    assert f"kept: {worktree} — branch {B.branch} unmerged, tree gone" in out
 
 
 def _manifest(tmp_path, batches):
@@ -312,7 +344,7 @@ def test_a_dotfiles_clean_fetches_main_and_runs_this_repos_copy_with_repo():
     )
     # The chain's own fetch is of dotfiles, so the leg fetches this repo's master itself.
     assert (
-        "else snap=$(mktemp -d) && { "
+        "snap=$(mktemp -d) && { "
         "git -C /home/ubuntu/server fetch --quiet origin master && "
         'mkdir -p "$snap"/server && git -C /home/ubuntu/server archive ' in cmd
     )
