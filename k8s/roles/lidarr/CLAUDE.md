@@ -190,18 +190,16 @@ the release and searches again (`k8s/roles/autofix-bridge/files/lidarr_stalls.py
 
 ## Rolling back Lidarr
 
-**After about 2027-01-15 there is no way back to Lidarr 3 with its data.** The operator chose on
-2026-12-24 to keep no copy. Lidarr's own zip of 2026-12-18 is the last 3.x database, and
-Lidarr deletes it about 2027-01-15. Its name holds `v3.1.6.5079` and `2026.12.18`. B2 prunes the
-last Saturday backup that holds it about 2027-01-23. No 3.x snapshot of `lidarr-config` is left.
-From then on, a 3.x Lidarr starts empty, so fix a fault in 4.x forward.
-
-The steps below work only while that zip exists.
+**The way back to Lidarr 3 is a 3.x zip.** Lidarr deletes its scheduled zip of 2026-12-18
+(`v3.1.6.5079`) about 2027-01-15. It never deletes a manual zip, so the manual one of 2026-12-06
+stays, on `lidarr-backups` and in its weekly B2 backup, until a person deletes it. A return to
+3.x brings back the library as of the zip you use. No 3.x snapshot of `lidarr-config` is left.
+The steps below need one of these zips.
 
 Lidarr 4 migrates `lidarr.db` one way, so a 3.x image needs an empty `lidarr-config` and then the
 zip. Every step is operator-only, and nobody has run them:
 
-1. Download the zip: System, Backup, the file named above. To be able to return to
+1. Download the zip: System, Backup, one of the zips named above. To be able to return to
    4.0, also take a zip with Backup Now and download it, because step 3 destroys the 4.0 database.
 
 2. Suspend `lidarr-snapshot`, then `lidarr`, with the command in step 1 of

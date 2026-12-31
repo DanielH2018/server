@@ -1,10 +1,13 @@
 # media-volume — the shared media library, one filesystem for seven workloads
 
 Declares `media-data`, the volume seven media-stack roles mount. sonarr, radarr and lidarr
-mount it whole at `/data` (`scripts/renderer/builders/servarr.py:deployment`), qbittorrent and
-slskd mount `torrents/` (`k8s/roles/qbittorrent/defaults/main.yml:qbittorrent_k8s_torrents_subpath`),
+mount it whole at `/data` (`scripts/renderer/builders/servarr.py:deployment`), qbittorrent
+mounts `torrents/` (`k8s/roles/qbittorrent/defaults/main.yml:qbittorrent_k8s_torrents_subpath`),
+slskd mounts only `torrents/slskd` (`k8s/roles/slskd/defaults/main.yml:slskd_k8s_downloads_subpath`),
 and they must all see **one** filesystem or *arr imports silently become copies instead of
-hardlinks. jellyfin mounts only `media/`. navidrome mounts only
+hardlinks. jellyfin mounts `media/` read-only and, writable, its cast photos under
+`artwork/jellyfin-people`. lidarr also mounts its cover art from `artwork/lidarr-mediacover`.
+navidrome mounts only
 `media/music`, read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_subpath`).
 No route — infra role, no Deployment of its own.
 

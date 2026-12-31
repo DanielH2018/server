@@ -9,8 +9,8 @@ nothing here can reach without `pods/exec`.
 The library check asserts both directions. The library roots must be
 present, and `torrents` must be absent from the mount: its presence is the signature of
 mounting the volume root instead of its `media` subdirectory. Then it reads 1 KiB of the first
-`.mkv` under the TV root, which is what a failing playback was doing when it raised its IO
-error.
+`.mkv` under the TV root, if there is one, which is what a failing playback was doing when it
+raised its IO error.
 
 The other two checks, a VAAPI encode and the HDR tone-mapping path through jellyfin's own
 ffmpeg, have no form this Job can take. The Job's image carries no ffmpeg, and the Job census
@@ -64,7 +64,11 @@ def _first_mkv(root: Path) -> Path | None:
 
 
 def check_library(data: Path) -> str:
-    """Prove the library roots are at `data`, the volume root is not, and a file reads."""
+    """Prove the library roots are at `data`, the volume root is not, and a file reads.
+
+    An empty library passes: the operator deletes what they have watched, and a failure here
+    holds every deploy.
+    """
     absent = [root for root in LIBRARY_ROOTS if not (data / root).is_dir()]
     if absent:
         raise Failed(f"the library roots {absent} are not under {data}")
@@ -75,7 +79,9 @@ def check_library(data: Path) -> str:
         )
     sample = _first_mkv(data / READ_ROOT)
     if sample is None:
-        raise Failed(f"no .mkv file under {data / READ_ROOT} to read")
+        return (
+            f"the library is at {data}; no .mkv file under {data / READ_ROOT} to read"
+        )
     try:
         with sample.open("rb") as handle:
             handle.read(READ_BYTES)

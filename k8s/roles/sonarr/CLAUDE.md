@@ -52,7 +52,7 @@ conventions.
 - **`builder.py` renders the role, and it has no manifest or verify template**
   (`docs/deploy/homelab-render.md`, *A role's builder*). `manifests(ctx)` writes the
   Deployment, the routes, the caller fence and the Service, and `verify(ctx)` writes the
-  Jobs of `sonarr-verify`. The claim and the `sonarr-exportarr` Secret come from
+  Job of `sonarr-verify`. The claim and the `sonarr-exportarr` Secret come from
   `k8s_claims` and `render_secrets` in `defaults/main.yml`. A manifest carries no comment, so
   each reason and each `DECIDED:` note sits in `builder.py` beside its field.
 - **The Deployment is one call to a shared shape.** The body the \*arr apps share is
@@ -73,7 +73,8 @@ conventions.
   `sonarr-verify`, which Flux applies once `sonarr` is Ready. It runs `files/sonarr_verify.py`,
   which reads the root folders and the series through the Service's cluster name, not the
   ingress, which Authelia would intercept. Every root folder must be accessible under `/data/`,
-  and the series must measure files through the mount. A third check
+  and so must every series. An empty library passes, because the operator deletes what they
+  have watched. A third check
   (`k8s/roles/sonarr/files/sonarr_verify.py:check_maintainerr`) sends
   Maintainerr's reads and fails when an answer lacks a field Maintainerr reads, because
   Maintainerr acts on its collections through the V3 API of a v5 beta. It sends none of
@@ -93,26 +94,11 @@ conventions.
   `Host: localhost`, which Sonarr always admits. `probe.py arr` and postflight reach the
   ClusterIP under the Service's cluster name through a `--resolve` pin
   (`scripts/diagnostics/probe_lib/cluster_ip.py:service_name_pin`).
-- **The air-date Release Profile rejects fakes that race the real release.**
-  `builder.py:release_profile_job` is a seed Job in `sonarr-verify` that declares a
-  Sonarr Release Profile with the air-date restriction on. Sonarr then rejects a release whose
-  indexer publish date is more than `sonarr_k8s_air_date_grace_hours` before its episode airs,
-  and an episode with no air date. Series of a type in
-  `k8s/roles/sonarr/defaults/main.yml:sonarr_k8s_air_date_excluded_series_types` are exempt,
-  as are series tagged with a `sonarr_k8s_air_date_excluded_tags` entry.
-  `files/seed_sonarr_release_profile.py` has the rule and why anime is excluded.
-  - **A series type is exempted through a tag.** A Release Profile excludes only by tag, so
-    the seed declares an Auto Tagging rule that adds a tag named after the type to every
-    series of that type, and excludes that tag. Sonarr applies a rule when it adds or
-    refreshes a series, so the seed starts a refresh whenever it writes a rule. The rule
-    never removes the tag.
-  - **The seed owns the profile, not configarr.** configarr refuses a negative grace; the
-    `DECIDED:` note in `builder.py` says what adding `release_profiles` to configarr would do.
-  - **It writes through the v5 API.** A profile written through v3 never applies; the
-    script's docstring says why.
-  - **To exempt a series**, create a tag in Sonarr, add it to
-    `sonarr_k8s_air_date_excluded_tags`, tag the series and deploy. A rejected release shows on the episode's interactive search
-    with the air-date reason.
+- **The Release Profile "Reject early releases" lives in Sonarr's database, not in git.** It
+  rejects a release published more than 24 hours before its episode airs, and exempts series with
+  the tag `anime`, which the auto-tag rule "Tag anime series" adds. TVDB air dates for anime are
+  off by up to a week. Edit it under Settings > Profiles. A `release_profiles` block in
+  configarr's config would delete it.
 - **The rollout budget is 360s.** It is sized from boots measured on 2026-12-17, with a
   margin for a migration boot; the comment beside the value has the sum.
   `k8s/roles/sonarr/builder.py:ROLLOUT_TIMEOUT` is the one place that budget is written. Flux's
@@ -123,13 +109,11 @@ conventions.
 
 Sonarr v5 migrates the database one way: migration 207 moves the size limits into the quality
 profiles and drops their old columns. A v4 image therefore needs a v4 database, and no volume
-restore point from before v5 is left. The move to v5 was on 2026-11-25. On 2026-12-21 the oldest
-B2 backup of `sonarr-config` was from 2026-12-12. On 2026-12-24 the oldest copy the
-`sonarr-snapshot` Job kept was from 2026-12-23.
+restore point from before v5 is left. The move to v5 was on 2026-11-25.
 
 - **To undo a bad v5 revision,** follow `docs/recovery/drills/volume-snapshot-drills.md`,
   *Branch 1*. It puts back the volume and the image together, and it is operator-only.
 - **To go back to v4,** land a revert of the pin to `4.0.20.3014-ls329`
   (`sha256:44b06045a98bc1f237b9ffefc4b28dab64cb29305e4a2a94875ae93b5224e4cc`), with the
-  renovate.json rule reverted too, and start from an empty database. A v4 zip under
-  `/config/Backups` restores through Sonarr's UI on a v4 image, if one is still there.
+  renovate.json rule reverted too, and start from an empty database. Every zip under
+  `/config/Backups` is from v5, so v4 starts empty.
