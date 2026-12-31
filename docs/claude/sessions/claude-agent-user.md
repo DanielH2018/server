@@ -492,8 +492,8 @@ runs as `claude`:
   The registration is not in the repo's `.mcp.json`: a project-scope server waits for an
   approval a phone session cannot give, and it would start a second browser in every operator
   session.
-- Switching the variable off removes the registration, the Node tree and
-  `~/.cache/ms-playwright`.
+- Switching the variable off drops the units and the login link. The registration, the Node tree
+  and `~/.cache/ms-playwright` stay, and the operator removes them by hand.
 
 ## Sessions that start as `claude`
 

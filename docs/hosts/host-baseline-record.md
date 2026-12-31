@@ -190,7 +190,8 @@ key logged in. rsyslog sees only what journald forwards.
 their info would remove lines from `kern.log`. The filter also drops the kernel's martian-source
 lines between two pod addresses.
 
-The `rsyslog-filter` component ships the filter to each host whose `has_rsyslog` is true.
+The `rsyslog-filter` component ships the filter to every host but daniel-pi0, whose rsyslog is
+masked.
 `homelab-reconcile` runs `rsyslogd -N1` before it restarts rsyslog, so a broken file holds the
 host. AppArmor confines `rsyslogd` to `/etc/rsyslog.conf` and `/etc/rsyslog.d/**`, so checking a
 candidate in a temporary directory fails. The profile attaches by path, so a copy of the binary in
@@ -224,16 +225,6 @@ budget.
   (`hosts/daniel-pi5/units/chrony-dropin.conf`). The step after a power loss is then the outage
   plus up to about an hour.
 
-## The iGPU gate
-
-The `host-hardening` component ships `/etc/modprobe.d/i915.conf` (`options i915 enable_guc=2`)
-where `has_igpu` is true. It takes effect only after `update-initramfs -u` and a reboot. The
-rebuild procedure in [Host Packages](../deploy/host-packages.md) runs both by hand.
-
-`has_igpu` means the host passes `/dev/dri` to Jellyfin. That works for AMD too, but `enable_guc`
-is Intel-only. A future AMD or NVIDIA host with `has_igpu: true` needs its own flag before it
-installs this file.
-
 ## Why it works this way
 
 - **2026-08.** `MaxLevelSyslog=notice` ran for four weeks and deleted the SSH authentication trail.
@@ -253,4 +244,4 @@ installs this file.
 ## See also
 
 - [Raspberry Pi Tuning](pi-host-tuning-record.md): the Pi's own tuning, including
-  `has_rsyslog: false`, which keeps the `rsyslog-filter` component off the Pi.
+  the masked rsyslog that keeps the `rsyslog-filter` component off the Pi.

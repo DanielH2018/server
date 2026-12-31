@@ -314,12 +314,12 @@ A missed run delays work and hides no damage:
   reads already paged when they fired, so a missed week costs only the findings.
 - `homelab-board-sync` (daniel-box) writes the Project board, which nothing reads as
   truth. The issues and their `Claim:` comments stay authoritative.
-- `homelab-claude-agent-browser` (daniel-box, daniel-server) converges the homelab-ui
+- `homelab-claude-agent-browser` (daniel-box) converges the homelab-ui
   toolchain. A stopped timer leaves the last installed toolchain in place, and the next run
   catches up on a pin bump.
 - `homelab-claude-cgroup-metrics` (daniel-box, daniel-server) samples the Claude cgroups. A
   stopped sampler shows as a flat line on the dashboards.
-- `homelab-claude-rc-restart` (daniel-box, daniel-server) is a weekly `try-restart` that
+- `homelab-claude-rc-restart` (daniel-box) is a weekly `try-restart` that
   adopts an update. A miss only delays the update, and a deadline would page from the
   install until the first run.
 - `homelab-kernel-upgrade` (daniel-pi0) installs kernel packages before the Sunday reboot.

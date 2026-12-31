@@ -966,16 +966,11 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     sudo ./bootstrap-host.sh daniel-server
     ```
 
-1. Rebuild the initramfs and reboot, before the agent starts. The reboot does two things:
-    - It loads the i915 option the package ships. i915 loads from the initramfs, so
-      `/etc/modprobe.d/i915.conf` reaches it only then, and QuickSync needs the GuC firmware the
-      option enables.
-    - It brings up the static LAN address. The package's netplan pin activates only at boot, and
-      the agent's `node-ip` is `server_ip`, so an agent started on a DHCP address it does not
-      hold fails to join.
+1. Reboot before the agent starts. The reboot brings up the static LAN address. The package's
+   netplan pin activates only at boot, and the agent's `node-ip` is `server_ip`, so an agent
+   started on a DHCP address it does not hold fails to join.
 
     ```bash
-    sudo update-initramfs -u
     sudo reboot
     ```
 
@@ -1394,9 +1389,10 @@ Ubuntu tracks the kernel side as [Launchpad bug 2172640], which had no fix on 20
 **The `who` profile.** 26.04's `/etc/apparmor.d/who` confines the host's own `who` and
 includes no name-service abstraction. Each `who` run therefore logged a denial for
 `/etc/passwd` and `/etc/nsswitch.conf`, about once a minute on both nodes (issue [9835]).
-The `apparmor-who` component ships `/etc/apparmor.d/local/who` with
-`include <abstractions/nameservice>` and reloads `apparmor.service` when the file changes.
-Those lines would otherwise inflate the denial count the upgrade procedure reads.
+The `host-hardening` component ships `/etc/apparmor.d/local/who` with
+`include <abstractions/nameservice>` on every host and reloads `apparmor.service` when the file
+changes. Those lines would otherwise inflate the denial count the upgrade procedure reads.
+`needrestart` runs `who` at package installs.
 
 [9833]: https://github.com/DanielH2018/server/issues/9833
 [9835]: https://github.com/DanielH2018/server/issues/9835

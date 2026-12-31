@@ -40,6 +40,8 @@
 # The host baseline (host-hardening) is the sudo cache, auditd's rules, the module blacklist, the
 # core-dump drop-in, the apport drop-in, the login banner and the base packages. No file here needs
 # a credential.
+#
+# It lists no `rsyslog-filter`, because rsyslog is masked there: journald is the log of record.
 description: daniel-pi0's homelab host package
 components: [reconcile, host-lib, secrets-unit, updater-poll, pi-heartbeats, pi-power-wake, crowdsec-probe, pi-wireguard, pi-log-forwarder, unattended-upgrades, sshd, host-tuning, pi-tuning, pi-node-exporter, pi-resolver, sops, integrity-scans, accounting, host-maintenance, ssh-firewall, host-hardening]
 credentials:

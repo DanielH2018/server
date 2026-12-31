@@ -18,6 +18,7 @@ from lib.estate import REPO_INVENTORY
 from lib.proc_testing import fake_bin, run
 from lib.render_context import render_context
 from lib.repo_paths import REPO
+from reconcile_lib.lines import with_line
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.host_manifest import MANIFEST
 
@@ -211,7 +212,9 @@ def test_a_clock_correction_starts_no_firmware_or_kernel_write(job, tmp_path):
     assert check(late) == 0
 
 
-@pytest.mark.parametrize("unit", ["apport.service", "lxd-installer.socket"])
+@pytest.mark.parametrize(
+    "unit", ["apport.service", "fwupd-refresh.timer", "lxd-installer.socket"]
+)
 def test_every_host_holds_an_unwanted_unit_stopped_by_a_false_condition(
     package, manifest, unit
 ):
@@ -220,6 +223,42 @@ def test_every_host_holds_an_unwanted_unit_stopped_by_a_false_condition(
     # No policy, so reconcile restarts the unit when the drop-in lands: the stop runs without a
     # reboot and the condition skips the start.
     assert manifest["units"][unit] == {}
+
+
+def test_every_host_switches_cloud_init_off_after_its_first_start(package):
+    assert "/etc/cloud/cloud-init.disabled" in package.files
+
+
+@pytest.mark.parametrize(
+    ("path", "stock", "edited"),
+    [
+        pytest.param(
+            "/etc/pam.d/sshd",
+            "session    optional     pam_motd.so  motd=/run/motd.dynamic\n"
+            "session    optional     pam_motd.so noupdate\n",
+            "#session    optional     pam_motd.so  motd=/run/motd.dynamic\n"
+            "session    optional     pam_motd.so noupdate\n",
+            id="welcome-text",
+        ),
+        pytest.param(
+            "/etc/default/motd-news",
+            'ENABLED=1\nURLS="https://motd.ubuntu.com"\n',
+            'ENABLED=0\nURLS="https://motd.ubuntu.com"\n',
+            id="news-fetch",
+        ),
+    ],
+)
+def test_every_host_edits_the_stock_line_that_switches_it_off(
+    package, path, stock, edited
+):
+    [edit] = [e for e in package.lines if e["path"] == path]
+    assert with_line(stock, edit) == edited
+
+
+def test_every_host_lets_who_read_the_name_service_files(package):
+    who = "/etc/apparmor.d/local/who"
+    assert _text(package, who) == "include <abstractions/nameservice>\n"
+    assert package.activations[who] == "reload:apparmor.service"
 
 
 @pytest.mark.parametrize("tool", HOMELAB_TOOLS)
