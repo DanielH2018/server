@@ -82,7 +82,7 @@ def _rename_sweep_step(old: str, new: str) -> Callable[[Workflow], object]:
 
 def _run_in_fixed_order(job: dict) -> None:
     suite = next(s for s in steps(job) if s.get("name") == RUN_STEP)
-    suite["run"] = suite["run"].replace("--with pytest-randomly ", "")
+    suite["run"] = suite["run"].replace("uv pip install pytest-randomly\n", "")
 
 
 def _run_on_the_ci_profile(job: dict) -> None:

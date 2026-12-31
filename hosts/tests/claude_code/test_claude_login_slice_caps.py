@@ -25,12 +25,12 @@ Run: uv run pytest hosts/tests/claude_code/test_claude_login_slice_caps.py
 
 import re
 
+import _host_packages
 import pytest
 from _helpers import load_yaml
 from _setup_render import CLAUDE_CODE, render_component_text
 from lib.json_types import as_object
 
-from renderer.renderer_lib import host as host_mode
 
 COMPONENT = "claude-code"
 ROLE_DIR = CLAUDE_CODE
@@ -119,7 +119,7 @@ def test_the_table_holds_every_cap_line_its_templates_render() -> None:
 @pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
 def test_each_host_package_ships_the_sshd_cap_and_reloads_sshd(host: str) -> None:
     """sshd reads a drop-in only at its reload, and keeps the first SetEnv it reads."""
-    package = host_mode.render_host(host)
+    package = _host_packages.package(host)
     assert package.activations[SSHD_DROP_IN] == "reload:ssh.service"
     shipped = sorted(
         path

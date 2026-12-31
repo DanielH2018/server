@@ -21,7 +21,7 @@ printf '%s\\n' "{name} $*" >> "$FENCE_CALLS"
 _FENCED_BINARIES = ("gh", "sops", "curl")
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def _fence_external_binaries(tmp_path_factory, monkeypatch):
     """Put no-op recording stand-ins for `_FENCED_BINARIES` first on PATH.
 

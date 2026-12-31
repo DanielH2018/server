@@ -21,6 +21,8 @@ def _docstrings(tree: ast.Module) -> set[ast.expr]:
 
 def _own_ssh_command(subject: Subject) -> list[str]:
     """Each argv that starts with `"ssh"`, and each ssh option spelled in a string."""
+    if "ssh" not in subject.text and not _OPTION.search(subject.text):
+        return []
     try:
         tree = ast.parse(subject.text)
     except SyntaxError:

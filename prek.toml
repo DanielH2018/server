@@ -470,12 +470,11 @@ files = "^(renovate\\.json|k8s/roles/[^/]+/(defaults/main\\.yml|templates/Docker
 # every docs-only commit this hook, and the edit that usually breaks the row deletes a macro
 # template, which `.j2` already gates.
 #
-# `test_secrets_tree.py` stays out, because the `secret-values` hook runs the same check.
+# `test_secrets_tree.py` stays out: it tests the render that the `secret-values` hook reads.
 #
-# CI skips it, because its `pytest` job runs the same files. That job's checkout is not shallow
-# (`fetch-depth: 0`), so the ratchet's allowlist comparison runs there too, against the merge
-# base with origin/master. A daniel-server fan-out implementer skips it, and repo_guards.py runs
-# its tests before the PR (scripts/dev/fanout_lib/review/batch_run.py). To commit past it,
+# CI skips it, because its `pytest` job runs the same files. A daniel-server fan-out implementer
+# skips it, and repo_guards.py runs its tests before the PR
+# (scripts/dev/fanout_lib/review/batch_run.py). To commit past it,
 # `SKIP=static-ratchet-tests git commit`.
 [[repos.hooks]]
 id = "static-ratchet-tests"

@@ -28,6 +28,9 @@ wan_reachable() {{ [[ "${{WAN_UP:-1}}" == "1" ]]; }}
 """
 
 
+PING = "https://hc-ping.com/ping-key/etcd-snapshot-offbox"
+
+
 def _run(
     tmp_path,
     tag,
@@ -57,8 +60,7 @@ def _run(
     script = write_exec(tmp_path / f"{tag}.sh", body)
     bin_dir = fake_bin(
         tmp_path / "bin",
-        curl="exit 0\n",
-        **(stubs or {}),
+        **{"curl": "exit 0\n", **(stubs or {})},
     )
     write_exec(uv, uv_body)
     result = run(
@@ -80,8 +82,18 @@ def _series(textfile_dir, tag) -> dict[str, str]:
     return dict(line.rsplit(" ", 1) for line in lines if not line.startswith("#"))
 
 
-def _token_drift(tmp_path, token: str | None, stamp: str | None) -> tuple[str, str]:
-    """Run etcd-token-drift.sh against a stand-in token and stamp; (success, logged text)."""
+def _token_drift(
+    tmp_path, token: str | None, stamp: str | None
+) -> tuple[str, str, str]:
+    """Run etcd-token-drift.sh against a stand-in token and stamp.
+
+    Returns:
+        The textfile's success value, the logged text and the address of the off-site ping.
+    """
+    credentials = tmp_path / "credentials"
+    credentials.mkdir()
+    (credentials / "healthchecks_ping_key").write_text("ping-key")
+    pinged = tmp_path / "pinged"
     token_file = tmp_path / "token"
     stamp_file = tmp_path / "etcd-token.sha256"
     if token is not None:
@@ -95,19 +107,22 @@ def _token_drift(tmp_path, token: str | None, stamp: str | None) -> tuple[str, s
             "/var/lib/rancher/k3s/server/token": token_file,
             "/var/lib/homelab/etcd-token.sha256": stamp_file,
         },
+        env={"CREDENTIALS_DIRECTORY": str(credentials)},
+        stubs={"curl": f"printf '%s' \"${{@: -1}}\" >{pinged}\n"},
     )
     series = _series(textfile_dir, "etcd-snapshot-offbox")
     assert series['homelab_check_deadline_seconds{check="etcd-snapshot-offbox"}'] == (
         "90000"
     )
     success = series['homelab_check_success{check="etcd-snapshot-offbox"}']
-    return success, (tmp_path / "logged").read_text()
+    return success, (tmp_path / "logged").read_text(), pinged.read_text()
 
 
 def test_a_matching_token_is_clean(tmp_path):
     token_hash = hashlib.sha256(b"token").hexdigest()
-    success, logged = _token_drift(tmp_path, "token", token_hash + "\n")
+    success, logged, pinged = _token_drift(tmp_path, "token", token_hash + "\n")
     assert success == "1"
+    assert pinged == PING
     assert "cluster token unchanged since stamped" in logged
 
 
@@ -121,8 +136,9 @@ def test_a_matching_token_is_clean(tmp_path):
     ],
 )
 def test_a_token_fault_is_flagged(tmp_path, token, stamp, named):
-    success, logged = _token_drift(tmp_path, token, stamp)
+    success, logged, pinged = _token_drift(tmp_path, token, stamp)
     assert success == "0"
+    assert pinged == f"{PING}/fail"
     assert named in logged
 
 

@@ -14,6 +14,7 @@ Run: uv run pytest hosts/tests/repo_crons/test_worktree_holders_install.py
 
 import json
 
+import _host_packages
 import pytest
 from _helpers import REPO
 from docs.fragment_readers import hosts_listing_component
@@ -78,7 +79,7 @@ def _package_agent_roots() -> dict[str, dict[str, str]]:
 
 @pytest.fixture(scope="module", params=sorted(KNOWN_CLAUDE_HOSTS))
 def package(request) -> tuple[str, host_mode.Package]:
-    return request.param, host_mode.render_host(request.param)
+    return request.param, _host_packages.package(request.param)
 
 
 def _text(package: host_mode.Package, dst: str) -> str:
