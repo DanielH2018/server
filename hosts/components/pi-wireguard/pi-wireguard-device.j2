@@ -49,13 +49,13 @@ def main():
     failed = ""
     if args.verb == "remove":
         key = field("PublicKey", devices.pop(args.name))
-        if not devices:
-            sys.exit("the last device cannot go: a secret holds at least one line")
         cut = subprocess.run(
             ["wg", "set", "wg0", "peer", key, "remove"], capture_output=True, text=True, check=False
         )
         if cut.returncode:
             failed = f"{args.name}: still connected, `wg set` failed: {cut.stderr.strip()}"
+        if not devices:
+            sys.exit(failed or "cut off, but the last device cannot leave the list: a secret holds at least one line")
     else:
         interface = ipaddress.ip_interface(field("Address", server))
         used = {interface.ip} | {

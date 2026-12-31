@@ -192,6 +192,16 @@ def test_removing_a_device_cuts_it_off_the_running_interface_or_says_it_did_not(
         assert sets.read_text() == "set wg0 peer zz-one= remove\n"
 
 
+def test_the_last_device_is_cut_off_although_it_stays_in_the_list(pi, device_script):
+    server, _, _ = CONF.partition("\n\n")
+    only = pi.command("python3", str(device_script), "remove", "two").stdout
+    pi.conf.write_text(f"{server}\n\n{only}")
+    done = pi.command("python3", str(device_script), "remove", "one")
+    assert (done.returncode, done.stdout) == (1, "")
+    assert "cut off" in done.stderr
+    assert (pi.root / "sets").read_text().endswith("set wg0 peer zz-one= remove\n")
+
+
 @pytest.mark.parametrize("argv", [("add", "one"), ("remove", "three"), ("add", "a\nb")])
 def test_a_device_that_cannot_be_changed_prints_no_list(pi, device_script, argv):
     done = pi.command("python3", str(device_script), *argv)
