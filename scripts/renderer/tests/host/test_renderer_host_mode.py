@@ -131,7 +131,11 @@ def test_a_static_file_is_copied_without_rendering(hosts):
         ({"enable": {"../x.timer": "timers.target"}}, "is not a unit name"),
         ({"enable": {"homelab-u.timer": "../x"}}, "is not a unit name"),
         ({"legacy": [{"unit": "x.service"}]}, "is not a map of one path"),
-        ({"legacy": [{"path": "/etc/../x"}]}, "is malformed"),
+        ({"legacy": [{"path": "/etc/../x"}]}, "is refused"),
+        (
+            {"legacy": [{"path": "/etc/systemd/system/x.timer.d/a.conf"}]},
+            "is refused",
+        ),
         (
             {"files": [{"src": "a", "dst": MANIFEST}]},
             "is the rendered manifest",
