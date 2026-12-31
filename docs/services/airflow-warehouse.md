@@ -49,9 +49,9 @@ Healthchecks.io when a DAG did not pass yesterday.
   holds the window to Home Assistant's setting. Task pods reach Home Assistant through its
   `netpol_from` entry in `k8s/services.yml`. Only `load` holds `airflow_ha_token`, through its
   `executor_config`.
-- **`claude_usage_rollup`** loads `claude.usage_daily`: spend, tokens, sessions, active time, lines,
-  commits and PRs, summed by node, entrypoint, model and type, so no session id or account reaches
-  the warehouse. Claude Code exports one cumulative counter per session, so
+- **`claude_usage_rollup`** loads `claude.usage_daily`: spend, tokens, sessions and active time,
+  summed by node, entrypoint, model and type, so no session id or account reaches the warehouse.
+  Claude Code exports one cumulative counter per session, so
   `k8s/roles/airflow/files/dags/homelab_warehouse/claude_usage.py:usage_rows` counts each session's
   rise from its last value before the day. It never uses PromQL's `increase()`, which drops every
   new session's first export. The series merge `without (instance)`, because a restarted collector
@@ -85,8 +85,7 @@ Healthchecks.io when a DAG did not pass yesterday.
   `pihole-env` by its `executor_config`. It logs out every session it opens, because Pi-hole caps
   open sessions.
 - **`github_daily_rollup`** loads `github.counts_daily`: merged PRs per author with their time to
-  merge, Actions runs per workflow and conclusion with their run time, and findings issues opened
-  and closed. The Actions API returns at most 1,000 runs for one filtered query, so the DAG reads
+  merge, and Actions runs per workflow and conclusion with their run time. The Actions API returns at most 1,000 runs for one filtered query, so the DAG reads
   runs an hour at a time and halves a fuller window. Every token of one user shares one quota, so it
   runs one day at a time at 02:00, and `load` raises to retry later when fewer than
   `k8s/roles/airflow/files/dags/homelab_warehouse/github_history.py:MIN_REMAINING` calls are left.
