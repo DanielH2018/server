@@ -132,7 +132,6 @@ _LSIO_CHOWN_THEN_DROP = {
     ("home-assistant", "home-assistant"),
     ("jellyfin", "jellyfin"),
     ("lidarr", "lidarr"),
-    ("prowlarr", "prowlarr"),
     ("qbittorrent", "qbittorrent"),
     ("radarr", "radarr"),
     ("sonarr", "sonarr"),
@@ -201,6 +200,7 @@ _UNMEASURED_SHORT_LIVED = {
     # A `nc` retry loop from the crowdsec image, whose default user is root.
     ("livesync", "seed-config"),
     ("n8n", "wait-for-broker"),
+    ("peanut", "seed-config"),
 }
 
 _ROOT_ALLOWED = (

@@ -86,6 +86,7 @@ jobs:
               scripts/renderer/deletion_drill.py \
               scripts/renderer/tests/fixtures/deletion_drill/ \
               scripts/deploy_tools/fresh_cluster_drill.py \
+              scripts/deploy_tools/source_guard_drill.py \
               hosts/packages/homelab-tools/package.yml \
               .github/workflows/flux-deletion-drill.yml; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -327,6 +328,13 @@ jobs:
           kubectl apply -f "$d/hand/bg-red-ocirepository.yaml"
           BUDGET=40 judge break-glass-red
           kubectl -n flux-system get ocirepository homelab -o jsonpath='{range .status.conditions[*]}{.type}={.status}: {.message}{"\n"}{end}'
+
+      # source-controller against the policy that keeps it off an older bundle.
+      - name: Source guard - a stale tag, a real reset and a broken policy
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
+        run: |
+          uv run python scripts/deploy_tools/source_guard_drill.py --registry "$REGISTRY" \
+            --push "$PUSH" --out "$RUNNER_TEMP/guard"
 
       # crane writes each image's whole index as an OCI layout, which keeps the digest whichever
       # image store Docker uses.
