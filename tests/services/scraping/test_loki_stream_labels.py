@@ -1,11 +1,10 @@
 """loki-homelab's `job` label values have one owner: `loki_streams` in estate/vars.yml.
 
-Both shippers, the cluster's Alloy and the Pi's rsyslog forwarder, stamp their streams from it,
-and monitor-bridge's settings render its selectors from it. Neither direction is checked by the render alone, so this holds both:
+Both shippers, the cluster's Alloy and the Pi's rsyslog forwarder, stamp their streams from it.
+Neither direction is checked by the render alone, so this holds both:
 
 - every `job` value the owner lists is one a shipper emits, and every value a shipper emits is
-  listed. A dead entry such as the `job="traefik"` monitor-bridge once selected on is
-  the first half's failure.
+  listed. A dead entry is the first half's failure.
 - every `job` value a consumer selects on is one the owner lists. A selector on a value nothing
   emits matches no stream, and a freshness or error arm reads that silence as health.
 
@@ -32,7 +31,7 @@ import pytest
 from lib.estate import host_vars, shared_vars
 from lib.json_types import as_object
 from _helpers import load_yaml
-from _k8s_render import render_pod_env, render_role_template
+from _k8s_render import render_role_template
 from _loki_streams import (
     LOKI_STREAM_LABELS,
     _PI_STREAMS,
@@ -89,14 +88,6 @@ def _shipper_configs() -> dict[str, str]:
     return {
         "loki-homelab": render_role_template("loki-homelab", "config/config.alloy.j2"),
         "daniel-pi0": _pi_forwarder_config(),
-    }
-
-
-def _monitor_bridge_selectors() -> dict[str, str]:
-    return {
-        "env " + key: str(value)
-        for key, value in render_pod_env("monitor-bridge").items()
-        if str(value).startswith("{") and "}" in str(value)
     }
 
 
@@ -158,7 +149,6 @@ def _consumers() -> dict[str, str]:
     )
     annotation = "observability_deploy_annotation_expr"
     return {
-        **_monitor_bridge_selectors(),
         **_logql_constants(),
         **_dashboard_queries(),
         **_loki_rule_exprs(),

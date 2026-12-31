@@ -240,9 +240,8 @@ tests mock the payload.
 `kubectl` selects pods with `-l app=home-assistant`, but Alloy's streams carry `container`, `pod`,
 `job`, `machine`, `namespace`, `service_name`, `stream` and `filename`, and no `app`. A selector with
 `app` matches nothing. **A fail-closed check pages on a typo, and a fail-open check goes green on
-one.** Run a new selector against live Loki over a window with a known event. `tests/_loki_streams.py`
-and `test_loki_selectors_use_real_stream_labels` pin the bridge's selectors, and
-`tests/services/scraping/test_loki_stream_labels.py` pins the ruler's.
+one.** Run a new selector against live Loki over a window with a known event.
+`tests/services/scraping/test_loki_stream_labels.py` pins the selectors of the ruler's rules.
 
 ### The runtime stamps the log lines; `bridge.common.log` does not
 

@@ -72,6 +72,11 @@ ALLOWLIST: list[tuple[str, str]] = [
         "a kustomize patch is copied verbatim and cannot read a variable; "
         "tests/longhorn/test_longhorn_instance_manager_policy.py holds it to k3s_cni0_gateways",
     ),
+    (
+        r"^k8s/roles/loki-homelab/files/rules/homelab-logs\.yaml$",
+        "a rule file is copied verbatim and cannot read a variable; "
+        "tests/services/alert_rules/test_security_log_rules.py holds it to server_ip",
+    ),
     (r"^docs/reference/hosts\.md$", "generated page; hook-enforced, no hand edits"),
     (
         r"^docs/assets/generated/fragments/lan-addresses\.md$",
