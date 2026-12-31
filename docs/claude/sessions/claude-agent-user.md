@@ -432,6 +432,11 @@ batch as the operator instead
   lands the PR again until the checkout catches up
   (`scripts/dev/fanout_lib/review/review_land.py:land`). For any other PR, `place status`
   prints the ssh command that lands it as `claude`. The coordinating session runs that command.
+- **Notes.** A batch as `claude` starts without saved notes:
+  `scripts/dev/fanout_lib/launch.py:unit_environment` sets `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` on
+  its unit. A batch that runs as the operator keeps the operator's notes, and another session as
+  `claude` keeps its own
+  (`scripts/dev/tests/fanout/test_fanout_launch.py::test_only_an_agent_users_batch_starts_without_saved_notes`).
 - **Faults the batch does not fix.** The batch opens no issue. It lists each fault under
   `## Found and not fixed` in its PR body, and the review lists each finding it left in its PR
   comment. The coordinating session checks each one against the code, and files in its own words
