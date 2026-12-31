@@ -1329,6 +1329,11 @@ not reached the merge is lagging by design, so that landing stays `deferred`: th
 only after master CI is green at the merge, so a `no-green` predates it. A series Prometheus
 does not report leaves it `deferred` too, because an unread source proves nothing.
 
+A `canary` builder is lagging by design only while its trial host reconciles. When that host's
+`homelab_host_reconcile_ok` is 0, the builder publishes no other host's package until it
+reconciles. The `deferred` line then names the trial host and the commit the builder holds the
+other packages at, before it names the hosts that waited.
+
 A failing reason counts only from a builder run that fetched master after the wait's first
 query, which follows master CI going green at the merge. An older run may have failed on an
 ancestor that this merge fixes. Until a later run replaces that reason, the wait polls

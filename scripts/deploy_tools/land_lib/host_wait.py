@@ -60,7 +60,12 @@ from deploy_tools.land_lib.host_prometheus import (
     fetch_url,
     query,
 )
-from deploy_tools.land_lib.host_published import package_of, unbuilt_hosts
+from deploy_tools.land_lib.host_published import (
+    RECONCILE_OK,
+    failed_trial,
+    package_of,
+    unbuilt_hosts,
+)
 from deploy_tools.land_lib.host_shared import (
     HostTree,
     changed_arches,
@@ -86,7 +91,6 @@ MISSING_MODULE = re.compile(r"ModuleNotFoundError: No module named '([^'.]+)")
 
 APPLIED = "homelab_host_applied_info"
 INSTALLED = "homelab_package_installed_info"
-RECONCILE_OK = "homelab_host_reconcile_ok"
 LAST_SUCCESS = "homelab_host_update_success_timestamp_seconds"
 
 # The enable link a host package ships to arm its updater.
@@ -573,7 +577,8 @@ def _defer(
     the builder still working. A failing reason from a fetch before `green_at`, the wait's
     first query, may predate the merge's fix, so this waits for the builder's next run, up to
     `probe.py builder`'s fetch deadline. Past it, the reason stands. `cause` rides beside
-    `deferred` only, never beside `unbuilt`.
+    `deferred` only, never beside `unbuilt`. A `deferred` behind a failed trial host names that
+    host first, so a reason's next action still ends the detail.
     """
     hosts = {t.host: t.packages for t in targets if t.host in reasons}
     primary = ln.opts.primary
@@ -591,7 +596,9 @@ def _defer(
         ln.finish(Verdict.UNBUILT, 75, f"{head} — {'; '.join(unbuilt)}")
     if cause:
         ln.ledger.cause = cause
-    ln.finish(Verdict.DEFERRED, 75, f"{head} — {'; '.join(reasons.values())}")
+    trial = failed_trial(reads, query)
+    parts = [*([trial] if trial else []), *reasons.values()]
+    ln.finish(Verdict.DEFERRED, 75, f"{head} — {'; '.join(parts)}")
 
 
 def _unarmed(pending: list[HostTarget]) -> dict[str, str]:

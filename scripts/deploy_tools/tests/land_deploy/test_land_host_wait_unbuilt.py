@@ -129,6 +129,41 @@ def test_a_healthy_builder_that_has_not_reached_the_merge_stays_deferred():
         assert (outcome.verdict, outcome.rc) == ("deferred", 75)
 
 
+def _behind_a_trial_host(trial_reconcile_ok: str):
+    """The builder's gate open at BEFORE for daniel-server, which reports `trial_reconcile_ok`."""
+    base = _fetch([_published("homelab-daniel-pi0", BEFORE)], reason="canary")
+    gate = {"reason": "canary", "sha": BEFORE, "host": "daniel-server"}
+    answers = {
+        "homelab_builder_unbuilt_since_timestamp_seconds": {
+            "metric": SCRAPE | gate,
+            "value": [0, "1"],
+        },
+        'homelab_host_reconcile_ok{host="daniel-server"}': {
+            "metric": {"host": "daniel-server"},
+            "value": [0, trial_reconcile_ok],
+        },
+    }
+
+    def fetch(url: str, timeout: float) -> bytes:
+        promql = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["query"][0]
+        if promql not in answers:
+            return base(url, timeout)
+        data = {"result": [answers[promql]]}
+        return json.dumps({"status": "success", "data": data}).encode()
+
+    return fetch
+
+
+def test_a_deferral_behind_a_failed_trial_host_names_it_and_its_held_commit():
+    held = _wait(UNARMED, _behind_a_trial_host("0"), _clock(_at(12, 0)))[0]
+    assert held.verdict == Verdict.DEFERRED
+    assert "daniel-server reports a failed reconcile" in held.detail
+    assert f"at {BEFORE}" in held.detail
+
+    fine = _wait(UNARMED, _behind_a_trial_host("1"), _clock(_at(12, 0)))[0]
+    assert "daniel-server" not in fine.detail
+
+
 def _builder_runs(fetches: list[float], publishes: list[list[dict]]):
     """The red fake, with the builder's last fetch and its publishes read in turn per query."""
     stale = _fetch([_published("homelab-daniel-pi0", BEFORE)])
