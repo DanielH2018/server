@@ -123,7 +123,8 @@ Markdown. `tests/repo/long_rulings_allowlist.txt` lists the files that still hol
 
 To read the evidence behind a marker, get its line with `rg -n "DECIDED:" <file>`, then run
 `uv run python scripts/dev/why.py <file>:<line>`. It searches history for the marker's opening
-words, so it finds the first commit after a file moved, where `git blame` stops at the move.
+words, so it finds the first commit after a file moved, where `git blame` stops at the move. When
+another ruling opens with the same words, it prints that commit as well as the line's own.
 
 To shorten a marker, cut its end and keep its opening words, or that search loses it.
 

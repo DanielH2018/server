@@ -23,6 +23,7 @@ kubectl. A verdict one runbook owns stays in that runbook's module.
 """
 
 import os
+import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -124,7 +125,12 @@ def run_gates(
     for gate in gates:
         try:
             offenders = gate.check(*context)
-        except (WrongCluster, MissingKubectl, Unreadable) as exc:
+        except (
+            WrongCluster,
+            MissingKubectl,
+            Unreadable,
+            subprocess.TimeoutExpired,
+        ) as exc:
             reason = (
                 str(exc)
                 if isinstance(exc, Unreadable) and not exc.cluster

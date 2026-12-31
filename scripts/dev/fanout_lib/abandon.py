@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 
 from dev.fanout_lib import manifest as manifest_mod
 from dev.fanout_lib import status as status_mod
-from dev.fanout_lib.clean import busy_refusal, live_process_scan, read_clean_result
+from dev.fanout_lib.clean import clean_one_leg, read_clean_result
 from dev.fanout_lib.manifest import Batch, Manifest
 from dev.fanout_lib.target import SERVER_TARGET, Target, resolve
 from dev.fanout_lib.transport import Tools
@@ -29,19 +29,18 @@ UNIT_NOT_LOADED = 5
 
 
 def remote_abandon_command(
-    b: Batch, repo: str | None = None, target: Target = SERVER_TARGET
+    b: Batch,
+    repo: str | None = None,
+    target: Target = SERVER_TARGET,
+    server: str | None = None,
 ) -> str:
     """The command `abandon` runs on `b.login` to discard one batch's tree and branch.
 
     Stops `b.unit` first, since abandoning a batch means giving up on its agent, and an agent
     left running would go on writing into a tree being deleted. A unit still active after the
-    stop reads `kept:`, and nothing is removed.
-
-    The order is what git enforces. `worktree remove` refuses a locked tree, and `launch`
-    locked it, so the unlock comes first. `branch -D` refuses a branch a registered worktree
-    still holds, so the branch goes last. A tree with no `.git` file is a stub an exiting
-    agent left behind, not a checkout, so it is removed with `rm -rf` and its registration
-    dropped by path, the same as `clean`'s gone-tree leg.
+    stop reads `kept:`, and nothing is removed. Then `clean-one --discard` removes both
+    (`clean.discard_tree`), from the same snapshot of master that `clean` runs. A failed fetch
+    does not stop it: discarding judges nothing against master.
 
     Prints exactly one line: `removed: <wt> (abandoned)` once neither the tree nor the branch
     is left, else `kept: <wt> — <what survived>`.
@@ -51,30 +50,19 @@ def remote_abandon_command(
         repo: the checkout the chain acts on, defaulting to `target`'s. A test seam that keeps
             the chain off the shared primary checkout.
         target: the repo the batch works.
+        server: this repo's checkout on `b.host`, as `clean.remote_clean_command`'s seam.
     """
-    wt, branch = b.worktree, b.branch
+    wt = b.worktree
     repo = repo or target.checkout
+    server = server or target.account.checkout
     return (
         f"systemctl --user stop {b.unit} 2>/dev/null; "
         f"if systemctl --user is-active --quiet {b.unit}; then "
         f'echo "kept: {wt} — unit {b.unit} still active after stop"; '
         f"else "
         f"systemctl --user reset-failed {b.unit} 2>/dev/null; "
-        f"{live_process_scan(wt)}"
-        f'if [ -n "$busy" ]; then {busy_refusal(wt)}; else '
-        f"git -C {repo} worktree unlock {wt} 2>/dev/null; "
-        f"if [ -e {wt}/.git ]; then "
-        f"git -C {repo} worktree remove --force {wt} >/dev/null 2>&1; "
-        f"else rm -rf {wt}; "
-        f"git -C {repo} worktree remove --force {wt} >/dev/null 2>&1; "
-        f"fi; "
-        f'if [ -e {wt} ]; then echo "kept: {wt} — worktree not removed"; '
-        f"elif git -C {repo} show-ref --verify --quiet refs/heads/{branch} "
-        f"&& ! git -C {repo} branch -D {branch} >/dev/null 2>&1; then "
-        f'echo "kept: {wt} — branch {branch} not deleted"; '
-        f'else echo "removed: {wt} (abandoned)"; '
-        f"fi; "
-        f"fi; "
+        f"git -C {repo} fetch --quiet origin {target.base_branch} 2>/dev/null; "
+        f"{clean_one_leg(b, repo, server, target, ' --discard')}; "
         f"fi"
     )
 

@@ -51,9 +51,6 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   `pihole-env`, or moving the password to another key, needs the same edit in that
   declaration; `k8s/roles/pihole-exporter/CLAUDE.md` names the test that refuses a
   drift.
-- **Airflow's `dns_daily_rollup` reads the same key by name**
-  (the `load_config` of `k8s/roles/airflow/files/dags/dns_daily_rollup.py`). Its task pods start
-  fresh each night, so a rotation needs no restart there, but a rename needs that edit too.
 - **The pihole container keeps a writable root filesystem; unbound runs read-only.** Pi-hole's
   `start.sh` runs `setcap` on `/usr/bin/pihole-FTL` and exits when the write fails, unless
   `DNSMASQ_USER=root` runs FTL as root. The operator ruled on 2026-12-17 that FTL, the

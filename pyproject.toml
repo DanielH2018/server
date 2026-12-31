@@ -152,7 +152,7 @@ pythonpath = [
   # tests/services/crowdsec imports crowdsec_verify.py by bare name, which otherwise resolves only
   # when a crowdsec role test collected first.
   "k8s/roles/crowdsec/files",
-  # vault-mcp's image ships homelab-mcp's safe_reads.py and refusing_server.py beside
+  # vault-mcp's pod mounts homelab-mcp's safe_reads.py and refusing_server.py beside
   # vault_server.py, so its tests import them from here.
   "k8s/roles/homelab-mcp/files",
   "k8s/roles/home-assistant/simulator",
@@ -437,7 +437,7 @@ ignore_names = [
   # TypedDict keys: the gh JSON shapes in land_lib/pr_json.py, and a monitor-bridge cache.
   "messageHeadline", "messageBody", "baseRefName", "changedFiles",
   "headRefName", "headRefOid", "isCrossRepository", "isDraft", "mergeCommit",
-  "reviewDecision", "previous_filename", "submitted_at", "commit_id",
+  "reviewDecision", "mergeable", "previous_filename", "submitted_at", "commit_id",
   "expiry",
   # The IngressProbeTarget key the blackbox ingress template reads.
   "behind_sso",

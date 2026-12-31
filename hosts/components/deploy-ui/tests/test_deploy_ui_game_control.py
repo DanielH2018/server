@@ -69,6 +69,12 @@ def _act(control, game, action):
     return control.game_action({"game": game, "action": action})
 
 
+def _finish_restart(control):
+    """The half of a valheim restart that runs on its own thread, on this one."""
+    restart = control._restarts["valheim"] = object()
+    control.finish_restart(GAMES[0], restart)
+
+
 @pytest.mark.parametrize(("action", "replicas"), [("start", 1), ("stop", 0)])
 def test_start_and_stop_scale_every_deployment_of_the_game_is_clean(
     tmp_path, action, replicas
@@ -112,7 +118,7 @@ def test_a_restart_starts_the_game_once_its_pods_are_gone_is_clean(tmp_path):
             table[PODS] = ("", 0)
 
     control.sleep = wait
-    control.finish_restart(GAMES[0])
+    _finish_restart(control)
     out = control._out
     assert isinstance(out, FakeOut)
     calls = [argv for argv, _ in out.calls if argv[1] != "config"]
@@ -130,7 +136,7 @@ def test_a_restart_whose_pods_never_go_leaves_the_game_stopped_is_flagged(tmp_pa
     control, audited = _control(
         tmp_path, {**APISERVER, PODS: ("pod/valheim-abc\n", 0)}, restart_wait_s=0
     )
-    control.finish_restart(GAMES[0])
+    _finish_restart(control)
     assert _scale_calls(control) == []
     assert "result=left-stopped" in audited[0]
 
@@ -158,4 +164,21 @@ def test_a_restart_stops_the_game_then_starts_it_again_is_clean(tmp_path):
     assert audited == [
         "action=game-restart game=valheim",
         "action=game-restart game=valheim result=started",
+    ]
+
+
+@pytest.mark.parametrize("action", ["start", "stop"])
+def test_a_press_during_a_restarts_wait_decides_what_runs(tmp_path, action):
+    # fact: docs/deploy/landing/deploy-page.md#Starting and stopping a game
+    control, audited = _control(tmp_path, {**APISERVER, PODS: ("pod/valheim-abc\n", 0)})
+
+    def press(_seconds: float) -> None:
+        _act(control, "valheim", action)
+
+    control.sleep = press
+    _finish_restart(control)
+    assert len(_scale_calls(control)) == 2
+    assert audited == [
+        f"action=game-{action} game=valheim",
+        "action=game-restart game=valheim result=superseded",
     ]

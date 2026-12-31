@@ -1,22 +1,19 @@
-# DIGEST-PINNED. `python:3.15-slim` is a version tag but still a MOVING one: it re-points at every
-# 3.15.x patch and every base-OS refresh, so the tag alone leaves this image drifting under a
-# name that reads pinned. Renovate cannot offer an update for movement inside a tag — only for a
-# tag change (3.15 -> 3.16) — so nothing would signal a rebuild.
-#
-# The digest is what makes the movement visible: Renovate's dockerfile manager raises a digest PR
-# when the tag re-points. Once that merges, promote's `images` job builds the image and the
-# promotion rolls the pod, so nothing is rebuilt by hand. Keep the tag alongside the digest — it
-# is what carries the 3.15 line, and dropping it would let a digest bump silently cross a minor.
+{# DIGEST-PINNED. `python:3.15-slim` is a version tag but still a MOVING one: it re-points at every
+   3.15.x patch and every base-OS refresh, so the tag alone leaves this image drifting under a
+   name that reads pinned. Renovate cannot offer an update for movement inside a tag — only for a
+   tag change (3.15 -> 3.16) — so nothing would signal a rebuild.
+
+   The digest is what makes the movement visible: Renovate's dockerfile manager raises a digest PR
+   when the tag re-points. Once that merges, promote's `images` job builds the image and the
+   promotion rolls the pod, so nothing is rebuilt by hand. Keep the tag alongside the digest — it
+   is what carries the 3.15 line, and dropping it would let a digest bump silently cross a minor. #}
 FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
-WORKDIR /app
-# Pin to the versions uv.lock resolves for the `dev` group, so the runtime image matches what
-# test_app.py validates against (a bare `pip install flask requests` re-resolves to newest PyPI on
-# every rebuild, certifying a flask the container never runs). Kept in lockstep with uv.lock by
-# tests/services/apps/test_ical_proxy_pins_match_uv_lock.py.
+{# Pin to the versions uv.lock resolves for the `dev` group, so the runtime image matches what
+   test_app.py validates against (a bare `pip install flask requests` re-resolves to newest PyPI on
+   every rebuild, certifying a flask the container never runs). Kept in lockstep with uv.lock by
+   tests/services/apps/test_ical_proxy_pins_match_uv_lock.py. #}
 RUN pip install flask==3.1.3 requests==2.34.2 icalendar==7.3.3
-# The renderer writes files/ical_proxy.py into the build context directory as app.py.
-COPY app.py .
-# Drop root: the app only reads app.py and binds :5000 (no privileged port, read-only rootfs).
+{# Drop root: the app binds :5000, which is no privileged port, on a read-only rootfs. The pod
+   mounts the app itself from a ConfigMap (builder.py:script_configmap). #}
 RUN useradd -u 1000 -m appuser
 USER appuser
-CMD ["python", "app.py"]

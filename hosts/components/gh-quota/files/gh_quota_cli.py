@@ -36,7 +36,11 @@ def _count(n: int, noun: str) -> str:
 
 
 def render(
-    windows: Sequence[Window], writes: Sequence[Writes], failures: int, *, every: bool
+    windows: Sequence[Window],
+    writes: Sequence[Writes],
+    failures: tuple[int, int],
+    *,
+    every: bool,
 ) -> list[str]:
     """The lines `gh-quota status` prints.
 
@@ -80,9 +84,12 @@ def render(
         f"{w.hour}/{WRITES_PER_HOUR} in the last hour"
         for w in writes
     )
-    if failures:
+    count, unread = failures
+    if count or unread:
+        hidden = f" and {unread} failure logs not readable" if unread else ""
         lines.append(
-            f"{failures} ledger failures in {KEEP_S // 86400} days; see {LEDGER_DIR}/failures.*"
+            f"{count} ledger failures in {KEEP_S // 86400} days{hidden}; "
+            f"see {LEDGER_DIR}/failures.*"
         )
     return lines
 

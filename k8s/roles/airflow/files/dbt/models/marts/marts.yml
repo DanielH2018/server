@@ -4,7 +4,7 @@ models:
   - name: team_week_epa
     description: >
       Each team's offence and defence per week: plays, EPA summed and EPA per play, over
-      pass and run plays. Grafana's "Team EPA per play by week" panel reads it.
+      pass and run plays. Grafana's "Teams" table reads it.
     columns:
       - name: team_week_key
         data_tests: [unique, not_null]
@@ -22,7 +22,9 @@ models:
         data_tests: [not_null]
 
   - name: player_week_usage
-    description: Each player's target share and carry share of the team in one week.
+    description: >
+      Each player's target share and carry share of the team in one week. The target share is
+      NULL for 2003 to 2008, whose source holds almost no targets.
     columns:
       - name: player_week_key
         data_tests: [unique, not_null]

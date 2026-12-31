@@ -12,9 +12,9 @@ STALE_AFTER_INTERVALS refresh intervals without a successful refresh. blackbox-e
 
 Usage:
 
-    python app.py
+    python ical_proxy.py
 
-Takes no arguments. The image copies this file in as app.py and runs it as the container
+Takes no arguments. The pod mounts this file from a ConfigMap and runs it as the container
 command. It fetches every feed once, then serves on port 5000 until killed. A feed that has
 never loaded is retried sooner than the next refresh. `-h` and `--help` print this text and
 exit 0.
