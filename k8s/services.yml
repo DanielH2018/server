@@ -307,7 +307,7 @@ containers_list:
       - /api/assets
       - /api/health
     netpol_from:
-      - karakeep-time-tagger  # its init container waits on karakeep:3000
+      - karakeep-tagger  # REST API
       - karakeep-archive-pruner  # REST API
       - freshrss  # the Karakeep button posts from FreshRSS's PHP; its URL is a FreshRSS setting
     netpol_fences:

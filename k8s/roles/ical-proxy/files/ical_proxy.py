@@ -1,8 +1,10 @@
 """Flask proxy that republishes ICS calendar feeds Homepage can render directly.
 
 Fetches three Google Calendar ICS feeds and one Obsidian Tasks gist feed on a background
-refresh loop, processes each (caps overlapping recurring series, and — for the Obsidian feed —
-hoists a clickable link, a stable UID and a due date, and drops LOCATION, per VTODO), and serves the cached, processed result at /calendar{1,2,3,4}.ics.
+refresh loop, parses each and writes it out again, and serves the cached, processed result at
+/calendar{1,2,3,4}.ics. A long timed event of the first three feeds gets an all-day event for
+its later days. Each VTODO of the Obsidian feed gets a clickable link, a stable UID and a due
+date, and loses LOCATION.
 
 A failed refresh keeps serving the last good copy, so /calendar<n>.ics answers 200 however
 stale it is. /health answers 503, naming each stale feed, once a configured feed has gone
@@ -40,12 +42,9 @@ import icalendar
 from icalendar.parser import Contentlines
 import requests, threading, time, os, re, hashlib
 
-from collections import deque
 from collections.abc import Callable, Iterator
-from datetime import UTC, date, datetime, timedelta
-from itertools import pairwise
-
-from dateutil.rrule import rrulestr
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 app = Flask(__name__)
 
@@ -82,88 +81,52 @@ RAW_TODO_TEXT_RE = re.compile(r"(SUMMARY|DESCRIPTION)(?:;[^:]*)?:(.*)")
 VAULT_PARAM_RE = re.compile(r"vault=[^&\s]*&?")
 
 
-def wire_value(component: icalendar.Component, name: str) -> str:
-    """Returns a property's re-serialised value, without parameters, stripped; "" if absent."""
-    if name not in component:
-        return ""
-    value = component[name].to_ical()
-    return (value.decode() if isinstance(value, bytes) else value).strip()
+CENTRAL = ZoneInfo("America/Chicago")
+LONG_EVENT = timedelta(hours=20)
 
 
-def series_end_before(dtstart: date | datetime, cut: date) -> date | datetime:
-    """Returns the UNTIL that ends a series starting at dtstart on the last local day before cut.
+def central(moment: datetime) -> datetime:
+    """Returns moment in US Central time; a moment with no zone is already Central."""
+    if moment.tzinfo is None:
+        return moment.replace(tzinfo=CENTRAL)
+    return moment.astimezone(CENTRAL)
 
-    UNTIL takes DTSTART's value type, as RFC 5545 requires: a DATE for an all-day series, a
-    floating datetime for a floating one, and a UTC datetime for a UTC or TZID one. The day
-    ends in the series' own zone, so a zoned evening occurrence on the day before cut is kept.
+
+def later_days(event: icalendar.Event) -> icalendar.Event | None:
+    """Returns an all-day event for a long timed event's days after its first, or None.
+
+    Homepage shows a timed event on its first day only. An event is long at LONG_EVENT. A
+    repeating event and an edited instance of one get none.
     """
-    if not isinstance(dtstart, datetime):
-        return cut - timedelta(days=1)
-    end = datetime(cut.year, cut.month, cut.day, tzinfo=dtstart.tzinfo) - timedelta(
-        seconds=1
-    )
-    return end if dtstart.tzinfo is None else end.astimezone(UTC)
-
-
-def last_local_day(event: icalendar.Event) -> date | None:
-    """Returns the local date a series' UNTIL or COUNT ends it on; None if it never ends."""
-    dtstart = event.decoded("DTSTART")
-    rrule = event.decoded("RRULE")
-    if "UNTIL" in rrule:
-        until = rrule["UNTIL"][0]
-        if not isinstance(until, datetime):
-            return until
-        if until.tzinfo is not None and isinstance(dtstart, datetime):
-            until = until.astimezone(dtstart.tzinfo or UTC)
-        return until.date()
-    if "COUNT" in rrule:
-        first = (
-            dtstart
-            if isinstance(dtstart, datetime)
-            else datetime.combine(dtstart, datetime.min.time())
-        )
-        occurrences = rrulestr(wire_value(event, "RRULE"), dtstart=first)
-        return deque(occurrences, maxlen=1)[0].date()
-    return None
-
-
-def cap_overlapping_series(calendar: icalendar.Calendar) -> None:
-    """Caps the earlier of two recurring series that share the same SUMMARY and RRULE.
-
-    Ends the earlier series on the day before the later series' local start date, so the
-    two don't overlap. A series whose UNTIL or COUNT already ends it before that day is
-    left as written. Capping a COUNT series replaces COUNT, which RFC 5545 forbids
-    beside UNTIL.
-    """
-    groups = {}
-    for event in calendar.walk("VEVENT"):
-        rrule, summary = wire_value(event, "RRULE"), wire_value(event, "SUMMARY")
-        if rrule and summary:
-            groups.setdefault((summary, rrule), []).append(event)
-
-    for group in groups.values():
-        group.sort(key=lambda e: wire_value(e, "DTSTART"))
-        for earlier, later in pairwise(group):
-            later_start = later.decoded("DTSTART")
-            cut = (
-                later_start.date() if isinstance(later_start, datetime) else later_start
-            )
-            ends = last_local_day(earlier)
-            if ends is not None and ends < cut:
-                continue
-            earlier["RRULE"].pop("COUNT", None)
-            earlier["RRULE"]["UNTIL"] = [
-                series_end_before(earlier.decoded("DTSTART"), cut)
-            ]
-            print(
-                f"Capped recurring event {wire_value(earlier, 'RRULE')}: SUMMARY={earlier['SUMMARY']}"
-            )
+    if "RRULE" in event or "RECURRENCE-ID" in event:
+        return None
+    start, end = event.start, event.end
+    if not isinstance(start, datetime) or not isinstance(end, datetime):
+        return None
+    start, end = central(start), central(end)
+    if end.timestamp() - start.timestamp() < LONG_EVENT.total_seconds():
+        return None
+    first, last = start.date(), (end - timedelta(seconds=1)).date()
+    if last <= first:
+        return None
+    rest = icalendar.Event()
+    rest.add("UID", f"{event['UID']}-rest")
+    rest.add("SUMMARY", event.get("SUMMARY", ""))
+    rest.add("DTSTART", first + timedelta(days=1))
+    rest.add("DTEND", last + timedelta(days=1))
+    return rest
 
 
 def process_ics(raw_ics: str) -> str:
-    """Caps overlapping series in one ICS feed."""
+    """Parses one ICS feed and writes it out again, with each long event's later days added.
+
+    A body that is no calendar raises.
+    """
     calendar = icalendar.Calendar.from_ical(raw_ics)
-    cap_overlapping_series(calendar)
+    for event in calendar.events:
+        rest = later_days(event)
+        if rest is not None:
+            calendar.add_component(rest)
     return calendar.to_ical().decode()
 
 

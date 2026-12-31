@@ -35,7 +35,6 @@ _MULTI_WORKLOAD_ROLES = {
         "karakeep",
         "karakeep-chrome",
         "karakeep-meilisearch",
-        "karakeep-time-tagger",
     },
     "loki-homelab": {"alloy", "loki-homelab"},
     "n8n": {"n8n", "n8n-runners"},
