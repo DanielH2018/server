@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+"""The k8s play toposorts containers_list; this guards that the sort is actually correct.
+
+deploy.yml calls build_k8s_dep_map + toposort_containers (scripts/renderer/template_filters/toposort.py),
+so the ordering rules are graph edges rather than hand position in a list -- hand position
+holds right up until someone appends a service in the obvious place. Two rules are derived:
+
+  traefik <- every ROUTED role.
+      Derived from the containers_list entry's `hostname` (_entry_is_routed), with the
+      role's builder (builder_writes_traefik_crd) as a second test for a
+      role that renders a Traefik CRD without declaring a host of its own. Neither is hand-listed.
+      Fails LOUDLY without the edge, on a fresh cluster: the CRD does not exist, `kubectl
+      apply` exits non-zero, the task fails.
+
+      The entry is the primary test because the shared default,
+      `scripts/renderer/builders/edge.py:default_ingressroutes`, renders a route that leaves no string
+      in the role, so a templates-only derivation would drop the edge for every role using it.
+
+  authelia <- every gated entry (lib.container_entry.gated).
+      Derived from the containers_list entry itself. Fails SILENTLY without the edge: the
+      IngressRoute applies cleanly whether or not the Middleware exists -- Traefik resolves
+      middleware references at request time, not apply time -- so the deploy is green and
+      the route 500s later, at whatever hour someone first opens it.
+
+A third rule is derived from no template: each K8S_APPLIES_LAST role (netpol-baseline)
+depends on every other entry, so it deploys last wherever the list puts it.
+
+Every other edge is declared data, not derived: a `depends_on:` list on the entry in
+host_vars. traefik `depends_on: [crowdsec]` is one, because the LAPI machine-credential
+constraint isn't something a template carries. DOCUMENTED_ORDERINGS lists the rest. crowdsec
+therefore must render no Traefik object and declare no `hostname`: a derived traefik edge
+on it would cycle against that one, and toposort_containers would raise on every deploy.
+
+Run: uv run pytest tests/deploy/test_k8s_toposort.py
+"""
+
+import functools
+from collections.abc import Sequence
+import random
+from pathlib import Path
+
+import pytest
+from lib.container_entry import ContainerEntry, gated
+from lib.render_guard import k8s_services
+from lib.repo_paths import K8S_ROLES, K8S_SERVICES
+
+from _k8s_render import rendered_docs
+from renderer.template_filters.toposort import (
+    K8S_APPLIES_LAST,
+    build_k8s_dep_map,
+    toposort_containers,
+)
+
+
+def _k8s_entries(path: Path) -> tuple[ContainerEntry, ...]:
+    return k8s_services(path)
+
+
+SERVICE_FILES = [K8S_SERVICES]
+
+
+@functools.cache
+def traefik_crd_roles() -> frozenset[str]:
+    """Roles whose rendered manifests include any traefik.io/* object -- render ground truth.
+
+    Derived from the rendered output, not a filename or text scan: an IngressRoute that
+    only appears under a Jinja conditional still counts, and a role that stops rendering
+    one drops out without anyone editing this file. It covers the shared default too, so a
+    role whose IngressRoute is `scripts/renderer/builders/edge.py:default_ingressroutes` is in here
+    under its own name. Compared below against the edge set build_k8s_dep_map derives at
+    deploy time, which has to agree with this on every role or the derived edges are wrong.
+    """
+    return frozenset(
+        role
+        for role, _tpl, doc in rendered_docs()
+        if doc and str(doc.get("apiVersion", "")).split("/")[0] == "traefik.io"
+    )
+
+
+def _index(entries: Sequence[dict]) -> dict[str, int]:
+    return {c["name"]: i for i, c in enumerate(entries)}
+
+
+def _sorted_names(entries: list[dict]) -> list[str]:
+    dep_map = build_k8s_dep_map(entries, str(K8S_ROLES))
+    return [c["name"] for c in toposort_containers(entries, dep_map)]
+
+
+@pytest.fixture(params=SERVICE_FILES, ids=lambda p: p.stem)
+def host(request):
+    entries = _k8s_entries(request.param)
+    return request.param, entries, _index(entries)
+
+
+def test_the_render_found_traefik_crd_roles_at_all():
+    assert len(traefik_crd_roles()) > 10, traefik_crd_roles()
+    assert {"traefik", "authelia", "freshrss"} <= traefik_crd_roles()
+
+
+def _derived_traefik_edge(entries: list[dict]) -> set[str]:
+    """The roles build_k8s_dep_map actually gives a traefik edge, for this host's entries.
+
+    Read off the map the deploy builds rather than by re-asking its predicates: a test that
+    reimplemented `_entry_is_routed or builder_writes_traefik_crd` would keep agreeing with
+    itself after the derivation changed. A K8S_APPLIES_LAST role depends on every entry,
+    traefik included, for a reason that is not a route, so it is left out.
+    """
+    dep_map = build_k8s_dep_map(entries, str(K8S_ROLES))
+    return {
+        name
+        for name, deps in dep_map.items()
+        if "traefik" in deps and name not in K8S_APPLIES_LAST
+    }
+
+
+# Over-derivation is the safe direction: an extra edge is an already-true constraint.
+OVER_DERIVED_TRAEFIK_EDGE = {
+    "livesync": (
+        "its route is a file-provider router in the traefik role "
+        "(templates/config/livesync-gate.yml.j2), not an IngressRoute of its own, so the "
+        "entry's hostname derives an edge no manifest of livesync's renders. The role's own "
+        "CLAUDE.md already states the traefik dependency"
+    ),
+}
+
+
+def test_the_derived_traefik_edge_agrees_with_the_render(host):
+    """build_k8s_dep_map's deploy-time derivation must match the render, for every role.
+
+    The derivation reads the containers_list entry, textually scans the role's own
+    templates and reads its builder's syntax, standing in for a real Jinja render so the deploy doesn't pay for one. That's
+    only sound if it agrees with the render -- except for OVER_DERIVED_TRAEFIK_EDGE, where an
+    extra edge is the safe direction and a missing one is still a failure.
+    """
+    # fact: k8s/roles/traefik-crds/CLAUDE.md#traefik-crds — the Traefik CRDs, in a tag of their own
+    # fact: k8s/roles/traefik/CLAUDE.md#traefik — the cluster ingress edge
+    _path, entries, _idx = host
+    derived = _derived_traefik_edge(entries)
+    for c in entries:
+        name = c["name"]
+        if name == "traefik":
+            continue
+        rendered = name in traefik_crd_roles()
+        if name in OVER_DERIVED_TRAEFIK_EDGE:
+            assert (name in derived) >= rendered, (
+                f"{name}: build_k8s_dep_map derives no traefik edge while the render says it "
+                "renders a Traefik CRD. The deploy would apply that CRD before traefik owns "
+                "the CRDs."
+            )
+            continue
+        assert (name in derived) == rendered, (
+            f"{name}: build_k8s_dep_map derives traefik edge={name in derived}, render says "
+            f"{rendered}. Either the entry lost its hostname or the role gained a Traefik CRD "
+            "nothing derives an edge from."
+        )
+
+
+def test_a_routed_entry_that_ships_no_route_template_still_gets_the_edge():
+    """The red-proof for the shared-default route: the roles whose IngressRoute is the shared default.
+
+    `builder_writes_traefik_crd` returns False for a role with no builder at all,
+    so an entry-blind derivation would return an empty dep list here.
+    """
+    entry = {"name": "widget", "hostname": "widget", "port": 80}
+    assert "traefik" in build_k8s_dep_map([entry], str(K8S_ROLES))["widget"]
+
+    unrouted = {"name": "widget", "port": 80}
+    assert build_k8s_dep_map([unrouted], str(K8S_ROLES))["widget"] == []
+
+
+_TLS_OPTION_BUILDER = """\
+def manifests(ctx):
+    return {"tlsoption.yaml": [{"apiVersion": "traefik.io/v1alpha1", "kind": "TLSOption"}]}
+"""
+
+_ROUTE_BUILDER = """\
+from renderer.builders import edge
+
+
+def manifests(ctx):
+    return {"ingressroute.yaml": edge.default_ingressroutes(ctx)}
+"""
+
+_NON_TRAEFIK_BUILDER = """\
+from renderer.builders import edge
+
+
+def manifests(ctx):
+    return {"service.yaml": [edge.service(ctx)]}
+"""
+
+
+@pytest.mark.parametrize(
+    ("builder", "part"),
+    [
+        (_TLS_OPTION_BUILDER, ""),
+        (_ROUTE_BUILDER, ""),
+        (_NON_TRAEFIK_BUILDER, _ROUTE_BUILDER),
+    ],
+    ids=["spells-the-api", "calls-the-edge-library", "in-a-builder-lib-part"],
+)
+def test_a_builder_role_with_no_hostname_that_writes_a_traefik_object_gets_the_edge(
+    tmp_path, builder, part
+):
+    (tmp_path / "widget" / "builder_lib").mkdir(parents=True)
+    (tmp_path / "widget" / "builder.py").write_text(builder)
+    (tmp_path / "widget" / "builder_lib" / "routes.py").write_text(part)
+    assert "traefik" in build_k8s_dep_map([{"name": "widget"}], str(tmp_path))["widget"]
+
+
+def test_shuffled_list_still_sorts_to_respect_every_edge(host):
+    """The real guard: however containers_list gets reordered, the sort recovers the rules."""
+    _path, entries, _idx = host
+    if "traefik" not in {c["name"] for c in entries}:
+        pytest.skip("host does not deploy traefik")
+    rng = random.Random(f"k8s-toposort-{_path.stem}")
+    shuffled = list(entries)
+    rng.shuffle(shuffled)
+
+    sorted_names = _sorted_names(shuffled)
+    idx = {name: i for i, name in enumerate(sorted_names)}
+
+    late_crd = [
+        name
+        for name in sorted_names
+        if name in traefik_crd_roles() and idx[name] < idx["traefik"]
+    ]
+    assert not late_crd, f"{late_crd} sorted before traefik despite rendering its CRDs"
+
+    if "authelia" in idx:
+        late_authelia = [
+            c["name"] for c in shuffled if gated(c) and idx[c["name"]] < idx["authelia"]
+        ]
+        assert not late_authelia, (
+            f"{late_authelia} sorted before authelia despite being gated"
+        )
+
+    if "crowdsec" in idx:
+        assert idx["crowdsec"] < idx["traefik"], (
+            "crowdsec sorted after traefik despite the LAPI machine-credential depends_on"
+        )
+
+
+# Without the edge an ordering holds by hand position alone, which nothing checks.
+DOCUMENTED_ORDERINGS = {
+    ("mosquitto", "zigbee2mqtt"): "k8s/roles/mosquitto/CLAUDE.md",
+    ("media-volume", "sonarr"): "k8s/roles/media-volume/CLAUDE.md",
+    ("media-volume", "qbittorrent"): "k8s/roles/media-volume/CLAUDE.md",
+    ("media-volume", "radarr"): "k8s/roles/media-volume/CLAUDE.md",
+    ("media-volume", "jellyfin"): "k8s/roles/media-volume/CLAUDE.md",
+    ("media-volume", "navidrome"): "k8s/roles/media-volume/CLAUDE.md",
+    ("media-volume", "lidarr"): "k8s/roles/media-volume/CLAUDE.md",
+    ("media-volume", "slskd"): "k8s/roles/media-volume/CLAUDE.md",
+    ("loki-homelab", "game-stats"): "k8s/roles/game-stats/CLAUDE.md",
+    ("sonarr", "configarr"): "host_vars/daniel-box.yml (configarr comment)",
+    ("radarr", "configarr"): "host_vars/daniel-box.yml (configarr comment)",
+    ("dri-device-plugin", "jellyfin"): "host_vars/daniel-box.yml (jellyfin comment)",
+    ("pihole", "pihole-exporter"): "k8s/roles/pihole-exporter/CLAUDE.md",
+}
+
+
+@pytest.mark.parametrize(
+    ("before", "after"), sorted(DOCUMENTED_ORDERINGS), ids=lambda s: s
+)
+def test_documented_pairwise_ordering_survives_an_adversarial_list(host, before, after):
+    """The derived order keeps `before` ahead of `after` when the list itself says otherwise.
+
+    The hand-ordered list already satisfies every pair, and toposort_containers is stable,
+    so sorting it proves nothing about the edge. `after` is moved to the head and `before`
+    to the tail: only an edge in build_k8s_dep_map can put them back.
+    """
+    # fact: k8s/roles/mosquitto/CLAUDE.md#At a glance
+    # fact: k8s/roles/media-volume/CLAUDE.md#At a glance
+    # fact: k8s/roles/game-stats/CLAUDE.md#At a glance
+    _path, entries, idx = host
+    if before not in idx or after not in idx:
+        pytest.skip(f"host does not deploy both {before} and {after}")
+    by_name = {c["name"]: c for c in entries}
+    # The edge must be declared, not implied by a transitive edge elsewhere.
+    assert before in by_name[after].get("depends_on", []), (
+        f"{after}'s containers_list entry declares no `depends_on: [{before}]`; "
+        f"{DOCUMENTED_ORDERINGS[(before, after)]} says it must."
+    )
+    others = [c for c in entries if c["name"] not in (before, after)]
+    adversarial = [by_name[after], *others, by_name[before]]
+
+    order = _sorted_names(adversarial)
+    assert order.index(before) < order.index(after), (
+        f"{after} sorted before {before}; {DOCUMENTED_ORDERINGS[(before, after)]} says it "
+        f"must not. The `depends_on:` on {after}'s containers_list entry is what carries "
+        "that, and it is gone or points elsewhere."
+    )
+
+
+def test_an_applies_last_role_listed_first_still_sorts_after_a_new_entry(host):
+    """A K8S_APPLIES_LAST role at the head of the list, and a new entry after it, still sort it last.
+
+    The scaffolder appends a new role after the list's last item, which was netpol-baseline.
+    The hand-ordered list already ends with it and the sort is stable, so only the
+    derived edge can move it back from the head past an entry appended after it.
+    """
+    _path, entries, idx = host
+    last = list(K8S_APPLIES_LAST)
+    assert "netpol-baseline" in last and set(last) <= set(idx)
+    by_name = {c["name"]: c for c in entries}
+    others = [c for c in entries if c["name"] not in K8S_APPLIES_LAST]
+    scaffolded = {"name": "widget", "port": 8080}
+    adversarial = [*(by_name[n] for n in last), *others, scaffolded]
+
+    order = _sorted_names(adversarial)
+    assert order[-len(last) :] == last, (
+        f"{last} did not sort last: the order ends {order[-3:]}. build_k8s_dep_map must give "
+        f"each K8S_APPLIES_LAST role an edge onto every other entry; the reason is in toposort.py."
+    )

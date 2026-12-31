@@ -15,7 +15,7 @@ accident:
 import functools
 
 from _k8s_render import render_pod_env
-from renderer.template_filters.secret_stubs import stub_vars
+from renderer.shadow_diff import stub_vars
 
 
 def blank_stubs(env: dict) -> dict[str, str]:

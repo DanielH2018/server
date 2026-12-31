@@ -80,7 +80,7 @@ def test_the_script_reaches_the_pod_with_its_expansions_intact() -> None:
     script = doc["data"]["longhorn-restore-drill.sh"]
     assert 'DRILL="restore-drill-${PVC}"' in script
     out = Path(tempfile.mkdtemp())
-    assert homelab_render.cluster(out, [TAG]) == 0
+    assert homelab_render.cluster(out, [TAG], None) == 0
     published = (out / "flux" / f"{TAG}.yaml").read_text()
     assert "postBuild" not in published, (
         "the tag substitutes, so Flux would blank every ${VAR} in the drill script"

@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
-"""Checks beside `homelab-render`: a tree's digest, two trees' difference, the round trip.
+"""Shadow-render tooling beside `homelab-render`: the stub file, a tree's digest, the round trip.
 
+Stub values are never secrets, so a stub render needs no age key.
+
+- `stubs` writes them as an extra-vars file: every secret key's stub and the
+  sentinel `homelab_secret_stubs: true`, and nothing else. No template reads a live fact, so
+  the file pins none. The file is a function of the git tree alone, so an agent, CI and the
+  operator write the same bytes for one commit. It reads only the secrets' NAMES
+  (`lib.secret_store.names`). Nothing is decrypted, and no value reaches the output.
 - `digest DIR` prints one sha256 line per directory under `DIR/cluster/`, then a `total` line.
   R1's determinism tests write the same lines in CI with `renderer_lib/shadow.py`'s
   functions.
@@ -9,11 +16,13 @@
   prints its path, and a text diff for every other file. It skips `digests.json`, whose
   hashes move on a reorder. It needs `dyff` on `PATH`; its library is
   `renderer_lib/tree_diff.py`.
-- `roundtrip --out DIR` (target slice R2) renders each tag with placeholders and with stubs,
-  builds every directory of both with `flux build kustomization`, substituting each key's
-  stub where a directory substitutes, and compares the outputs byte for byte. It also names
-  each object where a value such as `0123` would change type for a key the standalone-value
-  guard does not cover. Its library is `renderer_lib/roundtrip.py`.
+- `roundtrip --out DIR` (target slice R2) renders each tag in placeholder mode and in stub
+  mode, builds every directory of both with `flux build kustomization`, substituting each
+  key's stub where a directory substitutes, and compares the outputs byte for byte. A second
+  pass does the same with `0123` for every key the standalone-value guard does not cover,
+  which shows a standalone use the renderer's detection misses. `--unguard KEY` takes `KEY`
+  out of the guard, which proves that pass can fail. Its library is
+  `renderer_lib/roundtrip.py`.
 - `fluxprobe --out DIR` builds small fixtures with the flux CLI and fails unless each escape
   comes back as the round trip relies on. Its library is `renderer_lib/flux_probe.py`.
 
@@ -26,7 +35,8 @@ Exit codes: 0 done, with no difference; 1 a round-trip difference or a failed pr
 --out, no flux on PATH, or a round trip
 whose render failed or holds no directory that substitutes; 64 a usage error.
 
-Run: uv run python scripts/renderer/shadow_diff.py digest RENDER_DIR
+Run: uv run python scripts/renderer/shadow_diff.py stubs --out /tmp/r1-stubs.yml
+     uv run python scripts/renderer/shadow_diff.py digest RENDER_DIR
      uv run python scripts/renderer/shadow_diff.py diff BASE_RENDER HEAD_RENDER
      uv run python scripts/renderer/shadow_diff.py fluxprobe --out /tmp/r2-probe
      uv run python scripts/renderer/shadow_diff.py roundtrip --out /tmp/r2-roundtrip \\
@@ -39,7 +49,12 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+
+import yaml
+
+from lib import secret_store
 from lib.cli_help import ArgumentParser
+from lib.repo_paths import SECRETS as SECRETS_DIR
 from lib.exit_codes import SHADOW_OK, SHADOW_REFUSED
 from renderer.renderer_lib.cluster import (
     RenderError,
@@ -50,13 +65,51 @@ from renderer.renderer_lib.flux_probe import probe
 from renderer.renderer_lib.roundtrip import (
     FluxMissing,
     Sides,
+    StubPass,
     compare_sides,
     find_flux,
     render_sides,
 )
 from renderer.renderer_lib.shadow import TreeRefused, digest_lines
 from renderer.renderer_lib.tree_diff import diff_trees
-from renderer.template_filters.secret_stubs import stub_vars
+
+
+from renderer.template_filters.secret_stubs import homelab_secret_stub
+
+SENTINEL = "homelab_secret_stubs"
+
+_HEADER = (
+    "# Written by scripts/renderer/shadow_diff.py stubs. Stub values only, for a k8s dry run\n"
+    "# and homelab-render. Never pass it to a run that applies anything.\n"
+)
+
+
+def stub_vars(secrets_dir: Path = SECRETS_DIR) -> dict[str, object]:
+    """The extra vars of a stub run: every secret key's stub and the sentinel.
+
+    Raises:
+        ValueError: the sentinel shares a name with a secret key, so one value would silently
+            replace the other.
+    """
+    keys = secret_store.names(secrets_dir)
+    stubs: dict[str, object] = {key: homelab_secret_stub(key) for key in keys}
+    if SENTINEL in stubs:
+        raise ValueError(f"{SENTINEL} is both a secret key and the stub-run sentinel")
+    stubs[SENTINEL] = True
+    return stubs
+
+
+def stub_file_text(secrets_dir: Path = SECRETS_DIR) -> str:
+    """The stub file's bytes: a YAML mapping with sorted keys after a fixed header.
+
+    Args:
+        secrets_dir: The `secrets/` directory whose secret names the stubs are built from.
+    """
+    variables = stub_vars(secrets_dir)
+    body = yaml.safe_dump(
+        variables, sort_keys=True, default_flow_style=False, width=4096
+    )
+    return _HEADER + body
 
 
 def _refused(command: str, reason: str) -> int:
@@ -86,8 +139,8 @@ def _diff(base: Path, head: Path) -> int:
     return SHADOW_OK
 
 
-def red_proof(sides: Sides) -> tuple[str, Sides]:
-    """A key, and `sides` with that key's substitute value changed by one byte.
+def red_proof(stub_pass: StubPass, sides: Sides) -> tuple[str, StubPass]:
+    """`stub_pass` with one key's substitute value changed by one byte, and that key.
 
     The key is the first, in sorted order, of the first directory that substitutes, so a
     working round trip must report that directory.
@@ -97,11 +150,10 @@ def red_proof(sides: Sides) -> tuple[str, Sides]:
     """
     for name in sides.placeholder.substituting():
         key = sorted(sides.placeholder.key_sets[name])[0]
-        value = sides.substitute[key]
+        value = stub_pass.substitute[key]
         changed = value[:-1] + ("y" if value.endswith("x") else "x")
-        return key, dataclasses.replace(
-            sides, substitute={**sides.substitute, key: changed}
-        )
+        substitute = {**stub_pass.substitute, key: changed}
+        return key, dataclasses.replace(stub_pass, substitute=substitute)
     raise ValueError(
         "no rendered directory substitutes, so --red-proof has no value to change"
     )
@@ -111,29 +163,36 @@ def _roundtrip(
     out: Path,
     roles: list[str] | None,
     with_red_proof: bool,
-    render: Callable[[Path, list[str], dict[str, object]], Sides],
+    unguard: frozenset[str],
+    render: Callable[
+        [Path, list[str], list[str], dict[str, object], frozenset[str]], Sides
+    ],
 ) -> int:
     try:
         flux = find_flux()
     except FluxMissing as exc:
         return _refused("roundtrip", str(exc))
+    keys = secret_store.names()
+    stubs = stub_vars()
     # Every failure before the builds is a refusal, never exit 1. CI's red half accepts only
     # exit 1, so a setup failure or an empty substituting set cannot pass as a red proof.
     try:
-        sides = render(out, select_tags(roles), stub_vars())
+        sides = render(out, select_tags(roles), keys, stubs, unguard)
+        passes = list(sides.passes)
         if not sides.placeholder.substituting():
             raise RenderRefused(
                 "no rendered directory substitutes, so the round trip would prove nothing "
                 "about substitution"
             )
         if with_red_proof:
-            key, sides = red_proof(sides)
+            key, passes[0] = red_proof(passes[0], sides)
             print(f"roundtrip: red proof: {key}'s substitute value changed by one byte")
     except (RenderRefused, RenderError, ValueError) as exc:
         return _refused("roundtrip", str(exc))
-    report = compare_sides(sides, flux)
-    print("\n".join(report.lines()))
-    return report.exit_code()
+    reports = [compare_sides(sides, p, flux) for p in passes]
+    for report in reports:
+        print("\n".join(report.lines()))
+    return max(report.exit_code() for report in reports)
 
 
 def _fluxprobe(out: Path, red_proof: bool) -> int:
@@ -150,9 +209,13 @@ def _fluxprobe(out: Path, red_proof: bool) -> int:
 
 
 def build_parser() -> ArgumentParser:
-    """The subcommand parser; the four subcommands take unrelated arguments."""
+    """The subcommand parser; the five subcommands take unrelated arguments."""
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
+    stubs = commands.add_parser(
+        "stubs", help="write the stub extra-vars file for a shadow render"
+    )
+    stubs.add_argument("--out", type=Path, required=True, help="the file to write")
     dig = commands.add_parser(
         "digest", help="print a sha256 per directory under DIR/cluster/, then a total"
     )
@@ -183,6 +246,14 @@ def build_parser() -> ArgumentParser:
         help="change one key's substitute value by one byte, so a working round trip "
         "exits 1",
     )
+    trip.add_argument(
+        "--unguard",
+        action="append",
+        default=[],
+        metavar="KEY",
+        help="set KEY to 0123 in the second pass although it stands alone in the render, "
+        "so that pass must fail; repeatable",
+    )
     fprobe = commands.add_parser(
         "fluxprobe", help="check the flux CLI's substitution on small fixtures"
     )
@@ -199,7 +270,9 @@ def build_parser() -> ArgumentParser:
 
 def main(
     argv: list[str] | None = None,
-    render: Callable[[Path, list[str], dict[str, object]], Sides] = render_sides,
+    render: Callable[
+        [Path, list[str], list[str], dict[str, object], frozenset[str]], Sides
+    ] = render_sides,
 ) -> int:
     """Run one subcommand and return its exit code.
 
@@ -215,8 +288,13 @@ def main(
     if args.command == "diff":
         return _diff(args.base, args.head)
     if args.command == "roundtrip":
-        return _roundtrip(args.out, args.roles, args.red_proof, render)
-    return _fluxprobe(args.out, args.red_proof)
+        unguard = frozenset(args.unguard)
+        return _roundtrip(args.out, args.roles, args.red_proof, unguard, render)
+    if args.command == "fluxprobe":
+        return _fluxprobe(args.out, args.red_proof)
+    args.out.write_text(stub_file_text())
+    print(f"shadow_diff: wrote {args.out}")
+    return SHADOW_OK
 
 
 if __name__ == "__main__":

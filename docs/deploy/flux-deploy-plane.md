@@ -791,7 +791,7 @@ step 1, or run them from another logged-in machine.
     flux list artifacts oci://ghcr.io/danielh2018/homelab-manifests --filter-regex '^(prod|last-good)$'
     ```
 
-    Render at that commit. Name every published tag with
+    Render at that commit, in placeholder mode. Name every published tag with
     `--role`, as `promote`'s *Build the bundle* step does: a render without `--role` writes
     `cluster/` alone, and steps 6 and 9 need its `flux/` files.
 
@@ -1377,9 +1377,9 @@ runs the same rule on a pull request.
 
 ### The publish gates
 
-`bundle_gates.py` refuses a bundle with a placeholder that Flux would not substitute, or an
-IngressRoute host that does not end in the published domain. Each refusal opens with the gate's
-name.
+`bundle_gates.py` refuses a bundle with a placeholder that Flux would not substitute, an
+IngressRoute host that does not end in the published domain, or a stub secret value. Each refusal
+opens with the gate's name.
 
 ### The Job census
 

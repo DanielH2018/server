@@ -126,7 +126,7 @@ def test_media_volume_is_the_rules_named_member(tmp_path):
     """The live render of media-volume holds the PersistentVolume the rule reads."""
     assert (K8S_ROLES / "media-volume").is_dir()
     out = tmp_path / "out"
-    assert homelab_render.cluster(out, ["media-volume"]) == RENDER_OK
+    assert homelab_render.cluster(out, ["media-volume"], None) == RENDER_OK
     files = {
         path.relative_to(out).as_posix(): path.read_bytes()
         for path in out.rglob("*.yaml")

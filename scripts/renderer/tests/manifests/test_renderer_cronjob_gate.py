@@ -62,6 +62,7 @@ def _render(tmp_path, roles):
     code = homelab_render.cluster(
         out,
         [TAG],
+        None,
         ordering=Ordering,
         vendored=roles,
     )

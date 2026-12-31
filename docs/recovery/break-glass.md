@@ -1338,7 +1338,7 @@ before you count on them:
 
 - **B2.** In the Backblaze console, the bucket's settings show *Object Lock: Enabled* and no
   default retention. The daily sweep sets a 7-day governance retention on every current
-  Longhorn object, so a version is locked from the first 08:45 UTC sweep after its upload. A
+  Longhorn object, so a version is locked from the first 07:30 UTC sweep after its upload. A
   version uploaded since the last sweep is not locked. To see a version's lock, run
   `b2 file info b2id://<fileId>` and read `fileRetention`. A delete that names no version
   only writes a hide marker over a locked version, and a delete of the version itself is

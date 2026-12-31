@@ -24,7 +24,7 @@ from lib.k8s_roles import role_dirs
 from lib.repo_paths import K8S_ROLES, has_builder
 from lib.tag_kinds import DEFERRED, PRECHECK, VERIFY
 from renderer.renderer_lib import cluster
-from renderer.template_filters.secret_stubs import stub_vars
+from renderer.shadow_diff import stub_vars
 from validate.validate_lib import k8s_schema
 from validate.render_lib import k8s as v
 

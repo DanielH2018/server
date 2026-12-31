@@ -30,7 +30,7 @@ def _render(tree: Path, ciphertext: str) -> Path:
     secrets = tree / "secrets"
     secret_store.value_file(KEY, secrets).write_text(f"{KEY}={ciphertext}\n")
     out = tree / "out"
-    assert homelab_render.cluster(out, [TAG], secrets_dir=secrets) == RENDER_OK
+    assert homelab_render.cluster(out, [TAG], None, secrets_dir=secrets) == RENDER_OK
     return out
 
 

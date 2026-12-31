@@ -58,8 +58,8 @@ def _files(namespaces: list[str | None]) -> dict[str, str]:
 def cases(draw) -> Case:
     tags = sorted(draw(st.sets(st.sampled_from(POOL), min_size=1, max_size=6)))
     applies_last = draw(_subset(tags))
-    # No entry declares an edge onto an applies-last tag, and deps run only to lower-index
-    # tags, so the map is a DAG.
+    # `toposort_containers` refuses an edge onto an applies-last tag, and deps run only to
+    # lower-index tags, so the map is a DAG.
     deps = {
         name: draw(_subset(set(POOL[:i]) - applies_last)) for i, name in enumerate(POOL)
     }

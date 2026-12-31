@@ -14,8 +14,7 @@ the strings they quote. `dump_manifests` lays a document out for a reader of the
 double-quotes the strings it quotes, writes a multi-line string as a `|` block and folds no
 scalar. Every module of `renderer_lib` writes YAML through them, which the
 `renderer-lib-writes-yaml-through-manifest-yaml` census row checks. `dump_manifests` is the
-writer of a role builder's documents (`renderer.builders.role`). libyaml writes all three,
-and `dump_as_flux` alone uses PyYAML's own writer.
+writer of a role builder's documents (`renderer.builders.role`).
 """
 
 import re
@@ -43,23 +42,18 @@ GO_YAML_NON_STRING = re.compile(
 )
 
 
-class _Dumper(yaml.CSafeDumper):
-    pass
-
-
-class _FluxDumper(yaml.SafeDumper):
+class _Dumper(yaml.SafeDumper):
     pass
 
 
 # PyYAML quotes a string whose plain form would resolve to another type, in the style it
 # picks for any such string. Resolving these shapes too is what quotes them, and it leaves
 # the text of every string PyYAML already quoted as it was.
-for _dumper in (_Dumper, _FluxDumper):
-    _dumper.add_implicit_resolver(
-        "tag:yaml.org,2002:float",
-        re.compile(rf"^(?:{GO_YAML_NON_STRING.pattern})$", re.VERBOSE),
-        None,
-    )
+_Dumper.add_implicit_resolver(
+    "tag:yaml.org,2002:float",
+    re.compile(rf"^(?:{GO_YAML_NON_STRING.pattern})$", re.VERBOSE),
+    None,
+)
 
 
 def dump(document: object, *, width: int | None = None) -> str:
@@ -81,9 +75,7 @@ class _ManifestDumper(_Dumper):
     pass
 
 
-def represent_str(
-    dumper: yaml.representer.SafeRepresenter, data: str
-) -> yaml.ScalarNode:
+def represent_str(dumper: yaml.SafeDumper, data: str) -> yaml.ScalarNode:
     """A string as a manifest writes it: a `|` block, a double-quoted scalar or a plain one.
 
     A multi-line string is a block. A string go-yaml would not read as one, such as `8080`
@@ -99,7 +91,6 @@ def represent_str(
 
 
 _ManifestDumper.add_representer(str, represent_str)
-_FluxDumper.add_representer(str, represent_str)
 
 
 def dump_as_flux(document: object) -> str:
@@ -111,10 +102,10 @@ def dump_as_flux(document: object) -> str:
     80 columns. Measured against the pinned flux CLI v2.9.6 on every placement in nine roles'
     renders: the text this returns broke exactly the values `flux build` broke, fold positions
     included. A bump of the flux pin can change the serialiser, and `flux_probe`'s placement
-    cases fail when it does. libyaml's writer was not measured, so `_FluxDumper` is PyYAML's.
+    cases fail when it does.
     """
     return yaml.dump(
-        document, Dumper=_FluxDumper, sort_keys=True, width=80, allow_unicode=True
+        document, Dumper=_ManifestDumper, sort_keys=True, width=80, allow_unicode=True
     )
 
 

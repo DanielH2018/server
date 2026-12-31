@@ -142,7 +142,7 @@ check, and an age it cannot read writes no verdict. It writes `etcd-snapshot-loc
 ## Consequences
 
 **A new block is unlocked until the next sweep.** Nothing locks a version at upload, so a block is
-open to deletion from its upload until the next 08:45 UTC sweep, up to one day. A deletion in that
+open to deletion from its upload until the next 07:30 UTC sweep, up to one day. A deletion in that
 window removes nothing for good: Longhorn's delete only writes a hide marker, and the lifecycle rule
 keeps a hidden version for 7 days.
 

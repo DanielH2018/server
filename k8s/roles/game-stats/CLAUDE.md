@@ -21,7 +21,7 @@ netpol-baseline Loki policy and the claim.
   starts and the exporter's metrics gap for that interval.
 - **Must sort AFTER `loki-homelab`**: `depends_on: [loki-homelab]` on the `containers_list`
   entry, pinned by
-  `tests/deploy/test_deploy_order.py::test_a_documented_ordering_is_declared_on_the_entry`.
+  `tests/deploy/test_k8s_toposort.py::test_documented_pairwise_ordering_survives_an_adversarial_list`.
 - **Scraped by:** observability prometheus, `job_name: valheim-stats`, which finds the pod by its
   `app` label, so the role has no Service. The `port` of this role's `containers_list` entry is
   where `:9420` is defined; the Deployment and the scrape job both read it

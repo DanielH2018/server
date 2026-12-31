@@ -32,7 +32,7 @@ from renderer.renderer_lib.cluster import (
     role_context,
 )
 from renderer.renderer_lib.environment import RenderError, render_file, renderer_env
-from renderer.template_filters.secret_stubs import stub_vars
+from renderer.shadow_diff import stub_vars
 from lib.k8s_roles import SKIP_ROLES, k8s_entries
 from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import DEFERRED

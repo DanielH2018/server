@@ -32,7 +32,7 @@ TIMERS = {
     "longhorn-backup-health": ("homelab-longhorn-backup-health", "*:00/10"),
     "disk-health": ("homelab-disk-health", "*:00/10"),
     "etcd-token-drift": ("homelab-etcd-token-drift", "*-*-* 2:45:00"),
-    "b2-retention": ("homelab-b2-retention", "*-*-* 08:45:00"),
+    "b2-retention": ("homelab-b2-retention", "*-*-* 7:30:00"),
 }
 
 

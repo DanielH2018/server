@@ -8,7 +8,7 @@ import pytest
 from _k8s_render import rendered_tags, tag_renderer
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib.cluster import render_tag
-from renderer.template_filters.secret_stubs import stub_vars
+from renderer.shadow_diff import stub_vars
 
 ROLE = "configarr"
 

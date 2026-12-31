@@ -38,8 +38,8 @@ a public one when `k8s_public_route` is on and the service's entry does not set
 ## Consequences
 
 **IngressRoute is a CRD, so ordering matters.** A route applied before the CRD exists fails. The
-renderer makes every role that renders a Traefik object depend on traefik
-(`scripts/renderer/renderer_lib/ordering.py`).
+renderer makes every routed role depend on traefik
+(`scripts/renderer/template_filters/toposort.py`).
 
 **An `https` route with no `tls:` block never matches.** Traefik treats it as a non-TLS router. It
 applies cleanly, `kubectl get` shows it and Traefik logs nothing, while the request falls through to

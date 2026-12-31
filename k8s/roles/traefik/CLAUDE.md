@@ -1,7 +1,7 @@
 # traefik — the cluster ingress edge
 
-Traefik terminates TLS. Every k8s role that renders a Traefik object depends on it
-(`scripts/renderer/tests/bundle/test_renderer_bundle_ordering.py::test_a_tag_that_renders_a_traefik_object_waits_on_traefik`),
+Traefik terminates TLS. Every routed k8s role depends on it
+(`tests/deploy/test_k8s_toposort.py::test_the_derived_traefik_edge_agrees_with_the_render`),
 and through it on the `traefik-crds` tag (`k8s/roles/traefik-crds/`) that holds the
 IngressRoute/Middleware CRDs those roles' manifests use.
 

@@ -15,7 +15,7 @@ B2's free tier caps both daily transactions and stored bytes.
 | Weekly | B2 (`default`) | 04:30, on the volume's weekday | 2 backups, about a fortnight | a week old |
 | None | | | | |
 
-A trim runs at 06:10 UTC, after both backup windows. The daily lock sweep runs at 08:45 UTC.
+A trim runs at 06:10 UTC, after both backup windows. The daily lock sweep runs at 07:30 UTC.
 
 A volume's `spec.backupTargetName` says which store its backups land in. Restoring an R2 volume
 means selecting the `r2` target, not `default`
@@ -351,7 +351,7 @@ So step 2b is step 2a with `writeFileRetentions` added to the new key's list: on
 rotation. The new key must not hold `bypassGovernance`.
 
 With the key in place, the `homelab-b2-retention` timer on daniel-box stops being blocked at its
-next 08:45 UTC run. To confirm, read its line:
+next 07:30 UTC run. To confirm, read its line:
 
 ```bash
 journalctl -t b2-retention --since today

@@ -1,4 +1,4 @@
-"""`promote.py check-bundle`'s source and host gates, each a clean and flagged pair.
+"""`promote.py check-bundle`'s source, host and no-stub gates, each a clean and flagged pair.
 
 Every fixture bundle publishes bento-pdf with a copy of its rendered routes
 (`_bundle_fixtures.py`), against a fixture inventory and a fixture `secrets/` directory whose
@@ -7,6 +7,7 @@ files are empty, because the gates read the names only.
 Run: uv run pytest scripts/deploy_tools/tests/release/test_bundle_gates.py
 """
 
+import base64
 from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
 
@@ -131,7 +132,7 @@ def test_a_published_tag_the_source_gate_cannot_examine_is_flagged(tmp_path, inp
 @pytest.mark.parametrize(
     "host_domain",
     ["stub-domain", "example.org", "${domain}"],
-    ids=["a secret's stub", "another literal host", "an unsubstituted placeholder"],
+    ids=["a stub-mode render", "another literal host", "an unsubstituted placeholder"],
 )
 def test_a_route_that_ends_in_anything_else_is_flagged(tmp_path, inputs, host_domain):
     out = tmp_path / "out"
@@ -148,6 +149,23 @@ def test_a_published_bento_pdf_with_no_local_route_is_flagged(tmp_path, inputs):
     assert _gates(tmp_path, inputs, files) == [
         "host: IngressRoute/homelab/bento-pdf, the gate's named member while bento-pdf is "
         f"published, holds no Host rule ending in .local.{DOMAIN}"
+    ]
+
+
+SECRET = CONFIGMAP.replace("ConfigMap", "Secret")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        CONFIGMAP.format(value="stub-domain"),
+        SECRET.format(value=base64.b64encode(b"stub-domain").decode()),
+    ],
+    ids=["plain in a ConfigMap", "base64 in a Secret"],
+)
+def test_a_stub_value_is_flagged(tmp_path, inputs, text):
+    assert _gates(tmp_path, inputs, _bento({"value.yaml": text})) == [
+        "no-stub: cluster/bento-pdf/value.yaml holds the stub value stub-domain"
     ]
 
 

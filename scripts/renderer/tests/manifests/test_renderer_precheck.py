@@ -51,6 +51,7 @@ def test_a_rendered_precheck_directory_applies_before_its_tag_and_passes_check_b
     code = homelab_render.cluster(
         out,
         [TAG],
+        None,
         render=lambda tags, keys: render_placeholders(tags, keys, roles=roles),
         vendored=roles,
     )

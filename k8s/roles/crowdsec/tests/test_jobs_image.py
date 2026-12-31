@@ -47,7 +47,7 @@ from _k8s_render import render_role_template, rendered_role_docs
 from lib import yaml_fast
 from lib.json_types import as_object_list
 from renderer.renderer_lib.images import render_images
-from renderer.template_filters.secret_stubs import stub_vars
+from renderer.shadow_diff import stub_vars
 
 # `JOB_LOG_PROPERTY` of k8s/conftest.py, whose summary hook prints a passed leg's text.
 JOB_LOG_PROPERTY = "job_log"

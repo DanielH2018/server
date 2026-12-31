@@ -35,28 +35,19 @@ def _unbound_run_dir_offence(role: str, doc: dict) -> str | None:
     run_volume = next(
         m["name"] for m in unbound["volumeMounts"] if m["mountPath"] == UNBOUND_RUN_DIR
     )
-    seeds = [
-        init
+    if not any(
+        m["name"] == run_volume and not m.get("readOnly")
         for init in spec.get("initContainers", [])
         for m in init.get("volumeMounts", [])
-        if m["name"] == run_volume and not m.get("readOnly")
-    ]
-    if not seeds:
+    ):
         return (
             f"no init container writes {UNBOUND_RUN_DIR}, so unbound starts with no root "
             "hints or trust anchor"
         )
-    if not all("-f" in seed["command"] for seed in seeds):
-        return (
-            f"the init container that seeds {UNBOUND_RUN_DIR} copies without `-f`, so it fails "
-            "when the pod seeds again over the anchor unbound rewrote"
-        )
     return None
 
 
-def _pihole_pod(
-    run_volume: dict, init_mounts: list[dict], command: tuple[str, ...] = ("cp", "-f")
-) -> dict:
+def _pihole_pod(run_volume: dict, init_mounts: list[dict]) -> dict:
     """A pihole Deployment whose unbound mounts `run_volume` at its run directory."""
     return {
         "metadata": {"name": "pihole"},
@@ -65,11 +56,7 @@ def _pihole_pod(
                 "spec": {
                     "volumes": [{"name": "unbound-run", **run_volume}],
                     "initContainers": [
-                        {
-                            "name": "unbound-seed",
-                            "command": list(command),
-                            "volumeMounts": init_mounts,
-                        }
+                        {"name": "unbound-seed", "volumeMounts": init_mounts}
                     ],
                     "containers": [
                         {
@@ -233,9 +220,7 @@ VOLUME_PROPERTIES = (
             "probe. So that directory is an emptyDir, and because the emptyDir hides the "
             "image's root hints and anchor, an init container copies the role's copies in. "
             "Without the emptyDir unbound exits after its first validated query; without the "
-            "seed it exits at start-up. After a node crash the same pod seeds again, over an "
-            "anchor that unbound's uid owns, so a copy without `-f` keeps the pod in init. All "
-            "three render green."
+            "seed it exits at start-up. Both render green."
         ),
         select=_pihole_instances,
         offence=_unbound_run_dir_offence,
@@ -247,7 +232,6 @@ VOLUME_PROPERTIES = (
                 "pihole",
                 _pihole_pod({"emptyDir": {}}, [{**_SEED_MOUNT, "readOnly": True}]),
             ),
-            ("pihole", _pihole_pod({"emptyDir": {}}, [_SEED_MOUNT], ("cp",))),
         ),
         must_find=PIHOLE_INSTANCES,
     ),

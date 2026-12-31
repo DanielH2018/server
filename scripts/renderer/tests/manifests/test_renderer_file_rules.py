@@ -3,7 +3,7 @@
 Those are the shared defaults, the labelling wrapper, the claim files and the deferred
 directory. One role stands for each rule: littlelink is prune-armed and takes both shared
 defaults, authelia opts out of the prune label, pihole defers its second instance, and karakeep
-declares two claims. Each render reads the real tree, with a stub for each secret.
+declares two claims. Each render reads the real tree and a fresh stub file.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_file_rules.py
 """
@@ -13,15 +13,18 @@ import pytest
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.tag_kinds import DEFERRED
+from renderer import shadow_diff
 from renderer.renderer_lib import cluster
-from renderer.template_filters.secret_stubs import stub_vars
+from renderer.renderer_lib.context import load_stubs
 
 ROLE_LABEL = "homelab/role"
 
 
 @pytest.fixture(scope="module")
-def stubs():
-    return stub_vars()
+def stubs(tmp_path_factory):
+    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
+    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
+    return load_stubs(path)
 
 
 def _docs(text: str) -> list[dict]:

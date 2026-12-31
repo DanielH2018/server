@@ -130,7 +130,7 @@ def built_manifest_texts(role_dir: Path) -> tuple[str, ...]:
     """
     from renderer.builders import role as builder
     from renderer.renderer_lib.cluster import role_context
-    from renderer.template_filters.secret_stubs import stub_vars
+    from renderer.shadow_diff import stub_vars
 
     latest = defaultdict(lambda: "latest")
     ctx = role_context(role_dir.name, stub_vars(), latest, role_dir.parent)

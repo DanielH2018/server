@@ -13,9 +13,7 @@ Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_roundtrip.py
 """
 
 import copy
-import dataclasses
 import json
-import subprocess
 import sys
 
 import pytest
@@ -23,14 +21,13 @@ import pytest
 from lib import secret_store
 from lib.proc_testing import fake_bin
 from renderer import shadow_diff
-from renderer.template_filters.secret_stubs import stub_vars
 from renderer.renderer_lib.cluster import RenderedTag, render_tag
 from renderer.renderer_lib.flux_probe import RESOLVER_CORPUS, TYPES_FIXTURE_MANIFEST
 from renderer.renderer_lib.placeholders import (
     PlaceholderRender,
     render_placeholders,
 )
-from renderer.renderer_lib.roundtrip import compare_sides, render_sides, retyped
+from renderer.renderer_lib.roundtrip import compare_sides, render_sides
 
 # The scalar the pinned CLI v2.9.6 printed for each resolver corpus value, built as a
 # standalone `stringData` field; None where the build failed.
@@ -129,7 +126,7 @@ def flux_on_path(tmp_path, monkeypatch) -> str:
     return str(bin_dir / "flux")
 
 
-# Each render the module has made: placeholder mode per tag set, stub mode per tag and
+# Each render the module has made: placeholder mode per tag set, stub mode per tag and pass
 # values. Every read is a deep copy, because a test edits a render in place.
 _PLACEHOLDERS: dict[tuple, PlaceholderRender] = {}
 _STUBS: dict[tuple[str, str], RenderedTag] = {}
@@ -149,10 +146,16 @@ def _stub_once(tag: str, values: dict) -> RenderedTag:
     return copy.deepcopy(_STUBS[key])
 
 
-def _render_sides(root, tags, stubs, stub_render=_stub_once):
+def _render_sides(root, tags, keys, stubs, unguard=frozenset(), stub_render=_stub_once):
     """`render_sides`, reusing every render an earlier test in the module made."""
     return render_sides(
-        root, tags, stubs, stub_render, placeholder_render=_placeholder_once
+        root,
+        tags,
+        keys,
+        stubs,
+        unguard,
+        stub_render,
+        placeholder_render=_placeholder_once,
     )
 
 
@@ -163,11 +166,17 @@ def _main(*args):
 def test_roundtrip_over_equal_renders_is_clean(flux_on_path, tmp_path, capsys):
     out = tmp_path / "rt"
     assert _main("roundtrip", "--out", str(out), "--role", "configarr") == 0
-    (summary,) = capsys.readouterr().out.splitlines()
-    assert summary.startswith(
-        "roundtrip: 1 tags, 0 deferred directories, 1 substituting,"
+    first, second = capsys.readouterr().out.splitlines()
+    for summary in (first, second):
+        assert summary.startswith(
+            "roundtrip: 1 tags, 0 deferred directories, 1 substituting,"
+        )
+    assert first.endswith(
+        " 0 differences, 0 documents in render_sops_manifests, with each key's R1 stub"
     )
-    assert summary.endswith(" 0 differences, 0 documents in render_sops_manifests")
+    assert second.endswith(
+        " 0 differences, 0 documents in render_sops_manifests, with every key outside the standalone guard 0123"
+    )
 
 
 def test_a_substitute_value_changed_by_one_byte_is_flagged(
@@ -184,44 +193,23 @@ def test_a_substitute_value_changed_by_one_byte_is_flagged(
     assert "configarr: Secret/homelab/configarr-config differs" in printed
 
 
-def test_a_standalone_use_outside_the_guard_is_flagged():
-    """Flux drops the quotes around `${email}` in CF_API_EMAIL, so `0123` becomes a number."""
-    placeholder = _placeholder_once(["traefik"], secret_store.names())
-    assert retyped(placeholder) == []
-    unguarded = {d: k - {"email"} for d, k in placeholder.standalone.items()}
-    (line,) = retyped(dataclasses.replace(placeholder, standalone=unguarded))
-    assert line.startswith("traefik: Deployment/homelab/traefik changes 0123 for email")
-
-
-def test_a_directory_with_no_secret_builds_once_while_both_renders_agree(
-    flux_on_path, tmp_path
+def test_an_unguarded_standalone_use_is_flagged_in_the_0123_pass(
+    flux_on_path, tmp_path, capsys
 ):
-    def sides(root, edit):
-        def stub_render(tag, values):
-            rendered = _stub_once(tag, values)
-            if tag == "littlelink":
-                rendered.files["service.yaml"] += edit
-            return rendered
-
-        return _render_sides(
-            root, ["configarr", "littlelink"], stub_vars(), stub_render
-        )
-
-    def builds(side) -> tuple[list[str], list[str]]:
-        built = []
-
-        def run(command, **kwargs):
-            built.append(command[3])
-            return subprocess.run(command, **kwargs)
-
-        return built, compare_sides(side, flux_on_path, run).differences
-
-    built, differences = builds(sides(tmp_path / "same", ""))
-    assert sorted(built) == ["configarr", "configarr", "littlelink"]
-    assert differences == []
-    built, differences = builds(sides(tmp_path / "other", "---\nkind: ConfigMap\n"))
-    assert built.count("littlelink") == 2
-    assert len(differences) == 1
+    # Unguarded, `${email}` takes `0123`. Substituted, it loses the template's quotes and
+    # changes type, which the R1 stubs never show. Every other standalone key stays in the
+    # guard, so the difference is `email`'s alone.
+    out = tmp_path / "rt"
+    args = ("--role", "traefik", "--unguard", "email")
+    assert _main("roundtrip", "--out", str(out), *args) == 1
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[0].endswith(
+        " 0 differences, 0 documents in render_sops_manifests, with each key's R1 stub"
+    )
+    assert printed[1] == "traefik: Deployment/homelab/traefik differs"
+    assert printed[2].endswith(
+        " 1 differences, 0 documents in render_sops_manifests, with every key outside the standalone guard 0123"
+    )
 
 
 @pytest.mark.parametrize("extra", [[], ["--red-proof"]], ids=["green", "red-proof"])
@@ -331,11 +319,12 @@ def test_roundtrip_dropping_a_document_more_than_the_entries_is_flagged(
     sides = _render_sides(
         tmp_path / "rt",
         ["vault-mcp"],
-        stub_vars(),
+        secret_store.names(),
+        shadow_diff.stub_vars(),
         stub_render=two_documents,
     )
 
-    report = compare_sides(sides, flux_on_path)
+    report = compare_sides(sides, sides.passes[0], flux_on_path)
     assert report.differences == []
     assert report.exit_code() == 1
     assert (

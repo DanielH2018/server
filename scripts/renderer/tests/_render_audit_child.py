@@ -1,8 +1,8 @@
 """The subprocess of R1's determinism check: an audit hook, then one render or one fixture step.
 
 `_render_audit.py` runs this file once per render. Before it imports the renderer, it installs
-an audit hook. The hook ends the process on any `open` outside the repo, the output directory
-and the interpreter's own prefixes and import path, on any `socket.connect`, and on any program
+an audit hook. The hook ends the process on any `open` outside the repo, the output directory,
+the stub file and the interpreter's own prefixes and import path, on any `socket.connect`, and on any program
 start. The hook lives in a subprocess because Python cannot remove an audit hook, and one
 installed in an xdist worker would outlive the test. The `render` step sets
 `sys.modules['ansible'] = None` first, so every tag renders with ansible-core unimportable (R4's
@@ -119,7 +119,7 @@ def _main(spec: dict) -> int:
     sys.modules["ansible"] = None  # pyright: ignore[reportArgumentType]
     from renderer import homelab_render
 
-    return homelab_render.cluster(Path(spec["out"]), spec["tags"])
+    return homelab_render.cluster(Path(spec["out"]), spec["tags"], Path(spec["stubs"]))
 
 
 if __name__ == "__main__":

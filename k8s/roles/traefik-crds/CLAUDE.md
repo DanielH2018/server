@@ -3,8 +3,8 @@
 The IngressRoute, Middleware, TLSOption and the rest of upstream Traefik's
 CustomResourceDefinitions (`k8s/roles/traefik-crds/files/upstream/kubernetes-crd-definition-v1.yml`).
 traefik's Kustomization depends on this tag (its `depends_on` in `k8s/services.yml`), and
-every role that renders a Traefik object reaches the CRDs through its edge to `traefik`
-(`scripts/renderer/tests/bundle/test_renderer_bundle_ordering.py::test_a_tag_that_renders_a_traefik_object_waits_on_traefik`).
+every routed role reaches the CRDs through its edge to `traefik`
+(`tests/deploy/test_k8s_toposort.py::test_the_derived_traefik_edge_agrees_with_the_render`).
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->

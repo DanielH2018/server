@@ -121,7 +121,7 @@ The last stages of
 - **The monitors that read from here:** the ruler's own rules. The host crons'
   `status=` lines land here too, as the local record of each verdict.
 - Flux applies this tag only after the traefik Kustomization is Ready
-  (`scripts/renderer/renderer_lib/ordering.py:kustomization_edges`). The Loki Deployment is
+  (`scripts/renderer/template_filters/toposort.py:_entry_is_routed`). The Loki Deployment is
   `Recreate` (`k8s/roles/loki-homelab/builder.py:deployment`), so a change that rolls it takes log
   queries, pushes and the ruler down briefly.
 

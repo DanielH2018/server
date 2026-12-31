@@ -98,7 +98,7 @@ def test_an_output_rule_member_removed_from_the_fleet_is_flagged(
 def test_a_render_with_a_violation_exits_1_and_writes_nothing(tmp_path, capsys):
     # The check's verdict reaches `cluster`: a failing report exits 1 before any write.
     out = tmp_path / "out"
-    code = homelab_render.cluster(out, ["bento-pdf"], _one_document("ConfigMap"))
+    code = homelab_render.cluster(out, ["bento-pdf"], None, _one_document("ConfigMap"))
     assert code == 1
     err = capsys.readouterr().err
     violation = Violation(CONFINED_TO_SECRET, "bento-pdf", "f.yaml", "ConfigMap/c", KEY)

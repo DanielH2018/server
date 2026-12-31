@@ -10,7 +10,7 @@ from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from lib.repo_paths import HOST_LIB_FILES
 from renderer.renderer_lib import cluster
-from renderer.template_filters.secret_stubs import stub_vars
+from renderer.shadow_diff import stub_vars
 
 
 def render_role(tag: str, overrides: Mapping | None = None) -> cluster.RenderedTag:

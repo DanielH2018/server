@@ -248,6 +248,7 @@ def test_a_rendered_verify_directory_passes_check_bundle_only_for_its_role(
     code = homelab_render.cluster(
         out,
         ["littlelink"],
+        None,
         render=lambda tags, keys: render_placeholders(tags, keys, roles=roles),
         vendored=roles,
     )

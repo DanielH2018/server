@@ -1,5 +1,8 @@
 """Placeholder mode: each secret reference renders as Flux's `${<key>}` (target slice R2).
 
+`cluster` without `--secret-stubs` renders in placeholder mode, and with it in stub mode, R1's
+shadow mode. `select_mode` makes that call, and no other flag does (C1 *Modes*).
+
 A placeholder cannot be emitted before the escape, because the escape would escape it too. A
 render therefore runs in three passes:
 
@@ -26,13 +29,14 @@ sets.
 
 A template a role lists in the defaults variable `render_sops_manifests` renders a Secret of a
 multi-line key, which no placeholder can carry. Placeholder mode emits no document for it, and
-drops it before pass 2, so its key counts in no key set and no standalone set.
-`PlaceholderRender.sops_manifests` keeps each dropped file's sentinel render for the
+drops it before pass 2, so its key counts in no key set and no standalone set. Stub mode still
+renders it. `PlaceholderRender.sops_manifests` keeps each dropped file's sentinel render for the
 `sops-manifest-entries` check in `sops_entries.py`.
 
 `docs/deploy/homelab-render.md` is the operator's page.
 """
 
+import enum
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -98,6 +102,18 @@ def exclude_sops_manifests(
     return replace(rendered, files=kept), dropped
 
 
+class Mode(enum.Enum):
+    """The two render modes of `cluster`."""
+
+    STUB = "stub"
+    PLACEHOLDER = "placeholder"
+
+
+def select_mode(secret_stubs: Path | None) -> Mode:
+    """Stub mode when a stub file is passed, placeholder mode when none is (C1 *Modes*)."""
+    return Mode.PLACEHOLDER if secret_stubs is None else Mode.STUB
+
+
 def sentinel(key: str) -> str:
     """The sentinel that stands in for secret key `key` until pass 3."""
     return f"{SENTINEL_PREFIX}{key}{SENTINEL_SUFFIX}"
@@ -113,7 +129,7 @@ def sentinel_key(text: str) -> str | None:
 def placeholder_vars(keys: Iterable[str]) -> dict[str, object]:
     """The overrides of a placeholder render: each key's sentinel.
 
-    No template reads a live fact, so a placeholder render pins none.
+    No template reads a live fact, so a placeholder render, like the stub file, pins none.
     """
     return {key: sentinel(key) for key in keys}
 

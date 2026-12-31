@@ -10,9 +10,7 @@ import pytest
 from validate import render_diff_gates as gate
 
 
-def test_the_snapshot_sets_the_revision_by_env_and_passes_no_flag(
-    tmp_path, monkeypatch
-):
+def test_the_snapshot_sets_the_revision_by_env_and_passes_no_flag(monkeypatch):
     seen = {}
 
     def fake_run(cmd, **kwargs):
@@ -21,6 +19,6 @@ def test_the_snapshot_sets_the_revision_by_env_and_passes_no_flag(
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     with pytest.raises(gate.RenderFailed):
-        gate.snapshot(gate.REPO, tmp_path, roles=["bento-pdf"])
+        gate.snapshot(gate.REPO, roles=["bento-pdf"])
     assert "--revision" not in seen["cmd"]
     assert seen["env"]["HOMELAB_RENDER_REVISION"] == "0" * 40

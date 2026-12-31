@@ -23,6 +23,7 @@ from lib.json_types import as_object
 from renderer import homelab_render
 from renderer.renderer_lib import cluster, images, placeholders
 from renderer.renderer_lib.environment import RenderError
+from renderer.shadow_diff import stub_file_text
 
 # The images k8s/image-builder builds.
 BUILT_IMAGES = frozenset(
@@ -55,6 +56,7 @@ def out(tmp_path_factory):
     code = homelab_render.cluster(
         out,
         [*images.builder_roles(), "littlelink"],
+        None,
     )
     assert code == RENDER_OK
     return out
@@ -198,7 +200,7 @@ def test_an_images_directory_left_by_an_earlier_render_is_flagged(tmp_path):
     out = tmp_path / "out"
     (out / images.IMAGES_DIR).mkdir(parents=True)
     (out / images.TAGS_FILE).write_text("{}\n")
-    assert homelab_render.cluster(out, ["speedtest"]) == RENDER_REFUSED
+    assert homelab_render.cluster(out, ["speedtest"], None) == RENDER_REFUSED
     assert not (out / "cluster").exists()
 
 
@@ -213,7 +215,7 @@ def _edited_render(edit):
 
 def _refused_writing_nothing(tmp_path, edit) -> None:
     out = tmp_path / "out"
-    code = homelab_render.cluster(out, ["nut"], render=_edited_render(edit))
+    code = homelab_render.cluster(out, ["nut"], None, render=_edited_render(edit))
     assert code == RENDER_FAILED
     assert not out.exists() or not any(out.iterdir())
 
@@ -238,6 +240,20 @@ def test_a_render_whose_kustomization_reaches_images_writes_nothing(tmp_path):
         return replace(result, tags=[replace(tag, files=files)])
 
     _refused_writing_nothing(tmp_path, reach)
+
+
+def test_a_stub_render_points_a_flux_owned_consumer_at_ghcr_as_placeholder_mode_does(
+    out, tmp_path
+):
+    stubs = tmp_path / "stubs.yml"
+    stubs.write_text(stub_file_text())
+    code = homelab_render.cluster(tmp_path / "out", [OWNED], stubs)
+    assert code == RENDER_OK
+    path = f"cluster/{OWNED}/deployment.yaml"
+    container = _container(tmp_path / "out" / path, OWNED)
+    assert container["image"] == f"ghcr.io/danielh2018/{OWNED}:{_tags(out)[OWNED]}"
+    assert container["imagePullPolicy"] == "IfNotPresent"
+    assert (tmp_path / "out" / path).read_text() == (out / path).read_text()
 
 
 DIGEST = "sha256:" + "ab" * 32

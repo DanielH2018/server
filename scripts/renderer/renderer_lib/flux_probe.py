@@ -67,7 +67,7 @@ PLAIN_CASES = {"literal-reference": ("${HOME}", "${HOME}")}
 RED_PROOF_KEY = "red-proof-absent"
 
 # Flux substitutes into an already serialised resource without the template's quotes, so `0123`
-# returns as int 83 and `true` as bool. `roundtrip.retyped` exists for this; a pin bump
+# returns as int 83 and `true` as bool. The round trip's second pass exists for this; a pin bump
 # that keeps the quotes fails here.
 EXPECTED_TYPES: dict[str, str | None] = {"0123": "int", "true": "bool"}
 

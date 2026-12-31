@@ -18,8 +18,9 @@ import observability_verify
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
+from renderer import shadow_diff
 from renderer.renderer_lib import cluster
-from renderer.template_filters.secret_stubs import stub_vars
+from renderer.renderer_lib.context import load_stubs
 from lib.tag_kinds import VERIFY
 
 TAG = "observability"
@@ -98,8 +99,10 @@ def test_one_passing_read_before_the_result_is_recorded_is_not_enough():
 
 
 @pytest.fixture(scope="module")
-def stubs():
-    return stub_vars()
+def stubs(tmp_path_factory):
+    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
+    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
+    return load_stubs(path)
 
 
 def _flipped_copy(roles: Path, stubs, edit: bool = False) -> cluster.RenderedTag:
