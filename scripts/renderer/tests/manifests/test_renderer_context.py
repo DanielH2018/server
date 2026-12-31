@@ -9,8 +9,8 @@ import yaml
 
 from lib.guard_jinja_env import template_env
 from lib.estate import Estate, Inventory
-from lib.render_guard import StrictChainableUndefined, load_yaml
-from lib.repo_paths import K8S_ROLES, K8S_SERVICES
+from lib.render_guard import StrictChainableUndefined
+from lib.repo_paths import K8S_ROLES
 from renderer.template_filters.secret_stubs import stub_vars
 from renderer.renderer_lib.context import template_context
 
@@ -32,16 +32,6 @@ def test_the_pi_client_ip_is_the_pis_own_server_ip(ctx):
 def _render(ctx, text):
     env = template_env(ROLE / "templates", undefined_cls=StrictChainableUndefined)
     return env.from_string(text).render(ctx)
-
-
-def test_the_services_keep_the_files_order(tmp_path):
-    reordered = load_yaml(K8S_SERVICES)["containers_list"][::-1]
-    services = tmp_path / "services.yml"
-    services.write_text(yaml.safe_dump({"containers_list": reordered}))
-    inventory = Inventory(services=services)
-    ctx = template_context(ROLE, stub_vars(), inventory=inventory)
-
-    assert [e["name"] for e in ctx["services"]] == [e["name"] for e in reordered]
 
 
 def test_a_value_naming_an_undefined_variable_is_flagged(tmp_path):

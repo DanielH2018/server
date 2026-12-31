@@ -32,7 +32,12 @@ TAG = "n8n"
 @pytest.fixture(scope="module")
 def rendered(tmp_path_factory):
     out = tmp_path_factory.mktemp("prepull") / "out"
-    assert homelab_render.cluster(out, [TAG], ordering=Ordering) == RENDER_OK
+    assert (
+        homelab_render.cluster(
+            out, [TAG], ordering=lambda: Ordering(deps={"traefik": []})
+        )
+        == RENDER_OK
+    )
     return out
 
 
@@ -51,7 +56,12 @@ def _depends(doc: dict) -> list[str]:
 def test_the_tag_waits_on_its_prepull_and_its_snapshot_side_by_side(rendered):
     docs = _kustomizations(rendered)
     assert {f"{TAG}-snapshot", f"{TAG}-prepull"} <= docs.keys()
-    assert _depends(docs[TAG]) == ["cluster-vars", f"{TAG}-prepull", f"{TAG}-snapshot"]
+    assert _depends(docs[TAG]) == [
+        "cluster-vars",
+        f"{TAG}-prepull",
+        f"{TAG}-snapshot",
+        "traefik",
+    ]
     # Siblings, never a chain, so the critical path is the longer of the two.
     assert f"{TAG}-prepull" not in _depends(docs[f"{TAG}-snapshot"])
     assert f"{TAG}-snapshot" not in _depends(docs[f"{TAG}-prepull"])

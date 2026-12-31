@@ -38,7 +38,9 @@ def _render(tmp_path, tag: str, upstream: list[str]):
     code = homelab_render.cluster(
         out,
         [tag],
-        ordering=lambda: Ordering(deps={tag: upstream} | {u: [] for u in upstream}),
+        ordering=lambda: Ordering(
+            deps={tag: upstream} | {u: [] for u in (*upstream, "traefik")}
+        ),
     )
     assert code == RENDER_OK
     return out

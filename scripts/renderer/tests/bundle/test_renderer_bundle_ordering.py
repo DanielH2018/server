@@ -46,7 +46,11 @@ def test_the_render_refuses_a_cycle_and_writes_nothing(tmp_path, capsys):
         out,
         tags,
         ordering=lambda: Ordering(
-            deps={"bento-pdf": ["littlelink"], "littlelink": ["bento-pdf"]}
+            deps={
+                "bento-pdf": ["littlelink"],
+                "littlelink": ["bento-pdf"],
+                "traefik": [],
+            }
         ),
     )
     assert code == RENDER_REFUSED
