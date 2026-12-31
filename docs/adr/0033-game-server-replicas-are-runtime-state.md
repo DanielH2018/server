@@ -76,8 +76,9 @@ the count survives the cutover.
   whatever the count, so `ScrapeTargetDown` and `ScrapeTargetFlapping` for those jobs read the live
   replica count and stay quiet while kube-state-metrics reports 0.
 - **A game that cannot stay up can be blocked from starting.** The panel refused to start Terraria
-  until it retired. [Restoring the Terraria server](../services/games/terraria-restore.md) holds the
-  repro and the checklist that lift the block.
+  until it retired. The server crashed whenever a connection opened and closed without a handshake,
+  and version 1.4.5.8 still did. The test and the checklist are in git:
+  `git log -p -- '*/terraria-restore.md'`.
 - **The identity lives in the deploy-ui tag, not cluster-base.** A rebuilt cluster applies
   cluster-base before anything creates `homelab`, so a `homelab` object there would stall the
   bring-up. The deploy-ui tag prunes, so removing the identity from the render deletes it.
