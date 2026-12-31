@@ -56,7 +56,7 @@ Healthchecks.io when a DAG did not pass yesterday.
   rise from its last value before the day. It never uses PromQL's `increase()`, which drops every
   new session's first export. The series merge `without (instance)`, because a restarted collector
   re-exports each live session under a new `instance`. The baseline looks back eight days, past the
-  collector's 168h `metric_expiration`. A day loads only once Prometheus holds those eight days, so
+  collector's 25h `metric_expiration`. A day loads only once Prometheus holds those eight days, so
   the DAG backfills about two weeks, not three.
 - **`claude_decisions_rollup`** loads `claude.decision_daily` and `claude.tool_result_daily` from
   observability's Loki, which its task pods reach through netpol-baseline's `loki-callers`. The CLI
