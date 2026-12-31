@@ -48,14 +48,6 @@ that selects it. A live row that the probe's own checkout lacks reads `not in th
 because that checkout's rules file predates the row
 (`scripts/diagnostics/probe_lib/monitor_checks.py:report`).
 
-## The Alloy k8s pod streams have no `app` label, so a fail-open arm reads a wrong selector as health
-
-A selector written from the `-l app=`
-habit matches nothing and a fail-open arm reads that as health.
-`tests/_loki_streams.py:LOKI_STREAM_LABELS` and
-`k8s/roles/monitor-bridge/tests/check_bodies/test_check_loki.py::test_loki_selectors_use_real_stream_labels`
-pin the vocabulary.
-
 ## Read a `kubectl logs --timestamps` prefix as UTC, because the runtime stamps the log lines
 
 The runtime stamps the log lines, not `bridge.common.log`
@@ -98,8 +90,7 @@ Three conventions hold across all of them:
   own configuration
   (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_domain_registration.py::test_an_empty_url_disables_the_check_without_a_read`).
 - An unreachable source pages through `k8s/roles/monitor-bridge/files/check.py:_evaluate` unless
-  the check fails open at a `DECIDED:` marker, as
-  `k8s/roles/monitor-bridge/files/checks/service.py:check_maintainerr` does.
+  the check fails open at a `DECIDED:` marker.
 - Every threshold and window is an env var in `templates/config/env.yaml.j2`; read the
   template, not the constant
   (`k8s/roles/monitor-bridge/tests/bridge_core/test_config_reads_the_rendered_env.py::test_no_rendered_key_carries_a_second_default_in_python`).

@@ -3,4 +3,4 @@
 |---|---|---|---|
 | `b2_reachable` | `b2_reachable` gate, which suppresses them | 1 | `b2_storage` |
 | `wan_reachable` | `wan_reachable` gate, which suppresses them | 7 | `discord`, `r2_usage`, `cloudflare_ips_drift`, `healthchecks_drift`, `domain_registration`, `dotfiles_mac_test`, `uptime_robot_monitors` |
-| ungated | nothing | 5 | `n8n`, `arr_queue`, `maintainerr`, `ha_trusted_proxies`, `ha_repairs` |
+| ungated | nothing | 4 | `n8n`, `arr_queue`, `ha_trusted_proxies`, `ha_repairs` |

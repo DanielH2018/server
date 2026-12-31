@@ -139,7 +139,7 @@ groups:
       # NO `for:`: Prometheus does not carry an activation across a restart, so the age is read from
       # stored ALERTS samples against the Watchdog's.
       # Shadow and drill alerts and `escalate: "false"` rules never escalate.
-      # The second arm raises six warnings of loki-homelab's ruler, which writes no ALERTS. It
+      # The second arm raises seven warnings of loki-homelab's ruler, which writes no ALERTS. It
       # names each one: none has a `for:`, so a Loki restart does not start its age again. Their
       # history is `homelab_log_alert`, one sample for each scrape of monitor-bridge, so the age is
       # read against that job's `up`, and minutes with monitor-bridge down do not count.
@@ -158,11 +158,11 @@ groups:
               )
               or
               max without (alertstate, instance, job) (
-                homelab_log_alert{alertname=~"LokiSecurityLogSilent|TftAssistantCrawlFailing|KarakeepTaggingFailing|ConfigarrSyncLoggedError|CloudflareDdnsUpdateFailing|CloudflareDdnsUpdateSilent"}
+                homelab_log_alert{alertname=~"LokiSecurityLogSilent|TftAssistantCrawlFailing|KarakeepTaggingFailing|ConfigarrSyncLoggedError|CloudflareDdnsUpdateFailing|CloudflareDdnsUpdateSilent|MaintainerrErrorsFound"}
                 and
-                last_over_time(homelab_log_alert{alertname=~"LokiSecurityLogSilent|TftAssistantCrawlFailing|KarakeepTaggingFailing|ConfigarrSyncLoggedError|CloudflareDdnsUpdateFailing|CloudflareDdnsUpdateSilent"}[1h] offset 48h)
+                last_over_time(homelab_log_alert{alertname=~"LokiSecurityLogSilent|TftAssistantCrawlFailing|KarakeepTaggingFailing|ConfigarrSyncLoggedError|CloudflareDdnsUpdateFailing|CloudflareDdnsUpdateSilent|MaintainerrErrorsFound"}[1h] offset 48h)
                 and
-                count_over_time(homelab_log_alert{alertname=~"LokiSecurityLogSilent|TftAssistantCrawlFailing|KarakeepTaggingFailing|ConfigarrSyncLoggedError|CloudflareDdnsUpdateFailing|CloudflareDdnsUpdateSilent"}[48h])
+                count_over_time(homelab_log_alert{alertname=~"LokiSecurityLogSilent|TftAssistantCrawlFailing|KarakeepTaggingFailing|ConfigarrSyncLoggedError|CloudflareDdnsUpdateFailing|CloudflareDdnsUpdateSilent|MaintainerrErrorsFound"}[48h])
                 >= on() group_left()
                 0.95 * sum(sum_over_time(up{job="monitor-bridge"}[48h]))
               ),

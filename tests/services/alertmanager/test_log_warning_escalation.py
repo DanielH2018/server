@@ -31,6 +31,7 @@ NAMED = {
     "ConfigarrSyncLoggedError",
     "CloudflareDdnsUpdateFailing",
     "CloudflareDdnsUpdateSilent",
+    "MaintainerrErrorsFound",
 }
 RANGE = re.compile(r"\[(\d+)([mh])\]")
 

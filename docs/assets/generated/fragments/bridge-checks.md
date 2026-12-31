@@ -3,7 +3,6 @@
 |---|---|---|---|
 | `n8n` | none |  |  |
 | `arr_queue` | none |  |  |
-| `maintainerr` | none |  |  |
 | `ha_trusted_proxies` | none |  |  |
 | `ha_repairs` | none |  |  |
 | `discord` | `wan_reachable` | yes | `monitoring/alerting/alert-runbooks` |

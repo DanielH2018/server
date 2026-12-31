@@ -130,9 +130,9 @@ loki.process "pods" {
   // TOUCH CROWDSEC: its agent sidecar tails the access.log file directly, and this stage reads the
   // access-log-rotate sidecar's STDOUT copy.
   //
-  // Authelia's two login endpoints are KEPT whatever their status, so a completed login is on
-  // record. RE2 has no negative lookahead, so a negated line filter on the routine drop's selector
-  // excludes them.
+  // Authelia's two login endpoints and its consent endpoint are KEPT whatever their status, so a
+  // completed login or a given consent is on record. RE2 has no negative lookahead, so a negated
+  // line filter on the routine drop's selector excludes them.
   //
   // A person's 302 is KEPT, because Authelia redirects are the cheapest evidence of an auth
   // loop. A 302 from a pod address is dropped: it is blackbox-exporter probing an SSO-gated name.
@@ -146,7 +146,7 @@ loki.process "pods" {
   // The counter this bumps is loki_process_dropped_lines_total, NOT the
   // loki_write_dropped_entries_total that LogShipperDroppingEntries reads.
   stage.match {
-    selector = "{container=\"access-log-rotate\"} !~ \"RequestPath.:./api/(firstfactor|secondfactor)\""
+    selector = "{container=\"access-log-rotate\"} !~ \"RequestPath.:./api/(firstfactor|secondfactor|oidc/consent)\""
     stage.drop {
       expression          = "\"DownstreamStatus\":(200|204|304),.*\"Duration\":[0-9]{1,9},"
       drop_counter_reason = "traefik_routine_access_log"

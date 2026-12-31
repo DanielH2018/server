@@ -46,10 +46,6 @@ class Sources:
         """The first series' value of an instant PromQL query, or None when the vector is empty."""
         return bridge.net.prom_scalar(self.cfg, promql, opener=self.opener)
 
-    def loki_count(self, selector: str, window: str) -> float | None:
-        """Total log lines for `selector` over `window`, or None when no stream matches."""
-        return bridge.net.loki_count(self.cfg, selector, window, opener=self.opener)
-
     def get_json(self, url: str, headers: dict[str, str] | None = None) -> JsonValue:
         """GET `url` and parse the JSON body. An HTTPError is re-raised with its `code` intact."""
         return bridge.net._get_json(url, headers, opener=self.opener)

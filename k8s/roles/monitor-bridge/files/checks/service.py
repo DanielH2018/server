@@ -1,6 +1,6 @@
 """Service checks for monitor-bridge.
 
-Covers n8n, the *arrs and Maintainerr.
+Covers n8n and the *arrs.
 
 Slice 7 of the check.py split. Reads config as `cfg.X`, queries through its `src` argument
 (`bridge.sources.Sources`, which a test replaces with a fake) and keeps the n8n streaks on
@@ -8,7 +8,6 @@ Slice 7 of the check.py split. Reads config as `cfg.X`, queries through its `src
 """
 
 from datetime import datetime, timezone
-import time
 
 from bridge.config import Config
 from bridge.sources import Sources
@@ -16,8 +15,6 @@ from bridge.common import sanitize
 from bridge.parsing import parse_duration
 from bridge.types import CheckResult, as_object
 from verdicts.service import (
-    maintainerr_errors,
-    maintainerr_window_s,
     n8n_update_streaks,
     n8n_verdict,
     queue_warnings,
@@ -136,39 +133,3 @@ def check_arr_queue(
             ["%s: %s" % (app, sanitize(title)) for app, title, _ in offenders],
         )
     return True, "queue clean (%s)" % ", ".join(a[0] for a in configured)
-
-
-def check_maintainerr(
-    cfg: Config, src: Sources, now: float | None = None
-) -> tuple[bool, str]:
-    """Maintainerr's ERROR and FATAL log lines since its startup grace (see maintainerr_errors).
-
-    The running container's start time comes from kube-state-metrics, the error lines from Loki.
-    A failed read leaves the row up with the error in its message.
-
-    # DECIDED: fails OPEN on a Prometheus or Loki error. MaintainerrErrorsFound has no `for:`, so
-    # a failing read would page a Loki or Prometheus outage as a Maintainerr fault; those outages
-    # page through their own rules, and the window re-counts the missed lines once Loki answers.
-    """
-    try:
-        started = src.prom_scalar(
-            'max(kube_pod_container_state_started{namespace="homelab",container="maintainerr"})'
-        )
-        if started is None:
-            return maintainerr_errors(
-                None, None, cfg.MAINTAINERR_WINDOW_S, cfg.MAINTAINERR_STARTUP_GRACE_S
-            )
-        uptime_s = (now if now is not None else time.time()) - started
-        count = None
-        if uptime_s > cfg.MAINTAINERR_STARTUP_GRACE_S:
-            window_s = maintainerr_window_s(
-                uptime_s, cfg.MAINTAINERR_WINDOW_S, cfg.MAINTAINERR_STARTUP_GRACE_S
-            )
-            count = src.loki_count(
-                cfg.MAINTAINERR_ERROR_SELECTOR, "%ds" % int(window_s)
-            )
-    except Exception as e:
-        return True, "maintainerr error check unavailable (%s)" % e
-    return maintainerr_errors(
-        count, uptime_s, cfg.MAINTAINERR_WINDOW_S, cfg.MAINTAINERR_STARTUP_GRACE_S
-    )

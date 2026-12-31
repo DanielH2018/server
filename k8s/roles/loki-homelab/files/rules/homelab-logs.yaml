@@ -137,21 +137,22 @@ groups:
             the node ran out of memory. Read {job="syslog", program="kernel"} in loki-homelab, or
             on daniel-pi0 {machine="daniel-pi0", filename="/var/log/pi-health/journal.log"}.
       # The 1h range keeps a post-boot remount firing past the weekly reboot's mute.
+      # Closing a volume whose session is gone logs one `ext4_put_super` error and one remount, so
+      # those two cancel and a normal restart stays quiet.
       # A remount of this Loki's own claim stores no line; KubeletCSIMountReadOnly pages on that.
       - alert: HostFilesystemRemountedReadOnly
         expr: >-
-          sum by (machine) (count_over_time({job="syslog", machine!="daniel-pi0", program="kernel"} |= "Remounting filesystem read-only" [1h])) > 0
+          sum by (machine) (sum_over_time({job="syslog", machine!="daniel-pi0", program="kernel"} |~ `Remounting filesystem read-only|EXT4-fs error` | label_format left=`{{ if contains "ext4_put_super" __line__ }}-1{{ else }}1{{ end }}` | unwrap left [1h])) > 0
         labels:
           severity: critical
           service: longhorn
         annotations:
           summary: >-
-            {{ $labels.machine }}: the kernel remounted a filesystem read-only in the last hour.
+            {{ $labels.machine }}: the kernel reported a damaged or read-only file system.
           description: >-
-            Scale the workload on the remounted device to 0, wait for its Longhorn volume to detach,
-            and scale back. The kernel on {{ $labels.machine }} logged {{ $value }} "Remounting
-            filesystem read-only" lines in the last hour; {job="syslog", program="kernel"} in
-            loki-homelab names the device.
+            Read {job="syslog", program="kernel"} in loki-homelab for the device. `sdX` is an app's
+            volume: scale that app to 0, wait for its Longhorn volume to detach, and scale back.
+            `dm-0` or `nvme` is the system disk of {{ $labels.machine }}, so check its backups first.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostfilesystemremountedreadonly
       # Longhorn writes the line once per snapshot, so the 6h range is what holds the alert past a
       # warning's 15m `group_wait`. The volume comes from the engine's name, because `Detected
@@ -163,11 +164,11 @@ groups:
           severity: warning
           service: longhorn
         annotations:
-          summary: 'longhorn: the copies of volume {{ $labels.volume }} disagree.'
+          summary: 'longhorn: the copies of volume {{ $labels.volume }} hold different data.'
           description: >-
-            Longhorn's snapshot check found copies of a volume that hold different data. Do not
-            delete or revert a snapshot, replica or volume. Report each volume to the operator.
-            This clears 6 hours after the last log line, even if the copies still disagree.
+            One copy may be damaged. Delete and revert nothing in Longhorn. Ask Claude which app this
+            is, which copy is right and whether Longhorn repaired it. This clears after 6 hours even
+            if nothing was repaired.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornreplicasdisagree
       # longhorn-manager v1.13.1 (controller/kubernetes_pod_controller.go) logs this line only after
       # the delete succeeds; `cleaning up` and `deleting volume attachment` come before it. The line
@@ -181,9 +182,8 @@ groups:
         annotations:
           summary: 'longhorn: detached a volume that {{ $labels.deleted_pod }} may still have been using.'
           description: >-
-            The old node may still have been unmounting the volume, so the app's last writes may be
-            lost. Check the app's data. Do not delete or revert a snapshot, replica or volume.
-            Report the volume to the operator. This clears 6 hours after the log line.
+            The app's last writes may be lost. Check that its newest data is there. Delete and revert
+            nothing in Longhorn. If data is missing, ask Claude. This clears after 6 hours by itself.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornvolumedetachedwhileunmounting
       # The crawler prints this line once per failed hourly cycle and stays up, so `> 1` over 3h
       # pages on two failed cycles, as a dead Riot key causes, and not on one transient failure.
@@ -261,23 +261,39 @@ groups:
             The {{ $labels.pod }} pod logged {{ $value }} failed record updates in 15 minutes,
             so a name it manages is not following the WAN address. The failed line names the
             record; the runbook has the CNAME that blocks a create.
-          runbook_url: https://docs.daniel-hunter.com/edge/external-dependencies/
+          runbook_url: https://docs.daniel-hunter.com/edge/external-dependencies/#cloudflare
       # A sync that exits 0 after logging an error passes ConfigarrSyncFailed, which reads the exit
-      # code alone. Two pods, because a failed sync logs an error and its Job then runs a second. The pattern is anchored to the level word that opens a line, so `Error CFs: 0`
-      # in an INFO line never matches. 26h is configarr_k8s_max_age_hours.
+      # code alone. Two windows of a day each, so one bad night stays quiet and a second one fires.
+      # The pattern is anchored to the level word that opens a line, so `Error CFs: 0` in an INFO
+      # line never matches. 26h is configarr_k8s_max_age_hours.
       - alert: ConfigarrSyncLoggedError
         expr: >-
-          count(sum by (pod) (count_over_time({job="k8s", container="configarr"} |~ `(?i)^[^\w]*(error|fatal)\b` [26h]))) > 1
+          sum(count_over_time({job="k8s", container="configarr"} |~ `(?i)^[^\w]*(error|fatal)\b` [26h])) > 0
+          and
+          sum(count_over_time({job="k8s", container="configarr"} |~ `(?i)^[^\w]*(error|fatal)\b` [25h] offset 26h)) > 0
         labels:
           severity: warning
           service: configarr
         annotations:
-          summary: 'configarr: two syncs logged an ERROR or FATAL line in the last 26 hours.'
+          summary: 'configarr: the sync logged an ERROR or FATAL line two days in a row.'
           description: >-
-            {{ $value }} configarr runs logged an ERROR or FATAL line in the last 26 hours, though
-            their Jobs may have exited 0. It stays firing until only one such run is under 26 hours
-            old, even after a clean sync. `kubectl -n homelab get jobs` lists the configarr Jobs; read
-            the newest one's log.
+            configarr logged {{ $value }} such lines in the last 26 hours, and more the day before,
+            though its Jobs may have exited 0. It clears about 26 hours after the last one.
+            `kubectl -n homelab get jobs` lists the configarr Jobs; read the newest one's log.
+      # A pod that is stopped writes the two excluded lines. Rule runs can be hours apart, so one
+      # error counts.
+      - alert: MaintainerrErrorsFound
+        expr: >-
+          sum(count_over_time({job="k8s", container="maintainerr"} |~ `\[(ERROR|FATAL)\]` != `[GracefulShutdownService]` != `Fetching Notification configurations failed` [12h])) > 0
+        labels:
+          severity: warning
+          service: maintainerr
+        annotations:
+          summary: 'maintainerr: logged an error in the last 12 hours.'
+          description: >-
+            Maintainerr logged {{ $value }} errors in 12 hours, such as a refused rule run or a
+            failed delete. They are the ERROR and FATAL lines of
+            `kubectl -n homelab logs deploy/maintainerr`. This clears 12 hours after the last one.
       # Both read the API server's audit stream, whose policy logs these requests at Metadata.
       # The code filter drops a refused request. `summary` and `description` name no user, because
       # the user is line content. Both are critical: one request matters, and each clears with its
@@ -333,25 +349,28 @@ groups:
             the audit stream for the user when neither happened.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubernetescredentialtaken
       # Any method counts, so a password login pages too. The anchor on sshd's own line keeps out a
-      # sudo line that quotes the text.
+      # sudo line that quotes the text. daniel-pi0's stream names no key, so its arm reads the address.
       - alert: HostLoginWithUnknownKey
         expr: >-
           sum by (machine) (count_over_time({job="authlog"} |~ ` sshd[a-z-]*\[[0-9]+\]: Accepted ` !~ `SHA256:(4Gn9C/FiFrMkyXRLdvRBNjxBlYw22ioZviagbDmWLzM|83yaHaZIJhiJYZgZS1lU4Rk0dMc\+3uYzEFbBFI/GbPg|BQoPyIcQplu61yyN0/TufambS5agYMR9UQuKJg6VQtk|cDMo/8UD9tIrQBq05HxlDsmbn6Cy2xmkNOruE64pemE|k7hwOiGocmUSLUiYXVOXSvybIPEL0Zv66beYZdakDlI|sdikXtVOtAXZsAEx3jT1hjKuL1qpo/Wu\+tpfNhrbgVE|vVENDN7EKQDAT7pqDtHbJ4tCKpHpm3EFXFchYkkN0RA|YBl5k1TnuMOdwi0wwBeCoxroRXK/qlrnDyJFeN8Oa84)` [15m])) > 0
+          or
+          sum by (machine) (count_over_time({job="audit", machine="daniel-pi0"} |= `type=USER_START` != ` addr=10.0.0.215 ` [15m])) > 0
         labels:
           severity: critical
           service: '{{ $labels.machine }}'
           mute: "false"
         annotations:
-          summary: '{{ $labels.machine }}: someone logged in over ssh with an unlisted key.'
+          summary: '{{ $labels.machine }}: someone logged in over ssh from an unknown device.'
           description: >-
-            sshd on {{ $labels.machine }} accepted {{ $value }} logins in 15 minutes whose key is not
-            in this rule's list. Expect this alert at the first login from a new device. Otherwise
-            read the authlog stream for the user, the address and the fingerprint.
+            sshd on {{ $labels.machine }} accepted {{ $value }} logins in 15 minutes with a key, or on
+            daniel-pi0 from an address, that this rule does not know. Expect this at the first login
+            from a new device. Otherwise read the authlog stream, or audit for daniel-pi0.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostloginwithunknownkey
-      # dpkg writes these files for every package, homelab's own included.
+      # dpkg writes these files for every package, homelab's own included. The sudo package's install
+      # script sets owner root and mode 0440 (hex 120) again, and exit -2 is a file that is not there.
       - alert: HostAccessRulesChanged
         expr: >-
-          sum by (machine) (count_over_time({job="audit"} |= `type=SYSCALL` |~ `key="(actions|sshd)"` != `exe="/usr/bin/dpkg"` [15m])) > 0
+          sum by (machine) (count_over_time({job="audit"} |= `type=SYSCALL` |~ `key="(actions|sshd)"` != `exe="/usr/bin/dpkg"` !~ ` exit=-2 a0=| syscall=90 success=yes exit=0 a0=[0-9a-f]+ a1=120 | syscall=92 success=yes exit=0 a0=[0-9a-f]+ a1=0 a2=0 ` [15m])) > 0
         labels:
           severity: critical
           service: '{{ $labels.machine }}'
@@ -429,8 +448,8 @@ groups:
           escalated_from: CrowdsecRefreshFailing
           escalated_service: crowdsec
         annotations:
-          summary: 'crowdsec: it has failed to go fully online for 48 hours.'
+          summary: 'crowdsec: CrowdsecRefreshFailing is still not fixed after 2 days.'
           description: >-
-            The rules are as old as the image, or the community blocklist is missing. Read the
-            `Error: cscli` lines in the crowdsec pods' logs.
+            It began as a warning, which does not ring your phone. The Karma link shows what is wrong
+            and what to do. This page ends when the warning does.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved

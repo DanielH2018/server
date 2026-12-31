@@ -37,7 +37,6 @@ from checks import (
 CHECKS: tuple[PushCheck, ...] = (
     PushCheck(name="n8n", fn=service.check_n8n),
     PushCheck(name="arr_queue", fn=service.check_arr_queue),
-    PushCheck(name="maintainerr", fn=service.check_maintainerr),
     # Its own row, not an arm of cloudflare_ips_drift, whose failure would then hide behind the WAN gate.
     PushCheck(name="ha_trusted_proxies", fn=ha_http.check_ha_trusted_proxies),
     PushCheck(name="ha_repairs", fn=ha_http.check_ha_repairs),

@@ -36,6 +36,7 @@ from _k8s_render import render_pod_env, render_role_template
 from _loki_streams import (
     LOKI_STREAM_LABELS,
     _PI_STREAMS,
+    _alloy_relabel_targets,
     _selector_labels,
     _selector_matches,
 )
@@ -171,6 +172,22 @@ def _unknown_jobs(consumers: dict[str, str]) -> dict[str, list[str]]:
         for name, expr in consumers.items()
         if _selected_jobs(expr) - OWNER_JOBS
     }
+
+
+def test_the_alloy_config_is_actually_readable():
+    """A path typo would make _alloy_relabel_targets() return an empty set, silently reducing
+    the vocabulary to the transcribed floor and re-opening the gap this closes."""
+    # `program` is the one label a `stage.labels` block sets rather than a relabel rule.
+    assert _alloy_relabel_targets() >= {
+        "container",
+        "pod",
+        "namespace",
+        "machine",
+        "program",
+    }, (
+        "the expected label names did not parse from the Alloy config — the path or "
+        "the config shape changed, and the derived half of LOKI_STREAM_LABELS is now inert"
+    )
 
 
 @pytest.mark.parametrize("name", ["loki-homelab", "daniel-pi0"])
@@ -371,6 +388,7 @@ _RULE_CONTAINERS = {
     "configarr": ("configarr", "cronjob.yaml"),
     "tft-assistant-crawler": ("tft-assistant", "deployment.yaml"),
     "karakeep": ("karakeep", "deployment.yaml"),
+    "maintainerr": ("maintainerr", "deployment.yaml"),
     "loki": ("loki-homelab", "deployment.yaml"),
     "access-log-rotate": ("traefik", "deployment.yaml"),
     "authelia": ("authelia", "deployment.yaml"),

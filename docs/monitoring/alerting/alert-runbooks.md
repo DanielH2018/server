@@ -48,9 +48,9 @@ the warning and `escalated_service` its service.
   escalation. Its rule then repeats daily instead of every 6 hours.
 - To silence one escalation, match `escalated_from` in the silence.
 
-Five warnings from the log store reach this alert too: `LokiSecurityLogSilent`,
-`TftAssistantCrawlFailing`, `KarakeepTaggingFailing`, `ConfigarrSyncLoggedError` and
-`CloudflareDdnsUpdateFailing`. The warning keeps posting beside the page, and its own description
+Seven warnings from the log store reach this alert too: `LokiSecurityLogSilent`,
+`TftAssistantCrawlFailing`, `KarakeepTaggingFailing`, `ConfigarrSyncLoggedError`,
+`CloudflareDdnsUpdateFailing`, `CloudflareDdnsUpdateSilent` and `MaintainerrErrorsFound`. The warning keeps posting beside the page, and its own description
 says what to do. For a silent security log, the warning names the log and the host.
 
 `CrowdsecRefreshFailing` has a `WarningUnresolved` rule of its own, in
@@ -974,13 +974,18 @@ error on the system disk. Logs on that disk stop, so the log alerts about the ho
 
 ### `HostFilesystemRemountedReadOnly`
 
-The kernel remounted a filesystem read-only in the last hour. An `sdX` device is a Longhorn
-iSCSI volume, and its workload cannot write until the volume detaches and reattaches.
+The kernel logged an ext4 error or remounted a filesystem read-only in the last hour. An `sdX`
+device is a Longhorn iSCSI volume, and its workload cannot write until the volume detaches and
+reattaches. A `dm-0` or `nvme` device is the host's own system disk.
 
 - Read `{job="syslog", program="kernel"}` in `loki-homelab` for the device and the errors before
   it.
-- Scale the workload to 0, wait for the volume to read `detached`, and scale back. A rollout
-  restart does not detach the volume, so it does not clear the mount.
+- For an `sdX` device, scale the workload to 0, wait for the volume to read `detached`, and scale
+  back. A rollout restart does not detach the volume, so it does not clear the mount.
+- For the system disk, check that the latest backups are good, then read the drive's SMART values.
+  A restart runs a file system check, and a drive that is failing may not come back from one.
+- A volume that was already being unmounted when its session ended logs an `ext4_put_super` error
+  beside its remount. The rule counts neither, so a planned restart does not raise it.
 
 ### `KubernetesPodSessionOpened`
 
@@ -1022,11 +1027,12 @@ manager made a ServiceAccount token or approved a certificate. The usual cause i
 
 ### `HostLoginWithUnknownKey`
 
-sshd accepted a login whose key is not in the rule's list, or one without a key. The usual cause is
-a new device.
+sshd accepted a login whose key is not in the rule's list, or one without a key. On daniel-pi0 the
+rule judges the address instead. The usual cause is a new device.
 
 - Read `{job="authlog"} |= "Accepted "` in `loki-homelab` for the user, the address and the
-  fingerprint.
+  fingerprint. For daniel-pi0, read `{job="audit", machine="daniel-pi0"} |= "type=USER_START"`,
+  which has the user and the address.
 - To add a device, put its fingerprint in the rule before its first login. `ssh-keygen -lf <file>`
   prints it. Keep the device's name out of the repository.
 - For a login that nobody can explain, remove the key's line from that user's `authorized_keys`,
@@ -1035,7 +1041,7 @@ a new device.
 ### `HostAccessRulesChanged`
 
 A program other than `dpkg` wrote a sudoers file or an sshd configuration file, or changed its owner
-or mode. The usual cause is an edit by hand.
+or mode. The usual cause is an edit by hand. A `sudo` package update does not count.
 
 - Read `{job="audit"} |~ "key=\"(actions|sshd)\""` in `loki-homelab`. `exe` names the program,
   and `AUID` names the user who logged in.

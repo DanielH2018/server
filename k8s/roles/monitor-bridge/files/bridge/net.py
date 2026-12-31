@@ -187,19 +187,3 @@ def prom_scalar(cfg: Config, promql: str, opener: Opener | None = None) -> float
     if not result:
         return None
     return _sample_value(result[0])
-
-
-def loki_count(
-    cfg: Config, selector: str, window: str, opener: Opener | None = None
-) -> float | None:
-    """Instant LogQL query: total log lines for `selector` over `window`. None if no series.
-
-    Loki's instant-query endpoint evaluates a metric query — here
-    sum(count_over_time(SELECTOR[WINDOW])) — and returns a vector with the same
-    [ts, value] shape prom_scalar parses, so we read result[0].value[1].
-    """
-    query = "sum(count_over_time(%s[%s]))" % (selector, window)
-    result = _instant_query(cfg.LOKI_URL, "/loki/api/v1/query", query, "loki", opener)
-    if not result:
-        return None
-    return _sample_value(result[0])

@@ -50,15 +50,6 @@ internals page lists which checks each gate suppresses.
     autofix-bridge leaves such an item alone through the same `bridge/common.py:only_title_holds`.
   - **Keys:** an empty `SONARR_API_KEY` or `RADARR_API_KEY` skips that app, and both empty disables
     the check.
-- **`maintainerr`** watches the Maintainerr pod's error lines in Loki.
-  - **Down when** a `[ERROR]` or `[FATAL]` line appears later than `MAINTAINERR_STARTUP_GRACE_S`
-    (600 s) after the container started, over the last `MAINTAINERR_WINDOW_H` (12 h) or since the
-    grace ended, whichever is shorter. After a reboot the pod can start before Jellyfin and the *arrs
-    answer, and only time tells those failed reads from real ones.
-  - No running pod reads `up`, because the workload rules own that. A failed Prometheus or Loki read
-    reads `up` with the error in its message, because `MaintainerrErrorsFound` has no `for:`.
-  - The start time comes from `kube_pod_container_state_started`. The LogQL filter is a backtick raw
-    string, because LogQL refuses `\[` in a double-quoted one.
 - **`b2_reachable`** is the gate for the B2 checks. It calls `b2_authorize_account` (a Class C
   transaction) and then `b2_download_file_by_name` for a name that does not exist (Class B), because
   B2 caps the two classes separately, and separately from storage.

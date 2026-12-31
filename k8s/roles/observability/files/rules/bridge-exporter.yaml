@@ -354,18 +354,6 @@ groups:
             An active workflow failed 3 times in a row, or 2 or more workflows are each failing
             repeatedly. The monitor-bridge log names the workflow; open its last execution in n8n.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN n8n '`.
-      - alert: MaintainerrErrorsFound
-        expr: homelab_check_success{job="monitor-bridge", check="maintainerr"} == 0
-        labels:
-          severity: warning
-          service: maintainerr
-        annotations:
-          summary: 'maintainerr: logged an error in the last 12 hours.'
-          description: >-
-            Maintainerr logged an ERROR or FATAL line past its startup grace, such as a refused
-            rule run or collection action. A failed Prometheus or Loki read leaves the row up.
-            Read `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN maintainerr '`,
-            then Maintainerr's own log.
       # The windows follow SPEEDTEST_SCHEDULE: 17h is its two longest gaps plus 2h, 10h spans two results.
       - alert: SpeedtestDegraded
         expr: |

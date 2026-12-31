@@ -1,4 +1,4 @@
-"""Service-health verdicts for check.py — n8n, the *arrs, Maintainerr.
+"""Service-health verdicts for check.py — n8n and the *arrs.
 
 The Discord webhook verdict lives in verdicts/notify.py; it moved out of here because this
 module had become the place a verdict landed when no sibling named its subject.
@@ -212,41 +212,3 @@ def _within_title_hold_grace(
     if stamp.tzinfo is None:
         stamp = stamp.replace(tzinfo=timezone.utc)
     return (now - stamp).total_seconds() / 3600 < grace_h
-
-
-def maintainerr_window_s(uptime_s: float, window_s: float, grace_s: float) -> float:
-    """How far back to count Maintainerr's errors, so its boot race is never inside the window.
-
-    Past grace the slice is capped at `uptime - grace`, the moment the race is over, so a
-    Maintainerr that restarted 20 minutes ago does not carry its startup errors for 12 hours.
-    """
-    return min(window_s, uptime_s - grace_s)
-
-
-def maintainerr_errors(
-    count: float | None, uptime_s: float | None, window_s: float, grace_s: float
-) -> tuple[bool, str]:
-    """Decide Maintainerr's health from its post-startup error count.
-
-    After a node reboot Maintainerr can boot before Jellyfin and the *arrs answer, and logs the
-    failed reads at ERROR as it would a real failure, so the two are told apart by time alone.
-
-    Args:
-      count: matching log lines in the window, or None when Loki holds none.
-      uptime_s: seconds since the running container started, or None with no running pod. That
-        reads as up: the Workload Health rules own a Maintainerr that is not running.
-      window_s: the longest slice counted.
-      grace_s: seconds after a container start in which errors do not count.
-    """
-    if uptime_s is None:
-        return True, "no running maintainerr pod, error check skipped"
-    if uptime_s <= grace_s:
-        return True, "startup grace, up %.0fs (<= %.0fs)" % (uptime_s, grace_s)
-    n = int(count or 0)
-    if n:
-        return False, (
-            "%d maintainerr error(s) in the last %.0fm; see "
-            "`kubectl -n homelab logs deploy/maintainerr`"
-            % (n, maintainerr_window_s(uptime_s, window_s, grace_s) / 60.0)
-        )
-    return True, "no maintainerr errors (up %.1fh)" % (uptime_s / 3600.0)

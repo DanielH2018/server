@@ -38,7 +38,6 @@ from bridge.types import JsonValue
 
 _METHODS = (
     "prom_scalar",
-    "loki_count",
     "get_json",
     "get_json_cached",
     "get_bytes",
@@ -84,9 +83,6 @@ class FakeSources(Sources):
 
     def prom_scalar(self, promql: str) -> float | None:
         return cast("float | None", self._answer("prom_scalar", promql))
-
-    def loki_count(self, selector: str, window: str) -> float | None:
-        return cast("float | None", self._answer("loki_count", selector, window))
 
     def get_json(self, url: str, headers: dict[str, str] | None = None) -> JsonValue:
         if headers is None:

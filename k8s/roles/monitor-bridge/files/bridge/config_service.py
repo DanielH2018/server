@@ -31,9 +31,6 @@ class ServiceConfig:
     HA_URL: str
     HA_TOKEN: str = field(repr=False)
     HA_TRUSTED_PROXIES_EXPECTED: frozenset[str]
-    MAINTAINERR_WINDOW_S: float
-    MAINTAINERR_STARTUP_GRACE_S: float
-    MAINTAINERR_ERROR_SELECTOR: str
     DEPLOY_PIPELINE_GITHUB_TOKEN: str = field(repr=False)
     DEPLOY_PIPELINE_PORT: int
     DOTFILES_MAC_TEST_MAX_WAIT_S: float
@@ -86,12 +83,6 @@ def service_config(
             for c in _env("HA_TRUSTED_PROXIES_EXPECTED").split(",")
             if c.strip()
         ),
-        # Maintainerr logs a failed read during its post-boot race and a real failure at the same
-        # level, so the row counts them only past the startup grace. The console wraps the level
-        # in colour codes, and a substring match reads through them.
-        MAINTAINERR_WINDOW_S=_num("MAINTAINERR_WINDOW_H") * 3600,
-        MAINTAINERR_STARTUP_GRACE_S=_num("MAINTAINERR_STARTUP_GRACE_S"),
-        MAINTAINERR_ERROR_SELECTOR='{namespace="homelab",container="maintainerr"} |~ `\\[(ERROR|FATAL)\\]`',
         # The token is read-only, so the env-secret carries it. Empty disables reads: the listener
         # still serves with no series, and DeployPipelineExporterAbsent pages.
         DEPLOY_PIPELINE_GITHUB_TOKEN=_env("DEPLOY_PIPELINE_GITHUB_TOKEN"),
