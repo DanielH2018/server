@@ -89,7 +89,8 @@ def services(ctx: Context) -> list[Manifest]:
             "metadata": {
                 "name": "pihole-dns",
                 "namespace": namespace,
-                # The LAN DNS seam: one pinned VIP the router's DHCP DNS option points at.
+                # One pinned VIP, which the hosts and the main VPN's clients name as their
+                # DNS. The router's DHCP clients get the provider's DNS instead.
                 "annotations": {"metallb.io/loadBalancerIPs": ctx["pihole_k8s_lan_ip"]},
             },
             "spec": {

@@ -226,7 +226,12 @@ case "${1:-}" in
   "") exit 0 ;;
   promtool) tool="$cache/prometheus-$prometheus_version/promtool" ;;
   amtool) tool="$cache/alertmanager-$alertmanager_version/amtool" ;;
-  pint) tool="$cache/pint-$pint_version/pint" ;;
+  pint)
+    tool="$cache/pint-$pint_version/pint"
+    # scripts/validate/pint/live.hcl reads it as ENV_PROMETHEUS_CLUSTER_IP.
+    PROMETHEUS_CLUSTER_IP="$(awk '$1 == "observability_prometheus_cluster_ip:" {print $2}' "$repo/k8s/vars.yml")"
+    export PROMETHEUS_CLUSTER_IP
+    ;;
   lokitool) tool="$cache/loki-$loki_version/lokitool" ;;
   alloy)
     alloy_version="$(image_version "$loki_defaults" loki_homelab_k8s_alloy_image)"

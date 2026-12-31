@@ -24,7 +24,7 @@
 #   5  create the users homelab-<hostname> declares in sysusers.d, then install homelab-tools,
 #      homelab-updater and homelab-<hostname>, then systemd-sysusers and systemd-tmpfiles --create
 #      (--local-build builds the three .deb files from the clone, then installs them)
-#   6  the Pi and daniel-box: stop and disable systemd-resolved
+#   6  the Pi, daniel-box and daniel-server: stop and disable systemd-resolved
 #   7  where the package ships the integrity scans: the first rkhunter and AIDE baselines, and
 #      the mask on the aide package's dailyaidecheck.timer. A missing database on a host whose
 #      logs show it had one is refused; --rebaseline writes a new one after the operator looks.
@@ -713,7 +713,7 @@ if [ -n "$k3s_unit" ]; then
 fi
 stop_after 5
 
-if [ "$host" = daniel-pi0 ] || [ "$host" = daniel-box ]; then
+if [ "$host" = daniel-pi0 ] || [ "$host" = daniel-box ] || [ "$host" = daniel-server ]; then
     # Never before step 5: apt-get reaches Ubuntu's archive through the stub resolver that
     # resolv.conf links to.
     [ ! -L "$ROOT/etc/resolv.conf" ] ||

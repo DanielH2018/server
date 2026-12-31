@@ -16,8 +16,15 @@ Docker, so a Compose file deploys nothing. A service for the Pi is a component u
 ```bash
 uv run python scripts/dev/new_k8s_service.py <name> \
     --image <repo:tag@sha256:digest> --port <port> --uid <the image's own uid> \
-    [--authelia one_factor|two_factor | --auth-exempt REASON] [--no-route] [--strategy Recreate]
+    (--public | --home-only | --no-route) \
+    [--authelia one_factor|two_factor | --auth-exempt REASON] [--strategy Recreate]
 ```
+
+**Ask the operator who reaches the service: public, or home network only.** The scaffolder has no
+default and stops without an answer. `--public` routes the `.local.` name and the public one.
+`--home-only` writes `public_route: false` on the entry, which renders the `.local.` name alone, and
+remote use then goes through WireGuard. `--no-route` is for a service with no web page. An entry
+written by hand stays public unless it sets `public_route: false`.
 
 That appends the `containers_list` entry and writes `builder.py`, whose `manifests(ctx)`
 returns the role's Deployment and the Service and routes of its entry
@@ -165,6 +172,8 @@ three edges are derived automatically —
 If the new entry needs an ordering constraint no template carries — crowdsec before traefik,
 sonarr and radarr before configarr, dri-device-plugin before jellyfin — declare it
 with `depends_on: [<name>]` on the entry rather than moving it in the list.
+
+A routed entry answers on the public domain unless it carries `public_route: false`.
 
 A routed entry is gated unless it carries `auth_exempt: <reason>`, and a gated entry needs
 `auth_tier: one_factor | two_factor` — the Authelia

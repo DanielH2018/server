@@ -272,8 +272,7 @@ def ha_trace(
     stored trace.
 
     `host` is the unsuffixed .local hostname (TLS on 443, SNI/Host). `connect_ip` pins the TCP
-    connection to the ingress VIP — since the bridge teardown (slice-7 BT4) the host shell's DNS
-    answer for the name is not the cluster edge (see ha_host).
+    connection to the ingress VIP, so the read needs no DNS (see ha_host).
     """
     import base64
     import os

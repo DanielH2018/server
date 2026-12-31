@@ -258,16 +258,14 @@ def _prom(
 REFUSED = urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
 
 
-def test_the_clusterip_is_read_from_the_observability_defaults():
+def test_the_clusterip_is_read_from_the_inventory():
     address = host_prometheus.prometheus_cluster_ip()
     assert address is not None and address.count(".") == 3
 
 
-def test_a_refused_loopback_falls_back_to_the_clusterip(tmp_path):
-    defaults = tmp_path / "main.yml"
-    defaults.write_text("observability_prometheus_cluster_ip: 10.43.0.9\n")
+def test_a_refused_loopback_falls_back_to_the_clusterip():
     fetch, urls = _prom(loopback=REFUSED)
-    reads = HostReads(fetch=fetch, defaults=defaults)
+    reads = HostReads(fetch=fetch, cluster_ip=lambda: "10.43.0.9")
     assert host_prometheus.query("up", reads) == []
     assert [u.split("/api")[0] for u in urls] == [
         "http://127.0.0.1:9090",

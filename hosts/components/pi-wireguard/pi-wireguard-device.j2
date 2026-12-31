@@ -2,8 +2,9 @@
 """Add, remove or list a device of the backup VPN. Run as root on daniel-pi0.
 
 `add` and `remove` print the whole new device list, which is the value of the secret
-`pi_wireguard_peers`, and change nothing on the Pi. `add` also draws the new device's config as a
-QR code on stderr. The config is stored nowhere, so scan it before the terminal scrolls.
+`pi_wireguard_peers`, and write no file on the Pi. `remove` also cuts the device off the running
+interface. `add` draws the new device's config as a QR code on stderr. The config is stored
+nowhere, so scan it before the terminal scrolls.
 """
 
 import argparse
@@ -45,10 +46,16 @@ def main():
         return
     if (args.name in devices) == (args.verb == "add"):
         sys.exit(f"{args.name}: {'already' if args.verb == 'add' else 'not'} a device")
+    failed = ""
     if args.verb == "remove":
-        del devices[args.name]
+        key = field("PublicKey", devices.pop(args.name))
         if not devices:
             sys.exit("the last device cannot go: a secret holds at least one line")
+        cut = subprocess.run(
+            ["wg", "set", "wg0", "peer", key, "remove"], capture_output=True, text=True, check=False
+        )
+        if cut.returncode:
+            failed = f"{args.name}: still connected, `wg set` failed: {cut.stderr.strip()}"
     else:
         interface = ipaddress.ip_interface(field("Address", server))
         used = {interface.ip} | {
@@ -74,6 +81,8 @@ def main():
             ["qrencode", "-t", "ANSIUTF8"], input=config, text=True, check=True, stdout=sys.stderr
         )
     print("\n\n".join(devices.values()))
+    if failed:
+        sys.exit(failed)
 
 
 if __name__ == "__main__":
