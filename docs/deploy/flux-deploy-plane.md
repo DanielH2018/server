@@ -1094,8 +1094,9 @@ every service, so its verdict covers no other change:
 - A serial commit shares no verification through a superseding promotion either, unless the
   other commit changes no deploy tag.
 - Once a waiting commit's own promotion has failed, no commit deploys alone until `prod` passes
-  it. `decide` reads the failure from the commit's `homelab/promote-verdict` status and promotes
-  the newest eligible commit, because the fix merged after the commit it repairs.
+  it. The same holds when the failed commit is the one `prod` names, because a hold can leave it
+  there. `decide` reads the failure from the commit's `homelab/promote-verdict` status and
+  promotes the newest eligible commit, because the fix merged after the commit it repairs.
 
 ### A promotion that never settles
 

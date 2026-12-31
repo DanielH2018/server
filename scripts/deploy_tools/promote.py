@@ -235,6 +235,7 @@ def decide(
             (tuple(candidates[:FIRST_RUN_WALK_MAX]),)
             if prod is None
             else serial.groups(
+                prod,
                 candidates,
                 reads.changed_paths,
                 lambda c: (
