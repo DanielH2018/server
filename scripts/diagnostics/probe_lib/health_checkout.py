@@ -26,7 +26,7 @@ from pathlib import Path as _Path
 from lib.git import git
 from lib.repo_paths import K8S_ROLES, REPO
 
-# `detach_notify.gate` reads it to tell this deferral from a store that did not answer: a re-run
+# `health_gate.gate` reads it to tell this deferral from a store that did not answer: a re-run
 # from the same tree refuses again.
 STALE_CHECKOUT = "stale checkout"
 

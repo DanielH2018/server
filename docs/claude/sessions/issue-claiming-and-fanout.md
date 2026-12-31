@@ -652,7 +652,8 @@ reads the run as cleaned.
 `clean` runs each batch's leg on the batch's host in one ssh call
 (`scripts/dev/fanout_lib/clean.py:remote_clean_command`). The leg fetches master, archives
 `origin/master`'s `scripts/` into a temporary directory, runs `fanout.py place clean-one` from
-that snapshot and removes the directory. So the code that judges a batch is master's on both
+that snapshot and removes the directory. `clean-one` answers a standing tree and a gone one,
+and `abandon` runs the same leg with `--discard`. So the code that judges a batch is master's on both
 hosts, whatever commit the host's primary checkout stands at. `homelab-checkout-sync` moves
 each host's primary checkout only to a green commit, and a parked sync leaves it further
 behind. The snapshot costs about 0.1 seconds and 30 MB of temporary space per leg, and adds

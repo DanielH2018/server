@@ -103,15 +103,14 @@ def runs_between(start: datetime, end: datetime, listing: str) -> list[WorkflowR
 
 
 def runs_in_range(
-    since: date, until: date, branch: str | None = None, workflow: str | None = None
+    since: date, until: date, workflow: str | None = None
 ) -> list[WorkflowRun]:
     """List every run created from the start of `since` to the end of `until`.
 
-    A `branch` keeps only the runs of that head branch, and a `workflow` file name, such as
-    `ci.yml`, only the runs of that workflow.
+    A `workflow` file name, such as `ci.yml`, keeps only the runs of that workflow.
     """
     listing = f"{ACTIONS}/workflows/{workflow}/runs" if workflow else f"{ACTIONS}/runs"
-    listing += "?per_page=100" + (f"&branch={branch}" if branch else "")
+    listing += "?per_page=100"
     start = datetime.combine(since, time.min, UTC)
     last = datetime.combine(until, time.max, UTC).replace(microsecond=0)
     runs: dict[int | None, WorkflowRun] = {}
@@ -328,7 +327,7 @@ def gh_failure(exc: subprocess.CalledProcessError | subprocess.TimeoutExpired) -
 
 
 def survey(
-    since: date, until: date, branch: str | None = None, workflow: str | None = None
+    since: date, until: date, workflow: str | None = None
 ) -> tuple[
     list[WorkflowRun],
     list[WorkflowRun],
@@ -336,13 +335,12 @@ def survey(
 ]:
     """Return the runs in the range, their red attempts, and each attempt's rows and readability.
 
-    A `branch` keeps only the runs of that head branch, and a `workflow` file name only the runs
-    of that workflow.
+    A `workflow` file name keeps only the runs of that workflow.
 
     Raises `CalledProcessError` or `TimeoutExpired` when a `gh` call that lists runs, attempts
     or jobs fails.
     """
-    runs = runs_in_range(since, until, branch, workflow)
+    runs = runs_in_range(since, until, workflow)
     needing_a_read = [r for r in runs if r.attempt > 1 or r.conclusion in RED]
     with ThreadPoolExecutor(READERS) as pool:
         attempts = [
@@ -350,23 +348,6 @@ def survey(
         ]
         read = list(pool.map(read_attempt, attempts))
     return runs, attempts, read
-
-
-def failing_test_modules(
-    since: date, until: date, branch: str | None = None
-) -> tuple[set[str], int]:
-    """Return every test module a red attempt in the range reported failing.
-
-    A `branch` counts only the runs of that head branch.
-
-    Also return how many red attempts had no readable log: a module that failed only in one
-    of those is missing from the set.
-    """
-    _, _, read = survey(since, until, branch)
-    modules = {
-        module for rows, _ in read for _, _, module in rows if module != NO_VALUE
-    }
-    return modules, sum(not readable for _, readable in read)
 
 
 def main(argv: list[str] | None = None) -> int:

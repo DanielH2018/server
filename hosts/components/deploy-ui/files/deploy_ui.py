@@ -292,6 +292,8 @@ class App:
                     "list",
                     "--json",
                     reads.PR_FIELDS,
+                    "--limit",
+                    str(reads.PR_LIMIT),
                 ],
                 30,
             )

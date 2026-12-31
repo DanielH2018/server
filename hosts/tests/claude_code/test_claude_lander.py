@@ -290,7 +290,7 @@ LANDER_FILES = [
     ".python-version",
     ".github/workflows/ci.yml",
     "secrets/.sops.yaml",
-    "secrets/values/airflow_ha_token.sops.env",
+    "secrets/values/airflow_github_token.sops.env",
     "k8s/roles/cluster-base/builder.py",
 ]
 

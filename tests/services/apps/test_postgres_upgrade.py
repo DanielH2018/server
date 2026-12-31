@@ -55,7 +55,6 @@ ROLES = [
         (
             "airflow",
             "airflow-scheduler",
-            "airflow-dag-processor",
             "airflow-task",
         ),
     ),
@@ -209,5 +208,5 @@ def test_an_unknown_phase_or_one_with_no_next_image_or_claim_is_refused(
 )
 def test_airflow_runs_its_writers_except_while_its_postgres_migrates(phase, replicas):
     docs = _docs(ROLES[1], phase)
-    for name in ("airflow", "airflow-scheduler", "airflow-dag-processor"):
+    for name in ("airflow", "airflow-scheduler"):
         assert docs[("Deployment", name)]["spec"]["replicas"] == replicas, name

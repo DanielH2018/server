@@ -40,8 +40,8 @@ def log(
 ) -> None:
     """Print `<tag>: <message>` to stderr, each line prefixed `<level>` on the journal.
 
-    The distro-python tier's copy of host_lib's `log`: reconcile and homelab-secrets run
-    under the host's /usr/bin/python3 and import nothing from /opt. It writes the same
+    A copy of host_lib's `log`. The root installer of every host must not depend on a shared
+    module that other programs change, so reconcile imports no host_lib. It writes the same
     prefix rule, so a terminal or a test never sees `<3>`. Every host package ships the
     reconcile component, so homelab-secrets imports this module from /usr/lib/homelab too.
     """

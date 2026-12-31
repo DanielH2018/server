@@ -85,3 +85,14 @@ def test_a_signed_out_write_never_reads_as_done_is_flagged():
         " const m = document.getElementById('msg'); return [m.textContent, m.className];"
     )
     assert shown == ["no answer: Error: signed out", "unavail"]
+
+
+def test_a_lost_connection_leaves_no_error_on_an_ended_log_is_clean():
+    errors = _run_page(
+        """const log = {unchanged: true}; view.name = 'land1.log'; const seen = [];
+        globalThis.fetch = async () => { throw new Error('offline'); };
+        await pollLog(); seen.push(view.err);
+        globalThis.fetch = http(200, JSON.stringify(log));
+        await pollLog(); seen.push(view.err); return seen;"""
+    )
+    assert "offline" in errors[0] and errors[1] == ""
