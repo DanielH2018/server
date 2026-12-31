@@ -33,7 +33,8 @@ one compact view of host totals beside per-container usage.
 - CPU and memory select `container!=""` and group by `namespace, pod, container`. Do not group on
   `name`, which kubelet's cAdvisor sets to a containerd ID hash.
 - Network selects `container="", pod!=""` and groups by `namespace, pod`, because the network
-  namespace belongs to the pod sandbox.
+  namespace belongs to the pod sandbox. It leaves out each pod on the host's network
+  (`kube_pod_info{host_network="true"}`), because such a pod reports the whole host's traffic.
 - The host panels read node_exporter (`job=~"$server"`), because cAdvisor's `id="/"` network series
   counts a packet several times.
 
@@ -102,7 +103,7 @@ All three leave a healthy pod, a passing `-m ui` suite and a blank panel.
 - **A ported board's label names are not this cluster's.** CrowdSec here exports no `machine` label.
   A `label_values(up, machine)` variable that returns nothing interpolates empty into every panel.
   The boards key on `instance`, and no CrowdSec job attaches a `node` label.
-- **`[1m]` against a 1-minute scrape returns nothing.** Every application job here sets
+- **`[1m]` against a 1-minute scrape returns nothing.** Every job scrapes at the global
   `scrape_interval: 1m` (`k8s/roles/observability/templates/config/prometheus.yml.j2`), so a
   `rate()` or `increase()` over `[1m]`, or over `$__interval`, sees one sample.
     - **For a rate, use `$__rate_interval`,** which Grafana derives from the datasource's

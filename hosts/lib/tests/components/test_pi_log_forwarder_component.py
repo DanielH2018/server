@@ -132,6 +132,8 @@ class Pi:
             r'(minDequeueBatchSize\.timeout)="\d+"', r'\1="200"', text
         )
         assert batched == 1
+        # Its own messages stay out of this host's system log.
+        text = text.replace("global(", 'global(processInternalMessages="on" ', 1)
         assert re.findall(r"https?://[^/]+", text) == [
             self.loki.url.partition("/loki")[0]
         ]

@@ -185,9 +185,6 @@ changes. The grammar and the validations are the docstring of
   the reboot-pending series reads 0 after the reboot that cleared the flag.
   `HostRebootOverdue` pages a flag older than 8 days, which means the weekly reboot did not
   run or was refused: read `journalctl -t weekly-restart` on the host, then reboot it.
-- **Start times.** Each time reconcile starts or restarts a unit in steps 2 or 3, it
-  records the time of the call and writes it as
-  `homelab_host_unit_started_seconds{host,unit}`.
 - **Drift is not a failure.** `homelab_host_reconcile_drift{host,arm}` counts items an arm
   left alone on purpose: UFW rules the floor kept, libvirt objects a running guest still
   references, and users the floor kept.

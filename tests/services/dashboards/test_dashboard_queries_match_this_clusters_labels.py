@@ -12,8 +12,9 @@ nothing.
              Grafana provisions as uid `loki`. The `loki-homelab` uid holds the fleet's syslog —
              the Deploys ANNOTATION belongs there, and every log PANEL does not.
 
-One more rule reads every board. A count over `[$__interval]` needs a panel minimum that holds
-two scrapes, because `increase()` over one sample returns nothing.
+Two more rules read every board. A count over `[$__interval]` needs a panel minimum that holds
+two scrapes, because `increase()` over one sample returns nothing. A query over `[$__range]` is
+asked once, because at each earlier step it also counts what lies before the chosen range.
 
 Run: uv run pytest tests/services/dashboards/test_dashboard_queries_match_this_clusters_labels.py
 """
@@ -308,6 +309,60 @@ def test_a_step_window_of_one_scrape_is_flagged(tmp_path):
         )
     )
     assert step_windows_under_two_scrapes(board) == ["one scrape", "no minimum"]
+
+
+def range_windows(board: Path) -> dict[str, bool]:
+    """Each panel with a `$__range` window, mapped to whether every such query is asked once."""
+    asked_once = {}
+    for panel in _panels(json.loads(board.read_text())):
+        for target in panel.get("targets", []):
+            if "$__range" in target.get("expr", ""):
+                once = bool(target.get("instant")) or (
+                    target.get("queryType") == "instant"
+                )
+                title = panel.get("title", "<untitled>")
+                asked_once[title] = once and asked_once.get(title, True)
+    return asked_once
+
+
+def test_every_range_window_is_asked_once_is_clean():
+    windows = {b.name: range_windows(b) for b in DASHBOARDS.rglob("*.json")}
+    assert windows["landings.json"].keys() >= {
+        "Landings by verdict",
+        "Landings by cause",
+    }
+    offenders = {
+        name: [title for title, once in panels.items() if not once]
+        for name, panels in windows.items()
+    }
+    assert {k: v for k, v in offenders.items() if v} == {}
+
+
+def test_a_range_window_asked_at_every_step_is_flagged(tmp_path):
+    count = 'sum(count_over_time({job="syslog"} [$__range]))'
+    board = tmp_path / "range.json"
+    board.write_text(
+        json.dumps(
+            {
+                "panels": [
+                    {"title": "every step", "targets": [{"expr": count}]},
+                    {
+                        "title": "one of two",
+                        "targets": [
+                            {"expr": count, "queryType": "instant"},
+                            {"expr": count, "queryType": "range"},
+                        ],
+                    },
+                    {"title": "once", "targets": [{"expr": count, "instant": True}]},
+                ]
+            }
+        )
+    )
+    assert range_windows(board) == {
+        "every step": False,
+        "one of two": False,
+        "once": True,
+    }
 
 
 def test_the_boards_the_rules_read_are_all_still_there():

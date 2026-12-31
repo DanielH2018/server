@@ -171,6 +171,14 @@ def since_window_ns(
     return int(start_s * 1e9), int(end_s * 1e9)
 
 
+def searched_window_ns(since: str | None, until: str | None) -> tuple[int, int]:
+    """The (start_ns, end_ns) a log query reads, with Loki's own default where a flag is unset."""
+    start, end = since_window_ns(since, until)
+    if end is None:
+        end = int(datetime.now(_CHICAGO).timestamp() * 1e9)
+    return end - int(_LOKI_DEFAULT_WINDOW_S * 1e9) if start is None else start, end
+
+
 def step_covers_window(step: str | None, start: int | None, end: int | None) -> bool:
     """Whether one `step` spans the whole window, given as `since_window_ns` returns it.
 

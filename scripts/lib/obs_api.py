@@ -38,8 +38,20 @@ def prom_targets_url(base: str) -> str:
     return f"{base}/api/v1/targets"
 
 
-def loki_labels_url(base: str) -> str:
-    return f"{base}/loki/api/v1/labels"
+def loki_labels_url(
+    base: str,
+    selector: str | None = None,
+    start: int | None = None,
+    end: int | None = None,
+) -> str:
+    """The URL that lists the label names of the streams `selector` matches, or of every stream.
+
+    `start` and `end` are nanoseconds since epoch. Unset, Loki picks a window of its own.
+    """
+    given = {"query": selector, "start": start, "end": end}
+    params = {name: value for name, value in given.items() if value is not None}
+    url = f"{base}/loki/api/v1/labels"
+    return f"{url}?{urlencode(params)}" if params else url
 
 
 def loki_query_url(

@@ -97,6 +97,7 @@ _MOUNTS_TO_EXCLUDE = (
     "/dev",
     "/host",
     "/etc",
+    "/run/k3s/containerd",
     "/var/lib/kubelet/pods",
     "/var/lib/kubelet/pods/abc-123/volumes/kubernetes.io~empty-dir/cache",
 )
@@ -345,7 +346,7 @@ CONFIG_PROPERTIES = (
         ),
         green=(
             "node-exporter",
-            {"pattern": r"^/(sys|proc|dev|host|etc|var/lib/kubelet/pods)($|/)"},
+            {"pattern": r"^/(sys|proc|dev|host|etc|run|var/lib/kubelet/pods)($|/)"},
         ),
         must_find=frozenset({"node-exporter"}),
     ),

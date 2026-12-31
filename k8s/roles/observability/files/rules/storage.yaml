@@ -1,5 +1,5 @@
-# The storage layer, read from the `longhorn`, `kubernetes-kubelet`, `node` and
-# `kubernetes-apiserver` scrape jobs: the Longhorn volumes' redundancy, the claims' fullness, the
+# The storage layer, read from the `longhorn`, `kubernetes-kubelet` and
+# `node` scrape jobs: the Longhorn volumes' redundancy, the claims' fullness, the
 # snapshot space against a declared cap, each node's Longhorn disk against the replica scheduling
 # floor, the CSI mounts and etcd's database size. Plain YAML, never Jinja:
 # builder.py:prometheus_rules carries this file verbatim.
@@ -267,7 +267,7 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubeletcsimountreadonly
       # The etcd database over 80% of its 2147483648-byte backend quota. At the quota etcd goes
       # read-only and the control plane stops accepting writes. An absent series stays quiet here,
-      # because ScrapeTargetDown owns a dead apiserver scrape.
+      # because ScrapeTargetDown owns a dead scrape of daniel-box's kubelet job.
       # DECIDED: 80% of the 2 GiB quota, the bridge's value kept as is.
       # DECIDED: `for: 5m`, one bridge cycle, so a single scrape does not page.
       - alert: EtcdDBNearQuota

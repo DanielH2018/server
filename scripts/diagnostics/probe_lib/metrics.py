@@ -24,9 +24,10 @@ from diagnostics.probe_lib.core import (
     LOKI_STORES,
     loki_request_url,
     pick_loki_store,
+    searched_window_ns,
 )
 from lib.observability import loki_endpoint, prom_endpoint
-from lib.obs_api import prom_query_url
+from lib.obs_api import loki_labels_url, prom_query_url
 
 
 # A range selector wider than what Prometheus holds silently returns the shorter span; `metric`
@@ -148,17 +149,31 @@ def format_steps(result: list[JsonValue]) -> str:
             ts, value = as_list(point, "point")
             rows.append((float(str(ts)), f"{key} = {value}" if key else str(value)))
     rows.sort(key=lambda row: row[0])
-    return "\n".join(
-        f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(ts))} {text}"
-        for ts, text in rows
-    )
+    return "\n".join(f"{_utc(ts)} {text}" for ts, text in rows)
+
+
+def _utc(epoch_s: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch_s))
+
+
+# A JSON line, which a reader may pipe to jq, and a line that opens with its own ISO date.
+_KEEPS_ITS_START = re.compile(r"\{|\d{4}-\d\d-\d\d[T ]")
+
+
+def _source(stream: JsonObject) -> str:
+    """Who wrote a stream's lines, as `<container or program>@<machine>`."""
+    labels = as_object(stream.get("stream") or {}, "stream labels")
+    name = labels.get("container") or labels.get("program") or labels.get("job") or "?"
+    return f"{name}@{labels['machine']}" if labels.get("machine") else str(name)
 
 
 def format_loki(data: JsonObject) -> str:
     """Human view of a Loki result: log lines, a stepped query's timed values, or one value.
 
     Rows are sorted oldest -> newest across all streams or series, so the newest sits nearest
-    the prompt. An empty log query renders 'no logs', and an empty metric query 'no data'.
+    the prompt. Each log line follows its UTC time, and `[<source>]` when the result holds more
+    than one source. A line that opens with `{` or an ISO date prints as it is. An empty log
+    query renders 'no logs', and an empty metric query 'no data'.
     """
     found = as_object(data.get("data") or {}, "data")
     result = as_list(found.get("result") or [], "result")
@@ -167,17 +182,24 @@ def format_loki(data: JsonObject) -> str:
     if found.get("resultType") == "matrix":
         return core.redact_log_secrets(format_steps(result) or "no data")
     rows = []
-    for stream in result:
-        values = as_object(stream, "stream").get("values") or []
-        for entry in as_list(values, "values"):
+    for raw_stream in result:
+        stream = as_object(raw_stream, "stream")
+        for entry in as_list(stream.get("values") or [], "values"):
             ts, line = as_list(entry, "value")
-            rows.append((int(str(ts)), str(line)))
+            rows.append((int(str(ts)), _source(stream), str(line)))
     if not rows:
         return "no logs"
     rows.sort(key=lambda r: r[0])
+    several = len({source for _, source, _ in rows}) > 1
+    lines = [
+        line
+        if _KEEPS_ITS_START.match(line)
+        else f"{_utc(ts // 10**9)} {f'[{source}] ' if several else ''}{line}"
+        for ts, source, line in rows
+    ]
     # Loki keeps pre-redaction `_handle_signal_show_view` records (cast refresh_token) for 744h;
     # `--json` streams raw and stays unredacted.
-    return core.redact_log_secrets("\n".join(line for _, line in rows))
+    return core.redact_log_secrets("\n".join(lines))
 
 
 def limit_warning(data: JsonObject, limit: int) -> str | None:
@@ -199,6 +221,43 @@ def limit_warning(data: JsonObject, limit: int) -> str | None:
         f"warning: returned {lines} lines, the --limit, and these are the newest; the window "
         "may hold more. Raise --limit, narrow the query, or read further back with --until"
     )
+
+
+# The first `{...}` of a query. A quoted value may hold a brace.
+_SELECTOR = re.compile(r'\{(?:[^"`}]|"(?:\\.|[^"\\])*"|`[^`]*`)*\}')
+
+
+def empty_search_note(
+    ns: argparse.Namespace, base: str, pin: str | None, client: observability.Client
+) -> str | None:
+    """Why the log search `ns` found nothing: a selector no stream has, or a filter no line passed.
+
+    None when the store cannot say, so a note that cannot be computed stays silent.
+    """
+    selector = _SELECTOR.search(ns.logql)
+    if not selector:
+        return None
+    start, end = searched_window_ns(ns.since, ns.until)
+
+    def labels(query: str | None) -> list[str]:
+        body = client.fetch(loki_labels_url(base, query, start, end), resolve=pin)
+        return json.loads(body).get("data") or []
+
+    try:
+        if labels(selector.group()):
+            note = f"{selector.group()} has lines in this window, and none passed the filter"
+        else:
+            note = (
+                f"no stream matches {selector.group()} in this window; "
+                f"the labels of this store are {', '.join(labels(None))}"
+            )
+    except SystemExit, OSError, ValueError, AttributeError, TypeError:
+        return None
+    if not ns.since and not ns.until:
+        note += (
+            ". The search covered the last hour only: pass --since to read further back"
+        )
+    return note
 
 
 def run_query(
@@ -231,9 +290,12 @@ def run_query(
         warning = truncation_warning(ns.promql, base, pin, client)
     else:
         warning = limit_warning(data, ns.limit)
+    text = formatter(data)
+    if text == "no logs":
+        warning = empty_search_note(ns, base, pin, client)
     if warning:
         print(warning, file=_sys.stderr)
-    print(formatter(data))
+    print(text)
     return 0
 
 
