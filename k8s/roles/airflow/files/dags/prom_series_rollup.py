@@ -1,9 +1,9 @@
-"""Daily host load and memory, GPU busy, UPS battery, volume usage and speed, from Prometheus.
+"""Daily host, UPS, volume and speed-test figures, rolled up from Prometheus into the warehouse.
 
 One run per UTC day. `load` replaces the day's rows in `prom.series_daily`, one per metric
-and key; `check` reads them back and fails the run on a missing key, an hour-long gap in an
-expected key or a value out of bounds, as each metric's `Rollup` defines them. A day Prometheus
-no longer wholly holds is skipped.
+and key; `check` reads them back and fails the run on a missing key or a value out of bounds,
+as each metric's `Rollup` defines them, and logs a gap. A day Prometheus no longer wholly holds
+is skipped, so catchup reaches back only as far as the source still holds.
 """
 
 from datetime import date

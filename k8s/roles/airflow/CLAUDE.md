@@ -33,8 +33,8 @@ the catalogue of what each DAG loads.
   first: concurrent `GRANT`s on one catalog row fail with "tuple concurrently updated". It
   grants the schema to the connected database's `<database>_reader`, so it serves the
   warehouse and the sports-db store alike.
-- **A `check` task after each `load` reads the day back.** It fails the run on a missing key,
-  an hour-long gap or a value out of bounds.
+- **A `check` task after each `load` reads the day back.** It fails the run on a missing key
+  or a value out of bounds, and only logs a gap.
 - **A day the source no longer wholly holds is skipped, not loaded.** The function that reads
   it raises `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:DayNotHeld`.
   Prometheus' size cap can delete a day before its 30-day time cap does, so

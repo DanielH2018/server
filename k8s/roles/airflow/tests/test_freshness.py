@@ -14,10 +14,10 @@ DAGS = Path(__file__).parents[1] / "files/dags"
 
 
 def test_a_dag_that_passed_yesterday_is_fresh_and_one_that_did_not_is_named():
-    newest = {"prom_daily_rollup": YESTERDAY, "ha_daily_rollup": date(2026, 11, 17)}
+    newest = {"prom_series_rollup": YESTERDAY, "ha_daily_rollup": date(2026, 11, 17)}
 
     stale = fr.stale_dags(
-        newest, TODAY, ["prom_daily_rollup", "ha_daily_rollup", "dns_daily_rollup"]
+        newest, TODAY, ["prom_series_rollup", "ha_daily_rollup", "dns_daily_rollup"]
     )
 
     assert stale == [
@@ -95,5 +95,5 @@ def test_every_dag_that_records_its_check_is_watched():
         )
     }
 
-    assert {"prom_daily_rollup", "github_daily_rollup"} <= recording
+    assert {"prom_series_rollup", "github_daily_rollup"} <= recording
     assert recording == set(fr.WAREHOUSE_DAGS)

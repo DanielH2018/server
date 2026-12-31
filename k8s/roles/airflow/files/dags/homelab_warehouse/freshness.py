@@ -31,7 +31,6 @@ WAREHOUSE_DAGS = (
     "nfl_pbp",
     "nfl_player_week",
     "nfl_win_probability",
-    "prom_daily_rollup",
     "prom_series_rollup",
     "smart_daily_rollup",
     "sports_dbt",

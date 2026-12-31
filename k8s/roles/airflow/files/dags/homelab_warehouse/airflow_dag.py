@@ -82,7 +82,7 @@ def daily_rollup(
       start: The first day the catchup loads.
       tag: The DAG's tag in the UI, beside `warehouse`.
       tables: Each table's schema-qualified name and its columns, in its rows' order.
-      ddl: `CREATE TABLE IF NOT EXISTS` statements for `tables`.
+      ddl: The statements that create and update `tables`, each safe to run again.
       rows_of: Reads a day from the source and returns each table's rows. It raises
         `DayNotHeld` for a day the source does not wholly hold, which skips the run.
       problems_of: Judges the day read back, as `warehouse.check_day` calls it.

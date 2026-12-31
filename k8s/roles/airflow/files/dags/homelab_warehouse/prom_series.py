@@ -1,4 +1,4 @@
-"""Roll one day of host, GPU, UPS battery, volume and speed-test series up into `prom.series_daily`.
+"""Roll one day of Prometheus series up into `prom.series_daily`.
 
 Each `Rollup` names one warehouse metric: the PromQL that yields it, the labels that key its
 rows, and what the day's `check` holds its rows to. Every metric lands in the one long table,
@@ -12,19 +12,16 @@ Typical usage example:
     rows = [row for r in ROLLUPS for row in series_rows(r, window, fetch_range(PROM_URL, r.query, window))]
 """
 
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from .prom_rollup import (
-    EXPECTED_HOSTS,
-    EXPECTED_UPS,
-    MAX_GAP_S,
-    SCHEMA,
-    DayWindow,
-    day_stats,
-)
+from .prom_rollup import EXPECTED_HOSTS, DayWindow, day_stats
 
+log = logging.getLogger(__name__)
+
+SCHEMA = "prom"
 SERIES_TABLE = f"{SCHEMA}.series_daily"
 SERIES_COLUMNS = (
     "day",
@@ -37,15 +34,51 @@ SERIES_COLUMNS = (
     "samples",
     "max_gap_s",
 )
+# The CPU temperature and UPS energy history also sits in two tables of its own, which each
+# load copies into `SERIES_TABLE`. A row already there stays, and a column the old table lacks
+# stays NULL. The CREATE lets a warehouse without them run the copy. `WHERE true` keeps sqlite,
+# which the tests run it on, from reading `ON CONFLICT` as a join.
+OLD_UPS_TABLE = f"{SCHEMA}.ups_energy_daily"
+OLD_TEMP_TABLE = f"{SCHEMA}.cpu_temp_daily"
+HISTORY_DDL = (
+    f"CREATE TABLE IF NOT EXISTS {OLD_UPS_TABLE} (day date NOT NULL, ups text NOT NULL, "
+    "kwh double precision NOT NULL, avg_load_pct double precision NOT NULL, "
+    "nominal_w double precision NOT NULL, samples integer NOT NULL, "
+    "max_gap_s integer NOT NULL, PRIMARY KEY (day, ups))",
+    f"CREATE TABLE IF NOT EXISTS {OLD_TEMP_TABLE} (day date NOT NULL, host text NOT NULL, "
+    "min_c double precision NOT NULL, max_c double precision NOT NULL, "
+    "p95_c double precision NOT NULL, samples integer NOT NULL, "
+    "max_gap_s integer NOT NULL, PRIMARY KEY (day, host))",
+    f'INSERT INTO {SERIES_TABLE} (day, metric, key, "min", "max", p95, samples, max_gap_s) '
+    "SELECT day, 'cpu_temp_c', host, min_c, max_c, p95_c, samples, max_gap_s "
+    f"FROM {OLD_TEMP_TABLE} WHERE true ON CONFLICT DO NOTHING",
+    # The mean power over the day, so that avg * 24 / 1000 gives the stored kWh back.
+    f"INSERT INTO {SERIES_TABLE} (day, metric, key, avg, samples, max_gap_s) "
+    "SELECT day, 'ups_load_w', ups, kwh * 1000 / 24, samples, max_gap_s "
+    f"FROM {OLD_UPS_TABLE} WHERE true ON CONFLICT DO NOTHING",
+)
 SERIES_DDL = (
     f"CREATE TABLE IF NOT EXISTS {SERIES_TABLE} (day date NOT NULL, metric text NOT NULL, "
-    'key text NOT NULL, "min" double precision NOT NULL, avg double precision NOT NULL, '
-    '"max" double precision NOT NULL, p95 double precision NOT NULL, '
+    'key text NOT NULL, "min" double precision, avg double precision, '
+    '"max" double precision, p95 double precision, '
     "samples integer NOT NULL, max_gap_s integer NOT NULL, PRIMARY KEY (day, metric, key))",
+    # A table created with these NOT NULL takes the copied rows only without them.
+    f'ALTER TABLE {SERIES_TABLE} ALTER COLUMN "min" DROP NOT NULL, '
+    'ALTER COLUMN avg DROP NOT NULL, ALTER COLUMN "max" DROP NOT NULL, '
+    "ALTER COLUMN p95 DROP NOT NULL",
+    *HISTORY_DDL,
 )
 
 NODE_HOSTS = EXPECTED_HOSTS | {"daniel-pi0"}
 GPU_HOSTS = frozenset({"daniel-box"})
+EXPECTED_UPS = frozenset({"nut-exporter.homelab.svc:9199"})
+# A gap this long means the source or the scrape was down for a real part of the day.
+MAX_GAP_S = 3600
+# temp1 is the package sensor on both chips: coretemp on daniel-server, k10temp on daniel-box.
+CPU_TEMP_QUERY = (
+    'max by (instance) (node_hwmon_temp_celsius{chip=~"platform_coretemp_0|'
+    'pci0000:00_0000:00:18_3",sensor="temp1"})'
+)
 
 
 @dataclass(frozen=True)
@@ -56,8 +89,9 @@ class Rollup:
       metric: The value of the `metric` column.
       query: PromQL whose series are the metric's keys.
       key_labels: The labels joined with `/` into the `key` column.
-      expected: The keys every day must carry, with no gap of `MAX_GAP_S` or longer. A key
-        outside it, such as a host on the day it joins, may gap. None checks only `min_rows`.
+      expected: The keys every day must carry. A gap of `MAX_GAP_S` or longer in one is
+        logged, not failed, because the source's own alert covers the outage. None checks
+        only `min_rows`.
       min_rows: The fewest rows a day may hold.
       bounds: The range every sample must fall in, inclusive.
     """
@@ -90,6 +124,21 @@ ROLLUPS = (
         "max by (instance) (node_drm_gpu_busy_percent)",
         bounds=(0.0, 100.0),
         expected=GPU_HOSTS,
+    ),
+    Rollup(
+        "cpu_temp_c",
+        CPU_TEMP_QUERY,
+        bounds=(5.0, 110.0),
+        expected=EXPECTED_HOSTS,
+    ),
+    # The day's energy in kWh is this row's avg * 24 / 1000. The bound leaves room above the
+    # UPS's 900 W, so a short overload does not fail the day.
+    Rollup(
+        "ups_load_w",
+        "max by (instance) (network_ups_tools_ups_load"
+        " * network_ups_tools_ups_realpower_nominal) / 100",
+        bounds=(0.0, 2000.0),
+        expected=EXPECTED_UPS,
     ),
     Rollup(
         "ups_battery_charge_pct",
@@ -196,10 +245,15 @@ def series_problems(
         low, high = rollup.bounds
         for row in mine:
             if row["key"] in (rollup.expected or ()) and row["max_gap_s"] >= MAX_GAP_S:
-                problems.append(
-                    f"{day}: {name} {row['key']} has a {row['max_gap_s'] // 60}-minute gap"
+                log.warning(
+                    "%s: %s %s has a %d-minute gap",
+                    day,
+                    name,
+                    row["key"],
+                    row["max_gap_s"] // 60,
                 )
-            if not low <= row["min"] <= row["max"] <= high:
+            # A row copied from the older UPS table holds no min or max.
+            if row["min"] is not None and not low <= row["min"] <= row["max"] <= high:
                 problems.append(
                     f"{day}: {name} {row['key']} {row['min']}-{row['max']} "
                     f"outside [{low}, {high}]"

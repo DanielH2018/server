@@ -23,14 +23,17 @@ Grafana's "Homelab history" board
 tables through the `Warehouse` datasource. `warehouse_freshness` runs each morning and pages through
 Healthchecks.io when a DAG did not pass yesterday.
 
-- **`prom_daily_rollup`** loads `prom.ups_energy_daily` and `prom.cpu_temp_daily`, whose columns are
-  shaped to their one metric.
 - **`prom_series_rollup`** loads `prom.series_daily`: one row per day, metric and key, with the day's
   min, mean, max and p95. Each metric is a `Rollup` row in
   `k8s/roles/airflow/files/dags/homelab_warehouse/prom_series.py:ROLLUPS`, which also sets what its
-  `check` holds it to. A new Prometheus metric is a new row there and needs no DDL. An hour-long gap
-  fails the day only for a key the metric's `expected` names, so a host that joins mid-day loads its
-  partial row and passes. `daniel-pi5` is not expected, so its gaps show only in `max_gap_s`.
+  `check` holds it to. A new Prometheus metric is a new row there and needs no DDL. A day with no
+  row for a key the metric's `expected` names fails. An hour-long gap in one is logged and passes,
+  because the source's own alert covers the outage. `daniel-pi5` is not expected, so its gaps show
+  only in `max_gap_s`.
+- **The `cpu_temp_c` and `ups_load_w` history reaches back before those rows existed.** Each load
+  copies `prom.cpu_temp_daily` and `prom.ups_energy_daily` into `prom.series_daily`, and leaves a
+  row already there alone. A copied temperature row has no `avg`, and a copied UPS row has no
+  `min`, `max` or `p95`. A day's energy in kWh is the `ups_load_w` row's `avg * 24 / 1000`.
 - **The `speed_*` rows are the line's download, upload and ping**, one row per test server. The
   speed-test app and Prometheus keep about a month of results, so these rows are the only long
   record.

@@ -8,8 +8,11 @@ claims of the 41 the day held, and the GPU one keeps daniel-box, the one host wi
 
 import copy
 import json
+import sqlite3
 from datetime import date
 from pathlib import Path
+
+import pytest
 
 from dags.homelab_warehouse import prom_rollup as pr
 from dags.homelab_warehouse import prom_series as ps
@@ -18,7 +21,8 @@ DAY = date(2026, 11, 17)
 FIXTURES = Path(__file__).parent / "fixtures"
 BY_METRIC = {rollup.metric: rollup for rollup in ps.ROLLUPS}
 RECORDED_ON: dict[str, date] = dict.fromkeys(
-    ("speed_download_bps", "speed_upload_bps", "speed_ping_ms"), date(2026, 12, 29)
+    ("speed_download_bps", "speed_upload_bps", "speed_ping_ms", "ups_load_w"),
+    date(2026, 12, 29),
 )
 
 
@@ -77,17 +81,48 @@ def test_a_host_missing_from_a_keyed_metric_fails_the_check():
     ]
 
 
-def test_an_hour_gap_fails_a_host_metric_but_not_a_volume_metric():
+def test_an_hour_gap_in_an_expected_key_is_logged_and_passes(caplog):
     load = copy.deepcopy(recorded("node_load5"))
     load[0]["values"] = load[0]["values"][:300] + load[0]["values"][360:]
-    volumes = copy.deepcopy(recorded("volume_used_pct"))
-    volumes[0]["values"] = volumes[0]["values"][:300] + volumes[0]["values"][360:]
     gappy = load[0]["metric"]["instance"]
 
-    assert check(rows_for("node_load5", load), "node_load5") == [
-        f"{DAY}: node_load5 {gappy} has a 60-minute gap"
+    assert check(rows_for("node_load5", load), "node_load5") == []
+    assert caplog.messages == [f"{DAY}: node_load5 {gappy} has a 60-minute gap"]
+
+
+def test_a_days_ups_energy_is_its_mean_watts_over_24_hours():
+    (row,) = rows_for("ups_load_w")
+
+    assert row["key"] == "nut-exporter.homelab.svc:9199"
+    assert row["min"] <= row["avg"] <= row["max"]
+    assert 0 < row["avg"] * 24 / 1000 <= 900 * 24 / 1000
+
+
+def test_the_older_tables_rows_are_copied_once_and_their_missing_columns_are_null():
+    db = sqlite3.connect(":memory:")
+    db.execute("ATTACH DATABASE ':memory:' AS prom")
+    create, _alter, *history = ps.SERIES_DDL
+    make_old, copies = history[:2], history[2:]
+    for statement in (create, *make_old):
+        db.execute(statement)
+    db.execute(
+        "INSERT INTO prom.cpu_temp_daily VALUES ('2026-11-01', 'daniel-box', 40, 80, 70, 1440, 0)"
+    )
+    db.execute(
+        "INSERT INTO prom.ups_energy_daily VALUES ('2026-11-01', 'nut', 4.8, 22.2, 900, 1400, 60)"
+    )
+
+    for statement in (*copies, *copies):
+        db.execute(statement)
+
+    assert db.execute(
+        'SELECT metric, key, "min", avg, "max", p95, samples, max_gap_s'
+        " FROM prom.series_daily ORDER BY metric"
+    ).fetchall() == [
+        ("cpu_temp_c", "daniel-box", 40, None, 80, 70, 1440, 0),
+        ("ups_load_w", "nut", None, pytest.approx(200.0), None, None, 1400, 60),
     ]
-    assert check(rows_for("volume_used_pct", volumes) * 10, "volume_used_pct") == []
+    db.close()
 
 
 def test_a_host_that_joins_mid_day_passes_the_check():
