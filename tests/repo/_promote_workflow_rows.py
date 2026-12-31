@@ -16,7 +16,6 @@ from _promote_workflow import (
     RENDER_REF,
     RESET_GUARDS,
     RESET_SKIP,
-    PUBLISHED,
     STATUS_CHECK,
     SUSPENDED_POST,
     VERDICT_GATE,
@@ -92,7 +91,6 @@ PROMOTE_ROWS = (
                     needs="promote"
                 ),
                 promote_on_implicit_success=remove_from("promote", STATUS_CHECK),
-                promote_on_a_publish_that_failed=remove_from("promote", PUBLISHED),
                 tag_on_implicit_success=remove_from("tag", STATUS_CHECK),
                 tag_without_the_verdict_gate=remove_from("tag", VERDICT_GATE),
                 verify_without_always=remove_from("verify", "always()"),

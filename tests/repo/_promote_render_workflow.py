@@ -4,7 +4,7 @@
 guards and helpers every promote row module shares.
 """
 
-from _promote_workflow import job
+from _promote_workflow import job, step_by
 from _row_table import Subject, tracked
 from _workflow_rows import (
     Workflow,
@@ -25,11 +25,13 @@ DIGESTS = {
 REUSE = "ci_images.py reuse contexts"
 KNOWN = "promote.py known-digests"
 BUNDLED = "steps.reuse.outputs.bundled"
-# `publish` runs on a skipped `render` only when `contexts` itself handed the bundle on.
+# `publish`, and `promote` beside it, run on a skipped `render` only when `contexts` itself
+# handed the bundle on.
 PUBLISH_SOURCE = (
-    "!cancelled() && needs.contexts.result == 'success' && "
+    "needs.contexts.result == 'success' && "
     "(needs.contexts.outputs.bundled == 'true' || needs.render.result == 'success')"
 )
+OWN_BUNDLE = '--published-by "$GITHUB_RUN_ID"'
 NEEDS_A_BUILD = "needs.contexts.outputs.bundled != 'true'"
 
 CENSUS = "promote.py check-bundle out --against-prod"
@@ -102,7 +104,7 @@ def branch_problems(wf: Workflow) -> list[str]:
 
 def bundle_source_problems(wf: Workflow) -> list[str]:
     """What lets a promotion publish no bundle, two bundles, or one with an unsettled image."""
-    contexts, publish = job(wf, "contexts"), job(wf, "publish")
+    contexts = job(wf, "contexts")
     found = []
     for name, digests in DIGESTS.items():
         calls = [s for s in steps(job(wf, name)) if s.get("uses") == USES_RENDER_BUNDLE]
@@ -129,10 +131,14 @@ def bundle_source_problems(wf: Workflow) -> list[str]:
         found.append("contexts: its `bundled` output is not the reuse step's")
     if NEEDS_A_BUILD not in condition(job(wf, "images")):
         found.append(f"images: its `if` lacks {NEEDS_A_BUILD}")
-    if publish.get("needs") != ["contexts", "render"]:
-        found.append("publish: does not need both jobs that can hand on the bundle")
-    if PUBLISH_SOURCE not in condition(publish):
-        found.append(f"publish: its `if` lacks {PUBLISH_SOURCE}")
+    for name in ("publish", "promote"):
+        if job(wf, name).get("needs") != ["contexts", "render"]:
+            found.append(f"{name}: does not need both jobs that can hand on the bundle")
+        for clause in ("!cancelled()", PUBLISH_SOURCE):
+            if clause not in condition(job(wf, name)):
+                found.append(f"{name}: its `if` lacks {clause}")
+    if OWN_BUNDLE not in str(step_by(wf, "promote", id="decide").get("run")):
+        found.append("promote: `decide` does not wait for this run's `publish` job")
     return found
 
 
