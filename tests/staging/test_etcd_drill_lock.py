@@ -8,6 +8,7 @@ Run: uv run pytest tests/staging/test_etcd_drill_lock.py
 """
 
 import fcntl
+import hashlib
 import os
 import re
 
@@ -30,13 +31,29 @@ case "$3" in
   domifaddr) echo "vnet0 52:54:00:00:00:01 ipv4 192.168.140.57/24" ;;
 esac
 """
-# The real one needs the deploy user's group.
-INSTALL = '#!/bin/bash\nmkdir -p "${@: -1}"\n'
+# The real one, without the deploy user's group.
+INSTALL = """\
+#!/bin/bash
+args=()
+while (( $# )); do
+  if [[ "$1" == -g ]]; then shift 2; else args+=("$1"); shift; fi
+done
+exec /usr/bin/install "${args[@]}"
+"""
+# The k3s release: its checksum file and its binary.
+CURL = """\
+#!/bin/bash
+echo "${@: -1}" >>"$T/downloads"
+case "${@: -1}" in
+  */sha256sum-amd64.txt) cat "$T/checksums" ;;
+  */k3s) while [[ "$1" != -o ]]; do shift; done; printf new-k3s >"$2" ;;
+esac
+"""
 # The guests: the exit code can be read only once the drill was started detached.
 SSH = """\
 #!/bin/bash
 case "$*" in
-  *"tar -C"*) cat >/dev/null ;;
+  *"tar -C"*) cat >>"$T/staged" ;;
   *"etcd-drill-guest-run --detached"*) touch "$T/started" ;;
   *"cat /var/tmp/etcd-drill.rc"*) [[ -e "$T/started" ]] && cat "$T/rc" ;;
 esac
@@ -66,6 +83,7 @@ def run_drill(tmp_path, *args):
         virsh=VIRSH,
         install=INSTALL,
         ssh=SSH,
+        curl=CURL,
         **dict.fromkeys(("logger", "sleep", "k3s", "qemu-img"), "#!/bin/sh\n"),
     )
     done = run(
@@ -128,3 +146,32 @@ def test_the_drills_exit_code_decides_its_verdict_and_its_success_stamp(
     assert (tmp_path / "stamp_dir" / "last-success-full").exists() is (rc == "0"), log
     assert ("FAILED (exit 1)" in log) is (rc == "1"), log
     assert not (tmp_path / "network").exists(), "the staging network was left running"
+
+
+def _trial(tmp_path, checksum: str, rc: str):
+    for name in INPUTS:
+        write_exec(tmp_path / name.lower(), "K3S_TOKEN=token\nPORT=6443\n")
+    (tmp_path / "rc").write_text(rc)
+    (tmp_path / "checksums").write_text(f"{'0' * 64}  k3s-arm64\n{checksum}  k3s\n")
+    return run_drill(tmp_path, "--k3s-version", "v1.38.0+k3s1")[0]
+
+
+@pytest.mark.parametrize("rc", ["0", "1"])
+def test_a_version_trial_ships_the_release_and_leaves_the_weekly_evidence_alone(
+    tmp_path, rc
+):
+    done = _trial(tmp_path, hashlib.sha256(b"new-k3s").hexdigest(), rc)
+    assert done.returncode == int(rc), done.stderr
+    downloads = (tmp_path / "downloads").read_text().splitlines()
+    assert downloads and all("/v1.38.0%2Bk3s1/" in url for url in downloads)
+    assert (tmp_path / "staged").read_bytes().count(b"new-k3s") == 2, "one per guest"
+    assert not (tmp_path / "stamp_dir").exists()
+    assert not list(tmp_path.glob("*.prom"))
+    assert not (tmp_path / "network").exists()
+
+
+def test_a_release_that_differs_from_its_checksum_reaches_no_guest(tmp_path):
+    done = _trial(tmp_path, "f" * 64, "0")
+    log = next((tmp_path / "log_root").glob("*/orchestrator.log")).read_text()
+    assert done.returncode == 1 and "does not match its release's checksum" in log
+    assert not (tmp_path / "staged").exists()

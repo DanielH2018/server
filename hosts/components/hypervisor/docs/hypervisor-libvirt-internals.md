@@ -157,6 +157,21 @@ Installing `libvirt-daemon-system` brings up a `default` NAT network with its ow
 on a host that already runs k3s's flannel and kube-router chains. `etcd-drill-prepare` stops that
 network before each drill.
 
+## The trial of a new k3s version
+
+`sudo /usr/lib/homelab/etcd-restore-drill-vm --k3s-version v1.38.0+k3s1` runs the weekly drill with
+that release in both guests. It answers whether the new version restores the newest real snapshot,
+serves its objects and takes an agent. Run `sudo /usr/lib/homelab/etcd-drill-prepare` first. It is
+run by hand and never scheduled.
+
+- **The binary** comes from the k3s release on GitHub and must match the release's own checksum
+  file. It runs only in the guests.
+- **What it hands over.** The token and the R2 credentials, as in the weekly drill, and after the
+  same fence check.
+- **What it leaves alone.** No stamp and no textfile verdict, so a trial never counts as the weekly
+  drill. The exit code is the result, and a failure is not tried twice.
+- **Not proven.** The guests run no Longhorn, no add-ons and no upgrade of a running node.
+
 ## The SUC rehearsal mode
 
 `/usr/lib/homelab/etcd-restore-drill-vm --rehearse-suc` rehearses the `system-upgrade` Plan, which
