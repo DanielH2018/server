@@ -14,7 +14,11 @@ the File System Access API.
 
 - **Digest-pinned `:latest`**, built by the fork below
 - **Host:** daniel-box or daniel-server (k8s), preference only
-- **State:** none. No Secret, no PVC, no backup job — the pod serves files and holds nothing
+- **State:** none in the cluster. No Secret, no PVC, no backup job — the pod serves files and holds
+  nothing
+- **A reader's browser can hold state.** One without folder access, such as Firefox or Safari, keeps
+  whole projects in its own storage under this address, and no backup covers them. So the address
+  and the app both stay (`k8s/roles/texbrain/defaults/main.yml:DECIDED: this copy stays`).
 
 ## The image comes from a fork, and why
 
@@ -30,7 +34,8 @@ the failure `renovate.json` already records for the shellcheck-py pin. The fork'
 PRs (`k8s/roles/texbrain/defaults/main.yml`,
 `scripts/tests/test_renovate_managers.py::test_no_k8s_role_image_is_disabled_by_a_package_rule`).
 
-**To take a new upstream version:** merge `upstream/main` into the fork's `main`. Its CI
+**To take a new upstream version:** check that its changes under `src/lib/fs` keep the projects a
+browser holds, then merge `upstream/main` into the fork's `main` with a merge commit. Its CI
 rebuilds and pushes, and Renovate then opens the digest bump against
 `texbrain_k8s_image`. Do not hand-edit the digest here.
 

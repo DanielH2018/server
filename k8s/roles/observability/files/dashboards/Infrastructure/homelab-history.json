@@ -263,7 +263,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "percentage_used is the drive's own estimate of its wear, not the maker's written-terabytes rating. The share of the maker's rating written sets the bytes written against that rating: 80 TB for daniel-box's CT1000E100SSD8, where sources give 80 or 100 TB, and 500 TB for daniel-server's SHPP41-500GM. Another model gets no such line. Days with no reading are joined across.",
+      "description": "percentage_used is the drive's own estimate of its wear, not the maker's written-terabytes rating. The share of the maker's rating written sets the bytes written against that rating: 80 TB for daniel-box's CT1000E100SSD8, the lower of the two figures published (80 and 100 TB), so that the line warns earlier, and 500 TB for daniel-server's SHPP41-500GM. Another model gets no such line. Days with no reading are joined across.",
       "fieldConfig": {
         "defaults": {
           "custom": {
