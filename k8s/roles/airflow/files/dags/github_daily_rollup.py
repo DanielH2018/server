@@ -1,4 +1,4 @@
-"""Daily merged PRs, Actions runs and findings issues, from GitHub's REST API.
+"""Daily merged PRs and Actions runs, from GitHub's REST API.
 
 One run per UTC day, at 02:00, and one at a time, so the catchup spreads its API calls. `load`
 replaces the day's rows in `github.counts_daily`; `check` reads them back and fails the run on

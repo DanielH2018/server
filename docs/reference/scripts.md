@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-31 12:53 UTC
-generated_sha: 0905f6ab1f
+generated_at: 2026-12-31 13:15 UTC
+generated_sha: 9a36be31d5
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,9 +12,9 @@ generated_sha: 0905f6ab1f
 
 # Scripts
 
-89 script(s) in `scripts/` that something or someone runs. Each summary is the script's own module docstring — change the docstring to change this page.
+90 script(s) in `scripts/` that something or someone runs. Each summary is the script's own module docstring — change the docstring to change this page.
 
-476 module(s) that are only imported are left out. Each is under `scripts/`, and its module docstring says what it holds.
+473 module(s) that are only imported are left out. Each is under `scripts/`, and its module docstring says what it holds.
 
 The sections below split them by **how each one is run**, which is derived from the tree rather than declared: a host unit or timer, a `prek.toml` entry, a workflow step, a Claude hook, a role's or host component's template or file, or another script that runs it. The *Reached by* column is the evidence, so a wrong answer is a wrong answer about a real file. The filter bar above the first table narrows all three at once: by section, by directory, or by any text in a row. A header click sorts by that column.
 
@@ -56,13 +56,14 @@ The sections below split them by **how each one is run**, which is derived from 
 
 ## Run automatically, on a schedule
 
-23 script(s) — a timer runs it unattended.
+24 script(s) — a timer runs it unattended.
 
 | Script | Directory | What it does | Reached by | Tests | Exit codes |
 |---|---|---|---|---|---|
 | `scripts/backup/b2_extend_retention.py` | backup | Extend the Object Lock retention of every Longhorn object in the B2 weekly bucket. | timer: homelab-b2-retention.service.j2 | `test_b2_extend_retention.py` | — |
 | `scripts/dev/backprop.py` | dev | Turn production signal that misses its target into findings in the register. | timer: homelab-backprop.service.j2 | — | — |
 | `scripts/docs/build_docs.py` | docs | Regenerate the reference pages, then build the docs site with Zensical. | timer: homelab-docs-refresh.service.j2 (via docs-refresh.sh.j2) | `test_build_docs.py` | [0, 1, 2, 3, 64](#scriptsdocsbuild_docspy) |
+| `scripts/dev/ci_failures.py` | dev | Survey CI failures across every attempt of every workflow run in a date range. | pipeline_timeline.py (a timer runs it unattended) | `test_ci_failures.py` | — |
 | `scripts/dev/ci_slot_cost.py` | dev | What a CI run cost the runner pool: slot-seconds, queue waits and the pytest legs' setup. | pipeline_timeline.py (a timer runs it unattended) | `test_ci_slot_cost.py` | — |
 | `scripts/docs/reference/critical_memory.py` | docs | Generates docs/assets/generated/critical-memory-p95.json, the tiered pods' memory p95. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/docs/reference/crons.py` | docs | Generate docs/reference/crons.md — the jobs that run on a schedule, on the hosts and in the cluster. | build_docs.py (a timer runs it unattended) | — | — |
@@ -73,7 +74,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/docs/reference/hosts.py` | docs | Generate docs/reference/hosts.md — the hosts and what each one is. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/docs/reference/networking.py` | docs | Generate docs/reference/networking.md — what is routed, and what fronts it. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/dev/pipeline_timeline.py` | dev | Join each merged PR's stage timestamps into one row, and keep a dated snapshot of them. | timer: claude-pipeline-timeline.service.j2 | `test_pipeline_timeline.py` | — |
-| `scripts/deploy_tools/publish_pr.py` | deploy_tools | Publish a cron's local commit as a pull request, and start the landing that merges it. | timer: homelab-docs-refresh.service.j2 (via docs-refresh.sh.j2) | `test_publish_pr.py` | [0, 1, 2, 3, 4](#scriptsdeploy_toolspublish_prpy) |
+| `scripts/deploy_tools/publish_pr.py` | deploy_tools | Publish a cron's local commit as a pull request, and start the landing that merges it. | timer: homelab-docs-refresh.service.j2 (via docs-refresh.sh.j2) | `test_publish_pr.py` | [0, 1, 2](#scriptsdeploy_toolspublish_prpy) |
 | `scripts/secrets_mgmt/recovery_kit.py` | secrets_mgmt | The off-site recovery kit's refresh date: record it, and check its age. | timer: homelab-secret-rotation-audit.service.j2 (via secret-rotation-audit.sh.j2) | `test_recovery_kit.py` | [0, 1, 64](#scriptssecrets_mgmtrecovery_kitpy) |
 | `scripts/docs/reference/scripts.py` | docs | Generate docs/reference/scripts.md — every script you run and what it is for. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/secrets_mgmt/secret_rotation.py` | secrets_mgmt | Secret rotation registry: audit + staggered due dates for the secrets in secrets/values/. | timer: homelab-secret-rotation-audit.service.j2 (via secret-rotation-audit.sh.j2) | `test_secret_rotation.py` | [0, 1, 64](#scriptssecrets_mgmtsecret_rotationpy) |
@@ -165,10 +166,8 @@ The sections below split them by **how each one is run**, which is derived from 
 | Exit | Name | Meaning | What to do |
 |---|---|---|---|
 | 0 | `PUBLISH_PUBLISHED` | `publish`: pushed and a PR is open. | — |
-| 1 | `PUBLISH_STILL_LOCAL` | `publish`: the commit is still local and there is nothing to clean up on origin. `unlanded`: origin was unreadable. | — |
-| 2 | `PUBLISH_PUSHED_NO_PR` | `publish`: pushed but no PR was opened. `unlanded`: a PR is open. | — |
-| 3 | `UNLANDED_NO_PR` | `unlanded`: a branch with no PR. | — |
-| 4 | `UNLANDED_PR_RED` | `unlanded`: a PR with a failed check, or a conflicting PR whose close failed. | — |
+| 1 | `PUBLISH_STILL_LOCAL` | `publish`: the commit is still local and there is nothing to clean up on origin. | — |
+| 2 | `PUBLISH_PUSHED_NO_PR` | `publish`: pushed but no PR was opened. | — |
 
 ### `scripts/diagnostics/probe.py`
 

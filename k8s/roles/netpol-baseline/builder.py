@@ -320,14 +320,7 @@ def pihole(ctx: Context) -> Manifest:
         [
             rule(ports=[port(53, "UDP"), port(53)]),
             # The admin UI and API.
-            rule(
-                [
-                    app("airflow-task"),
-                    app("pihole-exporter"),
-                    app("pihole-gravity"),
-                ],
-                [port(80)],
-            ),
+            rule([app("pihole-exporter"), app("pihole-gravity")], [port(80)]),
         ],
     )
 
@@ -457,20 +450,15 @@ def loki_callers(ctx: Context) -> Manifest:
 
     Host processes come from the observability baseline.
     """
-    # DECIDED: loki-callers sits in the observability namespace and admits homelab-mcp and
-    # airflow-task from the homelab namespace, so it stays bespoke.
+    # DECIDED: loki-callers sits in the observability namespace and admits homelab-mcp from the
+    # homelab namespace, so it stays bespoke.
     return observability_fence(
         ctx,
         "loki-callers",
         "loki",
         [
             rule(
-                [
-                    namespaced(
-                        ctx["k8s_namespace"],
-                        app_selector("airflow-task", "homelab-mcp"),
-                    )
-                ],
+                [namespaced(ctx["k8s_namespace"], app_selector("homelab-mcp"))],
                 [port(3100)],
             )
         ],

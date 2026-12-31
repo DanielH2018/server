@@ -1,4 +1,4 @@
-"""Roll one day of the repo's pull requests, Actions runs and findings issues into the warehouse.
+"""Roll one day of the repo's pull requests and Actions runs into the warehouse.
 
 GitHub keeps all of it, but reading a quarter of it live costs thousands of API calls, and
 every token of one user shares one quota. So each day is read once, in quiet hours, and kept
@@ -6,7 +6,6 @@ in `github.counts_daily`:
 
 - `prs_merged`: merged pull requests per author, with the seconds from opening to merge.
 - `ci_runs`: Actions runs per workflow and conclusion, with the seconds each attempt ran.
-- `issues_opened` and `issues_closed`: findings issues, the ones labelled `claude`.
 
 The Actions API returns at most 1,000 runs for one filtered query, and the repo starts about
 2,500 a day, so runs are read an hour at a time, and a window whose total passes the cap is
@@ -32,7 +31,6 @@ from .prom_rollup import read_json
 
 API_URL = "https://api.github.com"
 REPO = "DanielH2018/server"
-FINDINGS_LABEL = "claude"
 PAGE = 100
 # The Actions API's cap on the results of one filtered query.
 RESULT_CAP = 1000
@@ -98,10 +96,6 @@ def _search_all(get: Get, query: str) -> list[Mapping]:
         if len(items) >= body["total_count"] or not body["items"]:
             return items
         page += 1
-
-
-def _count(get: Get, query: str) -> int:
-    return get("search/issues", {"q": query, "per_page": 1})["total_count"]
 
 
 def fetch_runs(get: Get, start: datetime, end: datetime) -> list[Mapping]:
@@ -199,23 +193,7 @@ def day_rows(day: date, get: Get) -> list[tuple]:
     iso = day.isoformat()
     prs = _search_all(get, f"repo:{REPO} is:pr is:merged merged:{iso}")
     runs = fetch_runs(get, _start(day), _start(day) + timedelta(days=1))
-    issues = [
-        (
-            day,
-            metric,
-            FINDINGS_LABEL,
-            "",
-            _count(
-                get, f"repo:{REPO} is:issue label:{FINDINGS_LABEL} {qualifier}:{iso}"
-            ),
-            0.0,
-        )
-        for metric, qualifier in (
-            ("issues_opened", "created"),
-            ("issues_closed", "closed"),
-        )
-    ]
-    return pr_rows(day, prs) + run_rows(day, runs) + issues
+    return pr_rows(day, prs) + run_rows(day, runs)
 
 
 def quality_problems(day: date, rows: Sequence[Mapping]) -> list[str]:

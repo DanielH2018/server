@@ -350,7 +350,7 @@ document.addEventListener('keydown',e=>{if(!view.name||e.ctrlKey||e.metaKey||e.a
 async function pollLog(){if(!view.name)return;const name=view.name;
   try{const r=await ask(`/api/log?name=${encodeURIComponent(name)}&size=${view.size}`);const b=await r.json();
     if(name!==view.name)return;
-    if(b.unavailable){view.err=b.unavailable;}else if(!b.unchanged){view.err='';view.data=b;view.size=b.size;}
+    if(b.unavailable){view.err=b.unavailable;}else{view.err='';if(!b.unchanged){view.data=b;view.size=b.size;}}
   }catch(e){view.err=String(e);}
   renderLog();renderTabs();}
 function fold(line,key){if(line.length<=FOLD||view.unfold[key])return esc(line);

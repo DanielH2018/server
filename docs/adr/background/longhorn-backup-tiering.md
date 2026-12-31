@@ -23,7 +23,7 @@ means selecting the `r2` target, not `default`
 material, the SSO store, the leftover volume of the retired Vaultwarden app, the two home-automation stores, n8n's workflow export
 and the Airflow warehouse, so they survive a failure of the whole B2 account: a cap, a billing
 fault or a revoked key. The warehouse holds
-daily history that its sources discard within a week
+the only copy of the daily history its sources have dropped
 ([Daily Backups to R2, Weekly to B2](../0007-backup-tiering-r2-daily-b2-weekly.md)).
 
 Each service's entry in `k8s/services.yml` declares its claims' tiers. `weekly_backup_claims` gives

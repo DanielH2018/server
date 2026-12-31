@@ -27,17 +27,17 @@ stored value into each app's Settings → General, or stop the container and wri
 `<ApiKey>` of `config.xml`. Without this step each consumer gets a 401 from an app that reports
 healthy.
 
-## Onboard Home Assistant and mint its four tokens
+## Onboard Home Assistant and mint its three tokens
 
 Follow `k8s/roles/home-assistant/SETUP.md`, *One-time setup*, for the onboarding, the Marketplace
-add-ons, the Zigbee pairing and the companion apps. Then mint four long-lived tokens under
+add-ons, the Zigbee pairing and the companion apps. Then mint three long-lived tokens under
 Profile → Security:
 
 - Under your own profile: `monitor_bridge_ha_token` and `claude_ha_token`. The first must belong
   to an administrator.
-- Under a user named `readers`: `prometheus_ha_token` and `airflow_ha_token`. Add the user under
+- Under a user named `readers`: `prometheus_ha_token`. Add the user under
   Settings → People → Users with **Administrator** off and **Can only log in from the local
-  network** on, and sign in as it from the LAN. Both consumers call Home Assistant from inside
+  network** on, and sign in as it from the LAN. Prometheus calls Home Assistant from inside
   the cluster, which counts as local.
 
 ## Set up what lives outside the lab

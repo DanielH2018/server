@@ -4,9 +4,7 @@
 Each red in CI costs a full round trip.
 A fan-out brief and a hand-run session both call this script, so the list has one home.
 
-    uv run python scripts/dev/repo_guards.py                    # takes one to three minutes
-    uv run python scripts/dev/repo_guards.py --drop-candidates  # what the list could lose
-    uv run python scripts/dev/repo_guards.py --drop-candidates --cited  # what tests/ could lose
+    uv run python scripts/dev/repo_guards.py  # takes one to three minutes
 
 It runs the guards the branch can affect, by the affected-tests table a PR's CI run selects its
 modules from (`pytest_shard.affected`), so a guard left out here is left out there. With no table
@@ -31,28 +29,17 @@ dict, and the references left to what each multi-PR migration's retirement manif
 The whole suite is out of scope. It costs about five times this set, and the operator ruled it
 out for fan-out batches (`.claude/hooks/block-batch-full-suite.py`).
 
-`--drop-candidates` reads the CI failure survey (`ci_failures.py`) over the window, so it needs
-`gh` and the sandbox off. With `--cited` it lists, in place of the guards, each check file under
-`tests/` whose text cites an issue (`#1234`) or a date (`2026-11-18`) and that no red attempt on
-master named. A red attempt on a PR branch does not count there. Either list proposes and
-deletes nothing: a check that never fails can still be load-bearing, so the operator decides
-which go. GitHub keeps an Actions log for 90 days by default, so a longer window reads most red
-attempts as unreadable.
-
 Exit codes: pytest's own when running the guards, or 1 when the guards pass and a CI check
-fails or finds no merge base; from `--drop-candidates`, 0 the proposal
-printed and 1 a `gh` call failed; and 64 for bad arguments.
+fails or finds no merge base; and 64 for bad arguments.
 """
 
-import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from dev import ci_failures, module_weights, pytest_shard
+from dev import module_weights, pytest_shard
 from dev.affected_lib.table import Selection
 from lib import suite_tables
 from lib.branch_adds import added_advice
@@ -68,10 +55,6 @@ from lib.repo_paths import REPO
 QUICK_SECONDS = 3.0
 BATCH_BRIEF = Path(".fanout") / "brief.md"
 
-DEFAULT_WEEKS = 8
-CITED_BRANCH = "master"
-CITATION = re.compile(r"(?<![\w/&])#\d{2,}\b|\b20\d\d-\d\d-\d\d\b")
-
 
 def covers(guard: str, module: str) -> bool:
     """Whether a failing test module falls under the guard's file, node or directory."""
@@ -79,7 +62,6 @@ def covers(guard: str, module: str) -> bool:
     return module == path or module.startswith(f"{path}/")
 
 
-# `--drop-candidates` asks the CI failure survey which of these failed within its window.
 GUARDS = (
     "tests/repo",
     "scripts/docs/tests",
@@ -112,25 +94,6 @@ GUARDS = (
     "tests/deploy/test_landing_annotations.py",
     "scripts/validate/tests/alerts/test_validate_alert_rules.py::test_the_tree_rules_meet_every_convention_is_clean",
 )
-
-
-def drop_candidates(guards: Iterable[str], failing: set[str]) -> list[str]:
-    """The guards that hold none of the `failing` test modules."""
-    return [
-        guard
-        for guard in guards
-        if not any(covers(guard, module) for module in failing)
-    ]
-
-
-def citing_checks(repo: Path = REPO) -> dict[str, list[str]]:
-    """Map each check file under `tests/` that cites an issue or a date to what it cites."""
-    found: dict[str, list[str]] = {}
-    for path in sorted((repo / "tests").rglob("test_*.py")):
-        cited = list(dict.fromkeys(CITATION.findall(path.read_text())))
-        if cited:
-            found[path.relative_to(repo).as_posix()] = cited
-    return found
 
 
 Run = Callable[..., subprocess.CompletedProcess]
@@ -283,67 +246,9 @@ def run_guards(
     return code or (FAILED if failed else OK)
 
 
-Survey = Callable[[date, date, str | None], tuple[set[str], int]]
-
-
-def main(
-    argv: list[str] | None = None,
-    guards: Iterable[str] = GUARDS,
-    run: Run = subprocess.run,
-    survey: Survey = ci_failures.failing_test_modules,
-) -> int:
-    parser = ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--drop-candidates",
-        action="store_true",
-        help="print the guards with no CI failure in --weeks weeks, run nothing",
-    )
-    parser.add_argument(
-        "--weeks",
-        type=int,
-        default=DEFAULT_WEEKS,
-        help=f"the window for --drop-candidates (default {DEFAULT_WEEKS})",
-    )
-    parser.add_argument(
-        "--cited",
-        action="store_true",
-        help="with --drop-candidates, list the tests/ files that cite an issue or a date"
-        f" and have no {CITED_BRANCH} failure, in place of the guards",
-    )
-    args = parser.parse_args(argv)
-    if args.cited and not args.drop_candidates:
-        parser.error("--cited needs --drop-candidates")
-    if not args.drop_candidates:
-        return run_guards(run)
-    today = datetime.now(UTC).date()
-    since = today - timedelta(weeks=args.weeks)
-    branch = CITED_BRANCH if args.cited else None
-    try:
-        failing, unread = survey(since, today, branch)
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-        print(f"gh failed: {exc.stderr or exc}", file=sys.stderr)
-        return FAILED
-    if unread:
-        print(
-            f"{unread} red attempts since {since} had no readable log, so a file "
-            "named below may have failed in one of them"
-        )
-    if args.cited:
-        cited = citing_checks()
-        quiet = {path: refs for path, refs in cited.items() if path not in failing}
-        print(
-            f"{len(quiet)} of {len(cited)} check files that cite an issue or a date have"
-            f" no {CITED_BRANCH} failure since {since}; the operator decides which go"
-        )
-        for path, refs in quiet.items():
-            print(f"{path}  {', '.join(refs)}")
-        return OK
-    candidates = drop_candidates(guards, failing)
-    for path in candidates:
-        print(f"{path}: no CI failure since {since}")
-    if not candidates:
-        print(f"every guard failed in CI since {since}")
-    return OK
+def main(argv: list[str] | None = None) -> int:
+    ArgumentParser(description=__doc__).parse_args(argv)
+    return run_guards()
 
 
 if __name__ == "__main__":
