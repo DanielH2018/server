@@ -616,8 +616,8 @@ def _wait(
                 )
                 + " (`probe.py landing` lists the landings in flight)"
             )
-            ln.tools.sleep(o.merge_poll)
-            waited += o.merge_poll
+            ln.tools.sleep(o.turn_poll)
+            waited += o.turn_poll
             ln.ledger.turn_wait = before + waited
     finally:
         poll.close()

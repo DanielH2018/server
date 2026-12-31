@@ -350,9 +350,10 @@ the line, so another landing can stack it.
 The landing converts a green ready PR that master moved past to draft and updates its branch, so
 it stands in the line (`stale_base.rejoin_line`). A PR that master moves past while it waits for
 the turn gives the turn back once it takes it, and rejoins the line as a draft
-(`merge.await_merge`). The landing updates the branch first and then marks the draft ready,
-because GitHub builds the tree a pull-request run tests when the branch is pushed. A ready flip
-does not build it again.
+(`merge.await_merge`). A PR that got its first run while it stood in line rejoins the same way
+when master changed a path it changes. The landing updates the branch first and then marks the
+draft ready, because GitHub builds the tree a pull-request run tests when the branch is pushed. A
+ready flip does not build it again.
 
 A landing-code PR may be a batch member. To land one with no batch, use `LAND_BATCH=0`. A merge
 outside the turn during a batch's run breaks that batch.

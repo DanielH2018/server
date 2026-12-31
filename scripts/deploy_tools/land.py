@@ -40,7 +40,7 @@ WITH ``LAND_HANDOFF_UNIT`` SET, THIS SCRIPT LANDS NOTHING ITSELF. The ``claude``
 profile sets it: that user cannot deploy, so land.sh starts ``<unit>@<pr>.service``,
 which lands the PR as the operator under the landing policy, and reports that landing's verdict
 and exit code as its own. ``--detach && cc-wait land <pr>`` works unchanged; ``--tags``,
-``--since``, ``--subject`` and ``--fresh`` are refused. The mechanics are ``land_lib/handoff.py``.
+``--since`` and ``--fresh`` are refused. The mechanics are ``land_lib/handoff.py``.
 
 WHAT THIS SCRIPT DOES NOT DO. It holds no check of its own: no health logic, no deploy
 staleness logic. promote and Flux apply every tag, `land_lib/health_gate.gate` owns the health
@@ -81,33 +81,30 @@ on the head. `--regate <pr>` re-runs the gates for a merged bump and re-posts th
 exits 0 when it posted and 1 when it refused. `land_lib/pin_gate.py` has the rule.
 
 Exit codes:
-  0   deployed and settled or with a declared outage, or nothing to deploy
+  0   deployed and settled, or nothing to deploy
   1   CI red or unproven, a tag matching no k8s entry, a
       held or failed promotion, the health gate failed, or the PR was closed
       unmerged, conflicts with master, or its own CI is red
   64  bad arguments
   75  gave up waiting -- the merge budget or CI budget elapsed, no promotion covered the
-      merge in time, the health gate could not read its store, or the builder has not
+      merge in time, the health gate could not grade, or the builder has not
       published a host package that contains the merge, or another landing of the PR is live
       (`cause=landing-live`), so no landing started
   77  refused by the landing policy for want of the operator's approval of the head
       (`cause=needs-approval`); nothing merged
 
-Verdicts printed on stdout: settled | intended-outage | unhealthy | deploy-failed |
+Verdicts printed on stdout: settled | unhealthy | deploy-failed |
 nothing-to-deploy | needs-manual-apply | deferred | merge-conflict | pr-ci-red | merge-timeout |
 ci-red | ci-timeout | ci-unproven | refused | handoff-timeout | unbuilt.
 
-`intended-outage` means the health gate failed only on inputs an `Intended-Outage: <tag> <input>`
-line in the PR's commit messages names (`land_lib/gate_grade.py`). A line added after the PR's
-first landing attempt does not count (`land_lib/first_attempt.py`). `unhealthy` with
-`cause=outside-diff` means every unhealthy tag is one the PR's diff did not reach.
+`unhealthy` with `cause=outside-diff` means every unhealthy tag is one the PR's diff did not
+reach.
 `needs-manual-apply` means this PR rotates a secret, whose consumers neither a deploy tag nor a
 host package covers, so it is landed but not live. `nothing-to-deploy` also covers a PR that
 reaches only a setup role, which no landing applies.
 `deferred` means this landing gave up waiting and a re-run completes it: no promotion covered
 the merge in time, the builder has not published the host package, or the health gate could
-not read its store or found its tree older than origin/master (exit 75), so the deploy went
-ungraded. Re-run land.sh to grade it.
+not grade a workload (exit 75), so the deploy went ungraded. Re-run land.sh to grade it.
 ONE LANDING OF A PR RUNS AT A TIME. A second `land.sh --pr <n>` started while one is live, on
 either host and as any user, ends `refused` with exit 75 before it forks or merges anything.
 Its `LAND-RESULT:` line carries `cause=landing-live`, and its verdict names the live
