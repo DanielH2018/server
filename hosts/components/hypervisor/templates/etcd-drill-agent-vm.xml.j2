@@ -1,3 +1,4 @@
 {%- from 'templates/etcd-drill-domain.j2' import domain with context -%}
-{#- The drill's agent guest. Its MAC has no reservation: it takes a dynamic lease. -#}
-{{ domain(hypervisor_etcd_drill_agent_hostname, hypervisor_etcd_drill_agent_mac, hypervisor_etcd_drill_agent_disk) }}
+{#- The drill's agent guest. Its MAC has no reservation: it takes a dynamic lease. A second run gets
+    the first run's address only with the same machine id, so the uuid is fixed. -#}
+{{ domain(hypervisor_etcd_drill_agent_hostname, hypervisor_etcd_drill_agent_mac, hypervisor_etcd_drill_agent_disk, uuid="5a0e2c1e-6d1b-4c1f-9a53-7e5a11e20002") }}

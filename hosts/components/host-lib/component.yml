@@ -17,4 +17,5 @@ files:
   - {lib: renovate_identity.py, dst: /usr/lib/homelab/renovate_identity.py}
   - {lib: claude_config_lock.py, dst: /usr/lib/homelab/claude_config_lock.py}
   - {lib: weekly_window.py, dst: /usr/lib/homelab/weekly_window.py}
-  - {lib: prom_envelope.py, dst: /usr/lib/homelab/prom_envelope.py}
+  - {shared: json_types.py, dst: /usr/lib/homelab/lib/json_types.py}
+  - {shared: flux_job_parse.py, dst: /usr/lib/homelab/flux_job_parse.py}

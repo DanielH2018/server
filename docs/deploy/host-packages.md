@@ -111,60 +111,39 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   prefix is stopped only when it is active and its `LoadState` is `not-found`, such as `deploy-ui`
   on a host whose package drops it. In any other load state another package still ships the unit
   and it lost only the homelab drop-in, so reconcile restarts it under the restart set's rule.
+- **A unit whose enable link the package drops.** Step 1 stops it when it is a `homelab-*` unit,
+  whatever its policy, so a toggle set to false takes effect with its package.
 - **A unit that cannot start yet.** A unit whose rendered outputs do not exist, or whose call
   fails, is added to `pending.json` and keeps its old hash in `applied.json`. The run exits 1,
   so the host holds. The next run tries it again.
 - **A package that ships `secrets-unit`.** The package holds each `secrets/values/` file whose
   name the host's tree names (`secret-rotation.md`, *How a secret is stored*). The manifest then carries `secrets_inputs_sha256`. When it differs from
   `applied.json`, or `homelab-secrets.service` is not active, reconcile runs a blocking
-  `systemctl restart homelab-secrets.service` before step 2. Legacy entries retire only once
-  that unit is active and every credential and output in `secrets.json` exists. A package
-  without the field makes no call that names `homelab-secrets`, as the Pi's once did.
-- **A legacy directory.** A `path` entry naming a directory retires only once the directory is
-  empty: reconcile runs `rmdir`, never a recursive delete. A non-empty one stays and fails the
-  run. A package therefore lists the directory after the files in it, as the Pi's does for
-  `/etc/homelab/interim`.
-- **A scratch or cache directory.** A directory entry is only for a directory whose every file the
-  package can name. A unit's scratch or cache directory fails that rule, because the unit writes
-  files with unpredictable names into it. Step 1 stops a dropped unit mid-run, so its scratch tree
-  stays behind, and an `rmdir` in step 4 would fail the run and hold the host. The package lists
-  only the files with fixed names, such as a lock file, and leaves the directory out. The operator
-  removes the directory by hand if it matters. `hosts/tests/host_config/test_legacy_cache_directories.py`
-  refuses a `legacy:` path that is `/var/cache` or any `.cache` directory, such as
-  `/var/lib/claude/.cache` in the agent user's home, or a directory directly inside one.
-- **No legacy unit.** A legacy entry is a `path`. Under `/etc/systemd/system` the
-  render accepts only a drop-in: a `<unit>.d/<name>.conf` file or its `<unit>.d` directory,
-  listed after its files. Reconcile retires those in step 1d, before it builds the restart set.
-  It removes them, runs `daemon-reload`, and restarts the unit each one shadowed under the unit's
-  own policy. After a failed reload they stay on the list to retire, and the run fails. The
-  render refuses a unit file there, because reconcile has no hand-off that replaces a whole
-  unit. Renaming a unit that holds a port, or retiring an `/etc` copy of a unit, needs that
-  hand-off added to reconcile first. `dpkg` removes a package's own files.
-- **A legacy path a package owns.** Reconcile never removes a path that `dpkg -S` names an
-  owner for. An owner that lists the path as an `obsolete` conffile does not count, because
-  `dpkg` never writes that file again. A release upgrade leaves such a file when it moves a
-  conffile to another package: 26.04 moved `/etc/logrotate.d/cloud-init` to `cloud-init-base`,
-  and a legacy entry removes such a leftover.
-- **The entry's state follows the owner's kind.** A path a package ships as a plain file
-  retires the entry, because `dpkg` removes that file itself once the package drops it. A path
-  a package ships as a live conffile keeps the entry pending without failing the run, so a
-  host that runs the package before its release upgrade still removes the leftover after it.
-  A failed `dpkg-query` keeps the entry and fails the run, like a failed `dpkg -S`.
-  `ownership()` in `hosts/lib/homelab-reconcile` decides it, and
-  `hosts/lib/tests/reconcile/test_homelab_reconcile.py::test_a_live_conffile_waits_unretired_and_goes_once_an_upgrade_makes_it_obsolete`
-  holds it.
+  `systemctl restart homelab-secrets.service` before step 2. A package without the field makes no
+  call that names `homelab-secrets`.
+- **A file a package leaves behind.** `dpkg` removes the files a package shipped. A file that a unit
+  or script wrote stays, so the package that drops the unit lists it under `legacy:`. Step 4 of
+  every run removes each listed path that exists
+  (`hosts/lib/homelab-reconcile:remove_leftovers`). It removes a directory only when it is empty, so
+  list a directory after its files. A path that cannot be removed is a warning in the journal, never a
+  failed run.
+- **What `legacy:` cannot name.** The render refuses a path the package itself installs, because
+  every run would delete it, and any path under `/etc/systemd/system`, because reconcile runs no
+  `daemon-reload` for it. Remove such a unit file or drop-in by hand, then run
+  `systemctl daemon-reload`. A release upgrade can also leave a config file that no package owns any
+  more; remove that by hand too.
 - **A toggle-gated legacy entry.** A `legacy:` entry may carry `when:`, and ships only while it
   holds. The claude-code component uses it to remove the textfile metrics a disarmed timer
   wrote: the toggle that drops the timer adds the entry. Step 1 stops the dropped timer and service before step 4
-  removes the file, so a run in flight cannot write it back. Reconcile rebuilds its retired set
-  from each manifest, so an entry that drops out when the timer is re-armed retires its path
-  again on the next disarm.
+  removes the file, so a run in flight cannot write it back.
 
 ## Activation, pending state and drift
 
 `dpkg` installs a packaged file and applies nothing. A file entry in a `component.yml` therefore
 carries `activate:`, and reconcile runs that action in step 3b when the installed file's hash
-changes. The grammar and the validations are the docstring of
+changes. It also runs the action once when a package drops the file, so a reverted sshd drop-in stops
+applying at once. A dropped `sysctl` or `modules-load` file waits for the next boot, because loading
+the files again does not undo a value. The grammar and the validations are the docstring of
 `hosts/lib/reconcile_lib/activate.py`.
 
 - **A validation failure is a fault.** `sshd -t` or `rsyslogd -N1` fails, or reconcile
@@ -546,8 +525,10 @@ The usual rollback is a revert on master. A version counts first-parent commits,
 builder builds the reverted tree at a higher version, and each host installs it at its next
 updater fire, a held host included.
 
-To put one host on an older version at once, use the copy the pool keeps. The signer never
-deletes a published `.deb`. On the host, from a LAN session:
+To put one host on an older version at once, use the copy the pool keeps. The pool holds the
+newest three versions of each package and every version from the last 14 days
+(`hosts/lib/homelab_repo_sign.py:KEEP_VERSIONS`). For an older one, revert on master instead. On the
+host, from a LAN session:
 
 1. Stop updates, or the next fire reinstalls the newest version:
 

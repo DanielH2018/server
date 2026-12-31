@@ -22,7 +22,7 @@ page that a failed run opens. This file holds the rules and the design for the c
 - `/usr/lib/homelab/builder/`, root-owned: `host_package_builder.py`, `homelab_tool_fetch.py` (the
   `homelab-tools` step below), `builder_rollout_gate.py`, `builder_python.py`,
   `homelab_repo_sign.py` and `builder.conf`. The sources are in `hosts/lib/`. The scripts import
-  `host_lib.py`, `ci_verdict.py`, `builder_ci_grade.py`, `prom_envelope.py` and `github_rest.py`
+  `host_lib.py`, `ci_verdict.py`, `builder_ci_grade.py`, `flux_job_parse.py` and `github_rest.py`
   from `/usr/lib/homelab/`, which the `host-lib` component installs. The builder's directory sits outside the builder's `ReadWritePaths`, so a builder run cannot
   rewrite the code the next run executes. `builder.conf` holds the CI contexts the builder grades a
   commit on, its walk bound, the repo and the Prometheus URLs, and no secret.
@@ -169,7 +169,7 @@ Prometheus, so a loopback entry would add nothing. The gate closes when the appl
 SHA equals or descends from the gate's commit with reconcile at 1. Any other answer, an
 unreadable file or an unreachable Prometheus leaves the gate open. An answer that is not an
 instant vector, such as `"data": null`, also leaves it open:
-`hosts/lib/builder_rollout_gate.py:parse_vector` raises a `PromAnswerError` that the builder
+`scripts/renderer/job_files/flux_job_parse.py:parse_prom_vector` raises a `ValueError` that the builder
 logs with the address. The builder also logs a `release` file that exists and that it cannot
 read. The `z` line in the component's tmpfiles.d file sets an existing one to 0644 before every
 run. When Prometheus answers and
@@ -208,15 +208,12 @@ start waits for a signer still running and never rewrites `staged/` under it.
   fresh directory under `repo/.snapshots/`, and one rename of a symlink points `repo/dists` at
   it. Every published file is 0644 and every directory 0755, because
   `homelab-apt-repo.service` is a `DynamicUser` that reads through the other bits.
-- **The index cache.** `apt-ftparchive` keeps each pool file's index row in
-  `/var/lib/homelab-signer/index-cache.db`, so a publish reads only the packages it adds. Only
-  the signer writes the file, and `homelab-apt-repo.service` does not serve it. The tool does not
-  detect a damaged cache, so the signer records the file's SHA-256 in `state.json` and deletes a
-  cache that does not match
-  (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_damaged_cache_never_reaches_the_index`).
-  When a run with the cache fails, the signer deletes the cache and indexes without it
-  (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_cached_run_that_fails_falls_back_to_an_uncached_one`).
-  A run without a cache reads the whole pool.
+- **What the pool keeps.** The newest three versions of each package, and every version younger
+  than 14 days (`hosts/lib/homelab_repo_sign.py:KEEP_VERSIONS`). The indexes leave the others out,
+  and the signer deletes their files once those indexes are live, so no host is offered a file that
+  is gone
+  (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_publish_deletes_only_versions_that_are_old_and_not_among_the_newest_three`).
+  A re-sign deletes too, a held one included.
 - **The daily re-sign.** With nothing staged, the signer re-signs the unchanged tree once the
   published `Release`'s `Date` is 24 hours old, or once `archive-key.fpr` names a key other
   than the one that signed it.

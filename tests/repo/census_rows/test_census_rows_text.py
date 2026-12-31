@@ -208,8 +208,8 @@ ROWS = (
             "`homelab-reconcile` stops, starts and restarts only `homelab-*` units, and "
             "`prerm` stops only those. A unit a host package ships under any other name is "
             "never stopped when the manifest drops it, and an Ansible-era unit of the same "
-            "name collides with it on the host. Rename the unit `homelab-<name>` and list "
-            "the Ansible-era unit as a legacy entry (docs/deploy/homelab-render.md, *Shared names for the host slices*)."
+            "name collides with it on the host. Rename the unit `homelab-<name>` "
+            "(docs/deploy/homelab-render.md, *Shared names for the host slices*)."
         ),
         files=_host_package_units,
         offence=lambda s: (

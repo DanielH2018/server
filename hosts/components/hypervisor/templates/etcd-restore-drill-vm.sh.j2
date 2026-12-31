@@ -537,7 +537,7 @@ rehearse_suc() {
   [[ -d "$RH_REPO" && -d "$RH_RENDERED" ]] || fail "--repo and --rendered must name directories"
   local f
   for f in "$XML" "$BASE_IMAGE" "$SEED" "$GUEST_HOSTKEY_PUB" "$IDENTITY" "$SUC_HELPER" "$SUC_GUEST_SCRIPT"; do
-    [[ -r "$f" ]] || fail "$f missing — run initial_setup --tags hypervisor"
+    [[ -r "$f" ]] || fail "$f missing — run /usr/lib/homelab/etcd-drill-prepare, or reinstall the host package for a script"
   done
   command -v qemu-img >/dev/null || fail "qemu-img not on PATH"
   # The helper needs PyYAML, so it runs in the repo's environment, which rendering the bundle
@@ -739,7 +739,7 @@ main() {
 
   # Everything the guest will be handed must exist HERE first, so a gap fails before a guest is
   # built.
-  [[ -r "$XML" ]]              || fail "guest definition $XML missing — run initial_setup --tags hypervisor"
+  [[ -r "$XML" ]]              || fail "guest definition $XML missing — reinstall the host package"
   [[ -r "$AGENT_XML" ]]        || fail "agent guest definition $AGENT_XML missing"
   [[ -r "$BASE_IMAGE" ]]       || fail "base image $BASE_IMAGE missing"
   [[ -r "$SEED" ]]             || fail "seed ISO $SEED missing"
@@ -747,7 +747,7 @@ main() {
   [[ -r "$IDENTITY" ]]         || fail "ssh identity $IDENTITY missing"
   [[ -r "$S3_ENV" ]]           || fail "R2 env $S3_ENV missing"
   [[ -r "$AGENT_ENV" ]]        || fail "$AGENT_ENV missing — is this host a k3s agent?"
-  [[ -x "$DRILL_SCRIPT" ]]     || fail "drill script $DRILL_SCRIPT missing — run initial_setup --tags hypervisor"
+  [[ -x "$DRILL_SCRIPT" ]]     || fail "drill script $DRILL_SCRIPT missing — reinstall the host package"
   [[ -x "$GUEST_RUN_SCRIPT" ]] || fail "guest-side script $GUEST_RUN_SCRIPT missing"
   command -v k3s >/dev/null    || fail "k3s not on PATH"
   command -v qemu-img >/dev/null || fail "qemu-img not on PATH"

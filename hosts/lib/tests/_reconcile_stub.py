@@ -203,7 +203,10 @@ def _show(units: dict, args: list[str], fail: list[str]) -> int:
     if "--value" in names:
         (unit,) = [name for name in names if name != "--value"]
         known = units.get(unit)
-        print(known.get("invocation", "inv0") if known else "")
+        if "LoadState" in args:
+            print(known["load"] if known else "not-found")
+        else:
+            print(known.get("invocation", "inv0") if known else "")
         return 0
     import fnmatch
 

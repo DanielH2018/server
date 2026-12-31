@@ -136,7 +136,7 @@ def seal_host(
     package = host_mode.render_host(host)
     expect(bool(package.credentials), f"{host}'s package lists no credential to seal")
     # An output's keys are decrypted by the unit too; without them homelab-secrets fails, and
-    # reconcile keeps every legacy entry and exits 1.
+    # reconcile exits 1.
     keys = {*package.credentials, *(k for out in package.outputs for k in out["keys"])}
     secrets_dir = sealed_secrets(cases, c, host)
     (secrets_dir / secret_store.VALUES_NAME).mkdir(parents=True)

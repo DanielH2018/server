@@ -1073,12 +1073,10 @@ the manifest.
 - `units:` maps a unit to `{policy: manual}` or `{policy: windowed}`. Reconcile does not
   restart a unit with a policy when its file changes. The unit must be one the host package
   or `homelab-updater` installs, or one the host package drops in on.
-- `legacy:` lists the entries reconcile retires: `{path: ...}`. Each value renders with the
-  package's context. The render refuses any other kind. Under
-  `/etc/systemd/system` it accepts only a drop-in, `<unit>.d/<name>.conf` or the `<unit>.d`
-  directory: reconcile removes one, runs `daemon-reload` and restarts the unit it shadowed, and
-  has no such hand-off for a unit file there. A shared package refuses a legacy entry, because
-  reconcile reads only the host package's manifest.
+- `legacy:` lists the files and empty directories reconcile removes: `{path: ...}`. Each path
+  renders with the package's context. The render refuses a path under `/etc/systemd/system` and one
+  the package installs (`host-packages.md`, *The restart contract*). A shared package refuses a
+  legacy entry, because reconcile reads only the host package's manifest.
 - `enable:` maps a unit to the target that wants it, such as
   `{homelab-updater.timer: timers.target}`. The render ships the link `systemctl enable`
   writes: a symlink at `/usr/lib/systemd/system/<target>.wants/<unit>` pointing at
@@ -1092,7 +1090,7 @@ the manifest `hosts/lib/homelab-reconcile` reads, in the schema that script's do
 documents. `units` lists every unit the host package and `homelab-updater` install, and every
 unit the host package drops a `50-homelab.conf` into, each with its policy or `{}`.
 `enable_links` lists each unit the host package's `enable:` maps link from a
-`/usr/lib/systemd/system/<target>.wants/` directory. `legacy` holds the rendered entries.
+`/usr/lib/systemd/system/<target>.wants/` directory. `legacy` holds the rendered paths.
 `reconcilers` lists each arm the package
 declares state for. A spec file entry may not install the manifest's path.
 The render refuses any manifest that `homelab-reconcile:parse_manifest` would refuse: an enable
