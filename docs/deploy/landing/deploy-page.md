@@ -375,7 +375,8 @@ An exporter that serves the age without its time reads as no reading, which keep
 - **Its one open action was the promotion of its green merge commit, and `prod` holds every
   master commit that was green when the landing ended.** The record's `cause` is in the
   read's `promotion_causes`: `deploy-failed` under a held promotion, or `deferred` after a
-  promotion wait that timed out. A later promotion deploys all of master, so a landing that
+  promotion wait that timed out, or after a promotion that stopped before the commit's CI
+  passed. A later promotion deploys all of master, so a landing that
   ended before the oldest commit `prod` lacks went green is covered
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_closed_pr_and_a_merged_one_prod_holds_need_nothing_is_clean`).
   A landing that ended after it keeps its flag, as does every row while the gauge cannot be
