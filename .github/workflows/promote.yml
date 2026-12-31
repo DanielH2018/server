@@ -11,7 +11,7 @@ name: promote
 #            the dispatched `sha`, refuses one that is not on master, re-reads a dispatched
 #            commit's CI, and renders every image context. Runs `promote.py known-digests`, which
 #            reads the image digests out of the newest published bundle cosign verifies, after a
-#            wait of at most 3 minutes for an earlier run's bundle when that one lacks an image.
+#            wait of at most 5 minutes for an earlier run's bundle when that one lacks an image.
 #            When the record names every image and GHCR serves each one, it renders, checks and
 #            hands on the bundle itself, as `render` does, and `images` and `render` are skipped.
 #   images   contents: read, packages: write. Runs only when `contexts` found an image with no
@@ -229,8 +229,8 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-26.04
     # test_lander_deadlines_cover_the_soak.py counts this in the landing's wait. known-digests
-    # can spend 3 minutes of it waiting for an earlier run's bundle.
-    timeout-minutes: 5
+    # can spend 5 minutes of it waiting for an earlier run's bundle.
+    timeout-minutes: 7
     permissions:
       contents: read
       checks: read  # the CI re-check of a dispatched `sha`
@@ -685,7 +685,7 @@ jobs:
     # `decide` waits up to 350 minutes on a verification in flight; 360 is GitHub's hosted-runner
     # limit, so this cannot rise.
     timeout-minutes: 360
-    # GitHub keeps one pending job per group and a newer one evicts it; `decide` walks master from
+    # GitHub keeps one pending job per group by default and a newer one evicts it; `decide` walks master from
     # its tip, so the last job to run promotes the newest published commit.
     concurrency:
       group: promote
@@ -721,6 +721,7 @@ jobs:
           ref: ${{ github.sha }}
           # The walk, and decide's Removes-Object lines, read master back to prod's commit.
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       - uses: $/.github/actions/setup

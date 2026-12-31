@@ -1,7 +1,8 @@
-"""The repo's two Markdown extensions, checked on a real build of the site.
+"""How the site renders the repo's Markdown, checked on a real build.
 
 `zensical build --strict` checks the links in the Markdown source, so it passes a broken link that
-`_repo_links` adds. It also passes when an upgrade stops running an extension.
+`_repo_links` adds. It also passes when an upgrade stops running an extension, and when a list
+renders as running text.
 """
 
 import re
@@ -20,6 +21,17 @@ from lib.repo_paths import REPO
 
 ORIGIN = "https://docs.invalid/"
 REPO_LINK = re.compile(r'<a class="repo-path" href="([^"]+)"')
+ARTICLE = re.compile(r"<article.*?</article>", re.S)
+NOT_PROSE = re.compile(r"<(pre|code|table|script|h[1-6])\b.*?</\1>", re.S)
+TAG = re.compile(r"<[^>]+>")
+LIST_MARKER = re.compile(r"(?:[-*+]|\d{1,2}\.)\s+\S")
+
+
+def _items_shown_as_text(page: str) -> list[str]:
+    """The lines of a page that start with a list marker the site did not turn into an item."""
+    prose = NOT_PROSE.sub("`", "".join(ARTICLE.findall(page)))
+    lines = (line.strip() for line in TAG.sub("", prose).splitlines())
+    return [line for line in lines if LIST_MARKER.match(line)]
 
 
 @pytest.fixture(scope="module")
@@ -90,3 +102,23 @@ def test_every_hand_written_page_carries_its_freshness_footer(
     ]
     assert "docs/index.md" in written
     assert stamped == len(written)
+
+
+def test_a_list_after_a_blank_line_is_clean() -> None:
+    page = "<article><p>Steps:</p>\n<ol>\n<li>Stop it.</li>\n</ol></article>"
+    assert not _items_shown_as_text(page)
+
+
+def test_a_list_item_inside_a_paragraph_is_flagged() -> None:
+    page = "<article><p>Steps:\n1. Stop <code>a</code>.\n- Start it.</p>\n<pre>- b</pre></article>"
+    assert _items_shown_as_text(page) == ["1. Stop `.", "- Start it."]
+
+
+def test_every_list_renders_as_a_list(site: dict[str, str]) -> None:
+    """GitHub starts a list without a blank line before it, and the site does not."""
+    assert "<article" in site["recovery/break-glass/"]
+    assert not {
+        url: items
+        for url, page in site.items()
+        if not url.startswith("archive/") and (items := _items_shown_as_text(page))
+    }

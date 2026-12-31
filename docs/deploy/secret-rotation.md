@@ -146,6 +146,53 @@ it. To change a key, edit the list and re-encrypt the files in one PR. Every ste
 - **To replace a key**, pass both flags. While both are valid, list both on the machine's line,
   separated by a comma.
 
+### Replacing daniel-box's key
+
+daniel-box holds one keypair in two files: `~/.config/sops/age/keys.txt`, which the operator's
+`sops` reads, and `/etc/homelab/age.key`, which the host reads. `sops` tries each key in a file in
+turn, so both files hold the old and the new key until the change has landed. Every step is
+**operator-only** and runs on daniel-box, in order. The steps have not been drilled.
+
+For a daniel-box that has lost its key, follow
+[Re-keying a rebuilt daniel-box](../recovery/break-glass.md#re-keying-a-rebuilt-daniel-box) instead.
+
+1. To add a new key below the old one, run:
+
+    ```bash
+    (umask 077; age-keygen >> ~/.config/sops/age/keys.txt)
+    sudo install -o root -g root -m 0600 ~/.config/sops/age/keys.txt /etc/homelab/age.key
+    age-keygen -y ~/.config/sops/age/keys.txt
+    ```
+
+    The last command prints two public keys, the old one first. The first must match the
+    `daniel-box` line of `secrets/.sops.yaml`.
+
+1. On a branch, replace the old public key with the new one in the list, then in every file. Run
+   both commands from `secrets/`:
+
+    ```bash
+    sed -i 's/<old key>/<new key>/' .sops.yaml
+    grep -rl <old key> . | while read -r file; do sops rotate -i --add-age <new key> --rm-age <old key> "$file"; done
+    ```
+
+    Go on only when `grep -rl <old key> .` prints nothing and
+    `uv run python scripts/secrets_mgmt/secret.py check` passes.
+
+1. Land the PR alone with `land.sh`. Then wait until daniel-box has installed the host package
+   built from the merge.
+1. To remove the old private key from both files, run:
+
+    ```bash
+    sed -i '1,/^AGE-SECRET-KEY-/d' ~/.config/sops/age/keys.txt
+    age-keygen -y ~/.config/sops/age/keys.txt
+    sudo install -o root -g root -m 0600 ~/.config/sops/age/keys.txt /etc/homelab/age.key
+    ```
+
+    Run the last command only when the second prints the new public key and nothing else.
+
+1. To check that the new key opens the files, run the one-value decrypt in step 6 of
+   [the annual drill](../recovery/break-glass.md#annual-drill).
+
 ### Rotating the cluster key
 
 The cluster keypair decrypts only the secrets the cluster reads. It is the one key in this setup
@@ -164,6 +211,7 @@ key in the Secret `flux-system/sops-age` throughout.
    ```
 
    Every app that reads a secret restarts, because its restart digest is the file's ciphertext.
+
 3. Land the PR with `land.sh`, which waits on `cluster-vars` for a PR that changes a secret the
    cluster reads. Confirm that `flux/cluster-vars` reads `success` on the promoted revision:
    `gh api repos/DanielH2018/server/commits/<sha>/statuses --jq '.[] | select(.context ==
@@ -228,6 +276,7 @@ An `internal` secret is rotated the same way.
 General shape: regenerate the credential **in the app**, then take the steps of *Rotating a value
 the cluster reads*, above. The landing restarts every consumer in the tree, a host's included.
 Examples:
+
 - `*_api_key` (sonarr/radarr/prowlarr): Settings → General → regenerate API key.
 - `calendar_1` and `calendar_2`, the Google Calendar feeds: in Google Calendar, open the
   calendar's settings, then *Integrate calendar*, and reset the `Secret address in iCal format`.
@@ -319,6 +368,7 @@ Examples:
       Without the delete, the old key stays valid until the prune removes the old pods' rows,
       within two hours of the Traefik roll. The bouncer-prune section of
       `k8s/roles/crowdsec/CLAUDE.md` has the mechanism.
+
     - **The agent password: delete the machines, then land.** `lapi-register` never updates a
       machine that exists, so a rotation that skips the deletes leaves every machine on the old
       password. Once the PR is open, run one `cscli machines delete <name>` per machine. There are
@@ -440,6 +490,7 @@ SOPS name.
 
    A failed validation emits no digest, so `secret.py set` receives an empty value, refuses it
    and changes nothing.
+
 3. Commit the plaintext's file, the digest's file and the rotation registry in one commit,
    then open the PR.
 4. Run `land.sh` without `--tags`. Flux owns authelia, and no local script applies it. `land.sh`
@@ -520,6 +571,7 @@ its mechanism bullet above.
 
 Mint a new value in the provider, then store it as *Rotating a value the cluster reads*, above,
 shows:
+
 - `cloudflare_dns_token`: Cloudflare dashboard → API Tokens (keep it **zone-scoped**: DNS
   edit + Zone read for the one zone — audit this scope when rotating).
 - `*_discord_webhook*`: Discord → channel → Integrations → Webhooks → regenerate.
@@ -596,6 +648,7 @@ These encrypt/anchor existing data; swapping the value alone **loses data**.
 A pinned secret anchors existing data, so treat rotation as a **staged cutover with a live fallback**,
 never a swap (harness-engineering's consequential-operation state machine — verify the new path
 before you destroy the old one):
+
 1. **Back up the anchored data first** (snapshot `authelia/config/db.sqlite3` — a Longhorn
    snapshot of the authelia PVC, or `kubectl cp` the file out). This backup is the recovery
    path — keep it until step 5 passes.

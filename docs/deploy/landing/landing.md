@@ -844,6 +844,7 @@ Instead it reads the cluster every 30 seconds:
   (`scripts/deploy_tools/kustomizations.py:health_check_failed`). A failure that no health
   check produced, such as a manifest that does not apply, ends the wait through `verify`'s
   hold.
+
 - **`deploy-failed`, cause `promote-held`.** `DEPLOY_HOLD` holds a value other than `none`. The
   line names the held SHA and, for a `failed=` hold, the failed names, and says whether any
   of them is one of this PR's services. The held SHA is the newest commit the promotion
