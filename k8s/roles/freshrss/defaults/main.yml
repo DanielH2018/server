@@ -56,9 +56,8 @@ freshrss_k8s_app_config:
     archiving.keep_favourites: true
     archiving.keep_labels: true
     archiving.keep_unreads: false
-    extensions_enabled:
-      Karakeep Button: true
-      Toggle Sidebar: true
+    extensions_enabled.Karakeep Button: true
+    extensions_enabled.Toggle Sidebar: true
   xpath:
     Hazy Research:
       item: "//section[contains(@class,'Blog_post')]"
