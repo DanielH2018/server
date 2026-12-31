@@ -3,7 +3,7 @@
 # record. Only daniel-pi0 lists this component.
 #
 # - **Three sources.** /var/log/pi-health/*.log, as
-#   `{job="syslog", machine="daniel-pi0", filename="<path>"}`. The journal's warning-and-above
+#   `{job="syslog", machine="daniel-pi0", filename="<path>"}`. The journal's warning and worse
 #   lines, in the same stream as `filename="/var/log/pi-health/journal.log"`, which names no file.
 #   Each ssh sign-in in /var/log/audit/audit.log, as `{job="audit", …}`: the journal keeps no
 #   sign-in, because journald stores notice and above. The `job` and `machine` values render from

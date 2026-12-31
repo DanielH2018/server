@@ -224,7 +224,7 @@ verdict that stops arriving.
 `homelab-log-forwarder.service`, a second `rsyslogd`, pushes three sources to `loki-homelab`:
 
 - `/var/log/pi-health/*.log`, the log files of the host packages' own jobs.
-- The journal's warning-and-above lines. To read them, query
+- The journal's lines at warning or worse. To read them, query
   `{machine="daniel-pi0", filename="/var/log/pi-health/journal.log"}`. The label names no file.
 - Each ssh sign-in in `/var/log/audit/audit.log`, and nothing else from it. To read them, query
   `{job="audit", machine="daniel-pi0"}`: each line has the account and the address, and no key
