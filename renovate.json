@@ -39,10 +39,10 @@
     ]
   },
   "lockFileMaintenance": {
-    "description": "pyproject.toml uses unbounded ranges, so Renovate sees nothing to bump while uv.lock stays frozen. A daily lock refresh PR reuses the open one. NO automerge, because a refresh can contain major jumps.",
+    "description": "pyproject.toml uses unbounded ranges, so Renovate sees nothing to bump while uv.lock stays frozen. One lock refresh PR opens a week, and a later refresh reuses it while it is open. A security alert still opens its own PR at any hour, for a package that only uv.lock names too. DECIDED: weekly, not daily (operator, 2026-12-31). NO automerge, because a refresh can contain major jumps.",
     "enabled": true,
     "schedule": [
-      "before 6am"
+      "before 6am on tuesday"
     ]
   },
   "customManagers": [
@@ -969,7 +969,7 @@
       "automerge": false
     },
     {
-      "description": "code-server's build pins: the venv's pip packages, the Claude Code CLI on npm and the Node.js release (#2149). One group, no automerge, with the `k8s_autodeploy: false` marker that keeps the unattended renovate_agent off the PR (#1963). A node bump finishes with `code_server_k8s_node_sha256`. Every CLI bump (#4584) must also move the `Anthropic.claude-code` entry of `code_server_k8s_extensions`, which Renovate cannot do, and `test_the_cli_is_pinned_to_the_extension_release` fails the PR until someone does. The finish is to set that entry's version and its `linux-x64` URL, then run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[Anthropic.claude-code]'`. The group name carries this finish because it reaches the PR title (#4559), so do not rename it.",
+      "description": "code-server's build pins: the venv's pip packages, the Claude Code CLI on npm and the Node.js release (#2149). One group, no automerge, with the `k8s_autodeploy: false` marker that keeps the unattended renovate_agent off the PR (#1963). A node bump finishes with `code_server_k8s_node_sha256`. Every CLI bump (#4584) must also move the `Anthropic.claude-code` entry of `code_server_k8s_extensions`, which Renovate cannot do, and `test_the_cli_is_pinned_to_the_extension_release` fails the PR until someone does. The finish is to set that entry's version and its `linux-x64` URL, then run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[Anthropic.claude-code]'`. The group name carries this finish because it reaches the PR title (#4559), so do not rename it. DECIDED: one PR a month, because the operator rarely uses these tools (operator, 2026-12-31). A security alert for a pip or npm pin still opens a PR at any hour; Node, Rust and CodeLLDB have no alert.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -985,7 +985,7 @@
       ],
       "groupName": "code-server build pins (manual — built image, move Anthropic.claude-code with the CLI, finish code_server_k8s_node_sha256 on a node bump and asset_pins.py --refresh rust-lang/rust on a rust bump; k8s_autodeploy: false)",
       "schedule": [
-        "before 6am on tuesday"
+        "before 6am on the first day of the month"
       ],
       "prBodyNotes": [
         "If this PR bumps `@anthropic-ai/claude-code`, finish the `Anthropic.claude-code` entry of `code_server_k8s_extensions` in `k8s/roles/code-server/defaults/main.yml` in the same PR: set its version and both version strings in its `linux-x64` URL, then run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[Anthropic.claude-code]'`, which rewrites the sha256 of the decoded VSIX. Renovate has no datasource for the extension, so `test_the_cli_is_pinned_to_the_extension_release` stays red until both move together.",

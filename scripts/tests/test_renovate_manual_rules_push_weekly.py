@@ -6,7 +6,8 @@ coupled pin. Its PR is red by design until a person pushes that half, so every p
 makes reruns the same red CI. Most of those pushes carry a new upstream release, not a rebase:
 9 of the 10 retained pushes to the n8n and code-server branches did. So each group needs three keys.
 
-- `schedule` limits the rule to one weekday window. On its own it gates only branch creation.
+- `schedule` limits the rule to one weekday window, or to `MONTHLY` for a group the operator chose
+  to see once a month. On its own it gates only branch creation.
 - `updateNotScheduled: false` makes Renovate skip updating an existing branch outside that
   window. A ticked rebase box still forces an update, so a person finishing the PR can refresh
   it any day.
@@ -46,6 +47,7 @@ MUST_FIND = ("n8n (manual", "code-server build pins (manual")
 
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday")
 WINDOWS = {f"before 6am on {day}": day for day in WEEKDAYS}
+MONTHLY = "before 6am on the first day of the month"
 
 REQUIRED = {
     "updateNotScheduled": False,
@@ -65,7 +67,8 @@ def _weekday(rule: dict) -> str | None:
 
 
 def _missing_keys(rule: dict, rules: list[dict] = _PACKAGE_RULES) -> list[str]:
-    missing = [] if _weekday(rule) else ["schedule"]
+    once = _weekday(rule) or rule.get("schedule") == [MONTHLY]
+    missing = [] if once else ["schedule"]
     # On the rule itself, not through a group-name rule, which a security update skips.
     if rule.get("automerge") is not False:
         missing.append("automerge")
@@ -120,7 +123,7 @@ def test_every_manual_rule_pushes_at_most_weekly_ahead_of_the_daily_queue() -> N
 
 def test_the_manual_rules_spread_over_every_weekday() -> None:
     manual = _manual_rules()
-    per_day = Counter(_weekday(r) for r in manual)
+    per_day = Counter(day for r in manual if (day := _weekday(r)))
     assert set(WEEKDAYS) <= set(per_day), (
         f"a weekday window holds no manual rule: {per_day}"
     )
