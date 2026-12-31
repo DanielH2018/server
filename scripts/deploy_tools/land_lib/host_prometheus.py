@@ -45,7 +45,7 @@ class PrometheusReads(Protocol):
     def cluster_ip(self) -> Callable[[], str | None]: ...
 
 
-class PrometheusUnreachable(Exception):
+class PrometheusUnreachable(OSError):
     """Neither the loopback port nor the ClusterIP answered a query."""
 
 

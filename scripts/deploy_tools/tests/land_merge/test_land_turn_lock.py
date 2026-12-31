@@ -132,7 +132,10 @@ def test_a_landing_of_another_pr_is_not_refused(land_run):
     files = {"files": [{"path": "docs/deploy/landing/landing.md"}], "changedFiles": 1}
     try:
         rc, out, *_ = land_run(
-            [], Fakes(gh_views={"files,changedFiles": files}, derived=([], "pr"))
+            [],
+            Fakes(
+                gh_views={"files,changedFiles,headRefOid": files}, derived=([], "pr")
+            ),
         )
     finally:
         other.release()

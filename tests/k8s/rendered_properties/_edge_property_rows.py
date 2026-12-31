@@ -471,7 +471,7 @@ EDGE_PROPERTIES = (
     Property(
         name="home-critical-workloads-pinned-to-the-vip-node",
         reason=(
-            "Traefik, pihole and mosquitto run on the node that announces their MetalLB VIPs, "
+            "Traefik and pihole run on the node that announces their MetalLB VIPs, "
             "so the house already goes down with that node. The rest of a home-critical "
             "entry's workloads are pinned there too (#3452): HA and authelia on daniel-server "
             "made a second node whose loss broke SSO and home automation. The selector reads "

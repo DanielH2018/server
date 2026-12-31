@@ -4,7 +4,7 @@ import json
 import re
 
 from renderer.builders import edge, rbac, workload
-from renderer.builders.payload import payload, role_file
+from renderer.builders.payload import payload, role_file, rule_files
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 
@@ -285,25 +285,13 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
 
 
 def prometheus_rules(ctx: Context) -> Manifest:
-    """Prometheus's rule files, one key per group in `observability_rule_groups`.
-
-    Each is carried as `files/rules/<group>.yaml` holds it, so the Go templates in a rule's
-    annotations reach Prometheus intact. The list names each file because the render has no
-    glob: a file it omits never reaches this ConfigMap, and scripts/validate/alert_rules.py
-    fails when the two disagree.
+    """Prometheus's rule files, one key per file in `files/rules/`.
 
     No checksum hashes this ConfigMap into Prometheus's pod template, on purpose:
     Prometheus reloads a changed rule file itself. The decision is marked at the mount in
     `prometheus`.
     """
-    return _configmap(
-        ctx,
-        "prometheus-rules",
-        {
-            f"{group}.yaml": role_file(ctx, f"files/rules/{group}.yaml") + "\n"
-            for group in ctx["observability_rule_groups"]
-        },
-    )
+    return _configmap(ctx, "prometheus-rules", rule_files(ctx))
 
 
 # The regex `prometheus.yml.j2` holds where the digest of the file goes.

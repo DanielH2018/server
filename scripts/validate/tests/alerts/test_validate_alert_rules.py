@@ -138,7 +138,7 @@ def test_a_tool_rejecting_the_rendered_config_is_flagged(command):
 
 
 def test_a_lokitool_rejection_of_a_loki_rule_file_is_flagged():
-    # fact: k8s/roles/loki-homelab/CLAUDE.md#A new rule file joins `loki_homelab_rule_groups` in the same commit, and a rules edit restarts nothing
+    # fact: k8s/roles/loki-homelab/CLAUDE.md#A rules edit restarts nothing, and the ruler keeps the old rules when a file does not parse
     problems = alert_rules.check_tree(
         run=lambda argv: (
             (1, "could not parse expression")
@@ -240,24 +240,23 @@ def test_ci_provisions_the_tools_then_runs_the_red_proof():
 
 
 def test_the_tree_rules_meet_every_convention_is_clean():
-    groups, keys = alert_rules.rendered_rule_keys()
-    assert alert_rules.rule_problems(groups, keys) == []
+    assert alert_rules.rule_problems(alert_rules.rendered_rule_keys()) == []
 
 
-def test_a_loki_rule_file_the_list_does_not_name_is_flagged(tmp_path):
-    # fact: k8s/roles/loki-homelab/CLAUDE.md#A new rule file joins `loki_homelab_rule_groups` in the same commit, and a rules edit restarts nothing
+def test_a_loki_rule_file_the_rendered_configmap_lacks_is_flagged(tmp_path):
+    # fact: k8s/roles/loki-homelab/CLAUDE.md#A rules edit restarts nothing, and the ruler keeps the old rules when a file does not parse
     for stem in ("homelab-logs", "stray"):
         (tmp_path / f"{stem}.yaml").write_text("groups: []\n")
 
     problems = alert_rules.check_tree(
         run=_tools_pass,
-        render_loki_rules=lambda: (["homelab-logs"], {"homelab-logs.yaml"}),
+        render_loki_rules=lambda: {"homelab-logs.yaml"},
         loki_rules_dir=tmp_path,
     )
 
     assert problems == [
-        "loki-homelab/files/rules/stray.yaml: loki_homelab_rule_groups does not name it, "
-        "so it never reaches the loki-homelab-rules ConfigMap. Add the group to the list."
+        "rule group stray: loki-homelab/files/rules/ and the rendered loki-homelab-rules "
+        "ConfigMap disagree on it"
     ]
 
 

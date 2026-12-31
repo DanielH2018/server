@@ -13,7 +13,9 @@ WHAT `verify` EXPECTS. `flux/homelab` plus `flux/<name>` for every name in T's c
 which `changed_set.changed_set` computes from T's `digests.json` and `prod`'s, as it does for
 `land-wait`. Nothing here derives the set a second time. The Kustomizations and their
 `dependsOn` and `suspend` come from T's own bundle, never from the job's `out/`, which is the
-render of the commit that triggered the run.
+render of the commit that triggered the run. After a hold that left `prod` on a failed commit,
+`verify` also expects each name whose own footprint T changes against `last-good`. The soak waits
+for those, so one that still fails ends the wait instead of blocking the soak until the timeout.
 
 A SUSPENDED TAG IS NOT EXPECTED (D5.1b): it never posts, so expecting it would time out,
 hold and reset. `bundle_graph` leaves out every Kustomization of a tag T's `digests.json` marks
@@ -25,9 +27,9 @@ chain, its own footprint unchanged. Before `prod` moves, `decide` records the ne
 `flux/<name>` status on `prod`'s commit for each name in the changed set (`prior_statuses`)
 and hands the record on beside the bundles. `verify` excuses a dependent whose recorded status
 is `failure`, so a node outage that fails `longhorn` on every revision does not hold a T that
-changes only `cluster-base`. A name whose footprint T changed counts, and so does a dependent
-whose record is `success`, `error` or absent. `verify` makes no read of `prod`'s commit itself:
-the record is what the cluster showed before T, not after.
+changes only `cluster-base`. A name whose footprint T changed, against `prod` or `last-good`,
+counts, and so does a dependent whose record is `success`, `error` or absent. `verify` makes no
+read of `prod`'s commit itself: the record is what the cluster showed before T, not after.
 
 WHERE THE BUNDLES COME FROM. `decide` pulls both before `prod` moves and writes them under
 `--bundle-dir`, with the record of `prod`'s statuses, so a registry error promotes nothing.
@@ -223,7 +225,7 @@ class Expected:
     Attributes:
         names: the Kustomizations whose `flux/<name>` status must read `success`, `ROOT`
             included.
-        dependents: the members of the changed set that joined through `dependsOn`. Each is
+        dependents: the members of `names` that joined through `dependsOn` alone. Each is
             excused rather than expected when its recorded status on `prod`'s commit read
             `failure`.
         widened: why every name counts as changed, or "" when the digests decided.
@@ -248,14 +250,15 @@ def expected_set(
     prod: dict[str, bytes] | None,
     last_good: dict[str, bytes] | None = None,
 ) -> Expected:
-    """T's changed set against `prod`, from the two bundles, plus `ROOT`.
+    """T's changed set against `prod`, plus `ROOT` and what T changes directly against `last_good`.
 
     A bundle with no `digests.json`, published before D2.6b, counts as every name changed,
     and so does a first run with no `prod`.
 
     `last_good` is `last-good`'s bundle when it is not `prod`'s, as after a hold that left
     `prod` on a failed revision. The soak judges every name T changes against `last-good`, so
-    those names count in `timeout_s` and bound `soaked`.
+    those names count in `timeout_s` and bound `soaked`, and those T changes directly are in
+    `names` and never in `dependents`.
 
     Raises:
         ValueError: a Kustomization's duration is unreadable, or its `dependsOn` names one
@@ -266,20 +269,19 @@ def expected_set(
     depends_on, suspended = bundle_graph(target, docs)
     old = bundle_digests(prod) if prod is not None else None
     found = changed_set(bundle_digests(target), old, depends_on, suspended)
-    grace = storage_rollout.grace_s(docs, found.names)
-    names = found.names | {ROOT}
-    soaked = found.names
+    judged = found
     if last_good is not None:
-        soaked = changed_set(
+        judged = changed_set(
             bundle_digests(target), bundle_digests(last_good), depends_on, suspended
-        ).names
-    judged = found.names | soaked
+        )
+    names = found.names | judged.direct | {ROOT}
+    grace = storage_rollout.grace_s(docs, names)
     return Expected(
         names=names,
-        dependents=found.names - found.direct,
+        dependents=found.names - found.direct - judged.direct,
         widened=found.widened,
-        timeout_s=promote_timeout(docs, judged),
-        soaked=names & (soaked | {ROOT}) if SOAK in soaked else frozenset(),
+        timeout_s=promote_timeout(docs, found.names | judged.names),
+        soaked=names & (judged.names | {ROOT}) if SOAK in judged.names else frozenset(),
         storage_grace_s=grace,
         storage_rollout_s=storage_rollout.rollout_s(docs, grace),
     )
