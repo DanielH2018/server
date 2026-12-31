@@ -38,8 +38,7 @@
 # journal archives are root-only and last about five days. No file here needs a credential.
 #
 # The host baseline (host-hardening) is the sudo cache, auditd's rules, the module blacklist, the
-# core-dump drop-in, the apport drop-in, the login banner and the base packages. No file here needs
-# a credential.
+# apport drop-in and the base packages. No file here needs a credential.
 #
 # It lists no `rsyslog-filter`, because rsyslog is masked there: journald is the log of record.
 description: daniel-pi0's homelab host package
