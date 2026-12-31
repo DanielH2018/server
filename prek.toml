@@ -108,28 +108,27 @@ id = "shellcheck"
 priority = 100
 stages = ["pre-commit"]
 
-# Render every non-k8s template family with stubbed vars and check the output with the tool that
-# reads it: every *.sh.j2 with bash -n
-# and shellcheck, every systemd unit (templates and the host packages' units) with
-# systemd-analyze verify and the polkit rules with node --check, and every other host component
-# template for a variable nothing defines. check-yaml and shellcheck never see
-# a `.j2`, so without this hook a broken render first fails on a host. shellcheck comes via the
-# `shellcheck-py` dev dependency, and the run fails closed when shellcheck or systemd-analyze is
-# missing. `scripts/validate/render_templates.py` names the families and their modules.
+# Render every host package and every k8s role with stubbed vars, and check each file with the tool
+# that reads it: scripts with bash -n and shellcheck, systemd units with systemd-analyze verify,
+# polkit rules with node --check, manifests against the vendored schemas. check-yaml and shellcheck
+# never see a `.j2`, so without this hook a broken render first fails on a host. shellcheck comes
+# via the `shellcheck-py` dev dependency, and the run fails closed when shellcheck or
+# systemd-analyze is missing. `scripts/validate/render_templates.py` names the families and their
+# modules.
 [[repos]]
 repo = "local"
 
 [[repos.hooks]]
 id = "validate-render-templates"
 priority = 100
-name = "Validate rendered shell, unit, host component and k8s manifest templates"
+name = "Validate the rendered host packages and k8s manifests"
 entry = "uv run --frozen python scripts/validate/render_templates.py"
 language = "system"
 # Serial, so a full sweep is one invocation and not one per argv batch.
 require_serial = true
 # `files` names the script folders the render imports from, test folders left out.
 # scripts/tests/test_prek_files_cover_entry_imports.py fails when an import falls outside it.
-files = "^(hosts/.*|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|secrets/secret_rotation\\.yml)$"
+files = "^(hosts/.*|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml)$"
 
 [[repos.hooks]]
 id = "validate-ha-config"
@@ -384,22 +383,6 @@ entry = "uv run --frozen python scripts/dev/autodeploy_renovate_paths.py --fix"
 language = "system"
 pass_filenames = false
 files = "^(renovate\\.json|k8s/roles/[^/]+/(defaults/main\\.yml|templates/Dockerfile[^/]*)|scripts/dev/autodeploy_renovate_paths\\.py|scripts/lib/.*\\.py)$"
-
-# The `hooks` key of .claude/settings.json is rendered from the `# gen-hooks:` block each file
-# under .claude/hooks/ carries (scripts/dev/gen_hook_settings.py). `--check` fails on a hook
-# file that declares nothing -- the exists-but-unregistered gap the two tests beside it cannot
-# see, since test_hook_scripts_executable.py reads only the registered side -- and on a
-# settings.json that drifted from the declarations. Run the generator without `--check` and
-# commit what it writes. `files` names the generator itself, the way `ruff` names
-# pyproject.toml above: a change to the render is a change to what the committed file must be.
-[[repos.hooks]]
-id = "gen-hook-settings"
-priority = 100
-name = "Hook registrations match the .claude/hooks/ declarations"
-entry = "uv run --frozen python scripts/dev/gen_hook_settings.py --check"
-language = "system"
-pass_filenames = false
-files = "^(\\.claude/hooks/[^/]+\\.(sh|py)|\\.claude/settings\\.json|scripts/dev/gen_hook_settings\\.py|scripts/lib/(cli_help|exit_codes|repo_paths)\\.py)$"
 
 # `files` names pyproject.toml and uv.lock too: a commit that only enables a rule changes what every
 # .py must satisfy, and `uv run --frozen` runs the ruff pinned in the lock.

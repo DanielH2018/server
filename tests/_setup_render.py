@@ -5,8 +5,8 @@ planes â€” which templates render the FSD-capable `nut_monitor_password` login â
 only scan template SOURCE, and a source scan cannot follow an alias: a template that reads the
 secret through a second variable holds it while the scan sees nothing.
 
-Each template renders from its OWN component's context, the one `validate/render_lib/setup_plane.py`
-gives it: `lib.render_context` with the host renderer's `inventory_hostname` on top.
+Each template renders from its OWN component's context: `lib.render_context` with the host
+renderer's `inventory_hostname` on top.
 `overrides` go on top as well, so a guard can set a secret to a sentinel and look for it, and a
 default of `"{{ some_secret }}"` carries the sentinel rather than the secret's stub.
 
@@ -17,16 +17,55 @@ Secret values a caller does not override render as `STUB` (the `DECIDED:` rule i
 from functools import cache
 from pathlib import Path
 
+from jinja2 import meta
 from lib.render_context import render_context
+from lib.render_guard import make_env
+from lib.repo_paths import REPO
 from renderer.renderer_lib.host_sources import check_defaults
 from renderer.renderer_lib.host_spec import ComponentFile, load_spec
-from validate.render_lib.setup_plane import (
-    HOST_RENDER_CONTEXT,
-    COMPONENTS,
-    component_context,
-    standalone_templates,
-)
-from validate.validate_lib.shipped_render import render_shipped
+from validate.validate_lib.host_specs import load_component
+from _shipped_render import render_shipped_text, template_loader
+
+COMPONENTS = REPO / "hosts" / "components"
+
+# The host the renderer sets `inventory_hostname` to, given a plausible value here.
+HOST_RENDER_CONTEXT = {"inventory_hostname": "daniel-box"}
+
+
+def _standalone_templates(components: Path) -> list[Path]:
+    """Every component template, less the shell scripts and the partials a sibling loads by name.
+
+    A partial that a template includes or imports reaches the package only inside the template
+    that loads it, so the bytes the package ships hold no render of it on its own.
+    `_shell_render` renders each `*.sh.j2` with the host context it needs.
+    """
+    templates = sorted(
+        tpl
+        for tpl in components.glob("*/templates/*.j2")
+        if not tpl.name.endswith(".sh.j2")
+    )
+    loaded = set()
+    for tpl in templates:
+        root, _ = template_loader(tpl)
+        tree = make_env().parse(tpl.read_text())
+        loaded.update(
+            root / name for name in meta.find_referenced_templates(tree) if name
+        )
+    return [tpl for tpl in templates if tpl not in loaded]
+
+
+def _component_context(directory: Path, overrides: dict) -> dict:
+    """The context `directory`'s templates render with.
+
+    Its `defaults/main.yml` under the inventory, `overrides` on top, and its `component.yml`
+    `defaults:` filling any name still unset.
+    """
+    ctx = render_context(directory, overrides=overrides)
+    spec = directory / "component.yml"
+    if spec.is_file():
+        for key, value in load_component(spec).defaults.items():
+            ctx.setdefault(key, value)
+    return ctx
 
 
 def role_context(role_dir: Path, overrides: dict | None = None) -> dict:
@@ -57,23 +96,21 @@ def render_setup_texts(
 ) -> tuple[tuple[str, str, str], ...]:
     """(component, template name, rendered TEXT) for every template under `components`, uncached.
 
-    The template set is `validate/render_lib/setup_plane.py:standalone_templates`, the gate's own set
-    less the partials a sibling template loads, so each text is one the package renders. Raises
-    on a render failure rather than skipping it: a template that stopped rendering would
-    otherwise drop out of every census built on this. `components` is a parameter so a test can point it at a `tmp_path` tree.
+    Each text is one the package renders, because a partial a sibling template loads is left
+    out. A render failure raises. `components` is a parameter so a test can point it at a
+    `tmp_path` tree.
     """
     contexts: dict[Path, dict] = {}
     texts = []
-    for tpl in standalone_templates(components):
+    for tpl in _standalone_templates(components):
         directory = tpl.parents[1]
         if directory not in contexts:
-            contexts[directory] = component_context(
+            contexts[directory] = _component_context(
                 directory, {**HOST_RENDER_CONTEXT, **(overrides or {})}
             )
-        rendered, err = render_shipped(tpl, contexts[directory])
-        if rendered is None:
-            raise AssertionError(f"{directory.name}/{tpl.name}: {err}")
-        texts.append((directory.name, tpl.name, rendered))
+        texts.append(
+            (directory.name, tpl.name, render_shipped_text(tpl, contexts[directory]))
+        )
     return tuple(texts)
 
 
@@ -100,10 +137,7 @@ def render_component_text(
     assert (directory / name).is_file(), (
         f"no such component template: {directory / name}"
     )
-    rendered, err = render_shipped(directory / name, role_context(directory, overrides))
-    if rendered is None:
-        raise AssertionError(f"{component}/{name}: {err}")
-    return rendered
+    return render_shipped_text(directory / name, role_context(directory, overrides))
 
 
 @cache

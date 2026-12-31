@@ -5,10 +5,14 @@ The case itself runs only in CI's `host_packages` job, once per Ubuntu release.
 Run: uv run pytest scripts/validate/tests/host_cases/test_node_package_case.py
 """
 
+import subprocess
+
+import pytest
+
 from _helpers import partial_fake
 from validate.host_package_cases import Cases
 from renderer.renderer_lib.host_package import Package
-from validate.validate_lib.host_container import Container
+from validate.validate_lib.host_container import CaseFailed, Container
 
 from validate.validate_lib.node_package_case import (
     _install,
@@ -40,24 +44,33 @@ def test_a_service_in_a_restart_loop_is_flagged():
     assert set(unit_problems(f"{waiting}\n{TIMER}")) == {"nut-monitor.service"}
 
 
-def _apt_installs() -> list[str]:
-    """Each `apt-get install` command `_install` runs for daniel-box, in order."""
+def _run_install(reconcile_exit: int = 0) -> list[str]:
+    """Run `_install` for daniel-box in a fake container, and return the commands it had to pass."""
     commands = []
 
     def ok(command):
         commands.append(command)
         return ""
 
-    c = partial_fake(Container, name="node-daniel-box", ok=ok, sh=lambda command: None)
+    def sh(command):
+        code = reconcile_exit if "start homelab-reconcile" in command else 0
+        return subprocess.CompletedProcess(command, code, "", "")
+
+    c = partial_fake(Container, name="node-daniel-box", ok=ok, sh=sh)
     cases = partial_fake(Cases, case_seconds={})
     package = partial_fake(Package, units=lambda: [], enable_links=lambda: [])
 
     _install(cases, c, "daniel-box", lambda *_: (package, "/srv/debs/a.deb"))
 
-    return [command for command in commands if "apt-get install" in command]
+    return commands
 
 
 def test_every_apt_install_skips_recommends_as_the_updater_does():
-    installs = _apt_installs()
+    installs = [c for c in _run_install() if "apt-get install" in c]
     assert len(installs) == 3, installs
     assert [i for i in installs if "--no-install-recommends" not in i] == []
+
+
+def test_a_reconcile_that_does_not_end_fails_the_case():
+    with pytest.raises(CaseFailed, match="did not end within"):
+        _run_install(reconcile_exit=124)

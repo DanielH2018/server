@@ -23,7 +23,6 @@ from dev.fanout_lib.launch import (
 )
 from dev.fanout_lib.record_store import STATE_DIR, held_hook_root
 from dev.fanout_lib.review.base_check import BaseCheck, unproven_tests
-from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.review.held_hooks import (
     pointed_settings,
     read_hooks,
@@ -84,7 +83,7 @@ class BatchRun:
         clock: seconds since some fixed point; tests pass a fake.
         state_dir: where the local record goes.
         base_check: which new tests pass without the PR's code changes; tests script it.
-        sleep: the pause between CI waits that ended without a verdict; tests pass a fake.
+        sleep: the pause between two reads or two landings; tests pass a fake.
         now: the UTC time a saved record's file name carries; tests pass a fake.
         prove: why a `claude` command line would run without its hooks; tests pass a fake.
     """
@@ -121,15 +120,12 @@ class BatchRun:
         self.record = Record(batch)
         self._saved: Path | None = None
         self.session = ""
-        # A resumed session reports its whole-session total, so each resumed phase records only the
-        # increase.
-        self.session_cost = 0.0
         # Read before the implementer runs, because that agent can write the worktree this module
         # is imported from.
         self.review_prompt = system_prompt(target)
         self.headless_prompt = HEADLESS_PROMPT_FILE.read_text()
-        self.hooks = read_hooks(SOURCE_ROOT)
-        # Another repo's snapshot has no `.claude/settings.json`; its worktree's are its own.
+        # Another repo's batch runs its own worktree's hooks and settings.
+        self.hooks = read_hooks(SOURCE_ROOT) if target.is_server else {}
         self.project_settings = (
             (SOURCE_ROOT / ".claude" / "settings.json").read_text()
             if target.is_server
@@ -192,12 +188,13 @@ class BatchRun:
         (fanout / f"{name}.json").write_text(json.dumps(report))
         phase = Phase(name, report)
         cost = phase.cost
-        if name == "implement" or "--resume" in argv:
-            # A failed resume can report no total at all, which is no reason to forget the
-            # session's spend so far.
-            cost = max(phase.cost - self.session_cost, 0.0)
-            self.session_cost = max(self.session_cost, phase.cost)
         record = self.record
+        if name == "implement" or "--resume" in argv:
+            # A resumed session reports its whole-session total, so a phase records only the
+            # increase. A failed resume can report no total at all, which is no reason to forget
+            # the session's spend so far.
+            cost = max(phase.cost - record.session_cost, 0.0)
+            record.session_cost = max(record.session_cost, phase.cost)
         record.costs[name] = record.costs.get(name, 0) + cost
         if phase.model:
             record.models[name] = phase.model
@@ -236,26 +233,23 @@ class BatchRun:
     def _git(self, *args: str) -> str:
         return self.run(["git", "-C", str(self.worktree), *args], None).stdout.strip()
 
-    def _batch_hooks(self) -> list[str]:
-        """The prefix that runs `claude` under the held batch hooks and this host's pytest width.
+    def _batch_env(self) -> list[str]:
+        """The prefix that runs `claude` at this host's pytest width.
 
-        The hooks are `hook_settings.batch_hook_settings`'s: another repo's push guard. They
-        come from `hook_root`, not the batch's snapshot, because the agent can write the
-        snapshot. The core count is read on the batch's own host.
+        The core count is read on the batch's own host.
         """
-        hooks = batch_hook_settings(str(self.hook_root), self.target)
-        return ["claude", "--settings", json.dumps(with_batch_env(hooks))]
+        return ["claude", "--settings", json.dumps(with_batch_env({}))]
 
     def _held_settings(self) -> list[str]:
         """The prefix a phase after the implementer runs `claude` with.
 
         For this repo's batch it loads no project or local settings file, and passes the
         project settings read at start, each hook command pointed at the copy in `hook_root`.
-        Another repo's batch keeps `_batch_hooks`'s prefix and its own project settings: the
+        Another repo's batch keeps `_batch_env`'s prefix and its own project settings: the
         pipeline holds no copy of that repo's hooks, so dropping the source would drop them.
         """
         if not self.project_settings:
-            return self._batch_hooks()
+            return self._batch_env()
         settings = json.dumps(pointed_settings(self.project_settings, self.hook_root))
         return ["claude", "--setting-sources", "user", "--settings", settings]
 
@@ -263,7 +257,7 @@ class BatchRun:
         self, prefix: list[str] | None = None, prompt: str = ""
     ) -> list[str]:
         return [
-            *(prefix or self._batch_hooks()),
+            *(prefix or self._batch_env()),
             "-p", "--model", self.record.implementer.model, "--permission-mode", "auto",
             *PROMPTS_OFF, "--output-format", "json", "--max-budget-usd",
             str(self.record.implementer.budget_usd), "--append-system-prompt",
