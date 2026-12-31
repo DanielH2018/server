@@ -271,3 +271,25 @@ def test_the_cluster_hosts_put_each_homelab_tool_on_path(hostname, package, tool
     assert mode == 0o755
     assert f'exec /usr/lib/homelab/bin/{tool} "$@"' in body.decode()
     assert "homelab-tools" in package.depends
+
+
+def test_every_host_keeps_the_unused_network_modules_from_loading(package):
+    conf = package.files["/etc/modprobe.d/50-homelab-rare-network.conf"][0].decode()
+    installs = [line for line in conf.splitlines() if not line.startswith("#")]
+    assert installs == [f"install {name} /bin/true" for name in ("sctp", "rds", "tipc")]
+
+
+# A file of our own in one of these directories does what an edit to the distribution's would.
+DROPIN_DIRS = {
+    "/etc/modprobe.d",
+    "/etc/modules-load.d",
+    "/etc/security/limits.d",
+    "/etc/sudoers.d",
+    "/etc/sysctl.d",
+}
+
+
+def test_no_line_edit_targets_a_file_in_a_directory_that_takes_our_own(package):
+    assert not [
+        e["path"] for e in package.lines if e["path"].rsplit("/", 1)[0] in DROPIN_DIRS
+    ]

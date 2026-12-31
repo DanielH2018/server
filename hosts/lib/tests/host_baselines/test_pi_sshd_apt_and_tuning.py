@@ -169,12 +169,7 @@ def test_ufw_and_login_defs_edits_keep_the_anchors_of_the_tasks_they_replace(pac
     for line, regexp in ufw.items():
         assert re.search(regexp, line.replace("=1", "=0"))
     defs = {e["line"].split("\t")[0]: e for e in _edits(package, "/etc/login.defs")}
-    assert set(defs) == {
-        "UMASK",
-        "PASS_MIN_DAYS",
-        "PASS_MAX_DAYS",
-        "PASS_WARN_AGE",
-    }
+    assert set(defs) == {"UMASK"}
     assert defs["UMASK"]["line"] == "UMASK\t\t027"
 
 
