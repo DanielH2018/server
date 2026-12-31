@@ -162,7 +162,7 @@ _ENCODED_QUERY_PARAM_RE = re.compile(
 _WHOLE_QUERY_RES = (
     re.compile(
         r"((?:(?<![A-Za-z0-9_.~%-])|https?://[^/\s\"?]+)/(?:rest|share/img)/[^\"?\s]*\?)"
-        r"(?:[^\"\\\s]|\\.)+"
+        r"(?!(?:<|\\u003c)redacted)(?:[^\"\\\s]|\\.)+"
     ),
     re.compile(
         r"(%3A%2F%2F[^%\s\"]+%2F(?:rest|share%2Fimg)%2F(?:(?!%3F)[^\"&\s])*%3F)[^\"&\s\\]+",

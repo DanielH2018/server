@@ -12,7 +12,7 @@ from diagnostics.probe_lib import cluster_ip
 from diagnostics.probe_lib import metrics
 from diagnostics.probe_lib import core
 from lib import observability
-from lib.json_types import JsonObject
+from lib.json_types import JsonObject, JsonValue
 
 
 def test_parse_duration_seconds_rejects_junk_rather_than_defaulting():
@@ -46,7 +46,7 @@ def test_format_metric_vector_prints_labels_and_value_per_series():
     assert "__name__" not in out
 
 
-def test_format_metric_matrix_uses_latest_point():
+def test_format_metric_prints_every_point_of_a_range_with_its_time():
     data: JsonObject = {
         "data": {
             "resultType": "matrix",
@@ -58,7 +58,24 @@ def test_format_metric_matrix_uses_latest_point():
             ],
         }
     }
-    assert metrics.format_metric(data) == "mountpoint=/ = 15"
+    assert metrics.format_metric(data).splitlines() == [
+        "1970-01-01T00:00:01Z mountpoint=/ = 10",
+        "1970-01-01T00:00:02Z mountpoint=/ = 12",
+        "1970-01-01T00:00:03Z mountpoint=/ = 15",
+    ]
+
+
+def test_format_metric_says_how_many_points_of_a_long_range_it_left_out():
+    values: list[JsonValue] = [[ts, str(ts)] for ts in range(1, 251)]
+    data: JsonObject = {
+        "data": {"resultType": "matrix", "result": [{"metric": {}, "values": values}]}
+    }
+    first, *shown = metrics.format_metric(data).splitlines()
+    assert first.startswith("(50 earlier values not shown")
+    assert (shown[0], shown[-1]) == (
+        "1970-01-01T00:00:51Z 51",
+        "1970-01-01T00:04:10Z 250",
+    )
 
 
 def test_format_loki_prints_lines_oldest_first_across_streams():

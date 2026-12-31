@@ -110,12 +110,15 @@ def _label_text(series: JsonObject) -> str:
     return ", ".join(f"{k}={v}" for k, v in sorted(metric.items()) if k != "__name__")
 
 
+_MATRIX_ROWS = 200
+
+
 def format_metric(data: JsonObject) -> str:
     """Human view of a Prometheus /api/v1/query result.
 
     One `<labels> = <value>` line per series (labels are the metric dict minus __name__); a single
     label-less series prints just the value, so scalars read cleanly. A matrix (range vector) shows
-    each series' latest point. Empty result -> 'no data'.
+    each point after its time, and only the newest `_MATRIX_ROWS`. Empty result -> 'no data'.
 
     Replaces the recurring `… | python3 -c "…[print(r['metric'].get('X'),'=', r['value'][1]) …]"`
     reshapes.
@@ -126,15 +129,18 @@ def format_metric(data: JsonObject) -> str:
         return str(result[1]) if len(result) == 2 else "no data"
     if not result:
         return "no data"
+    if d.get("resultType") == "matrix":
+        rows = format_steps(result).splitlines()
+        cut = len(rows) - _MATRIX_ROWS
+        if cut > 0:
+            note = f"({cut} earlier values not shown: narrow the range, widen the step, or pass --json)"
+            rows = [note, *rows[cut:]]
+        return "\n".join(rows) or "no data"
     lines = []
     for raw_series in result:
         series = as_object(raw_series, "series")
         key = _label_text(series)
-        if "value" in series:  # instant vector
-            val = as_list(series["value"], "value")[1]
-        else:  # matrix -> latest point
-            vals = as_list(series.get("values") or [], "values")
-            val = as_list(vals[-1], "point")[1] if vals else "?"
+        val = as_list(series["value"], "value")[1]
         lines.append(f"{key} = {val}" if key else str(val))
     return "\n".join(lines)
 
@@ -197,8 +203,7 @@ def format_loki(data: JsonObject) -> str:
         else f"{_utc(ts // 10**9)} {f'[{source}] ' if several else ''}{line}"
         for ts, source, line in rows
     ]
-    # Loki keeps pre-redaction `_handle_signal_show_view` records (cast refresh_token) for 744h;
-    # `--json` streams raw and stays unredacted.
+    # Loki keeps pre-redaction `_handle_signal_show_view` records (cast refresh_token) for 744h.
     return core.redact_log_secrets("\n".join(lines))
 
 
@@ -338,8 +343,8 @@ def _loki_query_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--timeout",
         type=int,
-        help="curl --max-time in seconds for the formatted view (default 10). `--json` and "
-        "`--dry-run` run the stream path, which uses the 10s default.",
+        default=60,
+        help="how many seconds to wait for the answer (default 60)",
     )
     parser.add_argument(
         "--step",

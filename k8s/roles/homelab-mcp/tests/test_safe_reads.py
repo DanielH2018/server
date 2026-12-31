@@ -209,6 +209,9 @@ _PRINTED_LINES = [
     "cast failed: {'client_id': None, 'refresh_token': None}",
     '"RequestPath":"/api/items?p=2&sortKey=date"',
     "announce ok: https://tracker.example/announce",
+    # Alloy redacted it, and a raw Loki body escapes the quote that ends it.
+    r'"{\"RequestPath\":\"/rest/ping?<redacted>\",\"RequestPort\":\"-\"}"',
+    r'"{\"RequestPath\":\"/rest/ping?\u003credacted\u003e\",\"RequestPort\":\"-\"}"',
     "WARNING (Thread-5) [pychromecast] Connection reset by peer",
 ]
 
