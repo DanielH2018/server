@@ -3,7 +3,7 @@
 
 `test_longhorn_backup_health.py` keeps the pure decision arms. What only a subprocess run can
 pin: env parsing, the argv shape host_lib.kubectl_runner builds, the up/down<TAB>msg contract the
-shim's branches depend on, and the reader's own `log<TAB>` lines.
+shim's branches depend on, and the two files it fills.
 
 Run: uv run pytest hosts/components/k3s-host-checks/tests/test_longhorn_backup_health_reader.py
 """
@@ -23,6 +23,7 @@ from _longhorn_reader_stubs import (
     _rfc3339,
     etcd_snapshots_body,
     fresh_drill_cm,
+    causes,
     logged,
     reader_argv,
     run_reader,
@@ -31,10 +32,10 @@ from _longhorn_reader_stubs import (
 from lib.repo_paths import K3S_FILES, REPO
 
 
-def _run_entry(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+def _run_entry(tmp_path: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     """Run the reader file as the shim does, through its own entry line."""
     return subprocess.run(
-        reader_argv(), capture_output=True, text=True, env=env, timeout=30
+        reader_argv(tmp_path), capture_output=True, text=True, env=env, timeout=30
     )
 
 
@@ -43,13 +44,12 @@ def test_reader_exits_nonzero_naming_a_missing_env_var(tmp_path):
 
     Every LONGHORN_* var is required. This drops one from the
     otherwise-complete env and asserts the reader exits nonzero and names it — which is exactly
-    what the shim's `if ! OUT=$(...)` / `[[ $RC -ne 0 ]]` branch turns into a `reader failed`
-    push, rather than a wrong-but-plausible verdict computed from a hardcoded fallback.
+    what the shim turns into a `reader failed` push, rather than a wrong-but-plausible verdict computed from a hardcoded fallback.
     """
     env = _reader_env(tmp_path, LONGHORN_BACKUP_KUBECTL="/bin/false")
     del env["LONGHORN_BACKUP_MAX_AGE_HOURS"]
 
-    proc = _run_entry(env)
+    proc = _run_entry(tmp_path, env)
     assert proc.returncode != 0
     assert "LONGHORN_BACKUP_MAX_AGE_HOURS" in proc.stderr
 
@@ -84,15 +84,14 @@ def test_reader_is_down_on_an_empty_volume_list(tmp_path):
 
     assert verdict(out).startswith("down\t"), out
     assert "no volume is in a backup tier" in out, out
-    assert "detail\ttier-coverage" in out.splitlines(), out
+    assert causes(tmp_path) == ["tier-coverage"]
 
 
 def test_a_dead_api_server_is_one_problem_class(tmp_path):
     out = run_reader(tmp_path, Path("/bin/false"))
 
     assert verdict(out).startswith("down\t"), out
-    details = [line for line in out.splitlines() if line.startswith("detail\t")]
-    assert details == ["detail\tbackup-list"], out
+    assert causes(tmp_path) == ["backup-list"]
 
 
 def test_reader_argv_hands_now_to_main(tmp_path):
@@ -131,7 +130,7 @@ def test_a_timed_out_fetch_is_flagged_by_name(tmp_path, branch, named):
     log = logged(out)
     assert named in log, log
     assert f"STUB_FETCH_FAILED {branch}" in log, log
-    assert "detail\tbackup-list" in out.splitlines(), out
+    assert "backup-list" in causes(tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -184,7 +183,7 @@ def test_reader_does_not_count_an_errored_backup_as_a_copy(tmp_path):
     assert "no offsite copy at all: default/weekly-data" in out, out
 
 
-def test_reader_names_each_problem_class_once_ahead_of_its_verdict(tmp_path):
+def test_reader_names_each_problem_class_once(tmp_path):
     """Two drill exclusions are one `restore-drill` class; a missing drop-in adds `etcd-s3`.
 
     The snapshot list would fail, and a reader with no drop-in must not ask for it.
@@ -199,10 +198,8 @@ def test_reader_names_each_problem_class_once_ahead_of_its_verdict(tmp_path):
         LONGHORN_ETCD_DROP_IN=str(tmp_path / "absent" / "50-homelab.yaml"),
     )
 
-    *ahead, last = out.splitlines()
-    details = [line for line in ahead if not line.startswith("log\t")]
-    assert details == ["detail\trestore-drill", "detail\tetcd-s3"], out
-    assert last.startswith("down\t"), out
+    assert causes(tmp_path) == ["restore-drill", "etcd-s3"]
+    assert verdict(out).startswith("down\t"), out
     assert "jellyfin-config (5.00 GiB)" in out, out
     assert "no bound PVC" in out and "pvc-released" in out, out
     assert "etcd snapshot drop-in missing" in out, out
