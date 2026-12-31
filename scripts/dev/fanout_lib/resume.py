@@ -20,7 +20,9 @@ stamp sorts by time. The newest of these is the PR's last landing:
 - the batch's own, in `detach.batch_log_path` of its worktree, which outlives the worktree;
 - a session's own `land.sh`, in `detach.default_log_dir()`, which is where `cc-wait land`
   looks for it. That is the directory of the session that runs `place resume`, so the
-  command finds a landing its caller started.
+  command finds a landing its caller started;
+- the server lander's, for a batch that runs as the agent user. `reland_command` starts that
+  landing over ssh as the same user on the landing host, so its log is in that user's directory.
 
 `--log` names a log anywhere else, and then no other is read. A log with another name has the
 time of the first timed line the landing printed (`outcome.say`). A file's own times are never
@@ -52,6 +54,7 @@ from dev.fanout_lib.target import SERVER, SERVER_TARGET, server_target
 from dev.fanout_lib.transport import Tools, registered_keys
 from dev.fanout_lib.unit_state import unit_props_command
 from lib.cli_help import error
+from lib.inventory_lists import LANDING_HOST
 from lib.exit_codes import (
     FANOUT_PLACE_FAILED,
     FANOUT_PLACE_LOCK_TIMEOUT,
@@ -196,6 +199,33 @@ def log_dirs() -> list[Path]:
     return [detach.default_log_dir()]
 
 
+def lander_logs(tools: Tools, b: Batch, pr: str) -> list[LandingLog]:
+    """The verdict lines of each landing of PR number `pr` that `reland_command` started for `b`.
+
+    [] for a batch of the user that runs this command, whose landings `log_dirs` holds, and
+    when the landing host cannot be read.
+    """
+    if not b.user:
+        return []
+    login = b.account.login(LANDING_HOST)
+    logs = detach.user_log_dir(b.user)
+    command = (
+        f"{detach.owned_dir_test(logs)} && "
+        f"grep -HsE '^(VERDICT:|LAND-RESULT:)' {logs}/land{pr}-*.log"
+    )
+    try:
+        proc = tools.run(login, command, READ_TIMEOUT_S, None)
+    except subprocess.TimeoutExpired:
+        return []
+    lines: dict[str, list[str]] = {}
+    for row in proc.stdout.splitlines():
+        path, _, line = row.partition(":")
+        lines.setdefault(path, []).append(line)
+    return [
+        LandingLog(f"{login}:{path}", "\n".join(said)) for path, said in lines.items()
+    ]
+
+
 def live_landing(tools: Tools, pr: str) -> str:
     """Who holds PR number `pr`'s landing lock and how to wait on it, or "" when nobody does.
 
@@ -317,6 +347,7 @@ def resumable(
         if own:
             path, _, text = own.partition("\n")
             logs.append(LandingLog(f"{b.login}:{path}", text))
+        logs += lander_logs(tools, b, pr)
     files = conflicting(sections.get("conflicts", ""))
     if not logs:
         return (

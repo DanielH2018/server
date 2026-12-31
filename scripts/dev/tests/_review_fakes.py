@@ -6,6 +6,7 @@ import subprocess
 from deploy_tools.land_lib.detach import batch_log_dir
 from deploy_tools.land_lib.ledger import Ledger, result_line
 from deploy_tools.land_lib.outcome import Outcome
+from dev.fanout_lib.account import AGENT
 from dev.fanout_lib.review.base_check import BaseCheck
 from dev.fanout_lib.brief import render_brief
 from dev.findings_lib.issue_model import Issue, IssueState
@@ -20,12 +21,12 @@ ISSUES = [
         1345, "Traefik startupProbe has no red-proof", IssueState.OPEN, body="body one"
     )
 ]
-# The fields `own_surface.pr_problems` reads, for a PR the pipeline may land.
+# The fields `own_surface.pr_problems` reads, for a PR an agent user's pipeline may land.
 LANDABLE = {
-    "headRefName": "worktree-fanout-1345",
+    "headRefName": "worktree-claude+fanout-1345",
     "baseRefName": "master",
     "isCrossRepository": False,
-    "author": {"login": "DanielH2018"},
+    "author": {"login": AGENT.author},
     "files": [{"path": "docs/deploy/landing/landing.md"}],
     "body": "",
 }

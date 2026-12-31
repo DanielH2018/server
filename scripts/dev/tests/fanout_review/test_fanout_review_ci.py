@@ -18,9 +18,10 @@ from _review_fakes import (
     _report,
     fixed_review,
 )
+from dev.fanout_lib.account import AGENT, OWN
 from dev.fanout_lib.review.review_ci import RERUN_POLL_S
 from dev.fanout_lib.status import BLOCKER, PR_URL
-from dev.fanout_lib.target import Target
+from dev.fanout_lib.target import Target, server_target
 
 JOB_URL = "https://github.com/DanielH2018/server/actions/runs/9/job/777"
 PR_CI_RED = "VERDICT: pr-ci-red (PR #4000 cannot merge: its own CI is red)"
@@ -115,15 +116,22 @@ def test_a_re_run_that_never_registers_is_not_recorded_as_one(tmp_path):
     assert final["result"].startswith("needs input: CI is red after one resume,")
 
 
-def test_a_daniel_server_pr_the_server_lander_would_land_lands_as_a_draft(tmp_path):
+def test_an_agent_users_pr_the_server_lander_would_land_lands_as_a_draft(tmp_path):
     pipeline, run = _pipeline(
-        tmp_path, _clean_review(), host="daniel-server", heads=("bbb",)
+        tmp_path, _clean_review(), target=server_target(AGENT), heads=("bbb",)
     )
     run.pr_fields = LANDABLE
     pipeline.run_all()
     assert run.readied == []
     assert run.lands[0][0].endswith("land.sh")
     assert _record(tmp_path)["land_hold"] == ""
+
+
+def test_an_operators_pr_on_the_landers_surface_lands_on_either_host(tmp_path):
+    pipeline, run = _pipeline(tmp_path, _clean_review(), host="daniel-server")
+    run.pr_fields = OWN_SURFACE
+    pipeline.run_all()
+    assert run.lands[0][0].endswith("land.sh")
 
 
 @pytest.mark.parametrize(
@@ -134,17 +142,17 @@ def test_a_daniel_server_pr_the_server_lander_would_land_lands_as_a_draft(tmp_pa
             OWN_SURFACE,
             "it changes the lander's own surface: scripts/deploy_tools/land.sh",
         ),
-        # The fake's PR stays at `bbb` for a daniel-server batch.
+        # The fake's PR stays at `bbb` for the agent user's batch.
         ("aaa", LANDABLE, "the head moved from aaa"),
     ],
     ids=["own-surface", "head-moved"],
 )
-def test_a_daniel_server_pr_the_pipeline_does_not_land_stays_a_draft(
+def test_an_agent_users_pr_the_pipeline_does_not_land_stays_a_draft(
     tmp_path, head, pr_fields, hold
 ):
     """The person who lands it gives it its one run: `land.sh` marks it ready at its turn."""
     pipeline, run = _pipeline(
-        tmp_path, _clean_review(), host="daniel-server", heads=(head,)
+        tmp_path, _clean_review(), target=server_target(AGENT), heads=(head,)
     )
     run.pr_fields = pr_fields
     assert pipeline.run_all()["result"] == f"Opened {PR}"
@@ -155,11 +163,11 @@ def test_a_daniel_server_pr_the_pipeline_does_not_land_stays_a_draft(
     assert "It stays a draft" in run.comments[0]
 
 
-@pytest.mark.parametrize("host", ["daniel-server", "daniel-box"])
-def test_a_pr_held_for_its_findings_stays_a_draft(tmp_path, host):
+@pytest.mark.parametrize("account", [AGENT, OWN])
+def test_a_pr_held_for_its_findings_stays_a_draft(tmp_path, account):
     finding = _finding("Drops the lock", severity="critical", confidence=0.95)
     reports = [*fixed_review(finding), _report(f"Could not fix it. {PR}")]
-    pipeline, run = _pipeline(tmp_path, reports, host=host)
+    pipeline, run = _pipeline(tmp_path, reports, target=server_target(account))
     final = pipeline.run_all()
     assert BLOCKER.search(final["result"])
     assert run.readied == [] and run.lands == []
@@ -168,7 +176,7 @@ def test_a_pr_held_for_its_findings_stays_a_draft(tmp_path, host):
 
 def test_a_ci_fix_that_reaches_the_landers_surface_is_left_for_a_person(tmp_path):
     pipeline, run = _red_landing(
-        tmp_path, [PR_CI_RED], host="daniel-server", heads=("bbb",)
+        tmp_path, [PR_CI_RED], target=server_target(AGENT), heads=("bbb",)
     )
     run.pr_fields, run.pr_fields_fixed = LANDABLE, OWN_SURFACE
     run.fix_pushes = True

@@ -1,7 +1,6 @@
 """Say who each finished fan-out batch's open PR waits on. It lands nothing.
 
-WHY. A daniel-server batch, and a batch of the agent user on either host, lands its own PR when
-its review pipeline can (`review/review_ci.py:pipeline_lands`). A PR the pipeline did not land waits for the session that
+WHY. A batch of the agent user lands its own PR when its review pipeline can (`review/review_ci.py:pipeline_lands`). A PR the pipeline did not land waits for the session that
 coordinates the batch, which runs `land.sh`. This command runs on daniel-box from
 `homelab-claude-fanout-server-lander.timer`, judges each such PR and prints one line for it, and
 `place status` reads those lines back through `lander_read.py`. The unit, this subcommand and the

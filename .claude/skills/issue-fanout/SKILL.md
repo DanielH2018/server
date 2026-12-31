@@ -271,9 +271,9 @@ pipeline lands the draft with `land.sh` itself
 (`scripts/dev/fanout_lib/review/review_ci.py:land_draft`), from a fresh detached checkout of `origin/master` rather than the batch worktree, whose landing code a master change since launch would make stale.
 Neither host lands a PR that waits on an operator ruling: the reviewer's `operator_ruling`,
 an unchecked operator box, or hold wording in the body
-(`scripts/dev/fanout_lib/operator_hold.py:hold`). A daniel-box batch held that way ends
+(`scripts/dev/fanout_lib/operator_hold.py:hold`). A batch the operator runs ends such a hold with
 `needs input: operator ruling asked`.
-On daniel-server, and for a batch run as `claude` on either host, it does so only when the PR passes that same rule
+For a batch run as `claude`, it does so only when the PR passes that same rule
 (`scripts/dev/fanout_lib/review/review_ci.py:pipeline_lands`); a PR that rule holds stays a
 draft for a person to land, and so does one that could not be read or whose head moved.
 The landing marks the draft ready, or a landing batch tests it with other drafts, so the PR's
@@ -286,7 +286,7 @@ which are `scripts/deploy_tools/land_lib/outcome.py:Verdict.UNHEALTHY`,
 landing's log. A landing that ends `merge-conflict` resumes the agent once to rebase the
 branch onto master, a fresh reviewer reads the resolution, and the pipeline lands the PR
 again (`docs/claude/sessions/issue-claiming-and-fanout.md`, *A batch whose landing conflicts with master*).
-Any other verdict ends the batch. Nothing lands a daniel-server PR that its pipeline did not
+Any other verdict ends the batch. Nothing lands a PR that its pipeline did not
 land: the orchestrator runs `land.sh` on it. `place status` names each one and its next step. `land.sh` refuses a
 second landing of a PR while one is live. A red CI verdict resumes the agent once on either host, with
 each failed check's name and the end of its job's log, and the pipeline lands again. When the
@@ -327,7 +327,7 @@ Watch the run with a Monitor (`timeout_ms` 1800000) running `cc-wait fanout <run
 [<run-id> …] --budget 1740`, and re-arm it if it exits 75. Do not write the `while … status …
 sleep` loop by hand. The Monitor prints a line each time a batch finishes, and nothing in
 between. Its last line ends the run: `finished` (exit 0), `needs-attention` (1) or `failed` (5).
-That line names every batch that is not plain success. A daniel-server
+That line names every batch that is not plain success. A
 batch whose PR is yours to land is one of them, so `finished` means no PR waits on you. The source is
 `scripts/dev/fanout.py probe`, which reads the `status` command below and shares one read per
 90s among every watcher on the host.
@@ -430,8 +430,8 @@ Its line starts `parked:` and names the re-land. Run `cc-wait landing-clear`, th
 `land.sh` command for its PR; `clean` keeps the batch until that PR merges.
 `docs/claude/sessions/issue-claiming-and-fanout.md`, *A parked batch*, has the three forms.
 
-**`no-verdict` is a daniel-box batch that opened its PR and never finished landing it.** On
-that host `done` needs a `VERDICT:` line too — in the final text, or in the batch's
+**`no-verdict` is an operator's batch that opened its PR and never finished landing it.** For
+such a batch `done` needs a `VERDICT:` line too — in the final text, or in the batch's
 `land<n>.log` in the batch's landing log directory (`docs/claude/sessions/issue-claiming-and-fanout.md`,
 *A batch's landing log*), which `status` reads over the same ssh call. Without it the PR is open
 and nothing says it merged or deployed, so the line exits 1 and carries the PR URL to land by

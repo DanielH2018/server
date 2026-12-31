@@ -26,7 +26,7 @@ from dev.findings_lib.issue_model import (
 )
 from lib.inventory_lists import LANDING_HOST
 
-# `land.sh` runs on the landing host, so only batches placed there land.
+# The host whose journal and landing lock every landing shares.
 LANDS = LANDING_HOST
 # The launch gate refuses any other label: this repo is public, so an unlabelled issue is text an
 # arbitrary account wrote, read by an agent under `--permission-mode auto`.
@@ -123,14 +123,14 @@ def _snapshot_root(batch: str, target: Target) -> str:
     return f"{_worktree_path(batch, target)}/.fanout/server"
 
 
-def lands(host: str, repo: str, account: Account) -> bool:
-    """Whether a batch in `repo` that runs as `account` on `host` lands its own PR, whatever it changes.
+def lands(repo: str, account: Account) -> bool:
+    """Whether a batch in `repo` that runs as `account` lands its own PR, whatever it changes.
 
-    Only the operator's batches of this repo on the landing host do. `land.sh` serves this
+    Only the operator's batches of this repo do, on either host. `land.sh` serves this
     repo alone, and another repo lands through its own tooling, run by the orchestrator. Every
     other batch of this repo lands only a PR `review_ci.pipeline_lands` passes.
     """
-    return repo == SERVER and host == LANDS and not account.prefix
+    return repo == SERVER and not account.prefix
 
 
 def fence_for(text: str) -> str:

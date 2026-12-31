@@ -120,9 +120,6 @@ class BatchRun:
         self.record = Record(batch)
         self._saved: Path | None = None
         self.session = ""
-        # A resumed session reports its whole-session total, so each resumed phase records only the
-        # increase.
-        self.session_cost = 0.0
         # Read before the implementer runs, because that agent can write the worktree this module
         # is imported from.
         self.review_prompt = system_prompt(target)
@@ -191,12 +188,13 @@ class BatchRun:
         (fanout / f"{name}.json").write_text(json.dumps(report))
         phase = Phase(name, report)
         cost = phase.cost
-        if name == "implement" or "--resume" in argv:
-            # A failed resume can report no total at all, which is no reason to forget the
-            # session's spend so far.
-            cost = max(phase.cost - self.session_cost, 0.0)
-            self.session_cost = max(self.session_cost, phase.cost)
         record = self.record
+        if name == "implement" or "--resume" in argv:
+            # A resumed session reports its whole-session total, so a phase records only the
+            # increase. A failed resume can report no total at all, which is no reason to forget
+            # the session's spend so far.
+            cost = max(phase.cost - record.session_cost, 0.0)
+            record.session_cost = max(record.session_cost, phase.cost)
         record.costs[name] = record.costs.get(name, 0) + cost
         if phase.model:
             record.models[name] = phase.model

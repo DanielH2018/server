@@ -127,6 +127,13 @@ def test_a_pr_touching_the_landing_paths_own_surface_is_ineligible_with_that_rea
     assert "ineligible, it changes the lander's own surface" in text
 
 
+def test_a_pr_that_renames_a_file_is_ineligible():
+    moved = {"path": "docs/moved.md", "changeType": "RENAMED"}
+    assert autoland.problems(_record(), _pr(files=[moved])) == (
+        "it changes the lander's own surface: docs/moved.md (renamed)"
+    )
+
+
 def test_a_pr_no_landing_has_tested_is_eligible():
     """The review pipeline leaves such a PR a draft, and `land.sh` gives it its CI run."""
     assert autoland.problems(_record(ci_gate=""), _pr()) == ""

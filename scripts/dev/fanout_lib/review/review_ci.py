@@ -8,7 +8,7 @@ batch one resume for a red run, after the review and its fix round.
 WHERE THE RUN COMES FROM. `ci.yml` runs no job on a draft, and a review batch's PR stays one
 until its landing. `land.sh` marks it ready, or a landing batch tests it with other drafts, so
 no run is spent before the landing (`docs/deploy/ci/ci-throughput.md`, *Who opens a draft, and
-what lands it*). The operator's daniel-box batch lands unless the pipeline holds it, and any
+what lands it*). The operator's batch lands unless the pipeline holds it, and any
 other batch lands when `pipeline_lands` passes it too. A PR the pipeline does not land stays a
 draft with no run (`Record.person_lands`), and a person's `land.sh` marks it ready at its turn.
 
@@ -176,7 +176,7 @@ def rerun_failed(
 def lands_by_rule(pipe: BatchRun) -> bool:
     """Whether `own_surface.pr_problems` decides the landing: this repo's batch `lands` leaves."""
     target = pipe.target
-    return target.is_server and not lands(pipe.host, target.repo, target.account)
+    return target.is_server and not lands(target.repo, target.account)
 
 
 def pipeline_lands(pipe: BatchRun, head: str) -> bool:

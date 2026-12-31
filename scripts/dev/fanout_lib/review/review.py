@@ -112,6 +112,7 @@ from dev.fanout_lib.review.review_land import report as landing_report
 from dev.fanout_lib.review.review_record import (
     Phase,
     actionable,
+    blocker,
     comment_body,
     findings_of,
     held_for_findings,
@@ -119,6 +120,9 @@ from dev.fanout_lib.review.review_record import (
     issues_section,
     last_review,
 )
+
+# What the PR comment says of `Record.implementer_ask`, whose own text stays off the PR.
+IMPLEMENTER_ASKS = "the implementer ended with a question; the batch's report has it"
 
 
 class Pipeline(BatchRun):
@@ -179,6 +183,10 @@ class Pipeline(BatchRun):
             "review", self._reviewer(), review_prompt(issues, base, head, passing)
         )
         found, error = findings_of(review, self.record)
+        # After the review, whose own ask is the one the record keeps.
+        self.record.implementer_ask = blocker(impl.report)
+        if self.record.implementer_ask and not self.record.operator_ask:
+            self.record.operator_ask = IMPLEMENTER_ASKS
         self.record.review_error = error
         self.record.findings = found or []
         self.record.actionable = actionable(self.record.findings)
@@ -210,6 +218,10 @@ class Pipeline(BatchRun):
         comment = ["gh", "pr", "comment", self.record.pr, "--body-file", "-"]
         self.run(comment, comment_body(self.record))
         final = held or self._finish(last, lands_it, operator)
+        asked = self.record.implementer_ask
+        said = str(final.get("result") or "")
+        if asked and asked not in said:
+            final = {**final, "result": f"{said}\n{asked}"}
         self.record.settle(final, has_pr=True)
         self.save()
         secret = sum(1 for f in self.record.remaining if is_held(f))
@@ -340,6 +352,7 @@ class Pipeline(BatchRun):
         )
         record.head = reviewed.head
         record.operator_ask = reviewed.operator_ask
+        record.session_cost = reviewed.session_cost
         self.range_base = (
             self._git("merge-base", record.head, self.target.base)
             if record.head

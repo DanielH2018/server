@@ -97,6 +97,11 @@ class Record:
     stray_refs: list[str] = field(default_factory=list)
     # The ruling a reviewer asked the operator for (`operator_hold.hold`), "" when none.
     operator_ask: str = ""
+    # The `needs input:` or `failed:` line the implementer ended on beside its PR. Never in the PR
+    # comment, because it may describe a security weakness.
+    implementer_ask: str = ""
+    # The implementer session's total at its last phase, which a resumed unit starts from.
+    session_cost: float = 0.0
     # The pipeline landed nothing, so the PR stays a draft with no CI until a person's `land.sh`
     # marks it ready.
     person_lands: bool = False
@@ -212,8 +217,8 @@ def held_for_findings(
 ) -> dict | None:
     """A `needs input:` report holding the open PR on a confident leftover, else None.
 
-    On every host: a daniel-server batch's PR is landed by the orchestrator from `status`'s
-    `done` line, which would land it just the same. A security finding is counted rather
+    For every batch: a PR its pipeline does not land is landed by the orchestrator from
+    `status`'s `done` line, which would land it just the same. A security finding is counted rather
     than named, because this text reaches `status` and the orchestrator's transcript.
     """
     left = blocking(record.remaining)
@@ -242,12 +247,14 @@ class Reviewed(NamedTuple):
         held: the reason the batch ended on, when an unfinished review or a confident finding
             held the PR; else "".
         saved: the time in the record's file name.
+        session_cost: `Record.session_cost`.
     """
 
     head: str = ""
     operator_ask: str = ""
     held: str = ""
     saved: str = ""
+    session_cost: float = 0.0
 
     def landed_since(self, landed: str) -> bool:
         """Whether a landing whose log carries the time `landed` ran after the record.
@@ -271,6 +278,7 @@ def last_review(state_dir: _Path, batch: str) -> Reviewed:
                 str(record.get("operator_ask") or ""),
                 held,
                 name.rsplit("-", 1)[-1],
+                float(record.get("session_cost") or 0),
             )
     return Reviewed()
 

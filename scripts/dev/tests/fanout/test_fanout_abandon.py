@@ -381,3 +381,31 @@ def test_resume_past_the_limit_refuses_and_names_the_conflicting_files(
     err = capsys.readouterr().err
     assert "was resumed 2 times, which is the limit" in err
     assert "conflicts with origin/master in: scripts/a.py, docs/b.md" in err
+
+
+def test_a_landing_the_server_lander_ran_for_an_agent_batch_is_read(tmp_path):
+    batch = Batch(
+        "7",
+        "daniel-server",
+        "/var/lib/claude/server/.claude/worktrees/fanout-7",
+        "worktree-claude+fanout-7",
+        "fanout-7",
+        [7],
+        "t",
+        user="claude",
+    )
+    log = "/tmp/homelab-landings-claude/land4000-20261120-120000.log"
+    lander = "".join(f"{log}:{line}\n" for line in CONFLICT_LOG.splitlines())
+    # The headroom of both the operator's agents and the agent user's is read.
+    headroom = [ok(HEADROOM), ok(HEADROOM)]
+    reads = [_host_read(), ok("free\n"), ok(lander), *headroom, ok("")]
+    code, run = _resume(tmp_path, batch=batch, reads=reads, landing="")
+    assert code == 0
+    assert run.host_calls[2][0] == "claude@daniel-box"
+    ((_, _, request),) = _started(run)
+    assert request is not None
+    assert json.loads(request) == {
+        "pr": PR,
+        "line": CONFLICT,
+        "landed": "20261120-120000",
+    }
