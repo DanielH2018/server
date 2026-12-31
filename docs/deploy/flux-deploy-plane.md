@@ -466,6 +466,59 @@ that the flux role's builder writes (`k8s/roles/flux/builder.py:sync`), after `f
   App that posts these, change its login there in the same PR, because a status from any other
   login reads as absent and `verify` waits for it.
 
+- **The admission policy `flux-source-guard`** keeps both `OCIRepository` objects off an older
+  bundle, as the next section says. It is in a file of its own, `admission-policy.yaml`.
+
+### An older bundle is refused
+
+A registry can answer a tag with data days old, and the old bundle's signature is valid. On
+2026-12-31 GHCR did so for `prod`, and Flux applied the old bundle each time.
+
+`publish` writes the number of commits on master at the bundle's commit into the manifest
+annotation `io.homelab.position`. source-controller copies it into the `OCIRepository`'s status.
+The API server refuses a status whose bundle has a lower position than the stored bundle or
+than the one `last-good` stores. source-controller then keeps the stored bundle, Flux goes on
+applying that one, and the next poll asks the registry again.
+
+- **A reset passes.** `last-good`'s own commit is admitted at any position
+  (`tests/k8s/flux/test_flux_source_guard.py::test_a_newer_bundle_and_a_reset_pass`).
+- **A fault in the policy turns it off.** `failurePolicy: Ignore` admits an update on which an
+  expression errors, so deploys go on without the guard. The API server refuses an expression
+  that does not compile, so `flux-deferred` fails and `promote` resets to `last-good`.
+- **The break-glass source is not judged,** because it has another URL.
+- **Two older answers still pass.** One is `last-good`'s own bundle while a promotion is in its
+  check, because it looks like a reset. The other is an answer to a source that stores no bundle
+  while `last-good` stores none, as on a rebuilt cluster.
+- **A refusal shows only in the log.** The `OCIRepository` stays Ready, and its Ready message
+  names the refused digest. `status.artifact` names the bundle Flux applies. To read the
+  refusals:
+
+    ```bash
+    uv run python scripts/diagnostics/probe.py loki-query '{namespace="flux-system"} |= "older bundle than the one Flux holds"' --since 1h
+    ```
+
+- **After a refusal the next poll comes later.** source-controller doubles its wait after each
+  failed reconcile, from under a second to 15 minutes, and a success resets it. So a promotion
+  right after a long wave can start late. To make it poll at once, the operator runs:
+
+    ```bash
+    sudo k3s kubectl -n flux-system annotate --overwrite ocirepository homelab reconcile.fluxcd.io/requestedAt="$(date +%s)"
+    ```
+
+`flux-deletion-drill.yml` proves these cases on the real controllers
+(`scripts/deploy_tools/source_guard_drill.py:drill`).
+
+A policy that refused every bundle would stop every deploy, the one that repairs it included.
+To take the guard out, the operator deletes the binding. Flux creates it again when
+`flux-deferred` next reconciles, so suspend `flux-deferred` first, as step 2 of *A broken sync
+object* says, and resume it once the fix is live:
+
+```bash
+sudo k3s kubectl delete validatingadmissionpolicybinding flux-source-guard
+```
+
+### The sources are pinned
+
 A renderer test pins the two `OCIRepository` objects' URL, `ref` and `verify` block to these values
 (`scripts/renderer/tests/manifests/test_renderer_bootstrap_documents.py`), so a change to them fails CI
 rather than cutting Flux off from its source. To stop all reconciliation, suspend the `OCIRepository` `homelab` by hand, as *Recovering

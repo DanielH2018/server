@@ -231,6 +231,7 @@ jobs:
       packages: read  # the pull of the newest signed bundle
     outputs:
       sha: ${{ steps.ancestry.outputs.sha }}
+      position: ${{ steps.ancestry.outputs.position }}
       bundled: ${{ steps.reuse.outputs.bundled }}
     steps:
       # A dispatch renders the `sha` input, or master's tip when empty.
@@ -265,7 +266,10 @@ jobs:
             1) echo "::error::$sha is not on origin/master; only master commits publish"; exit 1 ;;
             *) echo "::error::git merge-base --is-ancestor exited $rc"; exit 1 ;;
           esac
+          # master only ever moves forward, so a later commit has a higher count.
+          position="$(git rev-list --count --first-parent "$sha")"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "position=$position" >> "$GITHUB_OUTPUT"
 
       # Python and uv for the renderer and promote.py.
       - uses: $/.github/actions/setup
@@ -509,6 +513,7 @@ jobs:
         if: ${{ !inputs.verify_drill }}
         env:
           SHA: ${{ needs.contexts.outputs.sha }}
+          POSITION: ${{ needs.contexts.outputs.position }}
           IDENTITY: https://github.com/DanielH2018/server/.github/workflows/promote.yml@refs/heads/master
           ISSUER: https://token.actions.githubusercontent.com
           GH_ACTOR: ${{ github.actor }}
@@ -520,12 +525,18 @@ jobs:
             echo "::error::contexts handed on sha '$SHA', not 40 lowercase hex"
             exit 1
           fi
+          if ! grep -Eqx '[1-9][0-9]*' <<<"$POSITION"; then
+            echo "::error::contexts handed on position '$POSITION', not a commit count"
+            exit 1
+          fi
           ghcr_login
           repo=ghcr.io/danielh2018/homelab-manifests
+          # The cluster's flux-source-guard policy compares the position.
           digest="$(flux push artifact "oci://$repo:publishing" \
             --path=out \
             --source="https://github.com/$GITHUB_REPOSITORY" \
             --revision="master@sha1:$SHA" \
+            --annotations="io.homelab.position=$POSITION" \
             --reproducible \
             --output=json | jq -r .digest)"
           if ! grep -Eqx 'sha256:[0-9a-f]{64}' <<<"$digest"; then
