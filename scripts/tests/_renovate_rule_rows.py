@@ -303,6 +303,16 @@ HOST_ROWS = [
         Has("asset_pins.py --refresh {{depName}}"),
     ),
     Row("annotated-pin-never-automerges", VENDOR_TOOL, "minor", "automerge", False),
+    # A security update forces `groupName: null`, so the rule every `(manual` group shares never
+    # matches it, and the pin's own rule has to hold it off automerge.
+    Row(
+        "manual-pypi-pin-stays-manual-without-its-group-rule",
+        Dep("uvicorn", "k8s/roles/homelab-mcp/templates/Dockerfile.j2", "pypi"),
+        "minor",
+        "automerge",
+        False,
+        rules=without("The settings every group"),
+    ),
     *(
         Row(f"{name}-node-{u}-priority", dep, u, "prPriority", value)
         for name, dep, value in (

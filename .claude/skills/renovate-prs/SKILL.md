@@ -141,7 +141,7 @@ For each PR read the file list and the diff — `gh pr diff <n> --name-only`, th
 | `k8s/roles/*/defaults/main.yml` | k8s image pin | merge, land with the role's tag |
 | same, marked `k8s_autodeploy: false` (read the title and the branch slug `k8s_autodeploy-false`) | k8s image pin marked `k8s_autodeploy: false` | nothing to finish; merge through `land.sh`, which deploys it from the merge commit. **An interactive session's job only**: the unattended `renovate_agent` leaves it open. A parenthetical that ends with `; k8s_autodeploy: false` after its own work order follows that work order (*When to stop and say so*) |
 | `k8s/vars.yml` | an image pin several roles run, such as `k8s_python_image` | marked `k8s_autodeploy: false`, same as the row above; unmarked, as `k8s_exportarr_image` is, Renovate automerges it because every role that runs it auto-deploys. Either way `promote` re-renders every tag reading the key, and `land.sh` gates the tags the promotion's changed set names |
-| `hosts/components/*/defaults/main.yml` | host plane | often `manual —`; check the rule |
+| `hosts/components/*/component.yml` | host plane | often `manual —`; check the rule |
 | `k8s/roles/*/templates/Dockerfile*.j2` | in-cluster-built image | merge, land, then verify the pod took the rebuild |
 | `prek.toml`, `.github/workflows/*` | tooling | merge; CI is the only consumer |
 | `.github/workflows/*`, title `CI runner image` | CI runner image | the PR run tests only the modules its diff can affect — sweep the branch first, §3 *A runner-image bump* |

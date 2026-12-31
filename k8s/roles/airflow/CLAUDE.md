@@ -105,9 +105,7 @@ the catalogue of what each DAG loads.
   `tests/services/apps/test_airflow_task_image.py::test_the_task_pods_name_the_schedulers_image_at_ghcr`
   holds the two equal.
 - **One image runs every Airflow pod.** `k8s/roles/airflow/templates/Dockerfile.j2` adds dbt in a
-  venv of its own at `/opt/dbt`, so dbt's pins never move Airflow's. It installs dbt before it
-  copies the build context, so a DAG edit reuses that layer
-  (`tests/services/apps/test_airflow_task_image.py::test_dbt_installs_before_the_build_context_is_copied`).
+  venv of its own at `/opt/dbt`, so dbt's pins never move Airflow's.
   A task that needs more memory asks for it through `executor_config`, and none names an image.
 - **The dbt project is `k8s/roles/airflow/files/dbt/`**, which the image holds at
   `/opt/sports-dbt`. The image build runs `dbt parse`, so a model that will not parse fails
