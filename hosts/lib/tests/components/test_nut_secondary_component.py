@@ -95,7 +95,7 @@ def test_nut_monitor_logs_at_a_level_journald_stores(package):
 
 def test_the_watchdog_ships_as_a_plain_package_script_on_a_timer(package):
     script = "/usr/lib/homelab/ups-secondary-health"
-    assert "write_check_textfile ups-secondary-health" in text(package, script)
+    assert "finish_check ups-secondary-health" in text(package, script)
     assert package.files[script][1] == 0o755
     assert f"ExecStart={script}" in text(package, WATCHDOG_UNIT)
     assert f"{UNITS}/timers.target.wants/homelab-ups-watchdog.timer" in package.links

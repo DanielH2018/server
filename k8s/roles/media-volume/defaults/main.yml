@@ -12,7 +12,7 @@ media_volume_storage_class: media-local
 # ADVISORY ONLY: no quota backs this directory. The claim requests the same number, because binding
 # needs the request no larger than the capacity.
 # DECIDED: the media library has no ceiling, accepted by the operator, because two critical alerts
-# (CheckFailed for disk-health, HostDiskFull) fire before daniel-box's root filesystem fills.
+# (LonghornDiskOverSchedulingFloor, HostDiskFull) fire before daniel-box's root filesystem fills.
 media_volume_size: 400Gi
 
 # ReadWriteMany matches the PV and live claim; access modes are immutable. A claim created before
@@ -23,6 +23,5 @@ k8s_claims:
     size: "{{ media_volume_size }}"
     access_modes: [ReadWriteMany]
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "a StorageClass, a PV and a claim that re-apply unchanged; no image pin of its own"

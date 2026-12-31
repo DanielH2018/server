@@ -3,11 +3,6 @@
 # [ALL]`.
 docs_k8s_image: nginx/nginx-unprivileged:1.31-alpine@sha256:91ef99031c8597c197829080207d8c44cf057ec0f9bbd3b1bfe5824281b4900c
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Stateless Deployment, RollingUpdate, no PVC, HTTP readinessProbe, and the tag above is a
-# real version rather than a mutable :latest.
-# Deliberately unprefixed: one constant key name every role uses, so the completeness guard
-# can check for it without knowing the role's own prefix.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC, readinessProbe gates the rollout, pinned image tag"
 

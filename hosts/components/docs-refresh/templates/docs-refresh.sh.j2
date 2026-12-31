@@ -94,7 +94,6 @@ FAILURE_LOGS_KEPT=5
 # The PUSH_ prefix is vestigial: nothing is pushed.
 PUSH_STATUS=down
 PUSH_MSG="docs-refresh exited without setting a status"
-DEADLINE_S={{ checks["docs-refresh"].deadline_s }}
 # Separate from PUSH_STATUS because a generator failure does not stop the run: the site is still
 # built and the surviving pages are still worth committing (see below). Without this flag the
 # successful publish at the end would overwrite the degradation and report a clean up.
@@ -115,7 +114,7 @@ on_exit() {
   recheck_if_down "$PUSH_STATUS"
   # Every exit path reaches this trap, so every run writes the textfile. The exit below replaces the
   # path's own code: a DOWN is the verdict, and a failed unit would also page SystemdUnitsFailed.
-  write_check_textfile docs-refresh "$([ "$PUSH_STATUS" = up ] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" || {
+  write_listed_check docs-refresh "$([ "$PUSH_STATUS" = up ] && echo 1 || echo 0)" "$(date +%s)" || {
     log "textfile write failed (status=${PUSH_STATUS})"
     exit 1
   }

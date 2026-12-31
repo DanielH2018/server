@@ -51,7 +51,7 @@ tests:
               page_tier: warning
               severity: warning
             exp_annotations:
-              summary: 'homepage: the ingress probe is failing.'
+              summary: 'homepage: its page does not answer as it should.'
               description: >-
                 blackbox_exporter's http_sso_302 probe of https://homepage.local.example.com has
                 failed for 2 minutes. A probe behind SSO expects Authelia's 302 and never reaches
@@ -86,10 +86,11 @@ tests:
               page_tier: critical
               severity: critical
             exp_annotations:
-              summary: 'authelia: the ingress probe is failing.'
+              summary: 'authelia: its page does not answer as it should.'
               description: >-
-                Read probe_http_status_code for https://auth.local.example.com, then the workload's
-                log. blackbox_exporter's http_2xx probe has failed for 2 minutes.
+                If this is authelia, no page that asks for a sign-in opens. The http_2xx probe of
+                https://auth.local.example.com has failed for 2 minutes. Read probe_http_status_code
+                for it, then the app's log.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ingressprobefailedcritical
       - eval_time: 6m
         alertname: IngressProbeFailed

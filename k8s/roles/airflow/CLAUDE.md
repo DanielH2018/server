@@ -111,7 +111,8 @@ the catalogue of what each DAG loads.
 ## A policy describes the one pod shape the scheduler writes
 
 - **`k8s/roles/airflow/builder.py:task_pod_policy` checks each pod the scheduler's
-  ServiceAccount writes.**
+  ServiceAccount writes**
+  (`tests/services/apps/test_airflow_task_admission.py::test_a_pod_of_another_shape_fails_its_one_rule`).
 - **A credential a DAG names in `secret_env` is also an entry in
   `k8s/roles/airflow/builder.py:TASK_SECRET_KEYS`**
   (`tests/services/apps/test_airflow_task_admission.py::test_every_pod_a_dag_asks_for_is_admitted`).
@@ -139,7 +140,8 @@ has the three phases, the steps and where airflow and sports-db differ. Both rol
   scheduler also deletes a pod whose container crashed, such as an OOM kill. The provider's
   default would keep that pod.
 
-- **Every task pod lingers 15 seconds after its task exits,** so that Alloy ships its log.
+- **Every task pod lingers 15 seconds after its task exits,** so that Alloy ships its log
+  (`tests/services/apps/test_airflow_task_log_linger.py::test_the_task_pod_outlives_alloys_file_sync_after_the_task_exits`).
 
 - **A task instance's page has a `Logs in Grafana` button, under *Details* in *Extra Links*.** It opens that attempt's pod in
   Explore, around the time the attempt ran. The api-server builds the link when the page loads

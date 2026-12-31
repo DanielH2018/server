@@ -45,7 +45,6 @@ def ingress_host_aliases(ctx: Context) -> list[Manifest]:
             "hostnames": [
                 # Fronts no workload, so no Host() router outranks the edge self-check
                 # (priority is rule length).
-                # test_the_all_clear_probe_host_fronts_no_route keeps it unrouted.
                 f"edge-selfcheck.local.{domain}",
                 *(f"{name}.local.{domain}" for name in lan_hostnames(ctx["services"])),
             ],

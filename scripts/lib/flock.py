@@ -1,22 +1,26 @@
 """Advisory locks on files that several users and processes share.
 
 The landing locks (`deploy_tools/land_lib/turn.py`) and the test slots (`run_slots.py`) take
-theirs here. The landing also sends the source of these functions to another host, where each may
-name only `os`, `fcntl` and one another.
+theirs here. `land_lib/lock_files.py` sends the source of `holder_pid` to the landing host, so
+that function names nothing but `os`.
 """
 
 import fcntl
 import os
 
 
-def lock_file(path: str) -> int | None:
-    """Open the file at `path`, creating it if need be, and lock it without waiting.
+def lock_file(path: str, wait: bool = False) -> int | None:
+    """Open the file at `path`, creating it if need be, and lock it.
+
+    With `wait` it blocks while another process holds the lock. The kernel serves such waiters
+    in the order they came, and drops one that dies.
 
     The lock needs only a read-only descriptor, so a process run by one user can lock a file
     that another user's process created.
 
     Returns:
-        The locked descriptor, or None while another process holds the lock.
+        The locked descriptor, or None while another process holds the lock. Never None with
+        `wait`.
 
     Raises:
         OSError: The file can be neither opened nor created, or is a link.
@@ -30,7 +34,7 @@ def lock_file(path: str) -> int | None:
         except FileExistsError:
             fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
     except OSError as exc:
         os.close(fd)
         if isinstance(exc, BlockingIOError):

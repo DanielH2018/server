@@ -253,10 +253,12 @@ def create_worktree_command(
     # unit name, which lib.fanout_lock.REASON matches. Without it a merged, clean tree is removable
     # while the unit still runs.
     wt = worktree_path(batch, target)
+    fetch = f"git -C {target.checkout} fetch --no-auto-maintenance origin"
     steps = [
         exists_check_command(batch, target),
         _step(fresh_batch_log_dir_command(wt, target.account.user), "log directory"),
-        _step(f"git -C {target.checkout} fetch --no-auto-maintenance origin", "fetch"),
+        # Another session's fetch can move a ref first, and that fails this one.
+        _step(f"{fetch} || {fetch}", "fetch"),
         ""
         if origin is OriginBranch.OPEN_PR
         else remote_branch_command(batch, target, origin is OriginBranch.MERGED),

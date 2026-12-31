@@ -118,12 +118,12 @@ VALUES = rows(
             (
                 _role("game-stats", "CLAUDE.md"),
                 r"exposes Prometheus metrics on :(\d+)\.",
-                metrics_port("game-stats"),
+                service_port("game-stats"),
             ),
             (
                 _role("game-stats", "CLAUDE.md"),
                 r"where `:(\d+)` is defined",
-                metrics_port("game-stats"),
+                service_port("game-stats"),
             ),
         ],
         _PIHOLE_NETPOL: [

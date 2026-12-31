@@ -1,1 +1,0 @@
-[FIRING:3] PiDiskFull, ScrapeTargetFlapping, PiMemoryLow (daniel-pi0)

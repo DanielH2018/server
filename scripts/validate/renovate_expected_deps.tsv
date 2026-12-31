@@ -11,7 +11,6 @@ dockerfile	k8s/roles/ical-proxy/templates/Dockerfile.j2	python	docker	digest	-
 dockerfile	k8s/roles/jupyterlab/templates/Dockerfile.j2	python	docker	digest	-
 dockerfile	k8s/roles/lidarr/templates/Dockerfile.j2	lscr.io/linuxserver/lidarr	docker	digest	-
 dockerfile	k8s/roles/n8n/templates/Dockerfile-runners.j2	n8nio/runners	docker	digest	-
-dockerfile	k8s/roles/n8n/templates/Dockerfile.j2	n8nio/n8n	docker	digest	-
 dockerfile	k8s/roles/nut/templates/Dockerfile.j2	debian	docker	digest	-
 dockerfile	k8s/roles/qbittorrent/templates/Dockerfile.j2	lscr.io/linuxserver/qbittorrent	docker	digest	-
 dockerfile	k8s/roles/radarr/templates/Dockerfile.j2	lscr.io/linuxserver/radarr	docker	digest	-
@@ -115,8 +114,8 @@ regex	k8s/roles/longhorn/defaults/main.yml	longhorn/longhorn	github-releases	-	-
 regex	k8s/roles/maintainerr/defaults/main.yml	ghcr.io/maintainerr/maintainerr	docker	digest	-
 regex	k8s/roles/metallb/defaults/main.yml	metallb/metallb	github-releases	-	-
 regex	k8s/roles/mosquitto/defaults/main.yml	eclipse-mosquitto	docker	digest	-
+regex	k8s/roles/n8n/defaults/main.yml	n8nio/n8n	docker	digest	-
 regex	k8s/roles/n8n/templates/Dockerfile-runners.j2	fuzzball	npm	-	-
-regex	k8s/roles/n8n/templates/Dockerfile.j2	fuzzball	npm	-	-
 regex	k8s/roles/navidrome/defaults/main.yml	ghcr.io/navidrome/navidrome	docker	digest	-
 regex	k8s/roles/node-exporter/defaults/main.yml	prom/node-exporter	docker	digest	-
 regex	k8s/roles/nut-exporter/defaults/main.yml	ghcr.io/druggeri/nut_exporter	docker	digest	-

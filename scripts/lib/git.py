@@ -21,7 +21,7 @@ import re
 import subprocess
 import tarfile
 import tempfile
-from collections.abc import Collection, Iterable
+from collections.abc import Callable, Collection, Iterable
 from glob import translate
 from pathlib import Path, PurePosixPath
 
@@ -95,6 +95,27 @@ def git(
         timeout=timeout,
         input=input,
     )
+
+
+# What git prints when another fetch moved the same remote-tracking ref first.
+_FETCH_RACE = re.compile(r"incorrect old value provided|cannot lock ref")
+_FETCH_ATTEMPTS = 3
+
+
+def past_a_fetch_race(
+    fetch: Callable[[], subprocess.CompletedProcess[str]],
+) -> subprocess.CompletedProcess[str]:
+    """`fetch()`, run again while another fetch of the same ref beat it, three times in all.
+
+    Every worktree shares one set of remote-tracking refs, so two sessions that fetch master in
+    the same second race for it. Any other failure is returned at once.
+    """
+    done = fetch()
+    for _ in range(_FETCH_ATTEMPTS - 1):
+        if done.returncode == 0 or not _FETCH_RACE.search(done.stdout + done.stderr):
+            break
+        done = fetch()
+    return done
 
 
 def git_process(*args: str, cwd: str | Path) -> subprocess.Popen[bytes]:

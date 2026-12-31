@@ -14,7 +14,8 @@ Run: uv run pytest hosts/tests/host_checks/test_systemd_units_check.py
 import re
 
 import pytest
-from _host_check_run import deadline, run_host_check
+from _host_packages import listed_deadline
+from _host_check_run import run_host_check
 from _host_packages import HOSTS, package
 from _shell_render import rendered_shell_text
 
@@ -52,7 +53,7 @@ def test_no_failed_unit_writes_success_1(tmp_path):
     code, _, series = _run(tmp_path, "")
     assert (code, series["homelab_check_success"]) == (0, "1")
     assert series["homelab_systemd_failed_units"] == "0"
-    assert series["homelab_check_deadline_seconds"] == deadline(SCRIPT)
+    assert series["homelab_check_deadline_seconds"] == listed_deadline("systemd-units")
     # A series with an empty unit name would page SystemdUnitsFailed for no unit.
     assert _unit_series(tmp_path) == []
 

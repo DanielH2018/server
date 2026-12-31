@@ -170,7 +170,6 @@ def main(argv: list[str]) -> int:
         f"{textfile_dir}/{CHECK}.prom",
         CHECK,
         success=ok,
-        deadline_s=config["deadline_s"],
         started=started,
         detail=signed_at_lines(config),
     )

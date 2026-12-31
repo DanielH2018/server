@@ -1,23 +1,7 @@
 ---
-# The budget of the home-assistant-prepull Kustomization, whose Job pulls this role's images onto
-# its node before the home-assistant Kustomization applies
-# (scripts/renderer/renderer_lib/prepull.py). The Deployment is `Recreate`, so without it the old
-# pod stops before the new pod's pull starts, and HA is down for the whole pull. With it, the old
-# pod keeps serving while the image arrives. 9300s covers a full re-pull down to 0.15 MB/s, about
-# the slowest rate GHCR serves this homelab. The Job has no deadline, so a slower pull costs that
-# revision its verdict, the Job keeps pulling, and Flux applies home-assistant on a later retry.
+# The budget of `home-assistant-prepull`. It covers a full re-pull down to 0.15 MB/s, about the slowest rate GHCR serves this homelab.
 flux_prepull_timeout: 9300s
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Migrating state — the sharpest case in the fleet: strategy is Recreate and the config volume
-# is a ReadWriteOnce `k8s_claims` entry below, so a bad image swap can migrate
-# the volume before the gate observes a fault and then fail the rollback redeploy against data
-# it can no longer read. The linuxserver -lsNN scheme makes a breaking bump read as a MINOR
-# (2026.6.3 -> 2026.7.0), so semver-based auto-merge policy would not even flag it as risky.
-# Flux's home-assistant-snapshot Job snapshots the claim below before each revision applies. A failed
-# revision that changes home-assistant writes the stateful hold without a reset, and the operator
-# reverts the claim through docs/recovery/drills/volume-snapshot-drills.md, so a bad swap can be
-# reverted instead of leaving the .storage device/entity registries unreadable by the old image.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the home-assistant-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump as a MINOR. WEIGHED: a companion-app long-lived token minted after the snapshot is invalidated by a revert, forcing that device to re-auth"
 k8s_autodeploy_snapshot_pvcs: [home-assistant-config]
@@ -68,7 +52,7 @@ home_assistant_script_files:
   - lighting.yaml
   - wake-and-sleep.yaml
 
-# The working set peaks under 600Mi, so 2Gi leaves room for recorder growth. Don't trim the recorder
+# The working set peaks near 1.2 GiB, so 2Gi leaves room for recorder growth. Don't trim the recorder
 # further to buy headroom; purge_keep_days is already 7.
 home_assistant_k8s_cpu_limit: "1"
 home_assistant_k8s_mem_limit: 2Gi

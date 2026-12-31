@@ -3,17 +3,9 @@
    `_count` and `_sum` survive, so rates and averages are intact. #}
 {# DECIDED: etcd_request_duration_seconds_bucket is kept, although it is the largest family in
    the TSDB; etcd write latency is the signal the control-plane scrape exists for. #}
-{# Explicit list: RE2 has no lookaround, so a negative-lookahead spelling silently drops nothing. #}
-{# NOT `-%}` on the opening tag: it strips the 4-space indent and breaks the YAML. #}
-{% macro control_plane_bucket_drop() %}
-    metric_relabel_configs:
-      - source_labels: [__name__]
-        action: drop
-        regex: >-
-          (apiserver_request_duration_seconds|apiserver_request_sli_duration_seconds|apiserver_request_body_size_bytes|apiserver_response_sizes|apiserver_watch_list_duration_seconds|apiserver_watch_cache_read_wait_seconds|apiserver_watch_events_sizes|apiserver_watch_events_dispatch_duration_seconds|apiserver_storage_list_duration_seconds|apiserver_watch_cache_initialization_duration_seconds|scheduler_plugin_execution_duration_seconds|workqueue_work_duration_seconds|workqueue_queue_duration_seconds|storage_operation_duration_seconds|kubelet_runtime_operations_duration_seconds|rest_client_request_duration_seconds)_bucket
-{%- endmacro %}
 global:
-  scrape_interval: 15s
+  # A rule or a panel over a scraped family must use no irate() and range windows of at least 4m.
+  scrape_interval: 1m
   # DECIDED: 15s, by the operator. Each deploy's soak waits two of these. The accepted cost: an alert
   # with no `for:` can page on a mismatch between two series that lasts under a minute.
   evaluation_interval: 15s
@@ -56,6 +48,8 @@ scrape_configs:
         action: keep
       - source_labels: [__meta_kubernetes_pod_node_name]
         target_label: node
+      - source_labels: [__meta_kubernetes_pod_node_name]
+        target_label: instance
     # The fenced triage and Renovate sessions, which read untrusted text, export here too. Any
     # other name would let one forge a series a routed triage alert reads, such as
     # kube_deployment_status_replicas_available.
@@ -79,36 +73,30 @@ scrape_configs:
         action: keep
       - source_labels: [__meta_kubernetes_pod_node_name]
         target_label: node
-  # Four jobs scrape at 1m, not the 15s global (kube-state-metrics, cadvisor, kubelet,
-  # apiserver).
-  # A rule over their families must use no irate() and range windows of at least 4m.
+      - source_labels: [__meta_kubernetes_pod_node_name]
+        target_label: instance
   - job_name: kube-state-metrics
-    scrape_interval: 1m
     static_configs:
       - targets: ['kube-state-metrics:8080']
-    # The list is explicit because RE2 has no lookaround: a family an upgrade adds is kept until
-    # named.
+    # Each list is explicit because RE2 has no lookaround: a family an upgrade adds is kept until
+    # named. `kube_replicaset_[^o]` keeps `kube_replicaset_owner` alone.
     metric_relabel_configs:
       - source_labels: [__name__]
         action: drop
-        regex: kube_replicaset_(annotations|created|labels|metadata_generation|spec_replicas|status_fully_labeled_replicas|status_observed_generation|status_ready_replicas|status_replicas|status_terminating_replicas)
-      - source_labels: [__name__]
-        action: drop
-        regex: kube_service_(annotations|created|deletion_timestamp|info|labels|spec_external_ip|spec_type)
+        regex: kube_replicaset_[^o].*
       # kube_job_failed is kept: its condition="true" series is what K3sUpgradeJobFailed reads.
       - source_labels: [__name__]
         action: drop
-        regex: kube_job_(annotations|complete|created|info|labels|owner|spec_active_deadline_seconds|spec_completions|spec_parallelism|status_ready|status_suspended)
+        regex: kube_job_(complete|created|info|owner|spec_active_deadline_seconds|spec_completions|spec_parallelism|status_ready|status_suspended)
       # CronJobs are collected for the four families the CronJob rules in files/rules/pods.yaml
       # read: kube_cronjob_status_last_successful_time, kube_cronjob_status_last_schedule_time,
       # kube_cronjob_created and kube_cronjob_spec_suspend. The other families have no reader.
       - source_labels: [__name__]
         action: drop
-        regex: kube_cronjob_(annotations|info|labels|metadata_resource_version|next_schedule_time|spec_failed_job_history_limit|spec_starting_deadline_seconds|spec_successful_job_history_limit|status_active)
+        regex: kube_cronjob_(info|metadata_resource_version|next_schedule_time|spec_failed_job_history_limit|spec_starting_deadline_seconds|spec_successful_job_history_limit|status_active)
   # Target labels are `app` and `pod` only: `controller`, `name`, `kind`, `namespace` would
   # rename the controllers' own series to exported_*.
   - job_name: flux
-    scrape_interval: 1m
     kubernetes_sd_configs:
       - role: pod
         namespaces:
@@ -126,20 +114,16 @@ scrape_configs:
         action: drop
         regex: .+_bucket
   # The deploy-pipeline exporter's homelab_deploy_* gauges, which monitor-bridge serves and
-  # refreshes once per 300s cycle, so 1m loses nothing. Hand-written rather than a `metrics`
+  # refreshes once per 300s cycle. Hand-written rather than a `metrics`
   # item on monitor-bridge's entry, because the deploy tags derive a change to that field
   # onto every role that reads it.
   - job_name: deploy-pipeline
-    scrape_interval: 1m
     static_configs:
       - targets: ['monitor-bridge.{{ k8s_namespace }}.svc:9180']
   # Plain exporters: each is a `metrics` item on its containers_list entry, which defines the
   # port.
 {% for job in services | scrape_jobs(k8s_namespace) %}
   - job_name: {{ job.job }}
-{% if job.interval is defined %}
-    scrape_interval: {{ job.interval }}
-{% endif %}
 {% if job.path is defined %}
     metrics_path: {{ job.path }}
 {% endif %}
@@ -155,7 +139,6 @@ scrape_configs:
   # Credentials come from the prometheus-scrape-credentials Secret; never inline them here, this
   # ConfigMap is world-readable.
   - job_name: home-assistant
-    scrape_interval: 1m
     metrics_path: /api/prometheus
     authorization:
       credentials_file: /etc/prometheus-scrape-creds/ha_token
@@ -178,7 +161,6 @@ scrape_configs:
   # scrape. A failed scrape would set that target's `up` to 0 and the scrape-target rule
   # would page the same failure a second time.
   - job_name: blackbox-ingress
-    scrape_interval: 1m
     metrics_path: /probe
     static_configs:
 {% for tile in services | ingress_probe_targets %}
@@ -202,7 +184,6 @@ scrape_configs:
         replacement: 'blackbox-exporter.{{ k8s_namespace }}.svc:{{ services | entry_port('blackbox-exporter') }}'
   # No Pi ping or Loki /ready target: `up{job="node-pi"}` and ScrapeTargetDown cover them.
   - job_name: blackbox-extra
-    scrape_interval: 1m
     metrics_path: /probe
     static_configs:
       - targets: ['https://email-rss.{{ domain }}/admin/login']
@@ -221,10 +202,10 @@ scrape_configs:
         labels: {service: traefik, module: http_body_OK, page_tier: critical}
       - targets: ['{{ dns_k8s_vip }}:53']
         labels: {service: pihole, module: dns_a_homepage, page_tier: {{ 'critical' if services | in_service_tier('pihole', 'home-critical') else 'warning' }}}
-      - targets: ['{{ mqtt_k8s_vip }}:1883']
+      - targets: ['mosquitto.{{ k8s_namespace }}.svc.cluster.local:1883']
         labels: {service: mosquitto, module: tcp_connect, page_tier: {{ 'critical' if services | in_service_tier('mosquitto', 'home-critical') else 'warning' }}}
       - targets: ['{{ jellyfin_k8s_lan_ip }}:8096']
-        labels: {service: jellyfin, module: tcp_connect, page_tier: warning}
+        labels: {service: jellyfin, module: tcp_connect, page_tier: warning, verify: "true"}
       - targets: ['{{ slzb_ip }}:6638']
         labels: {service: zigbee2mqtt, module: tcp_connect, page_tier: warning}
       - targets: ['nut.{{ k8s_namespace }}.svc.cluster.local:3493']
@@ -242,7 +223,6 @@ scrape_configs:
         replacement: 'blackbox-exporter.{{ k8s_namespace }}.svc:{{ services | entry_port('blackbox-exporter') }}'
   # One pod per node, each reading a different drive, so per-pod discovery and not a Service.
   - job_name: smartctl
-    scrape_interval: 1m
     kubernetes_sd_configs:
       - role: pod
     relabel_configs:
@@ -254,10 +234,23 @@ scrape_configs:
         regex: "{{ services | entry_port('smartctl-exporter') }}"
       - source_labels: [__meta_kubernetes_pod_node_name]
         target_label: instance
+  # By pod, because the operator stops this exporter with its game. With no pod there is no
+  # target, where a Service with no endpoint would read `up == 0`.
+  - job_name: valheim-stats
+    kubernetes_sd_configs:
+      - role: pod
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        action: keep
+        regex: valheim-stats
+      - source_labels: [__meta_kubernetes_pod_container_port_number]
+        action: keep
+        regex: "{{ services | entry_port('game-stats') }}"
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        target_label: instance
   # `origin` carries the node name so monitor-bridge's origin="daniel-server" checks keep their
   # scope.
   - job_name: node
-    scrape_interval: 1m
     kubernetes_sd_configs:
       - role: pod
     relabel_configs:
@@ -275,7 +268,6 @@ scrape_configs:
   # per node, no origin label (it stays out of the origin-pinned Scrape Targets set and
   # joins the cluster-native count). The port is Alloy's 12345.
   - job_name: alloy
-    scrape_interval: 1m
     kubernetes_sd_configs:
       - role: pod
     relabel_configs:
@@ -287,10 +279,11 @@ scrape_configs:
         regex: "12345"
       - source_labels: [__meta_kubernetes_pod_node_name]
         target_label: node
+      - source_labels: [__meta_kubernetes_pod_node_name]
+        target_label: instance
   # Discover by port 9707, not the `app` label: the sidecar shares the *arr's pod, so the label
   # would also match the *arr's own port and scrape an HTML page.
   - job_name: exportarr
-    scrape_interval: 1m
     kubernetes_sd_configs:
       - role: pod
     relabel_configs:
@@ -299,13 +292,14 @@ scrape_configs:
         regex: "9707"
       - source_labels: [__meta_kubernetes_pod_label_app]
         target_label: arr
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        target_label: instance
   # daniel-pi0, the one host outside the cluster. A STATIC target, because the Pi runs no kubelet
   # for pod discovery to find, and `origin` is set by hand because the rules select the Pi by it.
   #
   # `scrape_timeout: 30s`, because the Pi takes seconds to answer while its CPU is contended, and a
   # scrape that crosses the 10s default reads `up == 0` with a healthy exporter behind it.
   - job_name: node-pi
-    scrape_interval: 1m
     scrape_timeout: 30s
     static_configs:
       - targets: ['{{ k8s_pi_client_ip }}:9100']
@@ -315,7 +309,6 @@ scrape_configs:
   # A cluster node with a static target: its host package runs the exporter, because a DaemonSet
   # pod on a Pi that is down would fail a deploy. The k3s-agent component's 9100 rule admits it.
   - job_name: node-pi5
-    scrape_interval: 1m
     static_configs:
       - targets: ['{{ hosts['daniel-pi5'].server_ip }}:9100']
         labels:
@@ -323,7 +316,6 @@ scrape_configs:
           instance: daniel-pi5
 {# Node LAN IP, not 127.0.0.1: Prometheus runs in a pod. #}
   - job_name: coredns-host
-    scrape_interval: 1m
     static_configs:
       - targets: ['{{ k8s_node_client_ip }}:{{ k8s_node_dns_metrics_port }}']
         labels:
@@ -333,7 +325,6 @@ scrape_configs:
   # declared port.
 {% for app in crowdsec_k8s_sidecar_agents %}
   - job_name: crowdsec-{{ app }}-agent
-    scrape_interval: 1m
     kubernetes_sd_configs:
       - role: pod
         namespaces:
@@ -359,7 +350,6 @@ scrape_configs:
   # series, and longhorn_volume_robustness is one-hot over a `state` label
   # (healthy/degraded/faulted/unknown), so a panel must select on `state` explicitly.
   - job_name: longhorn
-    scrape_interval: 1m
     kubernetes_sd_configs:
       - role: endpoints
         namespaces:
@@ -373,8 +363,6 @@ scrape_configs:
         action: keep
       - source_labels: [__meta_kubernetes_endpoint_address_target_name]
         target_label: pod
-    # Separate from control_plane_bucket_drop(), whose regex names the UNPREFIXED workqueue_*
-    # and rest_client_* families: extending it would apply this job's drop to the kubelet job.
     metric_relabel_configs:
       - source_labels: [__name__]
         action: drop
@@ -383,23 +371,19 @@ scrape_configs:
   # This stack's OWN Loki/Tempo internals, distinct from the loki-homelab job above
   # (that one is the general-purpose homelab log store). The `job` label separates the two.
   - job_name: loki-internal
-    scrape_interval: 1m
     static_configs:
       - targets: ['loki.{{ k8s_observability_namespace }}.svc:3100']
   - job_name: tempo-internal
-    scrape_interval: 1m
     static_configs:
       - targets: ['tempo.{{ k8s_observability_namespace }}.svc:3200']
   # Alertmanager has no route, so this job is how readers see whether it is up and delivering.
   - job_name: alertmanager
-    scrape_interval: 1m
     static_configs:
       - targets: ['alertmanager:9093']
   # Dialed at the kubelet's :10250 directly; needs only the `nodes/metrics` subresource.
   # insecure_skip_verify: no usable SAN on the kubelet cert; the token is still verified
   # (TokenReview).
   - job_name: kubernetes-cadvisor
-    scrape_interval: 1m
     scheme: https
     metrics_path: /metrics/cadvisor
     tls_config:
@@ -408,12 +392,17 @@ scrape_configs:
     bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
     kubernetes_sd_configs:
       - role: node
-    # NAMED EXPLICITLY, never a glob: `container_memory_fail.*` would also swallow
-    # container_memory_failcnt, a different family.
+    # The three families are named: `container_memory_fail.*` would also drop
+    # container_memory_failcnt.
     metric_relabel_configs:
       - source_labels: [__name__]
         action: drop
         regex: (container_blkio_device_usage_total|container_tasks_state|container_memory_failures_total)
+      # A row with a pod and no container is the pod's total or its pause container, and a plain
+      # sum counts each real container again. container_network_* exists only on those rows.
+      - source_labels: [container, pod, __name__]
+        action: drop
+        regex: ';[^;]+;container_[^n].*'
   # The kubelet's OWN metrics, distinct from the cadvisor job above. cadvisor answers "what
   # is each container doing"; these answer "is the kubelet itself healthy" — pod start
   # duration, PLEG relist latency, eviction counts, volume mount failures. A node that is
@@ -423,11 +412,10 @@ scrape_configs:
   # Same host, same auth, same RBAC as cadvisor: the kubelet authorizer maps /metrics onto
   # `nodes/metrics` exactly as it maps /metrics/cadvisor, so this needs no new grant.
   # insecure_skip_verify is on for the reason stated above.
-  # 1m, not the 15s global — see the interval note at the kube-state-metrics job.
-{# On daniel-box this job also carries kube-scheduler's `scheduler_*` families, cache size
-   included, so a separate scrape of the scheduler's :10259 would be a second copy. #}
+  # DECIDED: this job is the one copy of the server node's registry. k3s serves the apiserver,
+  # the etcd client, the scheduler and the kubelet from one process, so a scrape of the API
+  # server or of the scheduler's :10259 returns the same series again.
   - job_name: kubernetes-kubelet
-    scrape_interval: 1m
     scheme: https
     metrics_path: /metrics
     tls_config:
@@ -436,47 +424,9 @@ scrape_configs:
     bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
     kubernetes_sd_configs:
       - role: node
-    relabel_configs:
-      # The one node label the drop rule below reads.
-      - action: labelmap
-        regex: __meta_kubernetes_node_label_(node_role_kubernetes_io_control_plane)
-{{ control_plane_bucket_drop() }}
-      # The `apiserver_` and `etcd_` families stay with the kubernetes-apiserver job, and every
-      # other family stays here. The agent node carries no control-plane label and keeps its own
-      # `apiserver_` client series.
-      # DECIDED: one copy of the server node's registry. k3s serves the apiserver, etcd client,
-      # scheduler and kubelet from one process, so the server node's kubelet /metrics returns the
-      # same series as the kubernetes-apiserver job.
-      - source_labels: [node_role_kubernetes_io_control_plane, __name__]
-        separator: ';'
-        action: drop
-        regex: 'true;(apiserver|etcd)_.+'
-  # API server /metrics is a non-resource URL: `nodes/metrics` does not cover it; the
-  # ClusterRole below needs a `nonResourceURLs` rule, else this scrape 403s while every other
-  # job stays green.
-  - job_name: kubernetes-apiserver
-    scrape_interval: 1m
-    scheme: https
-    metrics_path: /metrics
-    tls_config:
-      ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
-    bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
-    static_configs:
-      - targets: ['kubernetes.default.svc:443']
-{{ control_plane_bucket_drop() }}
-      # Keeps only `apiserver_` and `etcd_` families; the kubelet job holds the rest.
+    # Named one by one, because RE2 has no lookaround: a negative-lookahead spelling drops nothing.
+    metric_relabel_configs:
       - source_labels: [__name__]
-        action: keep
-        regex: '(apiserver|etcd)_.+'
-{% if k3s_etcd_expose_metrics | default(false) %}
-  # Embedded etcd: fsync/commit latency, leader changes and proposal failures.
-  #
-  # GATED, because k3s binds 2381 to 127.0.0.1 unless it runs with --etcd-expose-metrics. The port
-  # is plain HTTP with no auth, and the host's default-deny UFW policy protects it.
-  # `k3s_etcd_expose_metrics` in k8s/vars.yml gates this job and the k3s flag alike, and the target
-  # reads down until daniel-box's host package lands and k3s restarts.
-  - job_name: etcd
-    scrape_interval: 30s
-    static_configs:
-      - targets: ['{{ hosts[k8s_primary_node].server_ip }}:2381']
-{% endif %}
+        action: drop
+        regex: >-
+          (apiserver_request_duration_seconds|apiserver_request_sli_duration_seconds|apiserver_request_body_size_bytes|apiserver_response_sizes|apiserver_watch_list_duration_seconds|apiserver_watch_cache_read_wait_seconds|apiserver_watch_events_sizes|apiserver_watch_events_dispatch_duration_seconds|apiserver_storage_list_duration_seconds|apiserver_watch_cache_initialization_duration_seconds|scheduler_plugin_execution_duration_seconds|workqueue_work_duration_seconds|workqueue_queue_duration_seconds|storage_operation_duration_seconds|kubelet_runtime_operations_duration_seconds|rest_client_request_duration_seconds)_bucket

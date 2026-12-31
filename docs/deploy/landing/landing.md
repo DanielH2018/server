@@ -174,7 +174,7 @@ Three landings still end `refused` before the merge, with nothing merged:
 
 ## The landing turn
 
-One landing at a time, across both hosts, holds the landing turn between its CI run and its
+One landing at a time holds the landing turn between its CI run and its
 merge. `docs/internal/landing-architecture.md` says how the line, the
 batch and the split of a red batch work. [CI Speed and Limits](../ci/ci-throughput.md) says why
 CI runs this way.
@@ -207,7 +207,39 @@ CI runs this way.
   `git merge` is clean.
 - **A rate-limit wait gives the turn back**, and the landing asks for it again afterwards.
 - **The turn is not a safety gate.** A landing that waits `merge_timeout` for it, or that cannot
-  reach daniel-box, goes on without it.
+  open the lock file, goes on without it.
+
+### Every landing runs on daniel-box
+
+**`land.sh` on any other host starts the landing on daniel-box and copies it back.** The turn,
+the slots, the PR locks and the line are files on daniel-box, so a landing there holds each one
+as a plain local lock, and nothing holds a lock over ssh. `land_lib/remote.py` owns the start,
+the copy and the stop.
+
+- **The start.** One ssh command runs `land.sh --detach` in daniel-box's primary checkout, with
+  the caller's arguments. A refusal, such as a live landing of the PR, comes back in the
+  foreground with its exit code, and no log is left behind.
+- **The copy.** The caller's process copies that landing's log line by line and ends with its
+  exit code. Under `--detach` the copy is what runs in the background, into the caller's own
+  log, so `cc-wait land <n>` reads the same lines as on daniel-box. `--verdict-file` is written on
+  the caller's host. A broad landing's line there names the count of its tags, as its `VERDICT:`
+  line does, and not each tag.
+- **The settings.** The `LAND_*` settings of the caller travel in the command, except
+  `LAND_PRIMARY` and `LAND_HANDOFF_UNIT`. `LAND_SENT_KNOBS` names each one sent, and a landing that
+  misses one of them ends with exit 64 before it reads the PR (`options.parse_args`). So the
+  landing policy of a lander unit on daniel-server cannot fall off on the way.
+- **A lost link.** The copy connects again every 10 seconds and goes on from the line it
+  reached. After 900 seconds without an answer it ends `handoff-timeout` with exit 75. The
+  landing goes on, and a re-run of the same command names it.
+- **A stop.** A SIGTERM or SIGINT to the copying process stops the landing on daniel-box too, and
+  the process ends with the landing's own code, 143 for a SIGTERM. A process killed outright
+  passes nothing on, so the landing runs to its verdict.
+- **The records.** The verdict, the state record and the annotation are written on daniel-box.
+  `probe.py landing-verdicts` reads them from either host.
+- **daniel-box is down.** A host that gets no answer to three tries lands the PR itself, with the
+  lock files of its own `/run/lock`. That landing takes no turn on daniel-box. Once daniel-box was
+  asked to land the PR, the other host never lands it: a start that daniel-box did not confirm
+  ends `handoff-timeout`.
 
 ### The landing slots
 
@@ -218,14 +250,14 @@ holders.
 
 ### One landing of a PR at a time
 
-`land.sh` refuses a second landing of a pull request while one is live, across both hosts and
-every user (`land_lib/pr_lock.py`). The second call ends `VERDICT: refused`, exit 75,
+`land.sh` refuses a second landing of a pull request while one is live, whichever host or
+user asked for it (`land_lib/pr_lock.py`). The second call ends `VERDICT: refused`, exit 75,
 `cause=landing-live`. It merges nothing, and its verdict names the live landing's host, pid,
 user and log. Wait with the `cc-wait land <n> --log <log>` command it prints. A landing that
 hands its grading or its turn to a fresh checkout (`land_lib/fresh.py`) keeps the lock, and the
 checkout's landing takes none. The lock ends with its landing's process, so a landing that died
-blocks no re-run. The lock is not a safety gate: a landing that cannot reach daniel-box goes on
-without it.
+blocks no re-run. The lock is not a safety gate: a landing that cannot open the lock file
+goes on without it.
 
 ### Rules that refuse a merge
 
@@ -252,9 +284,7 @@ keeps its slot. The operator ruled this on 2026-11-28
 A batch leaves out a draft these rules bar, and inside the window it leaves out every k8s
 draft, because the holder merges its members before any of them holds a slot. A k8s PR
 can still pass while another landing is between its merge and its step 1, because the rule
-counts slots only. When daniel-box does not answer, the slots are on the landing's own host.
-A
-lander unit has no retry, so the refusal pages through its unit.
+counts slots only. A lander unit has no retry, so the refusal pages through its unit.
 
 **A PR whose commit must deploy alone does not hold other PRs back.** It takes the turn in
 its order, and no landing waits for its verdict. It can share a batch, except a PR that
@@ -394,6 +424,10 @@ a later commit removed. It ends in one of these ways:
   that `probe.py landing` shows `last-good` at or past the merge commit. When only some tags are
   suspended, the wait settles on the rest. When the PR also owes a hand apply, the landing ends
   `needs-manual-apply` instead. A PR that changes a host package goes on to the host wait.
+- **`deferred`, cause `promote-stopped`, exit 75.** The merge commit's `promote` run stopped at its
+  CI wait, and the commit's CI passed afterwards. Nothing promotes the commit until the next merge,
+  so the wait ends at once and prints the `promote` dispatch
+  (`scripts/deploy_tools/land_lib/stopped_promotion.py:stopped`). Dispatch it, then re-run.
 - **`deferred`, cause `promote-timeout`, exit 75.** No promotion covered the merge commit within
   twice the promote timeout (`scripts/deploy_tools/promote_lib/wait.py:LAND_WAIT_TIMEOUT_S`), or
   within twice `verify`'s wait on the `soak` Kustomization's `timeout`, whichever is later. That
@@ -418,7 +452,7 @@ list derived from the diff, which a truncated file list falls back to.
 CI's **Render-diff gates** step, in the `pr_gates` job on pull requests only, runs
 `scripts/validate/render_diff_gates.py --base HEAD^1`. It renders the cluster at the base and
 at the merge commit with `homelab-render cluster`, each side with its own tree's renderer. A
-tag counts as changed when its `cluster/<tag>/` output moved. The gate refuses four shapes,
+tag counts as changed when its `cluster/<tag>/` output moved. The gate refuses five shapes,
 and keeps the arm numbers its history gave them:
 
 - **Arm 2, edge first.** A tag that is flux-owned at the base and at the head gains a
@@ -432,6 +466,9 @@ and keeps the arm numbers its history gave them:
   missing, or a tag whose base render holds a PersistentVolume leaves at all. The publish job
   runs the same rule against `prod`, so a PR whose checks ran on an old base still fails there
   (`docs/deploy/flux-deploy-plane.md`, *The tag rule*).
+- **Arm 7, a dropped account.** A workload that stays stops naming its ServiceAccount. The live
+  object keeps the old account, and creates no pod once that account is gone. **To move a
+  workload to the namespace's own account, write `serviceAccountName: default`.**
 
 The gate has no bypass, because a bypass would become the default route. A render that fails at
 either end exits 2, and the step fails without a verdict.
@@ -629,7 +666,7 @@ failure, which is the wrong blame.
 
 ### A PR that merged behind a hold
 
-Clearing `DEPLOY_HOLD` starts no promotion. `promote.yml` runs after a green CI run on master
+Clearing `DEPLOY_HOLD` starts no promotion. `promote.yml` runs on a push to master
 and on a dispatch, such as the one `homelab-promote-window-end.timer` sends when the reboot
 window ends. A variable write is neither.
 The next promotion covers the merge whichever commit starts it: `promote.py decide` ignores
@@ -640,7 +677,7 @@ A re-run of `land.sh` on the merged PR starts no promotion either. `--arm-merge`
 on a merged PR, and the landing goes straight to the promotion wait and then the health
 gate. So the re-run is what verifies the merge, and it needs a promotion to wait on:
 
-- When master has taken a later merge since the hold, the CI run of that merge starts the
+- When master has taken a later merge since the hold, that merge starts the
   promotion and the re-run settles on it.
 - When nothing has merged since, the re-run waits `LAND_WAIT_TIMEOUT_S` and ends `deferred`,
   cause `promote-timeout`. The operator who clears the hold also dispatches `promote` for the

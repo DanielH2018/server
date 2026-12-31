@@ -19,6 +19,7 @@ import pytest
 
 import checkout_sync as cs
 import checkout_wait
+from _host_packages import installed_check_list
 from lib.proc_testing import fake_bin
 
 GREEN = [{"name": "prek", "status": "completed", "conclusion": "success"}]
@@ -76,7 +77,6 @@ class Lab:
         self.env = {
             "CI_CONTEXTS": "prek",
             "CI_ANCESTOR_WALK_MAX": "10",
-            "DEADLINE_S": "7200",
             "GITHUB_REPO": "o/n",
             "CREDENTIALS_DIRECTORY": str(root / "creds"),
         }
@@ -131,7 +131,8 @@ class Lab:
 
 
 @pytest.fixture
-def lab(tmp_path) -> Lab:
+def lab(tmp_path, monkeypatch) -> Lab:
+    monkeypatch.setenv("CHECK_LIST", installed_check_list(tmp_path))
     return Lab(tmp_path)
 
 

@@ -34,8 +34,6 @@ if [[ -z "${WIRED_LINK:-}" || -z "${WIRED_GATEWAY:-}" ]]; then
   exit 64
 fi
 
-DEADLINE_S={{ checks["wired-gateway"].deadline_s }}
-
 if PINGED=$(ping -n -q -c 3 -i 0.5 -W 2 -I "$WIRED_LINK" "$WIRED_GATEWAY" 2>&1); then
   SUCCESS=1
 else
@@ -45,7 +43,4 @@ else
   echo "neighbour entry: $(ip neigh show "$WIRED_GATEWAY" dev "$WIRED_LINK" 2>&1)"
 fi
 
-write_check_textfile wired-gateway "$SUCCESS" "$(date +%s)" "$DEADLINE_S" || {
-  echo "textfile write failed" >&2
-  exit 1
-}
+CHECK_ONCE=1 finish_check wired-gateway "$SUCCESS" || exit 1

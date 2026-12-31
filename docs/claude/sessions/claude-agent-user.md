@@ -206,8 +206,10 @@ lander. The checks and the merge live in `land.sh`, and the lander does not re-i
   `templates/claude-land-pins.j2`, so no inventory value moves them. A polkit rule lets `claude`
   start only `homelab-claude-land@<n>.service`.
   `scripts/validate/render_lib/package_files.py` node-checks every polkit rule a host package ships.
-  `claude_code_lander_enabled`, true by default, switches the unit and the rule on. A PR lands
-  from the host its session runs on, and the landing turn serializes the two hosts' landings.
+  `claude_code_lander_enabled`, true by default, switches the unit and the rule on. The unit on
+  daniel-server starts the landing on daniel-box with the same policy settings and copies its log
+  back, over the operator's ssh key (`docs/deploy/landing/landing.md`, *Every landing runs on
+  daniel-box*).
 - **An approval-list PR lands when the operator's latest review approves its head SHA.** An
   approval of an older commit refuses, and so does a later `CHANGES_REQUESTED`.
 - **The agent's side.** `land.sh` run as `claude` starts the unit and reports the unit's verdict
@@ -419,9 +421,9 @@ batch as the operator instead
 
 - **Landing.** A `claude` batch on either host lands its own PR when
   `scripts/dev/fanout_lib/own_surface.py:pr_problems` passes it. The pipeline runs `land.sh` as
-  `claude`, which hands the PR to `homelab-claude-land@<n>.service` on that host. The lander
-  refuses as `checkout-behind` while the host's checkout is older than master, so the pipeline
-  lands the PR again until the checkout catches up
+  `claude`, which hands the PR to `homelab-claude-land@<n>.service` on that host. The landing runs
+  on daniel-box and refuses as `checkout-behind` while that host's checkout is older than master.
+  The pipeline lands the PR again until the checkout catches up
   (`scripts/dev/fanout_lib/review/review_land.py:land`). For any other PR, `place status`
   prints the ssh command that lands it as `claude`. The coordinating session runs that command.
 - **Notes.** A batch as `claude` starts without saved notes:
@@ -618,7 +620,7 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
   The page is `claude-triage-report-alert@<episode>:<state>.service`, which holds the webhook. A
   polkit rule lets the controller start the page, the run and the session unit, in fixed shapes
   only. A run that crashes pages through `OnFailure=homelab-alert@%n.service`.
-- **The page says what the run found.** It names the alert, the cause and the suggested fix,
+- **The page says what the run found.** It names the alert, the summary and the suggested fix,
   each cut to a fixed length, and links that episode's report. A run with no diagnosis says so
   and links the report. The report unit reads the run's record as root and builds the link
   from the root-owned config. Each field the session wrote is a code span, so Discord renders
@@ -673,8 +675,8 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
 - **A route table decides which falls open a run.** `poll_routes` in
   `hosts/components/claude-code/templates/claude-triage-pins.j2` maps an alert name to the
   profile that runs its episode, holds the reason for each `none`, and each episode carries that
-  `profile`. The table is used instead of a severity floor, because every down-class alert except
-  the two `*Critical` twins is a `warning`. A `critical` alert opens nothing until a route names
+  `profile`. The table is used instead of a severity floor, because most down-class alerts are a
+  `warning`. A `critical` alert opens nothing until a route names
   it. Triage is the one profile today. A key may also be
   `<alert>:<service>`, which wins over the alert's own key, and the profile `none` opens
   nothing. An alert the table does not name opens nothing. The poller logs each unrouted fall,

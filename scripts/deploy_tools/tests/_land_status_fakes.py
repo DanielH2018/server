@@ -42,12 +42,7 @@ def landing(directory, pr, host, entered):
     return writer
 
 
-def no_verdicts(_host: str) -> list[dict]:
-    """A verdict reader for a host whose log is empty, so no test reaches a real host."""
-    return []
-
-
-def printed(lock_dir, hostname="daniel-box", verdicts=no_verdicts) -> dict:
+def printed(lock_dir) -> dict:
     """The status as `--status` prints it, which is what the deploy UI reads."""
-    status = land_status.read(lock_dir, hostname, NOW, verdicts)
+    status = land_status.read(lock_dir, NOW)
     return json.loads(json.dumps(asdict(status)))

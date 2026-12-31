@@ -12,6 +12,7 @@ from pathlib import Path
 
 
 import host_lib
+import pytest
 
 CHECK_LIB = (
     Path(__file__).resolve().parents[3]
@@ -75,15 +76,35 @@ def test_write_textfile_writes_0644_and_leaves_only_the_target(tmp_path):
     assert os.listdir(tmp_path) == ["check.prom"]
 
 
-def test_the_check_textfile_declares_what_homelab_check_lib_declares(tmp_path):
+def _list_one_check(monkeypatch, tmp_path, check: str, deadline_s: int) -> None:
+    listed = tmp_path / "expected-checks.list"
+    listed.write_text(
+        f'homelab_check_expected_deadline_seconds{{check="{check}",severity="warning"}} '
+        f"{deadline_s}\n"
+    )
+    monkeypatch.setenv("CHECK_LIST", str(listed))
+
+
+def test_a_check_the_list_does_not_hold_raises_and_writes_nothing(
+    monkeypatch, tmp_path
+):
+    _list_one_check(monkeypatch, tmp_path, "cc", 60)
+    with pytest.raises(OSError, match="no deadline for check c in "):
+        host_lib.write_check_textfile(tmp_path / "c.prom", "c", success=True, started=0)
+    assert not (tmp_path / "c.prom").exists()
+
+
+def test_the_check_textfile_declares_what_homelab_check_lib_declares(
+    monkeypatch, tmp_path
+):
     # node-exporter drops every series whose file disagrees with another on HELP or TYPE.
+    _list_one_check(monkeypatch, tmp_path, "c", 60)
     (tmp_path / "py").mkdir()
     (tmp_path / "sh").mkdir()
     host_lib.write_check_textfile(
         tmp_path / "py" / "c.prom",
         "c",
         success=False,
-        deadline_s=60,
         started=0,
         now=5,
         causes=["a", "b"],

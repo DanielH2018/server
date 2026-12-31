@@ -32,11 +32,11 @@ UPS state of its own; the physical UPS is USB-attached to daniel-server via the 
   binary, so the pod fails with `StartError`.
 - **`fsGroup: 1000`, no `runAsUser` pin.** The image's own non-root `node` user serves the
   page, so pinning a UID here would be an unrelated behavior change. `fsGroup` makes the
-  `/app/config` `emptyDir` writable as a supplementary group regardless of which UID the image
-  runs as.
+  `emptyDir`s writable as a supplementary group regardless of which UID the image runs as.
 - **`auth.yaml` is regenerated every boot** from `WEB_USERNAME`/`WEB_PASSWORD` into the
-  `peanut-app-config` `emptyDir` (`k8s/roles/peanut/builder.py:deployment`) — it's absent
-  from the image, not part of the seeded mount.
+  `peanut-config` `emptyDir`, beside the seeded `settings.yml`: the image sets
+  `AUTH_FILE_PATH=/config/auth.yaml`. Without a writable `/config` the boot log still says
+  "Initial user created", and the page opens on its set-up form while the pod reads Ready.
 
 ## Editing
 

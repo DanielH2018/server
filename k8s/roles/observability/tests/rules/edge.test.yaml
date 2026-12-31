@@ -129,18 +129,14 @@ tests:
                 last 5 minutes got a 5xx. Loki `{container="traefik"}` has the status codes,
                 and the backend's own log has the cause.
 
-  # Traefik latency. slow-app sends half its requests past the 5.0s bucket at 1 rps. headlamp
-  # and Loki's query route send the same series and are exempt. few-app is 10% slow, but only
+  # Traefik latency. slow-app sends half its requests past the 5.0s bucket at 1 rps.
+  # Loki's query route sends the same series and is exempt. few-app is 10% slow, but only
   # 2 slow requests land in the window, under the 3-request floor.
   - interval: 1m
     input_series:
       - series: 'traefik_service_request_duration_seconds_count{job="traefik-k8s", instance="traefik-metrics:8080", service="homelab-slow-app-80@kubernetescrd"}'
         values: '0+60x30'
       - series: 'traefik_service_request_duration_seconds_bucket{job="traefik-k8s", instance="traefik-metrics:8080", service="homelab-slow-app-80@kubernetescrd", le="5.0"}'
-        values: '0+30x30'
-      - series: 'traefik_service_request_duration_seconds_count{job="traefik-k8s", instance="traefik-metrics:8080", service="homelab-headlamp-80@kubernetescrd"}'
-        values: '0+60x30'
-      - series: 'traefik_service_request_duration_seconds_bucket{job="traefik-k8s", instance="traefik-metrics:8080", service="homelab-headlamp-80@kubernetescrd", le="5.0"}'
         values: '0+30x30'
       - series: 'traefik_service_request_duration_seconds_count{job="traefik-k8s", instance="traefik-metrics:8080", service="homelab-loki-homelab-monitoring-80@kubernetescrd"}'
         values: '0+60x30'
@@ -172,6 +168,23 @@ tests:
                 resource use are the next reads.
       - eval_time: 12m
         alertname: TraefikLatencyBucketMissing
+        exp_alerts: []
+
+  # Every slow request is a web socket that a page held open, so the backend stays quiet. The same
+  # counts pass the ratio, the floor and the volume of the rule above.
+  - interval: 1m
+    input_series:
+      - series: 'traefik_service_request_duration_seconds_count{job="traefik-k8s", instance="traefik-metrics:8080", service="homelab-socket-app-80@kubernetescrd", protocol="websocket"}'
+        values: '0+6x30'
+      - series: 'traefik_service_request_duration_seconds_bucket{job="traefik-k8s", instance="traefik-metrics:8080", service="homelab-socket-app-80@kubernetescrd", protocol="websocket", le="5.0"}'
+        values: '0x30'
+      - series: 'traefik_service_request_duration_seconds_count{job="traefik-k8s", instance="traefik-metrics:8080", service="homelab-socket-app-80@kubernetescrd", protocol="http"}'
+        values: '0+60x30'
+      - series: 'traefik_service_request_duration_seconds_bucket{job="traefik-k8s", instance="traefik-metrics:8080", service="homelab-socket-app-80@kubernetescrd", protocol="http", le="5.0"}'
+        values: '0+60x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: TraefikBackendSlow
         exp_alerts: []
 
   # A burst that dips for three minutes still pages. The condition holds 4 minutes, fails 3,
@@ -378,4 +391,75 @@ tests:
     alert_rule_test:
       - eval_time: 45m
         alertname: LanCannotReachEdge
+        exp_alerts: []
+
+  # PublicAddressUnreachable. The visits stop at minute 20: 30 minutes of window and the 10m hold.
+  - interval: 1m
+    input_series:
+      - series: 'traefik_router_requests_total{job="traefik-k8s", instance="traefik-metrics:8080", router="homelab-authelia-public-0a1b@kubernetescrd", code="200"}'
+        values: '0+1x20 20x50'
+      - series: 'probe_success{job="blackbox-ingress", service="authelia"}'
+        values: '1x70'
+      - series: 'homelab_check_success{job="monitor-bridge", check="wan_reachable"}'
+        values: '1x70'
+    alert_rule_test:
+      - eval_time: 55m
+        alertname: PublicAddressUnreachable
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: PublicAddressUnreachable
+        exp_alerts:
+          - exp_labels: {severity: critical, service: traefik}
+            exp_annotations:
+              summary: 'traefik: nobody has reached the public login page for 30 minutes.'
+              description: "No request for the public login page got a 200 for 30 minutes, while it answers in the house. Check the domain records, Cloudflare and the router's port forward. An Uptime Robot that stopped asking fires this too."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#publicaddressunreachable
+
+  # Authelia is down in the house too, which its own probe alert reports.
+  - interval: 1m
+    input_series:
+      - series: 'traefik_router_requests_total{job="traefik-k8s", instance="traefik-metrics:8080", router="homelab-authelia-public-0a1b@kubernetescrd", code="200"}'
+        values: '0+1x20 20x50'
+      - series: 'probe_success{job="blackbox-ingress", service="authelia"}'
+        values: '1x20 0x50'
+      - series: 'homelab_check_success{job="monitor-bridge", check="wan_reachable"}'
+        values: '1x70'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: PublicAddressUnreachable
+        exp_alerts: []
+
+  # An internet outage stays one alert.
+  - interval: 1m
+    input_series:
+      - series: 'traefik_router_requests_total{job="traefik-k8s", instance="traefik-metrics:8080", router="homelab-authelia-public-0a1b@kubernetescrd", code="200"}'
+        values: '0+1x20 20x50'
+      - series: 'probe_success{job="blackbox-ingress", service="authelia"}'
+        values: '1x70'
+      - series: 'homelab_check_success{job="monitor-bridge", check="wan_reachable"}'
+        values: '1x20 0x50'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: PublicAddressUnreachable
+        exp_alerts: []
+
+  # An hour without a scrape, then visits every 5 minutes again: one sample holds no increase,
+  # and the hold outlasts the wait for the second visit.
+  - interval: 1m
+    input_series:
+      - series: 'traefik_router_requests_total{job="traefik-k8s", instance="traefik-metrics:8080", router="homelab-authelia-public-0a1b@kubernetescrd", code="200"}'
+        values: '0+1x20 _x60 25x4 26x4 27x4 28x4'
+      - series: 'probe_success{job="blackbox-ingress", service="authelia"}'
+        values: '1x20 _x60 1x19'
+      - series: 'homelab_check_success{job="monitor-bridge", check="wan_reachable"}'
+        values: '1x20 _x60 1x19'
+    alert_rule_test:
+      - eval_time: 85m
+        alertname: PublicAddressUnreachable
+        exp_alerts: []
+      - eval_time: 92m
+        alertname: PublicAddressUnreachable
+        exp_alerts: []
+      - eval_time: 100m
+        alertname: PublicAddressUnreachable
         exp_alerts: []

@@ -31,7 +31,6 @@ _KNOWN_CLAIMS = {
     ("homelab", "code-server-config"): ("longhorn", "10Gi"),
     ("homelab", "code-server-workspace"): ("longhorn", "1Gi"),
     ("homelab", "n8n-data"): ("longhorn", "4Gi"),
-    ("homelab", "n8n-files"): ("longhorn", "1Gi"),
     ("homelab", "valheim-config"): ("longhorn", "5Gi"),
     ("homelab", "valheim-server"): ("longhorn-nobackup", "20Gi"),
     ("homelab", "home-assistant-config"): ("longhorn", "4Gi"),

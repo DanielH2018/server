@@ -297,6 +297,9 @@ second only while `MemAvailable` is at least 8 GiB. `scripts/lib/run_slots.py` o
 - **A run over the bound waits.** It prints who holds the slots, and pytest repeats the length of
   the wait in its last lines. prek hides a hook's output, so a hook's wait is also printed on the
   stderr of its `git commit`.
+- **Runs get their slots in the order they came.** The first in line polls the slots, and the
+  kernel queues the others behind its lock (`scripts/lib/run_slots.py:QUEUE_NAME`). A waiter that
+  dies leaves the line. One that is suspended, such as with Ctrl-Z, holds up those behind it.
 - **A stuck run ends.** Each process of a run that holds a slot may use two hours of CPU time
   (`scripts/lib/run_slots.py:CPU_LIMIT_S`). The kernel then ends it with `SIGXCPU`, and the slot
   opens when the run exits.
@@ -306,7 +309,7 @@ second only while `MemAvailable` is at least 8 GiB. `scripts/lib/run_slots.py` o
   most. The replay left out background calls and the crons, so a wait can be longer than that.
 
 A `pyright` typed by hand is refused by `block-footguns`, which prints the `run_slot.py` form.
-A checkout older than the gate takes no slot. `claude code-review eval run` checks out old PRs, so
+A checkout older than the line takes a slot out of turn, and one older than the gate takes none. `claude code-review eval run` checks out old PRs, so
 run it on daniel-server. Nothing refuses it on daniel-box, because it is Claude Code's own command.
 
 To see who holds the slots:

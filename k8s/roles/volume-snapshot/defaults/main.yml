@@ -13,10 +13,5 @@ volume_snapshot_timeout: 120
 
 volume_snapshot_poll_interval: 2
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# This role deploys no workload of its own: it is a pre-apply step other roles include, it
-# renders no manifest for `rollout status` to gate, and it pins no `_image:` var for Renovate
-# to bump. Declared rather than added to `lib.k8s_roles.SHARED_ROLES`, because it carries a
-# defaults/main.yml.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "deploys no workload of its own — a pre-apply snapshot step other roles include; it renders no manifest and pins no image for Renovate to bump"

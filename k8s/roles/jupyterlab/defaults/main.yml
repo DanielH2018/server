@@ -1,5 +1,4 @@
 ---
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "in-cluster-built registry image with no upstream version scheme, so Renovate never opens a PR that bumps this ref"
 

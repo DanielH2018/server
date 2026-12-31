@@ -17,11 +17,8 @@ from renderer.renderer_lib.documents import parse_documents
 from renderer import homelab_render
 from lib.tag_kinds import DEFERRED
 from renderer.renderer_lib.placeholders import PlaceholderRender, render_placeholders
-from renderer.renderer_lib.restart import (
-    RESTART_ANNOTATION,
-    pod_template,
-    restart_values,
-)
+from renderer.renderer_lib.pod_names import pod_template
+from renderer.renderer_lib.restart import RESTART_ANNOTATION, restart_values
 
 # observability's workloads that read a ConfigMap or Secret. kube-state-metrics reads
 # neither, so D3's rule gives it no value.
@@ -131,7 +128,7 @@ def _loki_homelab_values(edited_file: str | None) -> dict[str, str]:
 
 def test_a_log_rule_edit_moves_no_restart_value():
     """The ruler re-reads its rule directory, which only a whole-directory mount refreshes."""
-    # fact: k8s/roles/loki-homelab/CLAUDE.md#A new rule file joins `loki_homelab_rule_groups` in the same commit, and a rules edit restarts nothing
+    # fact: k8s/roles/loki-homelab/CLAUDE.md#A rules edit restarts nothing, and the ruler keeps the old rules when a file does not parse
     assert _loki_homelab_values("rules-configmap.yaml") == _loki_homelab_values(None)
 
     (tag,) = render_placeholders(["loki-homelab"], secret_store.names()).tags

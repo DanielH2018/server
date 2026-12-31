@@ -346,6 +346,12 @@ def test_an_unreachable_prometheus_is_not_settled_and_keeps_waiting():
     assert outcome is None and sleeps == [host_wait.POLL_S]
 
 
+def test_a_landing_that_gives_up_while_prometheus_is_down_ends_deferred():
+    down, _ = _prom(loopback=REFUSED, cluster=REFUSED)
+    outcome, _ = _wait(_pi(), down, [_at(12, 0), _at(13, 0)])
+    assert outcome and (outcome.verdict, outcome.rc) == ("deferred", 75)
+
+
 def test_a_target_whose_render_failed_waits_21_minutes_from_the_first_query():
     fetch, _ = _prom(_series(sha="c" * 12))
     clock = [_at(12, 0), _at(12, 21), _at(12, 22)]

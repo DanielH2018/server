@@ -101,3 +101,19 @@ groups:
           description: >-
             The app's own {{ $labels.source }} has failed for an hour, and the app's System, Status
             page has the detail.
+
+      # An indexer has a series only while Prowlarr holds it unavailable, one sample a minute. The
+      # two named trackers flap for hours.
+      - alert: ProwlarrIndexersFailing
+        expr: >-
+          sum by (indexer) (count_over_time(prowlarr_indexer_unavailable{job="exportarr",
+          indexer!~"1337x|The Pirate Bay|All indexers.*"}[7d])) > 8000
+        labels:
+          severity: warning
+          service: prowlarr
+        annotations:
+          summary: 'prowlarr: {{ $labels.indexer }} has been failing for most of a week.'
+          description: >-
+            Prowlarr held this indexer unavailable for more than 8000 of the last 10080 minutes.
+            Test it on Prowlarr's Indexers page, then fix or remove it. The Pirate Bay and 1337x are
+            left out as chronic flappers.

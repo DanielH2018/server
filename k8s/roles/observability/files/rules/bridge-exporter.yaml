@@ -9,12 +9,10 @@ groups:
   - name: bridge-exporter
     rules:
       # THE WAN FAMILY: the gate row and the rows behind it. Each rule reads one row's
-      # `homelab_check_success` gauge. A dependent whose gate reads down is skipped and exports 0 in
-      # the same cycle as the gate. The rules share `for: 10m`: the first cycle after a host restart
-      # runs before the pod has DNS, and a dependent with a shorter hold than the gate's would page
-      # before its inhibit source exists. `requires: wan` marks a dependent for the inhibit rule in
-      # templates/config/alertmanager.yml.j2, whose source is WANUnreachable. A row with no series
-      # stays quiet here: BridgeCheckStale owns a missing row.
+      # `homelab_check_success` gauge. A dependent whose gate reads down is skipped and reads up, so
+      # the gate's rule alone pages the outage. The rules share `for: 10m`: the first cycle after a
+      # host restart runs before the pod has DNS. A row with no series stays quiet here:
+      # BridgeCheckStale owns a missing row.
       # DECIDED: `service` names the thing checked, not the bridge that evaluates it, so a page
       # points the operator at the broken component. Only MonitorBridgeDown and BridgeCheckStale
       # keep `service: monitor-bridge`, because the bridge itself is what they report on.
@@ -38,7 +36,6 @@ groups:
         labels:
           severity: critical
           service: discord
-          requires: wan
         annotations:
           summary: >-
             discord: {{ with query "homelab_check_detail{job='monitor-bridge',check='discord'}"
@@ -46,9 +43,10 @@ groups:
             }}, {{ end }}{{ $s.Labels.detail }}{{ end }}.{{ else }}a Discord webhook no longer
             resolves, or the SMTP backstop login failed.{{ end }}
           description: >-
-            Rotate the named Discord webhook in SOPS and redeploy its consumer, or fix the Gmail
-            SMTP backstop login. The monitor-bridge log names which: `kubectl -n homelab logs
-            deploy/monitor-bridge | grep 'DOWN discord '`.
+            Alerts may be missing in Discord. Critical ones still come by email, unless the email
+            login is what failed. Replace the named webhook in SOPS and redeploy, or fix the Gmail
+            login. The log names it: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
+            discord '`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#discorddeliveryfailing
       - alert: R2FreeTierHeadroomLow
         expr: homelab_check_success{job="monitor-bridge", check="r2_usage"} == 0
@@ -56,7 +54,6 @@ groups:
         labels:
           severity: critical
           service: r2
-          requires: wan
         annotations:
           summary: >-
             r2: {{ with query "homelab_check_detail{job='monitor-bridge',check='r2_usage'}" }}the free-tier
@@ -67,14 +64,13 @@ groups:
             R2 storage or operations passed 80% of the free tier, incomplete uploads passed their
             limit, or Cloudflare gave no number. R2 has no cap. The log says which: `kubectl -n
             homelab logs deploy/monitor-bridge | grep 'DOWN r2_usage '`.
-          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
+          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/#when-a-backup-alert-fires
       - alert: CloudflareIPRangesDrifted
         expr: homelab_check_success{job="monitor-bridge", check="cloudflare_ips_drift"} == 0
         for: 10m
         labels:
           severity: warning
           service: cloudflare
-          requires: wan
         annotations:
           summary: >-
             cloudflare: {{ with query
@@ -93,7 +89,6 @@ groups:
         labels:
           severity: warning
           service: healthchecks
-          requires: wan
         annotations:
           summary: >-
             healthchecks: {{ with query
@@ -106,14 +101,13 @@ groups:
             change the runbook's slug table and monitor_bridge_healthchecks_expected
             together and redeploy monitor-bridge.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN healthchecks_drift '`.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/healthchecks-io-deadman/
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/healthchecks-io-deadman/#the-console-drifts-and-monitor-bridge-checks-it
       - alert: DotfilesMacTestOwed
         expr: homelab_check_success{job="monitor-bridge", check="dotfiles_mac_test"} == 0
         for: 10m
         labels:
           severity: warning
           service: dotfiles
-          requires: wan
         annotations:
           summary: >-
             dotfiles: {{ with query
@@ -132,7 +126,6 @@ groups:
         labels:
           severity: warning
           service: uptime-robot
-          requires: wan
         annotations:
           summary: >-
             uptime-robot: {{ with query
@@ -144,26 +137,13 @@ groups:
             The Uptime Robot console no longer runs a monitor the doc names. Restore it there,
             or change the doc and monitor-bridge's list together.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN uptime_robot_monitors '`.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/uptime-robot-monitors/
-      - alert: LongMuteLineRefused
-        expr: homelab_check_success{job="monitor-bridge", check="long_mute"} == 0
-        labels:
-          severity: warning
-          service: alertmanager
-        annotations:
-          summary: 'alertmanager: a mute has lasted a day, and Discord refused the line about it.'
-          description: >-
-            An alert has been muted for a day, and the bridge could not post its line about it. Open
-            Karma to see the mute. Its DOWN line:
-            `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN long_mute '`.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longmutelinerefused
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/uptime-robot-monitors/#when-uptimerobotmonitormissing-fires
       - alert: DomainRegistrationUnreadable
         expr: homelab_check_success{job="monitor-bridge", check="domain_registration"} == 0
         for: 10m
         labels:
           severity: warning
           service: domain
-          requires: wan
         annotations:
           summary: 'domain: monitor-bridge cannot read the registration expiry over RDAP.'
           description: >-
@@ -171,34 +151,22 @@ groups:
             days-left gauge holds its last read, or is absent after a restart. The
             monitor-bridge log names the error.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN domain_registration '`.
-      # No `requires` label: the gauge keeps its last value through an RDAP failure, so a WAN outage
-      # does not move it.
+      # The gauge keeps its last value through an RDAP failure, so a WAN outage does not move it.
       # A lapsed domain stops ACME renewal, every public route and the WireGuard endpoint name.
-      # DECIDED: the warning fires only once auto-renew is overdue. Cloudflare Registrar first
+      # DECIDED: the alert fires only once auto-renew is overdue. Cloudflare Registrar first
       # tries to renew about 30 days before expiry, so a renewed domain never reaches 25 days.
-      - alert: DomainRegistrationExpiringSoon
-        expr: homelab_domain_registration_expiry_days{job="monitor-bridge"} <= 25
-        labels:
-          severity: warning
-          service: domain
-        annotations:
-          summary: 'domain: the registration expires in {{ $value | printf "%.0f" }} days.'
-          description: >-
-            The registry's RDAP record dates the domain's expiry {{ $value | printf "%.0f" }}
-            days out, so Cloudflare's auto-renew, which first runs about 30 days out, has not
-            renewed it. Check the payment method and the auto-renew toggle in the Cloudflare
-            Registrar dashboard.
       - alert: DomainRegistrationExpiring
-        expr: homelab_domain_registration_expiry_days{job="monitor-bridge"} <= 14
+        expr: homelab_domain_registration_expiry_days{job="monitor-bridge"} <= 25
         labels:
           severity: critical
           service: domain
         annotations:
           summary: 'domain: the registration expires in {{ $value | printf "%.0f" }} days.'
           description: >-
-            The registry's RDAP record dates the domain's expiry {{ $value | printf "%.0f" }}
-            days out. A lapse takes down ACME renewal, every public route, the WireGuard
-            endpoint name and the alert plane's own notifications. Renew it at the registrar.
+            RDAP dates the domain's expiry {{ $value | printf "%.0f" }} days out, so Cloudflare's
+            automatic renewal has not run. Check the payment method and the auto-renew switch.
+            A lapse takes down ACME renewal, every public route, WireGuard and the alert
+            messages.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#domainregistrationexpiring
       # The absent() arm covers what ScrapeTargetDown cannot see: a scrape job removed from
       # prometheus.yml.
@@ -247,8 +215,7 @@ groups:
             minutes a row has aged past its deadline or fewer rows export homelab_check_success than
             homelab_check_rows counts, so the run loop is hung or skipping rows.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#bridgecheckstale
-      # THE B2 FAMILY: the three rules share `for: 10m` so the weekly reboot's gate dip does not
-      # page, and the dependent must not page before its inhibit source exists.
+      # THE B2 FAMILY: the rules share `for: 10m` so the weekly reboot's gate dip does not page.
       # The gate row reports a cap denial as down, so a cap breach pages once, and the dependent's
       # body is not called while the gate reads down, keeping a billed listing off every cycle.
       # B2 is the WAN gate's peer, so a WAN outage lights both. BridgeCheckStale owns a missing row.
@@ -259,19 +226,19 @@ groups:
           severity: critical
           service: b2
         annotations:
-          summary: "b2: Backblaze refuses monitor-bridge's key, or the transaction cap is exceeded."
+          summary: 'b2: Backblaze refuses us or does not answer, so weekly backups can fail.'
           description: >-
-            A cap denial looks the same as data loss, so read the DOWN line first:
-            `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN b2_reachable '`.
-            If it says `cap_exceeded`, the cap resets by itself at 00:00 UTC.
-          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
+            Daily backups go to Cloudflare and still run. Read the cause: `kubectl -n homelab logs
+            deploy/monitor-bridge | grep 'DOWN b2_reachable '`. For `cap_exceeded`, do nothing: the
+            daily limit resets at 6 PM Central, 7 PM in summer. Otherwise Backblaze is down or our
+            key stopped working.
+          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/#when-a-backup-alert-fires
       - alert: B2FreeTierHeadroomLow
         expr: homelab_check_success{job="monitor-bridge", check="b2_storage"} == 0
         for: 10m
         labels:
           severity: critical
           service: b2
-          requires: b2
         annotations:
           summary: >-
             b2: {{ with query "homelab_check_detail{job='monitor-bridge',check='b2_storage'}" }}the
@@ -279,12 +246,12 @@ groups:
             }}{{ $s.Labels.detail }}{{ end }}.{{ else }}bucket usage is past the free-tier
             threshold.{{ end }}
           description: >-
-            A drain is nearly free, but a prune pays per deleted backup, so read
-            longhorn-backup-tiering before deleting anything.
-          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
-      # THE UNGATED ROW: no `requires` label or `for:`, because `arr_queue` streaks one arm in the
-      # body while other arms page at once, and a `for:` would hold the whole row. A row with no
-      # series is BridgeCheckStale's.
+            The free limit is 10 GB. Do not delete backups by hand, because each deletion can use up
+            the free calls of the day. First find out which volume's backups grew. `probe failed`
+            means the size could not be read.
+          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/#when-a-backup-alert-fires
+      # `arr_queue` has no `for:`: a queue item needs review on sight, and the warning route's
+      # 15-minute wait covers an *arr rollout. A row with no series is BridgeCheckStale's.
       - alert: ArrQueueNeedsReview
         expr: homelab_check_success{job="monitor-bridge", check="arr_queue"} == 0
         labels:
@@ -297,10 +264,9 @@ groups:
             end }}{{ $s.Labels.detail }}{{ end }}.{{ else }}a Sonarr or Radarr queue item needs
             review, or an arr API stayed unreachable.{{ end }}
           description: >-
-            A queue item is in warning, importBlocked, or importPending with a status message.
-            An arr API that stays
-            unreachable past ARR_FETCH_CONSECUTIVE cycles pages the same way. The monitor-bridge
-            log in the homelab namespace names the release and the app.
+            A queue item is in warning, importBlocked, or importPending with a status message, or
+            an arr API is unreachable. The monitor-bridge log in the homelab namespace names the
+            release and the app.
       # An HA automation stamps input_datetime.ha_heartbeat every minute, so a stamp over 300s old
       # is an HA that answers its scrape while its automations do not run. A missing stamp pages only
       # while the scrape is up: an HA that cannot be scraped is ScrapeTargetDown's. `for: 5m`,
@@ -367,11 +333,11 @@ groups:
             the builder's fetch is over 30 minutes old or a commit has waited over 7200 seconds.
             docs/deploy/host-packages.md has each fix. `uv run python scripts/diagnostics/probe.py
             builder` names the reason and the commit.
-          runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+          runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#the-builders-pages
       # `for: 10m` is the whole grace: a gauge at 0 for one 300s cycle spans 5-6 samples, so
       # `for: 5m`
       # fires on scrape alignment, while 10m needs two down cycles.
-      # `n8n` and `speedtest` keep in-body streaks, which the `for:` stacks on.
+      # `n8n` keeps an in-body streak, which the `for:` stacks on.
       - alert: N8nWorkflowsFailing
         expr: homelab_check_success{job="monitor-bridge", check="n8n"} == 0
         for: 10m
@@ -388,51 +354,35 @@ groups:
             An active workflow failed 3 times in a row, or 2 or more workflows are each failing
             repeatedly. The monitor-bridge log names the workflow; open its last execution in n8n.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN n8n '`.
-      - alert: ProwlarrIndexersFailing
-        expr: homelab_check_success{job="monitor-bridge", check="prowlarr_indexers"} == 0
-        for: 10m
-        labels:
-          severity: warning
-          service: prowlarr
-        annotations:
-          summary: >-
-            prowlarr: {{ with query
-            "homelab_check_detail{job='monitor-bridge',check='prowlarr_indexers'}" }}indexers
-            failing for a week or more: {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }},
-            {{ end }}{{ $s.Labels.detail }}{{ end }}.{{ else }}an indexer has been failing for a
-            week or more.{{ end }}
-          description: >-
-            Prowlarr's own initialFailure puts an indexer at a week or more of failures. The Pirate
-            Bay and 1337x are ignored as chronic flappers. The monitor-bridge log names the
-            indexer.
-            Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN prowlarr_indexers '`.
-      - alert: MaintainerrErrorsFound
-        expr: homelab_check_success{job="monitor-bridge", check="maintainerr"} == 0
-        labels:
-          severity: warning
-          service: maintainerr
-        annotations:
-          summary: 'maintainerr: logged an error in the last 12 hours.'
-          description: >-
-            Maintainerr logged an ERROR or FATAL line past its startup grace, such as a refused
-            rule run or collection action. A failed Prometheus or Loki read leaves the row up.
-            Read `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN maintainerr '`,
-            then Maintainerr's own log.
+      # The windows follow SPEEDTEST_SCHEDULE: 17h is its two longest gaps plus 2h, 10h spans two results.
       - alert: SpeedtestDegraded
-        expr: homelab_check_success{job="monitor-bridge", check="speedtest"} == 0
+        expr: |
+          label_replace(
+            max(speedtest_tracker_result_id{job="speedtest"})
+              == max(speedtest_tracker_result_id{job="speedtest"} offset 17h),
+            "fault", "no new result in 17 h", "", "")
+          or
+          label_replace(
+            absent_over_time(speedtest_tracker_download_bits{job="speedtest"}[17h]),
+            "fault", "no completed test in 17 h", "", "")
+          or
+          label_replace(
+            max(max_over_time(speedtest_tracker_download_bits{job="speedtest"}[10h])) < 100e6,
+            "fault", "download under 100 Mbps", "", "")
+          or
+          label_replace(
+            max(max_over_time(speedtest_tracker_upload_bits{job="speedtest"}[10h])) < 5e6,
+            "fault", "upload under 5 Mbps", "", "")
         for: 10m
         labels:
           severity: warning
           service: speedtest
         annotations:
-          summary: >-
-            speedtest: {{ with query "homelab_check_detail{job='monitor-bridge',check='speedtest'}"
-            }}the newest result failed on {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }},
-            {{ end }}{{ $s.Labels.detail }}{{ end }}.{{ else }}the newest result is stale,
-            incomplete or under 100 Mbps.{{ end }}
+          summary: 'speedtest: {{ $labels.fault }}.'
           description: >-
-            The last speedtest-tracker run is older than 14 h, did not complete, or downloaded
-            under 100 Mbps. Open the speedtest UI and check its scheduler and last result.
+            No new result means the scheduler stopped. No completed test means every run failed.
+            A slow link means no test in the last 10 h reached the floor. Open the speedtest UI and
+            check its scheduler and last results.
       - alert: HomeAssistantTrustedProxiesDrifted
         expr: homelab_check_success{job="monitor-bridge", check="ha_trusted_proxies"} == 0
         for: 10m

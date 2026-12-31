@@ -170,6 +170,14 @@ def since_window_ns(
     return int(start_s * 1e9), int(end_s * 1e9)
 
 
+def searched_window_ns(since: str | None, until: str | None) -> tuple[int, int]:
+    """The (start_ns, end_ns) a log query reads, with Loki's own default where a flag is unset."""
+    start, end = since_window_ns(since, until)
+    if end is None:
+        end = int(datetime.now(_CHICAGO).timestamp() * 1e9)
+    return end - int(_LOKI_DEFAULT_WINDOW_S * 1e9) if start is None else start, end
+
+
 def step_covers_window(step: str | None, start: int | None, end: int | None) -> bool:
     """Whether one `step` spans the whole window, given as `since_window_ns` returns it.
 
@@ -375,7 +383,7 @@ _ENCODED_QUERY_PARAM_RE = re.compile(
 _WHOLE_QUERY_RES = (
     re.compile(
         r"((?:(?<![A-Za-z0-9_.~%-])|https?://[^/\s\"?]+)/(?:rest|share/img)/[^\"?\s]*\?)"
-        r"(?:[^\"\\\s]|\\.)+"
+        r"(?!(?:<|\\u003c)redacted)(?:[^\"\\\s]|\\.)+"
     ),
     re.compile(
         r"(%3A%2F%2F[^%\s\"]+%2F(?:rest|share%2Fimg)%2F(?:(?!%3F)[^\"&\s])*%3F)[^\"&\s\\]+",

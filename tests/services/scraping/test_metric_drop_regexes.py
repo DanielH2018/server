@@ -21,6 +21,9 @@ import re
 
 import pytest
 from _prometheus_jobs import scrape_jobs
+from lib.json_types import as_object
+from lib.repo_paths import REPO
+from lib.yaml_fast import safe_load
 
 
 def _drop_regexes(job):
@@ -48,24 +51,23 @@ MUST_DROP = [
     ("longhorn", "longhorn_workqueue_queue_duration_seconds_bucket"),
     ("longhorn", "longhorn_workqueue_work_duration_seconds_bucket"),
     ("kube-state-metrics", "kube_replicaset_created"),
-    ("kube-state-metrics", "kube_service_info"),
-    ("kube-state-metrics", "kube_service_labels"),
-    ("kube-state-metrics", "kube_service_deletion_timestamp"),
+    ("kube-state-metrics", "kube_replicaset_status_available_replicas"),
     ("kube-state-metrics", "kube_job_info"),
     ("kube-state-metrics", "kube_job_status_ready"),
     ("kube-state-metrics", "kube_cronjob_status_active"),
     ("flux", "gotk_reconcile_duration_seconds_bucket"),
     ("flux", "workqueue_queue_duration_seconds_bucket"),
-    ("kubernetes-apiserver", "apiserver_watch_events_dispatch_duration_seconds_bucket"),
-    ("kubernetes-apiserver", "apiserver_storage_list_duration_seconds_bucket"),
+    ("kubernetes-kubelet", "apiserver_storage_list_duration_seconds_bucket"),
     (
-        "kubernetes-apiserver",
+        "kubernetes-kubelet",
         "apiserver_watch_cache_initialization_duration_seconds_bucket",
     ),
     ("kubernetes-kubelet", "apiserver_watch_events_dispatch_duration_seconds_bucket"),
 ]
 
-# (job, metric, why it matters) — the half that catches a rule widened past its intent.
+# (job, metric, why it matters) — the half that catches a rule widened past its intent. A metric
+# that an alert or recording rule reads needs no row:
+# test_no_drop_rule_takes_a_metric_that_a_rule_reads covers it.
 MUST_KEEP = [
     (
         "kubernetes-cadvisor",
@@ -83,11 +85,6 @@ MUST_KEEP = [
         "monitor-bridge's restart arm reads it (check.py:1145)",
     ),
     (
-        "kubernetes-cadvisor",
-        "container_oom_events_total",
-        "monitor-bridge reads it (check.py:1171)",
-    ),
-    (
         "longhorn",
         "longhorn_workqueue_work_duration_seconds_sum",
         "_sum and _count survive deliberately, so rates and averages stay available",
@@ -98,56 +95,9 @@ MUST_KEEP = [
         "_sum and _count survive deliberately, so rates and averages stay available",
     ),
     (
-        "longhorn",
-        "longhorn_volume_robustness",
-        "the volume-state signal; 12 references in the repo",
-    ),
-    (
-        "longhorn",
-        "longhorn_disk_usage_bytes",
-        "storage headroom; 5 references in the repo",
-    ),
-    (
-        "kube-state-metrics",
-        "kube_replicaset_owner",
-        "the pod to Deployment hop in observability's files/rules/workload-service.yaml",
-    ),
-    (
-        "kube-state-metrics",
-        "kube_job_status_completion_time",
-        "ZotTaggerStale and ConfigarrSyncStale in observability's files/rules read it",
-    ),
-    (
-        "kube-state-metrics",
-        "kube_job_status_failed",
-        "ConfigarrSyncFailed reads the pod count, beside kube_job_failed's condition",
-    ),
-    (
-        "kube-state-metrics",
-        "kube_job_failed",
-        "K3sUpgradeJobFailed in observability's files/rules/k3s-upgrade.yaml reads the "
-        "Failed condition (H6.1b); until then the family was dropped and the rule was inert",
-    ),
-    (
-        "kube-state-metrics",
-        "kube_cronjob_status_last_schedule_time",
-        "CronJobFailed in observability's files/rules/pods.yaml compares it with "
-        "kube_cronjob_status_last_successful_time",
-    ),
-    (
-        "kube-state-metrics",
-        "kube_cronjob_created",
-        "CronJobNeverScheduled and homelab:cronjob_service:info in observability's files/rules start from it",
-    ),
-    (
         "kube-state-metrics",
         "kube_cronjob_spec_suspend",
         "CronJobNeverScheduled in observability's files/rules/pods.yaml stays quiet on it",
-    ),
-    (
-        "kube-state-metrics",
-        "kube_service_status_load_balancer_ingress",
-        "MosquittoLanAddressNotPinned in observability's files/rules/k8s-services.yaml reads it",
     ),
     (
         "flux",
@@ -160,12 +110,12 @@ MUST_KEEP = [
         "a counter one family from the dropped histograms; a widened regex would take it",
     ),
     (
-        "kubernetes-apiserver",
+        "kubernetes-kubelet",
         "etcd_request_duration_seconds_bucket",
         "kept by decision: etcd write latency is what the control-plane scrape exists for",
     ),
     (
-        "kubernetes-apiserver",
+        "kubernetes-kubelet",
         "apiserver_watch_events_dispatch_duration_seconds_count",
         "_sum and _count survive the bucket drop, so dispatch rates stay available",
     ),
@@ -188,22 +138,37 @@ def test_the_drop_rule_does_not_reach_a_metric_something_reads(job, metric, why)
     )
 
 
-def test_the_kubelet_family_all_scrapes_at_one_minute():
-    """Every job in the family sets its own 1m interval, because the retention cap is on BYTES."""
-    jobs = scrape_jobs()
+RULES_DIR = REPO / "k8s/roles/observability/files/rules"
+# The Flux controllers' own buckets are the only ones that job holds.
+OTHER_JOBS_METRICS = {("flux", "traefik_service_request_duration_seconds_bucket")}
 
-    family = [
-        "kube-state-metrics",
-        "kubernetes-cadvisor",
-        "kubernetes-kubelet",
-        "kubernetes-apiserver",
-    ]
 
-    inheriting = [name for name in family if "scrape_interval" not in jobs[name]]
+def _names_rules_read() -> dict[str, set[str]]:
+    """Each identifier in a rule's expression, with the names of the rules that hold it."""
+    read: dict[str, set[str]] = {}
+    for path in RULES_DIR.glob("*.yaml"):
+        doc: dict = as_object(safe_load(path.read_text()), path.name)
+        for group in doc["groups"]:
+            for rule in group["rules"]:
+                for name in re.findall(r"[A-Za-z_:][\w:]*", rule["expr"]):
+                    read.setdefault(name, set()).add(
+                        rule.get("alert") or rule["record"]
+                    )
+    return read
 
-    assert not inheriting, (
-        f"{inheriting} inherit the 15s global. These are the largest series producers in the "
-        "config and the retention cap is on BYTES — see the interval note at kube-state-metrics."
+
+def test_no_drop_rule_takes_a_metric_that_a_rule_reads():
+    read = _names_rules_read()
+    assert {"kube_pod_status_unschedulable", "kube_job_failed"} <= read.keys()
+    dropped = {
+        (job, name): sorted(rules)
+        for job, config in scrape_jobs().items()
+        for pattern in _drop_regexes(config)
+        for name, rules in read.items()
+        if pattern.match(name)
+    }
+    assert dropped.keys() == OTHER_JOBS_METRICS, (
+        f"a rule reads a metric that a scrape job drops, so it can never fire: {dropped}"
     )
 
 
@@ -225,55 +190,40 @@ def _kept(job_name: str, labels: dict[str, str]) -> bool:
     return True
 
 
-SERVER = {"node_role_kubernetes_io_control_plane": "true"}
+@pytest.mark.parametrize(
+    "labels,kept",
+    [
+        ({"container": "app", "pod": "app-1"}, True),
+        ({"container": "", "pod": "app-1"}, False),
+        ({"container": "", "pod": "app-1", "image": "pause"}, False),
+        ({"container": "", "pod": ""}, True),
+    ],
+    ids=["container", "pod-total", "pause-container", "whole-host"],
+)
+def test_a_plain_sum_over_a_pod_counts_each_container_once(labels, kept):
+    """A pod's total and its pause container repeat what its containers report."""
+    series = {"__name__": "container_memory_working_set_bytes", **labels}
+    assert _kept("kubernetes-cadvisor", series) is kept
 
 
-def test_the_node_jobs_copy_only_the_node_label_a_drop_rule_reads():
-    """Any other node label would start a second copy of every series when it changes."""
-    copied = {
-        job: [
-            rule["regex"]
-            for rule in scrape_jobs()[job].get("relabel_configs") or []
-            if rule.get("action") == "labelmap"
-        ]
-        for job in ("kubernetes-cadvisor", "kubernetes-kubelet")
-    }
-    [label] = SERVER
-    assert copied == {
-        "kubernetes-cadvisor": [],
-        "kubernetes-kubelet": [f"__meta_kubernetes_node_label_({label})"],
-    }
+def test_a_pods_network_counters_are_kept_although_they_name_no_container():
+    series = {"container": "", "pod": "app-1"}
+    for name in (
+        "container_network_receive_bytes_total",
+        "container_network_transmit_bytes_total",
+    ):
+        assert _kept("kubernetes-cadvisor", {"__name__": name, **series})
 
 
 @pytest.mark.parametrize(
-    "job,extra,name,kept",
+    "name",
     [
-        ("kubernetes-apiserver", {}, "apiserver_request_total", True),
-        ("kubernetes-apiserver", {}, "etcd_request_duration_seconds_bucket", True),
-        ("kubernetes-apiserver", {}, "kubelet_volume_stats_capacity_bytes", False),
-        ("kubernetes-apiserver", {}, "process_start_time_seconds", False),
-        ("kubernetes-kubelet", SERVER, "apiserver_storage_size_bytes", False),
-        ("kubernetes-kubelet", SERVER, "etcd_request_duration_seconds_bucket", False),
-        ("kubernetes-kubelet", SERVER, "kubelet_volume_stats_capacity_bytes", True),
-        ("kubernetes-kubelet", SERVER, "process_start_time_seconds", True),
-        (
-            "kubernetes-kubelet",
-            {},
-            "apiserver_client_certificate_expiration_seconds_count",
-            True,
-        ),
-        ("kubernetes-kubelet", {}, "kubelet_volume_stats_capacity_bytes", True),
+        "apiserver_request_total",
+        "etcd_request_duration_seconds_bucket",
+        "kubelet_volume_stats_capacity_bytes",
+        "process_start_time_seconds",
     ],
 )
-def test_the_server_node_registry_is_kept_once_across_the_two_jobs(
-    job, extra, name, kept
-):
-    """The apiserver job keeps `apiserver_` and `etcd_`, the server's kubelet the rest.
-
-    An agent node's kubelet carries no control-plane label, so it keeps its own `apiserver_`
-    client series.
-    """
-    assert _kept(job, {"__name__": name, **extra}) is kept, (
-        f"{name} on {job} with {extra or 'no node labels'} should be "
-        f"{'kept' if kept else 'dropped'}"
-    )
+def test_the_kubelet_job_keeps_the_server_nodes_whole_registry(name):
+    """No other job scrapes the process, so a family dropped here is stored nowhere."""
+    assert _kept("kubernetes-kubelet", {"__name__": name})

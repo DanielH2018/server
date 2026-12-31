@@ -55,7 +55,7 @@ Healthchecks.io when a DAG did not pass yesterday.
   rise from its last value before the day. It never uses PromQL's `increase()`, which drops every
   new session's first export. The series merge `without (instance)`, because a restarted collector
   re-exports each live session under a new `instance`. The baseline looks back eight days, past the
-  collector's 168h `metric_expiration`. A day loads only once Prometheus holds those eight days, so
+  collector's 25h `metric_expiration`. A day loads only once Prometheus holds those eight days, so
   the DAG backfills about two weeks, not three.
 - **`edge_daily_rollup`** loads `edge.counts_daily`: Traefik's requests per entrypoint and per route
   by status code, CrowdSec's scenario overflows, AppSec requests and blocks and the bouncer's LAPI

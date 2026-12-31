@@ -5,22 +5,11 @@ image_builder_builds:
   - image_builder_name: sonarr
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# The Sonarr image itself takes no automerge: renovate.json has a rule for the v5 beta channel.
-# Migrating state: Recreate plus a ReadWriteOnce config volume, so a bad image can migrate the
-# library database before the gate observes a fault. The sonarr-snapshot Job snapshots the claim
-# before each revision applies, so the operator can revert it. The linuxserver -lsNN scheme hides
-# a breaking bump as a routine patch bump.
 k8s_autodeploy: true
-k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the sonarr-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump. WEIGHED: sonarr also mounts media-data (shared RWX, not reverted); a revert rewinds import/rename history while the files stay where they were left, so it desyncs into duplicate-import attempts or a missed-file state, recoverable by a library rescan"
+k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the sonarr-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump. WEIGHED: sonarr also mounts media-data (shared RWX, not reverted); a revert rewinds import/rename history while the files stay where they were left, so it desyncs into duplicate-import attempts or a missed-file state, recoverable by a library rescan. The Sonarr image itself takes no automerge: renovate.json has a rule for the v5 beta channel"
 k8s_autodeploy_snapshot_pvcs: [sonarr-config]
-# Claims this role MOUNTS but does not revert — the WEIGHED clause in the reason above, stated
-# where a test can read it. media-data is rendered by k8s/media-volume, so no guard that reads
-# what this role creates can see the coupling.
-k8s_autodeploy_unreverted_claims: [media-data]
 
-# The config database
-# 85 M / 221 files. `longhorn`, not longhorn-nobackup: sonarr.db holds the library and the
+# The config database. `longhorn`, not longhorn-nobackup: sonarr.db holds the library and the
 # absolute root-folder paths — it is exactly the state worth snapshotting.
 sonarr_k8s_claim: sonarr-config
 # longhorn: backed up; excluding it would leave one frozen restore point.

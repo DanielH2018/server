@@ -166,7 +166,6 @@ TAG=etcd-restore-drill-vm
 # Two verdicts (drill, egress fence): the syslog tag is shared and a check file takes one verdict.
 CHECK_DRILL=etcd-restore-drill-vm
 CHECK_FENCE=etcd-restore-drill-egress-fence
-DEADLINE_S={{ checks["etcd-restore-drill-vm"].deadline_s }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 
 # DECIDED: a rehearsal writes no textfile verdict and no stamp. Both verdicts and the stamp answer
@@ -193,7 +192,7 @@ write_verdict() {
   local check="$1" status="$2" success=0
   [[ "${REHEARSE:-0}" == 1 ]] && return 0
   [[ "$status" == "up" ]] && success=1
-  write_check_textfile "$check" "$success" "$(date +%s)" "$DEADLINE_S" \
+  write_listed_check "$check" "$success" "$(date +%s)" \
     || {
       logger -t "$TAG" "textfile write to ${TEXTFILE_DIR} failed (${check} status=${status})"
       log "textfile write to ${TEXTFILE_DIR} failed (${check} status=${status})"
@@ -561,7 +560,7 @@ rehearse_suc() {
   [[ -d "$RH_REPO" && -d "$RH_RENDERED" ]] || fail "--repo and --rendered must name directories"
   local f
   for f in "$XML" "$BASE_IMAGE" "$SEED" "$GUEST_HOSTKEY_PUB" "$IDENTITY" "$SUC_HELPER" "$SUC_GUEST_SCRIPT"; do
-    [[ -r "$f" ]] || fail "$f missing — run /usr/lib/homelab/etcd-drill-prepare, or reinstall the host package for a script"
+    [[ -r "$f" ]] || fail "$f missing — reinstall homelab-daniel-server, then run etcd-drill-prepare"
   done
   command -v qemu-img >/dev/null || fail "qemu-img not on PATH"
   # The helper needs PyYAML, so it runs in the repo's environment, which rendering the bundle
@@ -773,7 +772,7 @@ main() {
 
   # Everything the guest will be handed must exist HERE first, so a gap fails before a guest is
   # built.
-  [[ -r "$XML" ]]              || fail "guest definition $XML missing — reinstall the host package"
+  [[ -r "$XML" ]]              || fail "guest definition $XML missing — reinstall homelab-daniel-server"
   [[ -r "$AGENT_XML" ]]        || fail "agent guest definition $AGENT_XML missing"
   [[ -r "$BASE_IMAGE" ]]       || fail "base image $BASE_IMAGE missing"
   [[ -r "$SEED" ]]             || fail "seed ISO $SEED missing"
@@ -781,7 +780,7 @@ main() {
   [[ -r "$IDENTITY" ]]         || fail "ssh identity $IDENTITY missing"
   [[ -r "$S3_ENV" ]]           || fail "R2 env $S3_ENV missing"
   [[ -r "$AGENT_ENV" ]]        || fail "$AGENT_ENV missing — is this host a k3s agent?"
-  [[ -x "$GUEST_RUN_SCRIPT" ]] || fail "drill script $GUEST_RUN_SCRIPT missing — reinstall the host package"
+  [[ -x "$GUEST_RUN_SCRIPT" ]] || fail "drill script $GUEST_RUN_SCRIPT missing — reinstall homelab-daniel-server"
   command -v k3s >/dev/null    || fail "k3s not on PATH"
   command -v qemu-img >/dev/null || fail "qemu-img not on PATH"
   # The port the drill serves the agent on is the drill script's own; sourcing it runs nothing.

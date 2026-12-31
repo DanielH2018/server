@@ -4,15 +4,11 @@ import os
 import re
 from pathlib import Path
 
+from _host_packages import installed_check_list
 from _helpers import REPO
 from lib.proc_testing import fake_bin, run, write_exec
 
 CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
-
-
-def deadline(script: str) -> str:
-    [found] = re.findall(r"^DEADLINE_S=(\d+)$", script, re.M)
-    return found
 
 
 def run_host_check(
@@ -35,6 +31,7 @@ def run_host_check(
             **os.environ,
             "HOMELAB_LIB_DIR": str(CHECK_LIB.parent),
             "TEXTFILE_DIR": str(textfile),
+            "CHECK_LIST": installed_check_list(tmp_path),
             **env,
         },
         stub_bin=fake_bin(tmp_path / "bin", **stubs),

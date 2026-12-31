@@ -47,7 +47,7 @@ def test_each_packaged_unit_names_its_packaged_sibling(package):
         assert "\nX-HomelabRerun=yes\n" in unit
         assert "OnFailure=" not in unit
         # Observability's host-checks rules read the textfile by its Ansible-era name.
-        assert f"write_check_textfile claude-{sync} 1 " in unit
+        assert f"write_listed_check claude-{sync} 1 " in unit
 
 
 def test_the_agents_worktree_sweep_runs_the_packaged_script_in_its_home_without_the_ping_key(
@@ -61,7 +61,7 @@ def test_the_agents_worktree_sweep_runs_the_packaged_script_in_its_home_without_
     assert "/usr/lib/homelab/worktree-sweep" in package.files
     assert "\nImportCredential=" not in unit
     assert "\nLoadCredential=" not in unit
-    assert "write_check_textfile claude-worktree-sweep 1 " in unit
+    assert "write_listed_check claude-worktree-sweep 1 " in unit
     assert "homelab-claude-worktree-sweep.timer" in manifest["enable_links"]
 
 

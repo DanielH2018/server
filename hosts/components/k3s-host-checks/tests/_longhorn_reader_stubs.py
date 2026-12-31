@@ -71,17 +71,29 @@ def etcd_snapshots_body(*entries: tuple[str, float, bool]) -> str:
 # `-P` keeps cwd off sys.path; a non-`__main__` run_name stops the entry line firing a clock-reading
 # run.
 _MAIN_WITH_NOW = (
-    "import runpy, sys; "
+    "import pathlib, runpy, sys; "
     "g = runpy.run_path(sys.argv[1], run_name='longhorn_backup_health'); "
-    "sys.exit(g['main'](now=float(sys.argv[2])))"
+    "out = pathlib.Path(sys.argv[2]); "
+    "sys.exit(g['main'](out / 'causes', out / 'metrics', now=float(sys.argv[3])))"
 )
 
 
-def reader_argv(now: float | None = None) -> list[str]:
-    """The subprocess argv that runs the reader — bare, or through main(now=...)."""
+def reader_argv(out: Path, now: float | None = None) -> list[str]:
+    """The subprocess argv that runs the reader — bare, or through main(now=...).
+
+    The reader writes its two files, `causes` and `metrics`, into the directory `out`.
+    """
     if now is None:
-        return [sys.executable, str(READER)]
-    return [sys.executable, "-P", "-c", _MAIN_WITH_NOW, str(READER), repr(now)]
+        return [sys.executable, str(READER), str(out / "causes"), str(out / "metrics")]
+    return [
+        sys.executable,
+        "-P",
+        "-c",
+        _MAIN_WITH_NOW,
+        str(READER),
+        str(out),
+        repr(now),
+    ]
 
 
 # Cluster object lists the stub kubectls answer, driven by STUB_* env knobs so one test flips the
@@ -317,35 +329,37 @@ sys.stdout.write(body)
 def run_reader(
     tmp_path: Path, stub: Path | None = None, now: float = NOW, **env_overrides: str
 ) -> str:
-    """Run the reader through main(now=...) and return its stdout.
+    """Run the reader through main(now=...); return its log, then its verdict as the last line.
 
     `stub` defaults to the green-path kubectl with a one-minute-old backup of each volume, so a
     test names only the knob it turns.
     """
     stub = stub or _green_path_stub_kubectl(tmp_path, _rfc3339(NOW - 60))
     proc = subprocess.run(
-        reader_argv(now=now),
+        reader_argv(tmp_path, now=now),
         capture_output=True,
         text=True,
         env=_reader_env(tmp_path, LONGHORN_BACKUP_KUBECTL=str(stub), **env_overrides),
         timeout=30,
     )
     assert proc.returncode == 0, proc.stderr
-    return proc.stdout
+    assert len(proc.stdout.splitlines()) == 1, proc.stdout
+    return proc.stderr + proc.stdout
 
 
-def verdict(stdout: str) -> str:
-    """The reader's `up|down<TAB>msg` line: the last line of its stdout."""
-    return stdout.splitlines()[-1]
+def verdict(out: str) -> str:
+    """The reader's `up|down<TAB>msg` line."""
+    return out.splitlines()[-1]
 
 
-def logged(stdout: str) -> str:
-    """The messages of the reader's `log<TAB>` lines, one per line, as the wrapper writes them."""
-    return "\n".join(
-        line.removeprefix("log\t")
-        for line in stdout.splitlines()
-        if line.startswith("log\t")
-    )
+def logged(out: str) -> str:
+    """What the reader logged ahead of its verdict."""
+    return "\n".join(out.splitlines()[:-1])
+
+
+def causes(tmp_path: Path) -> list[str]:
+    """The problem classes the last `run_reader` in `tmp_path` named."""
+    return (tmp_path / "causes").read_text().split()
 
 
 def _grace_pair_stub_kubectl(

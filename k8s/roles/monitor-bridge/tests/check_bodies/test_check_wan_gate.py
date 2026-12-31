@@ -5,7 +5,10 @@ narrow: down only when EVERY endpoint fails, and the dependents named in the tab
 gate does to them is `test_check.py`.
 """
 
+from dataclasses import replace
+
 import checks.wan
+from _fake_sources import FakeSources
 from bridge.config_io import WAN_PROBE_DEFAULT
 
 
@@ -56,3 +59,10 @@ def test_the_default_endpoints_are_hostnames_not_addresses():
     for url in WAN_PROBE_DEFAULT.split(","):
         host = url.split("/")[2]
         assert not host.replace(".", "").isdigit(), host
+
+
+def test_the_gate_fetches_its_urls_through_sources(cfg):
+    cfg = replace(cfg, WAN_PROBE_URLS=("https://one.test/", "https://two.test/"))
+    src = FakeSources(get_bytes=lambda url: b"")
+    assert checks.wan.check_wan_reachable(cfg, src)[0]
+    assert src.queries("get_bytes") == ["https://one.test/"]

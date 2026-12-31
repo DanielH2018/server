@@ -22,9 +22,10 @@ netpol-baseline Loki policy and the claim.
 - **Must sort AFTER `loki-homelab`**: `depends_on: [loki-homelab]` on the `containers_list`
   entry, pinned by
   `tests/deploy/test_k8s_toposort.py::test_documented_pairwise_ordering_survives_an_adversarial_list`.
-- **Scraped by:** observability prometheus, `job_name: valheim-stats`.
-  The job renders from the `metrics` item on this role's `containers_list` entry, which is
-  where `:9420` is defined; the Deployment and Service read it back through `metrics_port`.
+- **Scraped by:** observability prometheus, `job_name: valheim-stats`, which finds the pod by its
+  `app` label, so the role has no Service. The `port` of this role's `containers_list` entry is
+  where `:9420` is defined; the Deployment and the scrape job both read it
+  (`tests/k8s/workloads/test_scrape_jobs_derive_from_containers_list.py::test_a_pod_discovered_job_and_its_exporter_read_one_port`).
   The script reads `METRICS_PORT` with no default, so the port has no second copy.
 - Stock `python` (`k8s_python_image`), not an `image-builder` build: the script and `stats_lib.py` are
   pure stdlib, so a build would add a layer and change nothing that runs.
@@ -44,9 +45,8 @@ netpol-baseline Loki policy and the claim.
   deploy.local's Games panel starts and stops the exporter with its server, from the
   `game_servers` registry in `estate/vars.yml` (ADR-0033). The claim stays, so the totals
   survive a stopped window and miss only what the server did not log, or logged more than
-  `BACKFILL_DAYS` before the start. The scrape job renders
-  either way, and `ScrapeTargetDown` mutes that job while kube-state-metrics reads 0 replicas,
-  because a Service with no endpoint reads `up == 0`.
+  `BACKFILL_DAYS` before the start. A stopped exporter has no pod, so Prometheus has no
+  target for it and no alert fires.
 - **Reads:** `{container="valheim"}` from `loki-homelab`. **Dashboard:**
   `Apps/valheim-player-stats.json` → "Valheim — Player Stats".
 - **Storage:** `valheim-stats-data` (`longhorn`, **backed up**), a `k8s_claims` entry

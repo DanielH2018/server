@@ -212,7 +212,7 @@ def target_problems() -> list[str]:
     """hooklib's scrape-target lines, bound to this file's `_run` and REPO."""
     if service_lines is None:
         return []
-    return service_lines.target_problems(_run, REPO)
+    return service_lines.target_problems(_run)
 
 
 def master_moved_problems(git: GitRunner | None = None) -> list[str]:

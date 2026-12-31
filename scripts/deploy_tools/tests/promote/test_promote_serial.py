@@ -9,7 +9,7 @@ Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_serial.py
 import dataclasses
 
 import pytest
-from _promote_fakes import CONTEXT, NOW, World, bundle_files
+from _promote_fakes import CONTEXT, NOW, World, bundle_files, digest_of
 from hypothesis import given
 from hypothesis import strategies as st
 from test_promote_decide_verification import Clock
@@ -57,7 +57,7 @@ class Master:
         )
 
     def fail(self, sha: str) -> None:
-        """The state after `sha` failed, `prod` was reset and the operator cleared the hold."""
+        """The state after `sha` failed its promotion and the operator cleared the hold."""
         self.world.transport.statuses[sha] = {VERDICT_STATUS_CONTEXT: "failure"}
 
     def settle(self, sha: str) -> None:
@@ -164,6 +164,17 @@ def test_after_a_failed_promotion_the_newest_commit_deploys(master, kind):
     assert master.decide().target == fix
 
 
+def test_after_a_failed_commit_stays_on_prod_the_newest_commit_deploys(master):
+    broken, unrelated, fix = master.ordinary(), master.serial(), master.ordinary()
+    for sha in (broken, unrelated, fix):
+        master.publish(sha)
+    master.world.set_prod(broken)
+    master.world.transport.tags["held"] = digest_of(broken)
+    assert master.decide().target == unrelated
+    master.fail(broken)
+    assert master.decide().target == fix
+
+
 def test_a_failed_serial_commit_with_no_fix_yet_deploys_again(master):
     broken = master.serial()
     master.publish(broken)
@@ -190,7 +201,7 @@ def test_with_every_commit_ready_no_serial_commit_shares_a_promotion(kinds):
         order = [
             c
             for g in serial.groups(
-                pending[::-1], paths.__getitem__, lambda commit: False
+                "prod", pending[::-1], paths.__getitem__, lambda commit: False
             )
             for c in g
         ]
@@ -203,10 +214,12 @@ def test_with_every_commit_ready_no_serial_commit_shares_a_promotion(kinds):
 
 
 @given(st.lists(st.booleans(), min_size=1, max_size=12), st.data())
-def test_a_range_that_holds_a_failed_commit_is_tried_newest_first(kinds, data):
+def test_a_range_with_a_failed_commit_in_it_or_on_prod_is_tried_newest_first(
+    kinds, data
+):
     paths = {f"c{n}": [SERVICES if alone else "a.py"] for n, alone in enumerate(kinds)}
     newest_first = tuple(paths)[::-1]
-    broken = data.draw(st.sampled_from(newest_first))
-    assert serial.groups(newest_first, paths.__getitem__, broken.__eq__) == (
+    broken = data.draw(st.sampled_from(("prod", *newest_first)))
+    assert serial.groups("prod", newest_first, paths.__getitem__, broken.__eq__) == (
         newest_first,
     )

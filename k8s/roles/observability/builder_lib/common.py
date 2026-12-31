@@ -1,4 +1,4 @@
-"""The shapes observability's workloads share: metadata, ConfigMaps, checksums, RBAC and doors."""
+"""The shapes observability's workloads share: metadata, ConfigMaps, checksums and doors."""
 
 import hashlib
 import textwrap
@@ -7,8 +7,6 @@ from collections.abc import Sequence
 from renderer.builders import edge, workload
 from renderer.builders.payload import public_payload
 from renderer.builders.role import Context, Manifest
-
-RBAC = "rbac.authorization.k8s.io"
 
 
 def _metadata(ctx: Context, name: str) -> Manifest:
@@ -101,34 +99,6 @@ def _pinned_service(
             ],
         },
     }
-
-
-def _rbac(ctx: Context, name: str, rules: list[Manifest]) -> list[Manifest]:
-    """A ServiceAccount whose token mounts, and its cluster-wide read grant."""
-    namespace = ctx["k8s_observability_namespace"]
-    return [
-        {
-            "apiVersion": "v1",
-            "kind": "ServiceAccount",
-            "metadata": _metadata(ctx, name),
-            "automountServiceAccountToken": True,
-        },
-        {
-            "apiVersion": f"{RBAC}/v1",
-            "kind": "ClusterRole",
-            "metadata": {"name": name},
-            "rules": rules,
-        },
-        {
-            "apiVersion": f"{RBAC}/v1",
-            "kind": "ClusterRoleBinding",
-            "metadata": {"name": name},
-            "roleRef": {"apiGroup": RBAC, "kind": "ClusterRole", "name": name},
-            "subjects": [
-                {"kind": "ServiceAccount", "name": name, "namespace": namespace}
-            ],
-        },
-    ]
 
 
 def _lan_door(ctx: Context, name: str, match: str, service: str, port: int) -> Manifest:

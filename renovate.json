@@ -39,10 +39,10 @@
     ]
   },
   "lockFileMaintenance": {
-    "description": "pyproject.toml uses unbounded ranges, so Renovate sees nothing to bump while uv.lock stays frozen. A daily lock refresh PR reuses the open one. NO automerge, because a refresh can contain major jumps.",
+    "description": "pyproject.toml uses unbounded ranges, so Renovate sees nothing to bump while uv.lock stays frozen. One lock refresh PR opens a week, and a later refresh reuses it while it is open. A security alert still opens its own PR at any hour, for a package that only uv.lock names too. DECIDED: weekly, not daily (operator, 2026-12-31). NO automerge, because a refresh can contain major jumps.",
     "enabled": true,
     "schedule": [
-      "before 6am"
+      "before 6am on tuesday"
     ]
   },
   "customManagers": [
@@ -294,12 +294,12 @@
     },
     {
       "customType": "regex",
-      "description": "The fuzzball package both n8n images install: `npm install -g fuzzball@X.Y.Z` (#2213) and `pnpm add fuzzball@X.Y.Z` (#5391). The built-in npm manager reads package.json only, so one regex manager over both files moves both pins in one PR.",
+      "description": "The fuzzball package the n8n runners image installs: `pnpm add fuzzball@X.Y.Z` (#5391). The built-in npm manager reads package.json only, so a regex manager reads the Dockerfile line.",
       "managerFilePatterns": [
-        "/(^|/)k8s/roles/n8n/templates/Dockerfile(-runners)?\\.j2$/"
+        "/(^|/)k8s/roles/n8n/templates/Dockerfile-runners\\.j2$/"
       ],
       "matchStrings": [
-        "(?:npm install -g|pnpm add) fuzzball@(?<currentValue>[\\d.]+)"
+        "pnpm add fuzzball@(?<currentValue>[\\d.]+)"
       ],
       "depNameTemplate": "fuzzball",
       "datasourceTemplate": "npm"
@@ -492,13 +492,16 @@
       "pinDigests": false
     },
     {
-      "description": "Digest bumps on the k8s plane automerge after a 3-day soak, because about half the `*_image` pins sit on a digest and 20 on a mutable tag where only a digest bump can be offered. The denylist (`k8s_autodeploy`) is the safety boundary, and tests/deploy/test_channel_tag_digest_pins_stay_off_autodeploy.py holds the DECIDED marker for channel-tag pins (#1524). pinDigest sits beside digest (#2481), because it changes no content. A digest with no timestamp (GHCR, lscr.io, channel tags) cannot be aged, so `timestamp-optional` raises it unsoaked and `promote`'s verification is its only check (#3368). ENFORCED: the `no-timestamp-` rows of scripts/tests/test_renovate_package_rules.py.",
+      "description": "Digest bumps on the k8s plane automerge after a 3-day soak, because about half the `*_image` pins sit on a digest and 20 on a mutable tag where only a digest bump can be offered. The denylist (`k8s_autodeploy`) is the safety boundary, and tests/deploy/test_channel_tag_digest_pins_stay_off_autodeploy.py holds the DECIDED marker for channel-tag pins (#1524). pinDigest sits beside digest (#2481), because it changes no content. A digest with no timestamp (GHCR, lscr.io, channel tags) cannot be aged, so `timestamp-optional` raises it unsoaked and `promote`'s verification is its only check (#3368). ENFORCED: the `no-timestamp-` rows of scripts/tests/test_renovate_package_rules.py. `n8nio/n8n` stays out: its runners are a `FROM` pin this rule does not match, and the two must open in one PR.",
       "matchManagers": [
         "custom.regex"
       ],
       "matchFileNames": [
         "k8s/roles/**",
         "k8s/vars.yml"
+      ],
+      "matchPackageNames": [
+        "!n8nio/n8n"
       ],
       "matchUpdateTypes": [
         "digest",
@@ -969,7 +972,7 @@
       "automerge": false
     },
     {
-      "description": "code-server's build pins: the venv's pip packages, the Claude Code CLI on npm and the Node.js release (#2149). One group, no automerge, with the `k8s_autodeploy: false` marker that keeps the unattended renovate_agent off the PR (#1963). A node bump finishes with `code_server_k8s_node_sha256`. Every CLI bump (#4584) must also move the `Anthropic.claude-code` entry of `code_server_k8s_extensions`, which Renovate cannot do, and `test_the_cli_is_pinned_to_the_extension_release` fails the PR until someone does. The finish is to set that entry's version and its `linux-x64` URL, then run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[Anthropic.claude-code]'`. The group name carries this finish because it reaches the PR title (#4559), so do not rename it.",
+      "description": "code-server's build pins: the venv's pip packages, the Claude Code CLI on npm and the Node.js release (#2149). One group, no automerge, with the `k8s_autodeploy: false` marker that keeps the unattended renovate_agent off the PR (#1963). A node bump finishes with `code_server_k8s_node_sha256`. Every CLI bump (#4584) must also move the `Anthropic.claude-code` entry of `code_server_k8s_extensions`, which Renovate cannot do, and `test_the_cli_is_pinned_to_the_extension_release` fails the PR until someone does. The finish is to set that entry's version and its `linux-x64` URL, then run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[Anthropic.claude-code]'`. The group name carries this finish because it reaches the PR title (#4559), so do not rename it. DECIDED: one PR a month, because the operator rarely uses these tools (operator, 2026-12-31). A security alert for a pip or npm pin still opens a PR at any hour; Node, Rust and CodeLLDB have no alert.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -985,7 +988,7 @@
       ],
       "groupName": "code-server build pins (manual — built image, move Anthropic.claude-code with the CLI, finish code_server_k8s_node_sha256 on a node bump and asset_pins.py --refresh rust-lang/rust on a rust bump; k8s_autodeploy: false)",
       "schedule": [
-        "before 6am on tuesday"
+        "before 6am on the first day of the month"
       ],
       "prBodyNotes": [
         "If this PR bumps `@anthropic-ai/claude-code`, finish the `Anthropic.claude-code` entry of `code_server_k8s_extensions` in `k8s/roles/code-server/defaults/main.yml` in the same PR: set its version and both version strings in its `linux-x64` URL, then run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[Anthropic.claude-code]'`, which rewrites the sha256 of the decoded VSIX. Renovate has no datasource for the extension, so `test_the_cli_is_pinned_to_the_extension_release` stays red until both move together.",
@@ -1049,7 +1052,7 @@
       "automerge": false
     },
     {
-      "description": "n8n and its task runners are pinned twice, in k8s/roles/n8n/templates/Dockerfile.j2 and Dockerfile-runners.j2, and must move in lockstep, because a split fails every Code-node workflow at runtime. One group means one PR. NO automerge: these are built images with `k8s_autodeploy: false`. Both FROMs pin the `stable` channel tag with a digest, so a diff shows no version and PR #1440 proposed a downgrade through nine green checks (#1493). THE MANUAL HALF: resolve each new digest to its `org.opencontainers.image.version` label and append a row to k8s/roles/n8n/base-pin-history.tsv, which scripts/tests/test_renovate_dockerfiles.py requires.",
+      "description": "n8n and its task runners are pinned twice, in `n8n_k8s_image` (k8s/roles/n8n/defaults/main.yml) and in the FROM of k8s/roles/n8n/templates/Dockerfile-runners.j2, and must move in lockstep, because a split fails every Code-node workflow at runtime. One group means one PR. NO automerge: n8n is `k8s_autodeploy: false`. Both pins name the `stable` channel tag with a digest, so a diff shows no version and PR #1440 proposed a downgrade through nine green checks (#1493). THE MANUAL HALF: resolve each new digest to its `org.opencontainers.image.version` label and append a row to k8s/roles/n8n/base-pin-history.tsv, which scripts/tests/test_renovate_dockerfiles.py requires.",
       "matchDatasources": [
         "docker"
       ],
@@ -1064,12 +1067,12 @@
       "automerge": false
     },
     {
-      "description": "fuzzball, the one npm package the n8n image installs (#2213). Its own group, because a base digest bump carries the base-pin-history.tsv finish and a fuzzball bump does not. NO automerge, and the `k8s_autodeploy: false` marker follows the build coupling onto n8n (#1963).",
+      "description": "fuzzball, the one npm package the n8n runners image installs (#2213). Its own group, because a base digest bump carries the base-pin-history.tsv finish and a fuzzball bump does not. NO automerge, and the `k8s_autodeploy: false` marker follows the build coupling onto n8n (#1963).",
       "matchManagers": [
         "custom.regex"
       ],
       "matchFileNames": [
-        "k8s/roles/n8n/templates/Dockerfile.j2"
+        "k8s/roles/n8n/templates/Dockerfile-runners.j2"
       ],
       "matchDatasources": [
         "npm"

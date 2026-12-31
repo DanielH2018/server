@@ -11,6 +11,7 @@ import os
 
 import pytest
 import wifi_standby
+from _host_packages import installed_check_list
 from _shell_render import rendered_shell_text
 from lib.proc_testing import run, write_exec
 from lib.repo_paths import REPO
@@ -96,6 +97,7 @@ def test_the_verdict_is_the_helpers_exit_and_the_unit_still_succeeds(
             **os.environ,
             "HOMELAB_LIB_DIR": str(lib),
             "TEXTFILE_DIR": str(textfile),
+            "CHECK_LIST": installed_check_list(tmp_path),
         },
         check=False,
     )
