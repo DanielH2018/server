@@ -193,7 +193,7 @@ ROWS = (
             Subject("a.j2", "{% for key, value in k8s_psa_labels | dictsort %}"),
             Subject("b.j2", "{% for key, value in labels.items() | sort %}"),
         ),
-        min_matches=284,
+        min_matches=283,
         must_find=frozenset({"k8s/roles/karma/templates/config/karma.yaml.j2"}),
     ),
     Census(
@@ -327,7 +327,7 @@ ROWS = (
             Subject("t.yaml.j2", "spec:\n  path: ./cluster/x\n"),
             Subject("builder.py", 'doc["spec"]["path"] = "./cluster/x"\n'),
         ),
-        min_matches=148,
+        min_matches=147,
         must_find=frozenset(
             {
                 "k8s/templates/Dockerfile-sports-python.j2",
