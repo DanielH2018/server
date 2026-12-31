@@ -276,7 +276,10 @@ def api_deployment(ctx: Context) -> Manifest:
         },
     )
     init = _wait_for_migrations(ctx)
-    return _platform_deployment(ctx, "RollingUpdate", [init], container)
+    deployment = _platform_deployment(ctx, "RollingUpdate", [init], container)
+    # Named, because a missing key leaves the live Deployment on the account it had before.
+    deployment["spec"]["template"]["spec"]["serviceAccountName"] = "default"
+    return deployment
 
 
 def scheduler_deployment(ctx: Context, health_port: int) -> Manifest:
