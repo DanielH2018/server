@@ -145,7 +145,7 @@ tests:
         values: '1x30'
       - series: 'kube_deployment_status_replicas_available{namespace="homelab", deployment="traefik"}'
         values: '1x30'
-      - series: 'cs_lapi_bouncer_requests_total{job="crowdsec", bouncer="k8straefik@10.42.0.156", method="GET", route="/v1/decisions/stream"}'
+      - series: 'cs_lapi_bouncer_requests_total{job="crowdsec", bouncer="k8straefik_0a1b2c3d@10.42.0.156", method="GET", route="/v1/decisions/stream"}'
         values: '1+1x10 11x20'
       - series: 'cs_lapi_bouncer_requests_total{job="crowdsec", bouncer="other@10.42.0.9", method="GET", route="/v1/decisions/stream"}'
         values: '1+1x30'

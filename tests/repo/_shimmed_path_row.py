@@ -119,10 +119,6 @@ SHIMMED_PATHS = Census(
             "the shim only exports the command; the reader runs it, and every test that runs "
             "the reader passes `LONGHORN_BACKUP_KUBECTL` a stub"
         ),
-        "k8s/roles/crowdsec/builder_lib/engine.py": (
-            "a builder source: `/usr/bin/kubectl` is a file the `jobs-kubectl` init container "
-            "copies out of its image, and no test runs the builder's commands"
-        ),
         "k8s/roles/system-upgrade/builder.py": (
             "a builder source: `/usr/local/bin/k3s` is the node's binary a verify Job mounts "
             "by hostPath to hash it, and no test runs the builder's commands"

@@ -4,7 +4,7 @@
 #
 # The sidecar's series carry the labels the live scrape gives them: job `crowdsec-jobs`, instance
 # crowdsec.homelab.svc:9182 and a `check` label per job, with the deadline each job exports (three
-# periods: 900s for the 5-minute jobs, 2700s for AppSec). A timestamp written `0+60x20` equals the
+# periods: 900s for the 5-minute home allowlist). A timestamp written `0+60x20` equals the
 # evaluation time in seconds, so the job is fresh. configarr's Job series come from the
 # kube-state-metrics job, under the Job names the live cluster gives them. Each
 # firing case also asserts the evaluation just short of the `for:` hold, so a shortened hold
@@ -15,18 +15,6 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
-      - series: homelab_check_success{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-remote-allowlist"}
-        values: '0x20'
-      - series: homelab_check_last_run_timestamp_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-remote-allowlist"}
-        values: 0+60x20
-      - series: homelab_check_deadline_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-remote-allowlist"}
-        values: 900x200
-      - series: homelab_check_success{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-appsec-verify"}
-        values: '0x20'
-      - series: homelab_check_last_run_timestamp_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-appsec-verify"}
-        values: 0+60x20
-      - series: homelab_check_deadline_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-appsec-verify"}
-        values: 2700x200
       - series: homelab_check_success{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-home-allowlist"}
         values: '0x20'
       - series: homelab_check_last_run_timestamp_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-home-allowlist"}
@@ -34,38 +22,6 @@ tests:
       - series: homelab_check_deadline_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-home-allowlist"}
         values: 900x200
     alert_rule_test:
-      - eval_time: 5m
-        alertname: CrowdSecRemoteAllowlistFailed
-        exp_alerts:
-          - exp_labels:
-              job: crowdsec-jobs
-              instance: crowdsec.homelab.svc:9182
-              check: crowdsec-remote-allowlist
-              severity: warning
-              service: crowdsec
-            exp_annotations:
-              summary: 'crowdsec: the remote allowlist job failed its last run.'
-              description: 'The crowdsec-jobs remote allowlist run failed, so a new VPN exit
-                or phone address is not exempt from CrowdSec bans. Causes: `kubectl` or `cscli` failing,
-                no router carrying the authelia middleware, or the list at its cap. Read the crowdsec-remote-allowlist
-                lines in the crowdsec-jobs container log.'
-      - eval_time: 5m
-        alertname: CrowdSecAppSecVerifyFailed
-        exp_alerts:
-          - exp_labels:
-              job: crowdsec-jobs
-              instance: crowdsec.homelab.svc:9182
-              check: crowdsec-appsec-verify
-              severity: critical
-              service: crowdsec
-            exp_annotations:
-              summary: 'crowdsec: the engine has no enabled AppSec configuration or rule.'
-              description: >-
-                Run `cscli appsec-configs list` in the crowdsec pod, and read the
-                crowdsec-appsec-verify lines in the crowdsec-jobs container log. No appsec-config or
-                appsec-rule is enabled, so the inline WAF is not loaded and the edge is
-                ban-list-only.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecappsecverifyfailed
       - eval_time: 5m
         alertname: CrowdSecHomeAllowlistFailed
         exp_alerts:
@@ -86,18 +42,6 @@ tests:
         exp_alerts: []
   - interval: 1m
     input_series:
-      - series: homelab_check_success{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-remote-allowlist"}
-        values: 1x20
-      - series: homelab_check_last_run_timestamp_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-remote-allowlist"}
-        values: 0+60x20
-      - series: homelab_check_deadline_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-remote-allowlist"}
-        values: 900x200
-      - series: homelab_check_success{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-appsec-verify"}
-        values: 1x20
-      - series: homelab_check_last_run_timestamp_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-appsec-verify"}
-        values: 0+60x20
-      - series: homelab_check_deadline_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-appsec-verify"}
-        values: 2700x200
       - series: homelab_check_success{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-home-allowlist"}
         values: 1x20
       - series: homelab_check_last_run_timestamp_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-home-allowlist"}
@@ -106,12 +50,6 @@ tests:
         values: 900x200
     alert_rule_test:
       - eval_time: 10m
-        alertname: CrowdSecRemoteAllowlistFailed
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: CrowdSecAppSecVerifyFailed
-        exp_alerts: []
-      - eval_time: 10m
         alertname: CrowdSecHomeAllowlistFailed
         exp_alerts: []
       - eval_time: 10m
@@ -119,18 +57,6 @@ tests:
         exp_alerts: []
   - interval: 1m
     input_series:
-      - series: homelab_check_success{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-remote-allowlist"}
-        values: 1x60
-      - series: homelab_check_last_run_timestamp_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-remote-allowlist"}
-        values: '0x60'
-      - series: homelab_check_deadline_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-remote-allowlist"}
-        values: 900x200
-      - series: homelab_check_success{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-appsec-verify"}
-        values: 1x60
-      - series: homelab_check_last_run_timestamp_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-appsec-verify"}
-        values: '0x60'
-      - series: homelab_check_deadline_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-appsec-verify"}
-        values: 2700x200
       - series: homelab_check_success{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-home-allowlist"}
         values: 1x60
       - series: homelab_check_last_run_timestamp_seconds{job="crowdsec-jobs",instance="crowdsec.homelab.svc:9182",check="crowdsec-home-allowlist"}
@@ -158,96 +84,6 @@ tests:
                 so the sidecar's scheduler is hung or the job is skipped at every slot. Read the crowdsec-jobs
                 container log in the crowdsec pod.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecjobstale
-          - exp_labels:
-              job: crowdsec-jobs
-              instance: crowdsec.homelab.svc:9182
-              check: crowdsec-remote-allowlist
-              severity: critical
-              service: crowdsec
-            exp_annotations:
-              summary: >-
-                crowdsec: the crowdsec-jobs sidecar has not finished a crowdsec-remote-allowlist run
-                in time.
-              description: The crowdsec-remote-allowlist job has not ended a run within three of its periods,
-                so the sidecar's scheduler is hung or the job is skipped at every slot. Read the crowdsec-jobs
-                container log in the crowdsec pod.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecjobstale
-      - eval_time: 49m
-        alertname: CrowdSecJobStale
-        exp_alerts:
-          - exp_labels:
-              job: crowdsec-jobs
-              instance: crowdsec.homelab.svc:9182
-              check: crowdsec-home-allowlist
-              severity: critical
-              service: crowdsec
-            exp_annotations:
-              summary: >-
-                crowdsec: the crowdsec-jobs sidecar has not finished a crowdsec-home-allowlist run
-                in time.
-              description: The crowdsec-home-allowlist job has not ended a run within three of its periods,
-                so the sidecar's scheduler is hung or the job is skipped at every slot. Read the crowdsec-jobs
-                container log in the crowdsec pod.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecjobstale
-          - exp_labels:
-              job: crowdsec-jobs
-              instance: crowdsec.homelab.svc:9182
-              check: crowdsec-remote-allowlist
-              severity: critical
-              service: crowdsec
-            exp_annotations:
-              summary: >-
-                crowdsec: the crowdsec-jobs sidecar has not finished a crowdsec-remote-allowlist run
-                in time.
-              description: The crowdsec-remote-allowlist job has not ended a run within three of its periods,
-                so the sidecar's scheduler is hung or the job is skipped at every slot. Read the crowdsec-jobs
-                container log in the crowdsec pod.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecjobstale
-      - eval_time: 51m
-        alertname: CrowdSecJobStale
-        exp_alerts:
-          - exp_labels:
-              job: crowdsec-jobs
-              instance: crowdsec.homelab.svc:9182
-              check: crowdsec-appsec-verify
-              severity: critical
-              service: crowdsec
-            exp_annotations:
-              summary: >-
-                crowdsec: the crowdsec-jobs sidecar has not finished a crowdsec-appsec-verify run in
-                time.
-              description: The crowdsec-appsec-verify job has not ended a run within three of its periods,
-                so the sidecar's scheduler is hung or the job is skipped at every slot. Read the crowdsec-jobs
-                container log in the crowdsec pod.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecjobstale
-          - exp_labels:
-              job: crowdsec-jobs
-              instance: crowdsec.homelab.svc:9182
-              check: crowdsec-home-allowlist
-              severity: critical
-              service: crowdsec
-            exp_annotations:
-              summary: >-
-                crowdsec: the crowdsec-jobs sidecar has not finished a crowdsec-home-allowlist run
-                in time.
-              description: The crowdsec-home-allowlist job has not ended a run within three of its periods,
-                so the sidecar's scheduler is hung or the job is skipped at every slot. Read the crowdsec-jobs
-                container log in the crowdsec pod.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecjobstale
-          - exp_labels:
-              job: crowdsec-jobs
-              instance: crowdsec.homelab.svc:9182
-              check: crowdsec-remote-allowlist
-              severity: critical
-              service: crowdsec
-            exp_annotations:
-              summary: >-
-                crowdsec: the crowdsec-jobs sidecar has not finished a crowdsec-remote-allowlist run
-                in time.
-              description: The crowdsec-remote-allowlist job has not ended a run within three of its periods,
-                so the sidecar's scheduler is hung or the job is skipped at every slot. Read the crowdsec-jobs
-                container log in the crowdsec pod.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecjobstale
   - interval: 1m
     input_series: []
     alert_rule_test:
@@ -264,8 +100,8 @@ tests:
             exp_annotations:
               summary: 'crowdsec: Prometheus has no crowdsec-jobs scrape job.'
               description: No up{job="crowdsec-jobs"} series has existed for 10 minutes, so the job is
-                gone from prometheus.yml and the three crowdsec sidecar verdicts are UNMONITORED, which
-                is not the same as healthy.
+                gone from prometheus.yml and the home allowlist verdict is UNMONITORED, which is not the
+                same as healthy.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecjobsexporterabsent
       - eval_time: 11m
         alertname: CrowdSecJobStale
@@ -428,4 +264,105 @@ tests:
     alert_rule_test:
       - eval_time: 50m
         alertname: ConfigarrSyncStale
+        exp_alerts: []
+  # Traffic, and both counters follow it: quiet.
+  - interval: 1m
+    input_series:
+      - series: up{job="crowdsec",instance="crowdsec.homelab.svc:6060"}
+        values: 1x1700
+      - series: up{job="crowdsec-traefik-agent",instance="10.42.0.9:6060"}
+        values: 1x1700
+      - series: traefik_entrypoint_requests_total{job="traefik-k8s",instance="traefik-metrics.homelab.svc:8080",entrypoint="https",code="200"}
+        values: 0+10x200
+      - series: cs_parser_hits_ok_total{job="crowdsec-traefik-agent",instance="10.42.0.9:6060"}
+        values: 0+10x200
+      - series: cs_appsec_reqs_total{job="crowdsec",instance="crowdsec.homelab.svc:6060"}
+        values: 0+10x200
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: CrowdSecNotWatching
+        exp_alerts: []
+  # Traffic, and neither counter exists: both arms fire, past the hold.
+  - interval: 1m
+    input_series:
+      - series: up{job="crowdsec",instance="crowdsec.homelab.svc:6060"}
+        values: 1x1700
+      - series: up{job="crowdsec-traefik-agent",instance="10.42.0.9:6060"}
+        values: 1x1700
+      - series: traefik_entrypoint_requests_total{job="traefik-k8s",instance="traefik-metrics.homelab.svc:8080",entrypoint="https",code="200"}
+        values: 0+10x200
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CrowdSecNotWatching
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: CrowdSecNotWatching
+        exp_alerts:
+          - exp_labels:
+              part: log reader
+              severity: warning
+              service: crowdsec
+            exp_annotations:
+              summary: 'crowdsec: the log reader is receiving nothing.'
+              description: >-
+                CrowdSec runs, but its log reader is receiving next to nothing. Read the `crowdsec` and
+                `traefik` pod logs.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecnotwatching
+          - exp_labels:
+              part: web filter
+              severity: warning
+              service: crowdsec
+            exp_annotations:
+              summary: 'crowdsec: the web filter is receiving nothing.'
+              description: >-
+                CrowdSec runs, but its web filter is receiving next to nothing. Read the `crowdsec` and
+                `traefik` pod logs.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecnotwatching
+  # A dead scrape is ScrapeTargetDown's.
+  - interval: 1m
+    input_series:
+      - series: up{job="crowdsec",instance="crowdsec.homelab.svc:6060"}
+        values: 1x200
+      - series: up{job="crowdsec-traefik-agent",instance="10.42.0.9:6060"}
+        values: 0x200
+      - series: traefik_entrypoint_requests_total{job="traefik-k8s",instance="traefik-metrics.homelab.svc:8080",entrypoint="https",code="200"}
+        values: 0+10x200
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: CrowdSecNotWatching
+        exp_alerts: []
+  # The community list's last pull is over a day old.
+  - interval: 1m
+    input_series:
+      - series: cs_capi_last_pull_timestamp{job="crowdsec",instance="crowdsec.homelab.svc:6060"}
+        values: 60x1700
+      - series: cs_capi_last_pull_timestamp{job="crowdsec-traefik-agent",instance="10.42.0.9:6060"}
+        values: 0x1700
+    alert_rule_test:
+      - eval_time: 23h
+        alertname: CrowdSecNotWatching
+        exp_alerts: []
+      - eval_time: 25h
+        alertname: CrowdSecNotWatching
+        exp_alerts:
+          - exp_labels:
+              job: crowdsec
+              instance: crowdsec.homelab.svc:6060
+              part: community list
+              severity: warning
+              service: crowdsec
+            exp_annotations:
+              summary: 'crowdsec: the community list is receiving nothing.'
+              description: >-
+                CrowdSec runs, but its community list is receiving next to nothing. Read the `crowdsec` and
+                `traefik` pod logs.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecnotwatching
+  # A restart zeroes the pull time until the next pull, which the day's maximum rides out.
+  - interval: 1m
+    input_series:
+      - series: cs_capi_last_pull_timestamp{job="crowdsec",instance="crowdsec.homelab.svc:6060"}
+        values: 100000x1700 0x200
+    alert_rule_test:
+      - eval_time: 30h
+        alertname: CrowdSecNotWatching
         exp_alerts: []

@@ -83,7 +83,7 @@ mistake in the source appears only when Traefik starts.
 
 **The bouncer reports no usage metrics, on purpose.** Nothing in the cluster reads them, so the
 Middleware sets `metricsUpdateIntervalSeconds: 0`. The `DECIDED: no usage-metrics ticker` comment
-in `k8s/roles/traefik/builder_lib/middlewares.py` holds the ruling. To turn them on, open an issue
+in `k8s/roles/traefik/defaults/main.yml` holds the ruling. To turn them on, open an issue
 first. The change needs a restart of the Traefik pod, not only a Middleware edit, and a watch of
 the CrowdSec API's `GET /v1/decisions/stream` log for gaps of 600s or 1200s. An old release had a
 fault there that delayed bans.
@@ -106,14 +106,11 @@ write anything to the left of it, so only the rightmost entry can be trusted.
 
 The access log's `ClientHost` field holds that whole chain, because Traefik writes the field before
 `cloudflare-realip` runs. From a source that is not Cloudflare, Traefik drops the header and logs
-the address of the connection. Two readers take the rightmost entry:
+the address of the connection. The CrowdSec agent beside Traefik takes the rightmost entry,
+through the `crowdsecurity/traefik-logs` parser from hub version 1.5. The agent takes the hub's
+newest version at each start with internet.
 
-- The CrowdSec agent beside Traefik, through the `crowdsecurity/traefik-logs` parser from hub
-  version 1.5. The agent takes the hub's newest version at each start with internet.
-- `k8s/roles/crowdsec/files/remote_allowlist.py:authenticated_clients`, so the allowlist holds the
-  same address CrowdSec would ban.
-
-**A test that sends `X-Forwarded-For` straight from a trusted source proves nothing about either
+**A test that sends `X-Forwarded-For` straight from a trusted source proves nothing about that
 reader.** It skips the entry Cloudflare adds, so its leftmost entry is also its rightmost.
 
 ## Only Cloudflare can open a public name

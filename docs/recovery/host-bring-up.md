@@ -135,7 +135,7 @@ ship in its host package.
 
 **CrowdSec's bouncers need no manual registration.** The single LAPI runs in
 the k3s cluster (`k8s/roles/crowdsec/`) and registers its one bouncer declaratively from the
-`BOUNCER_KEY_*` env — `k8straefik`, the cluster edge's. Verify with
+`BOUNCER_KEY_*` env — `k8straefik_<digest>`, the cluster edge's. Verify with
 `kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli bouncers list` on daniel-box.
 Rotation is `docs/deploy/secret-rotation.md`,
 not a hand-run `cscli bouncers add`.

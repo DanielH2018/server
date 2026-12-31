@@ -178,7 +178,6 @@ ROUTED = [
     (
         "pod-producers.yaml",
         [
-            "CrowdSecAppSecVerifyFailed/crowdsec",
             "CrowdSecJobStale/crowdsec",
             "CrowdSecJobsExporterAbsent/crowdsec",
         ],

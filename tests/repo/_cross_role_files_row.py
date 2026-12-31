@@ -25,6 +25,10 @@ BUILDERS_READ_ANOTHER_ROLES_FILE_ON_PURPOSE = Census(
         }
     ),
     allow={
+        "k8s/roles/crowdsec/builder.py": (
+            "its verify Job proves Traefik enforces a ban, so it digests Traefik's image, "
+            "bouncer version and bouncer settings, and a change to one runs the check again"
+        ),
         "k8s/roles/traefik/builder_lib/configs.py": (
             "the CrowdSec agent sidecar loads the whitelist crowdsec's role owns, so a "
             "whitelist edit rolls this pod"

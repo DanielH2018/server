@@ -347,26 +347,21 @@ Examples:
   rolls each pod that reads the key, the sidecar included (`docs/deploy/flux-deploy-plane.md`, *Restart
   triggers*).
 
-    - **The bouncer key: wait, then land.** At each engine start the image entrypoint registers
-      the key under the name `k8straefik`, and only when no row has that exact name. It never
-      updates a row that exists.
-        1. Once the PR is open, list the rows:
-           `sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli bouncers list`.
-           While a row is named exactly `k8straefik`, wait. The hourly bouncer prune removes it
-           within two hours of an engine start.
-        1. Land the PR. The new engine pod registers the new key as `k8straefik`. The serving
-           Traefik pod's own row, `k8straefik@<pod IP>`, keeps the old key valid until Traefik
-           rolls.
+    - **The bouncer key: land it.** The registered name is `k8straefik_<digest>`, where the digest
+      is of the key's ciphertext, so a rotated key takes a new name and the image entrypoint
+      registers it at the new engine pod's start. The serving Traefik pod's own row keeps the old
+      key valid until Traefik rolls.
+        1. Land the PR.
         1. Check that Traefik rolls within 60 minutes of that engine start. After that, the prune
-           can remove the new `k8straefik` row, because the new key has never pulled. If the
-           roll stalls, restart the CrowdSec pod before Traefik rolls, so that the engine
-           registers the new key again.
+           can remove the new key's row, because the key has never pulled. If the roll stalls,
+           restart the CrowdSec pod before Traefik rolls, so that the engine registers the key
+           again.
 
-      **Do not delete the row to save the wait.** `cscli bouncers delete k8straefik` also deletes
-      the `k8straefik@<pod IP>` row of the serving Traefik pod, so every route answers 403 until
-      Traefik rolls. The one reason to accept that outage is to revoke a leaked old key at once.
-      Without the delete, the old key stays valid until the prune removes the old pods' rows,
-      within two hours of the Traefik roll. The bouncer-prune section of
+      The old key stays valid until the prune removes its rows, within two hours of the Traefik
+      roll. To revoke a leaked old key at once, list the rows after Traefik has rolled, and delete
+      the old name:
+      `sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli bouncers list`, then
+      `cscli bouncers delete <old name>`. The bouncer-prune section of
       `k8s/roles/crowdsec/CLAUDE.md` has the mechanism.
 
     - **The agent password: delete the machines, then land.** `lapi-register` never updates a
@@ -382,9 +377,9 @@ Examples:
       engine pod. The agents converge without help: each sidecar restarts its agent inside the
       container until registration lands.
 
-  **What a rejected bouncer key does.** While a row named `k8straefik` holds the old key, the LAPI
-  rejects the new one. The bouncer sends its LAPI key to AppSec too,
-  because `k8s/roles/traefik/builder_lib/middlewares.py` sets no `crowdsecAppsecKey`.
+  **What a rejected bouncer key does.** While no bouncer row holds the new key, the LAPI rejects
+  it. The bouncer sends its LAPI key to AppSec too,
+  because `traefik_k8s_bouncer_settings` sets no `crowdsecAppsecKey`.
   AppSec checks that key against the LAPI and answers 401, and the bouncer turns any AppSec
   answer other than 200 or 500 into a 403. The plugin's `bouncer.go` at
   `traefik_k8s_bouncer_plugin_version` has this, and so does CrowdSec's AppSec
@@ -403,7 +398,6 @@ Examples:
     1. Confirm both. `gh variable get DEPLOY_HOLD -R DanielH2018/server` names the failed commit,
        and `uv run python scripts/diagnostics/probe.py flux` ends `PROBE-VERDICT: ok`, so
        `traefik` is Ready at the commit `prod` serves.
-    1. List the rows as above, and wait until none is named exactly `k8straefik`.
     1. If the failed `traefik-precheck-*` Job still exists after the reset, delete it. Flux never
        re-runs a failed Job under the same name.
     1. Clear the hold, then dispatch the promote workflow for the master tip:

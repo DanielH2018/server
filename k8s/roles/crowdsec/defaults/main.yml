@@ -61,8 +61,8 @@ crowdsec_k8s_mem_request: 128Mi
 # a later retry.
 flux_prepull_timeout: 600s
 
-# Sized at twice the peak of the overlapping allowlist and AppSec runs, because an OOM kill takes
-# the whole pod out of Ready. Read the peak with
+# Sized at more than twice the peak of the scheduled runs, because an OOM kill takes the whole pod
+# out of Ready. Read the peak with
 # `probe.py metric 'container_memory_working_set_bytes{container="crowdsec-jobs"}'`.
 crowdsec_k8s_jobs_cpu_limit: "500m"
 crowdsec_k8s_jobs_mem_limit: 512Mi

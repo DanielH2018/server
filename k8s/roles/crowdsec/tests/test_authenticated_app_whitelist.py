@@ -9,12 +9,12 @@ What this does NOT prove: that CrowdSec evaluates the expressions as intended. T
 `cscli explain` over real access-log lines, recorded in the PR that added the file.
 """
 
+import hashlib
 import re
 
 import yaml
 from _k8s_render import rendered_role_docs, rendered_docs
 
-import remote_allowlist as ra
 from lib.repo_paths import K8S_ROLES
 
 WHITELIST = K8S_ROLES / "crowdsec/files/crowdsec-authenticated-app-whitelist.yaml"
@@ -33,6 +33,20 @@ def _router_pattern(expression):
     return found.group(1)
 
 
+def _router_name(namespace, name, match):
+    """Traefik's name for one route of a kubernetescrd IngressRoute, as its CRD provider builds it."""
+    digest = hashlib.sha256(match.encode()).hexdigest()[:20]
+    return f"{namespace}-{name}-{digest}@kubernetescrd"
+
+
+def test_router_name_matches_the_live_traefik_router():
+    # Observed in Traefik's access log; the oracle for the sha256 derivation.
+    match = "Host(`karakeep.daniel-hunter.com`) && PathPrefix(`/api/trpc/`)"
+    assert _router_name("homelab", "karakeep-public-api-trpc", match) == (
+        "homelab-karakeep-public-api-trpc-121339d25e3ce6f2e046@kubernetescrd"
+    )
+
+
 def _crd_router(role, ingressroute):
     [doc] = [
         doc
@@ -41,7 +55,7 @@ def _crd_router(role, ingressroute):
     ]
     [route] = doc["spec"]["routes"]
     meta = doc["metadata"]
-    return ra.router_name(meta["namespace"], meta["name"], route["match"])
+    return _router_name(meta["namespace"], meta["name"], route["match"])
 
 
 def test_the_crd_patterns_match_the_routers_traefik_derives_and_no_sibling():

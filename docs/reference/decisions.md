@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-31 00:28 UTC
-generated_sha: 74966df877
+generated_at: 2026-12-31 01:32 UTC
+generated_sha: c387fed34a
 ---
 
 ??? note "Generated page: how to change it"
@@ -284,10 +284,10 @@ generated_sha: 74966df877
 | never pruned. A render that dropped a CRD would make Flux delete it, and the API server then deletes every IngressRoute or Middleware of that kind: the whole edge goes down. The cost: a CRD that upstream retires stays live until the operator deletes it. | `k8s/roles/traefik-crds/defaults/main.yml` | 2026-10-18 |
 | permanent posture (operator 2026-08-14) — with ETP Local load-bearing for client IPs, announcement and placement stay on one node as a unit; this pin only ever moves together with the L2Advertisement nodeSelector. | `k8s/roles/traefik/builder_lib/deployment.py` | 2026-12-12 |
 | the token is not automounted. `traefik-api-token` projects it into the traefik container alone, whose kubernetesCRD provider needs it to reach the API server. Edge/auth/DNS eviction ordering — see k8s/roles/cluster-base/builder.py. | `k8s/roles/traefik/builder_lib/deployment.py` | 2026-12-28 |
-| a dead LAPI turns into a blanket 403 after an hour, so the pages used for the repair stay up. The default 0 closes at one missed poll, which every roll causes, and -1 never closes. | `k8s/roles/traefik/builder_lib/middlewares.py` | 2026-12-27 |
-| no usage-metrics ticker. Nothing here reads the bouncer's usage metrics, and 0 is the value that starts no ticker. | `k8s/roles/traefik/builder_lib/middlewares.py` | 2026-12-12 |
 | (2026-08-24) split upstream's single ClusterRole into one Role per watched namespace and grant nothing cluster-wide, because a cluster-wide `secrets` grant lets this internet-facing pod read every Secret. | `k8s/roles/traefik/builder_lib/rbac.py` | 2026-12-29 |
 | the Job and its fence peer land in separate revisions, the peer first. In one revision the fence refuses the Job, the failed Job holds `traefik`, and netpol-baseline, which applies after `traefik`, never applies the peer. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-25 |
+| a dead LAPI turns into a blanket 403 after an hour, so the pages used for the repair stay up. The default 0 closes at one missed poll, which every roll causes, and -1 never closes. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-31 |
+| no usage-metrics ticker. Nothing here reads the bouncer's usage metrics, and 0 is the value that starts no ticker. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-31 |
 | the request is `HEAD /v1/decisions` with `X-Api-Key`, never a GET. | `k8s/roles/traefik/files/traefik_bouncer_key_precheck.py` | 2026-12-25 |
 | CouchDB's admin page is LAN-only by operator ruling 2026-12-24. | `k8s/roles/traefik/templates/config/livesync-gate.yml.j2` | 2026-12-24 |
 | /api is deliberately NOT routed, and with no `api:` block Traefik serves none: `/api/http/routers` prints the livesync and homelab-mcp tokens of the file-provider rules. | `k8s/roles/traefik/templates/config/traefik.yml.j2` | 2026-12-28 |

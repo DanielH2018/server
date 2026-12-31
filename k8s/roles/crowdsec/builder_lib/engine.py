@@ -25,16 +25,12 @@ for machine in %s; do
     cs machines add "$machine" --password "$AGENT_PASSWORD" -f /dev/null
   fi
 done
-allowlist() {
-  if ! out=$(cs allowlists create "$1" --description "$2" 2>&1); then
-    case "$out" in
-      *"already exist"*) ;;
-      *) echo "$out" >&2; exit 1 ;;
-    esac
-  fi
-}
-allowlist home-ips 'Home IPs'
-allowlist remote-ips 'Authenticated remote exits, TTL-managed by remote_allowlist.py'
+if ! out=$(cs allowlists create home-ips --description 'Home IPs' 2>&1); then
+  case "$out" in
+    *"already exist"*) ;;
+    *) echo "$out" >&2; exit 1 ;;
+  esac
+fi
 """
 
 CONFIG_INSTALL = (
@@ -65,14 +61,8 @@ def deployment(ctx: Context) -> Manifest:
                     # Pinned to the node announcing the VIPs; the DECIDED marker in
                     # home-assistant's builder.py has why.
                     "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
-                    # The token is not automounted: the crowdsec-jobs-token volume
-                    # projects it into the sidecar alone, so the engine holds no
-                    # Kubernetes credential. The volume sits off the default path
-                    # (row no-mount-shadows-the-serviceaccount-token).
                     **workload.pod_shell(
-                        tier_priority_class(ctx["services"], "crowdsec"),
-                        service_account="crowdsec-jobs",
-                        automount=False,
+                        tier_priority_class(ctx["services"], "crowdsec")
                     ),
                     "initContainers": init_containers(ctx),
                     "containers": [engine(ctx), jobs_sidecar(ctx)],
@@ -118,20 +108,11 @@ def init_containers(ctx: Context) -> list[Manifest]:
             "volumeMounts": [{"name": "crowdsec-jobs-tools", "mountPath": "/tools"}],
             "resources": TOOL_RESOURCES,
         },
-        {
-            "name": "jobs-kubectl",
-            "image": ctx["k8s_kubectl_image"],
-            "imagePullPolicy": "IfNotPresent",
-            "command": ["cp", "/usr/bin/kubectl", "/tools/kubectl"],
-            "securityContext": NOBODY,
-            "volumeMounts": [{"name": "crowdsec-jobs-tools", "mountPath": "/tools"}],
-            "resources": TOOL_RESOURCES,
-        },
     ]
 
 
 def lapi_register(ctx: Context, machines: list[str]) -> Manifest:
-    """The init container that registers every agent machine and the two allowlists.
+    """The init container that registers every agent machine and the `home-ips` allowlist.
 
     It runs before the LAPI serves; the entrypoint registers only its own agent. cscli
     writes the SQLite file directly and needs no LAPI, and the config is the image's
@@ -235,19 +216,12 @@ def jobs_sidecar(ctx: Context) -> Manifest:
         "command": ["python3", "/jobs/crowdsec_jobs.py"],
         "ports": [{"name": "jobs-metrics", "containerPort": jobs_port}],
         "env": [
-            # kubectl's discovery cache goes under $HOME.
-            {"name": "HOME", "value": "/tmp"},
             # The ConfigMap mount is read-only, so Python cannot write __pycache__ there.
             {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
             # A pipe is block-buffered and an OOM kill discards the buffer, so each
             # verdict line must be unbuffered.
             {"name": "PYTHONUNBUFFERED", "value": "1"},
-            {"name": "KUBECONFIG", "value": "/jobs/kubeconfig"},
             {"name": "JOBS_METRICS_PORT", "value": str(jobs_port)},
-            {
-                "name": "HOME_IPS_CONFIGMAP",
-                "value": str(ctx["crowdsec_k8s_home_ips_configmap"]),
-            },
             {
                 "name": "HOME_IPS_STALE_AFTER_S",
                 "value": str(ctx["crowdsec_k8s_home_ips_stale_after_seconds"]),
@@ -259,11 +233,7 @@ def jobs_sidecar(ctx: Context) -> Manifest:
             {"name": "crowdsec-db", "mountPath": "/var/lib/crowdsec/data"},
             {"name": "crowdsec-jobs-code", "mountPath": "/jobs", "readOnly": True},
             {"name": "crowdsec-jobs-tools", "mountPath": "/tools", "readOnly": True},
-            {
-                "name": "crowdsec-jobs-token",
-                "mountPath": "/var/run/crowdsec-jobs",
-                "readOnly": True,
-            },
+            {"name": "crowdsec-home-ips", "mountPath": "/home-ips", "readOnly": True},
             {"name": "crowdsec-jobs-tmp", "mountPath": "/tmp"},
             # The entrypoint links /staging/var/lib/crowdsec/data entries into
             # crowdsec-db, `trace` among them; this image has no /staging, so without the
@@ -295,26 +265,9 @@ def volumes(ctx: Context) -> list[Manifest]:
         {"name": "crowdsec-jobs-tools", "emptyDir": {}},
         {"name": "crowdsec-jobs-tmp", "emptyDir": {}},
         {"name": "crowdsec-jobs-trace", "emptyDir": {}},
-        # What automounting would give, to the sidecar alone: a bound token and the
-        # cluster CA the kubeconfig names.
         {
-            "name": "crowdsec-jobs-token",
-            "projected": {
-                "sources": [
-                    {
-                        "serviceAccountToken": {
-                            "path": "token",
-                            "expirationSeconds": 3607,
-                        }
-                    },
-                    {
-                        "configMap": {
-                            "name": "kube-root-ca.crt",
-                            "items": [{"key": "ca.crt", "path": "ca.crt"}],
-                        }
-                    },
-                ]
-            },
+            "name": "crowdsec-home-ips",
+            "configMap": {"name": ctx["crowdsec_k8s_home_ips_configmap"]},
         },
     ]
 

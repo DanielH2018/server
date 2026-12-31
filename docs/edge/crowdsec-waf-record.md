@@ -87,18 +87,19 @@ Ready in 120 of 120 samples. Restarted by the kubelet on the same key, it was Re
 ## Old bouncer rows
 
 The engine identifies a bouncer by its API key and its IP address. Each Traefik restart brings a new
-pod IP, so the engine adds a row named `k8straefik@<ip>` and never touches the old one.
+pod IP, so the engine adds a row named `<name>@<ip>` and never touches the old one. The name is
+`k8straefik_<digest>`, after the key, or an earlier spelling an older row of that key carries.
 
 The `crowdsec-jobs` sidecar runs `files/bouncer_prune.py` hourly at minute 17. It runs
 `cscli bouncers prune -d 60m --force`.
 
-- **`cscli bouncers delete k8straefik@<ip>` does not work.** It exits 0 without deleting the row,
+- **`cscli bouncers delete <name>@<ip>` does not work.** It exits 0 without deleting the row,
   and deleting the parent deletes every row that holds the key.
 - **Pruning the live row is harmless while another row holds the key.** The next pull creates it
   again and resends every ban.
 - **Pruning the last row makes the engine answer 403 to Traefik.** The job therefore refuses to
-  prune unless a `k8straefik*` row pulled in the last 50 minutes. The image entrypoint adds the base
-  `k8straefik` row again at each engine start.
+  prune unless a `k8straefik` or `k8straefik_*` row pulled in the last 50 minutes. The image
+  entrypoint adds the configured row again at each engine start.
 
 Each run logs one `crowdsec-bouncer-prune: status=<up|down> <summary>` line. A refusal reads
 `status=down`. No alert reads it, because a failed run only lets rows pile up until the next one. To
@@ -157,7 +158,7 @@ origin, and Loki does not hold the engine's alerts. Use `cscli decisions list` a
 - **2026-09-27.** A fixed 80 s wait failed a deploy because the bouncer made no pull for 10 minutes.
   Its usage-metrics ticker stalled the pull, so `metricsUpdateIntervalSeconds: 0` turns the ticker
   off. The `DECIDED: no usage-metrics ticker` comment in
-  `k8s/roles/traefik/builder_lib/middlewares.py` has the evidence.
+  `k8s/roles/traefik/defaults/main.yml` has the evidence.
 - **2026-09-27.** Restarts had left 80 bouncer rows, each a valid identity for the one key. The
   hourly prune followed.
 - **2026-10-28.** Every probe 403 over 10 days followed a ban on the Pi, the edge refused only the
