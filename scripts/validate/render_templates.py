@@ -5,15 +5,12 @@
 breaks its output passes them and first fails on a host. Each family renders with stubbed
 variables, so no SOPS access is needed, then checks the output with the tool that reads it:
 
-  shell    every `*.sh.j2` under k8s/roles/ and hosts/components/: `bash -n` and shellcheck,
-           failing closed without shellcheck (`render_lib/shell.py`)
-  units    every systemd unit template and every unit the host packages emit:
-           `systemd-analyze verify`, failing closed without it; polkit rules: `node --check`
-           (`render_lib/units.py`)
-  setup    every other host component template: no variable nothing defines, and YAML for the
-           `*.yaml.j2` (`render_lib/setup_plane.py`)
+  hosts    every file the host packages ship: `systemd-analyze verify` on units, `bash -n` and
+           shellcheck on scripts, `node --check` on polkit rules, and a parse of YAML
+           (`render_lib/hosts.py`)
   k8s      every file `render_tag` writes for a k8s role in stub mode: YAML, the vendored
-           OpenAPI and CRD schemas, and the joins across the whole tree (`render_lib/k8s.py`)
+           OpenAPI and CRD schemas, the joins across the whole tree, and `bash -n` and
+           shellcheck on each ConfigMap script (`render_lib/k8s.py`)
 
 Usage: render_templates.py [-v] [FILE ...]
 
@@ -36,7 +33,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from lib.cli_help import answer_help
-from validate.render_lib import k8s, setup_plane, shell, units
+from validate.render_lib import hosts, k8s
 from validate.validate_lib.ok_lines import ok_printer
 
 Run = Callable[[Callable[[str], None]], tuple[int, int]]
@@ -63,35 +60,20 @@ _SHARED = (
     r"|(hosts/[^/]+/vars|hosts/vars|estate/vars|k8s/vars)\.yml"
 )
 
-# A k8s role's defaults, which a render of any of the role's templates layers in.
-_ROLE_DEFAULTS = r"k8s/roles/[^/]+/defaults/main\.yml"
-
 
 def _family(run: Run, own: str) -> Family:
     return Family(run, re.compile(rf"^({_SHARED}|{own})$"))
 
 
 FAMILIES: dict[str, Family] = {
-    "shell": _family(
-        shell.run,
-        r"hosts/components/.*|hosts/[^/]+/package\.yml"
-        rf"|k8s/roles/.*\.sh\.j2|{_ROLE_DEFAULTS}",
-    ),
-    # Every file under hosts/: the family renders every host package, and a package unit may be a
-    # static file.
-    "units": _family(
-        units.run,
-        rf"hosts/.*|k8s/roles/.*\.(service|timer|socket|rules)\.j2|{_ROLE_DEFAULTS}",
-    ),
-    "setup": _family(
-        setup_plane.run,
-        r"hosts/components/.*\.(j2|yml)|secrets/secret_rotation\.yml",
-    ),
+    # Every file under hosts/: a package ships static files as well as templates.
+    "hosts": _family(hosts.run, r"hosts/.*"),
     # Every `.j2` under a role, not only templates/: a manifest embeds a script or config from
     # anywhere in the role with `lookup()`. A role's builder and its parts write its manifests.
     "k8s": _family(
         k8s.run,
-        rf"k8s/roles/.*\.j2|k8s/roles/[^/]+/(builder\.py|builder_lib/[^/]+\.py)|{_ROLE_DEFAULTS}"
+        r"k8s/roles/.*\.j2|k8s/roles/[^/]+/(builder\.py|builder_lib/[^/]+\.py)"
+        r"|k8s/roles/[^/]+/defaults/main\.yml"
         r"|scripts/validate/schemas/[^/]+\.io/.*\.json",
     ),
 }
@@ -144,9 +126,7 @@ def main(
     tail = f"; skipped {', '.join(unchanged)}, no input changed" if unchanged else ""
     if held:
         tail += f"; skipped {', '.join(held)}, {SKIP_ENV}"
-    print(
-        f"\n{checked} template(s) checked ({per_family}), {failures} failure(s){tail}."
-    )
+    print(f"\n{checked} file(s) checked ({per_family}), {failures} failure(s){tail}.")
     return 1 if failures else 0
 
 

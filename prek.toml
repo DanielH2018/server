@@ -108,28 +108,27 @@ id = "shellcheck"
 priority = 100
 stages = ["pre-commit"]
 
-# Render every non-k8s template family with stubbed vars and check the output with the tool that
-# reads it: every *.sh.j2 with bash -n
-# and shellcheck, every systemd unit (templates and the host packages' units) with
-# systemd-analyze verify and the polkit rules with node --check, and every other host component
-# template for a variable nothing defines. check-yaml and shellcheck never see
-# a `.j2`, so without this hook a broken render first fails on a host. shellcheck comes via the
-# `shellcheck-py` dev dependency, and the run fails closed when shellcheck or systemd-analyze is
-# missing. `scripts/validate/render_templates.py` names the families and their modules.
+# Render every host package and every k8s role with stubbed vars, and check each file with the tool
+# that reads it: scripts with bash -n and shellcheck, systemd units with systemd-analyze verify,
+# polkit rules with node --check, manifests against the vendored schemas. check-yaml and shellcheck
+# never see a `.j2`, so without this hook a broken render first fails on a host. shellcheck comes
+# via the `shellcheck-py` dev dependency, and the run fails closed when shellcheck or
+# systemd-analyze is missing. `scripts/validate/render_templates.py` names the families and their
+# modules.
 [[repos]]
 repo = "local"
 
 [[repos.hooks]]
 id = "validate-render-templates"
 priority = 100
-name = "Validate rendered shell, unit, host component and k8s manifest templates"
+name = "Validate the rendered host packages and k8s manifests"
 entry = "uv run --frozen python scripts/validate/render_templates.py"
 language = "system"
 # Serial, so a full sweep is one invocation and not one per argv batch.
 require_serial = true
 # `files` names the script folders the render imports from, test folders left out.
 # scripts/tests/test_prek_files_cover_entry_imports.py fails when an import falls outside it.
-files = "^(hosts/.*|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|secrets/secret_rotation\\.yml)$"
+files = "^(hosts/.*|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml)$"
 
 [[repos.hooks]]
 id = "validate-ha-config"

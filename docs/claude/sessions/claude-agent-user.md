@@ -213,7 +213,7 @@ lander. The checks and the merge live in `land.sh`, and the lander does not re-i
   pinned to `claudemachineacct1`, the `worktree-claude+` prefix and a root-owned approval-paths file. The pins are literals in
   `templates/claude-land-pins.j2`, so no inventory value moves them. A polkit rule lets `claude`
   start only `homelab-claude-land@<n>.service`.
-  `scripts/validate/render_lib/units.py` node-checks every `*.rules.j2`.
+  `scripts/validate/render_lib/hosts.py` node-checks every polkit rule a host package ships.
   `claude_code_lander_enabled`, true by default, switches the unit and the rule on. A PR lands
   from the host its session runs on, and the landing turn serializes the two hosts' landings.
 - **An approval-list PR lands when the operator's latest review approves its head SHA.** An

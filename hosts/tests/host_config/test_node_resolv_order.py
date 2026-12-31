@@ -11,8 +11,7 @@ the order is read from the rendered resolv.conf and the rendered Corefile.
 import re
 
 import pytest
-from _setup_render import rendered_component_text, role_context
-from validate.render_lib.setup_plane import COMPONENTS
+from _setup_render import COMPONENTS, rendered_component_text, role_context
 from renderer.renderer_lib import host as host_mode
 
 _TEMPLATE = "resolv.conf.j2"

@@ -63,7 +63,7 @@ dev = [                              # `dev` is uv's default group for `uv run`/
   "pytest>=8",
   "requests",                       # ical-proxy ical_proxy.py imports requests (test_app.py)
   "flask",                          # ical-proxy ical_proxy.py imports flask at module top (test_app.py)
-  "shellcheck-py==0.12.0.1",        # validate.render_lib.shell; pinned to match prek.toml's shellcheck-py rev
+  "shellcheck-py==0.12.0.1",        # validate.validate_lib.shell_lint; pinned to match prek.toml's shellcheck-py rev
   "pytest-xdist",                   # -n auto in addopts below; pytest was 13.5s of CI's hook budget
   "jsonschema",                     # validate.render_lib.k8s checks every object against the
   "zensical==0.1.7",                # builds the docs site; test_site_extensions.py runs a real build.
@@ -202,7 +202,7 @@ forbidden_modules = ["docs.reference.scripts"]
 name = "the render rule modules never import their render family"
 type = "forbidden"
 source_modules = ["lib.k8s_yaml", "validate.validate_lib.k8s_net_rules", "validate.validate_lib.k8s_schema", "validate.validate_lib.shell_lint"]
-forbidden_modules = ["validate.render_lib.k8s", "validate.render_lib.shell"]
+forbidden_modules = ["validate.render_lib.hosts", "validate.render_lib.k8s"]
 
 [[tool.importlinter.contracts]]
 name = "catalog_lib never imports service_catalog, and catalog_model imports no sibling"

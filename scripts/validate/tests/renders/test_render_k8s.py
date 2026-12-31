@@ -207,6 +207,16 @@ spec:
     - {expression: 'object.spec.replicas == "3"', message: three}
 """
 
+BROKEN_SCRIPT = """\
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: app}
+data:
+  run.sh: |
+    #!/bin/sh
+    echo $1
+"""
+
 
 @pytest.mark.parametrize(
     ("text", "message"),
@@ -218,6 +228,7 @@ spec:
             "renders 2 document(s) with no `kind`",
             id="app-config-with-no-kind",
         ),
+        pytest.param(BROKEN_SCRIPT, "run.sh: shellcheck: ", id="unquoted-expansion"),
         pytest.param(
             INT_WITH_STRING,
             "ValidatingAdmissionPolicy replicas validations[0]",

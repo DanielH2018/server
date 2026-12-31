@@ -58,7 +58,7 @@ PLANTED = {
     ),
     "the render rule modules never import their render family": (
         "validate.validate_lib.shell_lint",
-        "validate.render_lib.shell",
+        "validate.render_lib.hosts",
     ),
     "catalog_lib never imports service_catalog, and catalog_model imports no sibling": (
         "docs.catalog_lib.catalog_model",

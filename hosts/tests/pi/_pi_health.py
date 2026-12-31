@@ -4,7 +4,7 @@
 Not a test module itself.
 
 What breaks in these scripts is shell logic and line formatting, which no textual guard can see.
-The render goes through `_shell_render`, so what runs here is what the shellcheck gate lints. Only
+The render goes through `_shell_render`, so what runs here is the shipped script. Only
 absolute paths are repointed at temp files. A run's verdict is read back from the textfile and the
 health log line it writes.
 
@@ -20,7 +20,7 @@ from lib.json_types import as_object
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, write_exec
 from lib.proc_testing import run as launch
-from validate.render_lib.shell import COMPONENTS
+from _setup_render import COMPONENTS
 
 
 COMPONENT = COMPONENTS / "pi-heartbeats"
@@ -53,7 +53,7 @@ def render(name, tmp_path, jinja_vars=None):
     at temp files.
 
     Everything the templates read (domain, the ingress VIP, the gz-integrity defaults) comes from
-    the context `validate/render_lib/shell.py` lints against. `jinja_vars` is laid on top, for a
+    the context `_shell_render.template_context` builds. `jinja_vars` is laid on top, for a
     caller overriding any key by name -- the gz-integrity state-file path, most often.
     """
     body = render_shell_script(

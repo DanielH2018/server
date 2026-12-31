@@ -10,8 +10,8 @@ Run: uv run pytest scripts/validate/tests/renders/test_backup_health_shim.py
 
 import re
 
-from validate.render_lib import shell as v
-from validate.validate_lib.shipped_render import render_shipped_text
+from _shell_render import template_context
+from _shipped_render import render_shipped_text
 from lib.proc_testing import fake_bin, run, write_exec
 from lib.repo_paths import K3S_FILES, K3S_HOST_CHECKS
 
@@ -39,7 +39,7 @@ def test_backup_health_shim_exports_every_env_var_the_reader_requires():
         "did the call shape of _require_env or _require_int_env change?"
     )
 
-    ctx = v.template_context(BACKUP_HEALTH)
+    ctx = template_context(BACKUP_HEALTH)
     rendered = render_shipped_text(BACKUP_HEALTH, ctx)
     exported = set(
         re.findall(r"^export (LONGHORN_[A-Z0-9_]+)=", rendered, re.MULTILINE)
@@ -68,7 +68,7 @@ def _run_rendered_shim(tmp_path, fake_reader_body: str):
     tmp_path rather than onto the wire. The assertions on `curl_calls` never print a URL for
     that reason.
     """
-    ctx = v.template_context(BACKUP_HEALTH)
+    ctx = template_context(BACKUP_HEALTH)
     script = render_shipped_text(BACKUP_HEALTH, ctx)
 
     fake_reader = write_exec(

@@ -19,9 +19,11 @@ from _shell_render import (
     render_shell_script,
     rendered_shell_text,
     rendered_shell_texts,
+    shell_template_path,
+    shell_templates,
+    template_context,
 )
-from lib.estate import shared_vars
-from validate.render_lib.shell import discover_templates
+from lib.estate import host_vars, shared_vars
 from _setup_render import CLAUDE_CODE
 
 
@@ -57,8 +59,7 @@ def test_every_shell_template_in_the_tree_is_rendered() -> None:
     assert GUARDED_SHELL_TEMPLATES <= rendered, (
         f"accessor lost {sorted(GUARDED_SHELL_TEMPLATES - rendered)}"
     )
-    # The same roster the shellcheck gate sweeps: one accessor, one render, no second set.
-    assert len(rendered) == len(discover_templates())
+    assert len(rendered) == len(shell_templates())
 
 
 def test_a_rendered_shell_template_has_its_role_defaults_expanded() -> None:
@@ -75,6 +76,14 @@ def test_a_rendered_shell_template_has_its_role_defaults_expanded() -> None:
     assert f"{peer} failed (consecutive run" in script
     threshold = CLAUDE_CODE_DEFAULTS["claude_code_artifacts_sync_alert_after_failures"]
     assert f'[ "$fails" -eq {threshold} ]' in script
+
+
+def test_a_component_template_takes_its_defaults_and_the_host_that_lists_it() -> None:
+    """The defaults are component.yml's `defaults:` map, and package.yml names the host."""
+    path = shell_template_path("components", "pi-heartbeats", "pi-sd-health.sh.j2")
+    ctx = template_context(path)
+    assert ctx["optimize_pi_gz_integrity_state_file"].startswith("/var/lib/")
+    assert ctx["server_ip"] == host_vars("daniel-pi0")["server_ip"]
 
 
 def test_an_unrendered_shell_template_is_named_rather_than_missed() -> None:
