@@ -15,9 +15,7 @@ from pathlib import Path as _Path
 
 import jinja2
 
-from lib import yaml_fast
 from lib.estate import Estate
-from lib.json_types import as_object, as_object_list
 from lib.repo_paths import BUILDER_FILE, BUILDER_LIB, K8S_ROLES, REPO, builder_files
 
 PI_TUNING = REPO / "hosts" / "components" / "pi-tuning"
@@ -155,7 +153,7 @@ def _auditd_watches() -> tuple[str, list[str]]:
     ]
 
 
-# pi-apt-timers, pi-log2ram
+# pi-apt-timers
 
 
 def render_pi_apt_timers(timers: list[dict[str, str]]) -> str:
@@ -201,32 +199,6 @@ def _pi_apt_timers() -> tuple[str, list[str]]:
         for (unit, _), path in zip(_APT_DROPINS, paths, strict=True)
     ]
     return render_pi_apt_timers(timers), [_rel(path) for path in paths]
-
-
-# log2ram.conf keys, in the order the page names them.
-_LOG2RAM_KEYS = ["SIZE", "ZL2R", "LOG_DISK_SIZE", "COMP_ALG"]
-
-
-def render_pi_log2ram(values: dict[str, str]) -> str:
-    """The four `/etc/log2ram.conf` values the pi-tuning component declares.
-
-    Args:
-        values: The `/etc/log2ram.conf` value of each key in `_LOG2RAM_KEYS`.
-    """
-    rows = [[f"`{key}`", f"`{values[key]}`"] for key in _LOG2RAM_KEYS]
-    return _table(["`log2ram.conf` key", "Value"], rows)
-
-
-def _pi_log2ram() -> tuple[str, list[str]]:
-    spec = as_object(
-        yaml_fast.safe_load((PI_TUNING / "component.yml").read_text()), "pi-tuning"
-    )
-    values = dict(
-        str(edit["line"]).split("=", 1)
-        for edit in as_object_list(spec["lines"], "pi-tuning lines")
-        if edit["path"] == "/etc/log2ram.conf"
-    )
-    return render_pi_log2ram(values), [_rel(PI_TUNING / "component.yml")]
 
 
 # valheim-mods
@@ -373,7 +345,6 @@ FRAGMENTS: dict[str, Callable[[], tuple[str, list[str]]]] = {
     "loadbalancer-services": _loadbalancers,
     "auditd-watches": _auditd_watches,
     "pi-apt-timers": _pi_apt_timers,
-    "pi-log2ram": _pi_log2ram,
     "valheim-mods": _valheim_mods,
     "pr-agent-bounds": _renovate_bounds,
     "jellyfin-plugin-pins": _jellyfin_plugin_pins,

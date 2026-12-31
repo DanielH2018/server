@@ -31,8 +31,7 @@ ENV container=docker
 # exists. The Ubuntu lists stay, so `tree`, which the Depends case's fixture needs, resolves
 # with no fetch. Its deb is downloaded here too, because snapshot.ubuntu.com answers 5xx
 # often enough to fail a case that fetches from it. The Pi package Depends on zram-tools,
-# watchdog and earlyoom (H7.25), and on locales and log2ram, so their debs and recommends are
-# downloaded the same way. It
+# earlyoom and locales, so their debs and recommends are downloaded the same way. It
 # also Depends on acct and rkhunter (H7.30), and the nodes' on aide and aide-common. The Pi cases unmount /etc/resolv.conf before the
 # install (`pi_host_seed`), so the container has no DNS and an apt that needs a fetch retries
 # until the case's 900 second timeout (run 41153975441). It also Depends on auditd, debsums, jq,
@@ -67,7 +66,7 @@ RUN --mount=type=secret,id=runner-ca,target=/run/runner-ca.crt,mode=0444 \
     apt-get -o Acquire::https::CaInfo=/run/runner-ca.crt install -y --no-install-recommends \
         systemd systemd-sysv python3 ca-certificates age git gnupg curl \
         gcc libc6-dev libyaml-dev; \
-    apt-get install -y --download-only tree zram-tools watchdog earlyoom locales log2ram \
+    apt-get install -y --download-only tree zram-tools earlyoom locales \
         acct rkhunter aide aide-common qrencode \
         auditd debsums jq libpam-tmpdir unattended-upgrades unzip update-notifier-common rsyslog \
         gh; \

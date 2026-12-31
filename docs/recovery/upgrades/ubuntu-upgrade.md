@@ -23,8 +23,8 @@ Every `k3s` subcommand needs root.
    describes, so no package installs during the upgrade. `HostUpdateStale` can fire while the
    timer stays masked, which is expected.
 1. On daniel-pi0, mask every other timer that runs apt or restarts the host, from the `ubuntu`
-   shell. Leave `watchdog.service` running: it runs no load test, so a busy upgrade does not
-   trip it. The *Verify* steps unmask the timers.
+   shell. The hardware watchdog runs no load test, so a busy upgrade does not trip it. The
+   *Verify* steps unmask the timers.
 
     ```bash
     sudo systemctl mask --now homelab-apt-autoremove.timer \
@@ -125,17 +125,6 @@ Every `k3s` subcommand needs root.
 
     The listing holds only the files a package owns, so a source file that no package owns is
     missing from it by design.
-
-1. On daniel-pi0, lift the `log2ram` hold for the run, in the root shell. A held package stays
-   on the old release's version. Stop the timer that re-applies the hold daily, because the
-   upgrade can run past its 05:05 UTC slot. The release upgrade ends in a reboot, which is the
-   planned window the hold waits for: the boot remounts `/var/log` as a tmpfs, starts the
-   timer, and `homelab-log2ram-hold.service` holds the package again.
-
-    ```bash
-    systemctl stop homelab-log2ram-hold.timer
-    apt-mark unhold log2ram
-    ```
 
 1. Stop `do-release-upgrade` from removing the homelab packages. Once their source is
    disabled, it counts every `homelab-*` package as obsolete. It reads `/etc/update-manager/release-upgrades.d/*.cfg` over its own
@@ -285,7 +274,7 @@ Every `k3s` subcommand needs root.
       homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
     sudo systemctl start homelab-apt-autoremove.timer \
       homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
-    systemctl is-active watchdog.service
+    cat /sys/class/watchdog/watchdog0/state
     ```
 
 1. On a cluster node, remove the label from daniel-box. system-upgrade-controller resumes on the

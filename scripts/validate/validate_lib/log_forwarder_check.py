@@ -3,8 +3,8 @@
 homelab-log-forwarder.service runs as a dynamic user with no capability and its own AppArmor
 profile. If its user may not read a log, or the profile lacks a rule, the unit stays active and
 ships nothing. The unit tests run rsyslogd without the sandbox, so this check runs the installed
-unit: a host log, a sign-in in auditd's log with the owner and mode auditd gives it, and an HTTPS
-server under the push URL's name that stands in for Loki.
+unit: a host log, a sign-in in auditd's log with the owner and mode auditd gives it, a warning in the
+journal, and an HTTPS server under the push URL's name that stands in for Loki.
 """
 
 import base64
@@ -25,9 +25,12 @@ LOG = f"{LOG_DIR}/sandbox-probe.log"
 # A file beside the log, and one elsewhere on the host, that the unit has no use for.
 OFF_LIMITS = (f"{LOG_DIR}/sandbox-probe.status", "/etc/shadow")
 AUDIT_LOG = "/var/log/audit/audit.log"
-# Neither holds a slash or a quote, which rsyslog escapes in the body it pushes.
+JOURNAL = "the journal"
+# None holds a slash or a quote, which rsyslog escapes in the body it pushes.
 LINE = "a line under the sandbox"
 SIGN_IN = "hostname=signed-in"
+WARNING = "a warning under the sandbox"
+SHIPPED = {LOG: LINE, AUDIT_LOG: SIGN_IN, JOURNAL: WARNING}
 PUSHED = "/run/loki-stub.pushed"
 STUB = f"""import http.server, ssl
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -46,9 +49,7 @@ server.serve_forever()
 
 def unpushed(pushed: str) -> list[str]:
     """The logs whose line is in none of the bodies the stand-in Loki took."""
-    return [
-        log for log, line in ((LOG, LINE), (AUDIT_LOG, SIGN_IN)) if line not in pushed
-    ]
+    return [log for log, line in SHIPPED.items() if line not in pushed]
 
 
 def problems(pushed: str, label: str, opened: dict[str, bool]) -> list[str]:
@@ -121,6 +122,8 @@ def expect_forwarder_ships(c: Container) -> None:
     )
     deadline = time.monotonic() + 60
     while unpushed(pushed := c.read(PUSHED)) and time.monotonic() < deadline:
+        # A forwarder with no cursor skips what the journal held before it started.
+        c.ok(f"logger -p user.warning {shlex.quote(WARNING)}")
         time.sleep(1)
     label = c.sh(
         f"cat /proc/$(systemctl show -P MainPID {UNIT})/attr/apparmor/current"

@@ -2,18 +2,19 @@
 
 daniel-pi0 is a Raspberry Pi Zero 2 W with 512 MB of RAM, of which 452 MiB is usable. It runs host
 services only, outside the cluster. Its tuning fits it into that memory and spares its SD card. It
-swaps into compressed RAM first, keeps `/var/log` in RAM, and upgrades packages once a week.
+swaps into compressed RAM first, and upgrades packages once a week.
 
 The `homelab-daniel-pi0` package ships the settings from these directories:
 
-- `hosts/components/pi-tuning/`: memory, logs, the watchdog, earlyoom and package updates.
+- `hosts/components/pi-tuning/`: memory, logs, earlyoom and package updates.
   `hosts/components/pi-tuning/CLAUDE.md` holds the rules for editing its timers and units.
-- `hosts/components/pi-heartbeats/`: the health checks.
+- `hosts/components/hardware-watchdog/`: the chip that resets a hung board.
+- `hosts/components/sd-card-health/`: the SD card's error count.
 - `hosts/components/pi-log-forwarder/`: log shipping.
 - `hosts/components/pi-node-exporter/`: host metrics.
 - `hosts/components/pi-resolver/`: DNS.
 
-Changes to zram, Log2Ram, the watchdog device and the GPU split take effect at the next boot. The
+Changes to zram, the watchdog device and the GPU split take effect at the next boot. The
 weekly reboot on Sunday at 07:30 UTC applies them.
 
 ## Memory
@@ -59,24 +60,20 @@ minimums. The Pi has about 1.5 GB of swap, so `-s 10` fires only after hours of 
 A slow swap thrash trips neither earlyoom nor the watchdog. The weekly upgrade therefore carries its
 own memory ceiling ([below](#the-weekly-upgrade)).
 
-## Logs in RAM
+## Logs
 
-Log2Ram mounts `/var/log` as a tmpfs, which is RAM, to spare the SD card. It copies it to
-`/var/hdd.log` on the card at 23:55 each day and before each weekly upgrade. `pi-tuning` declares
-these values:
+`/var/log` is on the SD card, as on daniel-pi5. The logs add at most about 0.3 GB a day to the 2 GB
+the card takes, and they survive a power cut.
 
---8<-- "assets/generated/fragments/pi-log2ram.md"
+**HISTORY — Log2Ram kept `/var/log` in RAM until the restart of 2027-01-03.** The Pi had already run 11
+weeks of 2026 without it, and the card's error count stayed 0. The tool and the size limits around it
+caused 14 faults, so do not bring it back to spare the card.
 
-A rebuilt Pi moves `/var/log` to RAM at its first reboot after `hosts/bootstrap-host.sh` installs the
-package.
-
-### What caps the logs
-
-Log2Ram refuses to start when the copy on the card is larger than `SIZE`. `/var/log` then stays on
-the card. The caps below keep the copy at about 93 MB at most, about 35 MB under `SIZE`. About 8 MB
-of that has no cap.
-`hosts/lib/tests/host_baselines/test_pi_log_tmpfs.py::test_the_whole_sd_copy_fits_under_the_log2ram_boot_guard`
-adds them up.
+Until that restart Log2Ram still runs. Its drop-in holds a condition that is false, so no later boot
+starts it, and its stop at the shutdown syncs the logs to the card with the script at
+`/usr/lib/homelab/log2ram`. That script drops `--sparse` from upstream's `rsync` calls, because
+`--sparse` with `--inplace` corrupts rotated `.gz` files. Never restart `log2ram.service` by hand:
+it unmounts `/var/log` under its writers.
 
 | Log | Cap |
 |---|---|
@@ -84,77 +81,9 @@ adds them up.
 | process accounting (`pacct`) | `rotate 3` and `size 10M`, about 27 MB at the peak |
 | auditd | `max_log_file = 4`, `num_logs = 3`, 12 MB in all |
 
-- **The journal is capped by file count.** A journal archive is mostly holes, and the copy on the card
-  writes each hole as real zeros. `SystemMaxUse` counts only the blocks in RAM, so it cannot bound
-  the card. The files are small rather than few, because each rotation writes a full-size archive.
-  The Pi adds about five archives a day, so 40 keep about eight days, which covers the weekly
-  rkhunter report.
-- **Each log2ram start clears the card's active journal files.** log2ram saves only the archives, so
-  an active file on the card is old. journald would continue its sequence numbers from it, and the
-  vacuum deletes the lowest numbers of one sequence first, which would then be recent files.
-  The `log2ram.service` drop-in removes them before journald has flushed to `/var/log`, and never
-  later in a boot.
-- **pacct rotates by size.** `logrotate.timer` runs hourly so that the check happens. A `daily` stanza
-  reads a state file on the card, which still records a rotation that a reset lost.
+- **pacct rotates by size.** `logrotate.timer` runs hourly so that the check happens.
 - **Every cap is a cap, never a disable.** `lastcomm` and `ausearch` are triage tools in
   [Security Tools](security-tools.md).
-- **A freed megabyte counts twice.** Most of the tmpfs is itself swapped into zram, so a smaller log
-  frees RAM and zram capacity.
-
-### Vacuum the journal after a smaller file size
-
-journald never resizes an archive it has written. After `SystemMaxFileSize` shrinks, the old
-archives stay while the new ones add to them, and an unclean reset in that window can stop Log2Ram.
-Once the package carrying the change has installed, run these on the Pi. They need root:
-
-```bash
-sudo journalctl --vacuum-files=8
-sudo systemctl reload log2ram
-```
-
-The first keeps the 8 newest archives, about 2 days. The second rotates the journal and syncs the
-deletions to the card. Then check that `du -sh /var/hdd.log/journal` reads under 34 MB.
-
-### When Log2Ram refuses to start
-
-Log2Ram mounts its tmpfs only at boot, so nothing restarts a failed `log2ram.service`. Fix the cause,
-such as a copy on the card larger than `SIZE`, then reboot the Pi by hand. Check that
-`systemctl is-active log2ram` prints `active` and that `findmnt /var/log` shows a tmpfs.
-
-Log2Ram's own error message is lost, because it runs before journald starts. An empty `/var/hdd.log`
-and a start that exited after about a second with status 1 identify the size guard.
-
-### Upgrading log2ram
-
-The `log2ram` package stays on hold. Its upgrade unmounts `/var/log` and does not mount it again
-until a reboot. `homelab-log2ram-hold.service` applies the hold at every boot, on every reconcile run
-and daily at 05:05 UTC, so a hand `apt-mark unhold` never reaches an unattended upgrade. To check the
-hold, run `ssh daniel-pi0 apt-mark showhold`, which lists `log2ram`.
-
-To upgrade, run these three commands back to back on the Pi, so that nothing puts the hold back
-between them:
-
-```bash
-sudo apt-mark unhold log2ram
-sudo apt-get install --only-upgrade log2ram
-sudo reboot
-```
-
-The boot mounts `/var/log` as a tmpfs again and restores the hold.
-
-A new upstream version also needs a new vendored copy of the script and a fresh diff. The
-`homelab-daniel-pi0` package ships its own copy at `/usr/lib/homelab/log2ram`, which drops `--sparse`
-from both `rsync` commands.
-
-**Do not restore `--sparse`, and do not set `USE_RSYNC=false`.** `--sparse` with `--inplace` leaves
-old bytes where a file holds zeros, which corrupts rotated `.gz` files. The `USE_RSYNC=false`
-fallback never deletes, so deleted logs come back at boot.
-`hosts/components/pi-tuning/component.yml` has the `DECIDED:` marker.
-
-log2ram ships its logrotate stanza inside a `/etc/logrotate.d/log2ram` directory, which logrotate
-does not read. `pi-tuning` ships the stanza as `/etc/logrotate.d/homelab-log2ram`. If an upstream
-version ships it as a file, drop `homelab-log2ram` in the change that vendors that version. Two
-stanzas for one log fail the logrotate run.
 
 ### auditd thresholds
 
@@ -171,48 +100,25 @@ and auditd had logged 74.9 of 283.6 hours.
 
 `disk_full_action` and `disk_error_action` stay `SUSPEND`, so a full tmpfs still stops the log.
 
-**To clear `PiAuditFailed`**, read `df -m /var/log` on the Pi, then run
-`sudo systemctl restart auditd`. The alert fires when auditd has been down, or `audit.log` has had no
-write for an hour, for 30 minutes.
+No alert reads whether auditd still writes. On a tmpfs that filled, it once stopped unseen; on the
+card, `PiDiskFull` covers the space it needs.
 
 ## Watchdog
 
-`dtparam=watchdog=on` and the `watchdog` daemon feed the hardware watchdog. A hung kernel or a dead
-daemon stops the feed, and the board resets. The daemon runs no load test: `max-load-1`, `max-load-5`
-and `max-load-15` are all 0.
+The BCM2835 chip resets the board when nothing refreshes it. systemd holds `/dev/watchdog` and
+refreshes it, on daniel-pi0 and on daniel-pi5, through the `hardware-watchdog` component. A hung
+kernel resets the board within about 16 seconds, and a hung systemd after 5 minutes. No load test
+runs, because load on daniel-pi0 counts tasks blocked on the SD card, not a hang.
 
-**Keep all three at 0.** Load on this board counts tasks blocked on the SD card, not a hang, and an
-unattended upgrade passed every limit tried. The daemon derives an unset limit from `max-load-1`, and
-the `homelab-daniel-pi0` package never removes a line it wrote.
+**Keep both timeouts at exactly 300 seconds.** The driver writes the timeout to the chip modulo 16,
+and the kernel refreshes the chip every 8 seconds. 300 leaves 12 seconds. 120 and 600 leave 8, which
+is a race, and 240 and 900 leave 0 and 4, which reset the board in a loop. systemd's own default for
+`RebootWatchdogSec` is 600, so the component sets that one too.
+`hosts/lib/tests/components/test_hardware_watchdog_component.py::test_the_chip_outlasts_the_kernels_refresh_on_each_pi`
+holds the rule.
 
-Two tests can still make the daemon reboot the board: a failed write to `/dev/watchdog`, and a file
-table too full to open `/proc/uptime`. `homelab-pi-watchdog-log.service` copies the daemon's errors
-to `/var/lib/pi-health/watchdog.log` on the card, where they survive the reset. The daemon mails root
-only on a host with a mail server, and the Pi has none. Mail from before that sits in
-`/var/mail/root`; read it with `sudo tail -20 /var/mail/root`.
-
-**To clear `PiWatchdogFailed`**, read which of the two it is. The alert fires when the daemon has
-been stopped for 30 minutes, or for a day after the daemon rebooted the board. For a stopped daemon,
-run `sudo systemctl start watchdog` on the Pi. The heartbeat only reports.
-
-A stopped daemon looks healthy from outside, because `wd_keepalive` takes over the device.
-
-### Restarting the daemon
-
-The packaged `watchdog.service` ends every stop as a failure, so that `wd_keepalive.service` starts
-and keeps the hardware watchdog fed. The two units conflict, so without the drop-in a
-`systemctl restart` leaves the daemon down. `needrestart` and the `watchdog` package's upgrade both
-restart it. The drop-in sets `OnFailureJobMode=fail`. Stand-in units under systemd 255.4 gave these
-results:
-
-| Event | Packaged units | With the drop-in |
-|---|---|---|
-| `systemctl restart` | `wd_keepalive` runs, the daemon is down | the daemon runs |
-| `systemctl stop` | `wd_keepalive` runs | `wd_keepalive` runs |
-| the daemon is killed | `wd_keepalive` runs | `wd_keepalive` runs |
-
-`hosts/lib/tests/components/test_pi_watchdog_dropin.py::test_a_restart_leaves_the_watchdog_daemon_running_and_a_stop_or_a_crash_starts_the_keepalive`
-repeats the table on any host with a systemd user manager.
+To check it on a Pi, run `cat /sys/class/watchdog/watchdog0/state`, which prints `active`, and the
+same for `timeout`, which prints `300`. daniel-pi0 also needs `dtparam=watchdog=on` in `config.txt`.
 
 ## Package updates
 
@@ -308,49 +214,32 @@ updater timer bounds the wait whatever the interval. The path that starts the up
 
 ## Health checks and logs
 
-Four checks write a verdict into node_exporter's textfile directory. Prometheus reads each
-verdict. `CheckFailed` or the check's own alert reports a `down`, and
-`CheckNotReporting` reports a verdict that stops arriving. Each script also writes a line to
-`/var/log/pi-health/health.log`.
-
-| Check | Runs | Reports `down` when |
-|---|---|---|
-| `pi-sd-health` | every 5 min | ext4 `errors_count` is not 0, a rotated log is bad, or `/var/log` is not a tmpfs |
-| `pi-watchdog-health` | every 5 min | the daemon is stopped, or rebooted the board in the last day |
-| `pi-audit-health` | every 5 min | auditd is not active, or has written nothing for 60 min |
-| `pi-journal-warnings-health` | every 5 min | never; a stopped copier stops the verdict |
-
-- **`errors_count` is the card's only health signal.** SD cards have no SMART. A nonzero count means
-  replace the card; read `dmesg` and run `fsck`.
-- **The rotated-log sweep runs daily at 01:40.** `homelab-pi-gz-integrity.timer` runs `gzip -t` over
-  every rotated `.gz` under `/var/log` and `/var/hdd.log`, and `pi-sd-health` reads its verdict.
-  A verdict older than 26 hours, or fewer than 40 files, is also a `down`.
-  `/var/hdd.log` matters most, because it is the copy on the card.
-- **A new heartbeat takes two steps.** The Pi installs the `homelab-daniel-pi0` version that ships it,
-  and `promote` publishes the `observability` rules that read it. Do both close together, or
-  `CheckNotReporting` pages until the first verdict lands.
+`sd-card-health` runs every 5 minutes on daniel-pi0 and daniel-pi5. It reads the root filesystem's
+ext4 `errors_count`. SD cards have no SMART, so a count above 0 is the card's only health signal: read
+`dmesg`, run `fsck` and replace the card. `CheckFailed` reports a `down`, and `CheckNotReporting` a
+verdict that stops arriving.
 
 ### Log shipping
 
-`homelab-log-forwarder.service`, a second `rsyslogd`, tails `/var/log/pi-health/*.log` and pushes it
-to `loki-homelab`. Of `/var/log/audit/audit.log` it pushes each ssh sign-in and nothing else. To read
-them, query `{job="audit", machine="daniel-pi0"}`: each line has the account and the address, and no
-key fingerprint. Loki holds `health.log`, so a `down` that has cleared stays
-visible: query `{job="syslog"} |= "status=down"`. `LokiPiLogsSilent` fires when no line arrives in
+`homelab-log-forwarder.service`, a second `rsyslogd`, pushes three sources to `loki-homelab`:
+
+- `/var/log/pi-health/*.log`, the log files of the host packages' own jobs.
+- The journal's warning-and-above lines. To read them, query
+  `{machine="daniel-pi0", filename="/var/log/pi-health/journal.log"}`. The label names no file.
+- Each ssh sign-in in `/var/log/audit/audit.log`, and nothing else from it. To read them, query
+  `{job="audit", machine="daniel-pi0"}`: each line has the account and the address, and no key
+  fingerprint.
+
+It also sends a line of its own every 30 minutes, and `LokiPiLogsSilent` fires when no line arrives in
 3 hours.
 
-The journal sits on the tmpfs, so a hard reboot erases it. `homelab-pi-journal-warnings.timer` copies
-its warning-and-above lines into `/var/log/pi-health/journal.log` every minute, about 8 KB a day. To
-read them, query `{machine="daniel-pi0", filename="/var/log/pi-health/journal.log"}`. A hard reboot
-loses at most the last minute and the forwarder's 15 s batch.
-
-- **The cursor sits in `/run`, and every run passes `-b`.** A cursor kept on the card would point into
-  a journal from a boot that was lost.
-- **Lost read access fails the unit.** `journalctl -q` otherwise exits 0 with only its own lines. The
+- **The journal's cursor is on the card.** The first run after a hard reset sends what the last boot had
+  not sent.
+- **Lost read access fails the unit.** `rsyslogd` otherwise runs on without the journal. The
   `ExecStartPre=` check uses `head -c0`. Do not swap in `test -r`: the Pi's `test` ignores the
   journal's ACL.
-- **The journal stays on the tmpfs.** On the card it would sit outside the caps above and write the
-  card all day.
+- **A kernel line reads `kernel: <message>`, with the space.** `HostOutOfMemoryKill` searches for it, and
+  rsyslog's journal reader strips it, so the forwarder's template adds it back.
 
 ## Host metrics
 

@@ -418,11 +418,10 @@ The updater reads no other stop. `DEPLOY_HOLD` holds `promote` and never held a 
 - `homelab-updater.timer` installs the newest packages and runs reconcile;
 - `homelab-updater-poll.timer` (`hosts/components/updater-poll/`) starts that same updater within
   about a minute of a publish;
-- `homelab-pi-sd-health.timer`, `homelab-pi-gz-integrity.timer`,
-  `homelab-pi-watchdog-health.timer` and `homelab-pi-audit-health.timer` run the heartbeats of
-  `hosts/components/pi-heartbeats/`, which also ships `homelab-pi-watchdog-log.service`;
+- `homelab-sd-card-health.timer` (`hosts/components/sd-card-health/`) reads the SD card's error count
+  every 5 minutes;
 - `homelab-crowdsec-probe.timer` (`hosts/components/crowdsec-probe/`) runs CrowdSec's edge
-  probe once a minute, as the same user as the heartbeats;
+  probe once a minute;
 - `homelab-pi-power-wake.timer` (`hosts/components/pi-power-wake/`) looks once a minute for mains
   coming back after an outage, and wakes the k3s nodes that the outage took down;
 - `homelab-pi-wireguard-check.timer` (`hosts/components/pi-wireguard/`) compares the backup VPN

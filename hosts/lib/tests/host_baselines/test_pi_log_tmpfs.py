@@ -1,7 +1,4 @@
-"""What fills daniel-pi0's 128 MB log2ram tmpfs, and what rotates it.
-
-The caps on the journal, pacct and auditd must keep the SD copy under log2ram's boot
-guard, and logrotate must read and run each stanza that keeps pacct and log2ram.log bounded.
+"""What rotates daniel-pi0's process accounting log.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_log_tmpfs.py
 """
@@ -14,9 +11,6 @@ from reconcile_lib import lines
 from renderer.renderer_lib import host as host_mode
 from test_pi_tuning_component import (
     ACCT_LOGROTATE,
-    AUDITD_CONF,
-    LOG2RAM_CONF,
-    _edits,
     _text,
     dropin_problem,
 )
@@ -25,82 +19,6 @@ from test_pi_tuning_component import (
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
     return host_mode.render_host("daniel-pi0")
-
-
-JOURNALD_CAP = "/etc/systemd/journald.conf.d/60-homelab-pi.conf"
-_MB = {"K": 1 / 1024, "M": 1, "G": 1024}
-
-
-def _mb(value: str) -> float:
-    match = re.fullmatch(r"(\d+)([KMG])", value.strip())
-    assert match, f"cannot read {value!r} as a size"
-    return int(match.group(1)) * _MB[match.group(2)]
-
-
-# The log RAM budget.
-
-
-def journal_caps(text: str) -> tuple[float, float, float]:
-    """The journal's SystemMaxUse, SystemMaxFiles x SystemMaxFileSize, and SystemMaxFileSize.
-
-    `text` is a journald drop-in. Raises AssertionError when it lacks one of the three keys.
-    """
-    use = re.search(r"^SystemMaxUse=(\d+[KMG])$", text, re.M)
-    size = re.search(r"^SystemMaxFileSize=(\d+[KMG])$", text, re.M)
-    files = re.search(r"^SystemMaxFiles=(\d+)$", text, re.M)
-    assert use and size and files, (
-        "the cap needs SystemMaxUse, SystemMaxFileSize and SystemMaxFiles"
-    )
-    file_mb = _mb(size.group(1))
-    return _mb(use.group(1)), int(files.group(1)) * file_mb, file_mb
-
-
-# Each budget counts today's file beside the kept ones.
-PACCT_MB_PER_DAY = 28
-PACCT_GZIP_RATIO = 0.2
-UNCAPPED_REST_MB = 8
-JOURNAL_ACTIVE_FILES = 2  # system.journal and user-1000.journal
-
-
-def _edit_value(package: host_mode.Package, path: str, key: str) -> str:
-    """The value the package's edit of `path` sets for `key`."""
-    for line in _edits(package, path):
-        match = re.fullmatch(rf"\s*{re.escape(key)}(?:\s*=\s*|\s+)\"?([^\"]+)\"?", line)
-        if match:
-            return match.group(1)
-    raise AssertionError(f"no edit of {path} sets {key}")
-
-
-def sd_copy_worst_mb(package: host_mode.Package) -> float:
-    """The largest the log2ram SD copy grows to under the package's caps, in MB."""
-    _, journal_archives, file_mb = journal_caps(_text(package, JOURNALD_CAP))
-    journal = journal_archives + JOURNAL_ACTIVE_FILES * file_mb
-    # `start 0` and delaycompress keep pacct.0 uncompressed and gzip the generations after it. A
-    # file passes `size` by up to an hour's growth before the hourly run rotates it.
-    generations = int(_edit_value(package, ACCT_LOGROTATE, "rotate"))
-    pacct_file = (
-        _mb(_edit_value(package, ACCT_LOGROTATE, "size")) + PACCT_MB_PER_DAY / 24
-    )
-    pacct = pacct_file * (2 + (generations - 1) * PACCT_GZIP_RATIO)
-    audit = int(_edit_value(package, AUDITD_CONF, "max_log_file")) * int(
-        _edit_value(package, AUDITD_CONF, "num_logs")
-    )
-    return journal + pacct + audit + UNCAPPED_REST_MB
-
-
-def test_the_whole_sd_copy_fits_under_the_log2ram_boot_guard(package):
-    tmpfs = _mb(_edits(package, LOG2RAM_CONF)["SIZE=128M"]["line"].split("=")[1])
-    use, _, _ = journal_caps(_text(package, JOURNALD_CAP))
-    assert use < tmpfs
-    # log2ram's boot guard `du`s the SD copy against SIZE and refuses to start when over; `--sparse`
-    # is patched out.
-    assert sd_copy_worst_mb(package) <= tmpfs
-
-
-def test_a_journal_cap_without_system_max_files_is_flagged():
-    """Without SystemMaxFiles the archive count, and so the SD copy, has no bound."""
-    with pytest.raises(AssertionError, match="SystemMaxFiles"):
-        journal_caps("[Journal]\nSystemMaxUse=48M\nSystemMaxFileSize=8M\n")
 
 
 # logrotate.
