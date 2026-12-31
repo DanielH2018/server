@@ -253,7 +253,6 @@ def land_draft(pipe: BatchRun) -> tuple[Landing, dict | None]:
             pipe.worktree,
             record.pr,
             pipe.time_left,
-            pipe.target.base,
             pipe.sleep,
         )
 

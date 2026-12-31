@@ -39,11 +39,9 @@ cannot open its file, goes on without it and merges as a landing without the tur
 Every landing that merges its PR directly takes the turn. A merge made outside `land.sh` can
 still move master under the holder.
 
-A holder whose landing code lags master forms no batch (`batch_members.choose`). It hands
-the turn to a landing of the same PR from a fresh checkout of origin/master instead
-(`HandOver`). The new landing inherits the locked descriptor through `fresh.TURN_FD_ENV`, so
-no other landing takes the turn in between. From then on the turn ends with the new landing,
-not with the one that handed it over. A landing that took a turn over never hands it on.
+A holder whose landing code lags master forms no batch (`batch_members.choose`). It renews
+itself instead (`fresh.py`): the same process goes on with master's code and inherits the locked
+descriptor through `fresh.TURN_FD_ENV`, so no other landing takes the turn in between.
 """
 
 import contextlib
@@ -55,7 +53,7 @@ from typing import NoReturn
 
 from deploy_tools.land_lib import lane, line
 from deploy_tools.land_lib.core import queue_machine, queue_state
-from deploy_tools.land_lib.fresh import TURN_FD_ENV
+from deploy_tools.land_lib.fresh import TURN_FD_ENV, Renew
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.lock_files import lock_dir
 from deploy_tools.land_lib.outcome import Verdict, say
@@ -70,28 +68,16 @@ class LocalTurn:
     """The turn held as a lock on its file; calling it gives the turn up.
 
     Attributes:
-        fd: The locked descriptor. A child process that inherits it holds the same lock.
+        fd: The locked descriptor. A renewed landing that inherits it holds the same lock.
     """
 
     def __init__(self, fd: int) -> None:
         self.fd = fd
 
     def __call__(self) -> None:
-        # Unlocks before closing: the landing that handed this turn over keeps its copy open.
+        # Unlocks before closing: the `uv` that a renewal left behind keeps its copy open.
         fcntl.flock(self.fd, fcntl.LOCK_UN)
         os.close(self.fd)
-
-
-class HandOver(Exception):
-    """A turn this landing passes to a landing of its PR from a fresh checkout.
-
-    Attributes:
-        fd: The turn's locked descriptor, for the new landing to inherit.
-    """
-
-    def __init__(self, fd: int, why: str) -> None:
-        super().__init__(why)
-        self.fd = fd
 
 
 def try_take(path: Path | None = None) -> LocalTurn | None:
@@ -108,16 +94,16 @@ def try_take(path: Path | None = None) -> LocalTurn | None:
 
 
 def _adopt() -> LocalTurn | None:
-    """The turn a landing handed to this one (`HandOver`), or None when none was."""
+    """The turn this landing held when it renewed itself, or None when it held none."""
     fd = os.environ.pop(TURN_FD_ENV, "")
     if not fd:
         return None
     try:
         fcntl.flock(int(fd), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except (OSError, ValueError) as exc:
-        say(f"could not take over the landing turn handed to this landing ({exc})")
+        say(f"could not keep the landing turn through the renewal ({exc})")
         return None
-    say("took over the landing turn from the landing that handed it to this checkout")
+    say("kept the landing turn through the renewal")
     return LocalTurn(int(fd))
 
 
@@ -251,10 +237,10 @@ def held(ln: Landing) -> Generator[Callable[[str], tuple[bool, int]]]:
         first one took, so the landing keeps its order through every wait out of the turn.
 
     Raises:
-        HandOver: from `ln.hand_over_turn`, which leaves the turn locked for the caller.
+        Renew: from `ln.renew_in_turn`, which leaves the turn locked for the caller.
     """
     release: Callable[[], None] | None = _adopt()
-    asked = adopted = release is not None
+    asked = release is not None
     place = line.Place(line_of(ln), ln.opts.pr, say, lambda: lane.bulk(ln))
 
     def offer() -> None:
@@ -288,19 +274,18 @@ def held(ln: Landing) -> Generator[Callable[[str], tuple[bool, int]]]:
         ln.turn_interrupted = True
         return got
 
-    def hand_over(why: str) -> None:
-        if adopted or ln.opts.policy_active or not isinstance(release, LocalTurn):
-            return
-        raise HandOver(release.fd, why)
+    def renew(why: str) -> None:
+        if isinstance(release, LocalTurn):
+            raise Renew(why, turn_fd=release.fd)
 
     offer()
-    ln.hand_over_turn = hand_over
+    ln.renew_in_turn = renew
     try:
         yield take
-    except HandOver:
+    except Renew:
         release = None
         raise
     finally:
-        ln.give_back_turn = ln.step_out_of_turn = ln.hand_over_turn = None
+        ln.give_back_turn = ln.step_out_of_turn = ln.renew_in_turn = None
         if release:
             release()

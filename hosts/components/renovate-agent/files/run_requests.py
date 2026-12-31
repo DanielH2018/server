@@ -27,16 +27,11 @@ A `refresh` request asks Renovate to rebuild the PR's branch on master, through 
 `scripts/dev/renovate_rebase.py`. Refreshes go last, so that the branch is built on what the run
 landed, and nothing waits for one: the PR lands on a later day.
 
-Two refusals are retried at once, each at most once per PR, in either order:
-
-- Master changed one of the PR's files. `branch_rebuild.py` has Renovate rebuild the branch and
-  waits for the new head's CI.
-- The primary checkout's landing code is older than master's. `checkout_wait.py` waits for
-  homelab-checkout-sync to bring the checkout up to date, and the head stays the same.
-
-Both wait inside the run's deadline, and then the lander starts again and repeats all its checks. A
-retry that ends without a landing is graded like any other, and one that never starts merged
-nothing, so the run goes on. It takes no second place under the landing cap.
+One refusal is retried at once, at most once per PR: master changed one of the PR's files.
+`branch_rebuild.py` has Renovate rebuild the branch and waits for the new head's CI inside the run's
+deadline, and then the lander starts again and repeats all its checks. A retry that ends without a
+landing is graded like any other, and one that never starts merged nothing, so the run goes on. It
+takes no second place under the landing cap.
 
 A session that was stopped may have left a request for a PR it had not finished checking, so
 after one the runner starts no landing and no refresh. It still carries out the other requests.
@@ -56,9 +51,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from agent_toolbox import BEHIND, REFUSED, STALE, UNSYNCED, AgentTools
+from agent_toolbox import REFUSED, STALE, UNSYNCED, AgentTools
 from branch_rebuild import Remedy, rebuild, refresh
-from checkout_wait import CheckoutWait
 from host_lib import UnitEnd, read_regular, start_unit
 from renovate_repos import LANDERS, SERVER, PRRef
 
@@ -69,20 +63,16 @@ MAX_REQUESTS = 50
 MAX_BODY = 4000
 # land.sh's VERDICT: states after which the next nomination may land.
 GOES_ON = ("settled", "nothing-to-deploy")
-# The refusals a retry may clear, in the digest's words.
+# The refusal a retry may clear, in the digest's words.
 STALE_BASE = "a stale base"
-STALE_CODE = "stale landing code"
 _STALE_HEAD = re.compile(re.escape(STALE) + r"(?P<head>[0-9a-f]{40}): ")
-_BEHIND = re.compile(
-    re.escape(BEHIND) + r"(?P<needs>[0-9a-f]{40}) at (?P<head>[0-9a-f]{40}): "
-)
 
 
 @dataclass(frozen=True)
 class Outcome:
     """What became of one request file.
 
-    `retried` holds `STALE_BASE`, `STALE_CODE` or both for a landing the runner retried, in order;
+    `retried` holds `STALE_BASE` for a landing the runner retried;
     `detail` then says how the last retry ended.
     """
 
@@ -185,30 +175,17 @@ def _rerun(pr: str, repo: str, tools: AgentTools) -> tuple[bool, str]:
     return True, f"re-ran {len(runs)} failed run(s)"
 
 
-class Retryable(NamedTuple):
-    """A refusal that a retry may clear.
-
-    Attributes:
-        cause: `STALE_BASE` or `STALE_CODE`.
-        head: the head the lander refused.
-        needs: for `STALE_CODE`, the commit the primary checkout has to carry; "" otherwise.
-    """
-
-    cause: str
-    head: str
-    needs: str = ""
-
-
 class LandGrade(NamedTuple):
     """How a lander ended: whether it landed, whether the run goes on, and why.
 
-    `retryable` is set for a refusal that a retry may clear.
+    `stale_head` is the head the lander refused for its stale base, which a rebuilt branch may
+    clear; "" for any other ending.
     """
 
     landed: bool
     go_on: bool
     detail: str
-    retryable: Retryable | None = None
+    stale_head: str = ""
 
 
 def grade(end: UnitEnd, verdict: str) -> LandGrade:
@@ -229,12 +206,8 @@ def grade(end: UnitEnd, verdict: str) -> LandGrade:
             f"systemd stopped the lander (Result={end.result or 'unknown'})",
         )
     if line.startswith(REFUSED):
-        retryable = None
-        if stale := _STALE_HEAD.match(line):
-            retryable = Retryable(STALE_BASE, stale["head"])
-        elif behind := _BEHIND.match(line):
-            retryable = Retryable(STALE_CODE, behind["head"], behind["needs"])
-        return LandGrade(False, True, line, retryable)
+        stale = _STALE_HEAD.match(line)
+        return LandGrade(False, True, line, stale["head"] if stale else "")
     state = (
         line.removeprefix("VERDICT: ").split(" ", 1)[0]
         if line.startswith("VERDICT: ")
@@ -267,31 +240,26 @@ def _land(
 def _land_retrying(
     pr: PRRef,
     land: Callable[[PRRef], LandGrade],
-    remedy: Callable[[int, Retryable], Remedy],
+    remedy: Callable[[int, str], Remedy],
 ) -> tuple[LandGrade, tuple[str, ...]]:
-    """Land `pr`, and again after each cause a retry may clear; the grade, and the causes retried.
+    """Land `pr`, and once more after a stale base; the grade, and the cause retried.
 
-    `remedy` is called at most once per cause, so `land` runs at most three times. A retry that
-    cannot start merged nothing, so the run goes on. Only land.sh's refusals are retryable, so
-    `remedy` always gets a PR of the server repository.
+    A retry that cannot start merged nothing, so the run goes on. Only land.sh refuses a stale
+    base, so `remedy` always gets a PR of the server repository.
     """
-    graded, after = land(pr), ""
-    retried: tuple[str, ...] = ()
-    while (refusal := graded.retryable) and refusal.cause not in retried:
-        remedied = remedy(pr.number, refusal)
-        if not remedied.retried:
-            before = f"{after}, then " if after else ""
-            why = f"{before}refused for {refusal.cause} and not retried: {remedied.problem}"
-            return LandGrade(False, True, why), retried
-        retried += (refusal.cause,)
-        after = f"retried after {' and '.join(retried)}"
-        if remedied.problem:
-            why = f"{after} and refused: {remedied.problem}"
-            return LandGrade(False, True, why), retried
-        graded = land(pr)
-    if after:
-        graded = graded._replace(detail=f"{after}: {graded.detail}")
-    return graded, retried
+    graded = land(pr)
+    if not graded.stale_head:
+        return graded, ()
+    remedied = remedy(pr.number, graded.stale_head)
+    if not remedied.retried:
+        why = f"refused for {STALE_BASE} and not retried: {remedied.problem}"
+        return LandGrade(False, True, why), ()
+    after = f"retried after {STALE_BASE}"
+    if remedied.problem:
+        why = f"{after} and refused: {remedied.problem}"
+        return LandGrade(False, True, why), (STALE_BASE,)
+    graded = land(pr)
+    return graded._replace(detail=f"{after}: {graded.detail}"), (STALE_BASE,)
 
 
 def _land_all(
@@ -301,11 +269,11 @@ def _land_all(
     max_lands: int,
     deadline: float,
     clock: Callable[[], float],
-    remedy: Callable[[int, Retryable], Remedy],
+    remedy: Callable[[int, str], Remedy],
 ) -> tuple[list[Outcome], set[PRRef]]:
     """Land each nomination in turn; the outcomes, and the PRs a landing may have merged.
 
-    `remedy` clears the cause of a refusal so that the lander may start again. A retry does not
+    `remedy` rebuilds a PR's branch so that the lander may start again. A retry does not
     count against `max_lands`, which the repositories share. A landing that goes wrong stops the
     later ones in its own repository only.
     """
@@ -440,14 +408,9 @@ def carry_out(
             for name, pr in queue
         ]
     else:
-        checkout = CheckoutWait(repo, tools, deadline, clock, sleep)
 
-        def remedy(pr: int, refusal: Retryable) -> Remedy:
-            if refusal.cause == STALE_CODE:
-                return checkout.catch_up(pr, refusal.head, refusal.needs)
-            return rebuild(
-                pr, refusal.head, repo, repo_dir, tools, deadline, clock, sleep
-            )
+        def remedy(pr: int, head: str) -> Remedy:
+            return rebuild(pr, head, repo, repo_dir, tools, deadline, clock, sleep)
 
         lands, merged = _land_all(
             nominated,

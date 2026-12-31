@@ -6,8 +6,6 @@ The fake runner answers `bash -l` with a scripted landing: land.sh writes a log 
 Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review_land.py
 """
 
-import subprocess
-
 import pytest
 
 from _review_fakes import (
@@ -27,7 +25,6 @@ from deploy_tools.promote_lib.wait import hold_owner
 from dev.fanout_lib.land_result import FINISHED_VERDICTS
 from dev.fanout_lib.target import Target
 from dev.fanout_lib.review.review_land import (
-    _fresh_checkout,
     LAND_RETRY_PAUSE_S,
     MERGE_CONFLICT,
     PR_CI_RED,
@@ -141,7 +138,7 @@ def test_a_needs_manual_apply_verdict_resumes_the_implementer_with_the_log(tmp_p
     assert "MANUAL APPLY PENDING" in prompt
     assert f'--log-dir "{batch_log_dir(tmp_path)}"' in prompt
     # land.sh refuses a re-land from the batch worktree's stale copy.
-    land_sh = _checkout(tmp_path) / "scripts/deploy_tools/land.sh"
+    land_sh = "./scripts/deploy_tools/land.sh"
     assert f"{land_sh} --pr 4000 --detach" in prompt
 
 
@@ -167,10 +164,6 @@ def test_a_landing_still_running_at_the_deadline_names_the_wait_to_resume(tmp_pa
     assert len(run.lands) == 2
     assert final["result"].startswith("needs input: the landing of")
     assert f"cc-wait land 4000 --log-dir {batch_log_dir(tmp_path)}" in final["result"]
-    # The live landing runs from the checkout, so nothing removes it.
-    added = ["worktree", "add", "--detach", str(_checkout(tmp_path)), "origin/master"]
-    removed = ["worktree", "remove", "--force", str(_checkout(tmp_path))]
-    assert removed not in run.git[run.git.index(added) :]
 
 
 def test_every_verdict_the_review_acts_on_is_one_land_sh_emits():
@@ -292,45 +285,7 @@ def test_a_deferred_landing_is_finished_though_cc_wait_exits_4(tmp_path):
     assert pipeline.run_all()["result"] == f"{run.verdict}\n{PR}"
 
 
-def _checkout(tmp_path):
-    return tmp_path / ".fanout" / "land-checkout-4000"
-
-
-def test_land_sh_runs_from_a_fresh_checkout_of_the_base_not_the_batch_worktree(
-    tmp_path,
-):
-    """The batch worktree is branched at launch, so its landing code goes stale."""
-    pipeline, run = _pipeline(tmp_path, _clean_review())
-    pipeline.run_all()
-    (argv, *_) = run.lands
-    assert argv[0] == str(_checkout(tmp_path) / "scripts/deploy_tools/land.sh")
-    fetch = ["fetch", "--no-auto-maintenance", "--quiet", "origin", "master"]
-    assert fetch in run.git
-    added = ["worktree", "add", "--detach", str(_checkout(tmp_path)), "origin/master"]
-    assert added in run.git
-    # The landing ended, so nothing reads the checkout and it is removed.
-    removed = ["worktree", "remove", "--force", str(_checkout(tmp_path))]
-    assert run.git.index(removed, run.git.index(added)) > run.git.index(added)
-
-
-RACE = "error: fetching ref refs/remotes/origin/master failed: incorrect old value provided"
-
-
-def test_a_fetch_that_loses_the_race_for_origin_master_is_retried(tmp_path):
-    fetches, calls = [(1, RACE), (0, "")], []
-
-    def run(argv, stdin):
-        calls.append(argv)
-        code, err = fetches.pop(0) if "fetch" in argv else (0, "")
-        return subprocess.CompletedProcess(argv, code, "", err)
-
-    path, why = _fresh_checkout(run, tmp_path, "origin/master", "4000")
-    assert why == ""
-    assert fetches == []
-    assert calls[-1][-5:] == ["worktree", "add", "--detach", str(path), "origin/master"]
-
-
-BEHIND = "LAND-RESULT: verdict=refused cause=checkout-behind exit=75 pr=4000 next=rerun"
+UNREAD = "LAND-RESULT: verdict=refused cause=read-failed exit=1 pr=4000 next=rerun"
 APPROVAL = (
     "LAND-RESULT: verdict=refused cause=needs-approval exit=77 pr=4000 next=operator"
 )
@@ -338,7 +293,7 @@ APPROVAL = (
 
 @pytest.mark.parametrize(
     ("result", "hours_left", "landings"),
-    [(BEHIND, 9, 3), (BEHIND, 1, 1), (APPROVAL, 9, 1)],
+    [(UNREAD, 9, 3), (UNREAD, 1, 1), (APPROVAL, 9, 1)],
     ids=["clears by itself", "too little time left", "waits on a person"],
 )
 def test_a_refusal_is_landed_again_only_while_it_can_clear_by_itself(
@@ -347,9 +302,7 @@ def test_a_refusal_is_landed_again_only_while_it_can_clear_by_itself(
     run = FakeRunner(tmp_path, [])
     run.verdicts = [f"{result}\nVERDICT: refused (x)"] * 2
     slept = []
-    landing = land(
-        run, tmp_path, PR, lambda: hours_left * 3600, "origin/master", slept.append
-    )
+    landing = land(run, tmp_path, PR, lambda: hours_left * 3600, slept.append)
     assert sum(argv[0].endswith("land.sh") for argv in run.lands) == landings
     assert slept == [LAND_RETRY_PAUSE_S] * (landings - 1)
     assert landing.verdict == ("settled" if landings == 3 else "refused")

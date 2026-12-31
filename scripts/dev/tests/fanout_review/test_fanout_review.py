@@ -84,7 +84,7 @@ def test_an_actionable_finding_runs_a_fix_a_delta_review_and_the_landing_in_orde
         "The whole change, the fix included: `git diff base0...bbb`" in run.claude[3][1]
     )
     land_sh = [
-        str(tmp_path / ".fanout/land-checkout-4000/scripts/deploy_tools/land.sh"),
+        str(tmp_path / "scripts/deploy_tools/land.sh"),
         "--pr",
         "4000",
     ]

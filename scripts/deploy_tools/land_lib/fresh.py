@@ -1,30 +1,27 @@
-"""`land.sh --fresh`: land from a detached checkout of origin/master made for this run.
+"""The checkout every landing runs from: a detached worktree of origin/master, made for it.
 
-A checkout the caller makes by hand goes stale again as soon as master moves, and the
-`git -C <primary> worktree add` it took is a command a worktree-isolated session's guard
-refuses. `--fresh` makes that checkout inside the landing, from the primary so it shares the
-primary's refs, runs the `land.sh` in it with the same arguments minus `--fresh`, and removes
-it afterwards.
+The checkout a caller runs `land.sh` in is often a worktree branched hours before the merge. Its
+readers would read the merge commit's layout with older code, and a reader from before
+`k8s/services.yml` reads a merge commit as declaring no k8s tags at all. So the `land.sh` a caller
+runs only starts the landing: `land_fresh` makes a checkout of origin/master, from the primary so
+it shares the primary's refs, runs that checkout's `land.sh` with the same arguments, and removes
+the checkout afterwards. `CHILD_ENV` tells that second `land.sh` that it runs in its own checkout.
 
-A landing whose own code lags master reaches the same checkout without the flag. Before the
-merge, `classify.refuse_stale_code_before_merge` raises `LandFresh`, and land.py re-runs the
-whole landing there. After the merge, `classify.refuse_stale_code` raises `GradeFresh`, and
-land.py runs the merged PR's grading there.
+A landing can outlive the code it started with, because it waits for CI, for its turn and for
+other landings. It asks `behind` at the two places where that matters: before it forms a batch
+(`batch_members.choose`), and before it grades a merged PR (`classify.grade_with_masters_code`).
+Where it is behind it raises `Renew`, and land.py calls `renew`, which moves the checkout to
+origin/master and replaces the landing with that checkout's `land.sh` in the same process.
 
-The landing `land_fresh` runs reads `CHILD_ENV` and never re-runs itself that way, so a master
-that moves again ends that landing `refused` and no landing re-runs twice.
+A renewed landing keeps the landing turn: it inherits the turn's locked descriptor, named in
+`TURN_FD_ENV`. It starts its ledger from the one it replaces, passed in `LEDGER_ENV`. Its line
+adds the elapsed seconds so far to `wait_merge` and `total`, and its `turn_wait`, `batch` and
+`batched` start where they stood. Its `t_start` stays its own, so its merge budgets and
+`LAND_DEADLINE` count from the renewal.
 
-A landing that holds the landing turn with landing code older than master's hands the turn to
-the same kind of checkout (`turn.HandOver`), so the turn's holder forms its batch with
-master's code. The child inherits the turn's locked descriptor, named in `TURN_FD_ENV`.
-
-The child landing is for the parent's own PR, so it takes no PR lock of its own.
-
-Only the child writes the landing's ledger line, so it starts its ledger from its parent's,
-passed in `LEDGER_ENV`. Its line adds the parent's elapsed seconds to `wait_merge` and `total`,
-and its `turn_wait`, `batch` and `batched` start at the parent's. A PR the parent saw merged starts the child's `t_merged`, so a child stopped
-before its own first read of the PR still records that the PR merged. Its `t_start` stays its
-own, so its merge budgets and `LAND_DEADLINE` cap count from the checkout.
+DECIDED: master's landing code can be too broken to land its own repair. `LAND_HERE=1` then runs
+the landing from the checkout `land.sh` was called in, with no fresh checkout and no renewal. Call
+it from a checkout that holds all of master and the repair.
 
 The checkout's `land.sh` is a child process, not an exec, so this process outlives it and the
 `finally` removes the checkout whatever the child's exit code. Under `--detach`, land.py forks
@@ -34,7 +31,7 @@ The checkout lives under `checkouts_root()`. SIGTERM unwinds through the `finall
 process first passes the signal to the child landing and waits for it to end, so the child
 neither keeps the landing turn nor runs on in a removed checkout. A landing killed outright
 leaves its checkout behind, so each checkout carries an `flock` that this process and the child
-landing hold, and every fresh landing first removes the checkouts no process holds.
+landing hold, and every landing first removes the checkouts no process holds.
 """
 
 import contextlib
@@ -48,22 +45,32 @@ import tempfile
 from collections.abc import Callable, Generator
 from pathlib import Path
 from types import FrameType
-from typing import TYPE_CHECKING, Never
+from typing import TYPE_CHECKING, Never, NoReturn
 
-from deploy_tools.land_lib.options import Options
+from deploy_tools.land_lib.options import HERE_ENV, Options
 from lib.git import git as _git, past_a_fetch_race
 
 if TYPE_CHECKING:
     from deploy_tools.land_lib.ledger import Ledger
 
-FRESH_FLAG = "--fresh"
 BASE = "origin/master"
 LAND_SH = "scripts/deploy_tools/land.sh"
-# The landing turn's locked descriptor, which a child landing inherits (`turn._adopt`).
+# The checkout this process runs from.
+OWN_CHECKOUT = Path(__file__).resolve().parents[3]
+# Every path the landing's own code can lie under.
+CODE_PATHS = (
+    "scripts",
+    "hosts/lib",
+    "hosts/components/gh-quota/files",
+    "pyproject.toml",
+    "uv.lock",
+    ":(exclude,glob)**/tests/**",
+)
+# The landing turn's locked descriptor, which a renewed landing inherits (`turn._adopt`).
 TURN_FD_ENV = "LAND_TURN_FD"
-# The parent landing's elapsed seconds, waits and merge, which the child's ledger starts from.
+# The elapsed seconds, waits and merge of the landing that a renewed one goes on for.
 LEDGER_ENV = "LAND_PARENT_LEDGER"
-# Set for the landing `land_fresh` runs, which refuses where its parent re-ran.
+# Set for the landing `land_fresh` runs, which may move its checkout.
 CHILD_ENV = "LAND_FRESH_CHILD"
 # Each git step is a fetch or a local worktree change; ten minutes bounds a hung remote.
 GIT_TIMEOUT_S = 600
@@ -81,37 +88,42 @@ def checkouts_root() -> Path:
     return Path(LANDING_CACHE).expanduser() / "land-fresh"
 
 
+def starts_landing() -> bool:
+    """Whether this `land.sh` only starts the landing, which a fresh checkout then runs."""
+    return not (os.environ.get(CHILD_ENV) or os.environ.get(HERE_ENV))
+
+
 def child_argv(argv: list[str], since: str) -> list[str]:
-    """`argv` for the checkout's `land.sh`: without `--fresh` and `--detach`, with `--since`.
+    """`argv` for the checkout's `land.sh`: without `--detach`, with `--since`.
 
     `--detach` is dropped because the caller has already forked when it asked for it. `since`
     is added when the caller resolved it and `argv` names none, so the child keeps the
     pre-merge tip a detached landing reads before it arms.
     """
-    out = [a for a in argv if a not in (FRESH_FLAG, "--detach")]
+    out = [a for a in argv if a != "--detach"]
     if since and not any(a == "--since" or a.startswith("--since=") for a in out):
         out += ["--since", since]
     return out
 
 
-class GradeFresh(Exception):
-    """A merged PR whose grading moves to a fresh checkout, because this one lags master.
+class Renew(Exception):
+    """A landing whose code lags master, which goes on with master's.
 
     Attributes:
-      argv: the arguments for the fresh checkout's `land.sh`.
+      argv: the arguments it goes on with; None for its own.
+      turn_fd: the landing turn's locked descriptor, for a landing that holds the turn.
     """
 
-    def __init__(self, argv: list[str], why: str) -> None:
+    def __init__(
+        self, why: str, argv: list[str] | None = None, turn_fd: int | None = None
+    ) -> None:
         super().__init__(why)
         self.argv = argv
-
-
-class LandFresh(Exception):
-    """An unmerged PR whose landing re-runs from a fresh checkout, because this one lags master."""
+        self.turn_fd = turn_fd
 
 
 class CheckoutFailed(Exception):
-    """The fresh checkout's `land.sh` never started: the checkout or the exec failed."""
+    """A checkout of origin/master could not be made or moved, or its `land.sh` not started."""
 
 
 class Stopped(KeyboardInterrupt):
@@ -126,8 +138,8 @@ class Stopped(KeyboardInterrupt):
         self.signum = signum
 
 
-def parent_ledger(ledger: "Ledger", now: float) -> str:
-    """`LEDGER_ENV`'s value for a child of the landing `ledger` records, at clock time `now`.
+def ledger_so_far(ledger: "Ledger", now: float) -> str:
+    """`LEDGER_ENV`'s value for the landing that renews the one `ledger` records, at time `now`.
 
     One `name=<int>` field per value, space-separated; a value the ledger never recorded is left
     out. `merged` is the seconds since the merge.
@@ -143,13 +155,12 @@ def parent_ledger(ledger: "Ledger", now: float) -> str:
 
 
 def inherit_ledger(ledger: "Ledger") -> None:
-    """Start `ledger` from the parent's that `LEDGER_ENV` carries.
+    """Start `ledger` from the one that `LEDGER_ENV` carries.
 
-    Sets `continues`, `inherited_s` to the parent's elapsed seconds, `t_merged` to when the
-    parent saw the PR merged, and each wait the parent passed, and leaves `t_start` alone. A
-    field that is not a whole number is skipped, and `ledger` is left alone when no parent
-    passed one. Removes the variable, so no landing this one starts counts
-    them again.
+    Sets `continues`, `inherited_s` to the elapsed seconds so far, `t_merged` to when the PR
+    was seen merged, and each wait it carries, and leaves `t_start` alone. A field that is not
+    a whole number is skipped, and `ledger` is left alone when the variable is unset. Removes
+    the variable, so no landing this one starts counts them again.
     """
     raw = os.environ.pop(LEDGER_ENV, "")
     values = {
@@ -168,12 +179,7 @@ def inherit_ledger(ledger: "Ledger") -> None:
 
 
 def grading_argv(opts: Options, since: str) -> list[str]:
-    """`argv` that grades the merged PR `opts` names, with no flag that merges or forks.
-
-    Without `--await-merge`, the child's checkout is made after the merge, so it holds the
-    merge commit's parent, the only base `classify.refuse_stale_code` compares under
-    `CHILD_ENV`. So the child cannot find its own code stale again.
-    """
+    """`argv` that grades the merged PR `opts` names, with no flag that merges or forks."""
     argv = ["--pr", opts.pr, "--since", since, "--ci-timeout", str(opts.ci_timeout)]
     if opts.tags:
         argv += ["--tags", opts.tags]
@@ -182,12 +188,91 @@ def grading_argv(opts: Options, since: str) -> list[str]:
     return argv
 
 
+def behind(
+    commit: str,
+    root: Path = OWN_CHECKOUT,
+    git: Callable[..., subprocess.CompletedProcess[str]] = _git,
+) -> bool | None:
+    """Whether this landing's checkout lacks a change to landing code that `commit` holds.
+
+    A landing that has no checkout of its own (`HERE_ENV`) is never behind.
+
+    Returns:
+      None when git could not say.
+    """
+    if not os.environ.get(CHILD_ENV):
+        return False
+    held = git("merge-base", "--is-ancestor", commit, "HEAD", cwd=root, check=False)
+    if held.returncode in (0, 1):
+        if held.returncode == 0:
+            return False
+        moved = git(
+            "diff", "--quiet", "HEAD", commit, "--", *CODE_PATHS, cwd=root, check=False
+        )
+        if moved.returncode in (0, 1):
+            return moved.returncode == 1
+    return None
+
+
+def renew(
+    argv: list[str],
+    so_far: str,
+    turn_fd: int | None = None,
+    root: Path = OWN_CHECKOUT,
+    git: Callable[..., subprocess.CompletedProcess[str]] = _git,
+    execve: Callable[[str, list[str], dict[str, str]], NoReturn] = os.execve,
+) -> NoReturn:
+    """Move this landing's checkout to origin/master and go on as its `land.sh argv`.
+
+    Args:
+      so_far: `ledger_so_far` of the landing that this call ends.
+      turn_fd: the landing turn's locked descriptor, which the landing keeps.
+
+    Raises:
+      CheckoutFailed: the checkout did not move or its `land.sh` did not start. The landing
+        still runs its own code, and still holds the turn.
+    """
+    _run_steps(
+        git,
+        root,
+        "move this landing's checkout to",
+        ["checkout", "-q", "--detach", BASE],
+    )
+    env = {**os.environ, LEDGER_ENV: so_far}
+    if turn_fd is not None:
+        os.set_inheritable(turn_fd, True)
+        env[TURN_FD_ENV] = str(turn_fd)
+    script = str(root / LAND_SH)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    try:
+        execve(script, [script, *argv], env)
+    except OSError as exc:
+        raise CheckoutFailed(
+            f"could not start {LAND_SH} in this landing's checkout ({exc})"
+        ) from exc
+
+
+def _run_steps(
+    git: Callable[..., subprocess.CompletedProcess[str]],
+    cwd: Path,
+    what: str,
+    step: list[str],
+) -> None:
+    """Fetch origin/master, then run `git step`, both in `cwd`.
+
+    Raises:
+      CheckoutFailed: either failed, so the landing could not `what` origin/master.
+    """
+    for args in (["fetch", "--no-auto-maintenance", "-q", "origin", "master"], step):
+        why = _failed(git, cwd, args)
+        if why:
+            raise CheckoutFailed(f"could not {what} {BASE} (git {args[0]}: {why})")
+
+
 def land_fresh(
     primary: Path,
     argv: list[str],
-    turn_fd: int | None = None,
-    parent: str = "",
-    on_start: Callable[[], None] = lambda: None,
     git: Callable[..., subprocess.CompletedProcess[str]] = _git,
     popen: Callable[..., subprocess.Popen] = subprocess.Popen,
     stop_wait_s: float = STOP_WAIT_S,
@@ -196,20 +281,14 @@ def land_fresh(
 
     Args:
       primary: the checkout whose refs the worktree shares, and that fetches origin/master.
-      argv: the arguments for the checkout's `land.sh`, already without `--fresh`.
-      turn_fd: the landing turn's locked descriptor, which the child landing inherits; the
-        caller closes its own copy once this returns.
-      parent: the caller's `parent_ledger`, which the child's ledger starts from; "" for a
-        caller with no ledger of its own.
-      on_start: called once the child landing runs, and so records its own ending however
-        this call ends. A call that raises before then started no child.
+      argv: the arguments for the checkout's `land.sh` (`child_argv`).
       stop_wait_s: how long a stopped landing waits for its child before killing it.
 
     Returns:
-      The child landing's exit code.
+      The landing's exit code.
 
     Raises:
-      CheckoutFailed: no child landing started, so nothing printed or recorded a verdict.
+      CheckoutFailed: no landing started, so nothing printed or recorded a verdict.
       Stopped: a SIGTERM or SIGINT arrived. The child got the same signal and has ended, or
         was killed after `stop_wait_s`, before the checkout is removed.
     """
@@ -219,40 +298,29 @@ def land_fresh(
     path = Path(tempfile.mkdtemp(prefix=CHECKOUT_PREFIX, dir=root))
     lock_fd = _hold(path)
     try:
-        for step in (
-            ["fetch", "--no-auto-maintenance", "-q", "origin", "master"],
+        _run_steps(
+            git,
+            primary,
+            "make a checkout of",
             ["worktree", "add", "-q", "--detach", str(path), BASE],
-        ):
-            why = _failed(git, primary, step)
-            if why:
-                raise CheckoutFailed(
-                    f"--fresh could not make a checkout of {BASE} (git {step[0]}: {why})"
-                )
+        )
         print(
             f"land: landing from a fresh checkout of {BASE} at {path}", file=sys.stderr
         )
-        env = {**os.environ, CHILD_ENV: "1"}
-        fds = [lock_fd]
-        if turn_fd is not None:
-            fds.append(turn_fd)
-            env[TURN_FD_ENV] = str(turn_fd)
-        inherit: dict = {
-            "env": env,
-            "pass_fds": tuple(fds),
-            # Its own process group, so `_stop_child` can kill the landing under `uv`.
-            "start_new_session": True,
-        }
-        if parent:
-            inherit["env"][LEDGER_ENV] = parent
         with dies_on_a_signal():
             try:
-                child = popen([str(path / LAND_SH), *argv], **inherit)
+                child = popen(
+                    [str(path / LAND_SH), *argv],
+                    env={**os.environ, CHILD_ENV: "1"},
+                    pass_fds=(lock_fd,),
+                    # Its own process group, so `_stop_child` can kill the landing under `uv`.
+                    start_new_session=True,
+                )
             except OSError as exc:
                 raise CheckoutFailed(
-                    f"--fresh could not start {LAND_SH} in its checkout ({exc})"
+                    f"could not start {LAND_SH} in its fresh checkout ({exc})"
                 ) from exc
             try:
-                on_start()
                 return child.wait()
             except Stopped as stop:
                 with holds_off_signals():

@@ -18,10 +18,9 @@ and frozen; `plane` is a read-only property over it:
 | Phase | Reads | Writes |
 |---|---|---|
 | `merge.arm_merge` | `opts.require_author` | `direct_merge_subject`; `ledger.t_merged`, for a PR already merged |
-| `classify.refuse_stale_code_before_merge` (when `direct_merge_subject` is set; it may move the landing to a fresh checkout) | `opts.pr`, `opts.primary`, `tools.stale_code`, `tools.newest_code` | `ledger.cause`, `ledger.needs` |
 | `merge.await_merge` | `opts.merge_timeout`, `opts.merge_poll`, `opts.turn_poll`, the head's pins (the pin gate) | `ledger.t_merged`, on its own merge call |
 | `classify.resolve` | `opts.pr` | `merge_sha`, `ledger.t_merged`, `ledger.merge_sha` |
-| `classify.refuse_stale_code` | `merge_sha`, `direct_merge_subject`, `opts.since`, `opts.primary`, `tools.stale_code` | -- |
+| `classify.grade_with_masters_code` (it may renew the landing) | `merge_sha`, `opts.await_merge`, `opts.since`, `tools.behind` | -- |
 | `closing_refs.close_stranded` | `opts.pr` | `warnings` |
 | `classify.classify` | `merge_sha`, `opts.since`, `opts.primary` | `classification` (frozen: the plane note and its inputs), `resolved_tags`, `needs_diff` |
 | `classify.reaches_host_inputs` (in step 1) | `classification`, `needs_diff` | `host_candidate` |
@@ -65,7 +64,7 @@ from deploy_tools.land_lib.core.landing_state import State
 def _step_resolve(ln: Landing) -> None:
     """Step 1 and 1½: the merge commit, any issue GitHub left open, then what this PR reaches."""
     classify.resolve(ln)
-    classify.refuse_stale_code(ln)
+    classify.grade_with_masters_code(ln)
     closing_refs.close_stranded(ln)
     classify.classify(ln)
     ln.host_candidate = classify.reaches_host_inputs(ln)
@@ -152,8 +151,6 @@ def _phases(ln: Landing) -> None:
             else "polling for a merge made elsewhere"
         )
         print(f"== 0/{STEP_COUNT}  waiting for PR #{ln.opts.pr} to merge ({how})")
-        if ln.direct_merge_subject:
-            classify.refuse_stale_code_before_merge(ln)
         with turn.held(ln) as take_turn:
             batch.land(ln, take_turn)
     with contextlib.ExitStack() as holding:

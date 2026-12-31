@@ -351,7 +351,6 @@ ROWS = (
             {
                 "scripts/deploy_tools/forge.py",
                 "scripts/deploy_tools/runbook_gates_lib/gate_runner.py",
-                "scripts/deploy_tools/tests/land_merge/test_land_own_checkout.py",
                 "scripts/dev/fanout.py",
                 "scripts/lib/host_modules.py",
             }

@@ -35,8 +35,8 @@ exit -- see ``_prepare_stdio``.
 WITH ``LAND_HANDOFF_UNIT`` SET, THIS SCRIPT LANDS NOTHING ITSELF. The ``claude`` agent user's
 profile sets it: that user cannot deploy, so land.sh starts ``<unit>@<pr>.service``,
 which lands the PR as the operator under the landing policy, and reports that landing's verdict
-and exit code as its own. ``--detach && cc-wait land <pr>`` works unchanged; ``--tags``,
-``--since`` and ``--fresh`` are refused. The mechanics are ``land_lib/handoff.py``.
+and exit code as its own. ``--detach && cc-wait land <pr>`` works unchanged; ``--tags`` and
+``--since`` are refused. The mechanics are ``land_lib/handoff.py``.
 
 WHAT THIS SCRIPT DOES NOT DO. It holds no check of its own: no health logic, no deploy
 staleness logic. promote and Flux apply every tag, `land_lib/health_gate.gate` owns the health
@@ -54,15 +54,17 @@ Usage::
                                              # the one-command form: own logfile, shared wait
     land.sh --pr 574 --detach --log-dir logs && cc-wait land 574 --log-dir logs
                                              # put the log somewhere else
-    land.sh --pr 574 --arm-merge --await-merge --fresh
-                                             # land from a checkout of origin/master this
-                                             # run makes and removes (`land_lib/fresh.py`);
-                                             # a landing whose code is older than master's
-                                             # does this itself, so the flag is optional
     land.sh --regate 574                     # re-run a merged pin bump's gates and
                                              # re-post homelab/upgrade-gates; never merges
     land.sh --status                         # every landing's state, the queue and the
                                              # turn's locks as one JSON line; on daniel-box
+
+EVERY LANDING RUNS MASTER'S CODE. `land.sh` makes a checkout of origin/master, lands from it and
+removes it, so the checkout you call it from need not follow master. A landing whose own code
+falls behind while it waits moves its checkout to origin/master and goes on, and one `land:` line
+says so. When master's landing code is too broken to land its own repair, `LAND_HERE=1` lands
+from the checkout you call it in, which has to hold all of master and the repair.
+`land_lib/fresh.py` has the mechanics.
 
 A READY PR WHOSE HEAD'S ONLY CI SKIPPED AS A DRAFT is converted to draft and back once per head
 (`gh pr ready --undo`, then `gh pr ready`) after a 180s grace, because GitHub starts no run on
@@ -114,16 +116,8 @@ Its `LAND-RESULT:` line carries `cause=landing-live`, and its verdict names the 
 landing's host, pid and log and the `cc-wait land <n>` command that waits on it.
 `land_lib/pr_lock.py` has the rule.
 `refused` is the exit-77 stop and every other exit-1 stop: the landing policy, a PR closed
-unmerged or with changes requested, a read or a fetch that failed, or a checkout whose landing code master
-has changed since, under a lander unit or when git could not compare. Outside a unit, a
-landing that finds such a checkout re-runs itself from a fresh checkout of origin/master:
-the whole landing before `--arm-merge` merges anything
-(`classify.refuse_stale_code_before_merge`), the grading after the merge
-(`classify.refuse_stale_code`). One `land:` line on stderr says so, and the fresh checkout's
-landing prints the `LAND-RESULT:` and `VERDICT:` lines. It re-runs once: when master's landing
-code moves again before the fresh landing's own check, that landing ends `refused` and a
-re-run of the same command lands. The `land:` line on stderr, repeated in the verdict's
-detail, says which. `handoff-timeout` is land.sh giving up on a lander unit that is
+unmerged or with changes requested, or a read, a fetch or a checkout of origin/master that
+failed. `handoff-timeout` is land.sh giving up on a lander unit that is
 still running (`LAND_HANDOFF_UNIT` below), or on a daniel-box that stopped answering while a
 landing may run there; a re-run waits on the unit again, or names the live landing. `unbuilt` replaces a
 host's `deferred` when the builder reports a failing reason and has published no package of
@@ -159,7 +153,6 @@ from collections.abc import Callable
 import dataclasses
 import functools
 import os
-import shlex
 import sys
 from pathlib import Path
 
@@ -174,7 +167,6 @@ from deploy_tools.land_lib import (
     pr_lock,
     land_status,
     remote,
-    turn,
     verdict_map,
 )
 from deploy_tools.land_lib.landing import Landing
@@ -251,14 +243,14 @@ def main(
             return code
     if opts.detach:
         opts = _resolve_since(opts)
-    child = fresh.child_argv(sys.argv[1:] if argv is None else argv, opts.since)
+    own_argv = fresh.child_argv(sys.argv[1:] if argv is None else argv, opts.since)
     lock = pr_lock.take(opts.pr, tools.hostname())
     if isinstance(lock, pr_lock.Holder):
         return _refuse_second(opts, tools, lock)
-    if opts.fresh:
-        landing = functools.partial(_land_fresh, opts.primary, tools, child)
+    if fresh.starts_landing():
+        landing = functools.partial(_start, opts, tools, own_argv)
     else:
-        landing = functools.partial(_land, opts, tools, classifier, child)
+        landing = functools.partial(_land, opts, tools, classifier, own_argv)
     try:
         if opts.detach:
             return _detached(opts, tools, landing, lock)
@@ -442,47 +434,48 @@ def _own_log(opts: Options) -> Path | None:
         return None
 
 
-def _land_fresh(primary: Path, tools: Tools, argv: list[str]) -> int:
-    """`--fresh`: the fresh checkout's landing's exit code, or 1 when none started."""
+def _start(opts: Options, tools: Tools, argv: list[str]) -> int:
+    """Run the landing from a fresh checkout of origin/master; its exit code.
+
+    That landing prints and records its own ending. This process does so only when no landing
+    started.
+    """
+    _prepare_stdio()
+    if opts.verdict_file:
+        VerdictFile(PENDING).write(opts.verdict_file)
     try:
-        return tools.fresh_landing(primary, argv)
+        return tools.fresh_landing(opts.primary, argv)
     except fresh.CheckoutFailed as failed:
-        print(f"land: {failed}; nothing was landed", file=sys.stderr)
-        return 1
+        ln = Landing(opts, tools)
+        rc, written = _refuse_unstarted(
+            ln, f"{failed}; nothing is merged; re-run the same land.sh command"
+        )
+        _record(opts, tools, ln, rc, written)
+        return rc
 
 
 def _land(
     opts: Options,
     tools: Tools,
     classifier: Classifier | None,
-    child: list[str],
+    argv: list[str],
 ) -> int:
     """Run one landing to its verdict; its exit code.
 
-    A caller that passes neither `--detach` nor `--fresh` reaches this from `main` directly.
+    A landing whose code lags master (`fresh.Renew`) goes on in this process as its checkout's
+    `land.sh`, which prints and records the ending. It starts its ledger from this one's
+    (`fresh.inherit_ledger`), so its line counts this landing's time and waits too. Its merge
+    budgets still count from its own start. When the renewal fails, this landing ends `refused`
+    and records that.
 
-    A merged PR whose grading moves to a fresh checkout (`fresh.GradeFresh`) gets its verdict,
-    record and annotation from that checkout's landing, so this one writes none of them once
-    that landing starts, even when a signal stops both: only that landing knows how far it got.
-    One killed before it recorded an ending reads as a landing that died. When
-    that landing never starts (`fresh.CheckoutFailed`), this one ends `refused` and records it.
-    A landing that hands its turn over (`turn.HandOver`) runs `child`, its own arguments,
-    from a fresh checkout the same way, and that landing inherits the turn. So does a landing
-    that finds its code older than master's before the merge (`fresh.LandFresh`), with no
-    turn to pass. Each fresh checkout's landing starts its ledger
-    from this one's (`fresh.inherit_ledger`), so its line counts this landing's time and waits
-    too. Its merge budgets still count from its own start.
+    Args:
+      argv: this landing's own arguments, which a renewal before the merge goes on with.
     """
     _prepare_stdio()
     ln = Landing(opts, tools, classifier)
     fresh.inherit_ledger(ln.ledger)
     rc = 1
-    graded_here = True
-
-    def child_records() -> None:
-        nonlocal graded_here
-        graded_here = False
-
+    renewed = False
     # PENDING first, so a reader never takes an earlier landing's line for this one's.
     written = VerdictFile(
         "STOPPED: rc=1 the landing was stopped or crashed before it reached a verdict"
@@ -493,43 +486,24 @@ def _land(
         outcome = pipeline.run(ln)
         rc = outcome.rc
         written = _announce(ln.ledger, outcome)
-    except fresh.GradeFresh as moved:
-        print(f"land: {moved}", file=sys.stderr)
+    except fresh.Renew as due:
+        print(f"land: {due}", file=sys.stderr)
         ln.transitions.enter(State.HANDED_OFF)
         try:
-            rc = tools.fresh_landing(
-                opts.primary,
-                moved.argv,
-                parent=fresh.parent_ledger(ln.ledger, tools.clock()),
-                on_start=child_records,
+            rc = tools.renew(
+                argv if due.argv is None else due.argv,
+                fresh.ledger_so_far(ln.ledger, tools.clock()),
+                due.turn_fd,
             )
+            renewed = True
         except fresh.CheckoutFailed as failed:
-            rerun = f"land.sh {shlex.join(moved.argv)} {fresh.FRESH_FLAG}"
+            merged = "nothing is merged" if due.argv is None else "it graded nothing"
             rc, written = _refuse_unstarted(
-                ln,
-                f"{moved}, but {failed}; this landing graded nothing; re-run it as `{rerun}`",
-            )
-    except (fresh.LandFresh, turn.HandOver) as moved:
-        # A `LandFresh` holds no turn: its check runs before the landing asks for one.
-        fd = moved.fd if isinstance(moved, turn.HandOver) else None
-        print(f"land: {moved}", file=sys.stderr)
-        ln.transitions.enter(State.HANDED_OFF)
-        try:
-            rc = tools.fresh_landing(
-                opts.primary,
-                child,
-                fd,
-                parent=fresh.parent_ledger(ln.ledger, tools.clock()),
-                on_start=child_records,
-            )
-        except fresh.CheckoutFailed as failed:
-            rc, written = _refuse_unstarted(
-                ln,
-                f"{moved}, but {failed}; nothing is merged; re-run the same land.sh command",
+                ln, f"{due}, but {failed}; {merged}; re-run the same land.sh command"
             )
         finally:
-            if fd is not None:
-                os.close(fd)
+            if due.turn_fd is not None:
+                os.close(due.turn_fd)
     except Exception as exc:
         # Still one VERDICT line, as every exit-1 end prints, and the same verdict a
         # crash reaches through the handoff unit's STOPPED line. The traceback follows, and
@@ -540,16 +514,16 @@ def _land(
         written = _announce(ln.ledger, crashed)
         raise
     finally:
-        if graded_here:
+        if not renewed:
             _record(opts, tools, ln, rc, written)
     return rc
 
 
 def _refuse_unstarted(ln: Landing, why: str) -> tuple[int, VerdictFile]:
-    """End `ln` refused, because the landing its fresh checkout was to run never started.
+    """End `ln` refused, because the landing its checkout was to run never started.
 
-    Prints the VERDICT line and the outcome's detail, and sets the ledger's verdict, so the
-    annotation `_record` writes reads `refused`.
+    Prints the VERDICT line and the outcome's detail, and sets the ledger's verdict and cause,
+    so the annotation `_record` writes reads `refused` and a caller re-runs it.
 
     Returns:
       The exit code and what `--verdict-file` records.
@@ -557,6 +531,7 @@ def _refuse_unstarted(ln: Landing, why: str) -> tuple[int, VerdictFile]:
     refused = Outcome(1, f"PR #{ln.opts.pr} — {why}")
     verdict_map.check(ln.transitions.state, refused.verdict)
     ln.ledger.verdict = refused.verdict or ""
+    ln.ledger.cause = Cause.READ_FAILED
     return refused.rc, _announce(ln.ledger, refused)
 
 

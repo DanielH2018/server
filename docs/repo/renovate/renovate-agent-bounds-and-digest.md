@@ -19,8 +19,6 @@ autonomous-role contract.
   each nomination.
 - `branch_rebuild.py` — the tick of Renovate's rebase box, and the wait for a rebuilt head that the
   lander may try. *A stale base is retried once* below says when the runner uses it.
-- `checkout_wait.py` — the wait for the primary checkout to carry master's landing code. *Stale
-  landing code is retried once* below says when the runner uses it.
 - `renovate_repos.py` — the two repositories, `PRRef`, which names a PR as `dotfiles#1717`, and each
   repository's lander unit, verdict directory and permitted requests.
 - `land_renovate_pr.py` — the lander, run by `renovate-agent-land@<n>.service` rather than by
@@ -239,35 +237,6 @@ would fail and every retry would end refused.
 
 *A head the operator approved is never retried for a stale base.* land.sh gives that refusal no
 cause, because a new head needs a new approval.
-
-### Stale landing code is retried once
-
-This retry is the operator's ruling of 2026-12-24. land.sh refuses to merge from a
-checkout whose landing code is older than master's, and the lander unit runs it from the primary
-checkout, so a merge that changes landing code minutes before the run stops every landing. land.sh
-gives that refusal the cause `checkout-behind`, and the lander then starts its line with
-`REFUSED: landing code behind <commit> at <head>: `. `<commit>` is the newest master commit that
-changed landing code, which land.sh prints as `needs`. The sync stops at the newest green commit, so
-a red or pending commit on top of `<commit>` does not hold the retry back. On that line alone, the runner does this before the next nomination
-(`files/checkout_wait.py`):
-
-1. It reads the PR every minute. A PR that closed, or whose head is not `<head>`, ends the retry at
-   once, because no session assessed the new head. The next PR keeps the time not spent.
-1. In the same step it reads `homelab_checkout_head_info{sha}` in `checkout_sync.prom`, until that
-   commit is `<commit>` or a descendant of it. `homelab-checkout-sync` writes the file at the end
-   of each run, every 10 minutes. The runner's user cannot read the checkout itself, and it never
-   starts the sync.
-1. It starts `renovate-agent-land@<n>` again, which repeats every check.
-
-The waits of one run share 30 minutes, and none passes the run's deadline. That covers master CI and
-two sync runs. Once the checkout has caught up, the next PR refused for this cause starts at once.
-When the 30 minutes are spent, the next PR's checkout is read once and not waited for. The digest then says
-where the checkout is, which commit it lacks, and the reason the sync refused, such as
-`dirty` for an untracked file.
-
-*A PR may meet both refusals in one run, in either order.* It gets one retry for each cause, so its
-landing starts at most three times. A second refusal for a cause already retried ends the PR's run,
-and the digest names every cause the runner retried.
 
 ### Refreshes follow the landings
 

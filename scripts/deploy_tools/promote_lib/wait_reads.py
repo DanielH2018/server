@@ -113,9 +113,8 @@ def live_wait_reads(
     """The reads `land_wait` makes, against the forge, the host and the checkouts.
 
     `repo` answers the git reads. The reboot schedule comes from this module's own checkout,
-    which `classify.refuse_stale_code` holds level with master during a landing, because
-    `repo` may be a primary checkout that its host does not sync and that sits far behind
-    master. `now` is the wall clock the reboot window is read against.
+    which a landing makes from origin/master (`land_lib/fresh.py`), because `repo` may be a
+    primary checkout that its host does not sync and that sits far behind master. `now` is the wall clock the reboot window is read against.
     """
     host = host or FluxHost()
     return WaitReads(
