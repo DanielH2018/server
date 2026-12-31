@@ -137,19 +137,19 @@ PORT_PROPERTIES = (
         ),
         select=_load_balancers,
         offence=_node_port_allocation_offence,
-        red=("jellyfin", {"type": "LoadBalancer"}),
+        red=("mosquitto", {"type": "LoadBalancer"}),
         green=(
-            "jellyfin",
+            "mosquitto",
             {"type": "LoadBalancer", "allocateLoadBalancerNodePorts": False},
         ),
         more_red=(
             (
-                "jellyfin",
+                "mosquitto",
                 {"type": "LoadBalancer", "allocateLoadBalancerNodePorts": True},
             ),
         ),
-        min_matches=3,
-        must_find=frozenset({"jellyfin-lan", "pihole-dns", "traefik"}),
+        min_matches=4,
+        must_find=frozenset({"mosquitto-lan", "pihole-dns", "traefik"}),
     ),
     Property(
         name="only-traefik-sets-external-ips",
