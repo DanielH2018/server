@@ -528,7 +528,7 @@ sudo unattended-upgrade --dry-run --debug
 | Unusual commands run as root | `sudo lastcomm` |
 | Failed SSH logins | `sudo grep -E 'Failed\|Invalid user\|Connection closed by authenticating' /var/log/auth.log` |
 | Auto-patch history | `sudo grep Install /var/log/unattended-upgrades/unattended-upgrades.log` |
-| Any security cron warning | `sudo grep -E 'rkhunter\|aide\|apt-autoremove\|dpkg-purge' /var/log/syslog` |
+| Any security cron warning | `sudo grep -E 'rkhunter\|aide\|apt-autoremove' /var/log/syslog` |
 
 ## Why it works this way
 

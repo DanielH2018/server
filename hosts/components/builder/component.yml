@@ -2,7 +2,7 @@
 # this file holds the rules and the autonomous-role contract.
 #
 # A host that lists this component lists `secrets-unit`, `failure-alert`, `host-lib` and the
-# `homelab-tools` dependency too, and has `server_ip`, `host_python_version`, `ci_required_contexts` and
+# `homelab-tools` dependency too, and has `server_ip`, `ci_required_contexts` and
 # `ci_ancestor_walk_max` in its inventory.
 #
 # ENFORCED: hosts/lib/tests/package_builder/test_builder_component.py.

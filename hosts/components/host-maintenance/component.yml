@@ -1,8 +1,9 @@
 # The weekly maintenance jobs and the 5-minute failed-unit check, each a oneshot service on a
 # timer.
 #
-# - homelab-apt-autoremove and homelab-dpkg-purge run templates/host-maintenance.sh.j2. It writes the textfile
-#   verdict CheckFailed and CheckNotReporting read.
+# - homelab-apt-autoremove runs templates/host-maintenance.sh.j2's `apt-autoremove` job, which writes the
+#   textfile verdict CheckFailed and CheckNotReporting read. It removes the packages nothing needs, a
+#   merely suggested one included, then purges the config remnants of removed packages.
 # - homelab-reboot pings this host's `weekly-reboot-<host>` Healthchecks.io check, then schedules
 #   the reboot `weekly_reboot_shutdown_delay_minutes` ahead. Outside its timer's slot, or on a clock
 #   that NTP has not synchronized, it does nothing (hosts/lib/timer_slot.py). It refuses while
@@ -34,7 +35,6 @@ files:
   - {lib: timer_slot.py, dst: /usr/lib/homelab/timer_slot.py, mode: "0755"}
   - {src: templates/host-maintenance.sh.j2, dst: /usr/lib/homelab/host-maintenance, mode: "0755"}
   - {src: units/homelab-apt-autoremove.service, dst: /usr/lib/systemd/system/homelab-apt-autoremove.service}
-  - {src: units/homelab-dpkg-purge.service, dst: /usr/lib/systemd/system/homelab-dpkg-purge.service}
   - {src: templates/systemd-units-check.sh.j2, dst: /usr/lib/homelab/systemd-units-check, mode: "0755"}
   - {src: units/homelab-systemd-units.service, dst: /usr/lib/systemd/system/homelab-systemd-units.service}
   - {src: templates/ucf-dist-check.sh.j2, dst: /usr/lib/homelab/ucf-dist-check, mode: "0755"}
@@ -45,7 +45,6 @@ files:
   - {src: units/homelab-firmware-update.service, dst: /usr/lib/systemd/system/homelab-firmware-update.service, when: has_fwupd}
 enable:
   homelab-apt-autoremove.timer: timers.target
-  homelab-dpkg-purge.timer: timers.target
   homelab-reboot.timer: timers.target
   homelab-systemd-units.timer: timers.target
   homelab-ucf-dist.timer: timers.target
@@ -53,18 +52,15 @@ enable:
 legacy:
   # The paged_by decisions the failed-unit check kept.
   - path: /var/lib/homelab-systemd-units/paged-by
+  # A result file with no writer goes overdue and pages a week later.
+  - path: /var/lib/node-exporter-textfile/dpkg-purge.prom
 checks:
   # Each weekly job gets a week plus 2h, for a run longer than the last.
   apt-autoremove:
     timer: homelab-apt-autoremove.timer
     on_calendar: "Sun *-*-* 02:00:00"
     deadline_s: 612000
-    about: The weekly apt autoremove. Down means `apt-get autoremove` exited non-zero.
-  dpkg-purge:
-    timer: homelab-dpkg-purge.timer
-    on_calendar: "Sun *-*-* 02:15:00"
-    deadline_s: 612000
-    about: The weekly purge of removed packages' configs. Down means dpkg exited non-zero.
+    about: The weekly apt autoremove and config purge. Down means one half exited non-zero, and the log names it.
   # 30 minutes ahead of the weekly reboot, which commits a staged UEFI capsule on the next boot.
   firmware-update:
     timer: homelab-firmware-update.timer

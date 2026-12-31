@@ -242,7 +242,7 @@ def _uninstalled_pins(unit: str) -> set[str]:
     run = set(re.findall(r"^ExecStart\w*=.*--python (\S+)", unit, re.M))
     installed = set(
         re.findall(
-            r"^ExecStartPre=\+.*uv python install --no-bin (\S+?)'?$", unit, re.M
+            r"^ExecStartPre=\+.*uv python install -q --no-bin (\S+?)'?$", unit, re.M
         )
     )
     return run - installed

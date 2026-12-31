@@ -47,18 +47,21 @@ home with no signing key removes the file and exits 0, so the builder then refus
 on the builder's next run.
 
 **The three tools come from packages.** nfpm and uv are pinned in `hosts/packages/homelab-tools/`,
-and CI's `host_packages_build` job reads the same nfpm pin. The unit's second
-`ExecStartPre=` installs the pinned `host_python_version` into the state directory. Only
-`ExecStart=` sets `UV_PYTHON_DOWNLOADS=never`, through `env`, because the install itself downloads.
+and CI's `host_packages_build` job reads the same nfpm pin.
 
-**The render runs on the built tree's interpreter, not the unit's.** `HOMELAB_PYTHON` runs the
-builder script only. `hosts/lib/builder_python.py:tree_python` reads `host_python_version`
-from the chosen commit's `estate/vars.yml`, and `render_python` installs it
-with downloads allowed for that one call. `render()` passes it to `uv run --python`. A tree with no pin
-renders on `HOMELAB_PYTHON`, and a pin that is not a dotted version, or an install that fails,
-reads `reason="build"`. The unit that pins a new interpreter ships in `homelab-daniel-box`, which
-only this render builds, so a render on the unit's pin would wait on the package that carries
-that pin.
+**The builder runs on the host's `/usr/bin/python3`, as the signer does.** A run needs no download
+before it can report a fault. The builder, the `hosts/lib/` modules it imports and `gh_quota.py`
+are stdlib-only and stay loadable on Python 3.14, the floor the package's `python3 (>= 3.14)`
+dependency names
+(`hosts/lib/tests/package_builder/test_builder_component.py::test_the_builders_modules_import_on_the_hosts_python_without_the_uv_environment`).
+
+**The render runs on the built tree's interpreter, not the builder's.**
+`hosts/lib/builder_python.py:tree_python` reads `host_python_version` from the chosen commit's
+`estate/vars.yml`, and `render_python` installs it under `UV_PYTHON_INSTALL_DIR`. `render()` passes
+it to `uv run --python`. A tree with no pin, a pin that is not a dotted version, or an install that
+fails reads `reason="build"`. A pin carried by the builder's unit would ship in
+`homelab-daniel-box`, which only this render builds, so a render on it would wait on the package
+that carries the pin.
 
 **The package does not generate the signing key.**
 `docs/recovery/break-glass.md` item 9 holds the restore, and the rebuild procedure that generates a fresh key.
@@ -227,7 +230,7 @@ start waits for a signer still running and never rewrites `staged/` under it.
   1` for the newest published version of each package, read from the published indexes. The
   unit's `ExecStopPost=-+` line copies it through `publish-textfile`.
 - **The interpreter.** The unit runs the host's `/usr/bin/python3`, because the signer cannot
-  read the builder's pinned interpreter under its 0700 state directory. The script is
+  read the interpreters uv installs under the builder's 0700 state directory. The script is
   stdlib-only. The signer takes its `log` and its atomic write from `/usr/lib/homelab/host_lib.py`,
   so that file is stdlib-only too. Each host package depends on
   `python3 (>= 3.14)`, the floor both files keep.

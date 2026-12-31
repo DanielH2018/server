@@ -44,7 +44,7 @@ Environment=UV_PYTHON_DOWNLOADS=never
 # user can read what it installs.
 ExecStartPre=+/bin/sh -c 'umask 022 && exec /usr/bin/env UV_PYTHON_DOWNLOADS=automatic \
   UV_CACHE_DIR=/var/cache/homelab-claude-config-publish \
-  /usr/lib/homelab/bin/uv python install --no-bin {{ host_python_version }}'
+  /usr/lib/homelab/bin/uv python install -q --no-bin {{ host_python_version }}'
 ExecStart=/usr/bin/env UV_CACHE_DIR=/run/homelab-claude-config-render/uv-cache \
   /usr/lib/homelab/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} \
   /usr/lib/homelab/claude-config-render/claude_config_render.py render

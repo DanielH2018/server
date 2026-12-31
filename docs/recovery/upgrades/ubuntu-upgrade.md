@@ -28,7 +28,7 @@ Every `k3s` subcommand needs root.
 
     ```bash
     sudo systemctl mask --now homelab-apt-autoremove.timer \
-      homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
+      apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
     ```
 
 1. Install the updates the current release has pending, from the `ubuntu` shell.
@@ -282,9 +282,9 @@ Every `k3s` subcommand needs root.
 
     ```bash
     sudo systemctl unmask homelab-apt-autoremove.timer \
-      homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
+      apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
     sudo systemctl start homelab-apt-autoremove.timer \
-      homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
+      apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
     systemctl is-active watchdog.service
     ```
 
