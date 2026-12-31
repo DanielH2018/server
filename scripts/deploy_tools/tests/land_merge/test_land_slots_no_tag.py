@@ -3,7 +3,7 @@
 Each case runs one landing's real promotion wait (`promotion.wait_on_promotion` over
 `promote_wait.land_wait` and a `Sim`) inside a real slot, and reads whether that slot is held
 at every poll of the wait. The slots are lock files in the test's own turn
-directory (`turn.TURN_DIR_ENV`).
+directory (`lock_files.TURN_DIR_ENV`).
 
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_slots_no_tag.py
 """

@@ -47,6 +47,8 @@ DEADLINE_ENV = "LAND_DEADLINE"
 WINDOW_GRACE_ENV = "LAND_WINDOW_GRACE"
 # `0` turns off testing the drafts in the line with the turn holder's own PR.
 BATCH_ENV = "LAND_BATCH"
+# The settings another host's land.sh sent with this landing, comma-separated (`remote.py`).
+SENT_KNOBS_ENV = "LAND_SENT_KNOBS"
 _SHA = re.compile(r"[0-9a-f]{40}")
 _DIGITS = re.compile(r"[0-9]+")
 
@@ -106,6 +108,20 @@ def _require_head_from_env(parser: argparse.ArgumentParser) -> str | None:
     if head is not None and not _SHA.fullmatch(head):
         parser.error(f"{REQUIRE_HEAD_ENV} must be a 40-hex commit SHA, not {head!r}")
     return head
+
+
+def _refuse_lost_knobs(parser: argparse.ArgumentParser) -> None:
+    """Refuse through `parser.error` a landing that lacks a setting `SENT_KNOBS_ENV` names.
+
+    A lost LAND_APPROVAL_PATHS or LAND_REQUIRE_AUTHOR would turn that check off unseen.
+    """
+    sent = [n for n in os.environ.get(SENT_KNOBS_ENV, "").split(",") if n]
+    lost = [name for name in sent if not os.environ.get(name)]
+    if lost:
+        parser.error(
+            f"the host that asked for this landing sent {', '.join(lost)}, which did not "
+            "arrive; nothing was landed"
+        )
 
 
 @dataclass(frozen=True)
@@ -249,6 +265,7 @@ def parse_args(argv: list[str] | None, description: str) -> Options:
         help="write PENDING here, then the landing's one-line result",
     )
     ns = parser.parse_args(argv)
+    _refuse_lost_knobs(parser)
     if ns.regate and (
         ns.arm_merge or ns.await_merge or ns.tags or ns.detach or ns.fresh
     ):

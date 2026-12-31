@@ -188,7 +188,7 @@ def land_through_unit(
         with _relaying_phases(follow, instance, since):
             started = systemctl("start", instance, timeout=START_TIMEOUT_S)
     except subprocess.TimeoutExpired:
-        return _stopped(
+        return stopped(
             pr,
             LAND_GAVE_UP,
             f"gave up waiting on {instance} after {START_TIMEOUT_S // 3600}h; it may "
@@ -204,18 +204,18 @@ def land_through_unit(
         why = started.stderr.strip() or (
             f"Result={_status(systemctl, instance).get('Result') or '<unknown>'}"
         )
-        return _stopped(
+        return stopped(
             pr,
             LAND_FAILED,
             f"{instance} ended without a verdict ({why}); journalctl -u {instance}",
         )
-    stopped = re.fullmatch(r"STOPPED: rc=(\d+) (.*)", line, re.DOTALL)
-    if stopped:
-        rc = int(stopped.group(1))
-        return _stopped(
+    halted = re.fullmatch(r"STOPPED: rc=(\d+) (.*)", line, re.DOTALL)
+    if halted:
+        rc = int(halted.group(1))
+        return stopped(
             pr,
             rc if rc in LAND_CODES else LAND_FAILED,
-            stopped.group(2),
+            halted.group(2),
             cause=written.cause,
         )
     if written.result:
@@ -225,7 +225,7 @@ def land_through_unit(
     return landing_code(written.cause, recorded), written
 
 
-def _stopped(
+def stopped(
     pr: str, rc: int, msg: str, verdict: str | None = None, cause: str = ""
 ) -> tuple[int, VerdictFile]:
     """Print the lines a landing that ended `rc` for `msg` prints; `cause` is the unit's."""

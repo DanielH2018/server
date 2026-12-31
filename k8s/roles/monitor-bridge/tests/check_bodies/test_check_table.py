@@ -30,7 +30,7 @@ def test_each_name_appears_once():
 def test_the_registry_runs_every_row_gate_rows_first_in_table_order():
     registered = [c.name for c in registry.build_checks()]
     # Named members, so an empty table cannot make both sides equal and empty.
-    assert {"n8n", "speedtest"} <= set(registered)
+    assert {"n8n", "discord"} <= set(registered)
     gates = [row.name for row in CHECKS if row.is_gate]
     assert registered == gates + [row.name for row in CHECKS if not row.is_gate]
     assert {c.fn for c in registry.build_checks()} == {row.fn for row in CHECKS}
@@ -61,7 +61,7 @@ def test_the_deploy_reads_every_field_but_fn_off_each_row():
         for f in dataclasses.fields(PushCheck)
         if f.default is not dataclasses.MISSING
     }
-    assert len(parsed) == len(CHECKS) >= 16
+    assert len(parsed) == len(CHECKS) >= 14
     for row, read in zip(CHECKS, parsed, strict=True):
         expected = dataclasses.asdict(row)
         del expected["fn"]

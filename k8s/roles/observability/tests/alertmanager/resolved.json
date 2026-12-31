@@ -1,5 +1,5 @@
 {
-  "receiver": "discord",
+  "receiver": "critical",
   "status": "resolved",
   "groupLabels": {"alertname": "CertExpiringSoon", "service": "traefik"},
   "commonLabels": {"alertname": "CertExpiringSoon", "service": "traefik", "severity": "critical", "cn": "example.com"},

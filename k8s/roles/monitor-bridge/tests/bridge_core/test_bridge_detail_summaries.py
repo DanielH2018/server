@@ -28,9 +28,7 @@ DETAIL_ROWS = frozenset(
         "ha_trusted_proxies",
         "healthchecks_drift",
         "n8n",
-        "prowlarr_indexers",
         "r2_usage",
-        "speedtest",
         "uptime_robot_monitors",
     }
 )

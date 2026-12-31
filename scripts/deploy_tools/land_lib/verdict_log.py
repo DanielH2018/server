@@ -17,7 +17,10 @@ WHERE. `$LAND_VERDICT_LOG` when set, which is how the deploy-tools tests keep a 
 the real file. Otherwise `$XDG_STATE_HOME/homelab/landing-verdicts.jsonl`, defaulting to
 `~/.local/state/`. The file is per user and per host, for the reason `detach.default_log_dir`
 gives for its own directory: a shared one created under the operator's umask shut the
-`claude` user out. So `probe.py landing-verdicts` reads the file on each k3s host, the other
+`claude` user out. A landing runs on the landing host whichever host asked for it
+(`remote.py`), so its line is there. Another host's file holds the landings it ran while the
+landing host was down, and the `claude` user's own record of the ones it handed on. So
+`probe.py landing-verdicts` reads the file on each k3s host, the other
 one over ssh, as the user that runs it (`probe_lib/landing_verdicts.py`).
 
 GROWTH. A write that leaves more than `KEEP * 2` lines trims the file to its newest `KEEP`. At

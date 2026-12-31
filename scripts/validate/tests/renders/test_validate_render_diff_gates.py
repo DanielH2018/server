@@ -2,7 +2,7 @@
 
 The synthetic dependency map is built by the play's own `build_k8s_dep_map`. Which roles'
 output an inventory edit moves only shows in a real render, so that test and the two on what
-`snapshot` reads render bento-pdf, authelia and texbrain from HEAD's tree.
+`snapshot` reads render bento-pdf, authelia, texbrain and headlamp from HEAD's tree.
 
 Run: uv run pytest scripts/validate/tests/renders/test_validate_render_diff_gates.py
 """
@@ -66,7 +66,7 @@ def test_a_tag_the_pr_adds_with_its_edges_is_clean():
 
 
 # texbrain is the role the inventory edit must not move.
-ROLES = ("bento-pdf", "authelia", "texbrain")
+ROLES = ("bento-pdf", "authelia", "texbrain", "headlamp")
 SERVICES = "k8s/services.yml"
 
 
@@ -148,7 +148,7 @@ def test_a_whole_tag_removal_without_trailers_is_flagged():
 def test_a_verify_directorys_dropped_object_is_flagged():
     """`decide` counts every per-tag kind, so the PR gate has to as well."""
     job = "kind: Job\nmetadata:\n  name: bento-pdf-probe\n  namespace: homelab\n"
-    objects, _ = gate._objects({"bento-pdf-verify": {"job.yaml": job}})
+    objects, *_ = gate._objects({"bento-pdf-verify": {"job.yaml": job}})
     (line,) = removal(objects["bento-pdf"], set())
     assert "no longer renders Job/homelab/bento-pdf-probe" in line
 
@@ -163,6 +163,27 @@ def test_a_tag_whose_base_render_holds_a_volume_dropped_with_its_role_is_flagged
     head = gate.Snapshot(renders={}, deps={}, tags={"flux"}, role_names={"flux"})
     (line,) = gate.tag_problems(base, head)
     assert "holds a PersistentVolume" in line
+
+
+def _account_side(account: str | None) -> gate.Snapshot:
+    """A side whose bento-pdf Deployment names `account`, or no account for None."""
+    named = f"      serviceAccountName: {account}\n" if account else ""
+    text = (
+        "kind: Deployment\nmetadata:\n  name: bento-pdf\n  namespace: homelab\n"
+        f"spec:\n  template:\n    spec:\n{named}      containers: []\n"
+    )
+    objects, unpruned, accounts = gate._objects({"bento-pdf": {"d.yaml": text}})
+    return replace(_side(), objects=objects, unpruned=unpruned, accounts=accounts)
+
+
+@pytest.mark.parametrize("account", ["default", "other"])
+def test_a_workload_that_names_another_account_is_clean(account):
+    assert gate.account_problems(_account_side("api"), _account_side(account)) == []
+
+
+def test_a_workload_that_leaves_with_its_account_is_clean():
+    head = replace(_side(), objects={})
+    assert gate.account_problems(_account_side("api"), head) == []
 
 
 def test_a_prune_disabled_label_or_annotation_is_read():
@@ -265,6 +286,13 @@ def test_gate_reads_the_trailers_from_the_prs_commits(tmp_path, messages, expect
             ["arm 6"],
             id="a-tag-is-dropped-while-its-role-stays",
         ),
+        pytest.param(
+            _account_side("api"),
+            _account_side(None),
+            gate.REFUSED,
+            ["arm 7"],
+            id="a-workload-stops-naming-its-account",
+        ),
         pytest.param(_side(), _side(own="b"), gate.CLEAN, [], id="a-change-alone"),
         pytest.param(
             _side(suspended=True), _side(own="b"), gate.CLEAN, [], id="the-resume"
@@ -287,6 +315,10 @@ def test_gate_refuses_what_each_arm_finds_and_never_passes_a_failed_render(
     init_repo(tmp_path, initial_commit="Base")
     assert _gate(tmp_path, base, head) == expected
     assert re.findall(r"^\[FAIL\] (arm \d):", capsys.readouterr().err, re.M) == arms
+
+
+def test_a_real_render_gives_arm_7_its_accounts(head_snapshot):
+    assert head_snapshot.accounts["Deployment/homelab/headlamp"] == "headlamp"
 
 
 def test_a_real_render_gives_arm_6_its_tags_and_role_names(head_snapshot):
