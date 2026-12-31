@@ -62,8 +62,9 @@ dbt test fails the task.
   booleans, and read blank counts as zeros.
 - **Mart tables** in `nfl_mart`: `team_week_epa` (each team's offensive and defensive EPA per
   week), `qb_week` (each passer's pass plays, QB EPA and mean CPOE) and `player_week_usage` (each
-  player's share of the team's targets and carries). EPA is expected points added. CPOE is
-  completion percentage over expected.
+  player's share of the team's targets and carries). The target share is empty for 2003 to 2008,
+  because the source holds almost no targets for those seasons. EPA is expected points added.
+  CPOE is completion percentage over expected.
 - **Tests** check keys for uniqueness and nulls, the season type, and that each share is between
   0 and 1.
 - **Read access** comes from the project's `on-run-end` hook, which grants `sports_reader` USAGE
