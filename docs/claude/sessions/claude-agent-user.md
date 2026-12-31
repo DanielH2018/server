@@ -79,19 +79,15 @@ root-owned code as `ubuntu` and re-checks the PR. The `claude` identity script a
   the `setgid` bit do not pass that check, and a shared `.git/config` lets either user run code as the
   other.
 - **The agent belongs to none of `ubuntu`, `sudo`, `adm`, `docker`, `lxd` or `kvm`.** Its
-  groups are `systemd-journal`, `worktree-holders`, `homelab-rootq` and `ssh-users`. Without
+  groups are `systemd-journal`, `worktree-holders` and `ssh-users`. Without
   `adm` or `systemd-journal`, `journalctl` shows the agent only its own units. The operator
   granted `systemd-journal` after a secrets scan of the journal (`claude_code_agent_journal_access`).
-- **The agent has no sudo grant. Its root services are two sockets: the worktree holder scan
-  and the read-only root inspector.** A socket is used because sudo cannot gain root under
-  `NoNewPrivileges=yes`. `sudo -n true` fails. Each socket is mode
-  0660, and systemd runs its helper as root for each connection:
-
-  | Socket and group | Helper | What bounds it |
-  |---|---|---|
-  | `/run/worktree-holders.sock`, `worktree-holders` | `/usr/lib/homelab/worktree-holders` | Reads the caller's uid from `SO_PEERCRED` and reports only under that user's root in `/etc/worktree-holders.json` |
-  | `/run/homelab-rootq.sock`, `homelab-rootq` | `/usr/local/libexec/homelab-rootq-socket` | Reads one request line of at most 4200 bytes, refuses a verb outside rootq's, a `..` component and any malformed line, and runs `/usr/local/sbin/homelab-rootq` |
-
+- **The agent has no sudo grant. Its one root socket is the worktree holder scan.** A socket is
+  used because sudo cannot gain root under `NoNewPrivileges=yes`. `sudo -n true` fails.
+  `/run/worktree-holders.sock` is mode 0660, group `worktree-holders`, and systemd runs
+  `/usr/lib/homelab/worktree-holders` as root for each connection. The helper reads the caller's
+  uid from `SO_PEERCRED` and reports only under that user's root in
+  `/etc/worktree-holders.json`.
 - **The holder scan answers each agent from its own clone.** A worktree removal in
   `/var/lib/claude/server` therefore sees an `ubuntu` process inside the tree. The
   `worktree-holders` component renders the uid map from a per-host copy of the agent users that
@@ -101,11 +97,9 @@ root-owned code as `ubuntu` and re-checks the PR. The `claude` identity script a
   `hosts/tests/repo_crons/test_worktree_holders_install.py` fails while the two differ.
   `claude-agent-setup` puts each present agent in the group. A session started before its user
   joined the group uses the unprivileged scan until it restarts.
-- **The agent runs `rootq-socket` where the operator runs `rootq`.** It takes `rootq`'s verbs,
-  and the allowlist and redaction are the sudo path's own. The group is the whole grant, so there
-  is no per-user map. A session started before the agent joined the group does not have it.
-  `docs/claude/claude-tooling.md` (*The agent's socket*) has the protocol. The approval list names
-  the helper, the client and both units.
+- **The agent has no `rootq`.** It reports the root-only read it needs to the session that
+  started it, and `docs/claude/claude-tooling.md` (*The root inspector*) has what the operator's
+  `rootq` answers.
 - **The agent has its own GitHub identity and signing key.** A PR author cannot approve their
   own PR, so any approval gate needs a second identity.
 
@@ -287,8 +281,7 @@ truth, with a reason beside each entry. It holds:
   runner, session, poller and settings files under `files/`, all under
   `hosts/components/claude-code/`. A triage run that lands its own fixes must not be able to
   raise its own caps.
-- **The other root grants of `claude-code`:** the `rootq` helpers with their socket units and
-  sudoers file, and the files that pick and render the dotfiles config an unattended session reads.
+- **The other root grants of `claude-code`:** the `rootq` helpers with their sudoers file, and the files that pick and render the dotfiles config an unattended session reads.
 - **The Renovate agent's grant points** under `hosts/components/renovate-agent/`: the approval
   floor `files/t2-approval-floor`, the code that checks a PR against it, the lander unit and rule,
   the runner and the session script, the token and config templates,
@@ -432,6 +425,11 @@ batch as the operator instead
   lands the PR again until the checkout catches up
   (`scripts/dev/fanout_lib/review/review_land.py:land`). For any other PR, `place status`
   prints the ssh command that lands it as `claude`. The coordinating session runs that command.
+- **Notes.** A batch as `claude` starts without saved notes:
+  `scripts/dev/fanout_lib/launch.py:unit_environment` sets `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` on
+  its unit. A batch that runs as the operator keeps the operator's notes, and another session as
+  `claude` keeps its own
+  (`scripts/dev/tests/fanout/test_fanout_launch.py::test_only_an_agent_users_batch_starts_without_saved_notes`).
 - **Faults the batch does not fix.** The batch opens no issue. It lists each fault under
   `## Found and not fixed` in its PR body, and the review lists each finding it left in its PR
   comment. The coordinating session checks each one against the code, and files in its own words
@@ -813,7 +811,6 @@ operator can log in as `claude`, so only the operator can run the checks that st
 | Landing | A session as `claude` runs `land.sh --pr <n> --arm-merge --await-merge --detach && cc-wait land <n>` on three PRs. A deployable change ends in `VERDICT: settled` and the verdict file in `/var/lib/homelab-claude-land/<n>.verdict` ends with the same line. An approval-list path, a gate-imported module or an import shape such as a symlink refuses with `need the operator's approval: <path>`. After the operator approves the head, the lander logs `merged directly at the checked head`. | `claude_code_lander_enabled: false` in a host's vars removes the polkit rule and the unit there. `claude` still opens PRs, and the operator lands them. |
 | Fan-out agent and homelab-ui | As `claude` on daniel-box, `uv run python scripts/dev/fanout.py place read` prints a reading for both hosts, each with `signing=ok`. As `ubuntu`, the same command prints a `claude@<host>` line with `signing=ok` for each host in `AGENT_HOSTS`. For the homelab-ui login alone, `uv run python scripts/diagnostics/ui_login.py && uv run python scripts/diagnostics/ui_login.py --verify freshrss` succeeds, and homelab-ui renders a service page. | Taking a host out of `scripts/dev/fanout_lib/account.py:AGENT_HOSTS` sends its batches back to the operator's account. `claude_agent_ssh_login_enabled: false` in daniel-server's host_vars removes daniel-box's agent key. `claude_code_agent_user_enabled: false` there also expires the account and stops its linger. `claude_code_agent_homelab_ui_enabled: false` removes the browser, and deleting the `claude-unix` block from the authelia role revokes the login. |
 | Sessions as `claude` | On daniel-box, `systemctl show user-1000.slice -p MemoryHigh` prints `MemoryHigh=infinity`. | Delete the `claude_code_login_uids` line in daniel-box's host_vars, which returns the caps to uid 1000. |
-| rootq socket | In a session as `claude` on each host: `rootq-socket nft` prints the host's ruleset (several chains, not an empty one), `rootq-socket cat /etc/shadow` and `rootq-socket cat /etc/netplan/../shadow` exit 2, and `id` lists `homelab-rootq`. As `ubuntu`, `rootq nft` still works through sudo. | Removing the four `homelab-rootq` socket entries from `hosts/components/claude-code/component.yml` removes the socket, its units, the helper and the client from the next package version. The operator's `rootq` stays. |
 | dotfiles | A scratch run of the sync script as `claude` against the dotfiles branch applies the agent variant, leaves `~/.claude` at the mode it started with and keeps a pre-existing `.profile` and `.gitconfig`. The rendered `settings.json` carries every guard hook with `SUDO_ASKPASS` unset, `CLAUDE_ARTIFACTS_HOST=daniel-box-claude` and `OTEL_RESOURCE_ATTRIBUTES=process.owner=claude`. A second run is a no-op with an empty `chezmoi diff`. A source that predates the flag makes the script exit 1 and apply nothing. | Set `claude_code_agent_dotfiles: false` in that host's `host_vars`; the default is true. The next package version there drops the timer and its units. |
 
 ## What the `claude` user cannot do

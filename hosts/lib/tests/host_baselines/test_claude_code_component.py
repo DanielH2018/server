@@ -37,7 +37,6 @@ def test_the_agents_units_are_enabled(manifest):
         "homelab-claude-cgroup-metrics.timer",
         "homelab-claude-clone-sync.timer",
         "homelab-claude-dotfiles-sync.timer",
-        "homelab-rootq.socket",
     } <= set(manifest["enable_links"])
 
 

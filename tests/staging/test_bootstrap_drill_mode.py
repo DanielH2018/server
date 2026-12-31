@@ -49,7 +49,7 @@ if [[ "$2" == host ]]; then
   mkdir -p "$u/k3s.service.d" "$u/timers.target.wants" "$u/multi-user.target.wants"
   touch "$u/k3s.service.d/50-homelab.conf" "$u/homelab-reconcile.service" \\
     "$u/homelab-secrets.service" "$u/coredns-host.service" "$u/homelab-builder.service" \\
-    "$u/homelab-builder.timer" "$u/homelab-rootq.socket" "$u/claude-triage@.service" \\
+    "$u/homelab-builder.timer" "$u/worktree-holders.socket" "$u/claude-triage@.service" \\
     "$u/timers.target.wants/homelab-builder.timer" "$u/timers.target.wants/homelab-updater.timer" \\
     "$u/multi-user.target.wants/coredns-host.service"
 else
@@ -61,9 +61,9 @@ MASKS = [
     "claude-triage@.service",
     "homelab-builder.service",
     "homelab-builder.timer",
-    "homelab-rootq.socket",
     "homelab-updater.service",
     "homelab-updater.timer",
+    "worktree-holders.socket",
 ]
 GIT = '#!/bin/bash\necho "$SHA"\n'
 # Records each syslog line, so a test can read which tag the run logged under.

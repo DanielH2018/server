@@ -32,7 +32,6 @@ SLICE_ONE = (
     f"{UNITS}/user.slice.d/homelab-claude-fleet-caps.conf",
     f"{UNITS}/claude-stop-alert@.service",
     f"{UNITS}/fanout-alert@.service",
-    f"{UNITS}/homelab-rootq.socket",
     f"{UNITS}/homelab-claude-land@.service",
     "/usr/share/polkit-1/rules.d/50-claude-land.rules",
     "/etc/claude-land/approval-paths",

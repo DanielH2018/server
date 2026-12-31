@@ -66,7 +66,7 @@ A move to pods would cost the following:
 - Egress NetworkPolicies were thought not to be enforced on the k3s box ([Pods Refuse Traffic by
   Default](0009-networkpolicy-default-deny-ingress.md)), so pods would not fence agents any better
   than the host does.
-- The lander unit that polkit lets the agent start, `rootq-socket`, the worktree-holders socket,
+- The lander unit that polkit lets the agent start, the worktree-holders socket,
   `dockrun` and the worktree-keyed claims have no pod equivalent that keeps the isolation a pod is
   meant to add.
 - claude-guard and the chezmoi hooks would have to ship as an image, rebuilt on every dotfiles

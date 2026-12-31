@@ -106,8 +106,8 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   therefore stops the running service of the same name, restarts the socket, and starts the
   service again.
 - **A unit the package drops.** Step 1 stops a dropped `homelab-*` unit. A template such as
-  `homelab-rootq@.service` gets no call of its own, because systemd refuses one. Reconcile stops
-  its loaded instances instead, once their file has gone. A dropped unit without the `homelab-`
+  `homelab-claude-land@.service` gets no call of its own, because systemd refuses one. Reconcile
+  stops its loaded instances instead, once their file has gone. A dropped unit without the `homelab-`
   prefix is stopped only when it is active and its `LoadState` is `not-found`, such as `deploy-ui`
   on a host whose package drops it. In any other load state another package still ships the unit
   and it lost only the homelab drop-in, so reconcile restarts it under the restart set's rule.
