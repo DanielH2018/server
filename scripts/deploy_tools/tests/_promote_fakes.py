@@ -13,6 +13,7 @@ import json
 import re
 import subprocess
 import tarfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -444,7 +445,14 @@ class World:
         )
 
     def decide(
-        self, monkeypatch, capsys, trigger: str = "", registry=None, now: datetime = NOW
+        self,
+        monkeypatch,
+        capsys,
+        trigger: str = "",
+        registry=None,
+        now: datetime = NOW,
+        published_by: str = "",
+        sleep: Callable[[float], None] | None = None,
     ) -> Result:
         output = self.tmp_path / "github_output"
         output.write_text("")
@@ -457,9 +465,14 @@ class World:
             str(self.repo),
             "--master-ref",
             "master",
+            "--published-by",
+            published_by,
         ]
         exit_code = promote.main(
-            argv, f=self.clients(registry), now=now, sleep=self.retry_pauses.append
+            argv,
+            f=self.clients(registry),
+            now=now,
+            sleep=sleep or self.retry_pauses.append,
         )
         captured = capsys.readouterr()
         stdout = captured.out.splitlines()

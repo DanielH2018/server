@@ -27,6 +27,10 @@ THE VERDICTS.
            daniel-box's dispatch at the window's end promotes master's tip.
   error    A read failed or answered something no rule covers. Nothing moves.
 
+THIS RUN'S BUNDLE. With `--published-by RUN`, `decide` first waits for that workflow run's
+`publish` job, beside which promote.yml starts it. A job that failed is `error` at once. It
+then repeats each read of a bundle that fails (`promote_lib/own_bundle.py`).
+
 VERIFICATION (contract C2). While `prod` and `last-good` name different digests, a run's
 `verify` is still waiting, so `decide` waits too (`promote_lib/verify_promotion.py:wait_settled`). Once T is
 chosen, it pulls `prod`'s bundle and `sha-<T>`'s before `prod` moves, and writes them under
@@ -134,7 +138,13 @@ from deploy_tools import forge
 from deploy_tools.changed_set import suspended_changed
 from deploy_tools import object_loss
 from deploy_tools import tag_rule
-from deploy_tools.promote_lib import forward_only, known_digests, reset, stateful
+from deploy_tools.promote_lib import (
+    forward_only,
+    known_digests,
+    own_bundle,
+    reset,
+    stateful,
+)
 from deploy_tools.promote_lib import serial, supersede
 from deploy_tools.promote_lib import verify_promotion as verify
 from deploy_tools.promote_lib.decision import (
@@ -466,6 +476,12 @@ def build_parser() -> ArgumentParser:
         default="",
         help="the SHA whose CI run triggered this run; printed, never used to choose",
     )
+    cmd.add_argument(
+        "--published-by",
+        metavar="RUN",
+        help="the workflow run whose `publish` job uploads the trigger's bundle; decide "
+        "waits for it first",
+    )
     cmd.add_argument("--master-ref", default=MASTER_REF, help="the ref to walk from")
     cmd.add_argument(
         "--bundle-dir",
@@ -529,12 +545,15 @@ def main(
     if args.command == "reset-check":
         return reset.run(f, args, output)
     try:
-        decision = hand_off(
-            write_hold(
-                decide(live_reads(f, args.repo, args.master_ref, now, sleep)), f
-            ),
-            args.bundle_dir,
-        )
+        reads = live_reads(f, args.repo, args.master_ref, now, sleep)
+        unpublished = ""
+        if args.published_by:
+            unpublished = own_bundle.wait_published(f, args.published_by, sleep)
+            reads = own_bundle.patient(reads, args.trigger)
+        if unpublished:
+            decision = Decision("error", reason=unpublished)
+        else:
+            decision = hand_off(write_hold(decide(reads), f), args.bundle_dir)
     except Exception as err:
         # The workflow reads the one line and the outputs, so an unanticipated failure must still
         # print `error`.
