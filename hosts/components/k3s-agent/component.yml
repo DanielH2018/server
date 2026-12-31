@@ -19,8 +19,8 @@
 # the two nodes cannot fork them.
 #
 # The wifi fallback's copy in /etc/netplan has no owner in dpkg, so emptying `k3s_node_wifi_link`
-# is the way back: the next package drops the output and the units, and the `legacy:` entries
-# retire both copies. Do that before dropping this component, which would leave the file behind.
+# is the way back: the next package drops the output and the units, and the `legacy:` entry
+# removes that copy. Do that before dropping this component, which would leave the file behind.
 #
 # Both netplan files carry `manual:systemd-networkd.service`: `netplan apply` reconfigures the
 # link an SSH session rides on, so a change goes live at the next boot.
@@ -138,13 +138,8 @@ enable:
   homelab-wired-gateway.timer: {target: timers.target, when: "k3s_node_static_link | length > 0"}
   homelab-netplan-wifi.service: {target: multi-user.target, when: "k3s_node_wifi_link | length > 0"}
 legacy:
-  # Emptying a link is the way back from the pin: the next package drops the file and this retires
-  # any left copy.
-  - {path: /etc/netplan/90-homelab-static-address.yaml, when: "k3s_node_static_link | length == 0"}
-  - {path: /etc/sysctl.d/90-homelab-static-link.conf, when: "k3s_node_static_link | length == 0"}
-  # Both copies of the wifi credentials.
+  # dpkg owns no copy in /etc/netplan, because `homelab-netplan-wifi` writes it.
   - {path: /etc/netplan/80-homelab-wifi-fallback.yaml, when: "k3s_node_wifi_link | length == 0"}
-  - {path: /var/lib/homelab-secrets/netplan/80-homelab-wifi-fallback.yaml, when: "k3s_node_wifi_link | length == 0"}
 lines:
   # zsh does not read /etc/profile.d; zshenv is the one file every invocation reads.
   # `depends: zsh` installs it first, since the arm would create a missing /etc/zsh 0700.

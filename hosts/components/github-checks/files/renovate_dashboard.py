@@ -35,15 +35,9 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.append("/usr/lib/homelab")
-from github_rest import (
-    JsonValue,
-    as_object_list,
-    as_str,
-    github_get,
-    github_token,
-    text_or,
-)
+from github_rest import github_get, github_token
 from host_lib import atomic_write, log, recheck_if_down, write_check_textfile
+from lib.json_types import JsonValue, as_object_list, as_str, text_or
 from renovate_identity import BOT_LOGIN
 
 RUNNING = "renovate-running"

@@ -13,6 +13,7 @@ Run: uv run pytest hosts/tests/claude_code/test_agent_github_identity.py
 import re
 
 from _agent_package import agent_setup_script
+from _github_rulesets import fence_exclusions
 from _helpers import REPO
 from _setup_render import render_component_text
 from dev.fanout_lib.account import running_account
@@ -75,17 +76,9 @@ def test_git_signs_every_commit_as_the_machine_account(tmp_path) -> None:
 
 def fence_lets_push(branch: str) -> bool:
     """Whether a branch falls in one of the agent branch fence's exclusions."""
-    defaults: dict = as_object(
-        yaml_fast.safe_load(
-            (REPO / "hosts/components/github-checks/defaults/main.yml").read_text()
-        ),
-        "defaults/main.yml",
-    )
-    globs = defaults["github_fence_ruleset_exclude"]
-    assert globs, "the fence declares no exclusions"
     return any(
         re.fullmatch(re.escape(g).replace(r"\*\*", ".*"), f"refs/heads/{branch}")
-        for g in globs
+        for g in fence_exclusions()
     )
 
 
