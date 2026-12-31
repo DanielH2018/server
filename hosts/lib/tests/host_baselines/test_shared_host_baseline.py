@@ -137,10 +137,22 @@ def test_the_weekly_reboot_pings_this_hosts_check(hostname, package, tmp_path, c
     assert result.returncode == 0, result.stderr
     delay = context["weekly_reboot_shutdown_delay_minutes"]
     assert calls == [
+        f"shutdown -r +{delay}",
         "curl -fs -m 10 --retry 5 --retry-delay 10 --retry-all-errors "
         f"https://hc-ping.com/fixture-key/weekly-reboot-{hostname}",
-        f"shutdown -r +{delay}",
     ]
+
+
+def test_a_reboot_shutdown_refuses_fails_and_sends_no_ping(package, tmp_path):
+    result, calls = _reboot(package, tmp_path, shutdown="exit 1\n")
+    assert (result.returncode, calls) == (1, [])
+
+
+def test_a_failed_ping_does_not_fail_a_reboot_that_is_scheduled(package, tmp_path):
+    result, calls = _reboot(package, tmp_path, curl="exit 6\n")
+    assert result.returncode == 0, result.stderr
+    [scheduled] = calls
+    assert scheduled.startswith("shutdown -r +")
 
 
 @pytest.mark.parametrize(
@@ -160,7 +172,7 @@ def test_the_weekly_reboot_runs_only_inside_its_slot(package, tmp_path, offset, 
     result, calls = _reboot(package, tmp_path, at=at)
 
     assert result.returncode == 0, result.stdout
-    assert [call.split()[0] for call in calls] == (["curl", "shutdown"] if runs else [])
+    assert [call.split()[0] for call in calls] == (["shutdown", "curl"] if runs else [])
 
 
 def test_the_weekly_reboot_trusts_no_clock_ntp_has_not_synchronized(package, tmp_path):

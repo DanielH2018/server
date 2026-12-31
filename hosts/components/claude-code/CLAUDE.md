@@ -359,7 +359,7 @@ daniel-server too. `claude-update-agent` moves the agent user's copy.
 
 ## Autonomous-role contract (`claude-clone-sync`, `claude-dotfiles-sync`)
 
-- **Scope:** a `--ff-only` pull of the agent's clone, then its venv if the lock moved, and a pull and
+- **Scope:** a `--ff-only` pull of the agent's clone, then `uv sync` on its venv, and a pull and
   `chezmoi apply` of the operator's dotfiles.
 - **Mode:** `claude_code_agent_user_enabled` gates both, and `claude_code_agent_dotfiles` the second.
 - **Authoritative sources:** the clone's `git status`, `origin/master` and the dotfiles upstream.

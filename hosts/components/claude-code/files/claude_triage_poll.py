@@ -377,17 +377,24 @@ def queued(inbox: str) -> list[str]:
     return [n[: -len(".json")] for n in names]
 
 
-def start_run(episode: str) -> None:
+def start_run(episode: str) -> bool:
+    """Start the episode's session; False when systemd refused the start."""
     unit = f"claude-triage@{episode}.service"
     rc = subprocess.run(
         ["systemctl", "start", "--no-block", unit], check=False
     ).returncode
     if rc != 0:
         log(f"could not start {unit} (exit {rc})", WARNING, tag=TAG)
+    return rc == 0
 
 
-def drain(state: dict, state_dir: str, start: Callable[[str], None]) -> dict:
-    """Start the oldest queued episode when no run holds the lock; return the new state.
+def drain(
+    state: dict, state_dir: str, start: Callable[[str], bool]
+) -> tuple[dict, bool]:
+    """Start the oldest queued episode when no run holds the lock.
+
+    Returns the new state, and False when systemd refused the start. A refused episode stays
+    queued and is not recorded as started, so the next poll tries it again.
 
     The runner deletes an episode's inbox file when it finishes, so a file this poller already
     started that is still queued once the lock is free belongs to a run that crashed. That run
@@ -399,16 +406,17 @@ def drain(state: dict, state_dir: str, start: Callable[[str], None]) -> dict:
     pending = [e for e in waiting if e not in started]
     if pending and lock_free(os.path.join(state_dir, "run.lock")):
         log(f"starting {pending[0]}", tag=TAG)
-        start(pending[0])
+        if not start(pending[0]):
+            return {**state, "started": started}, False
         started.append(pending[0])
-    return {**state, "started": started}
+    return {**state, "started": started}, True
 
 
 def main(
     argv: list[str],
     config_path: str = CONFIG,
     read: Callable[..., list[dict] | None] = prom_vector,
-    start: Callable[[str], None] = start_run,
+    start: Callable[[str], bool] = start_run,
     now: Callable[[], float] = time.time,
 ) -> int:
     """One poll; `read`, `start` and `now` are the seams a test replaces."""
@@ -470,15 +478,16 @@ def main(
                 os.path.join(state_dir, "shadow.jsonl"), "a", encoding="utf-8"
             ) as f:
                 f.write(json.dumps({"at": t, **episode}, sort_keys=True) + "\n")
+    accepted = True
     if mode == "armed":
-        state = drain(state, state_dir, start)
+        state, accepted = drain(state, state_dir, start)
     write_textfile(
         os.path.join(state_dir, UNDIAGNOSED_FILE),
         undiagnosed_textfile(undiagnosed_runs(Path(state_dir, "runs"))),
         0o640,
     )
     atomic_write(state_path, json.dumps(state, indent=2, sort_keys=True))
-    return 0
+    return 0 if accepted else 1
 
 
 if __name__ == "__main__":
