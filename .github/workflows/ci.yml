@@ -487,7 +487,8 @@ jobs:
         run: .venv/bin/python -P -c "import lib.repo_paths"
 
       # They refuse an edge added beside a change to its dependent, and an object a flux-owned tag
-      # drops without a `Removes-Object:` line.
+      # drops without a `Removes-Object:` line. This job fetches no dyff, so the step's difference
+      # is one line; scripts/dev/repo_guards.py prints it before the PR opens.
       - name: Render-diff gates
         if: github.event_name == 'pull_request'
         timeout-minutes: 8

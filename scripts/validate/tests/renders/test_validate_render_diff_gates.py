@@ -102,8 +102,8 @@ def head_tree(tmp_path_factory) -> Path:
 
 
 @pytest.fixture(scope="module")
-def head_snapshot(head_tree) -> gate.Snapshot:
-    return gate.snapshot(head_tree, ROLES)
+def head_snapshot(head_tree, tmp_path_factory) -> gate.Snapshot:
+    return gate.snapshot(head_tree, tmp_path_factory.mktemp("out"), ROLES)
 
 
 def test_an_inventory_edit_counts_both_roles_it_moves(
@@ -118,7 +118,7 @@ def test_an_inventory_edit_counts_both_roles_it_moves(
     assert 'hostname: "bento-pdf"' in entry
     edited = entry.replace('hostname: "bento-pdf"', 'hostname: "pdf"')
     (tmp_path / SERVICES).write_text(text.replace(entry, edited, 1))
-    head = gate.snapshot(tmp_path, ROLES)
+    head = gate.snapshot(tmp_path, tmp_path / "out", ROLES)
     assert gate.counted(head_snapshot, head) == {"bento-pdf", "authelia"}
 
 
@@ -195,7 +195,7 @@ def test_a_prune_disabled_label_or_annotation_is_read():
     assert not prune_disabled({"metadata": {"labels": {PRUNE_KEY: "x"}}})
 
 
-def test_the_gates_own_snapshot_reads_digests_json(head_tree):
+def test_the_gates_own_snapshot_reads_digests_json(head_tree, tmp_path):
     """With no roles, as `render_side` calls it, `snapshot` still passes every render target
     with `--role`, so the bundle's `digests.json` is there to read. A render without `--role`
     writes no bundle, and arm 5 would read no tag as suspended. The real target list is
@@ -206,7 +206,7 @@ def test_the_gates_own_snapshot_reads_digests_json(head_tree):
         assert set(ROLES) <= set(found), found
         return list(ROLES)
 
-    snapshot = gate.snapshot(head_tree, targets=two_targets)
+    snapshot = gate.snapshot(head_tree, tmp_path, targets=two_targets)
     assert snapshot.digests["bento-pdf"]["suspended"] is False
     assert "authelia" in snapshot.renders
 
@@ -315,3 +315,71 @@ def test_a_real_render_gives_arm_2_its_edges_and_arm_6_its_tags(head_snapshot):
     assert head_snapshot.deps["zot"] == frozenset()
     assert set(ROLES) <= set(head_snapshot.tags)
     assert {"flux", "bento-pdf", "media-volume"} <= set(head_snapshot.role_names)
+
+
+RENDERED = """\
+kind: Deployment
+metadata:
+  name: app
+spec:
+  cpu: {cpu}
+---
+kind: Job
+metadata:
+  name: app-verify-{digest}
+spec:
+  env:
+    - name: APP_RENDER_DIGEST8
+      value: "{digest}"
+"""
+
+
+def _bundles(root: Path, **texts: str) -> tuple[Path, Path]:
+    """A base and a head bundle of one tag, whose content digest moves with its text."""
+    for side, text in texts.items():
+        (root / side / "cluster/app").mkdir(parents=True)
+        (root / side / "cluster/app/app.yaml").write_text(text)
+        (root / side / "flux").mkdir()
+        (root / side / "flux/app.yaml").write_text(
+            f"metadata:\n  annotations:\n    homelab/content-digest: sha256:{hash(text)}\n"
+        )
+    return root / "base", root / "head"
+
+
+@pytest.mark.skipif(
+    shutil.which("dyff") is None,
+    reason="needs the pinned dyff, which pytest-tools installs",
+)
+def test_a_changed_value_prints_its_field_and_no_digest(tmp_path):
+    count, *lines = gate.difference(
+        *_bundles(
+            tmp_path,
+            base=RENDERED.format(cpu=1, digest="0a1b2c3d"),
+            head=RENDERED.format(cpu=2, digest="9f8e7d6c"),
+        )
+    )
+    assert count.startswith("render-diff-gates: 1 rendered files differ, in ")
+    fields = [line.split()[0] for line in lines if line and not line[0].isspace()]
+    assert fields == ["===", "spec.cpu"], lines
+
+
+def test_a_long_difference_is_cut_unless_the_whole_is_asked_for(tmp_path):
+    count = gate.DIFF_LINES + 5
+    for side in ("base", "head"):
+        for i in range(count if side == "head" else 0):
+            (tmp_path / side).mkdir(exist_ok=True)
+            (tmp_path / side / f"{i}.txt").write_text("x")
+    sides = tmp_path / "base", tmp_path / "head"
+    first, *shown = gate.difference(*sides)
+    assert len(shown) == gate.DIFF_LINES
+    assert f"in {count} lines" in first and "--full-diff" in first
+    first, *shown = gate.difference(*sides, full=True)
+    assert len(shown) == count
+    assert "--full-diff" not in first
+
+
+def test_a_host_without_dyff_gets_one_line(tmp_path):
+    sides = _bundles(tmp_path, base="cpu: 1\n", head="cpu: 2\n")
+    printed = gate.difference(*sides, dyff=str(tmp_path / "no-dyff"))
+    assert len(printed) == 1
+    assert "the renders were not compared" in printed[0]

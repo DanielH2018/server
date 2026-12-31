@@ -39,6 +39,11 @@ only, where `HEAD^1..HEAD` is those commits and the merge.
 There is no bypass for arm 2. Two PRs that merge back to back each pass alone; `docs/deploy/landing/landing.md`
 states how to split a refused PR.
 
+After the verdict the gate prints what the two renders differ in, which changes no exit
+code: a count line, then at most `DIFF_LINES` lines of `diff_trees`, or every line with
+`--full-diff`. The digests of other rendered text are left out, because each moves with the
+text it hashes. Without dyff on PATH, one line says that nothing was compared.
+
 Exit codes: 0 clean; 1 refused; 2 a render failed, so the gate could not judge.
 
 Run: uv run python scripts/validate/render_diff_gates.py --base origin/master
@@ -47,6 +52,7 @@ Run: uv run python scripts/validate/render_diff_gates.py --base origin/master
 
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -69,11 +75,22 @@ from lib.tag_kinds import DEFERRED, split_kind
 from renderer.renderer_lib.bundle import DIGESTS, FLUX_DIR, SHARED_KINDS
 from renderer.renderer_lib.documents import parse_documents
 from renderer.renderer_lib.ordering import SUSPENDED_DEPS
+from renderer.renderer_lib.tree_diff import diff_trees
 from validate.validate_lib.scratch import SCRATCH_ROOT
 
 CLEAN, REFUSED, UNJUDGED = 0, 1, 2
 SERVICES = Path("k8s/services.yml")
 ROLES_DIR = Path("k8s/roles")
+# The bundle's directory beside a side's tree, under the directory `render_side` is given.
+OUT = "out"
+
+DIFF_LINES = 60
+DIFF_WIDTH = 160
+_DIGEST_ANNOTATION = re.compile(
+    r"(?m)^(\s*homelab/(?:content-digest|role-digest8): )\S+$"
+)
+_RERUN_VALUE = re.compile(r"(?m)^(\s*(?:- )?name: \S*DIGEST8\n\s*value: )\S+$")
+_NAME = re.compile(r"(?m)^\s*(?:- )?name: \S+$")
 
 
 class RenderFailed(RuntimeError):
@@ -235,6 +252,7 @@ def _read_dir(path: Path) -> dict[str, str]:
 
 def snapshot(
     tree: Path,
+    out: Path,
     roles: Iterable[str] = (),
     python: str = sys.executable,
     targets: Callable[[Path, Path], list[str]] = render_targets,
@@ -249,6 +267,7 @@ def snapshot(
     arms 1 to 3 read, as they were before the bundle was written.
 
     Args:
+        out: The directory the render writes the bundle to.
         roles: The tags to render, or none for every render target of `tree`.
         targets: How the render targets are found when `roles` is empty, called with
             `tree`'s service list and its k8s roles directory. A test narrows
@@ -261,48 +280,42 @@ def snapshot(
     names = {e["name"] for e in k8s_services(services)}
     roles_dir = tree / ROLES_DIR
     roles = list(roles) or targets(services, roles_dir)
-    with tempfile.TemporaryDirectory(prefix="cross-plane-", dir=SCRATCH_ROOT) as out:
-        # DECIDED: both sides run under the PR's interpreter, not each commit's own `uv run
-        # --frozen` environment, because a second environment per run costs a sync. A dependency
-        # bump that changes the render is then invisible to the gate.
-        cmd = [python, str(tree / "scripts/renderer/homelab_render.py"), "cluster"]
-        cmd += ["--out", out]
-        cmd += [arg for r in roles for arg in ("--role", r)]
-        # The all-zero SHA is soak.NORMALISED_REVISION. It goes in the environment, not a flag, so
-        # an older renderer ignores it rather than refusing it.
-        env = {
-            **git_env(),
-            "HOMELAB_RENDER_REVISION": "0" * 40,
-            "PYTHONPATH": str(tree / "scripts"),
-        }
-        proc = subprocess.run(
-            cmd, cwd=tree, capture_output=True, text=True, env=env, timeout=900
+    # DECIDED: both sides run under the PR's interpreter, not each commit's own `uv run
+    # --frozen` environment, because a second environment per run costs a sync. A dependency
+    # bump that changes the render is then invisible to the gate.
+    cmd = [python, str(tree / "scripts/renderer/homelab_render.py"), "cluster"]
+    cmd += ["--out", str(out)]
+    cmd += [arg for r in roles for arg in ("--role", r)]
+    # The all-zero SHA is soak.NORMALISED_REVISION. It goes in the environment, not a flag, so
+    # an older renderer ignores it rather than refusing it.
+    env = {
+        **git_env(),
+        "HOMELAB_RENDER_REVISION": "0" * 40,
+        "PYTHONPATH": str(tree / "scripts"),
+    }
+    proc = subprocess.run(
+        cmd, cwd=tree, capture_output=True, text=True, env=env, timeout=900
+    )
+    if proc.returncode:
+        tail = "\n".join(proc.stderr.splitlines()[-5:])
+        raise RenderFailed(
+            f"homelab-render exited {proc.returncode} in {tree}:\n{tail}"
         )
-        if proc.returncode:
-            tail = "\n".join(proc.stderr.splitlines()[-5:])
-            raise RenderFailed(
-                f"homelab-render exited {proc.returncode} in {tree}:\n{tail}"
-            )
-        cluster = Path(out) / "cluster"
-        dirs = {
-            p.name: _read_dir(p)
-            for p in cluster.iterdir()
-            if p.is_dir() and p.name not in SHARED_KINDS
-        }
-        digests_file = Path(out) / DIGESTS
-        try:
-            digests = (
-                json.loads(digests_file.read_text()) if digests_file.exists() else {}
-            )
-        except ValueError as exc:
-            raise RenderFailed(f"{DIGESTS} is not JSON: {exc}") from exc
-        deps = {
-            name: _depends_on(name, Path(out) / FLUX_DIR / f"{name}.yaml")
-            for name in names
-        }
-        tags = tag_rule.bundle_tags(
-            path.relative_to(out).as_posix() for path in Path(out).rglob("*.yaml")
-        )
+    cluster = out / "cluster"
+    dirs = {
+        p.name: _read_dir(p)
+        for p in cluster.iterdir()
+        if p.is_dir() and p.name not in SHARED_KINDS
+    }
+    digests_file = out / DIGESTS
+    try:
+        digests = json.loads(digests_file.read_text()) if digests_file.exists() else {}
+    except ValueError as exc:
+        raise RenderFailed(f"{DIGESTS} is not JSON: {exc}") from exc
+    deps = {name: _depends_on(name, out / FLUX_DIR / f"{name}.yaml") for name in names}
+    tags = tag_rule.bundle_tags(
+        path.relative_to(out).as_posix() for path in out.rglob("*.yaml")
+    )
     renders = {
         tag: _digest(
             {f"{tag}/{k}": v for k, v in dirs[tag].items()}
@@ -328,9 +341,52 @@ RENDER_TREES = ("k8s", "estate", "secrets", "scripts", "hosts")
 
 
 def render_side(sha: str, dest: Path, repo: Path = REPO) -> Snapshot:
-    """`sha`'s tree unpacked under `dest` and rendered with its own renderer."""
-    extract(sha, dest, RENDER_TREES, repo=repo)
-    return snapshot(dest)
+    """`sha`'s tree unpacked under `dest` and rendered into `dest/out` by its own renderer."""
+    extract(sha, dest / "tree", RENDER_TREES, repo=repo)
+    return snapshot(dest / "tree", dest / OUT)
+
+
+def _drop_digests(out: Path) -> None:
+    """Rewrite each file under `out` without the digests of other rendered text.
+
+    Those are the digest annotations, and the name suffix and environment value that rerun a Job
+    when the text they hash moves.
+    """
+    for path in out.rglob("*.yaml"):
+        text = path.read_text()
+        text = _DIGEST_ANNOTATION.sub(r"\1digest", text)
+        text = _RERUN_VALUE.sub(r"\1digest", text)
+        path.write_text(_NAME.sub(lambda line: stem(line[0]), text))
+
+
+def difference(
+    base: Path, head: Path, full: bool = False, dyff: str = "dyff"
+) -> list[str]:
+    """What two rendered bundles differ in: a count line, then the lines of `diff_trees`.
+
+    Args:
+        base: The base's bundle. This call rewrites both bundles, without their digests.
+        head: The head's bundle.
+        full: Whether to return every line at its whole width.
+        dyff: The dyff binary; a test passes one that does not exist.
+    """
+    _drop_digests(base)
+    _drop_digests(head)
+    try:
+        found = diff_trees(base, head, dyff)
+    except OSError as exc:
+        return [f"render-diff-gates: the renders were not compared: {exc}"]
+    lines = found.lines + [f"not compared: {error}" for error in found.errors]
+    shown = lines if full else [line[:DIFF_WIDTH] for line in lines[:DIFF_LINES]]
+    count = (
+        f"render-diff-gates: {len(found.changed)} rendered files differ, "
+        f"in {len(lines)} lines"
+    )
+    if shown != lines:
+        count += (
+            f", cut to {len(shown)} of {DIFF_WIDTH} columns; --full-diff prints all"
+        )
+    return [count, *shown]
 
 
 def gate(
@@ -338,12 +394,14 @@ def gate(
     head: str,
     repo: Path = REPO,
     render: Callable[[str, Path, Path], Snapshot] = render_side,
+    full_diff: bool = False,
 ) -> int:
     """Judge `base..head`, each side rendered with its own tree's code.
 
     Args:
         repo: The checkout `base` and `head` name commits in.
         render: Renders one side as `render(sha, dest, repo)`; `render_side` by default.
+        full_diff: Whether to print every line the renders differ in.
     """
     base, head = (
         git_stdout("rev-parse", "--verify", f"{r}^{{commit}}", cwd=repo)
@@ -362,6 +420,9 @@ def gate(
                     file=sys.stderr,
                 )
                 return UNJUDGED
+        differs = difference(
+            Path(tmp) / "base" / OUT, Path(tmp) / "head" / OUT, full_diff
+        )
     messages = git_stdout("log", "--format=%B", f"{base}..{head}", cwd=repo)
     found = problems(snaps[0], snaps[1])
     found += removal_problems(snaps[0], snaps[1], removes_object.declared(messages))
@@ -375,6 +436,7 @@ def gate(
             f"removes nothing Flux owns undeclared, changes no suspended tag and drops no "
             f"tag the tag rule keeps"
         )
+    print("\n".join(differs))
     return REFUSED if found else CLEAN
 
 
@@ -384,8 +446,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--head", default="HEAD", help="the PR's head commit (default HEAD)"
     )
+    parser.add_argument(
+        "--full-diff",
+        action="store_true",
+        help=f"print every line the two renders differ in, not the first {DIFF_LINES}",
+    )
     args = parser.parse_args(argv)
-    return gate(args.base, args.head)
+    return gate(args.base, args.head, full_diff=args.full_diff)
 
 
 if __name__ == "__main__":

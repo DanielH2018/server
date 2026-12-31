@@ -926,21 +926,31 @@ lines for those tags as a render of all of them. `digest_line` and `directory_di
 It exits 64 on a usage error. `scripts/lib/exit_codes.py` holds the codes as its `SHADOW_*`
 family.
 
+## Print what a change does to the render
+
+To see what a committed change does to the manifests, run
+`uv run python scripts/validate/render_diff_gates.py --base origin/master`, which
+`scripts/dev/repo_guards.py` also runs. After its verdict the gate prints how many rendered
+files differ and the first lines of the difference
+(`scripts/validate/render_diff_gates.py:difference`). `--full-diff` prints every line. The
+content digests, and the names and values that rerun a Job when a digest moves, are left out.
+The difference changes no exit code, and a host without `dyff` gets one line instead.
+
 ## The advisory render-diff job
 
-`.github/workflows/render-diff.yml` renders the merge base and the PR head with one
-`--revision`, prints the head's digest, and prints the difference of the two trees with
-`shadow_diff.py diff`. That subcommand pairs the two trees' files by path and hands each YAML
+The gate renders both sides under the PR's environment, so a dependency bump that changes the
+render shows no difference there. `.github/workflows/render-diff.yml` covers that case, and
+starts only for a change to `uv.lock` or `pyproject.toml`. It renders the merge base and the PR
+head with one `--revision`, each under its own lock file, prints the head's digest, and prints
+the difference of the two trees with `shadow_diff.py diff`. That subcommand pairs the two trees' files by path and hands each YAML
 or JSON pair to `dyff`, which compares by structure. A reordered key therefore prints nothing,
 and a changed field prints its path. Every other file gets a text diff, and a file in one tree
 alone is named. The subcommand skips `digests.json`, because its hashes cover raw bytes and
 move on a reorder; the digest step prints those bytes' hashes. When `dyff` fails on a pair, the
-subcommand prints the rest and exits 2. The job starts only for a change under
-`scripts/renderer/` or `scripts/lib/`, or to `uv.lock` or `pyproject.toml`, so a change to a
-role or to host vars prints no diff. The job fetches `dyff` through
+subcommand prints the rest and exits 2. The job fetches `dyff` through
 `.github/actions/pinned-tool`, pinned by version and sha256. The job sets
 `continue-on-error: true` and no ruleset requires it, so it blocks nothing. A reviewer reads
-the printed diff before merging a change to the renderer or to a package it imports.
+the printed diff before merging a bump of a package the renderer imports.
 `renovate.json` disables automerge for `jinja2`, `pyyaml` and `markupsafe`, the dependency
 closure of the renderer, so a bump of one waits for that read.
 `scripts/tests/test_renovate_renderer_closure_no_automerge.py` holds the rule to the imports
