@@ -65,7 +65,8 @@ down.
 
 - **The next run sweeps each leftover past the deadline plus grace**
   (`tests/longhorn/test_longhorn_restore_drill_state.py::test_the_next_run_sweeps_a_leftover_past_the_deadline_and_grace`).
-  A delete that fails fails the run, so a stuck leftover blocks every scheduled drill.
+  A delete that fails fails the run, so a stuck leftover blocks every scheduled drill
+  (`tests/longhorn/test_longhorn_restore_drill_state.py::test_a_leftover_that_cannot_be_removed_fails_the_run_before_any_restore`).
 
 ## Two bounds: operator pin, one retry
 
