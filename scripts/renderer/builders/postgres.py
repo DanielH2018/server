@@ -219,17 +219,13 @@ def _instance(
             {"name": f"{name}-run", "mountPath": "/var/run/postgresql"},
             {"name": f"{name}-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            **(gated if restore_gated else ready),
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            **ready,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-            "failureThreshold": 5,
-        },
+        # A restore outlasts any start budget, so only readiness waits for it.
+        **workload.probes(
+            gated if restore_gated else ready,
+            live=ready,
+            startup=ready,
+            live_timing={"failureThreshold": 5},
+        ),
         "resources": resources,
     }
     volumes = [
@@ -256,7 +252,6 @@ def _instance(
             "containers": [container],
             "volumes": volumes,
         },
-        labels={"netpol-baseline": "enforced"},
     )
     service = edge.service(ctx, name, PORT, port_name="postgres")
     return [configmap, service, deployment]

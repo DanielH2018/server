@@ -27,5 +27,5 @@ def deployment(ctx: Context) -> Manifest:
         cpu_limit="1",
         mem_limit="1024Mi",
         cpu_request="100m",
-        mem_request="128Mi",
+        mem_request="272Mi",
     )

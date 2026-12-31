@@ -134,29 +134,24 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "slskd-tmp", "mountPath": "/tmp"},
             transfers,
         ],
-        "readinessProbe": {
-            "tcpSocket": {"port": port},
-            "initialDelaySeconds": 10,
-            "periodSeconds": 10,
-        },
         # DECIDED: liveness fails on a server connection held in Disconnecting, not on a
         # logged-out one. slskd can hang mid-disconnect, and only a restart clears it, while its
         # own reconnect handles a logged-out state.
-        "livenessProbe": {
-            "exec": {
-                "command": [
-                    "sh",
-                    "-c",
-                    f"server=$(wget -q -T 4 -O - http://127.0.0.1:{port}/api/v0/server)"
-                    ' || exit 1; case "$server" in *\'"state":"Disconnecting"\'*)'
-                    " exit 1;; esac",
-                ]
+        **workload.probes(
+            {"tcpSocket": {"port": port}},
+            live={
+                "exec": {
+                    "command": [
+                        "sh",
+                        "-c",
+                        f"server=$(wget -q -T 4 -O - http://127.0.0.1:{port}/api/v0/server)"
+                        ' || exit 1; case "$server" in *\'"state":"Disconnecting"\'*)'
+                        " exit 1;; esac",
+                    ]
+                }
             },
-            "initialDelaySeconds": 60,
-            "periodSeconds": 60,
-            "timeoutSeconds": 5,
-            "failureThreshold": 5,
-        },
+            live_timing={"periodSeconds": 60, "failureThreshold": 5},
+        ),
         "resources": workload.container_resources(
             cpu_limit="1", mem_limit="1536Mi", cpu_request="100m", mem_request="192Mi"
         ),
@@ -223,5 +218,4 @@ def deployment(ctx: Context) -> Manifest:
                 },
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

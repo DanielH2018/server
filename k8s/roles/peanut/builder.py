@@ -82,18 +82,9 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "peanut-config", "mountPath": "/config"},
             {"name": "peanut-app-config", "mountPath": "/app/config"},
         ],
-        "readinessProbe": {
-            "httpGet": {"path": "/", "port": port},
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": {"path": "/", "port": port},
-            "initialDelaySeconds": 15,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": {"path": "/", "port": port}}),
         "resources": workload.container_resources(
-            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="32Mi"
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="192Mi"
         ),
     }
     return workload.deployment(
@@ -119,5 +110,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": "peanut-config", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

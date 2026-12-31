@@ -115,16 +115,7 @@ def deployment(ctx: Context) -> Manifest:
         ],
         # TCP probes: an exec probe would embed the MQTT password in the pod spec, readable
         # via the read-only kubeconfig.
-        "readinessProbe": {
-            "tcpSocket": {"port": PORT},
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "tcpSocket": {"port": PORT},
-            "initialDelaySeconds": 15,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"tcpSocket": {"port": PORT}}),
         "resources": workload.container_resources(
             cpu_limit="250m", mem_limit="64Mi", cpu_request="25m", mem_request="16Mi"
         ),
@@ -162,5 +153,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": "mosquitto-log", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

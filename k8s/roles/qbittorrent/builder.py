@@ -108,21 +108,17 @@ def deployment(ctx: Context) -> Manifest:
             },
             {"name": TMP, "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "httpGet": {"path": "/", "port": port},
-            "initialDelaySeconds": 10,
-            "periodSeconds": 10,
-        },
-        # Looser than the sidecar's liveness on purpose: the kill-switch iptables live in
+        # Liveness is looser than the sidecar's on purpose: the kill-switch iptables live in
         # the pod netns, which restarting this container cannot reset; a persisting wedge
         # needs the sidecar's restart.
-        "livenessProbe": {
-            "httpGet": {"path": "/", "port": port},
-            "initialDelaySeconds": 60,
-            "periodSeconds": 60,
-            "timeoutSeconds": 15,
-            "failureThreshold": 10,
-        },
+        **workload.probes(
+            {"httpGet": {"path": "/", "port": port}},
+            live_timing={
+                "periodSeconds": 60,
+                "timeoutSeconds": 15,
+                "failureThreshold": 10,
+            },
+        ),
         "resources": workload.container_resources(
             cpu_limit="2", mem_limit="2048Mi", cpu_request="100m", mem_request="256Mi"
         ),
@@ -149,7 +145,6 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": TMP, "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )
 
 

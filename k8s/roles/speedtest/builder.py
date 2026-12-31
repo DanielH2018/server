@@ -81,18 +81,10 @@ def deployment(ctx: Context) -> Manifest:
             {"name": TMP, "mountPath": "/tmp"},
             *({"name": volume, "mountPath": path} for volume, path in _SEEDED.items()),
         ],
-        "readinessProbe": {
-            "httpGet": {"path": "/", "port": port},
-            "initialDelaySeconds": 15,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": {"path": "/", "port": port},
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-        },
+        # Not /api/healthcheck: the API answers 429 past 60 calls a minute from all its callers.
+        **workload.probes({"httpGet": {"path": "/", "port": port}}),
         "resources": workload.container_resources(
-            cpu_limit="1", mem_limit="512Mi", cpu_request="100m", mem_request="64Mi"
+            cpu_limit="1", mem_limit="512Mi", cpu_request="100m", mem_request="192Mi"
         ),
     }
     return workload.deployment(
@@ -128,5 +120,4 @@ def deployment(ctx: Context) -> Manifest:
                 *({"name": volume, "emptyDir": {}} for volume in _SEEDED),
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

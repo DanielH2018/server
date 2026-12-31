@@ -98,16 +98,9 @@ def flaresolverr(ctx: Context) -> Manifest:
             {"name": FS_APP, "mountPath": "/app"},
             {"name": FS_TMP, "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "httpGet": probe,
-            "initialDelaySeconds": 10,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": probe,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-        },
+        # Liveness gives a queue of solves 5 minutes, because the solver answers it from the same
+        # server. Readiness takes a busy copy out of the Service sooner.
+        **workload.probes({"httpGet": probe}, live_timing={"failureThreshold": 10}),
         # A burst of overlapping solves OOM-kills the pod at 1024Mi.
         "resources": workload.container_resources(
             cpu_limit="2", mem_limit="2048Mi", cpu_request="100m", mem_request="512Mi"
@@ -254,7 +247,7 @@ def app_keys(ctx: Context) -> list[Manifest]:
         deadline=300,
         ttl=ctx["prowlarr_k8s_app_keys_job_ttl_seconds"],
         starting_deadline=600,
-        labels={"app": "prowlarr-verify", "netpol-baseline": "enforced"},
+        labels={"app": "prowlarr-verify"},
         job_labels=False,
         # A rerun tests each entry again and writes only a key Prowlarr still rejects.
         retries=1,

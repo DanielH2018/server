@@ -83,18 +83,10 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "qui-config", "mountPath": "/config"},
             {"name": "qui-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "httpGet": {"path": "/healthz/readiness", "port": port},
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-            "timeoutSeconds": 3,
-        },
-        "livenessProbe": {
-            "httpGet": {"path": "/healthz/liveness", "port": port},
-            "initialDelaySeconds": 30,
-            "periodSeconds": 30,
-            "timeoutSeconds": 3,
-        },
+        **workload.probes(
+            {"httpGet": {"path": "/healthz/readiness", "port": port}},
+            live={"httpGet": {"path": "/healthz/liveness", "port": port}},
+        ),
         # Upstream states no RAM figure beyond "grows with the torrent count", so raise the limit
         # if qui OOMs on a larger library.
         "resources": workload.container_resources(
@@ -126,5 +118,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": "qui-tmp", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )
