@@ -3,57 +3,38 @@
 The fan-out reviewer (`scripts/dev/fanout_lib/review/review_system_prompt.md`) reviews every
 fan-out batch. An eval set of pull requests that shipped a bug measures it against Claude Code's
 own `/code-review`. Both caught the same number of held-out findings, and the operator kept the
-custom prompt with a fix to how it grades severity. This page says how the set works, where
-results go and how to run it again.
+custom prompt with a fix to how it grades severity. The cases are in
+`.claude/code-review/eval/cases.yaml`, and the run settings in `config.yaml` beside it.
 
-## Why this component
+## Decision
 
-The fan-out reviewer is the LLM step that runs most often in this repo. It reviewed 183 batches
-in the 30 days to 2026-12-17 (`fanout.py stats --since 2026-11-17`). In the last 200 review
-records it raised 942 findings, and 214 of them passed the action filter and drove fix rounds.
-Its one other recorded tuning is the confidence floor, in a `DECIDED` note in
-`review_record.py`.
+**The custom prompt stays, and its severity grading is fixed** (operator ruling 2026-12-22). The two
+reviewers match on the held-out cases. `/code-review` would first have to give the pipeline what it
+reads from the reviewer: a severity and a confidence for each finding, and `operator_ruling`. The
+live reviewer runs on Opus 5.6, the model the eval scored (operator ruling 2026-12-22);
+`scripts/dev/fanout_lib/sizing.py:REVIEWER` holds the model.
 
-The cases are production cases: past PRs that shipped a bug, each paired with a healthy PR of
-like size. Lance Martin's
-[article on automating eval design](https://claude.dev/blog/automating-eval-design-and-hillclimbing/)
-names them as the best eval input.
+## The result
 
-## How the comparison works
+Every review and judge ran on `claude-opus-5-6` on 2026-12-21 and 2026-12-22. Each PR was reviewed
+3 times.
 
-1. `/eval-builder`, which ships in Claude Code 2.1.347 and later, builds the set. The operator
-   approves every case table.
-1. eval-builder scores `/code-review` under `REVIEW.md`, not the fan-out prompt. So the
-   comparison is `/code-review`, with a `REVIEW.md` that carries the fan-out prompt's repo rules,
-   against the fan-out reviewer. A runner scored the fan-out reviewer: it made the same
-   `claude -p` call as `scripts/dev/fanout_lib/review/batch_run.py`, and added a judge. The repo
-   does not keep that runner.
-1. The held-out result decides. If `/code-review` with `REVIEW.md` matches the fan-out reviewer,
-   propose retiring the custom prompt. If not, use the set as train and test data to tune
-   `review_system_prompt.md`, and keep a change only when the held-out score rises by more than
-   chance.
+| Reviewer | Tuning findings | Held-out findings | Noise on healthy tuning PRs | Cost |
+|---|---|---|---|---|
+| `/code-review`, run 1 | 9 of 15 | 3 of 7 | 6.9, 2.3 important | $125.62 |
+| `/code-review`, run 2 | 9 of 15 | 3 of 7 | 6.7, 2.3 important | $123.60 |
+| `/code-review` with `REVIEW.md` | 9 of 15 | 3 of 7 | 8.2, 2.3 important | $134.78 |
+| Fan-out reviewer | 6 of 15 | 3 of 7 | 7.5, 2.8 actionable | $158.24 |
 
-## The set
+Noise is comments per review of a PR with no known bug. The held-out group is small, so a match
+means that neither reviewer is shown to be better. Most bug PRs come from the fan-out reviewer's own
+leftover findings, so the set favours it.
 
-The cases live in `.claude/code-review/eval/cases.yaml`, and the run settings in
-`.claude/code-review/eval/config.yaml`.
+### What the saved reviews showed
 
-- **Size.** 20 bug PRs and 20 healthy PRs. The first run at 20 marked 14 of the 40 cases as
-  held-out test cases, drawn by chance, and the draw is committed.
-- **Sources.** Three sources fed the set:
-  - closed `review-leftover` findings;
-  - findings and fix commits that name the batch PR that introduced the bug;
-  - one fix traced from a property test.
-
-  The `backprop.py` regression source returned nothing.
-- **Bias.** Most bug PRs come from `review-leftover` issues. Each such issue records a finding
-  the fan-out reviewer raised on a batch PR that merged anyway, so the set favours the fan-out
-  reviewer in the comparison. Only a handful of bug PRs come from the other sources.
-- **Not all fan-out batches.** Five PRs in the set did not run through the fan-out pipeline:
-  one bug PR and four healthy PRs. Their rows in the case tables say so.
-- **What was dropped.** A case was dropped if a reviewer could not have caught its bug from the
-  diff and the repo at the PR's head. Examples are the behaviour of an external parser, and
-  secret values no reviewer can read.
+The fan-out reviewer raised two of its missed tuning findings in all of their reviews, and mostly
+graded them `low`. Each of those `low` grades rested on the change admitting the gap, in a follow-up
+or a list of known limits. The prompt says that admitting a gap does not lower its severity.
 
 ## Keeping run results
 
@@ -86,62 +67,6 @@ does not. From the worktree that ran the eval:
 The fan-out reviewer's own reviews are under `~/.cache/reviewer-eval/fanout/` on the hosts that ran
 them. Opening a held-out case's file there spoils it as a fair check.
 
-## The comparison
-
-Every review and judge ran on `claude-opus-5-6` and Claude Code 2.1.354, on 2026-12-21 and
-2026-12-22. Each PR was reviewed 3 times, so each row is 120 reviews.
-
-| Reviewer | Tuning findings | Held-out findings | Noise on healthy tuning PRs | Cost |
-|---|---|---|---|---|
-| `/code-review`, run 1 | 9 of 15 | 3 of 7 | 6.9, 2.3 important | $125.62 |
-| `/code-review`, run 2 | 9 of 15 | 3 of 7 | 6.7, 2.3 important | $123.60 |
-| `/code-review` with `REVIEW.md` | 9 of 15 | 3 of 7 | 8.2, 2.3 important | $134.78 |
-| Fan-out reviewer | 6 of 15 | 3 of 7 | 7.5, 2.8 actionable | $158.24 |
-
-Noise is comments per review of a PR with no known bug. Costs are what the runs would cost at
-API prices; they were billed to the subscription.
-
-- **Chance is small for `/code-review`.** Its two unchanged runs put chance at up to 1 of 15
-  tuning findings and 1 of 7 held-out ones.
-- **`REVIEW.md` did not help.** It held the fan-out prompt's repo rules. It caught nothing more,
-  and noise rose from 6.78 to 8.23 comments a review, which is more than chance.
-- **The tuning gap is three findings.** `/code-review` caught all three in every run. The
-  fan-out reviewer raised two of them in all of its reviews, but mostly below the action filter
-  (`scripts/dev/fanout_lib/review/review_record.py:actionable`). It raised the third in one
-  review of three. So most of the gap is how it grades a finding, not whether it finds it.
-- **The judge's calls were checked by hand** on the tuning cases, for the findings the fan-out
-  reviewer never caught and for a sample of its catches. None was wrong.
-
-### Limits
-
-- **The held-out group is small.** With 7 findings, 3 caught could mean a true rate of 16% to
-  75%. A match on it means that neither reviewer is shown to be better.
-- **The fan-out reviewer's own chance is not measured.** It had one pass, so 9 against 6 on the
-  tuning cases is not a proven lead.
-- **The two scores use different judges and bars.** `/code-review` counts a finding raised as
-  important in 2 of 3 reviews. The runner counts one that passes the action filter in 2 of 3.
-- **Effort differs.** `/code-review` ran at level high, and the fan-out reviewer at medium, each
-  as it is used.
-- **The prompt was scored on Opus 5.6 only.** The eval says nothing about how it does on
-  Opus 5.5, which the live fan-out reviewer ran on until 2026-12-22.
-- **The set favours the fan-out reviewer,** as *The set* explains. The fan-out reviewer also
-  reads the issue text, which `/code-review` does not. It did not come out ahead with either.
-- **The runner leaves out one input:** the note a batch reviewer gets about tests that pass
-  without the change.
-- **The fan-out pass spans two hosts and two sets of user-level files.** 50 reviews ran on
-  daniel-box and 70 on daniel-server. Commit `e73d0a63` in the dotfiles repo removed general
-  style advice from the user-level instructions once 51 reviews were done. The pass finishes one case before the
-  next, so its two parts cover different cases and cannot be compared. An earlier dotfiles change
-  falls between `/code-review` run 2 and the `REVIEW.md` run.
-- **Noise is not labelled.** An important comment on a healthy PR can be a real bug nobody
-  recorded. None has been checked.
-
-### An earlier run on Opus 5.5
-
-Run 2026-12-18T14-25-45Z scored `/code-review` with no `REVIEW.md` on `claude-opus-5-5`: 7 of 15
-tuning findings and 3 of 7 held-out ones. Its results are lost, so it cannot be compared with the
-runs above.
-
 ## Running it again
 
 - Every paid run waits for the operator's go-ahead. `code-review eval show` prints its cost and
@@ -152,63 +77,3 @@ runs above.
   runner; the deleted one is in git history at `a680fd40c`.
 - Use one Claude Code build and one model for every run you compare.
 - Tune only in a session that has not opened `cases.yaml`, because the held-out cases are in it.
-
-## Decision
-
-**The custom prompt stays, and its severity grading is fixed.** The operator ruled this on
-2026-12-22. The two reviewers
-match on the held-out cases, and the rule in *How the comparison works* made retiring the prompt
-the proposal on a match. `/code-review` would first have had to supply what the pipeline reads from the reviewer:
-a severity and a confidence for each finding, and `operator_ruling`.
-
-**The reviewer follows the rule on the two cases it came from.** That is all the check below
-shows. It does not show that the reviewer catches more elsewhere. The fan-out reviewer graded no
-held-out finding mostly below the action filter, so a full pass has no held-out score to gain
-from this change.
-
-**The live reviewer runs on Opus 5.6, the model the eval scored.** The operator ruled on
-2026-12-22 to move it without a paid pass on Opus 5.5.
-`scripts/dev/fanout_lib/sizing.py:REVIEWER` holds the model as a full ID.
-
-### What the saved reviews showed
-
-The fan-out reviewer raised two of its missed tuning findings in all six of their reviews, and
-graded them `low` in four. The four `low` grades and the two `medium` ones describe the same
-defects. What the four share is a remark that the change already admits the gap: the pull request
-filed it as a follow-up, or a documented list of known limits came close to covering it. In both
-`medium` reviews the reviewer noted the same admission and graded by effect anyway.
-
-The prompt said how to grade a `design` finding and gave no rule for a `correctness` one. It says
-that admitting a gap does not lower its severity.
-
-**The change should add few fix rounds.** Of the 71 `correctness` findings graded `low` at
-confidence 0.5 or more on healthy tuning PRs, none says that the change admits the gap. One comes
-close, by citing a later planned pull request. The 20 production review records with findings
-saved from 2026-12-19 to 2026-12-22 hold 8 more such findings, and none of those says it either.
-All 79 were read by hand.
-
-**A broader rule was left out.** It would have graded `medium` any finding where a realistic input
-gives a wrong result. Read by hand, roughly a third of those 71 healthy findings would then reach
-a fix round, on top of 2.8 actionable findings a review. It would not have caught any other tuning
-finding, because the fan-out reviewer never raised the rest at `low`.
-
-### The check of the grading rule
-
-On 2026-12-22 the two tuning cases behind the rule were reviewed three times each with the changed
-prompt, for $6.41 at API prices. Both findings count as caught, where neither did before.
-
-| Case | Graded `medium` before | Graded `medium` with the rule | Actionable findings a review, before | With the rule |
-|---|---|---|---|---|
-| pr-6640 | 1 of 3 | 3 of 3 | 5, 8, 6 | 4, 6, 4 |
-| pr-6427 | 1 of 3 | 2 of 3 | 5, 4, 4 | 5, 7, 6 |
-
-- **The reviews apply the rule.** All three of pr-6640 say that the pull request defers the gap to
-  a follow-up, and grade it by effect anyway.
-- **It is not followed every time.** One review of pr-6427 still graded the finding `low`, and
-  noted that the list of known limits nearly covers it.
-- **Six reviews are few,** so part of the difference can be chance. The user-level instruction
-  files on daniel-server also changed between the two sets of reviews.
-- **Noise on healthy PRs was not measured.** Fix rounds a batch in production are the measure:
-  `fanout.py stats --by-rung` prints them.
-
-The reviews are in `~/.cache/reviewer-eval/grading-12897/` on daniel-box.

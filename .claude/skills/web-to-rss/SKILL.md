@@ -100,7 +100,7 @@ delivers every post on the page as unread. Importing into the user's FreshRSS yo
 their account, so ask first.
 
 Then record the rules in git. After the next FreshRSS pod start, the `config-check` log
-(`kubectl logs deploy/freshrss -c config-check`) prints the new feed's rules under
+(`kubectl -n homelab logs deploy/freshrss -c config-check`) prints the new feed's rules under
 `unpinned` on its `xpath` line. Copy them into the `xpath` map of
 `k8s/roles/freshrss/defaults/main.yml:freshrss_k8s_app_config`, keyed by the feed's name, in
 a PR. A later edit to the rules in the UI reads as `drift` there.

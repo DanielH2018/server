@@ -15,7 +15,6 @@ from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from dev.fanout_lib.brief import LANDS
 from dev.fanout_lib.hook_proof import hook_problem, refusal
 from dev.fanout_lib.launch import (
     PROMPTS_OFF,
@@ -44,14 +43,11 @@ from dev.fanout_lib.review.review_prompts import (
 from dev.fanout_lib.review.review_record import SAVED_FORMAT, Phase, Record
 from dev.fanout_lib.sizing import REVIEWER
 from dev.fanout_lib.target import Target
-from lib.static_test_hooks import static_test_hooks
 
 # The checkout this module was loaded from; both the worktree and the snapshot are trees the
 # implementer can write.
 SOURCE_ROOT = Path(__file__).resolve().parents[4]
 HEADLESS_PROMPT_FILE = SOURCE_ROOT / SYSTEM_PROMPT_FILE
-# prek reads it as a comma-separated list of exact hook ids to skip.
-PREK_SKIP_ENV = "SKIP"
 
 # One process boundary for claude, git and gh: argv and stdin in, the finished process out.
 
@@ -145,14 +141,6 @@ class BatchRun:
         )
         # A held phase loads no `.claude/rules/`, so it gets their text.
         self.rules = read_rules(SOURCE_ROOT) if target.is_server else {}
-        # DECIDED: only a daniel-server implementer skips the static tests at commit (operator,
-        # 2026-12-23). `repo_guards.py` runs them once before the PR, and a failure shows up
-        # there a few minutes later. Every other phase, host and repo keeps the hooks.
-        self.commit_skips = (
-            tuple(static_test_hooks(SOURCE_ROOT))
-            if target.is_server and host != LANDS
-            else ()
-        )
         # The merge base the review starts from; it fixes the range that selects the rules.
         self.range_base = ""
         self.hook_root = held_hook_root(state_dir, batch)
@@ -254,13 +242,9 @@ class BatchRun:
         The hooks are `hook_settings.batch_hook_settings`'s: another repo's push guard. They
         come from `hook_root`, not the batch's snapshot, because the agent can write the
         snapshot. The core count is read on the batch's own host.
-        `commit_skips` goes in as prek's `SKIP`.
         """
         hooks = batch_hook_settings(str(self.hook_root), self.target)
-        settings = with_batch_env(hooks)
-        if self.commit_skips:
-            settings["env"][PREK_SKIP_ENV] = ",".join(self.commit_skips)
-        return ["claude", "--settings", json.dumps(settings)]
+        return ["claude", "--settings", json.dumps(with_batch_env(hooks))]
 
     def _held_settings(self) -> list[str]:
         """The prefix a phase after the implementer runs `claude` with.

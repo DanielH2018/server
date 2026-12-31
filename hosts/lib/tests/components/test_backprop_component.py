@@ -3,6 +3,7 @@
 Run: uv run pytest hosts/lib/tests/components/test_backprop_component.py
 """
 
+import _host_packages
 import pytest
 
 from lib.estate import REPO_INVENTORY
@@ -14,7 +15,7 @@ UNITS = "/usr/lib/systemd/system"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-box")
+    return _host_packages.package("daniel-box")
 
 
 def _text(package: host_mode.Package, name: str) -> str:

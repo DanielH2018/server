@@ -1,0 +1,9 @@
+# `traefik healthcheck` loads this, then finds nothing on port 1.
+ping:
+  entryPoint: ping
+entryPoints:
+  ping:
+    address: ":1"
+    transport:
+      lifeCycle:
+        graceTimeOut: 2s

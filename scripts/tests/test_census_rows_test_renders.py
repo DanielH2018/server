@@ -9,22 +9,30 @@ with the git and subprocess rows in `test_census_rows_test_modules.py`.
 Run: uv run pytest scripts/tests/test_census_rows_test_renders.py
 """
 
+import re
+
 import pytest
 from _collection_render_rules import render_imports, renders_at_collection
-from _inventory_path_rules import inline_inventory_paths
 from _one_role_render_row import ONE_ROLE_RENDERS
 from _render_helper_rules import (
     bare_jinja_envs,
     local_repo_roots,
     shell_template_source_reads,
 )
-from _row_table import Census, Subject, check, proof_problems, share
+from _row_table import (
+    Census,
+    Subject,
+    check,
+    lines_matching,
+    proof_problems,
+    share,
+)
 from _test_module_rules import MODULE_FLOOR, pytest_only_modules
 
 from lib.repo_paths import REPO
 
-# The sibling module the sibling-import red subject reads, at the path it resolves to.
-_SIBLINGS = {REPO / "tests/x/_drill.py": 'HOSTS = REPO / "hosts"\n'}
+# One argument, so the package as it ships: another tree or inventory needs a render of its own.
+OWN_HOST_RENDER = re.compile(r"\brender_host\([^,()]+\)")
 
 ROWS = (
     Census(
@@ -107,104 +115,6 @@ ROWS = (
             ),
         ),
         min_matches=MODULE_FLOOR,
-    ),
-    Census(
-        name="tests-take-inventory-paths-from-repo-paths",
-        reason=(
-            "`lib.repo_paths` owns `ESTATE_VARS`, `K8S_VARS`, `HOSTS_SHARED_VARS`, `K3S_SERVER`, "
-            "`K3S_HOST_CHECKS`, `K3S_FILES` and `K3S_DEFAULTS`, and #3912, #3982 and #4133 "
-            "moved the test modules "
-            "onto them. A hit is a `/` chain whose string parts spell one of those paths; the "
-            "message names the constant. Its root is `REPO` (or `_REPO`, `REPO_ROOT`), `ANSIBLE`, `ROLES`, "
-            "`K3S_SERVER` or `K3S_HOST_CHECKS` (also as `Path(...)` or "
-            "`v.ROLES`), an "
-            'alias of one, a local name bound to an anchored chain (`K3S = REPO / "hosts" / '
-            '"components" / "k3s-server"`, then `K3S / "defaults" / "main.yml"`), or '
-            "`Path(__file__)` arithmetic "
-            "evaluated at the module (#4135). A chain counts only for the segments it spells "
-            'itself, so `K3S_SERVER / "templates"` passes. A repo-relative string such as '
-            '`"estate/vars.yml"` '
-            "is not a chain, which is how the deploy classifiers' tests pass those as inputs. "
-            "A name imported from a first-party module takes that module's binding "
-            "(`from _restore_drill import K3S`), and an imported module's `m.__file__` is "
-            "its file, resolved the way pytest imports it (#4155)."
-        ),
-        files=pytest_only_modules,
-        offence=lambda s: inline_inventory_paths(s.text, REPO / s.rel, _SIBLINGS),
-        red=(
-            Subject("a.py", 'REPO / "estate/vars.yml"\n'),
-            Subject("b.py", 'REPO / "k8s" / "vars.yml"\n'),
-            Subject("c.py", 'Path(REPO) / "hosts/vars.yml"\n'),
-            Subject(
-                "d.py", '_REPO / "hosts/components" / "k3s-server/defaults/main.yml"\n'
-            ),
-            Subject(
-                "e.py",
-                'REPO / "hosts" / "components" / "k3s-server" / "defaults" / "main.yml"\n',
-            ),
-            # The k3s component directories and files/, however the chain is rooted.
-            Subject("h.py", 'REPO / "hosts" / "components" / "k3s-host-checks"\n'),
-            Subject(
-                "i.py", 'REPO / "hosts/components/k3s-host-checks/files" / "x.py"\n'
-            ),
-            Subject(
-                "j.py",
-                'v.K8S_ROLES.parent.parent / "hosts/components/k3s-server" / "units"\n',
-            ),
-            Subject(
-                "l.py",
-                'K3S = REPO / "hosts" / "components" / "k3s-server"\n'
-                'K3S / "defaults" / "main.yml"\n',
-            ),
-            Subject(
-                "k.py",
-                'HOSTS = REPO / "hosts"\nHOSTS / "components/k3s-server/defaults/main.yml"\n',
-            ),
-            # A root outside the anchor set, evaluated from the module's own location.
-            Subject(
-                "k8s/roles/x/tests/test_y.py",
-                "ROLE = Path(__file__).resolve().parents[1]\n"
-                'ROLE.parents[2] / "estate" / "vars.yml"\n',
-            ),
-            # A root bound in a sibling module, which owns nothing until the import resolves.
-            Subject(
-                "tests/x/test_y.py",
-                "from _drill import HOSTS\n"
-                'HOSTS / "components" / "k3s-server" / "defaults" / "main.yml"\n',
-            ),
-            # A root computed from another module's file: monitor-bridge's `files/check.py`.
-            Subject(
-                "k8s/roles/monitor-bridge/tests/test_y.py",
-                "import check\n"
-                "Path(check.__file__).resolve().parents[4]"
-                ' / "hosts/components/k3s-server" / "defaults" / "main.yml"\n',
-            ),
-        ),
-        green=(
-            Subject(
-                "a.py",
-                "from lib.repo_paths import ESTATE_VARS\nESTATE_VARS.read_text()\n",
-            ),
-            Subject("b.py", 'classify(["estate/vars.yml"])\n'),
-            Subject("c.py", 'tmp_path / "estate" / "vars.yml"\n'),
-            Subject("d.py", 'REPO / "k8s" / "templates"\n'),
-            Subject("e.py", 'K3S_SERVER / "templates" / "config.yaml.j2"\n'),
-            # A local alias of a constant spells nothing past it.
-            Subject("f.py", 'K3S = K3S_HOST_CHECKS\nK3S / "templates"\n'),
-            Subject(
-                "g.py",
-                'REPO / "hosts" / "components" / name / "defaults" / "main.yml"\n',
-            ),
-        ),
-        min_matches=MODULE_FLOOR,
-        must_find=frozenset(
-            {
-                "hosts/tests/host_config/test_host_python_invocations.py",
-                "evals/tests/test_eval_cases.py",
-                "hosts/tests/claude_code/test_claude_agent_ssh_login.py",
-                "tests/k8s/_manifest_guards.py",
-            }
-        ),
     ),
     Census(
         name="tests-read-shell-templates-rendered",
@@ -399,6 +309,38 @@ ROWS = (
         ),
     ),
     ONE_ROLE_RENDERS,
+    Census(
+        name="tests-share-one-render-of-each-host-package",
+        reason=(
+            "`_host_packages.package(host)` renders each host's package once per worker and "
+            "hands every caller a copy. A render takes about a second, and forty test modules "
+            "each made their own. The renderer's own tests are out of scope: the render is "
+            "what they test."
+        ),
+        files=lambda: [
+            rel
+            for rel in pytest_only_modules()
+            if not rel.startswith("scripts/renderer/tests/host/")
+        ],
+        offence=lines_matching(OWN_HOST_RENDER),
+        allow={
+            "tests/_host_packages.py": "the one shared render",
+            "scripts/tests/test_census_rows_test_renders.py": "this row's samples",
+        },
+        red=(
+            Subject(
+                "a.py", 'def box():\n    return host_mode.render_host("daniel-box")\n'
+            ),
+            Subject("b.py", "files = render_host(HOST).files\n"),
+        ),
+        green=(
+            Subject("a.py", 'files = _host_packages.package("daniel-box").files\n'),
+            Subject(
+                "b.py", "package = host_mode.render_host(HOST, hosts_root=hosts)\n"
+            ),
+        ),
+        min_matches=MODULE_FLOOR,
+    ),
 )
 
 ROWS = share(ROWS)

@@ -188,8 +188,10 @@ it:
    settings file's mtime and the collector's start time:
 
    ```bash
-   kubectl -n observability get pod -l app=otel-collector -o jsonpath='{.items[0].status.startTime}'
+   kubectl -n observability get pod -l app=otel-collector -o custom-columns=NODE:.spec.nodeName,START:.status.startTime
    ```
+
+   Read the row of the host the session runs on.
 
 2. **An idle session emits only `claude_code.session.count`.** It is re-sent every export interval,
    so the collector's accepted-points counter climbs while carrying nothing useful.
@@ -222,11 +224,12 @@ otelq metric 'group by (__name__) ({__name__=~"claude.*"})' --rows
 ```
 
 `otelq` ships with the workstation dotfiles, not with this role. On a host without it, curl the
-ClusterIPs. `k8s/roles/observability/defaults/main.yml` pins the Loki, Prometheus and Tempo
-addresses. The collector's can change if its Service is recreated, so resolve it first:
+addresses. `k8s/roles/observability/defaults/main.yml` pins those of Loki, Prometheus and Tempo. The
+collector has no Service and runs one pod per node, so take the IP of the pod on the host that ran
+the probe:
 
 ```bash
-kubectl -n observability get svc -o custom-columns=NAME:.metadata.name,IP:.spec.clusterIP
+kubectl -n observability get pod -l app=otel-collector -o wide
 ```
 
 ```bash

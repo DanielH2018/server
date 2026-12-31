@@ -3,7 +3,7 @@
 ## Project Overview
 
 A k3s homelab across four hosts, managed as code from this repo. `docs/reference/services.md`
-holds the per-service node/route/auth/backup/auto-deploy facts. Its Node column says which
+holds the per-service node/route/auth/backup facts. Its Node column says which
 services stop when a node goes down, and the `docs-refresh` cron regenerates it.
 
 - `daniel-box` — k3s server / control-plane node: Traefik edge, Authelia+OIDC, Pi-hole DNS,
@@ -124,15 +124,6 @@ editing a file several sessions are near, run
 (`.claude/hooks/session-health.py:print_all_sessions`). It also names each coordinator
 project that no live session holds (`scripts/dev/fanout_lib/coordinators.py:projects`).
 
-**In a worktree session or isolated subagent, the Claude Code binary refuses a Bash command it
-cannot verify stays inside the worktree** ("too complex to verify"), and no hook lifts it. Open
-a compound command with `cd <your worktree> &&`, and avoid these with or without the prefix:
-
-- a shell expansion (`$VAR`, `$?`, `$(…)`, backticks, `{a,b}`): write the literal path;
-- control flow (`for`, `while`, a function, `( … )`, a trailing `&`, `<(…)`): one call per
-  item, or a script file;
-- a here-document: write the file with the Write tool.
-
 **Never pass `discard_changes` to `ExitWorktree`** when it refuses a merged worktree; that is how
 unlanded work is lost. The `worktree-cleanup` skill retires a worktree.
 
@@ -164,9 +155,8 @@ the `add-secret` skill; `.claude/rules/secrets.md` and `docs/deploy/secret-rotat
 ## Pre-commit Hooks
 
 `prek run --all-files` checks lint, templates and secrets before a commit. **It does not run
-the suite**, except the static checks `scripts/dev/repo_guards.py:hook_files` lists. CI runs only
-the test modules a diff can affect, so a green master is not a full sweep;
-`.github/workflows/pytest-sweep.yml` runs every module nightly.
+the suite.** CI runs only the test modules a diff can affect, so a green master is not a full
+sweep; `.github/workflows/pytest-sweep.yml` runs every module nightly.
 
 On daniel-box every pytest run and every large type check wait for one of two test slots;
 `uv run python scripts/dev/run_slot.py --status` names the holders

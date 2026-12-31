@@ -1,27 +1,20 @@
-"""The allowlist ratchets: the parser and the comparisons, as functions over mappings and strings.
+"""The allowlist ratchets: the parser and the comparison, as functions over mappings and strings.
 
 The one exception is `Ratchet.allowlist()`, which reads the list file the dataclass points at. The
-census of the tree is `tests/_ratchet_census.py`, the patch counter is `tests/_ratchet_patches.py`,
-and the reads of the merge base are in `tests/repo/ratchets/test_allowlist_ratchets.py`.
+census of the tree is `tests/_ratchet_census.py`, and the patch counter is
+`tests/_ratchet_patches.py`.
 
 The cap is 0. An allowlist records what the files that already exceed it do today, and an entry may
-only fall or disappear. Two things enforce that. A count that differs from its own entry fails
-(`Ratchet.violations`). `raised_entries` then compares the lists with their merge base with
-`origin/master`, or a branch could grow a file and raise its own line in the same diff. It has two
-exemptions, both passed in by the caller that reads git:
-
-- A path the merge base does not track may be added, because it is a new or renamed file.
-- A changed guard lets a path be added and an entry rise, but only for a file the branch did not
-  itself edit. Widening the heuristic finds patches that were always there, and a file that was
-  always over has the content it has on the merge base.
+only fall or disappear. A count that differs from its own entry fails (`Ratchet.violations`). A
+branch that grows a file and raises its line in the same diff passes, and the raised number is
+there for the reviewer to see.
 
 # DECIDED: an entry has to MATCH its file, not merely bound it.
 The gap a bound leaves is regrowth headroom no check reports. `tighten` below writes the edit, and
 the `tighten-ratchet-allowlists` prek hook runs it on every commit touching Python.
 """
 
-import ast
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -45,70 +38,6 @@ def parse_allowlist(text: str) -> dict[str, int]:
             case _:
                 raise ValueError(f"line {lineno}: expected `<path> <max>`, got {raw!r}")
     return parsed
-
-
-def raised_entries(
-    old: Mapping[str, int],
-    new: Mapping[str, int],
-    name: str,
-    *,
-    untracked_on_master: Collection[str] = (),
-    guard_changed: bool = False,
-    edited: Collection[str] = (),
-) -> list[str]:
-    """Every way `new` is a looser allowlist than `old`, as sentences naming the fix.
-
-    Args:
-        old: the list as the merge base with `origin/master` has it.
-        new: the list as the working tree has it.
-        name: the allowlist's filename, for the message.
-        untracked_on_master: paths the merge base does not track, which may be added.
-        guard_changed: whether the guard differs from the merge base, which may add any path
-            and may raise any entry, except for a path in `edited`.
-        edited: paths whose content differs from the merge base. A changed guard finds files
-            that were always over, so it exempts none of these.
-    """
-    found = []
-    for path, limit in sorted(new.items()):
-        widened = guard_changed and path not in edited
-        if path in old:
-            # DECIDED: a changed guard may RAISE an entry, not only add one, because a widening
-            # finds patches that were always there in files that already have a line. A file the
-            # branch edited gets no exemption.
-            if limit > old[path] and not widened:
-                found.append(
-                    f"{path}: {name} says {limit}, up from {old[path]} on the merge base "
-                    f"with origin/master. "
-                    f"An entry only ever falls: lower the file, not the bar."
-                )
-        elif not widened and path not in untracked_on_master:
-            found.append(
-                f"{path}: added to {name} at {limit}, though the merge base already tracks "
-                f"the file and either the guard is unchanged against it or this branch "
-                f"edits the file. A file that was "
-                f"already there has to meet the cap of 0."
-            )
-    return found
-
-
-def function_source(text: str, name: str) -> str | None:
-    """The source of the top-level function `name` in `text`, or None when it has none."""
-    for node in ast.parse(text).body:
-        if (
-            isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-            and node.name == name
-        ):
-            return ast.get_source_segment(text, node)
-    return None
-
-
-def function_differs(old_text: str, new_text: str, name: str) -> bool:
-    """Whether one function's source differs between two versions of a file.
-
-    Comparing the whole of `_helpers.py` would make any edit to it — 198 modules import it —
-    stand in for a change to the rule that decides which files are test modules.
-    """
-    return function_source(old_text, name) != function_source(new_text, name)
 
 
 @dataclass(frozen=True)

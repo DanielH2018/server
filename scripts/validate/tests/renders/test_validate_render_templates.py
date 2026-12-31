@@ -1,16 +1,15 @@
 """Tests for scripts/validate/render_templates.py, the entry point over the render families.
 
 Each family's own rules, and the known-bad fixture each must flag, are in
-`test_render_<family>.py` beside this file. This module runs every family over the real tree
-and holds the entry point's summary and exit code.
+`test_render_<family>.py` beside this file. The `validate-render-templates` hook runs every
+family over the real tree, in a commit and in CI's hooks job. This module holds the entry point's
+summary and exit code.
 """
 
 import re
-import shutil
 import tomllib
 from collections.abc import Callable
 
-import pytest
 from lib.proc_testing import run
 from lib.repo_paths import REPO
 from validate import render_templates as rt
@@ -34,16 +33,6 @@ def _chosen(path: str) -> set[str]:
 
 
 FAMILIES = ("k8s", "setup", "shell", "units")
-
-
-# The k8s family's real-tree run is in `test_render_k8s.py`, off the run's shared k8s render.
-@pytest.mark.parametrize("name", [name for name in FAMILIES if name != "k8s"])
-def test_each_family_checks_the_real_tree_clean(name):
-    if name == "units" and shutil.which("systemd-analyze") is None:
-        pytest.skip("systemd-analyze not on PATH")
-    checked, failures = rt.FAMILIES[name].run(print)
-    assert checked > 0
-    assert failures == 0
 
 
 def test_a_family_failure_fails_the_run_and_is_named_in_the_summary(capsys):

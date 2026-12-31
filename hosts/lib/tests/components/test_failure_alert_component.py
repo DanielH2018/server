@@ -89,22 +89,24 @@ def test_a_mentioned_job_that_is_absent_or_names_no_alert_is_flagged(package):
     ]
 
 
-def posted(package: host_mode.Package, instance: str, tmp_path) -> dict:
+def posted(
+    package: host_mode.Package, instance: str, tmp_path, status: int = 204
+) -> dict:
     """The body the alert unit's `ExecStart=` posts for `instance`, with its drop-in's
-    `Environment=`, run through curl against a local server."""
+    `Environment=`, run through curl against a local server that answers `status`."""
     bodies = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             bodies.append(self.rfile.read(int(self.headers["Content-Length"])))
-            self.send_response(204)
+            self.send_response(status)
             self.end_headers()
 
         def log_message(self, format, *args):
             pass
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     try:
         (tmp_path / "homelab-alert" / instance).mkdir(parents=True)
         (tmp_path / "homelab-alert" / instance / "failed-at").write_text("12:00 UTC\n")
@@ -139,6 +141,7 @@ def posted(package: host_mode.Package, instance: str, tmp_path) -> dict:
             if row.startswith("Environment=")
             for assignment in shlex.split(row.removeprefix("Environment="))
         )
+        argv += ["--retry", "0"]  # the unit's five retries wait 10 s each
         subprocess.run(argv, env=env, check=True, capture_output=True, timeout=30)
     finally:
         server.shutdown()
@@ -156,3 +159,9 @@ def test_another_job_pings_nobody_even_when_its_name_says_everyone(package, tmp_
     body = posted(package, "@everyone.service", tmp_path)
     assert body["content"].startswith("@everyone.service failed on ")
     assert body["allowed_mentions"] == {"parse": []}
+
+
+def test_a_refused_post_fails_the_unit(package, tmp_path):
+    """The unit logs a delivery after curl, so a curl that hides the refusal logs a false one."""
+    with pytest.raises(subprocess.CalledProcessError):
+        posted(package, "homelab-builder.service", tmp_path, status=404)

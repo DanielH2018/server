@@ -2,8 +2,9 @@
 # publishes a new version of a homelab package the host installs, so a landing that changes a
 # host settles soon after the publish instead of at the next homelab-updater.timer fire.
 #
-# homelab-updater-poll.timer fires every `updater_poll_interval`: one minute, or the value a host
-# sets in its vars.yml. The script asks the repository in homelab.sources for the Packages index
+# homelab-updater-poll.timer fires every `updater_poll_interval`, one minute on every host: the
+# landing's host wait has one fixed limit, so test_updater_poll_component.py fails a host that sets
+# another value. The script asks the repository in homelab.sources for the Packages index
 # only if it changed, and starts homelab-updater.service once per published version that is newer
 # than the installed one. homelab-updater.timer stays as the fallback, and the by-hand route stays
 # `sudo systemctl start homelab-updater.service` on the host.

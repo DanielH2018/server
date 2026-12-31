@@ -60,5 +60,5 @@ it.
 
 ## Governs
 
-- `k8s/roles/vault-mcp/files/vault_server.py`, the `# DECIDED: the write tools only add text`
-  marker above the write tools.
+- `k8s/roles/vault-mcp/files/vault_server.py:DECIDED: a write may add text, replace one section or move a note`,
+  the marker above the write tools.
