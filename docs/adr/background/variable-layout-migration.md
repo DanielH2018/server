@@ -38,10 +38,7 @@ Later files override earlier ones.
 
 ## Read the files from Python
 
-Call `lib.estate` (`scripts/lib/estate.py`), never a path. The
-`inventory-files-are-read-through-lib-estate` row of
-`scripts/tests/test_census_rows_test_modules.py` refuses a raw read and lists the modules that may
-keep a path, each with its reason. A test that needs a path takes it from `lib.repo_paths`. A test
+Call `lib.estate` (`scripts/lib/estate.py`), never a path. A test that needs a path takes it from `lib.repo_paths`. A test
 that edits a host's values copies the vars files with `render_guard.copy_host_files`, not the whole
 `hosts/` tree.
 

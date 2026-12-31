@@ -1,7 +1,7 @@
 """doc_freshness: the moved rule, and the survey over the live pages."""
 
 from lib import doc_freshness as f
-from lib.repo_paths import REPO
+from lib.git_testing import commit, init_repo
 
 TRACKED = {
     "docs/deploy/deploying.md",
@@ -26,15 +26,26 @@ def test_a_source_changed_after_the_page_is_moved():
     assert got.moved == [("scripts/deploy.sh", "2026-09-01")]
 
 
-def test_the_survey_finds_the_live_pages():
-    pages = f.survey(REPO)
-    names = {p.page for p in pages}
-    assert "docs/deploy/deploying.md" in names
-    assert "docs/index.md" in names
-    assert not any(n.startswith("docs/reference/") for n in names)
-    assert not any(n.startswith("docs/archive/") for n in names)
+def test_the_survey_dates_hand_written_pages_and_their_sources(tmp_path):
+    repo = init_repo(tmp_path / "repo")
+    skipped = (
+        "docs/reference/services.md",
+        "docs/archive/old.md",
+        "docs/internal/x.md",
+    )
+    commit(
+        repo,
+        "pages",
+        **{
+            "docs/index.md": "Nothing named.",
+            "docs/deploy/deploying.md": "`scripts/deploy.sh` runs.",
+            "scripts/deploy.sh": "",
+            "scripts/unnamed.sh": "",
+        },
+        **dict.fromkeys(skipped, "`scripts/deploy.sh`"),
+    )
+    pages = {page.page: page for page in f.survey(repo)}
     # The table links each page, and a link to a page the site does not build fails the build.
-    assert not any(n.startswith("docs/internal/") for n in names)
-    assert len(pages) >= 30
-    # Nearly every page names something; a walk that found no sources anywhere is broken.
-    assert sum(len(p.sources) for p in pages) >= 100
+    assert pages.keys() == {"docs/index.md", "docs/deploy/deploying.md"}
+    page = pages["docs/deploy/deploying.md"]
+    assert page.sources == [("scripts/deploy.sh", page.changed)]

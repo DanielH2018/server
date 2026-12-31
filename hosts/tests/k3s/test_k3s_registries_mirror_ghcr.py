@@ -9,13 +9,13 @@ ClusterIP. Each node's host package ships its copy.
 import json
 from functools import cache
 
+import _host_packages
 import pytest
 from _k8s_render import render_role_template
 from lib import yaml_fast
 
 from lib.estate import shared_vars
 from lib.json_types import as_object
-from renderer.renderer_lib import host as host_mode
 
 VARS = shared_vars()
 
@@ -23,7 +23,7 @@ VARS = shared_vars()
 @cache
 def _mirrors(host: str) -> dict:
     """The mirrors in the registries.yaml the host's package ships (k3s-server or k3s-agent)."""
-    rendered = host_mode.render_host(host).files["/etc/rancher/k3s/registries.yaml"][0]
+    rendered = _host_packages.package(host).files["/etc/rancher/k3s/registries.yaml"][0]
     registries: dict = as_object(yaml_fast.safe_load(rendered), "registries.yaml")
     return registries["mirrors"]
 

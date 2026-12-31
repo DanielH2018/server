@@ -13,12 +13,12 @@ import json
 import re
 from pathlib import PurePosixPath
 
+import _host_packages
 import pytest
 
 from _k8s_render import pod_spec, rendered_docs
 from lib.estate import REPO_INVENTORY
 from lib.render_context import render_context
-from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.host_manifest import MANIFEST
 
 HOSTS = ("daniel-box", "daniel-server", "daniel-pi0")
@@ -66,7 +66,7 @@ def undeclared_users(files: Files) -> set[str]:
 
 @pytest.fixture(scope="module")
 def packages() -> dict[str, Files]:
-    return {host: host_mode.render_host(host).files for host in HOSTS}
+    return {host: _host_packages.package(host).files for host in HOSTS}
 
 
 def test_every_user_a_tmpfiles_line_names_is_declared_in_sysusers_d(packages):
@@ -244,7 +244,7 @@ def operator_groups(files: Files) -> set[str]:
 def test_no_package_joins_the_operator_to_a_host_management_group(packages):
     socket = packages["daniel-box"]["/usr/lib/systemd/system/worktree-holders.socket"]
     assert b"usermod -aG worktree-holders ubuntu" in socket[0]
-    every = {**packages, "daniel-pi5": host_mode.render_host("daniel-pi5").files}
+    every = {**packages, "daniel-pi5": _host_packages.package("daniel-pi5").files}
     assert {
         host: groups for host in every if (groups := operator_groups(every[host]))
     } == {}
