@@ -724,9 +724,9 @@ rather than at its deadline.
 **Three shapes end `ci-unproven` instead, because no re-run converges on them.**
 `await_ci.py` exits `CI_UNPROVEN` and its line names the master tip and the way out:
 
-`promote` refuses a commit without green CI (`.github/workflows/promote.yml`, *Refuse a dispatched
-commit whose CI is not green*), so no route applies the tip without CI. A dispatched CI run starts
-no promotion, because `promote` follows only a CI run from a push. The line therefore prints this
+`promote` refuses a commit without green CI (`.github/workflows/promote.yml`, *Refuse a commit
+whose CI does not go green*), so no route applies the tip without CI. A dispatched CI run starts
+no promotion, because `promote` follows only a push. The line therefore prints this
 dispatch, with the tip's full SHA:
 
 ```bash
@@ -1053,7 +1053,7 @@ failure, which is the wrong blame.
 
 ### A PR that merged behind a hold
 
-Clearing `DEPLOY_HOLD` starts no promotion. `promote.yml` runs after a green CI run on
+Clearing `DEPLOY_HOLD` starts no promotion. `promote.yml` runs on a push to
 master, on the Sunday schedule, and on a dispatch, and a variable write is none of those.
 The next promotion covers the merge whichever commit starts it: `promote.py decide` ignores
 its trigger and walks master from its tip back to `prod`, so it promotes the newest eligible
@@ -1063,7 +1063,7 @@ A re-run of `land.sh` on the merged PR starts no promotion either. `--arm-merge`
 on a merged PR, and the landing goes straight to the promotion wait and then the health
 gate. So the re-run is what verifies the merge, and it needs a promotion to wait on:
 
-- When master has taken a later merge since the hold, the CI run of that merge starts the
+- When master has taken a later merge since the hold, that merge starts the
   promotion and the re-run settles on it.
 - When nothing has merged since, the re-run waits `LAND_WAIT_TIMEOUT_S` and ends `deferred`,
   cause `promote-timeout`. The operator who clears the hold also dispatches `promote` for the

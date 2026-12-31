@@ -241,7 +241,7 @@ C-4b waits on D6, but nothing from C-1 to C-7 waits on C-4b.
   - `held`, the revision that a hold without a reset left as `prod` (H1.1b).
 - **Promotion target.** `promote` is a GitHub Actions workflow. Its `promote` and `tag` jobs
   share the job-level concurrency group `promote`, with `cancel-in-progress: false`. It runs
-  after each green CI run on master. GitHub may evict a queued run, so a run is not tied
+  on each push to master, and publishes nothing before that commit's CI is green. GitHub may evict a queued run, so a run is not tied
   to one commit. Each run promotes the newest published master commit: `promote.py decide`
   walks `origin/master` from its tip back to `prod`'s commit and takes the first commit T with
   a published `sha-<T>` tag, a signature that verifies and a green CI verdict. A serial

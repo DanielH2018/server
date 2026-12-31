@@ -852,8 +852,12 @@ the `kubectl` prefix, and the next reconcile would revert it.
 
 ## Publishing and promotion
 
-The `promote` workflow, `.github/workflows/promote.yml`, runs after each successful push run
-of CI on master. It publishes the commit as the OCI artifact
+The `promote` workflow, `.github/workflows/promote.yml`, starts on each push to master, beside
+CI's own run. Its first job, `contexts`, works while CI runs and then waits up to 25 minutes for
+the commit's green verdict (`scripts/deploy_tools/promote_lib/ci_contexts.py:ci_check`). Every job
+that pushes, signs or moves a tag needs that job, so a commit without green CI publishes nothing.
+A commit whose CI went red and then green on a re-run starts no promotion by itself: the next
+merge promotes it, or a dispatch does. The workflow publishes the commit as the OCI artifact
 `ghcr.io/danielh2018/homelab-manifests:sha-<commit>` and moves the tag `prod` to the newest
 published master commit. The `OCIRepository` `homelab` follows `prod`. While no
 `containers_list` entry was published, the bundle's root Kustomization is empty, so a
@@ -862,8 +866,8 @@ main jobs of a promotion, and the header of `.github/workflows/promote.yml` desc
 
 1. `contexts` checks out the triggering commit and refuses one that is not on master. It builds
    the bundle (*The bundle*), runs `promote.py check-bundle` over it, and scans it with
-   gitleaks in its step `Scan the bundle for secrets`. It holds read access only, and a refusal
-   at any step pushes nothing. When the commit needs an image built, the jobs `images` and
+   gitleaks in its step `Scan the bundle for secrets`. Its last step waits for the commit's
+   green CI. It holds read access only, and a refusal at any step pushes nothing. When the commit needs an image built, the jobs `images` and
    `render` do that work after it.
 1. `publish` checks out no repository code. It pushes the bundle as `sha-<commit>` and signs
    it with cosign, under a certificate that names the workflow's own identity.
@@ -910,9 +914,8 @@ differently:
 Reading either variable with `gh variable get` stays allowed.
 
 A dispatch from master with the input `sha` publishes and promotes from that commit rather
-than master's tip. `contexts` refuses it unless it descends from `origin/master`, then re-reads
-its CI through the check-runs API with `promote.py ci-verdict`, and refuses anything but
-green. This is how a run resumes after a hold is cleared:
+than master's tip. `contexts` refuses it unless it descends from `origin/master`, and waits for
+its green CI as it does for a push. This is how a run resumes after a hold is cleared:
 
 ```bash
 gh workflow run promote.yml -R DanielH2018/server --ref master -f sha=<master tip>
