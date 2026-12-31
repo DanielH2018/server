@@ -136,11 +136,14 @@ def test_every_successful_builder_run_starts_the_signer_and_waits_for_a_running_
     )
     assert f"{UNITS}/homelab-repo-sign.timer" not in package.files
     assert "\n[Install]" not in signer
+    assert directives(signer)["OnSuccess"] == ["homelab-updater-poll.service"]
 
 
-def test_the_timer_fires_every_two_minutes_and_is_enabled(package):
+def test_the_timer_fires_every_minute_and_is_enabled(package):
     # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
-    assert directives(text(package, TIMER))["OnUnitActiveSec"] == ["2min"]
+    timer = directives(text(package, TIMER))
+    assert timer["OnUnitActiveSec"] == ["1min"]
+    assert timer["AccuracySec"] == ["5s"]
     assert package.links[f"{UNITS}/timers.target.wants/homelab-builder.timer"] == (
         "../homelab-builder.timer"
     )
