@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "One NFL season from the sports-db store: team EPA tiers, a QB leaderboard, a player's weekly usage and PPR points, and team EPA by week. The sports_dbt DAG rebuilds the nfl_mart tables after Airflow's nightly nfl_player_week and nfl_pbp loads from nflverse (https://github.com/nflverse/nflverse-data); docs/services/sports-analytics.md. Play-by-play: nflverse, CC BY 4.0.",
+  "description": "One NFL season from the sports-db store: its games with kickoff time, win probability and score, team EPA, a QB leaderboard, and a player's weekly passing, usage and PPR points. The sports_dbt DAG rebuilds the nfl_mart tables after Airflow's nightly nfl_player_week and nfl_pbp loads from nflverse (https://github.com/nflverse/nflverse-data); docs/services/sports-analytics.md. Play-by-play: nflverse, CC BY 4.0.",
   "editable": true,
   "id": null,
   "panels": [
@@ -11,7 +11,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "Hours since the sports_dbt DAG last rebuilt the NFL marts and its check passed, read from the warehouse's meta.check_log. nfl_player_week loads at 11:00 UTC and nfl_pbp at 11:15 UTC every day, in season and out, and sports_dbt builds once nfl_pbp has loaded, so a healthy board reads under 24 hours by early afternoon UTC. It turns red at 27 hours: one day of cadence plus three hours for the loads and their retries. Red means every panel below shows the marts as they stood at the last good build. A DAG with no recorded pass reads red \"never built\".",
+      "description": "Hours since the sports_dbt DAG last rebuilt the NFL marts and its check passed, read from the warehouse's meta.check_log. nfl_player_week loads at 11:00 UTC and nfl_pbp at 11:15 UTC every day, in season and out, and sports_dbt builds once nfl_pbp has loaded, so a healthy board reads under 24 hours by early afternoon UTC. It turns red at 27 hours: one day of cadence plus three hours for the loads and their retries. Red means the panels that read the marts show them as they stood at the last good build. A DAG with no recorded pass reads red \"never built\".",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -50,7 +50,7 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 5,
+        "h": 3,
         "w": 12,
         "x": 0,
         "y": 0
@@ -130,7 +130,7 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 5,
+        "h": 3,
         "w": 12,
         "x": 12,
         "y": 0
@@ -171,66 +171,82 @@
         "type": "grafana-postgresql-datasource",
         "uid": "sports"
       },
-      "description": "Each team's regular season of the chosen year: offensive EPA per pass or run play across, defensive EPA per play prevented up, so the best teams sit top right. Defence is the negated EPA the team allowed. Both are summed EPA over summed plays, from nfl_mart.team_week_epa. Hover a point for its team. Play-by-play: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
+      "description": "Every game of the chosen season up to the week being played, newest week first. Home win % is the chance the nfl_win_probability DAG gave the home team, from nfl_model.predictions; a game with no point spread has none. Home spread is written as a sportsbook writes it: -7 means the home team is favoured by 7. Score is away then home, and blank until the game is played. The model is right when the team it gave 50% or more won. Play-by-play and schedules: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
       "fieldConfig": {
         "defaults": {
-          "color": {
-            "fixedColor": "blue",
-            "mode": "fixed"
-          },
           "custom": {
-            "axisPlacement": "auto",
-            "pointShape": "circle",
-            "pointSize": {
-              "fixed": 8
-            },
-            "show": "points"
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
           },
-          "decimals": 3,
           "unit": "none"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Home win %"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-RdYlGr"
+                }
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Kickoff (Central)"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Game"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 110
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
-        "h": 14,
-        "w": 12,
+        "h": 18,
+        "w": 24,
         "x": 0,
-        "y": 5
+        "y": 3
       },
-      "id": 4,
+      "id": 7,
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": false
-        },
-        "mapping": "manual",
-        "series": [
-          {
-            "frame": {
-              "matcher": {
-                "id": "byIndex",
-                "options": 0
-              }
-            },
-            "x": {
-              "matcher": {
-                "id": "byName",
-                "options": "Offence EPA per play"
-              }
-            },
-            "y": {
-              "matcher": {
-                "id": "byName",
-                "options": "Defence EPA per play prevented"
-              }
-            }
-          }
-        ],
-        "tooltip": {
-          "mode": "single",
-          "sort": "none"
-        }
+        "cellHeight": "sm",
+        "showHeader": true
       },
       "targets": [
         {
@@ -241,12 +257,257 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT team AS \"Team\",\n  round((sum(off_epa) / nullif(sum(off_plays), 0))::numeric, 3) AS \"Offence EPA per play\",\n  round((-sum(def_epa) / nullif(sum(def_plays), 0))::numeric, 3) AS \"Defence EPA per play prevented\"\nFROM nfl_mart.team_week_epa\nWHERE season = $season AND season_type = 'REG'\nGROUP BY team\nORDER BY team",
+          "rawSql": "SELECT g.week AS \"Week\",\n  coalesce(to_char((g.gameday + nullif(g.gametime, '')::time) AT TIME ZONE 'America/New_York' AT TIME ZONE 'America/Chicago', 'Dy Mon FMDD, FMHH12:MI PM'), to_char(g.gameday, 'Dy Mon FMDD')) AS \"Kickoff (Central)\",\n  g.away_team || ' @ ' || g.home_team AS \"Game\",\n  round((100 * p.home_win_probability)::numeric, 1) AS \"Home win %\",\n  0 - g.spread_line AS \"Home spread\",\n  g.away_score || '-' || g.home_score AS \"Score\",\n  CASE WHEN p.home_score IS NULL THEN NULL\n       WHEN p.home_won IS NULL THEN 'tie'\n       WHEN (p.home_win_probability >= 0.5) = (p.home_won = 1) THEN 'yes' ELSE 'no' END AS \"Model right\"\nFROM nfl.game g\nLEFT JOIN nfl_model.predictions p ON p.game_id = g.game_id\nWHERE g.season = $season AND g.week <= (SELECT coalesce(min(week) FILTER (WHERE home_score IS NULL), max(week))\n  FROM nfl.game WHERE season = $season)\nORDER BY g.week DESC, g.gameday, g.gametime, g.game_id",
           "refId": "A"
         }
       ],
-      "title": "Team EPA tiers",
-      "type": "xychart"
+      "title": "Games",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
+      },
+      "description": "Brier score over the chosen season's decided games that nflverse also scored: the mean squared gap between the home win probability and the result. Lower is better, and a coin flip scores 0.25. nflverse's vegas_wp uses the spread as the model does; its wp does not. Both are read at each game's first play. Play-by-play and schedules: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.25
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Games"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "text",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 21
+      },
+      "id": 9,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sports"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT avg((home_win_probability - home_won) ^ 2) AS \"Model\",\n  avg((nflverse_home_vegas_wp - home_won) ^ 2) AS \"nflverse vegas_wp\",\n  avg((nflverse_home_wp - home_won) ^ 2) AS \"nflverse wp\",\n  count(*) AS \"Games\"\nFROM nfl_model.predictions\nWHERE season = $season AND home_won IS NOT NULL AND nflverse_home_wp IS NOT NULL",
+          "refId": "A"
+        }
+      ],
+      "title": "Brier score, season",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
+      },
+      "description": "Each team's regular season of the chosen year in EPA per pass or run play. Attack is the offence, defence is the EPA prevented, and season is the two added, so higher is better in every column. Last 4 games is the same sum over the team's own last four games. From nfl_mart.team_week_epa. Play-by-play: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "decimals": 3,
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Attack"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-RdYlGr"
+                }
+              },
+              {
+                "id": "min",
+                "value": -0.2
+              },
+              {
+                "id": "max",
+                "value": 0.2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Defence"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-RdYlGr"
+                }
+              },
+              {
+                "id": "min",
+                "value": -0.2
+              },
+              {
+                "id": "max",
+                "value": 0.2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Season"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-RdYlGr"
+                }
+              },
+              {
+                "id": "min",
+                "value": -0.3
+              },
+              {
+                "id": "max",
+                "value": 0.3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last 4 games"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-RdYlGr"
+                }
+              },
+              {
+                "id": "min",
+                "value": -0.3
+              },
+              {
+                "id": "max",
+                "value": 0.3
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 14,
+        "w": 24,
+        "x": 0,
+        "y": 25
+      },
+      "id": 4,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sports"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH g AS (\n  SELECT team, off_epa, off_plays, def_epa, def_plays,\n    row_number() OVER (PARTITION BY team ORDER BY week DESC) AS n\n  FROM nfl_mart.team_week_epa\n  WHERE season = $season AND season_type = 'REG'\n)\nSELECT team AS \"Team\",\n  round((sum(off_epa) / nullif(sum(off_plays), 0))::numeric, 3) AS \"Attack\",\n  round((-sum(def_epa) / nullif(sum(def_plays), 0))::numeric, 3) AS \"Defence\",\n  round((sum(off_epa) / nullif(sum(off_plays), 0) - sum(def_epa) / nullif(sum(def_plays), 0))::numeric, 3) AS \"Season\",\n  round((sum(off_epa) FILTER (WHERE n <= 4) / nullif(sum(off_plays) FILTER (WHERE n <= 4), 0)\n    - sum(def_epa) FILTER (WHERE n <= 4) / nullif(sum(def_plays) FILTER (WHERE n <= 4), 0))::numeric, 3) AS \"Last 4 games\"\nFROM g\nGROUP BY team\nORDER BY \"Season\" DESC",
+          "refId": "A"
+        }
+      ],
+      "title": "Teams",
+      "type": "table"
     },
     {
       "datasource": {
@@ -382,9 +643,9 @@
       },
       "gridPos": {
         "h": 14,
-        "w": 12,
-        "x": 12,
-        "y": 5
+        "w": 24,
+        "x": 0,
+        "y": 39
       },
       "id": 5,
       "options": {
@@ -412,7 +673,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "sports"
       },
-      "description": "The chosen player's share of the team's targets and of its carries in each week they had either, regular season then playoffs. Read from nfl_mart.player_week_usage. A week with no point is a bye, a missed game or a week with no target or carry.",
+      "description": "The chosen player's share of the team's targets and of its carries in each week they had either, regular season then playoffs. Read from nfl_mart.player_week_usage. A week with no point is a bye, a missed game or a week with no target or carry. Seasons 2003 to 2008 show no target share, because the source has almost no targets for them.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -469,9 +730,9 @@
       },
       "gridPos": {
         "h": 10,
-        "w": 24,
+        "w": 12,
         "x": 0,
-        "y": 19
+        "y": 53
       },
       "id": 6,
       "options": {
@@ -507,6 +768,101 @@
         "type": "grafana-postgresql-datasource",
         "uid": "sports"
       },
+      "description": "The chosen player's EPA per dropback in each week they threw, with CPOE (completion percentage over expected) on the right axis. The tooltip holds the dropbacks, because a week with few of them swings widely. Empty for a player who does not pass. From nfl_mart.qb_week. Play-by-play: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "pointSize": 6,
+            "showPoints": "always",
+            "spanNulls": false
+          },
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CPOE"
+            },
+            "properties": [
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Dropbacks"
+            },
+            "properties": [
+              {
+                "id": "custom.axisPlacement",
+                "value": "hidden"
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": false,
+                  "viz": true
+                }
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 12,
+        "y": 53
+      },
+      "id": 11,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "week"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sports"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT week, qb_epa_per_dropback AS \"EPA per dropback\", cpoe AS \"CPOE\", dropbacks AS \"Dropbacks\"\nFROM nfl_mart.qb_week\nWHERE season = $season AND passer_id = '$player'\nORDER BY week",
+          "refId": "A"
+        }
+      ],
+      "title": "Weekly passing efficiency",
+      "type": "trend"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sports"
+      },
       "description": "The player's PPR fantasy points in each week they played, regular season then playoffs. A week with no row is a bye or a missed game.",
       "fieldConfig": {
         "defaults": {
@@ -519,7 +875,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 29
+        "y": 63
       },
       "id": 1,
       "options": {
@@ -552,378 +908,6 @@
       ],
       "title": "Weekly PPR points",
       "type": "barchart"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "sports"
-      },
-      "description": "Each offence's mean EPA (expected points added) per pass or run play in each week of the season, regular season then playoffs, and over the whole season. A blank week is a bye or a week not yet played. It reads the nfl_mart.team_week_epa table, which the sports_dbt DAG rebuilds with dbt after each night's load. Play-by-play: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "continuous-RdYlGr"
-          },
-          "custom": {
-            "align": "center",
-            "cellOptions": {
-              "type": "color-background"
-            }
-          },
-          "decimals": 2,
-          "max": 0.4,
-          "min": -0.4,
-          "unit": "none"
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Team"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "auto"
-                }
-              },
-              {
-                "id": "custom.align",
-                "value": "left"
-              }
-            ]
-          }
-        ]
-      },
-      "gridPos": {
-        "h": 18,
-        "w": 24,
-        "x": 0,
-        "y": 39
-      },
-      "id": 2,
-      "options": {
-        "cellHeight": "sm",
-        "showHeader": true
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "sports"
-          },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT team AS \"Team\",\n  round((sum(off_epa) / sum(off_plays))::numeric, 2) AS \"Season\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 1)::numeric, 2) AS \"1\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 2)::numeric, 2) AS \"2\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 3)::numeric, 2) AS \"3\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 4)::numeric, 2) AS \"4\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 5)::numeric, 2) AS \"5\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 6)::numeric, 2) AS \"6\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 7)::numeric, 2) AS \"7\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 8)::numeric, 2) AS \"8\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 9)::numeric, 2) AS \"9\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 10)::numeric, 2) AS \"10\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 11)::numeric, 2) AS \"11\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 12)::numeric, 2) AS \"12\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 13)::numeric, 2) AS \"13\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 14)::numeric, 2) AS \"14\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 15)::numeric, 2) AS \"15\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 16)::numeric, 2) AS \"16\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 17)::numeric, 2) AS \"17\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 18)::numeric, 2) AS \"18\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 19)::numeric, 2) AS \"19\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 20)::numeric, 2) AS \"20\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 21)::numeric, 2) AS \"21\",\n  round(avg(off_epa_per_play) FILTER (WHERE week = 22)::numeric, 2) AS \"22\"\nFROM nfl_mart.team_week_epa\nWHERE season = $season AND off_plays > 0\nGROUP BY team\nORDER BY \"Season\" DESC",
-          "refId": "A"
-        }
-      ],
-      "title": "Team EPA per play by week",
-      "type": "table"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "sports"
-      },
-      "description": "The home team's chance of winning each game of the chosen season's next week with an unplayed game, from nfl_model.predictions. Home spread is written as a sportsbook writes it: -7 means the home team is favoured by 7. The nfl_win_probability DAG fits a logistic regression on the home spread and the teams' rest over every loaded season before this one, so the prediction never saw this season's results. Play-by-play and schedules: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            }
-          },
-          "unit": "none"
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Home win %"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "continuous-RdYlGr"
-                }
-              },
-              {
-                "id": "min",
-                "value": 0
-              },
-              {
-                "id": "max",
-                "value": 100
-              },
-              {
-                "id": "custom.minWidth",
-                "value": 105
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Game"
-            },
-            "properties": [
-              {
-                "id": "custom.minWidth",
-                "value": 110
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Date"
-            },
-            "properties": [
-              {
-                "id": "custom.minWidth",
-                "value": 70
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Home spread"
-            },
-            "properties": [
-              {
-                "id": "custom.minWidth",
-                "value": 100
-              }
-            ]
-          }
-        ]
-      },
-      "gridPos": {
-        "h": 12,
-        "w": 9,
-        "x": 0,
-        "y": 57
-      },
-      "id": 7,
-      "options": {
-        "cellHeight": "sm",
-        "showHeader": true
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "sports"
-          },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT away_team || ' @ ' || home_team AS \"Game\",\n  round((100 * home_win_probability)::numeric, 1) AS \"Home win %\",\n  to_char(gameday, 'Mon FMDD') AS \"Date\",\n  0 - spread_line AS \"Home spread\"\nFROM nfl_model.predictions\nWHERE season = $season AND week = (SELECT min(week) FROM nfl_model.predictions WHERE season = $season AND home_score IS NULL)\nORDER BY gameday, game_id",
-          "refId": "A"
-        }
-      ],
-      "title": "Win probability: this week",
-      "type": "table"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "sports"
-      },
-      "description": "The week before this week's, or the season's last played week once no game is left: each game's prediction beside its score, and nflverse's vegas_wp at the game's first play, from the home side. The model is right when the team it gave 50% or more won. Play-by-play and schedules: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            }
-          },
-          "unit": "none"
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Home win %"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "continuous-RdYlGr"
-                }
-              },
-              {
-                "id": "min",
-                "value": 0
-              },
-              {
-                "id": "max",
-                "value": 100
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "nflverse vegas_wp %"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "continuous-RdYlGr"
-                }
-              },
-              {
-                "id": "min",
-                "value": 0
-              },
-              {
-                "id": "max",
-                "value": 100
-              }
-            ]
-          }
-        ]
-      },
-      "gridPos": {
-        "h": 12,
-        "w": 9,
-        "x": 9,
-        "y": 57
-      },
-      "id": 8,
-      "options": {
-        "cellHeight": "sm",
-        "showHeader": true
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "sports"
-          },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT to_char(gameday, 'Mon FMDD') AS \"Date\", away_team || ' @ ' || home_team AS \"Game\",\n  away_score || '-' || home_score AS \"Score\",\n  round((100 * home_win_probability)::numeric, 1) AS \"Home win %\",\n  round((100 * nflverse_home_vegas_wp)::numeric, 1) AS \"nflverse vegas_wp %\",\n  CASE WHEN home_won IS NULL THEN 'tie'\n       WHEN (home_win_probability >= 0.5) = (home_won = 1) THEN 'yes' ELSE 'no' END AS \"Model right\"\nFROM nfl_model.predictions\nWHERE season = $season AND home_score IS NOT NULL AND week = coalesce((SELECT min(week) FROM nfl_model.predictions WHERE season = $season AND home_score IS NULL) - 1, (SELECT max(week) FROM nfl_model.predictions WHERE season = $season AND home_score IS NOT NULL))\nORDER BY gameday, game_id",
-          "refId": "A"
-        }
-      ],
-      "title": "Win probability: last week's results",
-      "type": "table"
-    },
-    {
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "sports"
-      },
-      "description": "Brier score over the chosen season's decided games that nflverse also scored: the mean squared gap between the home win probability and the result. Lower is better, and a coin flip scores 0.25. nflverse's vegas_wp uses the spread as the model does; its wp does not. Both are read at each game's first play. Play-by-play and schedules: nflverse (https://github.com/nflverse/nflverse-data), CC BY 4.0.",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 3,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 0.25
-              }
-            ]
-          },
-          "unit": "none"
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Games"
-            },
-            "properties": [
-              {
-                "id": "decimals",
-                "value": 0
-              },
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "text",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "gridPos": {
-        "h": 12,
-        "w": 6,
-        "x": 18,
-        "y": 57
-      },
-      "id": 9,
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "auto",
-        "orientation": "horizontal",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "value_and_name"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "sports"
-          },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT avg((home_win_probability - home_won) ^ 2) AS \"Model\",\n  avg((nflverse_home_vegas_wp - home_won) ^ 2) AS \"nflverse vegas_wp\",\n  avg((nflverse_home_wp - home_won) ^ 2) AS \"nflverse wp\",\n  count(*) AS \"Games\"\nFROM nfl_model.predictions\nWHERE season = $season AND home_won IS NOT NULL AND nflverse_home_wp IS NOT NULL",
-          "refId": "A"
-        }
-      ],
-      "title": "Brier score, season",
-      "type": "stat"
     }
   ],
   "refresh": "",
@@ -952,10 +936,10 @@
           "type": "grafana-postgresql-datasource",
           "uid": "sports"
         },
-        "definition": "SELECT player_name AS __text, player_id AS __value FROM nfl.player_week WHERE season = $season GROUP BY player_id, player_name ORDER BY sum(fantasy_points_ppr) DESC NULLS LAST",
+        "definition": "SELECT player_name AS __text, player_id AS __value FROM nfl.player_week WHERE season = $season GROUP BY player_id, player_name HAVING sum(fantasy_points_ppr) <> 0 ORDER BY sum(fantasy_points_ppr) DESC NULLS LAST",
         "label": "Player",
         "name": "player",
-        "query": "SELECT player_name AS __text, player_id AS __value FROM nfl.player_week WHERE season = $season GROUP BY player_id, player_name ORDER BY sum(fantasy_points_ppr) DESC NULLS LAST",
+        "query": "SELECT player_name AS __text, player_id AS __value FROM nfl.player_week WHERE season = $season GROUP BY player_id, player_name HAVING sum(fantasy_points_ppr) <> 0 ORDER BY sum(fantasy_points_ppr) DESC NULLS LAST",
         "refresh": 2,
         "sort": 0,
         "type": "query"
