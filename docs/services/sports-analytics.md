@@ -12,13 +12,15 @@ GitHub API quota. Airflow runs the loads, preferring daniel-server.
 
 | DAG | Runs | Loads |
 |---|---|---|
-| `nfl_player_week` | 11:00 UTC daily | `nfl.player_week`: each player's weekly passing, rushing, receiving and fantasy points |
-| `nfl_pbp` | 11:15 UTC daily | `nfl.game` (schedules), `nfl.roster` and `nfl.play` (play-by-play) |
+| `nfl_pbp` | 11:15 UTC daily | `nfl.game` (schedules), `nfl.roster`, `nfl.player_week` (each player's weekly passing, rushing, receiving and fantasy points) and `nfl.play` (play-by-play) |
 | `sports_dbt` | after `nfl_pbp` | the dbt models |
 | `nfl_win_probability` | after `nfl_pbp` | `nfl_model.predictions` |
 
 - **One load replaces one season in one transaction.** nflverse rebuilds whole seasons when it
   corrects a stat. A failed download leaves the season as it was.
+- **`nfl.game` is replaced whole on each run**, from the one file that holds every season, so next
+  season's games are there as soon as nflverse publishes them, about May. A file that lacks a
+  season from 1999 to the current one fails the run and leaves the table as it was.
 - **A scheduled run reloads the current season, then every season from 1999 that the store
   lacks.** One run therefore fills an empty store. A new season starts on the Monday after the
   September kickoff. The offseason reloads the season just finished.
@@ -50,7 +52,7 @@ warehouse's `meta.check_log`, not in the store, so the record survives a lost st
 [Airflow warehouse](airflow-warehouse.md) freshness check reads that log and names a DAG with no
 passed record. A store outage fails every sports DAG's check.
 
-`nfl_player_week` and `nfl_pbp` record a pass only when every season the run loaded passes. A
+`nfl_pbp` records a pass only when every season the run loaded passes. A
 failed check removes the pass the DAG recorded earlier the same day.
 
 ## The dbt project

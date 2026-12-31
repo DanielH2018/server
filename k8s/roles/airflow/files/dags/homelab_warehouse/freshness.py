@@ -28,7 +28,6 @@ WAREHOUSE_DAGS = (
     "edge_daily_rollup",
     "github_daily_rollup",
     "nfl_pbp",
-    "nfl_player_week",
     "nfl_win_probability",
     "prom_series_rollup",
     "smart_daily_rollup",

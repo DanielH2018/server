@@ -23,7 +23,7 @@ the catalogue of what each DAG loads.
 - **One partition per day, replaced in one transaction**
   (`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:load_day`). A rerun
   or a backfill is always safe. A source that revises whole seasons, such as
-  `nfl_player_week`, partitions by season instead; its `check` reads each season back through
+  `nfl_pbp`, partitions by season instead; its `check` reads each season back through
   `check_day`'s `partitions` and still records the day it ran. A table rebuilt whole each
   run, such as `nfl_win_probability`'s predictions, has no partition: its load replaces
   whole tables through
@@ -233,7 +233,7 @@ the catalogue of what each DAG loads.
 
 - **A warehouse DAG that misses a day pages through Healthchecks.io.** Each DAG's `check`
   is `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:check_day`, which reads
-  the day back, the season for `nfl_player_week`, or whole tables for `nfl_win_probability`, then fails the task on a problem or
+  the day back, the season for `nfl_pbp`, or whole tables for `nfl_win_probability`, then fails the task on a problem or
   records the passed day in `meta.check_log`; a failed check removes that day's record. A DAG keyed by season records the day it ran,
   so it needs a run every day, in season and out. A DAG that loads the sports-db store, such
   as `nfl_pbp`, reads the store back and records its pass in the warehouse through

@@ -91,9 +91,9 @@ Healthchecks.io when a DAG did not pass yesterday.
   runs one day at a time at 02:00, and `load` raises to retry later when fewer than
   `k8s/roles/airflow/files/dags/homelab_warehouse/github_history.py:MIN_REMAINING` calls are left.
   Only `load` holds `airflow_github_token`, through its `executor_config`.
-- **`nfl_player_week`, `nfl_pbp`, `sports_dbt` and `nfl_win_probability` work in the sports-db store,
-  not the warehouse.** The first two write NFL stats from nflverse into sports-db's `sports`
-  database, and replace a whole season per load rather than a day. `sports_dbt` builds the NFL dbt
+- **`nfl_pbp`, `sports_dbt` and `nfl_win_probability` work in the sports-db store,
+  not the warehouse.** `nfl_pbp` writes NFL stats from nflverse into sports-db's `sports`
+  database, and replaces a whole season per load rather than a day. `sports_dbt` builds the NFL dbt
   marts after `nfl_pbp` loads. `nfl_win_probability` refits the pre-game win-probability model
   after `nfl_pbp` loads and replaces `nfl_model.predictions` whole. Each `check` records its pass in
   this warehouse's `meta.check_log`, so `warehouse_freshness` watches them too.
