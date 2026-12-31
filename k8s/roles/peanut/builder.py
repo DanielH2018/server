@@ -16,11 +16,18 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def secret(ctx: Context) -> Manifest:
-    """The web login, its session key and the password of PeaNUT's upsd login.
+    """The web login, its session key and `settings.yml`, which names PeaNUT's upsd login.
 
     The upsd login is the read-only `homeassistant` one. The `upsmon` primary login would
     let a reader of this Secret power off both nodes.
     """
+    settings = (
+        "NUT_SERVERS:\n"
+        "  - HOST: nut\n"
+        f"    PORT: {ctx['peanut_k8s_nut_port']}\n"
+        "    USERNAME: homeassistant\n"
+        f"    PASSWORD: {ctx['nut_ha_password']}\n"
+    )
     return {
         "apiVersion": "v1",
         "kind": "Secret",
@@ -30,7 +37,7 @@ def secret(ctx: Context) -> Manifest:
             "WEB_USERNAME": ctx["peanut_username"],
             "WEB_PASSWORD": ctx["peanut_password"],
             "AUTH_SECRET": ctx["peanut_auth_secret"],
-            "PASSWORD": ctx["nut_ha_password"],
+            "settings.yml": settings,
         },
     }
 
@@ -44,6 +51,23 @@ def deployment(ctx: Context) -> Manifest:
             "valueFrom": {"secretKeyRef": {"name": "peanut-secrets", "key": key}},
         }
 
+    # DECIDED: the settings stay in a file. With env values alone, 6.3.0 opened on its set-up
+    # form, not its login, and every health check passed. PeaNUT writes /config and its image has
+    # no cp, so alpine seeds an emptyDir.
+    seed = {
+        "name": "seed-config",
+        "image": ctx["k8s_alpine_image"],
+        "imagePullPolicy": "IfNotPresent",
+        "command": ["cp", "/config-seed/settings.yml", "/config/settings.yml"],
+        "securityContext": workload.hardened_security_context(),
+        "volumeMounts": [
+            {"name": "peanut-settings", "mountPath": "/config-seed", "readOnly": True},
+            {"name": "peanut-config", "mountPath": "/config"},
+        ],
+        "resources": workload.container_resources(
+            cpu_limit="250m", mem_limit="128Mi", cpu_request="10m", mem_request="16Mi"
+        ),
+    }
     container = {
         "name": NAME,
         "image": ctx["peanut_k8s_image"],
@@ -56,15 +80,10 @@ def deployment(ctx: Context) -> Manifest:
             secret_env("WEB_PASSWORD"),
             # Signs the login session. Unset, each boot makes a new key and ends every session.
             secret_env("AUTH_SECRET"),
-            {"name": "NUT_HOST", "value": "nut"},
-            {"name": "NUT_PORT", "value": str(ctx["peanut_k8s_nut_port"])},
-            {"name": "USERNAME", "value": "homeassistant"},
-            secret_env("PASSWORD"),
-            # PeaNUT then writes no settings.yml, so the settings page saves nothing.
-            {"name": "DISABLE_CONFIG_FILE", "value": "true"},
         ],
         "volumeMounts": [
-            # auth.yaml is written again at every boot, so /app/config is writable scratch.
+            # The image saves the login in /config/auth.yaml at every boot.
+            {"name": "peanut-config", "mountPath": "/config"},
             {"name": "peanut-app-config", "mountPath": "/app/config"},
         ],
         "readinessProbe": {
@@ -96,11 +115,24 @@ def deployment(ctx: Context) -> Manifest:
                 "metadata": {"labels": {"app": NAME, "netpol-baseline": "enforced"}},
                 "spec": {
                     # No runAsUser: the image's own non-root user serves the page. fsGroup
-                    # makes the /app/config emptyDir group-writable without knowing that UID.
+                    # makes the emptyDirs group-writable without knowing that UID.
                     **workload.pod_shell("homelab-best-effort", fs_group=1000),
+                    "initContainers": [seed],
                     **workload.node_affinity_preference("daniel-server"),
                     "containers": [container],
-                    "volumes": [{"name": "peanut-app-config", "emptyDir": {}}],
+                    "volumes": [
+                        {
+                            "name": "peanut-settings",
+                            "secret": {
+                                "secretName": "peanut-secrets",
+                                "items": [
+                                    {"key": "settings.yml", "path": "settings.yml"}
+                                ],
+                            },
+                        },
+                        {"name": "peanut-app-config", "emptyDir": {}},
+                        {"name": "peanut-config", "emptyDir": {}},
+                    ],
                 },
             },
         },
