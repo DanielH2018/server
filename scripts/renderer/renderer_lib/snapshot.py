@@ -21,7 +21,7 @@ Job census in `scripts/renderer/tests/_job_census.py` reads the directory like a
 
 Each claim's namespace is the namespace of the PersistentVolumeClaim `<tag>` renders under that
 name. A snapshot claim the tag renders no PVC for fails the render, as does a snapshot name
-that could pass Longhorn's 63-byte delete limit.
+longer than `NAME_LIMIT`.
 """
 
 import json
@@ -56,7 +56,7 @@ from renderer.renderer_lib.prepull import pod_specs
 SCRIPT = JOB_FILES / "flux_snapshot.py"
 SNAPSHOT_DEFAULTS = K8S_ROLES / "volume-snapshot" / "defaults" / "main.yml"
 MOUNT = "/opt/snapshot"
-# Longhorn's delete webhook refuses a longer snapshot name through every route.
+# The longest valid label value. Longhorn before v1.13.1 refused to delete a longer name.
 NAME_LIMIT = 63
 # On a workload's own metadata: a version that decides what the app's data looks like and that no
 # image names, such as a plugin its start script pins. `promote` resets no failed revision that

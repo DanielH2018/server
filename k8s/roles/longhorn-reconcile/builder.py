@@ -52,7 +52,7 @@ def configmap(ctx: Context) -> Manifest:
 
 
 def cronjob(ctx: Context) -> Manifest:
-    """The hourly job, which merge-patches a Volume CR's tier or snapshot limit and nothing else.
+    """The hourly job, which merge-patches a Volume CR's tier and nothing else.
 
     `concurrencyPolicy: Forbid` keeps two scheduled runs off each other. The gate Job Flux
     copies from this jobTemplate (`flux_cronjob_gates`) has no ownerReference to the CronJob,
@@ -71,10 +71,6 @@ def cronjob(ctx: Context) -> Manifest:
         "env": [
             {"name": "RECONCILE_NAMESPACE", "value": ctx["k8s_longhorn_namespace"]},
             {"name": "RECONCILE_TIERS_FILE", "value": "/config/tiers.json"},
-            {
-                "name": "RECONCILE_SNAPSHOT_LIMIT_CLAIMS",
-                "value": " ".join(ctx["longhorn_reconcile_k8s_snapshot_limit_claims"]),
-            },
             # The API server's CA, which the automounted token volume carries.
             {
                 "name": "SSL_CERT_FILE",

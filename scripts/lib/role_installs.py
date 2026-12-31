@@ -143,11 +143,12 @@ def tree_source(path: Path) -> Path:
 def role_entry(spelled: str, holder: Path) -> Path:
     """The file a role command runs: a tree path, or the staged copy of an installed one.
 
+    A `$REPO_ROOT/` path is the checkout's own file, at its tree path.
     A path no `files` entry spells resolves by name among the files the same `component.yml`
     installs. Fails closed: a command that maps to no file raises.
     """
     role = _role_of(holder)
-    path = _render(spelled, role)
+    path = _render(spelled, role).replace("$REPO_ROOT/", f"{REPO}/")
     if "{{" not in path:
         if Path(path).is_relative_to(REPO) and Path(path).is_file():
             return Path(path).resolve()

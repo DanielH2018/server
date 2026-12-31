@@ -25,6 +25,7 @@ import re
 from pathlib import Path
 
 import pytest
+from _shell_render import rendered_shell_text
 
 from dev.fanout_lib import review_unit
 from dev.fanout_lib.brief import _snapshot_root
@@ -140,6 +141,12 @@ def _unrooted(text: str) -> list[str]:
     ]
 
 
+def _etcd_check() -> str:
+    return rendered_shell_text(
+        "components", "k3s-host-checks", "etcd-token-drift.sh.j2"
+    )
+
+
 def _launchers() -> dict[str, str]:
     """Every launcher of a no-venv entry point, as the command text it runs."""
     return {
@@ -148,9 +155,7 @@ def _launchers() -> dict[str, str]:
             f"wait-sources/{source.name}": source.read_text(encoding="utf-8")
             for source in sorted(stdlib_only.WAIT_SOURCES.iterdir())
         },
-        "etcd_restore_drill.sh": (
-            REPO / "scripts/backup/etcd_restore_drill.sh"
-        ).read_text(encoding="utf-8"),
+        "etcd-token-drift.sh.j2": _etcd_check(),
         "review_command": review_command("1"),
         "remote_clean_command": remote_clean_command(BATCH),
         "remote_abandon_command": remote_abandon_command(BATCH),
@@ -216,11 +221,11 @@ def _uv_gate_leg(drill: str) -> str:
 
 
 def test_the_etcd_drill_gate_and_what_its_runbook_imports_are_in_the_set():
-    drill = (REPO / "scripts/backup/etcd_restore_drill.sh").read_text(encoding="utf-8")
+    drill = _etcd_check()
     no_project = _uv_gate_leg(drill)
     for entry, argv in stdlib_only.RUNBOOK_UNITS:
-        assert f'GATE_SCRIPT="$REPO_ROOT/{entry.relative_to(REPO).as_posix()}"' in drill
-        assert f'"$GATE_SCRIPT" {" ".join(argv)} ' in no_project
+        script = f'"$REPO_ROOT/{entry.relative_to(REPO).as_posix()}"'
+        assert f"{script} {' '.join(argv)} " in no_project
     members = _rel_set()
     assert {
         "scripts/deploy_tools/runbook_gates.py",
@@ -231,14 +236,13 @@ def test_the_etcd_drill_gate_and_what_its_runbook_imports_are_in_the_set():
 
 
 def test_a_uv_leg_without_the_subcommand_fails_even_when_the_venv_leg_has_it():
-    drill = (REPO / "scripts/backup/etcd_restore_drill.sh").read_text(encoding="utf-8")
+    drill = _etcd_check()
     uv_leg = _uv_gate_leg(drill)
-    assert '"$GATE_SCRIPT" etcd-restore ' in uv_leg
-    broken = drill.replace(
-        uv_leg, uv_leg.replace('"$GATE_SCRIPT" etcd-restore', '"$GATE_SCRIPT"')
-    )
-    assert '"$GATE_SCRIPT" etcd-restore ' in broken  # the .venv leg still carries it
-    assert '"$GATE_SCRIPT" etcd-restore ' not in _uv_gate_leg(broken)
+    assert 'runbook_gates.py" etcd-restore ' in uv_leg
+    broken = drill.replace(uv_leg, uv_leg.replace('py" etcd-restore', 'py"'))
+    venv_leg = broken[broken.index('"$REPO_ROOT/.venv/bin/python"') :]
+    assert "etcd-restore --gate 3" in venv_leg[: venv_leg.index("else")]
+    assert 'runbook_gates.py" etcd-restore ' not in _uv_gate_leg(broken)
 
 
 def _install(live_dir: str) -> Path:

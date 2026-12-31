@@ -33,7 +33,6 @@ from typing import TextIO
 
 from lib.cli_help import answer_help
 from lib.exit_codes import USAGE_ERROR
-from lib.longhorn_lib.longhorn_objects import BackupTarget
 from lib.kubectl import MissingKubectl, Tools, WrongCluster, kubectl_json
 
 from lib import host_modules
@@ -47,28 +46,6 @@ CLUSTER = "prod"
 LONGHORN_NS = "longhorn-system"
 VOLUMES_ARGS = ("-n", LONGHORN_NS, "get", "volumes.longhorn.io", "-o", "json")
 TARGETS_ARGS = ("-n", LONGHORN_NS, "get", "backuptargets.longhorn.io", "-o", "json")
-
-
-def unreachable_targets(
-    targets: Sequence[BackupTarget], required: Sequence[str]
-) -> list[str]:
-    """Backup targets in `required` that are absent or unarmed, and armed ones not `available`.
-
-    An armed target that is not available means the backups it holds cannot be listed, let
-    alone restored. A disarmed target outside `required` is not an offender: disarming is the
-    containment lever for a B2 cap spiral, and a runbook that does not need that target must
-    not refuse on it.
-    """
-    seen = {target.name: target for target in targets}
-    found = [f"{name} (no such backup target)" for name in required if name not in seen]
-    for name, target in sorted(seen.items()):
-        if target.url is None:
-            if name in required:
-                found.append(f"{name} (disarmed: backupTargetURL is empty)")
-            continue
-        if not target.available:
-            found.append(f"{name} (armed, available=False)")
-    return found
 
 
 def stamp_dir_missing(state_dir: str | os.PathLike, host_hint: str) -> list[str]:

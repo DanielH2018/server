@@ -1,7 +1,8 @@
-"""The `probe.py health longhorn-backup` verdict: do the BackupTargets read available?
+"""The `probe.py health longhorn-backup` verdict: are the BackupTargets marked available?
 
 The `longhorn-backup` role renders no workload, so the rollout gate has nothing to check. Its
-post-deploy question is this one: can Longhorn reach the store each armed target points at.
+post-deploy question is this one: did Longhorn reach the store each armed target points at. The
+poll interval is 0, so `status.available` is as old as the target's `status.lastSyncedAt`.
 
 A target with a blank `backupTargetURL` is disarmed on purpose (`k3s_longhorn_backup_armed:
 false`), so it is named and skipped: a blank target is never `available`, and failing on it
@@ -65,7 +66,7 @@ def target_verdicts(items: list[dict]) -> tuple[list[str], list[str], list[str]]
             available.append(target.name)
         else:
             problems.append(
-                f"backup target {target.name} is armed and not available"
+                f"backup target {target.name} is armed and not available at its last sync"
                 + (f": {target.message[:160]}" if target.message else "")
             )
     if DEFAULT_TARGET not in names:
@@ -103,6 +104,7 @@ def format_backup_target_health(items: list[dict]) -> tuple[str, int]:
         lines = [f"{BACKUP_ROLE}: FAILED"] + [f"  {p}" for p in problems]
         return "\n".join(lines) + note, 1
     return (
-        f"{BACKUP_ROLE}: available: {', '.join(available) or 'none'}{note}",
+        f"{BACKUP_ROLE}: available at the last sync: "
+        f"{', '.join(available) or 'none'}{note}",
         0,
     )

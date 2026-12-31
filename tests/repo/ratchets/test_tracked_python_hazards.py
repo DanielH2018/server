@@ -92,6 +92,9 @@ SUBPROCESS_DRIVEN: frozenset[str] = frozenset(
         # Its commits are dated against the live clock: the judge is the rendered docs-refresh
         # script, whose `date +%s` takes no argument.
         "hosts/tests/repo_crons/test_docs_refresh_heartbeat.py",
+        # Its object ages are dated against the live clock: the judge is the rendered daily etcd
+        # check, whose `date -u +%s` takes no argument.
+        "hosts/tests/k3s/test_etcd_daily_check.py",
     }
 )
 
