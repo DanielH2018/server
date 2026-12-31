@@ -52,6 +52,12 @@ concurrency:
 permissions:
   contents: read
 
+# `bash` named here runs every step with `-eo pipefail`, so a red pytest piped into `tee` fails its
+# step. GitHub's default shell leaves pipefail off.
+defaults:
+  run:
+    shell: bash
+
 env:
   # A fetch that stalls for 20 seconds fails, and `actions/checkout` retries it twice.
   GIT_HTTP_LOW_SPEED_LIMIT: "1000"
@@ -1285,7 +1291,8 @@ jobs:
           uv run python scripts/validate/host_packages.py fetch-tools \
             "$RUNNER_TEMP/render" --cache "$RUNNER_TEMP/tools-cache"
 
-      # Each side's version comes from its own commit.
+      # Each side's version comes from its own commit. It counts every commit, not the first-parent
+      # ones a release counts, so a branch that merged master still builds newer than its base.
       - name: Build both renders with the pinned nfpm
         if: >-
           github.event_name == 'workflow_dispatch' || steps.render.outputs.changed == 'true'
@@ -1308,7 +1315,7 @@ jobs:
           for side in base head; do
             sha=$BASE_SHA
             [ "$side" = base ] || sha=$(git rev-parse HEAD)
-            version="0.$(git rev-list --count --first-parent "$sha")+g$(git rev-parse "$sha" | cut -c1-12)"
+            version="0.$(git rev-list --count "$sha")+g$(git rev-parse "$sha" | cut -c1-12)"
             mkdir -p "$RUNNER_TEMP/debs/$side"
             mapfile -d '' specs < <(find "$RUNNER_TEMP/render/$side" -name nfpm.yaml -print0 | sort -z)
             for spec in "${specs[@]}"; do

@@ -297,7 +297,40 @@ def _move(tmp_path, jobs, **env: str):
         "FAKE_PROD_DIGEST": RESET,
     }
     result, calls = _run(tmp_path, script, **{**defaults, **env})
-    return result, calls, _outputs(tmp_path)
+    reads = "gh api --paginate"
+    return result, [c for c in calls if not c.startswith(reads)], _outputs(tmp_path)
+
+
+PROD_MOVE = f"flux tag artifact {REPO_URL}@{DIGEST} --tag prod"
+
+
+def _pending(context: str) -> str:
+    return (
+        f"gh api -X POST repos/DanielH2018/server/statuses/{T} "
+        f"-f state=pending -f context={context} -f description=promoted again"
+    )
+
+
+def test_a_second_promotion_sets_the_first_ones_statuses_to_pending_before_the_move(
+    tmp_path, jobs
+):
+    """Flux skips a post that repeats its newest one, so verify would wait for it in vain."""
+    result, calls, output = _move(tmp_path, jobs, FAKE_GREEN="flux/homelab\nflux/app")
+    assert result.returncode == 0, result.stderr
+    assert calls == [_pending("flux/homelab"), _pending("flux/app"), PROD_MOVE]
+    assert re.fullmatch(MOVED, output), output
+
+
+@pytest.mark.parametrize("refused", ["--paginate", "state=pending"])
+def test_a_status_call_that_fails_does_not_stop_the_move(tmp_path, jobs, refused):
+    result, calls, output = _move(
+        tmp_path, jobs, FAKE_GREEN="flux/homelab\nflux/app", FAKE_GH_FAIL=refused
+    )
+    assert result.returncode == 0, result.stderr
+    assert calls[-1] == PROD_MOVE
+    assert _pending("flux/app") not in calls, "the first refused post ends the loop"
+    assert re.fullmatch(MOVED, output), output
+    assert "::warning::" in result.stdout
 
 
 def test_a_promotion_moves_prod_alone(tmp_path, jobs):

@@ -358,9 +358,6 @@ SECRET_NAME_PARTS = (
 # code.
 _SECRET_NAMES = frozenset({"key", "rsskey", "pass", "torrentpass", "code", "jwt"})
 
-# Subsonic names redact under `/rest/` only: a bare `p=` is pagination on other paths.
-SUBSONIC_REST_PARAMS = ("u", "t", "s", "p")
-
 # A URL query parameter inside any text: `?apikey=…`, `&token=…`, or the JSON-escaped
 # `\u0026token=…`. The value stops at a quote or a backslash so a match inside a raw JSON body
 # never runs past the end of its string, and at a `?` so a nested URL's own query is read too.
@@ -373,10 +370,17 @@ _ENCODED_QUERY_PARAM_RE = re.compile(
     re.IGNORECASE,
 )
 
-# The path may not continue a longer one (`/api/rest/…`); `u0026` covers a JSON-escaped `&`.
-_SUBSONIC_PARAM_RES = tuple(
-    re.compile(rf"((?<![A-Za-z_.~%-])/rest/[^\"\s]*(?:[?&]|u0026){name}=)[^&\"\s\\]+")
-    for name in SUBSONIC_REST_PARAMS
+# The whole query goes under these two paths, in a request line, a full URL and a percent-encoded
+# one. The path may not continue a longer one (`/api/rest/…`).
+_WHOLE_QUERY_RES = (
+    re.compile(
+        r"((?:(?<![A-Za-z0-9_.~%-])|https?://[^/\s\"?]+)/(?:rest|share/img)/[^\"?\s]*\?)"
+        r"(?:[^\"\\\s]|\\.)+"
+    ),
+    re.compile(
+        r"(%3A%2F%2F[^%\s\"]+%2F(?:rest|share%2Fimg)%2F(?:(?!%3F)[^\"&\s])*%3F)[^\"&\s\\]+",
+        re.IGNORECASE,
+    ),
 )
 
 
@@ -411,9 +415,7 @@ def redact_url_secrets(text: str) -> str:
             return f"{m.group(1)}{m.group(2)}{m.group(3)}{REDACTED}"
         return m.group(0)
 
-    for pattern in _SUBSONIC_PARAM_RES:
-        text = pattern.sub(rf"\g<1>{REDACTED}", text)
-    for pattern in _ANNOUNCE_KEY_RES:
+    for pattern in (*_WHOLE_QUERY_RES, *_ANNOUNCE_KEY_RES):
         text = pattern.sub(rf"\g<1>{REDACTED}", text)
     text = _QUERY_PARAM_RE.sub(_sub, text)
     return _ENCODED_QUERY_PARAM_RE.sub(_encoded_sub, text)
