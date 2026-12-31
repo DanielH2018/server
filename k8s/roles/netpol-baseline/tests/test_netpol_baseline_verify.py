@@ -398,7 +398,6 @@ def cluster_docs() -> list[dict]:
 
 def test_every_refused_row_has_a_fence_that_refuses_the_verify_pod(cluster_docs):
     """A refused row over an open fence would fail the Job on every deploy."""
-    # fact: k8s/roles/netpol-baseline/CLAUDE.md#Notable
     pod = pod_template(only_job(verify_docs()))["metadata"]["labels"]
     assert pod == VERIFY_LABELS
     rows = [

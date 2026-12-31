@@ -147,7 +147,6 @@ def empty_services_problem(provider: dict) -> str | None:
 
 @pytest.mark.parametrize("overrides", [None, _NARROWED], ids=["prod", "narrowed"])
 def test_empty_services_keep_their_router_is_clean(overrides: dict | None) -> None:
-    # fact: k8s/roles/traefik/CLAUDE.md#Client identity and TLS
     assert empty_services_problem(_provider(overrides)) is None
 
 

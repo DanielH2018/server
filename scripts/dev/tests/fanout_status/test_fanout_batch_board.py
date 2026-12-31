@@ -14,7 +14,6 @@ from _fanout_fakes import fake_tools, ok
 def test_board_reads_each_batch_from_its_host_and_blanks_a_host_that_times_out(
     tmp_path, capsys
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Changes
     box = Batch("1", "daniel-box", "/w1", "worktree-fanout-1", "u1", [1], "t")
     server = Batch("2", "daniel-server", "/w2", "worktree-fanout-2", "u2", [2], "t")
     save(Manifest("20260101T000010Z", "worktree-a", [box, server]), root=tmp_path)

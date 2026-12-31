@@ -21,7 +21,6 @@ def _stamps() -> dict:
 
 
 def test_the_stamp_configmap_renders_empty_with_both_annotations():
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#At a glance
     doc = _stamps()
     assert doc["kind"] == "ConfigMap"
     assert doc["metadata"]["name"] == "longhorn-restore-drill-stamps"

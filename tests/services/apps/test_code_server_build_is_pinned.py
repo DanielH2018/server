@@ -142,7 +142,6 @@ def test_every_extension_is_pinned_by_version_and_sha256() -> None:
 
 def test_the_claude_command_runs_the_pinned_extensions_program(tmp_path: Path) -> None:
     """The start script is run with /config/extensions replaced by a tree of two versions."""
-    # fact: k8s/roles/code-server/CLAUDE.md#Every build input is pinned, and a floating input is refused
     script = re.search(
         r"^RUN printf .*'(DISABLE_AUTOUPDATER.*)'", _joined(), re.MULTILINE
     )
@@ -201,7 +200,6 @@ def test_a_toolchain_is_pinned_and_its_checksum_verified(
 
 
 def test_cargo_writes_stay_off_the_backed_up_claim() -> None:
-    # fact: k8s/roles/code-server/CLAUDE.md#Rust is one pinned toolchain with no rustup; cargo writes only to the config volume
     deployment = rendered_k8s_text("code-server", "deployment.yaml")
     for mount in BACKED_UP_MOUNTS:
         assert f"mountPath: {mount}\n" in deployment, (

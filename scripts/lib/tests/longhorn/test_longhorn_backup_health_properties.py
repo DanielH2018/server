@@ -52,7 +52,6 @@ def _weekly_result(shard: int, age_s: int, copy_job: str | None) -> logic.TierRe
 
 @given(st.integers(0, 6), st.integers(30 * HOUR_S, 14 * 24 * HOUR_S))
 def test_a_weekly_volume_with_no_copy_is_never_graced_past_30_hours(shard, age_s):
-    # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     result = _weekly_result(shard, age_s, None)
     assert (result.graced_new, result.graced_seeded) == (0, 0)
     assert result.uncovered == [

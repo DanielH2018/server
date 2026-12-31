@@ -118,6 +118,7 @@ plugins:
         qbittorrent-vpn-and-prefs.md: services/media/qbittorrent-vpn-and-prefs.md
         game-stats-internals.md: reference/services.md
         valheim-modding.md: services/games/valheim-modding.md
+        services/games/terraria-restore.md: adr/0033-game-server-replicas-are-runtime-state.md
         renovate-notify-internals.md: repo/renovate/renovate-agent-bounds-and-digest.md
         services/renovate/renovate-notify-internals.md: repo/renovate/renovate-agent-bounds-and-digest.md
         repo/renovate/renovate-notify-internals.md: repo/renovate/renovate-agent-bounds-and-digest.md
@@ -224,7 +225,6 @@ not_in_nav: |
   recovery/drills/
   reference/scripts.md
   repo/
-  services/games/terraria-restore.md
   services/media/
 
 # A page here is one the operator uses.

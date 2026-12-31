@@ -138,7 +138,6 @@ def test_a_tool_rejecting_the_rendered_config_is_flagged(command):
 
 
 def test_a_lokitool_rejection_of_a_loki_rule_file_is_flagged():
-    # fact: k8s/roles/loki-homelab/CLAUDE.md#A rules edit restarts nothing, and the ruler keeps the old rules when a file does not parse
     problems = alert_rules.check_tree(
         run=lambda argv: (
             (1, "could not parse expression")
@@ -244,7 +243,6 @@ def test_the_tree_rules_meet_every_convention_is_clean():
 
 
 def test_a_loki_rule_file_the_rendered_configmap_lacks_is_flagged(tmp_path):
-    # fact: k8s/roles/loki-homelab/CLAUDE.md#A rules edit restarts nothing, and the ruler keeps the old rules when a file does not parse
     for stem in ("homelab-logs", "stray"):
         (tmp_path / f"{stem}.yaml").write_text("groups: []\n")
 

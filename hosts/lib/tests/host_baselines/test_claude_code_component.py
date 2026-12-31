@@ -39,7 +39,6 @@ def test_the_agents_units_are_enabled(manifest):
 
 
 def test_each_packaged_unit_names_its_packaged_sibling(package):
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-clone-sync`, `claude-dotfiles-sync`)
     timer = text(package, f"{UNITS}/homelab-claude-cgroup-metrics.timer")
     assert "\nUnit=homelab-claude-cgroup-metrics.service\n" in timer
     for sync in ("clone-sync", "dotfiles-sync"):
@@ -53,7 +52,6 @@ def test_each_packaged_unit_names_its_packaged_sibling(package):
 def test_the_agents_worktree_sweep_runs_the_packaged_script_in_its_home_without_the_ping_key(
     package, manifest
 ):
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-worktree-sweep`, the agent's merged worktrees)
     unit = text(package, f"{UNITS}/homelab-claude-worktree-sweep.service")
     assert "\nUser=claude\n" in unit
     assert "\nEnvironment=HOME=/var/lib/claude\n" in unit

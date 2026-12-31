@@ -27,5 +27,4 @@ def test_a_role_without_the_flag_is_flagged(tmp_path):
 
 
 def test_a_plumbing_tag_is_never_pruned():
-    # fact: k8s/roles/cluster-base/CLAUDE.md#At a glance
     assert _pruned(PLUMBING) == []

@@ -62,7 +62,6 @@ def test_a_lost_node_limit_is_removed(toleration: dict):
     ids=["no-limit", "other-effect", "other-key", "no-key", "no-effect"],
 )
 def test_any_other_toleration_is_left_alone(toleration: dict):
-    # fact: k8s/roles/longhorn/CLAUDE.md#An instance-manager pod has no time limit on a lost node, and the operator deletes the policy
     assert not _loses_its_limit(toleration)
 
 

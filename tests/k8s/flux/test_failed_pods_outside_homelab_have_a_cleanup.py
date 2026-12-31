@@ -106,7 +106,6 @@ def replicaset_namespaces(docs: list[dict]) -> set[str]:
 
 
 def test_every_namespace_that_runs_a_replicaset_has_a_tombstone_reaper() -> None:
-    # fact: k8s/roles/failed-pod-reaper/CLAUDE.md#Notable
     docs = [doc for _, _, doc in rendered_docs()]
     wanted = replicaset_namespaces(docs)
     assert {"homelab", "observability", "flux-system"} <= wanted

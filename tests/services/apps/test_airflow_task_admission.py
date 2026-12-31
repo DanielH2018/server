@@ -115,7 +115,6 @@ def _refused(operation: str, pod: dict | None, old: dict | None) -> list[str]:
 
 
 def test_every_pod_a_dag_asks_for_is_admitted(overrides: dict[str, list[dict]]) -> None:
-    # fact: k8s/roles/airflow/CLAUDE.md#A policy describes the one pod shape the scheduler writes
     assert {"github_daily_rollup", "sports_dbt", "nfl_pbp"} <= overrides.keys()
     assert all(overrides.values()), overrides
     for dag, tasks in overrides.items():
@@ -130,7 +129,6 @@ def test_every_pod_a_dag_asks_for_is_admitted(overrides: dict[str, list[dict]]) 
 
 
 def test_the_binding_refuses_what_the_policy_names() -> None:
-    # fact: k8s/roles/airflow/CLAUDE.md#A policy describes the one pod shape the scheduler writes
     binding = _doc("ValidatingAdmissionPolicyBinding", "airflow-task-pods")
 
     assert binding["spec"] == {
@@ -157,7 +155,6 @@ def test_only_the_github_load_reads_its_token(
 
 
 def test_the_scheduler_cannot_relabel_a_pod_in_either_direction() -> None:
-    # fact: k8s/roles/airflow/CLAUDE.md#A policy describes the one pod shape the scheduler writes
     task, other = _template(), _template()
     other["metadata"]["labels"]["app"] = "authelia"
     unlabelled = _template()
@@ -218,7 +215,6 @@ def _assert_one_rule_names(pod: dict, fragment: str) -> None:
     [pytest.param(*case[1:], id=case[0]) for case in OTHER_PODS],
 )
 def test_a_pod_of_another_shape_fails_its_one_rule(fields: dict, fragment: str) -> None:
-    # fact: k8s/roles/airflow/CLAUDE.md#A policy describes the one pod shape the scheduler writes
     pod = _template()
     pod["spec"].update(fields)
 
@@ -233,7 +229,6 @@ def test_a_pod_of_another_shape_fails_its_one_rule(fields: dict, fragment: str) 
 def test_a_container_of_another_shape_fails_its_one_rule(
     fields: dict, security: dict, fragment: str, slot: str
 ) -> None:
-    # fact: k8s/roles/airflow/CLAUDE.md#A policy describes the one pod shape the scheduler writes
     pod = _template()
     (base,) = pod["spec"]["containers"]
     context = {**base["securityContext"], **security}

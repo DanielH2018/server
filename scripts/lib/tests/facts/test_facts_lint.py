@@ -116,11 +116,9 @@ def test_ambiguous_marker_is_flagged(tmp_path):
     }
 
 
-def test_backreferenced_test_is_clean(tmp_path):
+def test_a_cited_test_that_exists_is_clean(tmp_path):
     repo = _repo(tmp_path, "## A\n`t/test_m.py::test_a`\n")
-    (repo / "t" / "test_m.py").write_text(
-        "def test_a():\n    # fact: CLAUDE.md#A\n    assert True\n"
-    )
+    (repo / "t" / "test_m.py").write_text("def test_a():\n    assert True\n")
     assert not lint_sections(repo, None)
 
 

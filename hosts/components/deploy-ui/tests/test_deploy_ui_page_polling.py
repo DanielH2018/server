@@ -52,7 +52,6 @@ def _queue(landings: list[dict], **fields) -> dict:
 
 
 def test_an_idle_page_asks_once_a_minute_and_a_busy_one_every_tick_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Usage count
     idle = {"inflight": 1, "log": 0}
     busy = {"inflight": 6, "log": 30}
     assert _asked(_queue([])) == idle
@@ -73,7 +72,6 @@ def _reloads(*answers: str) -> list[int]:
 
 @pytest.mark.parametrize("signed_out", ["redirect", "401"])
 def test_a_signed_out_page_goes_to_sign_in_once_is_clean(signed_out):
-    # fact: docs/deploy/landing/deploy-page.md#Usage count
     assert _reloads("ok", signed_out, signed_out) == [0, 1, 1]
     assert _reloads(signed_out, "ok", signed_out) == [1, 1, 2]
 

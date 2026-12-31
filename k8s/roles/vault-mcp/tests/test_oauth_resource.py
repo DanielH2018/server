@@ -319,7 +319,6 @@ def _authelia_urls(config):
 
 
 def test_authelia_grants_the_audience_and_issuer_the_rendered_server_requires():
-    # fact: k8s/roles/authelia/CLAUDE.md#OIDC clients: Grafana stays `one_factor` on the LAN, and `vault-mcp` is a public client
     oauth, config = _rendered_server_and_authelia()
     (client,) = [
         c
@@ -334,7 +333,6 @@ def test_authelia_grants_the_audience_and_issuer_the_rendered_server_requires():
 
 
 def test_the_server_and_authelia_take_the_issuer_from_one_variable():
-    # fact: k8s/roles/vault-mcp/CLAUDE.md#Notable
     issuer = "https://sso.example.test"
     oauth, config = _rendered_server_and_authelia({"authelia_public_url": issuer})
     assert oauth.issuer == issuer

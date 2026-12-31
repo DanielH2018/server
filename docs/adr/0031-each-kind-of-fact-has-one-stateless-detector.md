@@ -29,6 +29,8 @@ Change](0023-fact-support-is-a-diff-notice.md).
   on a replica host waits until a count justifies it.
 - **The freshness page is gone** (2026-12-31). Each hand-written page ends with the date of its last
   content change (`scripts/docs/_page_freshness.py`).
+- **A test carries no comment that points back at a doc** (2026-12-31). The doc names the test, and
+  the lint fails when that name does not resolve, so the second direction held nothing.
 
 ## Context
 

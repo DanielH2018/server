@@ -25,7 +25,6 @@ KEY = (
 def test_the_operators_key_logs_in_on_each_host_and_the_peer_key_where_it_is_switched_on(
     tmp_path,
 ) -> None:
-    # fact: docs/claude/sessions/claude-agent-user.md#The fan-out agent on daniel-server
     box = host_vars("daniel-box")
     pin = f'from="{box["server_ip"]}",restrict'
     operator = f"{pin} {box['ssh_machine_key']} ubuntu (daniel-box)\n"

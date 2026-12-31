@@ -64,7 +64,7 @@ records the decision.
 | A sentence that | Lives in | Is caught by |
 |---|---|---|
 | states a value: a count, a port, a timeout | a row under `scripts/docs/doc_values_lib/` | `regen-doc-values`, which rewrites the value at commit time |
-| states a behaviour | a test whose body carries `# fact: <doc>#<heading>`, cited as a test node | the test run |
+| states a behaviour | a test, cited as a test node | the test run |
 | describes code | a symbol, YAML key or `DECIDED:` marker citation | the diff notice, when a PR moves the atom |
 | names a path, symbol or host | the name in backticks | the lint, when it does not resolve or a branch removed it |
 | records history or a decision | a `**HISTORY —` paragraph, a `# DECIDED:` marker or an ADR | nothing, so a marker keeps the choice and one reason, and its evidence goes in the commit message |
@@ -135,10 +135,6 @@ otherwise.
 - `dir-without-slash`: a directory cited without its trailing slash.
 - `unresolved-atom`: a symbol, key, marker or test the tree does not hold.
 - `ambiguous-marker`: a marker prefix that matches more than one line. Cite more of its text.
-- `one-way-test` (warning): a cited test node whose body carries no `# fact: <doc>#<heading>`
-  for the citing section, so the support points one way. The other direction is a test, not
-  a lint rule: a `# fact:` comment whose doc or heading is gone fails
-  `tests/repo/docs/test_fact_comments_resolve.py::test_every_fact_comment_names_a_section_that_exists`.
 - `renovate-pin`: a YAML key whose value Renovate bumps. Every bump would move the atom, which
   puts a notice on every bump PR for a section whose prose the bump cannot change. Cite the
   file as a path atom and name the key in prose. The rule derives the managed keys from

@@ -21,15 +21,12 @@ test hash at once, after an interpreter upgrade that changed nothing about the c
 import ast
 import hashlib
 import json
-import re
 from pathlib import Path
 
 
 from lib.yaml_fast import safe_load
 
 from .citations import Citation
-
-_BACKREF = re.compile(r"^\s*#\s*fact:\s*(\S.*?)\s*$", re.MULTILINE)
 
 
 class Ambiguous(Exception):
@@ -181,18 +178,3 @@ def atom_content(c: Citation, source: str) -> str | None:
             raise Ambiguous(c.raw)
         return hits[0] if hits else None
     return None
-
-
-def backrefs(c: Citation, repo: Path) -> frozenset[str]:
-    """The ``# fact: <unit>`` lines inside a cited test function; empty for every other form."""
-    if c.form != "test":
-        return frozenset()
-    target = repo / c.path
-    if _outside_repo(target, repo) or not target.is_file():
-        return frozenset()
-    src = target.read_text(encoding="utf-8")
-    node = _test_node(ast.parse(src), c.selector)
-    if node is None:
-        return frozenset()
-    segment = ast.get_source_segment(src, node) or ""
-    return frozenset(_BACKREF.findall(segment))

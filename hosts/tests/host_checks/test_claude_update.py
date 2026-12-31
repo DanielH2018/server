@@ -116,8 +116,6 @@ def test_a_version_that_is_already_the_newest_reads_up(tmp_path, said):
 
 @pytest.mark.parametrize("update", FAILURES.values(), ids=FAILURES)
 def test_a_failed_update_keeps_the_version_it_found(tmp_path, update):
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of Claude Code)
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of Claude Code)
     done, series, version = _run(tmp_path, update, new="exit 126\n")
     assert (done.returncode, series[SUCCESS], version) == (0, "0", "1.0.0")
     assert "status=down" in done.stderr
@@ -168,7 +166,6 @@ def test_a_good_run_on_the_first_host_lets_the_update_run(tmp_path):
     "curl", [f"echo '{EMPTY}'\n", "exit 7\n"], ids=["no good run", "no answer"]
 )
 def test_without_a_good_run_on_the_first_host_nothing_changes(tmp_path, curl):
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of Claude Code)
     done, series, version = _run(tmp_path, MOVE + SAY_UPDATED, env=FIRST, curl=curl)
     assert (done.returncode, series[SUCCESS], version) == (0, "0", "1.0.0")
     assert "not updated" in done.stderr
@@ -192,7 +189,6 @@ def _slot(host: str) -> time:
 
 
 def test_daniel_server_updates_after_daniel_box_and_clear_of_the_reboot():
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of Claude Code)
     for host in ("daniel-box", "daniel-server"):
         assert "homelab-claude-update.timer" in package(host).enable_links()
         sunday = datetime.combine(date(2026, 12, 27), _slot(host), UTC)
@@ -252,8 +248,6 @@ INSTALL = 'ln -sfn "$HOME/.local/share/claude/versions/$2" "$HOME/.local/bin/cla
 
 
 def test_the_agent_gets_the_version_the_operator_runs(tmp_path):
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of Claude Code)
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of Claude Code)
     done, version = _agent_run(tmp_path, INSTALL)
     assert (done.returncode, version) == (0, "2.0.0"), done.stderr
 

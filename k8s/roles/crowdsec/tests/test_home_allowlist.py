@@ -56,7 +56,6 @@ def run(capsys, tmp_path):
 
 
 def test_a_new_prefix_replaces_the_stored_one(run):
-    # fact: k8s/roles/crowdsec/CLAUDE.md#The home allowlist is a host-network lookup and a sidecar sync
     code, writes, line = run(_data(ipv6_prefix=NEW_V6), ["98.42.7.9", OLD_V6])
     assert code == 0
     # The new entry goes in before the old one comes out.
@@ -69,7 +68,6 @@ def test_a_new_prefix_replaces_the_stored_one(run):
 
 def test_a_failed_ipv6_lookup_keeps_the_stored_prefix_and_is_down(run):
     """The red half of the pair above: the discovery wrote an error and no prefix value."""
-    # fact: k8s/roles/crowdsec/CLAUDE.md#The home allowlist is a host-network lookup and a sidecar sync
     data = _data(ipv4="98.42.7.10", ipv6_error="2 distinct global /64s")
     del data["ipv6_prefix"]
     code, writes, line = run(data, ["98.42.7.9", OLD_V6])
@@ -88,7 +86,6 @@ def test_an_empty_prefix_value_removes_nothing(run):
 
 
 def test_an_unreachable_wan_is_a_skip_not_a_fault(run):
-    # fact: k8s/roles/crowdsec/CLAUDE.md#The home allowlist is a host-network lookup and a sidecar sync
     error = f"{home_ips_discover.WAN_UNREACHABLE} — failed to resolve public IPv4"
     code, writes, line = run(_data(ipv4_error=error), ["98.42.7.9", OLD_V6])
     assert (code, writes) == (0, [])
@@ -102,7 +99,6 @@ def test_a_plain_ipv4_lookup_failure_is_down(run):
 
 
 def test_a_lookup_older_than_three_periods_is_down_and_writes_nothing(run):
-    # fact: k8s/roles/crowdsec/CLAUDE.md#The home allowlist is a host-network lookup and a sidecar sync
     stamp = (NOW - timedelta(seconds=901)).strftime("%Y-%m-%dT%H:%M:%SZ")
     code, writes, line = run(_data(looked_up_at=stamp), [])
     assert (code, writes) == (1, [])

@@ -49,7 +49,6 @@ def test_a_new_weekly_volume_gets_a_labelled_snapshot_then_backup(capsys):
 
 
 def test_a_second_run_creates_nothing():
-    # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     world = World([NEW])
     assert run(world) == 0
     first = len(world.creates())
@@ -59,7 +58,6 @@ def test_a_second_run_creates_nothing():
 
 @pytest.mark.parametrize("age_h, creates", [(157, 0), (175, 2)])
 def test_a_weekly_copy_is_repeated_once_it_is_older_than_174_hours(age_h, creates):
-    # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     world = World([NEW], backups=[backup("backup-a", "pvc-0001", hours_ago(age_h))])
     assert run(world) == 0
     assert len(world.creates()) == creates
@@ -99,7 +97,6 @@ def test_a_detached_volume_is_picked():
 
 
 def test_an_old_snapshot_name_is_never_reused():
-    # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     world = World([NEW], backups=[backup("seed-0001", "pvc-0001", hours_ago(175))])
     world.snapshots["seed-0001"] = snapshot_of("pvc-0001")
     assert run(world) == 0
@@ -107,7 +104,6 @@ def test_an_old_snapshot_name_is_never_reused():
 
 
 def test_a_failure_today_holds_every_volume_on_that_target(capsys):
-    # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     failed = backup("backup-a", "pvc-0001", "2026-12-20T00:30:00Z", state="Error")
     world = World([NEW, OTHER], backups=[failed])
     assert run(world) == 0
@@ -182,7 +178,6 @@ def test_the_daily_seed_cap_counts_seeds_started_in_the_last_24h(capsys):
 
 
 def test_a_run_finishes_a_seed_whose_snapshot_another_run_created():
-    # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     world = World([NEW])
     world.snapshots["seed-0001-20261220"] = {}
     assert run(world) == 0
@@ -197,7 +192,6 @@ def test_a_snapshot_that_never_readies_fails_and_requests_no_backup(capsys):
 
 
 def test_a_stuck_seed_snapshot_holds_only_its_own_volume(capsys):
-    # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     world = World([NEW, OTHER], stuck={"seed-0001-20261219"})
     world.snapshots["seed-0001-20261219"] = snapshot_of("pvc-0001")
     assert run(world) == 0

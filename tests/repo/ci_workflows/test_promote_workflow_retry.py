@@ -240,7 +240,6 @@ def test_the_push_signs_only_a_digest_that_does_not_verify(
 def test_the_push_stamps_the_position_and_refuses_one_that_is_no_count(
     workflow, tmp_path
 ):
-    # fact: docs/deploy/flux-deploy-plane.md#An older bundle is refused
     log = tmp_path / "calls.log"
     refused = _run_push(workflow, tmp_path, POSITION="")
     assert refused.returncode == 1 and "not a commit count" in refused.stdout

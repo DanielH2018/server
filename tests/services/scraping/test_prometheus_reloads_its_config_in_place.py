@@ -79,7 +79,6 @@ def _reload_problems(workload, configmap):
 
 @pytest.mark.parametrize("configmap", _RELOADED_CONFIGMAPS)
 def test_prometheus_reloads_what_it_mounts_is_clean(configmap):
-    # fact: k8s/roles/observability/CLAUDE.md#One config change, one restart
     prometheus = _workloads()["prometheus"]
     # Non-vacuity: Prometheus mounts it, so the predicate has a subject.
     assert configmap in _mounted_configmaps(prometheus)

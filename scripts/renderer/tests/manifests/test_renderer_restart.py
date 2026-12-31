@@ -160,7 +160,6 @@ def _annotations(out, tag: str) -> dict[str, str | None]:
 
 
 def test_a_workload_that_reads_its_own_renders_secret_carries_a_restart_value(tmp_path):
-    # fact: k8s/roles/cloudflare-ddns/CLAUDE.md#Notable
     assert homelab_render.cluster(tmp_path, ["cloudflare-ddns"]) == RENDER_OK
     found = _annotations(tmp_path, "cloudflare-ddns")
     assert set(found) == {"cloudflare-ddns"}
@@ -257,7 +256,6 @@ def test_every_outside_secret_declares_the_keys_its_owning_role_renders(fleet):
 
     pihole-exporter is the named member: it reads `pihole_password` from pihole's `pihole-env`.
     """
-    # fact: k8s/roles/pihole-exporter/CLAUDE.md#It holds no credential of its own
     secrets = {
         as_object(obj.get("metadata") or {}, "metadata").get("name"): (
             t.tag,

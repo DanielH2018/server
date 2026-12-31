@@ -138,7 +138,6 @@ def _theirs(**kw):
 
 
 def test_start_refuses_a_title_another_branch_owns():
-    # fact: .claude/skills/coordinate/SKILL.md#Sub-coordinator
     with pytest.raises(ValueError, match="project of `worktree-b`, which is live") as e:
         _start_project([_theirs()], held=lambda branch: branch == "worktree-b")
     assert "milestone disown --worktree worktree-b" in str(e.value)

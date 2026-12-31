@@ -203,7 +203,6 @@ def test_a_small_update_is_merged_at_the_checked_head_and_then_synced(tmp_path):
     ],
 )
 def test_each_failed_check_refuses_before_any_merge(tmp_path, github, names):
-    # fact: hosts/components/renovate-agent/CLAUDE.md#Autonomous-role contract (it merges and deploys with no human in the loop)
     rc, verdict, run = _land(tmp_path, **github)
     assert rc == lander.REFUSED_EXIT
     assert verdict.startswith("REFUSED: ") and names in verdict

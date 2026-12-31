@@ -39,7 +39,6 @@ def _item(**kwargs):
 
 
 def test_candidate_hard_bad_status_error():
-    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     assert autofix.is_candidate(_item(status="error"), PATTERNS) is True
 
 

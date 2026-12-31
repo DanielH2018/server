@@ -79,7 +79,6 @@ def test_the_temp_dir_is_on_the_disk_backed_tmp(app: str) -> None:
 def test_the_deployment_runs_an_image_that_sets_abc_to_the_estate_ids(
     app: str,
 ) -> None:
-    # fact: k8s/roles/code-server/CLAUDE.md#The root filesystem is read-only; the image owns abc's uid, and packages install at build time
     estate = shared_vars()
     rendered = rendered_build_text(app)
     assert f"groupmod -o -g {estate['pgid']} abc" in rendered
