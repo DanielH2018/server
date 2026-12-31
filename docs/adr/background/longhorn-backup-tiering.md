@@ -15,7 +15,7 @@ B2's free tier caps both daily transactions and stored bytes.
 | Weekly | B2 (`default`) | 04:30, on the volume's weekday | 2 backups, about a fortnight | a week old |
 | None | | | | |
 
-A trim runs at 06:10 UTC, after both backup windows. The daily lock sweep runs at 07:30 UTC.
+A trim runs at 06:10 UTC, after both backup windows. The daily lock sweep runs at 08:45 UTC.
 
 A volume's `spec.backupTargetName` says which store its backups land in. Restoring an R2 volume
 means selecting the `r2` target, not `default`
@@ -23,7 +23,7 @@ means selecting the `r2` target, not `default`
 material, the SSO store, the leftover volume of the retired Vaultwarden app, the two home-automation stores, n8n's workflow export
 and the Airflow warehouse, so they survive a failure of the whole B2 account: a cap, a billing
 fault or a revoked key. The warehouse holds
-daily history that its sources discard within a week
+the only copy of the daily history its sources have dropped
 ([Daily Backups to R2, Weekly to B2](../0007-backup-tiering-r2-daily-b2-weekly.md)).
 
 Each service's entry in `k8s/services.yml` declares its claims' tiers. `weekly_backup_claims` gives
@@ -50,7 +50,7 @@ volume that holds only unwanted data goes to `no-backup`.
 - `home-assistant-config` (daily): `.cache/` is an emptyDir. `hacs_frontend/` stays, because it is
   static.
 - `zigbee2mqtt-data` (daily): `log/` is an emptyDir.
-- `n8n-data`, `n8n-files`: `.cache/` is an emptyDir. The database's write-ahead log (WAL) churn is
+- `n8n-data`: `.cache/` is an emptyDir. The database's write-ahead log (WAL) churn is
   accepted.
 - `karakeep-data`: Karakeep takes no screenshots
   (`CRAWLER_STORE_SCREENSHOT=false`), because screenshots cannot be split from the other assets by
@@ -118,7 +118,7 @@ refuses a call, and the `longhorn-seed` CronJob starts at most four backups a da
 
 A RecurringJob prunes only its own backups, and only for volumes its `groups:` selects. A weekday
 job therefore prunes nothing until its third run, so a new tier's prune cost starts about three
-weeks late. These backups belong to no job, and only `scripts/backup/longhorn_reap.py backups`
+weeks late. These backups belong to no job, and only `scripts/backup/longhorn_reap.py`
 removes them. It does a dry run by default.
 
 | Backups no job prunes | Reaper mode |
@@ -209,8 +209,8 @@ it. Every step is operator-only, because each one writes to the cluster or needs
     ```
 
 1. Once the pod is Ready, turn the trim's reach into removed snapshots on for this volume
-   alone. The cluster-wide setting stays off by the operator's ruling
-   (`scripts/backup/longhorn_reap_lib/snapshots.py`).
+   alone. The cluster-wide setting stays off by the operator's ruling (*Old local copies*,
+   below).
 
     ```bash
     sudo k3s kubectl -n longhorn-system patch volumes.longhorn.io <pvc-name> --type merge -p '{"spec":{"unmapMarkSnapChainRemoved":"enabled"}}'
@@ -226,6 +226,23 @@ it. Every step is operator-only, because each one writes to the cluster or needs
 On `lidarr-config` the purge alone took `actualSize` from 3.09 GB to 1.69 GB. The trim then
 freed 1.6 GiB and left 0.42 GB, against a 0.25 GB filesystem. Deleting the snapshots also
 deletes the role's local revert points. A volume's backups stay as they are.
+
+### Old local copies
+
+`retain` prunes snapshots by the same rule as backups, so a volume that changes tier leaves its
+last snapshot behind. That snapshot costs local disk only, and it pins every block under it.
+Nothing deletes it. To list the snapshots a job took, oldest first, run:
+
+```bash
+kubectl -n longhorn-system get snapshots.longhorn.io --sort-by=.status.creationTime -o custom-columns=VOLUME:.spec.volume,CREATED:.status.creationTime,SIZE:.status.size,JOB:.status.labels.RecurringJob,NAME:.metadata.name | grep -- -backup
+```
+
+A row is a stray when its job is not the job of its volume's newest row. Delete it on the
+volume's page in the Longhorn UI. Keep the newest row: the volume's next backup builds on it.
+
+The operator ruled on 2026-08-16 that named old snapshots go by hand. The setting
+`remove-snapshots-during-filesystem-trim` would free more by itself, but it destroys local
+recovery points on every trim of every volume.
 
 ### Reading the bill
 
@@ -266,9 +283,9 @@ The steps here start at 2. Step 1 was a test against a scratch bucket, described
 with per-object Object Lock retentions and the R2 etcd snapshots with a bucket lock rule. It
 leaves the R2 daily tier unlocked. The B2 bucket has file lock enabled and **no default
 retention**: the daily sweep sets each object's retention. The sweep also reads the B2 setting,
-and fails until steps 2, 2a and 2b are done. monitor-bridge's `r2_etcd_lock` row proves the R2 rule by its effect once a
-day, and fires `R2EtcdLockNotHolding`, a warning, until step 3 is done. *The R2 lock canary*
-below says how.
+and fails until steps 2, 2a and 2b are done. The daily etcd check on daniel-box proves the R2
+rule by its effect once a day, and `etcd-snapshot-lock` reads down, a warning, until step 3 is
+done. *The R2 lock canary* below says how.
 
 The steps below set the locks up, and are the record for setting them up again. The B2 locks are in
 place: the sweep on 2026-12-26 extended 1166 of 1166 objects.
@@ -334,7 +351,7 @@ So step 2b is step 2a with `writeFileRetentions` added to the new key's list: on
 rotation. The new key must not hold `bypassGovernance`.
 
 With the key in place, the `homelab-b2-retention` timer on daniel-box stops being blocked at its
-next 07:30 UTC run. To confirm, read its line:
+next 08:45 UTC run. To confirm, read its line:
 
 ```bash
 journalctl -t b2-retention --since today
@@ -396,40 +413,40 @@ cd /home/ubuntu/server && npx wrangler r2 bucket lock list "$(sops -d --extract 
 The list must show the one rule over `etcd-snapshots/`, for 7 days, and nothing over
 `longhorn/` or over an empty prefix. A rule there would lock Longhorn's daily blocks, and R2
 refuses a locked delete with a 409, so the daily prune would retry. The rule must stay
-shorter than the 14 days k3s keeps its S3 snapshots, or R2 refuses k3s's prune too.
+shorter than the 14 days k3s keeps its S3 snapshots, or R2 refuses k3s's prune too. The daily
+etcd check holds the same 7 as `LOCK_DAYS`, so change both together.
 
-`R2EtcdLockNotHolding` clears within about an hour.
+`etcd-snapshot-lock` clears at the next daily run, or at once after
+`sudo systemctl start homelab-etcd-token-drift.service` on daniel-box.
 
 ### The R2 lock canary
 
 R2's S3 API cannot read a lock rule, and the Cloudflare permission that can is granted only
-for a whole account. So monitor-bridge proves the rule by its effect with
-the R2 key the cluster holds, rather than give a pod an account-wide token. Once a day, monitor-bridge's
-`r2_etcd_lock` row (`k8s/roles/monitor-bridge/files/checks/r2.py:check_r2_etcd_lock`) does
-three things under `etcd-snapshots/lock-canary-`:
+for a whole account. So the daily etcd check proves the rule by its effect with the R2 key the
+cluster holds (`hosts/components/k3s-host-checks/templates/etcd-token-drift.sh.j2`).
+Once a day it works on one object, `etcd-snapshots/lock-canary`:
 
-1. It uploads today's canary, `lock-canary-<date>`, unless the listing already holds it. R2
-    refuses to overwrite a locked object, so a restarted bridge must not upload twice.
-1. It tries to delete the newest earlier canary younger than the lock, or today's on the
-    first run. R2's 409 `ObjectLockedByBucketPolicy` means the rule holds. A delete that
-    succeeds means no rule covers the prefix, and the row reads `lock missing`.
-1. It deletes each canary dated more than 7 days back, which must succeed. A refusal means a
-    lock over the prefix outlasts 7 days, and the row reads `lock outlasts its age`.
+1. It uploads the object. R2 refuses to overwrite a locked object, so a 409
+    `ObjectLockedByBucketPolicy` means that a lock holds it. The check then reads the object's
+    age with a `HEAD`, and the test ends there. Up to 8 days old, the rule holds. Older than
+    that, a lock outlasts the rule's 7 days, and the check reads down.
+1. When R2 accepts the upload, it deletes the object. The same 409 means that the rule holds. A
+    delete that succeeds means that no rule covers the prefix, and the check reads down.
 
-Any other 4xx answer from R2 fails the row as `request refused`. The row holds a passing verdict
-for a day and a failing one for an hour, so a missing lock does not touch a canary every cycle. A 5xx or a 429
-fails the row for one cycle only, and the next cycle probes again.
+Any other refusal also reads down. When R2 gives no answer, a 5xx or a 429, the run writes no
+verdict. So does a run that cannot read the age of a locked object. A down verdict takes a second
+reading a minute later.
 
-- **Each canary is zero bytes.** k3s lists every non-empty object under `etcd-snapshots/` as
-  a ready snapshot (`pkg/etcd/s3/s3.go`, `ListSnapshots`, at v1.37.2+k3s1). A non-empty
-  canary would read as a fresh snapshot to backup health's etcd check and hide a stale one.
-- **No name matches `offbox-*`**, so k3s's retention never counts a canary, and the etcd drill
-  never restores one.
-- **It costs two Class A operations a day**: the listing and the upload. R2 does
-  not bill a delete.
-- **It does not read the rule's prefix list.** A rule widened over `longhorn/` passes the row,
-  and `r2_usage` notices it only once Longhorn's retried prunes have spent the month's
-  operations.
+- **The object is zero bytes.** k3s lists every non-empty object under `etcd-snapshots/` as a
+  ready snapshot (`pkg/etcd/s3/s3.go`, `ListSnapshots`, at v1.37.2+k3s1). A non-empty object
+  would read as a fresh snapshot to backup health's etcd check and hide a stale one.
+- **Its name does not match `offbox-*`**, so k3s's retention never counts it, and the etcd drill
+  never restores it.
+- **It costs at most two operations a day**, the upload and the age read. R2 does not bill a
+  delete.
+- **It does not read the rule's prefix list.** A rule widened over `longhorn/` passes, and
+  `r2_usage` notices it only once Longhorn's retried prunes have spent the month's operations.
+  A rule shortened below 7 days passes too.
 
 ## Moving `livesync-data` onto the weekly tier
 
@@ -442,26 +459,26 @@ the vault's server copy with it. A Flux apply of the new class to the old claim 
 immutable, and a failed `livesync` revision writes the stateful hold. So the move takes two PRs
 with an operator cutover between them:
 
-- The first PR declares the claim's weekly shard in `k8s/services.yml` and sets
-  `flux_suspend: true` in `k8s/roles/livesync/defaults/main.yml`. It keeps the
+- The first PR sets `flux_suspend: true` in `k8s/roles/livesync/defaults/main.yml`. It keeps the
   `longhorn-nobackup` class, so its render matches the live claim. The suspend keeps Flux off
   `livesync` and `livesync-snapshot` while the operator works.
-- The resume PR, the cutover's last step, sets `livesync_k8s_storage_class: longhorn` and
-  removes `flux_suspend` in one commit. By then the live claim is on `longhorn`, so Flux
-  applies a matching spec. The suspend and the class change never land together, because
-  nothing orders the root's write of `spec.suspend` before the `livesync` Kustomization
-  reconciles the same revision.
+- The resume PR, the cutover's last step, sets `livesync_k8s_storage_class: longhorn`, declares
+  the claim's weekly shard in `k8s/services.yml` and removes `flux_suspend` in one commit. By
+  then the live claim is on `longhorn`, so Flux applies a matching spec. The suspend and the
+  class change never land together, because nothing orders the root's write of `spec.suspend`
+  before the `livesync` Kustomization reconciles the same revision.
+
+The shard never lands before the live claim is on `longhorn`. longhorn-reconcile fails each
+run on a listed claim of class `longhorn-nobackup` and leaves its volume alone
+(`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:stranded`), and
+`tests/longhorn/test_every_longhorn_pvc_has_a_tier.py::test_every_backed_up_claim_is_on_longhorn`
+refuses the PR.
 
 Run the cutover soon after the first PR lands. `FluxSuspended` warns after 24 hours, and arm 5
 of the render-diff gates refuses any other PR whose render reaches `livesync` until the resume.
-A resume PR that drops the suspend and keeps `longhorn-nobackup` fails
-`tests/longhorn/test_every_longhorn_pvc_has_a_tier.py::test_every_backed_up_claim_is_on_longhorn_or_mid_cutover`.
-A claim on a backup tier list that is not on `longhorn` is never backed up.
 
-The longhorn-reconcile job leaves the old volume alone meanwhile. The volume sits in the
-`no-backup` group, and the job takes a claim out of it only when the live claim is on
-`longhorn` (`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:desired_labels`). Nothing
-is uploaded from the old 2 MiB-block volume. The recreated volume takes the 16 MiB block size
+The longhorn-reconcile job keeps the old volume in `no-backup` meanwhile, so nothing is uploaded
+from the old 2 MiB-block volume. The recreated volume takes the 16 MiB block size
 ([16 MiB Longhorn Blocks](../0008-16-mib-longhorn-blocks.md)).
 
 The Obsidian clients keep their own copies of the vault throughout. Sync pauses while
@@ -500,10 +517,10 @@ cutover inside the Sunday no-promotion window, because the last step lands a PR.
     so no separate snapshot is needed.
 
 1. Create two claims. `livesync-data-old` binds the old volume, and `livesync-data` is a new,
-   empty volume on `longhorn` with the spec the resume PR renders. Do not create it between
-   03:17 and 03:30 UTC. A new `longhorn` volume sits in the daily group until the hourly
-   reconcile at :17 moves it, and the daily job at 03:30 would leave a B2 backup that no
-   job's retain prunes. Write this to a file and apply it with
+   empty volume on `longhorn` with the spec the resume PR renders. Create it after 03:30 UTC,
+   and land the resume PR before the next 03:30 UTC. A new `longhorn` volume sits in the daily
+   group until the resume PR lists it, and the daily job at 03:30 would leave a B2 backup
+   that no job's retain prunes. Write this to a file and apply it with
    `sudo k3s kubectl apply -f <file>`:
 
     ```yaml
@@ -543,8 +560,8 @@ cutover inside the Sunday no-promotion window, because the last step lands a PR.
 
     The two `du` totals should match, and the files should keep the CouchDB uid.
 
-1. Check the new volume. Its `spec.backupBlockSize` reads `16777216`. Within the hour,
-   longhorn-reconcile labels it `recurring-job-group.longhorn.io/weekly-backup-d0`:
+1. Check the new volume. Its `spec.backupBlockSize` reads `16777216`, and within the hour
+   longhorn-reconcile labels it `recurring-job-group.longhorn.io/default`:
 
     ```bash
     kubectl -n homelab get pvc livesync-data -o jsonpath='{.spec.volumeName}'
@@ -553,11 +570,13 @@ cutover inside the Sunday no-promotion window, because the last step lands a PR.
     ```
 
 1. Resume `livesync` with a PR that edits `k8s/roles/livesync/defaults/main.yml`: it sets
-   `livesync_k8s_storage_class: longhorn` and removes `flux_suspend`. The same PR adds
+   `livesync_k8s_storage_class: longhorn` and removes `flux_suspend`. The same PR declares the
+   claim's shard under `weekly_backup_claims` in `k8s/services.yml`, and adds
    `("homelab", "livesync-data"): ("longhorn", "2Gi")` to `_KNOWN_CLAIMS` in
    `tests/k8s/workloads/test_k8s_claims.py`. Land it with `land.sh`. Flux applies a claim that
    matches the live one and restores `replicas: 1`, and the `livesync-snapshot` Job snapshots
-   the new volume first. Open Obsidian on one device and confirm that it syncs.
+   the new volume first. Once it lands, longhorn-reconcile moves the volume to
+   `weekly-backup-d0`. Open Obsidian on one device and confirm that it syncs.
 1. Delete the old volume. Set its reclaim policy back to `Delete`, then delete its claim, which
    deletes the PV and the Longhorn volume:
 
@@ -579,7 +598,7 @@ holds the vault, so LiveSync's "Rebuild everything" from one client is the last 
 |---|---|---|
 | `B2Unreachable` | B2 refuses the key, or a transaction cap is spent. A cap denial looks like data loss, so check the caps first. A spent cap resets at 00:00 UTC, and the `longhorn-seed` CronJob then repeats an overdue weekly backup. monitor-bridge logs in to B2 at most every 30 minutes, so the alert clears late. While it fires, `LonghornBackupHealthFailed` for errored backups or failed jobs waits, a failed daily R2 job included. | The console's *Caps & Alerts* page |
 | `B2FreeTierHeadroomLow` | The bucket is over 80% of 10 GB. A drain is nearly free, but a prune pays per deleted backup. | *Stored bytes* above |
-| `R2EtcdLockNotHolding` | The R2 lock over `etcd-snapshots/` is missing or outlasts 7 days. | *The R2 lock canary* above |
+| `CheckFailed` for `etcd-snapshot-lock` | R2 did not refuse to delete a fresh object under `etcd-snapshots/`, refused the test upload, or holds a lock longer than 7 days. | *The R2 lock canary* above |
 | `R2FreeTierHeadroomLow` | A month's storage or operations passed 80% of R2's free tier, or Cloudflare gave no number for them. R2 has no cap. | The Cloudflare dashboard |
 
 ## Why it works this way

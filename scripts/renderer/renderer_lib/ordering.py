@@ -1,10 +1,12 @@
 """The generated `dependsOn` of the bundle's Kustomizations (D4.2).
 
-Every edge is generated, never hand-written, from an `Ordering` the caller reads out of
-`scripts/renderer/template_filters/toposort.py` (`cluster.bundle_ordering`):
+Every edge is generated, never hand-written, from the rendered objects and an `Ordering`
+that `cluster.bundle_ordering` reads from the service entries:
 
 - a tag depends on its `build_k8s_dep_map` edges. An edge to a name that is no k8s tag fails
   the render, because it would name a Kustomization that does not exist;
+- a tag with a `traefik.io/` object in any of its directories depends on `traefik`, which
+  waits on the CRDs;
 - a `K8S_APPLIES_LAST` tag also depends on the `<tag>-deferred` of every tag outside
   `K8S_APPLIES_LAST`, as `build_k8s_dep_map` leaves two such tags unordered;
 - a tag with a document in `k8s_namespace`, in any of its directories, depends on the shared
@@ -36,12 +38,13 @@ neither Ansible nor Jinja. docs/deploy/flux-deploy-plane.md, *Ordering: `depends
 operator's view.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
 
+from lib.container_entry import ContainerEntry, gated
 from lib.k8s_roles import WHOLE_DURATION
 from lib.repo_paths import K8S_ROLES, builder_defines
 from lib.tag_kinds import (
@@ -59,6 +62,13 @@ from renderer.renderer_lib.namespace import HOMELAB_NAMESPACE
 # So a hung Job fails on its own deadline before Flux reports a bare timeout.
 VERIFY_DEADLINE_MARGIN_S = 60
 
+# Each depends on every other entry, so it applies last wherever the list puts it. A fence that
+# applies over a workload whose own change has not rolled refuses that workload's callers
+# (docs/adr/background/networkpolicy-slice-answers.md).
+K8S_APPLIES_LAST = frozenset({"netpol-baseline"})
+
+TRAEFIK = "traefik"
+TRAEFIK_API_GROUP = "traefik.io/"
 
 # Comma-separated, sorted edges a `dependsOn` leaves out because the tag's role sets
 # `flux_suspend: true`; each returns on the first render after resume.
@@ -109,6 +119,33 @@ class Ordering:
 
 NO_EDGES = Edges()
 NO_ORDERING = Ordering()
+
+
+def build_k8s_dep_map(entries: Sequence[ContainerEntry]) -> dict[str, list[str]]:
+    """Each service entry's name mapped to the names it depends on, read from the entries alone.
+
+    - An entry's `depends_on` list, for a constraint nothing else states.
+    - Every gated entry (`lib.container_entry.gated`) depends on authelia. Without the edge the
+      IngressRoute applies cleanly and the route answers 500, because Traefik resolves a
+      middleware at request time.
+    - Each `K8S_APPLIES_LAST` entry depends on every entry outside that set.
+
+    `kustomization_edges` adds the `traefik` edge, which it reads from the rendered objects.
+
+    Takes the FULL containers_list, never a `--role` subset, so a tag's edges do not depend on
+    what else renders.
+    """
+    names = [entry["name"] for entry in entries]
+    dep_map = {}
+    for entry in entries:
+        name = entry["name"]
+        deps = set(entry.get("depends_on", []))
+        if name in K8S_APPLIES_LAST:
+            deps.update(n for n in names if n not in K8S_APPLIES_LAST)
+        if gated(entry) and name != "authelia":
+            deps.add("authelia")
+        dep_map[name] = sorted(deps)
+    return dep_map
 
 
 def ships_jobs(tag: str, kind: TagKind, roles: Path = K8S_ROLES) -> bool:
@@ -225,7 +262,18 @@ def kustomization_edges(
     deferring = [tag for tag in tags if DEFERRED.name(tag) in directories]
     edges = {}
     for tag in tags:
-        kept = existing(tag, set(ordering.deps.get(tag, ())) - {tag})
+        documents = parse_documents(
+            text
+            for name in (tag, *(kind.name(tag) for kind in TAG_KINDS))
+            for text in directories.get(name, {}).values()
+        )
+        wanted = set(ordering.deps.get(tag, ()))
+        if any(
+            str(doc.get("apiVersion")).startswith(TRAEFIK_API_GROUP)
+            for _, doc in documents
+        ):
+            wanted.add(TRAEFIK)
+        kept = existing(tag, wanted - {tag})
         if tag in ordering.applies_last:
             # No applies-last tag's deferred apply, its own included: `<tag>-deferred`
             # depends on `<tag>`, so either edge would close a cycle.
@@ -237,12 +285,9 @@ def kustomization_edges(
                 for other in deferring
                 if other not in ordering.applies_last
             }
-        if ordering.workload_namespace and ordering.workload_namespace in {
-            ns
-            for name in (tag, *(kind.name(tag) for kind in TAG_KINDS))
-            if name in directories
-            for ns in _namespaces(directories[name])
-        }:
+        if ordering.workload_namespace and any(
+            obj.namespace == ordering.workload_namespace for obj, _ in documents
+        ):
             # Every bundle renders the shared kind, so the edge always names an existing
             # Kustomization.
             kept.add(HOMELAB_NAMESPACE)

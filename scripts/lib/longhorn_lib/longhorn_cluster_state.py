@@ -122,10 +122,8 @@ def hhmm_from_two_field_cron(spec: str) -> str | None:
 
     Works for a full 5-field cron ("30 3 * * *"). Returns None on fewer than two fields rather
     than raising: awk's own `$2`/`$1` on a short line silently prints an empty field, no exit, so
-    the shell only ever lost the first-run grace projection on a malformed value — never the
-    whole heartbeat. An IndexError here once fired before any of the other checks ran, taking
-    the whole reader down over one bad schedule string. logic.first_run_after() treats None the
-    same way it treats any other unparseable hhmm: the grace is disabled for that tier.
+    one malformed value costs only what reads that run time, never the whole heartbeat.
+    logic.first_run_after() treats None the same way it treats any other unparseable hhmm.
     """
     fields = spec.split()
     if len(fields) < 2:
@@ -145,8 +143,8 @@ def tier_jobs() -> list[str]:
 def run_times(job_crons: dict[str, str]) -> dict[str, str | None]:
     """Each tier job's `H:MM` run time, or None where its cron is missing or malformed.
 
-    The first-run grace reads these. A None disables that tier's grace and leaves the reader
-    running, because a missing job is itself caught by the freshness and coverage checks.
+    Check 13 reads these. A None leaves a volume's days left unknown and the reader running,
+    because a missing job is itself caught by the coverage check.
     """
     return {
         job: hhmm_from_two_field_cron(job_crons.get(job, "")) for job in tier_jobs()

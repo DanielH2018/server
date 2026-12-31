@@ -19,7 +19,7 @@ from _renovate import (
 def test_ignore_paths_hides_no_file_that_holds_a_pin() -> None:
     hiding = [_minimatch_to_regex(glob) for glob in _RENOVATE_CONFIG["ignorePaths"]]
     files = {d.file for d in EXPECTED_DEPS}
-    assert "k8s/roles/n8n/templates/Dockerfile.j2" in files
+    assert "k8s/roles/n8n/templates/Dockerfile-runners.j2" in files
     assert [f for f in sorted(files) if any(p.match(f) for p in hiding)] == []
 
 

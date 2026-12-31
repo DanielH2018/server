@@ -1,7 +1,7 @@
 """publish_pr.py: the sequence docs-refresh runs to put its commit on a PR.
 
-A PR is opened, only the run's branch is pushed, the failure text is kept, and the local master
-is reset after the push.
+An earlier run's branch is deleted first, a PR is opened, only the run's branch is pushed, the
+failure text is kept, and the local master is reset after the push.
 """
 
 import sys
@@ -19,6 +19,7 @@ from _publish_pr_fakes import TIMEOUT, Recorder, cp
 SCRIPT = Path(publish_pr.__file__)
 NOW = datetime(2026, 9, 4, 1, 30, tzinfo=UTC)
 BRANCH = "docs-refresh/2026-09-04-0130"
+_LIST = ("git", "ls-remote", "--heads", "origin", "docs-refresh/*")
 
 
 def _publish(rec: Recorder) -> publish_pr.PublishOutcome:
@@ -27,12 +28,13 @@ def _publish(rec: Recorder) -> publish_pr.PublishOutcome:
     )
 
 
-def test_the_happy_path_runs_the_six_steps_in_order():
+def test_the_happy_path_runs_the_seven_steps_in_order():
     rec = Recorder()
     out = _publish(rec)
     assert out.rc == publish_pr.PUBLISH_PUBLISHED
     assert out.message == f"PR opened for {BRANCH}; landing PR #42"
     assert rec.calls == [
+        _LIST,
         ("git", "branch", BRANCH, "HEAD"),
         ("git", "push", "-u", "origin", BRANCH),
         ("git", "reset", "--hard", "HEAD~1"),
@@ -50,6 +52,38 @@ def test_the_happy_path_runs_the_six_steps_in_order():
         ),
         ("land", "--pr", "42", "--arm-merge", "--await-merge", "--detach"),
     ]
+
+
+def test_an_earlier_runs_branches_are_deleted_before_the_push():
+    """Deleting the head branch closes its PR, so one save PR is open at a time."""
+    heads = (
+        "9f8e7d6\trefs/heads/docs-refresh/2026-09-03-0600\n"
+        "1a2b3c4\trefs/heads/claude/docs-refresh/notes\n"
+    )
+    rec = Recorder({"git ls-remote": cp(out=heads)})
+    assert _publish(rec).rc == publish_pr.PUBLISH_PUBLISHED
+    delete = ("git", "push", "origin", "--delete", "docs-refresh/2026-09-03-0600")
+    assert rec.calls.index(delete) < rec.calls.index(("git", "branch", BRANCH, "HEAD"))
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        {"git ls-remote": cp(128, err="Could not resolve host: github.com")},
+        {
+            "git ls-remote": cp(out="9f8e7d6\trefs/heads/docs-refresh/old\n"),
+            "git push": cp(1, err="Could not resolve host: github.com"),
+        },
+        {"git ls-remote": TIMEOUT},
+    ],
+    ids=["list-failed", "delete-failed", "origin-silent"],
+)
+def test_an_earlier_branch_that_cannot_be_cleared_publishes_nothing(failure):
+    rec = Recorder(failure)
+    out = _publish(rec)
+    assert out.rc == publish_pr.PUBLISH_STILL_LOCAL
+    assert "nothing was published" in out.message
+    assert not any(c[1] in ("branch", "reset") or c[0] == "gh" for c in rec.calls)
 
 
 def test_a_failed_push_leaves_the_commit_local_and_says_so():
@@ -81,7 +115,7 @@ def test_a_failed_reset_reports_master_still_ahead_and_stops_before_the_pr():
 
 
 def test_a_failed_pr_create_reports_the_branch_as_published():
-    """Exit 2 is the state `publish_pr.py unlanded` gates on: a branch on origin, no PR."""
+    """Exit 2 says the branch is on origin with no PR, so nothing is left to push."""
     rec = Recorder({"gh pr create": cp(1, err="HTTP 401: Bad credentials")})
     out = _publish(rec)
     assert out.rc == publish_pr.PUBLISH_PUSHED_NO_PR
@@ -102,7 +136,7 @@ def test_a_landing_that_fails_to_start_is_reported_distinctly():
 
 
 def test_busy_landing_slots_still_report_the_pr_as_published():
-    """The next run's `unlanded` merges the green PR, so a full slot set is not a failure."""
+    """The PR is open and CI runs on it, so a full slot set is not a failure."""
     rec = Recorder(
         {
             "land --pr": cp(
@@ -209,6 +243,7 @@ def test_cli_publish_drives_real_processes_in_order(tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.startswith("PR opened for t/")
     expected = [
+        "git ls-remote --heads origin t/*",
         "git branch t/",
         "git push -u origin t/",
         "git reset --hard HEAD~1",
@@ -243,32 +278,3 @@ def test_a_cron_units_landing_starts_in_the_user_manager(tmp_path, cgroup, start
     [argv] = seen
     assert argv[0] == starts_with
     assert argv[-3:] == ["--pr", "7", "--detach"]
-
-
-def test_cli_unlanded_exit_code_reaches_the_shell(tmp_path):
-    """rc 3 is what makes the templates report down rather than skipping quietly."""
-    bin_dir = fake_bin(
-        tmp_path / "bin",
-        git='#!/usr/bin/env bash\nprintf "9f8e7d6\\trefs/heads/t/2026-09-03-0600\\n"\n',
-        gh="#!/usr/bin/env bash\nprintf '[]'\n",
-    )
-    env = scrubbed_env()
-    env["PATH"] = path_with(bin_dir, env=env)
-    proc = run(
-        [
-            sys.executable,
-            str(SCRIPT),
-            "--repo",
-            str(tmp_path),
-            "unlanded",
-            "--prefix",
-            "t/",
-        ],
-        env=env,
-        check=False,
-    )
-    assert proc.returncode == publish_pr.UNLANDED_NO_PR, proc.stderr
-    assert proc.stderr.startswith(
-        "branch t/2026-09-03-0600 is on origin with NO open PR"
-    )
-    assert "\n" not in proc.stderr.strip(), "the templates alert with this verbatim"

@@ -8,7 +8,7 @@ import pytest
 from diagnostics import probe
 from diagnostics.probe_lib import pi_plane
 from lib import observability
-from lib.json_types import JsonObject, JsonValue
+from lib.json_types import JsonObject
 
 
 PROMETHEUS_TEMPLATE_TEXT = pi_plane.PROMETHEUS_TEMPLATE_PATH.read_text()
@@ -87,8 +87,8 @@ def test_run_targets_with_no_target_listed_is_unreadable(capsys):
     assert "targets up" not in capsys.readouterr().out
 
 
-def _run_targets_one_down(scaled):
-    """Run plain `targets` on one down `terraria-stats` target; `scaled` is the lookup's answer."""
+def _run_targets_one_down():
+    """Run plain `targets` on one up target and one down `terraria-stats` target."""
     target = _target(
         "terraria-stats", health="down", last_error="refused", job="terraria-stats"
     )
@@ -99,42 +99,15 @@ def _run_targets_one_down(scaled):
         client=observability.Client(
             fetch=lambda url, resolve=None: json.dumps(payload)
         ),
-        scaled_lookup=lambda: scaled,
     )
 
 
-def test_run_targets_passes_a_down_target_whose_deployment_is_scaled_to_zero(capsys):
-    """An idle on-demand game server's exporter is down by design, not a failure."""
-    assert _run_targets_one_down({"terraria-stats"}) == 0
-    assert capsys.readouterr().out.splitlines() == [
-        "1/2 targets up, 1 scaled to 0",
-        "  - terraria-stats [daniel-pi0] scaled to 0",
-    ]
-
-
-def test_run_targets_fails_a_down_target_whose_deployment_runs(capsys):
-    assert _run_targets_one_down(set()) == 1
+def test_run_targets_fails_a_down_target(capsys):
+    assert _run_targets_one_down() == 1
     assert capsys.readouterr().out.splitlines() == [
         "1/2 targets up",
         "  ✗ terraria-stats [daniel-pi0] refused",
     ]
-
-
-def _deployment(name, replicas) -> JsonObject:
-    return {"metadata": {"name": name}, "spec": {"replicas": replicas}}
-
-
-def test_scaled_to_zero_deployments_names_only_the_zero_replica_ones():
-    items: list[JsonValue] = [
-        _deployment("terraria-stats", 0),
-        _deployment("grafana", 1),
-    ]
-
-    def read(*args) -> JsonObject:
-        return {"items": items}
-
-    names = pi_plane.scaled_to_zero_deployments(read=read)
-    assert names == {"terraria-stats"}
 
 
 def test_plain_targets_names_a_verdict_and_json_names_none():

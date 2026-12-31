@@ -1,16 +1,25 @@
 #!/usr/bin/env bash
-# Cluster-token drift check — shipped by the k3s-host-checks component.
+# The daily check of the cluster's off-site etcd copies — shipped by the k3s-host-checks component.
 #
 # Usage: etcd-token-drift.sh [-h|--help]
-# Takes no arguments. homelab-etcd-token-drift.timer runs it as root daily. It reads the token and
-# the stamp and changes no state, so running it by hand is safe, but it pings Healthchecks.io. It
-# reads the optional healthchecks ping key from the unit's credential. Each run writes its verdict
-# to $TEXTFILE_DIR/etcd-snapshot-offbox.prom for node_exporter's textfile collector. Prometheus
-# rules in host-checks.yaml page the verdict through Alertmanager.
+# Takes no arguments. homelab-etcd-token-drift.timer runs it as root daily. Running it by hand is
+# safe: it pings Healthchecks.io, rewrites the restore stamp and writes the empty test object
+# below. It reads the optional healthchecks ping key from the unit's credential.
 #
-# The check, the Healthchecks.io slug and the syslog tag keep the name etcd-snapshot-offbox, so no
-# rule or dead-man changes name. k3s's own schedule writes the off-box snapshots, and check 12 of
-# longhorn-backup-health reports when they stop.
+# Each run takes three verdicts and writes each as a check of its own to
+# $TEXTFILE_DIR/<check>.prom for node_exporter's textfile collector:
+#   etcd-snapshot-offbox          the cluster token matches the operator's stamp.
+#   etcd-restore-drill-list-only  k3s lists an off-box snapshot in the bucket with the restore
+#                                 credentials, and restore gate 3 calls it restorable. A pass writes
+#                                 the stamp restore gate 1 reads.
+#   etcd-snapshot-lock            R2's lock over etcd-snapshots/ refuses to overwrite or delete a
+#                                 fresh empty object, and lets go of it in time (ADR-0041).
+# The last two need the network. When R2 gives no answer to judge they are not measured:
+# the run writes nothing for them, and their deadline spans two runs. A down verdict of any of the
+# three takes one second reading of all of them before anything is reported.
+#
+# The Healthchecks.io slug and the syslog tag are etcd-snapshot-offbox, and only the token verdict
+# reaches that ping.
 #
 # With --secrets-encryption armed, Secrets are encrypted in etcd, so restoring a
 # snapshot onto a REBUILT host needs the CLUSTER TOKEN (/var/lib/rancher/k3s/server/token) supplied
@@ -35,7 +44,6 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-DEADLINE_S={{ checks["etcd-snapshot-offbox"].deadline_s }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 
 # Off-site dead-man's switch; the key is a credential, not inlined, because this script is 0755.
@@ -54,20 +62,6 @@ push_healthchecks() {
     curl -fs --max-time 10 --retry 5 --retry-delay 10 --retry-all-errors "$url" >/dev/null 2>&1 \
       || echo "healthchecks ping failed (status=${status})" >&2
   fi
-}
-
-# Every exit path reports through here, and the log line is UNCONDITIONAL: the ping helper logs only
-# when curl fails, so without this line a run that succeeded and a timer that never fired look
-# identical in the journal and in Loki.
-report() {
-  local status="$1" msg="$2" success=0
-  echo "status=${status} ${msg}" >&2
-  recheck_if_down "$status"
-  # Every exit path reports here; the textfile is written before the ping, which must not delay it.
-  [[ "$status" == "up" ]] && success=1
-  write_check_textfile etcd-snapshot-offbox "$success" "$(date +%s)" "$DEADLINE_S" \
-    || echo "textfile write to ${TEXTFILE_DIR} failed (status=${status})" >&2
-  push_healthchecks "$status"
 }
 
 # Only the operator writes the stamp, when the off-box copy is taken; a package-made one hides
@@ -94,10 +88,194 @@ else
     DRIFT_MSG="CLUSTER TOKEN ROTATED since the off-box copy was taken (live ${LIVE_HASH:0:8}… vs stamped ${STAMPED_HASH:0:8}…) — every off-box snapshot is undecryptable with the held copy until you re-copy it and re-stamp"
   fi
 fi
-
 if [[ -n "$DRIFT_MSG" ]]; then
   # A snapshot nobody can decrypt is not a backup, so this also fails the off-premises dead-man.
-  report down "$DRIFT_MSG"
+  TOKEN_STATUS=down TOKEN_MSG="$DRIFT_MSG"
 else
-  report up "cluster token unchanged since stamped"
+  TOKEN_STATUS=up TOKEN_MSG="cluster token unchanged since stamped"
 fi
+
+S3_ENV=/etc/rancher/k3s/etcd-s3.env
+STAMP_DIR=/var/lib/etcd-restore-drill
+# A zero-byte object: k3s lists every non-empty object under etcd-snapshots/ as a snapshot. Its
+# name stays outside `offbox-*`, so neither k3s's retention nor a listing counts it.
+LOCK_KEY=etcd-snapshots/lock-canary
+# The days the bucket's lock rule holds an object: `--retention-days` in step 3 of
+# docs/adr/background/longhorn-backup-tiering.md. The S3 API cannot read the rule.
+LOCK_DAYS=7
+REPO_ROOT=/home/{{ sys_user }}/server
+
+# Gate 3 only: gate 1 reads the stamp this script writes, so running it here is circular. Any
+# non-zero exit refuses, 69 included.
+# Use the checkout's own `.venv/bin/python`, as the checkout's owner: root must not run the
+# checkout's code or write to the .venv.
+if [[ -x "$REPO_ROOT/.venv/bin/python" ]]; then
+  GATE_CMD=(
+    "$REPO_ROOT/.venv/bin/python" "$REPO_ROOT/scripts/deploy_tools/runbook_gates.py"
+    etcd-restore --gate 3
+  )
+else
+  GATE_CMD=(
+    /usr/bin/env PYTHONPATH="$REPO_ROOT/scripts" /usr/bin/uv run --no-project --no-python-downloads
+    --python "$(cat "$REPO_ROOT/.python-version" 2>/dev/null || echo 3.14)"
+    "$REPO_ROOT/scripts/deploy_tools/runbook_gates.py" etcd-restore --gate 3
+  )
+fi
+
+if [[ "$EUID" == "0" ]]; then
+  GATE_USER="$(stat -c %U "$REPO_ROOT" 2>/dev/null || echo nobody)"
+  GATE_CMD=(
+    /usr/bin/setpriv --reuid="$GATE_USER" --regid="$GATE_USER" --init-groups --reset-env
+    "${GATE_CMD[@]}"
+  )
+fi
+
+# Whether anything answers at the R2 endpoint; any HTTP status is an answer.
+r2_answers() {
+  curl -s -o /dev/null --max-time 10 --retry 2 --retry-delay 5 --retry-all-errors \
+    "https://${ETCD_S3_ENDPOINT}/"
+}
+
+# Restore gate 1 reads this stamp as proof the listing works. Best-effort: a listing that passed
+# must not read as failed because its stamp could not be written.
+write_stamp() {
+  local stamp="$STAMP_DIR/last-success-list-only"
+  mkdir -p "$STAMP_DIR" && chmod 0755 "$STAMP_DIR"
+  printf 'mode=list-only\nsnapshot=%s\nutc=%s\nepoch=%s\n' \
+    "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date -u +%s)" >"$stamp" \
+    || echo "warning: could not write ${stamp}" >&2
+  # 0644 explicitly: restore gate 1 reads this stamp as the checkout's owner, and the root unit's
+  # umask 027 would create 0640.
+  chmod 0644 "$stamp" 2>/dev/null || true
+}
+
+check_listing() {
+  local listed snapshot rc=0
+  # Asked first: with no connection, k3s can still list the copies on this host's own disk.
+  if ! r2_answers; then
+    LIST_STATUS=unmeasured LIST_MSG="nothing answers at the R2 endpoint"
+    return
+  fi
+  listed="$(timeout 120 k3s etcd-snapshot list --etcd-s3 \
+    --etcd-s3-bucket "$ETCD_S3_BUCKET" --etcd-s3-endpoint "$ETCD_S3_ENDPOINT" \
+    --etcd-s3-folder etcd-snapshots --etcd-s3-region auto)"
+  # The second column is the location. A `file://` row is a copy on this host's own disk alone.
+  snapshot="$(awk -v s3="s3://${ETCD_S3_BUCKET}/" \
+    'NR>1 && $1 ~ /^offbox-/ && index($2, s3) == 1 {print $1}' <<<"$listed" |
+    LC_ALL=C sort | tail -1)"
+  if [[ -z "$snapshot" ]]; then
+    LIST_STATUS=down LIST_MSG="no offbox-* snapshot listed in s3://${ETCD_S3_BUCKET}/etcd-snapshots"
+    return
+  fi
+  timeout 300 "${GATE_CMD[@]}" "$snapshot" >&2 || rc=$?
+  if [[ "$rc" != 0 ]]; then
+    LIST_STATUS=down LIST_MSG="restore gate 3 refused ${snapshot} (exit ${rc})"
+    return
+  fi
+  write_stamp "$snapshot"
+  LIST_STATUS=up LIST_MSG="restore gate 3 passes the newest listed snapshot, ${snapshot}"
+}
+
+# One request for the test object, made with the curl arguments given. Sets R2_CODE to the HTTP
+# status and R2_BODY to the answer.
+# Returns non-zero when there is no answer to judge: nothing answered, a 5xx or a 429.
+# The credentials reach curl on stdin, never argv. R2 signs against region `auto`.
+r2_request() {
+  local out
+  R2_CODE="" R2_BODY=""
+  out="$(printf 'user = "%s:%s"\n' "$AWS_ACCESS_KEY_ID" "$AWS_SECRET_ACCESS_KEY" |
+    curl -sS --max-time 60 --retry 2 --retry-delay 5 --retry-all-errors -K - \
+      --aws-sigv4 "aws:amz:auto:s3" "$@" \
+      -w '\n%{http_code}' "https://${ETCD_S3_ENDPOINT}/${ETCD_S3_BUCKET}/${LOCK_KEY}")" || return 1
+  R2_CODE="${out##*$'\n'}" R2_BODY="${out%$'\n'*}"
+  [[ "$R2_CODE" != 000 && "$R2_CODE" != 429 && "$R2_CODE" != 5* ]]
+}
+
+r2_locked() { [[ "$R2_CODE" == 409 && "$R2_BODY" == *ObjectLockedByBucketPolicy* ]]; }
+
+# A refused upload proves the lock only while the object is younger than the rule. The day of
+# margin covers a run that comes just before the seventh day ends.
+check_lock_age() {
+  local modified born
+  if ! r2_request --head || [[ "$R2_CODE" != 200 ]]; then
+    LOCK_MSG="R2 holds ${LOCK_KEY} locked, and its age cannot be read (HTTP ${R2_CODE:-none})"
+    return 0
+  fi
+  modified="$(awk -F': ' 'tolower($1) == "last-modified" {print $2}' <<<"$R2_BODY" | tr -d '\r')"
+  if [[ -z "$modified" ]] || ! born="$(date -u -d "$modified" +%s 2>/dev/null)"; then
+    LOCK_MSG="R2 holds ${LOCK_KEY} locked, and its age cannot be read (no Last-Modified date)"
+    return 0
+  fi
+  if (($(date -u +%s) - born > (LOCK_DAYS + 1) * 86400)); then
+    LOCK_STATUS=down LOCK_MSG="${LOCK_KEY} of ${modified} is still locked: a lock outlasts ${LOCK_DAYS} days"
+  else
+    LOCK_STATUS=up LOCK_MSG="R2 refused to overwrite ${LOCK_KEY}: the lock holds"
+  fi
+}
+
+# Upload, then delete. A locked object refuses the upload, which proves the lock as well as a
+# refused delete does.
+check_lock() {
+  local R2_CODE="" R2_BODY=""
+  LOCK_STATUS=unmeasured
+  if ! r2_request -X PUT --data-binary ''; then
+    LOCK_MSG="no answer to judge from R2 to the upload (HTTP ${R2_CODE:-none})"
+    return 0
+  fi
+  if r2_locked; then
+    check_lock_age
+    return 0
+  fi
+  if [[ "$R2_CODE" != 2* ]]; then
+    LOCK_STATUS=down LOCK_MSG="R2 refused the upload of ${LOCK_KEY} with HTTP ${R2_CODE}"
+    return 0
+  fi
+  if ! r2_request -X DELETE; then
+    LOCK_MSG="no answer to judge from R2 to the delete (HTTP ${R2_CODE:-none})"
+    return 0
+  fi
+  if r2_locked; then
+    LOCK_STATUS=up LOCK_MSG="R2 refused to delete ${LOCK_KEY}: the lock holds"
+  elif [[ "$R2_CODE" == 2* ]]; then
+    LOCK_STATUS=down LOCK_MSG="R2 deleted a fresh ${LOCK_KEY}, so no lock rule holds etcd-snapshots/"
+  else
+    LOCK_STATUS=down LOCK_MSG="R2 answered the delete of ${LOCK_KEY} with HTTP ${R2_CODE}"
+  fi
+}
+
+# Sourced with `set -a` so AWS_* reach k3s as environment rather than as argv.
+if [[ -r "$S3_ENV" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$S3_ENV"
+  set +a
+fi
+if [[ -n "${AWS_ACCESS_KEY_ID:-}" && -n "${AWS_SECRET_ACCESS_KEY:-}" &&
+  -n "${ETCD_S3_BUCKET:-}" && -n "${ETCD_S3_ENDPOINT:-}" ]]; then
+  check_listing
+  check_lock
+else
+  LIST_STATUS=down LOCK_STATUS=down
+  LIST_MSG="${S3_ENV} is unreadable or lacks a value — this host does not hold the R2 credentials"
+  LOCK_MSG="$LIST_MSG"
+fi
+
+# The script reads again as a whole, so it is asked once for all three verdicts: a call per
+# verdict would report one verdict twice, or end the run before another is written.
+ANY_STATUS=up
+[[ " $TOKEN_STATUS $LIST_STATUS $LOCK_STATUS " == *" down "* ]] && ANY_STATUS=down
+recheck_if_down "$ANY_STATUS"
+
+# Logs a verdict and writes its check, unless the verdict was not measured. Every verdict is logged:
+# without the line a run that succeeded and a timer that never fired look identical in the journal
+# and in Loki.
+report() {
+  echo "$1 status=$2 $3" >&2
+  [[ "$2" != unmeasured ]] || return 0
+  CHECK_ONCE=1 CHECK_FAIL_MSG="textfile write to ${TEXTFILE_DIR} failed ($1)" finish_check "$1" "$2" || :
+}
+
+report etcd-snapshot-offbox "$TOKEN_STATUS" "$TOKEN_MSG"
+push_healthchecks "$TOKEN_STATUS"
+report etcd-restore-drill-list-only "$LIST_STATUS" "$LIST_MSG"
+report etcd-snapshot-lock "$LOCK_STATUS" "$LOCK_MSG"

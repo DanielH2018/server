@@ -2,10 +2,12 @@
 
 import json
 import subprocess
+from datetime import date
 from pathlib import Path
 
 from lib import host_modules
 from dev.pipeline_timeline import (
+    ci_runs,
     join,
     lander_journal,
     load_reviews,
@@ -186,3 +188,16 @@ def test_the_lander_journal_reads_the_packaged_unit(monkeypatch):
     assert lander_journal("2026-10-28") == ["1 line"]
     assert seen[0][0] == "journalctl"
     assert "--unit=homelab-claude-fanout-server-lander.service" in seen[0]
+
+
+def test_the_ci_runs_are_read_from_the_day_the_oldest_pr_was_opened():
+    asked = []
+
+    def read(since, until, workflow):
+        asked.append((since, until, workflow))
+        return []
+
+    prs = [{"createdAt": f"2026-12-{day}T23:00:00Z"} for day in (24, 21, 26)]
+    assert ci_runs(prs, date(2026, 12, 28), read) == []
+    assert ci_runs([], date(2026, 12, 28), read) == []
+    assert asked == [(date(2026, 12, 21), date(2026, 12, 28), "ci.yml")]

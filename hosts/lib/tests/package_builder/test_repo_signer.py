@@ -121,10 +121,6 @@ class Lab:
     def pool(self) -> Path:
         return self.signer_dir / "repo" / "pool" / "main"
 
-    @property
-    def cache(self) -> Path:
-        return self.signer_dir / "index-cache.db"
-
     def indexes(self) -> list[bytes]:
         """The published `Packages` of each architecture."""
         return [
@@ -132,8 +128,8 @@ class Lab:
             for arch in rs.ARCHITECTURES
         ]
 
-    def uncached_indexes(self) -> list[bytes]:
-        """What `apt-ftparchive` writes for the pool as it stands, without a cache."""
+    def tool_indexes(self) -> list[bytes]:
+        """What `apt-ftparchive` writes for the pool as it stands."""
         return [
             run(
                 *("apt-ftparchive", "--arch", arch, "packages", "pool/main"),
@@ -142,11 +138,20 @@ class Lab:
             for arch in rs.ARCHITECTURES
         ]
 
-    def resign(self) -> int:
-        """Run the signer with nothing staged and a `Release` over a day old."""
-        date = email.utils.parsedate_to_datetime(self.release()["Date"])
-        self.clock = date.timestamp() + 25 * 3600
-        return self.signer().main()
+    def publish(self, package: str, count: int, *, days_old: int) -> None:
+        """Publish one version of `package` and date its pool file `days_old` days back."""
+        self.stage(package, count=count)
+        assert self.signer().main() == 0
+        [deb] = self.pool.glob(f"{package}_0.{count}+*")
+        written = self.clock - days_old * 24 * 3600
+        os.utime(deb, (written, written))
+
+    def counts(self, package: str) -> list[int]:
+        """The commit counts of the versions of `package` the pool holds, in order."""
+        return sorted(
+            rs.commit_count(p.name.split("_")[1])
+            for p in self.pool.glob(f"{package}_*")
+        )
 
     def release(self) -> dict[str, str]:
         return rs.release_fields((self.suite / "Release").read_text())
@@ -438,83 +443,39 @@ def test_a_failure_after_the_index_goes_live_keeps_the_pool_it_lists(lab):
     assert (lab.pool / name).is_file()
 
 
-# The index cache.
+def test_a_publish_deletes_only_versions_that_are_old_and_not_among_the_newest_three(
+    lab,
+):
+    for count, days in ((7, 40), (8, 20), (9, 5), (10, 4), (11, 3)):
+        lab.publish("homelab-daniel-pi0", count, days_old=days)
+    lab.publish("homelab-updater", 2, days_old=90)
 
-
-@pytest.fixture
-def primed(lab) -> Lab:
-    """A lab with two published packages and the cache that publish wrote."""
-    lab.stage("homelab-daniel-pi0", "homelab-updater")
+    lab.stage("homelab-tools", count=12)
     assert lab.signer().main() == 0
-    assert lab.cache.is_file()
-    return lab
+
+    assert lab.counts("homelab-daniel-pi0") == [9, 10, 11]
+    assert lab.counts("homelab-updater") == [2], "a package always keeps its newest"
+    assert lab.indexes() == lab.tool_indexes()
 
 
-def _alter(cache: Path) -> None:
-    data = cache.read_bytes()
-    assert b"Description: fixture" in data
-    cache.write_bytes(data.replace(b"Description: fixture", b"Description: altered"))
+def test_a_recent_version_outside_the_newest_three_is_kept(lab):
+    for count in (7, 8, 9, 10):
+        lab.publish("homelab-daniel-pi0", count, days_old=13)
+
+    lab.stage("homelab-updater", count=11)
+    assert lab.signer().main() == 0
+
+    assert lab.counts("homelab-daniel-pi0") == [7, 8, 9, 10]
 
 
-def _make_directory(cache: Path) -> None:
-    cache.unlink()
-    cache.mkdir()
+def test_a_publish_that_fails_deletes_nothing(lab):
+    for count in (7, 8, 9, 10):
+        lab.publish("homelab-daniel-pi0", count, days_old=1)
+    for deb in lab.pool.iterdir():
+        os.utime(deb, (0, 0))
+    (lab.etc / "archive-key.fpr").write_text("F" * 40 + "\n")
+    lab.stage("homelab-daniel-pi0", count=11)
 
+    assert lab.signer().main() == 1
 
-@pytest.mark.parametrize(
-    "damage",
-    [
-        pytest.param(_alter, id="altered"),
-        pytest.param(lambda cache: os.truncate(cache, 5000), id="truncated"),
-        pytest.param(Path.unlink, id="missing"),
-        pytest.param(_make_directory, id="not-a-file"),
-    ],
-)
-def test_a_damaged_cache_never_reaches_the_index(primed, damage):
-    damage(primed.cache)
-    primed.stage("homelab-daniel-pi0", count=6)
-    assert primed.signer().main() == 0
-    assert primed.indexes() == primed.uncached_indexes()
-
-
-def test_a_cached_run_that_fails_falls_back_to_an_uncached_one(primed):
-    def hang_on_the_cache(argv, **kwargs):
-        if "--db" in argv:
-            raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
-        return subprocess.run(argv, **kwargs)
-
-    primed.stage("homelab-daniel-pi0", count=6)
-    signer = primed.signer()
-    signer.run = hang_on_the_cache
-    assert signer.main() == 0
-    assert primed.indexes() == primed.uncached_indexes()
-    assert not primed.cache.exists()
-
-
-def test_a_pool_file_replaced_by_hand_leaves_no_stale_row(primed):
-    [updater] = primed.pool.glob("homelab-updater_*")
-    old = updater.stat().st_mtime
-    built = primed.deb("homelab-updater", version(5, CHOSEN), description="rebuilt")
-    shutil.move(built, updater)
-    os.utime(updater, (old + 60, old + 60))
-    assert primed.resign() == 0
-    assert primed.indexes() == primed.uncached_indexes()
-    assert all(b"Description: rebuilt" in index for index in primed.indexes())
-
-
-def test_a_version_staged_again_in_the_same_second_leaves_no_stale_row(lab):
-    """The cache sees no change in a file whose mtime is the same whole second."""
-
-    def in_one_second(argv, **kwargs):
-        for deb in lab.pool.glob("*.deb"):
-            os.utime(deb, (1_800_000_000, 1_800_000_000))
-        return subprocess.run(argv, **kwargs)
-
-    for description in ("first", "again"):
-        (lab.staged / "chosen").write_text(CHOSEN + "\n")
-        lab.deb("homelab-updater", version(5, CHOSEN), description=description)
-        signer = lab.signer()
-        signer.run = in_one_second
-        assert signer.main() == 0
-    assert lab.indexes() == lab.uncached_indexes()
-    assert all(b"Description: again" in index for index in lab.indexes())
+    assert lab.counts("homelab-daniel-pi0") == [7, 8, 9, 10]

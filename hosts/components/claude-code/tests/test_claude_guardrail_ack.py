@@ -26,6 +26,7 @@ def tree(tmp_path):
         "paths": [str(home / "settings.json"), str(home / "hooks"), str(package_file)],
         "homes": [{"home": str(home), "user": "ubuntu", "chezmoi": "chezmoi"}],
         "quiet_settings_keys": ["model", "effortLevel"],
+        "package_copies": {},
         "dotfiles_repo": "unused",
         "dotfiles_clone": "unused",
     }
@@ -137,6 +138,28 @@ def test_a_package_file_matching_its_md5_is_not_posted_and_a_drifted_one_is(
     package_file.write_text("scripts/lib/\n")
     [post] = _run(tmp_path, config, owners=installed, debs=deb)[2]
     assert f"`{package_file}` changed\n" in post
+
+
+def test_a_copy_of_a_package_file_is_judged_by_the_published_package(tmp_path, tree):
+    home, package_file, config = tree
+    copy = home / "CLAUDE.md"
+    copy.write_text("old\n")
+    config["paths"].append(str(copy))
+    config["package_copies"] = {str(copy): str(package_file)}
+    _run(tmp_path, config)
+    for path in (package_file, copy):
+        path.write_text("new\n")
+    version = "0.7465+g203fe8f7bc22"
+    installed = _owned(package_file, version)
+    published = _deb(package_file, version, b"new\n")
+    assert _run(tmp_path, config, owners=installed, debs=published)[2] == []
+
+    # Root wrote both files by hand, so they agree with each other and not with the package.
+    for path in (package_file, copy):
+        path.write_text("by hand\n")
+    by_hand = _owned(package_file, version)
+    [post] = _run(tmp_path, config, owners=by_hand, debs=published)[2]
+    assert f"`{copy}` changed" in post
 
 
 def test_a_hand_installed_package_change_is_posted_with_both_versions(tmp_path, tree):

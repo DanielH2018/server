@@ -135,9 +135,6 @@ class FakeZot(zot_tagger.Http):
     def tags(self, repo):
         return sorted(self.tag_map.get(repo, {}))
 
-    def puts(self):
-        return [path for method, path in self.calls if method == "PUT"]
-
     def deletes(self):
         return [path for method, path in self.calls if method == "DELETE"]
 

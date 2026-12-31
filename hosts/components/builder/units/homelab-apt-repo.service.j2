@@ -16,6 +16,9 @@ ExecStart=/usr/bin/python3 -m http.server --bind {{ server_ip }} {{ builder_repo
 Restart=on-failure
 RestartSec=5
 SyslogLevel=notice
+# http.server logs every request and each host polls once a minute, so drop the 304 answers.
+# Unquoted: systemd keeps a quote as part of the pattern.
+LogFilterPatterns=~ 304 -$
 
 [Install]
 WantedBy=multi-user.target

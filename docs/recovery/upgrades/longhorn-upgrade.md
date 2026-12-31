@@ -22,9 +22,9 @@ code names the first gate that refused (the shape `docs/recovery/upgrades/k3s-up
 uv run python scripts/deploy_tools/runbook_gates.py longhorn-upgrade
 ```
 
-Exit 0 means all four passed. Exit 1–4 is the gate that failed, and the script prints what it
+Exit 0 means all three passed. Exit 1–3 is the gate that failed, and the script prints what it
 found. Exit 69 means the cluster could not be asked. It runs from any host with the read-only
-kubeconfig: gate 2 reads the restore drill's stamp from its ConfigMap, and a ConfigMap with no
+kubeconfig: gate 1 reads the restore drill's stamp from its ConfigMap, and a ConfigMap with no
 `last-success` fails the gate.
 
 **`land.sh` runs these gates at the merge.** Merging the pin is the upgrade (operator
@@ -44,21 +44,28 @@ without merging. A fix-forward bump after a failed bump is **operator-only**: th
 merges it outside `land.sh`, runs `land.sh --regate <pr>` for it, then clears the hold with
 `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server`.
 
-1. **The backup target is armed and available.** `default` must carry a URL, and every target
-   that carries one must report `available` — an armed target that is not available cannot
-   list what it holds, let alone restore it.
-2. **A restore has succeeded recently.** A green backup job is not proof — on 2026-08-15 a B2
-   Class-B cap denial surfaced as `cannot find volume.cfg in backupstore`, which reads as data
-   loss. The daily drill's `last-success` stamp must be younger than
-   `k3s_longhorn_restore_drill_max_age_days`, the same window backup health's check 7 pages
-   on. The stamp is in the ConfigMap `longhorn-restore-drill-stamps`. A stale stamp means: fix the
-   drill first, or run it by hand (**operator-only**), with the plain run of
-   [Running the restore test by hand](../longhorn-disaster-recovery.md#running-the-restore-test-by-hand).
-3. **Every volume accounted for.** Attached or detached, and healthy (an idle volume reports
+1. **Every backed-up volume has a good copy.** The gate judges this with backup health's own
+   functions and limits. Each volume in a backup tier needs a completed backup within its tier's
+   age limit, with no failed backup since and none still running. The limits are
+   `k3s_longhorn_backup_max_age_hours` and `k3s_longhorn_weekly_backup_max_age_hours`. The gate
+   also refuses a backup target that is missing, held by the break-glass annotation or marked
+   unavailable, and a volume on a disarmed target. That mark comes from Longhorn's last read of
+   the store, so it is as old as the target's `status.lastSyncedAt`.
+
+    A restore must also have succeeded recently. A green backup job is not proof — on 2026-08-15
+    a B2 Class-B cap denial surfaced as `cannot find volume.cfg in backupstore`, which reads as
+    data loss. The daily drill's `last-success` stamp must be younger than
+    `k3s_longhorn_restore_drill_max_age_days`, the same window backup health's check 7 pages
+    on. The stamp is in the ConfigMap `longhorn-restore-drill-stamps`. A stale stamp means: fix the
+    drill first, or run it by hand (**operator-only**), with the plain run of
+    [Running the restore test by hand](../longhorn-disaster-recovery.md#running-the-restore-test-by-hand).
+
+2. **Every volume accounted for.** Attached or detached, and healthy (an idle volume reports
    `unknown`). A volume mid-attach, `degraded` or `faulted` before the hop cannot be told apart
    from upgrade damage after it.
-4. **Every engine on one image.** The previous hop's engine image must hold zero references
-   before the next hop starts — see step 4 of the procedure below for why.
+3. **Every engine on Longhorn's default image.** The one engine image in use must be the one the
+   Longhorn setting `default-engine-image` names. The previous hop's engine image must hold zero
+   references before the next hop starts — see step 4 of the procedure below for why.
 
 ## Per-hop procedure
 

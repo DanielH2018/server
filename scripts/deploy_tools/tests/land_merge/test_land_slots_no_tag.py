@@ -3,7 +3,7 @@
 Each case runs one landing's real promotion wait (`promotion.wait_on_promotion` over
 `promote_wait.land_wait` and a `Sim`) inside a real slot, and reads whether that slot is held
 at every poll of the wait. The slots are lock files in the test's own turn
-directory (`turn.TURN_DIR_ENV`).
+directory (`lock_files.TURN_DIR_ENV`).
 
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_slots_no_tag.py
 """
@@ -33,9 +33,9 @@ def _wait_in_a_slot(sim: Sim, held: list) -> None:
     ln = _on_the_lock_files()
     ln.merge_sha = M
 
-    def sleep(_seconds):
+    def sleep(seconds):
         held.append(slots._held_by_another(slots.lock_of(ln), slots.SLOT_NAMES))
-        sim.sleeps += 1
+        sim.slept.append(seconds)
 
     def land_wait(
         sha, services, primary, cap_s, window_grace_s, on_root_alone, on_ready

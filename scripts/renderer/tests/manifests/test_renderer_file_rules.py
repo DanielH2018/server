@@ -2,8 +2,8 @@
 
 Those are the shared defaults, the labelling wrapper, the claim files and the deferred
 directory. One role stands for each rule: littlelink is prune-armed and takes both shared
-defaults, authelia opts out of the prune label, netpol-baseline defers its observability policies, and karakeep
-declares two claims. Each render reads the real tree and a fresh stub file.
+defaults, authelia opts out of the prune label, pihole defers its second instance, and karakeep
+declares two claims. Each render reads the real tree, with a stub for each secret.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_file_rules.py
 """
@@ -13,18 +13,15 @@ import pytest
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.tag_kinds import DEFERRED
-from renderer import shadow_diff
 from renderer.renderer_lib import cluster
-from renderer.renderer_lib.context import load_stubs
+from renderer.template_filters.secret_stubs import stub_vars
 
 ROLE_LABEL = "homelab/role"
 
 
 @pytest.fixture(scope="module")
-def stubs(tmp_path_factory):
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    return load_stubs(path)
+def stubs():
+    return stub_vars()
 
 
 def _docs(text: str) -> list[dict]:
@@ -56,28 +53,17 @@ def test_an_armed_role_takes_the_shared_defaults_and_labels_every_document(stubs
 
 
 def test_a_deferred_file_renders_unlabelled_into_its_own_directory(stubs):
-    deferred = [
-        f"networkpolicy-{name}.yaml"
-        for name in ("alertmanager", "loki", "observability", "prometheus")
-    ]
-    rendered = cluster.render_tag("netpol-baseline", stubs)
-    assert sorted(rendered.kinds[DEFERRED]) == sorted(
-        [*deferred, cluster.KUSTOMIZATION]
-    )
-    assert not set(deferred) & set(rendered.files)
-    for name in deferred:
-        labels = _labels(rendered.kinds[DEFERRED][name])
-        assert labels and set(labels) == {None}, name
+    name = "deployment-2.yaml"
+    rendered = cluster.render_tag("pihole", stubs)
+    assert sorted(rendered.kinds[DEFERRED]) == [name, cluster.KUSTOMIZATION]
+    assert name not in rendered.files
+    assert _labels(rendered.kinds[DEFERRED][name]) == [None]
     kustomization: dict = as_object(
         yaml_fast.safe_load(rendered.kinds[DEFERRED][cluster.KUSTOMIZATION]),
         cluster.KUSTOMIZATION,
     )
-    assert kustomization["resources"] == sorted(deferred)
-    assert sorted(rendered.directories()) == [
-        "netpol-baseline",
-        "netpol-baseline-deferred",
-        "netpol-baseline-verify",
-    ]
+    assert kustomization["resources"] == [name]
+    assert {"pihole", "pihole-deferred"} <= rendered.directories().keys()
 
 
 def test_a_role_with_two_claims_writes_two_labelled_claim_files(stubs):

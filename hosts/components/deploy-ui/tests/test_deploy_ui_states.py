@@ -89,7 +89,7 @@ class StatusRun:
         self.calls += 1
         if self.fails:
             return subprocess.CompletedProcess(argv, self.fails, "", self.stderr)
-        found = land_status.read(self.lock_dir, "daniel-box", NOW)
+        found = land_status.read(self.lock_dir, NOW)
         return subprocess.CompletedProcess(argv, 0, json.dumps(asdict(found)), "")
 
 
@@ -101,7 +101,7 @@ def lock_dir(tmp_path):
 
 @pytest.fixture
 def records(lock_dir):
-    return lock_dir / line.DIR.name
+    return lock_dir / line.DIR_NAME
 
 
 @pytest.fixture

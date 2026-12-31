@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 
+from _host_packages import installed_check_list
 from _helpers import load_defaults
 from _ruleset_drift import textfile_series
 from _shell_render import render_shell_script
@@ -84,6 +85,7 @@ def run(tmp_path, overrides=None, rules=(), *, writable=True, **env):
             **os.environ,
             "PATH": path_with(bindir),
             "TEXTFILE_DIR": str(tmp_path / "textfile"),
+            "CHECK_LIST": installed_check_list(tmp_path),
             "AUDIT_RULES": str(rules_file),
             **env,
         },

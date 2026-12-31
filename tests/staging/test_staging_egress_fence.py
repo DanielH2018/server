@@ -52,7 +52,7 @@ HYPERVISOR = REPO / "hosts" / "components" / "hypervisor"
 NWFILTER_TEMPLATE = HYPERVISOR / "templates" / "staging-nwfilter.xml.j2"
 # The drill guest and the agent guest that joins it.
 DOMAIN_TEMPLATES = ("etcd-drill-vm.xml.j2", "etcd-drill-agent-vm.xml.j2")
-DRILL_SCRIPT = REPO / "scripts" / "backup" / "etcd_restore_drill.sh"
+DRILL_SCRIPT = HYPERVISOR / "files" / "etcd-drill-guest-run.sh"
 HYPERVISOR_DEFAULTS = HYPERVISOR / "defaults" / "main.yml"
 
 CIDR_VAR = "staging_net_cidr"
@@ -83,8 +83,8 @@ def _filter_name():
 def _rendered_filter():
     """The nwfilter as the setup plane renders it, parsed as the XML libvirt will be handed.
 
-    `_setup_render` rather than a hand-built context: it is the same layering
-    `validate/render_lib/setup_plane.py` renders this role with, so a value that moves between
+    `_setup_render` rather than a hand-built context: it layers the
+    inventory over the role's defaults as a deploy does, so a value that moves between
     `k8s/vars.yml`, `hosts/vars.yml` and the role's defaults cannot change what this guard sees.
     """
     rendered = rendered_component_text("hypervisor", "staging-nwfilter.xml.j2")

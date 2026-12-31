@@ -1,18 +1,21 @@
 """homelab-check-lib.sh: the shared host-check library M6's batch B0 put on every host.
 
 ADR-0026 records the decision. The
-library carries `write_check_textfile` (M3's atomic write) and the three helpers moved from
-kuma-push-lib.sh. The check-lib and pi-heartbeats components ship it, and every consumer sources
+library carries `write_check_textfile` (M3's atomic write), `write_listed_check` and
+`finish_check` over it, and the three helpers moved from
+kuma-push-lib.sh. The check-lib component ships it, and every consumer sources
 it with a failing guard instead of skipping silently.
 """
 
 import re
 
+import host_lib
 import pytest
 from _helpers import REPO
 from _shell_render import render_shell_script
 from lib.git import tracked_matching
 from lib.proc_testing import run
+from renderer.renderer_lib.host_checks import CHECK_LIST
 
 LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
 LIB_PATH = "/usr/lib/homelab/homelab-check-lib.sh"
@@ -110,6 +113,91 @@ def test_a_writer_that_can_create_a_temp_file_still_replaces_the_file_whole(tmp_
     result = _bash(tmp_path, "write_check_textfile demo 1 1 900")
     assert result.returncode == 0, result.stderr
     assert prom.stat().st_ino != inode
+
+
+def _listed(tmp_path, deadline: int = 1500) -> str:
+    """A check list that holds `demo`, as the `CHECK_LIST` assignment a body starts with."""
+    path = tmp_path / "expected-checks.list"
+    path.write_text(
+        'homelab_check_expected_deadline_seconds{check="demo",severity="warning",'
+        f'own_rule="DemoFailed"}} {deadline}\n'
+    )
+    return f"CHECK_LIST={path}\n"
+
+
+def test_a_listed_check_takes_its_deadline_from_the_installed_list(tmp_path):
+    result = _bash(tmp_path, _listed(tmp_path) + "write_listed_check demo 1 5")
+    assert result.returncode == 0, result.stderr
+    prom = (tmp_path / "textfile" / "demo.prom").read_text()
+    assert 'homelab_check_deadline_seconds{check="demo"} 1500\n' in prom
+
+
+@pytest.mark.parametrize("check_list", ["listed", "unreadable"])
+def test_a_check_with_no_listed_deadline_writes_nothing(tmp_path, check_list):
+    listed = _listed(tmp_path)
+    if check_list == "unreadable":
+        listed = f"CHECK_LIST={tmp_path}/absent\n"
+    result = _bash(tmp_path, listed + "write_listed_check dem 1 5")
+    assert result.returncode == 1
+    assert result.stderr.startswith("no deadline for check dem in ")
+    assert list((tmp_path / "textfile").iterdir()) == []
+
+
+def test_the_shell_and_python_readers_default_to_the_list_the_package_installs():
+    assert f':-{CHECK_LIST}}}"' in LIB.read_text()
+    assert host_lib.CHECK_LIST == CHECK_LIST
+
+
+def _finish(tmp_path, call: str):
+    """Run a script whose reading is its `down` argument, ending with `call`."""
+    script = tmp_path / "check.sh"
+    script.write_text(
+        f'source {LIB}\necho reading >> "{tmp_path}/readings"\n{_listed(tmp_path)}{call}\n'
+    )
+    textfile = tmp_path / "textfile"
+    textfile.mkdir()
+    result = run(
+        ["bash", str(script)],
+        env={
+            "PATH": "/usr/bin:/bin",
+            "TEXTFILE_DIR": str(textfile),
+            "HOMELAB_RECHECK": "",
+            "HOMELAB_RECHECK_S": "0",
+        },
+    )
+    assert result.returncode == 0, result.stderr
+    prom = (textfile / "demo.prom").read_text()
+    [verdict] = re.findall(r'^homelab_check_success\{check="demo"\} (\d)$', prom, re.M)
+    return (tmp_path / "readings").read_text().count("reading"), verdict, prom
+
+
+@pytest.mark.parametrize(
+    ("call", "readings", "verdict"),
+    [
+        pytest.param("finish_check demo up", 1, "1", id="up"),
+        pytest.param("finish_check demo down", 2, "0", id="down-reads-twice"),
+        pytest.param("CHECK_ONCE=1 finish_check demo 0", 1, "0", id="once"),
+    ],
+)
+def test_finish_check_takes_the_second_reading_then_writes(
+    tmp_path, call, readings, verdict
+):
+    assert _finish(tmp_path, call)[:2] == (readings, verdict)
+
+
+def test_finish_check_writes_the_callers_time_and_metric_lines(tmp_path):
+    prom = _finish(tmp_path, "CHECK_TS=5 finish_check demo 1 'extra 7'")[2]
+    assert 'homelab_check_last_run_timestamp_seconds{check="demo"} 5\n' in prom
+    assert prom.endswith("extra 7\n")
+
+
+def test_a_failed_finish_logs_the_callers_message_and_returns_1(tmp_path):
+    call = _listed(tmp_path) + 'CHECK_FAIL_MSG="lost it" finish_check demo up'
+    absent = run(
+        ["bash", "-c", f"source {LIB}\n{call}"],
+        env={"PATH": "/usr/bin:/bin", "TEXTFILE_DIR": str(tmp_path / "absent")},
+    )
+    assert (absent.returncode, absent.stderr) == (1, "lost it\n")
 
 
 def test_reachout_verdict_pages_when_the_wan_answers_and_skips_when_it_does_not(

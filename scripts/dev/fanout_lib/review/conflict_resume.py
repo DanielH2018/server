@@ -24,7 +24,7 @@ before the resume and again before the re-land. A second conflict, too little ti
 resume that pushed nothing and a batch with no session to resume all end `needs input:`
 with the conflicting files named.
 
-A daniel-server batch that lands its own draft takes the same path. Its rebased head is put
+A batch of the agent user that lands its own draft takes the same path. Its rebased head is put
 to `review_ci.pipeline_lands` again, as a CI fix's head is. A head that check holds is left
 reviewed and unlanded, and the report carries the command that lands it.
 

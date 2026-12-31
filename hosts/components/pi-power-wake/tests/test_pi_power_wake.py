@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pi_wake_packet
 import pytest
+from _host_packages import installed_check_list
 from _shell_render import rendered_shell_text
 from lib.proc_testing import fake_bin, run, write_exec
 from lib.repo_paths import REPO
@@ -89,6 +90,7 @@ class Lan:
             env={
                 "PATH": "/usr/bin:/bin",
                 "LAN": str(self.root),
+                "CHECK_LIST": installed_check_list(self.root.parent),
                 "PI_POWER_WAKE_ROOT": str(self.root),
                 "TEXTFILE_DIR": str(self.textfiles),
             },

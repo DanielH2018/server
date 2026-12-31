@@ -127,10 +127,11 @@ def default_log_dir() -> Path:
     job_dir = os.environ.get(LOG_DIR_ENV)
     if job_dir:
         return Path(job_dir) / "tmp"
-    return _owned_or_absent(_user_log_dir())
+    return _owned_or_absent(user_log_dir())
 
 
-def _user_log_dir(user: str = "") -> Path:
+def user_log_dir(user: str = "") -> Path:
+    """The per-user landing directory of `user`, or of the caller. Reads nothing."""
     root = os.environ.get(LOG_ROOT_ENV)
     if root and not user:
         return Path(root)
@@ -179,7 +180,7 @@ def batch_log_path(worktree: str | Path, user: str = "") -> Path:
     runs as another user. A reader on this host calls `batch_log_dir`.
     """
     path = Path(worktree)
-    return _user_log_dir(user) / f"{path.parent.parent.parent.name}-{path.name}"
+    return user_log_dir(user) / f"{path.parent.parent.parent.name}-{path.name}"
 
 
 def batch_log_dir(worktree: str | Path) -> Path:
@@ -199,10 +200,11 @@ def batch_log_dir(worktree: str | Path) -> Path:
 
 def trusted_dir_test(path: Path) -> str:
     """The shell test `batch_log_dir` makes, for a command that runs on the batch's host."""
-    return f"{_owned_dir_test(path.parent)} && {_owned_dir_test(path)}"
+    return f"{owned_dir_test(path.parent)} && {owned_dir_test(path)}"
 
 
-def _owned_dir_test(path: Path) -> str:
+def owned_dir_test(path: Path) -> str:
+    """The shell test that `path` is a plain directory the user running the command owns."""
     quoted = shlex.quote(str(path))
     return f"[ -d {quoted} ] && [ ! -L {quoted} ] && [ -O {quoted} ]"
 
@@ -220,7 +222,7 @@ def fresh_batch_log_dir_command(worktree: str | Path, user: str = "") -> str:
     path = batch_log_path(worktree, user)
     quoted, base = shlex.quote(str(path)), shlex.quote(str(path.parent))
     return (
-        f"mkdir -p -m 0700 {base} && {_owned_dir_test(path.parent)} && "
+        f"mkdir -p -m 0700 {base} && {owned_dir_test(path.parent)} && "
         f"{{ ! {{ [ -e {quoted} ] || [ -L {quoted} ]; }} || "
         f'mv {quoted} {quoted}."$(date -u +%Y%m%dT%H%M%SZ)"; }} && '
         f"mkdir -m 0700 {quoted}"
@@ -230,9 +232,14 @@ def fresh_batch_log_dir_command(worktree: str | Path, user: str = "") -> str:
 def verdict_in(log: Path) -> str | None:
     """The landing's `VERDICT:` line from `log`, or None when it has not written one."""
     try:
-        match = _VERDICT_LINE.search(log.read_text(errors="replace"))
+        return verdict_of(log.read_text(errors="replace"))
     except OSError:
         return None
+
+
+def verdict_of(text: str) -> str | None:
+    """The `VERDICT:` line in a landing log's `text`, or None without one."""
+    match = _VERDICT_LINE.search(text)
     return match.group(0) if match else None
 
 
@@ -255,6 +262,12 @@ def result_fields(text: str) -> dict[str, str] | None:
     return dict(pair.split("=", 1) for pair in match.group(1).split() if "=" in pair)
 
 
+def result_line_of(text: str) -> str | None:
+    """The whole `LAND-RESULT:` line in a landing log's `text`, or None without one."""
+    match = _RESULT_LINE.search(text)
+    return match.group(0) if match else None
+
+
 def error_in(log: Path) -> str | None:
     """The landing's last `land: <why>` stderr message from `log`, or None when it has none.
 
@@ -267,9 +280,13 @@ def error_in(log: Path) -> str | None:
     references and the remedy below its first line.
     """
     try:
-        text = log.read_text(errors="replace")
+        return error_of(log.read_text(errors="replace"))
     except OSError:
         return None
+
+
+def error_of(text: str) -> str | None:
+    """The last `land: <why>` message in a landing log's `text`, as `error_in` reads it."""
     starts = [m.start() for m in _ERROR_LINE.finditer(text)]
     if not starts:
         return None
@@ -284,7 +301,6 @@ def fork(
     scope_prefix: str = "land",
     spawn: Callable[[Callable[[], None]], int] = fork_detached,
     keep: Iterable[int] = (),
-    start: Callable[[], None] = lambda: None,
 ) -> int:
     """Run `landing` in a detached, logged grandchild; its pid, in the parent.
 
@@ -302,9 +318,6 @@ def fork(
       scope_prefix: the name of the transient scope the landing moves into, before its pid.
       spawn: starts the detached body and returns its pid; a test passes one that delays it.
       keep: descriptors the landing inherits, such as the PR lock's (`pr_lock.Held.keep`).
-      start: what the grandchild runs once only `keep` is left, before it leaves the unit,
-        such as the PR lock's heartbeat (`pr_lock.Held.for_fork`). Leaving can take
-        `lib/detach_fork.py`'s `BUSCTL_TIMEOUT_S` plus `MOVE_WAIT_S`.
 
     Returns:
       The landing's pid. Only the parent ever returns from this function.
@@ -312,7 +325,7 @@ def fork(
     log.touch()
     sys.stdout.flush()
     sys.stderr.flush()
-    pid = spawn(lambda: _run_landing(log, landing, scope_prefix, keep, start))
+    pid = spawn(lambda: _run_landing(log, landing, scope_prefix, keep))
     pid_path(log).write_text(f"{pid}\n")
     return pid
 
@@ -322,7 +335,6 @@ def _run_landing(
     landing: Callable[[], int],
     scope_prefix: str,
     keep: Iterable[int],
-    start: Callable[[], None],
 ) -> None:
     """The grandchild's body: rebind stdio, drop inherited fds, leave the unit, run, record."""
     code = 1
@@ -333,7 +345,6 @@ def _run_landing(
         os.dup2(out, 1)
         os.dup2(out, 2)
         close_inherited(keep)
-        start()
         # Before `landing` starts anything: a child started while the move is pending stays in the
         # unit's cgroup.
         moved = leave_unit_cgroup(scope_prefix)
@@ -372,6 +383,18 @@ def until_stopped(landing: Callable[[], int]) -> int:
 def wait_command(pr: str, log: Path) -> str:
     """The `cc-wait` command that waits on this landing, and resumes the wait when re-run."""
     return f"cc-wait land {pr} --log {log}"
+
+
+_ANNOUNCED = re.compile(
+    r"^land --detach: running in background \(pid (\d+)\)\.\n  log:  (.+)$",
+    re.MULTILINE,
+)
+
+
+def announced(text: str) -> tuple[int, Path] | None:
+    """The pid and the log `announce` printed into `text`, or None when it printed neither."""
+    match = _ANNOUNCED.search(text)
+    return (int(match.group(1)), Path(match.group(2))) if match else None
 
 
 def announce(pid: int, log: Path, pr: str, out: TextIO | None = None) -> None:

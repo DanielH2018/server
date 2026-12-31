@@ -18,7 +18,7 @@ import pihole_sibling_guard
 from _helpers import rotate_secret
 from _role_copy import env_of, manifest_docs, render_role_copy
 from renderer.renderer_lib import cluster
-from renderer.shadow_diff import stub_vars
+from renderer.template_filters.secret_stubs import stub_vars
 from lib.tag_kinds import PRECHECK, VERIFY
 
 TAG = "pihole"

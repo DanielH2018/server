@@ -199,7 +199,7 @@ SETUP_UV = Dep(
 ALPINE_BASE = k8s_base_image("alpine", "valheim", tag="3.")
 RADARR_BASE = k8s_base_image("lscr.io/linuxserver/radarr", "radarr")
 PYTHON_BASE = k8s_base_image("python", "homelab-mcp", tag="-slim")
-N8N_BASE = k8s_base_image("n8nio/n8n", "n8n", tag="stable")
+N8N_IMAGE = k8s_image("n8nio/n8n", "n8n", tag="stable")
 DATED_ROWS = [
     *(
         Row(f"dated-{d.name}-{u}", d, u, "minimumReleaseAge", "7 days")
@@ -236,7 +236,7 @@ DATED_ROWS = [
         for d, u in (
             (RADARR_BASE, "patch"),
             (RADARR_BASE, "digest"),
-            (N8N_BASE, "digest"),
+            (N8N_IMAGE, "digest"),
             (k8s_image("ghcr.io/autobrr/qui", "qui"), "major"),
             (PYTHON_BASE, "minor"),
         )
@@ -310,7 +310,7 @@ DOTFILES_ROWS = [
         Row(f"dotfiles-{d.manager}-{field}", d, "digest", field, value)
         for d in (DOTFILES_CI, DOTFILES_UV)
         for field, value in (
-            ("schedule", ["after 4am and before 6am"]),
+            ("schedule", ["after 2am and before 6am"]),
             ("updateNotScheduled", False),
         )
     ),

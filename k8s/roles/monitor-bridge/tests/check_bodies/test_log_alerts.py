@@ -25,7 +25,7 @@ def _alert(name, state="firing", **labels):
 
 def _ruler(*alerts):
     body = {"status": "success", "data": {"alerts": list(alerts)}}
-    return FakeSources(prom_vector=lambda q: [], get_json=lambda url: body)
+    return FakeSources(get_json=lambda url: body)
 
 
 def _raise(_url):
@@ -79,7 +79,6 @@ def test_the_loop_serves_each_cycles_firing_alerts_and_drops_a_cleared_one():
             env=bridge_env(HEARTBEAT_FILE=os.devnull),
             checks=[Check("noop", mk([], "noop"))],
             sources=FakeSources(
-                prom_vector=lambda q: [],
                 get_json=lambda url: {
                     "status": "success",
                     "data": {"alerts": answers.pop(0)},

@@ -11,6 +11,7 @@ import re
 
 from _role_copy import manifest_docs, render_role
 from renderer.renderer_lib.bundle import bundle_files
+from renderer.renderer_lib.ordering import Ordering
 
 TAG = "pihole"
 
@@ -33,7 +34,9 @@ def test_pihole_waits_on_the_guard_for_longer_than_its_deadline():
     """A failing guard holds instance 1: `pihole` depends on `pihole-precheck`."""
     directories = render_role(TAG).directories()
     assert PRECHECK in directories, f"the role copy renders no {PRECHECK}"
-    files = bundle_files(directories, {}, [TAG], "300s", {})
+    files = bundle_files(
+        directories, {}, [TAG], "300s", {}, ordering=Ordering(deps={"traefik": []})
+    )
     docs = {
         doc["metadata"]["name"]: doc
         for doc in manifest_docs({"flux": files[f"flux/{TAG}.yaml"]})
@@ -61,7 +64,9 @@ def test_the_break_glass_renders_no_guard_and_leaves_pihole_unheld():
         "RoleBinding",
         "ServiceAccount",
     ]
-    files = bundle_files(directories, {}, [TAG], "300s", {})
+    files = bundle_files(
+        directories, {}, [TAG], "300s", {}, ordering=Ordering(deps={"traefik": []})
+    )
     flux = {
         doc["metadata"]["name"]: doc
         for doc in manifest_docs({"flux": files[f"flux/{TAG}.yaml"]})

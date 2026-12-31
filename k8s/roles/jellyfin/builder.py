@@ -4,7 +4,8 @@ from renderer.builders import edge, workload
 from renderer.builders.payload import public_payload, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
-from renderer.renderer_lib.digest_job import JOB_RESOURCES, digest_job, verify_sa
+from renderer.renderer_lib.digest_job import JOB_RESOURCES, digest_job
+from renderer.renderer_lib.snapshot import DATA_VERSION
 
 # Each runs before Jellyfin starts, in this order: the sweep removes every plugin the
 # installers after it do not write. Each script is `templates/config/<name>.py.j2`.
@@ -13,7 +14,6 @@ PLUGIN_INIT = (
     "install-ani-sync",
     "install-intro-skipper",
 )
-VERIFY_SA = "jellyfin-verify"
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
@@ -36,7 +36,6 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     """
     return {
         "job.yaml": verify_job(ctx, digest8([deployment(ctx)])),
-        "rbac.yaml": [verify_sa(ctx, VERIFY_SA)],
     }
 
 
@@ -127,7 +126,14 @@ def deployment(ctx: Context) -> Manifest:
     return {
         "apiVersion": "apps/v1",
         "kind": "Deployment",
-        "metadata": {"name": "jellyfin", "namespace": ctx["k8s_namespace"]},
+        "metadata": {
+            "name": "jellyfin",
+            "namespace": ctx["k8s_namespace"],
+            "annotations": {
+                DATA_VERSION: f"ani-sync {ctx['jellyfin_k8s_anisync_version']}, "
+                f"intro-skipper {ctx['jellyfin_k8s_introskipper_version']}"
+            },
+        },
         "spec": {
             # The config PVC is RWO: a rolling update deadlocks
             # on a volume the old pod has not released.
@@ -204,7 +210,7 @@ def verify_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
     gpu_limit = {**JOB_RESOURCES["limits"], ctx["jellyfin_k8s_dri_resource"]: "1"}
     return digest_job(
         ctx,
-        VERIFY_SA,
+        "jellyfin-verify",
         role_scripts(ctx, "files/jellyfin_verify.py"),
         # A flaky check fails rather than passing on a retry.
         {"backoffLimit": 0, "activeDeadlineSeconds": 300},

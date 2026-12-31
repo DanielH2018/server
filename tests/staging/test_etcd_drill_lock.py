@@ -13,6 +13,7 @@ import re
 import pytest
 
 from _fence_probe import CHECK_LIB, ENTRYPOINT, ROLE_CHECK_LIB, rendered_orchestrator
+from _host_packages import installed_check_list
 from lib.proc_testing import fake_bin, run, write_exec
 
 VIRSH = """\
@@ -40,7 +41,7 @@ exit 0
 # What a full drill reads before it builds a guest.
 INPUTS = (
     "XML AGENT_XML BASE_IMAGE SEED GUEST_HOSTKEY_PUB IDENTITY S3_ENV AGENT_ENV "
-    "DRILL_SCRIPT GUEST_RUN_SCRIPT"
+    "GUEST_RUN_SCRIPT"
 ).split()
 
 
@@ -69,6 +70,7 @@ def run_drill(tmp_path, *args):
             **os.environ,
             "T": str(tmp_path),
             "TEXTFILE_DIR": str(tmp_path),
+            "CHECK_LIST": installed_check_list(tmp_path),
             # The leak guard sets this; empty lets a failed drill take its second reading.
             "HOMELAB_RECHECK": "",
             "HOMELAB_RECHECK_S": "0",

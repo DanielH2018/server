@@ -8,7 +8,6 @@ from renderer.builders.route_copies import origin_pull_ca_secret
 from renderer.renderer_lib.digest_job import (
     digest_job,
     key_ciphertext_digest,
-    verify_sa,
 )
 
 from .builder_lib.configs import (
@@ -71,14 +70,12 @@ def precheck(ctx: Context) -> dict[str, list[Manifest]]:
     `traefik_k8s_bouncer_key_precheck` switches the Job; its `DECIDED:` comment in the
     defaults says why the Job and its fence peer land in separate revisions.
 
-    The ServiceAccount renders even with the Job off, so `traefik-precheck` exists, and
-    `traefik` depends on it, before the Job does. It has no Role: the Job talks to the LAPI
-    over HTTP.
+    The file renders empty with the Job off, so `traefik-precheck` exists, and `traefik`
+    depends on it, before the Job does.
     """
     name = "traefik-precheck"
-    sa = [verify_sa(ctx, name)]
     if not ansible_bool(ctx["traefik_k8s_bouncer_key_precheck"]):
-        return {"rbac.yaml": sa}
+        return {"bouncer-key.yaml": []}
     namespace = ctx["k8s_namespace"]
     secret = {
         "apiVersion": "v1",
@@ -110,4 +107,4 @@ def precheck(ctx: Context) -> dict[str, list[Manifest]]:
         # admits.
         annotations={"homelab/job-kind": "precheck"},
     )
-    return {"bouncer-key.yaml": [secret, *job], "rbac.yaml": sa}
+    return {"bouncer-key.yaml": [secret, *job]}

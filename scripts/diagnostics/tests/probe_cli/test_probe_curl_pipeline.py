@@ -76,7 +76,8 @@ def test_plan_asks_the_right_backend_for_the_right_url(
     fake_k8s_endpoint, argv, url, pin
 ):
     stages = curl_pipeline.plan(_parse(argv), fake_k8s_endpoint, _fake_cluster_ip)
-    assert stages == [observability.curl_argv(url, resolve=pin)]
+    wait = 60 if argv[0] == "loki-query" else observability.DEFAULT_TIMEOUT
+    assert stages == [observability.curl_argv(url, timeout=wait, resolve=pin)]
 
 
 def test_plan_loki_query_until_and_timeout_reach_the_argv(fake_k8s_endpoint):

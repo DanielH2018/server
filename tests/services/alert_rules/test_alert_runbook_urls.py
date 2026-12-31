@@ -53,12 +53,22 @@ CAUSE = re.compile(
     r'\{\{ with printf "homelab_check_detail.*?\}\}Cause: .*?\. \{\{ end -?\}\} ?'
 )
 CAUSE_RENDERED = "Cause: unexplained-changes. "
+# The query template that prints a failed unit's `about:` line, and the choice after it, of which
+# a reader gets the branch that names the unit.
+UNIT_ABOUT = re.compile(
+    r'\{\{ with printf "homelab_check_info\{unit=.*?\{\{ end \}\}\{\{ end \}\}'
+)
+UNIT_CHOICE = re.compile(
+    r"\{\{ with \$labels\.unit \}\}(.*?)\{\{ else \}\}.*?\{\{ end \}\}"
+)
 # The longest rendered summary, in characters: one line of a notification listing many alerts.
 SUMMARY_CAP = 120
 # Non-vacuity: alerts whose summary source is a query template over SUMMARY_CAP.
 TEMPLATED = frozenset({"K3sNodeVersionSkew", "FluxNotReady"})
 # Non-vacuity: critical rules the census must find, one of them loki-homelab's.
-CRITICAL = frozenset({"WANUnreachable", "HostFilesystemRemountedReadOnly"})
+CRITICAL = frozenset(
+    {"WANUnreachable", "HostFilesystemRemountedReadOnly", "PublicAddressUnreachable"}
+)
 DOCS = REPO / "docs"
 # Archived design docs explain why a rule exists; they are not where a paged reader goes.
 CITED_PAGE = re.compile(r"(?<![\w/.-])docs/((?!archive/)[\w/-]+)\.md\b")
@@ -161,10 +171,21 @@ def runbook_problems(alerts: list[tuple[str, dict]], base: str) -> list[str]:
     return problems
 
 
+def _longest_about() -> str:
+    """The longest `about:` line a host component writes."""
+    lines = []
+    for path in REPO.glob("hosts/components/*/component.yml"):
+        doc = as_object(yaml_fast.safe_load(path.read_text()), str(path))
+        checks = as_object(doc.get("checks") or {}, str(path))
+        lines += [as_object(check, str(path))["about"] for check in checks.values()]
+    return max((str(line) for line in lines), key=len)
+
+
 def notification_problems(alerts: list[tuple[str, dict]]) -> list[str]:
     """Why a critical rule has no runbook, or any alert runs past DESCRIPTION_CAP, or nothing."""
     problems = []
     longest_host = max(host_names(), key=len)
+    longest_about = _longest_about() + " "
     for name, rule in alerts:
         where = f"{name}/{rule['alert']}"
         annotations = rule.get("annotations") or {}
@@ -175,6 +196,8 @@ def notification_problems(alerts: list[tuple[str, dict]]) -> list[str]:
         described = CAUSE.sub(
             CAUSE_RENDERED, annotations.get("description", "")
         ).replace(HOST_SERVICE, longest_host)
+        described = UNIT_ABOUT.sub(lambda _: longest_about, described)
+        described = UNIT_CHOICE.sub(r"\1", described)
         length = len(described)
         if length > DESCRIPTION_CAP:
             problems.append(
@@ -236,6 +259,16 @@ def test_a_warning_description_over_the_cap_is_flagged():
         "labels": {"severity": "warning"},
         "annotations": {"description": "a" * (DESCRIPTION_CAP + 1)},
     }
+    assert notification_problems([("x.yaml", rule)]) == [
+        f"x.yaml/X: the description is {DESCRIPTION_CAP + 1} characters, over the "
+        f"{DESCRIPTION_CAP} cap; move the edge cases to the runbook"
+    ]
+
+
+def test_a_unit_about_query_counts_as_the_longest_about_line():
+    query = '{{ with printf "homelab_check_info{unit=x}" | query }}{{ with . }}{{ end }}{{ end }}'
+    text = "a" * (DESCRIPTION_CAP - len(_longest_about()))
+    rule = {"alert": "X", "annotations": {"description": query + text}}
     assert notification_problems([("x.yaml", rule)]) == [
         f"x.yaml/X: the description is {DESCRIPTION_CAP + 1} characters, over the "
         f"{DESCRIPTION_CAP} cap; move the edge cases to the runbook"

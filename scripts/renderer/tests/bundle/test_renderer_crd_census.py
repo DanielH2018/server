@@ -89,7 +89,7 @@ def test_a_crd_in_a_deferred_directory_of_a_tag_with_prune_false_is_flagged():
 
 def test_no_render_target_renders_a_crd_under_prune(tmp_path):
     out = tmp_path / "out"
-    code = homelab_render.cluster(out, None, None, render=placeholder_renderer())
+    code = homelab_render.cluster(out, None, render=placeholder_renderer())
     assert code == RENDER_OK
     directories = {
         d.name: {

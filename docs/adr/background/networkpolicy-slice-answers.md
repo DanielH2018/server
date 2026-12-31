@@ -43,8 +43,9 @@ rules work.
   receiver reads the address of the pod's node, never the pod's own.
 - **The baseline admits only `cni0` in `homelab`.** A host caller on the other node is refused.
   Admit the sending node's `flannel.1` in the callee's own policy, as nut's and zot's policies do.
-- **Mosquitto admits both kinds of source.** zigbee2mqtt dials the MetalLB VIP and is admitted by
-  its label. The node addresses are for the kubelet's probes, and they admit any host process.
+- **Mosquitto admits both kinds of source.** zigbee2mqtt dials the Service and is admitted by its
+  label. The nodes' `cni0` addresses come from the baseline, for the kubelet's probes, and they
+  admit any host process on the broker's node.
 - **A persistent connection does not reappear in a log.** zigbee2mqtt and Home Assistant hold MQTT
   sessions for days, so a short log window shows only kubelet probes.
 - **An address that looks unused may not be.** `flannel.1` addresses end in `.0`, which reads like a
@@ -66,7 +67,7 @@ connection fails as if the fence worked.
 ## Order of a deploy
 
 **Workloads roll first, and the policies apply last.** A per-workload policy alone does not admit
-Traefik. `K8S_APPLIES_LAST` in `scripts/renderer/template_filters/toposort.py` makes
+Traefik. `K8S_APPLIES_LAST` in `scripts/renderer/renderer_lib/ordering.py` makes
 `netpol-baseline` depend on every other tag. A revision whose workload change fails its `wait`
 therefore never applies the policies.
 

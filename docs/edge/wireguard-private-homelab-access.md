@@ -193,6 +193,10 @@ iOS and Android allow one active VPN, so you switch between Mullvad and WireGuar
 wg-easy runs in the cluster on daniel-box, and the router forwards `51820/udp` to it. A service that
 times out over WireGuard is almost always a client's `AllowedIPs` (A2).
 
+No service reads a VPN device's own address. A device on the main VPN arrives with the `wg-easy`
+pod's address, and a device on the Pi's VPN with daniel-pi0's LAN address. Only SSH to daniel-pi0
+itself, over its own VPN, shows an address from `wg_client_subnet`.
+
 ## The Pi's backup VPN
 
 `daniel-pi0` runs the backup VPN with the kernel's own WireGuard, with no container and no web page
@@ -204,8 +208,9 @@ rest.
 ### Check that it runs
 
 On the Pi, `sudo /usr/lib/homelab/pi-wireguard-check` compares the config with the running
-interface. It prints `match` or `differ` for each field and never a value. A timer runs it every
-5 minutes, and `PiWireguardFailed` fires when the check fails for 10 minutes.
+interface. It prints `differ` for each field that differs, nothing when all match, and never a
+value. A timer runs it every 5 minutes, and `CheckFailed` for check `pi-wireguard` fires when a run
+fails.
 
 ### Add a device
 
@@ -229,6 +234,15 @@ Pi-hole runs on the cluster and this VPN is for when the cluster is down. Public
 
 `pi-wireguard-device list` prints each device's name and address. To remove one, run the command
 above with `remove` in place of `add`, then land the changed file the same way.
+
+`remove` also cuts the device off the running interface, so it loses its way in at once. When that
+step fails, the command says the device is still connected and still prints the new list. The last
+device is cut off too, but it cannot leave the list, so add its replacement first and remove it
+again.
+
+Until the Pi installs the change, its config file still names the device. A restart of the VPN or
+of the Pi brings the device back, and `PiWireguardFailed` fires after 10 minutes because the
+interface and the config differ.
 
 ### Prove the path from outside the LAN
 

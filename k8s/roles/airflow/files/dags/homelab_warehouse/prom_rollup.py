@@ -1,15 +1,15 @@
-"""Roll one day of Prometheus series up into daily warehouse rows, and check them.
+"""Read one UTC day of Prometheus series, and summarise each series for that day.
 
-Two rollups: daily UPS energy from NUT, and daily CPU package temperature per host. Each reads
-a range query at a one-minute step, so a missing step is a gap of at least a minute, and
-`max_gap_s` on every row is the longest run of missing steps.
+Every rollup that loads from Prometheus reads through this module. A range query runs at a
+one-minute step, so a missing step is a gap of at least a minute, and `max_gap_s` is the
+longest run of missing steps.
 
 Stdlib only, so the repo's tests import it without Airflow.
 
 Typical usage example:
 
-    window = DayWindow.for_day(day)
-    temps = cpu_temp_rows(window, fetch_range(PROM_URL, CPU_TEMP_QUERY, window))
+    window = held_window(day)
+    stats = day_stats(fetch_range(PROM_URL, query, window)[0], window)
 """
 
 import json
@@ -18,7 +18,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
@@ -30,37 +30,8 @@ STEP_S = 60
 # Prometheus' size cap can bind before its time cap, so the oldest held day is read, not assumed.
 OLDEST_SAMPLE_QUERY = "prometheus_tsdb_lowest_timestamp_seconds"
 
-UPS_LOAD_QUERY = "network_ups_tools_ups_load"
-UPS_NOMINAL_QUERY = "network_ups_tools_ups_realpower_nominal"
-# temp1 is the package sensor on both chips: coretemp on daniel-server, k10temp on daniel-box.
-CPU_TEMP_QUERY = (
-    'max by (instance) (node_hwmon_temp_celsius{chip=~"platform_coretemp_0|'
-    'pci0000:00_0000:00:18_3",sensor="temp1"})'
-)
-
-SCHEMA = "prom"
-UPS_TABLE = f"{SCHEMA}.ups_energy_daily"
-UPS_COLUMNS = ("day", "ups", "kwh", "avg_load_pct", "nominal_w", "samples", "max_gap_s")
-TEMP_TABLE = f"{SCHEMA}.cpu_temp_daily"
-TEMP_COLUMNS = ("day", "host", "min_c", "max_c", "p95_c", "samples", "max_gap_s")
-DDL = (
-    f"CREATE TABLE IF NOT EXISTS {UPS_TABLE} (day date NOT NULL, ups text NOT NULL, "
-    "kwh double precision NOT NULL, avg_load_pct double precision NOT NULL, "
-    "nominal_w double precision NOT NULL, samples integer NOT NULL, "
-    "max_gap_s integer NOT NULL, PRIMARY KEY (day, ups))",
-    f"CREATE TABLE IF NOT EXISTS {TEMP_TABLE} (day date NOT NULL, host text NOT NULL, "
-    "min_c double precision NOT NULL, max_c double precision NOT NULL, "
-    "p95_c double precision NOT NULL, samples integer NOT NULL, "
-    "max_gap_s integer NOT NULL, PRIMARY KEY (day, host))",
-)
-
-# The keys every day must carry a row for.
-EXPECTED_UPS = frozenset({"nut-exporter.homelab.svc:9199"})
+# The hosts every day must carry a row for.
 EXPECTED_HOSTS = frozenset({"daniel-box", "daniel-server"})
-
-# A gap this long means the source or the scrape was down for a real part of the day.
-MAX_GAP_S = 3600
-TEMP_BOUNDS_C = (5.0, 110.0)
 
 # kube-router admits a new pod's traffic a few seconds after start, so a task pod's first call
 # retries.
@@ -140,7 +111,6 @@ def read_json(
     request: str | urllib.request.Request,
     opener: Callable = urllib.request.urlopen,
     sleep: Callable[[float], None] = time.sleep,
-    timeout: float = 60,
 ):
     """GET a URL or request from a source by ClusterIP and return its parsed JSON body.
 
@@ -153,7 +123,7 @@ def read_json(
     """
     for attempt in range(CONNECT_ATTEMPTS):
         try:
-            with opener(request, timeout=timeout) as response:
+            with opener(request, timeout=60) as response:
                 return json.load(response)
         except urllib.error.HTTPError:
             raise
@@ -169,7 +139,7 @@ def get_json(
     opener: Callable = urllib.request.urlopen,
     sleep: Callable[[float], None] = time.sleep,
 ) -> dict:
-    """GET a Prometheus or Loki API URL through `read_json` and return its `data`.
+    """GET a Prometheus API URL through `read_json` and return its `data`.
 
     Raises:
       RuntimeError: The API answered with a status other than `success`.
@@ -252,10 +222,6 @@ def series_increase(series: Mapping, baseline: float) -> float:
     return rise
 
 
-def _points(series: Mapping) -> dict[int, float]:
-    return {int(float(ts)): float(value) for ts, value in series["values"]}
-
-
 def max_gap_s(timestamps: Iterable[int], window: DayWindow) -> int:
     """The longest run of missing steps in `window`, in seconds; the whole day when empty."""
     present = sorted(t for t in timestamps if window.start <= t <= window.end)
@@ -274,39 +240,6 @@ def percentile(values: list[float], q: float) -> float:
     return ordered[low] + (ordered[high] - ordered[low]) * (rank - low)
 
 
-def ups_energy_rows(
-    window: DayWindow, load: list[dict], nominal: list[dict]
-) -> list[tuple]:
-    """One row per UPS: the day's energy from its load percentage and its nominal real power.
-
-    kWh is the mean power over the samples present times 24 hours, so a short gap does not
-    read as lower consumption; `max_gap_s` says how much the mean had to cover.
-    """
-    nominal_by_ups = {s["metric"].get("instance", ""): _points(s) for s in nominal}
-    rows = []
-    for series in load:
-        ups = series["metric"].get("instance", "")
-        points = _points(series)
-        watts_at = nominal_by_ups.get(ups, {})
-        paired = {t: pct for t, pct in points.items() if t in watts_at}
-        if not paired:
-            continue
-        powers = [pct / 100.0 * watts_at[t] for t, pct in paired.items()]
-        mean_w = sum(powers) / len(powers)
-        rows.append(
-            (
-                window.day,
-                ups,
-                round(mean_w * 24 / 1000, 4),
-                round(sum(paired.values()) / len(paired), 3),
-                max(watts_at[t] for t in paired),
-                len(paired),
-                max_gap_s(paired, window),
-            )
-        )
-    return rows
-
-
 @dataclass(frozen=True)
 class DayStats:
     """One series' summary over one day, from the steps the range query returned."""
@@ -319,11 +252,18 @@ class DayStats:
     max_gap_s: int
 
 
+def window_points(series: Mapping, window: DayWindow) -> dict[int, float]:
+    """One range-query series' values inside `window`, by their step's timestamp."""
+    return {
+        int(float(ts)): float(value)
+        for ts, value in series["values"]
+        if window.start <= int(float(ts)) <= window.end
+    }
+
+
 def day_stats(series: Mapping, window: DayWindow) -> DayStats | None:
     """The day's summary of one range-query series; None when it has no sample in `window`."""
-    points = {
-        t: v for t, v in _points(series).items() if window.start <= t <= window.end
-    }
+    points = window_points(series, window)
     if not points:
         return None
     values = list(points.values())
@@ -335,62 +275,3 @@ def day_stats(series: Mapping, window: DayWindow) -> DayStats | None:
         samples=len(values),
         max_gap_s=max_gap_s(points, window),
     )
-
-
-def cpu_temp_rows(window: DayWindow, temps: list[dict]) -> list[tuple]:
-    """One row per host: the day's min, max and 95th percentile package temperature."""
-    rows = []
-    for series in temps:
-        stats = day_stats(series, window)
-        if stats is None:
-            continue
-        rows.append(
-            (
-                window.day,
-                series["metric"].get("instance", ""),
-                stats.min,
-                stats.max,
-                stats.p95,
-                stats.samples,
-                stats.max_gap_s,
-            )
-        )
-    return rows
-
-
-def quality_problems(
-    day: date, ups_rows: Sequence[Mapping], temp_rows: Sequence[Mapping]
-) -> list[str]:
-    """Every reason the day's loaded rows are not trustworthy; empty when they are.
-
-    Args:
-      day: The day checked.
-      ups_rows: The day's `ups_energy_daily` rows, read back from the warehouse.
-      temp_rows: The day's `cpu_temp_daily` rows, read back from the warehouse.
-    """
-    problems = []
-    for kind, rows, key, expected in (
-        ("ups", ups_rows, "ups", EXPECTED_UPS),
-        ("host", temp_rows, "host", EXPECTED_HOSTS),
-    ):
-        missing = expected - {row[key] for row in rows}
-        problems += [f"{day}: no row for {kind} {name}" for name in sorted(missing)]
-        for row in rows:
-            if row["max_gap_s"] >= MAX_GAP_S:
-                problems.append(
-                    f"{day}: {kind} {row[key]} has a {row['max_gap_s'] // 60}-minute gap"
-                )
-    for row in ups_rows:
-        ceiling = row["nominal_w"] * 24 / 1000
-        if not 0 < row["kwh"] <= ceiling:
-            problems.append(
-                f"{day}: ups {row['ups']} kWh {row['kwh']} outside (0, {ceiling}]"
-            )
-    low, high = TEMP_BOUNDS_C
-    for row in temp_rows:
-        if not low <= row["min_c"] <= row["max_c"] <= high:
-            problems.append(
-                f"{day}: host {row['host']} temperature {row['min_c']}-{row['max_c']} C "
-                f"outside [{low}, {high}]"
-            )
-    return problems

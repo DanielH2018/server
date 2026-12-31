@@ -6,7 +6,7 @@ when they run. `k8s/roles/n8n/CLAUDE.md` holds the rules for editing the role.
 
 ## What the operator needs to know
 
-- **A package survives a pod restart, an image rebuild and a redeploy.** Restoring `n8n-data` from
+- **A package survives a pod restart, an image bump and a redeploy.** Restoring `n8n-data` from
   its Longhorn backup restores the packages with it. The credential-encryption key lives on the same
   volume (the role doc's *DR / encryption key* bullet).
 - **Nothing in this repo records which packages are installed.** A fresh claim starts with none, and

@@ -20,6 +20,7 @@ from lib.estate import REPO_INVENTORY
 from lib.proc_testing import fake_bin, run
 from lib.render_context import render_context
 from lib.repo_paths import REPO
+from reconcile_lib.lines import with_line
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.host_manifest import MANIFEST
 
@@ -33,7 +34,6 @@ UNITS = "/usr/lib/systemd/system"
 # and reset the board, so it has none.
 TIMER_HOSTS = {
     "homelab-apt-autoremove.timer": set(HOSTS),
-    "homelab-dpkg-purge.timer": set(HOSTS),
     "homelab-reboot.timer": set(HOSTS),
     "homelab-rkhunter-check.timer": set(HOSTS),
     "homelab-aide-check.timer": CLUSTER_HOSTS,
@@ -137,10 +137,22 @@ def test_the_weekly_reboot_pings_this_hosts_check(hostname, package, tmp_path, c
     assert result.returncode == 0, result.stderr
     delay = context["weekly_reboot_shutdown_delay_minutes"]
     assert calls == [
+        f"shutdown -r +{delay}",
         "curl -fs -m 10 --retry 5 --retry-delay 10 --retry-all-errors "
         f"https://hc-ping.com/fixture-key/weekly-reboot-{hostname}",
-        f"shutdown -r +{delay}",
     ]
+
+
+def test_a_reboot_shutdown_refuses_fails_and_sends_no_ping(package, tmp_path):
+    result, calls = _reboot(package, tmp_path, shutdown="exit 1\n")
+    assert (result.returncode, calls) == (1, [])
+
+
+def test_a_failed_ping_does_not_fail_a_reboot_that_is_scheduled(package, tmp_path):
+    result, calls = _reboot(package, tmp_path, curl="exit 6\n")
+    assert result.returncode == 0, result.stderr
+    [scheduled] = calls
+    assert scheduled.startswith("shutdown -r +")
 
 
 @pytest.mark.parametrize(
@@ -160,7 +172,7 @@ def test_the_weekly_reboot_runs_only_inside_its_slot(package, tmp_path, offset, 
     result, calls = _reboot(package, tmp_path, at=at)
 
     assert result.returncode == 0, result.stdout
-    assert [call.split()[0] for call in calls] == (["curl", "shutdown"] if runs else [])
+    assert [call.split()[0] for call in calls] == (["shutdown", "curl"] if runs else [])
 
 
 def test_the_weekly_reboot_trusts_no_clock_ntp_has_not_synchronized(package, tmp_path):
@@ -210,7 +222,9 @@ def test_a_clock_correction_starts_no_firmware_or_kernel_write(job, tmp_path):
     assert check(late) == 0
 
 
-@pytest.mark.parametrize("unit", ["apport.service", "lxd-installer.socket"])
+@pytest.mark.parametrize(
+    "unit", ["apport.service", "fwupd-refresh.timer", "lxd-installer.socket"]
+)
 def test_every_host_holds_an_unwanted_unit_stopped_by_a_false_condition(
     package, manifest, unit
 ):
@@ -219,6 +233,42 @@ def test_every_host_holds_an_unwanted_unit_stopped_by_a_false_condition(
     # No policy, so reconcile restarts the unit when the drop-in lands: the stop runs without a
     # reboot and the condition skips the start.
     assert manifest["units"][unit] == {}
+
+
+def test_every_host_switches_cloud_init_off_after_its_first_start(package):
+    assert "/etc/cloud/cloud-init.disabled" in package.files
+
+
+@pytest.mark.parametrize(
+    ("path", "stock", "edited"),
+    [
+        pytest.param(
+            "/etc/pam.d/sshd",
+            "session    optional     pam_motd.so  motd=/run/motd.dynamic\n"
+            "session    optional     pam_motd.so noupdate\n",
+            "#session    optional     pam_motd.so  motd=/run/motd.dynamic\n"
+            "session    optional     pam_motd.so noupdate\n",
+            id="welcome-text",
+        ),
+        pytest.param(
+            "/etc/default/motd-news",
+            'ENABLED=1\nURLS="https://motd.ubuntu.com"\n',
+            'ENABLED=0\nURLS="https://motd.ubuntu.com"\n',
+            id="news-fetch",
+        ),
+    ],
+)
+def test_every_host_edits_the_stock_line_that_switches_it_off(
+    package, path, stock, edited
+):
+    [edit] = [e for e in package.lines if e["path"] == path]
+    assert with_line(stock, edit) == edited
+
+
+def test_every_host_lets_who_read_the_name_service_files(package):
+    who = "/etc/apparmor.d/local/who"
+    assert text(package, who) == "include <abstractions/nameservice>\n"
+    assert package.activations[who] == "reload:apparmor.service"
 
 
 @pytest.mark.parametrize("tool", HOMELAB_TOOLS)
@@ -230,3 +280,25 @@ def test_the_cluster_hosts_put_each_homelab_tool_on_path(hostname, package, tool
     assert mode == 0o755
     assert f'exec /usr/lib/homelab/bin/{tool} "$@"' in body.decode()
     assert "homelab-tools" in package.depends
+
+
+def test_every_host_keeps_the_unused_network_modules_from_loading(package):
+    conf = package.files["/etc/modprobe.d/50-homelab-rare-network.conf"][0].decode()
+    installs = [line for line in conf.splitlines() if not line.startswith("#")]
+    assert installs == [f"install {name} /bin/true" for name in ("sctp", "rds", "tipc")]
+
+
+# A file of our own in one of these directories does what an edit to the distribution's would.
+DROPIN_DIRS = {
+    "/etc/modprobe.d",
+    "/etc/modules-load.d",
+    "/etc/security/limits.d",
+    "/etc/sudoers.d",
+    "/etc/sysctl.d",
+}
+
+
+def test_no_line_edit_targets_a_file_in_a_directory_that_takes_our_own(package):
+    assert not [
+        e["path"] for e in package.lines if e["path"].rsplit("/", 1)[0] in DROPIN_DIRS
+    ]

@@ -58,7 +58,6 @@ def test_an_idle_page_asks_once_a_minute_and_a_busy_one_every_tick_is_clean():
     assert _asked(_queue([_row("1", "waiting", 1, alive=False)])) == idle
     assert _asked(_queue([], runs=[_run("lock", "", 9)])) == idle
     assert _asked(_queue([_row("1", "waiting", 1)])) == busy
-    assert _asked(_queue([_row("1", "turn", alive=None)])) == busy
     assert _asked(_queue([], runs=[_run("land", "1", 9)])) == busy
 
 
@@ -83,3 +82,14 @@ def test_a_signed_out_write_never_reads_as_done_is_flagged():
         " const m = document.getElementById('msg'); return [m.textContent, m.className];"
     )
     assert shown == ["no answer: Error: signed out", "unavail"]
+
+
+def test_a_lost_connection_leaves_no_error_on_an_ended_log_is_clean():
+    errors = _run_page(
+        """const log = {unchanged: true}; view.name = 'land1.log'; const seen = [];
+        globalThis.fetch = async () => { throw new Error('offline'); };
+        await pollLog(); seen.push(view.err);
+        globalThis.fetch = http(200, JSON.stringify(log));
+        await pollLog(); seen.push(view.err); return seen;"""
+    )
+    assert "offline" in errors[0] and errors[1] == ""

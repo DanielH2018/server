@@ -7,10 +7,8 @@ and `nut-monitor`, another package's unit, which a persisted output feeds.
 Run: uv run pytest hosts/lib/tests/reconcile/test_homelab_reconcile_restart.py
 """
 
-import json
-
 import pytest
-from _reconcile_arms import PROM, TEXTFILE, settled
+from _reconcile_arms import settled
 from _reconcile_host import SECRETS_UNIT, Node
 
 
@@ -150,29 +148,6 @@ def test_a_changed_socket_restarts_with_its_running_service_stopped(node, runnin
     assert node.state["units"]["libvirtd.service"]["active"] == active
 
 
-def test_each_restart_is_timed_in_the_metrics_file_even_when_it_fails(node):
-    """A rule compares this time with the unit's own result, so a restart that wrote no result
-    is visible whether or not systemctl reported a failure."""
-    (node.root / TEXTFILE).mkdir(parents=True)
-    series = 'homelab_host_unit_started_seconds{host="daniel-pi0",unit="nut-monitor.service"}'
-    settled(node)
-    record = node.applied()
-    assert record["started"][NUT] > 1
-    record["started"][NUT] = 1  # long before this run
-    node.applied_path.write_text(json.dumps(record))
-    node.write_dropin(NUT, "[Service]\nEnvironment=CHANGED=1\n")
-    node.state["fail"] = [f"restart {NUT}"]
-
-    assert node.run().returncode == 1
-
-    line = next(
-        line
-        for line in (node.root / PROM).read_text().splitlines()
-        if line.startswith(series)
-    )
-    assert int(line.rsplit(" ", 1)[1]) > 1, "the failed restart moved the time on"
-
-
 # The windowed exemption.
 
 
@@ -246,42 +221,10 @@ def test_step_2_does_not_start_a_linked_unit_whose_output_is_missing(node):
     ]
 
 
-# Legacy entries wait for the secrets.
-
-
-def test_legacy_entries_wait_for_a_credential_and_retire_once_it_exists(node):
-    node.secrets(
-        outputs=[{"destination": UPSMON, "persist": True, "dependents": [NUT]}],
-        credentials=["kuma_push_token"],
-    )
-    node.manifest["legacy"].append({"path": "/usr/local/bin/old"})
-    (node.root / "usr/local/bin").mkdir(parents=True)
-    (node.root / "usr/local/bin/old").write_text("")
-
-    held = node.run()
-
-    assert held.returncode == 1
-    assert node.applied()["retired"] == []
-    assert (node.root / "usr/local/bin/old").exists()
-
-    node.credential("kuma_push_token")
-    released = node.run()
-
-    assert released.returncode == 0, released.stderr
-    assert len(node.applied()["retired"]) == 1
-    assert not (node.root / "usr/local/bin/old").exists()
-
-
-def test_a_secrets_json_reconcile_cannot_read_fails_the_run_and_keeps_the_legacy_entries(
-    node,
-):
+def test_a_secrets_json_reconcile_cannot_read_fails_the_run(node):
     (node.root / "usr/lib/homelab/secrets.json").write_text("not json")
-    node.manifest["legacy"].append({"path": "/usr/local/bin/old"})
 
-    result = node.run()
-
-    assert result.returncode == 1
-    assert node.applied()["retired"] == []
+    assert node.run().returncode == 1
 
 
 def test_a_new_user_exists_before_the_secrets_step_writes_an_output_it_owns(node):

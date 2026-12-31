@@ -7,9 +7,9 @@ for two reasons this script exists to solve:
   1. Every `*.local.<domain>` route sits behind Authelia's `one_factor` policy
      (`k8s/roles/authelia/templates/config/configuration.yml.j2`), so an unauthenticated
      browser sees the login portal instead of the app.
-  2. This host's resolver bypasses the LAN DNS, so `.local.<domain>` does not resolve
-     to the cluster edge from a shell here. Same trap `observability.k8s_endpoint` documents;
-     the browser needs Chromium's `--host-resolver-rules`, which `ui_mcp.sh` supplies.
+  2. The browser pins `.local.<domain>` to the cluster edge, so a page load needs no DNS, as
+     `observability.k8s_endpoint` does for curl. The pin is Chromium's
+     `--host-resolver-rules`, which `ui_mcp.sh` supplies.
 
 Rather than drive the login form in a browser, this posts straight to Authelia's
 first-factor API and converts the returned session cookie into the JSON shape
@@ -271,10 +271,14 @@ def parse_set_cookie(header_text: str) -> str | None:
     return None
 
 
+def http_status(header_text: str) -> str:
+    """The status code in raw response headers, "" when the first line holds none."""
+    return "".join(header_text.split("\n", 1)[0].split()[1:2])
+
+
 def second_factor_refused(header_text: str) -> bool:
     """Whether the second-factor endpoint turned the code down, from its raw response headers."""
-    status_line = header_text.split("\n", 1)[0].split()
-    return status_line[1:2] != ["200"]
+    return http_status(header_text) != "200"
 
 
 def _curl(
@@ -347,7 +351,8 @@ def first_factor(
 
     Raises:
         SystemExit: Authelia issued no cookie, or refused a password less than REFUSED_HOLD
-            seconds ago, in which case nothing is posted.
+            seconds ago, in which case nothing is posted. An answer of 404 or 5xx judged no
+            password, so it starts no hold.
     """
     fd = os.open(os.path.join(state_dir, REFUSED_FILE), os.O_RDWR | os.O_CREAT, 0o600)
     with os.fdopen(fd, "r+") as refused_at:
@@ -366,7 +371,14 @@ def first_factor(
                 "targetURL": f"https://{host}/",
             }
         )
-        cookie = parse_set_cookie(post(host, "/api/firstfactor", body))
+        answer = post(host, "/api/firstfactor", body)
+        status = http_status(answer)
+        if status == "404" or status.startswith("5"):
+            raise SystemExit(
+                f"authelia answered {status}, so it judged no password; it may be restarting. "
+                "Retry in a minute"
+            )
+        cookie = parse_set_cookie(answer)
         if cookie is None:
             refused_at.seek(0)
             refused_at.truncate()

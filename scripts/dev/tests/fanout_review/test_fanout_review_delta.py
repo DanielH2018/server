@@ -49,9 +49,6 @@ def test_a_fix_whose_delta_review_failed_is_left_a_draft_for_a_person(
         _report(is_error=True),
     ]
     pipeline, run = _pipeline(tmp_path, reports)
-    run.draft = True
-    # A run would register at once, so a pipeline that marked the draft ready would go on.
-    run.ci_runs = [[1], [1, 2]]
     result = pipeline.run_all()["result"]
     assert result.startswith("needs input: the review did not complete (delta review: ")
     assert "review the diff at head bbb" in result

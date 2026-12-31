@@ -259,7 +259,7 @@ def test_a_comparison_git_could_not_make_refuses_before_it_merges(land_run):
     assert not _merges(calls)
 
 
-_BEFORE_MERGE = ["--arm-merge", "--await-merge", "--subject", "Kept"]
+_BEFORE_MERGE = ["--arm-merge", "--await-merge", "--ci-timeout", "600"]
 _STALE = "scripts/deploy_tools/land_lib/classify.py"
 
 
@@ -269,7 +269,6 @@ def test_a_stale_landing_before_the_merge_reruns_from_a_fresh_checkout(land_run)
     [rerun] = [c for c in calls if c[0] == "fresh_landing"]
     assert rerun[1][1] == [*_BEFORE_MERGE, "--pr", "999"]
     assert rerun[2]["turn_fd"] is None
-    assert isinstance(rerun[2]["pr_lock"], pr_lock.Held)
     assert "turn_wait" not in rerun[2]["parent"]
     assert rc == 75
     # The fresh checkout's landing merges, prints the verdict and writes the annotation.
@@ -329,3 +328,26 @@ def test_only_a_lander_units_refusal_before_the_merge_asks_for_a_newer_checkout(
         refuse(ln)
     assert ln.ledger.cause == cause
     assert ln.ledger.needs == ("e" * 40 if cause else "")
+
+
+@pytest.mark.parametrize("merged_here", [True, False], ids=["merging", "reland"])
+def test_a_service_list_this_checkout_cannot_read_is_graded_from_a_fresh_one(
+    merged_here,
+):
+    ln, _ = make_landing(Fakes(declared_at=None))
+    ln.merge_sha = "m" * 40
+    ln.direct_merge_subject = "Own" if merged_here else ""
+    with pytest.raises(fresh.GradeFresh, match="service list") as raised:
+        classify.classify(ln)
+    argv = raised.value.argv
+    assert argv[argv.index("--since") + 1] == f"{'m' * 40}^1"
+
+
+def test_a_service_list_a_fresh_checkout_cannot_read_either_is_graded_there(
+    monkeypatch,
+):
+    ln, _ = make_landing(Fakes(declared_at=None))
+    ln.merge_sha = "m" * 40
+    monkeypatch.setenv(fresh.CHILD_ENV, "1")
+    classify.classify(ln)
+    assert ln.resolved_tags == ["sonarr"]

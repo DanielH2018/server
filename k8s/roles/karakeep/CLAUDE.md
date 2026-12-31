@@ -3,9 +3,9 @@
 Karakeep (the app), a `karakeep-chrome` headless-shell Deployment for page snapshots
 (`k8s/roles/karakeep/builder.py:chrome_deployment`), a
 Meilisearch Deployment for search (`k8s/roles/karakeep/builder.py:meilisearch_deployment`),
-and a `time-tagger` Deployment that calls the app's API on a
-loop to auto-tag bookmarks
-(`k8s/roles/karakeep/builder.py:DECIDED: a plain (non-subPath) ConfigMap mount under a re-exec loop`).
+and two CronJobs that call the app's API: the reading-time tagger
+(`k8s/roles/karakeep/builder.py:time_tagger_cronjob`) and the archive pruner
+(`k8s/roles/karakeep/builder.py:archive_pruner_cronjob`).
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
@@ -26,7 +26,7 @@ loop to auto-tag bookmarks
   for the mobile app's connection test. `/api/version` stays behind Authelia.
 - **The REST API, `/api/v1/`, stays behind Authelia on both names.** Its callers are
   workloads that reach `http://karakeep:3000` inside the cluster: the archive pruner, the
-  time tagger, FreshRSS's Karakeep button and homepage's widget. A Bearer-key client outside the cluster
+  reading-time tagger, FreshRSS's Karakeep button and homepage's widget. A Bearer-key client outside the cluster
   gets Authelia's redirect.
 - **The `/api/trpc/` bypass reaches `apiKeys.exchange`, which trades a password for an API
   key.** The app's limit on it keys on the client address only because `TRUSTED_PROXIES`
@@ -73,23 +73,22 @@ nightly runs
 - **To re-tag the bookmarks that failed, the operator uses Admin Settings, Background Jobs.**
   Only the operator holds an admin login.
 
-## The reading-time tagger runs hourly, and repeated failures page
+## The reading-time tagger runs every 15 minutes and reads unarchived bookmarks only
 
-- **The `time-tagger` loop sleeps an hour after a successful run and 2 minutes after a failed
-  one** (`k8s/roles/karakeep/builder.py:time_tagger_deployment`). A new bookmark gets its
-  reading-time tag within the hour.
-- **Each run reads every bookmark and writes only where the time tags differ**
-  (`k8s/roles/karakeep/files/karakeep_time_tagger.py`). The script creates no list, so a
+- **`karakeep-tagger` is a CronJob** (`k8s/roles/karakeep/builder.py:time_tagger_cronjob`) on
+  `karakeep_k8s_tagger_schedule`, built as the pruner's is. A new bookmark gets its
+  reading-time tag within 15 minutes, and an edited script applies at the next run. The name
+  ends in `-tagger`, which `homelab:cronjob_service:info` strips to give the service
+  `karakeep`. It runs no deploy gate Job.
+- **Each run reads every unarchived bookmark and writes only where the time tags differ**
+  (`k8s/roles/karakeep/files/karakeep_time_tagger.py`). An archived bookmark keeps its tags,
+  because every reading-time list leaves it out. A bookmark with no stored text gets no
+  reading-time tag, so it appears in none of those lists. The script creates no list, so a
   deleted reading-time smart list stays deleted. It and the pruner share the REST client
   `files/bookmarks_api.py`, and both run on `k8s_python_image` with nothing installed.
-- **A run that cannot fetch exits non-zero, and the loop prints a `fatal:` line.**
-  `WorkloadLogErrors` (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`) counts that word,
-  so it names `time-tagger` after about 45 minutes of failed runs, such as with a dead
-  `KARAKEEP_PYTHON_API_KEY`.
-  `k8s/roles/karakeep/tests/test_time_tagger_failures.py::test_a_failed_run_retries_soon_without_a_restart_and_trips_the_log_alert`
-  holds the retry to that rule's threshold.
-- **The liveness probe restarts a hung run only.** The loop stamps `/tmp/healthy` after a
-  failed run too, so a failing fetch neither restarts the container nor fails the deploy check.
+- **A run that cannot fetch exits non-zero**, such as with a dead `KARAKEEP_PYTHON_API_KEY`.
+  `CronJobFailed` fires when no run has succeeded for 3 hours
+  (`k8s/roles/observability/files/rules/pods.yaml`).
 
 ## `AUTH_TRUSTED_ORIGINS` is two names
 
@@ -99,10 +98,10 @@ nightly runs
   `karakeep-auth-trusted-origins-are-its-own-names` row in
   `tests/k8s/rendered_properties/_image_property_rows.py` is the guard.
 
-## A key rotation rolls meilisearch and the tagger; chrome is exempt
+## A key rotation rolls meilisearch; chrome is exempt
 
-- A rotated `MEILI_MASTER_KEY` or `KARAKEEP_PYTHON_API_KEY` rolls `karakeep-meilisearch` and
-  `karakeep-time-tagger`.
+- A rotated `MEILI_MASTER_KEY` rolls `karakeep-meilisearch`. Each CronJob run reads
+  `KARAKEEP_PYTHON_API_KEY` when it starts.
 - `karakeep-chrome` reads no ConfigMap or Secret, so no karakeep config edit restarts chrome
   mid-crawl. A Secret or ConfigMap added to its pod needs a `NO_RESTART` entry in the builder.
 
@@ -134,7 +133,7 @@ nightly runs
   runs on a read-only root. Add a path to `WRITABLE_PATHS` in
   `tests/k8s/rendered_properties/_read_only_path_property_rows.py` when a chromium flag makes it
   write somewhere new.
-- **The app, meilisearch and the time-tagger run on a read-only root too**, each with a
+- **The app and meilisearch run on a read-only root too**, each with a
   disk emptyDir at `/tmp`. A path one of them starts writing goes into
   the same `WRITABLE_PATHS` in `tests/k8s/rendered_properties/_read_only_path_property_rows.py`.
 - **The app's `/run` stays a Memory emptyDir**, or s6-overlay's preinit exits 111

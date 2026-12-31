@@ -16,6 +16,7 @@ import shlex
 from pathlib import Path
 
 import pytest
+from _github_rulesets import fence_exclusions
 from _helpers import REPO
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
 from _unit_text import directive
@@ -86,13 +87,13 @@ def test_land_sh_accepts_the_units_arguments_and_writes_the_verdict_where_the_se
     None
 ):
     (exec_start,) = directive(unit(), "ExecStart")
-    argv = shlex.split(exec_start)
+    argv = shlex.split(exec_start.replace("%i", "42"))
     args = argv[argv.index(next(a for a in argv if a.endswith("/land.sh"))) + 1 :]
     opts = options.parse_args(args, "")
-    assert (opts.pr, opts.arm_merge, opts.await_merge) == ("%i", True, True)
+    assert (opts.pr, opts.arm_merge, opts.await_merge) == ("42", True, True)
     assert not opts.detach and not opts.tags
     state_dir = directive(unit(), "StateDirectory")[0]
-    assert opts.verdict_file == f"/var/lib/{state_dir}/%i.verdict"
+    assert opts.verdict_file == f"/var/lib/{state_dir}/42.verdict"
 
 
 def test_the_unit_switches_on_every_leg_of_the_landing_policy() -> None:
@@ -122,12 +123,9 @@ def test_only_the_operators_approval_lifts_the_approval_path_refusal() -> None:
 
 def test_the_branch_prefix_is_the_one_the_fence_lets_the_agent_push() -> None:
     prefix = environment(unit())[options.REQUIRE_BRANCH_PREFIX_ENV]
-    fence = defaults(REPO / "hosts" / "components" / "github-checks")[
-        "github_fence_ruleset_exclude"
-    ]
     # Master is excluded so the agent's account can merge a PR; the lander still lands only the
     # agent's own branches.
-    assert fence == ["refs/heads/master", f"refs/heads/{prefix}**"]
+    assert fence_exclusions() == ["refs/heads/master", f"refs/heads/{prefix}**"]
     profile = {WORKTREE_PREFIX_ENV: defaults()["claude_code_agent_worktree_prefix"]}
     assert branch_name("batch", running_account(profile)).startswith(prefix)
 
@@ -215,7 +213,7 @@ GRANT_SUBJECT = re.compile(
 )
 # Which of those may change without the operator, and why.
 SHIPPED_OFF_THE_FLOOR = {
-    "templates/claude-dotfiles-mirror.json.j2": "the repo, paths and deadline; the script "
+    "templates/claude-dotfiles-mirror.json.j2": "the repo and paths; the script "
     "that checks each tag's signature, and the signer's key, are on the list",
     "units/homelab-claude-dotfiles-mirror.service.j2": "it only starts that script",
 }
@@ -291,7 +289,7 @@ LANDER_FILES = [
     ".python-version",
     ".github/workflows/ci.yml",
     "secrets/.sops.yaml",
-    "secrets/values/airflow_ha_token.sops.env",
+    "secrets/values/airflow_github_token.sops.env",
     "k8s/roles/cluster-base/builder.py",
 ]
 

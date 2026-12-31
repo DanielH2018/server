@@ -222,16 +222,14 @@ def _prom(
 REFUSED = urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
 
 
-def test_the_clusterip_is_read_from_the_observability_defaults():
+def test_the_clusterip_is_read_from_the_inventory():
     address = host_prometheus.prometheus_cluster_ip()
     assert address is not None and address.count(".") == 3
 
 
-def test_a_refused_loopback_falls_back_to_the_clusterip(tmp_path):
-    defaults = tmp_path / "main.yml"
-    defaults.write_text("observability_prometheus_cluster_ip: 10.43.0.9\n")
+def test_a_refused_loopback_falls_back_to_the_clusterip():
     fetch, urls = _prom(loopback=REFUSED)
-    reads = HostReads(fetch=fetch, defaults=defaults)
+    reads = HostReads(fetch=fetch, cluster_ip=lambda: "10.43.0.9")
     assert host_prometheus.query("up", reads) == []
     assert [u.split("/api")[0] for u in urls] == [
         "http://127.0.0.1:9090",
@@ -346,6 +344,12 @@ def test_an_unreachable_prometheus_is_not_settled_and_keeps_waiting():
         [_at(12, 0), _at(12, 1)],
     )
     assert outcome is None and sleeps == [host_wait.POLL_S]
+
+
+def test_a_landing_that_gives_up_while_prometheus_is_down_ends_deferred():
+    down, _ = _prom(loopback=REFUSED, cluster=REFUSED)
+    outcome, _ = _wait(_pi(), down, [_at(12, 0), _at(13, 0)])
+    assert outcome and (outcome.verdict, outcome.rc) == ("deferred", 75)
 
 
 def test_a_target_whose_render_failed_waits_21_minutes_from_the_first_query():

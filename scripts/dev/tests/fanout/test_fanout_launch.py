@@ -148,6 +148,13 @@ def test_an_agent_unit_runs_under_the_agent_users_home_path_and_profile_exports(
     assert "/home/ubuntu/.local" not in cmd
 
 
+@pytest.mark.parametrize("resume", [False, True], ids=["launch", "resume"])
+def test_only_an_agent_users_batch_starts_without_saved_notes(resume):
+    switch = "-p Environment=CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 "
+    assert switch in systemd_run_command("b", server_target(AGENT), resume=resume)
+    assert switch not in as_operator(systemd_run_command("b", resume=resume))
+
+
 def test_the_implementer_phase_carries_the_headless_system_prompt(tmp_path):
     pipeline, _ = _pipeline(tmp_path, [])
     argv = pipeline._implementer()

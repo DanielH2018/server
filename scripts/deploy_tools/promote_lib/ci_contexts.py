@@ -2,10 +2,13 @@
 
 `decide` reduces each candidate's check-runs with the shared `ci_verdict` (`hosts/lib/`) over
 the contexts `read_ci_contexts` returns, so a promotion, `homelab-checkout-sync` and the host packages'
-builder agree on what green means. `ci_check` prints that reduction for one commit, for the render job's re-check of a
-dispatched `sha`. `promote.py` re-exports all three names.
+builder agree on what green means. `ci_check` waits for that verdict on one commit, for the last
+step of promote's `contexts` job. `promote.py` re-exports all three names.
 """
 
+import time
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import yaml
@@ -14,6 +17,7 @@ import yaml
 from lib import yaml_fast
 from lib.cli_help import error
 from lib.exit_codes import FAILED, OK
+from lib.progress import OnChange
 
 from deploy_tools import forge
 from deploy_tools.promote_lib.prune import READ_ERRORS, ReadError
@@ -24,6 +28,11 @@ from ci_verdict import CIVerdict, ci_verdict
 
 CI_CONTEXTS_SOURCE = "estate/vars.yml"
 CI_CONTEXTS_KEY = "ci_required_contexts"
+# A wait that ends before CI does leaves the commit unpromoted until the next merge, so it covers
+# the longest whole run on master, 1406 s. It runs inside the `contexts` job of promote.yml.
+CI_WAIT_S = 25 * 60
+# A poll is one or two of the 1,000 GitHub reads an hour that every job of the repository shares.
+CI_POLL_S = 10
 
 
 def read_ci_contexts(path: Path) -> list[str]:
@@ -50,18 +59,38 @@ def read_ci_contexts(path: Path) -> list[str]:
     return names
 
 
-def ci_check(f: forge.Forge, repo: Path, sha: str) -> int:
-    """Print one commit's CI verdict, as `decide` reduces it, and return 0 only for `pass`.
+def ci_check(
+    f: forge.Forge,
+    repo: Path,
+    sha: str,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> int:
+    """Wait up to CI_WAIT_S for one commit's CI verdict, as `decide` reduces it, and print it.
 
-    The render job runs it on a dispatched `sha`, which carries no CI conclusion of its own.
+    A read of the check-runs that fails is tried again until the wait ends.
+
+    Returns:
+        0 only for `pass`.
     """
     try:
-        verdict = ci_verdict(
-            f.github.check_runs(sha),
-            frozenset(read_ci_contexts(repo / CI_CONTEXTS_SOURCE)),
-        )
-    except READ_ERRORS as err:
+        contexts = frozenset(read_ci_contexts(repo / CI_CONTEXTS_SOURCE))
+    except ReadError as err:
         error(f"ci-verdict {sha}: {err}")
         return FAILED
-    print(f"sha={sha} ci={verdict}")
-    return OK if verdict is CIVerdict.PASS else FAILED
+    deadline = clock() + CI_WAIT_S
+    progress = OnChange(partial(print, flush=True))
+    while True:
+        try:
+            verdict = ci_verdict(f.github.check_runs(sha), contexts)
+            line = f"sha={sha} ci={verdict}"
+        except READ_ERRORS as err:
+            verdict = CIVerdict.PENDING
+            line = f"::warning::ci-verdict {sha}: {err}; reading it again"
+        progress(line)
+        if verdict is not CIVerdict.PENDING:
+            return OK if verdict is CIVerdict.PASS else FAILED
+        if clock() >= deadline:
+            error(f"ci-verdict {sha}: no verdict after {CI_WAIT_S // 60} minutes")
+            return FAILED
+        sleep(CI_POLL_S)

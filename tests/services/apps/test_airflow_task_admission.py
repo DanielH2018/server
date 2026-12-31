@@ -115,7 +115,7 @@ def _refused(operation: str, pod: dict | None, old: dict | None) -> list[str]:
 
 
 def test_every_pod_a_dag_asks_for_is_admitted(overrides: dict[str, list[dict]]) -> None:
-    assert {"ha_daily_rollup", "sports_dbt", "nfl_pbp"} <= overrides.keys()
+    assert {"github_daily_rollup", "sports_dbt", "nfl_pbp"} <= overrides.keys()
     assert all(overrides.values()), overrides
     for dag, tasks in overrides.items():
         for override in tasks:
@@ -137,7 +137,7 @@ def test_the_binding_refuses_what_the_policy_names() -> None:
     }
 
 
-def test_only_the_home_assistant_load_reads_its_token(
+def test_only_the_github_load_reads_its_token(
     overrides: dict[str, list[dict]],
 ) -> None:
     holders = [
@@ -145,12 +145,13 @@ def test_only_the_home_assistant_load_reads_its_token(
         for dag, tasks in overrides.items()
         for override in tasks
         if any(
-            entry.get("valueFrom", {}).get("secretKeyRef", {}).get("key") == "HA_TOKEN"
+            entry.get("valueFrom", {}).get("secretKeyRef", {}).get("key")
+            == "GITHUB_TOKEN"
             for entry in _merged(override)["spec"]["containers"][0]["env"]
         )
     ]
 
-    assert holders == ["ha_daily_rollup"]
+    assert holders == ["github_daily_rollup"]
 
 
 def test_the_scheduler_cannot_relabel_a_pod_in_either_direction() -> None:

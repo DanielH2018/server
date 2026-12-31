@@ -61,14 +61,9 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   daniel-box's and daniel-server's host packages both list the component. The script writes a `mktemp` file in the same directory,
   sets it to 0644 and moves it over `claude_cgroup.prom`, so the collector never reads a
   partial file.
-- **Alertmanager pages on it.** The `ClaudeCgroup*` rules in
-  `k8s/roles/observability/files/rules/hosts.yaml` read the series, and
-  `ClaudeCgroupNotReporting` fires when an expected cgroup stops reporting while the scrape is
-  up. It pairs each host with the cgroups that host must report, and expects `claude-rc` only on
-  a host that runs the RC unit. A writer that stops on one node therefore pages while the other
-  node still reports, and so does a file that is missing or malformed on one host.
-  `tests/services/alert_rules/test_host_check_rule_literals.py::test_the_cgroup_pairs_follow_the_inventory`
-  holds the pairs to the hosts whose package lists `claude-code` and to their RC toggle, and
+- **Alertmanager reads it.** The `ClaudeCgroup*` rules in
+  `k8s/roles/observability/files/rules/hosts.yaml` read the series, and `HostMetricsFileOld`
+  in the same file warns when the file has not been rewritten for 10 minutes.
   `tests/services/alert_rules/test_claude_cgroup_consumers_agree_with_the_writer.py` holds the
   rules' selectors to the series the writer emits.
 - **The sidecar producer: `iscsi-sessions.prom`.** The `iscsi-sessions` container

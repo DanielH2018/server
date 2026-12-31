@@ -1,19 +1,19 @@
 """Guards `netpol_from:`, the caller list a containers_list entry declares for its fence.
 
-Two templates render the same key. netpol-baseline's `callers` builder loops over
-every entry carrying it, and a role that must carry its own fence (sonarr, radarr, prowlarr,
-qbittorrent, headlamp) renders it from its own template while its entry sets `netpol_role_owned: true`.
+netpol-baseline's `callers` builder renders the fence of every entry carrying the key. For an
+entry that sets `netpol_role_owned: true` (sonarr, radarr, prowlarr, qbittorrent, headlamp), the
+renderer ships the fence with the role instead (`scripts/renderer/builders/role.py:CALLER_FENCES`).
 The fence selects the pod labelled with the entry's name and takes that name. A sub-workload with
 no entry of its own is a `netpol_fences: [{app, port, from}]` item on its role's entry, rendered by
-the same template (freshrss -> freshrss-feed-cache), as is the fence of an entry with no `port`
+the same builder (freshrss -> freshrss-feed-cache), as is the fence of an entry with no `port`
 (mosquitto), unless the item sets `role_owned: true` and
-its role renders it (authelia -> authelia-redis). Forgetting the `netpol_role_owned`
+ships with its role (authelia -> authelia-redis). Forgetting the `netpol_role_owned`
 flag renders one NetworkPolicy name from two roles, and whichever role deploys last silently
 wins. Rendering neither leaves the service with no caller fence, and every listed caller is
 denied by the baseline.
 
-Asserted against the RENDERED manifests, because the loop's filter and the macro are both
-Jinja: a text scan of the inventory says what was declared, not what renders.
+Asserted against the RENDERED manifests: a text scan of the inventory says what was declared,
+not what renders.
 
 Run: uv run pytest tests/k8s/edge/test_netpol_from.py
 """
@@ -28,10 +28,9 @@ from lib.json_types import as_object
 from lib.render_guard import load_yaml
 from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import PRECHECK, VERIFY
-from renderer import shadow_diff
 from renderer.renderer_lib import cluster
-from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.ordering import ships_jobs
+from renderer.template_filters.secret_stubs import stub_vars
 
 KNOWN_FENCES = {
     "crowdsec": "netpol-baseline",
@@ -58,11 +57,8 @@ HOMEPAGE_WIDGET_FENCES = frozenset({"karma", "ical-proxy"})
 
 
 @pytest.fixture(scope="module")
-def verify_pod_labels(tmp_path_factory) -> set[str]:
+def verify_pod_labels() -> set[str]:
     """The `app` label of every verify or precheck Job a role ships, as Flux receives it."""
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    stubs = load_stubs(path)
     labels = set()
     roles = {
         role.name
@@ -70,7 +66,7 @@ def verify_pod_labels(tmp_path_factory) -> set[str]:
         if any(ships_jobs(role.name, kind) for kind in (VERIFY, PRECHECK))
     }
     for role in sorted(roles):
-        rendered = cluster.render_tag(role, stubs)
+        rendered = cluster.render_tag(role, stub_vars())
         for name, text in [
             *rendered.kinds.get(VERIFY, {}).items(),
             *rendered.kinds.get(PRECHECK, {}).items(),

@@ -58,7 +58,7 @@ def _left(candidates: list[Candidate]) -> set[int]:
     rows, stamps = [], {}
     for i, c in enumerate(candidates):
         target = B2_TARGET if c.on_b2 else R2_TARGET
-        rows.append(f"{i}\thomelab\tpvc-{i}\t1\t1\t{target}\t1\tbackup-{i}\t{c.size}")
+        rows.append(f"{i}\thomelab\tpvc-{i}\t1\t1\t{target}\tbackup-{i}\t{c.size}")
         for key, epoch in (("attempts", c.attempted), ("success", c.succeeded)):
             if epoch is not None:
                 stamps[f"{key}.{i}"] = str(epoch)

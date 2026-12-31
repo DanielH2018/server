@@ -16,8 +16,15 @@ Docker, so a Compose file deploys nothing. A service for the Pi is a component u
 ```bash
 uv run python scripts/dev/new_k8s_service.py <name> \
     --image <repo:tag@sha256:digest> --port <port> --uid <the image's own uid> \
-    [--authelia one_factor|two_factor | --auth-exempt REASON] [--no-route] [--strategy Recreate]
+    (--public | --home-only | --no-route) \
+    [--authelia one_factor|two_factor | --auth-exempt REASON] [--strategy Recreate]
 ```
+
+**Ask the operator who reaches the service: public, or home network only.** The scaffolder has no
+default and stops without an answer. `--public` routes the `.local.` name and the public one.
+`--home-only` writes `public_route: false` on the entry, which renders the `.local.` name alone, and
+remote use then goes through WireGuard. `--no-route` is for a service with no web page. An entry
+written by hand stays public unless it sets `public_route: false`.
 
 That appends the `containers_list` entry and writes `builder.py`, whose `manifests(ctx)`
 returns the role's Deployment and the Service and routes of its entry
@@ -148,7 +155,7 @@ the sources it reads.
 
 ## 2. The inventory entry — ordering is automatic, position is not
 
-An entry carries only the keys `scripts/lib/container_entry.py:SERVICE_ENTRY` names, each
+An entry carries only the keys `scripts/lib/container_entry.py:service_model` names, each
 with its type. A key the model lacks fails the render with the key's name, so a new entry key
 gets a line in that model in the same change.
 
@@ -156,18 +163,20 @@ The scaffolder appends the entry to `containers_list` in
 `k8s/services.yml`, at the end
 of the list but ahead of netpol-baseline. **The entry is born owned by Flux**, because Flux
 applies every k8s entry, and no `owner` key marks it. netpol-baseline is ordered after every other entry, because it
-is in `K8S_APPLIES_LAST`. Otherwise, where in the list doesn't matter: the renderer toposorts
-on `build_k8s_dep_map` / `toposort_containers` (`scripts/renderer/template_filters/toposort.py`), and
-three edges are derived automatically —
+is in `K8S_APPLIES_LAST`. Otherwise, where in the list doesn't matter: Flux applies each
+service after the ones it depends on, and the renderer derives three edges
+(`scripts/renderer/renderer_lib/ordering.py`) —
 
-- a routed entry — one carrying a `hostname` — gets an edge onto `traefik`, as does a role
-  whose own templates render a Traefik CRD without declaring a host,
+- a role that renders a `traefik.io/` object, such as its IngressRoute, gets an edge onto
+  `traefik`,
 - a gated entry, one with a `hostname` and no `auth_exempt`, gets one onto `authelia`, and
 - each `K8S_APPLIES_LAST` role gets one onto the new entry.
 
-If the new entry needs an ordering constraint no template carries — crowdsec before traefik,
+If the new entry needs any other ordering constraint — crowdsec before traefik,
 sonarr and radarr before configarr, dri-device-plugin before jellyfin — declare it
 with `depends_on: [<name>]` on the entry rather than moving it in the list.
+
+A routed entry answers on the public domain unless it carries `public_route: false`.
 
 **A claim needs a backup choice on the entry.** `backup_claims` is a daily copy of a
 home-critical entry's volume, `r2_backup_claims` a daily copy for an untiered entry whose data

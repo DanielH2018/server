@@ -349,8 +349,8 @@ The session reads third-party text: release notes, changelogs and PR bodies. It 
   `claude_worktree` and hooks, the pinned Python and Claude Code, and
   `/var/lib/renovate-agent-clone` is the clone at `origin/master` the session works in. The
   controller owns both, and the session reads them through its group and cannot write them, so
-  a session cannot change its own guard or leave a file for the next run. `renovate-agent-setup`
-  refreshes both as the controller before each run, only while no run holds the lock, then
+  a session cannot change its own guard or leave a file for the next run. `renovate-agent-setup`,
+  through `hosts/lib/session-toolchain`, refreshes both as the controller before each run, only while no run holds the lock, then
   regroups them as root with `chgrp -R -h`, which follows no link. The session unit names the
   clone safe through `GIT_CONFIG_*`, because git refuses a repository another user owns. The
   run record is in the controller's home, which carries the set-group-ID bit and group
@@ -628,8 +628,9 @@ keep that marker reachable:
 - **Read the branch as well as the title.** Renovate titles a single-dependency group
   `Update <dep> …` and drops the group name, so the marker can survive in the branch alone,
   slugified as `k8s_autodeploy-false`. The prompt therefore reads `headRefName` beside the title.
-- **Every rule carrying the marker sets `groupSingleUpdates: true`**, which applies the group's
-  `commitMessageTopic` to a one-dependency branch too and so puts the marker in its title.
+- **The shared `(manual` rule in `renovate.json` sets `groupSingleUpdates: true`** on every group
+  whose name carries the marker. It applies the group's `commitMessageTopic` to a one-dependency
+  branch too, and so puts the marker in its title.
   `tests/deploy/test_renovate_denylist_marker_reaches_the_pr_title.py` holds it.
 
 ## Why it works this way

@@ -4,10 +4,9 @@
 # config drop-in and the `ExecStart` lines, and the installer's unit still carries every flag.
 #
 # The package ships the files and applies nothing. Each file k3s reads at startup carries
-# `activate: manual:k3s.service`, which puts it in the hash homelab-k3s-restart takes
-# (hosts/components/k3s-restart). The first window after an install that changes the hash
-# therefore restarts k3s once, behind the gates, and the host package marks k3s.service
-# `windowed` so reconcile never restarts it. A path k3s does not read at startup (logrotate,
+# `activate: manual:k3s.service`, and the host package marks k3s.service `windowed`, so reconcile
+# never restarts it. A change goes live at k3s's next start: the Sunday reboot, a SUC upgrade, or a
+# hand restart. A path k3s does not read at startup (logrotate,
 # tmpfiles.d, the CoreDNS marker) carries no k3s activation; the renderer gives the tmpfiles.d
 # file the `tmpfiles` action, which never touches k3s.
 #
@@ -20,7 +19,7 @@
 # template through `component: k3s-server`. `k3s-host-dns` holds the resolver.
 #
 # The wifi fallback's copy in /etc/netplan has no owner in dpkg, so emptying `k3s_node_wifi_link`
-# is the way back: the next package retires both copies.
+# is the way back: the next package removes the copy.
 #
 # Both netplan files carry `manual:systemd-networkd.service`: `netplan apply` reconfigures the link
 # an SSH session rides on, so a change goes live at the next boot.
@@ -135,8 +134,6 @@ defaults:
   #                      plaintext Secret to R2. Secrets written before the flag stay plaintext
   #                      until `k3s secrets-encrypt rotate-keys` rewrites them: docs/deploy/host-packages.md,
   #                      *Rebuilding daniel-box*, has that check.
-  #   etcd-expose-metrics  gated on the single switch in k8s/vars.yml, which the
-  #                      Prometheus etcd scrape job also reads.
   #   kube-apiserver-arg the audit flags above, then the authentication config. That file
   #                      configures the JWT authenticator, which is mutually exclusive with the
   #                      --oidc-* flags: passing both makes the API server refuse to start.
@@ -176,7 +173,8 @@ defaults:
       - system-reserved=memory=7Gi
       - seccomp-default=true
     secrets-encryption: true
-    etcd-expose-metrics: "{{ k3s_etcd_expose_metrics }}"
+    # DECIDED: etcd-expose-metrics stays unset. It opens an unauthenticated :2381, and the
+    # `EtcdDBNearQuota` rule reads the database size without it.
     kube-apiserver-arg: "{{ (k3s_server_audit_args if k3s_audit_log_enabled else []) + ['authentication-config=' ~ k3s_authentication_config_path] }}"
     kube-controller-manager-arg: "{{ k3s_leader_election_args }}"
     kube-scheduler-arg: "{{ k3s_leader_election_args }}"
@@ -285,8 +283,7 @@ checks:
   kubelet-shutdown-lock:
     timer: homelab-kubelet-shutdown-lock.timer
     on_calendar: "*:0/5"
-    own_rule: KubeletShutdownLockMissing
-    about: Reads whether kubelet holds its shutdown lock.
+    about: The next shutdown skips the pod drain and can damage volumes. Restart the node's k3s unit.
   # Three runs, because a node cut off from the gateway must page fast.
   wired-gateway:
     timer: homelab-wired-gateway.timer
@@ -295,13 +292,15 @@ checks:
     own_rule: WiredGatewayUnreachable
     about: Reads whether the gateway answers over the wired link.
 legacy:
-  # Emptying a link is the way back from the pin or fallback: the next package drops the file and
-  # this retires any left copy.
-  - {path: /etc/netplan/90-homelab-static-address.yaml, when: "k3s_node_static_link | length == 0"}
-  - {path: /etc/sysctl.d/90-homelab-static-link.conf, when: "k3s_node_static_link | length == 0"}
-  # Both copies of the wifi credentials.
+  # What the retired homelab-k3s-restart job left.
+  - {path: /var/lib/node-exporter-textfile/homelab_k3s_restart.prom}
+  - {path: /var/lib/homelab-k3s-restart/applied.sha256}
+  - {path: /var/lib/homelab-k3s-restart/attempt.sha256}
+  - {path: /var/lib/homelab-k3s-restart/failed.sha256}
+  - {path: /var/lib/homelab-k3s-restart/last_success}
+  - {path: /var/lib/homelab-k3s-restart}
+  # dpkg owns no copy in /etc/netplan, because `homelab-netplan-wifi` writes it.
   - {path: /etc/netplan/80-homelab-wifi-fallback.yaml, when: "k3s_node_wifi_link | length == 0"}
-  - {path: /var/lib/homelab-secrets/netplan/80-homelab-wifi-fallback.yaml, when: "k3s_node_wifi_link | length == 0"}
 lines:
   # zsh does not read /etc/profile.d; zshenv is the one file every invocation reads.
   # `depends: zsh` installs it first, since the arm would create a missing /etc/zsh 0700.
@@ -314,12 +313,12 @@ lines:
 # Join rules from each agent. `keep`: no revert or floor deletes one, as the node leaves the cluster
 # without them.
 # The live rules carry no comment, so the arm adopts each by appending it again.
+# 7946 is MetalLB's memberlist gossip.
 ufw:
   rules:
     - {id: k3s-join-apiserver, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 6443 proto tcp", keep: true}
     - {id: k3s-join-vxlan, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 8472 proto udp", keep: true}
     - {id: k3s-join-kubelet, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 10250 proto tcp", keep: true}
-    - {id: k3s-join-node-exporter, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 9100 proto tcp", keep: true}
     - {id: k3s-join-memberlist-tcp, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 7946 proto tcp", keep: true}
     - {id: k3s-join-memberlist-udp, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 7946 proto udp", keep: true}
     # daniel-pi5 runs no Prometheus and no MetalLB speaker, because its taint keeps both off.
@@ -330,7 +329,6 @@ ufw:
     - {id: k3s-join-wifi-apiserver, spec: "allow from {{ hosts['daniel-server'].k3s_node_wifi_standby_address }} to any port 6443 proto tcp", when: "hosts['daniel-server'].k3s_node_wifi_standby_address | default('') | length > 0"}
     - {id: k3s-join-wifi-vxlan, spec: "allow from {{ hosts['daniel-server'].k3s_node_wifi_standby_address }} to any port 8472 proto udp", when: "hosts['daniel-server'].k3s_node_wifi_standby_address | default('') | length > 0"}
     - {id: k3s-join-wifi-kubelet, spec: "allow from {{ hosts['daniel-server'].k3s_node_wifi_standby_address }} to any port 10250 proto tcp", when: "hosts['daniel-server'].k3s_node_wifi_standby_address | default('') | length > 0"}
-    - {id: k3s-join-wifi-node-exporter, spec: "allow from {{ hosts['daniel-server'].k3s_node_wifi_standby_address }} to any port 9100 proto tcp", when: "hosts['daniel-server'].k3s_node_wifi_standby_address | default('') | length > 0"}
     - {id: k3s-join-wifi-memberlist-tcp, spec: "allow from {{ hosts['daniel-server'].k3s_node_wifi_standby_address }} to any port 7946 proto tcp", when: "hosts['daniel-server'].k3s_node_wifi_standby_address | default('') | length > 0"}
     - {id: k3s-join-wifi-memberlist-udp, spec: "allow from {{ hosts['daniel-server'].k3s_node_wifi_standby_address }} to any port 7946 proto udp", when: "hosts['daniel-server'].k3s_node_wifi_standby_address | default('') | length > 0"}
     - {id: k3s-join-pi5-wifi-apiserver, spec: "allow from {{ hosts['daniel-pi5'].k3s_node_wifi_standby_address }} to any port 6443 proto tcp", when: "hosts['daniel-pi5'].k3s_node_wifi_standby_address | default('') | length > 0"}

@@ -320,6 +320,20 @@ def test_a_queued_episode_whose_run_crashed_is_not_started_again(tmp_path) -> No
     assert len(started) == 1
 
 
+def test_an_episode_whose_start_systemd_refused_is_started_by_the_next_poll(
+    tmp_path,
+) -> None:
+    config = write_config(tmp_path, "armed")
+    started = []
+    memory = falls("Memory")
+    read = reads([], memory, memory, memory)
+    poll_once(config, read, started)
+    assert poll_once(config, read, started, accept=False) == 1
+    assert poll_once(config, read, started) == 0
+    assert poll_once(config, read, started) == 0
+    assert started == ["20261015t1830-alert-memory"] * 2
+
+
 def test_alerts_after_a_prometheus_restart_are_not_new_falls() -> None:
     alert = {
         "alert:TargetDown:sonarr": {"source": "alertmanager", "monitor": "TargetDown"}

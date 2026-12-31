@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import jinja2
 import pytest
 from _netpol_baseline_render import TAG, env_of, verify_docs
-from _role_copy import only_job
+from _role_copy import manifest_docs, only_job, render_role
 
 import netpol_baseline_verify as verify
 from lib import yaml_fast
@@ -29,7 +29,7 @@ from lib.guard_jinja_env import make_env, register_ansible_filters
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer.renderer_lib import cluster
-from renderer.shadow_diff import stub_vars
+from renderer.template_filters.secret_stubs import stub_vars
 
 DEFAULTS = K8S_ROLES / TAG / "defaults" / "main.yml"
 LEVER = re.compile(r"^netpol_baseline_(?:\w+_)?enforced$")
@@ -83,6 +83,37 @@ def test_the_rendered_levers_are_clean():
 )
 def test_a_mistyped_lever_is_flagged(lever, value):
     assert lever_problems(_context({lever: value})) == [lever]
+
+
+@pytest.mark.parametrize(
+    ("lever", "namespace", "name", "exempt"),
+    [
+        (
+            "netpol_baseline_enforced",
+            "homelab",
+            "baseline-ingress",
+            "netpol_baseline_exempt_workloads",
+        ),
+        (
+            "netpol_baseline_obs_enforced",
+            "observability",
+            "netpol-baseline-observability",
+            "netpol_baseline_obs_exempt_workloads",
+        ),
+    ],
+)
+def test_a_lever_that_is_off_opens_every_pod_this_role_fences(
+    lever, namespace, name, exempt
+):
+    """The open baseline covers a fenced pod only while the pod is not exempt from it."""
+    policies = {
+        doc["metadata"]["name"]: doc["spec"]
+        for doc in manifest_docs(render_role(TAG, {lever: False}).files)
+        if doc["metadata"].get("namespace") == namespace
+    }
+    assert policies.pop(name)["ingress"] == [{}]
+    fenced = {spec["podSelector"]["matchLabels"]["app"] for spec in policies.values()}
+    assert fenced and not fenced & set(_context()[exempt])
 
 
 HOMELAB = {

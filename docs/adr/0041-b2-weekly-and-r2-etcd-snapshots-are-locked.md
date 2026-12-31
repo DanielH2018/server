@@ -127,22 +127,22 @@ posts to Discord, and the `b2-retention` host check on daniel-box goes stale unt
 settings until 2026-12-30. It went because B2 cannot switch a bucket's file lock off again, and the
 sweep reads the same record with the same key.
 
-monitor-bridge's `r2_etcd_lock` row
-(`k8s/roles/monitor-bridge/files/checks/r2.py:check_r2_etcd_lock`) proves the R2 rule by its effect
-once a day. R2's S3 API implements no lock operation, so the cluster's R2 key can neither read nor
+The daily etcd check on daniel-box
+(`hosts/components/k3s-host-checks/templates/etcd-token-drift.sh.j2`) proves the R2 rule by its
+effect once a day. R2's S3 API implements no lock operation, so the cluster's R2 key can neither read nor
 change a rule. Reading one takes a Cloudflare API token, and Cloudflare scopes the permission that
 reads lock rules only to a whole account, never to one bucket. The operator ruled on 2026-11-23 for
 a canary written with the R2 key the cluster already holds, over giving a pod or host an
-account-wide token. Each day the row uploads a zero-byte `etcd-snapshots/lock-canary-<date>` and
-tries to delete an earlier canary that is younger than the lock. R2's 409
-`ObjectLockedByBucketPolicy` passes the row, and a delete that succeeds fails it. The row then
-deletes the canaries older than 7 days, and a refusal there fails it too. It pages a warning,
-`R2EtcdLockNotHolding`.
+account-wide token. Each day the check uploads the zero-byte `etcd-snapshots/lock-canary`, and
+deletes it when R2 accepts the upload. R2's 409 `ObjectLockedByBucketPolicy` on either request
+passes the check, and a delete that succeeds fails it. After a refused upload the check reads the
+object's age. A lock still on an object older than 8 days, the rule's 7 and one more, fails the
+check, and an age it cannot read writes no verdict. It writes `etcd-snapshot-lock`, a warning.
 
 ## Consequences
 
 **A new block is unlocked until the next sweep.** Nothing locks a version at upload, so a block is
-open to deletion from its upload until the next 07:30 UTC sweep, up to one day. A deletion in that
+open to deletion from its upload until the next 08:45 UTC sweep, up to one day. A deletion in that
 window removes nothing for good: Longhorn's delete only writes a hide marker, and the lifecycle rule
 keeps a hidden version for 7 days.
 
@@ -193,19 +193,16 @@ Locking it waits on a Longhorn prune that tolerates a refused delete.
 retention must never be added to it, because that fails every weekly backup; the daily sweep
 fails if one appears.
 
-**The R2 canary sees a missing or lengthened rule, not a widened one.** A deleted or disabled rule
-fails the `r2_etcd_lock` row within a day, and so does a lock over the prefix that outlasts 7 days.
-A rule widened over `longhorn/` passes it, because the canary writes only under `etcd-snapshots/`.
-Such a rule makes every daily Longhorn prune retry against a 409, and the `r2_usage` row notices
-only once the retries have spent most of the month's operations.
+**The R2 canary sees a missing or lengthened rule, not a widened or a shortened one.** A deleted
+or disabled rule fails the `etcd-snapshot-lock` check within a day. A lock over the prefix that
+outlasts 7 days fails it from the canary's ninth day. A rule shortened below 7 days passes. A rule
+widened over `longhorn/` passes too, because the canary writes only under `etcd-snapshots/`. Such a
+rule makes every daily Longhorn prune retry against a 409, and the `r2_usage` row notices only once
+the retries have spent most of the month's operations.
 
-**monitor-bridge holds the R2 write key and writes to the backup bucket.** The canary needs the key
-Longhorn and k3s write with, which can also delete the unlocked `longhorn/` daily tier. A leaked
-monitor-bridge credential therefore reaches every R2 object the lock does not cover. The operator
-accepted this over an account-wide Cloudflare token, which could read and change every bucket's
-rules. Each canary is zero bytes, because k3s lists every non-empty object under `etcd-snapshots/`
-as a ready snapshot, and a non-empty canary would hide a stale snapshot from backup health's
-check 12. No canary name matches `offbox-*`, so k3s's retention never counts one.
+**The canary is zero bytes.** k3s lists every non-empty object under `etcd-snapshots/` as a ready
+snapshot, and a non-empty canary would hide a stale snapshot from backup health's check 12. Its
+name does not match `offbox-*`, so k3s's retention never counts it.
 
 **A B2 setting that departs from this record fires a warning.** A warning that holds for 48 hours
 escalates to a page through `WarningUnresolved`.
@@ -213,6 +210,9 @@ escalates to a page through `WarningUnresolved`.
 ## Governs
 
 No single line. The settings live in the two buckets, outside the tree. The daily sweep judges the
-B2 ones and the `r2_etcd_lock` row proves the R2 one.
+B2 ones and the daily etcd check proves the R2 one.
 `scripts/backup/tests/test_b2_extend_retention.py` holds the sweep to this record, and
-`k8s/roles/monitor-bridge/tests/check_bodies/test_check_bucket_locks.py` holds the R2 row to it.
+`hosts/tests/k3s/test_etcd_daily_check.py` holds the R2 test to it. The script's `LOCK_DAYS` is
+the rule's age, and the same test holds it to the `--retention-days` of *Step 3* in
+[the backup tiering page](background/longhorn-backup-tiering.md). Nothing reads the live rule, so
+a change to the rule changes that command and `LOCK_DAYS` with it.

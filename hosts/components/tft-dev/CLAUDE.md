@@ -10,9 +10,7 @@ to it, LAN-only.
 
 `tft dev` does no authentication. Two gates stand in front of it:
 
-- ufw admits `tft_dev_port` from the pod CIDR and both node IPs only, because flannel
-  masquerades pod-to-LAN traffic to the sending node. The `ufw:` rules in `component.yml`
-  declare them.
+- ufw opens `tft_dev_port` to no LAN client: `component.yml` declares no allow for it.
 - Authelia `one_factor` gates `tft-dev.local`, and `public_route: false` on the `tft-dev`
   entry in `k8s/services.yml` renders no public name.
 

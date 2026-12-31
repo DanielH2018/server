@@ -97,6 +97,14 @@ def test_audit_verdict_reads_down_on_a_row_whose_tier_has_no_cadence():
     assert sr.cmd_audit(_audit_verdict_args(), tools) == 1
 
 
+@pytest.mark.parametrize("gate", ["--check", "--verdict"])
+def test_a_row_with_a_cadence_and_no_date_fails_the_audit(gate, capsys):
+    row = {"entries": {"new_password": {"tier": "external", "last_rotated": None}}}
+    tools, _ = build_tools(Fakes(registry=row, names=["new_password"]))
+    assert sr.main(["audit", gate], tools) == 1
+    assert "1 row(s) with no date: new_password" in capsys.readouterr().out
+
+
 # record: the carry-over
 
 

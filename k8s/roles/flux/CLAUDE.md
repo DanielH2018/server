@@ -154,9 +154,9 @@ a new break-glass public key in the builder's `secret.yaml` or a rotation of the
 
 **Each controller's memory request covers its peak working set.** `flux_controller_resources`
 (`k8s/roles/flux/defaults/main.yml:flux_controller_resources`) raises upstream's 64Mi, and the
-memory limit stays at 1Gi. The kubelet ranks pods for eviction by working set over request.
-*Flux controller memory, measured* in `docs/deploy/flux-deploy-plane.md` has the peaks the
-requests are sized to.
+memory limit stays at 1Gi. When a node runs out of memory, the kernel spares a pod with a
+larger request longer. *Flux controller memory, measured* in
+`docs/deploy/flux-deploy-plane.md` has the peaks the requests are sized to.
 
 **kustomize-controller's CPU limit goes with its short `--requeue-dependency`.** Each requeue
 costs CPU, so `flux_controller_resources` raises its limit to 2 CPUs. Never lower the limit
@@ -176,6 +176,11 @@ statuses. `docs/deploy/flux-deploy-plane.md` describes each object.
   OCIRepositories move off `oci://ghcr.io/danielh2018/homelab-manifests`, `prod` and
   `last-good`, or the `promote` signer, because a broken source cuts Flux off from the commit
   that would fix it.
+- **The API server refuses an older bundle.** `k8s/roles/flux/builder.py:source_guard` writes the
+  policy into `admission-policy.yaml`, a deferred file too, and compares the position that
+  `promote.yml`'s `publish` stamps
+  (`tests/k8s/flux/test_flux_source_guard.py::test_an_older_bundle_is_refused`). Its way out is
+  in `docs/deploy/flux-deploy-plane.md`, *An older bundle is refused*.
 - **The signer identity is pinned twice.** `flux_signer_subject` and `flux_signer_issuer` are
   the regular expressions the OCIRepository matches, and `scripts/deploy_tools/forge.py` holds
   the same identity for `promote.py`'s `cosign verify`.

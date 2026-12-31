@@ -13,6 +13,9 @@ changes, and an unset variable would take that change silently through a Renovat
   timeout, so a broker value that differs only misstates the cap.
 - **The `N8N_RUNNERS_ENABLED` warning 2.41.6 adds is cleared**: the variable is not set.
 
+The runner config also carries what n8n's own runner config carries and a default would get
+wrong: the household's time zone, and no Node web storage.
+
 Run: uv run pytest tests/services/apps/test_n8n_deprecated_defaults_are_pinned.py
 """
 
@@ -82,3 +85,22 @@ def test_broker_and_runners_hold_one_task_timeout():
     broker = _env("n8n")["N8N_RUNNERS_TASK_TIMEOUT"]
     runners = _env("n8n-runners")["N8N_RUNNERS_TASK_TIMEOUT"]
     assert broker == runners == "60"
+
+
+def _runner(kind: str) -> dict:
+    config = json.loads(render_role_template("n8n", "config/n8n-task-runners.json.j2"))
+    (runner,) = [r for r in config["task-runners"] if r["runner-type"] == kind]
+    return runner
+
+
+def test_code_steps_run_in_the_zone_n8n_runs_in():
+    app, runners = _env("n8n"), _env("n8n-runners")
+    assert runners["GENERIC_TIMEZONE"] == app["GENERIC_TIMEZONE"]
+    assert runners["TZ"] == app["TZ"]
+    assert "GENERIC_TIMEZONE" in _runner("javascript")["allowed-env"]
+
+
+def test_the_javascript_runner_starts_without_node_web_storage():
+    args = _runner("javascript")["args"]
+    script = next(i for i, arg in enumerate(args) if arg.endswith("/start.js"))
+    assert "--no-experimental-webstorage" in args[:script]

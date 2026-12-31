@@ -5,11 +5,15 @@ Usage::
 
     uv run python scripts/dev/new_k8s_service.py miniflux \\
         --image ghcr.io/miniflux/miniflux:2.2.16@sha256:<digest> --port 8080 \\
-        --authelia one_factor
+        --home-only --authelia one_factor
 
 `--image` is refused unless it names both a tag and a digest (`repo:tag@sha256:...`): the
 `every-external-image-pin-carries-a-digest` census row refuses a tag alone, and Renovate's
 k8s-defaults manager cannot bump a bare `repo@sha256:...`.
+
+One of `--public`, `--home-only` and `--no-route` is required, so the caller decides who reaches
+the service. `--home-only` writes `public_route: false` on the entry, which renders the `.local.`
+name alone.
 
 A routed service sits behind Authelia at `two_factor` unless `--authelia` names another tier or
 `--auth-exempt` gives the reason it serves without the gate.
@@ -61,7 +65,7 @@ from lib.repo_paths import K8S_ROLES, K8S_SERVICES, REPO
 
 
 from renderer.template_filters.authelia_access import AUTH_TIERS
-from renderer.template_filters.toposort import K8S_APPLIES_LAST
+from renderer.renderer_lib.ordering import K8S_APPLIES_LAST
 
 
 STRATEGIES = ("RollingUpdate", "Recreate")
@@ -101,25 +105,16 @@ def defaults_main(
     prefix = var_prefix(name)
     stance = "true" if autodeploy else "false"
     return f"""---
-# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside the digest
-# (`repo:tag@sha256:...`): a bare `repo@sha256:...` freezes the image with no update signal.
 {prefix}_k8s_image: {image}
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# `lib.k8s_roles.k8s_autodeploy_denylist` raises on a role that declares neither. The reason is what makes the stance reviewable, so replace the text below
-# with the property that actually decides it.
 k8s_autodeploy: {stance}
-k8s_autodeploy_reason: "{reason}"
+k8s_autodeploy_reason: {json.dumps(reason)}
 
 {prefix}_k8s_cpu_limit: "500m"
 {prefix}_k8s_mem_limit: 256Mi
 {prefix}_k8s_cpu_request: "50m"
 {prefix}_k8s_mem_request: 64Mi
 
-# The uid the container runs as, pinned rather than left to the image's named user.
-# `tests/k8s/workloads/test_container_security_context.py::test_every_asserting_container_pins_a_uid`
-# requires it: a pod asserting runAsNonRoot with no runAsUser still passes admission after a
-# tag bump moves that named user to a different uid. Read the image's own uid and set it here.
 {prefix}_k8s_uid: {uid}
 """
 
@@ -240,19 +235,22 @@ def entry_lines(
     route: bool,
     auth_tier: str | None = None,
     auth_exempt: str | None = None,
+    home_only: bool = False,
 ) -> str:
     """The service entry, as the block this script appends to k8s/services.yml.
 
-    Position in the list does not set the deploy order: `scripts/renderer/template_filters/toposort.py`
-    derives the ordering edges from the templates and the entry, and gives each
-    `K8S_APPLIES_LAST` role (netpol-baseline) an edge onto every other entry. An edge no
-    template carries goes in `depends_on:` here, never in the position.
+    Position in the list does not set the deploy order: `scripts/renderer/renderer_lib/ordering.py`
+    derives the edges from the entry and the rendered objects, and gives each
+    `K8S_APPLIES_LAST` role (netpol-baseline) an edge onto every other entry. Any other edge
+    goes in `depends_on:` here, never in the position.
 
     Every entry is Flux's; it carries no `owner` key (H1.9).
     """
     lines = [f"  - name: {name}"]
     if route:
         lines.append(f'    hostname: "{hostname}"')
+    if home_only:
+        lines.append("    public_route: false")
     lines.append(f"    port: {port}")
     if auth_exempt:
         lines.append(f"    auth_exempt: {json.dumps(auth_exempt)}")
@@ -268,7 +266,7 @@ def append_entry(services: Path, entry: str) -> None:
     `containers_list` would otherwise hold an entry written at the end of the file, where it
     parses as a malformed top-level mapping. Appended within the
     list rather than inserted alphabetically because the list's order does not set the deploy
-    order — `scripts/renderer/template_filters/toposort.py` derives that from the entries and templates.
+    order, which `scripts/renderer/renderer_lib/ordering.py` derives.
 
     A `K8S_APPLIES_LAST` entry (netpol-baseline) and the comment block above it stay after the
     new entry, so the list reads in the order the deploy applies. The deploy applies it last
@@ -353,6 +351,23 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--hostname",
         help="route hostname; defaults to the service name. Ignored with --no-route.",
     )
+    reach = parser.add_mutually_exclusive_group(required=True)
+    reach.add_argument(
+        "--public",
+        action="store_true",
+        help="route the service on the home network and on the public domain",
+    )
+    reach.add_argument(
+        "--home-only",
+        action="store_true",
+        help="route the .local name alone: writes public_route: false on the entry",
+    )
+    reach.add_argument(
+        "--no-route",
+        dest="route",
+        action="store_false",
+        help="in-cluster only: write no IngressRoute and no hostname",
+    )
     parser.add_argument(
         "--authelia",
         choices=sorted(AUTH_TIERS),
@@ -363,12 +378,6 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--auth-exempt",
         metavar="REASON",
         help="serve the route without Authelia, and record why in the entry",
-    )
-    parser.add_argument(
-        "--no-route",
-        dest="route",
-        action="store_false",
-        help="in-cluster only: write no IngressRoute and no hostname",
     )
     parser.add_argument(
         "--strategy",
@@ -398,9 +407,6 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--autodeploy-reason",
         default="TODO: the property that decides this stance",
         help="the reason written beside k8s_autodeploy",
-    )
-    parser.add_argument(
-        "--force", action="store_true", help="overwrite an existing role directory"
     )
     args = parser.parse_args(argv)
     args.hostname = args.hostname or args.name
@@ -438,9 +444,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
 
     role = K8S_ROLES / args.name
-    if role.exists() and not args.force:
+    if role.exists():
         print(
-            f"error: {role.relative_to(REPO)} already exists; pass --force to overwrite",
+            f"error: {role.relative_to(REPO)} already exists; to scaffold it again, delete it "
+            f"and its entry in {K8S_SERVICES.relative_to(REPO)} first",
             file=sys.stderr,
         )
         return 1
@@ -470,6 +477,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.route,
             auth_tier=args.authelia,
             auth_exempt=args.auth_exempt,
+            home_only=args.home_only,
         ),
     )
     print(f"appended the containers_list entry to {K8S_SERVICES.relative_to(REPO)}")

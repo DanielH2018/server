@@ -1,7 +1,7 @@
 """daniel-server's Claude subjects ship in its host package.
 
-These tests hold the packaged unit names each unit points at, the units the package leaves
-disabled, and the sudoers grant it installs.
+These tests hold the packaged unit names each unit points at, the units the package enables, and
+the sudoers grant it installs.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_claude_code_component.py
 """
@@ -29,27 +29,16 @@ def manifest(package) -> dict:
     return json.loads(package.files["/usr/lib/homelab/manifest.json"][0])
 
 
-def test_the_remote_control_host_ships_disabled_and_restarts_only_by_hand(
-    package, manifest
-):
-    assert f"{UNITS}/homelab-claude-rc.service" in package.files
-    assert "homelab-claude-rc.service" not in manifest["enable_links"]
-    assert "homelab-claude-rc-restart.timer" not in manifest["enable_links"]
-    assert manifest["units"]["homelab-claude-rc.service"] == {"policy": "manual"}
+def test_the_agents_units_are_enabled(manifest):
     assert {
         "homelab-claude-agent.service",
         "homelab-claude-cgroup-metrics.timer",
         "homelab-claude-clone-sync.timer",
         "homelab-claude-dotfiles-sync.timer",
-        "homelab-rootq.socket",
     } <= set(manifest["enable_links"])
 
 
 def test_each_packaged_unit_names_its_packaged_sibling(package):
-    rc = text(package, f"{UNITS}/homelab-claude-rc.service")
-    assert "\nOnFailure=homelab-claude-rc-alert.service\n" in rc
-    restart = text(package, f"{UNITS}/homelab-claude-rc-restart.service")
-    assert "try-restart homelab-claude-rc.service\n" in restart
     timer = text(package, f"{UNITS}/homelab-claude-cgroup-metrics.timer")
     assert "\nUnit=homelab-claude-cgroup-metrics.service\n" in timer
     for sync in ("clone-sync", "dotfiles-sync"):
@@ -57,7 +46,7 @@ def test_each_packaged_unit_names_its_packaged_sibling(package):
         assert "\nX-HomelabRerun=yes\n" in unit
         assert "OnFailure=" not in unit
         # Observability's host-checks rules read the textfile by its Ansible-era name.
-        assert f"write_check_textfile claude-{sync} 1 " in unit
+        assert f"write_listed_check claude-{sync} 1 " in unit
 
 
 def test_the_agents_worktree_sweep_runs_the_packaged_script_in_its_home_without_the_ping_key(
@@ -70,7 +59,7 @@ def test_the_agents_worktree_sweep_runs_the_packaged_script_in_its_home_without_
     assert "/usr/lib/homelab/worktree-sweep" in package.files
     assert "\nImportCredential=" not in unit
     assert "\nLoadCredential=" not in unit
-    assert "write_check_textfile claude-worktree-sweep 1 " in unit
+    assert "write_listed_check claude-worktree-sweep 1 " in unit
     assert "homelab-claude-worktree-sweep.timer" in manifest["enable_links"]
 
 

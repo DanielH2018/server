@@ -1,7 +1,7 @@
 # traefik — the cluster ingress edge
 
-Traefik terminates TLS. Every routed k8s role depends on it
-(`tests/deploy/test_k8s_toposort.py::test_the_derived_traefik_edge_agrees_with_the_render`),
+Traefik terminates TLS. Every k8s role that renders a Traefik object depends on it
+(`scripts/renderer/tests/bundle/test_renderer_bundle_ordering.py::test_a_tag_that_renders_a_traefik_object_waits_on_traefik`),
 and through it on the `traefik-crds` tag (`k8s/roles/traefik-crds/`) that holds the
 IngressRoute/Middleware CRDs those roles' manifests use.
 
@@ -27,8 +27,8 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
 
 - **Its prerequisites and checks.** The `traefik-crds` tag installs the CRDs, and traefik's
   Kustomization depends on it. `rbac.yaml`, which `builder_lib/rbac.py` writes, carries the RBAC.
-  Observability's `TraefikIngressAddressNotPinned` rule checks the reserved VIP. It carries
-  `verify="true"`, so the soak fails a revision that changes traefik while it fires.
+  Observability's edge self-check probe dials the reserved VIP, at `critical`, so the soak fails
+  a revision that changes traefik while it fails.
 - **The RBAC carries `kustomize.toolkit.fluxcd.io/prune: disabled`** on each watched
   namespace's Role and RoleBinding. There is no ClusterRole. This tag
   prunes, and a pruned grant drops traefik's Secret informers: the edge fails green.

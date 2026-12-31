@@ -1,7 +1,6 @@
 """coredns's manifests: the Corefile ConfigMap, the `kube-dns` Service, the RBAC and the Deployment.
 
-They derive from k3s's `manifests/coredns.yaml` at `k3s_version` (v1.37.2+k3s1), read through
-`gh api` on 2026-10-11, with `%{SYSTEM_DEFAULT_REGISTRY}%` written as the empty string.
+They derive from k3s's `manifests/coredns.yaml` at `k3s_version`, with `%{SYSTEM_DEFAULT_REGISTRY}%` written as the empty string.
 Everything is upstream's except what the fleet guards force. Each difference below reaches the
 cluster at the promote, and the pod-template ones roll the replicas:
 
@@ -12,8 +11,7 @@ cluster at the promote, and the pod-template ones roll the replicas:
   nothing rolls for it.
 - `pod_shell` writes `enableServiceLinks: false`, which upstream lacks.
 - `pod_shell` writes the pod-level `runAsNonRoot: true` and `runAsUser: 65532`. The pinned
-  image declares `USER 65532:65532` (read from the registry's image config for
-  rancher/mirrored-coredns-coredns:1.14.7 on 2026-10-22), so the pod already runs as that
+  image declares `USER 65532:65532`, so the pod already runs as that
   uid. The pin asserts what the image does and refuses a tag whose USER moves.
 - `container_resources` adds `limits.cpu: "1"`, which upstream lacks. Memory and both
   requests are upstream's. test_namespace_resource_defaults.py requires every container to

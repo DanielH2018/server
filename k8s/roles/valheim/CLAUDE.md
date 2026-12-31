@@ -14,19 +14,16 @@
   current Valheim build on every start, so the game runs the newest release either way.
 - **Mods:** BepInEx, with 2 plugins pinned in `defaults/main.yml` — see *Modding* below. The second image is built from `templates/Dockerfile.j2` by the
   promote workflow's `images` job, and holds only the plugin DLLs.
-- **Host:** daniel-box, by a hard `nodeSelector` — a member of the **VIP unit** with traefik,
-  pihole and mosquitto. The pin and the MetalLB L2Advertisement nodeSelector move
-  together or not at all (`k8s/roles/metallb/builder.py:l2_advertisement`).
-- **Ports:** UDP 2456 (game) and 2457 (Steam query) via a LoadBalancer Service,
-  `externalTrafficPolicy: Local`, pinned to the node IP rather than a MetalLB VIP — the
-  router forward has to target a DHCP/ARP-known device.
+- **Host:** daniel-box, by a hard `nodeSelector`. The pin and the ports' `hostIP` read the same
+  variable, `k8s_primary_node`.
+- **Ports:** UDP 2456 (game) and 2457 (Steam query), as hostPorts on daniel-box's LAN address —
+  the router forward has to target a DHCP/ARP-known device. The role renders no Service.
 - **Storage:** two claims on deliberately different backup postures —
   `valheim-config` (`longhorn`, **backed up**) for worlds/lists/prefs, and
   `valheim-server` (`longhorn-nobackup`) for the SteamCMD install. The install claim is 20Gi
   for a game update's transient peak; at 10Gi a game update hit ENOSPC, and
   the `# DECIDED:` block at `valheim_k8s_server_size` in `defaults/main.yml` has the numbers.
-  The `PVCBelowFreeFloor` rule pages while the claim has less than
-  `valheim_k8s_server_update_transient_bytes` (3 GiB) free, whatever its percentage reads.
+  `PVCFull` rings at 85%, which leaves 2.8 GiB of the 20Gi.
 - **Auth:** none possible — a raw UDP game protocol reaches no Traefik, Authelia or CrowdSec
   chain, so the join password is the only access control.
 - `k8s_autodeploy: false` stops Renovate's automerge of the wrapper bump. The Deployment is
@@ -39,8 +36,6 @@
   `valheim-stats` together. The PVCs stay while it is stopped. The first start after a long gap
   runs SteamCMD's update check before the port binds, and the startup probe allows 15 minutes
   for it, inside the Kustomization's `timeout`.
-  The `PVCFreeFloorUnmonitored` alert holds quiet while kube-state-metrics reads zero valheim
-  replicas, because a parked claim has no mounting pod and the kubelet reports no volume stats.
 
 ## Notable
 

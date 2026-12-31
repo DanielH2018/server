@@ -4,6 +4,7 @@ Run: uv run pytest scripts/renderer/tests/host/test_renderer_host_retries.py
 """
 
 import pytest
+from _helpers import REPO
 
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.cluster import RenderRefused
@@ -12,7 +13,9 @@ UNITS = "/usr/lib/systemd/system"
 JOB = "homelab-job.service"
 RERUN = "Type=oneshot\nX-HomelabRerun=yes\n"
 ALERT = "OnFailure=homelab-alert@%n.service\n"
-CHECK = "DEADLINE_S=900\nwrite_check_textfile job 1 x $DEADLINE_S\n"
+CHECK = "write_listed_check job 1 x\n"
+LIB = "/usr/lib/homelab/homelab-check-lib.sh"
+LIB_SOURCE = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
 
 
 def _render(
@@ -23,6 +26,7 @@ def _render(
     schedule: str = "*-*-* 04:00:00",
     severity: str | None = None,
     timed: bool = True,
+    library: bool = False,
     **reasons: dict[str, str],
 ):
     """daniel-pi0's package with one job; `severity` lists a timed one as a check too."""
@@ -51,6 +55,10 @@ def _render(
         "timer.j2": timer,
         "script": script,
     }
+    if library:
+        component["files"].append({"src": "lib", "dst": LIB})
+        sources["lib"] = LIB_SOURCE.read_text()
+        sources["unit"] += f"ExecStartPost=/bin/bash -c 'source {LIB}'\n"
     root = hosts({"components": ["job"]}, {"job": component}, sources)
     return host_mode.render_host("daniel-pi0", root)
 
@@ -66,6 +74,7 @@ def _render(
         ),
         pytest.param({"script": 'recheck_if_down "$STATUS"\n'}, id="bash-recheck"),
         pytest.param({"script": "recheck_if_down(read, up)\n"}, id="python-recheck"),
+        pytest.param({"script": 'finish_check job "$SUCCESS"\n'}, id="bash-finish"),
         pytest.param({"schedule": "*:0/15"}, id="next-run-beats-the-warning"),
         pytest.param(
             {"schedule": "*:0/5", "script": CHECK, "severity": "warning"},
@@ -104,6 +113,10 @@ def test_a_job_with_a_second_reading_is_clean(hosts, job):
             id="recheck-turned-off",
         ),
         pytest.param({"script": "recheck_if_down() {\n"}, id="definition-only"),
+        pytest.param(
+            {"script": 'CHECK_ONCE=1 finish_check job "$SUCCESS"\n'}, id="finish-once"
+        ),
+        pytest.param({"library": True}, id="the-library-itself"),
         pytest.param({"unit": "Type=oneshot\n", "timed": False}, id="untimed-oneshot"),
         pytest.param(
             {"unit": f"{ALERT}{RERUN}"}, id="hooked-job-the-check-leaves-alone"

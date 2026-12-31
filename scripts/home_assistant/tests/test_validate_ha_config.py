@@ -52,6 +52,12 @@ def test_loader_detects_duplicate_keys(tmp_path, files):
         _load(tmp_path / "a.yaml")
 
 
+def test_loader_names_the_line_of_an_unquoted_template_value(tmp_path):
+    _write(tmp_path / "a.yaml", "alias: x\nvalue_template: {{ states('a.b') }}\n")
+    with pytest.raises(HAConfigError, match=r"unhashable key at .*a\.yaml:2"):
+        _load(tmp_path / "a.yaml")
+
+
 def test_loader_missing_include_raises(tmp_path):
     _write(tmp_path / "a.yaml", "x: !include nope.yaml\n")
     with pytest.raises(HAConfigError, match="not found"):

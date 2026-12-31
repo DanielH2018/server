@@ -12,11 +12,9 @@ Read-only homelab diagnostics, allow-listed (no prompt). It resolves a k3s workl
 Service ClusterIP through `kubectl`. Prefer it over curling a hand-copied IP, which goes stale
 when a Service is recreated.
 
-To see every subcommand with a one-line description, run
-`uv run python scripts/diagnostics/probe.py --list`. The list comes from the `REGISTRY` in
-`scripts/diagnostics/probe_lib/subcommands.py`, built on the shared `scripts/lib/cli_registry.py`
-(monitor-bridge's check registry,
-in that role's `files/registry.py`, uses the same shape).
+To see how to type each subcommand and what it answers, run
+`uv run python scripts/diagnostics/probe.py --list`
+(`scripts/diagnostics/probe_lib/subcommands.py:list_lines`).
 
 Each subcommand declares itself once, as a `scripts/diagnostics/probe_lib/cli_parser.py:Subcommand`
 in the `probe_lib` module that backs it. The declaration holds the name, the `--list` summary,
@@ -55,9 +53,9 @@ only the nested subcommands `scripts/diagnostics/probe_lib/ha.py:VERDICT_HA_SUBC
 `scripts/diagnostics/tests/probe_landing/test_probe_registry.py` checks that every `probe_lib`
 module with a `run_*`/`main` entry point is registered.
 
-### Measurements and invariant checks: `usage`, `vip-placement`, `readonly-rbac`, `stray-claims`
+### Measurements and invariant checks: `usage`, `vip-placement`, `stray-claims`
 
-Four subcommands turn a fact an operator once had to remember into one they can re-derive. Each
+Three subcommands turn a fact an operator once had to remember into one they can re-derive. Each
 has its own test under `scripts/diagnostics/tests/`.
 
 - **`usage [--all]`** prints four tables from Prometheus and the live IngressRoutes
@@ -82,10 +80,6 @@ has its own test under `scripts/diagnostics/tests/`.
   that announces it (`probe_lib/vip_placement.py`). Host probes stay green through that
   blackout, which is why it exists. It also exits 1 naming any of those Services that holds a
   node port, which the render cannot show. A read that came back empty exits 75.
-- **`readonly-rbac`** asks live RBAC whether the SA plain `kubectl` runs as still refuses
-  `get`/`list` on Secrets and `create`/`delete` on pods, and exits 1 naming any verb it gained
-  (`probe_lib/readonly_rbac.py`). A refused control verb exits 75, because then the denials
-  prove nothing. A verb that got no `yes` or `no` exits 75 too.
 - **`stray-claims`** exits 1 naming each live PersistentVolumeClaim that no role renders,
   such as a claim a retired role left Bound (`probe_lib/stray_claims.py`). It renders every
   k8s tag and lists the claims with one `kubectl get pvc`. A claim a role creates at run
@@ -221,7 +215,9 @@ parameters differ from the class in ConfigMap `longhorn-system/longhorn-storagec
 for that is an **operator-only** delete of the class, which longhorn-manager recreates. Each
 check runs only once its tag resolves to a k8s role.
 
-The gate reads the role's workloads from the role's files in the checkout it runs from. It
+The gate reads the role's workloads from the role's files in the checkout it runs from. In a
+session's worktree that is behind `origin/master` under `k8s/`, `estate/` or `scripts/`, it
+starts again from the primary checkout and says so. `--here` keeps it in the worktree. It
 exits 75 rather than judge from an old definition: when `origin/master` holds the role and this
 checkout does not, and when `origin/master` changed the role after this checkout's HEAD
 (`scripts/diagnostics/probe_lib/health_checkout.py`). The read uses the local
@@ -356,10 +352,9 @@ rather than a repo file. `scripts/diagnostics/ui_mcp.sh` launches it.
 
 The wrapper supplies all three.
 
-- **DNS.** This host's resolver bypasses the LAN DNS, so `.local.<domain>` does not resolve to
-  the cluster edge from a shell. The wrapper passes Chrome `--host-resolver-rules` pinned to
-  the MetalLB ingress VIP — the browser equivalent of the `curl --resolve` pin
-  `lib/observability.py`'s `k8s_endpoint` documents.
+- **The address.** The wrapper passes Chrome `--host-resolver-rules` pinned to the MetalLB
+  ingress VIP, so a page load needs no DNS. It is the browser equivalent of the `curl --resolve`
+  pin `lib/observability.py`'s `k8s_endpoint` documents.
 - **Auth.** Every `*.local.<domain>` route is Authelia `one_factor`, so the context loads a
   session cookie minted by `uv run python scripts/diagnostics/ui_login.py`. That login sets
   `keepMeLoggedIn`. Without it the session config's `inactivity: '5m'`
@@ -604,10 +599,9 @@ script through one `NOPASSWD` sudoers line, and its verbs come in two tiers:
   placeholder.
 
 Anything not listed is refused. `rootq --help` lists the verbs, and a path that is not on the
-allowlist is refused with the paths that verb takes. The agent user has no sudo, so it runs
-`rootq-socket` with the same verbs, which asks a root helper through `/run/homelab-rootq.sock`.
-*The root inspector* below has the grant, its limits and how to
-take it back.
+allowlist is refused with the paths that verb takes. The agent user has no sudo and no `rootq`,
+so it reports the read it needs to the session that started it. *The root inspector* below has
+the grant, its limits and how to take it back.
 
 ## The root helper's grant
 
@@ -622,12 +616,8 @@ it prints, how to widen it and how to take it back.
 line in `/etc/sudoers.d/homelab-rootq`. The host package of the claude-code component ships it
 on daniel-box and daniel-server, and the operator reviews any change to the grant before it
 lands. `claude_code_rootq_users` grants the operator's account
-only, where fan-out batches and the operator's sessions run. The agent user stays without
-sudo, and
-`NoNewPrivileges=yes` in `homelab-claude-rc.service` stops sudo there anyway. The agent reaches the
-same script through a socket instead (*The agent's socket* below). The four files that decide
-what the grant reaches, and the four that decide what the socket reaches, are on the
-approval list the lander checks.
+only. The agent user stays without sudo, and has no other route to the script. The files that
+decide what the grant reaches are on the approval list the lander checks.
 
 Everything rootq accepts is an explicit allowlist, and anything not listed is refused. The
 list is deliberately minimal and grows only when a need appears.
@@ -671,48 +661,9 @@ list is deliberately minimal and grows only when a need appears.
   admit. A new tier-2 source also needs a structural argument, written at `CAT` or `COMMANDS`,
   for why the filter redacts its grammar cleanly, with must-pass and must-redact cases in
   `hosts/components/claude-code/tests/test_rootq_redaction.py`.
-- **To take it back:** remove the rootq and socket entries from
-  `hosts/components/claude-code/component.yml`. The next package version drops the socket, the
-  sudoers file, the shim and the script.
-
-#### The agent's socket
-
-`homelab-rootq.socket`
-(`hosts/components/claude-code/templates/homelab-rootq.socket.j2`) listens on `/run/homelab-rootq.sock`, mode 0660, group
-`homelab-rootq`, with `Accept=yes`. For each connection systemd runs the root helper
-`hosts/components/claude-code/files/homelab_rootq_socket.py`, installed as
-`/usr/local/libexec/homelab-rootq-socket`, through `homelab-rootq@.service`. The agent runs
-`rootq-socket` (`hosts/components/claude-code/files/rootq_socket.py`, the same verbs as `rootq`). `claude-agent-setup` puts
-the agent in the group. The group is the whole grant, because the helper checks no
-uid.
-
-- **The helper adds no allowlist of its own.** It reads one line, `VERB [PATH [HEX]]`, of at
-  most 4200 bytes within 5 seconds, and refuses anything else before rootq runs: a verb outside
-  `hosts/components/claude-code/files/homelab_rootq_socket.py:ARITY`, a wrong argument
-  count, a non-ASCII byte, a PATH holding an empty, `.` or `..` component, and a `matches` hash
-  that is not 64 lowercase hex. It then runs `/usr/local/sbin/homelab-rootq` by absolute path
-  with an argument list, a fixed environment and stdin closed, never a shell. Whether a PATH is
-  on the allowlist is rootq's decision, so the caller gets rootq's own refusal text. The
-  helper's own refusals use the same `refused: ...` text and exit 2.
-- **The answer is one JSON line** with `exit`, `stdout` and `stderr`, because a socket carries
-  no exit status. `rootq-socket` fails with 70 on an answer that is missing, truncated or not
-  that object, and with 69 when it cannot connect.
-- **`matches` sends a hash, never a file name.** The client hashes REPO_FILE as the caller, with
-  the shim's checks, and sends `matches PATH HEX`.
-- **The service keeps the host's network namespace.** `nft list ruleset` and `ufw status
-  verbose` read it, and a `PrivateNetwork=` would print an empty ruleset instead of refusing.
-- **A session sees the group after `homelab-claude-rc.service` restarts.** Group membership reaches a
-  process at its start. The weekly `homelab-claude-rc-restart.timer` restarts the service, or the
-  operator restarts it, and an older session gets exit 69 from `rootq-socket` until then.
-- **The approval list covers the socket's four files.** The sudo grant's entries cover only
-  the script. The helper, the client and the two unit
-  templates are listed in `hosts/components/claude-code/templates/claude-land-approval-paths.j2` and in `FLOOR` in
-  `hosts/tests/claude_code/test_claude_lander.py`.
-- **To take it back:** remove the four socket entries from
-  `hosts/components/claude-code/component.yml`, and the socket group from the `groups=` line of
-  `hosts/components/claude-code/templates/claude-agent-setup.sh.j2`. The next package version
-  drops the socket, its units, the helper and the client, and `claude-agent-setup` drops the
-  agent from the group. The operator's sudo path is untouched.
+- **To take it back:** remove the rootq entries from
+  `hosts/components/claude-code/component.yml`. The next package version drops the sudoers file,
+  the shim and the script.
 - **How to apply it:** a new version of the host's package, which the host's updater installs.
 
 ## `promtool`, `amtool`, `pint` and `lokitool` (`scripts/validate/alert_tools.sh`)
@@ -725,8 +676,8 @@ check-config` on the Alertmanager config. It runs `pint --offline lint` on the r
 with `scripts/validate/pint/offline.hcl`, which requires every alert to carry a `severity` of
 `critical`, `warning` or `info`. It also fails a render that lost a Go template
 expression from `k8s/roles/observability/templates/config/alertmanager.yml.j2`, which `amtool` cannot see. Before the tools
-run, it holds the rule files to the conventions `promtool` does not check: each group listed
-in `observability_rule_groups`, a literal `severity`, a `service` that is literal, taken
+run, it holds the rule files to the conventions `promtool` does not check: each file
+in the rendered `prometheus-rules` ConfigMap, a literal `severity`, a `service` that is literal, taken
 from the workload-to-service recording rule with its `unmapped` fallback, or taken from one scrape job
 whose every target sets it, one `Watchdog` at most,
 no `${`, a test case that asserts each rule's own `service` and `severity` or those of a
@@ -756,9 +707,8 @@ because the script ignores the flag where `CI` is set.
 
 The hook also checks the `loki-homelab` ruler's LogQL rules in
 `k8s/roles/loki-homelab/files/rules/`. It runs `lokitool rules lint --dry-run` on each
-file, which parses every expression. It fails when the files, `loki_homelab_rule_groups` and
-the rendered `loki-homelab-rules` ConfigMap's keys disagree, because a file the list does not
-name never reaches the ruler. LogQL has no `promtool test rules` counterpart, so the
+file, which parses every expression. It fails when the files and the rendered
+`loki-homelab-rules` ConfigMap's keys disagree. LogQL has no `promtool test rules` counterpart, so the
 conventions above do not apply to these files.
 
 The hook also loads five rendered server configs with the program that reads each one: Alloy's,
@@ -812,11 +762,10 @@ carries.
 | Script | Runs on | What it does |
 |---|---|---|
 | `.claude/hooks/run-hook.sh` | every registration | Starts the hook under one interpreter. A guard that cannot start asks or denies, and any other hook that fails prints `[<name>] failed: <line>`. |
-| `.claude/hooks/bash-pretool.py` | PreToolUse, Bash | Runs the five arms below in one process and merges their verdicts, `deny` over `ask` over `allow`. |
+| `.claude/hooks/bash-pretool.py` | PreToolUse, Bash | Runs the four arms below in one process and merges their verdicts, `deny` over `ask` over `allow`. |
 | `.claude/hooks/block-protected-bash.py` | arm | Asks before a Bash write to a SOPS-encrypted file or a generated page, and denies a write by a read-only agent. |
 | `.claude/hooks/block-footguns.py` | arm | Denies a command that returns a plausible wrong answer. |
 | `.claude/hooks/block-batch-full-suite.py` | arm | Denies a full or wide pytest run in a fan-out batch's worktree. |
-| `.claude/hooks/block-batch-push.py` | arm | Denies a batch's push or PR to a branch that is not its own. |
 | `.claude/hooks/inject-nested-docs.py` | arm | Adds the `CLAUDE.md` and rules that a Bash command would skip, once per session or subagent, and one pointer line per doc once the session's byte budget is spent. |
 | `.claude/hooks/block-protected-edits.py` | PreToolUse, the file-editing tools | Denies an edit to a SOPS-encrypted file or a generated page. |
 | `.claude/hooks/log-instructions.py` | InstructionsLoaded | Records each instruction file that loads in `.claude/logs/instructions.log`. |
@@ -857,10 +806,11 @@ The places auto mode and this repo have to talk (`PostToolUseFailure` and `PostT
 Bash, both for a `git push` only).
 
 Both registrations carry `if: Bash(git push*)`, so the harness spawns the hook only for a push.
-The gen-hooks grammar this repo shares with dotfiles accepts `if:` on the events the `if` row of
-the *Common fields* table in the [hooks reference](https://code.claude.com/docs/en/hooks) lists:
-`PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest` and `PermissionDenied`
-(`scripts/dev/gen_hook_settings.py:IF_EVENTS`).
+The harness evaluates `if` only on the events the `if` row of the *Common fields* table in the
+[hooks reference](https://code.claude.com/docs/en/hooks) lists: `PreToolUse`, `PostToolUse`,
+`PostToolUseFailure`, `PermissionRequest` and `PermissionDenied`. On any other event the hook
+never runs, so
+`.claude/hooks/tests/hook_contract/test_hook_shim_fail_open.py:IF_EVENTS` refuses it there.
 
 It grants no retry on a classifier **denial**. On a **failure** it decodes only a
 ruleset-refused `git push`, as the `push-rules` section describes.
@@ -872,17 +822,11 @@ rather than as unverified application context.
 
 ## Permission auditing
 
-Two readers cover Claude Code's permission decisions:
+`otelq savings prompts --since 24h --rows` lists the commands behind the prompts a person
+answered. The script lives in the dotfiles repo.
 
-- **`otelq savings prompts --since 24h --rows`** lists the commands behind the prompts a person
-  answered. The script lives in the dotfiles repo.
-- **The Grafana panel *Claude Code permission prompts per day*** shows the daily counts from the
-  Airflow warehouse, for longer than Loki keeps the events
-  ([the warehouse page](../services/airflow-warehouse.md)).
-
-Both read Claude Code's OTEL `tool_decision` events, which name the deciding authority (`config`
-rule, `hook`, `user`), and both apply the rules in
-`k8s/roles/airflow/files/dags/homelab_warehouse/claude_decisions.py:classify`. In auto mode a
+It reads Claude Code's OTEL `tool_decision` events, which name the deciding authority (`config`
+rule, `hook`, `user`). In auto mode a
 `config` source is a settings rule or a classifier verdict, and only an event the classifier
 decided carries `classifier_verdict`. Both hosts' Claude Code exports OTLP to their own node's
 collector hostPort (127.0.0.1:4317).

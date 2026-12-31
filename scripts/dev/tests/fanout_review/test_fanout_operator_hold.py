@@ -6,6 +6,8 @@ daniel-server path is `own_surface.pr_problems`, which `pipeline_lands` and the 
 Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_operator_hold.py
 """
 
+import pytest
+
 from _review_fakes import LANDABLE, PR, _pipeline, _report
 from dev.fanout_lib import operator_hold, operator_waits, own_surface
 from dev.fanout_lib.review.review_prompts import FINDINGS_SCHEMA
@@ -93,17 +95,12 @@ def test_the_reviewers_operator_ruling_refuses_the_landing_and_reaches_the_lande
 
 
 def test_an_agent_users_batch_lands_under_that_users_own_branch_and_login_only():
-    agent = {
-        **LANDABLE,
-        "headRefName": "worktree-claude+fanout-1345",
-        "author": {"login": "claudemachineacct1"},
-        "body": CLEAN,
-    }
+    agent = {**LANDABLE, "body": CLEAN}
     assert own_surface.pr_problems(agent, "1345") == ""
     operators_login = {**agent, "author": {"login": "DanielH2018"}}
     assert "author" in own_surface.pr_problems(operators_login, "1345")
-    agents_login = {**LANDABLE, "author": {"login": "claudemachineacct1"}}
-    assert "author" in own_surface.pr_problems({**agents_login, "body": CLEAN}, "1345")
+    operators_branch = {**agent, "headRefName": "worktree-fanout-1345"}
+    assert "author" in own_surface.pr_problems(operators_branch, "1345")
     other = {**agent, "headRefName": "worktree-someone+fanout-1345"}
     assert "head branch" in own_surface.pr_problems(other, "1345")
 
@@ -116,3 +113,42 @@ def test_every_hold_reason_reads_as_an_operator_step():
         operator_hold.hold("## Before merge\n- [ ] Operator ran the dry run\n"),
     ]
     assert [operator_waits.reason_of(r) for r in reasons] == ["operator-step"] * 4
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "## Before merge\n### Dry run\n- [ ] Operator ran it\n",
+        "## Before merge\n```bash\n# run this first\n```\n- [ ] Operator ran it\n",
+        "## Before merge\n```bash\n- [ ] Operator ran it\n",
+        "# Before merge\n- [ ] Operator ran it\n",
+    ],
+    ids=["sub-heading", "comment-in-a-fence", "unclosed-fence", "own-page-title"],
+)
+def test_an_open_box_anywhere_under_an_operator_heading_holds(body):
+    assert operator_hold.hold(body) == f"{operator_hold.BOX}'Before merge'"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "# Tell the operator before merge\n## Tests\n- [ ] New tests pass\n",
+        "## Before merge\n- [x] Ran it\n## Tests\n- [ ] New tests pass\n",
+        "## Before merge\n```\n- [ ] an example box\n```\n",
+    ],
+    ids=["page-title-above", "next-section", "box-in-a-fence"],
+)
+def test_an_open_box_outside_an_operator_section_holds_nothing(body):
+    assert operator_hold.hold(body) == ""
+
+
+def test_a_question_the_implementer_ends_on_holds_the_pr_and_stays_off_its_comment(
+    tmp_path,
+):
+    question = "needs input: may the token be readable by every pod?"
+    reports = [_report(f"Opened {PR}\n{question}"), *_reviewed()[1:]]
+    pipeline, run = _pipeline(tmp_path, reports)
+    final = pipeline.run_all()
+    assert run.lands == []
+    assert final["result"].endswith(f"\n{question}")
+    assert "readable by every pod" not in run.comments[0]

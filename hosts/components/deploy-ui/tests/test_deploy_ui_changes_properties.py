@@ -39,7 +39,7 @@ _LANDING = st.tuples(_AGO, _AGO).map(lambda t: (max(t), min(t)))
 
 @pytest.fixture(scope="module")
 def status(tmp_path_factory) -> states.Status:
-    found = land_status.read(tmp_path_factory.mktemp("run_lock"), "daniel-box", NOW)
+    found = land_status.read(tmp_path_factory.mktemp("run_lock"), NOW)
     return states.Status.parse(json.loads(json.dumps(asdict(found))))
 
 

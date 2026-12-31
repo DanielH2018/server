@@ -14,8 +14,6 @@ github_repo: DanielH2018/server
 # stale. Reconcile this list when the drift
 # monitor fires — do not edit the ruleset to match the list.
 github_ruleset_id: 20912512
-# The branches the ruleset covers, with no exclusion.
-github_ruleset_include: [refs/heads/master]
 github_expected_ruleset_contexts:
   - prek (lint + validate + tests + secrets)
   - renovate config validator
@@ -23,57 +21,62 @@ github_expected_ruleset_contexts:
 # 15368 is GitHub Actions. An unpinned required check matches by name, so any write token can
 # satisfy it with a status; tested_tree.py trusts a check's creator, which only the pin fixes.
 github_actions_app_id: 15368
-# A bypass actor could merge an un-CI'd PR. Entries are `<actor_type>:<actor_id>:<bypass_mode>`.
-github_ruleset_bypass_actors: []
 # Auto-merge never applies a bypass, so a non-zero approval count leaves auto-merged PRs BLOCKED.
 github_ruleset_required_approvals: 0
 
-# The branch-protection ruleset ("Default": `deletion` + `non_fast_forward` on every ref, admin
-# bypass only) must exclude Renovate's branches, or GitHub refuses the app's post-merge delete
-# and its rebase force-push. A merged branch then survives at its green SHA and the next
-# version's PR automerges empty off that stale verdict. The drift
-# check alerts when the exclusion is missing; it never writes the ruleset.
-github_branch_ruleset_id: 17358590
-github_branch_ruleset_renovate_exclude: refs/heads/renovate/**
-
-# The fence ruleset ("agent branch fence"): creating, updating and deleting
-# a branch is restricted everywhere except the exclusions below. The agent's GitHub account is
-# not a bypass actor, so it cannot push onto a branch an operator session or Renovate opened,
-# where the next landing of that branch would carry its commit to master. An exclusion added to
-# the live ruleset is a branch the agent can push to, so the drift check compares the list
-# exactly. Master is excluded because the update restriction below owns it. The CI gate's
-# pull_request rule still stops any account pushing to master without a PR.
-github_fence_ruleset_id: 24517167
-github_fence_ruleset_exclude:
-  # github_update_restriction_rulesets owns master.
-  - refs/heads/master
-  # EnterWorktree replaces `/` with `+`, naming the branch `worktree-claude+<slug>`.
-  # `worktree-claude-*` would also match operator branches.
-  - refs/heads/worktree-claude+**
-github_fence_ruleset_bypass_actors:
-  # `always`, because the operator's sessions and Renovate push branches, not only merge PRs.
-  - RepositoryRole:5:always
-  - Integration:2740:always
-
-# Only a ruleset's bypass actors may update its refs. land.sh and bin/land merge as admin, which
-# applies the bypass; GitHub's auto-merge applies none and stays BLOCKED.
-github_update_restriction_rulesets:
+# Every ruleset the drift check compares, field by field and exactly, because an added rule,
+# exclusion or bypass actor changes what a ruleset holds as much as a dropped one. `covers` lists
+# the refs, and a `!` marks an excluded one. A bypass actor is
+# `<actor_type>:<actor_id>:<bypass_mode>`: role 5 is the repository admin and app 2740 is Renovate.
+# The check never writes a ruleset, so reconcile this list only when the change was deliberate.
+github_rulesets:
+  # The merge gate. A bypass actor could merge an un-CI'd PR. The pull_request rule stops a token
+  # that can update master pushing to it without a PR.
+  - repo: DanielH2018/server
+    id: 20912512
+    target: branch
+    covers: [refs/heads/master]
+    rules: [pull_request, required_signatures, required_status_checks]
+    bypass: []
+  # "Default". Without the renovate exclusion GitHub refuses the app's post-merge delete and its
+  # rebase force-push. A merged branch then survives at its green SHA, and the next version's PR
+  # automerges empty off that stale verdict.
+  - repo: DanielH2018/server
+    id: 17358590
+    target: branch
+    covers: ["~ALL", "!refs/heads/renovate/**", "!refs/heads/worktree-claude+**"]
+    rules: [deletion, non_fast_forward]
+    bypass: [RepositoryRole:5:always]
+  # The agent branch fence. The agent's GitHub account is not a bypass actor, so it cannot push onto
+  # a branch an operator session or Renovate opened, where the next landing of that branch would
+  # carry its commit to master. Each exclusion is a branch the agent can push to: master, which
+  # ruleset 27167149 owns, and its own prefix. EnterWorktree replaces `/` with `+`, naming the
+  # branch `worktree-claude+<slug>`; `worktree-claude-*` would also match operator branches. The
+  # bypass is `always`, because the operator's sessions and Renovate push branches, not only merge.
+  - repo: DanielH2018/server
+    id: 24517167
+    target: branch
+    covers: ["~ALL", "!refs/heads/master", "!refs/heads/worktree-claude+**"]
+    rules: [creation, deletion, update]
+    bypass: [Integration:2740:always, RepositoryRole:5:always]
+  # Only a bypass actor may update master, main and the dotfiles tags. land.sh and bin/land merge as
+  # admin, which applies the bypass; GitHub's auto-merge applies none and stays BLOCKED.
   - repo: DanielH2018/server
     id: 27167149
     target: branch
-    include: [refs/heads/master]
+    covers: [refs/heads/master]
     rules: [deletion, non_fast_forward, update]
     bypass: [Integration:2740:always, RepositoryRole:5:always]
   - repo: DanielH2018/dotfiles
     id: 27167230
     target: branch
-    include: [refs/heads/main]
+    covers: [refs/heads/main]
     rules: [update]
     bypass: [RepositoryRole:5:always]
   - repo: DanielH2018/dotfiles
     id: 27167303
     target: tag
-    include: ["~ALL"]
+    covers: ["~ALL"]
     rules: [creation, deletion, update]
     bypass: [RepositoryRole:5:always]
 

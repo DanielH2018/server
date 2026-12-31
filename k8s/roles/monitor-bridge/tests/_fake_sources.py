@@ -2,8 +2,8 @@
 
 A test states the answer each query gets instead of patching `bridge.net`:
 
-    src = FakeSources(prom_vector=lambda q: [({"origin": "daniel-box"}, 50.0)])
-    ok, msg = checks.service.check_maintainerr(cfg, src)
+    src = FakeSources(get_json=lambda url, headers: {"records": [], "totalRecords": 0})
+    ok, msg = checks.service.check_arr_queue(cfg, src)
 
 Each keyword is one `Sources` method, given as a callable taking that method's arguments
 WITHOUT `cfg` (the live object binds it). A method the test did not answer raises
@@ -38,8 +38,6 @@ from bridge.types import JsonValue
 
 _METHODS = (
     "prom_scalar",
-    "prom_vector",
-    "loki_count",
     "get_json",
     "get_json_cached",
     "get_bytes",
@@ -86,14 +84,6 @@ class FakeSources(Sources):
     def prom_scalar(self, promql: str) -> float | None:
         return cast("float | None", self._answer("prom_scalar", promql))
 
-    def prom_vector(self, promql: str) -> list[tuple[dict[str, str], float]]:
-        return cast(
-            "list[tuple[dict[str, str], float]]", self._answer("prom_vector", promql)
-        )
-
-    def loki_count(self, selector: str, window: str) -> float | None:
-        return cast("float | None", self._answer("loki_count", selector, window))
-
     def get_json(self, url: str, headers: dict[str, str] | None = None) -> JsonValue:
         if headers is None:
             return cast("JsonValue", self._answer("get_json", url))
@@ -114,13 +104,6 @@ class FakeSources(Sources):
             return cast("JsonValue", self._answer("post_json", url, payload))
         return cast(
             "JsonValue", self._answer("post_json", url, payload, headers=headers)
-        )
-
-    def send(
-        self, method: str, url: str, headers: dict[str, str], body: bytes | None = None
-    ) -> bytes:
-        return cast(
-            "bytes", self._answer("send", method, url, headers=headers, body=body)
         )
 
 

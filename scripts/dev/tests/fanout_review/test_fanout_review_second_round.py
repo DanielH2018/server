@@ -73,3 +73,18 @@ def test_a_vacuous_test_leftover_alone_does_not_earn_a_second_round(tmp_path):
     pipeline.run_all()
     assert _phases(run).count("fix") == 1
     assert _record(tmp_path)["fix_rounds"] == 1
+
+
+def test_a_second_round_is_also_sent_the_vacuous_test_the_first_one_left(tmp_path):
+    survivor = _finding("still off by one", severity="medium", confidence=0.8)
+    vacuous = _finding("assertion cannot fail", severity="low", confidence=0.9)
+    vacuous.update(category="test", subkind="vacuous")
+    reports = fixed_review(survivor, vacuous) + [
+        _report(f"Fixed again. {PR}"),
+        _findings(vacuous),
+    ]
+    pipeline, run = _pipeline(tmp_path, reports, heads=HEADS)
+    pipeline.run_all()
+    assert "assertion cannot fail" in run.claude[4][1]
+    (left,) = _record(tmp_path)["remaining"]
+    assert left["title"] == "assertion cannot fail"

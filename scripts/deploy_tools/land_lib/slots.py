@@ -1,36 +1,26 @@
 """The landing slots: how many landings may poll GitHub between their merge and their verdict.
 
 Every landing polls GitHub on one shared token from its merge to its verdict: master CI, the
-promotion, the hosts and the health gate. The slots bound how many do that at once, across
-both hosts. Before the merge the landing turn (`turn.py`) is the bound: only the landing that
-holds it polls its PR's CI. So a landing takes a slot after its merge and its step 1, and holds
-it to its verdict. A landing whose step 1 ends it, such as a docs-only PR or one whose grading
-moves to a fresh checkout, takes none. A landing whose promotion gates no tag gives its slot up
-before its verdict (`Landing.give_up_slot`, `promotion.wait_on_promotion`) and polls on
-without one, so the next landing takes it.
+promotion, the hosts and the health gate. The slots bound how many do that at once. Before
+the merge the landing turn (`turn.py`) is the bound: only the landing that holds it polls its
+PR's CI. So a landing takes a slot after its merge and its step 1, and holds it to its
+verdict. A landing whose step 1 ends it, such as a docs-only PR or one whose grading moves to a
+fresh checkout, takes none. A landing whose promotion gates no tag gives its slot up before its
+verdict (`Landing.give_up_slot`, `promotion.wait_on_promotion`) and polls on without one, so the
+next landing takes it.
 
-A slot is one of `queue_machine.SLOTS` lock files on `turn.TURN_HOST`, locked the way the turn
-is: a landing there locks a file itself, and a landing on another host locks one through an
-ssh session that lasts as long as it holds the slot. A landing takes a free file only while
-other landings hold fewer than the cap of them (`flock.lock_below`), so a cap below that count
-counts every holder. The lock ends with the landing's process, so a landing that dies frees
-its slot, and a slot held over ssh ends when its host stops writing the heartbeat
-(`turn.HEARTBEAT_S`). Another landing can then take that slot. So before each step past
-its merge, a landing reads whether the session that held its slot has ended, and takes a
-slot again when it has (`held`).
+A slot is one of `queue_machine.SLOTS` lock files, locked the way the turn is. A landing takes
+a free file only while other landings hold fewer than the cap of them (`flock.lock_below`), so a
+cap below that count counts every holder. The lock ends with the landing's process, so a landing
+that dies frees its slot.
 
 The count drops to 1 while the core quota runs low (`live_limit.low_quota`). It bounds only the
-landings that hold a slot: one that gave its slot up keeps polling outside it. When the turn host
-does not answer, a landing takes one of `FALLBACK_COUNT` slots on its own host instead, so each
-host is bounded on its own until the turn host answers again.
+landings that hold a slot: one that gave its slot up keeps polling outside it.
 
 The slots are not a safety gate. A landing waits for one only as long as its two merge budgets
 leave, which is what `LAND_DEADLINE` counts before the master CI wait
 (`hosts/tests/repo_crons/test_lander_deadlines_cover_the_soak.py`), then goes on without one. A landing
 that cannot open the lock files goes on without one at once.
-
-`turn.TURN_DIR_ENV` moves the slots with the turn into a directory on this host, so a test that
-runs a whole landing never takes a real slot.
 
 The rules that bar a merge are `queue_machine.schedule`'s. `_ask` reads what `schedule` asks
 for, and `refuse_before_merge` ends the landing on the bar it names.
@@ -40,15 +30,12 @@ import contextlib
 import os
 from collections.abc import Callable, Generator, Sequence
 from dataclasses import replace
-from pathlib import Path
-
 
 from deploy_tools.land_lib import (
     gh_read,
     live_limit,
     pin_gate,
     transitions,
-    turn,
 )
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import (
@@ -62,13 +49,11 @@ from deploy_tools.land_lib.core.queue_state import (
     Rule,
 )
 from deploy_tools.land_lib.landing import Landing
+from deploy_tools.land_lib.lock_files import lock_dir
 from deploy_tools.land_lib.outcome import Verdict, say
 from lib import flock
 from lib.progress import OnChange
 
-# Per-host limit `live_limit` set before the slots existed.
-FALLBACK_COUNT = 3
-_LOCK_DIR = turn.LOCK.parent
 SLOT_NAMES = tuple(f"homelab-land-slot-{n}.lock" for n in range(queue_machine.SLOTS))
 PIN_ALONE = "it changes the role of a forward-only pin, which CI refuses in a batch"
 
@@ -76,51 +61,23 @@ Release = Callable[[], None]
 Locker = Callable[[Sequence[str], int], Release | None]
 
 
-def _paths(directory: Path, count: int = queue_machine.SLOTS) -> list[Path]:
-    return [directory / name for name in SLOT_NAMES[:count]]
-
-
-def try_take(paths: list[Path], cap: int) -> Release | None:
-    """Take a slot among `paths` on this host without waiting, while fewer than `cap` are held.
+def try_take(names: Sequence[str], cap: int) -> Release | None:
+    """Lock one of the files `names` without waiting, while fewer than `cap` are held.
 
     Returns:
-        The call that frees the slot, or None while other landings hold `cap` of them.
+        The call that frees the file, or None while other landings hold `cap` of them.
 
     Raises:
         OSError: A lock file can be neither opened nor created.
     """
-    fd = flock.lock_below([str(p) for p in paths], cap)
+    directory = lock_dir()
+    fd = flock.lock_below([str(directory / name) for name in names], cap)
     return None if fd is None else lambda: os.close(fd)
-
-
-def _locker(hostname: str, directory: Path = _LOCK_DIR) -> Locker:
-    """The call that locks one of the named files in `directory` under a cap, from `hostname`.
-
-    Off the turn host it locks over ssh. When the turn host does not answer, it locks among
-    the first `FALLBACK_COUNT` of the names on this host instead.
-    """
-    moved = os.environ.get(turn.TURN_DIR_ENV)
-    if moved or turn.is_turn_host(hostname):
-        here = Path(moved) if moved else directory
-        return lambda names, cap: try_take([here / n for n in names], cap)
-    unreachable = OnChange(say)
-
-    def lock(names: Sequence[str], cap: int) -> Release | None:
-        try:
-            return turn.try_take_over_ssh([directory / n for n in names], cap)
-        except OSError as exc:
-            unreachable(
-                f"{turn.TURN_HOST} did not answer for the landing slots ({exc}); counting "
-                f"{FALLBACK_COUNT} slots on this host"
-            )
-            return try_take([directory / n for n in names[:FALLBACK_COUNT]], cap)
-
-    return lock
 
 
 def lock_of(ln: Landing) -> Locker:
     """The call that locks one of the named files beside the turn's lock, as `ln` reaches them."""
-    return ln.tools.try_slot or _locker(ln.tools.hostname())
+    return ln.tools.try_slot or try_take
 
 
 def _cap(ln: Landing) -> tuple[int, str]:
@@ -172,29 +129,14 @@ def _wait(ln: Landing) -> Release | None:
 
 
 @contextlib.contextmanager
-def held(ln: Landing) -> Generator[Callable[[], None]]:
+def held(ln: Landing) -> Generator[None]:
     """Wait for a landing slot, hold it while the block runs, and free it however it ends.
 
     Inside the block, `ln.give_up_slot` frees the slot early, and the block's end then frees
     nothing more. An early release that fails is ignored, so the landing goes on.
-
-    Yields:
-        The call that takes a slot again once the ssh session that held it ended
-        (`turn.lost`). The pipeline makes it before each step, so a slot lost during a step
-        is taken again before the next one. It waits for a slot as `held` does.
     """
     release = _wait(ln)
     outside = ln.give_up_slot
-
-    def keep() -> None:
-        nonlocal release
-        if turn.lost(release):
-            assert release
-            release()
-            say(
-                "the ssh session that held this landing's slot ended; taking a slot again"
-            )
-            release = _wait(ln)
 
     def give_up() -> None:
         nonlocal release
@@ -206,7 +148,7 @@ def held(ln: Landing) -> Generator[Callable[[], None]]:
 
     ln.give_up_slot = give_up
     try:
-        yield keep
+        yield
     finally:
         ln.give_up_slot = outside
         if release:

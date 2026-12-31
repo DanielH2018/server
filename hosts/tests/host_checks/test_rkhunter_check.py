@@ -19,6 +19,7 @@ Run: uv run pytest hosts/tests/host_checks/test_rkhunter_check.py
 import os
 
 import pytest
+from _host_packages import installed_check_list
 from _helpers import REPO
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, run, write_exec
@@ -115,6 +116,7 @@ def _run_check(
         env={
             **os.environ,
             "TEXTFILE_DIR": str(textfile_dir),
+            "CHECK_LIST": installed_check_list(tmp_path),
             "RKH_RAN": str(ran),
         },
         stub_bin=fake_bin(tmp_path / "bin"),

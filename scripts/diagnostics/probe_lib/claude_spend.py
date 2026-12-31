@@ -43,8 +43,8 @@ COORDINATOR_PARAMETERS = (
 def cost_query(window_s: float) -> str:
     """Each session's Claude Code spend over the last `window_s` seconds.
 
-    A restarted collector exports each live session again under a new `instance`, so both halves
-    take the highest value across instances.
+    A session can be exported under more than one `instance`, so both halves take the highest
+    value across instances.
     """
     counter = "claude_code_cost_usage_USD_total"
     peak = f"max without (instance) (max_over_time({counter}[{window_s}s]))"

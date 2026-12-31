@@ -40,7 +40,6 @@ MUST_FIND = frozenset(
     {
         ".claude/hooks/block-protected-edits.py",
         "k8s/roles/crowdsec/files/crowdsec_verify.py",
-        "k8s/roles/monitor-bridge/files/check.py",
         "k8s/roles/ical-proxy/files/ical_proxy.py",
     }
 )
@@ -140,7 +139,6 @@ def test_a_script_with_no_help_path_is_flagged_without_running(tmp_path):
 
 # Shipped scripts that exit 64 rather than argparse's 2 for a usage error.
 EXIT_64_ON_A_BAD_FLAG = (
-    "k8s/roles/monitor-bridge/files/check.py",
     "k8s/roles/monitor-bridge/files/cli.py",
     "hosts/components/worktree-holders/files/worktree_holders.py",
     "hosts/components/renovate-agent/files/land_renovate_pr.py",

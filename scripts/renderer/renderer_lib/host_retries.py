@@ -8,7 +8,8 @@ reading before it pages. One of these gives it that reading:
 - `Restart=` with no `OnFailure=`, or with `RestartMode=direct`, which holds the hook back until
   the start limit is reached;
 - a producer that calls `recheck_if_down`, the function of homelab-check-lib.sh and of host_lib,
-  on a unit that does not turn it off with `HOMELAB_RECHECK=1`;
+  or the library's `finish_check` with `CHECK_ONCE` set nowhere, on a unit that does not turn
+  the second reading off with `HOMELAB_RECHECK=1`;
 - a timer that fires at least every 15 minutes, on a unit that names no `OnFailure=`. The next
   run clears the failure before `SystemdUnitsFailed` posts. A check's own verdict posts sooner,
   so a check needs `severity: warning` and a run at least every 10 minutes.
@@ -38,8 +39,9 @@ RETRY_KEYS = ("second_reading", "one_failure_pages")
 CHECK_PERIOD_S = 600
 UNIT_PERIOD_S = 900
 
-# A call, in Bash or in Python, never the definition a sourced library carries.
+# A call, in Bash or in Python, never a function's definition.
 _RECHECK = re.compile(r"recheck_if_down(?: [\"\d]|\((?!\)))")
+_FINISH = re.compile(r"^[^#\n]*\bfinish_check [\"$a-z]", re.M)
 _SPAN = re.compile(r"(\d+)(s|sec|min|h)?")
 _SECONDS = {None: 1, "s": 1, "sec": 1, "min": 60, "h": 3600}
 _EVERY_MINUTES = re.compile(r"(?:\*-\*-\* )?\*:\d{1,2}/(\d{1,2})(?::\d\d)?")
@@ -78,7 +80,7 @@ def check_retries(package: Package) -> None:
     """
     single = {unit for unit in _judged(package) if not _reads_twice(package, unit)}
     problems = [
-        f"{unit} pages on one failure: set X-HomelabRerun=yes, call recheck_if_down, "
+        f"{unit} pages on one failure: set X-HomelabRerun=yes, call recheck_if_down or finish_check, "
         f"or give a reason under {' or '.join(RETRY_KEYS)}"
         for unit in sorted(single - package.retry_reasons.keys())
     ]
@@ -126,7 +128,8 @@ def _reads_twice(package: Package, service: str) -> bool:
         return True
     timer = f"{service.removesuffix('.service')}.timer"
     text = producer_text(package, timer)
-    if _RECHECK.search(text) and "HOMELAB_RECHECK=1\n" not in text:
+    finishes = _FINISH.search(text) and "CHECK_ONCE=" not in text
+    if (_RECHECK.search(text) or finishes) and "HOMELAB_RECHECK=1\n" not in text:
         return True
     if hook or timer not in _timers(package):
         return False

@@ -9,10 +9,9 @@ code under test reads is the object it was handed.
 A patched module constant is a process-wide global with a test-shaped hole in it; a
 parameter is not.
 
-THE FIELDS LIVE IN THREE DOMAIN MODULES, composed here by inheritance so that flat `cfg.X`
-access survives: `config_host` (disks, SMART, temperatures, the UPS, the Pi), `config_service`
-(n8n, the *arr stack, the drills, Home Assistant) and `config_io` (B2, R2, Loki, the
-webhooks).
+THE FIELDS LIVE IN TWO DOMAIN MODULES, composed here by inheritance so that flat `cfg.X`
+access survives: `config_service` (n8n, the *arr stack, the drills, Home Assistant) and
+`config_io` (B2, R2, Loki, the webhooks).
 Each declares a frozen dataclass and a builder taking `load_config`'s parsers as arguments, so
 a leaf never imports this facade. What stays HERE is the loop and endpoint fields every domain
 needs.
@@ -37,16 +36,15 @@ Constants only. The mutable per-check state (the streak counters and probe cache
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from bridge.config_host import HostConfig, host_config
 from bridge.config_io import IoConfig, io_config
 from bridge.config_service import ServiceConfig, service_config
 
 
 @dataclass(frozen=True)
-class Config(HostConfig, ServiceConfig, IoConfig):
+class Config(ServiceConfig, IoConfig):
     """One process's configuration, as read from the environment by `load_config`.
 
-    Frozen, and built once in `main()`. The three bases contribute the domain fields; what is
+    Frozen, and built once in `main()`. The two bases contribute the domain fields; what is
     declared here is what every domain needs or what has to stay in this file by name. Each
     field is documented at its read — that is where the env var name sits, and
     most of the reasoning is about the default rather than the type.
@@ -154,7 +152,6 @@ def load_config(env: Mapping[str, str], problems: list[str] | None = None) -> Co
     PROM_URL = _env("PROMETHEUS_URL").rstrip("/")
 
     return Config(
-        **vars(host_config(_env, _int, _num, _env_file)),
         **vars(service_config(_env, _int, _num, _env_file)),
         **vars(io_config(_env, _int, _num, _env_file, problems)),
         INTERVAL=INTERVAL,

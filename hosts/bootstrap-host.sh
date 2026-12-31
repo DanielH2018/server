@@ -24,7 +24,7 @@
 #   5  create the users homelab-<hostname> declares in sysusers.d, then install homelab-tools,
 #      homelab-updater and homelab-<hostname>, then systemd-sysusers and systemd-tmpfiles --create
 #      (--local-build builds the three .deb files from the clone, then installs them)
-#   6  the Pi and daniel-box: stop and disable systemd-resolved
+#   6  the Pi, daniel-box and daniel-server: stop and disable systemd-resolved
 #   7  where the package ships the integrity scans: the first rkhunter and AIDE baselines, and
 #      the mask on the aide package's dailyaidecheck.timer. A missing database on a host whose
 #      logs show it had one is refused; --rebaseline writes a new one after the operator looks.
@@ -45,8 +45,11 @@
 # stands in for install.sh's download, checked against the seed's own sha256sum-<arch>.txt as the
 # kit's is. CI's bootstrap cases pass it.
 #
-# daniel-server and daniel-pi5 join the cluster as agents, so from step 4 the operator passes
-# K3S_URL and K3S_TOKEN in the environment (sudo --preserve-env). The script never prints or traces
+# Before its first install the script waits for cloud-init and for Ubuntu's own update jobs to end.
+#
+# daniel-server and daniel-pi5 join the cluster as agents of daniel-box. A run that reaches step 4
+# needs the join token while the pinned k3s is not installed: it reads K3S_TOKEN from the
+# environment (sudo --preserve-env) or asks for it on a terminal. The script never prints or traces
 # the token.
 #
 # Exit codes: 0 done; 1 a step failed, with the reason on stderr; 64 usage.
@@ -139,6 +142,7 @@ RETRY_DELAY=30
 FETCH_MAX_TIME=120
 # install.sh's own curl has no limit. The k3s binary is 82 MB, which needs 140 KB/s to finish in time.
 K3S_INSTALLER_MAX_TIME=600
+APT_LOCK_TIMEOUT=3600
 SYSTEMD_DIR=/etc/systemd/system
 # List-Cleanup=0 keeps the other sources' lists; the update reads the homelab source alone.
 HOMELAB_APT="-o Dir::Etc::sourcelist=sources.list.d/homelab.sources -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0"
@@ -232,8 +236,21 @@ case "$host" in
     daniel-server | daniel-pi5) k3s_mode=agent k3s_unit=k3s-agent.service k3s_other=k3s.service ;;
     *) k3s_mode="" k3s_unit="" k3s_other="" ;;
 esac
-if [ "$k3s_mode" = agent ] && [ "$until_step" -ge 4 ]; then
-    [ -n "${K3S_URL:-}" ] || die "$host joins the cluster as an agent: K3S_URL is not set"
+k3s_installed() {
+    [ -x "$ROOT$K3S_BIN" ] && [ -e "$ROOT$SYSTEMD_DIR/$k3s_unit" ] &&
+        "$ROOT$K3S_BIN" --version 2> /dev/null | grep -qF "$K3S_VERSION"
+}
+
+if [ "$k3s_mode" = agent ] && [ "$until_step" -ge 4 ] && ! k3s_installed; then
+    if [ -z "${K3S_TOKEN:-}" ] && [ -t 0 ]; then
+        printf 'The cluster join token (not shown): ' >&2
+        trap 'stty echo; exit 130' INT
+        stty -echo
+        read -r K3S_TOKEN || true
+        stty echo
+        trap - INT
+        echo >&2
+    fi
     [ -n "${K3S_TOKEN:-}" ] || die "$host joins the cluster as an agent: K3S_TOKEN is not set"
 fi
 if [ -n "$clone" ]; then
@@ -347,6 +364,25 @@ EOF
 fi
 stop_after 2
 
+# On a new disk cloud-init and Ubuntu's first updates hold apt's locks for minutes. The timers keep
+# running, because a rerun on a live host must not stop its security updates.
+if command -v cloud-init > /dev/null; then
+    echo "bootstrap-host: waiting for cloud-init"
+    cloud-init status --wait > /dev/null 2>&1 || true
+fi
+for unit in apt-daily.service apt-daily-upgrade.service; do
+    [ "$(systemctl show -p ActiveState --value "$unit" 2> /dev/null)" = activating ] || continue
+    echo "bootstrap-host: waiting for $unit"
+    while [ "$(systemctl show -p ActiveState --value "$unit" 2> /dev/null)" = activating ]; do
+        sleep 5
+    done
+done
+# Covers a job that starts later. Every apt-get below reads this file.
+APT_CONFIG=$(mktemp)
+export APT_CONFIG
+CLEAN="$CLEAN $APT_CONFIG"
+echo "DPkg::Lock::Timeout \"$APT_LOCK_TIMEOUT\";" > "$APT_CONFIG"
+
 update_all_sources() {
     update_dir=/etc/apt/sources.list.d
     if [ -n "$kit" ]; then
@@ -433,7 +469,7 @@ build_repo_venv() {
     (cd "$work/tree" && $uv_run python --version)
 }
 
-# K3S_URL and K3S_TOKEN reach the installer on an agent only; neither is printed.
+# The token reaches the installer on an agent only, and is never printed.
 run_k3s_installer() {
     if [ "$k3s_mode" = server ]; then
         env -u K3S_URL -u K3S_TOKEN \
@@ -442,7 +478,9 @@ run_k3s_installer() {
             INSTALL_K3S_SKIP_DOWNLOAD="$skip_download" \
             timeout "$K3S_INSTALLER_MAX_TIME" sh "$k3s_tmp/install.sh"
     else
-        INSTALL_K3S_VERSION="$K3S_VERSION" INSTALL_K3S_EXEC=agent \
+        k3s_server=${REPO_URL#http://}
+        K3S_URL="https://${k3s_server%:*}:6443" K3S_TOKEN="$K3S_TOKEN" \
+            INSTALL_K3S_VERSION="$K3S_VERSION" INSTALL_K3S_EXEC=agent \
             INSTALL_K3S_SKIP_ENABLE=true INSTALL_K3S_SKIP_START=true \
             INSTALL_K3S_SKIP_DOWNLOAD="$skip_download" \
             timeout "$K3S_INSTALLER_MAX_TIME" sh "$k3s_tmp/install.sh"
@@ -509,7 +547,7 @@ if [ "$host" = daniel-pi0 ]; then
     done
     mask_unit rsyslog.service
     mask_unit wpa_supplicant.service
-    # rsyslog ran from first boot, and log2ram would copy these into its RAM-backed /var/log.
+    # rsyslog ran from first boot, and nothing rotates these once it is masked.
     rm -f "$ROOT"/var/log/syslog* "$ROOT"/var/log/kern.log* "$ROOT"/var/log/auth.log* \
         "$ROOT"/var/log/daemon.log* "$ROOT"/var/log/user.log* "$ROOT"/var/log/messages* \
         "$ROOT"/var/log/debug*
@@ -542,12 +580,7 @@ if [ -n "$k3s_mode" ]; then
     if [ -e "$ROOT/usr/bin/docker" ]; then
         die "Docker is installed on $host, and k3s must be the only container runtime. Purge it first."
     fi
-    installed=no
-    if [ -x "$ROOT$K3S_BIN" ] && [ -e "$ROOT$SYSTEMD_DIR/$k3s_unit" ] &&
-        "$ROOT$K3S_BIN" --version 2> /dev/null | grep -qF "$K3S_VERSION"; then
-        installed=yes
-    fi
-    if [ "$installed" = yes ]; then
+    if k3s_installed; then
         echo "bootstrap-host: k3s $K3S_VERSION is installed, so the installer is skipped"
     else
         k3s_tmp=$(mktemp -d)
@@ -713,7 +746,7 @@ if [ -n "$k3s_unit" ]; then
 fi
 stop_after 5
 
-if [ "$host" = daniel-pi0 ] || [ "$host" = daniel-box ]; then
+if [ "$host" = daniel-pi0 ] || [ "$host" = daniel-box ] || [ "$host" = daniel-server ]; then
     # Never before step 5: apt-get reaches Ubuntu's archive through the stub resolver that
     # resolv.conf links to.
     [ ! -L "$ROOT/etc/resolv.conf" ] ||
@@ -796,7 +829,7 @@ if [ -e "$ROOT$UNIT_DIR/homelab-aide-check.timer" ]; then
         # aide-check scans with, so the first baseline holds the same trees.
         aideinit -y -c /usr/lib/homelab/aide.conf || die "aideinit failed"
         baseline_written aide-baseline
-        # The report is dead RAM under log2ram. aideinit.log stays: first_baseline reads it.
+        # Nothing rotates or reads the report. aideinit.log stays: first_baseline reads it.
         rm -f "$ROOT/var/log/aide/aide.log"
     fi
 fi

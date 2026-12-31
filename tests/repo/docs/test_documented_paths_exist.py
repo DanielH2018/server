@@ -1,13 +1,15 @@
 """Every citation in the operator docs must point at a file, a test or a heading that exists.
 
 A doc is what an agent reads before it edits, and a stale citation still reads as an instruction.
-Four citation shapes are checked, whose grammars `scripts/lib/facts/citations.py` owns:
+Five citation shapes are checked, whose grammars `scripts/lib/facts/citations.py` owns:
 
 - A `file:line` path. Only one with a line number counts, because a bare path can name a planned
   file, another repo's file or a runtime directory. That is why there is no allowlist here.
 - A bare `tests/...py` path, a directory that exists nowhere but this tree.
 - A `file.py::test_name` node id, in docs and in runtime modules, which names the check that
   holds an invariant.
+- A bare `test_...` name in a comment of a runtime file, which names the check that holds
+  what the comment says.
 - A pointer at one part of another doc: the doc's path and the part's name in italics.
 
 Each lookup asks `git ls-files` for only the paths it could match, so the affected-test table
@@ -262,6 +264,47 @@ def test_every_cited_test_exists():
     assert not missing, (
         "a doc or module cites a test that no file defines, so the invariant it says is "
         "pinned may be pinned by nothing:\n  " + "\n  ".join(missing)
+    )
+
+
+_COMMENTED_TEST = re.compile(r"(?<![\w/.:])test_\w*[^\W_]\b(?!\*)")
+
+
+def unknown_test_names(corpus: list[Path], known: set[str]) -> list[str]:
+    """Every test named in a `#` comment of ``corpus`` that is not in ``known``."""
+    return [
+        f"{path.as_posix()}:{line_no} names {name}"
+        for path in corpus
+        for line_no, line in enumerate(path.read_text().splitlines(), 1)
+        if (comment := re.search(r"(?:^|\s)# (.*)", line))
+        for name in _COMMENTED_TEST.findall(comment[1])
+        if name not in known
+    ]
+
+
+def test_a_comment_naming_a_deleted_test_is_flagged(tmp_path):
+    source = tmp_path / "builder.py"
+    source.write_text(
+        "# test_a_gone_check keeps it.\n# test_a_kept_check holds this.\ntest_file = 1\n"
+    )
+    assert unknown_test_names([source], {"test_a_kept_check"}) == [
+        f"{source.as_posix()}:1 names test_a_gone_check"
+    ]
+
+
+def test_every_test_a_runtime_comment_names_exists():
+    modules = [REPO / p for p in tracked_files(REPO, ["**/test_*.py"])]
+    known = {m.stem for m in modules}
+    known.update(
+        *(re.findall(r"def (test_\w+)", module.read_text()) for module in modules)
+    )
+    config = [REPO / p for p in tracked_files(REPO, ["*.yml", "*.toml"])]
+    corpus = [*_runtime_modules(), *config]
+    assert "test_the_walk_ignores_other_worktrees_on_disk" in known
+    missing = unknown_test_names(corpus, known)
+    assert not missing, (
+        "a comment says a test holds something, and no such test exists:\n  "
+        + "\n  ".join(missing)
     )
 
 

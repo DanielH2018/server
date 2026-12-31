@@ -241,7 +241,7 @@ def _uninstalled_pins(unit: str) -> set[str]:
     run = set(re.findall(r"^ExecStart\w*=.*--python (\S+)", unit, re.M))
     installed = set(
         re.findall(
-            r"^ExecStartPre=\+.*uv python install --no-bin (\S+?)'?$", unit, re.M
+            r"^ExecStartPre=\+.*uv python install -q --no-bin (\S+?)'?$", unit, re.M
         )
     )
     return run - installed
@@ -254,6 +254,8 @@ def test_the_unit_installs_the_interpreter_it_runs_as_root_before_the_sandboxed_
     (install,) = re.findall(r"^ExecStartPre=.*$", unit, re.M)
     assert install.startswith("ExecStartPre=+/bin/sh -c 'umask 022 && ")
     assert "UV_PYTHON_DOWNLOADS=automatic" in install
+    # systemd applies PrivateNetwork to a `+` step too, so the step enters the host's network.
+    assert "exec /usr/bin/nsenter --net=/proc/1/ns/net " in install
     assert "PrivateNetwork=yes" in unit
 
 

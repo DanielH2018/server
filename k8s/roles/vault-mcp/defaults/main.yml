@@ -1,10 +1,6 @@
 ---
-# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside a digest
-# (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
-# with no update signal at all.
 vault_mcp_k8s_livesync_cli_image: ghcr.io/vrtmrz/livesync-cli:1.0.59-cli@sha256:3d14dd0581804d832bcc86e55e7fa6dc6f85ea3460f9df0da5b39632de51cb42
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "state coupled outside the volume — livesync-cli syncs the vault both ways, so a bad image bump writes its damage into CouchDB and every Obsidian device, where no volume revert reaches"
 
@@ -26,7 +22,7 @@ vault_mcp_k8s_uid: 1000
 # that folder and everything under it, matched by whole path segments, ignoring case. Every
 # hidden folder (a segment starting with `.`) is hidden by vault_notes.py whatever this says.
 vault_mcp_exclude_paths:
-  - "94 Docs/superpowers/"
+  - "90 Meta/94 Docs/superpowers/"
 
 # The only sources the public route admits: Anthropic's outbound ranges for MCP calls, from
 # https://platform.claude.com/docs/en/api/ip-addresses. Anthropic lists no outbound IPv6.
@@ -43,17 +39,6 @@ vault_mcp_operator_sub: "63aeb32b-b033-4bbc-af01-eb1acbb0c614"
 image_builder_builds:
   - image_builder_name: vault-mcp
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
-    # vault_server.py, not app.py, so it cannot shadow homelab-mcp's app.py in a shared pytest
-    # session; the image runs it as app.py.
-    image_builder_context_files:
-      "{{ role_file('files/vault_server.py') }}": app.py
-      "{{ role_file('files/vault_notes.py') }}": vault_notes.py
-      "{{ role_file('files/obsidian_links.py') }}": obsidian_links.py
-      "{{ role_file('files/oauth_resource.py') }}": oauth_resource.py
-      # homelab-mcp's transport allowlist and MCP server class; an edit there rebuilds this
-      # image too.
-      "{{ role_file('files/safe_reads.py', role='homelab-mcp') }}": safe_reads.py
-      "{{ role_file('files/refusing_server.py', role='homelab-mcp') }}": refusing_server.py
 
 # Both claims rebuild from CouchDB, but only when both start empty: CLAUDE.md has the rule for a lost
 # one. The vault claim holds the decrypted vault, so a backup of it would put plaintext on B2;

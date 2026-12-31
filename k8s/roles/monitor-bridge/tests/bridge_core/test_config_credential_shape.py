@@ -27,17 +27,13 @@ _KNOWN_CREDENTIAL_FIELDS = frozenset(
         "B2_PROBE_KEY_ID",
         "B2_PROBE_APPLICATION_KEY",
         "CF_ANALYTICS_TOKEN",
-        "R2_S3_KEY_ID",
-        "R2_S3_SECRET_KEY",
         "DISCORD_WEBHOOK_URL",
         "DISCORD_GITOPS_WEBHOOK_URL",
         "SMTP_PASSWORD",
         "N8N_API_KEY",
         "SONARR_API_KEY",
         "RADARR_API_KEY",
-        "PROWLARR_API_KEY",
         "HA_TOKEN",
-        "SPEEDTEST_TOKEN",
     }
 )
 

@@ -49,6 +49,22 @@ def test_a_head_ci_skipped_as_a_draft_ends_the_wait_once_the_pr_is_ready(
     assert capsys.readouterr().out.count(ci_stall.DRAFT_SKIPPED) == 1
 
 
+def test_a_head_that_gets_its_run_within_30s_of_reading_skipped_is_not_named(
+    landing, capsys
+):
+    """A head just marked ready reads as draft-skipped until GitHub registers the ready run."""
+    states = ["OPEN MERGEABLE dead"] * 3 + ["MERGED MERGEABLE dead"]
+    ln, _ = landing(
+        Fakes(
+            gh_views={"state,mergeable,headRefOid": _wait(states)},
+            await_ci=[(75, _SKIPPED)] * 2 + [(0, "dead1234: green")],
+        ),
+        merge_poll=stall.ANNOUNCE_AFTER_S // 2,
+    )
+    merge.await_merge(ln)
+    assert ci_stall.DRAFT_SKIPPED not in capsys.readouterr().out
+
+
 def _ready_toggles(calls):
     return [c[1] for c in calls if c[0] == "gh" and c[1][:2] == ("pr", "ready")]
 

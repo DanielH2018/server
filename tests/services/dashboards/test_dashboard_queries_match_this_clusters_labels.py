@@ -12,8 +12,10 @@ nothing.
              Grafana provisions as uid `loki`. The `loki-homelab` uid holds the fleet's syslog —
              the Deploys ANNOTATION belongs there, and every log PANEL does not.
 
-One more rule reads every board. A count over `[$__interval]` needs a panel minimum that holds
-two scrapes, because `increase()` over one sample returns nothing.
+Two more rules read every board. A count over `[$__interval]` needs a panel minimum that holds
+two scrapes, because `increase()` over one sample returns nothing. A query over `[$__range]` is
+asked once or pins its window with `@ end()`, because at each earlier step it also counts what
+lies before the chosen range.
 
 Run: uv run pytest tests/services/dashboards/test_dashboard_queries_match_this_clusters_labels.py
 """
@@ -117,44 +119,63 @@ def test_no_claude_code_log_panel_reads_the_homelab_loki():
 
 
 # A raw sum of the per-session cost counter drops each session once its series goes stale, and
-# `increase()` misses each series' first sample.
+# `increase()` misses each series' first sample. A panel that reads the counter therefore takes
+# each series' peak in the range less its last value before it.
 COST_PANELS = frozenset(
     {
         "Cost estimate (USD)",
         "Cost by model (USD, estimated)",
-        "Cost by entrypoint (USD, estimated)",
+        "Cost by workflow (USD, estimated)",
         "Cost by node (USD, estimated)",
         "Top sessions by cost (USD, estimated)",
     }
 )
 EVENT_COST = "| event_name=`api_request` | unwrap cost_usd [$__range]"
+COUNTER_RISE = (
+    "max_over_time(claude_code_cost_usage_USD_total[$__range])",
+    "last_over_time(claude_code_cost_usage_USD_total[8d] offset $__range)",
+)
 
 
-def cost_panels(board: Path) -> dict[str, bool]:
-    """Each panel titled for cost, mapped to whether it shows the range's whole cost.
+def shows_the_whole_range(panel: dict) -> bool:
+    """Whether a cost panel's queries cover everything spent in the dashboard's time range.
 
-    It must sum the api_request events. An instant Loki query answers with one table, and a bar
-    gauge draws only that table's last row unless it shows all values.
+    From Loki it must sum the api_request events. An instant Loki query answers with one table,
+    and a bar gauge draws only that table's last row unless it shows all values. From
+    Prometheus it must be an instant query of the counter's rise over the range.
     """
-    doc = json.loads(board.read_text())
-    return {
-        panel["title"]: panel.get("datasource", {}).get("uid") == "loki"
-        and all(EVENT_COST in t.get("expr", "") for t in panel["targets"])
+    targets = panel["targets"]
+    if panel.get("datasource", {}).get("uid") == "prometheus":
+        return all(
+            t.get("instant") and all(part in t.get("expr", "") for part in COUNTER_RISE)
+            for t in targets
+        )
+    return (
+        panel.get("datasource", {}).get("uid") == "loki"
+        and all(EVENT_COST in t.get("expr", "") for t in targets)
         and (
             panel.get("type") != "bargauge"
             or panel["options"]["reduceOptions"].get("values", False)
         )
+    )
+
+
+def cost_panels(board: Path) -> dict[str, bool]:
+    """Each panel titled for cost, mapped to whether it shows the range's whole cost."""
+    doc = json.loads(board.read_text())
+    return {
+        panel["title"]: shows_the_whole_range(panel)
         for panel in _panels(doc)
         if "cost" in panel.get("title", "").lower() and panel.get("targets")
     }
 
 
-def test_every_claude_cost_panel_sums_api_request_events_is_clean():
+def test_every_claude_cost_panel_covers_the_whole_range_is_clean():
     panels = {}
     for name in CLAUDE_BOARDS:
         panels.update(cost_panels(DASHBOARDS / "AI" / name))
     assert COST_PANELS <= panels.keys()
-    assert [title for title, sums_events in panels.items() if not sums_events] == []
+    assert [title for title, whole in panels.items() if not whole] == []
 
 
 def test_a_cost_panel_showing_part_of_the_cost_is_flagged(tmp_path):
@@ -308,6 +329,68 @@ def test_a_step_window_of_one_scrape_is_flagged(tmp_path):
         )
     )
     assert step_windows_under_two_scrapes(board) == ["one scrape", "no minimum"]
+
+
+# `@ end()` pins a window to the range's end, so every step reads the same one.
+_PINNED_RANGE = re.compile(r"\[\$__range\]\s*@\s*end\(\)")
+
+
+def range_windows(board: Path) -> dict[str, bool]:
+    """Each panel whose `$__range` moves with the step, mapped to whether it is asked once."""
+    asked_once = {}
+    for panel in _panels(json.loads(board.read_text())):
+        for target in panel.get("targets", []):
+            if "$__range" in _PINNED_RANGE.sub("", target.get("expr", "")):
+                once = bool(target.get("instant")) or (
+                    target.get("queryType") == "instant"
+                )
+                title = panel.get("title", "<untitled>")
+                asked_once[title] = once and asked_once.get(title, True)
+    return asked_once
+
+
+def test_every_range_window_is_asked_once_is_clean():
+    windows = {b.name: range_windows(b) for b in DASHBOARDS.rglob("*.json")}
+    assert windows["landings.json"].keys() >= {
+        "Landings by verdict",
+        "Landings by cause",
+    }
+    offenders = {
+        name: [title for title, once in panels.items() if not once]
+        for name, panels in windows.items()
+    }
+    assert {k: v for k, v in offenders.items() if v} == {}
+
+
+def test_a_range_window_asked_at_every_step_is_flagged(tmp_path):
+    count = 'sum(count_over_time({job="syslog"} [$__range]))'
+    board = tmp_path / "range.json"
+    board.write_text(
+        json.dumps(
+            {
+                "panels": [
+                    {"title": "every step", "targets": [{"expr": count}]},
+                    {
+                        "title": "one of two",
+                        "targets": [
+                            {"expr": count, "queryType": "instant"},
+                            {"expr": count, "queryType": "range"},
+                        ],
+                    },
+                    {"title": "once", "targets": [{"expr": count, "instant": True}]},
+                    {
+                        "title": "pinned to the end",
+                        "targets": [{"expr": "changes(up[$__range] @ end()) > 0"}],
+                    },
+                ]
+            }
+        )
+    )
+    assert range_windows(board) == {
+        "every step": False,
+        "one of two": False,
+        "once": True,
+    }
 
 
 def test_the_boards_the_rules_read_are_all_still_there():

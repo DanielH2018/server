@@ -33,7 +33,8 @@ def _record(**overrides) -> dict:
         "episode": {"monitor": "K8sContainerCrashLooping", "service": "k3s"},
         "state": "diagnosed",
         "diagnosis": {
-            "root_cause": "The node ran short of memory. The leases expired.",
+            "summary": "It works again. The node ran short of memory. Do nothing.",
+            "root_cause": "The leases expired.",
             "proposed_fix": "Move the test work to daniel-server.",
             "confidence": "high",
         },
@@ -48,7 +49,7 @@ def _hostile_record() -> dict:
     return _record(
         state="failed",
         episode={"monitor": HOSTILE, "service": HOSTILE},
-        diagnosis={"root_cause": HOSTILE * 40, "proposed_fix": HOSTILE * 40},
+        diagnosis={"summary": HOSTILE * 40, "proposed_fix": HOSTILE * 40},
         error=HOSTILE * 40,
         finished=HOSTILE,
     )
@@ -74,12 +75,12 @@ def _build(tmp_path, record: str | None) -> tuple[int, str]:
     return rc, message.read_text()
 
 
-def test_a_diagnosed_run_pages_its_cause_fix_and_report_link(tmp_path) -> None:
+def test_a_diagnosed_run_pages_its_summary_fix_and_report_link(tmp_path) -> None:
     rc, page = _build(tmp_path, json.dumps(_record()))
     assert rc == 0
     assert page.splitlines() == [
         "Triage diagnosed `K8sContainerCrashLooping` on `k3s`.",
-        "Cause: `The node ran short of memory. The leases expired.`",
+        "`It works again. The node ran short of memory. Do nothing.`",
         "Suggested fix: `Move the test work to daniel-server.`",
         f"Report: {LINK}",
         "Finished at 2026-12-21 23:59 UTC.",
@@ -96,7 +97,7 @@ def test_a_run_with_no_diagnosis_says_so_and_links_the_report(tmp_path) -> None:
     assert "ended without a diagnosis (timeout)" in page
     assert "Why: `the session ran past" in page
     assert f"Report: {LINK}" in page
-    assert "Cause" not in page
+    assert "Suggested fix" not in page
 
 
 def test_session_text_stays_inside_code_spans() -> None:
@@ -104,7 +105,7 @@ def test_session_text_stays_inside_code_spans() -> None:
     assert len(page) < 1600
     assert page.encode()
     assert not any(c in page for c in "\u202e\x07")
-    # The header, why, cause, fix and link; the finish time is not in the runner's shape.
+    # The header, why, summary, fix and link; the finish time is not in the runner's shape.
     assert len(page.splitlines()) == 5
     outside = re.sub(r"`[^`\n]*`", "", page)
     assert outside.count("`") == 0

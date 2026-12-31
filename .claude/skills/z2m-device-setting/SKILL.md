@@ -5,9 +5,9 @@ allowed-tools: Bash
 ---
 
 Set a Zigbee2MQTT **device** setting at runtime. Z2M and Mosquitto run in the k3s cluster on
-daniel-box (`k8s/roles/zigbee2mqtt/`, `k8s/roles/mosquitto/`). The broker has the pinned VIP
-`k8s/vars.yml:mqtt_k8s_vip` and requires auth (`k8s/roles/mosquitto/builder.py:config_secret`).
-Its NetworkPolicy refuses a connection from daniel-server and from any device on the LAN, so run
+daniel-box (`k8s/roles/zigbee2mqtt/`, `k8s/roles/mosquitto/`). The broker has no LAN
+address and requires auth (`k8s/roles/mosquitto/builder.py:config_secret`). The script reads its
+cluster address with `kubectl`. Its NetworkPolicy refuses a connection from daniel-server, so run
 the script from the repo root on daniel-box. The MQTT clients it runs come from the
 `mosquitto-clients` Debian package, which the `claude-code` host component
 (`hosts/components/claude-code/component.yml`) installs.
@@ -94,10 +94,10 @@ Read the exit code, not just the output:
 
 - `0` — the republished state carries the new value. Done
   (`scripts/z2m/tests/test_set_device_option.py::test_a_matching_readback_is_confirmed_and_a_number_is_sent_unquoted`).
-- `1` — Z2M republished a DIFFERENT value: rejected or coerced
+- `1` — every message that named the key held a DIFFERENT value: rejected or coerced
   (`scripts/z2m/tests/test_set_device_option.py::test_a_different_readback_is_flagged`). The
   reason is in `kubectl -n homelab logs deploy/zigbee2mqtt --tail=40` (from daniel-box).
-- `2` — no state message came back within the window
+- `2` — no message named the key within the window
   (`scripts/z2m/tests/test_set_device_option.py::test_no_readback_is_unconfirmed_not_rejected`).
   Unconfirmed, not rejected: a battery
   device (FP300, Tap Dial) applies on its next check-in. Wake it, then re-run the same

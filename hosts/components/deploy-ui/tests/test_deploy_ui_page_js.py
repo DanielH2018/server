@@ -60,7 +60,7 @@ def _row(
     pr: str,
     queue: str,
     position: int | None = None,
-    alive: bool | None = True,
+    alive: bool = True,
 ) -> dict:
     return {
         "pr": pr,
@@ -102,18 +102,16 @@ def test_queue_renders_the_daemons_order_with_each_landings_place_is_clean():
             _row("2", "waiting", 1),
             _row("3", "stepped-out"),
             _row("4", "", alive=False),
-            _row("5", "", alive=None),
         ],
     )
     html = page_eval(f"queue({json.dumps(inflight)})")
     table = html[html.index("<table>") :]
-    assert re.findall(r"/pull/(\d+)", table) == ["1", "2", "3", "4", "5"]
+    assert re.findall(r"/pull/(\d+)", table) == ["1", "2", "3", "4"]
     for text in (
         "holds the turn",
         "waiting #1",
         "stepped out",
         "died",
-        "liveness unknown",
         "Queued",
     ):
         assert text in table

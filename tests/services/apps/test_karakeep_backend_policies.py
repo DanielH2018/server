@@ -4,9 +4,8 @@ The Deployment's `wait-for-deps` initContainer retries `karakeep-chrome:9222` an
 `karakeep-meilisearch:7700` in an UNBOUNDED loop, so with either policy absent or on another
 port the pod sits in Init forever, with no restart count to read and no CrashLoopBackOff.
 
-The policy ships in the role that renders its backend. `build_k8s_dep_map` derives a role's edges
-from its own directory, so a policy in a sibling role would have no ordering against the pod
-that waits for it.
+The policy ships in the role that renders its backend. A policy in a sibling role would have no
+`dependsOn` edge against the pod that waits for it.
 
 Run: uv run pytest tests/services/apps/test_karakeep_backend_policies.py
 """
@@ -36,7 +35,7 @@ def _admits(policy: dict, consumer: str, port: int) -> bool:
     ("consumer", "port"),
     [
         pytest.param(CONSUMER, 7701, id="wrong-port"),
-        pytest.param("karakeep-time-tagger", 7700, id="another-caller"),
+        pytest.param("karakeep-archive-pruner", 7700, id="another-caller"),
     ],
 )
 def test_a_policy_that_does_not_admit_the_caller_is_flagged(consumer: str, port: int):

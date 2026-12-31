@@ -1,7 +1,8 @@
 """The rendered `builder` and `failure-alert` components in daniel-box's package.
 
 They hold the sandbox lists, the credential that keeps the token out of the settings, the
-interpreter install, the fingerprint script, the alert unit's credential and the ufw rules.
+interpreter the builder runs on, the fingerprint script, the alert unit's credential and the ufw
+rules.
 
 Run: uv run pytest hosts/lib/tests/package_builder/test_builder_component.py
 """
@@ -14,9 +15,7 @@ from pathlib import Path
 import pytest
 from _checkout_package import render_daniel_box
 
-from lib import yaml_fast
 from lib.estate import shared_vars
-from lib.json_types import as_object
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
@@ -61,7 +60,7 @@ SANDBOX = {
 @pytest.fixture(scope="module")
 def package(tmp_path_factory) -> host_mode.Package:
     return render_daniel_box(
-        tmp_path_factory.mktemp("builder"), "failure-alert", "builder"
+        tmp_path_factory.mktemp("builder"), "failure-alert", "builder", "host-lib"
     )
 
 
@@ -106,6 +105,15 @@ def test_both_units_keep_a_state_directory_at_0711_and_log_at_notice(package):
         assert got["StateDirectoryMode"] == ["0711"]
         # This host's journald stores notice and above, so a lower level loses a traceback.
         assert got["SyslogLevel"] == ["notice"]
+
+
+def test_the_apt_repository_drops_only_its_not_modified_request_lines(package):
+    [pattern] = directives(text(package, REPO_UNIT))["LogFilterPatterns"]
+    assert pattern.startswith("~")
+    deny = re.compile(pattern.removeprefix("~"))
+    line = '192.0.2.1 - - [31/Dec/2026 00:00:00] "GET /dists/InRelease HTTP/1.1" {} -'
+    assert deny.search(line.format(304))
+    assert not deny.search(line.format(200))
 
 
 def test_both_oneshots_page_through_the_shared_alert_template(package):
@@ -153,33 +161,74 @@ def test_the_token_is_a_credential_and_the_settings_hold_none(package):
     assert "GITHUB_TOKEN" not in text(package, SETTINGS)
 
 
-def test_the_interpreter_installs_in_exec_start_pre_and_only_exec_start_forbids_downloads(
-    package,
-):
-    unit = text(package, BUILDER)
-    got = directives(unit)
-    version = shared_vars()["host_python_version"]
-    pre = got["ExecStartPre"]
-    assert pre[-1] == f"/usr/lib/homelab/bin/uv python install --no-bin {version}"
-    assert not any("UV_PYTHON_DOWNLOADS" in line for line in pre)
-    assert not any("UV_PYTHON_DOWNLOADS" in line for line in got["Environment"])
-    [start] = got["ExecStart"]
-    assert start.startswith(
-        "/usr/bin/env UV_PYTHON_DOWNLOADS=never /usr/lib/homelab/bin/uv run "
-    )
-    assert "--no-python-downloads" in start
+def test_the_builder_runs_on_the_hosts_python_and_keeps_uv_for_the_render(package):
+    got = directives(text(package, BUILDER))
+    assert got["ExecStart"] == [
+        "/usr/bin/python3 /usr/lib/homelab/builder/host_package_builder.py"
+    ]
     env = dict(line.split("=", 1) for line in got["Environment"])
     assert env["HOMELAB_UV"] == "/usr/lib/homelab/bin/uv"
     assert env["HOMELAB_NFPM"] == "/usr/lib/homelab/bin/nfpm"
-    assert env["HOMELAB_PYTHON"] == version
     assert env["UV_PYTHON_INSTALL_DIR"].startswith(env["HOME"])
     assert env["UV_CACHE_DIR"].startswith(env["HOME"])
+
+
+# `-I -S` keeps PYTHONPATH, the working directory and every site-packages off the path, so only the
+# standard library and the package's own copies can answer an import. The builder appends
+# /usr/lib/homelab itself, and a module found there would hide one the package does not ship.
+IMPORT_PROBE = """
+import importlib, importlib.util, sys
+sys.path[:0] = ["builder", "."]
+for name in sys.argv[2:]:
+    importlib.import_module(name)
+spec = importlib.util.spec_from_file_location("gh_quota", sys.argv[1])
+spec.loader.exec_module(importlib.util.module_from_spec(spec))
+files = [str(getattr(m, "__file__", "")) for m in sys.modules.values()]
+unshipped = [f for f in files if f.startswith("/usr/lib/homelab/")]
+assert not unshipped, unshipped
+print(*sys.version_info[:2])
+"""
+
+
+def test_the_builders_modules_import_on_the_hosts_python_without_the_uv_environment(
+    package, tmp_path
+):
+    """The builder ships its own fix, so a module only the repo's newer Python loads stops it.
+
+    ruff targets 3.14 and so holds the grammar, not a standard-library name 3.15 added. The CI
+    runner's /usr/bin/python3 is the release the hosts run.
+    """
+    for dst in package.files:
+        if dst.startswith("/usr/lib/homelab/") and dst.endswith(".py"):
+            copy = tmp_path / dst.removeprefix("/usr/lib/homelab/")
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_bytes(package.files[dst][0])
+    modules = [path.stem for path in (tmp_path / "builder").glob("*.py")]
+    assert "host_package_builder" in modules
+    done = subprocess.run(
+        [
+            "/usr/bin/python3",
+            "-I",
+            "-S",
+            "-B",
+            "-c",
+            IMPORT_PROBE,
+            # Loaded by path at run time (github_rest.py), so no import statement reaches it.
+            str(REPO / "hosts/components/gh-quota/files/gh_quota.py"),
+            *modules,
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    assert tuple(map(int, done.stdout.split())) >= (3, 14)
 
 
 def test_the_fingerprint_script_runs_as_root_before_the_builder(package):
     pre = directives(text(package, BUILDER))["ExecStartPre"]
     assert "+/usr/lib/homelab/builder-fingerprint" in pre
-    assert pre.index("+/usr/lib/homelab/builder-fingerprint") < len(pre) - 1
 
 
 def test_both_units_publish_their_own_series_as_root(package):
@@ -188,9 +237,7 @@ def test_both_units_publish_their_own_series_as_root(package):
         assert post.startswith(f"-+/bin/sh /usr/lib/homelab/publish-textfile {prefix} ")
 
 
-def test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip(
-    package,
-):
+def test_the_settings_carry_the_shared_ci_contexts(package):
     settings = dict(
         line.split("=", 1)
         for line in text(package, SETTINGS).splitlines()
@@ -199,14 +246,6 @@ def test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip
     groups = shared_vars()
     assert settings["CI_CONTEXTS"] == ",".join(groups["ci_required_contexts"])
     assert settings["CI_ANCESTOR_WALK_MAX"] == str(groups["ci_ancestor_walk_max"])
-    observability: dict = as_object(
-        yaml_fast.safe_load(
-            (REPO / "k8s/roles/observability/defaults/main.yml").read_text()
-        ),
-        "observability defaults/main.yml",
-    )
-    ip = observability["observability_prometheus_cluster_ip"]
-    assert settings["PROMETHEUS_URLS"] == f"http://{ip}:9090"
 
 
 def test_the_alert_template_reads_the_webhook_credential_the_package_declares(package):

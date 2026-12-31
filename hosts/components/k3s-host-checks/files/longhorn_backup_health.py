@@ -9,10 +9,10 @@ longhorn_backup_health_logic.py holds every threshold and decides up-or-down, an
 what makes the decisions unit-testable without a cluster.
 
 Runs on daniel-box via `uv run --no-project --python <pin>` (host_python_version in
-estate/vars.yml). The Healthchecks.io ping key stays in the templated wrapper, which
-sources it from an 0640 env file at runtime, and never appears here.
+estate/vars.yml). The Healthchecks.io ping key stays in the wrapper, which reads it from the unit's
+credential, and never appears here.
 
-Usage: longhorn_backup_health.py   (takes no arguments; -h/--help prints this text)
+Usage: longhorn_backup_health.py CAUSES METRICS   (two files to write; -h/--help prints this text)
 
 Not run by hand: /usr/lib/homelab/longhorn-backup-health.sh (rendered from
 templates/longhorn-backup-health.sh.j2, a timer every 10 minutes) exports every setting and
@@ -22,18 +22,16 @@ thresholds, LONGHORN_RESTORE_DRILL_* (namespace and ages),
 and LONGHORN_ETCD_DROP_IN.
 
 It takes no arm flag and no schedule from the shim. Each backup target's arm state comes from the
-cluster: a blank `spec.backupTargetURL` is a disarmed target. The daily and weekly run
-times, which size the first-run grace, come from the `spec.cron` of the live RecurringJobs. Both
-are one list call each, so the reader reports what the cluster holds, whichever tool wrote it:
-Flux, through the `longhorn-backup` tag, or an operator's break-glass. No baked copy of a flag or
-a schedule can disagree with it. A target that carries the reconcile-disabled annotation is a
+cluster: a blank `spec.backupTargetURL` is a disarmed target. The run times and retain counts
+check 13 reads come from the live RecurringJobs. Both are one list call each, so the reader
+reports what the cluster holds, whichever tool wrote it: Flux, through the `longhorn-backup` tag,
+or an operator's break-glass. No baked copy of a flag or a schedule can disagree with it. A target
+that carries the reconcile-disabled annotation is a
 problem the reader reports, never a disarm.
-Prints `up<TAB>msg` or `down<TAB>msg` and exits 0. Ahead of that line it prints one
-`detail<TAB><class>` line per problem class the run found, a fixed slug naming the check
-section (`_ProblemClasses`), which the wrapper writes as a `homelab_check_detail` series, and
-one `log<TAB><message>` line per message for the wrapper to write to the unit's journal. Check 13
-also prints one `failed-restore<TAB><pvc><TAB><days>` line per volume, which the wrapper writes as
-a `homelab_restore_failed_days_left` series; -1 days are unknown.
+Prints one `up<TAB>msg` or `down<TAB>msg` line and exits 0. The full verdict goes to stderr, which
+the wrapper copies to the unit's journal. CAUSES gets one word per problem class the run found, a
+fixed slug naming the check section (`_ProblemClasses`), which the wrapper writes as a
+`homelab_check_detail` series. METRICS gets the `homelab_restore_failed_days_left` lines of check 13.
 """
 
 import json
@@ -53,10 +51,10 @@ import host_lib
 from lib.longhorn_lib import longhorn_backup_health_logic as logic
 from lib.longhorn_lib import longhorn_backups as backups
 from lib.longhorn_lib import longhorn_cluster_state as cluster_state
-from lib.longhorn_lib import longhorn_cron_evidence_logic as cron_evidence
 from lib.longhorn_lib import longhorn_etcd_s3_logic as etcd_s3
 from lib.longhorn_lib import longhorn_failed_restores_logic as restores
 from lib.longhorn_lib import longhorn_restore_drill_stamps as drill_stamps
+from lib.longhorn_lib.longhorn_objects import LonghornVolume
 
 
 def _require_env(name: str) -> str:
@@ -110,55 +108,55 @@ MAX_AGE_S = MAX_AGE_HOURS * 3600
 WEEKLY_MAX_AGE_S = WEEKLY_MAX_AGE_HOURS * 3600
 
 
-def _parse_volume_rows(raw: str) -> list[tuple[str, str, str, str, str]]:
-    """(volume, creationTimestamp, namespace/pvcName, backupTargetName, tier-since) per line.
+class _ProblemClasses:
+    """The problem classes a run found, each named by the check section that added a problem.
 
-    The fields are tab-separated, so a blank target or a missing `homelab/tier-since`
-    annotation keeps its column.
+    A class is a fixed slug, never message text: the wrapper writes each as the `detail` label of
+    one `homelab_check_detail` series, and the alert fires once per label value, so a label that
+    carried an age or a count would open a new alert on every run.
+
+    Every failed cluster read is one class, `backup-list`, so a dead API server opens one alert.
     """
-    rows = []
-    for line in raw.splitlines():
-        if not line.strip():
-            continue
-        parts = line.split("\t", 4)
-        parts += [""] * (5 - len(parts))
-        vol, created, claim, target, tier_since = (part.strip() for part in parts)
-        if not vol:
-            continue
-        rows.append((vol, created, claim, target, tier_since))
-    return rows
+
+    def __init__(self, problems: list[tuple[int, str]]) -> None:
+        self._problems = problems
+        self._seen = 0
+        self.names: list[str] = []
+
+    def _name(self, name: str) -> None:
+        if name not in self.names:
+            self.names.append(name)
+
+    def close(self, name: str) -> None:
+        """Names every problem added since the previous close as class `name`."""
+        if len(self._problems) > self._seen:
+            self._name(name)
+        self._seen = len(self._problems)
+
+    def read_failed(self, message: str) -> None:
+        """Adds a failed cluster read at rank 1, in the class they all share.
+
+        Rank 1 (the scale in logic.build_verdict's docstring) puts a fetch failure behind
+        "backup target unavailable" for the push slot and ahead of everything else.
+        """
+        self._problems.append((1, message))
+        self._seen += 1
+        self._name("backup-list")
 
 
-# rc == 0 with empty output is not a failure: it is the ordinary answer for most tier selectors.
-#
 # DECIDED: a kubectl fetch that fails is a DOWN with a reason, not an empty result, because an empty
 # result makes an API-server timeout or RBAC drift read as a healthy backup plane.
-def _fetch_text(problems: list[tuple[int, str]], what: str, *args: str) -> str | None:
-    """Output of one kubectl fetch, or None having appended a problem naming `what` and the rc.
-
-    The appended problems join the same list logic.build_verdict() ranks. Rank 1 (the scale in
-    build_verdict's docstring) puts a fetch failure behind "backup target unavailable" for the
-    push slot — sorted() is stable and check 1 appends first — and ahead of everything else.
-    """
-    rc, out = kubectl(*args)
-    if rc != 0:
-        detail = out.strip()[:160] or "(no output)"
-        problems.append((1, f"{what} fetch failed (rc={rc}): {detail}"))
-        return None
-    return out
-
-
-def _fetch_items(
-    problems: list[tuple[int, str]], what: str, *args: str
-) -> list[dict] | None:
-    """`.items` from a kubectl `-o json` fetch, or None having appended a problem.
+def _fetch_items(classes: _ProblemClasses, what: str, *args: str) -> list[dict] | None:
+    """`.items` from a kubectl `-o json` fetch, or None having added a problem.
 
     The body is checked structurally rather than by catching ValueError alone: `json.loads`
     accepts the literal `null` and returns None, so a truncated or empty-but-successful read
     would reach `.get("items")` as an AttributeError instead of a verdict.
     """
-    out = _fetch_text(problems, what, *args)
-    if out is None:
+    rc, out = kubectl(*args)
+    if rc != 0:
+        detail = out.strip()[:160] or "(no output)"
+        classes.read_failed(f"{what} fetch failed (rc={rc}): {detail}")
         return None
     try:
         body = json.loads(out)
@@ -167,29 +165,29 @@ def _fetch_items(
     items = body.get("items") if isinstance(body, dict) else None
     if not isinstance(items, list):
         detail = out.strip()[:160] or "(empty)"
-        problems.append((1, f"{what} fetch returned an unparseable body: {detail}"))
+        classes.read_failed(f"{what} fetch returned an unparseable body: {detail}")
         return None
     return items
 
 
-def _fetch_targets(problems: list[tuple[int, str]]) -> dict[str, dict] | None:
-    """Every BackupTarget by name, from one list call, or None having appended a problem.
+def _fetch_targets(classes: _ProblemClasses) -> dict[str, dict] | None:
+    """Every BackupTarget by name, from one list call, or None having added a problem.
 
     DECIDED: a failed list, or a list that lacks a target, is a rank-1 problem and never a
     disarm, because a blank URL, the one deliberate disarm, can only be read off an object that
     came back. ADR-0007, *Consequences*, has the monitor's side.
     """
     items = _fetch_items(
-        problems, "backup target list", "get", "backuptargets.longhorn.io", "-o", "json"
+        classes, "backup target list", "get", "backuptargets.longhorn.io", "-o", "json"
     )
     return None if items is None else cluster_state.targets_by_name(items)
 
 
-def _fetch_recurring_jobs(problems: list[tuple[int, str]]) -> list[dict]:
-    """Every RecurringJob from one list call, or an empty list having appended a problem."""
+def _fetch_recurring_jobs(classes: _ProblemClasses) -> list[dict]:
+    """Every RecurringJob from one list call, or an empty list having added a problem."""
     return (
         _fetch_items(
-            problems,
+            classes,
             "recurring job list",
             "get",
             "recurringjobs.longhorn.io",
@@ -200,89 +198,38 @@ def _fetch_recurring_jobs(problems: list[tuple[int, str]]) -> list[dict]:
     )
 
 
-def _fetch_backups_json(problems: list[tuple[int, str]]) -> list[dict] | None:
-    """The backup list, fetched once a run; checks 2 to 5 all read it."""
-    return _fetch_items(problems, "backup list", *backups.LIST_ARGS)
-
-
-def _fetch_jobs_json(problems: list[tuple[int, str]]) -> list[dict] | None:
-    return _fetch_items(problems, "failed-jobs", "get", "jobs.batch", "-o", "json")
+def _fetch_volumes(classes: _ProblemClasses) -> list[LonghornVolume] | None:
+    items = _fetch_items(
+        classes, "volume list", "get", "volumes.longhorn.io", "-o", "json"
+    )
+    return None if items is None else [LonghornVolume.from_item(i) for i in items]
 
 
 def _fetch_drill_stamps(
-    problems: list[tuple[int, str]],
+    classes: _ProblemClasses,
 ) -> drill_stamps.DrillStamps | None:
-    """The drill's stamps for checks 7, 8 and 13, or None having appended a problem.
+    """The drill's stamps for checks 7, 8 and 13, or None having added a problem.
 
     An absent ConfigMap, or one with no `last-success`, reads as a drill that has never passed,
-    and check 7 reports it. A failed read is a rank-1 problem like every other failed fetch here,
-    and the three checks are skipped.
+    and check 7 reports it. A failed read is a failed fetch like every other here, and the three
+    checks are skipped.
     """
     rc, out = drill_kubectl(*drill_stamps.CONFIGMAP_GET_ARGS)
     if rc != 0:
         detail = out.strip()[:160] or "(no output)"
-        problems.append(
-            (1, f"restore-drill stamp ConfigMap fetch failed (rc={rc}): {detail}")
+        classes.read_failed(
+            f"restore-drill stamp ConfigMap fetch failed (rc={rc}): {detail}"
         )
         return None
     try:
         doc = drill_stamps.parse_configmap(out)
     except ValueError:
         detail = out.strip()[:160] or "(empty)"
-        problems.append(
-            (
-                1,
-                f"restore-drill stamp ConfigMap fetch returned an unparseable body: {detail}",
-            )
+        classes.read_failed(
+            f"restore-drill stamp ConfigMap fetch returned an unparseable body: {detail}"
         )
         return None
     return drill_stamps.from_configmap(doc, DRILL_NAMESPACE)
-
-
-def _fetch_trim_cronjob() -> tuple[bool, dict | None]:
-    """(read, cronjob) for the trim RecurringJob's CronJob; cronjob is None when it is absent.
-
-    `read` is False when the read failed or returned a body that is not a JSON object.
-    """
-    rc, out = kubectl(*cron_evidence.TRIM_CRONJOB_GET_ARGS)
-    if rc != 0:
-        return False, None
-    if not out.strip():
-        return True, None
-    try:
-        body = json.loads(out)
-    except ValueError:
-        return False, None
-    return isinstance(body, dict), body if isinstance(body, dict) else None
-
-
-def _log(message: str) -> None:
-    """Prints one `log<TAB><message>` line, which the wrapper writes to the unit's journal.
-
-    Not stderr: the wrapper reads the reader's stderr as a failure signal. Newlines are
-    flattened, because the wrapper reads stdout line by line and drops an untagged line.
-    """
-    print("log\t" + message.replace("\n", " | "), flush=True)
-
-
-class _ProblemClasses:
-    """The problem classes a run found, each named by the check section that added a problem.
-
-    A class is a fixed slug, never message text: the wrapper writes each as the `detail` label of
-    one `homelab_check_detail` series, and the alert fires once per label value, so a label that
-    carried an age or a count would open a new alert on every run.
-    """
-
-    def __init__(self, problems: list[tuple[int, str]]) -> None:
-        self._problems = problems
-        self._seen = 0
-        self.names: list[str] = []
-
-    def close(self, name: str) -> None:
-        """Names every problem added since the previous close as class `name`."""
-        if len(self._problems) > self._seen and name not in self.names:
-            self.names.append(name)
-        self._seen = len(self._problems)
 
 
 def _check_restore_drill(
@@ -312,14 +259,14 @@ def _check_restore_drill(
 
 
 def _check_etcd_s3_snapshot(
-    problems: list[tuple[int, str]], now_s: float
+    problems: list[tuple[int, str]], classes: _ProblemClasses, now_s: float
 ) -> float | None:
     """Check 12; returns the newest S3 snapshot's age, or None when it has no reading."""
     allowed_s = etcd_s3.allowed_age_s(ETCD_DROP_IN.read_text)
     if isinstance(allowed_s, tuple):
         problems.append(allowed_s)
         return None
-    items = _fetch_items(problems, "etcd snapshot list", *etcd_s3.LIST_ARGS)
+    items = _fetch_items(classes, "etcd snapshot list", *etcd_s3.LIST_ARGS)
     if items is None:
         return None
     snapshot_problem, age_s = etcd_s3.check_newest_snapshot(items, allowed_s, now_s)
@@ -328,8 +275,8 @@ def _check_etcd_s3_snapshot(
     return age_s
 
 
-def main(now: float | None = None) -> int:
-    """Run the checks and print the up/down<TAB>msg verdict.
+def main(causes: Path, metrics: Path, now: float | None = None) -> int:
+    """Run the checks, fill `causes` and `metrics`, and print the up/down<TAB>msg verdict.
 
     `now` is the epoch every age is measured from; the cron leaves it None and reads the
     clock. A test hands one in so its fixtures date against a fixed epoch rather than the
@@ -342,7 +289,7 @@ def main(now: float | None = None) -> int:
     classes = _ProblemClasses(problems)
 
     # The arm state is the live URL: blank is disarmed (`cluster_state.watch_plan` has the rule).
-    targets = _fetch_targets(problems)
+    targets = _fetch_targets(classes)
     backup_targets, disarmed_targets, plan_problems = cluster_state.watch_plan(targets)
     problems += plan_problems
     listed = targets or {}
@@ -351,148 +298,56 @@ def main(now: float | None = None) -> int:
     )
     classes.close("targets")
 
-    # From each tier's live RecurringJob; a missing or malformed cron degrades only that tier's
-    # first-run grace.
-    recurring_jobs = _fetch_recurring_jobs(problems)
-    classes.close("recurring-jobs")
-    job_crons = cluster_state.job_crons_by_name(recurring_jobs)
-    run_hhmm = cluster_state.run_times(job_crons)
-    for job, hhmm in run_hhmm.items():
-        if hhmm is None and job_crons:
-            _log(
-                f"RecurringJob {job} has cron {job_crons.get(job)!r}, which has no minute "
-                "and hour; disabling that tier's first-run grace"
-            )
-    daily_run_hhmm = run_hhmm[backups.DAILY_JOB]
+    recurring_jobs = _fetch_recurring_jobs(classes)
 
-    # One fetch feeds checks 2 to 5; on failure they are skipped rather than fed an empty list.
-    backup_items = _fetch_backups_json(problems)
-    backup_list = backups.from_items(backup_items) if backup_items is not None else None
-    classes.close("backup-list")
+    # On a failed fetch the checks that read the list are skipped rather than fed an empty one.
+    backup_items = _fetch_items(classes, "backup list", *backups.LIST_ARGS)
+    completed = backups.completed(backups.from_items(backup_items or []))
 
-    # Skip check_freshness on a failed fetch: a None newest_ts would claim 'no backups exist'.
-    # `age_s` stays 0, never read: the fetch problem already forces DOWN.
-    age_s = 0.0
-    if backup_list is not None:
-        newest = backups.newest(backup_list)
-        fresh_problem, age_s = logic.check_freshness(
-            newest.created if newest else None, now_s, MAX_AGE_S, MAX_AGE_HOURS
-        )
-        if fresh_problem:
-            problems.append(fresh_problem)
-    classes.close("freshness")
-
-    # ── check 3: errored backups ──────────────────────────────────────────────────────────
-    error_cutoff_s = now_s - ERROR_MAX_AGE_HOURS * 3600
+    # Check 3: errored backups.
     if backup_items is not None:
         errored_problem = logic.check_errored_backups(
-            backup_items, error_cutoff_s, ERROR_MAX_AGE_HOURS
+            backup_items, now_s - ERROR_MAX_AGE_HOURS * 3600, ERROR_MAX_AGE_HOURS
         )
         if errored_problem:
             problems.append(errored_problem)
     classes.close("errored-backups")
 
-    # ── check 4: per-tier coverage ────────────────────────────────────────────────────────
-    disarmed_set = set(disarmed_targets)
+    # Check 4: per-tier coverage.
     result = logic.TierResult()
-    tiers = [
-        (
-            backups.group_label(backups.DEFAULT_GROUP) + "=enabled",
-            MAX_AGE_S,
-            "daily",
-            backups.DAILY_JOB,
-            daily_run_hhmm,
-            "*",
-        ),
-        *[
-            (
-                backups.group_label(backups.weekly_shard_group(shard)) + "=enabled",
-                WEEKLY_MAX_AGE_S,
-                f"weekly-d{shard}",
-                backups.weekly_shard_group(shard),
-                run_hhmm[backups.weekly_shard_group(shard)],
-                str(shard),
+    tiers = logic.backup_tiers(MAX_AGE_S, WEEKLY_MAX_AGE_S)
+    volumes = _fetch_volumes(classes)
+    if volumes is not None and backup_items is not None:
+        for tier in tiers:
+            logic.check_tier(
+                result, tier, volumes, completed, set(disarmed_targets), now_s
             )
-            for shard in range(backups.WEEKLY_SHARDS)
-        ],
-    ]
-    # Skip the loop when the fetch failed: an empty list would report every volume uncovered.
-    coverage_rows = [
-        (b.volume, b.created, b.job) for b in backups.completed(backup_list or [])
-    ]
-    # Check 13's map from a PVC name, which the drill's stamps use, to its volume. It is empty when
-    # the backup list was not read, and the check then reports the days as unknown.
-    volume_by_pvc: dict[str, str] = {}
-    # Check 6's map from a backup RecurringJob to its volumes, empty on the same terms.
-    volumes_by_job: dict[str, list[str]] = {}
-    for selector, max_age_s, tier, job, run_hhmm, dow in (
-        tiers if backup_list is not None else []
-    ):
-        rows_raw = _fetch_text(
-            problems,
-            f"{tier} tier volumes",
-            "get",
-            "volumes.longhorn.io",
-            "-l",
-            selector,
-            "-o",
-            'jsonpath={range .items[*]}{.metadata.name}{"\\t"}{.metadata.creationTimestamp}'
-            '{"\\t"}{.status.kubernetesStatus.namespace}/{.status.kubernetesStatus.pvcName}'
-            '{"\\t"}{.spec.backupTargetName}'
-            '{"\\t"}{.metadata.annotations.%s}{"\\n"}{end}'
-            % backups.TIER_SINCE_ANNOTATION,
-        )
-        if rows_raw is None:
-            continue
-        rows = _parse_volume_rows(rows_raw)
-        volumes_by_job[job] = [vol for vol, *_ in rows]
-        volume_by_pvc |= {claim.rpartition("/")[2]: vol for vol, _, claim, _, _ in rows}
-        logic.check_tier(
-            result,
-            rows,
-            coverage_rows,
-            max_age_s,
-            tier,
-            job,
-            run_hhmm,
-            dow,
-            disarmed_set,
-            now_s,
-        )
-
-    uncovered_problem = logic.uncovered_problem(result)
-    if uncovered_problem:
-        problems.append(uncovered_problem)
+        uncovered_problem = logic.uncovered_problem(result)
+        if uncovered_problem:
+            problems.append(uncovered_problem)
     classes.close("tier-coverage")
 
-    # ── check 6: failed jobs ──────────────────────────────────────────────────────────────
-    job_items = _fetch_jobs_json(problems)
-    if job_items is not None:
-        failed_jobs_problem = logic.check_failed_jobs(
-            job_items,
-            backup_items or [],
-            volumes_by_job,
-            error_cutoff_s,
-            ERROR_MAX_AGE_HOURS,
-        )
-        if failed_jobs_problem:
-            problems.append(failed_jobs_problem)
-    classes.close("failed-jobs")
-
-    # ── checks 7, 8 and 13: the restore drill, from one store ──────────────────────────────
-    stamps = _fetch_drill_stamps(problems)
+    # Checks 7, 8 and 13: the restore drill, from one store.
+    stamps = _fetch_drill_stamps(classes)
     if stamps is not None:
         _check_restore_drill(problems, stamps, now_s)
     classes.close("restore-drill")
 
     failed_restores = []
     if stamps is not None:
+        # Check 13's map from a PVC name, which the drill's stamps use, to its volume. It is
+        # empty when a list was not read, and the check then reports the days as unknown.
+        volume_by_pvc = {
+            volume.pvc[1]: volume.name
+            for volume in volumes or []
+            if any(tier.holds(volume) for tier in tiers)
+        }
         failed_restores = restores.failed_restores(
             stamps,
-            volume_by_pvc,
-            backups.completed(backup_list or []),
+            volume_by_pvc if backup_items is not None else {},
+            completed,
             cluster_state.job_retains_by_name(recurring_jobs),
-            cluster_state.run_times(job_crons),
+            cluster_state.run_times(cluster_state.job_crons_by_name(recurring_jobs)),
             now_s,
         )
     failed_restores_problem = restores.problem(failed_restores)
@@ -500,45 +355,14 @@ def main(now: float | None = None) -> int:
         problems.append(failed_restores_problem)
     classes.close("failed-restore")
 
-    # Longhorn keeps each RecurringJob's newest pod (history limit 1), so this one read holds the
-    # last run of every RecurringJob, and check 9 reads the trim's failures from it. `--tail=-1`
-    # because kubectl's default with a selector is the last 10 lines. `--ignore-errors` because a
-    # pod whose container is still starting answers with an error, and failing the whole read on
-    # it would page DOWN at random on a run's first seconds. That narrows `DECIDED: a kubectl fetch
-    # that fails is a DOWN with a reason` above for one pod's log only, whose lines go unseen for
-    # that tick; a failed call as a whole still exits nonzero and is reported.
-    pod_log = _fetch_text(
-        problems,
-        "recurring-job pod logs",
-        "logs",
-        "-l",
-        cron_evidence.TRIM_JOB_LABEL,
-        "--prefix",
-        "--tail=-1",
-        "--ignore-errors",
-    )
-    classes.close("recurring-job-logs")
-
-    trim_read, trim_cronjob = _fetch_trim_cronjob()
-    if trim_read:
-        problems.extend(
-            cron_evidence.check_trim(trim_cronjob, job_items, pod_log, now_s)
-        )
-    else:
-        problems.append(
-            (4, "could not read the trim CronJob — a trim failure has no reader")
-        )
-    classes.close("trim")
-
-    # ── check 12: k3s's native etcd snapshots reach S3 ───────────────────────────────────
-    etcd_age_s = _check_etcd_s3_snapshot(problems, now_s)
+    # Check 12: k3s's native etcd snapshots reach S3.
+    etcd_age_s = _check_etcd_s3_snapshot(problems, classes, now_s)
     classes.close("etcd-s3")
 
     status, msg, push_msg = logic.build_verdict(
         problems,
         backup_targets=backup_targets,
         disarmed_targets=disarmed_targets,
-        age_s=age_s,
         checked=result.checked,
         suppressed=result.suppressed,
         graced_new=result.graced_new,
@@ -550,17 +374,20 @@ def main(now: float | None = None) -> int:
         msg += f", newest S3 etcd snapshot {int(etcd_age_s / 3600)}h old"
         push_msg = msg
 
-    # Log the FULL verdict before printing the ranked one, so a DOWN leaves a journalctl trail.
-    _log(f"status={status} {msg}")
-
-    for name in classes.names:
-        print(f"detail\t{name}")
-    for volume in failed_restores:
-        days = -1 if volume.days_left is None else volume.days_left
-        print(f"failed-restore\t{volume.pvc}\t{days}")
-    print("%s\t%s" % (status, push_msg))
+    causes.write_text(" ".join(classes.names))
+    metrics.write_text(
+        "".join(f"{line}\n" for line in restores.metric_lines(failed_restores))
+    )
+    # The full verdict, because the printed one names only the first problem.
+    print(f"status={status} {_one_line(msg)}", file=sys.stderr)
+    print(f"{status}\t{_one_line(push_msg)}")
     return 0
 
 
+def _one_line(text: str) -> str:
+    """`text` with its newlines flattened: a kubectl error in a message can hold several."""
+    return text.replace("\n", " | ")
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(Path(sys.argv[1]), Path(sys.argv[2])))

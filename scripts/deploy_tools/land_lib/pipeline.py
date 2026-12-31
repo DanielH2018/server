@@ -17,8 +17,7 @@ and frozen; `plane` is a read-only property over it:
 
 | Phase | Reads | Writes |
 |---|---|---|
-| `first_attempt.record` (before any other phase) | `opts.pr` | `ledger.t_merged`, for a PR already merged |
-| `merge.arm_merge` | `opts.subject`, `opts.require_author` | `direct_merge_subject` |
+| `merge.arm_merge` | `opts.require_author` | `direct_merge_subject`; `ledger.t_merged`, for a PR already merged |
 | `classify.refuse_stale_code_before_merge` (when `direct_merge_subject` is set; it may move the landing to a fresh checkout) | `opts.pr`, `opts.primary`, `tools.stale_code`, `tools.newest_code` | `ledger.cause`, `ledger.needs` |
 | `merge.await_merge` | `opts.merge_timeout`, `opts.merge_poll`, `opts.turn_poll`, the head's pins (the pin gate) | `ledger.t_merged`, on its own merge call |
 | `classify.resolve` | `opts.pr` | `merge_sha`, `ledger.t_merged`, `ledger.merge_sha` |
@@ -27,7 +26,7 @@ and frozen; `plane` is a read-only property over it:
 | `classify.classify` | `merge_sha`, `opts.since`, `opts.primary` | `classification` (frozen: the plane note and its inputs), `resolved_tags`, `needs_diff` |
 | `classify.reaches_host_inputs` (in step 1) | `classification`, `needs_diff` | `host_candidate` |
 | `classify.shortcut_if_nothing` | `resolved_tags`, `plane`, `classification`, `needs_diff`, `host_candidate` | -- |
-| `slots.held` (from step 2 to the verdict, or to a promotion that gates no tag; before each step it takes back a slot whose ssh session ended) | `opts.merge_timeout`, `opts.merge_poll`, `ledger.t_start` | `give_up_slot` |
+| `slots.held` (from step 2 to the verdict, or to a promotion that gates no tag) | `opts.merge_timeout`, `opts.merge_poll`, `ledger.t_start` | `give_up_slot` |
 | `ci.wait_master_ci` | `merge_sha`, `opts.ci_timeout` | `ledger.t_ci` |
 | `host_wait.host_targets` (in step 2, only when `host_candidate`) | `host_candidate`, `merge_sha`, `opts.primary` | `host_targets`, and `host_candidate` cleared when none differ |
 | `deploy.deploy_phase` | `resolved_tags`, `needs_diff`, `host_targets`, `classification`, `opts.since`, `opts.primary`, `merge_sha` | `resolved_tags`, `named_k8s_tags`, `flux_tags`, `suspended_tags`, `moved_tags`, `widened`, `deployed_at`, `ledger.tags_label`, `ledger.cause`, `ledger.t_deploy` |
@@ -50,7 +49,6 @@ from deploy_tools.land_lib import (
     classify,
     closing_refs,
     deploy,
-    first_attempt,
     health_verdict,
     host_wait,
     merge,
@@ -144,10 +142,8 @@ def run(ln: Landing) -> Outcome:
 def _phases(ln: Landing) -> None:
     if not ln.opts.primary.is_dir():
         ln.die(f"cannot cd to {ln.opts.primary}", 1)
-    first_attempt.record(ln)
     if ln.opts.arm_merge:
         print(f"== arm  arming PR #{ln.opts.pr}'s merge")
-        ln.transitions.enter(State.ARMED)
         merge.arm_merge(ln)
     if ln.opts.await_merge:
         how = (
@@ -160,12 +156,10 @@ def _phases(ln: Landing) -> None:
             classify.refuse_stale_code_before_merge(ln)
         with turn.held(ln) as take_turn:
             batch.land(ln, take_turn)
-    keep_locks: Callable[[], None] = lambda: None
     with contextlib.ExitStack() as holding:
         for number, (label, state, phase) in enumerate(_STEPS, 1):
             print(f"== {number}/{STEP_COUNT}  {label.format(pr=ln.opts.pr)}")
             ln.transitions.enter(state)
             if number == _SLOT_FROM_STEP:
-                keep_locks = holding.enter_context(slots.held(ln))
-            keep_locks()
+                holding.enter_context(slots.held(ln))
             phase(ln)

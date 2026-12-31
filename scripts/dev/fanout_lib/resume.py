@@ -7,11 +7,6 @@ there finds no unit. `place resume` starts one that runs the resume, a review of
 pushed and the landing (`review/ci_resume.py` for a red run), and this module is what it
 checks first.
 
-A CONFLICT NO LANDING MET. A PR that conflicts with master when the batch marks it ready gets
-no CI run, so the batch ends before any landing (`review_ci.ready_for_ci`). With no landing
-log for the PR, the conflict `git merge-tree` names in the batch's worktree is the reason to
-resume.
-
 WHAT IT READS. One call on the batch's host for the unit's state, the worktree, the batch's
 own landing log and the files that conflict; the forge for the PR; one call on the landing
 locks' host for a live landing of the PR.
@@ -25,7 +20,9 @@ stamp sorts by time. The newest of these is the PR's last landing:
 - the batch's own, in `detach.batch_log_path` of its worktree, which outlives the worktree;
 - a session's own `land.sh`, in `detach.default_log_dir()`, which is where `cc-wait land`
   looks for it. That is the directory of the session that runs `place resume`, so the
-  command finds a landing its caller started.
+  command finds a landing its caller started;
+- the server lander's, for a batch that runs as the agent user. `reland_command` starts that
+  landing over ssh as the same user on the landing host, so its log is in that user's directory.
 
 `--log` names a log anywhere else, and then no other is read. A log with another name has the
 time of the first timed line the landing printed (`outcome.say`). A file's own times are never
@@ -57,6 +54,7 @@ from dev.fanout_lib.target import SERVER, SERVER_TARGET, server_target
 from dev.fanout_lib.transport import Tools, registered_keys
 from dev.fanout_lib.unit_state import unit_props_command
 from lib.cli_help import error
+from lib.inventory_lists import LANDING_HOST
 from lib.exit_codes import (
     FANOUT_PLACE_FAILED,
     FANOUT_PLACE_LOCK_TIMEOUT,
@@ -81,6 +79,7 @@ _LIVE = frozenset({"active", "activating", "deactivating"})
 # (`batch_run.BatchRun.__init__`) and the trees its held hooks read.
 RESUME_SNAPSHOT_PATHS = (
     *launch_mod.SNAPSHOT_PATHS,
+    ".claude/hooks",
     ".claude/settings.json",
     ".claude/rules",
     ".claude/agents",
@@ -135,10 +134,8 @@ class Resumable:
     Attributes:
         batch: the batch's manifest entry, a last resume that ran nothing not counted.
         pr: its open PR's URL.
-        line: the `VERDICT:` line of the landing that ended `merge-conflict` or `pr-ci-red`, or the one
-            `unlanded_conflict` builds for a PR that conflicts before any landing.
-        landed: that landing's `LandingLog.stamp`, "" when no landing has run or its log holds
-            no time.
+        line: the `VERDICT:` line of the landing that ended `merge-conflict` or `pr-ci-red`.
+        landed: that landing's `LandingLog.stamp`, "" when its log holds no time.
     """
 
     batch: Batch
@@ -185,14 +182,6 @@ def conflicting(section: str) -> list[str]:
     return [line for line in lines[1:-1] if line]
 
 
-def unlanded_conflict(pr: str, files: Sequence[str]) -> str:
-    """The verdict line for PR number `pr`, which conflicts in `files` and was never landed."""
-    return (
-        f"VERDICT: {MERGE_CONFLICT} (PR #{pr} conflicts with {SERVER_TARGET.base} in "
-        f"{len(files)} file(s), read with git merge-tree; no landing has run on it)"
-    )
-
-
 def local_logs(pr: str, dirs: Sequence[Path]) -> list[LandingLog]:
     """Every landing log of PR number `pr` under `dirs` on this host."""
     found = []
@@ -210,6 +199,33 @@ def log_dirs() -> list[Path]:
     return [detach.default_log_dir()]
 
 
+def lander_logs(tools: Tools, b: Batch, pr: str) -> list[LandingLog]:
+    """The verdict lines of each landing of PR number `pr` that `reland_command` started for `b`.
+
+    [] for a batch of the user that runs this command, whose landings `log_dirs` holds, and
+    when the landing host cannot be read.
+    """
+    if not b.user:
+        return []
+    login = b.account.login(LANDING_HOST)
+    logs = detach.user_log_dir(b.user)
+    command = (
+        f"{detach.owned_dir_test(logs)} && "
+        f"grep -HsE '^(VERDICT:|LAND-RESULT:)' {logs}/land{pr}-*.log"
+    )
+    try:
+        proc = tools.run(login, command, READ_TIMEOUT_S, None)
+    except subprocess.TimeoutExpired:
+        return []
+    lines: dict[str, list[str]] = {}
+    for row in proc.stdout.splitlines():
+        path, _, line = row.partition(":")
+        lines.setdefault(path, []).append(line)
+    return [
+        LandingLog(f"{login}:{path}", "\n".join(said)) for path, said in lines.items()
+    ]
+
+
 def live_landing(tools: Tools, pr: str) -> str:
     """Who holds PR number `pr`'s landing lock and how to wait on it, or "" when nobody does.
 
@@ -219,7 +235,7 @@ def live_landing(tools: Tools, pr: str) -> str:
     path = lock_files.LOCK_DIR / lock_files.lock_name(pr)
     command = f"{lock_files.probe_command(str(path))}; cat {path} 2>/dev/null"
     try:
-        proc = tools.run(lock_files.TURN_HOST, command, LOCK_TIMEOUT_S, None)
+        proc = tools.run(LANDING_HOST, command, LOCK_TIMEOUT_S, None)
     except subprocess.TimeoutExpired:
         return ""
     state, _, record = proc.stdout.partition("\n")
@@ -331,27 +347,23 @@ def resumable(
         if own:
             path, _, text = own.partition("\n")
             logs.append(LandingLog(f"{b.login}:{path}", text))
+        logs += lander_logs(tools, b, pr)
     files = conflicting(sections.get("conflicts", ""))
-    if logs:
-        last = max(logs, key=lambda entry: entry.stamp)
-        if last.verdict not in RESUMED_VERDICTS:
-            return (
-                f"{name}: the newest landing of #{pr} ({last.where}) ended "
-                f"`{last.verdict or 'with no verdict yet'}`, not `{MERGE_CONFLICT}` or "
-                f"`{PR_CI_RED}`; {_next_step(run_id, last.verdict)}"
-            )
-        line, landed = last.line, last.stamp
-    elif files:
-        line, landed = unlanded_conflict(pr, files), ""
-    else:
+    if not logs:
         return (
             f"{name}: found no landing log for #{pr}, in "
             f"{b.login}:{detach.batch_log_path(b.worktree, b.user)} "
-            f"or under {', '.join(str(d) for d in dirs)}, and its branch merges cleanly "
-            f"with {SERVER_TARGET.base}; "
+            f"or under {', '.join(str(d) for d in dirs)}; "
             "name the log with --log <path>, or land the PR with "
             f"`{reland_command(pr, b.account)}` "
             "once a person has cleared any hold in the batch's last report"
+        )
+    last = max(logs, key=lambda entry: entry.stamp)
+    if last.verdict not in RESUMED_VERDICTS:
+        return (
+            f"{name}: the newest landing of #{pr} ({last.where}) ended "
+            f"`{last.verdict or 'with no verdict yet'}`, not `{MERGE_CONFLICT}` or "
+            f"`{PR_CI_RED}`; {_next_step(run_id, last.verdict)}"
         )
     # A unit killed before it reports leaves the last run's report in place.
     if "Result=success" in head.splitlines() and sections.get("idle", "").strip():
@@ -360,13 +372,13 @@ def resumable(
         if files:
             left = f"#{pr} still conflicts with {SERVER_TARGET.base} in: {', '.join(files)}"
         else:
-            left = f"#{pr}'s last landing ended: {line}"
+            left = f"#{pr}'s last landing ended: {last.line}"
         return (
             f"{name} was resumed {b.conflict_resumes} times, which is the limit; {left}. "
             f"Repair it by hand, or discard the batch with "
             f"`fanout.py place abandon {run_id} {b.batch}`"
         )
-    return Resumable(b, url, line, landed)
+    return Resumable(b, url, last.line, last.stamp)
 
 
 def resume_command(b: Batch, rung: sizing.Rung = sizing.DEFAULT) -> str:
@@ -412,9 +424,8 @@ def add_resume_arguments(parser: argparse.ArgumentParser) -> None:
     """Add what `place resume` takes after its run id."""
     parser.description = (
         "Restart a finished batch's implementer to bring its PR's branch up to master "
-        "after a landing ended merge-conflict, or after the PR conflicted before any "
-        "landing ran, or to fix the failed checks after a landing ended pr-ci-red; then "
-        "review what it pushed, and land again. "
+        "after a landing ended merge-conflict, or to fix the failed checks after a landing "
+        "ended pr-ci-red; then review what it pushed, and land again. "
         "The pipeline lands the PR as it would have at first; a PR it does not land ends "
         "reviewed, with the land.sh command in its report."
     )

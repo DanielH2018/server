@@ -125,7 +125,8 @@ plugins:
         renovate-agent-bounds-and-digest.md: repo/renovate/renovate-agent-bounds-and-digest.md
         services/renovate/renovate-agent-bounds-and-digest.md: repo/renovate/renovate-agent-bounds-and-digest.md
         break-glass.md: recovery/break-glass.md
-        host-bring-up.md: recovery/host-bring-up.md
+        host-bring-up.md: recovery/after-the-first-deploy.md
+        recovery/host-bring-up.md: recovery/after-the-first-deploy.md
         longhorn-disaster-recovery.md: recovery/longhorn-disaster-recovery.md
         k3s-etcd-restore.md: recovery/k3s-etcd-restore.md
         k3s-upgrade.md: recovery/upgrades/k3s-upgrade.md
@@ -270,7 +271,7 @@ nav:
   - Recovery and Upgrades:
       - Break Glass: recovery/break-glass.md
       - A Lost Phone or Computer: recovery/lost-device.md
-      - Setting Up a New Host: recovery/host-bring-up.md
+      - After the First Deploy: recovery/after-the-first-deploy.md
       - Longhorn Disaster Recovery: recovery/longhorn-disaster-recovery.md
       - Rolling a Volume Back: recovery/drills/volume-snapshot-drills.md
       - Restoring the k3s Control Plane: recovery/k3s-etcd-restore.md

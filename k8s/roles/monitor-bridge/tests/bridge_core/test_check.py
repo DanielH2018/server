@@ -105,7 +105,7 @@ def _gated_cycle(cfg, gate, result):
     export = FakeExport()
     check.run_once(
         cfg,
-        FakeSources(prom_vector=lambda q: []),
+        FakeSources(),
         [
             Check(gate, as_body(result)),
             Check("behind", mk(ran, "behind"), gate),
@@ -117,13 +117,13 @@ def _gated_cycle(cfg, gate, result):
 
 
 @pytest.mark.parametrize("gate", sorted(check.GATE_SKIP))
-def test_a_down_gate_skips_its_dependents_and_exports_zero_for_both(cfg, gate, capsys):
-    """One page for the outage, not one per dependent — and not zero."""
+def test_a_down_gate_skips_its_dependents_and_exports_them_up(cfg, gate, capsys):
+    """One page for the outage, not one per dependent."""
     ran, exported = _gated_cycle(cfg, gate, (False, "gate says down"))
     assert ran == ["free"]
     # The gate's own gauge reads 0 and pages through its rule. The dependent's body never ran,
-    # its gauge reads 0 too, and Alertmanager's inhibit rule holds its page behind the gate's.
-    assert exported == {gate: False, "behind": False, "free": True}
+    # its gauge reads 1, so no rule of its own fires.
+    assert exported == {gate: False, "behind": True, "free": True}
     assert "CYCLE 1 up, 1 down, 1 skipped" in capsys.readouterr().out
 
 

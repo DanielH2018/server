@@ -32,43 +32,14 @@ def _table(header: list[str], rows: list[list[str]]) -> str:
 
 # valheim-mods
 
-_DISABLED_MOD = re.compile(
-    r"^[ ]*#[ ]+-[ ]name:[ ]*(\S+)\s*\n[ ]*#[ ]+version:[ ]*(\S+)", re.M
-)
-
-
-def parse_disabled_mods(text: str) -> list[tuple[str, str]]:
-    """The commented-out `- name:` / `version:` mod entries, as `(name, version)`.
-
-    A disabled mod is a YAML comment, so the YAML parser never sees it. Only an entry whose
-    `version:` line directly follows its `name:` line counts, which is the shape every
-    entry in the file has.
-    """
-    return [(m[1], m[2]) for m in _DISABLED_MOD.finditer(text)]
-
-
-def render_valheim_mods(
-    live: list[tuple[str, str]], disabled: list[tuple[str, str]]
-) -> str:
-    """The Valheim mod set, enabled entries first.
-
-    Args:
-        live: `(name, version)` for each entry in `valheim_k8s_mods`.
-        disabled: `(name, version)` for each commented-out entry.
-    """
-    rows = [[f"`{n}`", f"`{v}`", "enabled"] for n, v in live]
-    rows += [[f"`{n}`", f"`{v}`", "disabled"] for n, v in disabled]
-    return _table(["Mod", "Version", "State"], rows)
-
 
 def _valheim_mods() -> tuple[str, list[str]]:
-    defaults = VALHEIM_ROLE / "defaults" / "main.yml"
-    live = [
-        (str(m["name"]), str(m["version"]))
+    rows = [
+        [f"`{m['name']}`", f"`{m['version']}`"]
         for m in Estate().role_vars(VALHEIM_ROLE)["valheim_k8s_mods"]
     ]
-    return render_valheim_mods(live, parse_disabled_mods(defaults.read_text())), [
-        _rel(defaults)
+    return _table(["Mod", "Version"], rows), [
+        _rel(VALHEIM_ROLE / "defaults" / "main.yml")
     ]
 
 
@@ -107,14 +78,12 @@ def read_jellyfin_plugins(d: dict) -> list[dict[str, str]]:
     return plugins
 
 
-def render_jellyfin_plugins(image: str, plugins: list[dict[str, str]]) -> str:
-    """The Jellyfin image tag and the plugin pins.
+def render_jellyfin_plugins(plugins: list[dict[str, str]]) -> str:
+    """The plugin pins.
 
     Args:
-        image: `jellyfin_k8s_image`, a tag with an optional `@sha256:` digest.
         plugins: `read_jellyfin_plugins` output.
     """
-    tag = image.split("@")[0]
     rows = [
         [
             p["name"],
@@ -123,14 +92,12 @@ def render_jellyfin_plugins(image: str, plugins: list[dict[str, str]]) -> str:
         ]
         for p in plugins
     ]
-    return f"Jellyfin image (`jellyfin_k8s_image`): `{tag}`.\n\n" + _table(
-        ["Plugin", "Pinned version", "`targetAbi`"], rows
-    )
+    return _table(["Plugin", "Pinned version", "`targetAbi`"], rows)
 
 
 def _jellyfin_plugin_pins() -> tuple[str, list[str]]:
     d = Estate().role_vars(JELLYFIN_ROLE)
-    return render_jellyfin_plugins(d["jellyfin_k8s_image"], read_jellyfin_plugins(d)), [
+    return render_jellyfin_plugins(read_jellyfin_plugins(d)), [
         _rel(JELLYFIN_ROLE / "defaults" / "main.yml")
     ]
 

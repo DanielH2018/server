@@ -105,7 +105,7 @@ The layers, weakest first:
 1. Role defaults.
 1. `estate/vars.yml`.
 1. `k8s/vars.yml`.
-1. The stub file's or placeholder mode's values, as `-e @FILE` extra vars do.
+1. Each secret's placeholder or stub, as `-e @FILE` extra vars do.
 
 A k8s render reads no host's vars file. It reads a host's value through `hosts`. A role's builder
 states the values that once came from include vars (`docs/deploy/homelab-render.md`, *A role's

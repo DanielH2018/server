@@ -25,7 +25,6 @@
 | `qui-config` | Weekly | B2 | Thursday |
 | `wg-easy-config` | Weekly | B2 | Thursday |
 | `freshrss-config` | Weekly | B2 | Friday |
-| `n8n-files` | Weekly | B2 | Friday |
 | `lidarr-backups` | Weekly | B2 | Saturday |
 | `sonarr-config` | Weekly | B2 | Saturday |
 | `crowdsec-db` | None | — | — |

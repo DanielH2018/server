@@ -19,7 +19,7 @@ _TICKET = re.compile(
 
 # A TODO keeps its link, and the other markers are text a tool or a citation reads.
 _EXEMPT = (
-    "TODO", "fact:", "renovate:", "gen-hooks:", "ENFORCED", "Non-vacuity:",
+    "TODO", "fact:", "renovate:", "ENFORCED", "Non-vacuity:",
 )  # fmt: skip
 
 
@@ -115,9 +115,6 @@ COMMENTS_CARRY_NO_DATE = Census(
     must_find=frozenset({".claude/hooks/run-hook.sh", "prek.toml"}),
     allow={
         "scripts/lib/facts/citations.py": "it quotes the history sentences the facts lint skips",
-        "k8s/roles/monitor-bridge/tests/check_bodies/test_check_speedtest.py": (
-            "the dates are the two serializations of the fixture row the test reads"
-        ),
     },
 )
 
@@ -131,15 +128,12 @@ _RULER = re.compile(
 # publishes a package or restarts a workload. The ruler goes with the next change to the file.
 _RULERS_THAT_SHIP = (
     "hosts/components/deploy-ui/files/deploy_ui.py",
-    "hosts/components/k3s-host-checks/files/longhorn_backup_health.py",
     "hosts/lib/ci_verdict.py",
     "hosts/lib/homelab_repo_sign.py",
     "hosts/lib/host_package_builder.py",
     "hosts/lib/k3s_gates.py",
     "k8s/roles/home-assistant/files/ui-lovelace.yaml",
     "k8s/roles/jellyfin/templates/config/install-intro-skipper.py.j2",
-    "scripts/lib/longhorn_lib/longhorn_backup_health_logic.py",
-    "scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py",
 )
 
 COMMENTS_DRAW_NO_RULER = Census(

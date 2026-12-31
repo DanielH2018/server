@@ -62,26 +62,11 @@ first play of a file with many fonts starts slowly, a cost the operator accepted
   installers against a seeded directory.
 - **Read the live plugin census from the pod's log**; the docs page says how.
 
-## The snapshot cap is deliberately loose and derived from the PVC size; keep the pre-apply snapshot armed
+## The volume has no snapshot limit; keep the pre-apply snapshot armed
 
-The hourly `longhorn-reconcile` job holds `spec.snapshotMaxSize` on the volume bound to
-`jellyfin-config` at twice the volume's size
-(`k8s/roles/longhorn-reconcile/tests/test_longhorn_reconcile_limit.py::test_only_the_volume_bound_to_a_listed_claim_takes_twice_its_size`). This role
-declares no limit and runs no Job for it. Longhorn's default is `"0"`, uncapped.
-
-- **The claim is named in
-  `k8s/roles/longhorn-reconcile/defaults/main.yml:longhorn_reconcile_k8s_snapshot_limit_claims`.**
-  Renaming `jellyfin-config` means renaming it there too
-  (`k8s/roles/longhorn-reconcile/tests/test_longhorn_reconcile_render.py::test_the_cronjob_limits_the_snapshots_of_jellyfins_claim_alone`).
-- **A rebuilt volume stays uncapped for up to an hour**, until the job's next run
-  (`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:DECIDED: the hourly job sets the limit`).
-- **Longhorn picks the number, not you.** It accepts `"0"` or a value no smaller than
-  `spec.size` × 2, so the job reads the size on each run and a raised PVC needs no edit.
-- **A reached cap refuses, it does not prune**, and `k8s/roles/volume-snapshot/` snapshots before it
-  prunes — so a cap tight enough to be hit would latch the deploy and the weekly Longhorn backup
-  together, so the cap stays loose. The copy from before the last image change never expires and
-  counts toward the cap; the docs page, *Why the snapshot cap is 16 GiB and deliberately loose*,
-  has the way out of a full one.
+- **Keep the volume's `snapshotMaxSize` at `"0"`.** A reached limit frees nothing. Longhorn refuses new
+  snapshots, which blocks this role's deploys and the weekly backup. The snapshot Job's pruning
+  bounds the copies (`k8s/roles/volume-snapshot/CLAUDE.md`).
 - **The pre-apply snapshot stays armed.** A failed image bump can leave the library database
   unreadable by the old image, and the snapshot is the way back.
 
@@ -107,10 +92,9 @@ declares no limit and runs no Job for it. Longhorn's default is `"0"`, uncapped.
   `K8sExtendedResourceMissing` is the other hardware signal.
 - **LAN address:** a MetalLB LoadBalancer Service on a fixed IP, typed into TV and phone clients
   by hand and asserted after apply — a MetalLB misconfiguration otherwise moves the Service to an
-  auto-assigned address with the pod still healthy. observability's
-  `JellyfinLanAddressNotPinned` rule watches the same address from kube-state-metrics, at
-  `warning` with `verify="true"`, so the soak checks it on every revision. Its address is a
-  literal, so moving the VIP is an edit to that rule too.
+  auto-assigned address with the pod still healthy. Observability's
+  `blackbox-extra` job probes the same address, and its target carries `verify: "true"`, so the
+  soak fails a revision that changes Jellyfin while the `warning` probe alert fires.
 - **A person merges each image and plugin bump** (`k8s_autodeploy: false`), because the deploy
   restarts Jellyfin and ends every playback. `k8s/roles/volume-snapshot/` snapshots `jellyfin-config`
   before each deploy, and `scripts/backup/volume_revert.py` restores it. `media-data` is mounted

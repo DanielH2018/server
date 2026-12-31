@@ -102,8 +102,14 @@ def _evaluate(
     return results
 
 
+def _forms(resource: str, obj: dict) -> list[dict]:
+    """`obj` as the drill sends it, and as the API server's admission may pass it on."""
+    if resource == "volumes":
+        return [obj, _edited(obj, [(("spec", "dataSource"), "")])]
+    return _pod_forms(obj) if resource == "pods" else [obj]
+
+
 def _pod_forms(pod: dict) -> list[dict]:
-    """The pod as the drill sends it, and as the API server's admission passes it on."""
     defaulted = copy.deepcopy(pod)
     defaulted["spec"]["serviceAccountName"] = "default"
     defaulted["spec"]["securityContext"] = {}
@@ -118,11 +124,7 @@ def _objects_per_case(
     return [
         (resource, operation, obj)
         for resource, operation in _cases(policy)
-        for obj in (
-            _pod_forms(drill_objects[resource])
-            if resource == "pods"
-            else [drill_objects[resource]]
-        )
+        for obj in _forms(resource, drill_objects[resource])
     ]
 
 

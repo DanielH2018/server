@@ -17,23 +17,26 @@ render through that builder (`docs/deploy/homelab-render.md`, *A role's builder*
 - **Claim:** `loki-homelab-data` (no backup (StorageClass longhorn-nobackup))
 <!-- /generated_from -->
 
-## A new rule file joins `loki_homelab_rule_groups` in the same commit, and every rules edit restarts Loki
+## A rules edit restarts nothing, and the ruler keeps the old rules when a file does not parse
 
 Loki's ruler evaluates the LogQL rules in `k8s/roles/loki-homelab/files/rules/` and sends each
 firing alert to Alertmanager in the observability namespace, on its Service at port 9093
 (`k8s/roles/loki-homelab/templates/config/loki.yaml.j2`).
 
-- **A new rule file joins the list in the same commit.** The builder names each file rather
-  than globbing, so a file the list omits never reaches the ruler. The `validate-alert-rules`
-  hook fails when the files, the list and the rendered keys disagree
-  (`scripts/validate/tests/alerts/test_validate_alert_rules.py::test_a_loki_rule_file_the_list_does_not_name_is_flagged`),
+- **The builder ships every file in `files/rules/`.** The `validate-alert-rules`
+  hook fails when the files and the rendered keys disagree
+  (`scripts/validate/tests/alerts/test_validate_alert_rules.py::test_a_loki_rule_file_the_rendered_configmap_lacks_is_flagged`),
   and it parses every expression with `lokitool`
   (`scripts/validate/tests/alerts/test_validate_alert_rules.py::test_a_lokitool_rejection_of_a_loki_rule_file_is_flagged`).
-- **Every rules edit restarts Loki.** The Loki Deployment mounts the rules ConfigMap
-  (`k8s/roles/loki-homelab/builder.py:deployment`), so the
-  renderer's restart checksum moves and the `Recreate` pod rolls, which restarts the ruler.
-  Alloy does not mount it and does not roll. When a config edit rolls Alloy, it resumes from
-  its positions file, so a restart costs an ingestion pause, not lost lines.
+- **A rules edit restarts nothing.** The ruler re-reads its rule directory every minute, and an
+  unchanged group keeps its `for:` state. So `scripts/renderer/renderer_lib/restart.py:RELOADED_IN_PLACE`
+  names the rules ConfigMap, and the restart checksum skips it
+  (`scripts/renderer/tests/manifests/test_renderer_restart_fleet.py::test_a_log_rule_edit_moves_no_restart_value`).
+  An edit is live a few minutes after the deploy, once the kubelet has refreshed the mount. To
+  see that it loaded, read `loki_ruler_config_updates_total`, which rises by one.
+- **The ruler keeps the old rules when it cannot parse a file.** It logs `unable to list rules`,
+  and `loki_ruler_config_last_reload_successful` stays 1, so no metric shows the fault. The
+  `lokitool` check above refuses such a file before the merge.
 - **`for:` starts again at each restart.** Loki 3.7.11's ruler cannot restore the `for:` state of a
   rule that carries labels. To require a long hold, repeat the expression at earlier `offset`s, as
   the `WarningUnresolved` rule in `homelab-logs.yaml` does.
@@ -53,8 +56,7 @@ firing alert to Alertmanager in the observability namespace, on its Service at p
   monitor-bridge `INTERVAL`, rather than Loki's 1m default. Each evaluation is a range query
   on this Loki.
 - **The tenant directory is a ConfigMap mount.** `k8s/roles/loki-homelab/builder.py:rules_configmap` writes
-  the `loki-homelab-rules` ConfigMap, one key per group in `loki_homelab_rule_groups`
-  (`k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_rule_groups`). The
+  the `loki-homelab-rules` ConfigMap, one key per file. The
   Deployment mounts it at `/etc/loki-rules/fake`, because `fake` is the tenant Loki uses when
   `auth_enabled` is false. The ruler's scratch copy, `rule_path`, sits on the claim.
 
@@ -116,13 +118,10 @@ The last stages of
   (`k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_storage_class`,
   `k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_size`,
   `k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_retention`).
-- **The monitors that read from here:** the ruler's own rules and monitor-bridge's one
-  LogQL check, `maintainerr`
-  (`k8s/roles/monitor-bridge/files/checks/service.py:check_maintainerr`). A broken apply blinds
-  the LogQL check without paging. The host crons'
+- **The monitors that read from here:** the ruler's own rules. The host crons'
   `status=` lines land here too, as the local record of each verdict.
 - Flux applies this tag only after the traefik Kustomization is Ready
-  (`scripts/renderer/template_filters/toposort.py:_entry_is_routed`). The Loki Deployment is
+  (`scripts/renderer/renderer_lib/ordering.py:kustomization_edges`). The Loki Deployment is
   `Recreate` (`k8s/roles/loki-homelab/builder.py:deployment`), so a change that rolls it takes log
   queries, pushes and the ruler down briefly.
 

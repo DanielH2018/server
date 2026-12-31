@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from _host_packages import installed_check_list
 from _helpers import REPO, load_defaults
 from _setup_render import CLAUDE_CODE
 from _shell_render import render_shell_script
@@ -101,6 +102,7 @@ def _runner(tmp_path: Path) -> _Runner:
                 "SYNC_ARTIFACTS_STUB": str(stub),
                 "SYNC_ARTIFACTS_CHECK_LIB": str(CHECK_LIB),
                 "TEXTFILE_DIR": str(textfile),
+                "CHECK_LIST": installed_check_list(tmp_path),
                 "SYNC_ARTIFACTS_CALLS": str(calls),
                 "SYNC_ARTIFACTS_STARS": str(stars),
                 "BASH_FUNC_rsync%%": f"() {{ {RSYNC_STUB}; }}",

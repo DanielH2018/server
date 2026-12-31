@@ -12,14 +12,14 @@ def test_the_real_tree_keeps_its_known_opt_ins():
 def test_the_volume_table_maps_each_tier_and_names_the_weekday():
     body = s.render_volume_shards(
         r2=["homelab/authelia-config"],
-        weekly={"homelab/n8n-files": 5, "homelab/n8n-data": 0},
+        weekly={"homelab/freshrss-config": 5, "homelab/n8n-data": 0},
         nobackup=["homelab/crowdsec-db"],
         namespace="homelab",
     )
     assert body.splitlines()[2:] == [
         "| `authelia-config` | Daily | R2 | every day |",
         "| `n8n-data` | Weekly | B2 | Sunday |",
-        "| `n8n-files` | Weekly | B2 | Friday |",
+        "| `freshrss-config` | Weekly | B2 | Friday |",
         "| `crowdsec-db` | None | — | — |",
     ]
 

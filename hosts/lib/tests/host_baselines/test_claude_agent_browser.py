@@ -8,7 +8,6 @@ already unpacked, so no test downloads anything.
 Run: uv run pytest hosts/lib/tests/host_baselines/test_claude_agent_browser.py
 """
 
-import json
 import subprocess
 
 import yaml
@@ -32,13 +31,10 @@ STUB = '#!/bin/sh\necho "$(basename "$0") $*" >> "{log}"\n'
 NODE_STUB = STUB + '[ "$1" = -p ] && echo "{version}"\nexit 0\n'
 
 
-def render_script(tmp_path, home, homelab_ui: bool) -> str:
+def render_script(tmp_path, home) -> str:
     host_vars = copy_host_files(tmp_path / "hosts")
     path = host_vars_file("daniel-box", host_vars)
-    overrides = {
-        "claude_code_agent_user_home": str(home),
-        "claude_code_agent_homelab_ui_enabled": homelab_ui,
-    }
+    overrides = {"claude_code_agent_user_home": str(home)}
     path.write_text(yaml.safe_dump({**yaml.safe_load(path.read_text()), **overrides}))
     package = host_mode.render_host(
         "daniel-box", inventory=Inventory(host_vars=host_vars)
@@ -68,26 +64,9 @@ def calls(log) -> list[str]:
     return log.read_text().splitlines() if log.exists() else []
 
 
-def registered(home) -> dict:
-    """What `claude mcp add-json` would have written, as Claude Code keeps it."""
-    node_bin = home / ".local" / "share" / "node" / "current" / "bin"
-    return {
-        "mcpServers": {
-            "homelab-ui": {
-                "type": "stdio",
-                "command": str(
-                    home / "server" / "scripts" / "diagnostics" / "ui_mcp.sh"
-                ),
-                "args": [],
-                "env": {"NODE_BIN": str(node_bin)},
-            }
-        }
-    }
-
-
 def test_a_first_run_links_the_pinned_node_and_registers_the_server(tmp_path):
     home, log = lay_home(tmp_path, mcp_version="0.0.1")
-    run(render_script(tmp_path, home, homelab_ui=True))
+    run(render_script(tmp_path, home))
     node_dir = home / ".local" / "share" / "node"
     assert (node_dir / "current").readlink().name == f"node-v{NODE}-linux-x64"
     made = calls(log)
@@ -96,14 +75,3 @@ def test_a_first_run_links_the_pinned_node_and_registers_the_server(tmp_path):
         c.startswith("claude mcp add-json --scope user homelab-ui ") for c in made
     )
     assert not any("mcp remove" in c for c in made)
-
-
-def test_switching_homelab_ui_off_removes_the_registration_and_the_toolchain(tmp_path):
-    home, log = lay_home(tmp_path)
-    (home / ".claude.json").write_text(json.dumps(registered(home)))
-    cache = home / ".cache" / "ms-playwright"
-    cache.mkdir(parents=True)
-    run(render_script(tmp_path, home, homelab_ui=False))
-    assert calls(log) == ["claude mcp remove --scope user homelab-ui"]
-    assert not (home / ".local" / "share" / "node").exists()
-    assert not cache.exists()

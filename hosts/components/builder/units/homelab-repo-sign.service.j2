@@ -37,7 +37,7 @@ Environment=PYTHONDONTWRITEBYTECODE=1
 # journald here stores notice and above, so stdout and stderr log at notice or a traceback is lost.
 SyslogLevel=notice
 TimeoutStartSec=10min
-# The signer cannot read the builder's pinned interpreter under its 0700 state directory.
+# The signer cannot read the interpreters uv installs under the builder's 0700 state directory.
 ExecStart=/usr/bin/python3 /usr/lib/homelab/builder/homelab_repo_sign.py
 # `+` runs the copy as root outside the sandbox, `-` keeps a failed copy from failing the unit.
 ExecStopPost=-+/bin/sh /usr/lib/homelab/publish-textfile homelab_repo_ /var/lib/homelab-signer/homelab_repo.prom

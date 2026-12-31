@@ -17,7 +17,8 @@
 #
 # Each host's record is /var/lib/pi-power-wake/<host>.state, on the SD card, and is written only
 # when it changes. The tick counters are in /run, so a reboot or a missed tick starts them again.
-# The metrics are in pi-power-wake.prom, which CheckFailed, CheckNotReporting and PiPowerWakeHeld read.
+# The metrics are in pi-power-wake.prom, which PiPowerWakeFailed, PiPowerWakeHeld and
+# CheckNotReporting read.
 # Exits 1 when a record cannot be written or a packet cannot be sent, and 2 on bad usage.
 set -uo pipefail
 
@@ -27,7 +28,6 @@ HOLD_FILE=$STATE_DIR/do-not-wake
 TICK_FILE=$ROOT/run/pi-power-wake/ticks
 
 CHECK=pi-power-wake
-DEADLINE_S={{ checks["pi-power-wake"].deadline_s }}
 WRITE_EVERY_S=300
 
 MAX_TICK_GAP_S=180
@@ -52,7 +52,7 @@ FAILED=0
 
 usage() { awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; }
 
-# The `<4>` marks a journal warning, which homelab-pi-journal-warnings copies to Loki.
+# The `<4>` marks a journal warning, which homelab-log-forwarder sends to Loki.
 warn() { echo "<4>$*" >&2; }
 
 # Warns once per new message about a subject, not once per tick.
@@ -61,7 +61,7 @@ note() {
   NOTES[$1]=$2
 }
 
-# Notes why a host stays off, or would after an outage, and fails the check that PiPowerWakeFailed reads.
+# Notes why a host stays off, or would after an outage, and fails the check.
 stranded() {
   note "$1" "$2"
   HEALTHY=0
@@ -274,7 +274,7 @@ watch() {
   metrics="$HEALTHY $held ${known[*]} ${last[*]}"
   if ((due)) || [[ "$metrics" != "$WRITTEN_METRICS" ]]; then
     TICKS[written]=$NOW WRITTEN_METRICS=$metrics
-    write_check_textfile "$CHECK" "$HEALTHY" "$(date +%s)" "$DEADLINE_S" \
+    write_listed_check "$CHECK" "$HEALTHY" "$(date +%s)" \
       "# HELP homelab_power_wake_held_since_timestamp_seconds Unix time the do-not-wake file was set, 0 when there is none." \
       "# TYPE homelab_power_wake_held_since_timestamp_seconds gauge" \
       "homelab_power_wake_held_since_timestamp_seconds $held" \

@@ -81,6 +81,27 @@ def test_no_arguments_means_loop_forever_and_export(cfg):
     assert _gauge(wired, "n8n") == 1.0
 
 
+def test_only_the_looping_pod_posts_the_long_mute_line():
+    posted = []
+    wired = _silence([], DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/1/abc")
+    wired["sources"] = FakeSources(
+        prom_scalar=lambda _q: 24,
+        post_json=lambda url, _payload: posted.append(url),
+    )
+
+    class _Slept(Exception):
+        pass
+
+    def _sleep(seconds):
+        raise _Slept
+
+    assert cli.main(["--once"], **wired) == 0
+    assert posted == []
+    with pytest.raises(_Slept):
+        cli.main([], sleep=_sleep, **wired)
+    assert posted == ["https://discord.com/api/webhooks/1/abc?wait=true"]
+
+
 def test_the_loop_publishes_the_deploy_pipeline_gauges_after_the_checks_run():
     """The family runs in the looping pod, after the cycle's checks, on the one `Sources`."""
     ran = []
@@ -175,18 +196,20 @@ def test_a_rendered_key_missing_from_the_env_is_recorded_rather_than_defaulted()
     """A key the pod environment renders has no Python default, so its absence is a
     config fault main() reports, never a quiet fall back to a second copy of the value."""
     env = bridge_env()
-    del env["SPEEDTEST_MAX_AGE_H"]
+    del env["ARR_TITLE_HOLD_GRACE_H"]
     cfg = load_config(env)
-    assert cfg.SPEEDTEST_MAX_AGE_H == 0
-    assert [p for p in cfg.CONFIG_PROBLEMS if p.startswith("SPEEDTEST_MAX_AGE_H ")] == [
-        "SPEEDTEST_MAX_AGE_H is unset; templates/config/env.yaml.j2 renders it, so this env "
+    assert cfg.ARR_TITLE_HOLD_GRACE_H == 0
+    assert [
+        p for p in cfg.CONFIG_PROBLEMS if p.startswith("ARR_TITLE_HOLD_GRACE_H ")
+    ] == [
+        "ARR_TITLE_HOLD_GRACE_H is unset; templates/config/env.yaml.j2 renders it, so this env "
         "is not the one the pod gets"
     ]
 
 
 def test_main_reports_config_problems_and_exits_two(capsys):
     ran = []
-    wired = _silence(ran, SPEEDTEST_MAX_AGE_H="ninety")
+    wired = _silence(ran, ARR_TITLE_HOLD_GRACE_H="ninety")
     assert cli.main(["--once"], **wired) == 2
     assert ran == []
-    assert "SPEEDTEST_MAX_AGE_H" in capsys.readouterr().err
+    assert "ARR_TITLE_HOLD_GRACE_H" in capsys.readouterr().err

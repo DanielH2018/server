@@ -56,7 +56,6 @@ GAMES_SQL = """
         WHERE posteam IS NOT NULL AND wp IS NOT NULL
         ORDER BY game_id, play_id
     ) AS first_play USING (game_id)
-    WHERE g.season IN (SELECT DISTINCT season FROM nfl.play)
 """
 
 COLUMNS = (
@@ -179,7 +178,7 @@ class Game:
 
 
 def read_games(conn) -> list[Game]:
-    """Every game of every season `nfl.play` holds, from a DB-API connection to the store."""
+    """Every scheduled game, from a DB-API connection to the store."""
     cursor = conn.cursor()
     try:
         cursor.execute(GAMES_SQL)

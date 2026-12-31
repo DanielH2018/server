@@ -154,6 +154,17 @@ def test_a_landing_that_stopped_without_a_verdict_reports_why(tmp_path, capsys):
     assert "refused by the landing policy" in capsys.readouterr().out
 
 
+def test_a_landing_that_never_got_the_lander_is_landed_again(tmp_path, capsys):
+    """`flock` gives up with 75 before land.sh starts, so the unit writes no line."""
+    rc, _ = _hand_off(
+        tmp_path,
+        stderr="Job for homelab-claude-land@3633.service failed.",
+        status={"Result": "exit-code", "ExecMainStatus": "75"},
+    )
+    assert rc == LAND_GAVE_UP
+    assert (result_fields(capsys.readouterr().out) or {})["next"] == "rerun"
+
+
 def test_an_earlier_landings_verdict_is_never_reported_as_this_ones(tmp_path, capsys):
     old = tmp_path / UNIT / f"{PR}.verdict"
     old.parent.mkdir()
@@ -202,8 +213,8 @@ def test_a_unit_that_ends_without_a_verdict_names_its_journal(
 
 @pytest.mark.parametrize(
     "flags",
-    [["--tags", "sonarr"], ["--since", "abc123"], ["--subject", "Other"], ["--fresh"]],
-    ids=["tags", "since", "subject", "fresh"],
+    [["--tags", "sonarr"], ["--since", "abc123"], ["--fresh"]],
+    ids=["tags", "since", "fresh"],
 )
 def test_a_flag_the_unit_cannot_honour_is_refused_before_anything_starts(
     monkeypatch, tmp_path, capsys, flags

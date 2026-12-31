@@ -79,19 +79,15 @@ root-owned code as `ubuntu` and re-checks the PR. The `claude` identity script a
   the `setgid` bit do not pass that check, and a shared `.git/config` lets either user run code as the
   other.
 - **The agent belongs to none of `ubuntu`, `sudo`, `adm`, `docker`, `lxd` or `kvm`.** Its
-  groups are `systemd-journal`, `worktree-holders`, `homelab-rootq` and `ssh-users`. Without
+  groups are `systemd-journal`, `worktree-holders` and `ssh-users`. Without
   `adm` or `systemd-journal`, `journalctl` shows the agent only its own units. The operator
   granted `systemd-journal` after a secrets scan of the journal (`claude_code_agent_journal_access`).
-- **The agent has no sudo grant. Its root services are two sockets: the worktree holder scan
-  and the read-only root inspector.** A socket is used because sudo cannot gain root under
-  `NoNewPrivileges=yes`. `sudo -n true` fails. Each socket is mode
-  0660, and systemd runs its helper as root for each connection:
-
-  | Socket and group | Helper | What bounds it |
-  |---|---|---|
-  | `/run/worktree-holders.sock`, `worktree-holders` | `/usr/lib/homelab/worktree-holders` | Reads the caller's uid from `SO_PEERCRED` and reports only under that user's root in `/etc/worktree-holders.json` |
-  | `/run/homelab-rootq.sock`, `homelab-rootq` | `/usr/local/libexec/homelab-rootq-socket` | Reads one request line of at most 4200 bytes, refuses a verb outside rootq's, a `..` component and any malformed line, and runs `/usr/local/sbin/homelab-rootq` |
-
+- **The agent has no sudo grant. Its one root socket is the worktree holder scan.** A socket is
+  used because sudo cannot gain root under `NoNewPrivileges=yes`. `sudo -n true` fails.
+  `/run/worktree-holders.sock` is mode 0660, group `worktree-holders`, and systemd runs
+  `/usr/lib/homelab/worktree-holders` as root for each connection. The helper reads the caller's
+  uid from `SO_PEERCRED` and reports only under that user's root in
+  `/etc/worktree-holders.json`.
 - **The holder scan answers each agent from its own clone.** A worktree removal in
   `/var/lib/claude/server` therefore sees an `ubuntu` process inside the tree. The
   `worktree-holders` component renders the uid map from a per-host copy of the agent users that
@@ -101,11 +97,9 @@ root-owned code as `ubuntu` and re-checks the PR. The `claude` identity script a
   `hosts/tests/repo_crons/test_worktree_holders_install.py` fails while the two differ.
   `claude-agent-setup` puts each present agent in the group. A session started before its user
   joined the group uses the unprivileged scan until it restarts.
-- **The agent runs `rootq-socket` where the operator runs `rootq`.** It takes `rootq`'s verbs,
-  and the allowlist and redaction are the sudo path's own. The group is the whole grant, so there
-  is no per-user map. A session started before the agent joined the group does not have it.
-  `docs/claude/claude-tooling.md` (*The agent's socket*) has the protocol. The approval list names
-  the helper, the client and both units.
+- **The agent has no `rootq`.** It reports the root-only read it needs to the session that
+  started it, and `docs/claude/claude-tooling.md` (*The root inspector*) has what the operator's
+  `rootq` answers.
 - **The agent has its own GitHub identity and signing key.** A PR author cannot approve their
   own PR, so any approval gate needs a second identity.
 
@@ -140,8 +134,6 @@ git and no code in `/var/lib/claude/server`.
   widens it for the operator's group.
 - **A detached landing logs per user.** The log directory is `/tmp/homelab-landings-<user>`, so
   one user's directory never blocks the other's `land.sh --detach`.
-- **The Claude Code installer runs with `CLAUDE_INSTALL_ALLOW_SUDO=1`**, because the installer
-  refuses to run under a sudo guard otherwise.
 
 To take the commit hooks off the agent, run `prek uninstall` as `claude` in `~/server`. Taking
 the install out of `claude-agent-setup` does not remove the hook. A broken hook refuses every agent commit, and
@@ -213,9 +205,11 @@ lander. The checks and the merge live in `land.sh`, and the lander does not re-i
   pinned to `claudemachineacct1`, the `worktree-claude+` prefix and a root-owned approval-paths file. The pins are literals in
   `templates/claude-land-pins.j2`, so no inventory value moves them. A polkit rule lets `claude`
   start only `homelab-claude-land@<n>.service`.
-  `scripts/validate/render_lib/units.py` node-checks every `*.rules.j2`.
-  `claude_code_lander_enabled`, true by default, switches the unit and the rule on. A PR lands
-  from the host its session runs on, and the landing turn serializes the two hosts' landings.
+  `scripts/validate/render_lib/package_files.py` node-checks every polkit rule a host package ships.
+  `claude_code_lander_enabled`, true by default, switches the unit and the rule on. The unit on
+  daniel-server starts the landing on daniel-box with the same policy settings and copies its log
+  back, over the operator's ssh key (`docs/deploy/landing/landing.md`, *Every landing runs on
+  daniel-box*).
 - **An approval-list PR lands when the operator's latest review approves its head SHA.** An
   approval of an older commit refuses, and so does a later `CHANGES_REQUESTED`.
 - **The agent's side.** `land.sh` run as `claude` starts the unit and reports the unit's verdict
@@ -287,8 +281,7 @@ truth, with a reason beside each entry. It holds:
   runner, session, poller and settings files under `files/`, all under
   `hosts/components/claude-code/`. A triage run that lands its own fixes must not be able to
   raise its own caps.
-- **The other root grants of `claude-code`:** the `rootq` helpers with their socket units and
-  sudoers file, and the files that pick and render the dotfiles config an unattended session reads.
+- **The other root grants of `claude-code`:** the `rootq` helpers with their sudoers file, and the files that pick and render the dotfiles config an unattended session reads.
 - **The Renovate agent's grant points** under `hosts/components/renovate-agent/`: the approval
   floor `files/t2-approval-floor`, the code that checks a PR against it, the lander unit and rule,
   the runner and the session script, the token and config templates,
@@ -428,11 +421,16 @@ batch as the operator instead
 
 - **Landing.** A `claude` batch on either host lands its own PR when
   `scripts/dev/fanout_lib/own_surface.py:pr_problems` passes it. The pipeline runs `land.sh` as
-  `claude`, which hands the PR to `homelab-claude-land@<n>.service` on that host. The lander
-  refuses as `checkout-behind` while the host's checkout is older than master, so the pipeline
-  lands the PR again until the checkout catches up
+  `claude`, which hands the PR to `homelab-claude-land@<n>.service` on that host. The landing runs
+  on daniel-box and refuses as `checkout-behind` while that host's checkout is older than master.
+  The pipeline lands the PR again until the checkout catches up
   (`scripts/dev/fanout_lib/review/review_land.py:land`). For any other PR, `place status`
   prints the ssh command that lands it as `claude`. The coordinating session runs that command.
+- **Notes.** A batch as `claude` starts without saved notes:
+  `scripts/dev/fanout_lib/launch.py:unit_environment` sets `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` on
+  its unit. A batch that runs as the operator keeps the operator's notes, and another session as
+  `claude` keeps its own
+  (`scripts/dev/tests/fanout/test_fanout_launch.py::test_only_an_agent_users_batch_starts_without_saved_notes`).
 - **Faults the batch does not fix.** The batch opens no issue. It lists each fault under
   `## Found and not fixed` in its PR body, and the review lists each finding it left in its PR
   comment. The coordinating session checks each one against the code, and files in its own words
@@ -492,8 +490,8 @@ runs as `claude`:
   The registration is not in the repo's `.mcp.json`: a project-scope server waits for an
   approval a phone session cannot give, and it would start a second browser in every operator
   session.
-- Switching the variable off removes the registration, the Node tree and
-  `~/.cache/ms-playwright`.
+- Switching the variable off drops the units and the login link. The registration, the Node tree
+  and `~/.cache/ms-playwright` stay, and the operator removes them by hand.
 
 ## Sessions that start as `claude`
 
@@ -579,7 +577,7 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
   through its group. So no interactive session as `claude` can start a run, plant an episode,
   or change what a run reads. `templates/claude-triage-pins.j2` pins both users and every path.
   `claude-triage-setup`, which the runner runs as root before each run, keeps the controller's
-  toolchain, the clone and its venv current while no run holds the lock, and copies the operator's read-only kubeconfig to
+  toolchain, the clone and its venv current through `hosts/lib/session-toolchain` while no run holds the lock, and copies the operator's read-only kubeconfig to
   `/etc/claude-triage/kubeconfig` for the session.
 - **The unit** `claude-triage@<episode>.service` runs as `claude-triage-ctl`, with the hardening
   the `renovate-agent` unit carries. It reads `<state_dir>/inbox/<episode>.json` and runs
@@ -622,7 +620,7 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
   The page is `claude-triage-report-alert@<episode>:<state>.service`, which holds the webhook. A
   polkit rule lets the controller start the page, the run and the session unit, in fixed shapes
   only. A run that crashes pages through `OnFailure=homelab-alert@%n.service`.
-- **The page says what the run found.** It names the alert, the cause and the suggested fix,
+- **The page says what the run found.** It names the alert, the summary and the suggested fix,
   each cut to a fixed length, and links that episode's report. A run with no diagnosis says so
   and links the report. The report unit reads the run's record as root and builds the link
   from the root-owned config. Each field the session wrote is a code span, so Discord renders
@@ -677,8 +675,8 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
 - **A route table decides which falls open a run.** `poll_routes` in
   `hosts/components/claude-code/templates/claude-triage-pins.j2` maps an alert name to the
   profile that runs its episode, holds the reason for each `none`, and each episode carries that
-  `profile`. The table is used instead of a severity floor, because every down-class alert except
-  the two `*Critical` twins is a `warning`. A `critical` alert opens nothing until a route names
+  `profile`. The table is used instead of a severity floor, because most down-class alerts are a
+  `warning`. A `critical` alert opens nothing until a route names
   it. Triage is the one profile today. A key may also be
   `<alert>:<service>`, which wins over the alert's own key, and the profile `none` opens
   nothing. An alert the table does not name opens nothing. The poller logs each unrouted fall,
@@ -799,7 +797,6 @@ operator can log in as `claude`, so only the operator can run the checks that st
 | Landing | A session as `claude` runs `land.sh --pr <n> --arm-merge --await-merge --detach && cc-wait land <n>` on three PRs. A deployable change ends in `VERDICT: settled` and the verdict file in `/var/lib/homelab-claude-land/<n>.verdict` ends with the same line. An approval-list path, a gate-imported module or an import shape such as a symlink refuses with `need the operator's approval: <path>`. After the operator approves the head, the lander logs `merged directly at the checked head`. | `claude_code_lander_enabled: false` in a host's vars removes the polkit rule and the unit there. `claude` still opens PRs, and the operator lands them. |
 | Fan-out agent and homelab-ui | As `claude` on daniel-box, `uv run python scripts/dev/fanout.py place read` prints a reading for both hosts, each with `signing=ok`. As `ubuntu`, the same command prints a `claude@<host>` line with `signing=ok` for each host in `AGENT_HOSTS`. For the homelab-ui login alone, `uv run python scripts/diagnostics/ui_login.py && uv run python scripts/diagnostics/ui_login.py --verify freshrss` succeeds, and homelab-ui renders a service page. | Taking a host out of `scripts/dev/fanout_lib/account.py:AGENT_HOSTS` sends its batches back to the operator's account. `claude_agent_ssh_login_enabled: false` in `hosts/daniel-server/vars.yml` removes daniel-box's agent key. `claude_code_agent_user_enabled: false` there also expires the account and stops its linger. `claude_code_agent_homelab_ui_enabled: false` removes the browser, and deleting the `claude-unix` block from the authelia role revokes the login. |
 | Sessions as `claude` | On daniel-box, `systemctl show user-1000.slice -p MemoryHigh` prints `MemoryHigh=infinity`. | Delete the `claude_code_login_uids` line in `hosts/daniel-box/vars.yml`, which returns the caps to uid 1000. |
-| rootq socket | In a session as `claude` on each host: `rootq-socket nft` prints the host's ruleset (several chains, not an empty one), `rootq-socket cat /etc/shadow` and `rootq-socket cat /etc/netplan/../shadow` exit 2, and `id` lists `homelab-rootq`. As `ubuntu`, `rootq nft` still works through sudo. | Removing the four `homelab-rootq` socket entries from `hosts/components/claude-code/component.yml` removes the socket, its units, the helper and the client from the next package version. The operator's `rootq` stays. |
 | dotfiles | A scratch run of the sync script as `claude` against the dotfiles branch applies the agent variant, leaves `~/.claude` at the mode it started with and keeps a pre-existing `.profile` and `.gitconfig`. The rendered `settings.json` carries every guard hook with `SUDO_ASKPASS` unset, `CLAUDE_ARTIFACTS_HOST=daniel-box-claude` and `OTEL_RESOURCE_ATTRIBUTES=process.owner=claude`. A second run is a no-op with an empty `chezmoi diff`. A source that predates the flag makes the script exit 1 and apply nothing. | Set `claude_code_agent_dotfiles: false` in that host's `hosts/<host>/vars.yml`; the default is true. The next package version there drops the timer and its units. |
 
 ## What the `claude` user cannot do

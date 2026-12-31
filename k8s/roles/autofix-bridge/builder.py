@@ -54,29 +54,10 @@ def deployment(ctx: Context, port: int) -> Manifest:
             {"name": "TZ", "value": ctx["tz"]},
             {"name": "PYTHONUNBUFFERED", "value": "1"},
             {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
-            {"name": "INTERVAL", "value": "300"},
             {"name": "CHECK_EXPORTER_PORT", "value": str(port)},
             # LIVE remediation: this role's CLAUDE.md autonomous-role contract governs any
             # change.
             {"name": "DRY_RUN", "value": "false"},
-            {"name": "GRACE_CYCLES", "value": "3"},
-            {"name": "MAX_ACTIONS_PER_CYCLE", "value": "5"},
-            {
-                "name": "DANGEROUS_MSG_PATTERNS",
-                "value": "executable file with extension,potentially dangerous,sample",
-            },
-            *(
-                {
-                    "name": f"{app.upper()}_URL",
-                    "value": f"http://{service}.{namespace}.svc.cluster.local:{app_port}",
-                }
-                for app, service, app_port in [
-                    ("sonarr", "sonarr", 8989),
-                    ("radarr", "radarr", 7878),
-                    ("lidarr", "lidarr", 8686),
-                    ("qbt", "qbittorrent", 8080),
-                ]
-            ),
         ],
         "envFrom": [{"secretRef": {"name": "autofix-bridge-env"}}],
         # autofix.py touches /tmp/heartbeat after every completed cycle; a stale mtime means
