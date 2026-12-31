@@ -179,9 +179,9 @@ groups:
             {{ with printf "homelab_check_detail{check='%s',origin='%s'}" $labels.check $labels.origin
             | query }}Cause: {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }}, {{ end
             }}{{ $s.Labels.detail }}{{ end }}. {{ end -}}
-            Run `journalctl -t aide-check` on {{ $labels.origin }}. Once every path is reviewed, run
-            `sudo /usr/lib/homelab/aide-check --accept`, then `sudo systemctl start
-            homelab-aide-check.service`.
+            Run `journalctl -t aide-check` on {{ $labels.origin }}. For unexplained-changes, review
+            every path, then run `sudo /usr/lib/homelab/aide-check --accept`, which clears this. For
+            any other cause, fix it, then run `sudo systemctl start homelab-aide-check.service`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#aidecheckfailed
       # hosts: {component: integrity-scans}
       - alert: RkhunterScanFailed

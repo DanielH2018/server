@@ -996,9 +996,10 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the weekly AIDE check failed or found an unexplained change.'
               description: >-
-                Cause: unexplained-changes. Run `journalctl -t aide-check` on daniel-box. Once
-                every path is reviewed, run `sudo /usr/lib/homelab/aide-check --accept`, then
-                `sudo systemctl start homelab-aide-check.service`.
+                Cause: unexplained-changes. Run `journalctl -t aide-check` on daniel-box. For
+                unexplained-changes, review every path, then run
+                `sudo /usr/lib/homelab/aide-check --accept`, which clears this. For any other cause,
+                fix it, then run `sudo systemctl start homelab-aide-check.service`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#aidecheckfailed
   # A check no host package lists stops writing at time 0 with a 600s deadline. HostCheckOverdue
   # crosses its own deadline series at 11m, holds pending through 12m and fires at 13m. A pod exporter's check with
