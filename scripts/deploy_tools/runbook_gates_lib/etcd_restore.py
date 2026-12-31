@@ -7,11 +7,11 @@ crons write, the runner stops at the first failure, and the exit code is the gat
 
 The gates, in the order the runbook gives them:
 
-  1. The off-box listing leg is proven. The weekly `--list-only` drill on daniel-box writes
+  1. The off-box listing leg is proven. The daily etcd check on daniel-box writes
      `/var/lib/etcd-restore-drill/last-success-list-only` when the R2 credentials, bucket and
      folder work and `k3s etcd-snapshot list` with explicit `--etcd-s3-*` flags returns real
      snapshots. The stamp must say
-     `mode=list-only` and be younger than `MAX_DRILL_AGE_DAYS`, one weekly cadence plus a day.
+     `mode=list-only` and be younger than `MAX_DRILL_AGE_DAYS`, a week plus a day.
   2. The cluster token has an off-box baseline. Since 2026-08-20 the snapshot's bootstrap
      blob — CA certs, service key, the Secrets encryption config — is encrypted with the
      cluster token, so a restore onto a rebuilt host restores nothing without the copy. The
@@ -34,10 +34,10 @@ through `lib.kubectl` naming `prod`, so a staging kubectl is refused here too �
 A SINGLE GATE CAN BE RUN ON ITS OWN, and that is how gate 3 stops being exercised only on the
 day of a real restore. Gate 3's live dependencies — the readonly SA's access to
 `etcdsnapshotfiles`, and k3s still recording that CR at all — would otherwise first be read
-during an outage, so the weekly `--list-only` etcd restore drill runs `--gate 3` against the
-snapshot name it just listed and treats any refusal as a drill failure. That drill
-cannot run the whole runner: gate 1 reads the stamp the same drill writes, which is circular,
-and gate 2's stamp is the operator's to take.
+during an outage, so the daily etcd check runs `--gate 3` against the snapshot name it just
+listed and treats any refusal as a failed listing. That check cannot run the whole runner:
+gate 1 reads the stamp the same check writes, which is circular, and gate 2's stamp is the
+operator's to take.
 
 Exit codes:
   0      every gate run passed
@@ -76,7 +76,7 @@ SNAPSHOT_FILES_ARGS = ("get", "etcdsnapshotfiles.k3s.cattle.io", "-o", "json")
 DRILL_STATE_DIR = "/var/lib/etcd-restore-drill"
 DRILL_STAMP = "last-success-list-only"
 DRILL_MODE = "list-only"
-# One weekly cadence plus a day, the deadline the drill unit's textfile verdict declares.
+# The listing runs daily. A week plus a day rides out a week with no connection to R2.
 MAX_DRILL_AGE_DAYS = 8
 
 HOMELAB_STATE_DIR = "/var/lib/homelab"
@@ -104,7 +104,7 @@ def unproven_listing(
     message, because each needs a different fix.
     """
     missing = stamp_dir_missing(
-        state_dir, "daniel-box, the host that runs the weekly drill"
+        state_dir, "daniel-box, the host that runs the daily etcd check"
     )
     if missing:
         return missing
@@ -113,7 +113,7 @@ def unproven_listing(
         fields = parse_drill_stamp(stamp.read_text())
     except FileNotFoundError:
         return [
-            f"<{stamp} does not exist — the weekly list-only drill on daniel-box has never passed here>"
+            f"<{stamp} does not exist — the daily etcd check on daniel-box has never passed here>"
         ]
     except OSError as exc:
         return [f"<cannot read {stamp}: {exc}>"]
@@ -127,7 +127,7 @@ def unproven_listing(
     age_s = (time.time() if now is None else now) - epoch
     if age_s > max_age_s:
         return [
-            f"the list-only drill last passed {age_s / 86400:.1f} days ago "
+            f"the off-box listing last passed {age_s / 86400:.1f} days ago "
             f"(window {max_age_s / 86400:.0f} days; snapshot {fields.get('snapshot', '?')})"
         ]
     return []

@@ -3,7 +3,7 @@
 The orchestrator half asserts the properties the mode promises on every run:
 
 - the guest is destroyed and its disk deleted on EVERY exit path, and nothing is `virsh define`d;
-- the monthly drill's evidence is untouched: no stamp and no textfile verdict;
+- the weekly drill's evidence is untouched: no stamp and no textfile verdict;
 - nothing is shipped into the guest until the egress fence has been measured, and then only the
   guest-side script and the mask list: no cluster token and no R2 credential.
 

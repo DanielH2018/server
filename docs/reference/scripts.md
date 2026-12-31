@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-31 12:36 UTC
-generated_sha: b95d9465e0
+generated_at: 2026-12-31 12:53 UTC
+generated_sha: 0905f6ab1f
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,9 +12,9 @@ generated_sha: b95d9465e0
 
 # Scripts
 
-90 script(s) in `scripts/` that something or someone runs. Each summary is the script's own module docstring — change the docstring to change this page.
+89 script(s) in `scripts/` that something or someone runs. Each summary is the script's own module docstring — change the docstring to change this page.
 
-477 module(s) that are only imported are left out. Each is under `scripts/`, and its module docstring says what it holds.
+476 module(s) that are only imported are left out. Each is under `scripts/`, and its module docstring says what it holds.
 
 The sections below split them by **how each one is run**, which is derived from the tree rather than declared: a host unit or timer, a `prek.toml` entry, a workflow step, a Claude hook, a role's or host component's template or file, or another script that runs it. The *Reached by* column is the evidence, so a wrong answer is a wrong answer about a real file. The filter bar above the first table narrows all three at once: by section, by directory, or by any text in a row. A header click sorts by that column.
 
@@ -27,7 +27,7 @@ The sections below split them by **how each one is run**, which is derived from 
 
 ## Run by hand
 
-23 script(s) — a person runs it.
+22 script(s) — a person runs it.
 
 | Script | Directory | What it does | Reached by | Tests | Exit codes |
 |---|---|---|---|---|---|
@@ -47,7 +47,6 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/validate/refresh_vendored_schemas.py` | validate | Re-download the vendored JSON schemas this repo checks rendered config against. | no automated caller in the tree | `test_refresh_vendored_schemas.py` | — |
 | `scripts/dev/repo_guards.py` | dev | Run the tests a branch can turn red, once before opening a PR. | brief.py (a person runs it) | `test_repo_guards.py` | — |
 | `scripts/dev/run_as_cron.sh` | dev | run a command in the environment cron actually gives it. | no automated caller in the tree | `test_run_as_cron.py` | — |
-| `scripts/deploy_tools/runbook_gates.py` | deploy_tools | Run one runbook's stop conditions in order, exit code naming the first failure. | etcd_restore.py (a person runs it) | — | [0, 64, 69](#scriptsdeploy_toolsrunbook_gatespy) |
 | `scripts/freshrss/scrape_feed.py` | freshrss | Find a feed source for a site without RSS, and check FreshRSS XPath scraping rules. | no automated caller in the tree | `test_scrape_feed.py` | — |
 | `scripts/z2m/set_device_option.sh` | z2m | set one Zigbee2MQTT device option over MQTT and confirm it applied. | no automated caller in the tree | `test_set_device_option.py` | — |
 | `scripts/diagnostics/storage_smoke.py` | diagnostics | Prove Longhorn can bind a volume on a new cluster, by binding one and removing it. | no automated caller in the tree | `test_storage_smoke.py` | — |
@@ -57,7 +56,7 @@ The sections below split them by **how each one is run**, which is derived from 
 
 ## Run automatically, on a schedule
 
-24 script(s) — a timer runs it unattended.
+23 script(s) — a timer runs it unattended.
 
 | Script | Directory | What it does | Reached by | Tests | Exit codes |
 |---|---|---|---|---|---|
@@ -68,7 +67,6 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/docs/reference/critical_memory.py` | docs | Generates docs/assets/generated/critical-memory-p95.json, the tiered pods' memory p95. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/docs/reference/crons.py` | docs | Generate docs/reference/crons.md — the jobs that run on a schedule, on the hosts and in the cluster. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/docs/reference/decisions.py` | docs | Generate docs/reference/decisions.md — every `# DECIDED:` marker in the tree. | build_docs.py (a timer runs it unattended) | — | — |
-| `scripts/backup/etcd_restore_drill.sh` | backup | prove an off-box etcd snapshot actually restores, without an outage. | timer: hosts/components/hypervisor/component.yml ships it | — | — |
 | `scripts/dev/fanout.py` | dev | The issue-fanout tooling: place batches, wait on them, run a review unit, sum the reviews. | timer: claude-fanout-server-lander.service.j2 | — | — |
 | `scripts/dev/findings.py` | dev | File, re-observe, escalate and close Claude's unfixed findings as GitHub Issues. | timer: homelab-board-sync.service.j2 (via board-sync.sh.j2) | `test_findings.py` | [0, 1, 3, 64](#scriptsdevfindingspy) |
 | `scripts/docs/gen_doc_fragments.py` | docs | Generate the fact tables the hand-written docs transclude. | build_docs.py (a timer runs it unattended) | `test_gen_doc_fragments.py` | — |
@@ -88,7 +86,7 @@ The sections below split them by **how each one is run**, which is derived from 
 
 ## Run automatically, on a commit, CI run, deploy or session
 
-43 script(s) — every commit, CI run, deploy or Claude session runs it.
+44 script(s) — every commit, CI run, deploy or Claude session runs it.
 
 | Script | Directory | What it does | Reached by | Tests | Exit codes |
 |---|---|---|---|---|---|
@@ -125,6 +123,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/renovate_rebase.py` | dev | Tick the rebase checkbox in a Renovate PR's body so Renovate refreshes the branch. | host package: hosts/components/renovate-agent/files/branch_rebuild.py | `test_renovate_rebase.py` | [0, 1, 2, 3, 64](#scriptsdevrenovate_rebasepy) |
 | `scripts/validate/root_ignored_files.py` | validate | Flag a root-level file that `.gitignore`'s `/*` rule hides from git. | prek hook (every commit) | — | — |
 | `scripts/dev/run_slot.py` | dev | Run a heavy command in one of daniel-box's test slots, or show who holds them. | Claude hook: block-footguns.py | `test_run_slot.py` | — |
+| `scripts/deploy_tools/runbook_gates.py` | deploy_tools | Run one runbook's stop conditions in order, exit code naming the first failure. | host package: hosts/components/k3s-host-checks/templates/etcd-token-drift.sh.j2 | — | [0, 64, 69](#scriptsdeploy_toolsrunbook_gatespy) |
 | `scripts/dev/scheduled_report.py` | dev | Report a scheduled workflow's result on master as one GitHub issue per report. | CI: flux-deletion-drill-weekly.yml | `test_scheduled_report.py` | — |
 | `scripts/secrets_mgmt/secret.py` | secrets_mgmt | secret: one SOPS file per secret, under `secrets/values/`. | prek hook (every commit) | `test_secret.py` | — |
 | `scripts/dev/session_milestone.py` | dev | Files a pull request under its session milestone, and closes a milestone once it is done. | CI: session-milestone.yml | `test_session_milestone.py` | — |

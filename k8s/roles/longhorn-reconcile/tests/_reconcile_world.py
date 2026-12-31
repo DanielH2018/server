@@ -3,8 +3,7 @@
 Not a test module: `test_longhorn_reconcile.py` and the cases beside it import this. `World`
 answers the script's reads from dicts, applies its merge patches the way the API server does (a
 patch of `metadata.labels`, `metadata.annotations` and `spec`), and records every call. Any
-other call fails the test. `refuse_limit` refuses a patch of `spec.snapshotMaxSize` alone, as
-Longhorn's webhook does.
+other call fails the test.
 """
 
 from collections.abc import Mapping
@@ -20,9 +19,8 @@ TIERS = {
     "weekly": {
         "homelab/sonarr-config": 3,
         "homelab/radarr-config": 5,
-        "homelab/zot-data": 3,
     },
-    "nobackup": ["homelab/crowdsec-db"],
+    "nobackup": ["homelab/crowdsec-db", "homelab/gone"],
 }
 
 
@@ -33,42 +31,26 @@ def _volume(
     extra: Mapping | None = None,
     target: str | None = None,
     state: str | None = None,
-    workloads: tuple[tuple[str, str], ...] = (),
-    size: int | None = None,
-    limit: str | None = None,
 ) -> dict:
-    """A Volume CR. `workloads` are `(workloadType, podStatus)` pairs; `state` is `status.state`.
-
-    `size` is `spec.size` and `limit` is `spec.snapshotMaxSize`.
-    """
+    """A Volume CR. `state` is `status.state`."""
     namespace, pvc = claim.split("/")
     labels = {f"{P}{group}": "enabled" for group in groups}
     labels.update(extra or {})
-    kubernetes: dict = {"namespace": namespace, "pvcName": pvc}
-    if workloads:
-        kubernetes["workloadsStatus"] = [
-            {"workloadName": f"w{i}", "workloadType": kind, "podStatus": pod}
-            for i, (kind, pod) in enumerate(workloads)
-        ]
-    status: dict = {"kubernetesStatus": kubernetes}
+    status: dict = {"kubernetesStatus": {"namespace": namespace, "pvcName": pvc}}
     if state is not None:
         status["state"] = state
     volume: dict = {"metadata": {"name": name, "labels": labels}, "status": status}
     if target is not None:
         volume["spec"] = {"backupTargetName": target}
-    if size is not None:
-        volume.setdefault("spec", {})["size"] = str(size)
-    if limit is not None:
-        volume.setdefault("spec", {})["snapshotMaxSize"] = limit
     return volume
 
 
-def _pvc(claim: str, storage_class: str, volume: str | None = None) -> dict:
+def _pvc(claim: str, storage_class: str) -> dict:
     namespace, name = claim.split("/")
-    spec = {"storageClassName": storage_class}
-    if volume is not None:
-        spec["volumeName"] = volume
-    return {"metadata": {"namespace": namespace, "name": name}, "spec": spec}
+    return {
+        "metadata": {"namespace": namespace, "name": name},
+        "spec": {"storageClassName": storage_class},
+    }
 
 
 class World(Kube):
@@ -80,7 +62,6 @@ class World(Kube):
         self.pvcs = pvcs
         self.calls: list[tuple[str, str]] = []
         self.fail: dict[tuple[str, str], int] = {}
-        self.refuse_limit = False
 
     def call(self, method, path, body=None):
         self.calls.append((method, path))
@@ -92,8 +73,6 @@ class World(Kube):
             return 200, {"items": self.pvcs}
         if method == "PATCH" and path.startswith(VOLUMES + "/"):
             assert body is not None
-            if self.refuse_limit and "snapshotMaxSize" in body.get("spec", {}):
-                return 400, {"message": "refused"}
             volume = self.volumes[path.rsplit("/", 1)[1]]
             labels = volume["metadata"]["labels"]
             for key, value in body.get("metadata", {}).get("labels", {}).items():
@@ -112,7 +91,7 @@ class World(Kube):
         return [call for call in self.calls if call[0] == "PATCH"]
 
 
-# Each claim's StorageClass, for the `longhorn`-class return-to-default case.
+# Each claim's StorageClass. `homelab/gone` is listed and has no PVC.
 PVC_CLASS = {
     "homelab/crowdsec-db": "longhorn",
     "homelab/sonarr-config": "longhorn",
@@ -122,4 +101,5 @@ PVC_CLASS = {
     "homelab/authelia-config": "longhorn",
     "homelab/orphan": "longhorn",
     "homelab/traefik-acme": "longhorn",
+    "homelab/recover-file": "longhorn-static",
 }

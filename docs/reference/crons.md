@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/crons.py
-generated_at: 2026-12-31 12:36 UTC
-generated_sha: b95d9465e0
+generated_at: 2026-12-31 12:52 UTC
+generated_sha: 0905f6ab1f
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: b95d9465e0
 
 # Scheduled Jobs
 
-62 job(s) scheduled by the host packages' timers, and 21 in the cluster.
+61 job(s) scheduled by the host packages' timers, and 21 in the cluster.
 
 ## Host timers
 
@@ -46,9 +46,8 @@ generated_sha: b95d9465e0
 | homelab-crowdsec-probe.timer | `OnBootSec=1min, OnUnitActiveSec=1min` | daniel-pi0 | `ubuntu` | Probe the edge VIP from daniel-pi0 for crowdsec's off-cluster verify | `hosts/components/crowdsec-probe/units/homelab-crowdsec-probe.timer` |
 | homelab-disk-health.timer | `OnCalendar=*:00/10` | daniel-box | `ubuntu` | Check the root disk's headroom and report the verdict | `hosts/components/k3s-host-checks/component.yml` |
 | homelab-docs-refresh.timer | `OnCalendar=*-*-* 06,18:17:00` | daniel-box | `ubuntu` | Regenerate the docs, rebuild the site and publish the diff through a PR | `hosts/components/docs-refresh/component.yml` |
-| homelab-etcd-restore-drill.timer | `OnCalendar=Mon *-*-* 10:20:00` | daniel-box | `root` | Prove the off-box etcd snapshots can be listed | `hosts/components/k3s-host-checks/component.yml` |
-| homelab-etcd-restore-drill.timer | `OnCalendar=*-*-01 11:20:00` | daniel-server | `root` | Full etcd restore drill in a throwaway guest | `hosts/components/hypervisor/component.yml` |
-| homelab-etcd-token-drift.timer | `OnCalendar=*-*-* 2:45:00` | daniel-box | `root` | Compare the cluster token with the operator's stamp and report the verdict | `hosts/components/k3s-host-checks/component.yml` |
+| homelab-etcd-restore-drill.timer | `OnCalendar=Tue *-*-* 15:20:00` | daniel-server | `root` | Full etcd restore drill in a throwaway guest | `hosts/components/hypervisor/component.yml` |
+| homelab-etcd-token-drift.timer | `OnCalendar=*-*-* 2:45:00` | daniel-box | `root` | Check the off-site etcd copies: the cluster token, the listing and the bucket lock | `hosts/components/k3s-host-checks/component.yml` |
 | homelab-firmware-update.timer | `OnCalendar=Sun *-*-* 07:00:00` | daniel-box | `root` | Stage firmware updates with fwupdmgr and write the firmware-update textfile verdict | `hosts/components/host-maintenance/component.yml` |
 | homelab-github-interaction-limit.timer | `OnCalendar=*-*-* 06:50:00` | daniel-box | `root` | GitHub interaction-limit re-arm (textfile verdict) | `hosts/components/github-checks/units/homelab-github-interaction-limit.timer.j2` |
 | homelab-github-ruleset-drift.timer | `OnCalendar=*-*-* 06:40:00` | daniel-box | `root` | GitHub ruleset drift check (textfile verdict) | `hosts/components/github-checks/units/homelab-github-ruleset-drift.timer.j2` |

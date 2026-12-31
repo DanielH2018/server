@@ -115,18 +115,6 @@ internals page lists which checks each gate suppresses.
   - **Limit:** the free tier is per account, but the query filters by `bucketName`. With a second
     bucket, remove that filter rather than raise the thresholds.
   - Behind `wan_reachable`. An empty account id, token or bucket disables it.
-- **`r2_etcd_lock`** proves R2's lock over `etcd-snapshots/` by its effect, because R2's S3 API cannot
-  read the rule (`files/checks/r2.py:check_r2_etcd_lock`).
-  - **How:** once a day it uploads today's canary and tries to delete an earlier one younger than the
-    lock (today's on a first run). `up` when R2 answers 409 `ObjectLockedByBucketPolicy`.
-  - **Down** as `lock missing` when the delete succeeds, as `lock outlasts its age` when R2 refuses
-    to delete a canary older than `R2_ETCD_LOCK_DAYS` (7), and as `request refused` on any other
-    answer. See `longhorn-backup-tiering`, *The R2 lock canary*.
-  - **A canary must be zero bytes.** k3s lists every non-empty object under the prefix as a ready
-    snapshot, which would hide a stale one from the backup health check.
-  - An `up` or a `down` or a 4xx is cached (a day, or an hour once confirmed). A transport failure,
-    5xx or 429 is retried on the next cycle.
-  - **Limit:** it does not see a rule widened over `longhorn/`. Behind `wan_reachable`.
 - **`cloudflare_ips_drift`** compares Cloudflare's two published range pages with
   `CLOUDFLARE_IPS_EXPECTED`, the `cloudflare_ips` allowlist that Traefik trusts and whose IPv4 half
   netpol-baseline admits.
@@ -189,7 +177,7 @@ internals page lists which checks each gate suppresses.
   `estate/vars.yml:wan_probe_urls` by hostname, stopping at the first answer.
   - **Down only when neither answers**, so one provider's outage suppresses nothing. It never uses an
     IP address, which would stay green through a DNS outage.
-  - It suppresses `discord`, `r2_usage`, `r2_etcd_lock`, `cloudflare_ips_drift`,
+  - It suppresses `discord`, `r2_usage`, `cloudflare_ips_drift`,
     `healthchecks_drift`, `domain_registration`, `dotfiles_mac_test` and `uptime_robot_monitors`.
     `b2_reachable` is a gate itself, so a WAN outage turns both gates down.
   - **Host crons** use `wan_reachable` in

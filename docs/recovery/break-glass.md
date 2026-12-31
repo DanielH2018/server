@@ -599,9 +599,9 @@ first because it holds the Longhorn objects that name each copy. A new cluster k
 planned on 2026-12-22). That the volumes come back as they were is inferred, not proven. Two
 parts have evidence:
 
-- The monthly drill restores the snapshot in a guest, and a k3s agent joins the restored server
+- The weekly drill restores the snapshot in a guest, and a k3s agent joins the restored server
   under a name the snapshot does not hold
-  ([the etcd restore doc](k3s-etcd-restore.md#the-full-drill-runs-monthly-in-a-throwaway-guest)).
+  ([the etcd restore doc](k3s-etcd-restore.md#the-full-drill-runs-weekly-in-a-throwaway-guest)).
   It does not cover daniel-server rejoining under its own name, or the Longhorn reattach.
 - After both nodes went down together on 2026-10-05, Longhorn salvaged its volumes from the
   replicas on disk
@@ -1724,10 +1724,11 @@ last proof and what is not proven.
 
 - **Full total loss, in order, on empty hardware: never.** Some of the pieces below have a proof. The
   sequence has not been run together.
-- **k3s etcd restore: partly, every month since 2026-09-11.** A throwaway guest restores the newest
+- **k3s etcd restore: partly, since 2026-09-11 and every week.** A throwaway guest restores the newest
   off-box snapshot, and an agent joins it. Not drilled: the restore onto a replacement host,
-  daniel-server rejoining under its own name, and the Longhorn reattach
-  ([evidence](k3s-etcd-restore.md#the-full-drill-runs-monthly-in-a-throwaway-guest)).
+  daniel-server rejoining under its own name, the Longhorn reattach, and a restore beside daniel-box's
+  k3s settings file
+  ([evidence](k3s-etcd-restore.md#the-full-drill-runs-weekly-in-a-throwaway-guest)).
 - **A dead daniel-box recovered from daniel-server's copies: never.** Not drilled: daniel-server
   rejoining under its own name, Longhorn finding the replicas on its disk, and the salvage of a volume
   whose other replica is gone. The operator closed
