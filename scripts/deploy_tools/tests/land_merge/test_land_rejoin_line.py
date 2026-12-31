@@ -24,7 +24,6 @@ from _land_turn_fakes import (
 READY = {**OPEN, "isDraft": False}
 # The PR as `stale_base.rejoin_line` leaves it: a draft at the head the update made.
 REJOINED = {**OPEN, "isDraft": True, "headRefOid": UPDATED}
-CONFLICTING = {**OPEN, "mergeable": "CONFLICTING"}
 SKIPPED_RUN = [{"id": 3, "status": "completed", "conclusion": "skipped"}]
 
 
@@ -141,6 +140,11 @@ def test_a_rejoined_head_whose_draft_run_is_still_running_waits_in_the_line(land
     [
         pytest.param({"require_head": HEAD}, id="a-required-head"),
         pytest.param({"approved_head": HEAD}, id="an-approved-head"),
+        # GitHub serves CONFLICTING for one poll when master moves under a PR.
+        pytest.param(
+            {"polls": ({**OPEN, "mergeable": "CONFLICTING"}, MERGED)},
+            id="a-conflicting-poll",
+        ),
     ],
 )
 def test_a_green_ready_head_that_cannot_rejoin_asks_for_the_turn_as_it_stands(
@@ -160,31 +164,6 @@ def test_a_green_ready_head_that_cannot_rejoin_asks_for_the_turn_as_it_stands(
     land_in_turn(ln)
     assert _undo_calls(calls) == 0
     assert merged_sha(calls) == HEAD
-
-
-def test_one_conflicting_poll_before_the_line_costs_one_poll(landing):
-    # GitHub serves CONFLICTING for one poll when master moves under a PR.
-    ln, calls = turn_landing(
-        landing,
-        polls=(CONFLICTING, OPEN, MERGED),
-        start=READY,
-        head_runs=_ran_then_skipped,
-    )
-    land_in_turn(ln)
-    assert merged_sha(calls) == HEAD
-
-
-def test_a_conflict_that_lasts_ends_the_landing_before_it_joins_the_line(landing):
-    ln, calls = turn_landing(
-        landing,
-        polls=(CONFLICTING, CONFLICTING),
-        start=READY,
-        head_runs=_ran_then_skipped,
-    )
-    with pytest.raises(Outcome) as ended:
-        land_in_turn(ln)
-    assert ended.value.verdict == Verdict.MERGE_CONFLICT
-    assert line_calls(calls) == []
 
 
 def test_a_refused_update_after_the_draft_conversion_marks_the_pr_ready_again(

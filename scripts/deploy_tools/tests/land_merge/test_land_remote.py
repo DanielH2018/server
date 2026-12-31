@@ -81,9 +81,7 @@ class There:
         return dict(line.split("=", 1) for line in lines if line.startswith("LAND_"))
 
     def land(self, *argv: str) -> int:
-        fakes = Fakes(
-            gh_views={"files,changedFiles,headRefOid": {"files": [], "changedFiles": 0}}
-        )
+        fakes = Fakes(gh_views={"files,changedFiles": {"files": [], "changedFiles": 0}})
         return land.main(
             ["--pr", "999", *argv], self.tools, build_classifier(fakes, self.calls)
         )

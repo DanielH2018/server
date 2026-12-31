@@ -8,7 +8,7 @@ profile: sports
 
 model-paths: ["models"]
 macro-paths: ["macros"]
-test-paths: ["checks"]
+test-paths: ["tests"]
 
 flags:
   send_anonymous_usage_stats: false

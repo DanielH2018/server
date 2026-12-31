@@ -40,9 +40,8 @@ def is_test_path(path: str) -> bool:
     """Whether a changed path is test-suite material that no role ships anywhere.
 
     The `tests/` directory shape, which `test_testpaths_covers_every_test_file.py` enforces,
-    plus a `test_*.py` or `conftest.py` wherever it sits. The `no-role-ships-a-pytest-file` and
-    `no-role-keeps-a-tests-directory-under-files` rows of
-    `tests/repo/census_rows/test_census_rows_roles.py` hold that no role ships one.
+    plus a `test_*.py` or `conftest.py` wherever it sits. The `no-role-ships-a-pytest-file`
+    row of `tests/repo/census_rows/test_census_rows_roles.py` holds that no role ships one.
     """
     if path.startswith("tests/"):
         return True

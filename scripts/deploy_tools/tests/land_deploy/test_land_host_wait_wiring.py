@@ -17,7 +17,7 @@ PI_PACKAGE = "hosts/daniel-pi0/package.yml"
 
 def _files(*paths: str) -> dict:
     return {
-        "files,changedFiles,headRefOid": {
+        "files,changedFiles": {
             "files": [{"path": p} for p in paths],
             "changedFiles": len(paths),
         }
@@ -36,10 +36,7 @@ def _names(calls):
 def test_a_truncated_file_list_still_renders_the_hosts(land_run):
     """`gh` cut the list short, so a host package may be among the paths it left out."""
     views = {
-        "files,changedFiles,headRefOid": {
-            "files": [{"path": "docs/x.md"}],
-            "changedFiles": 137,
-        }
+        "files,changedFiles": {"files": [{"path": "docs/x.md"}], "changedFiles": 137}
     }
     fakes = Fakes(gh_views=views, derived=([], "fallback"), host_targets=[PI])
     _, _, _, calls, _ = land_run(["--since", "beefbeef"], fakes)

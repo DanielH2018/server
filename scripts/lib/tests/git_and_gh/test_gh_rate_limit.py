@@ -54,14 +54,9 @@ def test_an_unreadable_reset_waits_the_fallback():
     assert got.seconds == gh_rate_limit.UNKNOWN_RESET_WAIT_S
 
 
-# `gh api graphql` prints the refusal with neither the word GraphQL nor an HTTP status.
-GRAPHQL_API = "gh: API rate limit already exceeded for user ID 41801780."
-
-
-@pytest.mark.parametrize("why", [GRAPHQL, GRAPHQL_API])
-def test_a_graphql_refusal_waits_for_the_graphql_reset(why):
+def test_a_graphql_refusal_waits_for_the_graphql_reset():
     run = _run_answering(core=int(NOW) + 3000, graphql=int(NOW) + 100)
-    got = gh_rate_limit.refusal_wait(why, run, lambda: NOW)
+    got = gh_rate_limit.refusal_wait(GRAPHQL, run, lambda: NOW)
     assert got == gh_rate_limit.Wait(102, "graphql")
 
 

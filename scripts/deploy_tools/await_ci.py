@@ -37,7 +37,7 @@ from functools import partial
 from lib import gh_rate_limit
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import CI_DISARMED, CI_RED, CI_UNPROVEN
-from lib.git import git, git_stdout, past_a_fetch_race
+from lib.git import git, git_stdout
 from deploy_tools import ci_stall
 
 # The host-side verdict logic and GitHub request, which checkout-sync and the builder ship.
@@ -238,9 +238,7 @@ def verdict_for(
 def _fetch_tip() -> str:
     # Runs from the primary checkout without the git-tree lock: a fetch touches neither HEAD nor the
     # working tree.
-    past_a_fetch_race(
-        lambda: git("fetch", "-q", "origin", "master", check=False)
-    ).check_returncode()
+    git_stdout("fetch", "-q", "origin", "master")
     return git_stdout("rev-parse", "origin/master")
 
 

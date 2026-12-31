@@ -12,7 +12,6 @@ from lib.git import (
     git_dirty,
     git_stdout,
     is_plain_pathspec,
-    past_a_fetch_race,
     pathspec_batches,
     tracked_matching,
 )
@@ -23,34 +22,6 @@ def _repo(path, **files):
     init_repo(path)
     commit(path, "init", **{"a.txt": "a\n"}, **files)
     return path
-
-
-def _fetch(*stderrs):
-    """A fetch that prints each of `stderrs` in turn, failing on one that is not empty."""
-    left = list(stderrs)
-
-    def fetch():
-        err = left.pop(0)
-        return subprocess.CompletedProcess(["git", "fetch"], 1 if err else 0, "", err)
-
-    return fetch, left
-
-
-@pytest.mark.parametrize(
-    "race",
-    [
-        "error: fetching ref refs/remotes/origin/master failed: incorrect old value provided",
-        "error: cannot lock ref 'refs/remotes/origin/master': is at a but expected b",
-    ],
-)
-def test_a_fetch_another_fetch_beat_is_run_again(race):
-    fetch, left = _fetch(race, race, "")
-    assert past_a_fetch_race(fetch).returncode == 0 and left == []
-
-
-def test_a_fetch_that_failed_for_another_reason_is_final():
-    fetch, left = _fetch("fatal: unable to access: Could not resolve host", "")
-    assert past_a_fetch_race(fetch).returncode == 1 and left == [""]
 
 
 def test_an_inherited_git_dir_does_not_redirect_the_call(tmp_path, monkeypatch):

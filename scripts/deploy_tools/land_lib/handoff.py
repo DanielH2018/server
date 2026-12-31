@@ -201,18 +201,8 @@ def land_through_unit(
     )
     line = written.line
     if not line or line == PENDING:
-        status = _status(systemctl, instance)
-        # land.sh writes PENDING first, so with no line at all the 75 is `flock`'s.
-        if not line and status.get("ExecMainStatus") == str(LAND_GAVE_UP):
-            return stopped(
-                pr,
-                LAND_GAVE_UP,
-                "other landings of the agent's PRs held the lander for its whole wait, so "
-                "nothing was merged",
-                Verdict.HANDOFF_TIMEOUT,
-            )
         why = started.stderr.strip() or (
-            f"Result={status.get('Result') or '<unknown>'}"
+            f"Result={_status(systemctl, instance).get('Result') or '<unknown>'}"
         )
         return stopped(
             pr,

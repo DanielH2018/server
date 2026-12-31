@@ -21,7 +21,7 @@ error MEAN for a promotion is `promote.py`'s business, not this module's. A forg
 rewrites this module and leaves `promote.py` alone.
 
 Every HTTP request goes through a `Transport`, a callable taking the method, the URL and the
-headers: `LIVE_TRANSPORT`, or the tests' fake, which models a registry and counts requests.
+headers: `urllib_transport`, or the tests' fake, which models a registry and counts requests.
 
 `scripts/deploy_tools/tests/promote/test_promote_forge_boundary.py` holds the boundary.
 """
@@ -47,7 +47,6 @@ from deploy_tools.forge_transport import (
     Transport,
     _api_message,
     _json,
-    retrying,
     urllib_post as urllib_post,
     urllib_transport,
 )
@@ -502,12 +501,9 @@ class Forge:
     cosign: Cosign
 
 
-LIVE_TRANSPORT = retrying(urllib_transport)
-
-
 def connect(
     env: Mapping[str, str],
-    transport: Transport = LIVE_TRANSPORT,
+    transport: Transport = urllib_transport,
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
 ) -> Forge:
     """The live clients, with `GITHUB_TOKEN` from `env` for the registry and REST calls.

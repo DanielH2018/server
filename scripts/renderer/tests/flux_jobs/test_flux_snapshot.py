@@ -10,16 +10,13 @@ Run: uv run pytest scripts/renderer/tests/flux_jobs/test_flux_snapshot.py
 import http.server
 import json
 import threading
-import urllib.error
 from datetime import datetime, timezone
-from email.message import Message
 
 import pytest
 
 import flux_snapshot
 from backup import volume_revert
 from renderer.renderer_lib.snapshot import rbac
-from flux_job_connect import open_url
 from flux_job_kube import Kube
 from flux_snapshot import Claim, Config, Failed
 
@@ -174,14 +171,14 @@ class Clock:
         self.now += seconds
 
 
-def _run(world: World, *claims: str, retain: int = 3, opener=open_url) -> list[str]:
+def _run(world: World, *claims: str, retain: int = 3) -> list[str]:
     """Run the Job over `claims` in `media`; return what it logged."""
     cfg = Config(
         TAG, DIGEST8, tuple(Claim(c, "media", IMAGE) for c in claims), retain, 120, 2
     )
     clock, logged = Clock(), []
     flux_snapshot.run(
-        Kube(world.base, "token", opener),
+        Kube(world.base, "token"),
         cfg,
         now=lambda: datetime(2026, 10, 16, 12, 0, 0, tzinfo=timezone.utc),
         sleep=clock.sleep,
@@ -308,63 +305,19 @@ def test_only_the_claim_without_a_snapshot_of_this_version_takes_one(world):
     assert _name("sonarr-logs") in world.snapshots
 
 
-# One more read than the Job makes of a list in `READ_PATIENCE_S`.
-FOR_GOOD = [500] * 61
-
-
-@pytest.mark.parametrize("failures", [FOR_GOOD, [CUT_OFF]], ids=["500", "cut-off"])
-def test_an_unreadable_list_takes_a_snapshot(world, failures):
+@pytest.mark.parametrize("failure", [500, CUT_OFF])
+def test_an_unreadable_list_takes_a_snapshot(world, failure):
     # fact: k8s/roles/volume-snapshot/CLAUDE.md#A claim keeps its newest snapshot while the version is the same
     world.claim("sonarr-config")
     _same_version(world, "sonarr-config")
-    world.listing_fails = list(failures)
+    world.listing_fails = [failure]
     _run(world, "sonarr-config")
     assert _name("sonarr-config") in world.snapshots
 
 
-def _refused(request) -> Exception:
-    return urllib.error.URLError(ConnectionRefusedError(111, "refused"))
-
-
-def _busy(request) -> Exception:
-    return urllib.error.HTTPError(request.full_url, 503, "busy", Message(), None)
-
-
-@pytest.mark.parametrize("fault", [_refused, _busy])
-def test_a_read_that_fails_once_is_asked_again(world, fault):
-    world.claim("sonarr-config")
-    asked = set()
-
-    def opener(request, timeout):
-        if request.get_method() == "GET" and request.full_url not in asked:
-            asked.add(request.full_url)
-            raise fault(request)
-        return open_url(request, timeout=timeout)
-
-    _run(world, "sonarr-config", opener=opener)
-    assert f"{world.base}{LONGHORN}/snapshots/{_name('sonarr-config')}" in asked
-    assert _name("sonarr-config") in world.snapshots
-
-
-def test_a_create_that_got_no_answer_is_not_sent_again(world):
-    """The API server may have made the snapshot before the connection broke."""
-    world.claim("sonarr-config")
-    sent = []
-
-    def opener(request, timeout):
-        if request.get_method() == "POST":
-            sent.append(request.full_url)
-            raise _refused(request)
-        return open_url(request, timeout=timeout)
-
-    with pytest.raises(OSError, match="refused"):
-        _run(world, "sonarr-config", opener=opener)
-    assert len(sent) == 1
-
-
 def test_a_list_still_unreadable_at_the_prune_fails_and_deletes_nothing(world):
     world.claim("sonarr-config")
-    world.listing_fails = FOR_GOOD * 2
+    world.listing_fails = [500, 500]
     with pytest.raises(Failed, match="nothing was deleted"):
         _run(world, "sonarr-config")
     assert _name("sonarr-config") in world.snapshots

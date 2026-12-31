@@ -52,9 +52,6 @@ esac
 
 _GIT_STUB = """#!/bin/sh
 printf '%s\\t%s\\n' "$PWD" "$*" >> "{calls}/git-calls"
-case "$*" in
-  "show "*":k8s/services.yml") printf 'containers_list:\\n  - name: sonarr\\n' ;;
-esac
 """
 
 

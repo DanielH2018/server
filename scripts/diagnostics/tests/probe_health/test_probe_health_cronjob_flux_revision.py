@@ -17,7 +17,6 @@ from diagnostics.probe_lib.health_kubectl import (
     k8s_job_pods_args,
     k8s_jobs_args,
 )
-from lib.exit_codes import PROBE_ROLLING
 from lib.tag_kinds import VERIFY
 
 CONTENT = "2ca4de5ca3037532ff2e1c787780516d6c6d5a4d0e8a4953d677c9ad1c171a2f"
@@ -171,16 +170,6 @@ def test_health_fails_a_gate_that_has_not_finished():
     text, code = _verdict([gate])
     assert code == 1
     assert "has not finished" in text
-
-
-def test_health_reads_a_scheduled_run_after_the_gate_as_still_rolling():
-    running = _firing(
-        "longhorn-reconcile", "longhorn-reconcile-29123457", "2026-08-16T11:59:00Z"
-    )
-    running["status"] = {"active": 1}
-    gate = _gate("longhorn-reconcile", CURRENT, "2026-08-16T11:31:00Z", "bbbbbbbb")
-    text, code = _verdict([gate, running])
-    assert code == PROBE_ROLLING, text
 
 
 def test_health_fails_a_gate_whose_pod_restarted():

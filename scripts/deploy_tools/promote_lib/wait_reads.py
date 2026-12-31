@@ -21,8 +21,6 @@ from deploy_tools import forge_state
 from deploy_tools.artifact_retention import LAST_GOOD_TAG, PROD_TAG
 from deploy_tools import promotion_window
 from deploy_tools.promote_lib import reboot_window
-from deploy_tools.promote_lib.prune import ReadError
-from deploy_tools.promote_lib.reads import last_good_commit
 from deploy_tools.promote_lib.wait import (
     ANCESTOR_WALK_MAX,
     DIGESTS_FILE,
@@ -79,13 +77,6 @@ def _in_flight(f: forge.Forge) -> str | None:
         raise WaitReadError(f"{PROD_TAG}'s manifest has {err}") from err
 
 
-def _last_good(f: forge.Forge) -> str:
-    try:
-        return last_good_commit(f.registry)
-    except ReadError as err:
-        raise WaitReadError(str(err)) from err
-
-
 def _soak_status(f: forge.Forge, sha: str) -> str | None:
     found = f.github.status(sha, SOAK_CONTEXT)
     return None if found is None else found[0]
@@ -125,7 +116,6 @@ def live_wait_reads(
         digests=lambda sha: _bundle_digests(f, sha),
         published_ancestor=lambda sha: _published_ancestor(f, repo, sha),
         in_flight=lambda: _in_flight(f),
-        last_good=lambda: _last_good(f),
         soak=lambda sha: _soak_status(f, sha),
         reboot_window=lambda: promotion_window.remaining(
             reboot_window.read_schedule(REPO), promotion_window.VERIFY_CAP_S, now()

@@ -26,6 +26,7 @@ Typical usage example (`host_wait.py`'s, before it ends a landing `deferred`):
 from collections.abc import Callable
 from pathlib import Path
 
+from deploy_tools.land_lib.host_prometheus import PrometheusUnreachable
 from deploy_tools.land_lib.outcome import say
 from diagnostics.probe_lib.builder import HEALTHY
 
@@ -38,6 +39,7 @@ RECONCILE_OK = "homelab_host_reconcile_ok"
 LAGGING = HEALTHY | {"no-green"}
 # What a query that gives no usable answer raises.
 UNREADABLE = (
+    PrometheusUnreachable,
     OSError,
     ValueError,
     KeyError,

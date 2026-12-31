@@ -51,7 +51,7 @@ from types import FrameType
 from typing import TYPE_CHECKING, Never
 
 from deploy_tools.land_lib.options import Options
-from lib.git import git as _git, past_a_fetch_race
+from lib.git import git as _git
 
 if TYPE_CHECKING:
     from deploy_tools.land_lib.ledger import Ledger
@@ -333,6 +333,7 @@ def _remove(
         timeout=120,
     )
     shutil.rmtree(path, ignore_errors=True)
+    git("worktree", "prune", cwd=primary, check=False, timeout=120)
 
 
 @contextlib.contextmanager
@@ -391,9 +392,7 @@ def _failed(
 ) -> str:
     """Why `git step` failed in `cwd`, cut to its last 300 characters; "" when it succeeded."""
     try:
-        done = past_a_fetch_race(
-            lambda: git(*step, cwd=cwd, check=False, timeout=GIT_TIMEOUT_S)
-        )
+        done = git(*step, cwd=cwd, check=False, timeout=GIT_TIMEOUT_S)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return str(exc)[-300:]
     if done.returncode == 0:

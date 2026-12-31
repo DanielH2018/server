@@ -659,8 +659,8 @@ def _call(ln: Landing, take_turn: TakeTurn, action: act.Action) -> act.Observati
             watch=watch, head=head, stall=kind, waited=waited, line=line
         ):
             return act.StallWatched(stall.on_poll(ln, watch, head, kind, waited, line))
-        case act.RejoinLine(head=head):
-            return act.Answer(stale_base.rejoin_line(ln, head))
+        case act.RejoinLine(head=head, conflicting=conflicting):
+            return act.Answer(stale_base.rejoin_line(ln, head, conflicting))
         case act.AskTurn(head=head, drafted=drafted):
             in_turn, in_line = take(ln, take_turn, head, False, drafted)
             return act.TurnAnswered(in_turn, in_line, ln.tested_head)

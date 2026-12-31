@@ -36,7 +36,6 @@ Run: python3 scripts/deploy_tools/ci_images.py plan out
 
 import base64
 import hashlib
-import http.client
 import json
 import os
 import re
@@ -181,9 +180,9 @@ class Registry:
             except urllib.error.HTTPError as exc:
                 if exc.code != 429 and exc.code < 500 or attempt == ATTEMPTS:
                     return exc.code, dict(exc.headers), b""
-            except (OSError, http.client.HTTPException) as exc:
+            except urllib.error.URLError:
                 if attempt == ATTEMPTS:
-                    raise OSError(repr(exc)) from exc
+                    raise
             time.sleep(2**attempt)
         raise AssertionError("unreachable")
 

@@ -3,9 +3,9 @@
 `flux_soak.py` judges R through a `Reads`, which a test replaces with fixtures, and the Job
 builds the live one with `live_reads`. Every connection goes through
 `flux_job_connect.open_url`, and the API server's CA reaches `urlopen` through `SSL_CERT_FILE`,
-which the Job sets. A read raises `TransientError` for a 429, a 5xx, a cut-off answer or a
-network error, which `flux_soak` retries until a deadline, and `SoakError` for another HTTP
-status or a name that does not resolve.
+which the Job sets. A read raises `TransientError` for a 429, a 5xx, a dropped or cut-off
+answer, a timeout or a temporary DNS failure, which `flux_soak` retries until a deadline, and
+`SoakError` for any other failure.
 
 Run: imported only, by `flux_soak.py`, which the soak Job's ConfigMap carries it beside.
 """
@@ -41,22 +41,20 @@ class TransientError(SoakError):
 
 
 def transient(err: OSError) -> bool:
-    """Whether `err` is a 429, a 5xx or a network error other than a name that does not resolve.
+    """Whether `err` is a 429, a 5xx, a dropped connection, a timeout or a DNS "Try again".
 
     A k3s upgrade restarts the API server and CoreDNS under the soak. The API server then
     answers 503 or 429 or drops the connection for a few seconds, and a name lookup fails
-    until CoreDNS is back. A loaded API server times a read out, and a busy node cuts a TLS
-    handshake off or has no route for a moment. A server that stays unreadable still fails the
-    soak at its deadline. Any other 4xx is a real refusal and stays fatal, as does a name that
-    does not resolve.
+    until CoreDNS is back. A loaded API server times a read out. A server that stays
+    unreadable still fails the soak at its deadline. Any other 4xx is a real refusal and
+    stays fatal, as does a name that does not resolve.
     """
     if isinstance(err, urllib.error.HTTPError):
         return err.code == 429 or err.code >= 500
     reason = err.reason if isinstance(err, urllib.error.URLError) else err
-    if not isinstance(reason, OSError):
-        return False
-    # The resolver's errors are the ones with a negative number.
-    return reason.errno is None or reason.errno >= 0 or reason.errno == EAI_AGAIN
+    return isinstance(reason, ConnectionError | TimeoutError) or (
+        isinstance(reason, OSError) and reason.errno == EAI_AGAIN
+    )
 
 
 def parse_time(text: str) -> float:

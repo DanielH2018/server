@@ -24,7 +24,6 @@ from _pytest_sweep_workflow_rows import PYTEST_SWEEP_ROWS
 from _prune_workflow_rows import PRUNE_ROWS
 from _row_table import Census, check, proof_problems
 from _scheduled_report_workflow_rows import SCHEDULED_REPORT_ROWS
-from _session_milestone_row import SESSION_MILESTONE_FOLLOWS_MASTER
 from _setup_action_rows import SETUP_ACTION_ROWS
 from _workflow_rows import WORKFLOW_ROWS
 
@@ -43,7 +42,6 @@ ROWS = (
     K3S_DOWNLOAD_LEG_DOES_NOT_GATE,
     BUNDLE_SCAN_MATCHES_PROMOTE,
     DOCKER_HUB_LOGIN_IS_DROPPED,
-    SESSION_MILESTONE_FOLLOWS_MASTER,
     *SETUP_ACTION_ROWS,
     *SCHEDULED_REPORT_ROWS,
 )

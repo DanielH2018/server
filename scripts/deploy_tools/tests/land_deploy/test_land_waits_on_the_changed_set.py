@@ -46,7 +46,7 @@ def _land(land_run_main, paths: list[str], sim: Sim, changed_files=None, **kwarg
     changed_files = len(paths) if changed_files is None else changed_files
     fakes = Fakes(
         gh_views={
-            "files,changedFiles,headRefOid": {
+            "files,changedFiles": {
                 "files": [{"path": p} for p in paths],
                 "changedFiles": changed_files,
             }

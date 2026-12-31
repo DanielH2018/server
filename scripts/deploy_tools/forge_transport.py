@@ -20,9 +20,6 @@ from lib.json_types import JsonValue
 
 # Seconds for one HTTP request or one subprocess. A timeout is an error, never an absence.
 TIMEOUT_S = 30
-# How often `retrying` sends one request, and the seconds before its second try.
-TRIES = 3
-RETRY_PAUSE_S = 2.0
 
 USER_AGENT = "homelab-promote"
 
@@ -60,8 +57,7 @@ def urllib_transport(
     """Send one request with `urllib`, returning a non-2xx status rather than raising it.
 
     `timeout` is in seconds. `probe.py landing` passes its own, measured against the live
-    registry, and every `promote.py` read keeps TIMEOUT_S. It sends once, so that probe's wait
-    stays short; `retrying` adds the tries a deploy needs.
+    registry, and every `promote.py` read keeps TIMEOUT_S.
 
     Raises:
         ForgeError: the request timed out or never reached the server.
@@ -76,28 +72,6 @@ def urllib_transport(
         return Response(err.code, _lower(err.headers or {}), err.read() or b"")
     except (urllib.error.URLError, TimeoutError, OSError) as err:
         raise ForgeError(f"{method} {url}: {err}") from err
-
-
-def retrying(send: Transport, sleep: Callable[[float], None] = time.sleep) -> Transport:
-    """`send`, tried up to TRIES times while no answer comes or the server answers a 5xx.
-
-    Only a GET or a HEAD is sent again: `GitHub.delete_package_version` counts its own tries.
-    The last try's outcome stands, whether a response or a `ForgeError`.
-    """
-
-    def call(method: str, url: str, headers: Mapping[str, str]) -> Response:
-        for attempt in range(1, TRIES if method in ("GET", "HEAD") else 1):
-            try:
-                response = send(method, url, headers)
-            except ForgeError:
-                pass
-            else:
-                if response.status < 500:
-                    return response
-            sleep(RETRY_PAUSE_S * attempt)
-        return send(method, url, headers)
-
-    return call
 
 
 def urllib_post(

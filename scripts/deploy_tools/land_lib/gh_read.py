@@ -30,7 +30,7 @@ BACKOFF_S = (5, 15)
 # connection that dropped or never opened.
 _TRANSIENT = re.compile(
     r"timed? ?out|HTTP 5\d\d|connection reset|connection refused|\bEOF\b"
-    r"|error connecting to|dial tcp|unexpected end of JSON input",
+    r"|error connecting to",
     re.IGNORECASE,
 )
 

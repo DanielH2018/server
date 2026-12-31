@@ -60,10 +60,6 @@ NAME_LIMIT = 63
 RETAIN_FLOOR = 3
 # An annotation, because an image ref is no legal label value.
 IMAGE_ANNOTATION = "homelab/app-image"
-# How long a read outlasts an API server that restarts or refuses for load.
-READ_PATIENCE_S = 120
-# `_get`'s status for a call the API server did not answer.
-NO_ANSWER = 0
 
 
 class Failed(Exception):
@@ -140,47 +136,11 @@ class Snapshot:
         )
 
 
-def _get(kube: Kube, path: str) -> tuple[int, dict]:
-    """One GET, where a call that got no answer reads as `NO_ANSWER`."""
-    try:
-        return kube.call("GET", path)
-    except OSError as err:
-        return NO_ANSWER, {"message": str(err)}
-
-
-def _passing(status: int) -> bool:
-    """Whether the same read may well succeed a moment later."""
-    return status in (NO_ANSWER, 429) or status >= 500
-
-
-@dataclass(frozen=True)
-class _PatientKube:
-    """`kube`, with a GET repeated for `READ_PATIENCE_S` while its failure is a passing one.
-
-    A POST or a DELETE is sent once: a create that got no answer may have made its snapshot.
-    """
-
-    kube: Kube
-    pause: Callable[[], None]
-    clock: Callable[[], float]
-
-    def call(
-        self, method: str, path: str, body: Mapping | None = None
-    ) -> tuple[int, dict]:
-        if method != "GET":
-            return self.kube.call(method, path, body)
-        deadline = self.clock() + READ_PATIENCE_S
-        while True:
-            status, answer = _get(self.kube, path)
-            if not _passing(status) or self.clock() >= deadline:
-                return status, answer
-            self.pause()
-
-
 def _ok(status: int, body: dict, what: str) -> dict:
     if status != 200:
-        got = "got no answer" if status == NO_ANSWER else f"answered HTTP {status}"
-        raise Failed(f"reading {what} {got}: {body.get('message', '')}")
+        raise Failed(
+            f"reading {what} answered HTTP {status}: {body.get('message', '')}"
+        )
     return body
 
 
@@ -190,7 +150,7 @@ def snapshot_name(tag: str, digest8: str, claim: str, token: str) -> str:
     return f"autodeploy-{tag}-{digest8}-{short}-{token}"
 
 
-def inventory(kube: _PatientKube, tag: str) -> set[str] | None:
+def inventory(kube: Kube, tag: str) -> set[str] | None:
     """The ids `<tag>`'s `status.inventory` lists, or None when `<tag>` has never applied.
 
     A 404 or an absent inventory is a tag that has never applied. Any other answer fails, so
@@ -208,7 +168,7 @@ def inventory(kube: _PatientKube, tag: str) -> set[str] | None:
 
 
 def resolve(
-    kube: _PatientKube,
+    kube: Kube,
     claim: Claim,
     listed: set[str] | None,
     log: Callable[[str], None],
@@ -242,7 +202,7 @@ def resolve(
     return str(csi["volumeHandle"])
 
 
-def _snapshots(kube: _PatientKube) -> list[Snapshot] | None:
+def _snapshots(kube: Kube) -> list[Snapshot] | None:
     """Every Snapshot CR, or None when the list cannot be read."""
     try:
         status, body = kube.call("GET", f"{LONGHORN}/snapshots")
@@ -350,17 +310,14 @@ def wait_ready(
 ) -> None:
     deadline = clock() + cfg.timeout
     while True:
-        status, body = _get(kube, f"{LONGHORN}/snapshots/{name}")
+        status, body = kube.call("GET", f"{LONGHORN}/snapshots/{name}")
         # A refused or vanished read is no readiness answer, so it fails at once instead of polling
-        # out to a timeout. One that may pass counts as not ready.
-        if _passing(status):
-            state = {}
-        else:
-            state = _ok(status, body, f"Snapshot {name}").get("status") or {}
+        # out to a timeout.
+        state = _ok(status, body, f"Snapshot {name}").get("status") or {}
         if state.get("readyToUse") is True:
             return
         if clock() >= deadline:
-            _, vol = _get(kube, f"{LONGHORN}/volumes/{volume}")
+            _, vol = kube.call("GET", f"{LONGHORN}/volumes/{volume}")
             raise Failed(
                 f"Snapshot {name} of volume {volume} did not report readyToUse within "
                 f"{cfg.timeout:g}s (readyToUse={state.get('readyToUse')}, "
@@ -372,7 +329,7 @@ def wait_ready(
 
 
 def prune(
-    kube: _PatientKube,
+    kube: Kube,
     name: str,
     volume: str,
     image: str,
@@ -416,9 +373,8 @@ def run(
 ) -> None:
     """Snapshot every claim of `cfg` that lacks one; raise `Failed` on the first failed check."""
     token = now().strftime(TOKEN_FORMAT)
-    patient = _PatientKube(kube, lambda: sleep(cfg.poll), clock)
-    listed = inventory(patient, cfg.tag)
-    snapshots = _snapshots(patient)
+    listed = inventory(kube, cfg.tag)
+    snapshots = _snapshots(kube)
     if snapshots is None:
         log("the snapshot list could not be read, so every claim takes a snapshot")
         snapshots = []
@@ -431,7 +387,7 @@ def run(
                 f"the snapshot name {name} is {len(name.encode())} bytes, over Longhorn's "
                 f"{NAME_LIMIT}-byte delete limit; shorten the tag or the claim name"
             )
-        volume = resolve(patient, claim, listed, log)
+        volume = resolve(kube, claim, listed, log)
         if volume is None:
             continue
         kept = covering(snapshots, volume, cfg.tag, cfg.digest8, claim.name)
@@ -442,7 +398,7 @@ def run(
     for name, volume, image, label in planned:
         create(kube, name, volume, image)
         wait_ready(kube, name, volume, cfg, sleep, clock)
-        prune(patient, name, volume, image, cfg, log)
+        prune(kube, name, volume, image, cfg, log)
         log(f"{label}: {name} is ready")
 
 

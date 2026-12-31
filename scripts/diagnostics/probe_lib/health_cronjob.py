@@ -16,7 +16,6 @@ from datetime import datetime
 
 
 from diagnostics.probe_lib.health_rollout import seconds_since
-from lib.exit_codes import PROBE_ROLLING
 from lib.k8s_conditions import ConditionStatus, parse_conditions
 from lib.tag_kinds import VERIFY, split_kind
 
@@ -394,15 +393,7 @@ def format_cronjob_health(
 
     outcome = _job_outcome(latest_job)
     if outcome == "running":
-        # A scheduled run that started after the gate passed ends by itself.
-        later = (
-            isinstance(deploy_applied_at, FluxRevision)
-            and job_name != deploy_applied_at.gate
-        )
-        return (
-            f"{name}: {job_name} has not finished yet — cannot confirm success",
-            PROBE_ROLLING if later else 1,
-        )
+        return (f"{name}: {job_name} has not finished yet — cannot confirm success", 1)
     if outcome == "failed":
         return (
             f"{name}: {job_name} FAILED"
