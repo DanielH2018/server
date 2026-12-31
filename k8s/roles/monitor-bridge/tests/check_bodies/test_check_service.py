@@ -1,4 +1,4 @@
-"""Health verdicts for n8n, the *arr queues and Prowlarr's indexers."""
+"""Health verdicts for n8n and the *arr queues."""
 
 from datetime import datetime, timezone, timedelta
 
@@ -270,57 +270,3 @@ def test_arr_queue_urls_include_unknown_items_flags(cfg):
     radarr_url = next(u for u in calls if "radarr" in u)
     assert "includeUnknownSeriesItems=true" in sonarr_url
     assert "includeUnknownMovieItems=true" in radarr_url
-
-
-INX_NOW = datetime(2026, 7, 4, 12, 0, 0, tzinfo=timezone.utc)
-
-
-INX_NAMES = {1: "EZTV", 2: "1337x", 3: "YTS"}
-
-
-def _status(*entries):
-    """Prowlarr /api/v1/indexerstatus payload from (indexerId, initialFailure) pairs."""
-    return [{"indexerId": iid, "initialFailure": init} for iid, init in entries]
-
-
-def test_indexers_down_multiple_sorted_worst_first():
-    status = _status(
-        (1, "2026-07-04T11:40:00Z"),  # EZTV 20m -> below gate
-        (2, "2026-07-04T11:00:00Z"),  # 1337x 60m
-        (3, "2026-07-04T11:25:00Z"),  # YTS 35m
-    )
-    out = checks.service.indexers_down(status, INX_NAMES, INX_NOW, 30)
-    assert [n for n, _ in out] == ["1337x", "YTS"]  # 60m before 35m; EZTV excluded
-
-
-def test_indexers_down_ignore_only_named_indexer():
-    status = _status(
-        (1, "2026-07-04T11:00:00Z"),  # EZTV 60m -> ignored
-        (2, "2026-07-04T11:00:00Z"),  # 1337x 60m -> still flagged
-    )
-    out = checks.service.indexers_down(status, INX_NAMES, INX_NOW, 30, ignore={"eztv"})
-    assert [n for n, _ in out] == ["1337x"]
-
-
-def test_prowlarr_indexers_down_on_sustained(seq, cfg):
-    cfg = replace(cfg, PROWLARR_API_KEY="k", PROWLARR_INDEXER_MIN_DOWN_MIN=30.0)
-    status = _status(
-        (1, "2000-01-01T00:00:00Z")
-    )  # ancient -> definitely over threshold
-    indexers = [{"id": 1, "name": "EZTV"}]
-    # status, then indexer list
-    src = FakeSources(get_json=seq(status, indexers))
-    result = CheckResult.of(checks.service.check_prowlarr_indexers(cfg, src))
-    assert result.ok is False
-    assert "EZTV down" in result.msg
-    assert result.details == ("EZTV",)
-
-
-def test_prowlarr_indexers_ignore_list_suppresses_page(seq, cfg):
-    cfg = replace(cfg, PROWLARR_API_KEY="k", PROWLARR_INDEXER_IGNORE="The Pirate Bay")
-    status = _status((1, "2000-01-01T00:00:00Z"))  # ancient -> over threshold
-    indexers = [{"id": 1, "name": "The Pirate Bay"}]
-    src = FakeSources(get_json=seq(status, indexers))
-    ok, msg = checks.service.check_prowlarr_indexers(cfg, src)
-    assert ok is True
-    assert "ok" in msg

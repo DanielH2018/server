@@ -402,24 +402,6 @@ groups:
             An active workflow failed 3 times in a row, or 2 or more workflows are each failing
             repeatedly. The monitor-bridge log names the workflow; open its last execution in n8n.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN n8n '`.
-      - alert: ProwlarrIndexersFailing
-        expr: homelab_check_success{job="monitor-bridge", check="prowlarr_indexers"} == 0
-        for: 10m
-        labels:
-          severity: warning
-          service: prowlarr
-        annotations:
-          summary: >-
-            prowlarr: {{ with query
-            "homelab_check_detail{job='monitor-bridge',check='prowlarr_indexers'}" }}indexers
-            failing for a week or more: {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }},
-            {{ end }}{{ $s.Labels.detail }}{{ end }}.{{ else }}an indexer has been failing for a
-            week or more.{{ end }}
-          description: >-
-            Prowlarr's own initialFailure puts an indexer at a week or more of failures. The Pirate
-            Bay and 1337x are ignored as chronic flappers. The monitor-bridge log names the
-            indexer.
-            Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN prowlarr_indexers '`.
       - alert: MaintainerrErrorsFound
         expr: homelab_check_success{job="monitor-bridge", check="maintainerr"} == 0
         labels:
@@ -432,21 +414,35 @@ groups:
             rule run or collection action. A failed Prometheus or Loki read leaves the row up.
             Read `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN maintainerr '`,
             then Maintainerr's own log.
+      # The windows follow SPEEDTEST_SCHEDULE: 17h is its two longest gaps plus 2h, 10h spans two results.
       - alert: SpeedtestDegraded
-        expr: homelab_check_success{job="monitor-bridge", check="speedtest"} == 0
+        expr: |
+          label_replace(
+            max(speedtest_tracker_result_id{job="speedtest"})
+              == max(speedtest_tracker_result_id{job="speedtest"} offset 17h),
+            "fault", "no new result in 17 h", "", "")
+          or
+          label_replace(
+            absent_over_time(speedtest_tracker_download_bits{job="speedtest"}[17h]),
+            "fault", "no completed test in 17 h", "", "")
+          or
+          label_replace(
+            max(max_over_time(speedtest_tracker_download_bits{job="speedtest"}[10h])) < 100e6,
+            "fault", "download under 100 Mbps", "", "")
+          or
+          label_replace(
+            max(max_over_time(speedtest_tracker_upload_bits{job="speedtest"}[10h])) < 5e6,
+            "fault", "upload under 5 Mbps", "", "")
         for: 10m
         labels:
           severity: warning
           service: speedtest
         annotations:
-          summary: >-
-            speedtest: {{ with query "homelab_check_detail{job='monitor-bridge',check='speedtest'}"
-            }}the newest result failed on {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }},
-            {{ end }}{{ $s.Labels.detail }}{{ end }}.{{ else }}the newest result is stale,
-            incomplete or under 100 Mbps.{{ end }}
+          summary: 'speedtest: {{ $labels.fault }}.'
           description: >-
-            The last speedtest-tracker run is older than 14 h, did not complete, or downloaded
-            under 100 Mbps. Open the speedtest UI and check its scheduler and last result.
+            No new result means the scheduler stopped. No completed test means every run failed.
+            A slow link means no test in the last 10 h reached the floor. Open the speedtest UI and
+            check its scheduler and last results.
       - alert: HomeAssistantTrustedProxiesDrifted
         expr: homelab_check_success{job="monitor-bridge", check="ha_trusted_proxies"} == 0
         for: 10m

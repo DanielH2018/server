@@ -45,7 +45,7 @@ repo-root `CLAUDE.md` for shared conventions.
   below for why this cannot be set any other way.
 - **On a rebuilt volume, create the API token again.** Create one at `/admin/api-tokens` with
   **Read Results**, and store it as `speedtest_api_token` with the `add-secret` skill.
-  monitor-bridge's `speedtest` check sends that token.
+  homepage's widget sends that token.
 
 ## The root filesystem is read-only, and abc runs as uid 911
 
@@ -70,6 +70,17 @@ repo-root `CLAUDE.md` for shared conventions.
   per-minute `artisan schedule:run` is what fires `SPEEDTEST_SCHEDULE`. A ready pod does not
   show the scheduler works: a new result at the next scheduled tick does.
 
+## `SpeedtestDegraded` follows the schedule, in Central time
+
+The tests run at 06:07, 12:07, 18:07 and 21:07 (`SPEEDTEST_SCHEDULE`), which the app reads in
+`DISPLAY_TIMEZONE`. Move the windows in `bridge-exporter.yaml` when you move a time.
+
+- **A result id that holds for 17h** warns: the two longest gaps are 15h, so one missed run is quiet.
+  A failed run gets an id too, but no speed figure, so a second arm warns when 17h hold no figure.
+- **The speed floors read 10h**, which is longer than the 9h night gap, so at least two results must
+  be slow. The floors are 100 Mbps down and 5 Mbps up; on the pinned server 41671 the median download
+  is 869 Mbps.
+
 ## Notable
 
 - The image is pinned `<version>@sha256` rather than a bare digest, deliberately
@@ -78,14 +89,12 @@ repo-root `CLAUDE.md` for shared conventions.
   freeze with no update signal.
 
 - **The Prometheus scrape needs the manual UI toggle above, because upstream has no setting
-  for it outside the UI.** Check again after a major version bump. monitor-bridge's `speedtest` check
-  (`k8s/roles/monitor-bridge/files/checks/host_edge.py:check_speedtest`) reads the app's REST API and exports an up/down verdict, not the speed — a
-  degradation (a 78.8 Mbps download, itself below the worst-ever
-  119 Mbps this pinned server had returned) had no history. The image natively exposes
-  `/prometheus` (`speedtest_tracker_download_bits`, `_upload_bits`, `_ping_ms`, etc.,
-  labeled by server/ISP), scraped by the `speedtest` job that observability's
+  for it outside the UI.** Check again after a major version bump. The image exposes
+  `/prometheus` (`speedtest_tracker_result_id`, `_download_bits`, `_upload_bits` and more,
+  labeled by server and ISP), scraped by the `speedtest` job that observability's
   `prometheus.yml.j2` derives from the `metrics` item on this role's `containers_list` entry
-  (`scripts/renderer/template_filters/scrape_jobs.py:scrape_jobs`).
+  (`scripts/renderer/template_filters/scrape_jobs.py:scrape_jobs`). `SpeedtestDegraded` and
+  homepage read it.
 
   Until the toggle is flipped, the scrape target 404s and reads `up == 0` — loud, not a
   silently-missing series. `prometheus_allowed_ips` can stay empty: blank means "allow

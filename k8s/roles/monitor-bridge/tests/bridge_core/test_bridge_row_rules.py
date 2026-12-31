@@ -211,7 +211,7 @@ def test_every_check_a_bridge_rule_selects_is_a_row():
         for rule in rules
         for check in re.findall(r'check="(\w+)"', rule["expr"])
     }
-    assert "prowlarr_indexers" in selected
+    assert "ha_repairs" in selected
     assert selected - {row.name for row in CHECKS} == set()
 
 
@@ -251,7 +251,7 @@ MUTATIONS = {
     "a dependent loses requires": ("b2_storage", _label("requires", None)),
     "service names the bridge": ("arr_queue", _label("service", "monitor-bridge")),
     "severity ignores critical": ("discord", _label("severity", "warning")),
-    "a rule gains shadow": ("speedtest", _label("shadow", "true")),
+    "a rule gains shadow": ("ha_repairs", _label("shadow", "true")),
     "a gate's rule is renamed": ("b2_reachable", _set("alert", "B2Down")),
     "runbook_url links another page": (
         "healthchecks_drift",
@@ -260,7 +260,7 @@ MUTATIONS = {
         ),
     ),
     "a rule without a runbook column gains a runbook_url": (
-        "speedtest",
+        "ha_repairs",
         lambda rule: rule["annotations"].update(
             runbook_url=f"{DOCS}/monitoring/alerting/alert-runbooks/"
         ),

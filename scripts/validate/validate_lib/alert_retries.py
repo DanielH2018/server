@@ -105,6 +105,8 @@ SINGLE_READING: dict[str, str] = {
     "MaintainerrErrorsFound": "Maintainerr logged an error, and its next run can be hours away.",
     "NotesAccessAnswered": "One answer on the consent page is the event.",
     "PiUndervoltage": "The firmware latched a real voltage drop that one scrape alone may catch.",
+    "ProwlarrIndexersFailing": "Counts more than 8000 unavailable minutes of a week's 10080.",
+    "SpeedtestDegraded": "A slow arm takes the maximum over 10h, so at least two results are slow.",
 }
 
 

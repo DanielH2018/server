@@ -49,13 +49,6 @@ internals page lists which checks each gate suppresses.
     autofix-bridge leaves such an item alone through the same `bridge/common.py:only_title_holds`.
   - **Keys:** an empty `SONARR_API_KEY` or `RADARR_API_KEY` skips that app, and both empty disables
     the check.
-- **`prowlarr_indexers`** watches Prowlarr's `/api/v1/indexerstatus` and `/api/v1/indexer`.
-  - **Down when** an indexer has failed for `PROWLARR_INDEXER_MIN_DOWN_MIN` (10080, one week),
-    measured from Prowlarr's own `initialFailure`. Only a long outage pages, and the age survives a
-    bridge redeploy. `ArrHealthFailing` pages when every indexer is down.
-  - `PROWLARR_INDEXER_IGNORE` (`The Pirate Bay,1337x`) drops trackers whose backends flap for hours.
-  - An empty `PROWLARR_API_KEY` disables the check. A null or unreadable `initialFailure` is skipped.
-    An unreachable Prowlarr is `down`.
 - **`maintainerr`** watches the Maintainerr pod's error lines in Loki.
   - **Down when** a `[ERROR]` or `[FATAL]` line appears later than `MAINTAINERR_STARTUP_GRACE_S`
     (600 s) after the container started, over the last `MAINTAINERR_WINDOW_H` (12 h) or since the
@@ -173,17 +166,6 @@ internals page lists which checks each gate suppresses.
     `DomainRegistrationExpiringSoon` warns at 25 days, when Cloudflare's auto-renew at about 30 days
     is overdue, and `DomainRegistrationExpiring` pages at 14.
   - A success is cached for a day. Behind `wan_reachable`. An empty URL disables it.
-- **`speedtest`** reads speedtest-tracker's `/api/v1/results`.
-  - **Down** in this order: a failed newest result; a newest result older than
-    `SPEEDTEST_MAX_AGE_H` (14h, against a 6h schedule), which is the only sign of a dead scheduler;
-    or `SPEEDTEST_FLOOR_CONSECUTIVE` (2) results in a row under 100 Mbps. A failed or empty result
-    breaks that run.
-  - **The floor** is about the fifth percentile of 95 runs on the pinned server 41671 (median 869
-    Mbps). It also shows a pinned server that has gone bad.
-  - A failed fetch waits `SPEEDTEST_CONSECUTIVE` cycles.
-  - The bridge must be in speedtest's `netpol_from` list in `hosts/daniel-box/vars.yml`.
-  - It reads the REST API, not Prometheus, because the scrape has no result timestamp and needs a
-    hand-set UI toggle (the `# DECIDED:` at the fetch in `checks/host_edge.py`).
 - **`wan_reachable`** is the gate for the internet checks. It fetches the two URLs of
   `estate/vars.yml:wan_probe_urls` by hostname, stopping at the first answer.
   - **Down only when neither answers**, so one provider's outage suppresses nothing. It never uses an
@@ -228,6 +210,8 @@ Checks on host files, metrics and logs are not bridge rows. These rules cover th
 | Error lines in workload logs | `WorkloadLogErrors` in `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` |
 | The host-package builder stops fetching, or a commit of master is not built | `HostPackageBuilderStalled` in `files/rules/bridge-exporter.yaml` |
 | Home Assistant's automations stop running | `HomeAssistantAutomationsStalled` in `files/rules/bridge-exporter.yaml` |
+| The speed test stops, fails every run, or reads slow | `SpeedtestDegraded` in `files/rules/bridge-exporter.yaml` |
+| A Prowlarr indexer fails for most of a week | `ProwlarrIndexersFailing` in `files/rules/arr-apps.yaml` |
 | Home Assistant bans an address | `HomeAssistantBannedAnAddress` in `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` |
 
 The rule files' comments and `DECIDED:` markers hold the reason for each threshold. `WorkloadLogErrors`

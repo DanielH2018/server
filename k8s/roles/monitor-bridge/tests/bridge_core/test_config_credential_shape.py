@@ -35,9 +35,7 @@ _KNOWN_CREDENTIAL_FIELDS = frozenset(
         "N8N_API_KEY",
         "SONARR_API_KEY",
         "RADARR_API_KEY",
-        "PROWLARR_API_KEY",
         "HA_TOKEN",
-        "SPEEDTEST_TOKEN",
     }
 )
 

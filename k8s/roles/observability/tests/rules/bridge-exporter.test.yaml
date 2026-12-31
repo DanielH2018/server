@@ -808,10 +808,6 @@ tests:
     input_series:
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="n8n"}
         values: "0x12"
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="prowlarr_indexers"}
-        values: "0x12"
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="speedtest"}
-        values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="ha_trusted_proxies"}
         values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="ha_repairs"}
@@ -839,12 +835,6 @@ tests:
       - eval_time: 9m
         alertname: N8nWorkflowsFailing
         exp_alerts: []
-      - eval_time: 9m
-        alertname: ProwlarrIndexersFailing
-        exp_alerts: []
-      - eval_time: 9m
-        alertname: SpeedtestDegraded
-        exp_alerts: []
       - eval_time: 10m
         alertname: N8nWorkflowsFailing
         exp_alerts:
@@ -862,34 +852,6 @@ tests:
                 are each failing repeatedly. The monitor-bridge log names the
                 workflow; open its last execution in n8n. Its DOWN line: `kubectl -n
                 homelab logs deploy/monitor-bridge | grep 'DOWN n8n '`.
-      - eval_time: 10m
-        alertname: ProwlarrIndexersFailing
-        exp_alerts:
-          - exp_labels:
-              job: monitor-bridge
-              instance: monitor-bridge.homelab.svc:9181
-              check: prowlarr_indexers
-              severity: warning
-              service: prowlarr
-            exp_annotations:
-              summary: 'prowlarr: an indexer has been failing for a week or more.'
-              description: >-
-                Prowlarr's own initialFailure puts an indexer at a week or more of
-                failures. The Pirate Bay and 1337x are ignored as chronic flappers.
-                The monitor-bridge log names the indexer. Its DOWN line: `kubectl -n homelab logs
-                deploy/monitor-bridge | grep 'DOWN prowlarr_indexers '`.
-      - eval_time: 10m
-        alertname: SpeedtestDegraded
-        exp_alerts:
-          - exp_labels:
-              job: monitor-bridge
-              instance: monitor-bridge.homelab.svc:9181
-              check: speedtest
-              severity: warning
-              service: speedtest
-            exp_annotations:
-              summary: 'speedtest: the newest result is stale, incomplete or under 100 Mbps.'
-              description: "The last speedtest-tracker run is older than 14 h, did not complete, or downloaded under 100 Mbps. Open the speedtest UI and check its scheduler and last result."
       - eval_time: 10m
         alertname: HomeAssistantTrustedProxiesDrifted
         exp_alerts:
@@ -926,12 +888,6 @@ tests:
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="n8n"}
         values: "0x12"
       - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="n8n",detail="Backup Digest"}
-        values: "1x12"
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="prowlarr_indexers"}
-        values: "0x12"
-      - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="prowlarr_indexers",detail="YTS"}
-        values: "1x12"
-      - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="prowlarr_indexers",detail="EZTV"}
         values: "1x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="ha_trusted_proxies"}
         values: "0x12"
@@ -1031,22 +987,6 @@ tests:
                 are each failing repeatedly. The monitor-bridge log names the
                 workflow; open its last execution in n8n. Its DOWN line: `kubectl -n
                 homelab logs deploy/monitor-bridge | grep 'DOWN n8n '`.
-      - eval_time: 10m
-        alertname: ProwlarrIndexersFailing
-        exp_alerts:
-          - exp_labels:
-              job: monitor-bridge
-              instance: monitor-bridge.homelab.svc:9181
-              check: prowlarr_indexers
-              severity: warning
-              service: prowlarr
-            exp_annotations:
-              summary: 'prowlarr: indexers failing for a week or more: EZTV, YTS.'
-              description: >-
-                Prowlarr's own initialFailure puts an indexer at a week or more of
-                failures. The Pirate Bay and 1337x are ignored as chronic flappers.
-                The monitor-bridge log names the indexer. Its DOWN line: `kubectl -n homelab logs
-                deploy/monitor-bridge | grep 'DOWN prowlarr_indexers '`.
 
   # A one-cycle blip never fires. A gauge that reads 0 for one 300s cycle spans five to seven
   # 1-minute samples (the A6 soak saw both five and six), so the 0 samples at minutes 0 to 6
@@ -1055,19 +995,9 @@ tests:
     input_series:
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="n8n"}
         values: "0x6 1x8"
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="prowlarr_indexers"}
-        values: "0x6 1x8"
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="speedtest"}
-        values: "0x6 1x8"
     alert_rule_test:
       - eval_time: 13m
         alertname: N8nWorkflowsFailing
-        exp_alerts: []
-      - eval_time: 13m
-        alertname: ProwlarrIndexersFailing
-        exp_alerts: []
-      - eval_time: 13m
-        alertname: SpeedtestDegraded
         exp_alerts: []
 
   - interval: 1m
@@ -1076,12 +1006,132 @@ tests:
       - eval_time: 12m
         alertname: N8nWorkflowsFailing
         exp_alerts: []
-      - eval_time: 12m
-        alertname: ProwlarrIndexersFailing
-        exp_alerts: []
-      - eval_time: 12m
+
+  # SPEEDTEST: a missed run (one id held 15h) and one slow result held over the 9h night gap
+  # are quiet.
+  - interval: 5m
+    input_series:
+      - series: speedtest_tracker_result_id{job="speedtest",instance="speedtest.homelab.svc:80",server_id="41671"}
+        values: "1+0x180 2+0x60"
+      - series: speedtest_tracker_download_bits{job="speedtest",instance="speedtest.homelab.svc:80",server_id="41671"}
+        values: "9e8+0x11 5e7+0x107 9e8+0x120"
+      - series: speedtest_tracker_upload_bits{job="speedtest",instance="speedtest.homelab.svc:80",server_id="41671"}
+        values: "4e7+0x11 4e6+0x107 4e7+0x120"
+    alert_rule_test:
+      - eval_time: 665m
         alertname: SpeedtestDegraded
         exp_alerts: []
+      - eval_time: 1030m
+        alertname: SpeedtestDegraded
+        exp_alerts: []
+      - eval_time: 1200m
+        alertname: SpeedtestDegraded
+        exp_alerts: []
+
+  # One id for 17h is a stopped scheduler.
+  - interval: 5m
+    input_series:
+      - series: speedtest_tracker_result_id{job="speedtest",instance="speedtest.homelab.svc:80",server_id="41671"}
+        values: "7+0x216"
+      - series: speedtest_tracker_download_bits{job="speedtest",instance="speedtest.homelab.svc:80",server_id="41671"}
+        values: "9e8+0x216"
+      - series: speedtest_tracker_upload_bits{job="speedtest",instance="speedtest.homelab.svc:80",server_id="41671"}
+        values: "4e7+0x216"
+    alert_rule_test:
+      - eval_time: 1029m
+        alertname: SpeedtestDegraded
+        exp_alerts: []
+      - eval_time: 1030m
+        alertname: SpeedtestDegraded
+        exp_alerts:
+          - exp_labels:
+              fault: no new result in 17 h
+              severity: warning
+              service: speedtest
+            exp_annotations:
+              summary: 'speedtest: no new result in 17 h.'
+              description: >-
+                No new result means the scheduler stopped. No completed test means every run
+                failed. A slow link means no test in the last 10 h reached the floor. Open the
+                speedtest UI and check its scheduler and last results.
+
+  # Only failed runs: each gets a new id and no speed figure. The last completed one was at 55m.
+  - interval: 5m
+    input_series:
+      - series: speedtest_tracker_result_id{job="speedtest",instance="speedtest.homelab.svc:80",server_id="41671"}
+        values: "1+0x84 2+0x71 3+0x71 4+0x20"
+      - series: speedtest_tracker_download_bits{job="speedtest",instance="speedtest.homelab.svc:80",server_id="41671"}
+        values: "9e8+0x11"
+      - series: speedtest_tracker_upload_bits{job="speedtest",instance="speedtest.homelab.svc:80",server_id="41671"}
+        values: "4e7+0x11"
+    alert_rule_test:
+      - eval_time: 1080m
+        alertname: SpeedtestDegraded
+        exp_alerts: []
+      - eval_time: 1090m
+        alertname: SpeedtestDegraded
+        exp_alerts:
+          - exp_labels:
+              job: speedtest
+              fault: no completed test in 17 h
+              severity: warning
+              service: speedtest
+            exp_annotations:
+              summary: 'speedtest: no completed test in 17 h.'
+              description: >-
+                No new result means the scheduler stopped. No completed test means every run
+                failed. A slow link means no test in the last 10 h reached the floor. Open the
+                speedtest UI and check its scheduler and last results.
+
+  # Every result of the last 10h is under the download floor.
+  - interval: 5m
+    input_series:
+      - series: speedtest_tracker_download_bits{job="speedtest",instance="speedtest.homelab.svc:80",server_id="41671"}
+        values: "9e8+0x11 5e7+0x140"
+      - series: speedtest_tracker_upload_bits{job="speedtest",instance="speedtest.homelab.svc:80",server_id="41671"}
+        values: "4e7+0x152"
+    alert_rule_test:
+      - eval_time: 660m
+        alertname: SpeedtestDegraded
+        exp_alerts: []
+      - eval_time: 670m
+        alertname: SpeedtestDegraded
+        exp_alerts:
+          - exp_labels:
+              fault: download under 100 Mbps
+              severity: warning
+              service: speedtest
+            exp_annotations:
+              summary: 'speedtest: download under 100 Mbps.'
+              description: >-
+                No new result means the scheduler stopped. No completed test means every run
+                failed. A slow link means no test in the last 10 h reached the floor. Open the
+                speedtest UI and check its scheduler and last results.
+
+  # Every result of the last 10h is under the upload floor.
+  - interval: 5m
+    input_series:
+      - series: speedtest_tracker_download_bits{job="speedtest",instance="speedtest.homelab.svc:80",server_id="41671"}
+        values: "9e8+0x152"
+      - series: speedtest_tracker_upload_bits{job="speedtest",instance="speedtest.homelab.svc:80",server_id="41671"}
+        values: "4e7+0x11 4e6+0x140"
+    alert_rule_test:
+      - eval_time: 660m
+        alertname: SpeedtestDegraded
+        exp_alerts: []
+      - eval_time: 670m
+        alertname: SpeedtestDegraded
+        exp_alerts:
+          - exp_labels:
+              fault: upload under 5 Mbps
+              severity: warning
+              service: speedtest
+            exp_annotations:
+              summary: 'speedtest: upload under 5 Mbps.'
+              description: >-
+                No new result means the scheduler stopped. No completed test means every run
+                failed. A slow link means no test in the last 10 h reached the floor. Open the
+                speedtest UI and check its scheduler and last results.
 
   # THE BUILDER'S FETCH ARM (`for: 10m`). The fetch stamp stays at 0, so it is over 1800s old
   # from the 31m evaluation and the alert fires 10m later. A caught-up builder reads 0 unbuilt.

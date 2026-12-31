@@ -1,6 +1,6 @@
 """Service checks for monitor-bridge.
 
-Covers n8n, the *arrs, Prowlarr and Maintainerr.
+Covers n8n, the *arrs and Maintainerr.
 
 Slice 7 of the check.py split. Reads config as `cfg.X`, queries through its `src` argument
 (`bridge.sources.Sources`, which a test replaces with a fake) and reads its streak counters as
@@ -15,9 +15,8 @@ from bridge.sources import Sources
 import bridge.streaks
 from bridge.common import sanitize
 from bridge.parsing import parse_duration
-from bridge.types import CheckResult, as_object, as_object_list
+from bridge.types import CheckResult, as_object
 from verdicts.service import (
-    indexers_down,
     maintainerr_errors,
     maintainerr_window_s,
     n8n_update_streaks,
@@ -184,57 +183,4 @@ def check_maintainerr(
         return True, "maintainerr error check unavailable (%s)" % e
     return maintainerr_errors(
         count, uptime_s, cfg.MAINTAINERR_WINDOW_S, cfg.MAINTAINERR_STARTUP_GRACE_S
-    )
-
-
-def check_prowlarr_indexers(cfg: Config, src: Sources) -> tuple[bool, str]:
-    """Prowlarr sustained-indexer watchdog (see indexers_down).
-
-    Pages only when an indexer has been failing >= PROWLARR_INDEXER_MIN_DOWN_MIN, not on the
-    brief flaps public trackers throw that self-clear inside Prowlarr's backoff.
-
-    Empty PROWLARR_API_KEY -> disabled (stays up), like check_n8n. An unreachable Prowlarr is NOT
-    caught here — it bubbles up and _evaluate renders it `down` with the error (the
-    check_n8n convention; the sustained-failure grace is about indexer flaps, not
-    the bridge's own reach). check_arr_queue does not share it — its *arrs are Deployments
-    this bridge watches rolling, where a Prowlarr rollout is not a recurring source of pages.
-    The all-indexers-down red error pages through ArrHealthFailing; this owns the per-indexer
-    sustained signal Prowlarr can't express.
-    """
-    if not cfg.PROWLARR_API_KEY:
-        return True, "prowlarr indexer monitoring disabled (no API key)"
-    headers = {"X-Api-Key": cfg.PROWLARR_API_KEY}
-    status = as_object_list(
-        src.get_json(cfg.PROWLARR_URL + "/api/v1/indexerstatus", headers=headers),
-        "prowlarr indexerstatus",
-    )
-    indexers = as_object_list(
-        src.get_json(cfg.PROWLARR_URL + "/api/v1/indexer", headers=headers),
-        "prowlarr indexers",
-    )
-    # A nameless indexer maps to "", which indexers_down replaces with "indexer <id>"; skipping it
-    # would shrink the all-ok count.
-    name_by_id: dict[int, str] = {}
-    for indexer in indexers:
-        indexer_id, name = indexer.get("id"), indexer.get("name")
-        if isinstance(indexer_id, int):
-            name_by_id[indexer_id] = name if isinstance(name, str) else ""
-    offenders = indexers_down(
-        status,
-        name_by_id,
-        datetime.now(timezone.utc),
-        cfg.PROWLARR_INDEXER_MIN_DOWN_MIN,
-        cfg.PROWLARR_INDEXER_IGNORE.split(","),
-    )
-    if offenders:
-        desc = "; ".join("%s down %.0fm" % (sanitize(n), m) for n, m in offenders[:5])
-        return CheckResult(
-            False,
-            "%d indexer(s) failing >=%gm: %s"
-            % (len(offenders), cfg.PROWLARR_INDEXER_MIN_DOWN_MIN, desc),
-            [sanitize(n) for n, _ in offenders],
-        )
-    return True, "all %d indexer(s) ok (none failing >=%gm)" % (
-        len(name_by_id),
-        cfg.PROWLARR_INDEXER_MIN_DOWN_MIN,
     )

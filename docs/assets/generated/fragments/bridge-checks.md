@@ -3,11 +3,9 @@
 |---|---|---|---|
 | `n8n` | `startup_grace` |  |  |
 | `arr_queue` | none |  |  |
-| `prowlarr_indexers` | `startup_grace` |  |  |
 | `maintainerr` | none |  |  |
 | `ha_trusted_proxies` | `startup_grace` |  |  |
 | `ha_repairs` | `startup_grace` |  |  |
-| `speedtest` | `startup_grace` |  |  |
 | `discord` | `wan_reachable` | yes | `monitoring/alerting/alert-runbooks` |
 | `long_mute` | none |  | `monitoring/alerting/alert-runbooks` |
 | `r2_usage` | `wan_reachable` | yes | `adr/background/longhorn-backup-tiering` |

@@ -178,11 +178,13 @@ def test_a_rendered_key_missing_from_the_env_is_recorded_rather_than_defaulted()
     config fault main() reports, never a quiet fall back to a second copy of the value."""
     # fact: k8s/roles/monitor-bridge/CLAUDE.md#Configuration is a parameter, not a module global
     env = bridge_env()
-    del env["SPEEDTEST_MAX_AGE_H"]
+    del env["ARR_TITLE_HOLD_GRACE_H"]
     cfg = load_config(env)
-    assert cfg.SPEEDTEST_MAX_AGE_H == 0
-    assert [p for p in cfg.CONFIG_PROBLEMS if p.startswith("SPEEDTEST_MAX_AGE_H ")] == [
-        "SPEEDTEST_MAX_AGE_H is unset; templates/config/env.yaml.j2 renders it, so this env "
+    assert cfg.ARR_TITLE_HOLD_GRACE_H == 0
+    assert [
+        p for p in cfg.CONFIG_PROBLEMS if p.startswith("ARR_TITLE_HOLD_GRACE_H ")
+    ] == [
+        "ARR_TITLE_HOLD_GRACE_H is unset; templates/config/env.yaml.j2 renders it, so this env "
         "is not the one the pod gets"
     ]
 
@@ -190,7 +192,7 @@ def test_a_rendered_key_missing_from_the_env_is_recorded_rather_than_defaulted()
 def test_main_reports_config_problems_and_exits_two(capsys):
     # fact: k8s/roles/monitor-bridge/CLAUDE.md#Configuration is a parameter, not a module global
     ran = []
-    wired = _silence(ran, SPEEDTEST_MAX_AGE_H="ninety")
+    wired = _silence(ran, ARR_TITLE_HOLD_GRACE_H="ninety")
     assert cli.main(["--once"], **wired) == 2
     assert ran == []
-    assert "SPEEDTEST_MAX_AGE_H" in capsys.readouterr().err
+    assert "ARR_TITLE_HOLD_GRACE_H" in capsys.readouterr().err

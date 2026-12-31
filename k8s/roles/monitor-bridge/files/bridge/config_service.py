@@ -29,10 +29,6 @@ class ServiceConfig:
     RADARR_API_KEY: str = field(repr=False)
     ARR_FETCH_CONSECUTIVE: int
     ARR_TITLE_HOLD_GRACE_H: float
-    PROWLARR_URL: str
-    PROWLARR_API_KEY: str = field(repr=False)
-    PROWLARR_INDEXER_MIN_DOWN_MIN: float
-    PROWLARR_INDEXER_IGNORE: str
     HA_URL: str
     HA_TOKEN: str = field(repr=False)
     HA_TRUSTED_PROXIES_EXPECTED: frozenset[str]
@@ -84,17 +80,6 @@ def service_config(
         # is over 48h old, so a later "TBA title" hold is stuck. See
         # verdicts/service.py:queue_warnings for what turns the grace off.
         ARR_TITLE_HOLD_GRACE_H=_num("ARR_TITLE_HOLD_GRACE_H"),
-        # Prowlarr's health notification has no duration grace, so this goes down only when an
-        # indexer has FAILED for PROWLARR_INDEXER_MIN_DOWN_MIN, aged from Prowlarr's own
-        # initialFailure.
-        # Empty key disables.
-        PROWLARR_URL=_env("PROWLARR_URL").rstrip("/"),
-        PROWLARR_API_KEY=_env("PROWLARR_API_KEY"),
-        PROWLARR_INDEXER_MIN_DOWN_MIN=_num("PROWLARR_INDEXER_MIN_DOWN_MIN"),
-        # Comma-separated indexer names (case-insensitive) never counted as offenders, for public
-        # trackers that fail often while other indexers cover the same searches. The
-        # ArrHealthFailing rule is the backstop if every indexer fails at once. Empty = ignore none.
-        PROWLARR_INDEXER_IGNORE=_env("PROWLARR_INDEXER_IGNORE"),
         # Empty URL/token disables both HA checks.
         HA_URL=_env("HA_URL").rstrip("/"),
         # File-mounted so the full-access long-lived token stays out of the env that envFrom cannot

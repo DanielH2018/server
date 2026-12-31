@@ -76,7 +76,7 @@ member. This table is generated from that column.
 - **Fold an arm into an existing check** when it answers that check's existing question (`ip_ban` into
   HA). A new check costs a row, a body and a rule in `bridge-exporter.yaml`.
 - **File-mounted credentials** (`HA_TOKEN_FILE`, `B2_PROBE_APPLICATION_KEY_FILE` reusing
-  `longhorn_b2_application_key`, `CF_ANALYTICS_TOKEN_FILE`, `SPEEDTEST_TOKEN_FILE`,
+  `longhorn_b2_application_key`, `CF_ANALYTICS_TOKEN_FILE`,
   `HEALTHCHECKS_API_KEY_FILE`) are rendered 0600 and read through `bridge.config._env_file`. An empty
   file disables the check. Ids stay inline.
 - **Thresholds** are env-tunable in `templates/config/env.yaml.j2`, the only place each value is
@@ -145,7 +145,7 @@ member. This table is generated from that column.
 ## Operator prerequisites
 
 1. `n8n_api_key`: minted in n8n → Settings → n8n API, scoped to read Workflow + Execution.
-2. `sonarr_api_key` / `radarr_api_key` / `prowlarr_api_key`: the apps' own keys. Re-derive from
+2. `sonarr_api_key` / `radarr_api_key`: the apps' own keys. Re-derive from
    `/config/config.xml` inside the pod if needed.
 3. `cloudflare_analytics_token`: a Custom token with exactly **Account → Account Analytics → Read**.
    Never give it write or R2 permissions, which would let the bridge hard-stop the bucket it guards:
@@ -187,15 +187,15 @@ member. This table is generated from that column.
 | `verdict_export.py` | the check exporter: `CheckExposition` (a `deploy_pipeline.Exposition` on its own port, `CHECK_EXPORTER_PORT`) serves `homelab_check_success`, `homelab_check_last_run_timestamp_seconds` and `homelab_check_deadline_seconds` per row, `homelab_check_rows` for the table, `homelab_domain_registration_expiry_days` and `homelab_log_alert`. `check.run_once` records each row's verdict through `export`; `cli.main()` sets the row count from `check_table.CHECKS` |
 | `log_alerts.py` | `firing(cfg, src)`, the label sets of the alerts Loki's ruler holds firing; a failed read logs a line and returns none |
 | `bridge/types.py` | `PushCheck`, `Check`, `CheckResult`, `CheckFn` — shared by `registry.py` and `check.py` without either importing the other |
-| `checks/<domain>.py` | the `check_*` bodies by domain: `service`, `notify`, `host_edge`, `b2`, `r2`, `cloudflare_ips`, `ha_http` (HA's stored HTTP settings and Repairs list, over a minimal stdlib websocket client), `healthchecks`, `domain_registration`, `dotfiles_mac` (the dotfiles repo's Mac test on main), `uptime_robot`, `wan`. `host_edge`'s entry points take the probe function as `tcp_open` so a test injects a port map |
-| `bridge/config.py` + `config_{host,service,io}.py` | the `_env`/`_int`/`_num`/`_env_file` parsers, `class Config(HostConfig, ServiceConfig, IoConfig)`, `load_config(env)`; one builder per domain |
+| `checks/<domain>.py` | the `check_*` bodies by domain: `service`, `notify`, `b2`, `r2`, `cloudflare_ips`, `ha_http` (HA's stored HTTP settings and Repairs list, over a minimal stdlib websocket client), `healthchecks`, `domain_registration`, `dotfiles_mac` (the dotfiles repo's Mac test on main), `uptime_robot`, `wan`. |
+| `bridge/config.py` + `config_{service,io}.py` | the `_env`/`_int`/`_num`/`_env_file` parsers, `class Config(ServiceConfig, IoConfig)`, `load_config(env)`; one builder per domain |
 | `bridge/net.py` | the transport: `_get_json`, `_get_json_conditional` (a GET answered from an `ETag` cache on a 304), `_get_bytes`, `_post_json`, `_request` (any method, raw body), `prom_scalar`, `prom_vector`, and `loki_count`. Every helper that reads a URL takes `cfg` FIRST. No check body calls its fetchers; they go through `bridge/sources.py` |
 | `bridge/sources.py` | `Sources(cfg)`, every query a gate or check body sends (`prom_scalar`, `prom_vector`, `loki_count`, `get_json`, `get_json_cached`, `get_bytes`, `post_json`, `send`). `cli.main()` builds one; `run_once` hands it to every body as `src`. |
 | `bridge/sigv4.py` | `sign()`, the AWS SigV4 headers for an S3 request, which the `r2_etcd_lock` row signs its R2 requests with. `tests/check_bodies/test_sigv4.py` holds it to signatures `curl --aws-sigv4` produced |
 | `bridge/streaks.py` | `State` (every streak counter and probe cache, carried as `src.state`), and `down_streak` (the consecutive-down step) |
 | `bridge/common.py` | the env readers, `log`, `touch_heartbeat`, `sanitize` and the Sonarr and Radarr queue helpers — shared verbatim with autofix-bridge's `autofix.py` |
 | `bridge/parsing.py` | duration/timestamp parsing, `endpoint_label`, `describe_fetch_failure` |
-| `verdicts/<domain>.py` | pure decisions taking every threshold as an argument: `host` (`speedtest_verdict`), `service`, `notify`, `storage` (the B2/R2 decisions with the R2 Class A/B/free ACTION LISTS beside them — policy, not configuration) |
+| `verdicts/<domain>.py` | pure decisions taking every threshold as an argument: `service`, `notify`, `storage` (the B2/R2 decisions with the R2 Class A/B/free ACTION LISTS beside them — policy, not configuration) |
 
 ## The test seams
 

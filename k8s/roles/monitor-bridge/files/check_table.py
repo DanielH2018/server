@@ -25,7 +25,6 @@ from checks import (
     dotfiles_mac,
     ha_http,
     healthchecks,
-    host_edge,
     notify,
     r2,
     service,
@@ -40,14 +39,10 @@ CHECKS: tuple[PushCheck, ...] = (
     # Not startup-graced: its own ARR_FETCH_CONSECUTIVE streak covers the reboot transient longer,
     # and compounding both would only delay a page.
     PushCheck(name="arr_queue", fn=service.check_arr_queue),
-    PushCheck(name="prowlarr_indexers", fn=service.check_prowlarr_indexers, gate="startup_grace"),
     PushCheck(name="maintainerr", fn=service.check_maintainerr),
     # Its own row, not an arm of cloudflare_ips_drift, whose failure would then hide behind the WAN gate.
     PushCheck(name="ha_trusted_proxies", fn=ha_http.check_ha_trusted_proxies, gate="startup_grace"),
     PushCheck(name="ha_repairs", fn=ha_http.check_ha_repairs, gate="startup_grace"),
-    # The producer is the bridge re-reading the newest result each cycle, not the 6-hourly run; the
-    # staleness arm catches a dead scheduler.
-    PushCheck(name="speedtest", fn=host_edge.check_speedtest, gate="startup_grace"),
     PushCheck(name="discord", fn=notify.check_discord, gate="wan_reachable", critical=True, runbook="monitoring/alerting/alert-runbooks"),
     # Posts its line itself, because a mute can cover any alert. Down only when that post fails.
     PushCheck(name="long_mute", fn=notify.check_long_mute, runbook="monitoring/alerting/alert-runbooks"),
