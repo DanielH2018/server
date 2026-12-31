@@ -45,7 +45,7 @@ flux_volume_suffixes:
 flux_controller_args:
   kustomize-controller:
     - "--concurrent={{ k8s_rollout_batch_width | int + 1 }}"
-    - "--requeue-dependency=10s"
+    - "--requeue-dependency=5s"
   # Its Role reaches this namespace alone (builder.py:notification_rbac).
   notification-controller:
     - "--watch-all-namespaces=false"

@@ -32,6 +32,10 @@ class SoakError(Exception):
     """The soak cannot reach a verdict, or a read it must not narrow on failed."""
 
 
+class SupersededError(SoakError):
+    """`homelab` moved off R, so another promotion's soak or an operator owns the verdict."""
+
+
 class TransientError(SoakError):
     """A read failed or found state a later read may move past, such as a 5xx or a timeout."""
 

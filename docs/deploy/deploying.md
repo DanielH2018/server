@@ -143,12 +143,16 @@ kubectl -n longhorn-system get backupvolumes.longhorn.io | grep <pvc-name>
 ```
 
 1. Run `scripts/backup/longhorn_reap.py backups` as a dry run; its `--help` has both command
-   lines. It lists them under `orphaned (volume deleted)`, whichever target holds them.
+   lines. It lists them under `orphaned (volume deleted)`, whichever target holds them. **Read the
+   whole list.** The next command deletes the backups of every volume on it, so go on only when it
+   names the retired service alone. Never run it while a restore is open: a volume that is not
+   restored yet looks deleted too.
 1. On `default` (B2), check the day's Class C use on the Backblaze console's *Caps & Alerts*
-   page. A deletion through Longhorn costs about 1.28 Class C per stored block.
+   page. The delete costs about 12 to 220 Class C calls a backup, against 2,500 a day.
 1. Run it again with `--apply-deleted-volumes`, which deletes them through Longhorn, at most
    `--max-deletions` a run.
-1. Delete the BackupVolume by hand. It outlives its backups.
+1. Delete the BackupVolume by hand, once it holds no backup. It outlives its backups. **Deleting a
+   BackupVolume deletes every backup it still holds.**
 
 ## The deploy queue page
 

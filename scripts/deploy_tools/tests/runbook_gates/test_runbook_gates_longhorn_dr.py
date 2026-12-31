@@ -119,7 +119,7 @@ def test_an_empty_volume_under_a_backed_up_name_is_flagged():
     }
     assert gates.provisioned_empty(_backup_volumes(SYNCED), _volumes(live)) == [
         "homelab/radarr-config is bound to pvc-new-1, provisioned empty — "
-        "a deploy ran before the restore (backup volume pvc-old-a-1234)"
+        "Flux ran before the restore (backup volume pvc-old-a-1234)"
     ]
 
 
@@ -128,8 +128,9 @@ def test_the_original_volume_an_etcd_restore_brings_back_is_flagged_as_such():
     assert gates.provisioned_empty(_backup_volumes(SYNCED), _volumes(live)) == [
         "homelab/radarr-config is bound to its original volume pvc-old-a, "
         "never lost or brought back as an object by an etcd restore — a healthy one "
-        "needs no restore; delete a faulted one, to restore pvc-old-a-1234, only when "
-        "daniel-server is up and holds no usable copy "
+        "needs no restore; restore a faulted one from pvc-old-a-1234 only when "
+        "daniel-server is up and holds no usable copy, by *Restoring a volume under its own name*, "
+        "because the delete also removes the claim "
         "(docs/recovery/longhorn-disaster-recovery.md)"
     ]
 
