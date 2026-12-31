@@ -5,6 +5,8 @@ server:
   http_listen_port: 3100
   grpc_listen_port: 9096
   log_level: warn
+  # An answer travels in one gRPC message, and a larger one fails as a timeout. The default is 4 MB.
+  grpc_server_max_recv_msg_size: 67108864
 common:
   instance_addr: 127.0.0.1
   path_prefix: /loki
@@ -29,13 +31,6 @@ limits_config:
   retention_period: {{ loki_homelab_retention }}
   # The delete API answers 403. The compactor still applies the retention period.
   deletion_mode: disabled
-  # DECIDED: the k8s-audit stream keeps 7 days, not the default window. It is a large share
-  # of ingest on a small volume. Nothing older survives: k3s_audit_log_maxsize holds the
-  # apiserver's own files on daniel-box to about a day.
-  retention_stream:
-    - selector: '{job="k8s-audit"}'
-      priority: 1
-      period: 168h
   max_global_streams_per_user: 5000
   ingestion_rate_mb: 50
   per_stream_rate_limit: 50MB

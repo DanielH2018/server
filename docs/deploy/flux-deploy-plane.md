@@ -967,6 +967,11 @@ notification-controller posts on T:
   `prod`, and `verify` ignores any status on T updated more than a minute before that. A
   commit promoted a second time, after a hold on it was cleared, still carries the first
   promotion's statuses, and an old `failure` would otherwise hold it again at the first read.
+- **A second promotion of T resets those statuses.** Flux posts nothing for a result that
+  repeats its newest status on a commit, so `verify` would wait for a post that never comes.
+  Before the move, `tag` therefore posts `pending` for every `flux/` status on T, about one a
+  second. The first promotion of a commit has none to reset. A post that fails logs a warning
+  and does not stop the move.
 - **The verdict.** Every expected status `success` is `good`. Any `failure` or `error` is
   `failed`. A missing or `pending` status keeps the wait going and never reads as success, so
   the timeout ends it as `failed`, naming each name that had no `success`. *The timeout
@@ -1072,12 +1077,16 @@ every service, so its verdict covers no other change:
 
 - `decide` promotes the commits that merged before it, then the serial commit, then the ones that
   merged after. Each is a promotion of its own, and `settle` dispatches the next.
-- A commit before it that changes no deploy tag costs no promotion of its own.
+- When the newest commit before it changes no deploy tag against `prod`, `decide` promotes none
+  of them on their own. An older one would deploy a change that a later commit undid.
 - When a commit before it still has CI running or no bundle, `decide` waits up to 10 minutes for
   it (`serial.py:ISOLATE_WAIT_S`). After that, or when that commit's CI is red, the serial commit
   deploys with it, and `decide` prints which commits it carries.
 - A serial commit shares no verification through a superseding promotion either, unless the
   other commit changes no deploy tag.
+- Once a waiting commit's own promotion has failed, no commit deploys alone until `prod` passes
+  it. `decide` reads the failure from the commit's `homelab/promote-verdict` status and promotes
+  the newest eligible commit, because the fix merged after the commit it repairs.
 
 **A superseding promotion skips the wait.** With `promote.SUPERSEDE` on, a
 `decide` that finds a verification in flight may promote T over it instead of waiting, under
@@ -1156,7 +1165,8 @@ a `reconcile` that keeps failing.
 **Clearing a hold** is the operator's decision: set `DEPLOY_HOLD` back to `none` (*Publishing
 and promotion*), then dispatch `promote` with `-f sha=<master tip>`. An agent may run the clear
 once the operator approves its permission prompt. `decide` promotes the newest
-eligible commit.
+eligible commit, a fix that merged after the failed commit included. With no newer commit it
+promotes the failed one again.
 
 **A clear alone re-holds while a failed Job stands under an unchanged name.** Flux does not
 re-run a failed `<tag>-verify` Job, and the next promotion applies the same Job name, so the

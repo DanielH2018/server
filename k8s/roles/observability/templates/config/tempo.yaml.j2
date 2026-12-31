@@ -1,5 +1,7 @@
 server:
   http_listen_port: 3200
+  # At warn, Tempo logs each poll that found no work.
+  log_level: error
   # A trace is read back in one gRPC message, so these three limits stay above
   # max_bytes_per_trace. At the 16 MiB default a larger trace is stored but unreadable.
   grpc_server_max_recv_msg_size: 67108864

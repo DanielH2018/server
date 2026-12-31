@@ -16,6 +16,7 @@ from test_promote_decide_verification import Clock
 
 from deploy_tools import promote
 from deploy_tools.promote_lib import serial
+from deploy_tools.promote_lib.verify_promotion import VERDICT_STATUS_CONTEXT
 from lib.repo_paths import REPO
 
 SERVICES = "k8s/services.yml"
@@ -54,6 +55,10 @@ class Master:
         return promote.decide(
             dataclasses.replace(reads, sleep=clock.sleep, clock=clock)
         )
+
+    def fail(self, sha: str) -> None:
+        """The state after `sha` failed, `prod` was reset and the operator cleared the hold."""
+        self.world.transport.statuses[sha] = {VERDICT_STATUS_CONTEXT: "failure"}
 
     def settle(self, sha: str) -> None:
         self.world.set_prod(sha)
@@ -149,6 +154,31 @@ def test_a_red_serial_commit_deploys_with_the_fewest_commits_that_follow_it(mast
     assert master.decide().target == fix
 
 
+@pytest.mark.parametrize("kind", ["serial", "ordinary"])
+def test_after_a_failed_promotion_the_newest_commit_deploys(master, kind):
+    broken, unrelated, fix = getattr(master, kind)(), master.ordinary(), master.serial()
+    for sha in (broken, unrelated, fix):
+        master.publish(sha)
+    assert master.decide().target != fix
+    master.fail(broken)
+    assert master.decide().target == fix
+
+
+def test_a_failed_serial_commit_with_no_fix_yet_deploys_again(master):
+    broken = master.serial()
+    master.publish(broken)
+    master.fail(broken)
+    assert master.decide().target == broken
+
+
+def test_a_change_that_a_later_commit_undid_does_not_deploy_before_a_serial_one(master):
+    change, revert, rotation = master.ordinary(), master.ordinary(), master.serial()
+    master.publish(change, app="broken")
+    master.publish(revert, app="0")
+    master.publish(rotation)
+    assert master.decide().target == rotation
+
+
 @given(st.lists(st.booleans(), min_size=1, max_size=12))
 def test_with_every_commit_ready_no_serial_commit_shares_a_promotion(kinds):
     paths = {
@@ -157,10 +187,26 @@ def test_with_every_commit_ready_no_serial_commit_shares_a_promotion(kinds):
     }
     pending = list(paths)
     while pending:
-        order = [c for g in serial.groups(pending[::-1], paths.__getitem__) for c in g]
+        order = [
+            c
+            for g in serial.groups(
+                pending[::-1], paths.__getitem__, lambda commit: False
+            )
+            for c in g
+        ]
         assert sorted(order) == sorted(pending)
         carried = pending[: pending.index(order[0]) + 1]
         assert len(carried) == 1 or not any(
             serial.is_serial(paths[c]) for c in carried
         ), carried
         pending = pending[len(carried) :]
+
+
+@given(st.lists(st.booleans(), min_size=1, max_size=12), st.data())
+def test_a_range_that_holds_a_failed_commit_is_tried_newest_first(kinds, data):
+    paths = {f"c{n}": [SERVICES if alone else "a.py"] for n, alone in enumerate(kinds)}
+    newest_first = tuple(paths)[::-1]
+    broken = data.draw(st.sampled_from(newest_first))
+    assert serial.groups(newest_first, paths.__getitem__, broken.__eq__) == (
+        newest_first,
+    )
