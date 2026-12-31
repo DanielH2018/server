@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 import pytest
 import renovate_dashboard as rd
+from _host_packages import installed_check_list
 
 NOW = datetime(2026, 12, 25, 12, tzinfo=timezone.utc).timestamp()
 HOUR = 3600
@@ -29,8 +30,9 @@ def issue(body=CLEAN, updated="2026-12-25T10:00:00Z", **extra):
 
 
 @pytest.fixture
-def run(tmp_path):
+def run(tmp_path, monkeypatch):
     """Run the check on `issues` at `now`; return each check's success value from its textfile."""
+    monkeypatch.setenv("CHECK_LIST", installed_check_list(tmp_path))
 
     def _run(issues, now=NOW):
         def fetch(_repo):
@@ -39,7 +41,6 @@ def run(tmp_path):
             return issues
 
         args = ["--state-dir", str(tmp_path), "--textfile-dir", str(tmp_path)]
-        args += ["--deadline-s", "14400"]
         assert rd.main(args, fetch=fetch, now=now) == 0
         return {
             path.stem: re.findall(r"^homelab_check_success\{.*\} (\d)$", text, re.M)[0]

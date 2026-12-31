@@ -16,7 +16,7 @@ from renderer.renderer_lib.host_sources import check_defaults
 
 UNITS = "/usr/lib/systemd/system"
 UNIT = "ExecStart=/usr/lib/homelab/beat --config /etc/homelab/beat.json\n"
-SCRIPT = "DEADLINE_S=900\nwrite_check_textfile beat 1 x $DEADLINE_S\n"
+SCRIPT = "write_listed_check beat 1 x\n"
 # `Persistent=` is a setting the render does not write, so the component ships this file.
 TIMER = 'OnCalendar={{ checks["beat"].on_calendar }}\nPersistent=true\n'
 NAME = "homelab-beat.timer"
@@ -52,7 +52,7 @@ def _render(
 
 
 SHARED = {"timer": NAME, "about": "Beats. Down means it `stopped`."}
-# Two five-minute periods plus 300 seconds is 900, the deadline SCRIPT writes.
+# Two five-minute periods plus 300 seconds is 900.
 ENTRY = SHARED | {"on_calendar": "*:0/5"}
 BEAT = {"beat": ENTRY}
 
@@ -77,35 +77,16 @@ def test_the_list_carries_each_check_with_its_severity_own_rule_and_deadline(hos
 
 
 def test_a_second_check_of_a_timer_may_write_a_deadline_of_its_own(hosts):
-    script = "".join(
-        f'write_check_textfile {name} 1 "$(date +%s)" {seconds}\n'
-        for name, seconds in (("beat", 900), ("bea", 1800))
-    )
     checks = BEAT | {"bea": SHARED | {"deadline_s": 1800}}
-    assert _series(_render(hosts, checks, script=script)) == [
+    assert _series(_render(hosts, checks)) == [
         'homelab_check_expected_deadline_seconds{check="bea",severity="warning"} 1800',
         'homelab_check_expected_deadline_seconds{check="beat",severity="warning"} 900',
     ]
 
 
-@pytest.mark.parametrize(
-    "sources",
-    [
-        {"script": "DEADLINE_S = 700\nCHECK = 'beat'\n"},
-        {"script": "# beat\n", "config": '{"deadline_s": 700}'},
-        {"script": "# beat\n", "unit": UNIT + "Environment=DEADLINE_S=700\n"},
-        {"script": "# beat\n", "unit": UNIT.replace("--config", "--deadline-s 700 -c")},
-        {
-            "script": "",
-            "unit": "ExecStartPost=/bin/bash -c 'write_check_textfile beat 1 "
-            '"$(date +%%s)" 700\'\n',
-        },
-    ],
-    ids=["python", "json-config", "environment", "option", "unit"],
-)
-def test_the_deadline_is_read_back_wherever_a_producer_holds_it(hosts, sources):
+def test_a_written_deadline_reaches_the_list(hosts):
     checks = {"beat": ENTRY | {"deadline_s": 700}}
-    assert _series(_render(hosts, checks, **sources)) == [
+    assert _series(_render(hosts, checks)) == [
         'homelab_check_expected_deadline_seconds{check="beat",severity="warning"} 700'
     ]
 
@@ -117,9 +98,8 @@ def test_the_list_carries_each_checks_unit_and_what_it_is_about(hosts):
     ]
 
 
-def test_the_timer_and_the_script_read_what_the_entry_owns(hosts):
-    script = SCRIPT.replace("900", '{{ checks["beat"].deadline_s }}')
-    package = _render(hosts, BEAT, script=script)
+def test_the_timer_reads_what_the_entry_owns(hosts):
+    package = _render(hosts, BEAT)
     assert package.files[f"{UNITS}/{NAME}"][0] == b"OnCalendar=*:0/5\nPersistent=true\n"
     assert _series(package)[0].endswith(" 900")
 
@@ -233,11 +213,10 @@ def test_a_borrower_has_each_lent_check_whose_timer_it_enables(tmp_path: Path):
             {"timer": "OnCalendar=*:0/5\nPersistent=true\n"},
             "names check 'pulse'",
         ),
-        (BEAT, {"script": "beat\n"}, r"deadlines \[\], not exactly one"),
         (
             BEAT,
-            {"script": SCRIPT, "config": '{"deadline_s": 60}'},
-            r"deadlines \[60, 900\], not exactly one",
+            {"script": "write_check_textfile beat 1 x 900\n"},
+            "passes its own deadline",
         ),
         (
             BEAT,
@@ -248,11 +227,6 @@ def test_a_borrower_has_each_lent_check_whose_timer_it_enables(tmp_path: Path):
             BEAT,
             {"timer": "[Timer]\nOnCalendar=*:0/5\nAccuracySec=10s\n"},
             "holds only a schedule",
-        ),
-        (
-            BEAT,
-            {"script": SCRIPT.replace("900", "60")},
-            "writes the deadline 60, not the entry's 900",
         ),
     ],
 )

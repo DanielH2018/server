@@ -49,14 +49,13 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-DEADLINE_S={{ checks["longhorn-backup-health"].deadline_s }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 
 export KUBECONFIG=/home/{{ sys_user }}/.kube/config
 
 # Skip the first run after boot: `/fail` pages at once whatever the dead-man's grace. Exit 0, so the
 # skip is no failure.
-# A skipped run writes and pings nothing; DEADLINE_S and the dead-man's grace cover exactly one
+# A skipped run writes and pings nothing; the check's deadline and the dead-man's grace cover exactly one
 # skipped slot.
 if boot_grace_active {{ k3s_health_cron_boot_grace_s }}; then
   exit 0
@@ -152,7 +151,7 @@ if [[ "$STATUS" == "down" && -n "${FAILED_RESTORES[*]}" ]]; then
     DETAIL_LINES+=("homelab_restore_failed_days_left{check=\"longhorn-backup-health\",${failed}")
   done
 fi
-write_check_textfile longhorn-backup-health "$SUCCESS" "$(date +%s)" "$DEADLINE_S" "${DETAIL_LINES[@]}" \
+write_listed_check longhorn-backup-health "$SUCCESS" "$(date +%s)" "${DETAIL_LINES[@]}" \
   || echo "textfile write to ${TEXTFILE_DIR} failed (status=${STATUS})" >&2
 
 # Off-site dead-man's switch: Prometheus runs on this cluster, so hc-ping.com alerts on the silence.

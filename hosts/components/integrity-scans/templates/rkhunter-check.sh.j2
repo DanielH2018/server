@@ -31,8 +31,7 @@ source {{ integrity_scans_host_lib_dir }}/homelab-check-lib.sh || {
   exit 1
 }
 
-DEADLINE_S={{ checks["rkhunter-check"].deadline_s }}
-# The word each down verdict below sets, which the alert prints. write_check_textfile reads it.
+# The word each down verdict below sets, which the alert prints. finish_check reads it.
 export CHECK_CAUSES=""
 
 # rkhunter rewrites its log every run, so its mtime and summary say whether THIS run finished.
@@ -112,7 +111,5 @@ echo "status=${STATUS} ${MSG}" >&2
 [[ -n "$SUMMARY" ]] || recheck_if_down "$STATUS"
 
 # A DOWN is the verdict, not this unit's failure: exiting 1 would also page SystemdUnitsFailed.
-write_check_textfile rkhunter-check "$([[ "$STATUS" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" || {
-  echo "textfile write failed (status=${STATUS})" >&2
-  exit 1
-}
+CHECK_ONCE=1 CHECK_FAIL_MSG="textfile write failed (status=${STATUS})" \
+  finish_check rkhunter-check "$STATUS" || exit 1

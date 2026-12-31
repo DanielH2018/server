@@ -7,6 +7,7 @@ from pathlib import Path
 
 import _host_packages
 import pytest
+from _host_packages import installed_check_list
 from _shell_render import rendered_shell_text
 from lib.proc_testing import fake_bin, run
 from lib.repo_paths import REPO
@@ -82,6 +83,7 @@ class Pi:
             "WG_CONF": str(self.conf),
             "CHECK_LIB": str(CHECK_LIB),
             "TEXTFILE_DIR": str(self.root),
+            "CHECK_LIST": installed_check_list(self.root),
         }
         return run(list(argv), stub_bin=self.bin, env=env)
 

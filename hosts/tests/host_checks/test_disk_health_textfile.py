@@ -6,8 +6,7 @@ the real check library, two of its functions overridden, and `df`, `curl` and `d
 PATH, so neither the runner's uptime, its disk nor its clock decides a case.
 """
 
-import re
-
+from _host_packages import installed_check_list, listed_deadline
 from lib.proc_testing import fake_bin, run, write_exec
 from _setup_render import COMPONENTS
 from _shell_render import render_shell_script
@@ -61,6 +60,7 @@ def _run(tmp_path, used_pct=40, boot_grace=False, textfile_dir=None):
     )
     env = {
         "TEXTFILE_DIR": str(textfile_dir),
+        "CHECK_LIST": installed_check_list(tmp_path),
         "CREDENTIALS_DIRECTORY": str(tmp_path),
         "BOOT_GRACE": "1" if boot_grace else "0",
         "PATH": "/usr/bin:/bin",
@@ -75,12 +75,6 @@ def _series(textfile_dir) -> dict[str, str]:
     return dict(line.rsplit(" ", 1) for line in lines if not line.startswith("#"))
 
 
-def _rendered_deadline() -> str:
-    match = re.search(r"^DEADLINE_S=(\d+)$", render_shell_script(*TEMPLATE), re.M)
-    assert match, "disk-health.sh.j2 no longer renders a DEADLINE_S line"
-    return match.group(1)
-
-
 def test_an_up_run_writes_the_three_series_and_pings_success(tmp_path):
     textfile_dir, pings = _run(tmp_path, used_pct=40)
 
@@ -88,10 +82,9 @@ def test_an_up_run_writes_the_three_series_and_pings_success(tmp_path):
     assert series['homelab_check_success{check="disk-health"}'] == "1"
     stamp = int(series['homelab_check_last_run_timestamp_seconds{check="disk-health"}'])
     assert stamp == EPOCH
-    assert (
-        series['homelab_check_deadline_seconds{check="disk-health"}']
-        == _rendered_deadline()
-    )
+    assert series[
+        'homelab_check_deadline_seconds{check="disk-health"}'
+    ] == listed_deadline("disk-health")
     assert series['homelab_disk_root_used_ratio{check="disk-health"}'] == "0.40"
     assert pings == [PING_URL]
 

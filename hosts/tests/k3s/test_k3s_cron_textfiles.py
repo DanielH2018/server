@@ -8,6 +8,7 @@ stubs.
 import hashlib
 
 import pytest
+from _host_packages import installed_check_list
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, run, write_exec
 from lib.repo_paths import REPO
@@ -67,6 +68,7 @@ def _run(
         ["bash", str(script)],
         env={
             "TEXTFILE_DIR": str(textfile_dir),
+            "CHECK_LIST": installed_check_list(tmp_path),
             "PATH": "/usr/bin:/bin",
             **(env or {}),
         },

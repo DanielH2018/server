@@ -67,6 +67,8 @@ reachout_verdict() {
   fi
 }
 
+# For a check no host package lists, so the caller gives its deadline; a listed one goes through
+# write_listed_check or finish_check.
 # Duration is CHECK_DURATION_S when set, else $SECONDS (run time since the sourcing script began).
 # A down verdict also writes one homelab_check_detail series per word of CHECK_CAUSES, which the
 # check's alert prints. A word is a fixed one from the script, never free text or a file name.
@@ -115,4 +117,34 @@ write_check_textfile() {
     rm -f "$tmp"
     return 1
   fi
+}
+
+# write_check_textfile for a check the host package lists, with the deadline the installed list
+# holds for it. A check the list does not hold, or an unreadable list, writes nothing.
+write_listed_check() {
+  local check="$1" success="$2" ts="$3" series value deadline=""
+  local list="${CHECK_LIST:-/var/lib/node-exporter-textfile/homelab-expected-checks.prom}"
+  shift 3
+  while read -r series value; do
+    [[ $series != "homelab_check_expected_deadline_seconds{check=\"$check\","* ]] || deadline=$value
+  done 2>/dev/null <"$list"
+  if ! [[ $deadline =~ ^[0-9]+$ ]]; then
+    echo "no deadline for check $check in $list: textfile not written" >&2
+    return 1
+  fi
+  write_check_textfile "$check" "$success" "$ts" "$deadline" "$@"
+}
+
+# A listed check's last step: recheck_if_down unless CHECK_ONCE is set, then write_listed_check with
+# the time CHECK_TS, or now. A failed write logs CHECK_FAIL_MSG and returns 1.
+# Arguments: the check, the verdict (`up` or `1`, `down` or `0`), then any metric lines.
+finish_check() {
+  local check="$1" success=0
+  case "$2" in up | 1) success=1 ;; esac
+  shift 2
+  [ -n "${CHECK_ONCE:-}" ] || recheck_if_down "$success"
+  write_listed_check "$check" "$success" "${CHECK_TS:-$(date +%s)}" "$@" || {
+    echo "${CHECK_FAIL_MSG:-textfile write failed}" >&2
+    return 1
+  }
 }

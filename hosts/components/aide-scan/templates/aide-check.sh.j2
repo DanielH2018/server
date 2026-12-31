@@ -94,7 +94,6 @@ source {{ aide_scan_host_lib_dir }}/homelab-check-lib.sh || {
   exit 1
 }
 
-DEADLINE_S={{ checks["aide-check"].deadline_s }}
 
 # The report goes to the journal one line per entry. A baseline that predates months of package
 # upgrades reports every file they touched, which can run to thousands of lines. Past this many
@@ -203,7 +202,7 @@ UNEXPLAINED_MAX_LINES=500
 # long DOWN stays inside journald's default burst of 10000 lines.
 DETAIL_MAX_ENTRIES=50
 
-# The word each down verdict below sets, which the alert prints. write_check_textfile reads it.
+# The word each down verdict below sets, which the alert prints. write_listed_check reads it.
 export CHECK_CAUSES=""
 
 # Logs the verdict, then writes the textfile the host-checks rules read. The log line is
@@ -219,7 +218,7 @@ report() {
     exec 8>&-
     recheck_if_down "$STATUS"
   fi
-  write_check_textfile aide-check "$([[ "$STATUS" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
+  write_listed_check aide-check "$([[ "$STATUS" == up ]] && echo 1 || echo 0)" "$(date +%s)" \
     && return
   echo "textfile write failed (status=${STATUS})" >&2
   return 1

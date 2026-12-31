@@ -56,7 +56,7 @@ def _run_rendered_shim(tmp_path, fake_reader_body: str):
     """Run the real rendered backup-health shim with every external seam pointed at a fixture.
 
     The seams: the reader invocation becomes `fake_reader_body`; the shared check library is a
-    stub whose `write_check_textfile` records the success flag it receives and whose
+    stub whose `write_listed_check` records the success flag it receives and whose
     `boot_grace_active` always reports "not booting"; the healthchecks.io key credential is a
     tmp file; and `curl` is a stub on PATH that records its argv. Returns
     `(proc, verdict, curl_calls)` where `verdict` is `up` or `down` as the textfile write
@@ -94,7 +94,7 @@ def _run_rendered_shim(tmp_path, fake_reader_body: str):
     check_lib.write_text(
         "boot_grace_active() { return 1; }\n"
         "recheck_if_down() { return 0; }\n"
-        f'write_check_textfile() {{ printf "%s" "$2" > {textfile_call}; }}\n'
+        f'write_listed_check() {{ printf "%s" "$2" > {textfile_call}; }}\n'
     )
     script = script.replace("/usr/lib/homelab/homelab-check-lib.sh", str(check_lib))
     script = script.replace("${CREDENTIALS_DIRECTORY:-/nonexistent}", str(credentials))
@@ -137,7 +137,7 @@ def test_backup_health_kubectl_stderr_does_not_contaminate_the_status(tmp_path):
         "printf 'up\\tbackup target(s) default available, 1 backed-up volume(s) covered\\n'\n",
     )
     assert proc.returncode == 0, proc.stderr
-    assert verdict is not None, "write_check_textfile was never called"
+    assert verdict is not None, "write_listed_check was never called"
     assert verdict == "up", (
         f"stderr contamination reached STATUS: got {verdict!r}, "
         f"stdout={proc.stdout!r} stderr={proc.stderr!r}"

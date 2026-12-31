@@ -213,7 +213,7 @@ GRANT_SUBJECT = re.compile(
 )
 # Which of those may change without the operator, and why.
 SHIPPED_OFF_THE_FLOOR = {
-    "templates/claude-dotfiles-mirror.json.j2": "the repo, paths and deadline; the script "
+    "templates/claude-dotfiles-mirror.json.j2": "the repo and paths; the script "
     "that checks each tag's signature, and the signer's key, are on the list",
     "units/homelab-claude-dotfiles-mirror.service.j2": "it only starts that script",
 }

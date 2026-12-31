@@ -6,6 +6,7 @@ Run: uv run pytest hosts/tests/host_checks/test_failed_job_rerun.py
 import os
 
 import pytest
+from _host_packages import installed_check_list
 from _helpers import REPO
 from _shell_render import rendered_shell_text
 from lib.proc_testing import fake_bin, run, write_exec
@@ -44,6 +45,7 @@ def _check(
             **os.environ,
             "HOMELAB_LIB_DIR": str(CHECK_LIB),
             "TEXTFILE_DIR": str(tmp_path),
+            "CHECK_LIST": installed_check_list(tmp_path),
             "STATE_DIRECTORY": str(tmp_path / "state"),
         },
         stub_bin=stubs,

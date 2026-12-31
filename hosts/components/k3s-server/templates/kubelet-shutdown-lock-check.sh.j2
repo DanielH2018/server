@@ -29,14 +29,9 @@ source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
   exit 1
 }
 
-DEADLINE_S={{ checks["kubelet-shutdown-lock"].deadline_s }}
-
 if ! LOCKS=$(systemd-inhibit --list --no-legend --no-pager 2>&1); then
   echo "systemd-inhibit --list failed: ${LOCKS}"
-  write_check_textfile kubelet-shutdown-lock 0 "$(date +%s)" "$DEADLINE_S" || {
-    echo "textfile write failed" >&2
-    exit 1
-  }
+  CHECK_ONCE=1 finish_check kubelet-shutdown-lock 0 || exit 1
   exit 0
 fi
 
@@ -50,7 +45,4 @@ else
 fi
 
 # A missing lock is the verdict, not this unit's failure.
-write_check_textfile kubelet-shutdown-lock "$SUCCESS" "$(date +%s)" "$DEADLINE_S" || {
-  echo "textfile write failed" >&2
-  exit 1
-}
+CHECK_ONCE=1 finish_check kubelet-shutdown-lock "$SUCCESS" || exit 1
