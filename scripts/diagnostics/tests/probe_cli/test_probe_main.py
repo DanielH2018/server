@@ -206,7 +206,7 @@ def test_bad_since_exits_usage_error():
 
 
 def test_health_not_applicable_renders_a_skip_verdict():
-    """detach_notify grades a skip from this code, never from health's wording."""
+    """health_gate grades a skip from this code, never from health's wording."""
     line = verdict_line(
         "scripts/diagnostics/probe.py",
         PROBE_NOT_APPLICABLE,

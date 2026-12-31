@@ -44,7 +44,7 @@ KEEP_S = 8 * 24 * 3600
 # report resets within this of each other too, because they spend one quota.
 RESET_DRIFT_S = 120
 # Max wait for another writer before a call goes unrecorded; every `gh` call can wait this long.
-LOCK_WAIT_S = 5.0
+LOCK_WAIT_S = 1.0
 # `status` lists a session at or above this share of a bucket's limit.
 ATTENTION_SHARE = 0.2
 _FAILURE_LOG_MAX = 64 * 1024
