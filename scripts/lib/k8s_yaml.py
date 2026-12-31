@@ -68,11 +68,19 @@ class StrictKeyLoader(yaml_fast.Loader):
         """Construct `node` as a mapping, raising on a duplicate key instead of overwriting it.
 
         Raises:
-            yaml.constructor.ConstructorError: `node` has two entries for the same key.
+            yaml.constructor.ConstructorError: `node` has two entries for the same key, or a
+                key that is itself a mapping or a list, as an unquoted `{{ var }}` value is.
         """
         seen = set()
         for key_node, _ in node.value:
             key = self.construct_object(key_node, deep=deep)
+            if not isinstance(key, Hashable):
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping",
+                    node.start_mark,
+                    "found unhashable key",
+                    key_node.start_mark,
+                )
             if key in seen:
                 raise yaml.constructor.ConstructorError(
                     "while constructing a mapping",

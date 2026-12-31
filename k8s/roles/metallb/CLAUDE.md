@@ -3,12 +3,12 @@
 MetalLB's controller, its speaker DaemonSet and its CRDs
 (`k8s/roles/metallb/files/upstream/metallb-native.yaml`), plus the two address pools and the
 L2Advertisement (`k8s/roles/metallb/builder.py:manifests`) that announce every
-LoadBalancer VIP (Traefik's edge, Pi-hole's DNS, Mosquitto, Jellyfin's LAN address, wg-easy
-and Valheim). A bad apply here takes the edge and DNS offline together while host
+LoadBalancer VIP (Traefik's edge, Pi-hole's DNS, Mosquitto and Jellyfin's LAN address). A bad
+apply here takes the edge and DNS offline together while host
 probes stay green.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=metallb` gates the rollout
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
@@ -65,7 +65,8 @@ probes stay green.
 - **`k3s_metallb_pool` lives in `k8s/vars.yml`**, because the wifi-standby host component reads it
   too. `k8s/roles/metallb/builder.py:l2_advertisement` carries the
   `DECIDED:` and `PERMANENT` comments: the L2Advertisement announces from `k8s_primary_node`
-  alone, and every VIP-backed workload's `nodeSelector` is the same variable.
+  alone, and every VIP-backed workload's `nodeSelector` is the same variable,
+  except jellyfin's, which its media volume pins to the node.
   `tests/k8s/edge/test_vip_pins.py::test_vip_backed_workloads_are_pinned_to_the_announcing_node`
   holds the two halves together.
 - **The pools apply through MetalLB's validating webhook** (`failurePolicy: Fail`). On a fresh

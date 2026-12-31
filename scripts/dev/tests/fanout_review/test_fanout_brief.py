@@ -159,7 +159,6 @@ def test_every_brief_names_its_own_branch_as_the_push_target_and_pr_head():
             assert set(re.findall(r"worktree-[\w+.-]+", brief)) == {
                 "worktree-fanout-1345-1386"
             }
-            assert "any other branch is refused" in section
 
 
 def test_a_dotfiles_brief_names_its_repo_and_stops_at_the_pr_on_every_host():

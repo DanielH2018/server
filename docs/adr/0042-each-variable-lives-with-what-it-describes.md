@@ -17,6 +17,10 @@ a variable goes in.
 Accepted on 2026-11-25. It replaces the `inventory/` folder that [The Ansible Folder Is
 Renamed](0030-the-ansible-tree-is-renamed-for-what-it-holds.md) named.
 
+## What changed since
+
+- 2026-12-25: `docker_engine_packages` and `compose_services` left with Docker.
+
 ## Context
 
 `inventory/` kept Ansible's layout: `group_vars/all.yml` for every host and one

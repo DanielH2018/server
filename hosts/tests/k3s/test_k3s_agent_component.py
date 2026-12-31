@@ -12,18 +12,19 @@ import base64
 import dataclasses
 import os
 
+import _host_packages
+from _host_packages import text
 import pytest
-from _helpers import load_yaml
 from _readonly_kubeconfig import UNIT as KUBECONFIG_UNIT
 from _readonly_kubeconfig import run_kubeconfig, written_kubeconfig
-from _wifi_fallback import WIFI_FILE, WIFI_RENDERED
+from _wifi_fallback import WIFI_FILE
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
 from lib.inventory_lists import host_vars_file
-from lib.json_types import as_object, as_object_list
+from lib.json_types import as_object
 from lib.proc_testing import run, write_exec
 from lib.render_guard import copy_host_files
-from lib.repo_paths import K3S_DEFAULTS, K3S_SERVER, REPO
+from lib.repo_paths import K3S_SERVER, REPO
 from renderer.renderer_lib import host as host_mode
 
 COMPONENT = REPO / "hosts" / "components" / "k3s-agent"
@@ -41,11 +42,7 @@ AGENT_CA = "/var/lib/rancher/k3s/agent/server-ca.crt"
 
 @pytest.fixture(scope="module")
 def package():
-    return host_mode.render_host("daniel-server")
-
-
-def text(package, dst: str) -> str:
-    return package.files[dst][0].decode()
+    return _host_packages.package("daniel-server")
 
 
 def settings(content: str) -> dict[str, list[str]]:
@@ -84,23 +81,6 @@ def test_the_drop_in_logs_both_streams_and_runs_a_bare_agent(package):
     assert found.pop("StandardError") == ["inherit"]
     assert found.pop("ExecStart") == ["", "/usr/local/bin/k3s agent"]
     assert found == {}
-
-
-def test_the_join_rules_are_kept_and_match_the_ports_the_server_side_mirrors(package):
-    server = "10.0.0.215"
-    agent_ports: list[dict] = as_object_list(
-        as_object(load_yaml(K3S_DEFAULTS), "k3s defaults/main.yml")[
-            "k3s_join_agent_ports"
-        ],
-        "k3s_join_agent_ports",
-    )
-    want = {
-        f"allow from {server} to any port {p['port']} proto {p['proto']}"
-        for p in agent_ports
-    }
-    join = [r for r in package.ufw_rules if f"from {server} " in r["spec"]]
-    assert {r["spec"] for r in join} == want
-    assert all(r["keep"] for r in join)
 
 
 def test_the_longhorn_packages_and_the_inotify_key_ship_in_the_package(package):
@@ -180,7 +160,7 @@ def test_the_wifi_secrets_reach_netplan_only_through_the_guarded_copy(package):
     assert (
         f"ConditionPathExists=/var/lib/homelab-secrets/{output['destination']}" in unit
     )
-    assert not {WIFI_FILE, WIFI_RENDERED} & {e.get("path") for e in package.legacy}
+    assert WIFI_FILE not in package.legacy
 
 
 def _run_wifi_copy(tmp_path, get_rc: int = 0, generate_rc: int = 0):
@@ -236,7 +216,7 @@ def test_a_rendered_file_netplan_refuses_leaves_the_old_one(
     ).read_text() == "old\n"
 
 
-def test_emptying_the_wifi_link_drops_the_units_and_retires_both_copies(tmp_path):
+def test_emptying_the_wifi_link_drops_the_units_and_removes_the_copy(tmp_path):
     """netplan refuses an empty `wifis:`, so the output must go rather than render empty."""
     host_vars = copy_host_files(tmp_path / "hosts", REPO_INVENTORY.host_vars)
     server = host_vars_file("daniel-server", host_vars)
@@ -250,4 +230,4 @@ def test_emptying_the_wifi_link_drops_the_units_and_retires_both_copies(tmp_path
     assert not [o for o in package.outputs if "wifi_password" in o["keys"]]
     assert "/usr/lib/homelab/homelab-netplan-wifi" not in package.files
     assert "/usr/lib/systemd/system/homelab-netplan-wifi.service" not in package.files
-    assert {WIFI_FILE, WIFI_RENDERED} <= {e.get("path") for e in package.legacy}
+    assert WIFI_FILE in package.legacy

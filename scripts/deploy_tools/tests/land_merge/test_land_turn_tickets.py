@@ -112,7 +112,7 @@ def test_a_dead_waiters_place_stops_deferring_others_once_it_is_stale(landing):
     release()
     # It deferred on its first poll, while the dead place was fresh, and took the turn on
     # the next.
-    assert waited == ln.opts.merge_poll
+    assert waited == ln.opts.turn_poll
 
 
 def test_a_landing_that_steps_out_of_the_turn_keeps_its_ticket(landing):

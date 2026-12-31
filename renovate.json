@@ -83,37 +83,14 @@
     },
     {
       "customType": "regex",
-      "description": "The flux CLI release promote.yml fetches (#7778), pinned as `FLUX_VERSION` and `FLUX_SHA256` in env. depName equals the annotation on `flux_version`, so the `fluxcd/flux2` packageRule puts it in one PR with the hosts' pin, which every other workflow reads. ENFORCED by scripts/tests/test_renovate_flux_cli.py and the `flux-` rows of scripts/tests/_renovate_rule_rows.py.",
-      "managerFilePatterns": [
-        "/(^|/)\\.github/workflows/promote\\.yml$/"
-      ],
-      "matchStrings": [
-        "#[ \\t]*renovate:[ \\t]*datasource=github-release-attachments[ \\t]+depName=fluxcd/flux2[ \\t]*\\n[ \\t]+FLUX_VERSION:[ \\t]*(?<currentValue>v\\d+\\.\\d+\\.\\d+)[ \\t]*\\n[ \\t]+FLUX_SHA256:[ \\t]*(?<currentDigest>[a-f0-9]{64})"
-      ],
-      "depNameTemplate": "fluxcd/flux2",
-      "datasourceTemplate": "github-release-attachments"
-    },
-    {
-      "customType": "regex",
-      "description": "The cosign release promote.yml fetches (#7781), pinned as `COSIGN_VERSION` and `COSIGN_SHA256` in env. The `sigstore/cosign` packageRule puts it, and the two pins in hosts/packages/homelab-tools/package.yml, in one manual PR. ENFORCED by scripts/tests/test_renovate_cosign_release.py and the `cosign-` rows of scripts/tests/_renovate_rule_rows.py.",
-      "managerFilePatterns": [
-        "/(^|/)\\.github/workflows/promote\\.yml$/"
-      ],
-      "matchStrings": [
-        "#[ \\t]*renovate:[ \\t]*datasource=github-release-attachments[ \\t]+depName=sigstore/cosign[ \\t]*\\n[ \\t]+COSIGN_VERSION:[ \\t]*(?<currentValue>v\\d+\\.\\d+\\.\\d+)[ \\t]*\\n[ \\t]+COSIGN_SHA256:[ \\t]*(?<currentDigest>[a-f0-9]{64})"
-      ],
-      "depNameTemplate": "sigstore/cosign",
-      "datasourceTemplate": "github-release-attachments"
-    },
-    {
-      "customType": "regex",
-      "description": "The sops and chezmoi binaries the `homelab-tools` host package ships (H3.11), pinned by version and sha256 per architecture. The `{{depName}}` group puts both architectures in one PR. ENFORCED by scripts/renderer/tests/host/test_renderer_host_tools.py.",
+      "description": "Every release asset pinned by version and sha256 under a `# renovate:` comment naming its repository: what the `homelab-tools` host package ships (H3.11), per architecture; what hosts/bootstrap-host.sh fetches; and the pins a workflow holds in `env` as `<TOOL>_VERSION` and `<TOOL>_SHA256`, which are promote.yml's flux CLI (#7778) and cosign (#7781) and the kind binary CI's `sops_manifest_type_proof` job builds its cluster with (D3.3d, #5173). The depName is the annotation's, so the packageRules put every pin of one release in one PR: both architectures; promote.yml's flux pin with `flux_version`, which every other workflow reads; promote.yml's cosign pin with homelab-tools'; and the kind binary with the node image, because each kind release lists the node images it built. ENFORCED by scripts/renderer/tests/host/test_renderer_host_tools.py, scripts/tests/test_renovate_flux_cli.py, scripts/tests/test_renovate_cosign_release.py and the `flux-`, `cosign-` and `kind-` rows of scripts/tests/_renovate_rule_rows.py.",
       "managerFilePatterns": [
         "/(^|/)hosts/packages/homelab-tools/package\\.yml$/",
-        "/(^|/)hosts/bootstrap-host\\.sh$/"
+        "/(^|/)hosts/bootstrap-host\\.sh$/",
+        "/(^|/)\\.github/workflows/(promote|ci)\\.yml$/"
       ],
       "matchStrings": [
-        "#[ \\t]*renovate:[ \\t]*datasource=github-release-attachments[ \\t]+depName=(?<depName>[A-Za-z0-9._-]+/[A-Za-z0-9._-]+)[ \\t]*\\n[ \\t]+version:[ \\t]*(?<currentValue>v?\\d+\\.\\d+\\.\\d+)[ \\t]*\\n[ \\t]+sha256:[ \\t]*(?<currentDigest>[a-f0-9]{64})"
+        "#[ \\t]*renovate:[ \\t]*datasource=github-release-attachments[ \\t]+depName=(?<depName>[A-Za-z0-9._-]+/[A-Za-z0-9._-]+)[ \\t]*\\n[ \\t]+(?:version|[A-Z]+_VERSION):[ \\t]*(?<currentValue>v?\\d+\\.\\d+\\.\\d+)[ \\t]*\\n[ \\t]+(?:sha256|[A-Z]+_SHA256):[ \\t]*(?<currentDigest>[a-f0-9]{64})"
       ],
       "datasourceTemplate": "github-release-attachments"
     },
@@ -128,18 +105,6 @@
       ],
       "depNameTemplate": "k3s-io/k3s",
       "datasourceTemplate": "github-releases"
-    },
-    {
-      "customType": "regex",
-      "description": "The kind binary CI's `sops_manifest_type_proof` job builds its cluster with (D3.3d, #5173), pinned by version and sha256. The `kind` packageRule puts it and the node image in one PR, because each kind release lists the node images it built. ENFORCED by the `kind-` rows of scripts/tests/_renovate_rule_rows.py.",
-      "managerFilePatterns": [
-        "/(^|/)\\.github/workflows/ci\\.yml$/"
-      ],
-      "matchStrings": [
-        "#[ \\t]*renovate:[ \\t]*datasource=github-release-attachments[ \\t]+depName=kubernetes-sigs/kind[ \\t]*\\n[ \\t]+KIND_VERSION:[ \\t]*(?<currentValue>v\\d+\\.\\d+\\.\\d+)[ \\t]*\\n[ \\t]+KIND_SHA256:[ \\t]*(?<currentDigest>[a-f0-9]{64})"
-      ],
-      "depNameTemplate": "kubernetes-sigs/kind",
-      "datasourceTemplate": "github-release-attachments"
     },
     {
       "customType": "regex",
@@ -466,14 +431,14 @@
       "groupName": "{{depName}}"
     },
     {
-      "description": "The DanielH2018/dotfiles pin, in one PR (#10946): the custom.regex `DOTFILES_SHA` in .github/actions/pytest-tools/action.yml and the pep621 `claude-worktree` git source in pyproject.toml, whose PR also carries uv.lock. It sits after the `.github/actions/**` rule, whose `{{depName}}` group would split them. The window is 04:00 to 06:00 UTC, and updateNotScheduled: false holds the open PR to it too, so the branch reruns CI once a night rather than after each dotfiles commit.",
+      "description": "The DanielH2018/dotfiles pin, in one PR (#10946): the custom.regex `DOTFILES_SHA` in .github/actions/pytest-tools/action.yml and the pep621 `claude-worktree` git source in pyproject.toml, whose PR also carries uv.lock. It sits after the `.github/actions/**` rule, whose `{{depName}}` group would split them. The window is 02:00 to 06:00 UTC, and updateNotScheduled: false holds the open PR to it too, so the branch reruns CI once a night rather than after each dotfiles commit.",
       "matchDepNames": [
         "DanielH2018/dotfiles",
         "claude-worktree"
       ],
       "groupName": "DanielH2018/dotfiles (lockstep: DOTFILES_SHA + claude-worktree rev + uv.lock)",
       "schedule": [
-        "after 4am and before 6am"
+        "after 2am and before 6am"
       ],
       "updateNotScheduled": false
     },
@@ -511,12 +476,9 @@
         "github-runners"
       ],
       "groupName": "CI runner image (manual — check the preinstalled tools the system hooks assume)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on monday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
       "automerge": false
     },
     {
@@ -589,7 +551,7 @@
       "rebaseWhen": "conflicted"
     },
     {
-      "description": "NO automerge for an image bump in a role declaring `k8s_autodeploy: false` (#1886), because `promote` and Flux apply every merged bump. scripts/dev/autodeploy_renovate_paths.py writes matchFileNames from the roles' flags, so never edit it by hand. k8s/vars.yml is on it because a denied role runs most images pinned there (#1936). matchPackageNames leaves out each one whose roles all auto-deploy, and tests/deploy/test_renovate_automerge_follows_the_autodeploy_denylist.py holds that list. POSITION is load-bearing: after the rules it overrides, before the per-package manual rules. A per-package groupName carries `k8s_autodeploy: false` where a denied role owns the pin, because the title marker keeps the unattended renovate_agent off it (#1963), and `groupSingleUpdates: true` puts it in a single-dependency title (#2646).",
+      "description": "NO automerge for an image bump in a role declaring `k8s_autodeploy: false` (#1886), because `promote` and Flux apply every merged bump. scripts/dev/autodeploy_renovate_paths.py writes matchFileNames from the roles' flags, so never edit it by hand. k8s/vars.yml is on it because a denied role runs most images pinned there (#1936). matchPackageNames leaves out each one whose roles all auto-deploy, and tests/deploy/test_renovate_automerge_follows_the_autodeploy_denylist.py holds that list. POSITION is load-bearing: after the rules it overrides, before the per-package manual rules. A per-package groupName carries `k8s_autodeploy: false` where a denied role owns the pin, because the title marker keeps the unattended renovate_agent off it (#1963), and the shared `(manual` rule's `groupSingleUpdates` puts it in a single-dependency title (#2646).",
       "matchManagers": [
         "custom.regex"
       ],
@@ -652,13 +614,9 @@
         "!ghcr.io/onedr0p/exportarr"
       ],
       "groupName": "k8s images (manual — k8s_autodeploy: false, so a person merges it through land.sh)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on wednesday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -678,13 +636,9 @@
         "k8s/roles/vault-mcp/templates/Dockerfile*.j2"
       ],
       "groupName": "k8s base images (manual — k8s_autodeploy: false, so a person merges it through land.sh; promote rebuilds it)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on wednesday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -714,13 +668,9 @@
         "traefik"
       ],
       "groupName": "k8s image {{depName}} (manual — k8s_autodeploy: false, so a person merges it through land.sh)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on thursday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -750,13 +700,9 @@
       "prBodyNotes": [
         "Before merging, install the new interpreter on daniel-box and daniel-server: host units run `uv` with `--no-python-downloads`, so a host without it runs none of them. First move uv to a release that ships this CPython, then land the dotfiles `python` pin, run `chezmoi apply` on both hosts and check `~/.local/bin/uv python list --only-installed` on each. In this PR, also move the copies of the full version that Renovate cannot reach: `git grep -nF '<old version>' -- .claude/hooks scripts/dev docs/monitoring` lists them. After merging, stock a new break-glass kit (docs/recovery/break-glass.md, item 8), because the kit holds the old interpreter."
       ],
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on wednesday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -859,27 +805,10 @@
         "annotated-pin"
       ],
       "groupName": "{{depName}} (manual — finish any paired digest: asset_pins.py --refresh {{depName}})",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on tuesday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
-    },
-    {
-      "description": "The agent user's Node (`claude_code_agent_node_version`) opens ahead of the other manual groups in its weekday window. Each `manual —` rule opens in one `before 6am on <weekday>` window, spread Monday to Friday, and carries prPriority 1, so it opens ahead of the daily digests and patches that otherwise fill both `prHourlyLimit` slots of every run (#12613). With every manual group on Monday, about thirty branches waited for one run and two PRs, and this pin never opened before it fell below the Node renovate@latest requires. This pin sits above the other manual groups, because the agent runs renovate itself under it. The cost of this rule is one of the two slots of a Tuesday run in a week this pin has an update. ENFORCED by the `agent-node-` and `code-server-node-` rows of scripts/tests/_renovate_rule_rows.py.",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchFileNames": [
-        "hosts/components/claude-code/component.yml"
-      ],
-      "matchDepNames": [
-        "node"
-      ],
-      "prPriority": 5
     },
     {
       "description": "node_exporter is pinned twice (#3893): the cluster DaemonSet image and the Pi's host binary in `hosts/packages/homelab-tools/package.yml`. One group means one PR, and it must stay AFTER the annotated-pin and homelab-tools rules. NO automerge, because the Pi's updater installs the host binary. ENFORCED: the `node-exporter-` rows of scripts/tests/_renovate_rule_rows.py.",
@@ -893,12 +822,9 @@
         "patch"
       ],
       "groupName": "node_exporter (manual — lockstep: cluster image + homelab-tools node-exporter pin; the Pi installs it with its next package version)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on wednesday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
       "automerge": false
     },
     {
@@ -911,13 +837,9 @@
       ],
       "allowedVersions": "<=1.60.1",
       "groupName": "meilisearch (manual upgrade \u2014 DB format migration; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on thursday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -942,13 +864,9 @@
         "maxlerebourg/crowdsec-bouncer-traefik-plugin"
       ],
       "groupName": "crowdsec bouncer plugin (manual \u2014 refresh the vendored copy: vendor_manifest.py traefik; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on friday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -961,32 +879,28 @@
         "fluxcd/flux2"
       ],
       "groupName": "flux (manual \u2014 regenerate files/gotk-components.yaml; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on tuesday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
-      "description": "k3s control plane (`k3s_version`, H6.1b). NEVER automerged, because merging this pin is the upgrade: the `system-upgrade` role's SUC Plans apply it to every node (H6.3c, H6.3d) and restart the only control-plane node. The operator chooses when, following docs/recovery/upgrades/k3s-upgrade.md. The groupName keeps `k8s_autodeploy: false` because `system-upgrade` is denylisted.",
+      "description": "k3s control plane (`k3s_version`, H6.1b). NEVER automerged, because merging this pin is the upgrade: the `system-upgrade` role's SUC Plans apply it to every node (H6.3c, H6.3d) and restart the only control-plane node. The operator chooses when, following docs/recovery/upgrades/k3s-upgrade.md. The groupName keeps `k8s_autodeploy: false` because `system-upgrade` is denylisted. The version also stays on the minor whose Kubernetes schemas are vendored under scripts/validate/schemas/kubernetes.io/ (#2367). Raising the cap starts a minor upgrade (docs/recovery/upgrades/k3s-upgrade.md), and test_renovate_k3s_cap_follows_the_schema asserts it.",
       "matchDatasources": [
         "github-releases"
       ],
       "matchPackageNames": [
         "k3s-io/k3s"
       ],
+      "allowedVersions": "<1.38",
       "groupName": "k3s control plane (manual — merging is the upgrade: docs/recovery/upgrades/k3s-upgrade.md; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on tuesday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
-      "automerge": false
+      "automerge": false,
+      "prBodyNotes": [
+        "Merging this PR is the k3s upgrade: SUC applies the pin to every node and restarts daniel-box, the only control-plane node, so merge only when that restart is acceptable. Before merging, in this PR: set `k3s_install_script_sha256`, `k3s_binary_sha256_amd64` and `k3s_binary_sha256_arm64` beside `k3s_version` in `k8s/roles/system-upgrade/defaults/main.yml`, then run `uv run python scripts/validate/refresh_vendored_schemas.py` and commit the schemas it writes — even for a patch release, because `test_vendored_core_schemas_match_the_cluster` compares the full Kubernetes tag. For a new minor, also set `K8S_SCHEMA_VERSION` in `scripts/validate/validate_lib/k8s_schema.py`, raise this cap by one minor, and delete the previous `scripts/validate/schemas/kubernetes.io/v<old minor>/`. Then follow `docs/recovery/upgrades/k3s-upgrade.md` before merging."
+      ]
     },
     {
       "description": "MetalLB (`k3s_metallb_version`). NEVER automerged, because merging this pin is the upgrade (operator ruling 2026-10-16): a bad MetalLB takes the edge and DNS offline together. Merge only through `land.sh --arm-merge --await-merge` on daniel-box, whose pin gate runs `runbook_gates.py metallb-upgrade` and posts `homelab/upgrade-gates`, which promote requires. A UI merge skips the gate, and `land.sh --regate <pr>` re-runs it.",
@@ -997,13 +911,9 @@
         "metallb/metallb"
       ],
       "groupName": "MetalLB (manual — merging is the upgrade: land it through land.sh, which runs the metallb-upgrade gates; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on monday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -1015,13 +925,9 @@
         "longhorn/longhorn"
       ],
       "groupName": "Longhorn (manual — merging is the upgrade: land it through land.sh, which runs the longhorn-upgrade gates; one minor per PR; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on wednesday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -1032,7 +938,7 @@
       "allowedVersions": "/^v\\d+\\.\\d+\\.\\d+$/"
     },
     {
-      "description": "No Renovate PR for `coredns_image` (H1-R1-19). The pin must equal the image the bundled k3s manifest names (`test_coredns_image_follows_bundled_manifest.py`), so it moves only with `k3s_version`. Scoped to the docker datasource under k8s/roles, so the `coredns/coredns` release annotation stays tracked.",
+      "description": "No Renovate PR for `coredns_image` (H1-R1-19) or `system_upgrade_controller_image` (H6.1b). `coredns_image` must equal the image the bundled k3s manifest names (`test_coredns_image_follows_bundled_manifest.py`), so it moves only with `k3s_version`. `system_upgrade_controller_image` carries the tag of the vendored controller manifest, which `k8s/roles/system-upgrade/tests/test_system_upgrade_role.py` holds equal to `system_upgrade_controller_version`. Scoped to the docker datasource under k8s/roles, so the `coredns/coredns` and `rancher/system-upgrade-controller` release annotations stay tracked.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -1043,22 +949,7 @@
         "k8s/roles/**"
       ],
       "matchPackageNames": [
-        "rancher/mirrored-coredns-coredns"
-      ],
-      "enabled": false
-    },
-    {
-      "description": "No Renovate PR for `system_upgrade_controller_image` (H6.1b). The pin carries the tag of the vendored controller manifest, which `k8s/roles/system-upgrade/tests/test_system_upgrade_role.py` holds equal to `system_upgrade_controller_version`.",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchDatasources": [
-        "docker"
-      ],
-      "matchFileNames": [
-        "k8s/roles/**"
-      ],
-      "matchPackageNames": [
+        "rancher/mirrored-coredns-coredns",
         "rancher/system-upgrade-controller"
       ],
       "enabled": false
@@ -1072,27 +963,10 @@
         "rancher/system-upgrade-controller"
       ],
       "groupName": "system-upgrade-controller (manual — refresh the vendored manifests and the image digest in the same PR; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on friday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
-    },
-    {
-      "description": "k3s stays on the minor whose Kubernetes schemas are vendored under scripts/validate/schemas/kubernetes.io/ (#2367). Raising the cap starts a minor upgrade (docs/recovery/upgrades/k3s-upgrade.md), and test_renovate_k3s_cap_follows_the_schema asserts it.",
-      "matchDatasources": [
-        "github-releases"
-      ],
-      "matchPackageNames": [
-        "k3s-io/k3s"
-      ],
-      "allowedVersions": "<1.38",
-      "prBodyNotes": [
-        "Merging this PR is the k3s upgrade: SUC applies the pin to every node and restarts daniel-box, the only control-plane node, so merge only when that restart is acceptable. Before merging, in this PR: set `k3s_install_script_sha256`, `k3s_binary_sha256_amd64` and `k3s_binary_sha256_arm64` beside `k3s_version` in `k8s/roles/system-upgrade/defaults/main.yml`, then run `uv run python scripts/validate/refresh_vendored_schemas.py` and commit the schemas it writes — even for a patch release, because `test_vendored_core_schemas_match_the_cluster` compares the full Kubernetes tag. For a new minor, also set `K8S_SCHEMA_VERSION` in `scripts/validate/validate_lib/k8s_schema.py`, raise this cap by one minor, and delete the previous `scripts/validate/schemas/kubernetes.io/v<old minor>/`. Then follow `docs/recovery/upgrades/k3s-upgrade.md` before merging."
-      ]
     },
     {
       "description": "code-server's build pins: the venv's pip packages, the Claude Code CLI on npm and the Node.js release (#2149). One group, no automerge, with the `k8s_autodeploy: false` marker that keeps the unattended renovate_agent off the PR (#1963). A node bump finishes with `code_server_k8s_node_sha256`. Every CLI bump (#4584) must also move the `Anthropic.claude-code` entry of `code_server_k8s_extensions`, which Renovate cannot do, and `test_the_cli_is_pinned_to_the_extension_release` fails the PR until someone does. The finish is to set that entry's version and its `linux-x64` URL, then run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[Anthropic.claude-code]'`. The group name carries this finish because it reaches the PR title (#4559), so do not rename it.",
@@ -1110,19 +984,15 @@
         "github-releases"
       ],
       "groupName": "code-server build pins (manual — built image, move Anthropic.claude-code with the CLI, finish code_server_k8s_node_sha256 on a node bump and asset_pins.py --refresh rust-lang/rust on a rust bump; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on tuesday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
       "prBodyNotes": [
         "If this PR bumps `@anthropic-ai/claude-code`, finish the `Anthropic.claude-code` entry of `code_server_k8s_extensions` in `k8s/roles/code-server/defaults/main.yml` in the same PR: set its version and both version strings in its `linux-x64` URL, then run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[Anthropic.claude-code]'`, which rewrites the sha256 of the decoded VSIX. Renovate has no datasource for the extension, so `test_the_cli_is_pinned_to_the_extension_release` stays red until both move together.",
         "If this PR bumps `rust-lang/rust`, run `uv run python scripts/validate/asset_pins.py --refresh rust-lang/rust` on this branch. It rewrites `code_server_k8s_rust_sha256` and `code_server_k8s_rust_src_sha256`; until then the image build fails at `sha256sum -c`. Compare each new digest with the `.sha256` file static.rust-lang.org publishes beside the tarball.",
         "If this PR bumps `vadimcn/codelldb`, run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[vadimcn.vscode-lldb]'` on this branch, and compare the new sha256 with the asset digest `gh release view v<version> -R vadimcn/codelldb --json assets` lists for codelldb-linux-x64.vsix.",
         "Renovate tracks no other extension, so also bump the rest of `code_server_k8s_extensions` in this PR. The comment above that list in `k8s/roles/code-server/defaults/main.yml` has the steps."
       ],
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -1137,12 +1007,9 @@
         "pypi"
       ],
       "groupName": "homelab-mcp pip deps (manual — built image; promote rebuilds it after merge)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on monday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
       "automerge": false
     },
     {
@@ -1157,13 +1024,9 @@
         "pypi"
       ],
       "groupName": "vault-mcp pip deps (manual — built image; promote rebuilds it after merge; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on monday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -1180,13 +1043,9 @@
         "pypi"
       ],
       "groupName": "sports pip deps (manual — built image; promote rebuilds it after merge; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on monday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -1199,13 +1058,9 @@
         "n8nio/runners"
       ],
       "groupName": "n8n (manual — append each resolved version to base-pin-history.tsv; lockstep: app + task runners; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on monday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -1220,13 +1075,9 @@
         "npm"
       ],
       "groupName": "n8n fuzzball (manual — built image; promote rebuilds it after merge; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on monday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -1246,13 +1097,9 @@
         "k8s/roles/airflow/templates/Dockerfile.j2"
       ],
       "groupName": "airflow (manual — lockstep: the apache/airflow base tag, apache-airflow and the constraints URL; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on friday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -1271,13 +1118,9 @@
         "patch"
       ],
       "groupName": "traefik image and CRDs (manual — refresh the vendored copy: vendor_manifest.py traefik-crds; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on thursday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -1289,13 +1132,9 @@
         "vosmiic/jellyfin-ani-sync"
       ],
       "groupName": "jellyfin-ani-sync (manual — finish the targetAbi + MD5, raise jellyfin with it; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on wednesday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -1307,13 +1146,9 @@
         "intro-skipper/intro-skipper"
       ],
       "groupName": "intro-skipper (manual — finish the sha256 + targetAbi, check the Jellyfin line; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on thursday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -1333,13 +1168,9 @@
       ],
       "groupName": "cosign (manual — check that Flux source-controller verifies signatures made by the new release)",
       "pinDigests": false,
-      "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on tuesday"
       ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
       "automerge": false
     },
     {
@@ -1354,10 +1185,7 @@
       "automerge": false,
       "schedule": [
         "before 6am on friday"
-      ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "rebaseWhen": "conflicted"
+      ]
     },
     {
       "description": "The renderer's dependency closure (jinja2, pyyaml, markupsafe, and pydantic with its four dependencies) never automerges (operator ruling 2026-11-07), because a bump that moves rendered output needs a human to read the render-diff job's diff. It sits after every automerge rule. ENFORCED: scripts/tests/test_renovate_renderer_closure_no_automerge.py.",
@@ -1436,6 +1264,29 @@
       "schedule": [
         "before 6am"
       ]
+    },
+    {
+      "description": "The settings every group whose name says `(manual` shares. Each rule above names its group, its files and its weekday, and writes `automerge: false` itself. `rebaseWhen: conflicted` and `updateNotScheduled: false` push to the red PR only in the weekly window or on a conflict. `prPriority: 1` puts it ahead of the daily digests and patches. `groupSingleUpdates` keeps the group name, with its work order and any `k8s_autodeploy: false`, in the title of a single update. `automerge: false` stays on each rule: on a security update Renovate forces `groupName: null`, which hides `(manual` from this rule, and the first packageRule would then automerge it. `$string` is there because Renovate's `groupName` is null on a dep no rule has grouped, and a bare `$contains` then logs an error on each such dep. POSITION: after every rule that sets a manual groupName, and before the rule that lifts the agent's Node above it. ENFORCED: scripts/tests/test_renovate_manual_rules_push_weekly.py.",
+      "matchJsonata": [
+        "$contains($string(groupName), '(manual')"
+      ],
+      "rebaseWhen": "conflicted",
+      "prPriority": 1,
+      "updateNotScheduled": false,
+      "groupSingleUpdates": true
+    },
+    {
+      "description": "The agent user's Node (`claude_code_agent_node_version`) opens ahead of the other manual groups in its weekday window. Each `manual —` rule opens in one `before 6am on <weekday>` window, spread Monday to Friday, and takes prPriority 1 from the shared `(manual` rule, so it opens ahead of the daily digests and patches that otherwise fill both `prHourlyLimit` slots of every run (#12613). With every manual group on Monday, about thirty branches waited for one run and two PRs, and this pin never opened before it fell below the Node renovate@latest requires. This pin sits above the other manual groups, because the agent runs renovate itself under it. The cost of this rule is one of the two slots of a Tuesday run in a week this pin has an update. ENFORCED by the `agent-node-` and `code-server-node-` rows of scripts/tests/_renovate_rule_rows.py.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchFileNames": [
+        "hosts/components/claude-code/component.yml"
+      ],
+      "matchDepNames": [
+        "node"
+      ],
+      "prPriority": 5
     },
     {
       "description": "Turn `pinDigests` back on for the k8s-images manager's container pins (#3281), because Renovate's regex custom manager ships `pinDigests: false`. groupSlug and group.commitMessageTopic are load-bearing: the built-in `pinDigest` config would put eight services on one branch. POSITION is load-bearing: this rule must stay LAST. It sets neither automerge nor groupName.",

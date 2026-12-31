@@ -4,22 +4,21 @@ The order of the upstream list is the whole failover mechanism, and each way to 
 a swapped order sends every lookup to Cloudflare, a dropped fallback leaves no DNS until the
 cluster is up, and `rotate` or a random forward policy bypasses Pi-hole for about half the queries.
 
-daniel-pi0 resolves straight from resolv.conf, and daniel-box through a local CoreDNS forwarder, so
-the order is read from the rendered resolv.conf and the rendered Corefile.
+daniel-pi0 and daniel-server resolve straight from resolv.conf, and daniel-box through a local
+CoreDNS forwarder, so the order is read from the rendered resolv.conf and the rendered Corefile.
 """
 
 import re
 
+import _host_packages
 import pytest
-from _setup_render import rendered_component_text, role_context
-from validate.render_lib.setup_plane import COMPONENTS
-from renderer.renderer_lib import host as host_mode
+from _setup_render import COMPONENTS, rendered_component_text, role_context
 
 _TEMPLATE = "resolv.conf.j2"
 
 # The template is shared: a correct file plus one bad caller still resolves through Cloudflare.
 # daniel-box is absent by design: its resolv.conf is 127.0.0.1; order is in its Corefile.
-_PACKAGED_HOSTS = ("daniel-pi0",)
+_PACKAGED_HOSTS = ("daniel-pi0", "daniel-server")
 
 
 def _vip() -> str:
@@ -70,7 +69,7 @@ def test_the_shipped_resolv_conf_keeps_pihole_first() -> None:
     for host in _PACKAGED_HOSTS:
         # The RENDERED file: a template that stopped interpolating the list renders no nameserver
         # lines, which `order_problems` reports.
-        rendered = host_mode.render_host(host).files["/etc/resolv.conf"][0].decode()
+        rendered = _host_packages.package(host).files["/etc/resolv.conf"][0].decode()
         problems = order_problems(
             nameserver_lines(rendered), options_line(rendered), vip
         )

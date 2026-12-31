@@ -8,7 +8,7 @@ stalled bouncer pull, the partial-line measurements, the start without the inter
 Metabase dashboard and the dashboard findings.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=crowdsec` gates the rollout
 - **Images:** `ghcr.io/danielh2018/crowdsec` (built here), `python` (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
@@ -31,7 +31,7 @@ runs it on a network with no way out.
 - **CrowdSec exits when it holds Central API credentials and cannot log in with them.** The script
   therefore keeps the engine's registration in `central_api_credentials.yaml`, and copies it to
   `online_api_credentials.yaml`, the file CrowdSec reads, only after a login has worked.
-- **`CrowdsecRefreshFailing` pages after 2 hours of failed retries.** Loki's ruler reads the
+- **`CrowdsecRefreshFailing` posts a warning after 2 hours of failed retries.** Loki's ruler reads the
   script's `still missing` line
   (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`), because a container on old rules still
   serves its metrics.
@@ -102,17 +102,7 @@ sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli decisions 
 
 ## `UnmarshalJSON : unexpected end of JSON input` is a partial-line read the engine image fixes
 
-The tailer read a Traefik access-log line before Traefik finished writing it. Each occurrence
-was one request the WAF never saw, about 0.05% of traffic.
-
-Only the engine binary fixes it. crowdsecurity/crowdsec#4678 sets `CompleteLines: true` on the
-file datasource's tailer, and every release from v1.8.2 carries it. `CompleteLines` is not an
-`acquis.yaml` key, so nothing in this repo can set it. The `FROM` line of
-`k8s/roles/crowdsec/templates/Dockerfile.j2` pins a release carrying the fix.
-A recurrence therefore means the pinned image lost the fix, not that a config changed.
-`docs/edge/crowdsec-waf-record.md` has the measurements and the dates. To check, run
-`probe.py loki-query '{container="crowdsec-agent"} |= "UnmarshalJSON"' --since 24h`, which
-returns nothing while the fix holds.
+`docs/edge/crowdsec-waf-record.md` has the cause, the fix and the check, under the same heading.
 
 ## The authenticated-app whitelist keeps normal use from scoring
 
@@ -121,11 +111,6 @@ agent sidecar loads into `s02-enrich`. It drops a Traefik access-log event when 
 backend answered behind its own authentication. Each rule keys on `OriginStatus`, which is 0
 when Traefik answered without reaching the backend, so the bouncer's 403s, Authelia redirects
 and the LiveSync gate's no-router 404s still score. Its header has the argument for each rule.
-It covers what banned the operator from a fresh address:
-
-- a stale Homepage tab's widget burst, which Homepage answers with 403s and 404s;
-- LiveSync's existence checks, which CouchDB answers with 404s;
-- a Jellyfin episode's stream segments, which trip `http-crawl-non_statics` on their own.
 
 The Traefik agent also installs the hub's `crowdsecurity/jellyfin-whitelist`, from
 `k8s/roles/traefik/defaults/main.yml:traefik_k8s_agent_parsers`.
@@ -180,13 +165,8 @@ cron runs them. The operator chose the sidecar over a `pods/exec` grant.
 - **A sidecar crash takes the LAPI out of its Service** until the container restarts, because
   pod Ready needs every container. The scheduler never exits on a job's failure, and its memory
   limit is twice the measured peak (`k8s/roles/crowdsec/defaults/main.yml:crowdsec_k8s_jobs_mem_limit`).
-- **The sidecar exports its verdict on `/metrics`.** `scripts/lib/check_exporter.py` serves `homelab_check_success`,
-  `homelab_check_last_run_timestamp_seconds` and `homelab_check_deadline_seconds` per job tag,
-  on the port of the `crowdsec-jobs` item in this role's `metrics` list. The sidecar's
-  `/jobs` volume mounts it at `lib/check_exporter.py`. observability's `crowdsec-jobs` scrape job and the `pod-producers`
-  rules read it, and netpol-baseline's Prometheus grant admits the port. autofix-bridge and
-  monitor-bridge ship the same file, so an edit to it rolls three pods. Its module docstring
-  names every transport of the `homelab_check_*` series.
+- **An edit to `scripts/lib/check_exporter.py` restarts three pods,** the CrowdSec engine among
+  them.
 - **Run a job by hand** (operator-only, the read-only ServiceAccount is refused `pods/exec`):
   `sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec-jobs -- python3
   /jobs/crowdsec_jobs.py --run crowdsec-home-allowlist`. It prints and exports as a scheduled run does.
@@ -221,18 +201,8 @@ operator split the job in two:
   (`k8s/roles/crowdsec/tests/test_home_allowlist.py::test_a_failed_ipv6_lookup_keeps_the_stored_prefix_and_is_down`).
   The IPv4 half still syncs when IPv6 fails
   (`k8s/roles/crowdsec/tests/test_home_ips_discover.py::test_a_failed_ipv6_lookup_writes_its_error_and_leaves_the_stored_prefix`).
-- **What the "CrowdSec Home Allowlist" tile means.** DOWN when `looked_up_at` is older than
-  three CronJob periods (`k8s/roles/crowdsec/defaults/main.yml:crowdsec_k8s_home_ips_stale_after_seconds`,
-  `k8s/roles/crowdsec/tests/test_home_allowlist.py::test_a_lookup_older_than_three_periods_is_down_and_writes_nothing`),
-  so a dead discovery pages. DOWN when a lookup or a cscli call failed. UP with
-  `skipped: WAN unreachable` when ipify failed and no WAN probe answered, because the WAN
-  Reachable tile owns that fault
-  (`k8s/roles/crowdsec/tests/test_home_allowlist.py::test_an_unreachable_wan_is_a_skip_not_a_fault`).
-- **Two distinct global /64s fail the IPv6 lookup** rather than pick one
+- **Two distinct global /64s fail the IPv6 lookup on purpose,** rather than pick one
   (`k8s/roles/crowdsec/tests/test_home_ips_discover.py::test_a_failed_ipv6_lookup_writes_its_error_and_leaves_the_stored_prefix`).
-  daniel-server held
-  one /64 on 2026-10-18, mixing /64 SLAAC and /128 DHCPv6 addresses inside it. A second /64
-  appearing on daniel-box reads as a DOWN naming the count.
 - **Read it:** `probe.py loki-query '{container="crowdsec-jobs"} |= "crowdsec-home-allowlist"'`
   for the sync, and the newest `crowdsec-home-ips-*` Job's log for the lookup. The lookup's log
   line names each family's outcome and never an address.
@@ -267,22 +237,7 @@ revision that rolls Traefik alone keeps the completed Job.
   read the LAPI log's `GET /v1/decisions/stream` lines from the traefik pod. They are absent
   when the plugin's metrics ticker stalled or the traefik pod cannot reach LAPI.
 - **A 403 in the probe file at a roll is a ban on the Pi, not a restart window.**
-  Every probe 403 from 2026-10-19 to 2026-10-28 follows a ban on `10.0.0.139` in the LAPI log,
-  issued by a verify run. The edge refused only the Pi while it was banned,
-  and a LAPI restart with no ban produced no 403 for any client. `crowdsecAppsecFailureBlock`
-  therefore keeps its default of `true`. `docs/edge/crowdsec-waf-record.md` has the measurements.
-- **The fence peers are in place.** netpol-baseline's LAPI fence admits `crowdsec-verify` on
-  the LAPI port alone, and `prometheus-callers` admits it from `homelab`. The probe table's
-  `crowdsec` and `prometheus` rows are their refused legs.
-- **The spec carries a digest of the pod's roll inputs**, so every change that rolls the
-  crowdsec pod renames the Job. The function's docstring lists the inputs.
-- **The `lapi-register` initContainer registers the `crowdsec-verify` machine**, so the Job
-  can log in. `tests/test_crowdsec_verify.py` holds the red fixtures, and
-  `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`
-  runs the Job census over the render.
-- **The `crowdsec-home-ips` CronJob's one-off run is a second gate Job** in `crowdsec-verify`, from
-  `flux_cronjob_gates` in `defaults/main.yml`. The Job keeps no ownerReference to the CronJob, so a
-  scheduled firing can overlap it, and both patch the same ConfigMap with one lookup's values.
+  `docs/edge/crowdsec-waf-record.md` has the measurements.
 - **A Pi that Prometheus cannot scrape pauses the verdict, for a while.** While
   `CHANNEL_UP` is not 1, the script waits rather than bans, and a poll in the window
   that finds the scrape down does not count against it. `OUTAGE_GRACE_SECONDS` in

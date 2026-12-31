@@ -94,10 +94,10 @@ Read the exit code, not just the output:
 
 - `0` — the republished state carries the new value. Done
   (`scripts/z2m/tests/test_set_device_option.py::test_a_matching_readback_is_confirmed_and_a_number_is_sent_unquoted`).
-- `1` — Z2M republished a DIFFERENT value: rejected or coerced
+- `1` — every message that named the key held a DIFFERENT value: rejected or coerced
   (`scripts/z2m/tests/test_set_device_option.py::test_a_different_readback_is_flagged`). The
   reason is in `kubectl -n homelab logs deploy/zigbee2mqtt --tail=40` (from daniel-box).
-- `2` — no state message came back within the window
+- `2` — no message named the key within the window
   (`scripts/z2m/tests/test_set_device_option.py::test_no_readback_is_unconfirmed_not_rejected`).
   Unconfirmed, not rejected: a battery
   device (FP300, Tap Dial) applies on its next check-in. Wake it, then re-run the same
@@ -115,6 +115,6 @@ runtime state, not drift.
 
 ## Related
 - **Rename a device:** different topic — `zigbee2mqtt/bridge/request/device/rename` with
-  `{"from":"<old>","to":"<new>"}`. Renames ARE persisted by Z2M (in its `configuration.yaml`).
+  `{"from":"<old>","to":"<new>"}`. Renames ARE persisted by Z2M, in `devices.yaml` on its volume.
 - **Network key** is PINNED in the Z2M config — never regenerate it (see the zigbee2mqtt role,
   `k8s/roles/zigbee2mqtt/templates/config/configuration.yaml.j2`).

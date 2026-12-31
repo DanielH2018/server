@@ -72,7 +72,7 @@ def _run_health(answer: object) -> int:
 
 def test_run_health_reads_the_list_and_reports_it(capsys):
     assert _run_health({"items": [_target("default"), _target("r2")]}) == 0
-    assert "available: default, r2" in capsys.readouterr().out
+    assert "available at the last sync: default, r2" in capsys.readouterr().out
 
 
 def test_run_health_fails_an_unavailable_target(capsys):

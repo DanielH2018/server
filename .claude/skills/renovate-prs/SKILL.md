@@ -15,6 +15,10 @@ bump.
 The rest is ordinary: triage by class, finish what needs finishing, then land each one through
 `land-after-merge`.
 
+In a session that has `ghread`, put `ghread` in place of `gh` for each `issue view`, `pr list`,
+`pr diff`, `pr view` and `run list` below. The unattended session has no `ghread` and runs them as
+written.
+
 A daily timer runs this same skill unattended where it is armed —
 `hosts/components/renovate-agent/CLAUDE.md`. That run also covers the Renovate PRs of
 `DanielH2018/dotfiles`, which nothing below describes. Its prompt has the rules: small version bumps
@@ -25,24 +29,11 @@ To land a dotfiles PR by hand, use that repo's `bin/land`.
 ## 0. An update with no PR is still an update
 
 `gh pr list` cannot see an update Renovate detected but never raised. Those sit in the
-Dependency Dashboard's **Pending Status Checks** section (issue #3), and they are supposed to
-leave it within the `minimumReleaseAge` that `renovate.json` sets: 3 days for a digest bump, 7
-for a version one. The one exception is the nginx alpine digests (`nginx`, `nginx/nginx-unprivileged`), which soak
-1 day (the `nginx-` rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`): upstream re-pushes those tags about every 3.6 days, and a 3-day soak restarted on each
-re-push left an automerge window the daily Renovate run usually missed.
-A digest with no release timestamp skips the soak entirely. Only Docker Hub returns a
-timestamp, and only for a tag that names a version. So a GHCR or lscr.io digest, or a digest on
-`latest` or `alpine`, has none. The k8s digest rule sets
-`minimumReleaseAgeBehaviour: timestamp-optional`, so Renovate raises those at once
-(the `no-timestamp-` digest rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`). Without it
-they sit in Pending Status Checks indefinitely. The rule for Docker Hub base-image digests in
-Dockerfiles sets it too: Renovate waits the 3 days before it opens the PR, and then posts a passed
-status that does not measure the wait
-(the `dated-` behaviour rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`). A version bump on GHCR, lscr.io or gcr.io has
-no timestamp either, so the k8s version rule sets the same behaviour for `docker` minor and
-patch bumps
-(the `no-timestamp-` version rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`). Such a bump raises on its first run with no soak; a Docker Hub version
-bump keeps its 7 days.
+Dependency Dashboard's **Pending Status Checks** section (issue #3). `renovate.json` sets the
+waiting periods, and
+`scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says` shows each
+case. An image digest or version with no release date (GHCR, lscr.io, or a tag such as `latest`)
+skips the wait and opens at once, and its passed status does not show that a wait ended.
 
 **No job measures how long an item has waited there, so read the section on every pass:**
 
@@ -52,8 +43,7 @@ gh issue view 3 --json body -q .body | sed -n '/## Pending Status Checks/,/^## /
 
 **Do not tick a stuck item's checkbox on issue #3 to clear it.** The tick forces the branch and
 the PR, but it does not end the soak. A forced PR reads `renovate/stability-days: pending` and
-cannot land, except a digest under `timestamp-optional`, whose status passes at once. A passed
-status on such a digest does not show that the soak ended.
+cannot land, except a digest with no release date, whose status passes at once.
 
 **Report a stuck item instead.** Name its branch, its soak and how long it has waited, as far as
 you can show that, in your summary, and check it against the no-release-timestamp cause above. Re-push churn is not the general cause:
@@ -72,8 +62,8 @@ raises it again once the update passes its soak.
 
 ```bash
 gh pr list --author app/renovate --state open --limit 50 \
-  --json number,title,headRefName,createdAt,mergeStateStatus \
-  --template '{{range .}}{{.number}} | {{.title}} | {{.headRefName}} | {{.mergeStateStatus}} | {{.createdAt}}{{"\n"}}{{end}}'
+  --json number,title,headRefName,mergeStateStatus,createdAt \
+  -q '.[] | [.number, .title, .headRefName, .mergeStateStatus, .createdAt] | @tsv'
 ```
 
 **Compare each PR's merge base against `origin/master` before you read any diff.** Renovate
@@ -89,38 +79,20 @@ gh pr list --author app/renovate --state open --limit 50 \
   -q '.[] | [.baseRefOid[0:8], "#" + (.number | tostring), .title] | @tsv'
 ```
 
-Any PR whose `baseRefOid` is not that SHA is triaged as stale: tick its rebase checkbox (§5)
-and read the diff only after Renovate has refreshed the branch. **The
-tell is the age of the merge base, not the age of the PR**. Two shapes occur:
+Any PR whose `baseRefOid` is not that SHA is stale: tick its rebase checkbox (§5) and read the
+diff only after Renovate has refreshed the branch. **The tell is the age of the merge base, not the
+age of the PR.** A stale branch can write the version master already holds, or a digest older than
+the live pin, behind a green CI.
 
-- The body table shows a bump, and the branch writes the version master already holds. Merged
-  as-is it lands nothing behind a green CI, and a tooling pin that silently no-ops has no
-  repo-side guard.
-- The body table shows a digest bump, and the branch writes a digest older than the live pin.
-  `test_the_ledger_last_entry_is_the_live_pin` catches that downgrade, but only after the
-  ledger row is appended.
+A `manual —` PR is the exception, because a stale base is expected there. Renovate pushes to it only
+in its rule's weekly window, which the rule's `schedule` in `renovate.json` names. Do not tick its
+box during triage. A PR with a half to finish gets its refresh from §4, whose finisher rebases the
+branch onto master first. A manual PR with nothing to finish (an image pin, k3s) gets §5's tick
+right before it lands.
 
-A `manual —` PR is the exception: a stale base is expected there. Its rule lets Renovate push to
-it only in its rule's weekly window, never to rebase on a master move (`rebaseWhen: "conflicted"`,
-`updateNotScheduled: false`). Each rule's window is one `before 6am on <weekday>`, Monday to
-Friday, and the rule's `schedule` in `renovate.json` names the day. Each push reruns a CI run
-that stays red until a person pushes the manual half. So a manual PR can also sit a few
-releases behind upstream until its window comes round again.
-Do not tick its box during triage. A tick forces an update outside the window too. A PR with a half to finish gets its refresh
-from §4, whose finisher rebases the branch onto master first. A manual PR with nothing to finish
-(an image pin, k3s) still gets §5's tick right before it lands, which costs one
-CI run per landing rather than one per master move.
-
-**A PR whose merge would land nothing is failed by CI, not by this step.** Renovate can reuse
-the previous bump's branch under the next version's title, and master already holds its content.
-Such a PR automerges seconds after opening, so no session triages it. The `hooks` job's scoping
-step exits non-zero when the merge-ref diff against
-master is empty, which fails the `prek` gate; `test_ci_empty_pr_merge_fails.py` proves it.
-That shape defeats the `baseRefOid` tell above — GitHub reports where master stood when the
-PR opened, a few commits back, while the branch's real merge base is a day old. When a PR's
-title names a version its diff does not write, read the merge base directly. Fetch the PR
-branch on its own line. `FETCH_HEAD` names the first ref a fetch wrote, so fetching master and
-the branch together makes it master, and the merge base comes back as master's tip:
+When a PR's title names a version its diff does not write, read the merge base directly, because
+GitHub's `baseRefOid` can mislead for a reused branch. Fetch the PR branch on its own line:
+`FETCH_HEAD` names the first ref a fetch wrote, so fetching both at once makes it master.
 
 ```bash
 git fetch -q origin master
@@ -128,9 +100,8 @@ git fetch -q origin "<headRefName>"
 git merge-base origin/master FETCH_HEAD
 ```
 
-A PR the check fails is closed, not rebased: its content is already on master, and a ticked
-rebase box is consumed without moving the branch. Why Renovate reuses the leftover branch is
-undetermined. The weekly `stale-branches` report names that branch once it is a week old.
+A PR whose content is already on master is closed, not rebased, because a ticked rebase box is
+consumed without moving the branch. CI fails such a PR's `prek` gate.
 
 For each PR read the file list and the diff — `gh pr diff <n> --name-only`, then
 `gh pr diff <n> | grep -E '^[-+]' | grep -vE '^(\+\+\+|---)'`. The files decide the class:
@@ -141,7 +112,7 @@ For each PR read the file list and the diff — `gh pr diff <n> --name-only`, th
 | `k8s/roles/*/defaults/main.yml` | k8s image pin | merge, land with the role's tag |
 | same, marked `k8s_autodeploy: false` (read the title and the branch slug `k8s_autodeploy-false`) | k8s image pin marked `k8s_autodeploy: false` | nothing to finish; merge through `land.sh`, which deploys it from the merge commit. **An interactive session's job only**: the unattended `renovate_agent` leaves it open. A parenthetical that ends with `; k8s_autodeploy: false` after its own work order follows that work order (*When to stop and say so*) |
 | `k8s/vars.yml` | an image pin several roles run, such as `k8s_python_image` | marked `k8s_autodeploy: false`, same as the row above; unmarked, as `k8s_exportarr_image` is, Renovate automerges it because every role that runs it auto-deploys. Either way `promote` re-renders every tag reading the key, and `land.sh` gates the tags the promotion's changed set names |
-| `hosts/components/*/defaults/main.yml` | host plane | often `manual —`; check the rule |
+| `hosts/components/*/component.yml` | host plane | often `manual —`; check the rule |
 | `k8s/roles/*/templates/Dockerfile*.j2` | in-cluster-built image | merge, land, then verify the pod took the rebuild |
 | `prek.toml`, `.github/workflows/*` | tooling | merge; CI is the only consumer |
 | `.github/workflows/*`, title `CI runner image` | CI runner image | the PR run tests only the modules its diff can affect — sweep the branch first, §3 *A runner-image bump* |
@@ -237,7 +208,7 @@ trigger, then dispatch CI on it:
 
 ```bash
 uv run python scripts/dev/renovate_rebase.py <n>            # wait for Renovate to refresh the branch
-ghread pr view <n> --json headRefName -q .headRefName       # prints the branch name
+gh pr view <n> --json headRefName -q .headRefName           # prints the branch name
 gh workflow run ci.yml --ref <branch>                        # paste the branch printed above
 gh run list --workflow ci.yml --event workflow_dispatch --limit 1
 ```
@@ -274,41 +245,28 @@ A half-done bump is a normal code change: worktree, fix, test, PR. Three rules s
 
 ## 5. A stale merge base needs a rebase before landing
 
-A branch pins what was current when it was cut. Age of the PR is one way that happens and the
-smaller one — §1's `baseRefOid` check is the reliable tell, and it fires on a PR raised
-minutes ago. Check the digest against the registry before landing it, and where either the
-digest or the base has moved, hand the refresh back to Renovate — tick the rebase checkbox in
-the PR body:
+When §1 reads a branch as stale, or the registry shows that its digest has moved, ask Renovate
+for the refresh. Do not hand-edit the digest.
 
 ```bash
 uv run python scripts/dev/renovate_rebase.py <n>
 ```
 
-It is idempotent (a ticked box exits 0 and writes nothing,
-`scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_main_is_idempotent_on_a_ticked_box`), exits 1 on a body with no
-`<!-- rebase-check -->` box, which is a PR Renovate did not author
-(`scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_main_refuses_a_body_with_no_box_without_editing`), and exits 3 on a PR still
-inside its soak, naming `renovate/stability-days` and writing nothing
-(`scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_main_refuses_to_tick_a_soaking_pr`). Renovate refreshes the
-branch within a cycle. Do not hand-edit the digest: the next Renovate
-run would rewrite it anyway.
-
-`renovate_rebase.py` refuses (exit 3) while `renovate/stability-days` reads pending; wait for
-the soak rather than re-ticking.
-
-A box Renovate left ticked through the soak should still be honoured. Renovate rereads the box
-on every run, and its comment promises the rebase once the soak clears. If a run after the soak
-leaves the box ticked and the branch unrebased, re-request it:
+Exit 3 means wait: `renovate/stability-days` reads pending, and the script wrote nothing. When a
+run after the wait leaves the box ticked and the branch unrebased, ask again:
 
 ```bash
 uv run python scripts/dev/renovate_rebase.py --retick <n>
 ```
 
-`--retick` writes the box unticked, then ticked, as two separate edits
-(`scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_retick_unticks_then_reticks_a_spent_box_after_the_soak`). It refuses with
-exit 3 unless `renovate/stability-days` reads SUCCESS, so it cannot spend a tick during the
-soak (`scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_retick_refuses_a_pr_still_soaking`). If the second edit fails, the box is left unticked; a plain run ticks it
-(`scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_retick_names_the_unticked_box_when_the_second_edit_fails`).
+`--help` lists every case and exit code, and these tests hold them:
+
+- `scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_main_is_idempotent_on_a_ticked_box`
+- `scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_main_refuses_a_body_with_no_box_without_editing`
+- `scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_main_refuses_to_tick_a_soaking_pr`
+- `scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_retick_unticks_then_reticks_a_spent_box_after_the_soak`
+- `scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_retick_refuses_a_pr_still_soaking`
+- `scripts/dev/tests/repo_tools/test_renovate_rebase.py::test_retick_names_the_unticked_box_when_the_second_edit_fails`
 
 ## 6. Land them one at a time
 
@@ -338,7 +296,7 @@ the skill's verdict table says what to do with the line each prints.
 - The rule's parenthetical names work you cannot verify — an upgrade plan (`k3s control plane`),
   a DB format migration (`meilisearch`), a WAF component whose new source CI cannot prove
   loads (`crowdsec bouncer plugin`). Report what the rule asks for and leave the PR open. The
-  `; k8s_autodeploy: false` those two also carry does not change this: it is the marker that
+  `; k8s_autodeploy: false` that all three also carry does not change this: it is the marker that
   keeps the unattended `renovate_agent` off them
   (`hosts/components/renovate-agent/tests/test_land_renovate_pr.py::test_each_check_refuses_the_pr_that_breaks_it`),
   not a second work order.

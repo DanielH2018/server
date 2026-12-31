@@ -10,6 +10,7 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_claude_code_on_daniel_box
 import json
 import re
 
+import _host_packages
 import pytest
 import yaml
 
@@ -70,12 +71,12 @@ AGENT_UID = {"daniel-box": 900, "daniel-server": 900}
 
 @pytest.fixture(scope="module")
 def box() -> host_mode.Package:
-    return host_mode.render_host("daniel-box")
+    return _host_packages.package("daniel-box")
 
 
 @pytest.fixture(scope="module")
 def server() -> host_mode.Package:
-    return host_mode.render_host("daniel-server")
+    return _host_packages.package("daniel-server")
 
 
 def slice_caps(package) -> set[str]:
@@ -208,9 +209,7 @@ TIMER_TEXTFILES = {
 
 
 def retired_textfiles(package) -> set[str]:
-    return {
-        e["path"] for e in package.legacy if e.get("path", "").startswith(TEXTFILES)
-    }
+    return {path for path in package.legacy if path.startswith(TEXTFILES)}
 
 
 @pytest.mark.parametrize("toggle", sorted(TIMER_TEXTFILES))

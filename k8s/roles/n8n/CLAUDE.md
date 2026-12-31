@@ -1,14 +1,14 @@
 # n8n — Workflow automation
 
 n8n with an external task runner in its own Deployment
-(`runners_deployment` in `k8s/roles/n8n/builder.py`). See repo-root `CLAUDE.md`.
+(`runners_deployment` in `k8s/roles/n8n/builder.py`).
 
 Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
 `k8s/roles/n8n/templates/Dockerfile-runners.j2` and
 `k8s/roles/n8n/templates/config/n8n-task-runners.json.j2`.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=n8n` gates the rollout
 - **Images:** `ghcr.io/danielh2018/n8n` (built here), `ghcr.io/danielh2018/n8n-runners` (built
   here), `alpine` (`k8s_alpine_image`)
@@ -17,7 +17,6 @@ Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
   `n8n-files` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-- `k8s_autodeploy: false` stops Renovate's automerge of a base-digest bump.
 - **`n8n-data` is snapshotted before each new revision** (`k8s_autodeploy_snapshot_pvcs`),
   because an n8n update runs a one-way database migration. A failed deploy that changes n8n
   then holds for the operator and does not reset `prod` (`docs/deploy/flux-deploy-plane.md`,
@@ -40,23 +39,22 @@ Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
   affinity would close that gap, at the cost of no failover while daniel-box is down; that
   is an operator choice this role has not made. `defaults/main.yml` has the measurements, and
   `docs/deploy/flux-deploy-plane.md`, *The pre-pull Job*, has the mechanism.
-- **Its builds and checks.** The `images` job builds both images, and the Kustomization's
-  `wait` holds the rollout. The `n8n-verify` Job runs the broker-isolation probe.
+- **Its builds and checks.** The `images` job builds both images, and `netpol-baseline-verify`
+  proves that n8n's fence refuses a stranger.
 - **Base images:** each Dockerfile is `FROM` the upstream `:stable` channel tag with a digest
   beside it. Renovate bumps the digest, the tag holds the channel, and no `*_image:` var names
   an upstream image. A merged bump moves both content tags, and `promote` builds and rolls
   them.
-- **Host:** daniel-box · **Port:** 5678 · **Depends on:** traefik, authelia
+- **Port:** 5678 · **Depends on:** traefik, authelia
 - **Network:** the cluster pod network. The broker binds `0.0.0.0:5679` (n8n has no
   per-interface bind option), so the `n8n-broker` NetworkPolicy in
   `k8s/roles/n8n/builder.py:networkpolicy` is what fences 5679 to `app: n8n-runners`.
   The same policy fences 5678 to `app: traefik`, `app: monitor-bridge` and
   `app: freshrss-feed-cache`, which forwards only its feeds' webhooks. No other pod can reach
   the web port and skip Authelia, CrowdSec and the rate-limit.
-  The `n8n-verify` Job (`k8s/roles/n8n/builder.py:verify_job`, running `files/n8n_verify.py`)
-  verifies both fences after every apply; Flux runs it in the `n8n-verify` Kustomization once
-  `n8n` reads Ready. `n8n_runner_auth_token` is the second layer, not the only one.
-  `verify_job`'s docstring carries the Job's caller census.
+  Two rows of `k8s/roles/netpol-baseline/defaults/main.yml:netpol_baseline_probe_targets` dial
+  both ports from an unlisted pod, at each run of `netpol-baseline-verify`. A change to n8n
+  alone does not run that Job. `n8n_runner_auth_token` is the second layer, not the only one.
 - **A Code node reaches the internet and the broker, and nothing on the LAN or in the cluster.**
   The `n8n-runners-egress` policy sets that. An HTTP Request node runs in the `n8n` pod, which
   has no outbound limit, so a workflow that calls a LAN service uses one.
@@ -128,7 +126,7 @@ restored workflow that uses a community node still needs the package reinstalled
 
 The `n8n-export` CronJob (`k8s/roles/n8n/builder.py:export_cronjob`) runs
 `n8n export:workflow --all --pretty --separate` at 02:00 UTC each night, and once per role
-revision as a gate Job in `n8n-verify`. It writes one JSON file per workflow to the
+revision as a gate Job after the role's apply. It writes one JSON file per workflow to the
 `n8n-export` claim, which the daily R2 backup at 03:30 UTC picks up (ADR 0007). A workflow
 can then be read, diffed or imported with `n8n import:workflow` without the `n8n-data`
 claim. The repo is public and an export carries `/webhook/` paths, so the export goes to no

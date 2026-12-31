@@ -1,7 +1,7 @@
 # valheim (k8s) — Valheim dedicated server
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=valheim` gates the rollout
 - **Images:** `ghcr.io/danielh2018/valheim` (built here),
   `ghcr.io/community-valheim-tools/valheim-server` (`valheim_k8s_image`)
@@ -14,12 +14,10 @@
   current Valheim build on every start, so the game runs the newest release either way.
 - **Mods:** BepInEx, with 2 plugins pinned in `defaults/main.yml` — see *Modding* below. The second image is built from `templates/Dockerfile.j2` by the
   promote workflow's `images` job, and holds only the plugin DLLs.
-- **Host:** daniel-box, by a hard `nodeSelector` — a member of the **VIP unit** with traefik,
-  pihole and mosquitto. The pin and the MetalLB L2Advertisement nodeSelector move
-  together or not at all (`k8s/roles/metallb/builder.py:l2_advertisement`).
-- **Ports:** UDP 2456 (game) and 2457 (Steam query) via a LoadBalancer Service,
-  `externalTrafficPolicy: Local`, pinned to the node IP rather than a MetalLB VIP — the
-  router forward has to target a DHCP/ARP-known device.
+- **Host:** daniel-box, by a hard `nodeSelector`. The pin and the ports' `hostIP` read the same
+  variable, `k8s_primary_node`.
+- **Ports:** UDP 2456 (game) and 2457 (Steam query), as hostPorts on daniel-box's LAN address —
+  the router forward has to target a DHCP/ARP-known device. The role renders no Service.
 - **Storage:** two claims on deliberately different backup postures —
   `valheim-config` (`longhorn`, **backed up**) for worlds/lists/prefs, and
   `valheim-server` (`longhorn-nobackup`) for the SteamCMD install. The install claim is 20Gi
@@ -41,15 +39,6 @@
   for it, inside the Kustomization's `timeout`.
   The `PVCFreeFloorUnmonitored` alert holds quiet while kube-state-metrics reads zero valheim
   replicas, because a parked claim has no mounting pod and the kubelet reports no volume stats.
-- **The join-password Secret substitutes from `homelab-cluster-vars`.** `valheim_server_pass`
-  is a `${<key>}` placeholder in the published render. Flux substitutes the value from the
-  `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so a rotated
-  value is live before valheim reconciles, and the restart checksum rolls the pod.
-  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
-- **Its image build and rollout.** The `images` job builds the mods image and pushes
-  `ghcr.io/danielh2018/valheim:<content tag>`. The `mods` initContainer pulls it with `imagePullPolicy:
-  IfNotPresent`. The server image is third-party and
-  keeps its own ref. The Kustomization's `wait` holds the rollout.
 
 ## Notable
 
@@ -81,8 +70,6 @@
 - 9001 (supervisord) and 2458 (crossplay) are deliberately unpublished, and cloudflare-ddns
   publishes `valheim.<domain>` direct/unproxied — game traffic cannot ride Cloudflare's HTTP
   proxy.
-
-`docs/services/games/valheim-modding.md` has each of these in full.
 
 ## Modding
 

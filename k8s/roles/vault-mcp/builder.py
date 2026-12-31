@@ -2,13 +2,16 @@
 
 import json
 
+from lib.repo_paths import K8S_ROLES
 from renderer.builders import edge, workload
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import entry_port
 
 NAME = "vault-mcp"
 ALLOWLIST = "vault-mcp-anthropic-only"
 PASSPHRASE = "vault-mcp-passphrase"
+SCRIPT = "vault-mcp-script"
 # A `livesync_db_password` rotation rolls this pod.
 OUTSIDE_SECRETS = {"livesync": ["livesync_db_password"]}
 # JSON.stringify escapes the two secrets. Substituting them into the ConfigMap's JSON would
@@ -34,6 +37,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         ),
         "networkpolicy.yaml": [outbound(ctx)],
         "passphrase-secret.yaml": [passphrase_secret(ctx)],
+        "script-configmap.yaml": [script_configmap(ctx)],
         "service.yaml": [edge.default_service(ctx)],
     }
 
@@ -73,6 +77,30 @@ def configmap(ctx: Context) -> Manifest:
         "kind": "ConfigMap",
         "metadata": {"name": "vault-mcp-config", "namespace": ctx["k8s_namespace"]},
         "data": {"settings.json": f"{settings}\n"},
+    }
+
+
+def script_configmap(ctx: Context) -> Manifest:
+    """The server and each module it imports, which the pod mounts at /app."""
+    return {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {"name": SCRIPT, "namespace": ctx["k8s_namespace"]},
+        # homelab-mcp's transport allowlist and MCP server class ship too, so an edit there rolls
+        # this pod.
+        "data": role_scripts(
+            ctx,
+            "files/vault_server.py",
+            roots=(K8S_ROLES / "homelab-mcp" / "files",),
+            image_packages=(
+                "cryptography",
+                "jwt",
+                "mcp",
+                "starlette",
+                "uvicorn",
+                "yaml",
+            ),
+        ),
     }
 
 
@@ -168,10 +196,12 @@ def deployment(ctx: Context) -> Manifest:
         "name": NAME,
         "image": workload.built_image(ctx, "vault-mcp"),
         "imagePullPolicy": "IfNotPresent",
+        "command": ["python", "/app/vault_server.py"],
         "ports": [{"containerPort": port}],
         "securityContext": workload.hardened_security_context(non_root=True),
         "env": [{"name": name, "value": value} for name, value in env.items()],
         "volumeMounts": [
+            {"name": SCRIPT, "mountPath": "/app", "readOnly": True},
             vault_mount,
             {"name": "vault-mcp-server-tmp", "mountPath": "/tmp"},
         ],
@@ -231,6 +261,7 @@ def deployment(ctx: Context) -> Manifest:
                         },
                         {"name": "vault-mcp-tmp", "emptyDir": {}},
                         {"name": "vault-mcp-server-tmp", "emptyDir": {}},
+                        {"name": SCRIPT, "configMap": {"name": SCRIPT}},
                     ],
                 },
             },

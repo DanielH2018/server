@@ -8,10 +8,8 @@ The requests are raw ASGI scopes rather than an HTTP client's, because a client 
 import asyncio
 import importlib
 import inspect
-import json
 import sys
 import threading
-import types
 
 import pytest
 from mcp import Client
@@ -26,14 +24,14 @@ BARE_CHALLENGE = (
 )
 
 
-def _import_server(env, vault_dir, hosts=""):
+def _import_server(env, vault_dir):
     env.setenv("VAULT_MCP_RESOURCE_URL", RESOURCE)
     env.setenv("VAULT_MCP_ISSUER", ISSUER)
     env.setenv("VAULT_MCP_JWKS_URL", "https://auth.local.example.com/jwks.json")
     env.setenv("VAULT_MCP_OPERATOR_SUB", "operator")
     env.setenv("VAULT_MCP_ROOT", str(vault_dir))
     env.setenv("VAULT_MCP_EXCLUDE_PATHS", "Private")
-    env.setenv("MCP_HOSTS", hosts)
+    env.setenv("MCP_HOSTS", "")
     sys.modules.pop("vault_server", None)
     return importlib.import_module("vault_server")
 
@@ -45,7 +43,7 @@ def app(tmp_path_factory):
     sys.modules.pop("vault_server", None)
 
 
-async def _send(app, method, path, headers=(), body=b""):
+async def _send(app, method, path):
     messages = []
     body_sent = False
 
@@ -54,7 +52,7 @@ async def _send(app, method, path, headers=(), body=b""):
         if body_sent:
             return {"type": "http.disconnect"}
         body_sent = True
-        return {"type": "http.request", "body": body, "more_body": False}
+        return {"type": "http.request", "body": b"", "more_body": False}
 
     async def send(message):
         messages.append(message)
@@ -69,7 +67,7 @@ async def _send(app, method, path, headers=(), body=b""):
         "raw_path": path.encode(),
         "query_string": b"",
         "root_path": "",
-        "headers": [(b"host", b"vault-mcp.example.com"), *headers],
+        "headers": [(b"host", b"vault-mcp.example.com")],
         "client": ("203.0.113.9", 40000),
         "server": ("vault-mcp.example.com", 443),
     }
@@ -185,54 +183,3 @@ def test_a_crash_tells_the_client_only_the_tool_name(monkeypatch):
     monkeypatch.setattr(sys.modules["vault_server"].VAULT, "read_note", crash)
     error = _client_error("read_note", {"path": "x"})
     assert error == "Error executing tool read_note"
-
-
-@pytest.fixture
-def post_signed_in(tmp_path, monkeypatch, caplog):
-    """POSTs a body to `/mcp` of a server whose OAuth check passes every request."""
-    previous = sys.modules.get("vault_server")
-    server = _import_server(monkeypatch, tmp_path, hosts="vault-mcp.example.com")
-    app = server.build_app()
-    monkeypatch.setattr(
-        server, "OAUTH", types.SimpleNamespace(challenge=lambda authorization: None)
-    )
-    caplog.set_level("WARNING", logger=server.__name__)
-    headers = [
-        (b"authorization", b"Bearer not-a-real-token"),
-        (b"accept", b"application/json, text/event-stream"),
-        (b"content-type", b"application/json"),
-    ]
-
-    def post(body):
-        async def in_lifespan():
-            async with server.mcp.session_manager.run():
-                return await _send(app, "POST", "/mcp", headers, body)
-
-        return asyncio.run(in_lifespan())
-
-    yield post
-    sys.modules.pop("vault_server", None)
-    if previous is not None:
-        sys.modules["vault_server"] = previous
-
-
-def _logged_400s(caplog):
-    return [r.getMessage() for r in caplog.records if r.getMessage().startswith("400 ")]
-
-
-def test_a_400_logs_the_transport_headers_and_method_but_not_the_token(
-    post_signed_in, caplog
-):
-    status, _ = post_signed_in(
-        json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).encode()
-    )
-    assert (status, _logged_400s(caplog)) == (
-        400,
-        [
-            "400 for POST /mcp: session id absent, method 'tools/list', "
-            "accept 'application/json, text/event-stream', "
-            "content-type 'application/json', mcp-protocol-version ''; "
-            "server said 'Bad Request: Missing session ID'"
-        ],
-    )
-    assert "not-a-real-token" not in caplog.text

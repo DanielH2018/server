@@ -1,9 +1,7 @@
 # vault-mcp — the Obsidian vault as plain markdown, for Claude's vault connector
 
-See repo-root `CLAUDE.md` for shared conventions.
-
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=vault-mcp` gates the rollout
 - **Images:** `ghcr.io/danielh2018/vault-mcp` (built here), `ghcr.io/vrtmrz/livesync-cli`
   (`vault_mcp_k8s_livesync_cli_image`)
@@ -56,9 +54,15 @@ See repo-root `CLAUDE.md` for shared conventions.
   `append_to_note`, `replace_section` and `move_note`
   (`k8s/roles/vault-mcp/files/vault_server.py`). Each tool is a plain `def`, and
   the MCP SDK runs each sync tool in a worker thread. An `async` tool runs on the event loop,
-  where a full-vault walk would stall `/health` past its readiness probe's 1s timeout. The
-  image builds from
-  `templates/Dockerfile.j2` and runs `files/vault_server.py` as `app.py`.
+  where a full-vault walk would stall `/health` past its readiness probe's 1s timeout.
+- **The image holds packages alone, and the code is a ConfigMap.** `templates/Dockerfile.j2`
+  holds the base and the pip packages.
+  `k8s/roles/vault-mcp/builder.py:script_configmap` ships `vault_server.py` and each module it
+  imports as `vault-mcp-script`, mounted at `/app`, two of them from `k8s/roles/homelab-mcp/files/`.
+  A code edit builds no image: it moves the restart checksum, which rolls the pod. A new pip package
+  goes in the Dockerfile and in the builder's `image_packages`, and the render fails on an import that
+  neither holds
+  (`scripts/lib/tests/script_census/test_import_closure.py::test_an_import_that_would_not_ship_is_refused`).
 - **`k8s/roles/vault-mcp/files/vault_notes.py:Vault` owns what Claude may not see.** A path
   segment that starts with `.` is hidden at any depth, whatever the list says. Each
   `k8s/roles/vault-mcp/defaults/main.yml:vault_mcp_exclude_paths` entry hides its folder by
@@ -67,7 +71,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   `NoteNotFound` as a missing one, and no walk follows a symlink. Every tool reads through
   `Vault`, so a tool that read `/vault` directly would skip the rule.
 - **`NoteNotFound` and `WriteRefused` are the only vault exceptions whose message the client reads.**
-  `k8s/roles/homelab-mcp/files/refusing_server.py:RefusingServer`, which this image carries,
+  `k8s/roles/homelab-mcp/files/refusing_server.py:RefusingServer`, which this pod mounts,
   reports those two types. Any other exception gives the client the tool's name alone and logs
   a traceback, so a new kind of refusal raises one of the two.
 - **Two writes add text, two change it, and the daemon pushes each to every device.**
@@ -101,13 +105,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   `exp`, `nbf` and `iat`, allowing 60 seconds of clock skew. Last, it checks that the token's
   `sub` equals `k8s/roles/vault-mcp/defaults/main.yml:vault_mcp_operator_sub`, the operator's
   Authelia `sub`. That pin backs up Authelia's `vault_mcp` authorization policy: a policy edit
-  that admitted another user still leaves that user's token refused. A refused `sub` logs one
-  "sub mismatch" warning that names the presented `sub` by length and hash only. The `sub` is
-  Authelia's opaque per-user ID (`user_opaque_identifier`), not the username, and a wrong pin
-  answers every request with 401. Any error during the check refuses the token. A request without a valid token gets 401 with the `WWW-Authenticate` challenge
-  that names the protected-resource metadata, which the app serves at
-  `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-protected-resource`.
-  The challenge carries `error="invalid_token"` only when the request sent a bearer token.
+  that admitted another user still leaves that user's token refused.
 - **The public route admits only Anthropic's egress, by ADR-0050.** The
   `vault-mcp-anthropic-only` ipAllowList (`k8s/roles/vault-mcp/builder.py:anthropic_allowlist`) admits
   `k8s/roles/vault-mcp/defaults/main.yml:vault_mcp_connector_sources`, Anthropic's published
@@ -121,14 +119,6 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **Only a GET of `/health`, `/health/jwks` or either metadata path passes without a token.**
   The match is exact, so `/health/`, `/HEALTH` and `/health/../mcp` get the 401 too.
   `k8s/roles/vault-mcp/tests/test_vault_server.py` drives the real ASGI app over these paths.
-- **To cut claude.ai off for good, rotate `authelia_oidc_hmac_secret`
-  (`docs/deploy/secret-rotation.md`).** Every refresh token then stops verifying. Setting
-  `authelia_k8s_vault_mcp_client: false` in `k8s/roles/authelia/defaults/main.yml` only
-  suspends the grants: they work again when the switch is turned back on within their 7d idle
-  lifespan. Either way, an access token already issued stays valid for up to its 1h lifespan,
-  because this server checks tokens offline against the JWKS and does not introspect. Without
-  either, a connector that keeps refreshing never signs in again
-  (`k8s/roles/authelia/CLAUDE.md`).
 - **`k8s/vars.yml:vault_mcp_connector_url` is the one copy of the connector URL.** It is the
   metadata's `resource`, the `aud` every token must hold, and the Authelia client's only
   `audience`. claude.ai sends it as the RFC 8707 `resource`, and Authelia grants only an
@@ -148,12 +138,6 @@ See repo-root `CLAUDE.md` for shared conventions.
   the last fetched keys and never waits on Authelia, so an outage leaves `/health` and request
   latency alone. A failed fetch keeps the old keys. The log names an unknown `kid` by length
   and hash only, because a caller writes it.
-- **An authenticated request answered 400 logs one warning.** The warning names whether the
-  request sent `Mcp-Session-Id`, its `Accept`, `Content-Type` and `MCP-Protocol-Version`, its
-  JSON-RPC method and the first line of the MCP SDK's reason. It never logs the body or the
-  token (`k8s/roles/vault-mcp/files/vault_server.py:_LogBadRequests`). The SDK answers a
-  non-`initialize` POST without `Mcp-Session-Id` with 400 "Missing session ID"
-  (`k8s/roles/vault-mcp/tests/test_vault_server.py::test_a_400_logs_the_transport_headers_and_method_but_not_the_token`).
 - **The server refuses to start without `VAULT_MCP_RESOURCE_URL`, `VAULT_MCP_ISSUER`,
   `VAULT_MCP_JWKS_URL` or `VAULT_MCP_OPERATOR_SUB`**, because no token could pass.
 - **A daemon that keeps exiting takes the MCP server out of its Service, on purpose.** A pod is
@@ -179,15 +163,6 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **The connector signs in as a public client, with no secret.** The operator
   ruled so (`k8s/roles/authelia/CLAUDE.md`, *OIDC clients*).
   To add the connector on claude.ai, give the Client ID `vault-mcp` and leave the secret blank.
-  The consent click is then the guard against an attacker-started sign-in, because PKCE
-  protects only a flow the real client started. The pinned operator `sub` refuses another
-  user's token at the vault. Approvals are not limited to known networks, because
-  Authelia sees every approval through Cloudflare as the home's public address.
-- **The route takes no static bearer token.** A client that sends one gets 401 and signs
-  in through OAuth.
-- **A secret inside a structured file is inserted by code that escapes it.** Flux pastes a
-  value's raw text, so the `write-settings` init container builds `settings.json` with
-  `JSON.stringify`.
 - **The daemon restarts until netpol-baseline applies.** netpol-baseline applies after every
   other tag, so on first start the pod runs before its fence exists. It failed initial
   replication three times, then synced.

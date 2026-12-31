@@ -68,20 +68,6 @@ groups:
             limit, or Cloudflare gave no number. R2 has no cap. The log says which: `kubectl -n
             homelab logs deploy/monitor-bridge | grep 'DOWN r2_usage '`.
           runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
-      - alert: R2EtcdLockNotHolding
-        expr: homelab_check_success{job="monitor-bridge", check="r2_etcd_lock"} == 0
-        for: 10m
-        labels:
-          severity: warning
-          service: r2
-          requires: wan
-        annotations:
-          summary: "r2: the lock rule over etcd-snapshots/ departs from ADR-0041."
-          description: >-
-            R2 deleted a canary under etcd-snapshots/ inside the lock's 7 days, kept one past
-            them, or refused the canary. The monitor-bridge log names which:
-            `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN r2_etcd_lock '`.
-          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
       - alert: CloudflareIPRangesDrifted
         expr: homelab_check_success{job="monitor-bridge", check="cloudflare_ips_drift"} == 0
         for: 10m
@@ -336,7 +322,7 @@ groups:
             Home Assistant answers its scrape, but input_datetime.ha_heartbeat, which its
             automation stamps every minute, is over 5 minutes old or missing. Read
             automation.ha_heartbeat's state and Home Assistant's log.
-      # The builder runs on daniel-box every 2 minutes and publishes both series through that
+      # The builder runs on daniel-box every minute and publishes both series through that
       # node exporter. A failed fetch writes nothing, so a dead timer, a missing token and a fetch
       # that keeps failing all age the fetch stamp. The unbuilt stamp is the committer time of the
       # oldest unbuilt commit and 0 when caught up. In each unbuilt case the builder exits 0, so no

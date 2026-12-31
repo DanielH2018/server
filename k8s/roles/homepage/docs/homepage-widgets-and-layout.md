@@ -2,53 +2,16 @@
 
 Homepage is the dashboard: a `Services` column of tiles with live stats beside a calendar with link
 tiles under it. The files under `k8s/roles/homepage/templates/config/` define it, and Flux applies
-a merged change. This page says what to check when you change a tile, how the layout works and what
-each widget reads.
+a merged change. This page says how the layout works, what each widget reads, and why the rules hold.
 
-`k8s/roles/homepage/CLAUDE.md` holds the rules for editing the role.
+`k8s/roles/homepage/CLAUDE.md` holds the rules for editing the role. Most mistakes render, deploy and
+leave the pod 1/1, so look at the page after a change.
 
-## Rules for a config edit
-
-Most mistakes here render, deploy and leave the pod 1/1. Look at the page after a change.
-
-- **A widget's credential goes in `key:`, never in `url:`.** Each widget's `proxy.js` logs the full
-  request URL on any non-2xx answer, so a credential in a query string reaches the pod log and Loki
-  when the target is down. ENFORCED by
-  `tests/services/homepage/test_homepage_widget_urls_carry_no_credentials.py`.
-- **`kubernetes.yaml.j2` keeps `ingress: false`.** `mode: cluster` turns Ingress discovery on unless
-  the file says otherwise: upstream's `ingress-list.js` reads a missing `ingress` key as true. The
-  role's ClusterRole grants no such read, so each page load would log an RBAC denial that buries
-  real widget errors. The cluster routes with `IngressRoute` objects and has no `Ingress` object, so
-  a grant would list nothing. No test holds the two halves together.
-- **A widget that calls a ClusterIP needs `homepage_widget: true` on the target's entry.** The
-  namespace baseline admits Traefik and Prometheus, so the call is denied by default and the tile
-  fails as a widget-proxy error. The key adds homepage to the target's fence, so a widget also
-  deploys that fence. `homepage_widget_url` builds a URL only for an entry that carries the key
-  (`scripts/renderer/template_filters/homepage_tiles.py`), ENFORCED by
-  `tests/services/homepage/test_homepage_tiles_filter.py`. The Headlamp, Pi-hole, qBittorrent,
-  Lidarr, Radarr and Sonarr widgets are the exceptions: they read Prometheus, whose fence names
-  homepage (`k8s/roles/netpol-baseline/builder.py:prometheus_callers`).
-- **A layout entry matches a group by NAME.** `layout:` in `settings.yaml.j2` and the group headings
-  in `services.yaml.j2` must agree. A layout key that names no group does nothing. A group with no
-  layout key renders below every laid-out group, one column wide. Neither logs an error.
-- **`fields:` picks a widget's blocks, and Homepage drops an unknown name silently.** The valid
-  names are the `label="<type>.<name>"` list in `src/widgets/<type>/component.jsx` upstream, not the
-  labels the tile shows. Some tiles take their blocks from elsewhere; see *Stat blocks*.
-- **A tile's `href` comes from the entry's `hostname`** through `homepage_href`. The tiles stay
-  hand-placed, because their order is part of the measured layout.
-- **The tile list is CURATED, not a list of what is routed.** Nine routed link tiles are absent
-  because the operator does not want them. Do not add them by comparing `services.yaml.j2` with
-  `containers_list`. `livesync` is absent for another reason: it has no IngressRoute.
-- **The Longhorn widget is configured across TWO files.** `providers.longhorn.url` in
-  `settings.yaml.j2` holds the connection, and `widgets.yaml.j2` holds only the display options. A
-  `url:` written beside those options is ignored: the pod logs `<longhorn> Missing Longhorn URL` on
-  every refresh and the tile renders empty.
-
-### Block headings are renamed in CSS
+## Block headings are renamed in CSS
 
 Config cannot change a block's heading. `block.jsx` renders `t(label)`, a lookup in a translation
 file baked into the image. `custom.css.j2` hides the original text and writes the replacement as
-`::after` content, for Speedtest, Karakeep and UPS.
+`::after` content, for Speedtest and UPS.
 
 - The rules match a tile by `href`, so a reorder cannot mislabel one.
 - The block index within a tile is positional and must agree with the widget's `fields:` order.
@@ -188,9 +151,9 @@ Some tiles take their blocks from somewhere other than `fields:`:
   `defaults/main.yml`. Edit both files together.
 - **Karma** has two `customapi` widgets under `widgets:`, one per severity, because a widget makes
   one request.
-
-The Karakeep widget has no count of unarchived bookmarks. It offers `bookmarks` and `archived`, and
-no widget type here can subtract.
+- **Karakeep** is a `customapi` widget that counts the entries of one page of
+  `/api/v1/bookmarks?archived=false`, because Karakeep's own widget has no unarchived count. A page
+  holds at most 100, so the tile reads 100 for any higher count.
 
 ## What each widget reads
 
@@ -240,11 +203,11 @@ default version 1 mappings use Emby's path prefix, which this Jellyfin answers w
 columns, and the calendar column's `repeat(8, …)` encodes those four rows. A thirteenth tile means
 working both out again and measuring in the browser.
 
-## `custom.js` refreshes every widget each 5 minutes, because four tiles have no timer
+## `custom.js` refreshes every widget each 5 minutes, because three tiles have no timer
 
 In Homepage v2.11.0 a widget fetches on a timer only when its `component.jsx` passes a
-`refreshInterval`. The Karma, Home Assistant and calendar widgets pass one, and so does each tile
-that reads Prometheus. The Karakeep, `FreshRSS`, UPS and Speedtest tiles and the weather do not, and
+`refreshInterval`. The Karakeep, Karma, Home Assistant and calendar widgets pass one, and so does
+each tile that reads Prometheus. The `FreshRSS`, UPS and Speedtest tiles and the weather do not, and
 no config key adds one. They fetch again only when SWR, Homepage's data library, hears `focus` on
 `window` or `visibilitychange` on `document`.
 
@@ -301,3 +264,13 @@ tiles.
   request.
 - **2026-09-10.** A broad `:has(#my-calendar)` selector gave the Services list the calendar's eight
   tracks and a 980px column.
+- **`ingress: false`.** Upstream's `ingress-list.js` reads a missing `ingress` key as true. The role's
+  ClusterRole grants no such read, so each page load would log an RBAC denial that buries real
+  widget errors. The cluster routes with `IngressRoute` objects, so a grant would list nothing.
+- **Group names.** A layout key that names no group does nothing. A group with no layout key renders
+  below every laid-out group, one column wide. Neither logs an error.
+- **`fields:`.** The valid names are the `label="<type>.<name>"` list in
+  `src/widgets/<type>/component.jsx` upstream, not the labels the tile shows. Some tiles take their
+  blocks from elsewhere; see *Stat blocks*.
+- **The Longhorn widget.** With its `url:` in the wrong file, the pod logs `<longhorn> Missing Longhorn
+  URL` on every refresh.

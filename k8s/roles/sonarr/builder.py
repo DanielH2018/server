@@ -5,7 +5,6 @@ from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import digest_job, verify_sa
-from renderer.template_filters.homepage_tiles import netpol_callers
 
 VERIFY_SA = "sonarr-verify"
 
@@ -16,20 +15,9 @@ ROLLOUT_TIMEOUT = "360s"
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
-    entry = ctx["container_item"]
     return {
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
-        # The fence lists sonarr's direct pod-to-ClusterIP callers, from `netpol_from` on its
-        # `k8s/services.yml` entry. Two of them are easy to drop by mistake:
-        # - traefik looks redundant beside the baseline. It keeps this policy's caller set
-        #   whole for a pod that lacks the baseline label, or if the baseline's traefik rule
-        #   is ever port-scoped.
-        # - prowlarr is the reverse direction: its Application Sync POSTs indexer definitions
-        #   into sonarr. Fenced out, sonarr keeps stale indexers and nothing alerts.
-        "networkpolicy.yaml": [
-            edge.networkpolicy(ctx, entry["name"], entry["port"], netpol_callers(entry))
-        ],
         "service.yaml": [service(ctx)],
     }
 

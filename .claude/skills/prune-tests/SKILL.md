@@ -49,7 +49,8 @@ computed by the code under test, an assertion on a private attribute, and an ass
 which internal helper ran.
 
 These signals are narrow on purpose. A grep for `not ... .exists()` matches sandbox checks
-under `tmp_path`, and the suite uses no mock library, so the usual mock signals find nothing.
+under `tmp_path`, and only about eight files import `unittest.mock`, so the usual mock signals
+find little.
 
 ## 2. Classify each candidate
 
@@ -76,7 +77,7 @@ Each rule below overrides step 2. Move the candidate off the list and note which
   refuses a path that would restart both DNS replicas at once. A `# DECIDED:` marker beside
   the subject is the same signal.
 - **A `legacy:` list.** Reconcile deletes those paths on each host, so a test over one tests
-  a mechanism that runs. `hosts/tests/host_config/test_legacy_cache_directories.py` is one.
+  a mechanism that runs. `hosts/lib/tests/host_baselines/test_claude_code_on_daniel_box.py` holds one.
 - **A sharded module.** `scripts/renderer/tests/bundle/test_renderer_determinism_0.py` and its
   numbered siblings split one workload across workers.
 - **An environment skip.** A skip on a missing binary, on root or on systemd is deliberate.

@@ -45,9 +45,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     if ansible_bool(ctx["authelia_k8s_redis_sessions"]):
         files |= {
             "deployment-redis.yaml": [redis_deployment(ctx)],
-            # The fence ships with the role, not with netpol-baseline: the portal exits
-            # without its session store, so a deploy of this role must carry the policy.
-            "networkpolicy-redis.yaml": [redis_networkpolicy(ctx)],
             "redis-secret.yaml": [redis_secret(ctx)],
             "service-redis.yaml": [edge.service(ctx, "authelia-redis", REDIS_PORT)],
         }
@@ -419,24 +416,6 @@ def redis_secret(ctx: Context) -> Manifest:
     return opaque_secret(
         ctx, "authelia-redis", {"REDISCLI_AUTH": password, "redis.conf": conf}
     )
-
-
-def redis_networkpolicy(ctx: Context) -> Manifest:
-    """The session store's caller fence, from the `netpol_fences` item on the role's entry.
-
-    The item's `role_owned: true` keeps netpol-baseline from rendering a second copy. The
-    crowdsec agent shares the portal's pod, so it arrives as `app: authelia` too.
-
-    Raises:
-        StopIteration: The entry holds no item for `authelia-redis`, which fails the render
-            where a default would ship no policy.
-    """
-    fence = next(
-        item
-        for item in ctx["container_item"]["netpol_fences"]
-        if item["app"] == "authelia-redis"
-    )
-    return edge.networkpolicy(ctx, fence["app"], fence["port"], fence["from"])
 
 
 def forwardauth_middlewares(ctx: Context) -> list[Manifest]:

@@ -65,6 +65,54 @@ def test_a_prose_mention_is_not_an_invocation(tmp_path, caller, text):
     assert sc.classify(tmp_path, scripts)["lonely.py"][0] == "adhoc"
 
 
+@pytest.mark.parametrize(
+    ("caller", "text", "kind"),
+    [
+        pytest.param(
+            "hosts/components/c/templates/x.service.j2",
+            "ExecStart=/usr/bin/flock /run/x \\\n  /srv/scripts/tool.sh\n",
+            "scheduled",
+            id="template-unit-with-a-continued-exec-line",
+        ),
+        pytest.param(
+            "hosts/components/c/templates/x@.service.j2",
+            "ExecStart=/srv/scripts/tool.sh %i\n",
+            "gate",
+            id="unit-started-on-demand",
+        ),
+        pytest.param(
+            "hosts/components/c/files/run.py",
+            'ARGV = ["python", "scripts/tool.sh"]\n',
+            "gate",
+            id="component-program",
+        ),
+        pytest.param(
+            "hosts/components/c/templates/w.sh.j2",
+            "launcher={{ clone_dir }}/scripts/tool.sh\n",
+            "gate",
+            id="assigned-path",
+        ),
+        pytest.param(
+            "hosts/components/c/component.yml",
+            "files:\n  - {shared: tool.sh, dst: /x}\nenable:\n  x.timer: {}\n",
+            "scheduled",
+            id="shipped-by-a-component-with-a-timer",
+        ),
+        pytest.param(
+            "k8s/roles/r/files/x.py",
+            'SAMPLE = "scripts/gone/tool.sh"\n',
+            "adhoc",
+            id="path-that-is-no-file",
+        ),
+    ],
+)
+def test_what_reaches_a_script(tmp_path, caller, text, kind):
+    scripts = tmp_path / "scripts"
+    _write(scripts / "tool.sh", "# Summary.\n")
+    _write(tmp_path / caller, text)
+    assert sc.classify(tmp_path, scripts)["tool.sh"][0] == kind
+
+
 def test_the_live_tree_classifies_the_names_we_already_know(live_verdicts):
     """A derivation that quietly narrows reads exactly like one that works.
 
@@ -78,12 +126,9 @@ def test_the_live_tree_classifies_the_names_we_already_know(live_verdicts):
         "render_templates.py": "gate",
         "validate_ha_config.py": "gate",
         "grafana_dashboard_uids.py": "gate",
-        # 'scheduled' outranks 'gate' in _PRECEDENCE; the Loki route witness's timer invokes
-        # `probe.py loki-labels`.
-        "probe.py": "scheduled",
+        "probe.py": "gate",
         "docs_provenance.py": "library",
         "core.py": "library",
-        "etcd_restore_drill.sh": "adhoc",  # a package ships it, and its cron names a full path
     }
     assert {name: verdicts[name][0] for name in expected} == expected
 
@@ -154,7 +199,7 @@ def test_every_exit_code_link_lands_on_a_heading_of_the_page(live_verdicts):
 
 def test_an_imported_module_is_counted_and_gets_no_row(tmp_path):
     _write(tmp_path / "tool.py", '"""Run me."""\n')
-    _write(tmp_path / "helper.py", '"""Import me."""\n\nUsage::\n\n    helper\n')
+    _write(tmp_path / "helper.py", '"""Import me."""\n')
     verdicts = {"helper.py": ("library", "imported by tool.py")}
     page = g.render_markdown(g.build_rows(tmp_path, tmp_path.parent, verdicts))
     assert "tool.py` |" in page

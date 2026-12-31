@@ -26,7 +26,7 @@ from _helpers import rotate_secret
 from _jobs_layout import crowdsec_pod
 from _role_copy import env_of, manifest_docs, only_job, render_role, render_role_copy
 from lib.repo_paths import K8S_ROLES
-from lib.tag_kinds import DEFERRED, VERIFY
+from lib.tag_kinds import VERIFY
 
 TAG = "crowdsec"
 PI = "10.0.0.139"
@@ -270,7 +270,7 @@ def _policy(name: str) -> dict:
     rendered = render_role("netpol-baseline")
     (policy,) = [
         doc
-        for doc in manifest_docs({**rendered.files, **rendered.kinds[DEFERRED]})
+        for doc in manifest_docs(rendered.files)
         if doc["kind"] == "NetworkPolicy" and doc["metadata"]["name"] == name
     ]
     return policy

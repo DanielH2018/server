@@ -52,7 +52,7 @@ understand.
 Three owners already stood in front of GitHub. `ghread` reads for a session's shell, and
 claude-guard's `ghread-route` rule denies the bare `gh` form of each read and names `ghread`.
 `scripts/lib/gh.py` runs `gh` for the repo's Python tools, and the `git-and-gh-go-through-lib`
-census row refuses a bare call elsewhere. `hosts/lib/host_lib.py:github_get` is the one REST request
+census row refuses a bare call elsewhere. `hosts/lib/github_rest.py:github_get` is the one REST request
 shape.
 
 ## Decision

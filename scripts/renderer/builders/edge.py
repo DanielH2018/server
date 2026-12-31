@@ -3,7 +3,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from renderer.builders.role import Context, Manifest
+from renderer.builders.isolation import Context, Manifest
 
 # RFC 1918, carrier-grade NAT and link-local: every range a home network or a cloud's
 # metadata service answers on.

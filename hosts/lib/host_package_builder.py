@@ -3,7 +3,7 @@
 
 The builder half of the host-package pipeline. The design is hosts/components/builder/CLAUDE.md,
 *The builder's run*. `homelab-builder.service` runs this as
-`homelab-builder` every 2 minutes. It stages packages under `staged/` and publishes nothing:
+`homelab-builder` every minute. It stages packages under `staged/` and publishes nothing:
 the signer publishes them. Each run:
 
   1. reads the GitHub token;
@@ -285,7 +285,7 @@ class Builder(RolloutGate):
                 exc.reason, tip, describe(exc, self.token), last, err=True
             )
         except (RuntimeError, OSError) as exc:
-            # Left uncaught this would exit 1 every run, and OnFailure= would page every 2 minutes.
+            # Left uncaught this would exit 1 every run, and OnFailure= would page every minute.
             return self._fail("build", tip, describe(exc, self.token), last, err=True)
         self.state["last_built"] = chosen
         return self._finish("ok", tip, chosen)
@@ -568,7 +568,6 @@ class Builder(RolloutGate):
         if reason == "canary":
             sha = self.state["gate"]["sha"]
             since = float(self.git("show", "-s", "--format=%ct", sha))
-            # monitor-bridge sizes the lag arm's grace by the gate's host.
             host = f',host="{self.state["gate"]["host"]}"'
         elif last != tip:
             chain = self.git("rev-list", "--first-parent", tip).split()

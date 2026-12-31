@@ -3,10 +3,10 @@
 A `generic-device-plugin` DaemonSet that advertises `/dev/dri/renderD128` to the kubelet as
 the extended resource `devic.es/dri`, so jellyfin can request GPU transcoding
 without running privileged
-(`tests/services/media/test_dri_resource_name_agrees.py::test_the_plugin_advertises_the_name_the_consumers_request`). See repo-root `CLAUDE.md` for shared conventions.
+(`tests/services/media/test_dri_resource_name_agrees.py::test_the_plugin_advertises_the_name_the_consumers_request`).
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=dri-device-plugin` gates the rollout
 - **Image:** `ghcr.io/squat/generic-device-plugin` (`dri_device_plugin_k8s_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)

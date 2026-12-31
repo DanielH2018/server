@@ -79,7 +79,7 @@ def test_a_waiter_that_loses_the_turn_host_goes_on_without_the_turn(landing, cap
     assert order.count("try_turn") == 1
     assert order[-1] == "merge"
     assert "release_turn" not in order
-    assert ln.ledger.turn_wait == ln.opts.merge_poll
+    assert ln.ledger.turn_wait == ln.opts.turn_poll
     out = capsys.readouterr().out
     assert out.count("a landing that ranks before this one in the line goes first") == 1
     assert "(ssh daniel-box: no route); going on without a turn" in out
@@ -128,7 +128,7 @@ def test_a_draft_the_holder_found_conflicting_ends_merge_conflict(
     # It merges nothing, holds no turn and leaves its place.
     assert call_order(calls) == calls_made
     assert line_calls(calls)[-1] == ("leave", "999")
-    assert ln.ledger.turn_wait == ln.opts.merge_poll
+    assert ln.ledger.turn_wait == ln.opts.turn_poll
 
 
 def test_a_draft_merged_by_the_holder_that_frees_the_turn_gives_it_straight_back(
@@ -174,8 +174,9 @@ def test_a_line_that_fails_leaves_the_landing_waiting_for_the_turn(landing, caps
     )
     land_in_turn(ln)
     assert call_order(calls)[-2:] == ["merge", "release_turn"]
-    # One failure ends the landing's use of the line, so it is reported once.
-    assert line_calls(calls) == [("join", "999", HEAD, "")]
+    # One failure ends the wait's use of the line, so it is reported once. The read after the
+    # turn is the second look for drafts that joined.
+    assert line_calls(calls) == [("join", "999", HEAD, ""), ("waiting", "120")]
     out = capsys.readouterr().out
     assert out.count("(no route); waiting for the turn without it") == 1
 
@@ -356,7 +357,7 @@ def test_a_pr_merged_while_it_stood_in_line_is_not_merged_again(
     turns = ["try_turn", "try_turn", "release_turn"]
     assert call_order(calls) == [*before_the_turn, *turns]
     assert (
-        "merged after 30s, 30s of it waiting for the landing turn"
+        "merged after 10s, 10s of it waiting for the landing turn"
         in capsys.readouterr().out
     )
 

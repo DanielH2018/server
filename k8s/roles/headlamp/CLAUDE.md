@@ -2,10 +2,9 @@
 
 Headlamp, browsing the cluster with the built-in `view` ClusterRole plus a handful of CRD
 groups it doesn't cover (`k8s/roles/headlamp/defaults/main.yml:headlamp_k8s_crd_api_groups`).
-See repo-root `CLAUDE.md`.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=headlamp` gates the rollout
 - **Images:** `ghcr.io/headlamp-k8s/headlamp` (`headlamp_k8s_image`), `alpine`
   (`k8s_alpine_image`)
@@ -79,16 +78,16 @@ A login stands on three live pieces: the API server's trust in Authelia
   optional `asset_prefix`). Flux is the one entry; its writes fail as Forbidden by design. A
   bad digest or an unreachable GitHub fails the pod rather than starting a plugin-less dashboard.
 
-## Flux applies the role with a negative self-test
+## Flux applies the role, and the shared network check proves its fence
 
 - Flux applies the role (its entry is in `k8s/services.yml`). Renovate may automerge its image
   bumps (`k8s_autodeploy: true`): it is a stateless RollingUpdate Deployment with a
   readinessProbe and a digest-pinned image.
-- The `headlamp-verify` Job, `k8s/roles/headlamp/builder.py:verify`, is a **negative** self-test: it must FAIL to
-  reach headlamp from a non-traefik pod, proving the builder's `networkpolicy.yaml` fences it.
+- The fence admits Traefik alone: it is `netpol_from` on the entry, which the renderer ships with
+  the role. A row of `k8s/roles/netpol-baseline/defaults/main.yml:netpol_baseline_probe_targets`
+  proves that an unlisted pod is refused, at each run of `netpol-baseline-verify`. A change to
+  headlamp alone does not run that Job.
 - **The pod reaches the Kubernetes API, DNS and the internet, and no other private address**,
   through the `headlamp-egress` policy
   (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
-  The internet carries the public OIDC issuer and the plugin download. The policy has a file of
-  its own, `networkpolicy-egress.yaml`, so a change to it does not rerun `headlamp-verify`.
-- `k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md`, *The negative self-test*, has the rest.
+  The internet carries the public OIDC issuer and the plugin download.

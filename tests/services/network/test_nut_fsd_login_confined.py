@@ -4,26 +4,25 @@
 armed node. The in-cluster nut role's own upsmon and the hosts' secondaries (`nut-secondary`) need
 it. Anything that only reads the UPS takes the read-only `nut_ha_password` login instead.
 
-The census renders every role and host component with the password set to a sentinel and
-counts the renders that carry it, so a template aliasing the secret through a second variable
+The census reads the render of every role and host component with the password set to its stub, and
+counts the renders that carry the stub, so a template aliasing the secret through a second variable
 is caught where a scan of template source would miss it. Beside each plane's manifest
-and config templates it renders every `*.sh.j2` and every k8s `Dockerfile*.j2`, the two
-classes `_k8s_render.render_texts` skips.
+and config templates it reads every `*.sh.j2` and every k8s `Dockerfile*.j2`, the two
+classes `_k8s_render.rendered_texts` skips.
 
 Run: uv run pytest tests/services/network/test_nut_fsd_login_confined.py
 """
 
 import pytest
-from _k8s_render import render_build_texts
-from _k8s_render import render_texts as k8s_render_texts
-from _setup_render import render_setup_texts
+from _k8s_render import rendered_build_texts, rendered_texts
+from _setup_render import COMPONENTS, render_setup_texts
 from lib.repo_paths import K8S_ROLES
-from validate.render_lib.setup_plane import COMPONENTS
+from renderer.shadow_diff import stub_vars
 from _shell_render import render_shell_texts
 
 SHUTDOWN_CHAIN = frozenset({"k8s/nut", "components/nut-secondary"})
-# Distinctive enough that no template renders it by accident.
-SENTINEL = "nut-monitor-password-sentinel-3183"
+# The value the shared k8s render already carries, so only the host planes render again.
+STUB = str(stub_vars()["nut_monitor_password"])
 
 
 def _roles_naming_the_login() -> set[str]:
@@ -43,10 +42,10 @@ def _roles_naming_the_login() -> set[str]:
 
 def _roles_rendering_the_login() -> set[str]:
     """Every role whose render carries the primary login's VALUE, so an alias is counted."""
-    overrides = {"nut_monitor_password": SENTINEL}
+    overrides = {"nut_monitor_password": STUB}
     planes = (
-        ("k8s", k8s_render_texts(overrides)),
-        ("k8s", render_build_texts(overrides)),
+        ("k8s", rendered_texts()),
+        ("k8s", rendered_build_texts()),
         ("components", render_setup_texts(overrides)),
     )
     rows = [
@@ -57,7 +56,7 @@ def _roles_rendering_the_login() -> set[str]:
         (f"{plane}/{role}", text)
         for plane, role, _, text in render_shell_texts(overrides)
     ]
-    return {role for role, text in rows if SENTINEL in text}
+    return {role for role, text in rows if STUB in text}
 
 
 @pytest.fixture(scope="module")
@@ -74,9 +73,9 @@ def test_an_alias_of_the_login_reaches_a_k8s_shell_render(tmp_path):
     )
     script = role / "templates" / "probe.sh.j2"
     script.write_text("#!/bin/bash\nupsc -p '{{ upsmon_secret }}'\n")
-    texts = render_shell_texts({"nut_monitor_password": SENTINEL}, [script])
+    texts = render_shell_texts({"nut_monitor_password": STUB}, [script])
     assert texts == (
-        ("k8s", "aliasing_role", "probe.sh.j2", f"#!/bin/bash\nupsc -p '{SENTINEL}'\n"),
+        ("k8s", "aliasing_role", "probe.sh.j2", f"#!/bin/bash\nupsc -p '{STUB}'\n"),
     )
 
 

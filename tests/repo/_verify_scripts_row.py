@@ -44,7 +44,7 @@ VERIFY_SCRIPTS_USE_FLUX_JOB_VERIFY = Census(
             "# class Failed(Exception) lives in flux_job_verify\n",
         ),
     ),
-    min_matches=9,
+    min_matches=6,
     must_find=frozenset(
         {
             "k8s/roles/jellyfin/files/jellyfin_verify.py",

@@ -15,6 +15,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import _host_packages
 import pytest
 from _reconcile_arms import live_unit
 from _reconcile_host import V1, Node
@@ -58,7 +59,7 @@ SYSCTL_KEYS = {
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi0")
+    return _host_packages.package("daniel-pi0")
 
 
 def _text(package: host_mode.Package, dst: str) -> str:
@@ -93,7 +94,7 @@ def test_the_sshd_settings_sit_in_the_first_drop_in_and_the_match_block_in_the_l
     assert settings["AllowTcpForwarding"] == "no"
     assert "sha1" not in settings["MACs"]
     assert settings["AuthorizedKeysFile"] == ".ssh/authorized_keys"
-    assert len(settings) == 19
+    assert len(settings) == 18
     match = _text(package, f"{SSHD_D}/90-homelab-match.conf")
     assert "    AllowTcpForwarding all\n" in match
 
@@ -116,7 +117,7 @@ def test_sshd_accepts_both_drop_ins_and_widens_forwarding_only_for_the_sys_user(
         timeout=60,
     )
     config = tmp_path / "sshd_config"
-    config.write_text(f"Include {drop_ins}/*.conf\nHostKey {key}\n")
+    config.write_text(f"Include {drop_ins}/*.conf\nHostKey {key}\nTCPKeepAlive no\n")
     user = render_context(None, "daniel-pi0", inventory=REPO_INVENTORY)["sys_user"]
 
     def effective(who: str) -> dict[str, str]:
@@ -138,6 +139,7 @@ def test_sshd_accepts_both_drop_ins_and_widens_forwarding_only_for_the_sys_user(
         return dict(line.split(None, 1) for line in done.stdout.splitlines())
 
     mine, other = effective(user), effective("nobody")
+    assert mine["tcpkeepalive"] == "yes"
     assert mine["passwordauthentication"] == other["passwordauthentication"] == "no"
     assert mine["allowtcpforwarding"] == "yes" and other["allowtcpforwarding"] == "no"
     assert {k for k in mine if mine[k] != other[k]} <= {

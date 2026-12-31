@@ -54,10 +54,6 @@ _NO_READINESS = {
         "airflow-scheduler",
     ): "its Service serves only the health probe, which must still reach it to read the 503",
     (
-        "airflow",
-        "airflow-dag-processor",
-    ): "no Service selects it; liveness is `airflow jobs check`",
-    (
         "crowdsec",
         "crowdsec-jobs",
     ): "sidecar running the crowdsec maintenance jobs; a probe would let a job's fault pull the "
@@ -85,7 +81,6 @@ _NO_READINESS = {
     "probe would log a join attempt every cycle",
     # No Service fronts these; a livenessProbe restarts them and an Alertmanager rule pages.
     ("autofix-bridge", "autofix-bridge"): "no Service; liveness plus AutofixBridgeDown",
-    ("karakeep", "time-tagger"): "no Service; liveness probe covers a hung worker",
     (
         "monitor-bridge",
         "monitor-bridge",

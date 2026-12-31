@@ -4,10 +4,12 @@ Run: uv run pytest scripts/dev/tests/findings/test_findings.py
 """
 
 import re
+import shlex
 
 import pytest
 from _findings_fakes import Fakes, operator_comment, typed
 from dev import findings
+from dev.findings_lib.command_table import SUBCOMMANDS, build_parser
 from dev.findings_lib.gh_calls import ISSUE_LIST_CAP, load_issues
 from dev.findings_lib.cited_refs import cited_paths
 from dev.findings_lib.issue_model import (
@@ -155,12 +157,48 @@ def test_touch_refuses_a_closed_issue(capsys, issue, make_tools):
 
 @pytest.mark.parametrize("outcome", ["refuted", "accepted"])
 def test_close_as_settled_adds_the_label_then_closes_with_the_reason(outcome):
-    edit, close = plan_close(5, outcome=outcome, reason="disabled by design")
+    edit, close = plan_close(
+        5, outcome=outcome, is_open=True, reason="disabled by design"
+    )
     assert edit == ["issue", "edit", "5", "--add-label", outcome]
     assert close[:3] == ["issue", "close", "5"]
     assert close[close.index("--reason") + 1] == "not planned"
     comment = close[close.index("--comment") + 1]
     assert comment == f"{outcome.capitalize()}: disabled by design"
+
+
+def test_settling_a_closed_issue_records_the_reason_in_a_comment(issue, make_tools):
+    """GitHub drops the comment of a close on an issue that is already closed."""
+    closed = issue(5, state="CLOSED")
+    tools, calls = make_tools(Fakes(view=closed))
+    argv = ["close", "5", "--refuted", "--reason", "disabled by design"]
+    assert findings.main(argv, tools) == 0
+    assert calls.gh[-1] == [
+        "issue",
+        "comment",
+        "5",
+        "--body",
+        "Refuted: disabled by design",
+    ]
+
+
+def test_a_fingerprint_two_issues_carry_names_the_open_one_then_the_oldest(issue):
+    def carry(number, state):
+        return typed(issue(number, state=state, fp="0123456789ab"))
+
+    copy, original = carry(2903, "CLOSED"), carry(2902, "CLOSED")
+    assert find_by_fingerprint([copy, original], "0123456789ab") is original
+    reopened = carry(2950, "OPEN")
+    assert find_by_fingerprint([copy, original, reopened], "0123456789ab") is reopened
+
+
+def test_every_example_a_usage_error_prints_parses():
+    """The brackets around an optional argument are notation, so they come off first."""
+    parser = build_parser("")
+    for command in SUBCOMMANDS:
+        if command.example:
+            words = shlex.split(command.example.replace("[", "").replace("]", ""))
+            parser.parse_args(words[words.index("scripts/dev/findings.py") + 1 :])
 
 
 def test_settled_reason_takes_the_newest_ruling_by_createdat_not_list_order(issue):

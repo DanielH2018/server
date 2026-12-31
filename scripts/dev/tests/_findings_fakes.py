@@ -23,7 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from dev.findings_lib.issue_model import DOMAINS, LABELS, Issue, parse_issue
+from dev.findings_lib.issue_model import DOMAINS, LABELS, PR_REPO, Issue, parse_issue
 from dev.fanout_lib.batch_holds import BatchHold
 from dev.findings_lib.boundaries import FindingsTools
 from lib.json_types import JsonValue
@@ -97,7 +97,7 @@ def make_issue(
         "labels": [{"name": n} for n in labels],
         "body": body,
         "createdAt": created,
-        "url": f"https://github.com/o/r/issues/{number}",
+        "url": f"https://github.com/{PR_REPO}/issues/{number}",
         "comments": [
             c if isinstance(c, dict) else operator_comment(c) for c in comments
         ],

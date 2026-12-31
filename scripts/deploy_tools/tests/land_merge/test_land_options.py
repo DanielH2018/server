@@ -39,12 +39,20 @@ def test_a_require_head_that_is_no_full_sha_is_a_usage_error(monkeypatch, value)
     assert exc.value.code == exit_codes.USAGE_ERROR
 
 
-def test_an_abbreviated_flag_is_rejected_rather_than_silently_resolved():
-    """An unknown flag is rejected outright: `--su x` is `land: unknown
-    argument '--su'`. argparse's default abbreviation matching would instead silently
-    resolve `--su` to `--subject` and `--sin` to `--since`."""
+@pytest.mark.parametrize("flag", ["--pr", "--regate"])
+@pytest.mark.parametrize("value", ["", "#7", "seven"])
+def test_a_pr_number_that_is_not_digits_is_a_usage_error(flag, value):
     with pytest.raises(SystemExit) as exc:
-        options.parse_args(["--pr", "7", "--su", "text"], "d")
+        options.parse_args([flag, value], "d")
+    assert exc.value.code == exit_codes.USAGE_ERROR
+
+
+def test_an_abbreviated_flag_is_rejected_rather_than_silently_resolved():
+    """An unknown flag is rejected outright: `--sin x` is `land: unknown
+    argument '--sin'`. argparse's default abbreviation matching would instead silently
+    resolve `--sin` to `--since`."""
+    with pytest.raises(SystemExit) as exc:
+        options.parse_args(["--pr", "7", "--sin", "abc123"], "d")
     assert exc.value.code == 64
 
 

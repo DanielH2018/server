@@ -33,8 +33,7 @@ row of `tests/repo/census_rows/test_census_rows_layout.py` flags one.
 A module that imports `host_lib`, `ci_verdict`, `builder_ci_grade` or `gh_quota` by bare name
 imports `lib.host_modules` first (`from lib import host_modules`, which ruff's
 `allowed-unused-imports` exempts). A module a host package copies (`shared:`)
-ships under the same `lib/` path it has in the checkout and imports dotted, but keeps its own
-insert of `hosts/lib/`, because the package does not ship `lib/host_modules.py`. The
+ships under the same `lib/` path it has in the checkout and imports dotted. The
 `no-sys-path-change-under-scripts` row refuses every other `sys.path` change under `scripts/`,
 test modules included; its `SYS_PATH_WRITERS` allow-list names each one that remains.
 
@@ -118,9 +117,9 @@ Delete a check in the PR that obsoletes it, when either holds:
   `scripts/validate/render_lib/k8s.py`'s OpenAPI validation usually swallow a single-shape
   guard. Name the covering check in the PR body.
 
-`scripts/dev/repo_guards.py --drop-candidates --cited` lists each check file under `tests/`
-that cites an issue or a date and has not failed on master within its window. The list proposes candidates for these two
-tests. It is not a third condition: a check that never fails can still be load-bearing.
+`scripts/dev/ci_failures.py --since <date>` tallies every test module that failed in CI since
+that date. A check it never names is a candidate for these two tests. That is not a third
+condition: a check that never fails can still be load-bearing.
 
 A check that pins a skill's restatement of a tool's enum retires in the PR that makes the tool
 print its own contract. Drop the check's `ENFORCED` citation in the same PR:

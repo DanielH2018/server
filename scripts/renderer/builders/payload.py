@@ -9,7 +9,7 @@ Python script and the shared modules it imports.
 """
 
 import base64
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from pathlib import Path
 
 from lib.import_closure import closure
@@ -83,6 +83,7 @@ def role_scripts(
     *,
     role: str | None = None,
     roots: Sequence[Path] = (JOB_FILES,),
+    image_packages: Collection[str] = (),
 ) -> dict[str, str]:
     """A role's Python script and every module it imports, each under the path it mounts at.
 
@@ -96,12 +97,16 @@ def role_scripts(
         role: The role holding the script. None for the rendering role.
         roots: Where a module that is not beside the script may come from. The default is the
             renderer's own directory of modules a pod script may share, each flat beside it.
+        image_packages: The top-level packages the pod's image installs, such as `flask`.
 
     Raises:
         lib.import_closure.UnresolvedImport: The script imports a module that would not ship.
     """
     script = role_file_path(Path(ctx["role_path"]), path, role)
-    return {name: file.read_text() for name, file in closure(script, roots).items()}
+    return {
+        name: file.read_text()
+        for name, file in closure(script, roots, image_packages).items()
+    }
 
 
 def flat_key(path: str) -> str:

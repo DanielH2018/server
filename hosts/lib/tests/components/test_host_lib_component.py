@@ -14,6 +14,7 @@ import ast
 from collections.abc import Mapping
 from pathlib import PurePosixPath
 
+import _host_packages
 import pytest
 from _checkout_package import render_daniel_box
 from _reconcile_size import imported_modules
@@ -21,12 +22,12 @@ from _reconcile_size import imported_modules
 from lib import yaml_fast
 from lib.json_types import as_object, as_object_list
 from lib.repo_paths import REPO
-from renderer.renderer_lib import host as host_mode
 
 HOSTS_LIB_MODULES = frozenset(p.stem for p in (REPO / "hosts" / "lib").glob("*.py"))
 SHARED_DIR = PurePosixPath("/usr/lib/homelab")
-SHARED_MODULES = frozenset(
-    str(entry["lib"])
+# Each file `host-lib` installs, relative to SHARED_DIR.
+SHARED_FILES = frozenset(
+    PurePosixPath(str(entry["dst"])).relative_to(SHARED_DIR)
     for entry in as_object_list(
         as_object(
             yaml_fast.safe_load(
@@ -37,6 +38,10 @@ SHARED_MODULES = frozenset(
         "files",
     )
 )
+SHARED_MODULES = frozenset(path.name for path in SHARED_FILES)
+MODULES = HOSTS_LIB_MODULES | {
+    ".".join(path.with_suffix("").parts) for path in SHARED_FILES
+}
 # Each directory that keeps its own copy of the shared modules, and why.
 KEPT_COPIES = {
     PurePosixPath("/usr/lib/homelab/deploy-ui"): (
@@ -48,10 +53,13 @@ Files = Mapping[str, tuple[bytes, int]]
 
 
 def _imported(body: bytes) -> set[str]:
-    """The modules in `hosts/lib/` that `body` imports."""
-    return {name.split(".")[0] for name in imported_modules(body.decode())} & (
-        HOSTS_LIB_MODULES
-    )
+    """The modules in `hosts/lib/` or `host-lib` that `body` imports, by dotted name."""
+    names = imported_modules(body.decode())
+    return (names | {name.split(".")[0] for name in names}) & MODULES
+
+
+def _module_file(module: str) -> str:
+    return module.replace(".", "/") + ".py"
 
 
 def _python(files: Files) -> dict[str, bytes]:
@@ -59,7 +67,7 @@ def _python(files: Files) -> dict[str, bytes]:
 
 
 def unresolved(files: Files) -> set[tuple[str, str]]:
-    """Each (shipped `.py`, `hosts/lib/` module it imports) the package installs nowhere it looks.
+    """Each (shipped `.py`, module of ours it imports) the package installs nowhere it looks.
 
     A module in a sub-package resolves through its entry script's directory, so every ancestor
     directory counts, as does /usr/lib/homelab.
@@ -68,7 +76,7 @@ def unresolved(files: Files) -> set[tuple[str, str]]:
     for dst, body in _python(files).items():
         dirs = {*PurePosixPath(dst).parents, SHARED_DIR}
         for module in _imported(body):
-            if not {str(d / f"{module}.py") for d in dirs} & files.keys():
+            if not {str(d / _module_file(module)) for d in dirs} & files.keys():
                 found.add((dst, module))
     return found
 
@@ -101,8 +109,8 @@ def without_append(files: Files) -> set[str]:
         shared_only = {
             module
             for module in _imported(body)
-            if str(own / f"{module}.py") not in files
-            and str(SHARED_DIR / f"{module}.py") in files
+            if str(own / _module_file(module)) not in files
+            and str(SHARED_DIR / _module_file(module)) in files
         }
         if shared_only and not _appends_shared_dir(body):
             found.add(dst)
@@ -110,13 +118,14 @@ def without_append(files: Files) -> set[str]:
 
 
 def stray_copies(files: Files) -> set[str]:
-    """Each installed copy of a `host-lib` module outside /usr/lib/homelab and `KEPT_COPIES`."""
-    allowed = {SHARED_DIR, *KEPT_COPIES}
+    """Each installed copy of a `host-lib` module outside its own place and `KEPT_COPIES`."""
+    installed = {SHARED_DIR / path for path in SHARED_FILES}
     return {
         dst
         for dst in files
         if PurePosixPath(dst).name in SHARED_MODULES
-        and PurePosixPath(dst).parent not in allowed
+        and PurePosixPath(dst) not in installed
+        and PurePosixPath(dst).parent not in KEPT_COPIES
     }
 
 
@@ -134,7 +143,7 @@ def repeated_modules(files: Files) -> set[str]:
     "host", ["daniel-box", "daniel-server", "daniel-pi0", "daniel-pi5"]
 )
 def test_each_host_package_ships_what_its_scripts_import_is_clean(host):
-    files = host_mode.render_host(host).files
+    files = _host_packages.package(host).files
     assert unresolved(files) == set()
     assert without_append(files) == set()
     assert stray_copies(files) == set()
@@ -170,7 +179,7 @@ def test_a_module_two_components_copy_outside_host_lib_is_flagged():
 
 
 def test_the_census_reads_the_host_lib_importers():
-    files = host_mode.render_host("daniel-box").files
+    files = _host_packages.package("daniel-box").files
     importers = {
         dst for dst, body in _python(files).items() if "host_lib" in _imported(body)
     }
@@ -187,6 +196,15 @@ def test_a_package_that_lists_an_importer_without_host_lib_is_flagged(tmp_path):
         ("/usr/lib/homelab/checkout-sync/checkout_sync.py", "host_lib"),
         ("/usr/lib/homelab/checkout-sync/checkout_sync.py", "ci_verdict"),
     }
+
+
+def test_a_shared_module_in_a_package_is_looked_up_by_its_dotted_name():
+    files = {
+        "/usr/lib/homelab/github_rest.py": (b"from lib.json_types import x", 0o644)
+    }
+    assert unresolved(files) == {("/usr/lib/homelab/github_rest.py", "lib.json_types")}
+    files["/usr/lib/homelab/lib/json_types.py"] = (b"", 0o644)
+    assert unresolved(files) == set()
 
 
 def test_an_entry_script_that_reads_the_shared_dir_without_appending_it_is_flagged():

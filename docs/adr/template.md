@@ -34,15 +34,14 @@ cost in practice, and a specific cost is worth more here than a general caution.
 **Do not restate a tunable.** A decision does not change when a retain count, a timer
 interval or a timeout does, but a record that quotes the value goes stale the day it moves
 and nothing regenerates an ADR. Name the default or the test that computes the figure
-(`gitops_deploy_tick_interval`, `k3s_longhorn_backup_retain`,
-`test_gitops_deploy_timeout_budgets.py`) and let the reader follow it. A figure that is
+(`k3s_longhorn_backup_retain`) and let the reader follow it. A figure that is
 context for the decision rather than a live setting says so, as in "at the time, 30 minutes."
 The record on the git tree lock quoted three timeout figures and all three had moved by 2026-09-02.
 
 ## Governs
 
-Where this decision is enforced in the tree. Each entry is a `file:line` anchor whose line
-carries a `# DECIDED:` marker referencing this record. The `governs:` frontmatter list must
+Where this decision is enforced in the tree. Each entry is `path#marker text`, naming a line
+that carries a `# DECIDED:` marker for this record. The `governs:` frontmatter list must
 match, and `tests/repo/docs/test_adr_links.py` checks both directions.
 
 **The marker keeps `# DECIDED:` literal and puts the reference after it**, like this:
@@ -52,7 +51,7 @@ match, and `tests/repo/docs/test_adr_links.py` checks both directions.
 # scale-down. (ADR-0011)
 ```
 
-Not `# DECIDED (ADR-0011):`. `.claude/skills/homelab-review/SKILL.md:89` tells a reviewer to
+Not `# DECIDED (ADR-0011):`. `.claude/skills/homelab-review/SKILL.md` tells a reviewer to
 `grep -rn '# DECIDED:'` before flagging anything in a role, and that grep is literal — moving
 the colon drops every annotated marker out of the reviewer's brief, which is the one place
 these markers have to appear.

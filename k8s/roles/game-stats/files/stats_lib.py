@@ -17,7 +17,6 @@ the connection lifecycle, the `save` transaction and the two game-independent ta
 `SqliteStore` here, which the game's `Store` subclasses.
 
 What lives here instead — the mechanical skeleton neither game's identity touches:
-  - the env reader (`env`)
   - Loki fetch (`http_get_json`, `build_query_range_url`, `extract_entries`)
   - cursor handling (`initial_cursor`, `run_cycle`)
   - metric rendering/escaping (`escape_label_value`, `render_family`)
@@ -33,12 +32,9 @@ reading a module-level constant, so this module carries no per-game state of its
 needs no test doubles patched onto it — a caller passes a fake `fetch`/`apply_fn` instead.
 """
 
-import argparse
 import copy
 import json
-import os
 import sqlite3
-import sys
 import threading
 import time
 import urllib.parse
@@ -46,10 +42,6 @@ import urllib.request
 from collections.abc import Callable, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Self
-
-
-def env(name: str, default: str) -> str:
-    return os.environ.get(name, default)
 
 
 def log(*args: object) -> None:
@@ -124,22 +116,25 @@ def extract_entries(loki_json: object) -> list[tuple[int, str]]:
 LOKI_MAX_ENTRIES = 5000
 
 
-def initial_cursor(
-    stored_cursor: int, backfill: bool, now: float, backfill_days: float
-) -> int:
+def initial_cursor(stored_cursor: int, now: float, backfill_days: float) -> int:
     """Pick the starting cursor (ns).
 
-    A normal run resumes from the stored cursor, but never from before the last
+    A start resumes from the stored cursor, but never from before the last
     `backfill_days`: Loki refuses a query longer than its max_query_length (721h) with
-    HTTP 400, whether the cursor is a fresh DB's 0 or one left by a long stop. An explicit
-    --backfill starts at the window's start whatever the cursor.
+    HTTP 400, whether the cursor is a fresh DB's 0 or one left by a long stop.
     """
     window_start = int((now - backfill_days * 86400) * 1e9)
-    return window_start if backfill else max(window_start, stored_cursor)
+    return max(window_start, stored_cursor)
 
 
 def run_cycle(
-    state, store, cursor: int, end_ns: int, fetch, apply_fn, page_limit: int
+    state,
+    store,
+    cursor: int,
+    end_ns: int,
+    fetch,
+    apply_fn,
+    page_limit: int = LOKI_MAX_ENTRIES,
 ) -> int:
     """One poll: page through new entries from `cursor`, fold, persist. Returns new cursor.
 
@@ -152,28 +147,23 @@ def run_cycle(
 
     A full page may stop partway through its last timestamp, and the cursor cannot point
     inside one, so those entries wait for the next page. A full page holding a single
-    timestamp is fetched again with twice the limit, up to LOKI_MAX_ENTRIES. A page
-    still holding one timestamp there is folded and logged, and any further entries at
-    that timestamp are skipped: Loki serves no larger page.
+    timestamp is folded and logged, and any further entries at that timestamp are
+    skipped: the default page is the largest Loki serves.
     """
-    limit = page_limit
     while True:
-        entries = fetch(cursor, end_ns, limit)
+        entries = fetch(cursor, end_ns, page_limit)
         if not entries:
             break
-        full = len(entries) >= limit
+        full = len(entries) >= page_limit
         if full:
             last_ts = entries[-1][0]
             earlier = [entry for entry in entries if entry[0] < last_ts]
             if earlier:
                 entries = earlier
-            elif limit < LOKI_MAX_ENTRIES:
-                limit = min(limit * 2, LOKI_MAX_ENTRIES)
-                continue
             else:
                 log(
                     "page of %d entries at ts %d: any more are skipped"
-                    % (limit, last_ts)
+                    % (page_limit, last_ts)
                 )
         before = copy.deepcopy(vars(state))
         try:
@@ -187,7 +177,6 @@ def run_cycle(
         cursor = page_cursor
         if not full:
             break
-        limit = page_limit
     return cursor
 
 
@@ -301,16 +290,13 @@ def poll_forever(
     cursor: int,
     fetch,
     apply_fn,
-    page_limit: int,
-    once: bool,
-    backfill: bool,
     poll_interval: float,
     on_poll_ok,
+    page_limit: int = LOKI_MAX_ENTRIES,
 ) -> None:
     """Runs run_cycle in a loop, persisting the cursor and stamping poll_state.last_poll_ok.
 
-    Returns after one cycle when `once`/`backfill`; otherwise loops forever at
-    `poll_interval`. A cycle's own exception is caught and logged so an unreachable Loki
+    Loops forever at `poll_interval`. A cycle's own exception is caught and logged so an unreachable Loki
     cannot kill the loop, and the next cycle resumes after the last page the failed one
     saved. `on_poll_ok(state) -> str` describes a successful cycle for the
     log line — the one per-game difference left in the loop (Valheim logs a death count).
@@ -328,8 +314,6 @@ def poll_forever(
             log("poll error:", e)
             # The failed cycle may have saved pages that its lost return value covered.
             cursor = max(cursor, store.get_cursor())
-        if once or backfill:
-            return
         time.sleep(poll_interval)
 
 
@@ -405,14 +389,13 @@ class SqliteStore:
 
 # The entry point both roles' main() is
 class RunConfig:
-    """The tunables `run` reads, one instance per game built from that game's env constants."""
+    """The tunables `run` reads, one instance per game built from that game's constants."""
 
     def __init__(
         self,
         service_name: str,
         loki_url: str,
         backfill_days: float,
-        page_limit: int,
         poll_interval: float,
         metrics_port: int,
         health_max_age: float,
@@ -420,24 +403,9 @@ class RunConfig:
         self.service_name = service_name
         self.loki_url = loki_url
         self.backfill_days = backfill_days
-        self.page_limit = page_limit
         self.poll_interval = poll_interval
         self.metrics_port = metrics_port
         self.health_max_age = health_max_age
-
-
-def parse_args(argv: Sequence[str]) -> argparse.Namespace:
-    """Parses the exporter's flags, exiting non-zero on an unknown one."""
-    parser = argparse.ArgumentParser(allow_abbrev=False)
-    parser.add_argument(
-        "--once", action="store_true", help="run a single poll cycle and exit"
-    )
-    parser.add_argument(
-        "--backfill",
-        action="store_true",
-        help="run a single cycle that reads the whole backfill window, then exit",
-    )
-    return parser.parse_args(argv)
 
 
 def run(
@@ -447,12 +415,10 @@ def run(
     apply_fn,
     render_metrics,
     on_poll_ok,
-    argv: Sequence[str] | None = None,
 ) -> None:
     """Loads persisted state, starts the metrics server, and runs the poll loop.
 
-    Runs a single cycle and returns when `argv` carries --once or --backfill; otherwise
-    starts a background HTTP server for /metrics and /healthz and polls Loki forever at
+    Starts a background HTTP server for /metrics and /healthz and polls Loki forever at
     `config.poll_interval`. A poll cycle's own exception is caught and logged by
     `poll_forever` rather than allowed to kill the loop.
 
@@ -460,38 +426,23 @@ def run(
     and `apply_fn` as `run_cycle` documents them, `render_metrics(state, now) -> str` for
     /metrics, and `on_poll_ok(state) -> str` for the per-cycle log line.
     """
-    args = parse_args(sys.argv[1:] if argv is None else argv)
-    once = args.once
-    backfill = args.backfill
     poll_state = PollState(store.load_state())
-    cursor = initial_cursor(
-        store.get_cursor(), backfill, time.time(), config.backfill_days
-    )
+    cursor = initial_cursor(store.get_cursor(), time.time(), config.backfill_days)
     log(
-        "%s starting (loki=%s once=%s backfill=%s players=%d)"
-        % (
-            config.service_name,
-            config.loki_url,
-            once,
-            backfill,
-            len(poll_state.value.players),
-        )
+        "%s starting (loki=%s players=%d)"
+        % (config.service_name, config.loki_url, len(poll_state.value.players))
     )
-    if not (once or backfill):
-        # Threading server so a slow /metrics render cannot block the /healthz liveness probe.
-        start_metrics_server(
-            make_handler(poll_state, render_metrics, config.health_max_age),
-            config.metrics_port,
-        )
+    # Threading server so a slow /metrics render cannot block the /healthz liveness probe.
+    start_metrics_server(
+        make_handler(poll_state, render_metrics, config.health_max_age),
+        config.metrics_port,
+    )
     poll_forever(
         poll_state,
         store,
         cursor,
         fetch,
         apply_fn,
-        config.page_limit,
-        once,
-        backfill,
         config.poll_interval,
         on_poll_ok,
     )

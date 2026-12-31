@@ -25,8 +25,9 @@ rules work.
   admit it. A census that records only who queries whom misses that.
 - **Two services can share a name.** `loki` in `observability` and `loki-homelab` in `homelab` both
   listen on 3100. Read the address the caller's manifest sets.
-- **A dialled ClusterIP over the VPN arrives as `app: wg-easy`.** VPN clients reach services by
-  hostname through Traefik, so nothing depends on this.
+- **A VPN client cannot dial a ClusterIP.** wg-easy drops peer traffic to the pod and Service
+  ranges (`k8s/roles/wg-easy/builder.py:peer_cluster_drop`), so no policy admits it. Clients reach
+  services by hostname through Traefik.
 
 ## Which source address a caller has
 
@@ -43,7 +44,8 @@ rules work.
 - **The baseline admits only `cni0` in `homelab`.** A host caller on the other node is refused.
   Admit the sending node's `flannel.1` in the callee's own policy, as nut's and zot's policies do.
 - **Mosquitto admits both kinds of source.** zigbee2mqtt dials the MetalLB VIP and is admitted by
-  its label. The node addresses are for the kubelet's probes, and they admit any host process.
+  its label. The nodes' `cni0` addresses come from the baseline, for the kubelet's probes, and they
+  admit any host process on the broker's node.
 - **A persistent connection does not reappear in a log.** zigbee2mqtt and Home Assistant hold MQTT
   sessions for days, so a short log window shows only kubelet probes.
 - **An address that looks unused may not be.** `flannel.1` addresses end in `.0`, which reads like a
@@ -56,9 +58,8 @@ port before the policy sees the packet. A policy that named Traefik's Service po
 denied every in-cluster caller, while the same route answered 200 from the LAN. Check `targetPort`
 for every service you fence.
 
-<!-- Generated from traefik_k8s_http_port and traefik_k8s_https_port in the traefik role's
-     defaults; edit those. -->
---8<-- "assets/generated/fragments/traefik-ports.md"
+`k8s/roles/traefik/defaults/main.yml` sets Traefik's pod ports, as `traefik_k8s_http_port` and
+`traefik_k8s_https_port`.
 
 A wrong port on a verify Job row that expects a refusal passes. Nothing listens there, so the
 connection fails as if the fence worked.

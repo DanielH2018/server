@@ -6,11 +6,11 @@ Run: uv run pytest hosts/tests/claude_code/test_claude_tmp_age.py
 import shutil
 from pathlib import Path
 
+import _host_packages
 import pytest
 from lib.proc_testing import run
 
 from deploy_tools.land_lib import detach
-from renderer.renderer_lib import host as host_mode
 
 CONF = "/usr/lib/tmpfiles.d/homelab-claude-tmp-age.conf"
 HOSTS = ("daniel-box", "daniel-server")
@@ -37,7 +37,7 @@ KEPT = (
 
 
 def packaged_lines(host: str) -> list[list[str]]:
-    package = host_mode.render_host(host)
+    package = _host_packages.package(host)
     assert package.activations[CONF] == "tmpfiles"
     text = package.files[CONF][0].decode()
     return [

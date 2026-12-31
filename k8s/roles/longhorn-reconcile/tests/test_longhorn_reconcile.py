@@ -38,98 +38,124 @@ def env(tmp_path):
     }
 
 
-# (claim, labels before) -> labels after, the group labels only. The properties of
-# test_longhorn_reconcile_labels.py hold the other weekly and no-backup starts.
+TRIM = "recurring-job.longhorn.io/trim"
+
+
+def _groups(world, name):
+    labels = world.volumes[name]["metadata"]["labels"]
+    return {k.removeprefix(P) for k in labels if k.startswith(P)}
+
+
+def _world(*volumes):
+    return World(list(volumes), [_pvc(c, k) for c, k in PVC_CLASS.items()])
+
+
+# (claim, group labels before) -> group labels after. test_longhorn_reconcile_labels.py holds
+# the rule over every other start.
 TRANSITIONS = [
     pytest.param(
-        "homelab/crowdsec-db", ["default"], ["no-backup"], id="nobackup-leaves-daily"
+        "homelab/crowdsec-db", ["default"], ["no-backup"], id="no-backup-listed"
     ),
     pytest.param(
-        "homelab/sonarr-config",
-        ["default"],
-        ["weekly-backup-d3"],
-        id="weekly-leaves-daily",
+        "homelab/sonarr-config", ["default"], ["weekly-backup-d3"], id="weekly-listed"
+    ),
+    pytest.param("homelab/traefik-acme", ["no-backup"], ["default"], id="r2-listed"),
+    pytest.param(
+        "homelab/prometheus-data", ["default"], ["no-backup"], id="no-backup-class"
     ),
     pytest.param(
         "homelab/authelia-config",
-        ["no-backup"],
+        [],
         ["default"],
-        id="delisted-longhorn-class-volume-returns-to-daily",
-    ),
-    # The r2 list decides the backup target, never the group.
-    pytest.param(
-        "homelab/traefik-acme",
-        ["no-backup"],
-        ["default"],
-        id="r2-listed-longhorn-class-volume-returns-to-daily",
-    ),
-    pytest.param(
-        "homelab/prometheus-data",
-        ["no-backup"],
-        ["no-backup"],
-        id="nobackup-class-volume-stays-out-of-daily",
-    ),
-    pytest.param(
-        "homelab/zot-data",
-        ["no-backup"],
-        ["no-backup"],
-        id="weekly-listed-nobackup-class-volume-stays-out",
+        id="new-claim-with-no-label-is-daily",
     ),
     pytest.param(
         "homelab/authelia-config",
         ["weekly-backup-d2"],
-        ["default"],
-        id="delisted-shard-member-returns-to-daily",
+        ["weekly-backup-d2"],
+        id="unlisted-claim-keeps-its-shard",
     ),
     pytest.param(
-        "homelab/authelia-config", ["default"], ["default"], id="settled-daily"
+        "homelab/authelia-config",
+        ["no-backup"],
+        ["no-backup"],
+        id="unlisted-claim-stays-in-no-backup",
     ),
-    pytest.param("homelab/orphan", [], [], id="a-volume-in-no-group-is-left-alone"),
     pytest.param(
-        "homelab/prometheus-data",
-        ["no-backup", "weekly-backup-d3"],
+        "homelab/recover-file",
+        ["no-backup"],
+        ["no-backup"],
+        id="static-claim-stays-in-no-backup",
+    ),
+    pytest.param("homelab/recover-file", [], [], id="static-claim-gains-no-group"),
+    pytest.param(
+        "homelab/gone",
         ["default"],
-        id="unlisted-nobackup-class-volume-in-a-shard-and-nobackup-ends-in-daily-alone",
+        ["default"],
+        id="listed-claim-the-pvc-list-lacks-is-left-alone",
     ),
 ]
 
 
 @pytest.mark.parametrize(("claim", "before", "after"), TRANSITIONS)
-def test_each_group_transition_writes_the_live_labels(
-    claim, before, after, env, capsys
-):
-    volume = _volume("pvc-1", claim, *before, extra={"longhorn.io/other": "kept"})
-    world = World([volume], [_pvc(c, k) for c, k in PVC_CLASS.items()])
+def test_each_group_transition_writes_the_live_labels(claim, before, after, env):
+    extra = {"longhorn.io/other": "kept", TRIM: "enabled"}
+    world = _world(_volume("pvc-1", claim, *before, extra=extra))
     assert lr.main([], env, world) == 0
     labels = world.volumes["pvc-1"]["metadata"]["labels"]
-    assert {k.removeprefix(P) for k in labels if k.startswith(P)} == set(after)
+    assert _groups(world, "pvc-1") == set(after)
     assert all(v == "enabled" for k, v in labels.items() if k.startswith(P))
     assert labels["longhorn.io/other"] == "kept"
     # One merge patch per changed volume, and none when it already sits where it belongs.
     assert len(world.writes()) == (0 if before == after else 1)
 
 
-def test_a_second_run_changes_nothing(env, capsys):
-    """`homelab/rerun-safe` names this test: the gate Job's second run reads and writes nothing."""
+@pytest.mark.parametrize(
+    ("claim", "labelled"),
+    [
+        pytest.param("homelab/authelia-config", True, id="detached"),
+        pytest.param("homelab/recover-file", False, id="static-claim"),
+    ],
+)
+def test_the_trim_label_goes_on_every_volume_the_rule_covers(claim, labelled, env):
+    world = _world(_volume("pvc-1", claim, "default", state="detached"))
+    assert lr.main([], env, world) == 0
+    assert (TRIM in world.volumes["pvc-1"]["metadata"]["labels"]) is labelled
+
+
+@pytest.mark.parametrize("claim", ["homelab/sonarr-config", "homelab/traefik-acme"])
+def test_a_claim_listed_for_a_backup_on_the_no_backup_class_fails_the_run_and_is_left_alone(
+    claim, env, capsys
+):
+    classes = {**PVC_CLASS, claim: "longhorn-nobackup"}
     world = World(
         [
-            _volume("pvc-1", "homelab/crowdsec-db", "default"),
-            _volume("pvc-2", "homelab/authelia-config", "no-backup"),
-            _volume("pvc-3", "homelab/radarr-config", "default"),
-            _volume("pvc-4", "homelab/sonarr-config", "default", target="r2"),
-            _volume("pvc-5", "homelab/traefik-acme", "default", target=""),
-            _volume("pvc-6", "homelab/authelia-config", "default", target="r2"),
-            _volume("pvc-7", "homelab/sonarr-config", "no-backup"),
-            _volume("pvc-8", "homelab/jellyfin-config", "default", size=8, limit="0"),
+            _volume("pvc-1", claim, "default"),
+            _volume("pvc-2", "homelab/crowdsec-db", "default"),
         ],
-        [_pvc(c, k) for c, k in PVC_CLASS.items()]
-        + [_pvc("homelab/jellyfin-config", "longhorn", volume="pvc-8")],
+        [_pvc(c, k) for c, k in classes.items()],
     )
-    env["RECONCILE_SNAPSHOT_LIMIT_CLAIMS"] = "homelab/jellyfin-config"
+    assert lr.main([], env, world) == 1
+    assert world.writes() == [("PATCH", f"{VOLUMES}/pvc-2")]
+    err = capsys.readouterr().err
+    assert claim in err and "k8s/services.yml" in err
+
+
+def test_a_second_run_changes_nothing(env, capsys):
+    """`homelab/rerun-safe` names this test: the gate Job's second run reads and writes nothing."""
+    world = _world(
+        _volume("pvc-1", "homelab/crowdsec-db", "default"),
+        _volume("pvc-2", "homelab/authelia-config"),
+        _volume("pvc-3", "homelab/radarr-config", "default"),
+        _volume("pvc-4", "homelab/sonarr-config", "default", target="r2"),
+        _volume("pvc-5", "homelab/traefik-acme", "default", target=""),
+        _volume("pvc-6", "homelab/authelia-config", "weekly-backup-d2", target="r2"),
+        _volume("pvc-7", "homelab/sonarr-config", "no-backup"),
+        _volume("pvc-8", "homelab/recover-file", "no-backup"),
+    )
     assert lr.main([], env, world) == 0
-    # Four volumes move groups, two change target and pvc-4 does both in one patch. pvc-8 takes
-    # its snapshot limit.
-    assert len(world.writes()) == 8
+    # One patch for each volume the rule covers, and none for the static claim.
+    assert len(world.writes()) == 7
     first = len(world.calls)
     assert lr.main([], env, world) == 0
     assert [c for c in world.calls[first:] if c[0] == "PATCH"] == []
@@ -152,7 +178,10 @@ TARGET_TRANSITIONS = [
     pytest.param("homelab/traefik-acme", "", "r2", id="listed-claim-with-no-target"),
     pytest.param("homelab/traefik-acme", "r2", "r2", id="listed-claim-already-on-r2"),
     pytest.param(
-        "homelab/authelia-config", "r2", "default", id="delisted-claim-returns-to-b2"
+        "homelab/sonarr-config", "r2", "default", id="weekly-listed-claim-leaves-r2"
+    ),
+    pytest.param(
+        "homelab/authelia-config", "r2", "r2", id="unlisted-claim-stays-on-r2"
     ),
     pytest.param(
         "homelab/authelia-config", "default", "default", id="unlisted-claim-on-b2"
@@ -166,11 +195,22 @@ TARGET_TRANSITIONS = [
 
 @pytest.mark.parametrize(("claim", "before", "after"), TARGET_TRANSITIONS)
 def test_each_target_transition_writes_the_live_target_name(claim, before, after, env):
-    volume = _volume("pvc-1", claim, "default", target=before)
-    world = World([volume], [_pvc(c, k) for c, k in PVC_CLASS.items()])
+    group = "weekly-backup-d3" if claim == "homelab/sonarr-config" else "default"
+    volume = _volume("pvc-1", claim, group, extra={TRIM: "enabled"}, target=before)
+    world = _world(volume)
     assert lr.main([], env, world) == 0
     assert world.volumes["pvc-1"]["spec"]["backupTargetName"] == after
     assert len(world.writes()) == (0 if before == after else 1)
+
+
+def test_a_claim_moved_from_the_weekly_to_the_r2_list_moves_group_and_target(env):
+    volume = _volume(
+        "pvc-1", "homelab/traefik-acme", "weekly-backup-d2", target="default"
+    )
+    world = _world(volume)
+    assert lr.main([], env, world) == 0
+    assert _groups(world, "pvc-1") == {"default"}
+    assert world.volumes["pvc-1"]["spec"]["backupTargetName"] == "r2"
 
 
 TIER_SINCE = "homelab/tier-since"
@@ -186,7 +226,7 @@ RUN_AT = "2026-11-20T18:34:00Z"
         ),
         pytest.param("homelab/traefik-acme", "default", "default", id="target-move"),
         pytest.param(
-            "homelab/authelia-config", "weekly-backup-d2", None, id="shard-to-daily"
+            "homelab/traefik-acme", "weekly-backup-d2", None, id="shard-to-daily"
         ),
     ],
 )
@@ -202,13 +242,8 @@ def test_a_tier_move_stamps_when_the_volume_joined_its_tier(claim, group, target
 
 
 def test_a_patch_that_moves_no_tier_stamps_nothing(env):
-    """The trim arm's explicit `default` on an unlabelled volume keeps it in the daily tier."""
-    volume = _volume(
-        "pvc-1",
-        "homelab/authelia-config",
-        state="attached",
-        workloads=(("ReplicaSet", "Running"),),
-    )
+    """An explicit `default` on an unlabelled volume keeps it in the daily tier."""
+    volume = _volume("pvc-1", "homelab/authelia-config")
     world = World([volume], [_pvc(c, k) for c, k in PVC_CLASS.items()])
     assert lr.main([], env, world, now=RUN_AT) == 0
     assert len(world.writes()) == 1
@@ -265,10 +300,9 @@ def _tiers(tmp_path, doc):
         ({**TIERS, "weekly": {"homelab/a": True}}, "not 0-6"),
         ({**TIERS, "weekly": ["homelab/a"]}, "must map a claim to its shard"),
         ({**TIERS, "nobackup": "homelab/a"}, "must be lists"),
-        (
-            {**TIERS, "nobackup": ["homelab/sonarr-config"]},
-            "on both the weekly and the no-backup list",
-        ),
+        ({**TIERS, "nobackup": ["homelab/sonarr-config"]}, "on two tier lists"),
+        ({**TIERS, "r2": ["homelab/sonarr-config"]}, "on two tier lists"),
+        ({**TIERS, "r2": ["homelab/crowdsec-db"]}, "on two tier lists"),
         ([], "not a JSON object"),
     ],
 )

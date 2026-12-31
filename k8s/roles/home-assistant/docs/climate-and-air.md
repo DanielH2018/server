@@ -1,6 +1,5 @@
 # home-assistant — climate, air quality and the dashboard
 
-Split out of the role's `CLAUDE.md` on 2026-08-15; the content is unchanged.
 Fan control, the YAML dashboard and entity customization, and the outdoor-AQI window
 advisor.
 
@@ -10,12 +9,12 @@ advisor.
   ~72°F, then `ideal = (t − 71)/1.3` → `round` clamped 1–9 (72→L1 … ~82→L9). A **~0.7-level hysteresis
   deadband** (`want` only steps when temp wants ≥0.7 level away from current; turning on jumps to the
   ideal) prevents flapping. **Level caps:** max **L4** during 22:00–06:00; in sleep mode an
-  outdoor-temp seasonal **floor** (L2/L3/L4) up to an **L5 ceiling** (see the Bedtime/sleep bullet).
+  outdoor-temp seasonal **floor** (L2/L3/L4) up to an **L5 ceiling** (*Bedtime and sleep* in `lighting-and-presence.md`).
   Works in fan LEVELS, not raw %, because the DREO integration `math.ceil()`s a requested % up to the
   next level — send `(L−0.5)/9·100`% to hit level L. That `%`<->level conversion (and the `9`-level
   count) lives once in the `pct_to_level`/`level_to_pct` macros in `files/custom_templates/fan.jinja`,
-  shared with `bedroom_fan_manual_detect` so the round-trip can't drift. Tune the curve via the `71`
-  start offset / slope in `bedroom_apply_fan`.
+  shared with `bedroom_fan_manual_detect` so the round-trip can't drift. Tune the curve (the `71`
+  start offset and the `1.3` divisor) in `fan_target_level` in `files/custom_templates/fan.jinja`.
   **The control temperature is the AirGradient's, or the FP300's plus 2 °F while the AirGradient is
   out** (`fan_control_temperature` in `fan.jinja`, which holds the measured offset). With neither
   reading, the script leaves the fan as it is.
@@ -35,15 +34,15 @@ advisor.
   an old "off" (below). **Button 3 (fan character): tap toggles oscillation
   (sweep↔fixed via `fan.oscillate` — orthogonal to speed, does not touch the override); hold
   force-stops the fan (engages `bedroom_fan_manual` first so the temp curve won't restart it, then
-  `bedroom_fan_set`).** Tune the fan curve (start offset / slope / caps) in
-  `bedroom_apply_fan` only.
+  `bedroom_fan_set`).** Tune the fan curve (start offset,
+  slope, caps, sleep floor) in `fan_target_level` only.
   **Manual fan survives a restart (since 2026-06-21).** A hand-set fan speed used to be undone by a
   restart: an unclean shutdown can drop the `bedroom_fan_manual` +
   `bedroom_fan_expected_level` helpers when they changed within ~15 min of the restart (the
   `restore_state` dump cycle), so they restore STALE (override off, old level) and
   `bedroom_fan_temperature` re-applies the auto level on the first post-boot temp report (observed live:
-  a hand-set L3 bumped to L5 after a deploy — the documented [[ha-stale-override-restore-on-deploy]]
-  trap, in the "lost my change" direction). Two coordinated fixes: (1) `bedroom_fan_temperature` now
+  a hand-set L3 bumped to L5 after a deploy, the stale-restore trap in the "lost my change"
+  direction). Two coordinated fixes: (1) `bedroom_fan_temperature` now
   skips a temp **state** trigger whose `from_state` is `unknown`/`unavailable` (the boot re-report), and
   every trigger while `bedroom_fan_startup_reconcile` runs, so the restart can't drive the fan before the
   override is rebuilt; (2) `bedroom_fan_startup_reconcile`
@@ -79,7 +78,7 @@ advisor.
     midnight today.
 - **The air purifier is always on** (operator, 2026-12-25). No automation writes `switch.air_purifier`.
   The purifier starts whenever its plug gets power, so the plug's `power_on_behavior` must be `on`, or a
-  power cut can leave it off. The *Air Purifier* table in `lighting-and-presence.md` holds that
+  power cut can leave it off. The *Air Purifier* table in `zigbee-device-settings.md` holds that
   setting. The dashboard's **Purifier** tile still turns the plug off and on by hand, and nothing
   undoes it.
 - **YAML dashboard + entity customization.** `configuration.yaml` registers a YAML
@@ -91,9 +90,7 @@ advisor.
   rolls the pod (~120s). Built-in cards only — no Lovelace `resources:`/`resource_mode:`.
   **The landing dashboard is NOT YAML-configurable:** HA opens its auto-generated areas "Overview"
   unless "Bedroom" is set as default in the UI (Settings → Dashboards → ⋮ → "Set as default for
-  everyone" → persists in `.storage/core.config` `default_panel`, on the config PVC). **Fast loop for
-  dashboard-only tweaks:** edit the rendered file and Developer Tools → YAML → **Reload Lovelace**
-  (no HA restart). Cards: APC UPS, **AirGradient ONE air quality** (CO₂ gauge +
+  everyone"). Home Assistant keeps the choice in `.storage` on the config PVC. Cards: APC UPS, **AirGradient ONE air quality** (CO₂ gauge +
   pollutant glance — the metrics the threshold alerts fire on), the outdoor weather + AQI cards
   (see the outdoor-AQI bullet), DREO Tower Fan, and **Bedroom lighting + controls** — a
   `light.bedroom_lights` **`tile`** card carrying inline `light-brightness` + `light-color-temp`
@@ -152,3 +149,7 @@ advisor.
   smoke advice at the smoke guard's caps (PM2.5 above 25 or PM10 above 50) and sends it as a normal
   notification. It sets `pierce` only while `binary_sensor.outdoor_pm2_5_severe` is on, from PM2.5 105. It
   reads that sensor and not its `_held` twin, which turns on 30 s after the reading that sends the advice.
+- **"Close the window" also covers rain and cold.** `close_window_advice` (`ventilation.jinja`) puts
+  smoke before rain and rain before cold. Cold needs under 55 °F outside and under 68 °F in the room.
+  While you are away, rain is sent at once (class `safety`) and cold waits for your return (class
+  `comfort`).

@@ -33,9 +33,10 @@ internals page lists which checks each gate suppresses.
     `N8N_API_KEY` disables the check. An unreachable API, or a reply with no `data` list, is
     `down`.
 - **`arr_queue`** watches the Sonarr and Radarr `/api/v3/queue`.
-  - **Down when** an item has `trackedDownloadStatus == "warning"`, `trackedDownloadState ==
-    "importBlocked"`, or `importPending` with `statusMessages`. The message names the release and app.
-    A queue item that needs review pages on the cycle it is seen.
+  - **Down when** an item has `trackedDownloadStatus` `warning` or `error`, `trackedDownloadState`
+    `importBlocked` or `importFailed`, or `importPending` with `statusMessages`. The message names the
+    release and app. The check goes down on the cycle it sees the item, and the warning posts 15
+    minutes later. An item Sonarr holds only for a TBA title waits 48 hours.
   - **To fix:** open the app's queue and review the release. A poisoned release can sit seeding with
     nothing else reporting it.
   - **An unreachable app** waits `ARR_FETCH_CONSECUTIVE` (3 cycles, 15 minutes), because each
@@ -114,18 +115,6 @@ internals page lists which checks each gate suppresses.
   - **Limit:** the free tier is per account, but the query filters by `bucketName`. With a second
     bucket, remove that filter rather than raise the thresholds.
   - Behind `wan_reachable`. An empty account id, token or bucket disables it.
-- **`r2_etcd_lock`** proves R2's lock over `etcd-snapshots/` by its effect, because R2's S3 API cannot
-  read the rule (`files/checks/r2.py:check_r2_etcd_lock`).
-  - **How:** once a day it uploads today's canary and tries to delete an earlier one younger than the
-    lock (today's on a first run). `up` when R2 answers 409 `ObjectLockedByBucketPolicy`.
-  - **Down** as `lock missing` when the delete succeeds, as `lock outlasts its age` when R2 refuses
-    to delete a canary older than `R2_ETCD_LOCK_DAYS` (7), and as `request refused` on any other
-    answer. See `longhorn-backup-tiering`, *The R2 lock canary*.
-  - **A canary must be zero bytes.** k3s lists every non-empty object under the prefix as a ready
-    snapshot, which would hide a stale one from the backup health check.
-  - An `up` or a `down` or a 4xx is cached (a day, or an hour once confirmed). A transport failure,
-    5xx or 429 is retried on the next cycle.
-  - **Limit:** it does not see a rule widened over `longhorn/`. Behind `wan_reachable`.
 - **`cloudflare_ips_drift`** compares Cloudflare's two published range pages with
   `CLOUDFLARE_IPS_EXPECTED`, the `cloudflare_ips` allowlist that Traefik trusts and whose IPv4 half
   netpol-baseline admits.
@@ -181,14 +170,14 @@ internals page lists which checks each gate suppresses.
   - **The floor** is about the fifth percentile of 95 runs on the pinned server 41671 (median 869
     Mbps). It also shows a pinned server that has gone bad.
   - A failed fetch waits `SPEEDTEST_CONSECUTIVE` cycles.
-  - The bridge must be in speedtest's `netpol_from` list in `hosts/daniel-box/vars.yml`.
+  - The bridge must be in the `netpol_from` list of speedtest's entry in `k8s/services.yml`.
   - It reads the REST API, not Prometheus, because the scrape has no result timestamp and needs a
     hand-set UI toggle (the `# DECIDED:` at the fetch in `checks/host_edge.py`).
 - **`wan_reachable`** is the gate for the internet checks. It fetches the two URLs of
   `estate/vars.yml:wan_probe_urls` by hostname, stopping at the first answer.
   - **Down only when neither answers**, so one provider's outage suppresses nothing. It never uses an
     IP address, which would stay green through a DNS outage.
-  - It suppresses `discord`, `r2_usage`, `r2_etcd_lock`, `cloudflare_ips_drift`,
+  - It suppresses `discord`, `r2_usage`, `cloudflare_ips_drift`,
     `healthchecks_drift`, `domain_registration`, `dotfiles_mac_test` and `uptime_robot_monitors`.
     `b2_reachable` is a gate itself, so a WAN outage turns both gates down.
   - **Host crons** use `wan_reachable` in
@@ -197,8 +186,8 @@ internals page lists which checks each gate suppresses.
     `home_ips_discover.py`. A test holds the bridge's `WAN_PROBE_DEFAULT` to the same list.
   - An empty `WAN_PROBE_URLS` disables the gate.
 - **`discord`** verifies the two Discord webhooks with a GET, which posts no message:
-  `monitor_discord_webhook_url` for Alertmanager, and `discord_alert_webhook` for Flux errors,
-  promotion holds, host job failures and the Renovate digests.
+  `monitor_discord_webhook_url` for Alertmanager, and `discord_alert_webhook` for promotion
+  holds, Renovate reports, and the few host jobs and Claude Code units that report a failure at once.
   - **Down** if either is invalid, naming which. A rotated or deleted webhook otherwise makes those
     alerts fail silently.
   - **It also logs in to the alert email account** (`email_backstop`), so a revoked app password
@@ -233,15 +222,13 @@ Checks on host files, metrics and logs are not bridge rows. These rules cover th
 The rule files' comments and `DECIDED:` markers hold the reason for each threshold. `WorkloadLogErrors`
 is a Loki rule, so it never appears in Prometheus `ALERTS` and `probe.py health` cannot see it. Read
 `loki_prometheus_rule_*` and the ruler's notification counters instead. It fires above 20 matching
-lines per container in an hour.
+lines per container in an hour (60 for Soularr).
 
 `PiMemoryLow`, `PiDiskFull`, `PiFilesystemReadOnly` and `PiMetricsMissing` are separate Pi rules,
 because a 90% memory floor on a 456 MB box would fire with 45.6 MB free.
 
 ## Check mechanics, and what set each number
 
-- The pod-count, target and route checks use `prom_vector()`, which keeps series labels, so the alert
-  names the failing one. The others use `prom_scalar()`.
 - **A `startup_grace` row holds nothing in the bridge.** Its rule carries `for: 10m`, which rides out
   the weekly reboot. The rules of the gates and their dependents carry it too, so one bad cycle never
   pages.

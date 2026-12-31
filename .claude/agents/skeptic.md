@@ -50,7 +50,7 @@ Work down this list until you can rule. Cite what you find.
 - **Git history.** `git log` / `git blame` the cited lines. A finding already fixed in a later
   commit, or intentionally reverted with a rationale, is not live.
 - **Open branches.** Several sessions work this repo at once, so a fix can be real and not yet on
-  master: check `gh pr list`, and `gh pr diff <n>` when a title looks related. A finding fixed on an
+  master: check `ghread pr list`, and `ghread pr diff <n>` when a title looks related. A finding fixed on an
   open branch is REFUTED-as-live — report it as "fixed in PR #n, unmerged", not as a live defect.
 - **Live state**, where it decides the question. `scripts/diagnostics/probe.py health <svc>` is **k8s-native by
   default**: it gates on rollout completion (observed generation, updated/ready/available replicas)

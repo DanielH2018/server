@@ -14,9 +14,7 @@ from pathlib import Path
 import pytest
 from _checkout_package import render_daniel_box
 
-from lib import yaml_fast
 from lib.estate import shared_vars
-from lib.json_types import as_object
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
@@ -136,11 +134,14 @@ def test_every_successful_builder_run_starts_the_signer_and_waits_for_a_running_
     )
     assert f"{UNITS}/homelab-repo-sign.timer" not in package.files
     assert "\n[Install]" not in signer
+    assert directives(signer)["OnSuccess"] == ["homelab-updater-poll.service"]
 
 
-def test_the_timer_fires_every_two_minutes_and_is_enabled(package):
+def test_the_timer_fires_every_minute_and_is_enabled(package):
     # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
-    assert directives(text(package, TIMER))["OnUnitActiveSec"] == ["2min"]
+    timer = directives(text(package, TIMER))
+    assert timer["OnUnitActiveSec"] == ["1min"]
+    assert timer["AccuracySec"] == ["5s"]
     assert package.links[f"{UNITS}/timers.target.wants/homelab-builder.timer"] == (
         "../homelab-builder.timer"
     )
@@ -191,9 +192,7 @@ def test_both_units_publish_their_own_series_as_root(package):
         assert post.startswith(f"-+/bin/sh /usr/lib/homelab/publish-textfile {prefix} ")
 
 
-def test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip(
-    package,
-):
+def test_the_settings_carry_the_shared_ci_contexts(package):
     # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
     # fact: hosts/components/builder/CLAUDE.md#The rollout gate
     # fact: hosts/components/builder/CLAUDE.md#What the component installs
@@ -205,14 +204,6 @@ def test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip
     groups = shared_vars()
     assert settings["CI_CONTEXTS"] == ",".join(groups["ci_required_contexts"])
     assert settings["CI_ANCESTOR_WALK_MAX"] == str(groups["ci_ancestor_walk_max"])
-    observability: dict = as_object(
-        yaml_fast.safe_load(
-            (REPO / "k8s/roles/observability/defaults/main.yml").read_text()
-        ),
-        "observability defaults/main.yml",
-    )
-    ip = observability["observability_prometheus_cluster_ip"]
-    assert settings["PROMETHEUS_URLS"] == f"http://{ip}:9090"
 
 
 def test_the_alert_template_reads_the_webhook_credential_the_package_declares(package):

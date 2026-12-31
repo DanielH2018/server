@@ -30,8 +30,6 @@ class FakeFindings:
                 if found is None
                 else (0, json.dumps([asdict(i) for i in found]))
             )
-        elif verb == "show":
-            out = json.dumps({"comments": []})
         else:
             subject = args[args.index("--title") + 1] if verb == "open" else args[0]
             self.writes.append((verb, subject))

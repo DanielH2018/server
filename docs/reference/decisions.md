@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-31 01:32 UTC
-generated_sha: c387fed34a
+generated_at: 2026-12-31 00:42 UTC
+generated_sha: 5537f94332
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: c387fed34a
 
 # Decision Notes in the Code
 
-703 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+704 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 ## k8s/roles
 
@@ -284,10 +284,10 @@ generated_sha: c387fed34a
 | never pruned. A render that dropped a CRD would make Flux delete it, and the API server then deletes every IngressRoute or Middleware of that kind: the whole edge goes down. The cost: a CRD that upstream retires stays live until the operator deletes it. | `k8s/roles/traefik-crds/defaults/main.yml` | 2026-10-18 |
 | permanent posture (operator 2026-08-14) — with ETP Local load-bearing for client IPs, announcement and placement stay on one node as a unit; this pin only ever moves together with the L2Advertisement nodeSelector. | `k8s/roles/traefik/builder_lib/deployment.py` | 2026-12-12 |
 | the token is not automounted. `traefik-api-token` projects it into the traefik container alone, whose kubernetesCRD provider needs it to reach the API server. Edge/auth/DNS eviction ordering — see k8s/roles/cluster-base/builder.py. | `k8s/roles/traefik/builder_lib/deployment.py` | 2026-12-28 |
+| a dead LAPI turns into a blanket 403 after an hour, so the pages used for the repair stay up. The default 0 closes at one missed poll, which every roll causes, and -1 never closes. | `k8s/roles/traefik/builder_lib/middlewares.py` | 2026-12-27 |
+| no usage-metrics ticker. Nothing here reads the bouncer's usage metrics, and 0 is the value that starts no ticker. | `k8s/roles/traefik/builder_lib/middlewares.py` | 2026-12-12 |
 | (2026-08-24) split upstream's single ClusterRole into one Role per watched namespace and grant nothing cluster-wide, because a cluster-wide `secrets` grant lets this internet-facing pod read every Secret. | `k8s/roles/traefik/builder_lib/rbac.py` | 2026-12-29 |
 | the Job and its fence peer land in separate revisions, the peer first. In one revision the fence refuses the Job, the failed Job holds `traefik`, and netpol-baseline, which applies after `traefik`, never applies the peer. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-25 |
-| a dead LAPI turns into a blanket 403 after an hour, so the pages used for the repair stay up. The default 0 closes at one missed poll, which every roll causes, and -1 never closes. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-31 |
-| no usage-metrics ticker. Nothing here reads the bouncer's usage metrics, and 0 is the value that starts no ticker. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-31 |
 | the request is `HEAD /v1/decisions` with `X-Api-Key`, never a GET. | `k8s/roles/traefik/files/traefik_bouncer_key_precheck.py` | 2026-12-25 |
 | CouchDB's admin page is LAN-only by operator ruling 2026-12-24. | `k8s/roles/traefik/templates/config/livesync-gate.yml.j2` | 2026-12-24 |
 | /api is deliberately NOT routed, and with no `api:` block Traefik serves none: `/api/http/routers` prints the livesync and homelab-mcp tokens of the file-provider rules. | `k8s/roles/traefik/templates/config/traefik.yml.j2` | 2026-12-28 |
@@ -439,10 +439,10 @@ generated_sha: c387fed34a
 | the gate stays a step of its own after land-wait, not reads folded into the soak, because it grades warning-tier ingress probes, a fresh probe_success sample and CronJob runs, none of which the soak reads. | `scripts/deploy_tools/land_lib/health_verdict.py` | 2026-12-21 |
 | an `ok`, `canary` or `no-green` builder that has not reached the merge is lagging | `scripts/deploy_tools/land_lib/host_published.py` | 2026-11-03 |
 | `sync=False`. Both snapshots share the primary's `.venv`, and their `uv.lock` can differ, so a synced render would change that venv while a session or `homelab-checkout-sync` may be using it. | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-12-25 |
-| the schedule is read in UTC. OnCalendar fires on the host's local clock, and every host runs Etc/UTC (`weekly_reboot_timezone` in estate/vars.yml records the same fact for the reboot cron). | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-10-17 |
-| both the enable link and the schedule come from the first parent's render, never | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-10-17 |
-| a target whose schedule is unknown, because its render failed or its timer is | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-10-17 |
-| the deadline counts fires after `green_at`, never after the merge, because no host | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-12-25 |
+| one fixed limit for every host, and no timer is read (operator, 2026-12-31). Every host's homelab-updater-poll.timer fires each minute, which test_updater_poll_component.py holds, so no host is due later than another. | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-12-31 |
+| the enable link comes from the first parent's render, never the merge commit's, because a host holds at best the first parent's package until an updater run installs this merge. | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-12-31 |
+| the limit counts from `green_at`, never from the merge, because no host can apply a merge before master CI is green at it. | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-12-31 |
+| a target whose render failed, with `armed` None, waits the limit rather than being refused, so a failure waits rather than skips (operator, 2026-12-31). | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-12-31 |
 | name the changed keys by comparing ciphertext across the PR's range, never by decrypting: SOPS leaves an untouched value's ciphertext alone. Without a range git can read, the note names every secret whose file the PR touches. | `scripts/deploy_tools/land_lib/land_tags.py` | 2026-12-25 |
 | any failure of a read lowers nothing and bars nothing. See the module docstring. | `scripts/deploy_tools/land_lib/live_limit.py` | 2026-11-15 |
 | a landing that went on without the turn updates too: one push costs less than a run on the master of the PR's last push and the stale-overlap refusal at its merge. | `scripts/deploy_tools/land_lib/merge.py` | 2026-12-03 |
@@ -561,7 +561,8 @@ generated_sha: c387fed34a
 | a library module contributes only the imports and inserts that run when it is imported, never those inside a function body, because a call-time import is how a module keeps a venv-only dependency off the no-venv path. | `scripts/lib/stdlib_only.py` | 2026-10-11 |
 | an import resolving inside a staged install directory passes, a basename two roles share included. The component's `files` entry chose which file sits there, so the host has exactly one candidate and `sys.path` order is not a question. | `scripts/lib/stdlib_only.py` | 2026-10-11 |
 | a module that raises SystemExit at import counts as imported, unless the exit came from a failed import, because every import it ran before the exit resolved. | `scripts/lib/stdlib_only.py` | 2026-10-11 |
-| `crowdsec-agent-tmp` in every host pod (#3741). The name says which container mounts it, in a pod where the app can have a /tmp volume of its own. | `scripts/renderer/builders/crowdsec.py` | 2026-12-31 |
+| the Secret stays a per-app shape in each host role rather than a shared one (#4088). | `scripts/renderer/builders/crowdsec.py` | 2026-12-12 |
+| `crowdsec-agent-tmp` in every host pod (#3741). Authelia's copy called it `crowdsec-tmp`; the longer name says which container mounts it, in a pod where the app has a /tmp volume of its own. | `scripts/renderer/builders/crowdsec.py` | 2026-12-12 |
 | no retry middleware in the default chain; a route has no per-route opt-out, and a retry replays a POST body a terminating backend already consumed. | `scripts/renderer/builders/edge.py` | 2026-12-17 |
 | the rendered result is checked, not the builder's source. The operator accepted four losses: a secret replaced by a constant, code no render reaches, a builder that walks its parent's memory, and a tiny answer derived from a token ([Python Builds the Cluster Manifests](../adr/0046-python-builders-render-the-cluster-manifests.md)). | `scripts/renderer/builders/isolation.py` | 2026-12-25 |
 | fork though a pytest-xdist worker runs threads. The child runs only its main thread, takes no lock those threads hold, writes only to its pipe and leaves through os._exit, so it neither flushes nor runs the parent's exit handlers. | `scripts/renderer/builders/isolation.py` | 2026-12-17 |

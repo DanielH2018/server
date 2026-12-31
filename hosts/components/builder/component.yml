@@ -16,7 +16,7 @@ defaults:
   # The pinned ClusterIP; no loopback entry, since the ClusterIP answers whichever node runs
   # Prometheus.
   builder_prom_urls:
-    - http://10.43.39.218:9090
+    - http://{{ observability_prometheus_cluster_ip }}:9090
 depends:
   - git
   - apt-utils
@@ -37,6 +37,8 @@ files:
   - {src: units/homelab-builder.timer, dst: /usr/lib/systemd/system/homelab-builder.timer}
   - {src: units/homelab-repo-sign.service.j2, dst: /usr/lib/systemd/system/homelab-repo-sign.service}
   - {src: units/homelab-apt-repo.service.j2, dst: /usr/lib/systemd/system/homelab-apt-repo.service}
+legacy:
+  - {path: /var/lib/homelab-signer/index-cache.db}
 enable:
   homelab-builder.timer: timers.target
   homelab-apt-repo.service: multi-user.target

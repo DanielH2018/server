@@ -66,7 +66,7 @@ def _stub_bin(tmp_path: Path) -> Path:
 
 
 def _run(tmp_path: Path) -> subprocess.CompletedProcess[str]:
-    """`land.sh --pr 939 --arm-merge --await-merge --subject t` against the stubs.
+    """`land.sh --pr 939 --arm-merge --await-merge` against the stubs.
 
     The primary checkout is tmp_path.
 
@@ -89,8 +89,6 @@ def _run(tmp_path: Path) -> subprocess.CompletedProcess[str]:
             "939",
             "--arm-merge",
             "--await-merge",
-            "--subject",
-            "t",
         ],
         env=env,
         capture_output=True,

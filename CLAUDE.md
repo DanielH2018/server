@@ -3,7 +3,7 @@
 ## Project Overview
 
 A k3s homelab across four hosts, managed as code from this repo. `docs/reference/services.md`
-holds the per-service node/route/auth/backup/auto-deploy facts. Its Node column says which
+holds the per-service node/route/auth/backup facts. Its Node column says which
 services stop when a node goes down, and the `docs-refresh` cron regenerates it.
 
 - `daniel-box` — k3s server / control-plane node: Traefik edge, Authelia+OIDC, Pi-hole DNS,
@@ -123,15 +123,6 @@ editing a file several sessions are near, run
 `uv run python .claude/hooks/session-health.py --sessions`
 (`.claude/hooks/session-health.py:print_all_sessions`). It also names each coordinator
 project that no live session holds (`scripts/dev/fanout_lib/coordinators.py:projects`).
-
-**In a worktree session or isolated subagent, the Claude Code binary refuses a Bash command it
-cannot verify stays inside the worktree** ("too complex to verify"), and no hook lifts it. Open
-a compound command with `cd <your worktree> &&`, and avoid these with or without the prefix:
-
-- a shell expansion (`$VAR`, `$?`, `$(…)`, backticks, `{a,b}`): write the literal path;
-- control flow (`for`, `while`, a function, `( … )`, a trailing `&`, `<(…)`): one call per
-  item, or a script file;
-- a here-document: write the file with the Write tool.
 
 **Never pass `discard_changes` to `ExitWorktree`** when it refuses a merged worktree; that is how
 unlanded work is lost. The `worktree-cleanup` skill retires a worktree.

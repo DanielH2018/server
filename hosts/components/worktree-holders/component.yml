@@ -1,6 +1,6 @@
 # The worktree holder scan as a packaged socket. A worktree removal connects to
 # /run/worktree-holders.sock to ask root which processes hold a tree
-# (lib.worktrees.privileged_holders, fanout_lib.clean.live_process_scan). The sweep runs as
+# (lib.worktrees.privileged_holders). The sweep runs as
 # sys_user, and /proc refuses that uid another user's cwd and environ, so root does the scan.
 #
 # daniel-server and daniel-box list it. The helper is files/worktree_holders.py. The client
@@ -8,8 +8,7 @@
 # the helper's answer through it.
 #
 # The helper is root-owned and outside the checkout, because sys_user and every agent can write
-# the repo, and a root unit naming a file there is root for whoever edits it. fanout_lib.clean
-# connects with `nc -U` from a shell chain, so netcat-openbsd is a Depends.
+# the repo, and a root unit naming a file there is root for whoever edits it.
 #
 # A host whose package stops listing this component loses the root service with its next package
 # version.

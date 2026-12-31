@@ -25,8 +25,6 @@ WRITABLE_PATHS = MappingProxyType(
             frozenset({"/tmp", "/app/apps/web/.next/cache", "/run"}),
         ),
         "karakeep-meilisearch": ("meilisearch", frozenset({"/tmp"})),
-        # /tmp holds the liveness stamp, so the probe kills a pod without it.
-        "karakeep-time-tagger": ("time-tagger", frozenset({"/tmp"})),
         # A missing fontconfig cache only logs, and rescans the font tree on every start.
         "karakeep-chrome": ("chrome", frozenset({"/tmp", "/var/cache/fontconfig"})),
         # The entrypoint appends the admin to local.d/docker.ini under `set -e`.

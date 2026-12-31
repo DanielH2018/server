@@ -2,6 +2,6 @@
 | Gate value | Held by | Members | Checks |
 |---|---|---|---|
 | `b2_reachable` | `b2_reachable` gate, which suppresses them | 1 | `b2_storage` |
-| `wan_reachable` | `wan_reachable` gate, which suppresses them | 8 | `discord`, `r2_usage`, `r2_etcd_lock`, `cloudflare_ips_drift`, `healthchecks_drift`, `domain_registration`, `dotfiles_mac_test`, `uptime_robot_monitors` |
+| `wan_reachable` | `wan_reachable` gate, which suppresses them | 7 | `discord`, `r2_usage`, `cloudflare_ips_drift`, `healthchecks_drift`, `domain_registration`, `dotfiles_mac_test`, `uptime_robot_monitors` |
 | `startup_grace` | their rule's `for: 10m`, which rides out the weekly reboot | 5 | `n8n`, `prowlarr_indexers`, `ha_trusted_proxies`, `ha_repairs`, `speedtest` |
 | ungated | nothing | 3 | `arr_queue`, `maintainerr`, `long_mute` |

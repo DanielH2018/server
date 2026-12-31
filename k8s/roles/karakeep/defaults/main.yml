@@ -3,7 +3,7 @@
 # repo@sha256 with no tag gets no Renovate tracking.
 karakeep_k8s_image: ghcr.io/karakeep-app/karakeep:release@sha256:b6edd18580d4db13093fcddc6cd1fafc9787524a265c4060352f34c91ca8c9d2
 karakeep_k8s_chrome_image: ghcr.io/karakeep-app/karakeep-chrome:release@sha256:5c6a96e0e37081912d11e5b1d3ba5be0b12be3e4d869604b54f0a1b24b75d91d
-# The budget of the karakeep-prepull Kustomization, whose Job pulls all four Deployments'
+# The budget of the karakeep-prepull Kustomization, whose Job pulls all three Deployments'
 # images onto their node before the karakeep Kustomization applies
 # (scripts/renderer/renderer_lib/prepull.py). `karakeep` and `karakeep-meilisearch` are
 # `Recreate`, so without it the old pod stops before the new pod's pull starts, and a failed
@@ -14,15 +14,13 @@ karakeep_k8s_chrome_image: ghcr.io/karakeep-app/karakeep-chrome:release@sha256:5
 flux_prepull_timeout: 4500s
 karakeep_k8s_meili_image: getmeili/meilisearch:v1.60.1@sha256:886ac790377daf1aa13a837c59591bd763c3d4917c22e098fa86d684dfdba9e3
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Three independent reasons: (1) stateful — a meilisearch bump migrates the index in
+# Two independent reasons: (1) stateful — a meilisearch bump migrates the index in
 # place (MEILI_UPGRADE_DB in builder.py's meilisearch_deployment), and upstream says that migration
 # is not atomic, so a failure mid-flight needs a human to reindex rather than a retry; (2)
-# probe-less — the time-tagger sub-deployment renders no readinessProbe, so `rollout status`
-# would return on Running and prove nothing for it even if the primary Deployment were fine;
-# (3) migrating state — strategy is Recreate and the config PVC comes from k8s_claims below
+# migrating state — strategy is Recreate and the config PVC comes from k8s_claims below
 # (hardcoded ReadWriteOnce).
 k8s_autodeploy: false
-k8s_autodeploy_reason: "three reasons: (1) stateful — meilisearch migrates its index in place on a bump, non-atomically; (2) probe-less time-tagger sub-deployment; (3) migrating state — Recreate + RWO PVC. COUPLING NOTE for a future promotion: karakeep-meili is deliberately excluded from the snapshot, so reverting karakeep-data alone desyncs the search index until a manual reindex"
+k8s_autodeploy_reason: "two reasons: (1) stateful — meilisearch migrates its index in place on a bump, non-atomically; (2) migrating state — Recreate + RWO PVC. COUPLING NOTE for a future promotion: karakeep-meili is deliberately excluded from the snapshot, so reverting karakeep-data alone desyncs the search index until a manual reindex"
 # Snapshotted before each revision because an app bump runs a one-way DB migration; meili is rebuilt
 # by reindexing.
 k8s_autodeploy_snapshot_pvcs: [karakeep-data]
@@ -46,6 +44,12 @@ karakeep_k8s_tagger_cpu_limit: "1"
 karakeep_k8s_tagger_mem_limit: 512Mi
 karakeep_k8s_tagger_cpu_request: "50m"
 karakeep_k8s_tagger_mem_request: 64Mi
+
+karakeep_k8s_tagger_schedule: "*/15 * * * *"
+# Under the schedule period, so a hung run ends before the next firing.
+karakeep_k8s_tagger_deadline_seconds: 600
+# At most 2700, so a Job the weekly reboot kills ages out within the hour after boot.
+karakeep_k8s_tagger_job_ttl_seconds: 2700
 
 karakeep_k8s_pruner_schedule: "15 5 * * *"
 karakeep_k8s_pruner_delete_days: 90

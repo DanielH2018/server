@@ -11,7 +11,7 @@ measurement behind each number, and `docs/monitoring/observability/monitor-bridg
 two exporters, prerequisites, gate-set membership and test-patching rules.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=monitor-bridge` gates the rollout
 - **Image:** `python` (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
@@ -23,10 +23,6 @@ drain of daniel-server never takes alerting down. The pod mounts no hostPath: a 
 source is a host file runs on that host
 (`docs/monitoring/observability/monitor-bridge-internals.md`, *Where a check runs*). Every
 source is reached by in-cluster Service name.
-
-**Flux applies it.** Its Secrets substitute from `homelab-cluster-vars`.
-`docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps that carry
-a new credential to the pod.
 
 ## To add a module, import it; the render ships what `cli.py` imports
 
@@ -115,36 +111,17 @@ Three conventions hold across all of them:
   Secret's quoted `"300"` back as a number and refuses it
   (`scripts/renderer/tests/bundle/test_renderer_string_values_census.py::test_no_substituting_directory_holds_a_value_that_unquotes_to_a_non_string`).
 
-## Autonomous-role contract (the one row that writes)
+## One row posts a message, and no row writes to a store
 
-The `r2_etcd_lock` row is the bridge's only write to a store. The `long_mute` row posts one
-Discord message for a mute that has lasted a day, and an empty `DISCORD_WEBHOOK_URL` disables it
+The `long_mute` row posts one Discord message for a mute that has lasted a day, and an empty
+`DISCORD_WEBHOOK_URL` disables it
 (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_notify.py::test_a_mute_of_a_day_posts_one_line_that_pings_nobody`).
 Every other row reads.
 
-- **Scope.** It uploads one zero-byte `etcd-snapshots/lock-canary-<date>` a day to the R2
-  bucket. While the lock is missing it uploads a second one to confirm the first down probe,
-  then at most one an hour, because each down probe deletes its own canary. It deletes only keys under that prefix
-  (`k8s/roles/monitor-bridge/files/checks/r2.py:check_r2_etcd_lock`). A non-empty canary would
-  read to k3s as a ready snapshot
-  (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_bucket_locks.py::test_a_refused_delete_of_yesterdays_canary_is_clean`).
-- **Abort valve.** Empty `R2_S3_KEY_ID` or `R2_S3_SECRET_KEY` disables the row. An `up`
-  verdict holds for `R2_LOCK_PROBE_INTERVAL_S` and a confirmed `down` one for
-  `LOCK_DOWN_RETRY_S`, so a missing lock touches canaries hourly, never per cycle
-  (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_bucket_locks.py::test_a_missing_lock_uploads_a_canary_an_hour_after_the_confirming_one`).
-- **Required evidence.** The row's verdict, and `R2EtcdLockNotHolding` while it is down.
-- **Next-run review.** `probe.py monitors --checks r2_etcd_lock` prints the last run's note.
-
 ## The two exporters
 
-`files/verdict_export.py` serves the check verdicts, each down row's failing members, the
-domain registration's days left and the log alerts Loki's ruler holds firing
-(`k8s/roles/monitor-bridge/files/verdict_export.py:CheckExposition`), and
-`files/deploy_pipeline.py` serves seven `homelab_deploy_*` gauges from the `promote` workflow's
-state
-(`k8s/roles/monitor-bridge/tests/check_bodies/test_deploy_pipeline.py::test_the_endpoint_serves_the_seven_gauges_and_nothing_else`).
-Each has its own port and scrape job (`k8s/roles/monitor-bridge/files/cli.py:main`). The
-internals page has their series and wiring.
+`files/verdict_export.py` serves the check verdicts and `files/deploy_pipeline.py` the deploy
+gauges, each on its own port (`k8s/roles/monitor-bridge/files/cli.py:main`).
 
 - **The check value is the verdict before suppression.** A body that raises exports 0
   (`k8s/roles/monitor-bridge/tests/bridge_core/test_verdict_export.py::test_a_raising_body_exports_zero_and_the_next_row_still_runs`).
@@ -161,13 +138,8 @@ internals page has their series and wiring.
 
 ## Module layout
 
-`files/` holds flat modules and three packages: `bridge/` (shared plumbing), `checks/` (one
-module per domain of `check_*` bodies) and `verdicts/` (pure logic taking its inputs as
-arguments). `check_table.py` imports only `bridge.types` and the `checks.*` bodies; a row's
-fields but `fn` are literals, because `scripts/renderer/template_filters/py_table.py` parses the table
-without running it.
-
-The internals page says why it is one ConfigMap per module.
+A row's fields other than `fn` stay literals, because
+`scripts/renderer/template_filters/py_table.py` parses the table without running it.
 
 ## Configuration is a parameter, not a module global
 

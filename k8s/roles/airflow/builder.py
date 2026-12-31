@@ -6,17 +6,14 @@ from renderer.builders import edge, postgres, workload
 from renderer.builders.payload import role_file
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.manifest_yaml import dump_manifests
-from renderer.template_filters.homepage_tiles import netpol_callers
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     entry = ctx["container_item"]
     fences = entry["netpol_fences"]
     health = next(fence for fence in fences if fence["app"] == "airflow-scheduler")
-    callers = netpol_callers(entry)
     return {
         "admission-policy.yaml": task_pod_policy(ctx),
-        "deployment-dag-processor.yaml": [dag_processor_deployment(ctx)],
         "deployment-scheduler.yaml": [scheduler_deployment(ctx, health["port"])],
         "deployment.yaml": [api_deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
@@ -27,17 +24,10 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
                 [
                     "airflow",
                     "airflow-scheduler",
-                    "airflow-dag-processor",
                     "airflow-task",
                 ],
                 postgres.upgrade(ctx, "airflow_k8s"),
             )
-        ],
-        # The execution API that task pods call, and the scheduler's health server. The
-        # entry's `netpol_role_owned` keeps netpol-baseline from rendering a second copy.
-        "networkpolicy.yaml": [
-            edge.networkpolicy(ctx, entry["name"], entry["port"], callers),
-            edge.networkpolicy(ctx, health["app"], health["port"], health["from"]),
         ],
         "pod-template.yaml": [pod_template_configmap(ctx)],
         "postgres.yaml": _postgres(ctx),
@@ -190,7 +180,7 @@ def _container(
 
 
 def _wait_for_migrations(ctx: Context) -> Manifest:
-    # Only the scheduler's init container runs `airflow db migrate`. The others wait.
+    # Only the scheduler's init container runs `airflow db migrate`. The api-server waits.
     args = ["airflow", "db", "check-migrations", "--migration-wait-timeout", "600"]
     resources = workload.container_resources("500m", "512Mi", "25m", "192Mi")
     return _container(ctx, "airflow-wait-for-migrations", args, resources)
@@ -243,7 +233,7 @@ def _deployment(
 def _platform_deployment(
     ctx: Context,
     strategy: str,
-    init: Manifest,
+    inits: list[Manifest],
     container: Manifest,
     service_account: str | None = None,
 ) -> Manifest:
@@ -251,7 +241,7 @@ def _platform_deployment(
 
     It runs no replica while Postgres migrates, so nothing writes to 17 during the dump.
     """
-    pod = {"initContainers": [init], "containers": [container], "volumes": _volumes()}
+    pod = {"initContainers": inits, "containers": [container], "volumes": _volumes()}
     uid = ctx["airflow_k8s_uid"]
     replicas = 0 if _postgres_migrating(ctx) else 1
     return _deployment(
@@ -285,13 +275,22 @@ def api_deployment(ctx: Context) -> Manifest:
         },
     )
     init = _wait_for_migrations(ctx)
-    return _platform_deployment(ctx, "RollingUpdate", init, container, "airflow-api")
+    return _platform_deployment(ctx, "RollingUpdate", [init], container)
 
 
 def scheduler_deployment(ctx: Context, health_port: int) -> Manifest:
     resources = workload.container_resources("1", "768Mi", "50m", "256Mi")
     args = ["airflow", "db", "migrate"]
     migrate = _container(ctx, "airflow-db-migrate", args, resources)
+    # The DAG files are baked into the image, so one parse at each start finds them all.
+    # Cleanup runs with no interval, so this one run also retires a deleted DAG.
+    parse = _container(
+        ctx,
+        "airflow-dag-parse",
+        ["airflow", "dag-processor", "--num-runs", "1"],
+        workload.container_resources("1", "768Mi", "25m", "256Mi"),
+        env=_values({"AIRFLOW__SCHEDULER__PARSING_CLEANUP_INTERVAL": "0"}),
+    )
     port = str(health_port)
     container = _container(
         ctx,
@@ -315,40 +314,7 @@ def scheduler_deployment(ctx: Context, health_port: int) -> Manifest:
     )
     # One scheduler and one migrator: a rolling update would run two against one schema.
     account = "airflow-scheduler"
-    return _platform_deployment(ctx, "Recreate", migrate, container, account)
-
-
-def dag_processor_deployment(ctx: Context) -> Manifest:
-    """Parses the DAG files baked into the image and writes them to the metadata database.
-
-    A DAG file changes only with the image, and a new pod parses every file as it starts.
-    """
-    command = ["airflow", "jobs", "check", "--job-type", "DagProcessorJob", "--local"]
-    container = _container(
-        ctx,
-        "airflow-dag-processor",
-        ["airflow", "dag-processor"],
-        _resources(ctx, "dag_processor"),
-        env=_values(
-            {
-                "AIRFLOW__DAG_PROCESSOR__MIN_FILE_PROCESS_INTERVAL": "600",
-                "AIRFLOW__DAG_PROCESSOR__PRINT_STATS_INTERVAL": "600",
-                "AIRFLOW__LOGGING__NAMESPACE_LEVELS": (
-                    "airflow.serialization.definitions.dag=WARNING airflow.models.dag=WARNING"
-                ),
-            }
-        ),
-        # Each check starts a whole `airflow` program, about 7 CPU-seconds.
-        livenessProbe={
-            "exec": {"command": command},
-            "initialDelaySeconds": 120,
-            "periodSeconds": 900,
-            "timeoutSeconds": 30,
-            "failureThreshold": 2,
-        },
-    )
-    init = _wait_for_migrations(ctx)
-    return _platform_deployment(ctx, "RollingUpdate", init, container)
+    return _platform_deployment(ctx, "Recreate", [migrate, parse], container, account)
 
 
 def pod_template_configmap(ctx: Context) -> Manifest:
@@ -407,9 +373,7 @@ TASK_SECRET_KEYS = (
     "airflow/WAREHOUSE_WRITER_PASSWORD",
     "airflow/SPORTS_WRITER_PASSWORD",
     "airflow/GITHUB_TOKEN",
-    "airflow/HA_TOKEN",
     "airflow/HC_PING_KEY",
-    "pihole-env/FTLCONF_webserver_api_password",
 )
 
 
@@ -601,17 +565,10 @@ def _rule(group: str, resource: str, *verbs: str) -> Manifest:
 
 
 def rbac(ctx: Context) -> list[Manifest]:
-    pod_log = _rule("", "pods/log", "get")
     launch = _rule("", "pods", "create", "get", "list", "watch", "patch", "delete")
     return [
         _account(ctx, "airflow-scheduler"),
-        *_grant(
-            ctx, "airflow-scheduler", [launch, pod_log, _rule("", "events", "list")]
-        ),
-        # The api-server reads a running task's log from its pod, since the log file
-        # lives only there.
-        _account(ctx, "airflow-api"),
-        *_grant(ctx, "airflow-api", [_rule("", "pods", "get", "list"), pod_log]),
+        *_grant(ctx, "airflow-scheduler", [launch]),
         # Task pods: no Kubernetes grant, and the pod template mounts no token.
         _account(ctx, "airflow-task", automount=False),
     ]

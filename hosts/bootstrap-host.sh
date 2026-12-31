@@ -24,7 +24,7 @@
 #   5  create the users homelab-<hostname> declares in sysusers.d, then install homelab-tools,
 #      homelab-updater and homelab-<hostname>, then systemd-sysusers and systemd-tmpfiles --create
 #      (--local-build builds the three .deb files from the clone, then installs them)
-#   6  the Pi and daniel-box: stop and disable systemd-resolved
+#   6  the Pi, daniel-box and daniel-server: stop and disable systemd-resolved
 #   7  where the package ships the integrity scans: the first rkhunter and AIDE baselines, and
 #      the mask on the aide package's dailyaidecheck.timer. A missing database on a host whose
 #      logs show it had one is refused; --rebaseline writes a new one after the operator looks.
@@ -509,7 +509,7 @@ if [ "$host" = daniel-pi0 ]; then
     done
     mask_unit rsyslog.service
     mask_unit wpa_supplicant.service
-    # rsyslog ran from first boot, and log2ram would copy these into its RAM-backed /var/log.
+    # rsyslog ran from first boot, and nothing rotates these once it is masked.
     rm -f "$ROOT"/var/log/syslog* "$ROOT"/var/log/kern.log* "$ROOT"/var/log/auth.log* \
         "$ROOT"/var/log/daemon.log* "$ROOT"/var/log/user.log* "$ROOT"/var/log/messages* \
         "$ROOT"/var/log/debug*
@@ -713,7 +713,7 @@ if [ -n "$k3s_unit" ]; then
 fi
 stop_after 5
 
-if [ "$host" = daniel-pi0 ] || [ "$host" = daniel-box ]; then
+if [ "$host" = daniel-pi0 ] || [ "$host" = daniel-box ] || [ "$host" = daniel-server ]; then
     # Never before step 5: apt-get reaches Ubuntu's archive through the stub resolver that
     # resolv.conf links to.
     [ ! -L "$ROOT/etc/resolv.conf" ] ||
@@ -796,7 +796,7 @@ if [ -e "$ROOT$UNIT_DIR/homelab-aide-check.timer" ]; then
         # aide-check scans with, so the first baseline holds the same trees.
         aideinit -y -c /usr/lib/homelab/aide.conf || die "aideinit failed"
         baseline_written aide-baseline
-        # The report is dead RAM under log2ram. aideinit.log stays: first_baseline reads it.
+        # Nothing rotates or reads the report. aideinit.log stays: first_baseline reads it.
         rm -f "$ROOT/var/log/aide/aide.log"
     fi
 fi

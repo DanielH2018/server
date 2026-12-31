@@ -48,19 +48,48 @@ def _branches(repo: Path) -> str:
     return git(repo, "branch", "--list").stdout
 
 
-@pytest.mark.parametrize("merged", [True, False], ids=["landed", "unmerged"])
-def test_a_missing_worktree_directory_is_deregistered_and_only_a_landed_branch_goes(
-    tmp_path, monkeypatch, merged
+@pytest.mark.parametrize("stub", [False, True], ids=["no-directory", "leftover"])
+@pytest.mark.parametrize(
+    ("merged", "verdict"),
+    [
+        (True, ("removed", "(already gone)")),
+        (False, ("kept", "— branch gone-branch unmerged, tree gone")),
+    ],
+    ids=["landed", "unmerged"],
+)
+def test_a_gone_tree_is_deregistered_and_only_a_landed_branch_goes(
+    tmp_path, monkeypatch, stub, merged, verdict
 ):
-    """A tree removed with `rm -rf` stays registered, and `is_dirty` raises on its cwd."""
+    """A leftover directory has no `.git` file, so `git status` there would read around it."""
+    ignore_foreign_slice_holds(monkeypatch)
     repo, wt = _repo_with_worktree(tmp_path, monkeypatch, "gone-branch")
+    git(repo, "worktree", "lock", "--reason", "fanout-x", str(wt))
     shutil.rmtree(wt)
+    if stub:
+        (wt / ".remember").mkdir(parents=True)
 
-    state, why = _clean(repo, wt, merged)
-
-    assert state == "removed" and "already gone" in why
+    assert _clean(repo, wt, merged) == verdict
+    assert not wt.exists()
     assert str(wt) not in [t.path for t in _registered(repo)]
     assert ("gone-branch" in _branches(repo)) is not merged
+
+
+def test_a_leftover_a_live_process_still_uses_is_kept_with_its_branch(
+    tmp_path, monkeypatch
+):
+    ignore_foreign_slice_holds(monkeypatch)
+    repo, wt = _repo_with_worktree(tmp_path, monkeypatch, "held-branch")
+    (wt / ".git").unlink()
+    holder = subprocess.Popen(["sleep", "60"], cwd=wt)
+    try:
+        got = _clean(repo, wt)
+    finally:
+        holder.kill()
+        holder.wait()
+
+    assert got == ("kept", f"— pid {holder.pid} still uses it")
+    assert wt.is_dir()
+    assert "held-branch" in _branches(repo)
 
 
 def _with_origin(tmp_path, repo: Path) -> None:

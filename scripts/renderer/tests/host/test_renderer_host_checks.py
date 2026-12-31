@@ -76,6 +76,18 @@ def test_the_list_carries_each_check_with_its_severity_own_rule_and_deadline(hos
     ]
 
 
+def test_a_second_check_of_a_timer_may_write_a_deadline_of_its_own(hosts):
+    script = "".join(
+        f'write_check_textfile {name} 1 "$(date +%s)" {seconds}\n'
+        for name, seconds in (("beat", 900), ("bea", 1800))
+    )
+    checks = BEAT | {"bea": SHARED | {"deadline_s": 1800}}
+    assert _series(_render(hosts, checks, script=script)) == [
+        'homelab_check_expected_deadline_seconds{check="bea",severity="warning"} 1800',
+        'homelab_check_expected_deadline_seconds{check="beat",severity="warning"} 900',
+    ]
+
+
 @pytest.mark.parametrize(
     "sources",
     [

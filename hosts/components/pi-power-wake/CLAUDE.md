@@ -35,10 +35,10 @@ again. This timer on daniel-pi0 wakes them over the LAN.
   the signal answered. Its check fails while the Pi cannot do its job: no address for a node, a
   wake that was not sent, a node still down after two wakes, or a signal silent for a day. A
   recorded outage, a wake and a refused wake are each one warning line in the journal, which
-  homelab-pi-journal-warnings ships to Loki.
+  homelab-log-forwarder sends to Loki.
 - **Next-run review:** after an outage, read `pi-power-wake status` on the Pi and the
-  `pi-power-wake` lines in the journal before you change a threshold. `CheckFailed` and
-  `CheckNotReporting` for check `pi-power-wake`, and `PiPowerWakeHeld`, are the three alerts.
+  `pi-power-wake` lines in the journal before you change a threshold. `PiPowerWakeFailed`,
+  `PiPowerWakeHeld` and `CheckNotReporting` are the three alerts.
 
 ENFORCED: hosts/components/pi-power-wake/tests/test_pi_power_wake.py, which runs the script tick
 by tick, and hosts/lib/tests/components/test_pi_power_wake_component.py, which renders the package.

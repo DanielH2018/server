@@ -44,7 +44,7 @@ KEEP_S = 8 * 24 * 3600
 # report resets within this of each other too, because they spend one quota.
 RESET_DRIFT_S = 120
 # Max wait for another writer before a call goes unrecorded; every `gh` call can wait this long.
-LOCK_WAIT_S = 5.0
+LOCK_WAIT_S = 1.0
 # `status` lists a session at or above this share of a bucket's limit.
 ATTENTION_SHARE = 0.2
 _FAILURE_LOG_MAX = 64 * 1024
@@ -467,11 +467,15 @@ class Ledger:
                 sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=LOCK_WAIT_S),
             )
 
-    def failures(self) -> int:
-        """How many times a `record` or a sample failed within `KEEP_S`, across every caller."""
-        return sum(
-            len(self._recent_failures(path)) for path in self.root.glob("failures.*")
-        )
+    def failures(self) -> tuple[int, int]:
+        """The times a `record` or a sample failed within `KEEP_S`, and the logs not readable."""
+        count = unread = 0
+        for path in self.root.glob("failures.*"):
+            try:
+                count += len(self._recent_failures(path))
+            except OSError:
+                unread += 1
+        return count, unread
 
     def _recent_failures(self, log: Path) -> list[str]:
         oldest = self.now() - KEEP_S
@@ -650,6 +654,8 @@ class Ledger:
                         f"{int(self.now())} {session_key(self.env)} "
                         f"{type(exc).__name__}: {exc}\n"
                     )
+            # A caller's umask can hide the log from the other users whose `status` counts it.
+            log.chmod(0o644)
         except OSError:
             pass
 

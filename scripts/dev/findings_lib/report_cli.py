@@ -158,8 +158,16 @@ def cmd_open(args: argparse.Namespace, tools: FindingsTools) -> int:
         # The reopen above has already released the claim.
         plans += hold if outcome == "reopened" else release_before_hold(existing, hold)
     run(plans, args.dry_run, tools)
-    repairable = {k: v for k, v in fields.items() if k != NOT_BEFORE_FIELD}
-    fill_missing(existing, repairable, issue_type, tools, args.dry_run)
+    # One write sets every field, so an issue with no severity never got its date either.
+    if existing.fields.get(SEVERITY_FIELD):
+        day = fields.pop(NOT_BEFORE_FIELD, None)
+        if day and existing.fields.get(NOT_BEFORE_FIELD) != day:
+            sys.stderr.write(
+                f"open: #{existing.number} matched without the date {day}; --not-before "
+                "applies only to a new issue. To set it, run "
+                f"`findings.py defer {existing.number} --until {day}`\n"
+            )
+    fill_missing(existing, fields, issue_type, tools, args.dry_run)
     print(f"#{existing.number} {outcome}  {existing.url}")
     return 0
 
@@ -273,6 +281,7 @@ def cmd_close(args: argparse.Namespace, tools: FindingsTools) -> int:
     plans += plan_close(
         args.number,
         outcome=outcome,
+        is_open=issue.is_open,
         pr=args.pr,
         reason=args.reason,
         register=tools.repo,
@@ -337,7 +346,7 @@ OPEN = Subcommand(
     help="file a finding, or touch/reopen the existing issue",
     example=example_command(
         "open --title 'Short title' --body-file /tmp/body.md --severity medium "
-        "--kind gap --domain ci"
+        "--kind gap --domain cicd"
     ),
     run=cmd_open,
     arguments=_open_arguments,

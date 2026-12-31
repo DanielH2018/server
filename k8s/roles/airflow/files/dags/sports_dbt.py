@@ -1,9 +1,8 @@
-"""Builds the sports marts with dbt after the nightly NFL loads, in the sports store.
+"""Builds the sports marts with dbt after the nightly NFL load, in the sports store.
 
-A run starts once `nfl_pbp` has loaded, so it follows that DAG's 11:15 UTC run, which comes
-after `nfl_player_week`'s at 11:00. A player load that ends later reaches the marts at the next
-run. `build` runs `dbt build` over every model: the
-staging views, the mart tables and every dbt test, in one invocation, so a failed test fails the task. `build` asks
+A run starts once `nfl_pbp` has loaded, so it follows that DAG's 11:15 UTC run. `build` runs
+`dbt build` over every model: the staging views, the mart tables and every dbt test, in one
+invocation, so a failed test fails the task. `build` asks
 for more memory than the pod template gives, through its `executor_config`. `check` then reads
 the current season's team weeks back and records the run's UTC day in the warehouse.
 """

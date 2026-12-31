@@ -219,8 +219,8 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "workflow that installs the project"
         ),
         "tests/repo/ci_workflows/test_doc_values_hook.py": (
-            "a join of the prek hook's `files` pattern against the paths the docs-refresh "
-            "cron stages"
+            "a join of the prek hook's `exclude` pattern against the paths the docs-refresh "
+            "cron stages and every value row's files"
         ),
         "tests/repo/ci_workflows/test_host_package_case_inputs_census.py": (
             "a join of the render step's CASE_INPUTS against the modules the cases "
@@ -228,6 +228,10 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         ),
         "tests/services/alert_rules/test_host_check_rule_literals.py": (
             "a join of the rule file against the inventory, which #9019 rewrites"
+        ),
+        "tests/services/alert_rules/test_storage_rule_literals.py": (
+            "a join of the storage rules' literals against k3s_gates' safe states, the "
+            "valheim role's defaults and the host checks' disk floor"
         ),
         "tests/services/alert_rules/test_claude_cgroup_consumers_agree_with_the_writer.py": (
             "a join of the writer script's metrics against the alert rules and the "

@@ -138,6 +138,18 @@ def test_a_snapshot_that_is_not_ready_to_use_is_flagged_with_its_error():
     assert "readyToUse=None" in _not_restorable(doc)[0]
 
 
+def test_one_usable_copy_clears_the_restore_and_each_copy_is_named(
+    drill_dir, homelab_dir, capsys
+):
+    local = _snapshot_file(SNAPSHOT, location=f"file:///var/lib/db/{SNAPSHOT}")
+    bucket = _snapshot_file(SNAPSHOT, ready=False, error="failed to upload snapshot")
+    code, _ = _run(drill_dir, homelab_dir, _tools(local, bucket), only=3)
+    assert code == 0
+    usable, unusable = capsys.readouterr().out.splitlines()
+    assert "readyToUse=True (location file://" in usable
+    assert "readyToUse=False (location s3://" in unusable
+
+
 # The runner: order, stop, exit code
 
 
@@ -164,7 +176,7 @@ def test_a_missing_baseline_is_gate_two(drill_dir, homelab_dir, tools):
 def test_only_gate_three_runs_gate_three_and_nothing_else(
     drill_dir, homelab_dir, tools
 ):
-    """The weekly drill's call. Gates 1 and 2 must not run: gate 1 reads the stamp that same
+    """The daily check's call. Gates 1 and 2 must not run: gate 1 reads the stamp that same
     drill writes, which is circular, and gate 2's stamp is the operator's to take."""
     # A stale gate-1 stamp and no gate-2 baseline at all — neither may affect the verdict.
     (drill_dir / gates.DRILL_STAMP).write_text(_stamp(NOW - 90 * DAY))

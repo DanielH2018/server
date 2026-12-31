@@ -7,7 +7,7 @@ is broken. daniel-pi0 runs the backup way in, a second VPN with no web page
 (`docs/edge/external-dependencies.md`).
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=wg-easy` gates the rollout
 - **Image:** `ghcr.io/wg-easy/wg-easy` (`wg_easy_k8s_image`)
 - **Route:** `wg-easy.local.<domain>` (LAN only), Authelia one_factor
@@ -16,13 +16,13 @@ is broken. daniel-pi0 runs the backup way in, a second VPN with no web page
 
 - **Pinned `:15@sha256:…`** — `:15` keeps Renovate tracking the major so a v16 arrives as a
   deliberate PR; the digest keeps it immutable within v15.x.
-- **`udp_port: 51820`** on the `containers_list` entry.
+- **`udp_port: 51820`** on the `containers_list` entry. It is a hostPort on daniel-box's LAN
+  address, which the router's forward targets. No Service carries it.
 - The Deployment is `Recreate` and the role declares no snapshot claim, so the tag renders no
   `-snapshot` Job. A change that rolls the pod cuts every WireGuard peer until the new pod is up.
   After a roll that fails, recover from the LAN or through the Pi's backup VPN: revert the change
   that rolled the pod and land the revert. The operator must not be connected through wg-easy
   when it rolls.
-- **Its rollout.** The Kustomization's `wait` holds the `wg-easy` rollout.
 
 ## The traps, all of which are written out at their own lines in the role
 
@@ -44,7 +44,7 @@ there, because a reader who skims the role will not expect them.
 - **IPv6 is deliberately off.** kubelet's allowed-unsafe-sysctls covers only
   `net.ipv4.conf.all.src_valid_mark` and `net.ipv4.ip_forward`; the `net.ipv6.*` sysctls upstream's
   compose sets are excluded on purpose. Turning v15's IPv6 support off was chosen over widening
-  that allow-list, which would be a k3s server-arg change plus a restart of both nodes — on the
+  that allow-list, which would be a k3s server-arg change plus a restart of k3s on daniel-box, the node it runs on — on the
   main remote-access path. The UI still *displays* IPv6 addresses it will not route.
 - **Client-facing settings live in the app's DB, not in this repo.** v15 reads none of v14's
   host, port, client DNS or keepalive environment variables.

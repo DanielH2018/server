@@ -11,6 +11,7 @@ Run: uv run pytest hosts/components/k3s-host-checks/tests/test_longhorn_lib_inst
 import subprocess
 import sys
 
+import _host_packages
 import pytest
 
 from lib.repo_paths import REPO
@@ -22,7 +23,7 @@ LIB = REPO / "scripts" / "lib" / "longhorn_lib"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-box")
+    return _host_packages.package("daniel-box")
 
 
 def test_every_lib_module_ships_beside_the_reader(package):
