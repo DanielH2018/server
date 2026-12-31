@@ -37,8 +37,8 @@ SCANNED = {
 # Every entry is permanent: a render erases the thing it reads.
 TEMPLATE_SOURCE_READERS = {
     "services/apps/test_n8n_build_is_pinned.py": (
-        "Renovate's `matchString` runs against `Dockerfile.j2` on disk, braces intact; a "
-        "render is not what Renovate sees"
+        "Renovate's `matchString` runs against `Dockerfile-runners.j2` on disk, braces "
+        "intact; a render is not what Renovate sees"
     ),
     "services/network/test_nut_fsd_login_confined.py": (
         "which ROLES name `nut_monitor_password` — every render of that secret is the same "

@@ -4,7 +4,8 @@ Every Dockerfile is Renovate-visible, no base image floats, and the pins that ex
 move in lockstep.
 
 A Dockerfile Renovate cannot see ages silently, and a `FROM` without a tag or digest is rebuilt
-against whatever upstream pushed last. The lockstep guard covers n8n's two Dockerfiles.
+against whatever upstream pushed last. The lockstep guard covers n8n's two pins: its own image in
+the role defaults, and the runners' base.
 
 Run: uv run pytest scripts/tests/test_renovate_dockerfiles.py
 """
@@ -121,7 +122,8 @@ def test_no_built_image_floats_on_an_unpinned_base(tracked: list[str]) -> None:
 
 
 def test_n8n_base_pins_in_lockstep() -> None:
-    """n8n's app and task-runner base pins must name the same tag.
+    # fact: k8s/roles/n8n/CLAUDE.md#At a glance
+    """n8n's app image and its task runners' base must name the same tag.
 
     The two images are version-coupled: the runners execute Code-node tasks on behalf of the
     n8n they serve, and the runners Dockerfile pins pnpm to the base's own store version. A
@@ -138,18 +140,17 @@ def test_n8n_base_pins_in_lockstep() -> None:
     channel each one follows, because that is what decides they describe the same release.
     The check reads the same way for a plain version pin, so it survives a move back to one.
     """
-    root = _REPO / "k8s/roles/n8n/templates"
     app = re.search(
-        r"^FROM\s+n8nio/n8n:([^@\s]+)",
-        (root / "Dockerfile.j2").read_text(),
+        r"^n8n_k8s_image:\s*n8nio/n8n:([^@\s]+)",
+        (N8N_ROLE_DIR / N8N_PINS["n8nio/n8n"]).read_text(),
         re.MULTILINE,
     )
     runners = re.search(
         r"^FROM\s+n8nio/runners:([^@\s]+)",
-        (root / "Dockerfile-runners.j2").read_text(),
+        (N8N_ROLE_DIR / N8N_PINS["n8nio/runners"]).read_text(),
         re.MULTILINE,
     )
-    assert app, "no `FROM n8nio/n8n:<tag>` in Dockerfile.j2"
+    assert app, "no `n8n_k8s_image: n8nio/n8n:<tag>` in the role defaults"
     assert runners, "no `FROM n8nio/runners:<tag>` in Dockerfile-runners.j2"
     assert app.group(1) == runners.group(1), (
         f"n8n base pins have drifted apart: app follows {app.group(1)}, runners follows "
@@ -162,29 +163,34 @@ def test_n8n_base_pins_in_lockstep() -> None:
 #
 # The lockstep guard above compares the two TAGS, and both are `stable`, so it passes equally on
 # a lockstep DOWNGRADE. The ledger (k8s/roles/n8n/base-pin-history.tsv) records the version
-# behind each digest, appended once per bump, and these guards tie it to the live FROMs and to
+# behind each digest, appended once per bump, and these guards tie it to the live pins and to
 # each other. The check is offline because `-p leakguard` fails any test that reaches the network.
 #
 # THE HOLE: editing the ledger's last line in place, instead of appending, passes both guards.
 # Closing it would mean reading the merge base out of git, which a shallow CI checkout may lack.
 
 
-def _live_digest(dockerfile: str, image: str) -> str:
-    text = (N8N_ROLE_DIR / dockerfile).read_text()
-    m = re.search(rf"^FROM\s+{re.escape(image)}:[^@\s]+@(sha256:[0-9a-f]+)", text, re.M)
-    assert m, f"no digest-pinned `FROM {image}:<tag>@sha256:...` in {dockerfile}"
+def _live_digest(pin_file: str, image: str) -> str:
+    """The digest `pin_file` pins `image` at, in a `FROM` line or a `<key>_image:` default."""
+    text = (N8N_ROLE_DIR / pin_file).read_text()
+    m = re.search(
+        rf"^(?:FROM|\w+_image:)\s+{re.escape(image)}:[^@\s]+@(sha256:[0-9a-f]+)",
+        text,
+        re.M,
+    )
+    assert m, f"no digest-pinned `{image}:<tag>@sha256:...` in {pin_file}"
     return m.group(1)
 
 
-def test_the_ledger_covers_both_n8n_dockerfiles() -> None:
+def test_the_ledger_covers_both_n8n_pins() -> None:
     """Non-vacuity. Every other guard here reads N8N_PINS, so an empty or narrowed mapping
     would leave them all passing over nothing — the failure mode `KNOWN_CONSUMERS` in
     test_probe_boundaries.py exists to catch. Named members, not a count, so the message says
     which one went missing."""
     assert set(N8N_PINS) == {"n8nio/n8n", "n8nio/runners"}
-    for image, dockerfile in N8N_PINS.items():
-        assert (N8N_ROLE_DIR / dockerfile).exists(), (
-            f"{dockerfile} (the pin for {image}) is gone — move the ledger with it"
+    for image, pin_file in N8N_PINS.items():
+        assert (N8N_ROLE_DIR / pin_file).exists(), (
+            f"{pin_file} (the pin for {image}) is gone — move the ledger with it"
         )
     entries = parse_pin_history(N8N_PIN_HISTORY.read_text())
     assert set(last_pin_per_image(entries)) == set(N8N_PINS), (
@@ -199,9 +205,9 @@ def test_the_ledger_last_entry_is_the_live_pin() -> None:
     the new digest to its version and appends a row — the manual half the group name names.
     """
     last = last_pin_per_image(parse_pin_history(N8N_PIN_HISTORY.read_text()))
-    for image, dockerfile in N8N_PINS.items():
-        assert _live_digest(dockerfile, image) == last[image].digest, (
-            f"{dockerfile} pins a digest the ledger does not end with. Resolve it to its "
+    for image, pin_file in N8N_PINS.items():
+        assert _live_digest(pin_file, image) == last[image].digest, (
+            f"{pin_file} pins a digest the ledger does not end with. Resolve it to its "
             f"`org.opencontainers.image.version` label and APPEND a row to "
             f"{N8N_PIN_HISTORY.name} — the header there has the commands."
         )

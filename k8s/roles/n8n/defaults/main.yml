@@ -1,8 +1,13 @@
 ---
 k8s_autodeploy: false
-k8s_autodeploy_reason: "two reasons: (1) probe-less n8n-runners sub-deployment; (2) migrating state — Recreate + RWO PVC (n8n-data) holding the encryption key + credentials DB. COUPLING NOTE for a future promotion: n8n-files is deliberately excluded from the snapshot (n8n-export is a nightly copy re-derived from n8n-data), so reverting n8n-data alone can desync which workflow-referenced /files paths exist against the credentials/workflow state in n8n-data"
+k8s_autodeploy_reason: "two reasons: (1) probe-less n8n-runners sub-deployment; (2) migrating state — Recreate + RWO PVC (n8n-data) holding the encryption key + credentials DB"
 # Snapshotted before each revision because an n8n update runs a one-way database migration.
 k8s_autodeploy_snapshot_pvcs: [n8n-data]
+
+# n8n's own image, at the `stable` channel tag with a digest beside it. Dockerfile-runners.j2
+# holds why it is a channel and not a version, and the runners' `FROM` moves in lockstep with
+# this line. Every digest bump appends a row to base-pin-history.tsv.
+n8n_k8s_image: n8nio/n8n:stable@sha256:159f0a34add1ebc16dfc788997f2c2d7efafc505527ce735564245520df7d7b4
 
 n8n_k8s_cpu_limit: "2"
 n8n_k8s_mem_limit: 2048Mi
@@ -19,14 +24,6 @@ n8n_k8s_runners_mem_request: 128Mi
 n8n_k8s_claim: n8n-data
 n8n_k8s_storage_class: longhorn
 n8n_k8s_size: 4Gi
-
-# A claim, not an emptyDir: a workflow references /files/PAL_E4389.pdf, which an emptyDir would lose
-# on restart.
-n8n_k8s_files_claim: n8n-files
-# `longhorn` (backed up) rather than longhorn-nobackup: unlike a search index, nothing
-# regenerates a file a workflow wrote here.
-n8n_k8s_files_storage_class: longhorn
-n8n_k8s_files_size: 1Gi
 
 # The `n8n-export` CronJob's output: one pretty JSON file per workflow under /export/workflows,
 # credentials excluded. The services entry's `r2_backup_claims` puts it on the daily R2 tier, so a
@@ -45,9 +42,6 @@ k8s_claims:
   - name: "{{ n8n_k8s_claim }}"
     storage_class: "{{ n8n_k8s_storage_class }}"
     size: "{{ n8n_k8s_size }}"
-  - name: "{{ n8n_k8s_files_claim }}"
-    storage_class: "{{ n8n_k8s_files_storage_class }}"
-    size: "{{ n8n_k8s_files_size }}"
   - name: "{{ n8n_k8s_export_claim }}"
     storage_class: longhorn
     size: "{{ n8n_k8s_export_size }}"
@@ -60,14 +54,12 @@ flux_cronjob_gates:
 # http://n8n:5679.
 n8n_k8s_broker_port: 5679
 
-# The budget of `n8n-prepull`. It covers both images pulled one after the other from a slow GHCR.
+# The budget of `n8n-prepull`. It covers both images pulled one after the other from a slow registry.
 flux_prepull_timeout: 3600s
 
-# No upstream tag carries the extra JS package or the runners config file. The Dockerfiles' FROM
-# lines are what moves, and Renovate's dockerfile manager watches those.
+# The runners alone are built: no upstream tag carries the extra JS package or the runners config
+# file. The Dockerfile's FROM line is what moves, and Renovate's dockerfile manager watches it.
 image_builder_builds:
-  - image_builder_name: n8n
-    image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
   - image_builder_name: n8n-runners
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile-runners.j2') }}"
     # The key must be the exact path the Dockerfile COPY names; the ConfigMap mount puts each key at
