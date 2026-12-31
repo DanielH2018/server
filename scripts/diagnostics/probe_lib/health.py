@@ -517,6 +517,11 @@ def run_health(
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("container", help="service name, e.g. jellyfin")
+    parser.add_argument(
+        "--here",
+        action="store_true",
+        help="judge with this worktree's files, even when they are behind origin/master",
+    )
 
 
 HEALTH = Subcommand(

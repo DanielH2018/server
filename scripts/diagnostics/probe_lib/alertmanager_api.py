@@ -65,7 +65,7 @@ def service_alerts(tag: str) -> list[JsonValue]:
 
 
 def is_gated(labels: Mapping[str, JsonValue]) -> bool:
-    """Whether an alert with `labels` is in C7's gated set, as `gated_selectors` selects it."""
+    """Whether an alert with `labels` is in C7's gated set."""
     return (
         labels.get("shadow") != "true"
         and labels.get("alertname") != "Watchdog"
