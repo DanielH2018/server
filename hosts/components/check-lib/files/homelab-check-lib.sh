@@ -127,7 +127,7 @@ write_listed_check() {
   shift 3
   while read -r series value; do
     [[ $series != "homelab_check_expected_deadline_seconds{check=\"$check\","* ]] || deadline=$value
-  done 2>/dev/null <"$list"
+  done 2>/dev/null <"$list" || :
   if ! [[ $deadline =~ ^[0-9]+$ ]]; then
     echo "no deadline for check $check in $list: textfile not written" >&2
     return 1
