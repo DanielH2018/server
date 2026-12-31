@@ -123,6 +123,8 @@ class ChangeView:
         try:
             (prs, _cached), prs_unavailable = self._prs(), ""
             self._branch_prs.update({p.branch: str(p.number) for p in prs})
+            if len(prs) == reads.PR_LIMIT:
+                prs_unavailable = f"only the newest {reads.PR_LIMIT} were read"
         except Unavailable as exc:
             prs, prs_unavailable = None, str(exc)
         found = self._status()
