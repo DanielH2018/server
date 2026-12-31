@@ -177,5 +177,4 @@ def deployment(ctx: Context, checks_port: int) -> Manifest:
             "containers": [container],
             "volumes": volumes,
         },
-        labels={"netpol-baseline": "enforced"},
     )
