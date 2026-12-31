@@ -16,6 +16,7 @@ import time
 import uuid
 from pathlib import Path
 
+import _host_packages
 import pytest
 
 from reconcile_lib import lines
@@ -27,7 +28,7 @@ WATCHDOG_DROPIN = "/usr/lib/systemd/system/watchdog.service.d/50-homelab.conf"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi0")
+    return _host_packages.package("daniel-pi0")
 
 
 def _user_systemctl(*args: str) -> subprocess.CompletedProcess[str]:

@@ -9,11 +9,11 @@ must switch DHCPv4 off rather than run it alongside (the template says why).
 
 import functools
 
+import _host_packages
 from lib.estate import host_vars, shared_vars
 from lib import yaml_fast
 from lib.json_types import as_object
 from _setup_render import render_component_text
-from renderer.renderer_lib import host as host_mode
 
 _TEMPLATE = "netplan-static-address.yaml.j2"
 # Every k3s node; each one's package ships its pin.
@@ -120,7 +120,7 @@ def linkdown_sysctl_problems(text: str, link: str) -> list[str]:
 
 @functools.cache
 def _linkdown_text(host: str) -> str:
-    return host_mode.render_host(host).files[_LINKDOWN_FILE][0].decode()
+    return _host_packages.package(host).files[_LINKDOWN_FILE][0].decode()
 
 
 def test_each_pinned_link_ignores_its_routes_without_carrier() -> None:

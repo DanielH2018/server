@@ -11,9 +11,9 @@ Run: uv run pytest tests/services/alertmanager/test_alertmanager_reboot_mute.py
 
 import re
 
+import _host_packages
 import pytest
 from _reboot_mute import WEEKDAYS, kernel_install_minute, mute_minutes, window_minutes
-from renderer.renderer_lib import host as host_mode
 
 DAYS = {day[:3].capitalize(): day for day in WEEKDAYS}
 
@@ -55,7 +55,7 @@ def test_a_mute_that_reads_a_different_schedule_is_flagged():
 
 def test_the_pi_kernel_install_starts_its_lead_before_the_reboot():
     timer = (
-        host_mode.render_host("daniel-pi0")
+        _host_packages.package("daniel-pi0")
         .files["/usr/lib/systemd/system/homelab-kernel-upgrade.timer"][0]
         .decode()
     )

@@ -26,6 +26,7 @@ import ast
 import json
 import re
 
+import _host_packages
 import pytest
 
 from lib.estate import host_vars, shared_vars
@@ -40,7 +41,6 @@ from _loki_streams import (
 )
 from lib import yaml_fast
 from lib.repo_paths import REPO
-from renderer.renderer_lib import host as host_mode
 
 OWNER = shared_vars()["loki_streams"]
 OWNER_JOBS = {labels["job"] for labels in OWNER.values()}
@@ -80,7 +80,7 @@ def _selected_jobs(expr: str) -> set[str]:
 
 def _pi_forwarder_config() -> str:
     """The config the Pi installs, from the rendered package, not the template."""
-    package = host_mode.render_host("daniel-pi0")
+    package = _host_packages.package("daniel-pi0")
     return package.files["/usr/lib/homelab/homelab-log-forwarder.conf"][0].decode()
 
 

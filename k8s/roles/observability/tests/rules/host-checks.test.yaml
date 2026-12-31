@@ -115,7 +115,7 @@ tests:
                 to do.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthfailed
   # The backup check is red for tier-coverage from minute 1, and a second problem class,
-  # etcd-s3, joins at minute 4. The second class opens a second alert, and the bare
+  # failed-jobs, joins at minute 4. The second class opens a second alert, and the bare
   # success arm stays quiet while a detail series names the problem.
   - interval: 1m
     input_series:
@@ -123,7 +123,7 @@ tests:
         values: '1 0x7'
       - series: 'homelab_check_detail{check="longhorn-backup-health", detail="tier-coverage", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '_ 1x7'
-      - series: 'homelab_check_detail{check="longhorn-backup-health", detail="etcd-s3", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_detail{check="longhorn-backup-health", detail="failed-jobs", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '_x3 1x4'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x7'
@@ -168,14 +168,14 @@ tests:
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthfailed
           - exp_labels:
               check: longhorn-backup-health
-              detail: etcd-s3
+              detail: failed-jobs
               instance: daniel-box
               job: node
               origin: daniel-box
               severity: critical
               service: daniel-box
             exp_annotations:
-              summary: 'daniel-box: the Longhorn backup check is red for etcd-s3.'
+              summary: 'daniel-box: the Longhorn backup check is red for failed-jobs.'
               description: >-
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
                 unavailable backup target, a stale or errored backup, a failed job, or a restore
