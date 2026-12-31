@@ -12,9 +12,9 @@ collector. Its `ResourceWarning` then fails whichever test runs next on that wor
 `pyproject.toml` sets `filterwarnings = ["error"]`. `listening` closes the socket when
 `bind` or `listen` raises.
 
-Import it from any test, at any depth. `pyproject.toml` puts `scripts/` on `pythonpath`::
+Import it from any test, at any depth. `pyproject.toml` puts `tests/` on `pythonpath`::
 
-    from lib.socket_testing import listening, short_socket_path
+    from _socket_testing import listening, short_socket_path
 
     with short_socket_path() as sock, listening(sock) as listener:
         ...
