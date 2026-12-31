@@ -46,7 +46,7 @@ name: promote
 #            where the form names the hold `settle` writes for T: success
 #            for good, failure otherwise, nothing for superseded. `settle` does not need it.
 #   settle   packages: write, actions: write. Checks out nothing. A good verdict moves
-#            `last-good` to T. When T changes a snapshot role (D5.2b1), anything else writes
+#            `last-good` to T. When T gives a snapshot role a new version (D5.2b1), anything else writes
 #            DEPLOY_HOLD as `<T> stateful=<names>`, tags T `held` and leaves `prod`. When T
 #            changes a forward-only tag, it writes T's SHA alone in the same way. Otherwise it
 #            writes DEPLOY_HOLD, then resets `prod` to
@@ -55,7 +55,7 @@ name: promote
 #            commit when that commit is newer than T.
 #   post     contents: read. Runs only after `settle` wrote the stateful hold. Checks out this
 #            workflow's own commit and runs `promote.py hold`, which posts the hold, with a
-#            command block per changed snapshot role, to the deploy Discord channel through
+#            command block per role with a new version, to the deploy Discord channel through
 #            the DEPLOY_DISCORD_WEBHOOK secret. A failed post fails the run.
 #   reconcile  packages: write, statuses: read, actions: write. Checks out nothing. Runs only
 #            when `decide` names a run that ended without its `settle` (`lost_settle`).
@@ -1104,7 +1104,7 @@ jobs:
               exit 1
             fi
             echo "stateful_hold=$hold" >> "$GITHUB_OUTPUT"
-            echo "DEPLOY_HOLD set to '$hold': T changes a snapshot role, so prod stays on sha-$TARGET"
+            echo "DEPLOY_HOLD set to '$hold': T gives a snapshot role a new version, so prod stays on sha-$TARGET"
             if ! { ghcr_login && flux tag artifact "oci://$repo@$DIGEST" --tag held; }; then
               echo "::error::tagging sha-$TARGET held failed, so the next run after a clear waits as in flight"
               exit 1
@@ -1352,7 +1352,7 @@ jobs:
                 echo "::error::tagging $DIGEST held failed, so the next run after a clear waits as in flight"
                 exit 1
               fi
-              echo "::warning::DEPLOY_HOLD set to '$new_hold': $COMMIT's verdict reads '$verdict', and $COMMIT changes a snapshot role or a forward-only tag, so prod stays on it. Do not reset it" ;;
+              echo "::warning::DEPLOY_HOLD set to '$new_hold': $COMMIT's verdict reads '$verdict', and $COMMIT changes a snapshot role's version or a forward-only tag, so prod stays on it. Do not reset it" ;;
             *)
               echo "::warning::DEPLOY_HOLD set to '$new_hold': $COMMIT's verdict reads '${verdict:-absent}', not good for $DIGEST. To reset prod (operator-only), dispatch promote.yml with reset_to_last_good=true" ;;
           esac

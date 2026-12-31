@@ -356,10 +356,9 @@ rather than a repo file. `scripts/diagnostics/ui_mcp.sh` launches it.
 
 The wrapper supplies all three.
 
-- **DNS.** This host's resolver bypasses the LAN DNS, so `.local.<domain>` does not resolve to
-  the cluster edge from a shell. The wrapper passes Chrome `--host-resolver-rules` pinned to
-  the MetalLB ingress VIP — the browser equivalent of the `curl --resolve` pin
-  `lib/observability.py`'s `k8s_endpoint` documents.
+- **The address.** The wrapper passes Chrome `--host-resolver-rules` pinned to the MetalLB
+  ingress VIP, so a page load needs no DNS. It is the browser equivalent of the `curl --resolve`
+  pin `lib/observability.py`'s `k8s_endpoint` documents.
 - **Auth.** Every `*.local.<domain>` route is Authelia `one_factor`, so the context loads a
   session cookie minted by `uv run python scripts/diagnostics/ui_login.py`. That login sets
   `keepMeLoggedIn`. Without it the session config's `inactivity: '5m'`
@@ -812,11 +811,10 @@ carries.
 | Script | Runs on | What it does |
 |---|---|---|
 | `.claude/hooks/run-hook.sh` | every registration | Starts the hook under one interpreter. A guard that cannot start asks or denies, and any other hook that fails prints `[<name>] failed: <line>`. |
-| `.claude/hooks/bash-pretool.py` | PreToolUse, Bash | Runs the five arms below in one process and merges their verdicts, `deny` over `ask` over `allow`. |
+| `.claude/hooks/bash-pretool.py` | PreToolUse, Bash | Runs the four arms below in one process and merges their verdicts, `deny` over `ask` over `allow`. |
 | `.claude/hooks/block-protected-bash.py` | arm | Asks before a Bash write to a SOPS-encrypted file or a generated page, and denies a write by a read-only agent. |
 | `.claude/hooks/block-footguns.py` | arm | Denies a command that returns a plausible wrong answer. |
 | `.claude/hooks/block-batch-full-suite.py` | arm | Denies a full or wide pytest run in a fan-out batch's worktree. |
-| `.claude/hooks/block-batch-push.py` | arm | Denies a batch's push or PR to a branch that is not its own. |
 | `.claude/hooks/inject-nested-docs.py` | arm | Adds the `CLAUDE.md` and rules that a Bash command would skip, once per session or subagent, and one pointer line per doc once the session's byte budget is spent. |
 | `.claude/hooks/block-protected-edits.py` | PreToolUse, the file-editing tools | Denies an edit to a SOPS-encrypted file or a generated page. |
 | `.claude/hooks/log-instructions.py` | InstructionsLoaded | Records each instruction file that loads in `.claude/logs/instructions.log`. |
@@ -857,10 +855,11 @@ The places auto mode and this repo have to talk (`PostToolUseFailure` and `PostT
 Bash, both for a `git push` only).
 
 Both registrations carry `if: Bash(git push*)`, so the harness spawns the hook only for a push.
-The gen-hooks grammar this repo shares with dotfiles accepts `if:` on the events the `if` row of
-the *Common fields* table in the [hooks reference](https://code.claude.com/docs/en/hooks) lists:
-`PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest` and `PermissionDenied`
-(`scripts/dev/gen_hook_settings.py:IF_EVENTS`).
+The harness evaluates `if` only on the events the `if` row of the *Common fields* table in the
+[hooks reference](https://code.claude.com/docs/en/hooks) lists: `PreToolUse`, `PostToolUse`,
+`PostToolUseFailure`, `PermissionRequest` and `PermissionDenied`. On any other event the hook
+never runs, so
+`.claude/hooks/tests/hook_contract/test_hook_shim_fail_open.py:IF_EVENTS` refuses it there.
 
 It grants no retry on a classifier **denial**. On a **failure** it decodes only a
 ruleset-refused `git push`, as the `push-rules` section describes.

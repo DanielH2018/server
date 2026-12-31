@@ -1,8 +1,8 @@
 """The host wait's Prometheus transport: one instant query, loopback first, then the ClusterIP.
 
 `host_wait` and `host_published` read the hosts' and the builder's series
-through `query`. It asks the loopback port first, and the ClusterIP that observability's role
-defaults pin only when the loopback port refuses or times out.
+through `query`. It asks the loopback port first, and the ClusterIP that `k8s/vars.yml` pins only
+when the loopback port refuses or times out.
 
 Typical usage example:
 
@@ -16,16 +16,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from pathlib import Path
 from typing import Protocol
 
-from lib.repo_paths import K8S_ROLES
+from lib.estate import shared_vars
 
 PROMETHEUS_PORT = 9090
 LOOPBACK = "127.0.0.1"
-# Read the address from role defaults like `observability_loki_ip`, never through `prom_endpoint`,
+# Read the address from the inventory like `observability_loki_ip`, never through `prom_endpoint`,
 # which decrypts.
-OBSERVABILITY_DEFAULTS = K8S_ROLES / "observability" / "defaults" / "main.yml"
 CLUSTER_IP_KEY = "observability_prometheus_cluster_ip"
 QUERY_TIMEOUT_S = 10
 UNREACHABLE = "Prometheus unreachable on loopback and ClusterIP"
@@ -44,23 +42,16 @@ class PrometheusReads(Protocol):
     def fetch(self) -> Callable[[str, float], bytes]: ...
 
     @property
-    def defaults(self) -> Path: ...
+    def cluster_ip(self) -> Callable[[], str | None]: ...
 
 
 class PrometheusUnreachable(Exception):
     """Neither the loopback port nor the ClusterIP answered a query."""
 
 
-def prometheus_cluster_ip(defaults: Path = OBSERVABILITY_DEFAULTS) -> str | None:
-    """Prometheus's ClusterIP from observability's role defaults, or None when absent."""
-    try:
-        lines = defaults.read_text().splitlines()
-    except OSError:
-        return None
-    for line in lines:
-        if line.startswith(f"{CLUSTER_IP_KEY}:"):
-            return line.split(":", 1)[1].strip() or None
-    return None
+def prometheus_cluster_ip() -> str | None:
+    """Prometheus's ClusterIP as the inventory pins it, or None when absent."""
+    return shared_vars().get(CLUSTER_IP_KEY) or None
 
 
 def _refused_or_timed_out(exc: OSError) -> bool:
@@ -79,7 +70,7 @@ def query(promql: str, reads: PrometheusReads) -> list[dict]:
         ValueError: The answer is not a Prometheus success.
     """
     params = urllib.parse.urlencode({"query": promql})
-    cluster_ip = prometheus_cluster_ip(reads.defaults)
+    cluster_ip = reads.cluster_ip()
     for address in (LOOPBACK, cluster_ip):
         if address is None:
             continue

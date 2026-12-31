@@ -14,6 +14,7 @@ from dev.findings_lib.board import (
     DONE,
     IN_PROGRESS,
     MUTATION_PAUSE_S,
+    MUTATIONS_PER_CALL,
     PROJECT_TITLE,
     TODO,
     sync_board,
@@ -111,7 +112,7 @@ def test_a_claim_comment_moves_the_board_status_to_in_progress():
     assert '"o_prog"' in mutation and '"item7"' in mutation
 
 
-def test_an_issue_missing_from_the_board_is_added_then_written_after_a_pause():
+def test_an_issue_missing_from_the_board_is_added_then_written_without_a_pause():
     gh = FakeGh([_issue(9)])
     pauses = []
 
@@ -121,6 +122,16 @@ def test_an_issue_missing_from_the_board_is_added_then_written_after_a_pause():
     )
     assert "addProjectV2ItemById" in gh.mutations[0]
     assert '"new_a9"' in gh.mutations[1]
+    assert pauses == []
+
+
+def test_more_issues_than_one_request_writes_pause_between_the_writes():
+    numbers = range(1, MUTATIONS_PER_CALL + 2)
+    gh = FakeGh([_issue(n, status=TODO, comments=CLAIMED) for n in numbers])
+    pauses = []
+
+    sync_board(numbers, None, gh=gh, sleep=pauses.append)
+    assert len(gh.mutations) == 2
     assert pauses == [MUTATION_PAUSE_S]
 
 

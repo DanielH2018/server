@@ -15,10 +15,9 @@ Run: uv run pytest tests/services/network/test_nut_fsd_login_confined.py
 
 import pytest
 from _k8s_render import rendered_build_texts, rendered_texts
-from _setup_render import render_setup_texts
+from _setup_render import COMPONENTS, render_setup_texts
 from lib.repo_paths import K8S_ROLES
 from renderer.shadow_diff import stub_vars
-from validate.render_lib.setup_plane import COMPONENTS
 from _shell_render import render_shell_texts
 
 SHUTDOWN_CHAIN = frozenset({"k8s/nut", "components/nut-secondary"})

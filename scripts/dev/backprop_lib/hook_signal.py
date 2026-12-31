@@ -65,7 +65,7 @@ def find_gaps(runs: dict[str, int], errors: dict[str, int], now: float) -> list[
                 name=hook,
                 scope=SCOPE,
                 suffix=register.TITLE_SUFFIXES["hooks"],
-                starts=(now,) * n,
+                starts=(now - WINDOW_DAYS * 86400,) * n,
                 budget=ERROR_BUDGET,
                 severity="low",
                 detail=detail,

@@ -212,7 +212,7 @@ server. *The offline vault export* below is the operator's export routine.
       reads every fetch from the kit directory and checks each file against the pin the download
       path checks. A file that is missing or differs from its pin stops the script and names
       the file. The kit holds no `age` package, so step 3 installs it from Ubuntu's archive,
-      which step 5 also needs for the packages' Depends, `log2ram` on the Pi among them. The
+      which step 5 also needs for the packages' Depends. The
       directory holds, for the node's architecture:
         - `install.sh` at `K3S_VERSION`, whose sha256 is `K3S_INSTALL_SHA256` in the script;
         - the `k3s` binary (`k3s-arm64` on arm64) and the release's `sha256sum-<arch>.txt`;
@@ -946,16 +946,15 @@ Check these before you start:
     sudo sh /boot/firmware/bootstrap-host.sh daniel-pi0
     ```
 
-7. To move `/var/log` to RAM, reboot the Pi, because `log2ram` mounts only at boot. After the
-    reboot, check each:
+7. Reboot the Pi, because its memory settings take effect at boot. After the reboot, check each:
 
     ```bash
-    findmnt /var/log
+    swapon --show
     ls /var/lib/rkhunter/db/rkhunter.dat
     systemctl is-active homelab-wireguard.service
     ```
 
-    `findmnt` shows a tmpfs, `ls` finds the rkhunter database, and `systemctl is-active` prints
+    `swapon` lists `/dev/zram0`, `ls` finds the rkhunter database, and `systemctl is-active` prints
     `active`.
     The Pi runs no AIDE, so a rebuilt Pi has no `aide.db` and no mask on
     `dailyaidecheck.timer`.

@@ -26,8 +26,7 @@ case "${1:-}" in
   *) echo "usage: ucf-dist-check.sh" >&2; exit 64 ;;
 esac
 
-# The packaged unit sets HOMELAB_LIB_DIR to /usr/lib/homelab, where check-lib (pi-heartbeats on
-# the Pi) ships it.
+# The packaged unit sets HOMELAB_LIB_DIR to /usr/lib/homelab, where check-lib ships it.
 # shellcheck source=/dev/null
 source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
   echo "homelab-check-lib.sh missing — install the host package" >&2

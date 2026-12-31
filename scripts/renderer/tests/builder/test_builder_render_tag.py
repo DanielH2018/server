@@ -274,6 +274,13 @@ def test_a_builder_that_writes_a_declared_secrets_file_is_flagged(tmp_path):
         render_tag("widget", STUBS, roles=roles, inventory=inventory)
 
 
+def test_a_builder_that_writes_the_caller_fences_file_is_flagged(tmp_path):
+    clashing = PLAIN.replace("configmap.yaml", "networkpolicy-fences.yaml")
+    roles, inventory = _widget(tmp_path, clashing)
+    with pytest.raises(RenderError, match=r"writes networkpolicy-fences\.yaml, a name"):
+        render_tag("widget", STUBS, roles=roles, inventory=inventory)
+
+
 def _builderless(
     tmp_path: Path, defaults: str, entry: str = ""
 ) -> tuple[Path, Inventory]:

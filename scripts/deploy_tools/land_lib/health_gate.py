@@ -51,13 +51,12 @@ class CheckResult(NamedTuple):
 
 
 class Failure(NamedTuple):
-    """One unhealthy tag, with the `inputs` of its `CheckResult`.
+    """One unhealthy tag.
 
     `rolling` is True when the only fault is a rollout in progress, so asking again can pass.
     """
 
     tag: str
-    inputs: frozenset[str] = frozenset()
     rolling: bool = False
 
 
@@ -79,12 +78,9 @@ class GateResult(NamedTuple):
 
     `unreadable` is True when a probe could not read its store (`PROBE_UNREADABLE`), so at
     least one tag was not graded at all. Prometheus rolling under the gate is the usual cause,
-    and a re-run a minute later answers. `failures` may name a tag beside it.
-
-    `stale` is True when the probe refused at least one ungraded tag because the tree it ran
-    in holds an older role definition than `origin/master` (`health_checkout.STALE_CHECKOUT`).
-    A re-run from that same tree refuses again, so it is no store that will answer shortly.
-    `unreadable` is True with it.
+    and the next ask answers. The probe also answers so when the tree it ran in holds an older
+    role definition than `origin/master` (`health_checkout.STALE_CHECKOUT`), which the next
+    ask's newer snapshot clears. `failures` may name a tag beside it.
 
     `failures` holds each tag found unhealthy. An unsettled gate that ran no probe names none.
     """
@@ -92,7 +88,6 @@ class GateResult(NamedTuple):
     settled: bool
     lines: list[str]
     unreadable: bool = False
-    stale: bool = False
     failures: tuple[Failure, ...] = ()
 
 
@@ -154,7 +149,7 @@ def gate(
     argument and the reason. None renders the checkout this file lives in.
     """
     lines, counted, failures = [], [], []
-    unreadable = stale = False
+    unreadable = False
     for tag in tags:
         state, detail, inputs = check_one(tag, tools=tools, cwd=cwd)
         counted.append((tag, COUNTED_AS.get(state, state)))
@@ -164,7 +159,7 @@ def gate(
             lines.append(
                 f"{tag}: not graded -- the gate's tree is older than origin/master: {detail}"
             )
-            unreadable = stale = True
+            unreadable = True
             continue
         if state == "unreadable":
             lines.append(
@@ -175,13 +170,12 @@ def gate(
         lines.append(detail or f"{tag}: {state}")
         if inputs:
             lines.append(f"{tag}: failing: {', '.join(sorted(inputs))}")
-        failures.append(Failure(tag, inputs, rolling=state == "rolling"))
+        failures.append(Failure(tag, rolling=state == "rolling"))
     if counted:
         lines.insert(0, f"health: {grouped(counted, named_up_to=0)}")
     return GateResult(
         not (failures or unreadable),
         lines,
         unreadable=unreadable,
-        stale=stale,
         failures=tuple(failures),
     )

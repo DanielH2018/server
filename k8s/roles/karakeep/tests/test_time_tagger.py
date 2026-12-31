@@ -26,8 +26,11 @@ def link(bid, html, *tags):
     }
 
 
+ARCHIVED = 5
+
+
 class FakeKarakeep:
-    """Serves the bookmarks one per page and records every tag write."""
+    """Serves the unarchived bookmarks one per page and records every tag write."""
 
     def __init__(self, bookmarks, count=None, refused=()):
         self.bookmarks = bookmarks
@@ -40,10 +43,11 @@ class FakeKarakeep:
         url = urllib.parse.urlparse(req.full_url)
         path = url.path.removeprefix("/api/v1/")
         if path == "users/me/stats":
-            body = {"numBookmarks": self.count}
+            body = {"numBookmarks": self.count + ARCHIVED, "numArchived": ARCHIVED}
         elif path == "bookmarks":
             query = urllib.parse.parse_qs(url.query)
             assert query["includeContent"] == ["true"]
+            assert query["archived"] == ["false"]
             at = int(query.get("cursor", ["0"])[0])
             last = at + 1 >= len(self.bookmarks)
             body = {
@@ -70,7 +74,8 @@ def _env(monkeypatch):
 @pytest.mark.parametrize(
     ("count", "tag"),
     [
-        (0, "0-5m"),
+        (0, None),
+        (1, "0-5m"),
         (1000, "0-5m"),
         (1001, "5-10m"),
         (2000, "5-10m"),
@@ -103,7 +108,9 @@ def test_a_run_writes_only_the_bookmarks_whose_time_tags_differ():
         [
             link("right", words(10), "0-5m", "rust"),
             link("moved", words(1500), "0-5m"),
-            link("two", None, "0-1m", "0-5m"),
+            link("two", words(10), "0-1m", "0-5m"),
+            link("blank", "<p> </p>", "0-5m"),
+            link("blocked", None),
             {"id": "new", "content": {"type": "text", "text": "a note"}, "tags": []},
             {"id": "pdf", "content": {"type": "asset"}, "tags": []},
         ]
@@ -114,6 +121,7 @@ def test_a_run_writes_only_the_bookmarks_whose_time_tags_differ():
         ("POST", "moved", ["5-10m"]),
         ("DELETE", "two", ["0-1m", "0-5m"]),
         ("POST", "two", ["0-5m"]),
+        ("DELETE", "blank", ["0-5m"]),
         ("POST", "new", ["0-5m"]),
     ]
 
@@ -122,7 +130,7 @@ def test_a_library_read_short_of_its_count_is_left_alone(caplog):
     api = FakeKarakeep([link("a", "x")], count=2)
     assert tagger.main([], opener=api) == 1
     assert api.writes == []
-    assert "read 1 of 2 bookmarks" in caplog.text
+    assert "read 1 of 2 unarchived bookmarks" in caplog.text
 
 
 def test_a_refused_write_is_counted_and_the_run_goes_on(caplog):

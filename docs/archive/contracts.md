@@ -317,7 +317,8 @@ C-4b waits on D6, but nothing from C-1 to C-7 waits on C-4b.
   when `verify` left no verdict or its names were malformed; it is D5's own value, not C2's
   bare `<T> unverified`. The operator accepted the hold in principle on 2026-10-16, and
   confirmed its two co-batched cases and the `stateful=unverified` value on 2026-10-17 in
-  D5.2b1's review (D5 Open question 1). Each of these holds
+  D5.2b1's review (D5 Open question 1). On 2026-12-31 the operator approved a narrower form: a
+  snapshot role counts only when the revision gives it a new version. Each of these holds
   clears only by hand. Its `settle` tags T as `held`, D5's stateful hold included, because
   `last-good` stays on the older revision while `prod` names T.
 - **The hold post.** From D5.2b1, a hold posts to the deployer's Discord channel, with a

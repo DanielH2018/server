@@ -3,12 +3,10 @@
 |---|---|---|---|
 | `settled` | any other | `done` | nothing: the landing is done |
 | `nothing-to-deploy` | any other | `done` | nothing: the landing is done |
-| `intended-outage` | any other | `done` | nothing: the landing is done |
 | `deferred` | any other | `done` | nothing: the landing is done |
 | `deferred` | `promote-timeout` | `fix-and-rerun` | a fix to the PR, then a re-run |
 | `deferred` | `promote-stopped` | `dispatch-and-rerun` | the workflow runs the verdict names, then a re-run |
 | `deferred` | `gate-unreadable` | `rerun` | a re-run of land.sh |
-| `deferred` | `gate-stale` | `rerun` | a re-run of land.sh |
 | `deferred` | `updater-not-due` | `operator` | the operator |
 | `unhealthy` | any other | `fix-and-rerun` | a fix to the PR, then a re-run |
 | `unhealthy` | `outside-diff` | `rerun` | a re-run of land.sh |
@@ -37,10 +35,10 @@
 
 | Exit | Name | Meaning |
 |---|---|---|
-| 0 | `LAND_SETTLED` | deployed and settled or with a declared outage, or nothing to deploy. |
+| 0 | `LAND_SETTLED` | deployed and settled, or nothing to deploy. |
 | 1 | `LAND_FAILED` | CI red or unproven, a change needing a hand, a tag no k8s entry declares, a held or failed promotion, a failed health gate, or a PR closed, conflicting or with red CI. |
 | 64 | `LAND_BAD_ARGS` | the command line is wrong. |
-| 75 | `LAND_GAVE_UP` | gave up waiting — a budget elapsed, no promotion covered the merge in time, the health gate could not read its store, or no host package containing the merge is published, or another landing of the PR is live, so no landing started. |
+| 75 | `LAND_GAVE_UP` | gave up waiting — a budget elapsed, no promotion covered the merge in time, the health gate could not grade, or no host package containing the merge is published, or another landing of the PR is live, so no landing started. |
 | 77 | `LAND_NEEDS_APPROVAL` | the landing policy needs the operator's approval of the head, and nothing merged. |
 
-The landing annotation names one of 19 causes beside a verdict: `tag-miss`, `promote-held`, `promote-timeout`, `promote-stopped`, `gate-unreadable`, `gate-stale`, `outside-diff`, `soak-failed`, `landing-live`, `reconcile-held`, `updater-not-due`, `own-red`, `master-moved`, `head-stale`, `checkout-behind`, `read-failed`, `needs-approval`, `pr-closed`, `invalid-cause`.
+The landing annotation names one of 18 causes beside a verdict: `tag-miss`, `promote-held`, `promote-timeout`, `promote-stopped`, `gate-unreadable`, `outside-diff`, `soak-failed`, `landing-live`, `reconcile-held`, `updater-not-due`, `own-red`, `master-moved`, `head-stale`, `checkout-behind`, `read-failed`, `needs-approval`, `pr-closed`, `invalid-cause`.

@@ -315,8 +315,8 @@ def test_the_agents_own_verdict_line_finishes_a_batch_whose_land_log_was_unreada
 
 
 def test_a_batch_that_stops_at_its_pr_is_done_on_the_pr_url_alone():
-    """A daniel-server batch and another repo's owe no verdict."""
-    for own in ({"host": "daniel-server"}, {"repo": "DanielH2018/dotfiles"}):
+    """The agent user's batch and another repo's owe no verdict."""
+    for own in ({"user": "claude"}, {"repo": "DanielH2018/dotfiles"}):
         stopped = dataclasses.replace(B, **own)
         assert parse_status([stopped], OPENED_BUT_NOT_LANDED)[0].state == "done", own
 

@@ -95,17 +95,15 @@ def test_a_resolv_conf_still_linked_to_the_stub_stops_step_6(tmp_path):
     assert not [c for c in host.commands() if "systemd-resolved" in c]
 
 
-def test_a_cluster_node_keeps_rsyslog_wpa_supplicant_and_resolved(tmp_path):
+def test_a_cluster_node_keeps_rsyslog_and_wpa_supplicant_and_stops_resolved(tmp_path):
     host = stocked_server(tmp_path)
 
     result = host.run("daniel-server", "--offline", str(host.kit), **AGENT_ENV)
 
     assert result.returncode == 0, result.stderr
-    assert not [
-        c
-        for c in host.commands()
-        if any(name in c for name in ("rsyslog", "wpa_supplicant", "systemd-resolved"))
-    ]
+    commands = host.commands()
+    assert not [c for c in commands if "rsyslog" in c or "wpa_supplicant" in c]
+    assert "systemctl stop systemd-resolved.service" in commands
 
 
 def test_the_online_local_build_asks_the_anchor_and_a_refusal_installs_nothing(

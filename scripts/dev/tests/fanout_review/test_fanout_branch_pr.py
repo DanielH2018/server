@@ -84,11 +84,12 @@ def test_parse_branch_prs_lists_open_before_merged_and_drops_closed_ones():
 B = Batch(
     "b",
     "daniel-server",
-    "/home/ubuntu/server/.claude/worktrees/fanout-b",
-    "worktree-fanout-b",
+    "/var/lib/claude/server/.claude/worktrees/fanout-b",
+    "worktree-claude+fanout-b",
     "fanout-b",
     [1],
     "t",
+    user="claude",
 )
 
 

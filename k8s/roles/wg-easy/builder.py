@@ -1,4 +1,4 @@
-"""wg-easy's manifests: the WireGuard server, its admin UI's Service and routes, and the UDP door."""
+"""wg-easy's manifests: the WireGuard server with its UDP door, and its admin UI's Service and routes."""
 
 from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
@@ -15,57 +15,8 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
         "service.yaml": [
-            edge.service(ctx, NAME, ctx["container_item"]["port"], port_name="web"),
-            udp_service(ctx),
+            edge.service(ctx, NAME, ctx["container_item"]["port"], port_name="web")
         ],
-    }
-
-
-def udp_service(ctx: Context) -> Manifest:
-    """The WireGuard port on the primary node's own address.
-
-    The router's 51820/udp forward targets the device daniel-box, and the Local policy lets
-    the pod see real client addresses. `type: LoadBalancer`, because externalTrafficPolicy
-    needs an external type; traffic arrives through the externalIP.
-    """
-    port = ctx["container_item"]["udp_port"]
-    return {
-        "apiVersion": "v1",
-        "kind": "Service",
-        "metadata": {"name": f"{NAME}-udp", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            "type": "LoadBalancer",
-            "externalTrafficPolicy": "Local",
-            "externalIPs": [ctx["hosts"][ctx["k8s_primary_node"]]["server_ip"]],
-            "selector": {"app": NAME},
-            "allocateLoadBalancerNodePorts": False,
-            "ports": [
-                {
-                    "name": "wireguard",
-                    "port": port,
-                    "targetPort": port,
-                    "protocol": "UDP",
-                }
-            ],
-        },
-    }
-
-
-def config_chown(ctx: Context) -> Manifest:
-    """The init container that hands the seeded config to uid 0.
-
-    Seeded files arrive uid-1000, and root without DAC_OVERRIDE cannot read them: wg-easy
-    would then generate a new keypair and invalidate every client. CAP_CHOWN lets the init
-    chown to uid 0.
-    """
-    return {
-        "name": "config-chown",
-        "image": ctx["wg_easy_k8s_image"],
-        "imagePullPolicy": "IfNotPresent",
-        "command": ["chown", "-R", "0:0", "/etc/wireguard"],
-        "securityContext": workload.hardened_security_context(add=["CHOWN"]),
-        "volumeMounts": [{"name": "wg-easy-config", "mountPath": "/etc/wireguard"}],
-        "resources": INIT_RESOURCES,
     }
 
 
@@ -112,12 +63,21 @@ def server(ctx: Context) -> Manifest:
     the client DNS live in the app's own SQLite DB, set through the Admin Panel.
     """
     port = ctx["container_item"]["port"]
+    udp_port = ctx["container_item"]["udp_port"]
     return {
         "name": NAME,
         "image": ctx["wg_easy_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [
-            {"containerPort": ctx["container_item"]["udp_port"], "protocol": "UDP"},
+            # On daniel-box's LAN address, which the router's 51820/udp forward targets. A
+            # hostPort keeps the client's address, and one without a hostIP would answer on
+            # every address of the node.
+            {
+                "containerPort": udp_port,
+                "hostPort": udp_port,
+                "hostIP": ctx["hosts"][ctx["k8s_primary_node"]]["server_ip"],
+                "protocol": "UDP",
+            },
             {"containerPort": port, "protocol": "TCP"},
         ],
         "env": [
@@ -185,9 +145,8 @@ def deployment(ctx: Context) -> Manifest:
             "template": {
                 "metadata": {"labels": {"app": NAME, "netpol-baseline": "enforced"}},
                 "spec": {
-                    # Pinned to the VIP node: with ETP Local a pod elsewhere black-holes UDP
-                    # 51820 while healthy. Moves only with the L2Advertisement
-                    # nodeSelector; this is the remote-access path.
+                    # Pinned to the node that holds the hostIP: elsewhere the pod is healthy
+                    # and UDP 51820 answers nobody. This is the remote-access path.
                     "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
                     # Tier 1, not tier 4: evicting the remote-access path removes the way
                     # back in to fix the pressure.
@@ -201,7 +160,7 @@ def deployment(ctx: Context) -> Manifest:
                             {"name": "net.ipv4.conf.all.src_valid_mark", "value": "1"},
                         ]
                     },
-                    "initContainers": [config_chown(ctx), peer_cluster_drop(ctx)],
+                    "initContainers": [peer_cluster_drop(ctx)],
                     "containers": [server(ctx)],
                     "volumes": [
                         {

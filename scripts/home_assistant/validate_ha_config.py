@@ -94,9 +94,10 @@ class HAConfigLoader(yaml.SafeLoader):
     def construct_mapping(
         self, node: yaml.MappingNode, deep: bool = False
     ) -> dict[Hashable, object]:
-        """Construct the mapping, raising HAConfigError on an explicit duplicate key.
+        """Construct the mapping, raising HAConfigError on a key HA refuses.
 
-        HA rejects a genuine duplicate key; stock PyYAML silently keeps the last one.
+        HA rejects a genuine duplicate key; stock PyYAML silently keeps the last one. A key that
+        is itself a mapping or a list, as an unquoted `{{ var }}` value is, cannot be loaded.
         """
         # Check EXPLICIT keys only, skipping merge keys (`<<`) so a legal merge-override is not
         # mis-flagged.
@@ -105,8 +106,10 @@ class HAConfigLoader(yaml.SafeLoader):
             if key_node.tag == "tag:yaml.org,2002:merge":
                 continue
             key = self.construct_object(key_node, deep=True)
+            mark = key_node.start_mark
+            if not isinstance(key, Hashable):
+                raise HAConfigError(f"unhashable key at {mark.name}:{mark.line + 1}")
             if key in seen:
-                mark = key_node.start_mark
                 raise HAConfigError(
                     f"duplicate key {key!r} at {mark.name}:{mark.line + 1}"
                 )

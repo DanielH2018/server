@@ -1,10 +1,8 @@
-# DIGEST-PINNED — see k8s/roles/ical-proxy/templates/Dockerfile.j2 for why a version tag alone is
-# not a pin. Same base, same digest: Renovate groups the two into one PR, so they stay in step.
+{# DIGEST-PINNED — see k8s/roles/ical-proxy/templates/Dockerfile.j2 for why a version tag alone is
+   not a pin. Same base, same digest: Renovate groups the two into one PR, so they stay in step. #}
 FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
-WORKDIR /app
-# All three packages are pinned exact, because a range re-resolves to the newest release on
-# every rebuild. Renovate tracks each on PyPI (regex manager in renovate.json). mcp 2.x depends
-# on httpx2, not httpx, so app.py's own httpx is pinned here.
+{# All three packages are pinned exact, because a range re-resolves to the newest release on
+   every rebuild. Renovate tracks each on PyPI (regex manager in renovate.json). mcp 2.x depends
+   on httpx2, not httpx, so app.py's own httpx is pinned here. The pod mounts the server itself
+   from a ConfigMap (builder.py:script_configmap). #}
 RUN pip install --no-cache-dir mcp==2.4.0 httpx==0.29.0 uvicorn==0.58.0
-COPY . ./
-CMD ["python", "app.py"]

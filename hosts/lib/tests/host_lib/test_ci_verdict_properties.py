@@ -332,7 +332,7 @@ _passed_statuses = st.builds(
 
 
 @given(st.lists(_rollup_nodes), st.lists(_passed_statuses, min_size=1))
-@example([], [{"context": "homelab/landing-attempt/1", "state": "SUCCESS"}])
+@example([], [{"context": "homelab/upgrade-gates", "state": "SUCCESS"}])
 def test_a_passed_commit_status_never_moves_the_checks_verdict(rollup, passed):
     with_them = checks_verdict(parse_rollup([*rollup, *passed]))
 

@@ -29,7 +29,7 @@ def test_a_refusal_before_the_merge_reruns_and_any_other_refusal_needs_a_fix():
     assert outcome.next_action(refused, "pr-closed", 1) == outcome.Next.FIX_AND_RERUN
     deferred = outcome.Verdict.DEFERRED
     assert outcome.next_action(deferred, "", 75) == outcome.Next.DONE
-    assert outcome.next_action(deferred, "gate-stale", 75) == outcome.Next.RERUN
+    assert outcome.next_action(deferred, "gate-unreadable", 75) == outcome.Next.RERUN
 
 
 def test_an_unknown_verdict_is_refused():

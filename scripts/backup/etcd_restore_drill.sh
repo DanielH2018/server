@@ -463,4 +463,4 @@ verify_restored_objects
 
 stamp_success full
 log "DRILL PASSED — this snapshot restores and serves its objects"
-log "stamped ${STAMP_DIR}/last-success-full; also record the date in docs/recovery/k3s-etcd-restore.md"
+log "stamped ${STAMP_DIR}/last-success-full"

@@ -14,6 +14,9 @@ The flag cannot move the branch slug: Renovate's `generateBranchName` takes the 
 `manual —` PR is abandoned and reopened, and the branch tell the `renovate_agent` prompt reads
 (`k8s_autodeploy-false`) stays put.
 
+A marker rule need not set the flag itself. Each is a `(manual` group, and the later rule in
+renovate.json that matches that name sets it, so the guard reads both.
+
 The flag covers every rule whose `groupName` carries the marker, not only the two denylist
 rules: the per-package manual rules (meilisearch, the CrowdSec bouncer plugin, n8n and the
 rest) group one dependency most of the time too. Their title then reads `Update <group name> to
@@ -30,6 +33,7 @@ Run: uv run pytest tests/deploy/test_renovate_denylist_marker_reaches_the_pr_tit
 import json
 
 from _helpers import REPO
+from _renovate_groups import group_settings
 from test_renovate_automerge_follows_the_autodeploy_denylist import (
     DOCKERFILE_MANUAL_GROUP_PREFIX,
     MANUAL_GROUP_PREFIX,
@@ -70,7 +74,7 @@ def title_marker_problems(rules: list[dict]) -> list[str]:
         "so Renovate titles a one-dependency group `Update <dep> …` and the denylist marker "
         "reaches the branch alone (#2646, #2654)"
         for rule in marker_rules(rules)
-        if rule.get(TITLE_MARKER_FIELD) is not True
+        if group_settings(rule, rules).get(TITLE_MARKER_FIELD) is not True
     ]
 
 

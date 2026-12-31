@@ -161,7 +161,7 @@ def test_a_holder_whose_ssh_session_ends_after_its_own_merge_merges_no_member(
         session.kill()
         session.communicate()
     assert hub.merged == [OWN]
-    assert hub.full_runs == ["7"]
+    assert hub.full_runs == ["7", "9"]
     assert answers(the_line, "7", "9") == ["", ""]
     assert (
         "PR #7 is not merged (PR #7's merge gave the landing turn back because the ssh "

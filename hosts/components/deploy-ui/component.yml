@@ -23,11 +23,8 @@ credentials:
   - games_panel_token
 enable:
   deploy-ui.service: multi-user.target
-# No authentication, so the port admits the cluster only: the pod CIDR and both node IPs (flannel
-# masquerades).
-# Never lan_subnet, which would put the land button in front of Authelia rather than behind it.
+# daniel-server reads /api/inflight from this port (scripts/dev/fanout_lib/transport.py). Never
+# lan_subnet: the daemon authenticates nobody, so the page would answer in front of Authelia.
 ufw:
   rules:
-    - {id: deploy-ui-pods, spec: "allow from {{ k3s_pod_cidr }} to any port {{ deploy_ui_port }} proto tcp"}
-    - {id: deploy-ui-daniel-box, spec: "allow from {{ server_ip }} to any port {{ deploy_ui_port }} proto tcp"}
     - {id: deploy-ui-daniel-server, spec: "allow from {{ hosts['daniel-server'].server_ip }} to any port {{ deploy_ui_port }} proto tcp"}

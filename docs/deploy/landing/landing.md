@@ -52,11 +52,10 @@ was, and each one leaves a different state:
 
 `deferred` (`LAND_GAVE_UP`, exit 75) means the landing gave up waiting and a re-run of
 `land.sh` completes it: no promotion covered the merge commit in time (cause `promote-timeout`),
-a host's package is not yet applied, or the health gate could not read its store (cause
-`gate-unreadable`) or found its tree older than `origin/master` (cause `gate-stale`; see *The
-health gate*). A host deferral whose updater timer is not armed
+a host's package is not yet applied, or the health gate could not grade a workload (cause
+`gate-unreadable`; see *The health gate*). A host deferral whose updater timer is not armed
 carries cause `updater-not-due`. `cc-wait land` ends the wait as `gave-up`, exit 3, for each
-of those four causes, read from the `LAND-RESULT:` line rather than the note beside it. It ends
+of those three causes, read from the `LAND-RESULT:` line rather than the note beside it. It ends
 the wait as `deferred`, exit 4, for any other.
 
 **Read every remediation line, not the first one.** One PR can reach two of these at once, for
@@ -145,7 +144,7 @@ Three landings still end `refused` before the merge, with nothing merged:
   leaves a pull request `BLOCKED` with every check green.
 - `--arm-merge` needs `--await-merge`. It refuses a `CHANGES_REQUESTED` pull request. The arm is
   idempotent, so re-run the same command after a `merge-conflict` or `merge-timeout`.
-- `--subject` overrides the squash commit's subject. The pull request's title is used otherwise.
+- The pull request's title is the squash commit's subject.
 - **The arm refuses a body or a commit message whose closing keyword is not its own `Closes #N`
   line.** GitHub closes an issue named after `close`, `fixes` or `resolved` however the sentence
   reads. For the body, reword it with `gh pr edit <n> --body-file`, then re-run the same
@@ -159,12 +158,12 @@ Three landings still end `refused` before the merge, with nothing merged:
 ### What limits an unattended landing
 
 - **`LAND_REQUIRE_AUTHOR=<login>`** makes the arm refuse a pull request by any other author.
-  `renovate-agent-land@.service` sets it to `app/renovate`. `--any-author` lifts it for a
-  session that is allowed to merge the pull request. The unattended agent never passes it.
+  `renovate-agent-land@.service` sets it to `app/renovate`. An interactive
+  shell leaves it unset.
 - **A landing policy** is checked before any merge call (`land_lib/policy.py`). Any of four
   settings switches the policy on: `LAND_REQUIRE_BRANCH_PREFIX`, `LAND_APPROVAL_PATHS`,
   `LAND_REQUIRE_HEAD` and `LAND_REQUIRE_APPROVAL`. A landing that sets none of the four is
-  unchanged, and `--any-author` lifts none of them.
+  unchanged.
     - `LAND_REQUIRE_BRANCH_PREFIX` requires a head branch in this repository, under the prefix,
       that targets `master`.
     - `LAND_APPROVAL_PATHS` names a file of paths, and a pull request that changes one is
@@ -196,7 +195,11 @@ CI runs this way.
 - **The holder tests drafts with its own.** It stacks up to
   `land_lib/core/queue_machine.py:MAX_STACKED` pull requests, its own included, in one CI run,
   and merges them behind its own. Your landing then prints `the landing that holds the turn
-  merged PR #N with its own`. `LAND_BATCH=0` stops one landing forming a batch.
+  merged PR #N with its own`. `LAND_BATCH=0` stops one landing forming a batch. A holder that
+  formed no batch reads the line once more before it marks its draft ready
+  (`merge._second_look`).
+- **A landing that ends `pr-ci-red` converts its PR back to draft** when it marked it ready, and
+  prints `converted PR #N back to draft`. The fix push then starts no run, so re-run `land.sh`.
 - **A red batch splits itself.** The holder's own run finds out whether its pull request was the
   red one. The others then go back to the line, or each lands alone with a run of its own.
 - **A stale green head rejoins the line as a draft.** When master moved past the run that tested
@@ -275,7 +278,7 @@ Until 2026-12-25 `land.sh` isolated such a PR with a serial lock. The operator r
 ## The merge wait
 
 `--await-merge` polls the pull request every 30 s until it is merged, and every 10 s while the
-landing holds the turn. A pull request still open after 92 minutes exits `LAND_GAVE_UP`, and the
+landing holds the turn or stands in line for it. A pull request still open after 92 minutes exits `LAND_GAVE_UP`, and the
 reason is on the pull request. A landing that updates the branch waits that long again from the
 update.
 
@@ -376,7 +379,8 @@ Equal bundles mean that Flux has nothing of the PR's to apply. The landing waits
   because the promotion is the first run of that change
 - a snapshot or a render failed
 
-`promote_lib/wait.py:land_wait` reads the cluster every 30 seconds. It waits on `homelab` and on
+`promote_lib/wait.py:land_wait` reads the cluster every 30 seconds, and every 10 seconds
+for at most 5 minutes once only the soak's status is missing (`SOAK_POLL_S`). It waits on `homelab` and on
 every Kustomization whose `footprint` differs between the merge commit's `digests.json` and that
 of the newest published ancestor of its first parent. It does not wait for a Kustomization that
 a later commit removed. It ends in one of these ways:
@@ -512,11 +516,13 @@ primary checkout has not pulled. It grades each tag of the changed set with
 `probe.py health <tag>`. It reads what the soak does not: a fresh `probe_success` for each
 ingress route, and a CronJob's last run.
 
-- **A store it cannot read, or a rollout in progress,** is asked again for up to 5 minutes
-  (`health_verdict.GATE_RETRY_S`). A store still unreadable ends the landing `deferred`, cause
-  `gate-unreadable`. A rollout still unfinished ends it `unhealthy`.
-- **Master moving while the gate runs** ends the landing `deferred`, cause `gate-stale`. Re-run
-  `land.sh` for either deferral.
+- **A store it cannot read, a rollout in progress, or a role that master changed while the gate
+  ran** is asked again for up to 5 minutes (`health_verdict.GATE_RETRY_S`). Each ask renders from
+  the `origin/master` of that moment. A gate that still cannot grade ends the landing `deferred`,
+  cause `gate-unreadable`, and the lines above the verdict say why: re-run `land.sh`. A rollout
+  still unfinished ends it `unhealthy`.
+- **A PR that stops a workload on purpose ends `unhealthy`.** Check that the gate's `failing:`
+  lines name only what the PR stops.
 - **Run a gate by hand from the primary checkout.** The `block-footguns` hook denies
   `probe.py health` from a linked worktree that is behind `origin/master`.
 
@@ -541,51 +547,6 @@ reach (`land_lib/health_verdict.py:health`).
 - **A widened changed set never sets the cause.** It gates every tag because no digests could
   be compared, so the PR's paths are the only evidence. The line says which unhealthy tags no
   path of the PR names, and the log says why the set widened.
-
-### A PR that stops a workload on purpose
-
-A drill, or a migration that holds a service at 0 replicas, fails the health gate by design. The
-PR declares it with one line per failing input, in the message of any of its commits. Push the
-line before the first `land.sh` of the PR, because a later one does not count:
-
-```text
-Intended-Outage: <tag> <input>
-```
-
-- `<tag>` is the deploy tag the gate reads as failing.
-- `<input>` is an alert's name, such as `PVCFull`, or the `instance` of a probe that
-  reads 0, such as `http://airflow-scheduler.homelab.svc.cluster.local:8974/health`. A failing
-  `probe.py health <tag>` prints each name on its `PROBE-FAILING:` line
-  (`scripts/lib/failing_inputs.py`).
-- The gate fails on a critical alert, a `verify="true"` alert, and a probe. Any other warning
-  alert never fails it and needs no line. `AirflowSchedulerDown` is one: the drill that fires it
-  declares the probe.
-
-When the declared inputs are the only ones failing, the landing ends `intended-outage`, exit 0,
-and the line names each input it saw. It ends `settled` when nothing failed. It stays
-`unhealthy` when any other input fails, on that tag or another
-(`scripts/deploy_tools/tests/land_deploy/test_land_gate_grade_properties.py::test_a_landing_is_green_only_when_every_failing_input_is_declared`).
-
-- **Some failures cannot be declared.** A rollout that did not finish, a probe that stopped
-  reporting and a container on the Pi print no `PROBE-FAILING:` line.
-- **A line added after the PR's first landing attempt never counts.** The `VERDICT:` line names
-  each one it ignored
-  (`scripts/deploy_tools/tests/land_deploy/test_land_gate_grade.py::test_a_line_added_after_an_unhealthy_landing_is_refused_by_name`).
-  Any landing is an attempt, one that ended before the merge included. A line the first attempt
-  held still counts after a rebase.
-- **A commit status records each attempt.** Before any other step, a landing posts
-  `homelab/landing-attempt/<pr>` on the PR's head (`land_lib/first_attempt.py`). GitHub stamps
-  the time, and its API cannot edit or delete a status, so the PR's author can add a later record
-  but cannot move the first. A landing that cannot post it ends `refused`.
-- **The gate reads the first record only when it needs one.** That is when a tag failed and the
-  PR's commits carry a line. It looks on every head GitHub's activity log lists for the branch,
-  so a force-push hides none. When the commits or the record cannot be read, no line counts, and
-  the `VERDICT:` line says why.
-- **The declaration does not reach the soak.** A declared alert that is critical or
-  `verify="true"` can still fail `flux/soak`, which ends the landing `deploy-failed` before the
-  gate runs.
-- **`intended-outage` is not `settled`.** A later landing that ends with it does not clear an
-  earlier `unhealthy` landing of the tags it gated on the deploy UI (`outcome.REGRADED_BY`).
 
 ## `nothing-to-deploy`
 
