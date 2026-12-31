@@ -1,4 +1,4 @@
-"""The recorder publish_pr's tests drive `publish` and `unlanded` with, and its answers."""
+"""The recorder publish_pr's tests drive `publish` with, and its answers."""
 
 import subprocess
 
@@ -21,23 +21,17 @@ class Recorder:
     An answer may be an exception instance instead of a completed process, which the runner
     raises. That is the only way to reach the timeout path: ``lib.gh.gh`` bounds every call at
     60s, and a stub that actually sleeps past it is not a test anyone can run.
-
-    An answer may also be a list, answered in order to successive calls, its last entry
-    repeating. Every sleep is recorded in ``sleeps`` instead of taken.
     """
 
-    def __init__(self, answers: dict[str, Answer | list[Answer]] | None = None):
+    def __init__(self, answers: dict[str, Answer] | None = None):
         self.answers = answers or {}
         self.calls: list[tuple[str, ...]] = []
-        self.sleeps: list[float] = []
 
     def _run(self, tool: str, *args: str) -> subprocess.CompletedProcess[str]:
         self.calls.append((tool, *args))
         # Keyed on the verb: "git push", or "gh pr create" since every gh call starts with "pr".
         key = " ".join((tool, *args[: 2 if tool == "gh" else 1]))
         answer = self.answers.get(key, DEFAULT_ANSWERS.get(key, cp()))
-        if isinstance(answer, list):
-            answer = answer.pop(0) if len(answer) > 1 else answer[0]
         if isinstance(answer, Exception):
             raise answer
         return answer
@@ -47,7 +41,6 @@ class Recorder:
             git=lambda *a, **kw: self._run("git", *a),
             gh=lambda *a, **kw: self._run("gh", *a),
             land=lambda *a, **kw: self._run("land", *a),
-            sleep=self.sleeps.append,
         )
 
 

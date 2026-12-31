@@ -155,7 +155,7 @@ the sources it reads.
 
 ## 2. The inventory entry — ordering is automatic, position is not
 
-An entry carries only the keys `scripts/lib/container_entry.py:SERVICE_ENTRY` names, each
+An entry carries only the keys `scripts/lib/container_entry.py:service_model` names, each
 with its type. A key the model lacks fails the render with the key's name, so a new entry key
 gets a line in that model in the same change.
 
