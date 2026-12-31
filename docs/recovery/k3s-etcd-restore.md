@@ -189,8 +189,9 @@ throwaway guest.
 ## Where the snapshots are
 
 - Local, k3s's own schedule: `/var/lib/rancher/k3s/server/db/snapshots/`, 00:00 and 12:00.
-  Each one is compressed and named `offbox-*`, and 28 are kept. The flags are the
-  `etcd-snapshot-*` keys of `k3s_server_config` in `hosts/components/k3s-server/component.yml`.
+  Each one is compressed and named `offbox-*`, and 28 are kept (`etcd-snapshot-retention`). The
+  same count is kept off-box. The flags are the `etcd-snapshot-*` keys of `k3s_server_config` in
+  `hosts/components/k3s-server/component.yml`.
 - Off-box, on R2 at `s3://<r2_bucket>/etcd-snapshots/`. k3s's own schedule uploads each 00:00
   and 12:00 snapshot. It reads every S3 value from the `k3s-etcd-snapshot-s3-config` Secret in
   `kube-system`, which the `longhorn-backup` role renders. To disarm the upload, set `etcd-s3:
@@ -201,9 +202,6 @@ throwaway guest.
 - Credentials for a restore: `/etc/rancher/k3s/etcd-s3.env` on daniel-box (0600 root), a package link to the file `homelab-secrets` renders
   from the `r2_*` SOPS secrets. `hosts/components/k3s-host-checks/component.yml` declares it.
   The Secret cannot serve a restore, because a restore runs when the API may be gone.
-
-<!-- Generated from etcd-snapshot-retention in the k3s-server component; edit that. -->
---8<-- "assets/generated/fragments/etcd-offbox-retention.md"
 
 Native retention counts every S3 entry under the `offbox-daniel-box` name prefix, and it prunes the
 oldest first.

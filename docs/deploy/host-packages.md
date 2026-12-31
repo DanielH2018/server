@@ -385,7 +385,8 @@ A host whose `HostUpdateStale` still fires after the last step has not recovered
 ## Rebuilding a cluster node
 
 `hosts/bootstrap-host.sh` puts a stock Ubuntu install back on the package path. Every step in
-this section is **operator-only**.
+this section is **operator-only**. daniel-pi5's rebuild steps are not here: they are in
+[Break Glass](../recovery/break-glass.md#scenario-total-loss-from-the-kit-alone).
 
 ### What the packages do not hold yet
 

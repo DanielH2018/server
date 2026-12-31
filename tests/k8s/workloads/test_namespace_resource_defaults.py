@@ -7,9 +7,8 @@ Two levels, because either one alone leaves a hole:
     guard, test_container_security_context.py, covers securityContext and stops there. An
     unenforced 100% is one merge away from 99%, and the container that loses its limits is
     invisible: it schedules, it runs, and it is the one that takes the node down.
-  * **Per namespace, as a LimitRange.** That covers exactly what the guard above cannot — an
-    object that never went through Ansible. The `ctx-probe` pod in homelab is the standing
-    example: hand-created with no resources at all.
+  * **Per namespace, as a LimitRange.** That covers exactly what the guard above cannot: an
+    object that never went through the renderer, such as a pod created by hand.
 
 The LimitRange's own risk is that it grows teeth. `min`/`max` REJECT every pod outside the
 band; a default only fills in what a container left out. That difference is what keeps this

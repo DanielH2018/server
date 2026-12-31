@@ -57,6 +57,12 @@ from a generated fragment shows on GitHub as its include line, such as
 `docs/recovery/longhorn-disaster-recovery.md`. The table is that file under
 `docs/assets/generated/fragments/`.
 
+### Commands in the runbooks
+
+Run a command as `ubuntu`, as it is written. One that needs root, such as every `k3s` command, starts
+with `sudo`. A step that holds a root shell opens its block with `sudo -i`, and the commands after
+it carry no `sudo`. Plain `kubectl` needs none, because it only reads.
+
 ## The recovery kit — everything needed from outside the cluster
 
 Use these in this order. Each lives in the password manager unless its item says

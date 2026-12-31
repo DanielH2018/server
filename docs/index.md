@@ -1,95 +1,164 @@
 # Homelab Docs
 
-This site says how the homelab works and what to do when it does not.
+What to do when something breaks or needs a change. A machine is gone, the power was cut, or the
+person who runs the lab is away: open [Break Glass](recovery/break-glass.md).
+[How the Lab Fits Together](how-the-lab-fits-together.md) is the big picture.
 
-## Where to start
+## Something is wrong
 
-- **Something is broken.** An alert's `Runbook:` line opens the right page. [Alert
-  Runbooks](monitoring/alerting/alert-runbooks.md) lists them all. If a machine is gone, or the
-  person who runs the lab is away, go to [Break Glass](recovery/break-glass.md).
-- **A phone, tablet or computer is lost.** Follow [A Lost Phone or
-  Computer](recovery/lost-device.md).
-- **You want the big picture.** Read [How the Lab Fits Together](how-the-lab-fits-together.md).
-- **You want to know what runs where.** See [All Services](reference/services.md) and
-  [All Hosts](reference/hosts.md).
-- **You are changing something.** Read [Deploying a Change](deploy/deploying.md).
+### An alert is firing, and how to clear or silence it
 
-## What each section holds
+An alert's text says what to do, and its `Runbook:` line opens the page with the steps. An alert
+clears by itself once its cause is gone and the next check runs.
+[Clear it sooner, or mute it](monitoring/alerting/alert-runbooks.md#clear-or-mute-an-alert). Karma,
+at <span class="fqdn" data-host="karma.local">karma.local.&lt;domain&gt;</span>, lists the alerts that are firing.
 
-| Section | What is in it |
-|---|---|
-| Hosts, Services | A table of every machine and every service, then a page for each one that needs explaining |
-| Reference | Tables of addresses, secrets and scheduled jobs, written from the repository |
-| Decisions | What was chosen, why, and what it costs |
-| Deploy, Land and CI | How a merged change reaches the cluster and the machines |
-| Monitoring and Alerting | What is watched, and what to do for each alert |
-| Edge and Access | How traffic gets in: Traefik, CrowdSec, Authelia, DNS and the VPN |
-| Recovery and Upgrades | Restoring something that broke, and upgrading k3s and Longhorn |
-| The Repo | How the code is laid out, what each script does, and how Renovate updates it |
-| Claude Tooling | How the Claude Code sessions that work here are set up |
+### A page is not loading, or a site is down
 
-*Artifacts* opens a separate site with the reports those sessions write. Finished plans and retired
-services are in [the archive](archive/README.md), which the sidebar and the search leave out. Nothing
-there is an instruction. How one service is built inside is not on this site:
-`k8s/roles/<role>/CLAUDE.md` in the repository holds it and names any longer page under that role's
-`docs/`. Notes on the tools behind the lab are in `docs/internal/`.
+One service: [its web page does not answer](monitoring/alerting/alert-runbooks.md#ingressprobefailedcritical).
+Every public name answers 403 Forbidden: see the next entry. Nothing loads: [Break Glass](recovery/break-glass.md).
 
-## Reading these pages when the site is down
+### Locked out by a CrowdSec ban (403)
 
-This site runs as a pod on daniel-box, behind Traefik and Authelia, so an outage of any of them
-takes the runbooks down with it. Two copies of the same pages do not depend on the cluster:
+A ban ends by itself after 4 hours. Until then use the `.local` names at home or over the VPN.
+[Lift the ban, or repair CrowdSec](edge/crowdsec-waf-record.md#locked-out) when `.local` answers 403
+as well.
 
-- **GitHub:** [the `docs/` directory](https://github.com/DanielH2018/server/tree/master/docs) is
-  public and needs no login. Start at
-  [Break glass](https://github.com/DanielH2018/server/blob/master/docs/recovery/break-glass.md).
-- **On daniel-box and daniel-server:** the checkout at `~/server/docs/`.
+### The internet is down
 
-A page's URL names its file. Drop the site's host, add `docs/` in front of the path, and
-replace the trailing slash with `.md`. An alert's `runbook_url` of
-`https://docs.daniel-hunter.com/recovery/k3s-etcd-restore/` is therefore
-`docs/recovery/k3s-etcd-restore.md`. A URL that names a directory, such as `/adr/`, is that
-directory's `index.md`. The part after `#` is a heading on that page.
+[What still works and what to check](monitoring/alerting/alert-runbooks.md#wanunreachable).
 
-The generated pages under `docs/reference/` are committed, so GitHub and the checkouts show
-them too. A table that a page pulls in from a generated fragment shows on GitHub as its include
-line, `--8<-- "assets/generated/fragments/<name>.md"`. Open that file under
-`docs/assets/generated/fragments/` to read the table.
+### A host does not answer
 
-## Commands in runbooks
+[One node is not ready](monitoring/alerting/alert-runbooks.md#k8snodenotready), or
+[a host is dead](recovery/break-glass.md#pick-your-emergency).
 
-The operator runs as `ubuntu`, so a command in a runbook runs from that shell as written.
-A command that needs root, such as every `k3s` subcommand, starts with `sudo`. A step that
-holds a root shell opens its code block with `sudo -i` and shows the commands after it without
-`sudo`. The `runbook-k3s-commands-carry-sudo` row of `tests/repo/census_rows/test_census_rows_text.py` fails on a fenced `k3s` command that has
-neither. Plain `kubectl` needs no `sudo`, because the `ubuntu` kubeconfig reads the cluster.
+### A disk is full, or storage is full
 
-## What generates what
+[A host's disk](monitoring/alerting/alert-runbooks.md#hostdiskfull) ·
+[a service's volume](monitoring/alerting/alert-runbooks.md#pvcfull) ·
+[the Backblaze storage cap](adr/background/longhorn-backup-tiering.md#stored-bytes).
 
-A generated page starts with a folded *Generated page* note, whichever section lists it. The scripts
-under `scripts/docs/` render it from this repository, and a cron regenerates it. Do not edit one
-by hand: a hook rejects the edit.
+### Turn the servers off, or a power cut
 
-The reference pages read `containers_list` in `k8s/services.yml`,
-the per-role IngressRoute macro calls, the Longhorn backup-tier volume lists, and each role's
-`k8s_autodeploy` declaration. A fact none of those sources carries prints its reason instead of
-a value.
+[Shut the whole lab down](recovery/break-glass.md#scenario-a-planned-shutdown-of-the-whole-lab) ·
+[power is back](recovery/break-glass.md#scenario-power-returns-after-both-nodes-went-down).
 
-The scripts page reads each script's own module docstring, parsed rather than imported. So the
-way to change what it says about a script is to change that script's docstring.
+### The web certificate does not renew
 
-## Reading a page's freshness
+Traefik renews it by itself. [What to do when it does not](monitoring/alerting/alert-runbooks.md#certexpiringsoon).
 
-Two separate signals, because they answer different questions:
+## Changes and deploys
 
-- A page's `generated_at` frontmatter says when **that page's content** last changed. A page
-  that has not changed in months is normal.
-- The **site build time** below says when the refresh cron last ran. A site that has not been
-  built in weeks means the cron stopped.
+### Undo a deploy, or roll back a change
 
-A hand-written page has no `generated_at`, so it carries a footer instead: the date of its
-last commit, and which of the repo files it names changed after that. A moved source does
-not make the page wrong, it makes it the page to reread next. The
-[freshness table](reference/freshness.md) ranks every hand-written page that way.
+On GitHub, press *Revert* on the merged pull request and land the revert as any change. A
+[host](deploy/host-packages.md#rolling-a-host-back) goes back the same way. Never revert an upgrade of k3s,
+Longhorn or MetalLB. A service with a database may need [its volume put back too](recovery/drills/volume-snapshot-drills.md#the-revert-runbook).
+
+### Stop all deploys, or start them again
+
+[Stop and resume every service deploy](deploy/flux-deploy-plane.md#stopping-everything) ·
+[stop updates on one host](deploy/host-packages.md#stopping-updates-on-one-host) ·
+[before you clear a deploy hold](recovery/break-glass.md#before-you-clear-deploy_hold-or-resume-a-suspended-tag).
+
+### A row under "Needs attention" on the Deploy page
+
+A row stays until the thing it names is done. *CI failed* or *landing died*: a session fixes it and
+lands again. *Apply by hand*: do the step, then press *Dismiss*.
+[Every kind of row](deploy/deploying.md#the-deploy-queue-page).
+
+### Restart a service
+
+On daniel-box:
+`sudo k3s kubectl -n homelab rollout restart deploy/<name> --field-manager=homelab-operator`
+
+### The docs look old, or the docs refresh failed
+
+The site is built again at 06:17 and 18:17 UTC. A page that has not changed for months is normal.
+[When the refresh failed](monitoring/alerting/alert-runbooks.md#docs-refresh).
+
+## Passwords and access
+
+### Change a password, an API key or a secret
+
+[Find the secret and its steps](deploy/secret-rotation.md#daily-use).
+
+### Forgot a password, or lost the second factor
+
+[Set a new sign-in password](deploy/secret-rotation.md#authelia-user-passwords-mint-the-digest-then-store-both).
+To reset it, enrol a key or a code again in the sign-in page's security settings.
+
+### A phone or a computer is lost
+
+[Do these first](recovery/lost-device.md#do-these-first).
+
+### Add a phone or a computer to the VPN
+
+At home, open wg-easy, add a client and scan its code.
+[Phone](edge/wireguard-private-homelab-access.md#part-b-mobile-one-vpn-at-a-time) ·
+[computer](edge/wireguard-private-homelab-access.md#part-a-desktop-mullvad-personal-wg-at-the-same-time-split-tunnel) ·
+[the backup VPN](edge/wireguard-private-homelab-access.md#add-a-device). Delete the client to remove a device.
+
+### Unblock a site in Pi-hole
+
+[Allow the name on both Pi-holes](edge/pihole-dns-continuity-record.md#unblock-a-site-or-add-a-name).
+
+## Files and backups
+
+### Restore a file, or restore a service from a backup
+
+[One file](recovery/longhorn-disaster-recovery.md#copying-data-back-from-a-backup) ·
+[one service](recovery/longhorn-disaster-recovery.md#restoring-one-claim-on-a-healthy-cluster). Films and
+music have one copy and no backup.
+
+### When backups are made
+
+The most important volumes go to Cloudflare R2 every day, most others to Backblaze once a week, and
+some have no backup. [All Services](reference/services.md) shows each one.
+
+## Home and media
+
+### A download is stuck, or a film, movie, series or album is missing
+
+Wait about 15 minutes, because a failed download is often repaired by itself. Then follow
+[Everyday Media Jobs](services/media/everyday-media-jobs.md).
+
+### Obsidian is not syncing
+
+Your notes are on every device, so nothing is lost. [What each error
+means](services/obsidian-sync.md).
+
+### A newsletter stopped arriving
+
+[Find where the mail stops](services/email-to-rss.md#a-newsletter-stopped).
+
+### A lamp, light, sensor or remote is not working
+
+[Find the lamp or the device, and the first thing to try](services/lights-and-sensors.md).
+
+### Start or stop a game server
+
+Open the Deploy page at <span class="fqdn" data-host="deploy.local">deploy.local.&lt;domain&gt;</span>, *Game servers*, and press *Start*.
+[Join Valheim](services/games/valheim-modding.md).
+
+### A Claude session or a new Claude version misbehaves
+
+[What you want to do, and the command for it](claude/sessions/claude-code-host-units.md#what-you-want-to-do).
+
+## Accounts and cost
+
+[Every outside account](edge/external-dependencies.md#accounts) and what stops when it does.
+
+## When this site is down
+
+It runs on daniel-box. [Break Glass on
+GitHub](https://github.com/DanielH2018/server/blob/master/docs/recovery/break-glass.md) needs no login
+and says where the other copies are. Bookmark it.
+
+Pages that explain how the lab is built are not in the sidebar or the search. The pages above link
+the ones you may need, `docs/` in the repository holds all of them, and finished plans are in [the
+archive](archive/README.md).
 
 <p id="build-stamp" class="build-stamp"></p>
 

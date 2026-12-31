@@ -53,19 +53,12 @@ denylist the Renovate lander reads. `scripts/dev/autodeploy_renovate_paths.py` w
 denylist into `renovate.json`'s two no-automerge rules as paths, and the
 `autodeploy-renovate-paths` prek hook runs it on each commit that changes a role's flag. A role
 on the denylist gets a `manual —` PR.
-
-<!-- Generated from k8s_autodeploy_counts.py, which reads every role's own declaration; edit
-     the role's defaults/main.yml, not this table. -->
---8<-- "assets/generated/fragments/autodeploy-coverage.md"
+`uv run python scripts/dev/k8s_autodeploy_counts.py --denylist` prints the denylist.
 
 ### Who holds the tree lock
 
-This is the one list of the jobs that take `/var/lock/server-git-tree.lock`. Other docs link
-here rather than naming the holders themselves. The table is generated from the templates that
-take the lock, so a new holder appears in it without an edit. Cadences are in
-[Scheduled Jobs](../reference/crons.md).
-
---8<-- "assets/generated/fragments/tree-lock-holders.md"
+`homelab-checkout-sync.service` takes `/var/lock/server-git-tree.lock` around its whole run;
+[Scheduled Jobs](../reference/crons.md) has its cadence.
 
 No cron takes the lock. docs-refresh commits in its own worktree, which
 `hosts/components/docs-refresh/templates/docs-refresh.sh.j2:prepare_tree` prepares, so it never writes the primary

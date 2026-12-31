@@ -4,16 +4,6 @@ Superseded planning documents kept for history — the work they describe has al
 was mothballed, or has been superseded by a design that stayed live. History follows via
 `git mv`; content is unedited except for cross-links updated to the new path.
 
-A programme with more than a couple of documents gets a subdirectory named for it, and the
-shared filename prefix moves onto that directory — `networkpolicy/slice5-plan.md`, not
-`networkpolicy-slice5-plan.md`. The subdirectories here are `k3s-migration/`, `networkpolicy/`,
-`zero-downtime/` and `docs-ui-and-adrs/`.
-
-A document belongs here once its decision lives somewhere a reader will actually find:
-an ADR, a runbook, or a `# DECIDED:` marker at the line it governs. The *Decision recorded
-in* column is that pointer, and an empty one means the work shipped without a decision worth
-recording rather than that nobody looked.
-
 | Moved from | Landed | Live documentation now | Decision recorded in |
 |---|---|---|---|
 | `k3s-migration/` (16 files) | k3s migration completed 2026-08-14 (`CLAUDE.md:4`) | repo-root `README.md`, `CLAUDE.md` | [ADR-0002](../adr/0002-k3s-over-docker-compose-for-the-cluster-nodes.md), [ADR-0013](../adr/0013-daniel-pi-stays-on-docker.md) |
@@ -59,16 +49,9 @@ recording rather than that nobody looked.
 | `claude-agent-user-delivery.md` (from `docs/claude/sessions/claude-agent-user.md`) | the agent-user slices 1 to 6 shipped; slice 7 was never built and moved to [#11280](https://github.com/DanielH2018/server/issues/11280) on 2026-12-04 | `docs/claude/sessions/claude-agent-user.md`, arranged by topic | that page's *The decision: a visible trail, not a merge gate* |
 | `github-label-audit.md` (from `docs/claude/review/`) | every slice shipped, and [#11158](https://github.com/DanielH2018/server/issues/11158) deleted the last 69 retired labels | `docs/claude/sessions/issue-claiming-and-fanout.md`, which describes the register's fields and labels | — |
 | `promote-failure-record.md` (from `docs/deploy/landing/`) | one count of the failed `promote` runs from 2026-11-06 to 2026-11-20; the defect it filed, [#9753](https://github.com/DanielH2018/server/issues/9753), is closed | none — it gates nothing | — |
-
-`docs/adr/background/networkpolicy-default-deny.md` stays live: its slices shipped, but the document
-describes the enforced end state rather than the plan to reach it, so it reads as current
-documentation and not as history.
-
-`staging-phase-c.md` is here because #2859 retired what it specced: the GitOps tick's staging
-arm. `staging-cluster.md` followed it a day later — #2941 retired the cluster the arm gated,
-on the operator's decision that no manual staging sessions continue. Both pages describe a
-system that no longer runs; what survives out of them is the libvirt substrate in
-`hosts/components/hypervisor`, which the monthly etcd restore drill uses.
+| `gitops-argo-flux-evaluation.md` | the evaluation of 2026-08-21; Flux took over the cluster later | `docs/deploy/flux-deploy-plane.md` | [ADR-0010](../adr/0010-pull-based-gitops-over-argo-and-flux.md), [ADR-0020](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md) |
+| `staging-cluster.md`, `staging-phase-c.md` | the staging gate and its cluster were retired on 2026-09-29 and 2026-09-30 | `hosts/components/hypervisor/CLAUDE.md`, the part that remains for the monthly etcd restore drill | — |
+| `daniel-pi0-rename-plan.md` | all five slices are done, 2026-12-27 | none | — |
 
 A comment that cites a page here cites its path under `docs/archive/`. A `#` line in a template
 or a shipped file renders into a manifest or a host package, so editing that citation restarts

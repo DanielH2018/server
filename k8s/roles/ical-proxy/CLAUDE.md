@@ -49,6 +49,9 @@ calendars, one feed each, for the Homepage calendar widget.
 - **An Obsidian task with no date is served as due today, all day.** Homepage otherwise puts it
   at the minute the page loads (`k8s/roles/ical-proxy/files/ical_proxy.py:process_obsidian_ics`). `TZ` in
   `k8s/roles/ical-proxy/builder.py:deployment` decides which day that is.
+- **The Obsidian tasks come from a gist** that a plugin in the Obsidian app writes from each device.
+  `calendar_4` is the gist's address. When Homepage shows old tasks and `/health` answers 200, the
+  plugin on the device has stopped: open Obsidian there.
 - To change the image, edit `templates/Dockerfile.j2` or the app and merge. The next
   promotion builds the new content tag and rolls the pod.
 

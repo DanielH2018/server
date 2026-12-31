@@ -430,9 +430,7 @@ def next_steps(args: argparse.Namespace, role: Path) -> str:
         f"{(role / 'defaults' / 'main.yml').relative_to(REPO)}.\n"
         f"\nThe namespace baseline admits Traefik and Prometheus to the pod. "
         f"For a tighter fence, label the pod `netpol-baseline-exempt` and write "
-        f"{args.name} its own NetworkPolicy.\n"
-        f"The regen-doc-fragments prek hook rewrites the Renovate stance fragment on "
-        f"your commit and fails once: stage what it wrote and commit again."
+        f"{args.name} its own NetworkPolicy."
     )
 
 

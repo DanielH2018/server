@@ -1,6 +1,6 @@
-# media-volume — the shared media library, one filesystem for seven workloads
+# media-volume — the shared media library, one filesystem for every media app
 
-Declares `media-data`, the volume seven media-stack roles mount. sonarr, radarr and lidarr
+Declares `media-data`, the volume the media-stack roles mount. sonarr, radarr and lidarr
 mount it whole at `/data` (`scripts/renderer/builders/servarr.py:deployment`), qbittorrent
 mounts `torrents/` (`k8s/roles/qbittorrent/defaults/main.yml:qbittorrent_k8s_torrents_subpath`),
 slskd mounts only `torrents/slskd` (`k8s/roles/slskd/defaults/main.yml:slskd_k8s_downloads_subpath`),
@@ -20,7 +20,7 @@ No route — infra role, no Deployment of its own.
 
 - The claim carries `kustomize.toolkit.fluxcd.io/prune: disabled`, so neither a revert nor a
   removal from the bundle can delete it.
-- **Must run before any role that mounts `media-data`** — the seven mounters (`sonarr`,
+- **Must run before any role that mounts `media-data`** — the mounters (`sonarr`,
   `qbittorrent`, `radarr`, `jellyfin`, `navidrome`, `lidarr`, `slskd`) each carry
   `depends_on: [media-volume]` on their `containers_list` entry, and every pair is pinned by
   `tests/deploy/test_k8s_toposort.py::test_documented_pairwise_ordering_survives_an_adversarial_list`.

@@ -7,6 +7,10 @@ the Pi gets no work daniel-box or daniel-server could do (operator ruling, 2026-
 arm64 Raspberry Pi image proves little about daniel-box. Each step is **operator-only**, apart from the
 matrix PR.
 
+daniel-pi5 moves on its own, after daniel-server. It takes the cluster node steps, run from
+daniel-box where the step says so. Of the boot partition check at the end, it takes only the
+`ls /boot/firmware/current` command. It has no log2ram. Nobody has tried this on daniel-pi5.
+
 The commands run in one of two shells. A command written with `sudo` runs from the operator's
 `ubuntu` shell. A command written without `sudo` between *Open a root shell* and the reboot runs
 in that held root shell. `kubectl` in the `ubuntu` shell uses the read-only kubeconfig at

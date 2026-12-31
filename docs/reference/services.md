@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/service_catalog.py
-generated_at: 2026-12-28 15:26 UTC
-generated_sha: 9b5ecaa09
+generated_at: 2026-12-31 01:27 UTC
+generated_sha: ce19b0b5e4
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,13 +12,13 @@ generated_sha: 9b5ecaa09
 
 # All Services
 
-74 service(s), each a k3s role that Flux applies, through `promote`, after its change merges. The Node column says where its pods can run. `pinned` names the only node they schedule on, so they stop when it goes down. `prefers` names the node they run on while it is up; they move to another node when it is down. `free` lets the scheduler pick. A role with no pods in its render configures something installed elsewhere, or routes to a backend outside the cluster.
+75 service(s), each a k3s role that Flux applies, through `promote`, after its change merges. The Node column says where its pods can run. `pinned` names the only node they schedule on, so they stop when it goes down. `prefers` names the node the scheduler tries first. A pod that moved to another node stays there until it is recreated. `free` lets the scheduler pick. A role with no pods in its render configures something installed elsewhere, or routes to a backend outside the cluster.
 
 | Service | Node | Route | Auth | Backup tier |
 |---|---|---|---|---|
 | airflow | prefers daniel-server | <span class="fqdn" data-host="airflow">airflow.&lt;domain&gt;</span> · <span class="fqdn" data-host="airflow.local">airflow.local.&lt;domain&gt;</span> | Authelia two_factor | daily -> R2 |
 | artifacts | pinned daniel-box | <span class="fqdn" data-host="artifacts">artifacts.&lt;domain&gt;</span> · <span class="fqdn" data-host="artifacts.local">artifacts.local.&lt;domain&gt;</span> | Authelia one_factor | no PVC (stateless) |
-| authelia | pinned daniel-box | <span class="fqdn" data-host="auth">auth.&lt;domain&gt;</span> · <span class="fqdn" data-host="auth.local">auth.local.&lt;domain&gt;</span> | none (public/no-auth) | daily -> R2; no backup (StorageClass longhorn-nobackup) |
+| authelia | pinned daniel-box | <span class="fqdn" data-host="auth">auth.&lt;domain&gt;</span> · <span class="fqdn" data-host="auth.local">auth.local.&lt;domain&gt;</span> | no Authelia: the SSO portal itself, which cannot sit behind its own forward-auth | daily -> R2; no backup (StorageClass longhorn-nobackup) |
 | autofix-bridge | pinned daniel-box | no route (infra role) | none (no route) | no PVC (stateless) |
 | bento-pdf | prefers daniel-server | <span class="fqdn" data-host="bento-pdf.local">bento-pdf.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no PVC (stateless) |
 | blackbox-exporter | free | no route (infra role) | none (no route) | no PVC (stateless) |
@@ -36,18 +36,19 @@ generated_sha: 9b5ecaa09
 | freshrss | prefers daniel-server | <span class="fqdn" data-host="freshrss">freshrss.&lt;domain&gt;</span> · <span class="fqdn" data-host="freshrss.local">freshrss.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target) |
 | game-stats | prefers daniel-server | no route (infra role) | none (no route) | weekly -> B2 (default target) |
 | headlamp | prefers daniel-server | <span class="fqdn" data-host="headlamp">headlamp.&lt;domain&gt;</span> · <span class="fqdn" data-host="headlamp.local">headlamp.local.&lt;domain&gt;</span> | Authelia one_factor | no PVC (stateless) |
-| home-assistant | pinned daniel-box | <span class="fqdn" data-host="home-assistant">home-assistant.&lt;domain&gt;</span> · <span class="fqdn" data-host="home-assistant.local">home-assistant.local.&lt;domain&gt;</span> | none (public/no-auth) | daily -> R2 |
-| homelab-mcp | pinned daniel-box | no browser page (LAN only) | none (public/no-auth) | no PVC (stateless) |
+| home-assistant | pinned daniel-box | <span class="fqdn" data-host="home-assistant">home-assistant.&lt;domain&gt;</span> · <span class="fqdn" data-host="home-assistant.local">home-assistant.local.&lt;domain&gt;</span> | no Authelia: forward-auth breaks the companion app; HA's login and TOTP gate | daily -> R2 |
+| homelab-mcp | pinned daniel-box | `mcp.local.<domain>` (no browser page, LAN only) | no Authelia | no PVC (stateless) |
 | homepage | prefers daniel-server or daniel-pi5 | <span class="fqdn" data-host="homepage">homepage.&lt;domain&gt;</span> · <span class="fqdn" data-host="homepage.local">homepage.local.&lt;domain&gt;</span> | Authelia one_factor | no PVC (stateless) |
 | ical-proxy | prefers daniel-server | no route (infra role) | none (no route) | no PVC (stateless) |
-| jellyfin | pinned daniel-box | <span class="fqdn" data-host="jellyfin">jellyfin.&lt;domain&gt;</span> · <span class="fqdn" data-host="jellyfin.local">jellyfin.local.&lt;domain&gt;</span> | none (public/no-auth) | weekly -> B2 (default target); not Longhorn (media-local) |
+| jellyfin | pinned daniel-box | <span class="fqdn" data-host="jellyfin">jellyfin.&lt;domain&gt;</span> · <span class="fqdn" data-host="jellyfin.local">jellyfin.local.&lt;domain&gt;</span> | no Authelia: TV and phone apps cannot complete a web SSO flow | weekly -> B2 (default target); not Longhorn (media-local) |
 | jupyterlab | prefers daniel-server | <span class="fqdn" data-host="jupyter.local">jupyter.local.&lt;domain&gt;</span> (LAN only) | Authelia two_factor | weekly -> B2 (default target) |
+| k3s-pi | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) |
 | karakeep | free: karakeep-archive-pruner; prefers daniel-server: karakeep-chrome, karakeep-meilisearch, karakeep-time-tagger, karakeep | <span class="fqdn" data-host="karakeep">karakeep.&lt;domain&gt;</span> · <span class="fqdn" data-host="karakeep.local">karakeep.local.&lt;domain&gt;</span> | Authelia one_factor, not on public /api/trpc/, /api/assets, /api/health | no backup (StorageClass longhorn-nobackup); weekly -> B2 (default target) |
 | karma | free | <span class="fqdn" data-host="karma">karma.&lt;domain&gt;</span> · <span class="fqdn" data-host="karma.local">karma.local.&lt;domain&gt;</span> | Authelia two_factor | no PVC (stateless) |
 | lidarr | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="lidarr">lidarr.&lt;domain&gt;</span> · <span class="fqdn" data-host="lidarr.local">lidarr.local.&lt;domain&gt;</span> | Authelia one_factor | no backup (listed in k3s_longhorn_nobackup_volumes); not Longhorn (media-local); weekly -> B2 (default target) |
-| littlelink | prefers daniel-server | <span class="fqdn" data-host="www">www.&lt;domain&gt;</span> · <span class="fqdn" data-host="www.local">www.local.&lt;domain&gt;</span> | none (public/no-auth) | no PVC (stateless) |
-| livesync | prefers daniel-server | no browser page (public) | none (public/no-auth) | weekly -> B2 (default target) |
-| loki-homelab | every untainted node: alloy; prefers daniel-server: loki-homelab | no browser page (LAN only) | none (public/no-auth) | no backup (StorageClass longhorn-nobackup) |
+| littlelink | prefers daniel-server | <span class="fqdn" data-host="www">www.&lt;domain&gt;</span> · <span class="fqdn" data-host="www.local">www.local.&lt;domain&gt;</span> | no Authelia: the public landing page | no PVC (stateless) |
+| livesync | prefers daniel-server | `livesync.<domain>` · `livesync.local.<domain>` (no browser page) | no Authelia: clients send a sync token and basic auth and cannot pass 2FA; traefik's livesync-gate-secret routes them | weekly -> B2 (default target) |
+| loki-homelab | every untainted node: alloy; prefers daniel-server: loki-homelab | `loki-homelab.local.<domain>` (no browser page, LAN only) | no Authelia: its only routes are ClientIP-confined doors for probe.py on the nodes and the Pi's push; a LogQL client cannot follow an Authelia redirect | no backup (StorageClass longhorn-nobackup) |
 | longhorn | every untainted node: longhorn-manager; free: longhorn-driver-deployer, longhorn-global-manager, longhorn-ui | no route (infra role) | none (no route) | no PVC (stateless) |
 | longhorn-backup | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) |
 | longhorn-reconcile | free | no route (infra role) | none (no route) | no PVC (stateless) |
@@ -70,7 +71,7 @@ generated_sha: 9b5ecaa09
 | pihole | pinned daniel-box | <span class="fqdn" data-host="pihole.local">pihole.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no backup (StorageClass longhorn-nobackup) |
 | pihole-exporter | prefers daniel-server | no route (infra role) | none (no route) | no PVC (stateless) |
 | prowlarr | free: prowlarr-app-keys; prefers daniel-server: prowlarr, flaresolverr | <span class="fqdn" data-host="prowlarr.local">prowlarr.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | weekly -> B2 (default target) |
-| qbittorrent | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="qbittorrent.local">qbittorrent.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | weekly -> B2 (default target); not Longhorn (media-local) |
+| qbittorrent | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="qbittorrent.local">qbittorrent.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | weekly -> B2 (default target); not Longhorn (media-local); no backup (StorageClass longhorn-nobackup) |
 | qui | prefers daniel-server | <span class="fqdn" data-host="qui">qui.&lt;domain&gt;</span> · <span class="fqdn" data-host="qui.local">qui.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target) |
 | radarr | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="radarr">radarr.&lt;domain&gt;</span> · <span class="fqdn" data-host="radarr.local">radarr.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target); not Longhorn (media-local) |
 | slskd | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="slskd.local">slskd.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no backup (StorageClass longhorn-nobackup); not Longhorn (media-local) |
@@ -85,7 +86,7 @@ generated_sha: 9b5ecaa09
 | traefik | pinned daniel-box | no route (infra role) | none (no route) | daily -> R2 |
 | traefik-crds | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) |
 | valheim | pinned daniel-box | no route (infra role) | none (no route) | weekly -> B2 (default target); no backup (StorageClass longhorn-nobackup) |
-| vault-mcp | free | no browser page (public) | none (public/no-auth) | no backup (StorageClass longhorn-nobackup) |
+| vault-mcp | free | `vault-mcp.<domain>` · `vault-mcp.local.<domain>` (no browser page) | no Authelia: claude.ai's connector cannot pass forward-auth; the app checks Authelia's OAuth tokens | no backup (StorageClass longhorn-nobackup) |
 | vaultwarden | no pods in its render | no route (infra role) | none (no route) | daily -> R2 |
 | wg-easy | pinned daniel-box | <span class="fqdn" data-host="wg-easy.local">wg-easy.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | weekly -> B2 (default target) |
 | zigbee2mqtt | pinned daniel-box | <span class="fqdn" data-host="zigbee2mqtt.local">zigbee2mqtt.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | daily -> R2 |

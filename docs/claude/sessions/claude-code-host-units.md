@@ -10,6 +10,17 @@ and the short form of each contract.
 T2 below means the confined sessions that run with no person watching: triage and the Renovate
 agent.
 
+## What you want to do
+
+| To | Do this |
+|---|---|
+| Work as the user `claude` | Run `claude-agents` for the list of its sessions, or `claude-shell` for its shell. [Which session starts as whom](claude-agent-user.md#sessions-that-start-as-claude) |
+| Undo a bad Claude Code release | [Go back to the version before](#going-back-to-the-claude-code-version-before) |
+| Restart what phone sessions connect to | `sudo systemctl restart homelab-claude-rc.service`, which ends the phone sessions on that host |
+| Stop alerts from starting a session | `sudo systemctl stop homelab-claude-triage-poll.timer`, until the host restarts |
+| Switch one unit off for good | The unit's own section below says how |
+| Find out why a phone session does not start | [The phone check](claude-code-rc-caps.md#the-phone-check-no-test-can-run) |
+
 ## The host packages own it: an edit here changes both hosts' next package version
 
 `hosts/components/claude-code/` ships Claude Code's host half in `homelab-daniel-server`
