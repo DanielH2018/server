@@ -1,4 +1,4 @@
-"""`status` reads a daniel-server batch that stopped at its PR as its coordinator's to land.
+"""`status` reads an agent user's batch that stopped at its PR as its coordinator's to land.
 
 The rulings come from the lines a real `autoland` pass prints.
 
@@ -6,12 +6,11 @@ Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_status_lander.py
 """
 
 import json
-from dataclasses import replace
 
 import pytest
 
 from dev.fanout_lib import operator_waits, own_surface
-from dev.fanout_lib.account import OWN
+from dev.fanout_lib.account import AGENT
 from dev.fanout_lib.branch_pr import BranchPrs
 from dev.fanout_lib.brief import LANDS
 from dev.fanout_lib.manifest import Batch, Manifest
@@ -30,7 +29,16 @@ from _fanout_fakes import fake_tools, ok
 from test_fanout_autoland import _Pass, _pr, _record
 
 PR = "https://github.com/DanielH2018/server/pull/1500"
-B = Batch("b", "daniel-server", "/w/b", "worktree-fanout-b", "fanout-b", [1], "t")
+B = Batch(
+    "b",
+    "daniel-server",
+    "/w/b",
+    "worktree-claude+fanout-b",
+    "fanout-b",
+    [1],
+    "t",
+    user="claude",
+)
 STOPPED_AT_ITS_PR = (
     "=== b\nActiveState=inactive\nResult=success\nExecMainStatus=0\n--- stderr\n--- report\n"
     f'{{"type":"result","result":"Opened {PR} for #1."}}\n'
@@ -49,7 +57,14 @@ def _pass(tmp_path, ran_as="newest", unit="inactive", record=None, pr=None) -> s
     """
     one = _Pass(
         [_record(1500, batch="b", **(record or {}))],
-        [_pr(1500, headRefName=B.branch, **(pr or {}))],
+        [
+            _pr(
+                1500,
+                headRefName=B.branch,
+                author={"login": AGENT.author},
+                **(pr or {}),
+            )
+        ],
     )
     one.run(tmp_path, dry_run=True)
     entries = "\n".join(
@@ -60,11 +75,13 @@ def _pass(tmp_path, ran_as="newest", unit="inactive", record=None, pr=None) -> s
 
 
 SURFACE = {"files": [{"path": ".claude/rules/python-layout.md"}]}
-HELD = "#1500 is not landed; land it with land.sh"
 
 
-def _step(step: str, account=OWN) -> str:
-    return landing_step(step, "1500", account)
+def _step(step: str) -> str:
+    return landing_step(step, "1500", AGENT)
+
+
+HELD = f"#1500 is not landed; {_step(NEXT_STEP['lander-surface'])}"
 
 
 def _collect(lander: str, held=None, answered: bool = True) -> tuple[dict, int]:
@@ -153,13 +170,13 @@ def test_an_eligible_pr_reads_as_the_coordinators_to_land(tmp_path):
 def test_a_pr_no_pass_ruled_on_is_checked_for_an_operator_step_first(answered, state):
     row, tier = _collect("", answered=answered)
     assert (row["state"], tier) == (BatchState.NEEDS_INPUT, FANOUT_PLACE_FAILED)
-    assert f"needs input: #1500 {state}; {_step(UNRULED_STEP)}." in row["line"]
+    assert f"needs input: #1500 {state}; {_step(UNRULED_STEP)}" in row["line"]
 
 
 def test_a_pr_merged_by_its_coordinator_reads_landed():
     row, tier = _collect("", held=BranchPrs(merged=(PR,)))
     assert (row["state"], tier) == ("landed", FANOUT_PLACE_OK)
-    assert row["line"] == f"b on daniel-server: landed {PR}"
+    assert row["line"] == f"b on claude@daniel-server: landed {PR}"
 
 
 @pytest.mark.parametrize(
@@ -195,10 +212,7 @@ def test_a_pass_holds_by_its_own_rulings_not_by_an_earlier_passs_line(tmp_path):
 
 def test_an_agent_users_pr_is_landed_as_that_user(tmp_path):
     """Its `land.sh` hands the PR to the lander that holds the approval list."""
-    b = replace(B, user="claude", branch="worktree-claude+fanout-b")
-    tools, run = fake_tools(branch_prs={b.branch: [PR]})
-    run.answers_by_call = [ok(STOPPED_AT_ITS_PR), ok(_pass(tmp_path))]
-    (row,), _ = collect(Manifest("r", "o", [b]), tools, one_line)
+    row, _tier = _collect(_pass(tmp_path))
     assert (
         'land it as claude: `ssh claude@daniel-box "bash -lc '
         "'cd /var/lib/claude/server && ./scripts/deploy_tools/land.sh --pr 1500 "

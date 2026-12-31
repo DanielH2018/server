@@ -79,7 +79,9 @@ def test_a_run_names_every_guard_and_returns_pytests_exit_code(code):
 
 def test_a_selection_keeps_the_guards_that_hold_its_modules():
     (node,) = [
-        g for g in GUARDS if g.endswith("::test_discover_templates_finds_the_known_set")
+        g
+        for g in GUARDS
+        if g.endswith("::test_the_tree_rules_meet_every_convention_is_clean")
     ]
     held = "tests/repo/ratchets/test_allowlist_ratchets.py"
     outside = "scripts/dev/tests/ci/test_repo_guards.py"

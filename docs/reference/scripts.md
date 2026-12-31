@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-31 11:49 UTC
-generated_sha: bc7d8a67a2
+generated_at: 2026-12-31 12:36 UTC
+generated_sha: b95d9465e0
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,9 +12,9 @@ generated_sha: bc7d8a67a2
 
 # Scripts
 
-91 script(s) in `scripts/` that something or someone runs. Each summary is the script's own module docstring — change the docstring to change this page.
+90 script(s) in `scripts/` that something or someone runs. Each summary is the script's own module docstring — change the docstring to change this page.
 
-484 module(s) that are only imported are left out. Each is under `scripts/`, and its module docstring says what it holds.
+477 module(s) that are only imported are left out. Each is under `scripts/`, and its module docstring says what it holds.
 
 The sections below split them by **how each one is run**, which is derived from the tree rather than declared: a host unit or timer, a `prek.toml` entry, a workflow step, a Claude hook, a role's or host component's template or file, or another script that runs it. The *Reached by* column is the evidence, so a wrong answer is a wrong answer about a real file. The filter bar above the first table narrows all three at once: by section, by directory, or by any text in a row. A header click sorts by that column.
 
@@ -88,7 +88,7 @@ The sections below split them by **how each one is run**, which is derived from 
 
 ## Run automatically, on a commit, CI run, deploy or session
 
-44 script(s) — every commit, CI run, deploy or Claude session runs it.
+43 script(s) — every commit, CI run, deploy or Claude session runs it.
 
 | Script | Directory | What it does | Reached by | Tests | Exit codes |
 |---|---|---|---|---|---|
@@ -105,7 +105,6 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/duplicate_blocks.py` | dev | Fail on a duplicated block of non-test Python that the baseline does not hold. | CI: pytest-sweep.yml | `test_duplicate_blocks.py` | — |
 | `scripts/dev/fact_status.py` | dev | Lint, report and diff notice for the fact stores — the one entry point. | prek hook (every commit) | — | [0, 1, 64, 2](#scriptsdevfact_statuspy) |
 | `scripts/deploy_tools/fresh_cluster_drill.py` | deploy_tools | The fresh-cluster case of the Flux deletion drill (`flux-deletion-drill.yml`). | CI: flux-deletion-drill.yml | `test_fresh_cluster_drill.py` | — |
-| `scripts/dev/gen_hook_settings.py` | dev | Render the `hooks` key of `.claude/settings.json` from the hook files' own declarations. | prek hook (every commit) | `test_gen_hook_settings.py` | — |
 | `scripts/docs/gen_role_glance.py` | docs | Generate the mechanical half of every role's `## At a glance` block, in place. | prek hook (every commit) | `test_gen_role_glance.py` | — |
 | `scripts/validate/grafana_dashboard_uids.py` | validate | Validate that every provisioned Grafana dashboard's datasource uid resolves to a real one. | prek hook (every commit) | — | — |
 | `scripts/dev/held_branches.py` | dev | Print the session branches the worktree pruner must not delete in this repo, one per line. | stale_branches.py (every commit, CI run, deploy or Claude session runs it) | `test_held_branches.py` | — |
@@ -146,10 +145,10 @@ The sections below split them by **how each one is run**, which is derived from 
 
 | Exit | Name | Meaning | What to do |
 |---|---|---|---|
-| 0 | `LAND_SETTLED` | deployed and settled or with a declared outage, or nothing to deploy. | — |
+| 0 | `LAND_SETTLED` | deployed and settled, or nothing to deploy. | — |
 | 1 | `LAND_FAILED` | CI red or unproven, a change needing a hand, a tag no k8s entry declares, a held or failed promotion, a failed health gate, or a PR closed, conflicting or with red CI. | — |
 | 64 | `LAND_BAD_ARGS` | the command line is wrong. | — |
-| 75 | `LAND_GAVE_UP` | gave up waiting — a budget elapsed, no promotion covered the merge in time, the health gate could not read its store, or no host package containing the merge is published, or another landing of the PR is live, so no landing started. | — |
+| 75 | `LAND_GAVE_UP` | gave up waiting — a budget elapsed, no promotion covered the merge in time, the health gate could not grade, or no host package containing the merge is published, or another landing of the PR is live, so no landing started. | — |
 | 77 | `LAND_NEEDS_APPROVAL` | the landing policy needs the operator's approval of the head, and nothing merged. | — |
 
 ### `scripts/deploy_tools/await_ci.py`

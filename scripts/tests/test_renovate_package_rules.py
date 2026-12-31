@@ -310,7 +310,7 @@ DOTFILES_ROWS = [
         Row(f"dotfiles-{d.manager}-{field}", d, "digest", field, value)
         for d in (DOTFILES_CI, DOTFILES_UV)
         for field, value in (
-            ("schedule", ["after 4am and before 6am"]),
+            ("schedule", ["after 2am and before 6am"]),
             ("updateNotScheduled", False),
         )
     ),

@@ -567,7 +567,6 @@ class Builder(RolloutGate):
         if reason == "canary":
             sha = self.state["gate"]["sha"]
             since = float(self.git("show", "-s", "--format=%ct", sha))
-            # monitor-bridge sizes the lag arm's grace by the gate's host.
             host = f',host="{self.state["gate"]["host"]}"'
         elif last != tip:
             chain = self.git("rev-list", "--first-parent", tip).split()

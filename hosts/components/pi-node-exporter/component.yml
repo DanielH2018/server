@@ -1,5 +1,5 @@
-# node_exporter as a host unit on daniel-pi0. It carries the system user, the textfile directory,
-# the unit and its enable.
+# node_exporter as a host unit on daniel-pi0 and daniel-pi5. It carries the system user, the
+# textfile directory, the unit and its enable.
 #
 # - The binary is homelab-tools' `node-exporter`, at /usr/lib/homelab/bin/node-exporter. The
 #   version is the cluster DaemonSet's: one Renovate group moves both pins.
@@ -11,7 +11,7 @@
 #   path, so removing the package leaves it in place.
 # - The users arm declares node_exporter in the homelab band 900-949, below the uids Ubuntu hands
 #   out from 999 down.
-# - The 9100 ufw rules are the Pi package's `node-exporter*` rules (hosts/daniel-pi0/package.yml).
+# - The 9100 ufw rules are daniel-pi0's `node-exporter*` rules (hosts/daniel-pi0/package.yml).
 users:
   - {name: node_exporter, uid: 904, gid: 904, home: /home/node_exporter, shell: /usr/sbin/nologin, comment: Prometheus node exporter}
 files:

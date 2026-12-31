@@ -26,7 +26,6 @@ from dev.findings_lib.issue_model import (
     PR_REPO,
     SESSION_SOURCE,
     _REOBSERVED,
-    Blocker,
     Issue,
     claim_comment,
     detail_of,
@@ -96,7 +95,7 @@ def plan_block(issue: Issue, *, on: list[str], clear: bool) -> list[list[str]]:
     if not clear:
         return plan_add_blockers(issue.number, on)
     if not on:
-        on = [_blocker_ref(b) for b in issue.blockers]
+        on = [b.url or str(b.number) for b in issue.blockers]
         if not on:
             raise ClaimRefused("not blocked — no blocker to remove")
     return [["issue", "edit", n, "--remove-blocked-by", ",".join(on)]]
@@ -113,13 +112,6 @@ def plan_add_blockers(number: int, on: list[str]) -> list[list[str]]:
     if str(number) in on:
         raise ClaimRefused("an issue cannot block itself")
     return [["issue", "edit", str(number), "--add-blocked-by", ",".join(on)]]
-
-
-def _blocker_ref(blocker: Blocker) -> str:
-    """How `gh issue edit` names a blocker: its number in this repo, its URL elsewhere."""
-    if blocker.url.lower().startswith(f"https://github.com/{PR_REPO.lower()}/issues/"):
-        return str(blocker.number)
-    return blocker.url or str(blocker.number)
 
 
 def plan_release_held(
@@ -660,6 +652,7 @@ def plan_close(
     number: int,
     *,
     outcome: str,
+    is_open: bool,
     pr: int | None = None,
     reason: str | None = None,
     comment: str | None = None,
@@ -673,6 +666,8 @@ def plan_close(
         outcome: one of ``fixed`` (closed as completed), ``refuted`` (a skeptic disproved it)
             or ``accepted`` (true, and the operator chose to live with it). The last two
             close as not planned and add a label of the same name.
+        is_open: whether the issue is still open. GitHub drops the comment of a close on a
+            closed issue, so there the reason goes on as a comment of its own.
         pr: the PR that fixed it, included in the close comment when given.
         reason: required for every outcome but ``fixed``; what disproved the finding, or why
             the trade-off was accepted.
@@ -696,16 +691,10 @@ def plan_close(
         by = f" by PR {ref}" if pr else ""
         text = comment or f"Fixed{by}."
         return [["issue", "close", n, "--reason", "completed", "--comment", text]]
-    prefix = NOT_PLANNED_PREFIX[outcome]
-    return [
-        ["issue", "edit", n, "--add-label", outcome],
-        [
-            "issue",
-            "close",
-            n,
-            "--reason",
-            "not planned",
-            "--comment",
-            f"{prefix}: {reason}",
-        ],
-    ]
+    ruling = f"{NOT_PLANNED_PREFIX[outcome]}: {reason}"
+    record = (
+        ["issue", "close", n, "--reason", "not planned", "--comment", ruling]
+        if is_open
+        else ["issue", "comment", n, "--body", ruling]
+    )
+    return [["issue", "edit", n, "--add-label", outcome], record]

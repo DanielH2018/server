@@ -15,7 +15,9 @@ def tree(tmp_path):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
         return closure(
-            tmp_path / "role/app.py", (tmp_path / "flat", tmp_path / "packages")
+            tmp_path / "role/app.py",
+            (tmp_path / "flat", tmp_path / "packages"),
+            installed=("flask",),
         )
 
     return write
@@ -24,7 +26,9 @@ def tree(tmp_path):
 def test_a_script_ships_with_every_module_its_imports_reach(tree):
     found = tree(
         {
-            "role/app.py": "import json\nimport neighbour\nfrom client import get\n",
+            "role/app.py": (
+                "import json\nimport neighbour\nfrom client import get\nimport flask.json\n"
+            ),
             "role/neighbour.py": "def late():\n    from lib import codes, names\n",
             "role/unused.py": "",
             "flat/client.py": "import connect\n",

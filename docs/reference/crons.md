@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/crons.py
-generated_at: 2026-12-31 12:29 UTC
-generated_sha: ce1f9ed82b
+generated_at: 2026-12-31 12:36 UTC
+generated_sha: b95d9465e0
 ---
 
 ??? note "Generated page: how to change it"
@@ -27,7 +27,7 @@ generated_sha: ce1f9ed82b
 | homelab-builder.timer | `OnBootSec=2min, OnUnitActiveSec=1min` | daniel-box | `homelab-builder` | Homelab host-package builder (stages packages from the newest green master commit) | `hosts/components/builder/units/homelab-builder.timer` |
 | homelab-checkout-sync.timer | `OnBootSec=10min, OnUnitActiveSec=10min` | daniel-box, daniel-server | `ubuntu` | Fast-forward the primary checkout to the newest green master commit | `hosts/components/checkout-sync/units/homelab-checkout-sync.timer.j2` |
 | homelab-claude-agent-browser.timer | `OnBootSec=10min, OnUnitInactiveSec=6h` | daniel-box | `claude` | Give the claude agent user its homelab-ui browser, or take it back | `hosts/components/claude-code/units/homelab-claude-agent-browser.timer` |
-| homelab-claude-cgroup-metrics.timer | `OnBootSec=30s, OnUnitActiveSec=30s` | daniel-box, daniel-server | `root` | Write claude-rc.service / user-1000.slice cgroup counters for node-exporter's textfile collector | `hosts/components/claude-code/templates/claude-cgroup-metrics.timer.j2` |
+| homelab-claude-cgroup-metrics.timer | `OnBootSec=30s, OnUnitActiveSec=30s` | daniel-box, daniel-server | `root` | Write homelab-claude-rc.service / user-1000.slice cgroup counters for node-exporter's textfile collector | `hosts/components/claude-code/templates/claude-cgroup-metrics.timer.j2` |
 | homelab-claude-clone-sync.timer | `OnBootSec=10min, OnUnitActiveSec=15min` | daniel-box, daniel-server | `claude` | Fast-forward the claude agent user's clone to origin's master | `hosts/components/claude-code/templates/claude-clone-sync.timer.j2` |
 | homelab-claude-config-render.timer | `OnCalendar=*-*-* *:11:00` | daniel-box | `claude-triage-render` | Render the unattended sessions' Claude Code config from the verified dotfiles tag | `hosts/components/claude-code/component.yml` |
 | homelab-claude-dotfiles-mirror.timer | `OnCalendar=*-*-* *:07:00` | daniel-box | `root` | Mirror the dotfiles repo and record the newest tag the operator signed | `hosts/components/claude-code/component.yml` |

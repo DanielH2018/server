@@ -17,9 +17,9 @@ Stdlib only.
 
 Usage: renovate_agent.py   (takes no arguments; -h/--help prints this text)
 
-Run by renovate-agent.service from renovate-agent.timer (daily), installed as
+Run by homelab-renovate-agent.service from homelab-renovate-agent.timer (daily), installed as
 /usr/lib/homelab/renovate-agent/renovate_agent.py. To start a tick by hand, run
-`sudo systemctl start renovate-agent`. RENOVATE_AGENT_CONFIG overrides the config path.
+`sudo systemctl start homelab-renovate-agent`. RENOVATE_AGENT_CONFIG overrides the config path.
 REPO, DOTFILES_REPO, REPO_DIR, EXCHANGE_DIR and SESSION_USER are required in the config file.
 """
 

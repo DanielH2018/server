@@ -4,7 +4,7 @@
 # Usage: aide-check.sh [-h|--help] [--accept]
 # With no arguments: homelab-aide-check.timer runs it as root, Monday 03:00. It runs
 # `aide --update` against /var/lib/aide/aide.db at idle CPU and IO priority, writes the report to
-# the journal under the `aide` tag and a count of its entries per tree under `aide-check`,
+# the journal and a count of its entries per tree, both under the `aide-check` tag,
 # classifies every difference (below), and writes the verdict to the node_exporter textfile as
 # check `aide-check`, where AideCheckFailed and CheckNotReporting read it. Running it by hand is
 # safe, but it takes as long as the scheduled run and it rewrites the textfile.
@@ -44,7 +44,7 @@
 #   kernel headers' rust link to a package that is not installed, in a window its owner ran,
 #   and a link GENERATED_LINKS pairs with the file a maintainer script writes at its target.
 # - /etc: a package-owned path whose content differs from the package's copy, or that is gone.
-#   Ansible writes unpackaged /etc files on every merge, so those are logged, not paged. A
+#   An unpackaged /etc file is logged, not paged, unless a group below holds it. A
 #   conffile the host package's lines arm adds a block to is the package's copy while removing
 #   that block, once, between its markers and as declared, leaves the digest dpkg records. One it
 #   only makes line edits to is the package's copy while replaying those edits on a kept copy of

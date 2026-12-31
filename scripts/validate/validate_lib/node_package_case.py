@@ -19,7 +19,8 @@ preinst requires, and:
   * waits SETTLE_SECONDS, then asserts no unit is failed and no service has restarted itself.
     A long-running service's start returns once it forks, so one that crashes a second later,
     or loops through `Restart=` without reaching its start limit, shows only after the wait.
-    Reconcile exits 1 when a unit it starts fails, so its own unit is flagged then too.
+    Reconcile exits 1 when a unit it starts fails, so its own unit is flagged then too. One
+    that has not ended within STEP_SECONDS is flagged as well: systemd calls it activating.
 
 A timer-fired service is not exercised. Most of the nodes' timers fire every few minutes by the
 wall clock, and most of their services reach the cluster, GitHub or a uv download, so whether
@@ -52,6 +53,9 @@ if TYPE_CHECKING:
 
 NODES = K8S_NODES
 NAME = "install {host}'s real package, and no unit fails"
+RECONCILE_UNIT = "homelab-reconcile.service"
+# What timeout(1) exits with when it ends the command.
+TIMEOUT_EXIT = 124
 # claude-agent-home runs openssh-client's ssh-keygen.
 SERVER_PACKAGES = ("netplan.io", "nftables", "openssh-client")
 # claude-agent-setup's `loginctl` needs logind, which needs dbus. They install in the package's own
@@ -257,11 +261,14 @@ def _install(
         )
     # Joins the reconcile the postinst queued, and returns once it ends.
     with _timed(cases, "reconcile"):
-        c.sh(f"timeout {STEP_SECONDS} systemctl start homelab-reconcile.service")
+        joined = c.sh(f"timeout {STEP_SECONDS} systemctl start {RECONCILE_UNIT}")
+        timed_out = joined.returncode == TIMEOUT_EXIT
     with _timed(cases, "settle"):
         c.ok(f"sleep {SETTLE_SECONDS}")
     with _timed(cases, "check"):
         problems = unit_problems(c.ok(f"systemctl show -p {UNIT_PROPERTIES} '*'"))
+        if timed_out:
+            problems[RECONCILE_UNIT] = f"did not end within {STEP_SECONDS} s"
         for unit in problems:
             # Reconcile logs its errors at priority 3, often above the tail's last 40 lines.
             journal = c.sh(

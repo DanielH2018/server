@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# gen-hooks: library
-#   reason: imported by inject-nested-docs.py for the payload arithmetic, the rule-glob parser and its --report mode
 """The arithmetic behind what `inject-nested-docs` delivers whole, with no hook constant.
 
 `header` builds the line that opens a doc's block, and `inline_margins` measures the block a

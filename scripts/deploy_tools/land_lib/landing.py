@@ -133,9 +133,13 @@ class Landing:
         # Set only while this landing holds the turn, so never for a batch member.
         self.give_back_turn: Callable[[], None] | None = None
         self.step_out_of_turn: Callable[[Callable[[], Any], str], Any] | None = None
-        # Set once a wait stepped out of the turn, because master may have moved; the merge wait
-        # clears it.
+        # Set once a wait stepped out of the turn, or a head got its run while the landing stood
+        # in line, because master may have moved; the merge wait clears it.
         self.turn_interrupted = False
+        # The drafts, as (PR, head), the batch's last look at the line read.
+        self.line_seen: frozenset[tuple[str, str]] = frozenset()
+        # Set once the landing marked its own draft ready, so a red run turns it back to draft.
+        self.marked_ready = False
         # The head its landing stands in the line with while it waits for the turn; "" once the
         # PR is marked ready, or for a head that is no draft.
         self.line_head = ""

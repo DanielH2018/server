@@ -1,26 +1,16 @@
 """The alert signal: alerts that fire and clear past their weekly episode budget.
 
 It reads 7 days of firing alerts, metric and log rules alike, through `probe.py alerts`' own
-episode code, finds
-each alert whose cleared episodes reached its budget, and cites the rule file that declares
-it. It also measures each fixed finding it filed once a whole window has passed since the fix,
-and comments once on each whose alert stayed under budget.
+episode code, finds each alert whose cleared episodes reached its budget, and cites the rule
+file that declares it.
 """
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from dev.backprop_lib import register
-from dev.backprop_lib.register import (
-    Budget,
-    Findings,
-    Gap,
-    HeldComment,
-    Issue,
-    Outcome,
-)
+from dev.backprop_lib.register import Budget, Gap, Outcome
 from diagnostics.probe_lib import alerts as alert_history
 from lib import observability
 from diagnostics.probe_lib.alerts import Episode
@@ -52,33 +42,11 @@ UNFILED_ALERTS = frozenset(
     }
 )
 WHAT = "alert(s) over their weekly episode budget, last 7d"
-_OWN_TITLE = re.compile(
-    rf"^(\S+) \(([^)]+)\){re.escape(register.TITLE_SUFFIXES['alerts'])}$"
-)
 _RULE_SUFFIXES = (".yaml", ".yml", ".j2")
 
 
 class Unreadable(Exception):
     """The alert history could not be read from Prometheus."""
-
-
-@dataclass(frozen=True)
-class Held:
-    """A fixed finding this tool filed whose alert stayed under budget for a full window after the fix.
-
-    Attributes:
-        issue: the closed finding.
-        alertname: the alert its title names.
-        service: the service its title names.
-        episodes: cleared episodes since the day after the close.
-        budget: the episode budget they were compared with.
-    """
-
-    issue: Issue
-    alertname: str
-    service: str
-    episodes: int
-    budget: int
 
 
 def _firing_now(eps: Sequence[Episode], now: float, step_s: int) -> bool:
@@ -207,47 +175,6 @@ def find_gaps(
     return gaps
 
 
-def fixes_to_confirm(
-    issues: list[Issue], episodes: Sequence[Episode], now: float, step_s: int
-) -> list[Held]:
-    """The fixed findings this tool filed whose alert stayed under budget since the fix. Pure.
-
-    A finding is judged only once a whole window has passed since the day after it closed, so
-    every episode in the window postdates the fix: a quiet first day proves nothing. An alert
-    firing now is not confirmed. A finding whose title is not this tool's is left out.
-    """
-    grouped = _by_alert(episodes)
-    held = []
-    for issue in issues:
-        title = _OWN_TITLE.match(issue.title)
-        since = issue.fixed_from_s()
-        if issue.outcome != "fixed" or not title or since is None:
-            continue
-        if now - since < WINDOW_DAYS * 86400:
-            continue
-        alertname, service = title.groups()
-        eps = grouped.get((alertname, service), [])
-        if _firing_now(eps, now, step_s):
-            continue
-        _, budget = _severity_budget(alertname, service, eps)
-        cleared = sum(
-            1 for e in eps if e["last_s"] > e["first_s"] and e["first_s"] >= since
-        )
-        if cleared < budget:
-            held.append(Held(issue, alertname, service, cleared, budget))
-    return held
-
-
-def held_comment(h: Held, now: float) -> str:
-    """The comment that records a fix held, opening with HELD_MARKER. Pure."""
-    until = datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%d %H:%M")
-    return (
-        f"{register.HELD_MARKER} `{h.alertname}` (`service={h.service}`) cleared "
-        f"{h.episodes} times in the {WINDOW_DAYS} days to {until} UTC, all after this finding "
-        f"closed on {h.issue.closed}. Its budget is {h.budget}, so the fix held."
-    )
-
-
 def read_episodes(now: float) -> tuple[list[Episode], int]:
     """The window's alert episodes from Prometheus, and the query step they were read at."""
     base, pin = observability.prom_endpoint()
@@ -279,53 +206,8 @@ def rule_texts() -> dict[str, str]:
 
 
 def run(budget: Budget, now: float) -> Outcome:
-    """Settle the window's alert gaps, and confirm the fixes that held."""
+    """Settle the window's alert gaps."""
     episodes, step_s = read_episodes(now)
-    return settle_episodes(episodes, step_s, budget, now)
-
-
-def settle_episodes(
-    episodes: list[Episode],
-    step_s: int,
-    budget: Budget,
-    now: float,
-    findings: Findings = register.run_findings,
-) -> Outcome:
-    """Decide the gaps and the held fixes in `episodes`, then make the writes the budget allows."""
-    gaps = find_gaps(episodes, now, step_s, rule_texts())
-    out = register.look_up("alerts", gaps, budget, findings)
-    _add_held_fixes(out, episodes, step_s, budget, now, findings)
-    register.carry_out(out, budget, findings)
-    return out
-
-
-def _add_held_fixes(
-    out: Outcome,
-    episodes: list[Episode],
-    step_s: int,
-    budget: Budget,
-    now: float,
-    findings: Findings,
-) -> None:
-    """Add a note and a pending comment to `out` for each held fix with no comment yet."""
-    if not budget.take_lookup():
-        return
-    own = register.history(register.SOURCE, findings)
-    if len(own) >= register.SEARCH_LIMIT:
-        out.notes.append(
-            f"the `{register.SOURCE}` search was cut off at {register.SEARCH_LIMIT} hits, "
-            "so a fix that held may be missing"
-        )
-    for h in fixes_to_confirm(own, episodes, now, step_s):
-        if not budget.take_lookup():
-            break
-        if register.has_comment_starting(
-            h.issue.number, register.HELD_MARKER, findings
-        ):
-            continue
-        out.notes.append(
-            f"{'fix held':<10} {h.service}/{h.alertname}  {h.episodes}/{h.budget} "
-            f"#{h.issue.number} (since it closed)"
-        )
-        label = f"{h.service}/{h.alertname}"
-        out.comments.append(HeldComment(h.issue.number, held_comment(h, now), label))
+    return register.settle(
+        "alerts", find_gaps(episodes, now, step_s, rule_texts()), budget
+    )

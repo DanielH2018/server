@@ -22,6 +22,7 @@ import pytest
 from _homepage_config import config_urls, namespace
 from _k8s_render import host_context
 from renderer.template_filters.homepage_tiles import (
+    caller_fences,
     homepage_widget_url,
     netpol_callers,
 )
@@ -40,6 +41,27 @@ def test_netpol_callers_adds_homepage_for_a_widget_entry():
 def test_netpol_callers_leaves_an_unflagged_entry_alone():
     assert netpol_callers({"name": "radarr", "netpol_from": ["traefik"]}) == ["traefik"]
     assert netpol_callers({"name": "jellyfin"}) == []
+
+
+@pytest.mark.parametrize("own", [True, False], ids=["role", "netpol-baseline"])
+def test_each_fence_of_an_entry_has_one_owner(own):
+    entry = {
+        "name": "karakeep",
+        "port": 3000,
+        "netpol_from": ["freshrss"],
+        "netpol_role_owned": own,
+        "netpol_fences": [
+            {"app": "karakeep-chrome", "port": 9222, "from": ["karakeep"]},
+            {"app": "meili", "port": 7700, "from": ["karakeep"], "role_owned": True},
+        ],
+    }
+    role = [("meili", 7700, ["karakeep"])]
+    shared = [("karakeep-chrome", 9222, ["karakeep"])]
+    entrys_own = [("karakeep", 3000, ["freshrss"])]
+    assert caller_fences(entry, role_owned=True) == (entrys_own if own else []) + role
+    assert (
+        caller_fences(entry, role_owned=False) == ([] if own else entrys_own) + shared
+    )
 
 
 def test_widget_url_refuses_an_entry_without_the_key():

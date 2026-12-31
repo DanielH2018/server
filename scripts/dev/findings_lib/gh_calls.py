@@ -362,7 +362,7 @@ def open_pr_heads(tools: FindingsTools) -> dict[int, frozenset[str]]:
     )  # fmt: skip
     heads: dict[int, set[str]] = {}
     for pr in prs:
-        for number in pr_refs([str(pr.get("body") or "")]):
+        for number in pr_refs([str(pr.get("body") or "")], tools.owner_name):
             heads.setdefault(number, set()).add(str(pr.get("headRefName") or ""))
     return {number: frozenset(branches) for number, branches in heads.items()}
 
@@ -500,7 +500,7 @@ def threaded_issues(raw: list[JsonObject], tools: FindingsTools) -> list[Issue]:
 def rest_open_pr_refs(tools: FindingsTools) -> set[int]:
     """`open_pr_refs` read through REST, in one request."""
     prs = _rest_list(tools, "pulls?state=open&per_page=100")
-    return pr_refs([str(pr.get("body") or "") for pr in prs])
+    return pr_refs([str(pr.get("body") or "") for pr in prs], tools.owner_name)
 
 
 # Each slice code costs one search, and a body that names many is citing a plan, not a wait.

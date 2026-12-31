@@ -86,7 +86,7 @@ GUARDS = (
     "scripts/lib/tests/script_census/test_entry_points_answer_help.py",
     "scripts/lib/tests/script_census/test_script_classify_package_imports.py",
     "scripts/validate/tests/pins",
-    "scripts/validate/tests/renders/test_render_shell.py",
+    "scripts/validate/tests/renders/test_shell_lint.py",
     "scripts/renderer/tests/manifests/test_renderer_task_inputs.py",
     "scripts/deploy_tools/tests/land/test_land_imports.py",
     "scripts/tests/test_mkdocs_config.py",
@@ -111,7 +111,6 @@ GUARDS = (
     "evals/tests/test_eval_cases.py",
     "tests/deploy/test_landing_annotations.py",
     "scripts/validate/tests/alerts/test_validate_alert_rules.py::test_the_tree_rules_meet_every_convention_is_clean",
-    "scripts/validate/tests/renders/test_render_units.py::test_discover_templates_finds_the_known_set",
 )
 
 

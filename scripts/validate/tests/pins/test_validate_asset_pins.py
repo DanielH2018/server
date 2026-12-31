@@ -9,7 +9,7 @@ Run: uv run pytest scripts/validate/tests/pins/test_validate_asset_pins.py
 import gzip
 import hashlib
 import io
-from typing import ClassVar
+from functools import partial
 
 import pytest
 from validate import asset_pins
@@ -108,18 +108,46 @@ def test_a_non_200_status_is_flagged_before_hashing():
     assert reason == "HTTP 404 (must be 200)"
 
 
-class _GzipResponse(io.BytesIO):
+class _Response(io.BytesIO):
+    """A reply whose `length` is the bytes its Content-Length still owes, None when chunked."""
+
     status = 200
-    headers: ClassVar = {"Content-Encoding": "gzip"}
+
+    def __init__(self, body: bytes, encoding: str = "", length: int | None = 0):
+        super().__init__(body)
+        self.headers = {"Content-Encoding": encoding}
+        self.length = length
 
 
 def test_fetch_decodes_a_gzip_content_encoding():
     # The marketplace gzips every vspackage; the role pins the decoded file's hash.
     status, chunks = asset_pins.fetch(
         "https://example.invalid/x.vsix",
-        open_url=lambda request, timeout: _GzipResponse(gzip.compress(PAYLOAD)),
+        open_url=lambda request, timeout: _Response(gzip.compress(PAYLOAD), "gzip"),
     )
     assert (status, b"".join(chunks)) == (200, PAYLOAD)
+
+
+@pytest.mark.parametrize(
+    ("response", "reason"),
+    [
+        pytest.param(_Response(PAYLOAD), None, id="whole"),
+        pytest.param(_Response(PAYLOAD, length=None), None, id="whole-chunked"),
+        pytest.param(
+            _Response(PAYLOAD[:4], length=len(PAYLOAD) - 4),
+            f"fetch failed: the download ended {len(PAYLOAD) - 4} bytes early",
+            id="cut-short",
+        ),
+        pytest.param(
+            _Response(gzip.compress(PAYLOAD)[:-4], "gzip", length=None),
+            "fetch failed: the download ended inside its gzip stream",
+            id="gzip-cut-short",
+        ),
+    ],
+)
+def test_a_download_the_server_cut_short_fails_the_pin(response, reason):
+    fetcher = partial(asset_pins.fetch, open_url=lambda request, timeout: response)
+    assert asset_pins.check_pin(_pin(), fetcher) == reason
 
 
 def _main(argv, pins, known=frozenset({"x"})):
