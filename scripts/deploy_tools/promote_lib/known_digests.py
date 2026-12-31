@@ -38,7 +38,7 @@ from lib.repo_paths import REPO
 ANCESTORS_MAX = 20
 # The wait for an earlier run's bundle. It runs inside the `contexts` job of promote.yml, so it
 # leaves that job's timeout-minutes room for its other steps.
-WAIT_S = 180
+WAIT_S = 300
 POLL_S = 10
 
 
