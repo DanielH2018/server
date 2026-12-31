@@ -116,6 +116,8 @@ def test_secret_bodies_are_never_written_to_the_audit_log():
 KUSTOMIZE_CONTROLLER = "system:serviceaccount:flux-system:kustomize-controller"
 LONGHORN_MANAGER = "system:serviceaccount:longhorn-system:longhorn-service-account"
 METRICS_SERVER = "system:serviceaccount:kube-system:metrics-server"
+JOB_CONTROLLER = "system:serviceaccount:kube-system:job-controller"
+CRONJOB_CONTROLLER = "system:serviceaccount:kube-system:cronjob-controller"
 READONLY = (
     f"system:serviceaccount:{shared_vars()['k3s_readonly_sa_namespace']}"
     f":{shared_vars()['k3s_readonly_sa_name']}"
@@ -181,6 +183,8 @@ def _audit_level(user: str, verb: str, group: str, resource: str) -> str:
             "subjectaccessreviews",
             "None",
         ),
+        (JOB_CONTROLLER, "update", "batch", "jobs/status", "None"),
+        (CRONJOB_CONTROLLER, "update", "batch", "cronjobs/status", "None"),
         (KUSTOMIZE_CONTROLLER, "patch", "", "events", "None"),
         (KUSTOMIZE_CONTROLLER, "create", "events.k8s.io", "events", "None"),
         # The same writes by anyone but the owning controller stay logged.
@@ -199,6 +203,7 @@ def _audit_level(user: str, verb: str, group: str, resource: str) -> str:
             "subjectaccessreviews",
             "Metadata",
         ),
+        (OPERATOR, "update", "batch", "jobs/status", "Metadata"),
         (OPERATOR, "delete", "", "events", "Metadata"),
         # The controllers' other writes stay logged.
         (
@@ -210,6 +215,8 @@ def _audit_level(user: str, verb: str, group: str, resource: str) -> str:
         ),
         (KUSTOMIZE_CONTROLLER, "patch", "", "configmaps", "Metadata"),
         (LONGHORN_MANAGER, "delete", "longhorn.io", "volumes", "Metadata"),
+        (CRONJOB_CONTROLLER, "create", "batch", "jobs", "Metadata"),
+        (JOB_CONTROLLER, "create", "", "pods", "Metadata"),
         # Encryption defends the etcd snapshot; this rule alone records an API-level Secret read,
         # so no drop above it may name a person or a ServiceAccount.
         *(

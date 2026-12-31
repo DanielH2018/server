@@ -18,7 +18,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def deployment(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
     uid = ctx["texbrain_k8s_uid"]
-    probe = {"path": "/", "port": port}
     container = {
         "name": "texbrain",
         "image": ctx["texbrain_k8s_image"],
@@ -32,16 +31,7 @@ def deployment(ctx: Context) -> Manifest:
             # crashloops without it.
             {"name": "nginx-run", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "httpGet": probe,
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": probe,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": {"path": "/", "port": port}}),
         # nginx gzips the 1.8 MB WebAssembly engine on a cold request; the limit covers that.
         "resources": workload.container_resources(
             cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="32Mi"
@@ -66,5 +56,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": "nginx-run", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

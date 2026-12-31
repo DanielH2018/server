@@ -53,16 +53,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "karma-config", "mountPath": "/etc/karma", "readOnly": True}
         ],
         "securityContext": workload.hardened_security_context(non_root=True),
-        "readinessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": health}),
         "resources": workload.container_resources(
             cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="64Mi"
         ),
@@ -83,5 +74,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": "karma-config", "configMap": {"name": "karma-config"}}
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

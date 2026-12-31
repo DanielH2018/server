@@ -29,6 +29,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def deployment(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
     uid = ctx["maintainerr_k8s_uid"]
+    live = {"httpGet": {"path": "/api/health/live", "port": port}}
     container = {
         "name": "maintainerr",
         "image": ctx["maintainerr_k8s_image"],
@@ -41,18 +42,12 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "maintainerr-data", "mountPath": "/opt/data"},
             {"name": "maintainerr-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "httpGet": {"path": "/api/health/ready", "port": port},
-            "initialDelaySeconds": 10,
-            "periodSeconds": 10,
-            "timeoutSeconds": 3,
-        },
-        "livenessProbe": {
-            "httpGet": {"path": "/api/health/live", "port": port},
-            "initialDelaySeconds": 30,
-            "periodSeconds": 30,
-            "timeoutSeconds": 3,
-        },
+        # It answers only once Jellyfin does, which takes minutes after a node reboot.
+        **workload.probes(
+            {"httpGet": {"path": "/api/health/ready", "port": port}},
+            live=live,
+            startup=live,
+        ),
         # Sharp draws the poster overlays in this process. Upstream states no RAM figure, and a
         # first deploy that OOMs crashloops into the soak, so the limit leaves room.
         "resources": workload.container_resources(
@@ -82,5 +77,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": "maintainerr-tmp", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

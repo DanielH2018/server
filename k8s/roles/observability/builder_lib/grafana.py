@@ -5,7 +5,7 @@ from renderer.builders.payload import opaque_secret, payload, role_file
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.grafana_dashboards import grafana_deploy_annotated
 
-from .common import _block, _checksum, _config, _configmap, _probe, _workload
+from .common import _config, _configmap, _workload
 
 
 def dashboards(ctx: Context) -> list[Manifest]:
@@ -199,9 +199,9 @@ def grafana(ctx: Context) -> list[Manifest]:
             data,
             tmp,
         ],
-        "readinessProbe": _probe("/api/health", 3000, 20, 10),
-        "livenessProbe": _probe(
-            "/api/health", 3000, 30, 30, timeoutSeconds=5, failureThreshold=6
+        **workload.probes(
+            {"httpGet": {"path": "/api/health", "port": 3000}},
+            live_timing={"failureThreshold": 6},
         ),
         # 2Gi: a browser opening four dashboards OOMKills at 512Mi and at 1Gi, exit 137
         # with a clean log.
@@ -266,10 +266,6 @@ def grafana(ctx: Context) -> list[Manifest]:
             {"name": "grafana-tmp", "emptyDir": {}},
         ],
     }
-    checksum = _checksum(
-        f"  datasources.yaml: |\n{_block(datasources)}"
-        f"  dashboards.yaml: |\n{_block(providers)}"
-    )
     return [
         _configmap(
             ctx,
@@ -277,9 +273,7 @@ def grafana(ctx: Context) -> list[Manifest]:
             {"datasources.yaml": datasources, "dashboards.yaml": providers},
         ),
         # Recreate: an RWO claim on one node leaves a rolling update's new pod Pending.
-        _workload(
-            ctx, "Deployment", "grafana", pod, strategy="Recreate", annotations=checksum
-        ),
+        _workload(ctx, "Deployment", "grafana", pod, strategy="Recreate"),
         edge.service(
             ctx,
             "grafana",

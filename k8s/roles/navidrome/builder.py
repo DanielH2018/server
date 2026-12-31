@@ -51,16 +51,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "navidrome-tmp", "mountPath": "/tmp"},
             {"name": "navidrome-cache", "mountPath": "/cache"},
         ],
-        "readinessProbe": {
-            "httpGet": {"path": "/ping", "port": port},
-            "initialDelaySeconds": 10,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": {"path": "/ping", "port": port},
-            "initialDelaySeconds": 30,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": {"path": "/ping", "port": port}}),
         "resources": workload.container_resources(
             cpu_limit="1", mem_limit="512Mi", cpu_request="50m", mem_request="64Mi"
         ),
@@ -96,5 +87,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": "navidrome-cache", "emptyDir": {"sizeLimit": "4Gi"}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

@@ -113,16 +113,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "zigbee2mqtt-log", "mountPath": "/app/data/log"},
         ],
         # Z2M takes a moment to connect to the coordinator before the frontend serves.
-        "readinessProbe": {
-            "httpGet": {"path": "/", "port": PORT},
-            "initialDelaySeconds": 15,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": {"path": "/", "port": PORT},
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": {"path": "/", "port": PORT}}),
         "resources": workload.container_resources(
             cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="144Mi"
         ),
@@ -154,5 +145,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": "zigbee2mqtt-log", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

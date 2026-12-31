@@ -131,11 +131,10 @@ Postgres datasources are not in `grafana-datasources.yaml.j2`: `templates/config
 
 ## One config change, one restart
 
-Each workload carries its own trigger. A
-ConfigMap edit rolls its own pod, except where the reader re-reads the mount (below): the builder
-hashes the ConfigMap body into that pod template
-as `checksum/config` (`k8s/roles/observability/builder_lib/common.py:_checksum`). A Secret edit rolls
-its readers through the renderer's restart annotation.
+Each workload carries its own trigger: the restart annotation that
+`scripts/renderer/renderer_lib/restart.py` stamps. It hashes the ConfigMaps and Secrets a pod
+template names, so an edit to one rolls its own readers, except where the reader re-reads the
+mount (below).
 
 Prometheus' config and rules, the dashboard ConfigMaps and the `loki-homelab` role's rules reload
 in place and roll nothing

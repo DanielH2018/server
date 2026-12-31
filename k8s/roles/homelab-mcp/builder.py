@@ -93,18 +93,9 @@ def deployment(ctx: Context) -> Manifest:
             ),
             {"name": "homelab-mcp-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "tcpSocket": {"port": port},
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "tcpSocket": {"port": port},
-            "initialDelaySeconds": 20,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"tcpSocket": {"port": port}}),
         "resources": workload.container_resources(
-            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="32Mi"
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="96Mi"
         ),
     }
     return workload.deployment(
@@ -141,7 +132,6 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": "homelab-mcp-tmp", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )
 
 

@@ -48,7 +48,6 @@ def page_env(ctx: Context) -> list[Manifest]:
 
 def deployment(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
-    root = {"path": "/", "port": port}
     container = {
         "name": "littlelink",
         "image": ctx["littlelink_k8s_image"],
@@ -58,18 +57,9 @@ def deployment(ctx: Context) -> Manifest:
         "env": page_env(ctx),
         # Defensive cover for Node's os.tmpdir under a read-only rootfs.
         "volumeMounts": [{"name": "littlelink-tmp", "mountPath": "/tmp"}],
-        "readinessProbe": {
-            "httpGet": root,
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": root,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": {"path": "/", "port": port}}),
         "resources": workload.container_resources(
-            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="16Mi"
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="128Mi"
         ),
     }
     return workload.deployment(
@@ -83,5 +73,4 @@ def deployment(ctx: Context) -> Manifest:
             "containers": [container],
             "volumes": [{"name": "littlelink-tmp", "emptyDir": {}}],
         },
-        labels={"netpol-baseline": "enforced"},
     )

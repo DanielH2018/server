@@ -38,17 +38,7 @@ def deployment(ctx: Context, port: int) -> Manifest:
         # tcpSocket: /ups_metrics fails whenever upsd is unreachable, which would crash-loop
         # this pod on every nut restart, and tests/k8s/rendered_properties/
         # _scrape_property_rows.py refuses an httpGet on /metrics below a 300s period.
-        "livenessProbe": {
-            "tcpSocket": {"port": port},
-            "initialDelaySeconds": 10,
-            "periodSeconds": 30,
-            "failureThreshold": 3,
-        },
-        "readinessProbe": {
-            "tcpSocket": {"port": port},
-            "initialDelaySeconds": 3,
-            "periodSeconds": 10,
-        },
+        **workload.probes({"tcpSocket": {"port": port}}),
         "resources": workload.container_resources(
             cpu_limit="200m", mem_limit="64Mi", cpu_request="10m", mem_request="16Mi"
         ),
@@ -69,5 +59,4 @@ def deployment(ctx: Context, port: int) -> Manifest:
             **workload.node_affinity_preference("daniel-server"),
             "containers": [container],
         },
-        labels={"netpol-baseline": "enforced"},
     )

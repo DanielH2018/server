@@ -11,6 +11,7 @@ import fcntl
 import hashlib
 import os
 import re
+import tarfile
 
 import pytest
 
@@ -88,7 +89,8 @@ def run_drill(tmp_path, *args):
         **dict.fromkeys(("logger", "sleep", "k3s", "qemu-img"), "#!/bin/sh\n"),
     )
     done = run(
-        ["bash", str(tmp_path / "drill.sh"), *args],
+        # sudo's umask on the hosts, which is tighter than the unit's.
+        ["bash", "-c", 'umask 027; exec bash "$@"', "_", tmp_path / "drill.sh", *args],
         env={
             **os.environ,
             "T": str(tmp_path),
@@ -170,6 +172,23 @@ def test_a_version_trial_ships_the_release_and_leaves_the_weekly_evidence_alone(
     assert not (tmp_path / "stamp_dir").exists()
     assert not list(tmp_path.glob("*.prom"))
     assert not (tmp_path / "network").exists()
+
+
+def test_staging_under_sudo_leaves_the_guests_system_directories_open_to_its_login(
+    tmp_path,
+):
+    """The tars are unpacked onto `/` with their modes, and sshd reads the login's key as it."""
+    _trial(tmp_path, hashlib.sha256(b"new-k3s").hexdigest(), "0")
+    # Two archives in one file, one per guest.
+    with tarfile.open(tmp_path / "staged", ignore_zeros=True) as staged:
+        modes = [
+            (m.name, oct(m.mode))
+            for m in staged
+            if m.name
+            in {".", "./usr", "./usr/local", "./usr/local/bin", "./etc", "./var"}
+        ]
+    assert [name for name, _ in modes].count(".") == 2
+    assert {mode for _, mode in modes} == {"0o755"}, modes
 
 
 def test_a_release_that_differs_from_its_checksum_reaches_no_guest(tmp_path):

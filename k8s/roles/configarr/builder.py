@@ -76,7 +76,6 @@ def cronjob(ctx: Context) -> Manifest:
         # A scheduled sync never overlaps another: a running one holds custom-format state
         # mid-write. A missed schedule is not made up; ConfigarrSyncStale notices.
         starting_deadline=600,
-        labels={"netpol-baseline": "enforced"},
         # Without this the schedule is UTC, which is not what "30 4" meant on daniel-server.
         time_zone=ctx["tz"],
         # One more sync after a failed one, so an *arr that was restarting pages nobody.

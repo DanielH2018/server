@@ -106,16 +106,7 @@ def deployment(ctx: Context) -> Manifest:
             },
             {"name": "loki-homelab-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "httpGet": ready,
-            "initialDelaySeconds": 10,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": ready,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": ready}),
         "resources": workload.container_resources(
             cpu_limit="2",
             mem_limit=f"{MEM_LIMIT_MIB}Mi",
@@ -150,7 +141,6 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": "loki-homelab-tmp", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )
 
 
@@ -187,17 +177,7 @@ def alloy(ctx: Context) -> list[Manifest]:
             }
         ],
         "ports": [{"name": "http-metrics", "containerPort": 12345}],
-        "readinessProbe": {
-            "httpGet": ready,
-            "initialDelaySeconds": 10,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": ready,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-            "failureThreshold": 10,
-        },
+        **workload.probes({"httpGet": ready}, live_timing={"failureThreshold": 10}),
         # Root with no capability, so it reads by ownership: its own files as their owner, and
         # syslog and auth.log, 640 syslog:adm, through the pod's adm group.
         "securityContext": {
@@ -244,7 +224,7 @@ def alloy(ctx: Context) -> list[Manifest]:
                     "metadata": {
                         # netpol-baseline's loki-homelab policy and the observability
                         # Prometheus job match `app: alloy`.
-                        "labels": {"app": "alloy", "netpol-baseline": "enforced"}
+                        "labels": {"app": "alloy"}
                     },
                     "spec": {
                         **workload.pod_shell(

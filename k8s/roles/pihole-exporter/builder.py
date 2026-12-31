@@ -48,17 +48,7 @@ def deployment(ctx: Context, port: int) -> Manifest:
         "ports": [{"name": "metrics", "containerPort": port}],
         # tcpSocket, not httpGet /metrics: a metrics probe under a 300s period is refused by
         # a test.
-        "livenessProbe": {
-            "tcpSocket": {"port": port},
-            "initialDelaySeconds": 10,
-            "periodSeconds": 30,
-            "failureThreshold": 3,
-        },
-        "readinessProbe": {
-            "tcpSocket": {"port": port},
-            "initialDelaySeconds": 3,
-            "periodSeconds": 10,
-        },
+        **workload.probes({"tcpSocket": {"port": port}}),
         "resources": workload.container_resources(
             cpu_limit="200m", mem_limit="64Mi", cpu_request="10m", mem_request="16Mi"
         ),
@@ -78,5 +68,4 @@ def deployment(ctx: Context, port: int) -> Manifest:
             **workload.node_affinity_preference("daniel-server"),
             "containers": [container],
         },
-        labels={"netpol-baseline": "enforced"},
     )

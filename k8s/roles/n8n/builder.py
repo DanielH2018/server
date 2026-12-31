@@ -215,18 +215,8 @@ def deployment(ctx: Context) -> Manifest:
             # n8n's .cache is re-derived (kopia's .cache/ rule).
             {"name": "n8n-cache", "mountPath": "/home/node/.n8n/.cache"},
         ],
-        "readinessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 30,
-            "periodSeconds": 10,
-        },
-        # Generous initialDelay: VACUUM_ON_STARTUP rewrites the database, and killing it
-        # mid-vacuum can leave a file a restart does not fix.
-        "livenessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 120,
-            "periodSeconds": 30,
-        },
+        # VACUUM_ON_STARTUP rewrites the database before n8n answers, inside the start budget.
+        **workload.probes({"httpGet": health}),
         "resources": workload.container_resources(
             cpu_limit="2", mem_limit="2048Mi", cpu_request="100m", mem_request="448Mi"
         ),
@@ -324,7 +314,6 @@ def runners_deployment(ctx: Context) -> Manifest:
                 {"name": "runners-tmp", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )
 
 
@@ -401,7 +390,6 @@ def export_cronjob(ctx: Context) -> Manifest:
         deadline=ctx["n8n_k8s_export_deadline_seconds"],
         ttl=ctx["n8n_k8s_export_job_ttl_seconds"],
         starting_deadline=3600,
-        labels={"netpol-baseline": "enforced"},
         job_labels=False,
         retries=1,
     )

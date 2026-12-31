@@ -63,9 +63,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": WORK, "mountPath": f"{ROOT}/work"},
             {"name": TMP, "mountPath": "/tmp"},
         ],
-        "startupProbe": {"httpGet": api, "periodSeconds": 5, "failureThreshold": 24},
-        "readinessProbe": {"httpGet": api, "periodSeconds": 10},
-        "livenessProbe": {"httpGet": api, "periodSeconds": 30},
+        **workload.probes({"httpGet": api}),
         # A kernel holds a whole query result in memory; one season of team-weeks is small, but a
         # season of plays read back is about 250 MiB.
         "resources": workload.container_resources(
@@ -91,5 +89,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": TMP, "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

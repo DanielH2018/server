@@ -63,16 +63,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": SCRIPT, "mountPath": "/app", "readOnly": True},
             {"name": "ical-proxy-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "tcpSocket": port,
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "tcpSocket": port,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"tcpSocket": port}),
         # icalendar's parse of a feed at MAX_FEED_BYTES (10 MB) peaks near 340 MiB; the steady
         # working set sits near 108 MiB.
         "resources": workload.container_resources(
@@ -92,5 +83,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": "ical-proxy-tmp", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )
