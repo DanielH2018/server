@@ -61,8 +61,12 @@ def deployment(ctx: Context) -> Manifest:
                     # Pinned to the node announcing the VIPs; the DECIDED marker in
                     # home-assistant's builder.py has why.
                     "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
+                    # Named, because Kubernetes copies an account left out back in from the
+                    # deprecated `serviceAccount` field.
                     **workload.pod_shell(
-                        tier_priority_class(ctx["services"], "crowdsec")
+                        tier_priority_class(ctx["services"], "crowdsec"),
+                        service_account="default",
+                        automount=False,
                     ),
                     "initContainers": init_containers(ctx),
                     "containers": [engine(ctx), jobs_sidecar(ctx)],

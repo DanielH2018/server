@@ -266,7 +266,7 @@ def test_the_engines_trace_link_resolves_to_a_writable_directory_in_the_sidecar(
 
 def test_the_pod_holds_no_kubernetes_token(pod):
     assert pod["automountServiceAccountToken"] is False
-    assert "serviceAccountName" not in pod
+    assert pod["serviceAccountName"] == "default"
     assert not [v for v in pod["volumes"] if "serviceAccountToken" in str(v)]
 
 
