@@ -71,12 +71,7 @@ def deployment(ctx: Context) -> Manifest:
         ),
         "env": [
             {"name": "COUCHDB_USER", "value": "admin"},
-            {
-                "name": "COUCHDB_PASSWORD",
-                "valueFrom": {
-                    "secretKeyRef": {"name": "livesync", "key": "COUCHDB_PASSWORD"}
-                },
-            },
+            workload.secret_env("COUCHDB_PASSWORD", "livesync", "COUCHDB_PASSWORD"),
         ],
         "volumeMounts": [
             {"name": "livesync-data", "mountPath": "/opt/couchdb/data"},
@@ -99,39 +94,25 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["livesync_k8s_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "livesync", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # A ReadWriteOnce claim: a rolling update would deadlock on
-            # the volume.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "livesync"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "livesync", "netpol-baseline": "enforced"}
+    return workload.deployment(
+        ctx,
+        "livesync",
+        # A ReadWriteOnce claim: a rolling update would deadlock on
+        # the volume.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            **workload.pod_shell("homelab-best-effort"),
+            "initContainers": [seed_config],
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [
+                workload.claim_volume("livesync-data", ctx["livesync_k8s_claim"]),
+                {
+                    "name": "livesync-config",
+                    "configMap": {"name": "livesync-config"},
                 },
-                "spec": {
-                    **workload.pod_shell("homelab-best-effort"),
-                    "initContainers": [seed_config],
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "livesync-data",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["livesync_k8s_claim"]
-                            },
-                        },
-                        {
-                            "name": "livesync-config",
-                            "configMap": {"name": "livesync-config"},
-                        },
-                        {"name": "livesync-local-d", "emptyDir": {}},
-                    ],
-                },
-            },
+                {"name": "livesync-local-d", "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

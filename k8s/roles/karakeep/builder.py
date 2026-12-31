@@ -147,10 +147,7 @@ def csp_middleware(ctx: Context, name: str, policy: dict[str, str]) -> Manifest:
 
 def _secret_env(name: str, key: str | None = None) -> Manifest:
     """An env variable read from the role's `karakeep` Secret, whose key is `name` by default."""
-    return {
-        "name": name,
-        "valueFrom": {"secretKeyRef": {"name": "karakeep", "key": key or name}},
-    }
+    return workload.secret_env(name, "karakeep", key or name)
 
 
 def _resources(ctx: Context, part: str) -> Manifest:
@@ -205,27 +202,23 @@ def _deployment(
     init: Manifest | None = None,
 ) -> Manifest:
     """One of the role's three Deployments, each a single container on daniel-server."""
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
-        "spec": {
+    return workload.deployment(
+        ctx,
+        name,
+        {
             **workload.spec_shell(strategy),
             "progressDeadlineSeconds": int(ROLLOUT_TIMEOUT.removesuffix("s")),
             "replicas": 1,
-            "selector": {"matchLabels": {"app": name}},
-            "template": {
-                "metadata": {"labels": {"app": name, **labels}},
-                "spec": {
-                    **workload.pod_shell("homelab-standard"),
-                    **({"initContainers": [init]} if init else {}),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": volumes,
-                },
-            },
         },
-    }
+        {
+            **workload.pod_shell("homelab-standard"),
+            **({"initContainers": [init]} if init else {}),
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": volumes,
+        },
+        labels=labels,
+    )
 
 
 def _cronjob(
@@ -409,7 +402,7 @@ def meilisearch_deployment(ctx: Context) -> Manifest:
         container,
         # Starts empty and is never seeded. Rebuild it with Reindex All Bookmarks.
         [
-            {"name": "meilisearch-data", "persistentVolumeClaim": {"claimName": claim}},
+            workload.claim_volume("meilisearch-data", claim),
             # On disk, not Memory: an index build's spill files would count against the
             # memory limit.
             {"name": "meilisearch-tmp", "emptyDir": {}},
@@ -505,10 +498,7 @@ def deployment(ctx: Context) -> Manifest:
         {"netpol-baseline": "enforced"},
         container,
         [
-            {
-                "name": "karakeep-data",
-                "persistentVolumeClaim": {"claimName": ctx["karakeep_k8s_claim"]},
-            },
+            workload.claim_volume("karakeep-data", ctx["karakeep_k8s_claim"]),
             # A Memory emptyDir: root lacks DAC_OVERRIDE on the node-owned image
             # directory. It counts against the memory limit.
             {

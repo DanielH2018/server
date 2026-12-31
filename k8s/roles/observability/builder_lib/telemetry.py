@@ -144,10 +144,7 @@ def _store(
         "containers": [container],
         "volumes": [
             {"name": f"{name}-config", "configMap": {"name": f"{name}-config"}},
-            {
-                "name": f"{name}-data",
-                "persistentVolumeClaim": {"claimName": f"{name}-data"},
-            },
+            workload.claim_volume(f"{name}-data", f"{name}-data"),
             {"name": f"{name}-tmp", "emptyDir": {}},
         ],
     }

@@ -107,12 +107,7 @@ def sidecar(
         },
         # The crowdsec role registers this machine on the LAPI from the same map.
         {"name": "AGENT_USERNAME", "value": ctx["crowdsec_k8s_sidecar_agents"][app]},
-        {
-            "name": "AGENT_PASSWORD",
-            "valueFrom": {
-                "secretKeyRef": {"name": f"{app}-crowdsec", "key": "AGENT_PASSWORD"}
-            },
-        },
+        workload.secret_env("AGENT_PASSWORD", f"{app}-crowdsec", "AGENT_PASSWORD"),
         {"name": "COLLECTIONS", "value": collections},
     ]
     if parsers:

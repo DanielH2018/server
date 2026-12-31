@@ -80,27 +80,18 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["ical_proxy_k8s_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "ical-proxy", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "ical-proxy"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "ical-proxy", "netpol-baseline": "enforced"},
-                },
-                "spec": {
-                    **workload.pod_shell("homelab-best-effort"),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [
-                        {"name": SCRIPT, "configMap": {"name": SCRIPT}},
-                        {"name": "ical-proxy-tmp", "emptyDir": {}},
-                    ],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        "ical-proxy",
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            **workload.pod_shell("homelab-best-effort"),
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [
+                {"name": SCRIPT, "configMap": {"name": SCRIPT}},
+                {"name": "ical-proxy-tmp", "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

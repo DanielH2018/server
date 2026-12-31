@@ -4,7 +4,7 @@ import json
 import re
 
 from renderer.builders import edge, rbac, workload
-from renderer.builders.payload import payload, role_file, rule_files
+from renderer.builders.payload import opaque_secret, payload, role_file, rule_files
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 
@@ -12,7 +12,6 @@ from .common import (
     _config,
     _configmap,
     _lan_door,
-    _metadata,
     _pinned_service,
     _probe,
     _workload,
@@ -93,12 +92,10 @@ def alertmanager_secret(ctx: Context) -> Manifest:
     The three credentials sit beside it and are read through `*_file` fields, so the offline
     validator's `STUB` works, where a webhook URL of `STUB` would fail parsing.
     """
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": _metadata(ctx, "alertmanager-config"),
-        "type": "Opaque",
-        "stringData": {
+    return opaque_secret(
+        ctx,
+        "alertmanager-config",
+        {
             "alertmanager.yml": payload(ctx, "config/alertmanager.yml.j2"),
             "homelab.tmpl": role_file(ctx, "files/alertmanager/homelab.tmpl") + "\n",
             "discord-webhook-url": ctx["monitor_discord_webhook_url"],
@@ -106,7 +103,8 @@ def alertmanager_secret(ctx: Context) -> Manifest:
             "watchdog-url": f"https://hc-ping.com/{ctx['healthchecks_ping_key']}"
             "/alertmanager-watchdog",
         },
-    }
+        namespace=ctx["k8s_observability_namespace"],
+    )
 
 
 def alertmanager(ctx: Context) -> list[Manifest]:
@@ -164,10 +162,7 @@ def alertmanager(ctx: Context) -> list[Manifest]:
                 "name": "alertmanager-config",
                 "secret": {"secretName": "alertmanager-config", "defaultMode": 0o444},
             },
-            {
-                "name": "alertmanager-data",
-                "persistentVolumeClaim": {"claimName": "alertmanager-data"},
-            },
+            workload.claim_volume("alertmanager-data", "alertmanager-data"),
         ],
     }
     return [
@@ -410,10 +405,7 @@ def prometheus(ctx: Context) -> list[Manifest]:
         "volumes": [
             {"name": "prometheus-config", "configMap": {"name": "prometheus-config"}},
             {"name": "prometheus-rules", "configMap": {"name": "prometheus-rules"}},
-            {
-                "name": "prometheus-data",
-                "persistentVolumeClaim": {"claimName": "prometheus-data"},
-            },
+            workload.claim_volume("prometheus-data", "prometheus-data"),
             {"name": "prometheus-tmp", "emptyDir": {}},
             # 0444: prometheus runs as nobody, and a Secret volume's files are root-owned.
             {

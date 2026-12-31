@@ -4,10 +4,9 @@ from renderer.builders import cron, edge, workload
 from renderer.builders.role import Context, Manifest
 
 
-RUNNER_TOKEN = {
-    "name": "N8N_RUNNERS_AUTH_TOKEN",
-    "valueFrom": {"secretKeyRef": {"name": "n8n", "key": "N8N_RUNNERS_AUTH_TOKEN"}},
-}
+RUNNER_TOKEN = workload.secret_env(
+    "N8N_RUNNERS_AUTH_TOKEN", "n8n", "N8N_RUNNERS_AUTH_TOKEN"
+)
 
 # The CLI never opens the live database: a second n8n process on it could take its locks or
 # run migrations against it. n8n-data mounts read-only, and the script copies
@@ -235,44 +234,27 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["n8n_k8s_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "n8n", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # Recreate: an RWO volume deadlocks a rolling update, and two n8n processes on
-            # one SQLite file corrupt it.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "n8n"}},
-            "template": {
-                "metadata": {
-                    "labels": {
-                        "app": "n8n",
-                        # Exempt here, not on the runners: n8n-broker selects `app: n8n`
-                        # only, so the baseline is the only fence on the runners.
-                        "netpol-baseline-exempt": "true",
-                    }
-                },
-                "spec": {
-                    **workload.pod_shell("homelab-best-effort"),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "n8n-data",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["n8n_k8s_claim"]
-                            },
-                        },
-                        {"name": "n8n-cache", "emptyDir": {}},
-                        {"name": "n8n-home", "emptyDir": {}},
-                        {"name": "n8n-tmp", "emptyDir": {}},
-                    ],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        "n8n",
+        # Recreate: an RWO volume deadlocks a rolling update, and two n8n processes on
+        # one SQLite file corrupt it.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            **workload.pod_shell("homelab-best-effort"),
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [
+                workload.claim_volume("n8n-data", ctx["n8n_k8s_claim"]),
+                {"name": "n8n-cache", "emptyDir": {}},
+                {"name": "n8n-home", "emptyDir": {}},
+                {"name": "n8n-tmp", "emptyDir": {}},
+            ],
         },
-    }
+        # Exempt here, not on the runners: n8n-broker selects `app: n8n`
+        # only, so the baseline is the only fence on the runners.
+        labels={"netpol-baseline-exempt": "true"},
+    )
 
 
 def runners_deployment(ctx: Context) -> Manifest:
@@ -334,31 +316,22 @@ def runners_deployment(ctx: Context) -> Manifest:
             mem_request=ctx["n8n_k8s_runners_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "n8n-runners", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "n8n-runners"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "n8n-runners", "netpol-baseline": "enforced"}
-                },
-                "spec": {
-                    **workload.pod_shell("homelab-best-effort"),
-                    "initContainers": [wait_for_broker],
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [
-                        {"name": "runners-home", "emptyDir": {}},
-                        {"name": "runners-tmp", "emptyDir": {}},
-                    ],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        "n8n-runners",
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            **workload.pod_shell("homelab-best-effort"),
+            "initContainers": [wait_for_broker],
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [
+                {"name": "runners-home", "emptyDir": {}},
+                {"name": "runners-tmp", "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )
 
 
 def export_cronjob(ctx: Context) -> Manifest:
@@ -421,10 +394,7 @@ def export_cronjob(ctx: Context) -> Manifest:
                 },
             },
             {"name": "n8n-export-tmp", "emptyDir": {}},
-            {
-                "name": "n8n-export",
-                "persistentVolumeClaim": {"claimName": ctx["n8n_k8s_export_claim"]},
-            },
+            workload.claim_volume("n8n-export", ctx["n8n_k8s_export_claim"]),
         ],
     }
     return cron.cron_job(

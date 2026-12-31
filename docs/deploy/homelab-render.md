@@ -237,7 +237,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 | Module under `scripts/renderer/` | What it holds |
 |---|---|
-| `builders/workload.py` | the workload shell, the hardened container security context, container resources, the node preference, the required node pin and the linuxserver.io env |
+| `builders/workload.py` | a Deployment (`deployment`) and the workload shell it takes, a claim's volume, the env entry that reads a Secret key, the hardened container security context, container resources, the node preference, the required node pin and the linuxserver.io env |
 | `builders/edge.py` | a Service and the default Service (`service` takes a `namespace`), the IngressRoutes of an entry (`default_ingressroutes`) and of any other Service (`ingressroutes`), `route_tls`, the Service and EndpointSlice of a `host_backed` entry, the monitoring route (a second one takes a `door` suffix) and the caller fence |
 | `builders/route_copies.py` | the Middleware, TLSOption and origin-pull CA copies that a namespace with its own routes needs |
 | `builders/crowdsec.py` | the CrowdSec agent's init containers, sidecar and volumes |
@@ -252,7 +252,8 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 A route with no forward-auth names `session-strip`, a route written whole included.
 `tests/repo/_builder_shape_rows.py` fails a literal `securityContext`, `resources` or `PUID`/`PGID`
 entry, and a Deployment or DaemonSet that writes a field `spec_shell` or `pod_shell` owns. It also
-fails a literal Role, ClusterRole, binding or CronJob outside the files its rows allow. A root
+fails a literal Deployment, Opaque Secret, `secretKeyRef`, Role, ClusterRole, binding or CronJob
+outside the files its rows allow. A root
 container's `securityContext` stays literal.
 
 **Secrets.** A builder never holds a secret's value: it holds a `SecretRef`, whose one legal use

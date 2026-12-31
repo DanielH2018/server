@@ -24,7 +24,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def _secret_env(key: str) -> Manifest:
-    return {"name": key, "valueFrom": {"secretKeyRef": {"name": SECRET, "key": key}}}
+    return workload.secret_env(key, SECRET, key)
 
 
 def script_configmap(ctx: Context) -> Manifest:
@@ -110,49 +110,42 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["homelab_mcp_k8s_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": NAME, "namespace": namespace},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": NAME}},
-            "template": {
-                "metadata": {"labels": {"app": NAME, "netpol-baseline": "enforced"}},
-                "spec": {
-                    # The pod's cluster identity (`rbac`) is the exact surface of the
-                    # cluster-API tools.
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        service_account=NAME,
-                        run_as_user=1000,
-                        run_as_group=1000,
-                        non_root=True,
-                    ),
-                    # Pinned: the source mounts read the node's checkout, and only the
-                    # primary node's has the checkout-sync timer.
-                    **workload.node_affinity_required(ctx["k8s_primary_node"]),
-                    "containers": [container],
-                    "volumes": [
-                        {"name": SCRIPT, "configMap": {"name": SCRIPT}},
-                        # hostPath because the pinned node already holds a synced checkout.
-                        *(
-                            {
-                                "name": f"homelab-mcp-src-{directory}",
-                                "hostPath": {
-                                    "path": f"/home/{ctx['sys_user']}/server/{directory}",
-                                    "type": "Directory",
-                                },
-                            }
-                            for directory in source_dirs
-                        ),
-                        {"name": "homelab-mcp-tmp", "emptyDir": {}},
-                    ],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        NAME,
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            # The pod's cluster identity (`rbac`) is the exact surface of the
+            # cluster-API tools.
+            **workload.pod_shell(
+                "homelab-best-effort",
+                service_account=NAME,
+                run_as_user=1000,
+                run_as_group=1000,
+                non_root=True,
+            ),
+            # Pinned: the source mounts read the node's checkout, and only the
+            # primary node's has the checkout-sync timer.
+            **workload.node_affinity_required(ctx["k8s_primary_node"]),
+            "containers": [container],
+            "volumes": [
+                {"name": SCRIPT, "configMap": {"name": SCRIPT}},
+                # hostPath because the pinned node already holds a synced checkout.
+                *(
+                    {
+                        "name": f"homelab-mcp-src-{directory}",
+                        "hostPath": {
+                            "path": f"/home/{ctx['sys_user']}/server/{directory}",
+                            "type": "Directory",
+                        },
+                    }
+                    for directory in source_dirs
+                ),
+                {"name": "homelab-mcp-tmp", "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )
 
 
 def rbac(ctx: Context) -> list[Manifest]:

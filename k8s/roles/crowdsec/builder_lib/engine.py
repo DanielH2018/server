@@ -51,38 +51,29 @@ def deployment(ctx: Context) -> Manifest:
     It rolls under Recreate: the DB volume is ReadWriteOnce, and the old engine must
     release it before a new one opens the SQLite file.
     """
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "crowdsec", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "crowdsec"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "crowdsec", "netpol-baseline": "enforced"}
-                },
-                "spec": {
-                    # Pinned to the node announcing the VIPs; the DECIDED marker in
-                    # home-assistant's builder.py has why.
-                    "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
-                    # The token is not automounted: the crowdsec-jobs-token volume
-                    # projects it into the sidecar alone, so the engine holds no
-                    # Kubernetes credential. The volume sits off the default path
-                    # (row no-mount-shadows-the-serviceaccount-token).
-                    **workload.pod_shell(
-                        tier_priority_class(ctx["services"], "crowdsec"),
-                        service_account="crowdsec-jobs",
-                        automount=False,
-                    ),
-                    "initContainers": init_containers(ctx),
-                    "containers": [engine(ctx), jobs_sidecar(ctx)],
-                    "volumes": volumes(ctx),
-                },
-            },
+    return workload.deployment(
+        ctx,
+        "crowdsec",
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            # Pinned to the node announcing the VIPs; the DECIDED marker in
+            # home-assistant's builder.py has why.
+            "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
+            # The token is not automounted: the crowdsec-jobs-token volume
+            # projects it into the sidecar alone, so the engine holds no
+            # Kubernetes credential. The volume sits off the default path
+            # (row no-mount-shadows-the-serviceaccount-token).
+            **workload.pod_shell(
+                tier_priority_class(ctx["services"], "crowdsec"),
+                service_account="crowdsec-jobs",
+                automount=False,
+            ),
+            "initContainers": init_containers(ctx),
+            "containers": [engine(ctx), jobs_sidecar(ctx)],
+            "volumes": volumes(ctx),
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )
 
 
 def init_containers(ctx: Context) -> list[Manifest]:
@@ -288,10 +279,7 @@ def volumes(ctx: Context) -> list[Manifest]:
     return [
         {"name": "crowdsec-seed", "secret": {"secretName": "crowdsec-config"}},
         {"name": "crowdsec-etc", "emptyDir": {}},
-        {
-            "name": "crowdsec-db",
-            "persistentVolumeClaim": {"claimName": ctx["crowdsec_k8s_claim"]},
-        },
+        workload.claim_volume("crowdsec-db", ctx["crowdsec_k8s_claim"]),
         {"name": "crowdsec-tmp", "emptyDir": {}},
         sidecar_volume(ctx),
         {"name": "crowdsec-jobs-tools", "emptyDir": {}},

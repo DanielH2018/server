@@ -70,28 +70,21 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["karma_k8s_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "karma", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "karma"}},
-            "template": {
-                "metadata": {"labels": {"app": "karma", "netpol-baseline": "enforced"}},
-                "spec": {
-                    **workload.pod_shell(
-                        "homelab-standard",
-                        run_as_user=uid,
-                        run_as_group=uid,
-                        fs_group=uid,
-                    ),
-                    "containers": [container],
-                    "volumes": [
-                        {"name": "karma-config", "configMap": {"name": "karma-config"}}
-                    ],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        "karma",
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            **workload.pod_shell(
+                "homelab-standard",
+                run_as_user=uid,
+                run_as_group=uid,
+                fs_group=uid,
+            ),
+            "containers": [container],
+            "volumes": [
+                {"name": "karma-config", "configMap": {"name": "karma-config"}}
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

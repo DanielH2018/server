@@ -122,49 +122,35 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["loki_homelab_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "loki-homelab", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # An RWO claim: a rolling update deadlocks on the volume.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "loki-homelab"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "loki-homelab", "netpol-baseline": "enforced"}
+    return workload.deployment(
+        ctx,
+        "loki-homelab",
+        # An RWO claim: a rolling update deadlocks on the volume.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=10001,
+                run_as_group=10001,
+                fs_group=10001,
+            ),
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [
+                {
+                    "name": "loki-homelab-config",
+                    "configMap": {"name": "loki-homelab-config"},
                 },
-                "spec": {
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=10001,
-                        run_as_group=10001,
-                        fs_group=10001,
-                    ),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "loki-homelab-config",
-                            "configMap": {"name": "loki-homelab-config"},
-                        },
-                        {
-                            "name": "loki-homelab-rules",
-                            "configMap": {"name": "loki-homelab-rules"},
-                        },
-                        {
-                            "name": "loki-homelab-data",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["loki_homelab_claim"]
-                            },
-                        },
-                        {"name": "loki-homelab-tmp", "emptyDir": {}},
-                    ],
+                {
+                    "name": "loki-homelab-rules",
+                    "configMap": {"name": "loki-homelab-rules"},
                 },
-            },
+                workload.claim_volume("loki-homelab-data", ctx["loki_homelab_claim"]),
+                {"name": "loki-homelab-tmp", "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )
 
 
 def alloy(ctx: Context) -> list[Manifest]:

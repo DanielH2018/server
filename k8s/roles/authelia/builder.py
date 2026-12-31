@@ -21,10 +21,7 @@ REDIS_PORT = 6379
 REDIS_UID, REDIS_GID = 999, 1000
 REDIS_DUMP = "dump.rdb"
 LOG = crowdsec.AgentLog("authelia-logs", "/var/log/authelia", "authelia.log")
-REDIS_AUTH = {
-    "name": "REDISCLI_AUTH",
-    "valueFrom": {"secretKeyRef": {"name": "authelia-redis", "key": "REDISCLI_AUTH"}},
-}
+REDIS_AUTH = workload.secret_env("REDISCLI_AUTH", "authelia-redis", "REDISCLI_AUTH")
 
 
 # authelia renders no `homelab/role` label.
@@ -161,10 +158,7 @@ def deployment(ctx: Context) -> Manifest:
             "name": "authelia-oidc-jwk",
             "secret": {"secretName": "authelia-oidc-jwk", "defaultMode": 0o440},
         },
-        {
-            "name": "authelia-config",
-            "persistentVolumeClaim": {"claimName": "authelia-config"},
-        },
+        workload.claim_volume("authelia-config", "authelia-config"),
         {"name": "authelia-tmp", "emptyDir": {}},
         {"name": LOG.volume, "emptyDir": {"sizeLimit": ctx["authelia_k8s_log_size"]}},
         *crowdsec.volumes("authelia"),
@@ -193,25 +187,18 @@ def _deployment(ctx: Context, name: str, pod: Manifest) -> Manifest:
 
     Both roll under Recreate, because each pod's claim is ReadWriteOnce.
     """
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": name}},
-            "template": {
-                "metadata": {"labels": {"app": name, "netpol-baseline": "enforced"}},
-                "spec": {
-                    # Pinned to the node announcing the VIPs; the DECIDED marker in
-                    # home-assistant's builder.py has why.
-                    "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
-                    **pod,
-                },
-            },
+    return workload.deployment(
+        ctx,
+        name,
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            # Pinned to the node announcing the VIPs; the DECIDED marker in
+            # home-assistant's builder.py has why.
+            "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
+            **pod,
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )
 
 
 def seed_claude_totp(
@@ -264,15 +251,9 @@ def seed_claude_totp(
         "command": ["/bin/sh", "-c", script],
         "env": [
             *env,
-            {
-                "name": "CLAUDE_TOTP_SECRET",
-                "valueFrom": {
-                    "secretKeyRef": {
-                        "name": "authelia-config",
-                        "key": "claude-totp-secret",
-                    }
-                },
-            },
+            workload.secret_env(
+                "CLAUDE_TOTP_SECRET", "authelia-config", "claude-totp-secret"
+            ),
         ],
         "securityContext": workload.hardened_security_context(non_root=True),
         "volumeMounts": mounts,
@@ -405,10 +386,7 @@ def redis_deployment(ctx: Context) -> Manifest:
                 },
                 # A claim in no backup: sessions outlive a restart, and losing the volume
                 # costs one new sign-in.
-                {
-                    "name": "redis-data",
-                    "persistentVolumeClaim": {"claimName": "authelia-redis-data"},
-                },
+                workload.claim_volume("redis-data", "authelia-redis-data"),
             ],
         },
     )

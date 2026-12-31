@@ -225,47 +225,38 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["homepage_k8s_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "homepage", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 2,
-            "selector": {"matchLabels": {"app": "homepage"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "homepage", "netpol-baseline": "enforced"}
+    return workload.deployment(
+        ctx,
+        "homepage",
+        {**workload.spec_shell("RollingUpdate"), "replicas": 2},
+        {
+            # Without the name the pod uses the `default` account and every
+            # kubernetes widget renders empty, not failing. automount is explicit
+            # so an estate-wide automount=false sweep reads a deliberate value.
+            **workload.pod_shell(
+                "homelab-best-effort",
+                service_account="homepage",
+                automount=True,
+            ),
+            "initContainers": [seed_config],
+            **placement(),
+            "containers": [container],
+            "volumes": [
+                {
+                    "name": "homepage-config",
+                    "secret": {"secretName": "homepage-config"},
                 },
-                "spec": {
-                    # Without the name the pod uses the `default` account and every
-                    # kubernetes widget renders empty, not failing. automount is explicit
-                    # so an estate-wide automount=false sweep reads a deliberate value.
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        service_account="homepage",
-                        automount=True,
-                    ),
-                    "initContainers": [seed_config],
-                    **placement(),
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "homepage-config",
-                            "secret": {"secretName": "homepage-config"},
-                        },
-                        # Memory, so the seeded config stays off the node's disk.
-                        {
-                            "name": "homepage-config-live",
-                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
-                        },
-                        {"name": "homepage-tmp", "emptyDir": {}},
-                        {
-                            "name": "homepage-icons",
-                            "configMap": {"name": "homepage-icons"},
-                        },
-                    ],
+                # Memory, so the seeded config stays off the node's disk.
+                {
+                    "name": "homepage-config-live",
+                    "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
                 },
-            },
+                {"name": "homepage-tmp", "emptyDir": {}},
+                {
+                    "name": "homepage-icons",
+                    "configMap": {"name": "homepage-icons"},
+                },
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

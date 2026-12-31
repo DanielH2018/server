@@ -168,30 +168,20 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["{prefix}_k8s_mem_request"],
         ),
     }}
-    return {{
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {{"name": "{name}", "namespace": ctx["k8s_namespace"]}},
-        "spec": {{
-            **workload.spec_shell("{strategy}"),
-            "replicas": 1,
-            "selector": {{"matchLabels": {{"app": "{name}"}}}},
-            "template": {{
-                "metadata": {{
-                    "labels": {{"app": "{name}"}}
-                }},
-                "spec": {{
-                    **workload.pod_shell(
-                        "{priority_class}",
-                        run_as_user=uid,
-                        run_as_group=uid,
-                        fs_group=uid,
-                    ),
-                    "containers": [container],
-                }},
-            }},
+    return workload.deployment(
+        ctx,
+        "{name}",
+        {{**workload.spec_shell("{strategy}"), "replicas": 1}},
+        {{
+            **workload.pod_shell(
+                "{priority_class}",
+                run_as_user=uid,
+                run_as_group=uid,
+                fs_group=uid,
+            ),
+            "containers": [container],
         }},
-    }}
+    )
 '''
 
 

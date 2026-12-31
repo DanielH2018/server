@@ -241,10 +241,7 @@ def _volumes(ctx: Context) -> list[Manifest]:
                 "defaultMode": 0o440,
             },
         },
-        {
-            "name": "traefik-acme",
-            "persistentVolumeClaim": {"claimName": "traefik-acme"},
-        },
+        workload.claim_volume("traefik-acme", "traefik-acme"),
         {"name": "traefik-tmp", "emptyDir": {}},
         *crowdsec.volumes("traefik"),
         # The traefik container gets only the key file; the sidecar's seed gets the whole

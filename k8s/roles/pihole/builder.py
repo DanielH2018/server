@@ -336,10 +336,7 @@ def deployment(ctx: Context, name: str, claim: str) -> Manifest:
                     "initContainers": [unbound_seed(ctx)],
                     "containers": [pihole(ctx), unbound(ctx)],
                     "volumes": [
-                        {
-                            "name": "etc-pihole",
-                            "persistentVolumeClaim": {"claimName": claim},
-                        },
+                        workload.claim_volume("etc-pihole", claim),
                         {
                             "name": "dns-config",
                             "configMap": {"name": "pihole-dns-config"},

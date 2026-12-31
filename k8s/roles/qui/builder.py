@@ -101,39 +101,27 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["qui_k8s_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "qui", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # The config claim is ReadWriteOnce: a rolling update deadlocks waiting for a
-            # volume the old pod has not released.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "qui"}},
-            "template": {
-                "metadata": {"labels": {"app": "qui", "netpol-baseline": "enforced"}},
-                "spec": {
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=uid,
-                        run_as_group=uid,
-                        fs_group=uid,
-                    ),
-                    # daniel-server has the memory headroom daniel-box lacks, and qui mounts
-                    # no media-data, so nothing pins it to daniel-box.
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "qui-config",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["qui_k8s_claim"]
-                            },
-                        },
-                        {"name": "qui-tmp", "emptyDir": {}},
-                    ],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        "qui",
+        # The config claim is ReadWriteOnce: a rolling update deadlocks waiting for a
+        # volume the old pod has not released.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=uid,
+                run_as_group=uid,
+                fs_group=uid,
+            ),
+            # daniel-server has the memory headroom daniel-box lacks, and qui mounts
+            # no media-data, so nothing pins it to daniel-box.
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [
+                workload.claim_volume("qui-config", ctx["qui_k8s_claim"]),
+                {"name": "qui-tmp", "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

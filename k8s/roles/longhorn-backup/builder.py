@@ -1,6 +1,7 @@
 """longhorn-backup's manifests: the two backup targets, their credentials and the RecurringJobs."""
 
 from lib.guard_jinja_env import ansible_bool
+from renderer.builders.payload import opaque_secret
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.longhorn_groups import (
     longhorn_backup_name,
@@ -16,6 +17,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "k3s-etcd-snapshot-s3-secret.yaml": [etcd_snapshot_secret(ctx, r2_endpoint)],
         "longhorn-b2-secret.yaml": [
             _credentials(
+                ctx,
                 "longhorn-b2",
                 ctx["longhorn_b2_key_id"],
                 ctx["longhorn_b2_application_key"],
@@ -48,6 +50,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         ],
         "longhorn-r2-secret.yaml": [
             _credentials(
+                ctx,
                 "longhorn-r2",
                 ctx["r2_access_key_id"],
                 ctx["r2_secret_access_key"],
@@ -58,22 +61,23 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     }
 
 
-def _credentials(name: str, key_id: object, key: object, endpoint: str) -> Manifest:
+def _credentials(
+    ctx: Context, name: str, key_id: object, key: object, endpoint: str
+) -> Manifest:
     """A backup target's credential Secret, in the three fields Longhorn reads.
 
     `stringData`, so each secret stays the bare value Flux substitutes.
     """
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {"name": name, "namespace": NAMESPACE},
-        "type": "Opaque",
-        "stringData": {
+    return opaque_secret(
+        ctx,
+        name,
+        {
             "AWS_ACCESS_KEY_ID": key_id,
             "AWS_SECRET_ACCESS_KEY": key,
             "AWS_ENDPOINTS": endpoint,
         },
-    }
+        namespace=NAMESPACE,
+    )
 
 
 def _target(

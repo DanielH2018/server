@@ -163,45 +163,33 @@ def _deployment(ctx: Context) -> Manifest:
             mem_request=ctx["zot_k8s_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # Recreate: RWO claim and node-exclusive hostPort.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": NAME}},
-            "template": {
-                "metadata": {"labels": {"app": NAME, "netpol-baseline-exempt": "true"}},
-                "spec": {
-                    "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_zot_node"]},
-                    **workload.pod_shell(
-                        tier_priority_class(ctx["services"], NAME),
-                        run_as_user=uid,
-                        run_as_group=uid,
-                        fs_group=uid,
-                    ),
-                    "initContainers": [htpasswd],
-                    "containers": [zot],
-                    "volumes": [
-                        {"name": "zot-config", "configMap": {"name": "zot-config"}},
-                        {
-                            "name": "zot-data",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["zot_k8s_claim"]
-                            },
-                        },
-                        {
-                            "name": "zot-auth",
-                            "emptyDir": {"medium": "Memory", "sizeLimit": "1Mi"},
-                        },
-                        {"name": "zot-tmp", "emptyDir": {"sizeLimit": "2Gi"}},
-                    ],
+    return workload.deployment(
+        ctx,
+        NAME,
+        # Recreate: RWO claim and node-exclusive hostPort.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_zot_node"]},
+            **workload.pod_shell(
+                tier_priority_class(ctx["services"], NAME),
+                run_as_user=uid,
+                run_as_group=uid,
+                fs_group=uid,
+            ),
+            "initContainers": [htpasswd],
+            "containers": [zot],
+            "volumes": [
+                {"name": "zot-config", "configMap": {"name": "zot-config"}},
+                workload.claim_volume("zot-data", ctx["zot_k8s_claim"]),
+                {
+                    "name": "zot-auth",
+                    "emptyDir": {"medium": "Memory", "sizeLimit": "1Mi"},
                 },
-            },
+                {"name": "zot-tmp", "emptyDir": {"sizeLimit": "2Gi"}},
+            ],
         },
-    }
+        labels={"netpol-baseline-exempt": "true"},
+    )
 
 
 def _network_policy(ctx: Context) -> Manifest:

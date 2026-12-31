@@ -154,18 +154,10 @@ def deployment(ctx: Context) -> Manifest:
                     "initContainers": [plugin_init(ctx, name) for name in PLUGIN_INIT],
                     "containers": [container],
                     "volumes": [
-                        {
-                            "name": "jellyfin-config",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["jellyfin_k8s_claim"]
-                            },
-                        },
-                        {
-                            "name": "media",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["jellyfin_k8s_media_claim"]
-                            },
-                        },
+                        workload.claim_volume(
+                            "jellyfin-config", ctx["jellyfin_k8s_claim"]
+                        ),
+                        workload.claim_volume("media", ctx["jellyfin_k8s_media_claim"]),
                         # Past the limit the kubelet evicts this pod rather than fill the
                         # node's root filesystem.
                         {"name": "jellyfin-cache", "emptyDir": {"sizeLimit": "50Gi"}},

@@ -215,20 +215,13 @@ def _deployment(
     """
     shell = _pod_shell(uid, service_account)
     affinity = workload.node_affinity_preference(ctx["airflow_k8s_node"])
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell(strategy),
-            "replicas": replicas,
-            "selector": {"matchLabels": {"app": name}},
-            "template": {
-                "metadata": {"labels": {"app": name, "netpol-baseline": "enforced"}},
-                "spec": {**shell, **affinity, **pod},
-            },
-        },
-    }
+    return workload.deployment(
+        ctx,
+        name,
+        {**workload.spec_shell(strategy), "replicas": replicas},
+        {**shell, **affinity, **pod},
+        labels={"netpol-baseline": "enforced"},
+    )
 
 
 def _platform_deployment(

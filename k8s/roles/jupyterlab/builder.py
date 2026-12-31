@@ -93,36 +93,24 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["jupyterlab_k8s_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # RWO claim: a rolling update deadlocks on the volume.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": NAME}},
-            "template": {
-                "metadata": {"labels": {"app": NAME, "netpol-baseline": "enforced"}},
-                "spec": {
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=uid,
-                        run_as_group=uid,
-                        fs_group=uid,
-                    ),
-                    **workload.node_affinity_preference(ctx["jupyterlab_k8s_node"]),
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": WORK,
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["jupyterlab_k8s_claim"]
-                            },
-                        },
-                        {"name": TMP, "emptyDir": {}},
-                    ],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        NAME,
+        # RWO claim: a rolling update deadlocks on the volume.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=uid,
+                run_as_group=uid,
+                fs_group=uid,
+            ),
+            **workload.node_affinity_preference(ctx["jupyterlab_k8s_node"]),
+            "containers": [container],
+            "volumes": [
+                workload.claim_volume(WORK, ctx["jupyterlab_k8s_claim"]),
+                {"name": TMP, "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

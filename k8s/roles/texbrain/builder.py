@@ -49,33 +49,24 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["texbrain_k8s_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "texbrain", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "texbrain"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "texbrain", "netpol-baseline": "enforced"}
-                },
-                "spec": {
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=uid,
-                        run_as_group=uid,
-                        fs_group=uid,
-                    ),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [
-                        {"name": "nginx-cache", "emptyDir": {}},
-                        {"name": "nginx-tmp", "emptyDir": {}},
-                        {"name": "nginx-run", "emptyDir": {}},
-                    ],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        "texbrain",
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=uid,
+                run_as_group=uid,
+                fs_group=uid,
+            ),
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [
+                {"name": "nginx-cache", "emptyDir": {}},
+                {"name": "nginx-tmp", "emptyDir": {}},
+                {"name": "nginx-run", "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

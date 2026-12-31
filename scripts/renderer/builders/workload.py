@@ -336,3 +336,40 @@ def secret_env(name: str, secret: str, key: str) -> Manifest:
     The pod spec then carries a reference, so `kubectl describe pod` never shows the value.
     """
     return {"name": name, "valueFrom": {"secretKeyRef": {"name": secret, "key": key}}}
+
+
+def deployment(
+    ctx: Context,
+    name: str,
+    spec: Manifest,
+    pod: Manifest,
+    labels: Mapping[str, str] | None = None,
+) -> Manifest:
+    """The Deployment `name` in the workload namespace, whose pods carry `app: <name>`.
+
+    Args:
+        ctx: The role's render context.
+        name: The object's name and the pod's `app` label, which the selector, the Service and
+            every NetworkPolicy match.
+        spec: A `spec_shell` splat and `replicas`, which a game server leaves out (ADR-0033).
+        pod: The pod `spec`: a `pod_shell` splat, `containers` and `volumes`.
+        labels: The pod labels beside `app`.
+    """
+    return {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
+        "spec": {
+            **spec,
+            "selector": {"matchLabels": {"app": name}},
+            "template": {
+                "metadata": {"labels": {"app": name, **(labels or {})}},
+                "spec": pod,
+            },
+        },
+    }
+
+
+def claim_volume(name: str, claim: str | None = None) -> Manifest:
+    """The pod volume `name` over the PersistentVolumeClaim `claim`, `name` when None."""
+    return {"name": name, "persistentVolumeClaim": {"claimName": claim or name}}

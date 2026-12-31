@@ -68,50 +68,36 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["navidrome_k8s_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "navidrome", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # An RWO volume deadlocks a rolling update, and sqlite wants one writer.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "navidrome"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "navidrome", "netpol-baseline": "enforced"}
+    return workload.deployment(
+        ctx,
+        "navidrome",
+        # An RWO volume deadlocks a rolling update, and sqlite wants one writer.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            # Longhorn hands back a root-owned filesystem; without fsGroup the
+            # process cannot create its sqlite index.
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=uid,
+                run_as_group=uid,
+                fs_group=uid,
+            ),
+            # DECIDED: no node affinity; the bound media-data local PV's
+            # nodeAffinity pins this pod to daniel-box, where the library lives, and
+            # a preference for any other node is dead.
+            "containers": [container],
+            "volumes": [
+                workload.claim_volume("navidrome-data", ctx["navidrome_k8s_claim"]),
+                {
+                    "name": "media",
+                    "persistentVolumeClaim": {
+                        "claimName": ctx["navidrome_k8s_media_claim"],
+                        "readOnly": True,
+                    },
                 },
-                "spec": {
-                    # Longhorn hands back a root-owned filesystem; without fsGroup the
-                    # process cannot create its sqlite index.
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=uid,
-                        run_as_group=uid,
-                        fs_group=uid,
-                    ),
-                    # DECIDED: no node affinity; the bound media-data local PV's
-                    # nodeAffinity pins this pod to daniel-box, where the library lives, and
-                    # a preference for any other node is dead.
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "navidrome-data",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["navidrome_k8s_claim"]
-                            },
-                        },
-                        {
-                            "name": "media",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["navidrome_k8s_media_claim"],
-                                "readOnly": True,
-                            },
-                        },
-                        {"name": "navidrome-tmp", "emptyDir": {"sizeLimit": "2Gi"}},
-                        {"name": "navidrome-cache", "emptyDir": {"sizeLimit": "4Gi"}},
-                    ],
-                },
-            },
+                {"name": "navidrome-tmp", "emptyDir": {"sizeLimit": "2Gi"}},
+                {"name": "navidrome-cache", "emptyDir": {"sizeLimit": "4Gi"}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

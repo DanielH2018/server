@@ -155,12 +155,9 @@ def deployment(ctx: Context) -> Manifest:
     }
     # An env var, not an arg: args are part of the pod spec, which every read-only login can
     # read.
-    client_secret = {
-        "name": "HEADLAMP_CONFIG_OIDC_CLIENT_SECRET",
-        "valueFrom": {
-            "secretKeyRef": {"name": "headlamp-oidc", "key": "client_secret"}
-        },
-    }
+    client_secret = workload.secret_env(
+        "HEADLAMP_CONFIG_OIDC_CLIENT_SECRET", "headlamp-oidc", "client_secret"
+    )
     container = {
         "name": NAME,
         "image": ctx["headlamp_k8s_image"],
@@ -198,42 +195,33 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["headlamp_k8s_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": NAME}},
-            "template": {
-                "metadata": {
-                    # Out of the namespace baseline: the role's own fence is tighter, and
-                    # the baseline is additive.
-                    "labels": {"app": NAME, "netpol-baseline-exempt": "true"}
-                },
-                "spec": {
-                    # The token mount stays under OIDC, where the token authenticates
-                    # nobody: `-in-cluster` reads the API server address and the cluster
-                    # CA from it, and the pod does not start without it. Nothing may mount
-                    # over the projected token's directory.
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        service_account=NAME,
-                        automount=True,
-                        run_as_user=ctx["headlamp_k8s_uid"],
-                        run_as_group=ctx["headlamp_k8s_gid"],
-                        non_root=True,
-                    ),
-                    **workload.node_affinity_preference("daniel-server"),
-                    **({"initContainers": [fetch]} if plugins else {}),
-                    "containers": [container],
-                    "volumes": [
-                        {"name": CONFIG, "emptyDir": {}},
-                        {"name": TMP, "emptyDir": {}},
-                        {"name": PLUGINS, "emptyDir": {}},
-                    ],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        NAME,
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            # The token mount stays under OIDC, where the token authenticates
+            # nobody: `-in-cluster` reads the API server address and the cluster
+            # CA from it, and the pod does not start without it. Nothing may mount
+            # over the projected token's directory.
+            **workload.pod_shell(
+                "homelab-best-effort",
+                service_account=NAME,
+                automount=True,
+                run_as_user=ctx["headlamp_k8s_uid"],
+                run_as_group=ctx["headlamp_k8s_gid"],
+                non_root=True,
+            ),
+            **workload.node_affinity_preference("daniel-server"),
+            **({"initContainers": [fetch]} if plugins else {}),
+            "containers": [container],
+            "volumes": [
+                {"name": CONFIG, "emptyDir": {}},
+                {"name": TMP, "emptyDir": {}},
+                {"name": PLUGINS, "emptyDir": {}},
+            ],
         },
-    }
+        # Out of the namespace baseline: the role's own fence is tighter, and
+        # the baseline is additive.
+        labels={"netpol-baseline-exempt": "true"},
+    )

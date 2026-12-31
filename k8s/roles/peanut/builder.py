@@ -1,5 +1,6 @@
 """peanut's manifests: the PeaNUT Deployment, its Secret, its Service and its routes."""
 
+from renderer.builders.payload import opaque_secret
 from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
 
@@ -28,28 +29,23 @@ def secret(ctx: Context) -> Manifest:
         "    USERNAME: homeassistant\n"
         f"    PASSWORD: {ctx['nut_ha_password']}\n"
     )
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {"name": "peanut-secrets", "namespace": ctx["k8s_namespace"]},
-        "type": "Opaque",
-        "stringData": {
+    return opaque_secret(
+        ctx,
+        "peanut-secrets",
+        {
             "WEB_USERNAME": ctx["peanut_username"],
             "WEB_PASSWORD": ctx["peanut_password"],
             "AUTH_SECRET": ctx["peanut_auth_secret"],
             "settings.yml": settings,
         },
-    }
+    )
 
 
 def deployment(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
 
     def secret_env(key: str) -> Manifest:
-        return {
-            "name": key,
-            "valueFrom": {"secretKeyRef": {"name": "peanut-secrets", "key": key}},
-        }
+        return workload.secret_env(key, "peanut-secrets", key)
 
     # DECIDED: the settings stay in a file. With env values alone, 6.3.0 opened on its set-up
     # form, not its login, and every health check passed. PeaNUT writes /config and its image has
@@ -103,37 +99,28 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["peanut_k8s_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": NAME}},
-            "template": {
-                "metadata": {"labels": {"app": NAME, "netpol-baseline": "enforced"}},
-                "spec": {
-                    # No runAsUser: the image's own non-root user serves the page. fsGroup
-                    # makes the emptyDirs group-writable without knowing that UID.
-                    **workload.pod_shell("homelab-best-effort", fs_group=1000),
-                    "initContainers": [seed],
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "peanut-settings",
-                            "secret": {
-                                "secretName": "peanut-secrets",
-                                "items": [
-                                    {"key": "settings.yml", "path": "settings.yml"}
-                                ],
-                            },
-                        },
-                        {"name": "peanut-app-config", "emptyDir": {}},
-                        {"name": "peanut-config", "emptyDir": {}},
-                    ],
+    return workload.deployment(
+        ctx,
+        NAME,
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            # No runAsUser: the image's own non-root user serves the page. fsGroup
+            # makes the emptyDirs group-writable without knowing that UID.
+            **workload.pod_shell("homelab-best-effort", fs_group=1000),
+            "initContainers": [seed],
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [
+                {
+                    "name": "peanut-settings",
+                    "secret": {
+                        "secretName": "peanut-secrets",
+                        "items": [{"key": "settings.yml", "path": "settings.yml"}],
+                    },
                 },
-            },
+                {"name": "peanut-app-config", "emptyDir": {}},
+                {"name": "peanut-config", "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

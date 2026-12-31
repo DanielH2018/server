@@ -1,7 +1,7 @@
 """zigbee2mqtt's manifests: the bridge, its config Secret, and the entry's Service and routes."""
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import payload
+from renderer.builders.payload import opaque_secret, payload
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.service_tier import tier_priority_class
 
@@ -31,15 +31,11 @@ def config_secret(ctx: Context) -> Manifest:
     the copy keeps the repo as the source of truth: a frontend edit does not survive a
     restart.
     """
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {"name": "zigbee2mqtt-config", "namespace": ctx["k8s_namespace"]},
-        "type": "Opaque",
-        "stringData": {
-            "configuration.yaml": payload(ctx, "config/configuration.yaml.j2")
-        },
-    }
+    return opaque_secret(
+        ctx,
+        "zigbee2mqtt-config",
+        {"configuration.yaml": payload(ctx, "config/configuration.yaml.j2")},
+    )
 
 
 def broker_wait_command(broker: str) -> str:
@@ -134,46 +130,32 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["zigbee2mqtt_k8s_mem_request"],
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "zigbee2mqtt", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # Recreate: the RWO PVC deadlocks a rolling update, and the SLZB coordinator
-            # accepts ONE client.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "zigbee2mqtt"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "zigbee2mqtt", "netpol-baseline": "enforced"}
+    return workload.deployment(
+        ctx,
+        "zigbee2mqtt",
+        # Recreate: the RWO PVC deadlocks a rolling update, and the SLZB coordinator
+        # accepts ONE client.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            # Pinned with the home-critical chain to the VIP node; see
+            # home-assistant's DECIDED marker.
+            "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
+            **workload.pod_shell(
+                tier_priority_class(ctx["services"], "zigbee2mqtt"),
+                run_as_user=ctx["puid"],
+                run_as_group=ctx["pgid"],
+                fs_group=ctx["pgid"],
+            ),
+            "initContainers": [config_install, broker_wait],
+            "containers": [bridge],
+            "volumes": [
+                {
+                    "name": "zigbee2mqtt-config-secret",
+                    "secret": {"secretName": "zigbee2mqtt-config"},
                 },
-                "spec": {
-                    # Pinned with the home-critical chain to the VIP node; see
-                    # home-assistant's DECIDED marker.
-                    "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
-                    **workload.pod_shell(
-                        tier_priority_class(ctx["services"], "zigbee2mqtt"),
-                        run_as_user=ctx["puid"],
-                        run_as_group=ctx["pgid"],
-                        fs_group=ctx["pgid"],
-                    ),
-                    "initContainers": [config_install, broker_wait],
-                    "containers": [bridge],
-                    "volumes": [
-                        {
-                            "name": "zigbee2mqtt-config-secret",
-                            "secret": {"secretName": "zigbee2mqtt-config"},
-                        },
-                        {
-                            "name": "zigbee2mqtt-data",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["zigbee2mqtt_k8s_claim"]
-                            },
-                        },
-                        {"name": "zigbee2mqtt-log", "emptyDir": {}},
-                    ],
-                },
-            },
+                workload.claim_volume("zigbee2mqtt-data", ctx["zigbee2mqtt_k8s_claim"]),
+                {"name": "zigbee2mqtt-log", "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

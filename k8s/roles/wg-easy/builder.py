@@ -132,51 +132,39 @@ def server(ctx: Context) -> Manifest:
 
 
 def deployment(ctx: Context) -> Manifest:
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # ReadWriteOnce PVC: a rolling update would deadlock
-            # on the volume. The pod also owns a WireGuard interface.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": NAME}},
-            "template": {
-                "metadata": {"labels": {"app": NAME, "netpol-baseline": "enforced"}},
-                "spec": {
-                    # Pinned to the node that holds the hostIP: elsewhere the pod is healthy
-                    # and UDP 51820 answers nobody. This is the remote-access path.
-                    "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
-                    # Tier 1, not tier 4: evicting the remote-access path removes the way
-                    # back in to fix the pressure.
-                    **workload.pod_shell(tier_priority_class(ctx["services"], NAME)),
-                    # /proc/sys is read-only in a pod: sysctls go in the spec, admitted by
-                    # the kubelet allow-list. src_valid_mark is pre-set so wg-quick skips
-                    # its own doomed write.
-                    "securityContext": {
-                        "sysctls": [
-                            {"name": "net.ipv4.ip_forward", "value": "1"},
-                            {"name": "net.ipv4.conf.all.src_valid_mark", "value": "1"},
-                        ]
-                    },
-                    "initContainers": [peer_cluster_drop(ctx)],
-                    "containers": [server(ctx)],
-                    "volumes": [
-                        {
-                            "name": "wg-easy-config",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["wg_easy_k8s_claim"]
-                            },
-                        },
-                        {
-                            "name": "host-lib-modules",
-                            "hostPath": {"path": "/lib/modules", "type": "Directory"},
-                        },
-                        {"name": "wg-easy-run", "emptyDir": {}},
-                        {"name": "wg-easy-tmp", "emptyDir": {}},
-                    ],
-                },
+    return workload.deployment(
+        ctx,
+        NAME,
+        # ReadWriteOnce PVC: a rolling update would deadlock
+        # on the volume. The pod also owns a WireGuard interface.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            # Pinned to the node that holds the hostIP: elsewhere the pod is healthy
+            # and UDP 51820 answers nobody. This is the remote-access path.
+            "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
+            # Tier 1, not tier 4: evicting the remote-access path removes the way
+            # back in to fix the pressure.
+            **workload.pod_shell(tier_priority_class(ctx["services"], NAME)),
+            # /proc/sys is read-only in a pod: sysctls go in the spec, admitted by
+            # the kubelet allow-list. src_valid_mark is pre-set so wg-quick skips
+            # its own doomed write.
+            "securityContext": {
+                "sysctls": [
+                    {"name": "net.ipv4.ip_forward", "value": "1"},
+                    {"name": "net.ipv4.conf.all.src_valid_mark", "value": "1"},
+                ]
             },
+            "initContainers": [peer_cluster_drop(ctx)],
+            "containers": [server(ctx)],
+            "volumes": [
+                workload.claim_volume("wg-easy-config", ctx["wg_easy_k8s_claim"]),
+                {
+                    "name": "host-lib-modules",
+                    "hostPath": {"path": "/lib/modules", "type": "Directory"},
+                },
+                {"name": "wg-easy-run", "emptyDir": {}},
+                {"name": "wg-easy-tmp", "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )
