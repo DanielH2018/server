@@ -77,25 +77,28 @@ the catalogue of what each DAG loads.
 - **A run's ID names the day after the one it loads.** `scheduled__2026-11-09T00:00:00+00:00`
   is the run whose `logical_date`, and so whose data day, is 2026-11-08.
 
-## How the role is built: four Deployments, DAGs baked into the image, three additive fences
+## How the role is built: three Deployments, DAGs baked into the image, three additive fences
 
-- **Four Deployments.** `airflow` is the api-server: the UI behind Authelia two_factor, and
+- **Three Deployments.** `airflow` is the api-server: the UI behind Authelia two_factor, and
   the execution API every task pod reports to. `airflow-scheduler` launches one pod per task.
-  `airflow-dag-processor` parses the DAGs. `airflow-postgres` holds both databases on
-  `airflow-postgres-data-19`. Each prefers daniel-server
-  (`k8s/roles/airflow/defaults/main.yml:airflow_k8s_node`).
+  `airflow-postgres` holds both databases on `airflow-postgres-data-19`. Each prefers
+  daniel-server (`k8s/roles/airflow/defaults/main.yml:airflow_k8s_node`).
+- **No DAG processor runs.** The scheduler pod's `airflow-dag-parse` init container parses the
+  DAG files once at each start, and retires a DAG the image no longer holds. The files change
+  only with the image, which rolls the pod. So the UI shows the Dag Processor as unhealthy.
+  A DAG file that fails to parse at a start keeps the version the database holds.
 - **The DAGs are baked into the image.** `k8s/roles/airflow/templates/Dockerfile.j2` copies
   `files/dags/` to `/opt/dags` and runs `k8s/roles/airflow/files/check_dags.py`, so a DAG that
   fails to import fails the build. A DAG edit moves the content tag, and the next promotion
   rolls every Airflow pod. `k8s/roles/airflow/files/dags/homelab_warehouse/` holds the DAGs'
-  shared code. `.airflowignore` keeps the dag-processor from parsing it, and the image's
+  shared code. `.airflowignore` keeps the parse from reading it, and the image's
   `PYTHONPATH` makes it importable, because Airflow 3 does not put the DAG folder on
   `sys.path`.
-- **The scheduler's init container runs `airflow db migrate`.** The api-server and the
-  dag-processor wait in `airflow db check-migrations` before they start. The scheduler is
-  `Recreate`, so two migrators never run at once.
+- **The scheduler's first init container runs `airflow db migrate`.** The api-server waits
+  in `airflow db check-migrations` before it starts. The scheduler is `Recreate`, so two
+  migrators never run at once.
 - **Task pods hold no metadata credential.** The `airflow` Postgres role is the image's
-  superuser, so only the api-server, scheduler and dag-processor hold its password.
+  superuser, so only the api-server and scheduler hold its password.
   `k8s/roles/airflow/builder.py:pod_template_configmap` gives task pods the execution-API URL,
   the `warehouse` connection as `warehouse_writer`, which owns that database alone and
   cannot connect to `airflow`, and the `sports` connection to sports-db as `sports_writer`.
@@ -113,11 +116,11 @@ the catalogue of what each DAG loads.
   `/opt/sports-dbt`. The image build runs `dbt parse`, so a model that will not parse fails
   the build.
 - **Three additive fences.** `networkpolicy.yaml`, which `k8s/roles/airflow/builder.py:manifests`
-  writes, admits `airflow-task` and `airflow-dag-processor` to 8080, from the entry's
+  writes, admits `airflow-task` to 8080, from the entry's
   `netpol_from`. The same file admits `blackbox-exporter` to the scheduler's health server on 8974, from the entry's
   `airflow-scheduler` item under `netpol_fences`; that port also sets the containerPort, the
   `airflow-scheduler` Service and the server's own port.
-  The Postgres fence (`scripts/renderer/builders/postgres.py:callers_networkpolicy`) admits the four Airflow apps
+  The Postgres fence (`scripts/renderer/builders/postgres.py:callers_networkpolicy`) admits the three Airflow apps
   and observability's Grafana to 5432. A source a DAG reads needs an allow for
   `app: airflow-task` in its own fence, after a caller census (ADR 0009). Prometheus's is
   netpol-baseline's `prometheus-callers`. A grant for a source in another role is a PR of its
@@ -185,8 +188,8 @@ the catalogue of what each DAG loads.
 
 - **A task's log lives in loki-homelab, not in Airflow.** The task's supervisor writes every
   log line, the exception and its frames included, to the pod's stdout as JSON. The scheduler
-  deletes the pod as soon as it exits, and the UI's log view reads only the pod's own file, so
-  the view is empty for a finished task. A task that fails still exits 0, so its pod goes
+  deletes the pod as soon as it exits, and the api-server has no right to read a pod's log, so
+  the UI's log view holds no task log. A task that fails still exits 0, so its pod goes
   too. `AIRFLOW__KUBERNETES_EXECUTOR__DELETE_WORKER_PODS_ON_FAILURE` is `True`, so the
   scheduler also deletes a pod whose container crashed, such as an OOM kill. The provider's
   default would keep that pod.

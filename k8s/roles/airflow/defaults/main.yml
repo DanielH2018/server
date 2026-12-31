@@ -31,10 +31,6 @@ airflow_k8s_scheduler_cpu_limit: "1"
 airflow_k8s_scheduler_mem_limit: 1Gi
 airflow_k8s_scheduler_cpu_request: "50m"
 airflow_k8s_scheduler_mem_request: 512Mi
-airflow_k8s_dag_processor_cpu_limit: "1"
-airflow_k8s_dag_processor_mem_limit: 768Mi
-airflow_k8s_dag_processor_cpu_request: "25m"
-airflow_k8s_dag_processor_mem_request: 256Mi
 airflow_k8s_postgres_cpu_limit: "1"
 airflow_k8s_postgres_mem_limit: 512Mi
 airflow_k8s_postgres_cpu_request: "25m"

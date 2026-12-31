@@ -65,7 +65,7 @@ of a `.local.` name only, so a deeper path and a public name still ship.
 - `zot_gc_absent_platform` takes zot's garbage-collection warning about a platform no node pulled.
 
 `tests/k8s/alloy/test_alloy_drops_routine_success_lines.py` holds each shape both ways. Karma and
-Meilisearch run at warn, Tempo at error, and Airflow's dag-processor silences two of its loggers.
+Meilisearch run at warn and Tempo at error.
 
 ## Routine info lines of Flux and CrowdSec
 

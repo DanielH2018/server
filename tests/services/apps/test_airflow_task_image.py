@@ -36,10 +36,25 @@ def _container(name: str) -> dict:
 
 
 def test_the_task_pods_name_the_schedulers_image_at_ghcr():
-    # fact: k8s/roles/airflow/CLAUDE.md#How the role is built: four Deployments, DAGs baked into the image, three additive fences
+    # fact: k8s/roles/airflow/CLAUDE.md#How the role is built: three Deployments, DAGs baked into the image, three additive fences
     task, scheduler = _container("task-pod"), _container("airflow-scheduler")
     assert scheduler["image"].startswith(f"{GHCR}/airflow:sha-"), scheduler["image"]
     assert task["image"] == scheduler["image"]
+
+
+def test_the_scheduler_parses_the_dags_once_after_it_migrates():
+    (scheduler,) = [
+        doc
+        for _role, _tpl, doc in rendered_role_docs("airflow")
+        if doc["kind"] == "Deployment"
+        and doc["metadata"]["name"] == "airflow-scheduler"
+    ]
+    migrate, parse = scheduler["spec"]["template"]["spec"]["initContainers"]
+
+    assert migrate["args"] == ["airflow", "db", "migrate"]
+    assert parse["args"] == ["airflow", "dag-processor", "--num-runs", "1"]
+    env = {e["name"]: e.get("value") for e in parse["env"]}
+    assert env["AIRFLOW__SCHEDULER__PARSING_CLEANUP_INTERVAL"] == "0"
 
 
 def test_the_ghcr_pull_host_variable_is_the_renderers_ghcr_host():
@@ -68,7 +83,7 @@ def test_the_build_context_holds_every_tracked_dag_and_dbt_file():
 
 def test_dbt_installs_before_the_build_context_is_copied():
     """After the COPY, every DAG edit would ship dbt's layer to every Airflow pod again."""
-    # fact: k8s/roles/airflow/CLAUDE.md#How the role is built: four Deployments, DAGs baked into the image, three additive fences
+    # fact: k8s/roles/airflow/CLAUDE.md#How the role is built: three Deployments, DAGs baked into the image, three additive fences
     dockerfile = rendered_build_text("airflow", "Dockerfile.j2")
 
     assert dockerfile.index("/opt/dbt/bin/pip install") < dockerfile.index("COPY ")

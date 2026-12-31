@@ -104,7 +104,9 @@ Healthchecks.io when a DAG did not pass yesterday.
 - **Manifests come from the role's own `builder.py`, not the Helm chart.** No role uses Helm, and
   Flux applies only rendered output.
 - **KubernetesExecutor.** No idle workers, and no Redis or Celery.
-- **Four components:** api-server, scheduler, dag-processor and Postgres. Airflow's deferred-task
+- **Three components:** api-server, scheduler and Postgres. The DAG files are parsed once at each
+  scheduler start, by an init container, so no DAG processor runs and the UI shows it as
+  unhealthy. Airflow's deferred-task
   process and its metrics emitter are off.
 - **DAGs are baked into the built image**, so a DAG change is reviewed and tested, and rolls the pods
   by moving the content tag.
@@ -133,7 +135,8 @@ Healthchecks.io when a DAG did not pass yesterday.
   the scheduler's alert rule pages on a dead scheduler.
 - **Task logs live in `loki-homelab`, not in an object store.** Each task pod writes its log to
   stdout and lingers 15 seconds after the task, so Alloy reads the file before the scheduler deletes
-  the pod. Task state still comes from Airflow. A task instance's page in Airflow has a
+  the pod. Task state still comes from Airflow, and its log view holds no task log. A task
+  instance's page in Airflow has a
   `Logs in Grafana` button, under *Details* in *Extra Links*, that opens the attempt's lines.
 - **Airflow upgrades are schema migrations.** The base image is pinned by digest with
   `k8s_autodeploy: false`, and the scheduler's init container migrates before anything else starts.
