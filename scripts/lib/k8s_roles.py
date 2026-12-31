@@ -22,7 +22,6 @@ import yaml
 
 from lib import yaml_fast
 from lib.json_types import JsonObject, as_object
-from lib.k8s_role_callers import role_callers
 from lib.repo_paths import K8S_ROLES, K8S_SERVICES, builder_constant
 
 __all__ = [
@@ -37,7 +36,6 @@ __all__ = [
     "k8s_autodeploy_denylist",
     "k8s_entries",
     "non_manifest_documents",
-    "role_callers",
     "resolved_manifest_files",
     "role_defaults",
     "role_dirs",

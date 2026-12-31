@@ -450,7 +450,7 @@ _RBAC_GRANTS = Census(
             "the objects keep upstream's labels and names, which differ between the pair"
         ),
         "k8s/roles/headlamp/builder.py": (
-            "each binding names two subjects, the ServiceAccount and the OIDC Group"
+            "each binding names the OIDC Group, and `grant` binds a ServiceAccount"
         ),
         "k8s/roles/traefik/builder_lib/rbac.py": (
             "each Role carries the prune label, and one ClusterRole serves many namespaces"

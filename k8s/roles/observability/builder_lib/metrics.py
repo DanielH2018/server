@@ -227,10 +227,10 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
         "args": [
             "--resources=pods,deployments,replicasets,statefulsets,daemonsets,nodes,"
             "services,jobs,cronjobs",
-            # homelab/role and kustomize.toolkit.fluxcd.io/name name the deploy tag that
-            # applied a Deployment or DaemonSet. They reach Prometheus as
-            # label_homelab_role and label_kustomize_toolkit_fluxcd_io_name on
-            # kube_<kind>_labels, which the workload-service recording rules read.
+            # kustomize.toolkit.fluxcd.io/name names the deploy tag that applied a Deployment
+            # or DaemonSet. The workload-service recording rules read it as
+            # label_kustomize_toolkit_fluxcd_io_name on kube_<kind>_labels. No rule reads
+            # label_homelab_role.
             "--metric-labels-allowlist=pods=[app],"
             "deployments=[app,homelab/role,kustomize.toolkit.fluxcd.io/name],"
             "daemonsets=[homelab/role,kustomize.toolkit.fluxcd.io/name]",

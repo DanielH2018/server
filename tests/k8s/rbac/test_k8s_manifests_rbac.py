@@ -5,8 +5,6 @@ widened verb or a binding to a writing role is a silent privilege grant. Headlam
 homepage Kubernetes widget carry their own cluster identities and are held to the same rule.
 """
 
-import copy
-
 from deploy_tools.runbook_gates_lib import etcd_restore
 from lib.estate import shared_vars
 from _k8s_render import rendered_docs
@@ -133,8 +131,7 @@ def _headlamp_rbac_docs() -> list[dict]:
 
 
 def test_headlamp_cluster_identity_stays_read_only():
-    """The pod mounts its ServiceAccount's token and the OIDC Group gets the same grants, so
-    this ceiling bounds both a signed-in browser and whatever reads that token. It gets the same
+    """This ceiling bounds a signed-in browser, which reads as the OIDC Group. It gets the same
     guard as the shell's homelab-readonly identity above."""
     rules = [
         rule
@@ -161,64 +158,23 @@ def test_headlamp_binds_only_to_read_only_cluster_roles():
     assert not [d for d in _headlamp_rbac_docs() if d["kind"] == "RoleBinding"]
 
 
-# Named, not counted: the failure is a binding that keeps the ServiceAccount and loses the Group,
-# which a count would not show.
-HEADLAMP_BINDINGS = frozenset({"headlamp-view", "headlamp-cluster-read"})
-
-
-def _bindings_missing_the_oidc_group(docs: list[dict], group: str) -> list[str]:
-    """Bindings that grant the ServiceAccount something the OIDC Group does not get.
-
-    Every name returned is a resource an OIDC login cannot see. Empty means the two identities
-    have the same view.
-    """
-    missing = []
-    for doc in docs:
-        if doc.get("kind") not in {"ClusterRoleBinding", "RoleBinding"}:
-            continue
-        subjects = doc.get("subjects", [])
-        has_sa = any(
-            s.get("kind") == "ServiceAccount" and s.get("name") == "headlamp"
-            for s in subjects
-        )
-        has_group = any(
-            s.get("kind") == "Group" and s.get("name") == group for s in subjects
-        )
-        if has_sa and not has_group:
-            missing.append(doc["metadata"]["name"])
-    return missing
-
-
-def test_headlamp_oidc_group_is_bound_wherever_the_serviceaccount_is():
-    """The OIDC identity must see exactly what the ServiceAccount sees.
-
-    Headlamp under OIDC forwards the browser's `id_token` and the API server authorises it, so
-    the login arrives as a `User` in a `Group` and carries none of the SA's RBAC. A binding the
-    Group is missing from is a resource list that comes back Forbidden — which the UI renders as
-    an empty cluster, with a successful login in front of it and nothing in any log.
-    """
-    docs = _headlamp_rbac_docs()
+def test_headlamp_binds_the_oidc_group_alone():
+    """A signed-in browser reads as the OIDC Group, so a binding without it is an empty list
+    behind a login that succeeded. Named, so a lost binding fails as well."""
+    # fact: k8s/roles/headlamp/CLAUDE.md#Bind a grant to the OIDC Group, which is the identity a browser reads the cluster as
     group = _role_context("headlamp")["headlamp_k8s_oidc_group"]
-    bound = {
-        doc["metadata"]["name"]
-        for doc in docs
-        if doc.get("kind") in {"ClusterRoleBinding", "RoleBinding"}
+    subjects = {
+        doc["metadata"]["name"]: doc["subjects"]
+        for doc in _headlamp_rbac_docs()
+        if doc["kind"] == "ClusterRoleBinding"
     }
-    assert HEADLAMP_BINDINGS <= bound, (
-        f"bindings went missing: {HEADLAMP_BINDINGS - bound}"
-    )
-    assert _bindings_missing_the_oidc_group(docs, group) == []
-
-
-def test_the_oidc_group_check_rejects_a_binding_that_drops_the_group():
-    """The rejecting half. Without it the check above passes on a template with no Group at
-    all — every binding trivially satisfies "has the SA and the Group" once nothing has either.
-    """
-    docs = copy.deepcopy(_headlamp_rbac_docs())
-    group = _role_context("headlamp")["headlamp_k8s_oidc_group"]
-    victim = next(d for d in docs if d["metadata"]["name"] == "headlamp-view")
-    victim["subjects"] = [s for s in victim["subjects"] if s.get("kind") != "Group"]
-    assert _bindings_missing_the_oidc_group(docs, group) == ["headlamp-view"]
+    only_the_group = [
+        {"kind": "Group", "name": group, "apiGroup": "rbac.authorization.k8s.io"}
+    ]
+    assert subjects == {
+        "headlamp-view": only_the_group,
+        "headlamp-cluster-read": only_the_group,
+    }
 
 
 def test_homepage_cluster_identity_stays_read_only() -> None:
