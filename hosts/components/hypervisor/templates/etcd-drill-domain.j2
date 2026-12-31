@@ -1,17 +1,16 @@
 {#- hosts/components/hypervisor. The etcd restore drill's throwaway guests share this domain, and
     etcd-drill-vm.xml.j2 and etcd-drill-agent-vm.xml.j2 each call it with a name, a MAC and a disk.
     Both boot from the same seed ISO, so both carry the pinned host key. -#}
-{#- `uuid` fixes the guest's machine id, which its DHCP client sends to the lease server. -#}
-{% macro domain(name, mac, disk, uuid="") -%}
+{% macro domain(name, mac, disk) -%}
 <!-- hosts/components/hypervisor. -->
 <!-- A throwaway guest of the etcd restore drill. TRANSIENT: the orchestrator brings it up with
      `virsh create` from this file and `virsh destroy`s it on the way out, so it is never a
      defined domain. The disk is recreated from the base image every run. -->
 <domain type='kvm'>
   <name>{{ name }}</name>
-{%- if uuid %}
-  <uuid>{{ uuid }}</uuid>
-{%- endif %}
+  <!-- Fixed: libvirt names a guest's AppArmor profile after its UUID and keeps the file, so a
+       new UUID per run would leave one behind each time. -->
+  <uuid>{{ name | to_uuid }}</uuid>
   <memory unit='MiB'>{{ hypervisor_etcd_drill_vm_memory_mib }}</memory>
   <currentMemory unit='MiB'>{{ hypervisor_etcd_drill_vm_memory_mib }}</currentMemory>
   <vcpu placement='static'>{{ hypervisor_etcd_drill_vm_vcpus }}</vcpu>

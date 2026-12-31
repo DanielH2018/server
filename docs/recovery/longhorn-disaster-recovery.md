@@ -588,7 +588,7 @@ The rest fill again by themselves:
    so a B2-only bring-up leaves them with nothing to restore from. The bootstrap
    section's step 1 checks them.
 3. **Wait for the backupstore sync** — `sudo .venv/bin/python -B scripts/diagnostics/probe.py health longhorn-backup`
-   reports both targets available (it skips a target disarmed on purpose and fails when no
+   reports both targets marked available (it skips a target disarmed on purpose and fails when no
    target is named `default`), then Backup CRs appear. To wait for one target to read
    available, run its command: `default` first, then `r2`. Each command exits 0 once its
    target reads `true`, and non-zero when the timeout passes:
@@ -610,6 +610,7 @@ The rest fill again by themselves:
 
     Nothing syncs after that, because the poll interval is `0`
     (`k3s_longhorn_backupstore_poll_interval`; even a 1h interval exhausted B2's Class-B cap).
+    So the `available` mark is as old as the target's `status.lastSyncedAt`.
     **To force a sync**, set the target's sync time to now, and repeat it for `r2`. Run it once
     per target, because each sync spends B2 calls:
 
@@ -633,17 +634,19 @@ The rest fill again by themselves:
     reset.
 
 4. **Restore volumes BEFORE the root exists** — the root Kustomization would provision fresh
-    empty PVCs under the same names. Before the first restore, run the gates: both targets
-    armed and available, a `BackupVolume` on each (the sync happened), and no backed-up PVC
-    name already bound to an empty volume. They run as one script, in order, and the exit code
+    empty PVCs under the same names. Before the first restore, run the gates: each store,
+    `default` and `r2`, read since the rebuild, and no backed-up PVC name already bound to an
+    empty volume. A store counts as read when its target is armed and available, its
+    `status.lastSyncedAt` is under an hour old and it lists a `BackupVolume`. If you paused since
+    step 3, force a sync there first. The gates run as one script, in order, and the exit code
     names the first gate that refused (the shape `docs/recovery/upgrades/k3s-upgrade.md` set):
 
     ```bash
     sudo .venv/bin/python -B scripts/deploy_tools/runbook_gates.py longhorn-dr
     ```
 
-    Exit 0 means all three passed; exit 1–3 is the gate that failed, and the script prints
-    what it found. Exit 3 on a cluster that already carries the volumes is the right answer:
+    Exit 0 means both passed; exit 1–2 is the gate that failed, and the script prints
+    what it found. Exit 2 on a cluster that already carries the volumes is the right answer:
     this runbook is for a cluster that has lost them. The B2 cap is not something the script
     can see — a cap denial reads as step 3's `volume.cfg` message, and the gates stop on the
     sync rather than on the cap.
@@ -696,10 +699,8 @@ The rest fill again by themselves:
 
     **Type `longhorn` into the StorageClassName field of the dialog.** Every claim on a backup
     tier renders `longhorn`, and
-    `tests/longhorn/test_every_longhorn_pvc_has_a_tier.py::test_every_backed_up_claim_is_on_longhorn_or_mid_cutover`
-    fails a render that breaks this. The one exception is a claim whose role was suspended
-    mid-cutover. For that claim, use the `storage_class` of its `k8s_claims` entry in the
-    role's `defaults/main.yml`. Longhorn fills a blank field with the class the backup
+    `tests/longhorn/test_every_longhorn_pvc_has_a_tier.py::test_every_backed_up_claim_is_on_longhorn`
+    fails a render that breaks this. Longhorn fills a blank field with the class the backup
     recorded from its source claim. When it cannot find that record, it falls back to its
     `default-longhorn-static-storage-class` Setting, which is `longhorn-static`. A claim's
     class is immutable, so a claim created as `longhorn-static` makes Flux's apply of the

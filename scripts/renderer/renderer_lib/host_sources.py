@@ -26,7 +26,6 @@ from renderer.renderer_lib.host_spec import ComponentFile, load_spec
 _LONGHORN_LIB = "scripts/lib/longhorn_lib"
 SHARED_FILES = {
     "homelab-check-lib.sh": "hosts/components/check-lib/files/homelab-check-lib.sh",
-    "etcd_restore_drill.sh": "scripts/backup/etcd_restore_drill.sh",
     # Modules host scripts import, which other tools import from the checkout.
     "json_types.py": "scripts/lib/json_types.py",
     "flux_job_parse.py": "scripts/renderer/job_files/flux_job_parse.py",
@@ -35,7 +34,6 @@ SHARED_FILES = {
     "longhorn_backup_health_logic.py": f"{_LONGHORN_LIB}/longhorn_backup_health_logic.py",
     "longhorn_backups.py": f"{_LONGHORN_LIB}/longhorn_backups.py",
     "longhorn_cluster_state.py": f"{_LONGHORN_LIB}/longhorn_cluster_state.py",
-    "longhorn_cron_evidence_logic.py": f"{_LONGHORN_LIB}/longhorn_cron_evidence_logic.py",
     "longhorn_etcd_s3_logic.py": f"{_LONGHORN_LIB}/longhorn_etcd_s3_logic.py",
     "longhorn_failed_restores_logic.py": f"{_LONGHORN_LIB}/longhorn_failed_restores_logic.py",
     "longhorn_objects.py": f"{_LONGHORN_LIB}/longhorn_objects.py",

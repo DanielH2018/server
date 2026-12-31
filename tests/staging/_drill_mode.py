@@ -56,7 +56,7 @@ def assert_cleaned_up(r):
 
 def assert_drill_evidence_untouched(r):
     assert not (r.t / "stamp").exists(), (
-        "a hand-run mode wrote the monthly drill's stamp"
+        "a hand-run mode wrote the weekly drill's stamp"
     )
     assert not list((r.t / "textfile").iterdir()), (
         "a hand-run mode wrote a textfile verdict"

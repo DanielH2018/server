@@ -52,7 +52,7 @@ HYPERVISOR = REPO / "hosts" / "components" / "hypervisor"
 NWFILTER_TEMPLATE = HYPERVISOR / "templates" / "staging-nwfilter.xml.j2"
 # The drill guest and the agent guest that joins it.
 DOMAIN_TEMPLATES = ("etcd-drill-vm.xml.j2", "etcd-drill-agent-vm.xml.j2")
-DRILL_SCRIPT = REPO / "scripts" / "backup" / "etcd_restore_drill.sh"
+DRILL_SCRIPT = HYPERVISOR / "files" / "etcd-drill-guest-run.sh"
 HYPERVISOR_DEFAULTS = HYPERVISOR / "defaults" / "main.yml"
 
 CIDR_VAR = "staging_net_cidr"
