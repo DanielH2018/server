@@ -15,7 +15,6 @@ from functools import partial
 
 import pytest
 
-from dev.fanout_lib import abandon
 from dev.fanout_lib.abandon import remote_abandon_command
 from dev.fanout_lib.branch_pr import BranchPrs
 from dev.fanout_lib.manifest import (
@@ -29,7 +28,7 @@ from dev.fanout_lib.manifest import (
 from dev.fanout_lib.place import main
 from lib.git_testing import git, init_repo
 from _fanout_fakes import HOST_KEY, fake_tools, ok
-from _chain_fakes import BRANCH, UNIT, execute_chain, stubbed_bin
+from _chain_fakes import BRANCH, UNIT, add_origin, execute_chain, stubbed_bin
 
 RUN_ID = "20260101T000010Z"
 
@@ -37,6 +36,7 @@ RUN_ID = "20260101T000010Z"
 def _scratch_with_an_unmerged_locked_worktree(tmp_path):
     """A batch tree as `launch` leaves it: locked, holding a commit that never landed."""
     repo = init_repo(tmp_path / "repo", initial_commit="init")
+    add_origin(repo)
     worktree = tmp_path / "w"
     git(repo, "worktree", "add", "-q", "-b", BRANCH, str(worktree))
     git(worktree, "commit", "-q", "-m", "work", "--allow-empty", "--no-gpg-sign")
@@ -49,10 +49,10 @@ def _scratch_with_an_unmerged_locked_worktree(tmp_path):
     return repo, worktree
 
 
-def _run_chain(tmp_path, repo, worktree, unit_active=False, proc_root=None):
-    command = partial(remote_abandon_command, repo=str(repo))
+def _run_chain(tmp_path, repo, worktree, unit_active=False):
+    command = partial(remote_abandon_command, repo=str(repo), server=str(repo))
     stubs = stubbed_bin(tmp_path, unit_active=unit_active)
-    return execute_chain(command, abandon, repo, worktree, stubs, proc_root)
+    return execute_chain(command, repo, worktree, stubs)
 
 
 def _state(repo):
@@ -150,7 +150,7 @@ def test_a_tree_a_live_process_still_uses_is_kept(tmp_path):
     repo, worktree = _scratch_with_an_unmerged_locked_worktree(tmp_path)
     holder = subprocess.Popen(["sleep", "60"], cwd=worktree)
     try:
-        proc = _run_chain(tmp_path, repo, worktree, proc_root="/proc")
+        proc = _run_chain(tmp_path, repo, worktree)
     finally:
         holder.kill()
         holder.wait()

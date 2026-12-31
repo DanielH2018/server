@@ -19,7 +19,7 @@ Two halves, each judged against a reference time:
 A would-fail result is re-read once after `REREAD_WAIT_S`, because a probe alert that fired
 during a slow rollout can still read firing at the first read. Every wait ends inside
 `PROCESS_DEADLINE`, so a plumbing check's settle wait shortens the probe polls rather than
-pushing the process past `detach_notify.PROBE_TIMEOUT_S`. A re-read that cannot fit raises
+pushing the process past `health_gate.PROBE_TIMEOUT_S`. A re-read that cannot fit raises
 `observability.Unreadable`, because the would-fail read it was meant to confirm stays unconfirmed.
 
 Every read goes through Prometheus' query-only IngressRoute, which admits `/api/v1/query`
@@ -111,7 +111,7 @@ FLUX_LOOKBACK = "7d"
 # The query door's Traefik `rate-limit` is 300/min per client, shared by every gate on a host.
 RATE_LIMITED = 429
 RETRY_DELAYS_S = (2, 4, 8, 16)
-# Restates `detach_notify.PROBE_TIMEOUT_S` (probe_lib may not import deploy_tools): its expiry
+# Restates `health_gate.PROBE_TIMEOUT_S` (probe_lib may not import deploy_tools): its expiry
 # grades a tag unhealthy, so every wait ends before it.
 PROBE_TIMEOUT_S = 300
 # Room after the last wait for the reads that follow it and the process exit.

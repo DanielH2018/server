@@ -1,6 +1,6 @@
 """The worktree sweep's root helper is installed where its socket and its callers look.
 
-`lib.worktrees.privileged_holders` and `fanout_lib.clean.live_process_scan` connect to
+`lib.worktrees.privileged_holders` connects to
 `WORKTREE_HOLDERS_SOCKET`; the socket unit listens there, and its per-connection service runs
 the helper the package installs. If those drift apart, every caller falls back to the
 unprivileged scan, or every removal is refused. The root map both the helper and the caller

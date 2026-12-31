@@ -3,12 +3,14 @@
 
 A `DECIDED:` note keeps the choice and one reason. Its evidence is in the commit that wrote it,
 which `git blame` misses once a later commit moves the file. This searches history for the
-note's opening words instead, then lists each later commit that changed the note.
+note's opening words instead, then lists each later commit that changed the note. Two notes can
+open with the same words, so it also searches for the note's whole first line and prints both
+commits when they differ.
 
     uv run python scripts/dev/why.py k8s/roles/zot/builder.py:142
 
 The line may be any line of the note or the code under it. A line with no comment over it is
-searched for by its own text. The search reads the whole history, about 6 seconds.
+searched for by its own text. Each search reads the whole history, about 6 seconds.
 
 Exit codes: 0 printed, 1 the line is not in a commit yet, 64 bad arguments.
 """
@@ -81,6 +83,39 @@ def _nearest(lines: list[str], opening: str, index: int) -> int | None:
     return min(hits, key=lambda n: abs(n - index), default=None)
 
 
+def _marked(line: str) -> str:
+    """The text of `line` from its marker on, or all of it without one."""
+    text = _bare(line)
+    return text[text.index(MARKER) :] if MARKER in text else text
+
+
+def _first(root: Path, text: str) -> str | None:
+    """The oldest commit that added or removed `text`, or None."""
+    found = git_stdout("log", "--reverse", "--format=%H", f"-S{text}", cwd=root)
+    return next(iter(found.split()), None)
+
+
+def _written(
+    root: Path, sha: str, text: str, index: int, heading: str
+) -> list[str] | None:
+    """The note holding `text` as commit `sha` left it, with that commit's message."""
+    source = git_stdout(
+        "show", "--format=", "--name-only", f"-S{text}", sha, cwd=root
+    ).splitlines()[0]
+    then = git("show", f"{sha}:{source}", cwd=root).stdout.splitlines()
+    at = _nearest(then, text, index)
+    if at is None:
+        return None
+    note = note_at(then, at)
+    return [
+        f"{heading} {_commit(root, sha)}",
+        f"  {source}",
+        *(f"  | {row.strip()}" for row in then[note.start : note.end]),
+        "",
+        git_stdout("log", "-1", "--format=%b", sha, cwd=root),
+    ]
+
+
 def explain(root: Path, path: str, line: int) -> str | None:
     """The report on `path`:`line` (1-based), or None when no commit holds its note.
 
@@ -90,31 +125,25 @@ def explain(root: Path, path: str, line: int) -> str | None:
     lines = (root / path).read_text().splitlines()
     if not 0 < line <= len(lines):
         raise ValueError(f"{path} has {len(lines)} lines")
-    opening = note_at(lines, line - 1).opening
+    note = note_at(lines, line - 1)
+    opening, wording = note.opening, _marked(lines[note.start])
     if len(opening) < SHORTEST:
         raise ValueError(f"{path}:{line} is too short to search for: {opening!r}")
 
-    added = git_stdout(
-        "log", "--reverse", "--format=%H", f"-S{opening}", cwd=root
-    ).split()
-    if not added:
+    first = _first(root, opening)
+    if first is None:
         return None
-    first = added[0]
-    source = git_stdout(
-        "show", "--format=", "--name-only", f"-S{opening}", first, cwd=root
-    ).splitlines()[0]
-    then = git("show", f"{first}:{source}", cwd=root).stdout.splitlines()
-    at = _nearest(then, opening, line - 1)
-    if at is None:
+    worded = _first(root, wording) if wording != opening else first
+    older = "First written in"
+    report = []
+    if worded and worded != first:
+        report = _written(root, worded, wording, line - 1, "This wording is from") or []
+        report.append("")
+        older = "Oldest note that opens the same way; it may be another ruling:"
+    oldest = _written(root, first, opening, line - 1, older)
+    if oldest is None:
         return None
-    written = note_at(then, at)
-    report = [
-        "First written in " + _commit(root, first),
-        f"  {source}",
-        *(f"  | {text.strip()}" for text in then[written.start : written.end]),
-        "",
-        git_stdout("log", "-1", "--format=%b", first, cwd=root),
-    ]
+    report += oldest
     later = [sha for sha in _edits(root, path, opening, line - 1) if sha != first]
     if later:
         report += ["", "Changed since (`git show <sha>` prints one):"]
