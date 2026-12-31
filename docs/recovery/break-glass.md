@@ -24,6 +24,7 @@ them. None has been run from end to end. *Documented vs drilled* says what is no
 1. [Power is back after both nodes went down](#scenario-power-returns-after-both-nodes-went-down): partly
 1. [You must shut the whole lab down](#scenario-a-planned-shutdown-of-the-whole-lab): partly
 1. [daniel-pi0 needs a new SD card](#scenario-daniel-pi0-must-be-rebuilt-from-a-blank-sd-card): never
+1. [daniel-pi5 needs a new SD card](#scenario-daniel-pi5-must-be-rebuilt-from-a-blank-sd-card): never
 1. [`systemctl restart k3s` never returns](#scenario-systemctl-restart-k3s-never-returns-after-an-api-server-flag-change): never
 1. [`sudo` refuses after an Ubuntu upgrade](#scenario-sudo-refuses-after-a-hosts-ubuntu-release-upgrade): never
 1. [GitHub, GHCR or Sigstore is down](#scenario-github-ghcr-or-sigstore-is-unreachable): partly
@@ -282,8 +283,7 @@ server. *The offline vault export* below is the operator's export routine.
     - **To replace it** on a rebuilt daniel-server, let the script create a fresh key at the
       same path (its step 3) and print the public key. Run it by
       [Rebuilding daniel-server](../deploy/host-packages.md#rebuilding-daniel-server), which
-      copies the script and the keyring into one directory and sets the `K3S_URL` and `K3S_TOKEN`
-      that the script needs. The host decrypts nothing until the fresh key replaces the old one on
+      copies the script and the keyring into one directory. The host decrypts nothing until the fresh key replaces the old one on
       its line and in its files. To do that, run the `sed` and `rotate` step of *Re-keying a
       rebuilt daniel-box* with daniel-server's two public keys, on daniel-box or any host
       holding the recovery key. Then merge the changed files through a pull request.
@@ -568,37 +568,10 @@ from the kit (item 8), and the dotfiles and the clones from GitHub. Session tran
    [Rebuilding daniel-server](../deploy/host-packages.md#rebuilding-daniel-server), once daniel-box
    serves its package repository. The agent joins with the newly saved token.
 1. Rebuild daniel-pi0 by *Scenario: daniel-pi0 must be rebuilt from a blank SD card* below.
-1. Rebuild daniel-pi5 after the other hosts. It can wait, because it runs only second copies of
-   services and holds no data.
-    1. Flash and first boot it by steps 1 to 3 of *Scenario: daniel-pi0 must be rebuilt from a
-       blank SD card* below, with the hostname `daniel-pi5` and the `server_ip` from
-       `hosts/daniel-pi5/vars.yml`.
-    1. Run `sudo sh /boot/firmware/bootstrap-host.sh daniel-pi5 --until 3`, which creates a fresh
-       host key. Put its public key on the `daniel-pi5` line of `secrets/.sops.yaml`. Then
-       re-encrypt its files and merge them, as step 5 of that scenario does for daniel-pi0. Wait
-       until `probe.py builder` lists a `homelab-daniel-pi5` version built from the merge.
-    1. Run the script to the end. `read -rs` takes the newly saved server token without echoing it.
+1. Rebuild daniel-pi5 by *Scenario: daniel-pi5 must be rebuilt from a blank SD card* below, after
+   the other hosts. It can wait, because it runs only second copies of services and holds no data.
 
-        ```bash
-        export K3S_URL=https://<daniel-box server_ip>:6443
-        read -rs K3S_TOKEN
-        export K3S_TOKEN
-        sudo --preserve-env=K3S_URL,K3S_TOKEN sh /boot/firmware/bootstrap-host.sh daniel-pi5
-        ```
-
-        It installs k3s and **leaves `k3s-agent.service` stopped**.
-
-    1. `sudo reboot` the Pi, which brings up its static address.
-    1. On daniel-box, delete the old node entry if `sudo k3s kubectl get node daniel-pi5` prints
-       one. A new SD card has lost the node's password, and the cluster refuses the join while it
-       keeps the old entry: `sudo k3s kubectl delete node daniel-pi5`.
-    1. On the Pi, check that `ip -4 addr show eth0` shows `server_ip`. Then start the agent with
-       `sudo systemctl enable --now k3s-agent.service`.
-    1. On daniel-box, confirm the join:
-       `sudo k3s kubectl wait --for=condition=Ready node/daniel-pi5 --timeout=300s`.
-
-1. Run the post-deploy setup in
-   [§9 of the bring-up runbook](host-bring-up.md#9-post-deploy-setup-that-no-package-or-render-can-do).
+1. Run the steps in [After the First Deploy](after-the-first-deploy.md).
    It needs a running cluster with its workloads applied, so it comes after the Flux step.
    `postflight.py` checks the alert plane, the Sonarr, Radarr and Prowlarr API keys,
    Home Assistant's tokens and Authelia, and names each one still pending. It does not look for
@@ -891,8 +864,8 @@ Check these before you start:
 
 2. Copy `hosts/bootstrap-host.sh` and `hosts/keys/homelab-archive-keyring.gpg` from a clone or
     the item 8 bundle onto the boot partition. Both files are public.
-3. Boot the Pi and log in at the console. Wait for cloud-init, because the script's `apt-get`
-    calls need the lock cloud-init holds on first boot.
+3. Boot the Pi and log in at the console. Wait for cloud-init, which sets the hostname and the
+    login key.
 
     ```bash
     cloud-init status --wait
@@ -1009,6 +982,40 @@ To roll back at any step before step 11, put the old SD card back in the Pi and 
 host-key pin commit if step 8 merged one. The old age key stays a recipient until step 11, so the
 old card still decrypts the next package. Leave the recipient commit in place until the next
 rebuild.
+
+### Scenario: daniel-pi5 must be rebuilt from a blank SD card
+
+daniel-pi5 runs only second copies of services and holds no data, so nothing waits for it. Every
+step is **operator-only**, and the steps it shares with daniel-pi0 are in the scenario above.
+
+1. Flash and first boot it by steps 1 to 3 above, with the hostname `daniel-pi5` and the
+   `server_ip` from `hosts/daniel-pi5/vars.yml`.
+1. Create a fresh age key, and put its public key on the `daniel-pi5` line of
+   `secrets/.sops.yaml`. Then re-encrypt its files and merge them, as step 5 above does. Wait until
+   `probe.py builder` lists a `homelab-daniel-pi5` version built from the merge.
+
+    ```bash
+    sudo sh /boot/firmware/bootstrap-host.sh daniel-pi5 --until 3
+    ```
+
+1. Run the script to the end. It asks for the cluster's join token: item 2 after an etcd restore,
+   the newly saved token on a new cluster. It installs k3s and **leaves `k3s-agent.service`
+   stopped**.
+
+    ```bash
+    sudo sh /boot/firmware/bootstrap-host.sh daniel-pi5
+    ```
+
+1. `sudo reboot` the Pi, which brings up its static address.
+1. On daniel-box, delete the old node entry if `sudo k3s kubectl get node daniel-pi5` prints
+   one. A new SD card has lost the node's password, and the cluster refuses the join while it
+   keeps the old entry: `sudo k3s kubectl delete node daniel-pi5`.
+1. On the Pi, check that `ip -4 addr show eth0` shows `server_ip`. Then start the agent with
+   `sudo systemctl enable --now k3s-agent.service`.
+1. On daniel-box, confirm the join:
+   `sudo k3s kubectl wait --for=condition=Ready node/daniel-pi5 --timeout=300s`.
+1. Re-pin its host key, as step 8 above does for daniel-pi0. The value is `ssh_host_ed25519_key` in
+   `hosts/daniel-pi5/vars.yml`.
 
 ### Scenario: one node is down and the survivor runs short of memory
 
@@ -1263,6 +1270,25 @@ The fix is **operator-only**, on the node that holds the damaged image:
 On 2026-12-15 the operator ran both steps, and every replacement pod recovered. Those
 replacements ran on daniel-server, so a fresh pull on daniel-box after the `rmi` is untested.
 
+#### A git clone damaged by the power loss
+
+A clone whose host lost power during a commit or a fetch can hold empty object files. Every git
+command there then fails with `object file .git/objects/… is empty` or `bad object HEAD`, and
+`homelab-checkout-sync` stops. `/etc/gitconfig` on both cluster hosts makes git sync these files,
+so expect this only on another machine.
+
+1. To remove the empty files, run this in the clone:
+   `find .git/objects -type f -size 0 -delete`.
+2. To get the lost commits back from GitHub, run `git fetch origin`. The first run can name a
+   branch it cannot read, such as `bad object refs/heads/<name>`. Its commits were only on this
+   host.
+3. For each branch the fetch named, delete the ref: `git update-ref -d refs/heads/<name>`.
+4. Run `git fsck --connectivity-only`. It is healthy when it names no branch, `HEAD` or
+   `origin/master`. `invalid reflog entry` lines are harmless.
+
+A scratch clone with every new object file emptied recovered `master` with these steps on
+2026-12-31. The commits of its one unpushed branch were lost.
+
 ### Scenario: Longhorn backups must stop and the disarm PR cannot reach the cluster
 
 The normal lever is a PR that sets `k3s_longhorn_backup_armed: false` (or
@@ -1465,12 +1491,11 @@ root at the host's console or in recovery mode, then run
 
 `k3s_server_config` (`hosts/components/k3s-server/component.yml`) holds the server's flags,
 `kube-apiserver-arg` among them. daniel-box's host package renders it into
-`/etc/rancher/k3s/config.yaml.d/50-homelab.yaml`, and `homelab-k3s-restart` restarts k3s once
-inside its window when it changes. An argument the API server does not recognise makes it
+`/etc/rancher/k3s/config.yaml.d/50-homelab.yaml`, and a change goes live at the Sunday
+reboot, about 07:30 UTC. An argument the API server does not recognise makes it
 refuse to start, and the k3s unit is `Type=notify` with `TimeoutStartSec=0` — so the restart
 **hangs indefinitely** instead of failing, which is the same symptom the `node-ip` note in the
-component describes for a different cause. The restart unit cannot recover it, because its
-gates read the API that daniel-box alone serves.
+component describes for a different cause.
 
 1. Read `tail -n 200 /var/log/k3s.log` on daniel-box. A rejected flag names itself. (Not
    `journalctl -u k3s`: k3s's own lines are priority info, which the journald cap drops;
@@ -1488,11 +1513,10 @@ gates read the API that daniel-box alone serves.
 
     Pick a version built before the setting changed. Each version ends in `+g` and the commit it
     was built from. The version just below the installed one can still hold the bad setting,
-    because k3s restarts only in a weekday window. `dpkg` puts that version's `50-homelab.yaml`
+    because k3s restarts only at the Sunday reboot. `dpkg` puts that version's `50-homelab.yaml`
     back, or removes the file when the version shipped none.
 
-3. Verify as `docs/recovery/upgrades/k3s-upgrade.md`'s *Verify the change, not just the workload* says, then
-   `sudo rm /var/lib/homelab-k3s-restart/failed.sha256`, which the failed restart left behind.
+3. Verify as `docs/recovery/upgrades/k3s-upgrade.md`'s *Verify the change, not just the workload* says.
 4. **Operator-only:** revert the bad change on master. When the builder has published the
    revert, turn updates back on. Not before, because the updater would reinstall the bad setting.
 

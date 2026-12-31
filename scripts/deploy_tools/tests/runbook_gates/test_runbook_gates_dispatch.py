@@ -4,6 +4,8 @@ Run: uv run pytest scripts/deploy_tools/tests/runbook_gates/test_runbook_gates_d
 """
 
 import importlib
+import io
+import subprocess
 
 import pytest
 from deploy_tools import runbook_gates
@@ -60,3 +62,15 @@ def test_each_runbook_answers_help_from_outside_the_repo(runbook, tmp_path):
     assert command in proc.stdout
     gates = importlib.import_module(f"{runbook_gates.LIB}.{runbook.replace('-', '_')}")
     assert f"scripts/deploy_tools/{command}" in (REPO / gates.RUNBOOK).read_text()
+
+
+def test_a_cluster_that_answers_too_slowly_is_unread_not_a_failed_gate():
+    def slow():
+        raise subprocess.TimeoutExpired(["kubectl", "get", "nodes"], 60)
+
+    out = io.StringIO()
+    gates = [gate_runner.Gate(1, "nodes are Ready", slow)]
+    assert (
+        gate_runner.run_gates(gates, "a runbook", out=out) == gate_runner.EX_UNAVAILABLE
+    )
+    assert "cannot ask the cluster" in out.getvalue()

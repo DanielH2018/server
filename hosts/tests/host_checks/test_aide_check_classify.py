@@ -8,6 +8,8 @@ against the fake dpkg database `_aide_check_run._fake_host` writes.
 Run: uv run pytest hosts/tests/host_checks/test_aide_check_classify.py
 """
 
+import shutil
+
 import pytest
 from _aide_check_run import (
     ADDED,
@@ -21,9 +23,12 @@ from _aide_check_run import (
     LINK_ADDED,
     LINK_CHANGED,
     LINK_REMOVED,
+    PENDING_EPOCH,
     REMOVED,
+    _causes,
     _report,
     _run_check,
+    _textfile,
 )
 
 
@@ -471,12 +476,47 @@ def test_a_classifier_that_fails_pushes_down(tmp_path):
     assert (tmp_path / "aide-db" / "aide.db").read_text() == "last week\n"
 
 
+def _accept_after_a_down_scan(tmp_path, **scan_setup):
+    """Accept against the textfile a DOWN scan wrote, and return the accept's run."""
+    scan, accept = tmp_path / "scan", tmp_path / "accept"
+    scan.mkdir()
+    accept.mkdir()
+    _, pushed, _, _ = _run_check(
+        scan, _report(f"{ADDED}: /usr/bin/stray"), rc=4, **scan_setup
+    )
+    assert pushed[0] == "down", pushed
+    shutil.copytree(scan / "textfile", accept / "textfile")
+    code, _, _, ran = _run_check(
+        accept, CLEAN_REPORT, rc=0, args=("--accept",), pending=True
+    )
+    assert code == 0 and not ran
+    assert (accept / "aide-db" / "aide.db").read_text() == "reviewed\n"
+    return accept
+
+
+def test_accept_records_the_reviewed_unexplained_changes_as_up(tmp_path):
+    accept = _accept_after_a_down_scan(tmp_path)
+    verdict = _textfile(accept, "aide-check")
+    assert verdict["homelab_check_success"] == "1"
+    # The reviewed database's own time, so the weekly deadline still counts from the scan.
+    assert int(verdict["homelab_check_last_run_timestamp_seconds"]) == PENDING_EPOCH
+    assert _causes(accept, "aide-check") == []
+
+
+def test_accept_after_a_failed_classifier_leaves_the_verdict_down(tmp_path):
+    """That run judged nothing, so there is nothing a review answers."""
+    accept = _accept_after_a_down_scan(tmp_path, stubs={"awk": FAILING_JOIN_AWK})
+    assert _textfile(accept, "aide-check")["homelab_check_success"] == "0"
+    assert _causes(accept, "aide-check") == ["classify-failed"]
+
+
 def test_accept_moves_the_reviewed_database_into_place(tmp_path):
     code, pushed, logged, ran = _run_check(
         tmp_path, CLEAN_REPORT, rc=0, args=("--accept",), pending=True
     )
     assert code == 0 and not ran and pushed == []
     assert (tmp_path / "aide-db" / "aide.db").read_text() == "reviewed\n"
+    assert not (tmp_path / "textfile" / "aide-check.prom").exists()
     assert any(
         line.startswith("logger ")
         and "-t aide-check" in line

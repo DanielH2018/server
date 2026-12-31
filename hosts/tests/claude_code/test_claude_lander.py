@@ -16,6 +16,7 @@ import shlex
 from pathlib import Path
 
 import pytest
+from _github_rulesets import fence_exclusions
 from _helpers import REPO
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
 from _unit_text import directive
@@ -122,12 +123,9 @@ def test_only_the_operators_approval_lifts_the_approval_path_refusal() -> None:
 
 def test_the_branch_prefix_is_the_one_the_fence_lets_the_agent_push() -> None:
     prefix = environment(unit())[options.REQUIRE_BRANCH_PREFIX_ENV]
-    fence = defaults(REPO / "hosts" / "components" / "github-checks")[
-        "github_fence_ruleset_exclude"
-    ]
     # Master is excluded so the agent's account can merge a PR; the lander still lands only the
     # agent's own branches.
-    assert fence == ["refs/heads/master", f"refs/heads/{prefix}**"]
+    assert fence_exclusions() == ["refs/heads/master", f"refs/heads/{prefix}**"]
     profile = {WORKTREE_PREFIX_ENV: defaults()["claude_code_agent_worktree_prefix"]}
     assert branch_name("batch", running_account(profile)).startswith(prefix)
 
@@ -292,7 +290,7 @@ LANDER_FILES = [
     ".python-version",
     ".github/workflows/ci.yml",
     "secrets/.sops.yaml",
-    "secrets/values/airflow_ha_token.sops.env",
+    "secrets/values/airflow_github_token.sops.env",
     "k8s/roles/cluster-base/builder.py",
 ]
 

@@ -4,6 +4,7 @@ Every source is handed to `collect` as a callable, so no test reaches deploy-ui,
 """
 
 import json
+import threading
 
 
 import pytest
@@ -143,6 +144,21 @@ def test_a_failing_source_is_named_and_leaves_the_others_read():
     assert snap["ci"]["state"] == "green"
     assert any(e.startswith("runs: OSError") for e in snap["errors"])
     assert snap["blockers"] == []
+
+
+def test_the_sources_are_read_at_the_same_time():
+    both = threading.Barrier(2, timeout=10)
+
+    def deploy_ui(path):
+        both.wait()
+        return fake_deploy_ui(path)
+
+    def run(argv):
+        if argv[0] == "gh":
+            both.wait()
+        return GREEN_CI(argv)
+
+    assert landing.collect(deploy_ui, run)["errors"] == []
 
 
 def test_worktrees_carry_their_claims_and_the_primary_checkout_is_left_out():

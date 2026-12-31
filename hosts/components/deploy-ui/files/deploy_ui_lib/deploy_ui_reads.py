@@ -272,6 +272,8 @@ def log_path_of(pid: int) -> str:
 
 
 PR_FIELDS = "number,title,headRefName,isDraft,statusCheckRollup,createdAt"
+# `gh` reads 100 rows in one request, which the page's time limit allows for.
+PR_LIMIT = 100
 
 
 @dataclass(frozen=True)

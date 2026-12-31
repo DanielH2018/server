@@ -42,6 +42,7 @@ from deploy_tools import ci_stall
 
 # The host-side verdict logic and GitHub request, which checkout-sync and the builder ship.
 from lib import host_modules
+from lib.json_types import JsonValue, as_object
 
 from builder_ci_grade import read_check_pages
 from ci_verdict import (
@@ -52,7 +53,7 @@ from ci_verdict import (
     parse_check_runs,
     parse_check_suites,
 )
-from github_rest import JsonValue, as_object, github_get, github_token
+from github_rest import github_get, github_token
 
 CI_REPO = "DanielH2018/server"
 

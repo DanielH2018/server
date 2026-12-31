@@ -8,13 +8,14 @@ governs: []
 
 # How k3s Is Upgraded and Restarted
 
-system-upgrade-controller (SUC) upgrades k3s, and `homelab-k3s-restart` restarts k3s to apply a
-configuration change. Both run unattended, behind health gates. This is in force today.
+system-upgrade-controller (SUC) upgrades k3s, unattended and behind health gates. A changed k3s
+setting goes live at the next start, which the Sunday reboot brings. This is in force today.
 `k8s/roles/system-upgrade/CLAUDE.md` holds the rules for editing the role.
 
 ## Status
 
-Accepted on 2026-10-24.
+Accepted on 2026-10-24. Amended on 2026-12-31: a job named `homelab-k3s-restart` used to restart
+k3s on a weekday when a setting had changed, and it is gone.
 
 ## Context
 
@@ -32,8 +33,8 @@ rule, and the limits under which that is safe.
 
 ## Decision
 
-SUC upgrades k3s, and `homelab-k3s-restart` restarts k3s to apply a configuration change. Both run
-unattended, and each runs only behind a gate and, for the restart unit, inside a window.
+SUC upgrades k3s, unattended and only behind a gate. Nothing restarts k3s for a changed setting
+alone.
 
 - **Upgrades.** A Flux-owned role, `system-upgrade`, ships SUC and two Plans, `k3s-server` and
   `k3s-agent`. The pin `k3s_version` lives in that role, so a bump deploys like any other change.
@@ -47,21 +48,18 @@ unattended, and each runs only behind a gate and, for the restart unit, inside a
   version and the new binary's sum, so the Pi needs no `k3s-gates` component.
 - **Gates.** One stdlib script, `hosts/lib/k3s_gates.py`, runs in each Plan's `prepare` container
   and refuses on a read error, a missing member or an empty list. It checks Longhorn volume health
-  and in-progress backups, node readiness, the CoreDNS rollout, a windowed restart in progress and a
+  and in-progress backups, node readiness, the CoreDNS rollout and a
   recent server restart. A refusal that outlasts the Job deadline is a `JobFailed`, which holds
   promotion and pages.
 - **Configuration.** Each host package ships the k3s flags as a `config.yaml.d` drop-in and marks
-  the k3s unit `windowed`, so reconcile never restarts it. A timer starts `homelab-k3s-restart` at
-  `k3s_restart_window` on daniel-box, the one host that lists it. The unit hashes the shipped files, runs the
-  same gates and restarts k3s once per changed hash. A killed attempt counts as that attempt.
-- **Mutual exclusion.** `prepare` refuses while the restart unit's runtime directory exists, and the
-  unit refuses while a Plan is applying or a SUC Job runs. SUC and the unit never restart one node
-  together.
-- **Pause.** Four settings stop the automation, and *Pause and resume* in [the k3s upgrade
+  the k3s unit `windowed`, so reconcile never restarts it. A change goes live at the next start: the
+  Sunday reboot, a SUC upgrade, or a restart by hand. For an urgent setting, the operator restarts
+  k3s after `k3s_gates.py host` passes ([the k3s upgrade
+  runbook](../recovery/upgrades/k3s-upgrade.md#apply-a-k3s-setting-before-sunday)).
+- **Pause.** Three settings stop the automation, and *Pause and resume* in [the k3s upgrade
   runbook](../recovery/upgrades/k3s-upgrade.md) gives the commands:
     - a node label pauses SUC on that node at once;
     - `system_upgrade_nodes: []` pauses it on every node, through git;
-    - masking `homelab-k3s-restart.timer` pauses the restart on one host;
     - masking `homelab-updater.timer` pauses every package change on one host.
 - **Contract.** `k8s/roles/system-upgrade/CLAUDE.md` carries the *Autonomous-role contract*: scope,
   arming, abort valves, required evidence and the next-run review.
@@ -69,6 +67,10 @@ unattended, and each runs only behind a gate and, for the restart unit, inside a
 ## Alternatives not taken
 
 These were rejected.
+
+- **A job that restarts k3s on a weekday when a setting changed.** It ran from 2026-10 to 2026-12-31.
+  In its last four weeks it brought one setting live, one day early, and once restarted the
+  cluster for nothing. The two agent nodes already waited for Sunday.
 
 - **Run the gate as a merge-time rule in `land_lib/policy.py`.** Such a rule would be inert for the
   PRs that carry k3s bumps, and it would gate the merge, not the apply. The gate runs in `prepare`,

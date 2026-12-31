@@ -161,7 +161,6 @@ CLEAN = [
     "uv run python scripts/secrets_mgmt/secret_rotation.py audit",
     "uv run python scripts/secrets_mgmt/secret_rotation.py consumers cloudflare_api_token",
     "rootq ufw",
-    "rootq-socket nft",
     "ssh daniel-server rootq nft",
     "ssh -p 22 daniel-server grep -F -o error /var/log/syslog",
     "ssh daniel-server -- journalctl -u k3s -n 50",

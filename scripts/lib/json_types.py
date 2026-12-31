@@ -7,8 +7,8 @@ before it indexes, so a response of the wrong shape fails where it is read.
 
 ``monitor-bridge`` holds its own copy of the alias in ``bridge/types.py``: its pod can ship this
 module, but every edit to a shared module restarts the bridge. ``lib/obs_api.py``
-holds another, because homelab-mcp's pod takes that file flat. ``hosts/lib/github_rest.py``
-holds a third, because a host package ships it without ``scripts/lib``.
+holds another, because homelab-mcp's pod takes that file flat. The ``host-lib`` component
+installs this module on each host.
 """
 
 type JsonValue = (
@@ -28,6 +28,13 @@ def as_list(value: JsonValue, what: str) -> list[JsonValue]:
     """``value`` as a JSON array, or ``ValueError`` naming ``what`` and the type received."""
     if not isinstance(value, list):
         raise ValueError(f"{what}: expected a JSON array, got {type(value).__name__}")
+    return value
+
+
+def as_str(value: JsonValue, what: str) -> str:
+    """``value`` as a JSON string, or ``ValueError`` naming ``what`` and the type received."""
+    if not isinstance(value, str):
+        raise ValueError(f"{what}: expected a string, got {type(value).__name__}")
     return value
 
 

@@ -23,7 +23,7 @@ means selecting the `r2` target, not `default`
 material, the SSO store, the leftover volume of the retired Vaultwarden app, the two home-automation stores, n8n's workflow export
 and the Airflow warehouse, so they survive a failure of the whole B2 account: a cap, a billing
 fault or a revoked key. The warehouse holds
-daily history that its sources discard within a week
+the only copy of the daily history its sources have dropped
 ([Daily Backups to R2, Weekly to B2](../0007-backup-tiering-r2-daily-b2-weekly.md)).
 
 Each service's entry in `k8s/services.yml` declares its claims' tiers. `weekly_backup_claims` gives
@@ -118,7 +118,7 @@ refuses a call, and the `longhorn-seed` CronJob starts at most four backups a da
 
 A RecurringJob prunes only its own backups, and only for volumes its `groups:` selects. A weekday
 job therefore prunes nothing until its third run, so a new tier's prune cost starts about three
-weeks late. These backups belong to no job, and only `scripts/backup/longhorn_reap.py backups`
+weeks late. These backups belong to no job, and only `scripts/backup/longhorn_reap.py`
 removes them. It does a dry run by default.
 
 | Backups no job prunes | Reaper mode |
@@ -209,8 +209,8 @@ it. Every step is operator-only, because each one writes to the cluster or needs
     ```
 
 1. Once the pod is Ready, turn the trim's reach into removed snapshots on for this volume
-   alone. The cluster-wide setting stays off by the operator's ruling
-   (`scripts/backup/longhorn_reap_lib/snapshots.py`).
+   alone. The cluster-wide setting stays off by the operator's ruling (*Old local copies*,
+   below).
 
     ```bash
     sudo k3s kubectl -n longhorn-system patch volumes.longhorn.io <pvc-name> --type merge -p '{"spec":{"unmapMarkSnapChainRemoved":"enabled"}}'
@@ -226,6 +226,23 @@ it. Every step is operator-only, because each one writes to the cluster or needs
 On `lidarr-config` the purge alone took `actualSize` from 3.09 GB to 1.69 GB. The trim then
 freed 1.6 GiB and left 0.42 GB, against a 0.25 GB filesystem. Deleting the snapshots also
 deletes the role's local revert points. A volume's backups stay as they are.
+
+### Old local copies
+
+`retain` prunes snapshots by the same rule as backups, so a volume that changes tier leaves its
+last snapshot behind. That snapshot costs local disk only, and it pins every block under it.
+Nothing deletes it. To list the snapshots a job took, oldest first, run:
+
+```bash
+kubectl -n longhorn-system get snapshots.longhorn.io --sort-by=.status.creationTime -o custom-columns=VOLUME:.spec.volume,CREATED:.status.creationTime,SIZE:.status.size,JOB:.status.labels.RecurringJob,NAME:.metadata.name | grep -- -backup
+```
+
+A row is a stray when its job is not the job of its volume's newest row. Delete it on the
+volume's page in the Longhorn UI. Keep the newest row: the volume's next backup builds on it.
+
+The operator ruled on 2026-08-16 that named old snapshots go by hand. The setting
+`remove-snapshots-during-filesystem-trim` would free more by itself, but it destroys local
+recovery points on every trim of every volume.
 
 ### Reading the bill
 

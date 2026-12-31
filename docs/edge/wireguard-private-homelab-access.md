@@ -193,6 +193,10 @@ iOS and Android allow one active VPN, so you switch between Mullvad and WireGuar
 wg-easy runs in the cluster on daniel-box, and the router forwards `51820/udp` to it. A service that
 times out over WireGuard is almost always a client's `AllowedIPs` (A2).
 
+No service reads a VPN device's own address. A device on the main VPN arrives with the `wg-easy`
+pod's address, and a device on the Pi's VPN with daniel-pi0's LAN address. Only SSH to daniel-pi0
+itself, over its own VPN, shows an address from `wg_client_subnet`.
+
 ## The Pi's backup VPN
 
 `daniel-pi0` runs the backup VPN with the kernel's own WireGuard, with no container and no web page
@@ -204,8 +208,9 @@ rest.
 ### Check that it runs
 
 On the Pi, `sudo /usr/lib/homelab/pi-wireguard-check` compares the config with the running
-interface. It prints `match` or `differ` for each field and never a value. A timer runs it every
-5 minutes, and `PiWireguardFailed` fires when the check fails for 10 minutes.
+interface. It prints `differ` for each field that differs, nothing when all match, and never a
+value. A timer runs it every 5 minutes, and `PiWireguardFailed` fires when the check fails for 10
+minutes.
 
 ### Add a device
 

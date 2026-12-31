@@ -50,6 +50,8 @@ terminal rather than putting the value in a command you run.
    - **A value the user holds:** the user runs
      `cd <your worktree> && uv run python scripts/secrets_mgmt/secret.py set <name>` in their own
      terminal, and pastes the value at the hidden prompt.
+   - **A key of several lines:** the prompt keeps one line, so the user adds `< <file>` to that
+     command.
 
 5. **Check it.** `uv run python scripts/secrets_mgmt/secret.py check` must print
    `secret check: clean`: the file is ciphertext, for exactly its readers.

@@ -331,7 +331,7 @@ on_dependency() {
     case $1 in
         *"is not installable"* | *"Unable to correct problems"* | *"has no installation candidate"* | \
             *"Unable to locate package"* | *"Failed to fetch"* | *"Unable to fetch some archives"* | \
-            *"remove is disabled"*)
+            *"Unable to satisfy dependencies"* | *"remove is disabled"*)
             return 0
             ;;
     esac

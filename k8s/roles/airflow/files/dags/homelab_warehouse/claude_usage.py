@@ -74,9 +74,6 @@ METRICS = (
     UsageMetric("tokens", "claude_code_token_usage_tokens_total", 1e11, "type"),
     UsageMetric("sessions", "claude_code_session_count_total", 100_000.0),
     UsageMetric("active_time_s", "claude_code_active_time_seconds_total", 30 * 86400.0),
-    UsageMetric("lines_of_code", "claude_code_lines_of_code_count_total", 1e7, "type"),
-    UsageMetric("commits", "claude_code_commit_count_total", 10_000.0),
-    UsageMetric("pull_requests", "claude_code_pull_request_count_total", 10_000.0),
 )
 
 

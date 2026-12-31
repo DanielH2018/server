@@ -57,6 +57,7 @@ from secrets_mgmt.secrets_lib.secret_registry import (
     audit,
     registry_drift,
     sync,
+    undated,
     unknown_tiers,
 )
 from secrets_mgmt.secrets_lib.registry_model import RegistryError
@@ -108,13 +109,17 @@ def cmd_sync(_args: argparse.Namespace, tools: RotationTools) -> int:
 
 
 def audit_summary(
-    res: dict, missing: list, stale: list, unknown: list | None = None
+    res: dict,
+    missing: list,
+    stale: list,
+    unknown: list | None = None,
+    no_date: list | None = None,
 ) -> str:
     """The one-line status the audit prints last, which the daily wrapper's journal keeps.
 
     NAMES the overdue secrets (most-overdue first, capped), so the operator can tell which
     credential came due without SSHing in to read the full report. `unknown` is the rows whose
-    tier has no cadence, which `audit` cannot date at all.
+    tier has no cadence and `no_date` those that lack a date, which `audit` cannot judge.
     """
     n_over = len(res["overdue"])
     parts = ["%d %s" % (c, t) for t, c in sorted(res["by_tier"].items())]
@@ -139,6 +144,8 @@ def audit_summary(
             len(unknown),
             ", ".join(unknown),
         )
+    if no_date:
+        summary += "; %d row(s) with no date: %s" % (len(no_date), ", ".join(no_date))
     return summary
 
 
@@ -146,8 +153,8 @@ def cmd_audit(args: argparse.Namespace, tools: RotationTools) -> int:
     """Print each secret's rotation status and its summary line, and gate on drift.
 
     Exits 1 when `--check` is given and the registry is out of sync with the store or a row
-    carries a tier `tier_days` has no entry for (`unknown_tiers`), and 1
-    when `--verdict` is given and the audit reads down — the daily audit runs under a systemd
+    carries a tier `tier_days` has no entry for (`unknown_tiers`) or lacks the date its tier
+    needs (`undated`), and 1 when `--verdict` is given and the audit reads down — the daily audit runs under a systemd
     timer whose `Restart=on-failure` reruns it every 30 min until it exits 0
     (homelab-secret-rotation-audit.service), and its wrapper writes the exit code as
     the textfile verdict CheckFailed reads. Without `--verdict`, overdue secrets
@@ -168,7 +175,8 @@ def cmd_audit(args: argparse.Namespace, tools: RotationTools) -> int:
             "  UNKNOWN %-40s %-9s no cadence: nothing audits this tier"
             % (name, reg.entries[name].tier)
         )
-    summary = audit_summary(res, missing, stale, unknown)
+    no_date = undated(reg, tools.tier_days)
+    summary = audit_summary(res, missing, stale, unknown, no_date)
     # ADDITIVE, deliberately: an external fault says nothing about the secrets, so the audit keeps
     # enumerating overdue ones.
     extra_down = getattr(args, "extra_down", None)
@@ -176,7 +184,7 @@ def cmd_audit(args: argparse.Namespace, tools: RotationTools) -> int:
         summary = f"{extra_down}; {summary}"
         print("audit: forced DOWN by --extra-down")
     # `stale` counts too, so the daily verdict and the CI `--check` gate agree on registry drift.
-    ok = n_over == 0 and not missing and not stale and not unknown and not extra_down
+    ok = n_over == 0 and not (missing or stale or unknown or no_date or extra_down)
     print("audit: verdict=%s %s" % ("up" if ok else "down", summary))
     if getattr(args, "verdict", False) and not ok:
         return 1
@@ -199,6 +207,13 @@ def cmd_audit(args: argparse.Namespace, tools: RotationTools) -> int:
         error(
             "registry rows %s carry a tier with no cadence; the tiers are %s"
             % (", ".join(unknown), ", ".join(tools.tier_days))
+        )
+        return 1
+    if getattr(args, "check", False) and no_date:
+        error(
+            "registry rows %s have a tier with a cadence and no date — run `uv run python "
+            "scripts/secrets_mgmt/secret_rotation.py record <name> <date>` and commit."
+            % ", ".join(no_date)
         )
         return 1
     return 0

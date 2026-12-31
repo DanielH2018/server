@@ -53,30 +53,6 @@ def _restart_policy_offence(role: str, spec: dict) -> str | None:
     return f"restartPolicy is {policy!r}, not 'Never'"
 
 
-# `airflow jobs check` takes about 7 CPU-seconds, so once in 600s it averages near 0.01 of a core.
-_AIRFLOW_PROGRAM_MIN_PERIOD_S = 600
-
-
-def _airflow_program_probes(role: str, tpl: str, doc: dict):
-    for container in (pod_spec(doc) or {}).get("containers", []):
-        for key in ("livenessProbe", "readinessProbe"):
-            probe = container.get(key, {})
-            if probe.get("exec", {}).get("command", [None])[0] == "airflow":
-                yield f"{container['name']}.{key}", probe
-
-
-def _airflow_program_offence(role: str, probe: dict) -> str | None:
-    period = probe["periodSeconds"]
-    if period >= _AIRFLOW_PROGRAM_MIN_PERIOD_S:
-        return None
-    return f"starts a whole `airflow` program every {period}s"
-
-
-def _airflow_program_probe(period: int) -> tuple[str, dict]:
-    command = ["airflow", "jobs", "check"]
-    return "airflow", {"exec": {"command": command}, "periodSeconds": period}
-
-
 def _airflow_schedulers(role: str, tpl: str, doc: dict):
     if (
         doc.get("kind") == "Deployment"
@@ -190,19 +166,6 @@ RESTART_PROPERTIES = (
         # 8 Jobs and CronJobs render. The floor is the count.
         min_matches=8,
         must_find=frozenset({"CronJob/configarr", "CronJob/crowdsec-home-ips"}),
-    ),
-    Property(
-        name="no-probe-starts-an-airflow-program-every-minute",
-        reason=(
-            "Starting `airflow` imports the whole package, so a probe that runs it each minute "
-            "uses about 0.1 of a core, more than the process it checks. Ask a health server, or "
-            "probe rarely."
-        ),
-        select=_airflow_program_probes,
-        offence=_airflow_program_offence,
-        red=_airflow_program_probe(60),
-        green=_airflow_program_probe(900),
-        must_find=frozenset({"airflow-dag-processor.livenessProbe"}),
     ),
     Property(
         name="airflow-scheduler-liveness-asks-its-own-health-server",

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""homelab-reconcile: bring this host's units and legacy entries in line with its packages.
+"""homelab-reconcile: bring this host's units and leftover files in line with its packages.
 
 docs/deploy/host-packages.md, *The restart contract*, is the runbook, and the numbered `Step`
 comments below are the run's steps. `homelab-reconcile.service` runs this as root, under the
@@ -22,14 +22,14 @@ packages' status, then releases the lock before its first systemctl call.
 `--wait-for-apt` is what `homelab-reconcile-wait.service` runs. homelab-reconcile.service wants
 that unit and is ordered after it, so the wait for apt's post-invoke hooks spends the wait
 unit's start timeout, not reconcile's (#7648). Its journal line is `wait for apt to release the
-dpkg lock`, and a full run's own `wait for the dpkg lock` then reads near zero. The wait unit has
+dpkg lock`, and a full run's own `wait for the dpkg lock` is then too quick to log. The wait unit has
 no enable link and is inactive once it exits, so no reconcile step starts or restarts it.
 
 The manifest, /usr/lib/homelab/manifest.json, which the host package ships:
 
     {"units": {"<unit>": {"policy": "manual" | "windowed"}, "<unit>": {}, ...},
      "enable_links": ["<unit>", ...],
-     "legacy": [{"path": "/abs/path; under /etc/systemd/system, only a <unit>.d drop-in"}],
+     "legacy": ["/abs/path", ...],
      "reconcilers": [] | ["libvirt", "lines", "ufw", "users"],
      "activations": {"<packaged path>": "<action>"},
      "ufw": {"rules": [...]}, "libvirt": {...}, "users": {...},
@@ -38,8 +38,8 @@ The manifest, /usr/lib/homelab/manifest.json, which the host package ships:
 
 `units` names every unit reconcile manages, another homelab package's and another package's
 drop-in target included. `enable_links` names each unit whose enable link the manifest's
-packages ship. A drop-in under /etc/systemd/system retires earlier, in step 1d: reconcile
-removes it, runs `daemon-reload`, and adds the unit it shadowed to the restart set.
+packages ship. `legacy` names each file or empty directory an earlier version left behind; every
+run removes the ones that exist, and one that will not go is a warning.
 `reconcilers` lists the arms the manifest carries state for. The four arms are in ARMS, and each
 section's schema is the docstring of its reconcile_lib module, so a manifest listing another
 kind fails the run here. `activations` maps a
@@ -64,8 +64,8 @@ Its state and record, /var/lib/homelab-reconcile/applied.json:
      "last_ok": {the same fields, from the newest run that succeeded},
      "units": {"<unit>": {"file": "<sha256>", "dropin": "<sha256>"} | null},
      "enable_links": ["<unit>", ...],
-     "retired": ["<legacy entry as canonical JSON>", ...],
      "files": {"<packaged path>": "<sha256>"},     (activated files, by the hash that ran)
+     "actions": {"<packaged path>": "<action>"},   (their actions, for a file the package drops)
      "pending": {"<unit>": "<InvocationID>"},      (units owed a restart: the manual: actions)
      "started": {"<unit>": <epoch>},               (when steps 2 or 3 last called the unit)
      "drift": {"<arm>": <items the arm left alone>},
@@ -82,11 +82,11 @@ object a running guest still references, or a user the floor kept. It is counted
 never fails the run, and is retried by the next run. A fault fails the run, which holds the host. The run also writes
 homelab_host_reconcile.prom (reconcile_lib/textfile.py).
 
-The journal holds two lines for every command the run calls and for its wait on the dpkg lock:
-`<action> starts` before it and `<action> took <N>s` after it. A run systemd's timeout killed ends
-on the `starts` line of the action it was in, when the time ran out inside a command or the lock
-wait (#7490). Python work between commands has no line, so a long gap after a `took` line means
-that work. When HOMELAB_RECONCILE_TIMING_LOG names a file, each timing line is also appended there
+The journal names only the slow commands the run calls, and a slow wait on the dpkg lock. An
+action still running after 5 s logs `<action> still running`, and one that took 1 s or more logs
+`<action> took <N>s` when it returns. A run systemd's timeout killed 5 s or more into a command or
+the lock wait ends on that action's `still running` line (#7490). Quick commands and Python work
+between commands have no line. When HOMELAB_RECONCILE_TIMING_LOG names a file, each timing line is also appended there
 with a timestamp and the host name. daniel-pi0's package sets it to /var/log/pi-health/reconcile.log,
 which its log forwarder ships to Loki, because no agent can read that host's journal archives.
 
@@ -94,7 +94,6 @@ HOMELAB_ROOT prefixes every path this reads or writes. Only the tests in hosts/l
 """
 
 import argparse
-import enum
 import fcntl
 import hashlib
 import json
@@ -102,21 +101,19 @@ import os
 import re
 import sys
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from reconcile_lib import activate, libvirt, lines, textfile, ufw, users
-from reconcile_lib.common import ERR, ROOT, log, run, systemctl, timed, under_root
+from reconcile_lib.common import ERR, ROOT, WARNING, log, run, systemctl, timed, under_root
 
 LOCK = ROOT / "var/lib/dpkg/lock-frontend"
 MANIFEST = ROOT / "usr/lib/homelab/manifest.json"
 APPLIED = ROOT / "var/lib/homelab-reconcile/applied.json"
 UNIT_DIR = Path("/usr/lib/systemd/system")
-ETC_UNIT_DIR = Path("/etc/systemd/system")
 DROPIN = "50-homelab.conf"
 SECRETS_UNIT = "homelab-secrets.service"
 SECRETS_JSON = ROOT / "usr/lib/homelab/secrets.json"
-CREDSTORE = ROOT / "run/credstore"
 RUN_DIR = ROOT / "run/homelab-secrets"
 PERSIST_DIR = ROOT / "var/lib/homelab-secrets"
 PENDING = RUN_DIR / "pending.json"
@@ -176,33 +173,13 @@ def load_json(path: Path) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-# A legacy entry. Its field is named for its manifest key, which `legacy_key` reads.
-@dataclass(frozen=True)
-class LegacyPath:
-    path: str  # as written: `Path()` drops a trailing `/`, and legacy_key reads it
-
-    @property
-    def shadows(self) -> str | None:
-        """The unit whose /etc/systemd/system drop-in `path` is, or whose `.d` directory it is.
-
-        None for any other path, a unit file under /etc/systemd/system included.
-        """
-        path = Path(self.path)
-        directory = path if path.parent == ETC_UNIT_DIR else path.parent
-        if directory.parent != ETC_UNIT_DIR or directory.suffix != ".d":
-            return None
-        if directory != path and path.suffix != ".conf":
-            return None
-        return directory.stem if UNIT_NAME.fullmatch(directory.stem) else None
-
-
 @dataclass(frozen=True)
 class Manifest:
     """The manifest, parsed: `units` maps each unit to its policy, None for a unit with none."""
 
     units: dict[str, str | None]
     enable_links: frozenset[str]
-    legacy: tuple[LegacyPath, ...]
+    legacy: tuple[str, ...]
     unknown_arms: tuple[str, ...]  # listed in `reconcilers`, but not in ARMS
     activations: dict[str, str]
     arms: dict[str, object]
@@ -215,9 +192,9 @@ class AppliedState:
 
     units: dict[str, object]
     enable_links: frozenset[str]
-    retired: frozenset[str]
     started: dict[str, int]
     files: dict[str, str]
+    actions: dict[str, str]
     pending: dict[str, str]
     secrets_digest: str | None
     records: dict[str, dict | None]  # each arm's record, by name
@@ -239,9 +216,9 @@ def parse_applied(raw: dict) -> AppliedState:
     return AppliedState(
         units=table("units"),
         enable_links=names("enable_links"),
-        retired=names("retired"),
         started={u: when for u, when in table("started").items() if type(when) is int},
         files=table("files"),
+        actions=table("actions"),
         pending=table("pending"),
         secrets_digest=digest if isinstance(digest, str) else None,
         records={name: record(name) for name in ARMS},
@@ -269,10 +246,12 @@ def parse_manifest(text: str) -> Manifest:
         raise ManifestError(f"{MANIFEST}: units {units!r} is not a map of unit names")
     if not isinstance(links, list) or not all(link in units for link in links):
         raise ManifestError(f"{MANIFEST}: every enable link must name a listed unit")
-    entries = tuple(map(parse_legacy, legacy)) if isinstance(legacy, list) else (None,)
-    if None in entries:
+    if not isinstance(legacy, list) or not all(
+        isinstance(path, str) and path.startswith("/") and ".." not in path.split("/")
+        for path in legacy
+    ):
         raise ManifestError(
-            f"{MANIFEST}: legacy {legacy!r} holds an entry that is not a path"
+            f"{MANIFEST}: legacy {legacy!r} is not a list of absolute paths"
         )
     if not isinstance(reconcilers, list):
         raise ManifestError(f"{MANIFEST}: reconcilers is not a list")
@@ -295,24 +274,12 @@ def parse_manifest(text: str) -> Manifest:
     return Manifest(
         units={name: spec.get("policy") for name, spec in units.items()},
         enable_links=frozenset(links),
-        legacy=entries,
+        legacy=tuple(legacy),
         unknown_arms=tuple(name for name in reconcilers if name not in ARMS),
         activations=activations,
         arms={name: manifest.get(name) for name in ARMS},
         secrets_digest=digest,
     )
-
-
-def parse_legacy(entry: object) -> LegacyPath | None:
-    """The legacy entry as its record; None for one that is no path entry, or is refused."""
-    match entry:
-        case {"path": str(path)} if len(entry) == 1 and path.startswith("/"):
-            parsed = LegacyPath(path)
-            refused = ".." in path.split("/") or (
-                ETC_UNIT_DIR in Path(path).parents and parsed.shadows is None
-            )
-            return None if refused else parsed
-    return None
 
 
 def wait_for_apt() -> int:
@@ -420,88 +387,31 @@ def stop(units: list[str]) -> set[str]:
     return failed
 
 
-# Legacy entries.
+def remove_leftovers(paths: tuple[str, ...]) -> None:
+    """Remove each path the manifest lists: a file, a link or an empty directory.
 
-
-# Each legacy path's owners: step 1d reads them all with one `dpkg -S` before it retires any entry.
-OWNERS: dict[str, set[str] | None] = {}
-
-
-class Ownership(enum.Enum):
-    """How the installed packages own a legacy path."""
-
-    NONE = "none"
-    FILE = "file"  # dpkg removes it when its package drops it
-    CONFFILE = "conffile"  # a live conffile, which a later upgrade can leave behind as obsolete
-
-
-def ownership(path: Path) -> Ownership | None:
-    """How packages own `path`, or None when dpkg cannot say.
-
-    An owner that lists `path` as an obsolete conffile does not count: dpkg never writes that
-    file again, so a legacy entry may remove it.
+    A path that is gone is done, and one that will not go is a warning: it never fails the run,
+    because a failed run holds the host's updates. A directory goes through `rmdir`, so nothing
+    is deleted that no entry names.
     """
-    key = str(path)
-    owners = OWNERS[key] if key in OWNERS else lines.owners([key])[key]
-    if owners is None:
-        return None
-    kinds = set()
-    for owner in owners:
-        listed = lines.conffiles(owner)
-        if listed is None:
-            return None
-        if key not in listed:
-            kinds.add(Ownership.FILE)
-        elif not listed[key]:
-            kinds.add(Ownership.CONFFILE)
-    for kind in (Ownership.CONFFILE, Ownership.FILE):
-        if kind in kinds:
-            return kind
-    return Ownership.NONE
-
-
-def retire_path(path: Path) -> bool | None:
-    """Remove an unowned legacy path, and say whether the entry is retired.
-
-    Returns True when the entry is retired, False when it failed, and None when it stays
-    pending without failing the run: a live conffile, which a release upgrade can later leave
-    behind as obsolete. A directory goes only when it is empty, through `rmdir`. A non-empty
-    one stays and fails the entry, so a package lists a directory after the files in it, and
-    reconcile never deletes contents nothing named.
-    """
-    owner = ownership(path)
-    if owner is None:
-        log(f"dpkg cannot say who owns {path}; not removing it", ERR)
-        return False
-    if owner is Ownership.CONFFILE:
-        log(f"keeping {path}: a package ships it as a conffile")
-        return None
-    if owner is Ownership.FILE:
-        log(f"{path} is owned by a package; leaving it")
-        return True
-    target = under_root(path)
-    if not os.path.lexists(target):
-        return True
-    try:
-        if target.is_dir() and not target.is_symlink():
-            target.rmdir()
-        else:
-            target.unlink()
-    except OSError as exc:
-        log(f"cannot remove {path}: {exc}", ERR)
-        return False
-    log(f"removed {path}")
-    return True
+    for path in paths:
+        target = under_root(Path(path))
+        try:
+            if target.is_dir() and not target.is_symlink():
+                target.rmdir()
+            else:
+                target.unlink()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            log(f"cannot remove {path}: {exc}", WARNING)
+            continue
+        log(f"removed {path}")
 
 
 def template_unit(unit: str) -> bool:
     """True for a template's own name, `x@.service`, which systemd refuses to start or stop."""
     return TEMPLATE_NAME.fullmatch(unit) is not None
-
-
-def legacy_key(entry: LegacyPath) -> str:
-    """The entry as canonical JSON, the form `retired` records it in."""
-    return json.dumps(asdict(entry), sort_keys=True)
 
 
 # The restart queue and the secrets outputs.
@@ -578,23 +488,18 @@ def parse_output(out: object) -> SecretOutput | None:
     return None
 
 
-def read_secrets_manifest() -> tuple[list[str], list[SecretOutput]] | None:
-    """The credential keys and outputs of secrets.json; None when it is unusable."""
+def read_secrets_outputs() -> list[SecretOutput] | None:
+    """The outputs of secrets.json; None when it is unusable."""
     try:
         manifest = json.loads(SECRETS_JSON.read_text())
-        credentials = manifest["credentials"]
         outputs = list(map(parse_output, manifest["outputs"]))
-        valid = (
-            isinstance(credentials, list)
-            and all(isinstance(key, str) for key in credentials)
-            and None not in outputs
-        )
+        valid = None not in outputs
     except OSError, ValueError, KeyError, TypeError:
         valid = False
     if not valid:
         log(f"{SECRETS_JSON} is unusable", ERR)
         return None
-    return credentials, outputs
+    return outputs
 
 
 def missing_outputs(unit: str, outputs: list[SecretOutput]) -> list[str]:
@@ -604,15 +509,6 @@ def missing_outputs(unit: str, outputs: list[SecretOutput]) -> list[str]:
         for out in outputs
         if unit in out.dependents and not out.exists()
     ]
-
-
-def secrets_ready(credentials: list[str], outputs: list[SecretOutput]) -> bool:
-    """True when homelab-secrets is active and every credential and output exists."""
-    return (
-        is_active(SECRETS_UNIT)
-        and all((CREDSTORE / key).is_file() for key in credentials)
-        and all(out.exists() for out in outputs)
-    )
 
 
 def call_unit(unit: str, verb: str) -> bool:
@@ -669,8 +565,8 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
     started = {unit: when for unit, when in prev.started.items() if unit in units}
     digest = manifest.secrets_digest
     manual = ALWAYS_MANUAL | ({SECRETS_UNIT} if digest else set())
-    secrets = read_secrets_manifest() if digest else None
-    credentials, outputs = secrets or ([], [])
+    secrets = read_secrets_outputs() if digest else None
+    outputs = secrets or []
     if digest and secrets is None:
         ok = False
     try:
@@ -693,9 +589,7 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
         if state.get("LoadState") == "not-found"
         and state.get("ActiveState") == "active"
     }
-    unlinked = {
-        u for u in prev.enable_links - links if is_homelab(u) and u.endswith(".timer")
-    }
+    unlinked = {u for u in prev.enable_links - links if is_homelab(u)}
     stopping = dropped | gone | unlinked | not_found_homelab_units()
     for unit in stop(sorted(stopping)):
         ok = False
@@ -746,31 +640,14 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
     # Step 1c: the lines arm, so step 3b activates the files it edited.
     ok = run_arms(["lines"]) and ok
 
-    # Step 1d: retire each legacy drop-in under /etc/systemd/system and reload systemd, so the
-    # restart set below takes the unit it shadowed. A failed reload retires none of them.
-    unretired = [e for e in manifest.legacy if legacy_key(e) not in prev.retired]
-    OWNERS.update(lines.owners(sorted({str(Path(e.path)) for e in unretired})))
-    early, shadowed = set(), set()
-    for entry in unretired:
-        if entry.shadows:
-            outcome = retire_path(Path(entry.path))
-            if outcome:
-                early.add(legacy_key(entry))
-                shadowed.add(entry.shadows)
-            elif outcome is False:
-                ok = False
-    if early and systemctl("daemon-reload").returncode != 0:
-        log("daemon-reload failed; keeping the drop-ins it was to apply unretired", ERR)
-        early, shadowed, ok = set(), set(), False
-
     # The restart set, built before step 2: the units whose file or drop-in changed, and the
     # units in pending.json, each only when it is enabled or active. A foreign unit the manifest
     # dropped is walked once more, because its drop-in has gone, unless its file went too.
     foreign_dropped = removed - dropped - gone
     queued = read_pending()
-    states = unit_states(set(units) | foreign_dropped | queued | links | shadowed)
+    states = unit_states(set(units) | foreign_dropped | queued | links)
     hashes = {}
-    changed = {u for u in shadowed if not left_alone(u, units, links, manual, states)}
+    changed = set()
     for unit in sorted(set(units) | foreign_dropped):
         hashes[unit] = unit_hash(unit), prev.units.get(unit)
         if hashes[unit][0] != hashes[unit][1] and not left_alone(
@@ -804,12 +681,12 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
     }
     ok = ok and not failed
 
-    # Step 3b: the `activate:` action of each packaged file whose hash changed. A unit step 3
-    # called already gets no second call.
-    pending = activate.refresh_pending(prev.pending, manifest.activations)
+    # Step 3b: the `activate:` action of each packaged file whose hash changed or that is gone.
+    # A unit step 3 called already gets no second call.
+    pending = activate.refresh_pending(prev.pending)
     called = {unit: unit not in failed for unit in restart_set}
-    activated, files_state = activate.activate(
-        manifest.activations, prev.files, units, called, pending
+    activated, files_state, actions_state = activate.activate(
+        manifest.activations, prev.files, prev.actions, units, called, pending
     )
     ok = ok and activated
     if not secrets_ran:
@@ -821,28 +698,9 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
         if keep:
             units_state[unit] = new
 
-    # Step 4: retire the other legacy entries not yet retired. A package that ships `secrets-unit`
-    # retires none until every credential and output exists and homelab-secrets is active.
-    retired = []
-    waiting = None
-    for entry in manifest.legacy:
-        key = legacy_key(entry)
-        if key in prev.retired or key in early:
-            retired.append(key)
-            continue
-        if entry.shadows:
-            continue
-        if digest and waiting is None:
-            waiting = not (secrets and secrets_ready(credentials, outputs))
-        if waiting:
-            log(f"keeping {key}: the secrets do not all exist yet")
-            ok = False
-        else:
-            outcome = retire_path(Path(entry.path))
-            if outcome:
-                retired.append(key)
-            elif outcome is False:
-                ok = False
+    # Step 4: remove what an earlier package version left behind. Step 1 has stopped the dropped
+    # units, so none writes a file back.
+    remove_leftovers(manifest.legacy)
 
     # Step 5: the per-kind reconcilers. The manifest's other kinds are ones this version lacks.
     for name in manifest.unknown_arms:
@@ -856,8 +714,8 @@ def act(manifest: Manifest, prev: AppliedState) -> tuple[bool, dict]:
     state = {
         "units": units_state,
         "enable_links": sorted(links_state),
-        "retired": sorted(retired),
         "files": files_state,
+        "actions": actions_state,
         "pending": pending,
         "started": started,
         "drift": drift,
@@ -894,13 +752,7 @@ def write_applied(state: dict) -> None:
 def metrics(host: str) -> int:
     """`--metrics`: rewrite the metrics file from the record, with the flag as it stands now."""
     state = load_json(APPLIED)
-    try:
-        activations = parse_manifest(MANIFEST.read_text()).activations
-    except OSError, ManifestError:
-        activations = None
-    if activations is not None:
-        pending = parse_applied(state).pending
-        state["pending"] = activate.refresh_pending(pending, activations)
+    state["pending"] = activate.refresh_pending(parse_applied(state).pending)
     textfile.write(host, state)
     return 0
 
@@ -941,6 +793,7 @@ def main(argv: list[str]) -> int:
         "retired",
         "secrets_inputs_sha256",
         "files",
+        "actions",
         "pending",
         "started",
         "drift",
