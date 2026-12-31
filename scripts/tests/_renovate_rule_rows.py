@@ -388,7 +388,6 @@ HOST_ROWS = [
         "minor",
         "description",
         Has("H6"),
-        rules=without("k3s stays on the minor"),
     ),
     Row(
         "coredns-image-in-a-k8s-role-is-disabled",

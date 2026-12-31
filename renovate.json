@@ -83,37 +83,14 @@
     },
     {
       "customType": "regex",
-      "description": "The flux CLI release promote.yml fetches (#7778), pinned as `FLUX_VERSION` and `FLUX_SHA256` in env. depName equals the annotation on `flux_version`, so the `fluxcd/flux2` packageRule puts it in one PR with the hosts' pin, which every other workflow reads. ENFORCED by scripts/tests/test_renovate_flux_cli.py and the `flux-` rows of scripts/tests/_renovate_rule_rows.py.",
-      "managerFilePatterns": [
-        "/(^|/)\\.github/workflows/promote\\.yml$/"
-      ],
-      "matchStrings": [
-        "#[ \\t]*renovate:[ \\t]*datasource=github-release-attachments[ \\t]+depName=fluxcd/flux2[ \\t]*\\n[ \\t]+FLUX_VERSION:[ \\t]*(?<currentValue>v\\d+\\.\\d+\\.\\d+)[ \\t]*\\n[ \\t]+FLUX_SHA256:[ \\t]*(?<currentDigest>[a-f0-9]{64})"
-      ],
-      "depNameTemplate": "fluxcd/flux2",
-      "datasourceTemplate": "github-release-attachments"
-    },
-    {
-      "customType": "regex",
-      "description": "The cosign release promote.yml fetches (#7781), pinned as `COSIGN_VERSION` and `COSIGN_SHA256` in env. The `sigstore/cosign` packageRule puts it, and the two pins in hosts/packages/homelab-tools/package.yml, in one manual PR. ENFORCED by scripts/tests/test_renovate_cosign_release.py and the `cosign-` rows of scripts/tests/_renovate_rule_rows.py.",
-      "managerFilePatterns": [
-        "/(^|/)\\.github/workflows/promote\\.yml$/"
-      ],
-      "matchStrings": [
-        "#[ \\t]*renovate:[ \\t]*datasource=github-release-attachments[ \\t]+depName=sigstore/cosign[ \\t]*\\n[ \\t]+COSIGN_VERSION:[ \\t]*(?<currentValue>v\\d+\\.\\d+\\.\\d+)[ \\t]*\\n[ \\t]+COSIGN_SHA256:[ \\t]*(?<currentDigest>[a-f0-9]{64})"
-      ],
-      "depNameTemplate": "sigstore/cosign",
-      "datasourceTemplate": "github-release-attachments"
-    },
-    {
-      "customType": "regex",
-      "description": "The sops and chezmoi binaries the `homelab-tools` host package ships (H3.11), pinned by version and sha256 per architecture. The `{{depName}}` group puts both architectures in one PR. ENFORCED by scripts/renderer/tests/host/test_renderer_host_tools.py.",
+      "description": "Every release asset pinned by version and sha256 under a `# renovate:` comment naming its repository: what the `homelab-tools` host package ships (H3.11), per architecture; what hosts/bootstrap-host.sh fetches; and the pins a workflow holds in `env` as `<TOOL>_VERSION` and `<TOOL>_SHA256`, which are promote.yml's flux CLI (#7778) and cosign (#7781) and the kind binary CI's `sops_manifest_type_proof` job builds its cluster with (D3.3d, #5173). The depName is the annotation's, so the packageRules put every pin of one release in one PR: both architectures; promote.yml's flux pin with `flux_version`, which every other workflow reads; promote.yml's cosign pin with homelab-tools'; and the kind binary with the node image, because each kind release lists the node images it built. ENFORCED by scripts/renderer/tests/host/test_renderer_host_tools.py, scripts/tests/test_renovate_flux_cli.py, scripts/tests/test_renovate_cosign_release.py and the `flux-`, `cosign-` and `kind-` rows of scripts/tests/_renovate_rule_rows.py.",
       "managerFilePatterns": [
         "/(^|/)hosts/packages/homelab-tools/package\\.yml$/",
-        "/(^|/)hosts/bootstrap-host\\.sh$/"
+        "/(^|/)hosts/bootstrap-host\\.sh$/",
+        "/(^|/)\\.github/workflows/(promote|ci)\\.yml$/"
       ],
       "matchStrings": [
-        "#[ \\t]*renovate:[ \\t]*datasource=github-release-attachments[ \\t]+depName=(?<depName>[A-Za-z0-9._-]+/[A-Za-z0-9._-]+)[ \\t]*\\n[ \\t]+version:[ \\t]*(?<currentValue>v?\\d+\\.\\d+\\.\\d+)[ \\t]*\\n[ \\t]+sha256:[ \\t]*(?<currentDigest>[a-f0-9]{64})"
+        "#[ \\t]*renovate:[ \\t]*datasource=github-release-attachments[ \\t]+depName=(?<depName>[A-Za-z0-9._-]+/[A-Za-z0-9._-]+)[ \\t]*\\n[ \\t]+(?:version|[A-Z]+_VERSION):[ \\t]*(?<currentValue>v?\\d+\\.\\d+\\.\\d+)[ \\t]*\\n[ \\t]+(?:sha256|[A-Z]+_SHA256):[ \\t]*(?<currentDigest>[a-f0-9]{64})"
       ],
       "datasourceTemplate": "github-release-attachments"
     },
@@ -128,18 +105,6 @@
       ],
       "depNameTemplate": "k3s-io/k3s",
       "datasourceTemplate": "github-releases"
-    },
-    {
-      "customType": "regex",
-      "description": "The kind binary CI's `sops_manifest_type_proof` job builds its cluster with (D3.3d, #5173), pinned by version and sha256. The `kind` packageRule puts it and the node image in one PR, because each kind release lists the node images it built. ENFORCED by the `kind-` rows of scripts/tests/_renovate_rule_rows.py.",
-      "managerFilePatterns": [
-        "/(^|/)\\.github/workflows/ci\\.yml$/"
-      ],
-      "matchStrings": [
-        "#[ \\t]*renovate:[ \\t]*datasource=github-release-attachments[ \\t]+depName=kubernetes-sigs/kind[ \\t]*\\n[ \\t]+KIND_VERSION:[ \\t]*(?<currentValue>v\\d+\\.\\d+\\.\\d+)[ \\t]*\\n[ \\t]+KIND_SHA256:[ \\t]*(?<currentDigest>[a-f0-9]{64})"
-      ],
-      "depNameTemplate": "kubernetes-sigs/kind",
-      "datasourceTemplate": "github-release-attachments"
     },
     {
       "customType": "regex",
@@ -920,18 +885,22 @@
       "automerge": false
     },
     {
-      "description": "k3s control plane (`k3s_version`, H6.1b). NEVER automerged, because merging this pin is the upgrade: the `system-upgrade` role's SUC Plans apply it to every node (H6.3c, H6.3d) and restart the only control-plane node. The operator chooses when, following docs/recovery/upgrades/k3s-upgrade.md. The groupName keeps `k8s_autodeploy: false` because `system-upgrade` is denylisted.",
+      "description": "k3s control plane (`k3s_version`, H6.1b). NEVER automerged, because merging this pin is the upgrade: the `system-upgrade` role's SUC Plans apply it to every node (H6.3c, H6.3d) and restart the only control-plane node. The operator chooses when, following docs/recovery/upgrades/k3s-upgrade.md. The groupName keeps `k8s_autodeploy: false` because `system-upgrade` is denylisted. The version also stays on the minor whose Kubernetes schemas are vendored under scripts/validate/schemas/kubernetes.io/ (#2367). Raising the cap starts a minor upgrade (docs/recovery/upgrades/k3s-upgrade.md), and test_renovate_k3s_cap_follows_the_schema asserts it.",
       "matchDatasources": [
         "github-releases"
       ],
       "matchPackageNames": [
         "k3s-io/k3s"
       ],
+      "allowedVersions": "<1.38",
       "groupName": "k3s control plane (manual — merging is the upgrade: docs/recovery/upgrades/k3s-upgrade.md; k8s_autodeploy: false)",
       "schedule": [
         "before 6am on tuesday"
       ],
-      "automerge": false
+      "automerge": false,
+      "prBodyNotes": [
+        "Merging this PR is the k3s upgrade: SUC applies the pin to every node and restarts daniel-box, the only control-plane node, so merge only when that restart is acceptable. Before merging, in this PR: set `k3s_install_script_sha256`, `k3s_binary_sha256_amd64` and `k3s_binary_sha256_arm64` beside `k3s_version` in `k8s/roles/system-upgrade/defaults/main.yml`, then run `uv run python scripts/validate/refresh_vendored_schemas.py` and commit the schemas it writes — even for a patch release, because `test_vendored_core_schemas_match_the_cluster` compares the full Kubernetes tag. For a new minor, also set `K8S_SCHEMA_VERSION` in `scripts/validate/validate_lib/k8s_schema.py`, raise this cap by one minor, and delete the previous `scripts/validate/schemas/kubernetes.io/v<old minor>/`. Then follow `docs/recovery/upgrades/k3s-upgrade.md` before merging."
+      ]
     },
     {
       "description": "MetalLB (`k3s_metallb_version`). NEVER automerged, because merging this pin is the upgrade (operator ruling 2026-10-16): a bad MetalLB takes the edge and DNS offline together. Merge only through `land.sh --arm-merge --await-merge` on daniel-box, whose pin gate runs `runbook_gates.py metallb-upgrade` and posts `homelab/upgrade-gates`, which promote requires. A UI merge skips the gate, and `land.sh --regate <pr>` re-runs it.",
@@ -969,7 +938,7 @@
       "allowedVersions": "/^v\\d+\\.\\d+\\.\\d+$/"
     },
     {
-      "description": "No Renovate PR for `coredns_image` (H1-R1-19). The pin must equal the image the bundled k3s manifest names (`test_coredns_image_follows_bundled_manifest.py`), so it moves only with `k3s_version`. Scoped to the docker datasource under k8s/roles, so the `coredns/coredns` release annotation stays tracked.",
+      "description": "No Renovate PR for `coredns_image` (H1-R1-19) or `system_upgrade_controller_image` (H6.1b). `coredns_image` must equal the image the bundled k3s manifest names (`test_coredns_image_follows_bundled_manifest.py`), so it moves only with `k3s_version`. `system_upgrade_controller_image` carries the tag of the vendored controller manifest, which `k8s/roles/system-upgrade/tests/test_system_upgrade_role.py` holds equal to `system_upgrade_controller_version`. Scoped to the docker datasource under k8s/roles, so the `coredns/coredns` and `rancher/system-upgrade-controller` release annotations stay tracked.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -980,22 +949,7 @@
         "k8s/roles/**"
       ],
       "matchPackageNames": [
-        "rancher/mirrored-coredns-coredns"
-      ],
-      "enabled": false
-    },
-    {
-      "description": "No Renovate PR for `system_upgrade_controller_image` (H6.1b). The pin carries the tag of the vendored controller manifest, which `k8s/roles/system-upgrade/tests/test_system_upgrade_role.py` holds equal to `system_upgrade_controller_version`.",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchDatasources": [
-        "docker"
-      ],
-      "matchFileNames": [
-        "k8s/roles/**"
-      ],
-      "matchPackageNames": [
+        "rancher/mirrored-coredns-coredns",
         "rancher/system-upgrade-controller"
       ],
       "enabled": false
@@ -1013,19 +967,6 @@
         "before 6am on friday"
       ],
       "automerge": false
-    },
-    {
-      "description": "k3s stays on the minor whose Kubernetes schemas are vendored under scripts/validate/schemas/kubernetes.io/ (#2367). Raising the cap starts a minor upgrade (docs/recovery/upgrades/k3s-upgrade.md), and test_renovate_k3s_cap_follows_the_schema asserts it.",
-      "matchDatasources": [
-        "github-releases"
-      ],
-      "matchPackageNames": [
-        "k3s-io/k3s"
-      ],
-      "allowedVersions": "<1.38",
-      "prBodyNotes": [
-        "Merging this PR is the k3s upgrade: SUC applies the pin to every node and restarts daniel-box, the only control-plane node, so merge only when that restart is acceptable. Before merging, in this PR: set `k3s_install_script_sha256`, `k3s_binary_sha256_amd64` and `k3s_binary_sha256_arm64` beside `k3s_version` in `k8s/roles/system-upgrade/defaults/main.yml`, then run `uv run python scripts/validate/refresh_vendored_schemas.py` and commit the schemas it writes — even for a patch release, because `test_vendored_core_schemas_match_the_cluster` compares the full Kubernetes tag. For a new minor, also set `K8S_SCHEMA_VERSION` in `scripts/validate/validate_lib/k8s_schema.py`, raise this cap by one minor, and delete the previous `scripts/validate/schemas/kubernetes.io/v<old minor>/`. Then follow `docs/recovery/upgrades/k3s-upgrade.md` before merging."
-      ]
     },
     {
       "description": "code-server's build pins: the venv's pip packages, the Claude Code CLI on npm and the Node.js release (#2149). One group, no automerge, with the `k8s_autodeploy: false` marker that keeps the unattended renovate_agent off the PR (#1963). A node bump finishes with `code_server_k8s_node_sha256`. Every CLI bump (#4584) must also move the `Anthropic.claude-code` entry of `code_server_k8s_extensions`, which Renovate cannot do, and `test_the_cli_is_pinned_to_the_extension_release` fails the PR until someone does. The finish is to set that entry's version and its `linux-x64` URL, then run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[Anthropic.claude-code]'`. The group name carries this finish because it reaches the PR title (#4559), so do not rename it.",

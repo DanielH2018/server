@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-31 02:14 UTC
-generated_sha: 98cd3e4b84
+generated_at: 2026-12-31 02:24 UTC
+generated_sha: 2fe304cf22
 ---
 
 ??? note "Generated page: how to change it"
@@ -81,7 +81,7 @@ generated_sha: 98cd3e4b84
 | keep the rename layer, not a `FROM scratch` + `COPY --from` flatten (2026-12-17). | `k8s/roles/home-assistant/templates/Dockerfile.j2` | 2026-12-17 |
 | these message the phone on one reading (operator, 2026-12-26 for the first two). | `k8s/roles/home-assistant/tests/alerts/test_phone_alerts_take_a_second_reading.py` | 2026-12-26 |
 | keep this server although sessions on daniel-box use probe.py and kubectl instead (operator ruling, 2026-12-22). Claude on the operator's desktop is registered with it. | `k8s/roles/homelab-mcp/builder.py` | 2026-12-23 |
-| a copy of monitor-bridge's envelope rule (`bridge/net.py:_query_result`), not an import: the pod's ConfigMap carries only this role's files and obs_api, and obs_api stays a transport (operator, 2026-12-31: the code ships as a ConfigMap, not in the image). | `k8s/roles/homelab-mcp/files/safe_reads.py` | 2026-11-20 |
+| a copy of monitor-bridge's envelope rule (`bridge/net.py:_query_result`), not an import: the image carries only this role's files and obs_api, and obs_api stays a transport. | `k8s/roles/homelab-mcp/files/safe_reads.py` | 2026-11-20 |
 | the app validates its own bearer; the Traefik Header() rule is defence in depth, not the only gate. | `k8s/roles/homelab-mcp/files/safe_reads.py` | 2026-09-30 |
 | or vector(0) stays; every operand is KSM-sourced, so an outage zeros both counters and reads visibly broken, and observability's ScrapeTargetDown rule pages a dead KSM. | `k8s/roles/homepage/defaults/main.yml` | 2026-09-30 |
 | the second counter is named "Down" but matches Pending\|Failed\|Unknown, because one word fits the block and a pod stuck Pending is the failure it is most likely to catch. Every rollout briefly shows a non-zero count. | `k8s/roles/homepage/defaults/main.yml` | 2026-12-25 |
