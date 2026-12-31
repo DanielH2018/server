@@ -14,8 +14,8 @@ from renderer.renderer_lib.bundle import CLUSTER_DIR, digests
 from renderer.renderer_lib.cluster import render_tag
 from renderer.shadow_diff import stub_vars
 
-# game-stats runs k8s_python_image in its pod, headlamp in its verify Job alone, karma nowhere.
-RUN_IT = {"game-stats", "headlamp"}
+# game-stats runs k8s_python_image in its pod, lidarr in its verify Job alone, karma nowhere.
+RUN_IT = {"game-stats", "lidarr"}
 TAGS = (*sorted(RUN_IT), "karma")
 
 
