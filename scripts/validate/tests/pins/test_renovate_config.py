@@ -1,9 +1,9 @@
 """`scripts/validate/renovate_config.sh` installs a day-old Renovate and runs each check once.
 
 A release published minutes ago can name a version npm cannot serve yet, so the install asks
-only for day-old ones. A failed install or a failed check is final. `npm`, the installed
-`renovate-config-validator` and `renovate`, and `uv` are faked on PATH; each records its calls
-to a log the assertions read.
+only for day-old ones. A failed install is tried three times, and a failed check is final. `npm`,
+the installed `renovate-config-validator` and `renovate`, `uv` and `sleep` are faked on PATH; each
+records its calls to a log the assertions read.
 
 Run: uv run pytest scripts/validate/tests/pins/test_renovate_config.py
 """
@@ -21,13 +21,13 @@ from lib.repo_paths import REPO
 
 SCRIPT = REPO / "scripts" / "validate" / "renovate_config.sh"
 
-# Exits NPM_EXIT when that is non-zero, and otherwise "installs" a validator stub whose exit
+# Exits NPM_EXIT when that is non-zero, for the first NPM_FAILS calls, and otherwise "installs" a validator stub whose exit
 # code is VALIDATOR_EXIT and a renovate stub whose exit code is RENOVATE_EXIT. Records every call.
 FAKE_NPM = """#!/usr/bin/env bash
 set -euo pipefail
 echo "npm $*" >> "$CALL_LOG"
-if [ "${NPM_EXIT:-0}" -ne 0 ]; then
-  echo "npm error 404 Not Found - GET https://registry.npmjs.org/renovate/-/renovate-0.0.0.tgz" >&2
+if [ "${NPM_EXIT:-0}" -ne 0 ] && [ "$(grep -c '^npm ' "$CALL_LOG")" -le "$NPM_FAILS" ]; then
+  echo "npm error $NPM_ERROR" >&2
   exit "$NPM_EXIT"
 fi
 prefix=""
@@ -55,9 +55,14 @@ exit "${UV_EXIT:-0}"
 """
 
 
+FAKE_SLEEP = """#!/usr/bin/env bash
+echo "sleep $*" >> "$CALL_LOG"
+"""
+
+
 @pytest.fixture
 def sandbox(tmp_path):
-    fake_bin(tmp_path / "bin", npm=FAKE_NPM, uv=FAKE_UV)
+    fake_bin(tmp_path / "bin", npm=FAKE_NPM, uv=FAKE_UV, sleep=FAKE_SLEEP)
     shutil.copy2(SCRIPT, tmp_path / "renovate_config.sh")
     (tmp_path / "renovate.json").write_text("{}\n")
     return tmp_path
@@ -67,6 +72,8 @@ def run(
     sandbox: Path,
     *checks: str,
     npm_exit: int = 0,
+    npm_fails: int = 99,
+    npm_error: str = "code ETARGET",
     validator_exit: int = 0,
     renovate_exit: int = 0,
     uv_exit: int = 0,
@@ -75,6 +82,8 @@ def run(
     env["PATH"] = path_with(sandbox / "bin", env=env)
     env["CALL_LOG"] = str(sandbox / "calls.log")
     env["NPM_EXIT"] = str(npm_exit)
+    env["NPM_FAILS"] = str(npm_fails)
+    env["NPM_ERROR"] = npm_error
     env["VALIDATOR_EXIT"] = str(validator_exit)
     env["RENOVATE_EXIT"] = str(renovate_exit)
     env["UV_EXIT"] = str(uv_exit)
@@ -96,10 +105,26 @@ def test_the_install_takes_only_day_old_releases(sandbox):
     assert validator == "validator --strict renovate.json"
 
 
-def test_a_failed_install_runs_no_check(sandbox):
-    result = run(sandbox, "validate", npm_exit=1)
+def test_an_install_that_fails_twice_and_then_works_runs_the_check(sandbox):
+    result = run(sandbox, "validate", npm_exit=1, npm_fails=2)
+    assert result.returncode == 0, result.stderr
+    ran = [c.split()[0] for c in calls(sandbox)]
+    assert ran == ["npm", "sleep", "npm", "sleep", "npm", "validator"]
+
+
+@pytest.mark.parametrize(
+    ("error", "tries"),
+    [
+        pytest.param("code ETARGET", 3, id="a-version-npm-cannot-serve-yet"),
+        pytest.param("code EBADENGINE", 1, id="an-unsupported-node"),
+    ],
+)
+def test_an_install_that_keeps_failing_runs_no_check(sandbox, error, tries):
+    result = run(sandbox, "validate", npm_exit=1, npm_error=error)
     assert result.returncode == 1
-    assert [c.split()[0] for c in calls(sandbox)] == ["npm"]
+    ran = [c.split()[0] for c in calls(sandbox)]
+    assert ran.count("npm") == tries
+    assert set(ran) <= {"npm", "sleep"}
 
 
 def test_a_validation_failure_is_the_exit_code(sandbox):
