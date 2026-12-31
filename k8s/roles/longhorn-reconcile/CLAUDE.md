@@ -4,8 +4,7 @@ A CronJob in `longhorn-system` that labels Longhorn Volume CRs with the recurrin
 their tier names and sets each Volume's backup target
 (`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:plan`). It is the only writer of
 those labels. A patch that moves a volume into another tier also stamps the time it moved, which
-`longhorn-backup-health` reads. The job also holds a snapshot limit on the volume of each listed
-claim.
+`longhorn-backup-health` reads.
 
 It does not touch the CSI sidecar Deployments
 (`k8s/roles/longhorn-reconcile/tests/test_longhorn_reconcile_render.py::test_the_role_grants_nothing_on_deployments`).
@@ -43,59 +42,49 @@ gate Job in `longhorn-reconcile-verify`. It changes state with no human in the l
 authority is written here to keep a later edit from widening it.
 
 - **Writes, and nothing else.**
-  - A JSON merge patch of `spec.snapshotMaxSize` on the volume bound to a claim in
-    `k8s/roles/longhorn-reconcile/defaults/main.yml:longhorn_reconcile_k8s_snapshot_limit_claims`,
-    set to twice the volume's `spec.size`
-    (`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:hold_snapshot_limits`). It is a
-    patch of its own, sent after every tier patch, so a limit Longhorn refuses blocks no tier
-    change and still fails the run
-    (`tests/test_longhorn_reconcile_limit.py::test_a_refused_limit_blocks_no_tier_change_and_fails_the_run`).
-    No other volume's limit is written, and a claim with no bound volume gets none
-    (`tests/test_longhorn_reconcile_limit.py::test_only_the_volume_bound_to_a_listed_claim_takes_twice_its_size`).
-    The operator ruled on 2026-12-29 that this job sets the limit, so that a Job, its account and
-    its grants could go.
   - A JSON merge patch on a `volumes.longhorn.io` object for its tier. It touches only the label keys
-    `recurring-job-group.longhorn.io/{default, no-backup, weekly-backup-d0..d6}`,
-    `spec.backupTargetName` and the annotation below. One tier patch per volume that must move,
-    labels, target and annotation together.
-  - The same patch carries the per-job label `recurring-job.longhorn.io/trim`. The
+    `recurring-job-group.longhorn.io/{default, no-backup, weekly-backup-d0..d6}`, the per-job
+    label `recurring-job.longhorn.io/trim`, `spec.backupTargetName` and the annotation below.
+    One tier patch per volume that must change, labels, target and annotation together. The
     script never writes a `recurring-job-group.longhorn.io/trim` key.
   - A patch that moves a volume into another tier, a different set of group labels or
     another backup target, also sets the annotation `homelab/tier-since` to the run's
     time (`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:tier_of`).
-    `longhorn-backup-health` anchors the volume's first-run grace to it. The trim arm's
-    explicit `default` on an unlabelled volume is no move and stamps nothing.
-- **The trim arm labels an attached volume that a ReplicaSet or StatefulSet runs.** The volume's
-  `status.state` is `attached` and `status.kubernetesStatus.workloadsStatus` holds a
-  `Running` ReplicaSet or StatefulSet. The arm removes the label when either stops holding, so
-  a claim only a CronJob mounts never joins and the `trim` RecurringJob
-  attaches no idle volume. A volume that gains the label and sits in the daily tier also gets
-  `recurring-job-group.longhorn.io/default`, because Longhorn adds `default` only to a volume
-  with no job of its own. It never sets `default` on a `no-backup` or weekly-shard volume.
-  The rule lags by up to an hour, because the job runs hourly.
-- **The trim arm covers every volume the rule admits.** No list bounds it. Every run
-  prints `trim would-admit: <claims>`, the claims the rule admits, which are the claims the arm
-  labels. The arm calls only `list` and `patch` on volumes, so the grants below are unchanged.
-  `tests/test_longhorn_reconcile_trim.py::test_a_second_run_with_the_trim_arm_changes_nothing`
-  holds the unbounded set.
+    `longhorn-backup-health` counts the volume's grace, the tier's age limit, from it. An explicit
+    `default` on an unlabelled volume is no move and stamps nothing.
+- **The tier lists and the claim's class decide the group**
+  (`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:listed_group`). A claim on the
+  no-backup list, or of class `longhorn-nobackup`, goes to `no-backup`. A weekly claim goes to
+  its shard, and an `r2` claim to `default`
+  (`tests/test_longhorn_reconcile.py::test_each_group_transition_writes_the_live_labels`).
+- **A claim on no list keeps its group and its target**, so a retired app's volume stays where
+  it is (`tests/test_longhorn_reconcile_labels.py::test_an_unlisted_claim_keeps_its_group`).
+  A `longhorn` claim whose volume has no group label gets `default`, so a new app is backed up
+  without a list entry. A volume that holds two groups ends in one, and a backed-up group wins
+  over `no-backup`, which runs no job.
+- **The rule covers only `longhorn` and `longhorn-nobackup` claims that the PVC list holds.**
+  A volume with no claim, one whose claim cannot be read and one of another class keep their
+  labels and target. A restore drill's volume and a hand recovery's volume are
+  `longhorn-static`, and they must stay in `no-backup`.
+- **The trim label goes on every volume the rule covers, and stays.** Longhorn's
+  `filesystem-trim` skips a detached volume by itself
+  (`tests/test_longhorn_reconcile.py::test_the_trim_label_goes_on_every_volume_the_rule_covers`).
 - **A converged cluster gets no write.** The run reads the Volume list and the PVC list, plans,
   and patches only what differs. `tests/test_longhorn_reconcile.py::test_a_second_run_changes_nothing`
   proves it, and the gate Job's `homelab/rerun-safe` names that test.
-- **The target arm moves two cases and nothing else.** A volume whose claim is on the `r2`
-  list and whose target is not `r2` moves to `r2`. A volume on `r2` whose claim is on no list
-  returns to `default`, the B2 target. Any other volume keeps its target, a blank one included:
-  normalising a blank target to `default` would patch every volume on the first run.
-  `tests/test_longhorn_reconcile.py::test_each_target_transition_writes_the_live_target_name`
+- **Only a listed claim's target moves.** An `r2` claim moves to `r2`. A weekly or no-backup
+  claim on `r2` returns to `default`, the B2 target. Any other volume keeps its target, a blank
+  one included: normalising a blank target to `default` would patch every volume on the first
+  run. `tests/test_longhorn_reconcile.py::test_each_target_transition_writes_the_live_target_name`
   holds the table.
 
-## Report-only first; RBAC stays at list and patch; a volume on two lists or in no group is never guessed at
+## Report-only first; RBAC stays at list and patch; a claim on two lists stops the run
 
 - **Report-only first.** `longhorn_reconcile.py --report-only` makes the same two reads and
   prints `would patch ...` lines with no write. Run it with a read-only credential before a
   change to the script or to a tier list; on a converged cluster it prints no `would patch`
   line.
-- **RBAC is the verbs the script calls. The target arm and the snapshot limit add none.**
-  `list` and `patch` on
+- **RBAC is the verbs the script calls. The target arm adds none.** `list` and `patch` on
   `volumes.longhorn.io`, and a ClusterRole with `list` on `persistentvolumeclaims`. No grant
   reaches a Deployment. `get` on volumes is absent because the script lists once and never
   reads a single volume. ENFORCED:
@@ -106,23 +95,14 @@ authority is written here to keep a later edit from widening it.
   `tests/longhorn/test_longhorn_write_policies.py::test_no_job_that_may_patch_a_volume_can_give_it_an_owner`.
 - **A failed read writes nothing.** Both lists are read before the first patch. A refused patch
   fails the run (exit 1); the next hourly run retries.
-- **A claim on both the weekly and the no-backup list stops the run before any write.**
-  Such a volume would carry both labels, which nothing intends.
-- **An unlisted volume in no group stays in none.** Every step moves a volume out of a group it
-  carries. Longhorn holds a volume with no group label in `default`, so a claim on the weekly or
-  the no-backup list leaves that implicit `default` for its shard or `no-backup`.
-  `tests/test_longhorn_reconcile.py` holds the first with its `no-group` row, and the
-  no-backup and weekly properties of `tests/test_longhorn_reconcile_labels.py` hold the second.
-- **Scope of the way out of `no-backup`.** A `no-backup` volume leaves it only when its PVC is
-  `longhorn`-class and off the no-backup list: for its shard when the claim is on the weekly
-  list, else for `default`. Most no-backup volumes were never on a list: `longhorn-nobackup`
-  excluded them at creation, and sweeping them into the daily set is the B2 transaction blowup
-  this job exists to prevent. The transition table of `tests/test_longhorn_reconcile.py`
-  holds the way out to `default`, and the weekly property of
-  `tests/test_longhorn_reconcile_labels.py` holds the way out to a shard. A volume
-  on no list that carries `default` as well as `no-backup`, or a shard as well as `no-backup`,
-  ends in `default` alone whatever its class, and a weekly-listed one ends in its shard alone.
-  Longhorn already backs it up, and the `no-backup` group runs no job.
+- **A claim on two tier lists stops the run before any write.** Such a claim has no one tier.
+- **A weekly or `r2` claim of class `longhorn-nobackup` fails the run, and its volume is left
+  alone.** The rule would take it out of its backup without a word. Every other volume is
+  reconciled first, and the error names the claim and the two ways out
+  (`tests/test_longhorn_reconcile.py::test_a_claim_listed_for_a_backup_on_the_no_backup_class_fails_the_run_and_is_left_alone`).
+  So a claim moves to `longhorn` before it takes a backup list entry
+  (`docs/adr/background/longhorn-backup-tiering.md`, *Moving `livesync-data` onto the weekly
+  tier*).
 
 ## How the tag is built: its own Flux tag, one builder, and the tier lists in tiers.json
 
@@ -142,8 +122,7 @@ authority is written here to keep a later edit from widening it.
   and the docs generators, the catalogue and the tier tests resolve the same expressions through
   `scripts/lib/service_tiers.py:resolved_tier_lists`.
   `tests/test_longhorn_reconcile_render.py::test_the_configmap_tiers_are_the_three_lists_of_the_role_defaults`
-  holds the two forms equal. The script reads `r2` for each Volume's `spec.backupTargetName`
-  and `weekly` and `nobackup` for the group labels.
+  holds the two forms equal. The script reads all three for the group labels and the backup
+  target.
 - **Claims are `namespace/pvcName`.** The script reads the PVC a Volume CR serves from
-  `status.kubernetesStatus`. A volume that serves none reads as `/`, is on no list, and is
-  left alone.
+  `status.kubernetesStatus`. A volume that serves none reads as `/`, which no PVC matches.

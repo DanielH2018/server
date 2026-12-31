@@ -40,7 +40,7 @@ exit 0
 # What a full drill reads before it builds a guest.
 INPUTS = (
     "XML AGENT_XML BASE_IMAGE SEED GUEST_HOSTKEY_PUB IDENTITY S3_ENV AGENT_ENV "
-    "DRILL_SCRIPT GUEST_RUN_SCRIPT"
+    "GUEST_RUN_SCRIPT"
 ).split()
 
 

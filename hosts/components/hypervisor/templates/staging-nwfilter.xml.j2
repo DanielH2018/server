@@ -24,7 +24,7 @@
   tests/staging/test_staging_egress_fence.py. A filter that is defined and unattached
   reads identical to a working one from the host, so those checks see shape only.
 
-  Whether it FIRES is measured once a month, by a leg of the drill orchestrator
+  Whether it FIRES is measured once a week, by a leg of the drill orchestrator
   (templates/etcd-restore-drill-vm.sh.j2, fence_check) that dials each range below plus an
   internet control target from inside the guest, before the guest is handed the cluster token or
   the R2 credentials. A leak aborts that run. The same file's tests run that leg against stub

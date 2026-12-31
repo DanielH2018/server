@@ -12,9 +12,13 @@ The I/O layer is pinned by real subprocess runs in `test_longhorn_backup_health_
 Run: uv run pytest scripts/lib/tests/longhorn/test_longhorn_backup_health.py
 """
 
+import datetime
+
 import pytest
 
 from lib.longhorn_lib import longhorn_backup_health_logic as logic
+from lib.longhorn_lib import longhorn_backups
+from lib.longhorn_lib.longhorn_objects import LonghornVolume
 
 HOUR = 3600.0
 DAY = 86400.0
@@ -38,31 +42,6 @@ def test_target_availability_is_flagged_when_a_target_is_unavailable():
     assert problems == [
         (1, "backup target default unavailable: backup target URL is empty")
     ]
-
-
-# Check 2: freshness
-
-
-def test_freshness_is_clean_when_the_newest_backup_is_within_bounds():
-    problem, age_s = logic.check_freshness("2027-01-15T06:00:00Z", NOW, 30 * HOUR, 30)
-    assert problem is None
-    assert age_s == HOUR * 2
-
-
-def test_freshness_is_flagged_when_no_backups_exist():
-    problem, _age_s = logic.check_freshness(None, NOW, 30 * HOUR, 30)
-    assert problem == (1, "no backups exist")
-
-
-def test_freshness_is_flagged_when_the_newest_backup_is_too_old():
-    old = "2027-01-13T08:00:00Z"  # 48h before NOW
-    problem, _age_s = logic.check_freshness(old, NOW, 30 * HOUR, 30)
-    assert problem == (1, "newest backup is 48h old (limit 30h)")
-
-
-def test_freshness_is_flagged_on_an_unparseable_timestamp():
-    problem, _ = logic.check_freshness("not-a-timestamp", NOW, 30 * HOUR, 30)
-    assert problem == (1, "unparseable backup timestamp: not-a-timestamp")
 
 
 # Check 3: errored backups
@@ -136,204 +115,164 @@ def test_errored_backups_is_flagged_without_a_newer_backup_of_the_volume(other):
 # Check 4: per-tier coverage
 
 
-def _tier(
-    coverage: list,
+def _volume(
+    group: str = "default",
     *,
+    created: str = "2027-01-01T00:00:00Z",
     target: str = "default",
     tier_since: str = "",
-    tier: str = "daily",
-    job: str = "daily-backup",
-    max_age_h: int = 30,
-    run_hhmm: str = "3:30",
-    dow: str = "*",
-    disarmed: frozenset[str] = frozenset(),
-) -> logic.TierResult:
-    """Judge one old volume, `ns/claim1`, against one tier; the daily one by default."""
-    result = logic.TierResult()
-    rows = [("pvc-1", "2027-01-01T00:00:00Z", "ns/claim1", target, tier_since)]
-    logic.check_tier(
-        result,
-        rows,
-        coverage,
-        max_age_h * HOUR,
-        tier,
-        job,
-        run_hhmm,
-        dow,
-        set(disarmed),
-        NOW,
+) -> LonghornVolume:
+    """One volume in `group`, bound to `ns/claim1`."""
+    return LonghornVolume.from_item(
+        {
+            "metadata": {
+                "name": "pvc-1",
+                "creationTimestamp": created,
+                "labels": {longhorn_backups.group_label(group): "enabled"},
+                "annotations": {longhorn_backups.TIER_SINCE_ANNOTATION: tier_since},
+            },
+            "spec": {"backupTargetName": target},
+            "status": {"kubernetesStatus": {"namespace": "ns", "pvcName": "claim1"}},
+        }
     )
+
+
+def _tier(
+    coverage: list[tuple[str, str]],
+    volume: LonghornVolume | None = None,
+    *,
+    disarmed: frozenset[str] = frozenset(),
+    now: float = NOW,
+) -> logic.TierResult:
+    """Judge `volume`, an old daily one by default, against every tier.
+
+    `coverage` is `(snapshotCreatedAt, RecurringJob)` per completed backup of `pvc-1`.
+    """
+    completed = [
+        longhorn_backups.from_item(
+            {
+                "status": {
+                    "volumeName": "pvc-1",
+                    "state": "Completed",
+                    "snapshotCreatedAt": at,
+                    "labels": {"RecurringJob": job},
+                }
+            }
+        )
+        for at, job in coverage
+    ]
+    result = logic.TierResult()
+    for tier in logic.backup_tiers(30 * HOUR, 198 * HOUR):
+        logic.check_tier(
+            result,
+            tier,
+            [volume or _volume()],
+            completed,
+            set(disarmed),
+            now,
+        )
     return result
 
 
-FRESH_DAILY = [("pvc-1", "2027-01-15T06:00:00Z", "daily-backup")]
+def _hours_before_now(hours: float) -> str:
+    return datetime.datetime.fromtimestamp(NOW - hours * HOUR, datetime.UTC).isoformat()
 
 
 def test_coverage_is_clean_when_the_volume_has_a_fresh_tier_backup():
-    result = _tier(FRESH_DAILY)
+    result = _tier([(_hours_before_now(29), "daily-backup")])
     assert logic.uncovered_problem(result) is None
     assert result.checked == 1
+
+
+def test_coverage_is_flagged_when_a_daily_copy_is_31_hours_old():
+    result = _tier([(_hours_before_now(31), "daily-backup")])
+    assert logic.uncovered_problem(result) == (
+        3,
+        "backed-up volumes stale or missing: ns/claim1 (daily, 31h)",
+    )
 
 
 def test_coverage_is_flagged_when_the_tiers_own_job_has_gone_stale():
     """Matching by volume alone would borrow the daily evidence and hide a dead tier."""
     result = _tier(
-        FRESH_DAILY,
-        tier="weekly-d0",
-        job="weekly-backup-d0",
-        max_age_h=198,
-        run_hhmm="4:30",
-        dow="0",
+        [(_hours_before_now(2), "daily-backup")], _volume("weekly-backup-d0")
     )
-    problem = logic.uncovered_problem(result)
-    assert problem is not None
-    assert problem[0] == 3
-    assert "ns/claim1 (weekly-d0, no backup from weekly-backup-d0)" in problem[1]
+    assert result.uncovered == [
+        "ns/claim1 (weekly-d0, no backup from weekly-backup-d0)"
+    ]
 
 
 def test_coverage_suppresses_a_disarmed_targets_volume():
-    result = _tier([], target="r2", disarmed=frozenset({"r2"}))
+    result = _tier([], _volume(target="r2"), disarmed=frozenset({"r2"}))
     assert logic.uncovered_problem(result) is None
     assert result.suppressed == 1
 
 
 @pytest.mark.parametrize(
-    ("coverage", "tier_since", "uncovered"),
+    ("hours_since_move", "quiet"),
+    [
+        pytest.param(1, True, id="just-moved"),
+        # The longhorn-seed job takes the first weekly copy once the daily one is 174h old.
+        pytest.param(175, True, id="when-the-seed-is-due"),
+        pytest.param(197, True, id="inside-the-weekly-limit"),
+        pytest.param(199, False, id="past-the-weekly-limit"),
+    ],
+)
+def test_a_move_from_daily_to_weekly_is_quiet_until_its_weekly_copy_is_due(
+    hours_since_move, quiet
+):
+    """ADR 0007: a volume that moves tiers keeps its daily copies meanwhile."""
+    volume = _volume("weekly-backup-d2", tier_since=_hours_before_now(hours_since_move))
+    result = _tier([(_hours_before_now(hours_since_move + 2), "daily-backup")], volume)
+    assert (logic.uncovered_problem(result) is None) is quiet
+    assert result.graced_seeded_vols == (["ns/claim1"] if quiet else [])
+
+
+@pytest.mark.parametrize(
+    ("coverage", "hours_since_move", "uncovered"),
     [
         pytest.param(
-            [("pvc-1", "2027-01-10T00:00:00Z", "weekly-backup-d2")],
-            "2027-01-15T07:50:00Z",
-            None,
-            id="moved-in-with-no-tier-backup-is-clean",
-        ),
-        pytest.param(
-            [("pvc-1", "2027-01-10T00:00:00Z", "weekly-backup-d2")],
-            "",
-            "ns/claim1 (daily, no backup from daily-backup)",
-            id="no-stamp-anchors-to-creation-and-is-flagged",
-        ),
-        pytest.param(
-            [("pvc-1", "2027-01-10T03:30:00Z", "daily-backup")],
-            "2027-01-15T07:50:00Z",
-            None,
+            [("2027-01-10T03:30:00Z", "daily-backup")],
+            1,
+            [],
             id="returned-with-a-tier-backup-from-before-the-move-is-clean",
         ),
         pytest.param(
-            [("pvc-1", "2027-01-10T03:30:00Z", "daily-backup")],
-            "2027-01-12T00:00:00Z",
-            "ns/claim1 (daily, 124h)",
-            id="stamp-whose-first-run-has-passed-is-flagged",
+            [("2027-01-10T03:30:00Z", "daily-backup")],
+            31,
+            ["ns/claim1 (daily, 124h)"],
+            id="not-backed-up-a-day-after-the-move-is-flagged",
+        ),
+        pytest.param(
+            [("2027-01-10T00:00:00Z", "weekly-backup-d2")],
+            None,
+            ["ns/claim1 (daily, no backup from daily-backup)"],
+            id="no-stamp-anchors-to-creation-and-is-flagged",
         ),
     ],
 )
 def test_coverage_grace_anchors_to_the_tier_since_stamp(
-    coverage, tier_since, uncovered
+    coverage, hours_since_move, uncovered
 ):
     """A volume created long ago that joined the tier moments ago is graced like a new one."""
-    result = _tier(coverage, tier_since=tier_since, run_hhmm="9:00")
-    if uncovered is None:
-        assert logic.uncovered_problem(result) is None
-        assert result.graced_seeded_vols == ["ns/claim1"]
-        assert result.checked == 0
-    else:
-        assert result.uncovered == [uncovered]
-
-
-# Check 6: failed Jobs
-
-
-def _job(name, failed_at=None, failed="True"):
-    conditions = []
-    if failed_at:
-        conditions = [
-            {"type": "Failed", "status": failed, "lastTransitionTime": failed_at}
-        ]
-    metadata = {"name": name, "creationTimestamp": "2027-01-01T00:00:00Z"}
-    return {"metadata": metadata, "status": {"conditions": conditions}}
+    since = "" if hours_since_move is None else _hours_before_now(hours_since_move)
+    assert _tier(coverage, _volume(tier_since=since)).uncovered == uncovered
 
 
 @pytest.mark.parametrize(
-    "job",
+    "volumes",
     [
-        pytest.param(_job("daily-backup-1"), id="no-condition"),
-        pytest.param(
-            _job("daily-backup-1", failed_at="2027-01-15T07:00:00Z", failed="False"),
-            id="a-failed-condition-that-is-false",
-        ),
-        # Kubernetes keeps a failed Job, so without the age bound it pages forever.
-        pytest.param(
-            _job("daily-backup-1", failed_at="2027-01-10T07:00:00Z"),
-            id="a-failure-older-than-the-window",
-        ),
+        pytest.param([], id="an-empty-volume-list"),
+        pytest.param([_volume("no-backup")], id="no-volume-with-a-tier-label"),
     ],
 )
-def test_failed_jobs_is_clean_when_nothing_failed_lately(job):
-    assert logic.check_failed_jobs([job], [], {}, NOW - 24 * HOUR, 24) is None
-
-
-def test_failed_jobs_is_flagged_within_the_window():
-    problem = logic.check_failed_jobs(
-        [_job("daily-backup-29775090", failed_at="2027-01-15T07:00:00Z")],
-        [],
-        {},
-        NOW - 24 * HOUR,
-        24,
-    )
-    assert problem == (
-        2,
-        "backup job(s) that failed in the last 24h: daily-backup-29775090",
-    )
-
-
-def _failed_backup_job(recurring_job):
-    job = _job(f"{recurring_job}-1", failed_at="2027-01-15T06:00:00Z")
-    job["metadata"]["labels"] = {"recurring-job.longhorn.io": recurring_job}
-    return job
-
-
-def test_failed_jobs_is_clean_once_every_volume_of_the_job_has_a_newer_backup():
-    backups_after = [
-        _completed("2027-01-15T07:00:00Z"),
-        _completed("2027-01-15T07:00:00Z", vol="pvc-2"),
-    ]
-    assert (
-        logic.check_failed_jobs(
-            [_failed_backup_job("daily-backup")],
-            backups_after,
-            {"daily-backup": ["pvc-1", "pvc-2"]},
-            NOW - 24 * HOUR,
-            24,
-        )
-        is None
-    )
-
-
-@pytest.mark.parametrize(
-    ("recurring_job", "volumes_by_job"),
-    [
-        pytest.param(
-            "daily-backup",
-            {"daily-backup": ["pvc-1", "pvc-2"]},
-            id="one-volume-has-only-an-older-backup",
-        ),
-        pytest.param("daily-backup", {"daily-backup": []}, id="a-job-with-no-volume"),
-        pytest.param("trim", {"daily-backup": ["pvc-1"]}, id="a-job-with-no-mapping"),
-    ],
-)
-def test_failed_jobs_is_flagged_without_a_newer_backup(recurring_job, volumes_by_job):
-    backup_items = [
-        _completed("2027-01-15T07:00:00Z"),
-        _completed("2027-01-15T05:00:00Z", vol="pvc-2"),
-    ]
-    assert (
-        logic.check_failed_jobs(
-            [_failed_backup_job(recurring_job)],
-            backup_items,
-            volumes_by_job,
-            NOW - 24 * HOUR,
-            24,
-        )
-        is not None
+def test_coverage_is_flagged_when_no_volume_is_in_a_backup_tier(volumes):
+    result = logic.TierResult()
+    for tier in logic.backup_tiers(30 * HOUR, 198 * HOUR):
+        logic.check_tier(result, tier, volumes, [], set(), NOW)
+    assert logic.uncovered_problem(result) == (
+        1,
+        "no volume is in a backup tier, so no backup is checked",
     )
 
 
@@ -342,7 +281,6 @@ def _verdict(problems: list[tuple[int, str]], **overrides) -> tuple[str, str, st
     quiet = {
         "backup_targets": ["default"],
         "disarmed_targets": [],
-        "age_s": 0,
         "checked": 0,
         "suppressed": 0,
         "graced_new": 0,
