@@ -11,8 +11,6 @@
 #   /etc/logrotate.d/acct (acct), /etc/audit/auditd.conf (auditd);
 # - unowned, so the line arm: /boot/firmware/config.txt, /etc/locale.gen (written by locales'
 #   postinst) and /etc/hosts (the latter is in pi-resolver);
-# - owned and not a conffile: /usr/bin/log2ram (log2ram). It takes the homelab copy below.
-#   No path needs a divert.
 # - /etc/default/earlyoom (earlyoom, a conffile) becomes a drop-in for earlyoom.service that
 #   clears EnvironmentFile= and sets EARLYOOM_ARGS.
 #
@@ -24,11 +22,6 @@
 # live: a zram restart swapoffs onto the SD swapfile and half-fails (see
 # docs/hosts/pi-host-tuning-record.md).
 #
-# log2ram and the watchdog daemon are retired: the package installs neither, and a drop-in keeps a
-# host that still has one from starting it again. Nothing here restarts log2ram.service live, because
-# that unmounts /var/log under whatever is writing to it, so the unit carries `policy: manual`. Its
-# last stop, at a shutdown, syncs the logs to the card with the patched script below.
-#
 # What the package does not carry, and why:
 #
 # - The package installs zram-tools and earlyoom through `depends:`, from Ubuntu's archive.
@@ -36,35 +29,19 @@
 #   no ~/.gitconfig.
 # - The debloat purge (Open vSwitch, snapd, fwupd, appstream) and rsyslog's and wpa_supplicant's
 #   mask are one-time state. They persist on the live Pi, and step 4 of hosts/bootstrap-host.sh
-#   carries them for a rebuild. Step 4 also removes rsyslog's text logs. Audit
-#   rotations need no step, because auditd's cap below is in place before a rebuilt Pi has any
-#   to spare.
+#   carries them for a rebuild. Step 4 also removes rsyslog's text logs.
 depends:
   - zram-tools
   - earlyoom
   - locales
-units:
-  log2ram.service: {policy: manual}
 enable:
   homelab-kernel-upgrade.timer: timers.target
 files:
-  # The script sits at /usr/lib/homelab/log2ram because the log2ram package owns /usr/bin/log2ram,
-  # and dpkg refuses a package that ships an owned path. An upgrade of log2ram does not touch this
-  # copy, so a new upstream version needs a new vendored file and a re-diff. The copy writes every
-  # hole in a journald archive to the SD card as zeros, which 60-homelab-pi.conf bounds.
-  # DECIDED: the patched copy drops `--sparse`, never `--inplace` and never USE_RSYNC=false.
-  # `--sparse` with `--inplace` leaves stale bytes where a file holds NULs, which corrupts rotated
-  # .gz files. Without `--inplace` a sync writes a full temp copy; the `cp` fallback never deletes.
-  - {src: templates/log2ram, dst: /usr/lib/homelab/log2ram, mode: "0755"}
-  - {src: units/log2ram-dropin.conf, dst: /usr/lib/systemd/system/log2ram.service.d/50-homelab.conf}
   - {src: units/earlyoom-dropin.conf, dst: /usr/lib/systemd/system/earlyoom.service.d/50-homelab.conf}
-  - {src: units/log2ram-daily-dropin.conf, dst: /usr/lib/systemd/system/log2ram-daily.service.d/50-homelab.conf}
-  - {src: units/watchdog-dropin.conf, dst: /usr/lib/systemd/system/watchdog.service.d/50-homelab.conf}
   - {src: templates/60-homelab-pi.conf, dst: /etc/systemd/journald.conf.d/60-homelab-pi.conf, activate: "try-restart:systemd-journald.service"}
   - {src: templates/apt-daily-quiet-hour.conf, dst: /usr/lib/systemd/system/apt-daily.timer.d/50-homelab.conf}
   - {src: templates/apt-daily-upgrade-quiet-hour.conf, dst: /usr/lib/systemd/system/apt-daily-upgrade.timer.d/50-homelab.conf}
   - {src: units/apt-daily-upgrade-dropin.conf, dst: /usr/lib/systemd/system/apt-daily-upgrade.service.d/50-homelab.conf}
-  - {src: templates/logrotate-hourly.conf, dst: /usr/lib/systemd/system/logrotate.timer.d/50-homelab.conf}
   - {src: templates/needrestart-homelab.conf, dst: /etc/needrestart/conf.d/50-homelab.conf}
   - {src: templates/apt-archives.conf, dst: /etc/apt/apt.conf.d/60homelab-pi-archives}
   # Kernel packages install on Sunday, never in the weekly unattended upgrade. The drop-in sorts
@@ -88,24 +65,19 @@ lines:
   - {path: /etc/default/zramswap, line: "ALGO=zstd", regexp: '^#?ALGO=', activate: reboot}
   # The anchor matches only the UTF-8 line, not `# en_US ISO-8859-1` or `# en_US.ISO-8859-15`.
   - {path: /etc/locale.gen, line: "en_US.UTF-8 UTF-8", regexp: '^#?\s*en_US\.UTF-8 UTF-8\s*$', activate: locale-gen}
-  # acct keeps pacct, an uncompressed pacct.0 and N-1 gzipped generations. The packaged lines are
-  # tab-indented, and a regexp that missed one would append its line after the stanza's `}`.
-  - {path: /etc/logrotate.d/acct, line: "\trotate 3", regexp: '^\s*rotate\s'}
-  # `size` replaces `daily`. logrotate's state file is on the card and pacct is in the tmpfs, so a
-  # reset that restores the tmpfs undoes a rotation the state file still records. A size check
-  # reads only the file; the hourly logrotate.timer drop-in runs it.
-  - {path: /etc/logrotate.d/acct, line: "\tsize 10M", regexp: '^\s*(daily|size)\b'}
-  # auditd reports CanReload=no, so the action is a restart.
-  - {path: /etc/audit/auditd.conf, line: "max_log_file = 4", regexp: '^max_log_file\s*=', activate: "try-restart:auditd.service"}
-  - {path: /etc/audit/auditd.conf, line: "num_logs = 3", regexp: '^num_logs\s*=', activate: "try-restart:auditd.service"}
-  # auditd's free-space thresholds, in MB of the 128 MB tmpfs. The packaged 75 and 50 are sized
-  # for a disk: the tmpfs has under 73 MB free and can fall to 13 MB,
-  # and a write below admin_space_left under the packaged SUSPEND stops all logging until auditd
-  # restarts. ROTATE drops the oldest log file instead. auditd refuses to start unless
-  # admin_space_left is the smaller of the two. docs/hosts/pi-host-tuning-record.md has the measurement.
-  - {path: /etc/audit/auditd.conf, line: "space_left = 10", regexp: '^space_left\s*=', activate: "try-restart:auditd.service"}
-  - {path: /etc/audit/auditd.conf, line: "admin_space_left = 5", regexp: '^admin_space_left\s*=', activate: "try-restart:auditd.service"}
-  - {path: /etc/audit/auditd.conf, line: "admin_space_left_action = ROTATE", regexp: '^admin_space_left_action\s*=', activate: "try-restart:auditd.service"}
+  # The packages' own values, put back over the ones that fitted /var/log in 128 MB of RAM. The line
+  # arm never restores a line, so dropping these entries first would have left the small limits.
+  # acct's lines are tab-indented, and a regexp that missed one would append its line after the
+  # stanza's `}`.
+  - {path: /etc/logrotate.d/acct, line: "\trotate 30", regexp: '^\s*rotate\s'}
+  - {path: /etc/logrotate.d/acct, line: "\tdaily", regexp: '^\s*(daily|size)\b'}
+  # auditd reports CanReload=no, so the action is a restart. auditd refuses to start unless
+  # admin_space_left is the smaller of the two thresholds.
+  - {path: /etc/audit/auditd.conf, line: "max_log_file = 8", regexp: '^max_log_file\s*=', activate: "try-restart:auditd.service"}
+  - {path: /etc/audit/auditd.conf, line: "num_logs = 5", regexp: '^num_logs\s*=', activate: "try-restart:auditd.service"}
+  - {path: /etc/audit/auditd.conf, line: "space_left = 75", regexp: '^space_left\s*=', activate: "try-restart:auditd.service"}
+  - {path: /etc/audit/auditd.conf, line: "admin_space_left = 50", regexp: '^admin_space_left\s*=', activate: "try-restart:auditd.service"}
+  - {path: /etc/audit/auditd.conf, line: "admin_space_left_action = SUSPEND", regexp: '^admin_space_left_action\s*=', activate: "try-restart:auditd.service"}
   # ubuntu-server depends on update-notifier-common, so the package stays and its conffile loses
   # both hooks.
   - {path: /etc/apt/apt.conf.d/99update-notifier, line: "// DPkg::Post-Invoke hook removed by homelab-daniel-pi0: it ran apt-check", regexp: '^\s*(//\s*)?DPkg::Post-Invoke\b'}

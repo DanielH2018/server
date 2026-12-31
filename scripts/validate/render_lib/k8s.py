@@ -103,7 +103,7 @@ def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int,
         schema-check clean, or a ConfigMap script a linter flags.
     """
     from renderer.renderer_lib.cluster import RenderError, render_tag
-    from renderer.shadow_diff import stub_vars
+    from renderer.template_filters.secret_stubs import stub_vars
 
     entries = k8s_entries()
     stubs = stub_vars()

@@ -2,7 +2,7 @@
 
 from lib.guard_jinja_env import ansible_bool
 from renderer.builders import workload
-from renderer.builders.payload import role_scripts
+from renderer.builders.payload import opaque_secret, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.builders.route_copies import origin_pull_ca_secret
 from renderer.renderer_lib.digest_job import (
@@ -56,9 +56,9 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def precheck(ctx: Context) -> dict[str, list[Manifest]]:
     """`traefik-precheck`: refuse a bouncer key the CrowdSec LAPI rejects, before Traefik rolls.
 
-    A rotation that lands while a bouncer row is named exactly `k8straefik` leaves the LAPI
-    holding the old key's hash, until the hourly bouncer prune removes the row. The new pod's startupProbe catches that through AppSec's 401, but traefik rolls
-    `Recreate`, so by then no old pod serves. `traefik` depends on `traefik-precheck`, which
+    The LAPI accepts only a key some bouncer row holds, and the engine adds that row at its
+    start. The new pod's startupProbe catches a missing one through AppSec's 401, but traefik
+    rolls `Recreate`, so by then no old pod serves. `traefik` depends on `traefik-precheck`, which
     copies traefik's edges, `crowdsec` among them. So the Job runs once the LAPI is Ready, and
     while it fails, Flux holds `traefik` and the old pod keeps serving.
 
@@ -77,13 +77,7 @@ def precheck(ctx: Context) -> dict[str, list[Manifest]]:
     if not ansible_bool(ctx["traefik_k8s_bouncer_key_precheck"]):
         return {"bouncer-key.yaml": []}
     namespace = ctx["k8s_namespace"]
-    secret = {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {"name": name, "namespace": namespace},
-        "type": "Opaque",
-        "stringData": {"lapi_key": ctx["crowdsec_k8s_bouncer_api_key"]},
-    }
+    secret = opaque_secret(ctx, name, {"lapi_key": ctx["crowdsec_k8s_bouncer_api_key"]})
     lapi = (
         f"http://crowdsec.{namespace}.svc.cluster.local:{ctx['crowdsec_k8s_lapi_port']}"
     )

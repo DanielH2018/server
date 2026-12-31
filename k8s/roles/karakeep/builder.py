@@ -147,36 +147,7 @@ def csp_middleware(ctx: Context, name: str, policy: dict[str, str]) -> Manifest:
 
 def _secret_env(name: str, key: str | None = None) -> Manifest:
     """An env variable read from the role's `karakeep` Secret, whose key is `name` by default."""
-    return {
-        "name": name,
-        "valueFrom": {"secretKeyRef": {"name": "karakeep", "key": key or name}},
-    }
-
-
-def _resources(ctx: Context, part: str) -> Manifest:
-    """The resources of one container, from the `karakeep_k8s_<part>*` defaults."""
-    return workload.container_resources(
-        *(
-            ctx[f"karakeep_k8s_{part}{quantity}"]
-            for quantity in ("cpu_limit", "mem_limit", "cpu_request", "mem_request")
-        )
-    )
-
-
-def _http_probes(get: Manifest, ready_after: int, live_after: int) -> Manifest:
-    """A container's readiness and liveness probes, both an HTTP GET of `get`."""
-    return {
-        "readinessProbe": {
-            "httpGet": get,
-            "initialDelaySeconds": ready_after,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": get,
-            "initialDelaySeconds": live_after,
-            "periodSeconds": 30,
-        },
-    }
+    return workload.secret_env(name, "karakeep", key or name)
 
 
 def _wait_container(ctx: Context, name: str, script: str) -> Manifest:
@@ -199,33 +170,29 @@ def _deployment(
     ctx: Context,
     name: str,
     strategy: str,
-    labels: Manifest,
     container: Manifest,
     volumes: list[Manifest],
     init: Manifest | None = None,
+    labels: Manifest | None = None,
 ) -> Manifest:
     """One of the role's three Deployments, each a single container on daniel-server."""
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
-        "spec": {
+    return workload.deployment(
+        ctx,
+        name,
+        {
             **workload.spec_shell(strategy),
             "progressDeadlineSeconds": int(ROLLOUT_TIMEOUT.removesuffix("s")),
             "replicas": 1,
-            "selector": {"matchLabels": {"app": name}},
-            "template": {
-                "metadata": {"labels": {"app": name, **labels}},
-                "spec": {
-                    **workload.pod_shell("homelab-standard"),
-                    **({"initContainers": [init]} if init else {}),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": volumes,
-                },
-            },
         },
-    }
+        {
+            **workload.pod_shell("homelab-standard"),
+            **({"initContainers": [init]} if init else {}),
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": volumes,
+        },
+        labels=labels,
+    )
 
 
 def _cronjob(
@@ -278,7 +245,6 @@ def _cronjob(
         deadline=deadline_seconds,
         ttl=ttl_seconds,
         starting_deadline=600,
-        labels={"netpol-baseline": "enforced"},
         job_labels=False,
         time_zone=ctx["tz"],
         # A run recomputes its list, so the second one only finishes the first.
@@ -318,7 +284,8 @@ def time_tagger_cronjob(ctx: Context) -> Manifest:
         "karakeep-tagger",
         configmap="karakeep-time-tagger",
         command=["python3", "/script/karakeep_time_tagger.py"],
-        resources=_resources(ctx, "tagger_"),
+        # cpu 1 is deliberate: tag bursts CFS-throttle at 0.5.
+        resources=workload.container_resources("1", "512Mi", "50m", "64Mi"),
         schedule=ctx["karakeep_k8s_tagger_schedule"],
         deadline_seconds=ctx["karakeep_k8s_tagger_deadline_seconds"],
         ttl_seconds=ctx["karakeep_k8s_tagger_job_ttl_seconds"],
@@ -351,21 +318,22 @@ def chrome_deployment(ctx: Context) -> Manifest:
             # fails.
             {"name": "chrome-fontconfig-cache", "mountPath": "/var/cache/fontconfig"},
         ],
-        **_http_probes(version, ready_after=15, live_after=60),
-        "resources": _resources(ctx, "chrome_"),
+        **workload.probes({"httpGet": version}),
+        # Headless Chrome spikes, so a generous cap.
+        "resources": workload.container_resources("2", "2048Mi", "100m", "640Mi"),
     }
     return _deployment(
         ctx,
         "karakeep-chrome",
         "RollingUpdate",
-        # Exempt from the baseline, which would admit every port and expose unauthenticated
-        # DevTools on 9222. The role's own fence admits app=karakeep alone.
-        {"netpol-baseline-exempt": "true"},
         container,
         [
             {"name": "chrome-tmp", "emptyDir": {}},
             {"name": "chrome-fontconfig-cache", "emptyDir": {}},
         ],
+        # Exempt from the baseline, which would admit every port and expose unauthenticated
+        # DevTools on 9222. The role's own fence admits app=karakeep alone.
+        labels={"netpol-baseline-exempt": "true"},
     )
 
 
@@ -396,8 +364,8 @@ def meilisearch_deployment(ctx: Context) -> Manifest:
             {"name": "meilisearch-data", "mountPath": "/meili_data"},
             {"name": "meilisearch-tmp", "mountPath": "/tmp"},
         ],
-        **_http_probes(health, ready_after=10, live_after=60),
-        "resources": _resources(ctx, "meili_"),
+        **workload.probes({"httpGet": health}),
+        "resources": workload.container_resources("1", "1024Mi", "100m", "832Mi"),
     }
     return _deployment(
         ctx,
@@ -405,11 +373,10 @@ def meilisearch_deployment(ctx: Context) -> Manifest:
         # A ReadWriteOnce claim: a rolling update would
         # deadlock on the volume.
         "Recreate",
-        {"netpol-baseline": "enforced"},
         container,
         # Starts empty and is never seeded. Rebuild it with Reindex All Bookmarks.
         [
-            {"name": "meilisearch-data", "persistentVolumeClaim": {"claimName": claim}},
+            workload.claim_volume("meilisearch-data", claim),
             # On disk, not Memory: an index build's spill files would count against the
             # memory limit.
             {"name": "meilisearch-tmp", "emptyDir": {}},
@@ -493,8 +460,8 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "karakeep-run", "mountPath": "/run"},
             {"name": "karakeep-tmp", "mountPath": "/tmp"},
         ],
-        **_http_probes(root, ready_after=20, live_after=90),
-        "resources": _resources(ctx, ""),
+        **workload.probes({"httpGet": root}),
+        "resources": workload.container_resources("2", "2048Mi", "100m", "960Mi"),
     }
     return _deployment(
         ctx,
@@ -502,13 +469,9 @@ def deployment(ctx: Context) -> Manifest:
         # A ReadWriteOnce claim: a rolling update would deadlock on the
         # volume.
         "Recreate",
-        {"netpol-baseline": "enforced"},
         container,
         [
-            {
-                "name": "karakeep-data",
-                "persistentVolumeClaim": {"claimName": ctx["karakeep_k8s_claim"]},
-            },
+            workload.claim_volume("karakeep-data"),
             # A Memory emptyDir: root lacks DAC_OVERRIDE on the node-owned image
             # directory. It counts against the memory limit.
             {

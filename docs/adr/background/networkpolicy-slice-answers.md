@@ -6,10 +6,10 @@ rules work.
 
 ## Find every caller first
 
-- **A sidecar carries its pod's identity.** Authelia's `crowdsec-agent` sidecar reaches CrowdSec as
-  `app: authelia`. A policy that did not admit that label crash-looped the sidecar, which made the
-  pod unready. That broke SSO on every protected route for about 17 minutes while the Authelia
-  container stayed healthy. `crowdsec_k8s_sidecar_agents` in
+- **A sidecar carries its pod's identity.** A `crowdsec-agent` sidecar that sat beside Authelia
+  reached CrowdSec as `app: authelia`. A policy that did not admit that label crash-looped the
+  sidecar, which made the pod unready. That broke SSO on every protected route for about 17 minutes
+  while the Authelia container stayed healthy. `crowdsec_k8s_sidecar_agents` in
   `k8s/vars.yml` lists the pods that carry one.
 - **Search the workload's own role too.** A search that skips the callee's role misses init
   containers and sibling workloads. A denied init container wedges the new pod in `Init` while the
@@ -67,7 +67,7 @@ connection fails as if the fence worked.
 ## Order of a deploy
 
 **Workloads roll first, and the policies apply last.** A per-workload policy alone does not admit
-Traefik. `K8S_APPLIES_LAST` in `scripts/renderer/template_filters/toposort.py` makes
+Traefik. `K8S_APPLIES_LAST` in `scripts/renderer/renderer_lib/ordering.py` makes
 `netpol-baseline` depend on every other tag. A revision whose workload change fails its `wait`
 therefore never applies the policies.
 

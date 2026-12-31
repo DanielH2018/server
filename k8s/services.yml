@@ -1,8 +1,8 @@
 ---
 # The k3s services, one entry per deploy tag. A service's description is its role's CLAUDE.md.
 #
-# List order is only the toposort's tiebreak. scripts/renderer/template_filters/toposort.py
-# derives the CRD, authelia and applies-last edges; any other constraint is `depends_on:`.
+# List order sets no deploy order. scripts/renderer/renderer_lib/ordering.py derives the
+# traefik, authelia and applies-last edges; any other constraint is `depends_on:`.
 #
 # public_route: false renders a routed entry's .local. name alone, for home network use. An
 #   entry without it also answers on the public domain.
@@ -38,7 +38,6 @@ containers_list:
       - job: crowdsec-jobs
         port: 9182
     netpol_from:  # the LAPI; the baseline admits traefik, on this port and on AppSec's
-      - authelia  # its crowdsec-agent sidecar; refused, every sign-in route goes down
       - crowdsec-verify
       - traefik-precheck  # holds `traefik` until it reaches the LAPI
   - name: cluster-base
@@ -257,6 +256,7 @@ containers_list:
     hostname: "livesync"
     probe: false  # blackbox-extra's http_401 target covers it
     port: 5984
+    depends_on: [traefik]  # traefik's file provider holds its route
     # A bare `Host(livesync…)` router added beside traefik's livesync-gate-secret would bypass
     # the token gate.
     auth_exempt: >-
@@ -376,6 +376,7 @@ containers_list:
     metrics:
       - job: pihole
         port: 9617
+        drop: pihole_top_(queries|ads)  # no reader
 
   - name: ical-proxy
     port: 5000

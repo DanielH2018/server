@@ -1,5 +1,5 @@
 # Reconcile, which every host package ships. The script lives in hosts/lib/ beside the updater
-# that starts it, with the reconcile_lib package it imports (the activation step, the four arms
+# that starts it, with the reconcile_lib package it imports (the activation step, the three arms
 # and the metrics). The package installs beside the script, because python3 puts the script's
 # directory first on sys.path. The units are here: reconcile's own, the oneshot it waits behind
 # for apt to release the dpkg lock, and the boot oneshot that rewrites its metrics file.
@@ -11,7 +11,6 @@ files:
   - {lib: reconcile_lib/__init__.py, dst: /usr/lib/homelab/reconcile_lib/__init__.py}
   - {lib: reconcile_lib/activate.py, dst: /usr/lib/homelab/reconcile_lib/activate.py}
   - {lib: reconcile_lib/common.py, dst: /usr/lib/homelab/reconcile_lib/common.py}
-  - {lib: reconcile_lib/libvirt.py, dst: /usr/lib/homelab/reconcile_lib/libvirt.py}
   - {lib: reconcile_lib/lines.py, dst: /usr/lib/homelab/reconcile_lib/lines.py}
   - {lib: reconcile_lib/textfile.py, dst: /usr/lib/homelab/reconcile_lib/textfile.py}
   - {lib: reconcile_lib/ufw.py, dst: /usr/lib/homelab/reconcile_lib/ufw.py}

@@ -11,7 +11,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from _k8s_render import rendered_role_docs
 from renderer.renderer_lib.cluster import render_tag
-from renderer.shadow_diff import stub_vars
+from renderer.template_filters.secret_stubs import stub_vars
 
 ROLE = "qbittorrent"
 MOUNT = "/mullvad"

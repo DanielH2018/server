@@ -52,17 +52,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "METRICS_PORT", "value": str(port)},
         ],
         "ports": [{"containerPort": port}],
-        "livenessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 45,
-            "periodSeconds": 30,
-            "failureThreshold": 3,
-        },
-        "readinessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
+        **workload.probes({"httpGet": health}),
         "volumeMounts": [
             {"name": "valheim-stats-data", "mountPath": "/data"},
             {"name": "valheim-stats-script", "mountPath": "/app", "readOnly": True},
@@ -72,50 +62,36 @@ def deployment(ctx: Context) -> Manifest:
             cpu_limit="500m", mem_limit="128Mi", cpu_request="50m", mem_request="32Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "valheim-stats", "namespace": namespace},
-        "spec": {
-            # A ReadWriteOnce claim: two pods cannot both mount /data during a rolling
-            # update. The aggregation state is also in-process.
-            **workload.spec_shell("Recreate"),
-            # No `replicas`. deploy.local's Games panel starts and stops this exporter with
-            # the valheim server (ADR-0033), because it tails a console that only exists
-            # while the server runs.
-            "selector": {"matchLabels": {"app": "valheim-stats"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "valheim-stats", "netpol-baseline": "enforced"}
+    return workload.deployment(
+        ctx,
+        "valheim-stats",
+        # A ReadWriteOnce claim: two pods cannot both mount /data during a rolling
+        # update. The aggregation state is also in-process.
+        # No `replicas`. deploy.local's Games panel starts and stops this exporter with
+        # the valheim server (ADR-0033), because it tails a console that only exists
+        # while the server runs.
+        workload.spec_shell("Recreate"),
+        {
+            # fsGroup, because nothing was seeded into this claim. An empty
+            # Longhorn volume mounts root:root, so the first sqlite3.connect()
+            # fails with "unable to open database file" and the pod crash-loops.
+            # fsGroup makes the kubelet chown the volume to this group at mount.
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=ctx["puid"],
+                run_as_group=ctx["pgid"],
+                fs_group=ctx["pgid"],
+                non_root=True,
+            ),
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [
+                workload.claim_volume("valheim-stats-data"),
+                {
+                    "name": "valheim-stats-script",
+                    "configMap": {"name": "valheim-stats-script"},
                 },
-                "spec": {
-                    # fsGroup, because nothing was seeded into this claim. An empty
-                    # Longhorn volume mounts root:root, so the first sqlite3.connect()
-                    # fails with "unable to open database file" and the pod crash-loops.
-                    # fsGroup makes the kubelet chown the volume to this group at mount.
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=ctx["puid"],
-                        run_as_group=ctx["pgid"],
-                        fs_group=ctx["pgid"],
-                        non_root=True,
-                    ),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "valheim-stats-data",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["game_stats_valheim_claim"]
-                            },
-                        },
-                        {
-                            "name": "valheim-stats-script",
-                            "configMap": {"name": "valheim-stats-script"},
-                        },
-                        {"name": "valheim-stats-tmp", "emptyDir": {}},
-                    ],
-                },
-            },
+                {"name": "valheim-stats-tmp", "emptyDir": {}},
+            ],
         },
-    }
+    )

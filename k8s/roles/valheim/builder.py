@@ -94,12 +94,7 @@ def deployment(ctx: Context) -> Manifest:
             # Off the backed-up claim: zips share no bytes, so each weekly backup re-uploads
             # them. A sibling of the SteamCMD install: steamcmd only touches server/.
             {"name": "BACKUPS_DIRECTORY", "value": "/opt/valheim/backups"},
-            {
-                "name": "SERVER_PASS",
-                "valueFrom": {
-                    "secretKeyRef": {"name": "valheim-env", "key": "SERVER_PASS"}
-                },
-            },
+            workload.secret_env("SERVER_PASS", "valheim-env", "SERVER_PASS"),
         ],
         # SYS_NICE: Steam raises its thread priority at startup. SETGID: the container's cron
         # calls initgroups(), which needs it even as root; without it every cron job fails
@@ -120,57 +115,35 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
             "failureThreshold": 4,
         },
+        # Needs headroom, not a tight cap: the server simulates the whole world in RAM.
         "resources": workload.container_resources(
-            cpu_limit=ctx["valheim_k8s_cpu_limit"],
-            mem_limit=ctx["valheim_k8s_mem_limit"],
-            cpu_request=ctx["valheim_k8s_cpu_request"],
-            mem_request=ctx["valheim_k8s_mem_request"],
+            cpu_limit="6", mem_limit="9216Mi", cpu_request="750m", mem_request="3712Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "valheim", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # Recreate: RWO claims deadlock a rolling update, and two servers must never
-            # write one world.
+    return workload.deployment(
+        ctx,
+        "valheim",
+        # Recreate: RWO claims deadlock a rolling update, and two servers must never
+        # write one world.
+        # No `replicas`: deploy.local's Games panel owns the count (ADR-0033), and Flux
+        # would reset it.
+        {
             **workload.spec_shell("Recreate"),
-            # No `replicas`: deploy.local's Games panel owns the count (ADR-0033), and Flux
-            # would reset it.
             "progressDeadlineSeconds": int(ROLLOUT_TIMEOUT.removesuffix("s")),
-            "selector": {"matchLabels": {"app": "valheim"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "valheim", "netpol-baseline": "enforced"}
-                },
-                "spec": {
-                    # Pinned to the node that holds the hostIP: elsewhere the pod is healthy
-                    # and its ports answer nobody.
-                    "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
-                    **workload.pod_shell("homelab-standard"),
-                    **(
-                        {"initContainers": [mods_init(ctx)]}
-                        if ctx["valheim_k8s_mods"]
-                        else {}
-                    ),
-                    "containers": [server],
-                    # Room for the shutdown save instead of SIGKILL at the default 30s.
-                    "terminationGracePeriodSeconds": 120,
-                    "volumes": [
-                        {
-                            "name": "valheim-config",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["valheim_k8s_claim"]
-                            },
-                        },
-                        {
-                            "name": "valheim-server",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["valheim_k8s_server_claim"]
-                            },
-                        },
-                    ],
-                },
-            },
         },
-    }
+        {
+            # Pinned to the node that holds the hostIP: elsewhere the pod is healthy
+            # and its ports answer nobody.
+            "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
+            **workload.pod_shell("homelab-standard"),
+            **({"initContainers": [mods_init(ctx)]} if ctx["valheim_k8s_mods"] else {}),
+            "containers": [server],
+            # Room for the shutdown save instead of SIGKILL at the default 30s.
+            "terminationGracePeriodSeconds": 120,
+            "volumes": [
+                workload.claim_volume("valheim-config"),
+                workload.claim_volume("valheim-server"),
+            ],
+        },
+        labels={"netpol-baseline": "enforced"},
+    )

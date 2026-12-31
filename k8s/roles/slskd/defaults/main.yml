@@ -5,11 +5,6 @@ slskd_k8s_soularr_image: ghcr.io/mrusse/soularr:1.2.4@sha256:4757a63ceed7a47b195
 k8s_autodeploy: false
 k8s_autodeploy_reason: "VPN-gated pod — a bump that breaks the WireGuard sidecar or slskd's start fails the tunnel gate and holds every promotion; it lands by hand through land.sh, as qbittorrent's does"
 
-# slskd's app dir, which holds its transfer history.
-slskd_k8s_claim: slskd-config
-slskd_k8s_storage_class: longhorn-nobackup
-slskd_k8s_size: 2Gi
-
 # Minutes slskd keeps a finished search; each one stores every file every peer returned, so an
 # unbounded history fills the claim.
 slskd_k8s_search_retention_minutes: 1440
@@ -43,20 +38,12 @@ slskd_k8s_soularr_interval: "1800"
 # accepts 24-bit studio files.
 slskd_k8s_soularr_filetypes: "mp3 320,flac 16/44.1,flac 16/48"
 
-slskd_k8s_cpu_limit: "1"
-slskd_k8s_mem_limit: 1536Mi
-slskd_k8s_cpu_request: "100m"
-slskd_k8s_mem_request: 192Mi
-slskd_k8s_soularr_cpu_limit: "500m"
-slskd_k8s_soularr_mem_limit: 512Mi
-slskd_k8s_soularr_cpu_request: "20m"
-slskd_k8s_soularr_mem_request: 64Mi
-
 k8s_claims:
-  - name: "{{ slskd_k8s_claim }}"
-    storage_class: "{{ slskd_k8s_storage_class }}"
+  # slskd's app dir, which holds its transfer history.
+  - name: slskd-config
+    storage_class: longhorn-nobackup
     no_backup_reason: transfer history, nothing hard to rebuild
-    size: "{{ slskd_k8s_size }}"
+    size: 2Gi
   # The sidecar's mod cache (scripts/renderer/builders/wireguard.py), a few MB.
   - name: slskd-modcache
     storage_class: longhorn-nobackup

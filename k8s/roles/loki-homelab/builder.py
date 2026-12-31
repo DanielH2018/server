@@ -7,6 +7,8 @@ from renderer.builders.role import Context, Manifest
 # The positions volume, at the same path on the host and in the container.
 ALLOY_STORAGE = "/var/lib/alloy-positions"
 
+MEM_LIMIT_MIB = 2048
+
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
@@ -85,14 +87,13 @@ def push_route(ctx: Context) -> Manifest:
 
 def deployment(ctx: Context) -> Manifest:
     ready = {"path": "/ready", "port": 3100}
-    mem_limit_mib = ctx["loki_homelab_mem_limit_mib"]
     container = {
         "name": "loki",
         "image": ctx["k8s_loki_image"],
         "imagePullPolicy": "IfNotPresent",
         "args": ["-config.file=/etc/loki/loki.yaml"],
         "securityContext": workload.hardened_security_context(non_root=True),
-        "env": [workload.go_heap_cap(mem_limit_mib)],
+        "env": [workload.go_heap_cap(MEM_LIMIT_MIB)],
         "ports": [{"name": "http", "containerPort": 3100}],
         "volumeMounts": [
             {"name": "loki-homelab-config", "mountPath": "/etc/loki"},
@@ -105,66 +106,42 @@ def deployment(ctx: Context) -> Manifest:
             },
             {"name": "loki-homelab-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "httpGet": ready,
-            "initialDelaySeconds": 10,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": ready,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": ready}),
         "resources": workload.container_resources(
-            cpu_limit=ctx["loki_homelab_cpu_limit"],
-            mem_limit=f"{mem_limit_mib}Mi",
-            cpu_request=ctx["loki_homelab_cpu_request"],
-            mem_request=ctx["loki_homelab_mem_request"],
+            cpu_limit="2",
+            mem_limit=f"{MEM_LIMIT_MIB}Mi",
+            cpu_request="100m",
+            mem_request="576Mi",
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "loki-homelab", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # An RWO claim: a rolling update deadlocks on the volume.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "loki-homelab"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "loki-homelab", "netpol-baseline": "enforced"}
+    return workload.deployment(
+        ctx,
+        "loki-homelab",
+        # An RWO claim: a rolling update deadlocks on the volume.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=10001,
+                run_as_group=10001,
+                fs_group=10001,
+            ),
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [
+                {
+                    "name": "loki-homelab-config",
+                    "configMap": {"name": "loki-homelab-config"},
                 },
-                "spec": {
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=10001,
-                        run_as_group=10001,
-                        fs_group=10001,
-                    ),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "loki-homelab-config",
-                            "configMap": {"name": "loki-homelab-config"},
-                        },
-                        {
-                            "name": "loki-homelab-rules",
-                            "configMap": {"name": "loki-homelab-rules"},
-                        },
-                        {
-                            "name": "loki-homelab-data",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["loki_homelab_claim"]
-                            },
-                        },
-                        {"name": "loki-homelab-tmp", "emptyDir": {}},
-                    ],
+                {
+                    "name": "loki-homelab-rules",
+                    "configMap": {"name": "loki-homelab-rules"},
                 },
-            },
+                workload.claim_volume("loki-homelab-data"),
+                {"name": "loki-homelab-tmp", "emptyDir": {}},
+            ],
         },
-    }
+    )
 
 
 def alloy(ctx: Context) -> list[Manifest]:
@@ -200,17 +177,7 @@ def alloy(ctx: Context) -> list[Manifest]:
             }
         ],
         "ports": [{"name": "http-metrics", "containerPort": 12345}],
-        "readinessProbe": {
-            "httpGet": ready,
-            "initialDelaySeconds": 10,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": ready,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-            "failureThreshold": 10,
-        },
+        **workload.probes({"httpGet": ready}, live_timing={"failureThreshold": 10}),
         # Root with no capability, so it reads by ownership: its own files as their owner, and
         # syslog and auth.log, 640 syslog:adm, through the pod's adm group.
         "securityContext": {
@@ -257,7 +224,7 @@ def alloy(ctx: Context) -> list[Manifest]:
                     "metadata": {
                         # netpol-baseline's loki-homelab policy and the observability
                         # Prometheus job match `app: alloy`.
-                        "labels": {"app": "alloy", "netpol-baseline": "enforced"}
+                        "labels": {"app": "alloy"}
                     },
                     "spec": {
                         **workload.pod_shell(

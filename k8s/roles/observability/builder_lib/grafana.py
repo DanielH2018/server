@@ -1,11 +1,11 @@
 """observability's Grafana: the server, its dashboard ConfigMaps and its Postgres datasources."""
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import payload, role_file
+from renderer.builders.payload import opaque_secret, payload, role_file
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.grafana_dashboards import grafana_deploy_annotated
 
-from .common import _block, _checksum, _config, _configmap, _metadata, _probe, _workload
+from .common import _config, _configmap, _workload
 
 
 def dashboards(ctx: Context) -> list[Manifest]:
@@ -61,13 +61,12 @@ def postgres_datasource(ctx: Context, name: str) -> Manifest:
     (scripts/renderer/builders/postgres.py:callers_networkpolicy).
     """
     template = f"config/{POSTGRES_DATASOURCES[name]}"
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": _metadata(ctx, f"grafana-{name}-datasource"),
-        "type": "Opaque",
-        "stringData": {f"{name}.yaml": payload(ctx, template)},
-    }
+    return opaque_secret(
+        ctx,
+        f"grafana-{name}-datasource",
+        {f"{name}.yaml": payload(ctx, template)},
+        namespace=ctx["k8s_observability_namespace"],
+    )
 
 
 def grafana(ctx: Context) -> list[Manifest]:
@@ -86,10 +85,7 @@ def grafana(ctx: Context) -> list[Manifest]:
         return {"name": name, "value": value}
 
     def secret_env(name: str, key: str) -> Manifest:
-        return {
-            "name": name,
-            "valueFrom": {"secretKeyRef": {"name": "grafana-admin", "key": key}},
-        }
+        return workload.secret_env(name, "grafana-admin", key)
 
     def oauth(name: str, value: str) -> Manifest:
         return env(f"GF_AUTH_GENERIC_OAUTH_{name}", value)
@@ -203,9 +199,9 @@ def grafana(ctx: Context) -> list[Manifest]:
             data,
             tmp,
         ],
-        "readinessProbe": _probe("/api/health", 3000, 20, 10),
-        "livenessProbe": _probe(
-            "/api/health", 3000, 30, 30, timeoutSeconds=5, failureThreshold=6
+        **workload.probes(
+            {"httpGet": {"path": "/api/health", "port": 3000}},
+            live_timing={"failureThreshold": 6},
         ),
         # 2Gi: a browser opening four dashboards OOMKills at 512Mi and at 1Gi, exit 137
         # with a clean log.
@@ -266,17 +262,10 @@ def grafana(ctx: Context) -> list[Manifest]:
                 }
                 for folder in folders
             ),
-            {
-                "name": "grafana-data",
-                "persistentVolumeClaim": {"claimName": "grafana-data"},
-            },
+            workload.claim_volume("grafana-data", "grafana-data"),
             {"name": "grafana-tmp", "emptyDir": {}},
         ],
     }
-    checksum = _checksum(
-        f"  datasources.yaml: |\n{_block(datasources)}"
-        f"  dashboards.yaml: |\n{_block(providers)}"
-    )
     return [
         _configmap(
             ctx,
@@ -284,9 +273,7 @@ def grafana(ctx: Context) -> list[Manifest]:
             {"datasources.yaml": datasources, "dashboards.yaml": providers},
         ),
         # Recreate: an RWO claim on one node leaves a rolling update's new pod Pending.
-        _workload(
-            ctx, "Deployment", "grafana", pod, strategy="Recreate", annotations=checksum
-        ),
+        _workload(ctx, "Deployment", "grafana", pod, strategy="Recreate"),
         edge.service(
             ctx,
             "grafana",

@@ -202,6 +202,10 @@ def test_prepare_fills_the_seed_with_the_hosts_keys_and_builds_the_iso(tmp_path)
     called = calls.read_text()
     assert "-volid cidata" in called
     assert "net-destroy default" in called
+    # A guest's interface names the filter, so a run without it must stop before the network exists.
+    order = ["nwfilter-define", "net-define", "net-autostart staging --disable"]
+    places = [called.index(verb) for verb in order]
+    assert places == sorted(places), called
 
 
 def test_prepare_refuses_a_base_image_that_differs_from_the_pin(tmp_path):
@@ -302,6 +306,14 @@ def test_every_path_the_scripts_read_is_a_path_the_package_installs():
             "hypervisor_suc_rehearsal_guest_script_path",
             "hypervisor_bootstrap_drill_guest_script_path",
         )
-    } | {f"{share}/user-data.in", f"{share}/meta-data"}
+    } | {
+        f"{share}/{name}"
+        for name in (
+            "user-data.in",
+            "meta-data",
+            "staging-nwfilter.xml",
+            "staging-network.xml",
+        )
+    }
     assert wanted <= set(package.files), wanted - set(package.files)
     assert v["hypervisor_etcd_drill_s3_env"] in package.links

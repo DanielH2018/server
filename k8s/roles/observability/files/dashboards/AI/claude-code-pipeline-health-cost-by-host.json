@@ -79,6 +79,8 @@
             "mode": "fixed"
           },
           "decimals": 2,
+          "displayName": "${__data.fields.node}",
+          "min": 0,
           "unit": "currencyUSD"
         },
         "overrides": []
@@ -157,7 +159,22 @@
           "options": {
             "excludeByName": {
               "Time": true
+            },
+            "renameByName": {
+              "Value #A": "Cost"
             }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "desc": true,
+                "field": "Cost"
+              }
+            ]
           }
         }
       ],

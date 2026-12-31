@@ -18,17 +18,15 @@ k8s_autodeploy_snapshot_pvcs: [jellyfin-config]
 # longhorn-nobackup: re-scanning a library rebuilds the metadata but loses watch state, user
 # accounts and API keys.
 jellyfin_k8s_claim: jellyfin-config
+
 # `longhorn`, backed up: excluding it leaves one frozen restore point, and nothing shows whether
 # incrementals drive B2's TRANSACTION cap (B2 Reachable is the readout).
-jellyfin_k8s_storage_class: longhorn
 # 8Gi: Jellyfin's startup check needs 2GiB free in data/; 8Gi is a multiple of 16MiB, so a Longhorn
 # expansion is real.
-jellyfin_k8s_size: 8Gi
-
 k8s_claims:
   - name: "{{ jellyfin_k8s_claim }}"
-    storage_class: "{{ jellyfin_k8s_storage_class }}"
-    size: "{{ jellyfin_k8s_size }}"
+    storage_class: longhorn
+    size: 8Gi
 
 # READ-ONLY, and mounted TWICE — see builder.py. Not a tidy-up target.
 jellyfin_k8s_media_claim: media-data
@@ -79,9 +77,3 @@ jellyfin_k8s_introskipper_sha256: "a898f2e451a5421e02d09efb9c11d7fe3226ea1226052
 # the sweep removes it.
 # `auth_exempt` on a PUBLIC route means local accounts only (no OIDC, no 2FA); gating it breaks
 # native clients.
-
-jellyfin_k8s_cpu_limit: "4"
-jellyfin_k8s_mem_limit: 4096Mi
-jellyfin_k8s_cpu_request: "250m"
-# The working set peaks at 1.85-2.8GiB. The scheduler places the pod by this request.
-jellyfin_k8s_mem_request: 2Gi

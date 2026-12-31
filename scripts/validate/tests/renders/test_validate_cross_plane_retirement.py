@@ -17,7 +17,6 @@ from validate import render_diff_gates as gate
 
 ROLES = ("pihole",)
 ROLE = "k8s/roles/pihole"
-DEFERRED = "pihole-deferred"
 
 
 def _rewrite_deferred_files(tree: Path, statement: str) -> None:
@@ -35,7 +34,7 @@ def _rewrite_deferred_files(tree: Path, statement: str) -> None:
 def head_snapshot(tmp_path_factory) -> gate.Snapshot:
     tree = tmp_path_factory.mktemp("head")
     extract("HEAD", tree, gate.RENDER_TREES, repo=REPO)
-    return gate.snapshot(tree, ROLES)
+    return gate.snapshot(tree, tree / "out", ROLES)
 
 
 def test_an_emptied_deferred_file_keeps_the_kustomization_and_drops_every_object(
@@ -43,8 +42,9 @@ def test_an_emptied_deferred_file_keeps_the_kustomization_and_drops_every_object
 ):
     extract("HEAD", tmp_path, gate.RENDER_TREES, repo=REPO)
     _rewrite_deferred_files(tmp_path, "files = {name: [] for name in files}")
-    head = gate.snapshot(tmp_path, ROLES)
-    assert head.deferred[DEFERRED].keys() == head_snapshot.deferred[DEFERRED].keys()
+    head = gate.snapshot(tmp_path, tmp_path / "out", ROLES)
+    # `<tag>-deferred` depends on `<tag>`, so the edge is there while its Kustomization is.
+    assert ROLES[0] in head.deps[ROLES[0]]
     before, after = head_snapshot.objects[ROLES[0]], head.objects[ROLES[0]]
     # A renamed verify Job is no loss, and the gate does not count it.
     lost = {i for i in set(before) - set(after) if not i.startswith("Job/")}

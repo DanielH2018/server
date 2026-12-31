@@ -59,23 +59,7 @@ valheim_k8s_mods:
 k8s_autodeploy: false
 k8s_autodeploy_reason: "two reasons: (1) probe-less — no readinessProbe at all; (2) migrating state — Recreate + RWO PVC holding worlds"
 
-# /config is the irreplaceable half (world, lists, prefs): backed up.
-valheim_k8s_claim: valheim-config
-valheim_k8s_size: 5Gi
-valheim_k8s_storage_class: longhorn
-# Hourly zips go to the nobackup claim, so this claim carries only the world and the lists.
-
-# /opt/valheim is the SteamCMD install, which is entirely re-downloadable, so it takes no backup.
-# A real PVC rather than an emptyDir: the image re-runs steamcmd on every start, and an emptyDir
-# would turn each pod recreate into a full download instead of a delta check.
-#
-# DECIDED: 20Gi, not the 10Gi it was until 2026-09-17, because the volume holds THREE copies
-# of the install at rest and a FOURTH during every game update. A full volume fails the update
-# and the hourly world zip.
-valheim_k8s_server_claim: valheim-server
 valheim_k8s_server_size: 20Gi
-# nobackup: every byte here is re-downloadable from Steam, and B2 is the scarce resource.
-valheim_k8s_server_storage_class: longhorn-nobackup
 
 # Server identity
 # The name stays stable so returning players' saved entries keep matching. The password lives
@@ -95,18 +79,21 @@ valheim_k8s_admin_ids: "76561198091839404"
 # Applied at launch, not stored in the world: edit and redeploy, either direction.
 valheim_k8s_server_args: "-modifier portals casual"
 
-# Needs headroom, not a tight cap: the server simulates the whole world in RAM.
-valheim_k8s_cpu_limit: "6"
-valheim_k8s_mem_limit: 9216Mi
-valheim_k8s_cpu_request: "750m"
-valheim_k8s_mem_request: 3712Mi
-
 k8s_claims:
-  - name: "{{ valheim_k8s_claim }}"
-    storage_class: "{{ valheim_k8s_storage_class }}"
-    size: "{{ valheim_k8s_size }}"
-  - name: "{{ valheim_k8s_server_claim }}"
-    storage_class: "{{ valheim_k8s_server_storage_class }}"
+  # /config is the irreplaceable half (world, lists, prefs): backed up. The hourly zips go to the
+  # other claim, so this one carries no copies of the world.
+  - name: valheim-config
+    storage_class: longhorn
+    size: 5Gi
+  # /opt/valheim is the SteamCMD install, which is entirely re-downloadable, so it takes no backup.
+  # A real PVC rather than an emptyDir: the image re-runs steamcmd on every start, and an emptyDir
+  # would turn each pod recreate into a full download instead of a delta check.
+  #
+  # DECIDED: 20Gi, not the 10Gi it was until 2026-09-17, because the volume holds THREE copies
+  # of the install at rest and a FOURTH during every game update. A full volume fails the update
+  # and the hourly world zip.
+  - name: valheim-server
+    storage_class: longhorn-nobackup
     no_backup_reason: the dedicated server install, re-downloadable from Steam
     size: "{{ valheim_k8s_server_size }}"
 

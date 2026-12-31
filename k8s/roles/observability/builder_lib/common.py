@@ -1,7 +1,5 @@
-"""The shapes observability's workloads share: metadata, ConfigMaps, checksums and doors."""
+"""The shapes observability's workloads share: metadata, ConfigMaps and doors."""
 
-import hashlib
-import textwrap
 from collections.abc import Sequence
 
 from renderer.builders import edge, workload
@@ -26,30 +24,12 @@ def _configmap(ctx: Context, name: str, data: dict[str, str]) -> Manifest:
     }
 
 
-def _block(text: str) -> str:
-    """`text` as the body of a `|` block scalar under a ConfigMap `data` key."""
-    return textwrap.indent(text, "    ")
-
-
-def _checksum(body: str) -> Manifest:
-    """The pod template annotation that rolls one workload when its own ConfigMap changes.
-
-    See this role's CLAUDE.md, `## One config change, one restart`.
-
-    Args:
-        body: The ConfigMap's `data` as YAML text: each key's `_block`, under its own key
-            line when the ConfigMap holds more than one key.
-    """
-    return {"checksum/config": hashlib.sha1(body.encode()).hexdigest()}
-
-
 def _workload(
     ctx: Context,
     kind: str,
     name: str,
     pod: Manifest,
     strategy: str | None = None,
-    annotations: Manifest | None = None,
 ) -> Manifest:
     """A single-replica Deployment, or a DaemonSet when `strategy` is None."""
     return {
@@ -61,23 +41,11 @@ def _workload(
             "selector": {"matchLabels": {"app": name}},
             "template": {
                 "metadata": {
-                    **({"annotations": annotations} if annotations else {}),
-                    "labels": {"app": name, "netpol-baseline": "enforced"},
+                    "labels": {"app": name},
                 },
                 "spec": pod,
             },
         },
-    }
-
-
-def _probe(
-    path: str, port: int | str, delay: int, period: int, **more: int
-) -> Manifest:
-    return {
-        "httpGet": {"path": path, "port": port},
-        "initialDelaySeconds": delay,
-        "periodSeconds": period,
-        **more,
     }
 
 

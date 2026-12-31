@@ -196,6 +196,46 @@ def go_heap_cap(mem_limit_mib: int) -> Manifest:
     return {"name": "GOMEMLIMIT", "value": f"{mem_limit_mib * 3 // 4}MiB"}
 
 
+def probes(
+    ready: Manifest,
+    live: Manifest | None = None,
+    startup: Manifest | None = None,
+    start_seconds: int = 300,
+    timeout: int = 5,
+    live_timing: Mapping[str, int] | None = None,
+) -> Manifest:
+    """A container's three health checks, which make it Ready seconds after it first answers.
+
+    The startup check asks every 2 seconds and holds the other two back until it passes, so no
+    check needs a delay that guesses how long the app takes.
+
+    Args:
+        ready: What admits traffic: a probe handler, such as `{"httpGet": {...}}`.
+        live: What a restart would fix, `ready` when None.
+        startup: What tells that the process is up, `ready` when None. A `ready` that waits on
+            another service needs one, because a startup check that fails for `start_seconds`
+            restarts the container.
+        start_seconds: How long the app may take to start.
+        timeout: The seconds each answer may take.
+        live_timing: Liveness fields that differ, such as `{"failureThreshold": 10}`.
+    """
+    return {
+        "startupProbe": {
+            **(startup or ready),
+            "periodSeconds": 2,
+            "timeoutSeconds": timeout,
+            "failureThreshold": start_seconds // 2,
+        },
+        "readinessProbe": {**ready, "periodSeconds": 10, "timeoutSeconds": timeout},
+        "livenessProbe": {
+            **(live or ready),
+            "periodSeconds": 30,
+            "timeoutSeconds": timeout,
+            **(live_timing or {}),
+        },
+    }
+
+
 def container_resources(
     cpu_limit: object,
     mem_limit: object,
@@ -284,7 +324,10 @@ def lsio_env(ctx: Context) -> list[Manifest]:
 
 
 # Takes (image path, volume) pairs as its arguments.
-_SEED_SCRIPT = 'while [ "$#" -gt 0 ]; do cp -R "$1/." "/seed/$2/"; shift 2; done'
+_SEED_SCRIPT = (
+    'while [ "$#" -gt 0 ]; do [ -e "/seed/$2/.seeded" ] || '
+    '{ cp -R "$1/." "/seed/$2/"; sync; touch "/seed/$2/.seeded"; }; shift 2; done'
+)
 
 
 def seed_from_image_init(
@@ -298,6 +341,10 @@ def seed_from_image_init(
 
     It runs as the estate uid: an emptyDir is world-writable, so every tree it copies must be
     world-readable in the image. The app's own init can then chown the copies.
+
+    After a node crash the same pod runs its init containers again, over copies the app has
+    chowned or replaced. A finished copy leaves `.seeded` in its volume, and a volume that
+    holds it is not copied again. The `sync` puts the files on disk before the marker.
 
     Args:
         ctx: The role's render context, for `puid` and `pgid`.
@@ -329,3 +376,40 @@ def secret_env(name: str, secret: str, key: str) -> Manifest:
     The pod spec then carries a reference, so `kubectl describe pod` never shows the value.
     """
     return {"name": name, "valueFrom": {"secretKeyRef": {"name": secret, "key": key}}}
+
+
+def deployment(
+    ctx: Context,
+    name: str,
+    spec: Manifest,
+    pod: Manifest,
+    labels: Mapping[str, str] | None = None,
+) -> Manifest:
+    """The Deployment `name` in the workload namespace, whose pods carry `app: <name>`.
+
+    Args:
+        ctx: The role's render context.
+        name: The object's name and the pod's `app` label, which the selector, the Service and
+            every NetworkPolicy match.
+        spec: A `spec_shell` splat and `replicas`, which a game server leaves out (ADR-0033).
+        pod: The pod `spec`: a `pod_shell` splat, `containers` and `volumes`.
+        labels: The pod labels beside `app`.
+    """
+    return {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
+        "spec": {
+            **spec,
+            "selector": {"matchLabels": {"app": name}},
+            "template": {
+                "metadata": {"labels": {"app": name, **(labels or {})}},
+                "spec": pod,
+            },
+        },
+    }
+
+
+def claim_volume(name: str, claim: str | None = None) -> Manifest:
+    """The pod volume `name` over the PersistentVolumeClaim `claim`, `name` when None."""
+    return {"name": name, "persistentVolumeClaim": {"claimName": claim or name}}

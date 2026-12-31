@@ -219,21 +219,17 @@ def _instance(
             {"name": f"{name}-run", "mountPath": "/var/run/postgresql"},
             {"name": f"{name}-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            **(gated if restore_gated else ready),
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            **ready,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-            "failureThreshold": 5,
-        },
+        # A restore outlasts any start budget, so only readiness waits for it.
+        **workload.probes(
+            gated if restore_gated else ready,
+            live=ready,
+            startup=ready,
+            live_timing={"failureThreshold": 5},
+        ),
         "resources": resources,
     }
     volumes = [
-        {"name": f"{name}-data", "persistentVolumeClaim": {"claimName": claim}},
+        workload.claim_volume(f"{name}-data", claim),
         {"name": init, "configMap": {"name": init}},
         {"name": f"{name}-run", "emptyDir": {}},
         {"name": f"{name}-tmp", "emptyDir": {}},
@@ -245,26 +241,18 @@ def _instance(
         fs_group=uid,
         non_root=True,
     )
-    deployment = {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # One RWO claim and one writer: a rolling update would deadlock on the volume.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": name}},
-            "template": {
-                "metadata": {"labels": {"app": name, "netpol-baseline": "enforced"}},
-                "spec": {
-                    **shell,
-                    **workload.node_affinity_preference(node),
-                    "containers": [container],
-                    "volumes": volumes,
-                },
-            },
+    deployment = workload.deployment(
+        ctx,
+        name,
+        # One RWO claim and one writer: a rolling update would deadlock on the volume.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            **shell,
+            **workload.node_affinity_preference(node),
+            "containers": [container],
+            "volumes": volumes,
         },
-    }
+    )
     service = edge.service(ctx, name, PORT, port_name="postgres")
     return [configmap, service, deployment]
 

@@ -1,7 +1,7 @@
 # traefik — the cluster ingress edge
 
-Traefik terminates TLS. Every routed k8s role depends on it
-(`tests/deploy/test_k8s_toposort.py::test_the_derived_traefik_edge_agrees_with_the_render`),
+Traefik terminates TLS. Every k8s role that renders a Traefik object depends on it
+(`scripts/renderer/tests/bundle/test_renderer_bundle_ordering.py::test_a_tag_that_renders_a_traefik_object_waits_on_traefik`),
 and through it on the `traefik-crds` tag (`k8s/roles/traefik-crds/`) that holds the
 IngressRoute/Middleware CRDs those roles' manifests use.
 
@@ -69,7 +69,8 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
 - **Do not break the live pod to see a failed load — it is measured**, in that page's section on
   a wrong mount.
 - **A change to the bouncer's settings rolls Traefik**, through the `checksum/bouncer` pod
-  annotation (`builder_lib/middlewares.py:bouncer_checksum`). The plugin starts its poll once per
+  annotation (`builder_lib/middlewares.py:bouncer_checksum`). The settings are
+  `traefik_k8s_bouncer_settings`, which `crowdsec-verify` also digests. The plugin starts its poll once per
   process, so a Middleware edit alone leaves the old settings in force.
 - **`cloudflare-realip` is written in this repo** (`files/cloudflare-realip/`), and gated with
   the bouncer so the startupProbe covers it.
@@ -123,9 +124,9 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   which is the only path Traefik's in-cluster client reads. The
   `a-shared-pod-automounts-no-named-token` row of
   `tests/k8s/rendered_properties/_workload_property_rows.py` fails when the pod automounts it.
-- **The `access-log-rotate` sidecar replaces two values in the lines it prints**: the id after
-  `/api/webhook/` and an `access_token` parameter. `tail` feeds an `awk` filter through the named
-  pipe `access.log.pipe` in the log volume, and the loop restarts both when either ends. The log
-  file keeps the full line, because the CrowdSec agent reads it there.
+- **The `access-log-rotate` sidecar replaces credentials in the lines it prints**, by the same
+  rules as the log collector (`k8s/roles/loki-homelab/docs/loki-homelab-pipelines.md`). `tail` feeds
+  an `awk` filter through the named pipe `access.log.pipe` in the log volume, and the loop restarts
+  both when either ends. The log file keeps the full line, because the CrowdSec agent reads it there.
   `tests/services/traefik/test_traefik_access_log_rotate_stops.py` runs the script with BusyBox's
   tools.

@@ -20,8 +20,6 @@ NOT_AUTOMERGED = {
     "home-assistant": "its restart belongs at night, so the Renovate agent lands the bump",
     "homelab-mcp": "a python base, which the python lockstep rule holds for a hand merge",
     "ical-proxy": "a python base, which the python lockstep rule holds for a hand merge",
-    "lidarr": "a develop channel, whose migrated database does not downgrade",
-    "sonarr": "a develop channel, whose migrated database does not downgrade",
 }
 
 _DOCKERFILE = re.compile(r"^k8s/roles/(?P<role>[^/]+)/templates/Dockerfile[^/]*\.j2$")
@@ -63,22 +61,6 @@ def test_an_auto_deploying_built_image_automerges_unless_named() -> None:
 
 
 def test_a_built_image_no_dockerfile_rule_reaches_is_flagged() -> None:
-    rules = [r for r in _PACKAGE_RULES if r.get("matchManagers") != ["dockerfile"]]
-    assert "radarr" in _not_automerged(_base_pins(), rules)
-
-
-def test_an_automerged_base_image_waits_for_no_release_age() -> None:
-    """lscr.io dates no release, so a minimum age would hold the PR forever."""
-    pins = _base_pins()
-    for role in set(pins) - set(NOT_AUTOMERGED):
-        for path, image in pins[role]:
-            for update in UPDATE_TYPES:
-                age = _resolve_setting(
-                    "minimumReleaseAge",
-                    image,
-                    path,
-                    update,
-                    "docker",
-                    manager="dockerfile",
-                )
-                assert age is None, (role, update, age)
+    path = "k8s/roles/unlisted/templates/Dockerfile.j2"
+    pins = {"unlisted": [(path, "lscr.io/linuxserver/unlisted")]}
+    assert _not_automerged(pins, _PACKAGE_RULES) == {"unlisted"}

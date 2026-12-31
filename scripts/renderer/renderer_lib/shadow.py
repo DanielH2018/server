@@ -1,30 +1,16 @@
-"""Hash a render tree and count its stub tokens: the library behind `shadow_diff.py digest`.
+"""Hash a render tree: the library behind `shadow_diff.py digest`.
 
-- `digest_lines` hashes each directory under `cluster/`, and the whole tree. R1's
-  determinism tests write the same lines with `digest_line` and `directory_digests`.
-- `stub_tokens` counts each stub token in a file, for the bundle gates.
+`digest_lines` hashes each directory under `cluster/`, and the whole tree. R1's determinism
+tests write the same lines with `digest_line` and `directory_digests`.
 
 `docs/deploy/homelab-render.md` is the operator's page.
 """
 
-import base64
-import binascii
 import hashlib
 import os
-import re
-from collections import Counter
-from collections.abc import Iterable
 from pathlib import Path
 
-
-import yaml
-
-from lib import yaml_fast
-from lib.json_types import as_object
-
 CLUSTER = "cluster"
-# A stub token, as `homelab_secret_stub` builds it.
-STUB_TOKEN = re.compile(r"stub-[a-z0-9-]+")
 
 
 class TreeRefused(ValueError):
@@ -33,37 +19,6 @@ class TreeRefused(ValueError):
 
 def _files_under(directory: Path) -> list[Path]:
     return sorted(p for p in directory.rglob("*") if p.is_file())
-
-
-def _secret_data_values(text: str) -> Iterable[str]:
-    """The decoded `data` values of each `kind: Secret` document in `text`.
-
-    A file that does not parse, or a value that is not base64, yields nothing; its raw text is
-    still searched.
-    """
-    try:
-        docs = list(yaml_fast.safe_load_all(text))
-    except yaml.YAMLError:
-        return
-    for doc in docs:
-        if not isinstance(doc, dict) or doc.get("kind") != "Secret":
-            continue
-        for value in as_object(doc.get("data") or {}, "data").values():
-            try:
-                yield base64.b64decode(str(value), validate=True).decode(
-                    "utf-8", errors="replace"
-                )
-            except binascii.Error, ValueError:
-                continue
-
-
-def stub_tokens(data: bytes) -> Counter[str]:
-    """How often each stub token occurs in a file, with its Secret documents' `data` decoded."""
-    text = data.decode("utf-8", errors="replace")
-    tokens = Counter(STUB_TOKEN.findall(text))
-    for value in _secret_data_values(text):
-        tokens.update(STUB_TOKEN.findall(value))
-    return tokens
 
 
 def files_digest(base: Path) -> str:

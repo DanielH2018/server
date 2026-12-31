@@ -1,7 +1,7 @@
 """`promote.py check-bundle`'s census: the bundle's `flux/` holds exactly what its inputs allow.
 
 The render-bundle action runs it on `out/` before gitleaks and before any push, so a refusal publishes
-nothing and `prod` stays where it was. `report` runs the source, host and no-stub gates of
+nothing and `prod` stays where it was. `report` runs the source and host gates of
 `bundle_gates.py` beside it. Contract C3 *Publish census* defines the census:
 
 - `flux/` holds `kustomization.yaml` plus one `<name>.yaml` for each published tag and each
@@ -448,8 +448,7 @@ def report(
         )
         return FAILED
     print(
-        f"check-bundle: the census, the member census and the source, host and no-stub "
-        f"gates pass: "
+        "check-bundle: the census, the member census and the source and host gates pass: "
         f"{len(published)} published tags "
         f"({', '.join(published) or 'none'}), {len(SHARED_KINDS)} shared kinds"
     )

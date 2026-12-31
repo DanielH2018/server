@@ -30,7 +30,7 @@ That appends the `containers_list` entry and writes `builder.py`, whose `manifes
 returns the role's Deployment and the Service and routes of its entry
 (`docs/adr/0046-python-builders-render-the-cluster-manifests.md`). The role has no `tasks/`
 and no manifest template. Beside the builder go a `defaults/main.yml` holding the image pin,
-Renovate stance, resources and uid, and a `CLAUDE.md`. It then runs the role-glance generator
+Renovate stance and uid, and a `CLAUDE.md`. It then runs the role-glance generator
 over the new doc. Its output renders clean through `prek run --all-files` with no hand edits
 (`scripts/dev/tests/repo_tools/test_new_k8s_service.py::test_the_builder_writes_each_shared_default_the_entry_earns`).
 The script refuses an `--image` that lacks a tag or a digest, because the
@@ -100,9 +100,9 @@ give the role its own NetworkPolicy and add the workload to
 `netpol_baseline_exempt_workloads`; `tests/k8s/edge/test_netpol_baseline_labels.py` holds the two
 equal.
 
-**The pod-spec shell comes from two shared shapes, which the scaffolder already calls.** A
-Deployment spreads `workload.spec_shell(strategy)` into `spec` and
-`workload.pod_shell(priority_class, …)` into `spec.template.spec`; a DaemonSet calls
+**A Deployment is one `workload.deployment` call, which the scaffolder already writes.** It
+spreads `workload.spec_shell(strategy)` into its `spec` argument and
+`workload.pod_shell(priority_class, …)` into its `pod` argument; a DaemonSet calls
 `pod_shell` only. Both required arguments are decisions, and their docstrings in
 `scripts/renderer/builders/workload.py` say what each one costs: `strategy` is `Recreate` (a
 downtime gap every deploy) exactly when the Deployment mounts a ReadWriteOnce claim, and
@@ -111,7 +111,9 @@ downtime gap every deploy) exactly when the Deployment mounts a ReadWriteOnce cl
 the tiers in `k8s/roles/cluster-base/builder.py:priority_classes`. The pod-level
 `securityContext` goes through `pod_shell`'s `run_as_user`/`fs_group`/`non_root` arguments.
 The container-level `securityContext` is `workload.hardened_security_context`, and the
-container's resources are `workload.container_resources`. The rows of
+container's resources are `workload.container_resources`. A claim's volume is
+`workload.claim_volume`, a Secret is `payload.opaque_secret`, and an env entry that reads one is
+`workload.secret_env`. The rows of
 `tests/repo/_builder_shape_rows.py` refuse a field these shapes own written out by hand.
 
 **Name every `volumes[].name` for the workload or component that owns it** — `sonarr-config`,
@@ -163,16 +165,16 @@ The scaffolder appends the entry to `containers_list` in
 `k8s/services.yml`, at the end
 of the list but ahead of netpol-baseline. **The entry is born owned by Flux**, because Flux
 applies every k8s entry, and no `owner` key marks it. netpol-baseline is ordered after every other entry, because it
-is in `K8S_APPLIES_LAST`. Otherwise, where in the list doesn't matter: the renderer toposorts
-on `build_k8s_dep_map` / `toposort_containers` (`scripts/renderer/template_filters/toposort.py`), and
-three edges are derived automatically —
+is in `K8S_APPLIES_LAST`. Otherwise, where in the list doesn't matter: Flux applies each
+service after the ones it depends on, and the renderer derives three edges
+(`scripts/renderer/renderer_lib/ordering.py`) —
 
-- a routed entry — one carrying a `hostname` — gets an edge onto `traefik`, as does a role
-  whose own templates render a Traefik CRD without declaring a host,
+- a role that renders a `traefik.io/` object, such as its IngressRoute, gets an edge onto
+  `traefik`,
 - a gated entry, one with a `hostname` and no `auth_exempt`, gets one onto `authelia`, and
 - each `K8S_APPLIES_LAST` role gets one onto the new entry.
 
-If the new entry needs an ordering constraint no template carries — crowdsec before traefik,
+If the new entry needs any other ordering constraint — crowdsec before traefik,
 sonarr and radarr before configarr, dri-device-plugin before jellyfin — declare it
 with `depends_on: [<name>]` on the entry rather than moving it in the list.
 
@@ -191,9 +193,11 @@ rules. A gated entry without a tier fails `validate/render_lib/k8s.py`
 and the deploy. Pick `two_factor` for anything that acts on a stolen password alone (a shell,
 a deploy trigger, a volume delete) and say why in the comment above the entry.
 
-**A new role and the fence that admits it cannot share a PR.** The render-diff gate refuses
-netpol-baseline gaining a `dependsOn` edge while its render moves, and a fence may only name a pod
-label some rendered pod carries. Ship the role at 0 replicas, then start it in the fence PR.
+**A new role and the fence that admits it share a PR**, unless the role cannot get Ready without
+the fence: an init container or a Job that waits for the target. netpol-baseline applies after the
+new role is Ready, so the two would wait for each other and the promotion would roll back. In that
+case ship the role at 0 replicas, then start it in the fence PR. A fence may only name a pod label
+some rendered pod carries, so it cannot land first.
 
 ## 3. Secrets
 

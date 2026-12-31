@@ -1348,16 +1348,15 @@ A host package declares firewall rules in a `ufw:` key, and reconcile keeps them
   which took host DNS and k3s down. A run that finds the loopback rule missing fails, and the
   repair is `sudo ufw reload`.
 
-## The users, libvirt and line arms
+## The users and line arms
 
-Three more arms keep state that `dpkg` does not hold. A manifest that declares nothing for an
+Two more arms keep state that `dpkg` does not hold. A manifest that declares nothing for an
 arm, and never has, makes the arm run no command. `scripts/renderer/renderer_lib/host_arms.py`
 has the keys a component writes, and each module in `hosts/lib/reconcile_lib/` has its own rules.
 
 | Arm | A component declares | A fault holds the host | Drift never holds it |
 |---|---|---|---|
 | `users` | `users:` with a fixed uid per user | a declared uid that differs from the live uid, a user still missing after `systemd-sysusers` | a user the floor kept |
-| `libvirt` | `libvirt:` networks and network filters | a failed define | a removal that libvirt refuses |
 | `lines` | `lines:` line or block edits | an edit of an owned file that is not a conffile | none |
 
 - **To change a file another package owns, use the first of these that fits:** a drop-in

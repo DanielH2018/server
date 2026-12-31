@@ -52,20 +52,9 @@ home_assistant_script_files:
   - lighting.yaml
   - wake-and-sleep.yaml
 
-# The working set peaks near 1.2 GiB, so 2Gi leaves room for recorder growth. Don't trim the recorder
-# further to buy headroom; purge_keep_days is already 7.
-home_assistant_k8s_cpu_limit: "1"
-home_assistant_k8s_mem_limit: 2Gi
-home_assistant_k8s_cpu_request: "100m"
-home_assistant_k8s_mem_request: 640Mi
-
-# `longhorn` (backed up): .storage carries the device/entity registries, the hardest-to-rebuild tree
-# in the homelab.
-home_assistant_k8s_claim: home-assistant-config
-home_assistant_k8s_storage_class: longhorn
-home_assistant_k8s_size: 4Gi
-
 k8s_claims:
-  - name: "{{ home_assistant_k8s_claim }}"
-    storage_class: "{{ home_assistant_k8s_storage_class }}"
-    size: "{{ home_assistant_k8s_size }}"
+  # `longhorn` (backed up): .storage carries the device/entity registries, the hardest-to-rebuild tree
+  # in the homelab.
+  - name: home-assistant-config
+    storage_class: longhorn
+    size: 4Gi

@@ -28,7 +28,6 @@ from renderer.renderer_lib.restart import (
     sops_secrets,
     stamp,
 )
-from renderer.shadow_diff import stub_file_text
 
 KEYS = ("alpha_token", "beta_token")
 SOURCE = {"alpha_token": "a" * 64, "beta_token": "b" * 64}
@@ -160,34 +159,22 @@ def _annotations(out, tag: str) -> dict[str, str | None]:
     return found
 
 
-def test_the_stub_and_placeholder_renders_of_a_flux_owned_tag_carry_the_same_value(
-    tmp_path,
-):
+def test_a_workload_that_reads_its_own_renders_secret_carries_a_restart_value(tmp_path):
     # fact: k8s/roles/cloudflare-ddns/CLAUDE.md#Notable
-    stubs = tmp_path / "stubs.yml"
-    stubs.write_text(stub_file_text())
-    sides = {}
-    for name, mode in (("placeholder", None), ("stub", stubs)):
-        out = tmp_path / name
-        code = homelab_render.cluster(out, ["cloudflare-ddns"], mode)
-        assert code == RENDER_OK
-        sides[name] = _annotations(out, "cloudflare-ddns")
-    assert sides["stub"] == sides["placeholder"]
-    assert set(sides["stub"]) == {"cloudflare-ddns"}
-    assert all(sides["stub"].values())
+    assert homelab_render.cluster(tmp_path, ["cloudflare-ddns"]) == RENDER_OK
+    found = _annotations(tmp_path, "cloudflare-ddns")
+    assert set(found) == {"cloudflare-ddns"}
+    assert all(found.values())
 
 
 # A reference a flux-owned pod may make to an object its own role does not render, as
 # (tag, kind, name), each with its reason. `checksum/restart` cannot see such an object, so a
 # change to it rolls nothing; an entry here accepts that for its pod.
 OUTSIDE_ROLE_EXEMPT: dict[tuple[str, str, str], str] = {
-    ("crowdsec", "ConfigMap", "kube-root-ca.crt"): (
-        "D5. The crowdsec-jobs sidecar's projected token volume reads the cluster CA from the "
+    ("traefik", "ConfigMap", "kube-root-ca.crt"): (
+        "D5. The traefik container's projected token volume reads the cluster CA from the "
         "ConfigMap the API server publishes in every namespace. No role renders it, and its "
         "ca.crt changes only when the cluster CA is rotated, which is a rebuild."
-    ),
-    ("traefik", "ConfigMap", "kube-root-ca.crt"): (
-        "The traefik container's projected token volume reads the cluster CA as crowdsec's does."
     ),
     ("coredns", "ConfigMap", "coredns-custom"): (
         "H1.4. An optional volume from k3s's manifest. No role renders it, none exists live "

@@ -28,8 +28,7 @@ rules:
 
   # Secret reads: --secrets-encryption does not defend an API-level read, so this is the only
   # record.
-  # It must precede the read drop and the readonly SA's drop; Metadata names the reader, never the
-  # value.
+  # It must precede the read drop; Metadata names the reader, never the value.
 {# DECIDED: every reader's Secret watch logs both ResponseStarted and ResponseComplete, with no
    identity exempt. A watch logs ResponseComplete only when it closes, so ResponseStarted is the
    only timely record that a token began streaming Secret changes. #}
@@ -50,21 +49,10 @@ rules:
   - level: None
     verbs: ["get", "list", "watch"]
 
-  # Belt-and-braces if the SA is ever widened. Keep it below the Secret-read rule: its refused
-  # Secret attempts must stay logged.
-  - level: None
-    users: ["system:serviceaccount:{{ k3s_readonly_sa_namespace }}:{{ k3s_readonly_sa_name }}"]
-    verbs: ["get", "list", "watch"]
-
-  # Kubelet and node-lease heartbeats: one write per node every few seconds, forever.
   - level: None
     users: ["system:kube-proxy", "system:apiserver"]
-  - level: None
-    userGroups: ["system:nodes"]
-    resources:
-      - group: "coordination.k8s.io"
-        resources: ["leases"]
 
+  # Heartbeats: one write per node and per controller every few seconds, forever.
   - level: None
     resources:
       - group: "coordination.k8s.io"
@@ -97,6 +85,16 @@ rules:
     resources:
       - group: "longhorn.io"
         resources: ["engines/status", "volumes/status", "instancemanagers/status", "replicas/status", "nodes/status"]
+
+  # The controllers' own bookkeeping; the Job and CronJob objects' creates and deletes stay logged.
+  - level: None
+    users:
+      - "system:serviceaccount:kube-system:cronjob-controller"
+      - "system:serviceaccount:kube-system:job-controller"
+    verbs: ["patch", "update"]
+    resources:
+      - group: "batch"
+        resources: ["cronjobs/status", "jobs/status"]
 
   # A SubjectAccessReview is never stored, so it changes no state.
   - level: None

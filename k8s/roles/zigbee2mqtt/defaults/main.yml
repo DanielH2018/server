@@ -8,22 +8,13 @@ k8s_autodeploy_reason: "state coupled outside the volume — the SLZB-06MU coord
 # applies. Declared regardless of k8s_autodeploy.
 k8s_autodeploy_snapshot_pvcs: [zigbee2mqtt-data]
 
-zigbee2mqtt_k8s_cpu_limit: "500m"
-zigbee2mqtt_k8s_mem_limit: 256Mi
-zigbee2mqtt_k8s_cpu_request: "50m"
-zigbee2mqtt_k8s_mem_request: 144Mi
-
 # The broker's Service.
 zigbee2mqtt_k8s_mqtt_broker: mosquitto
 
-# database.db, devices.yaml, coordinator_backup.json — the device pairings.
-# `longhorn` (backed up), not nobackup: this is the least regenerable smart-home state short
-# of re-pairing every device by hand.
-zigbee2mqtt_k8s_claim: zigbee2mqtt-data
-zigbee2mqtt_k8s_storage_class: longhorn
-zigbee2mqtt_k8s_size: 2Gi
-
 k8s_claims:
-  - name: "{{ zigbee2mqtt_k8s_claim }}"
-    storage_class: "{{ zigbee2mqtt_k8s_storage_class }}"
-    size: "{{ zigbee2mqtt_k8s_size }}"
+  # database.db, devices.yaml, coordinator_backup.json — the device pairings.
+  # `longhorn` (backed up), not nobackup: this is the least regenerable smart-home state short
+  # of re-pairing every device by hand.
+  - name: zigbee2mqtt-data
+    storage_class: longhorn
+    size: 2Gi

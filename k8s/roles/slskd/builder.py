@@ -79,10 +79,7 @@ def deployment(ctx: Context) -> Manifest:
     }
     tz = {"name": "TZ", "value": ctx["tz"]}
     soularr_resources = workload.container_resources(
-        cpu_limit=ctx["slskd_k8s_soularr_cpu_limit"],
-        mem_limit=ctx["slskd_k8s_soularr_mem_limit"],
-        cpu_request=ctx["slskd_k8s_soularr_cpu_request"],
-        mem_request=ctx["slskd_k8s_soularr_mem_request"],
+        cpu_limit="500m", mem_limit="512Mi", cpu_request="20m", mem_request="64Mi"
     )
     sidecar = wireguard.sidecar(ctx, "slskd", dns=ctx["slskd_k8s_mullvad_dns"])
     dirs = {
@@ -137,34 +134,26 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "slskd-tmp", "mountPath": "/tmp"},
             transfers,
         ],
-        "readinessProbe": {
-            "tcpSocket": {"port": port},
-            "initialDelaySeconds": 10,
-            "periodSeconds": 10,
-        },
         # DECIDED: liveness fails on a server connection held in Disconnecting, not on a
         # logged-out one. slskd can hang mid-disconnect, and only a restart clears it, while its
         # own reconnect handles a logged-out state.
-        "livenessProbe": {
-            "exec": {
-                "command": [
-                    "sh",
-                    "-c",
-                    f"server=$(wget -q -T 4 -O - http://127.0.0.1:{port}/api/v0/server)"
-                    ' || exit 1; case "$server" in *\'"state":"Disconnecting"\'*)'
-                    " exit 1;; esac",
-                ]
+        **workload.probes(
+            {"tcpSocket": {"port": port}},
+            live={
+                "exec": {
+                    "command": [
+                        "sh",
+                        "-c",
+                        f"server=$(wget -q -T 4 -O - http://127.0.0.1:{port}/api/v0/server)"
+                        ' || exit 1; case "$server" in *\'"state":"Disconnecting"\'*)'
+                        " exit 1;; esac",
+                    ]
+                }
             },
-            "initialDelaySeconds": 60,
-            "periodSeconds": 60,
-            "timeoutSeconds": 5,
-            "failureThreshold": 5,
-        },
+            live_timing={"periodSeconds": 60, "failureThreshold": 5},
+        ),
         "resources": workload.container_resources(
-            cpu_limit=ctx["slskd_k8s_cpu_limit"],
-            mem_limit=ctx["slskd_k8s_mem_limit"],
-            cpu_request=ctx["slskd_k8s_cpu_request"],
-            mem_request=ctx["slskd_k8s_mem_request"],
+            cpu_limit="1", mem_limit="1536Mi", cpu_request="100m", mem_request="192Mi"
         ),
     }
     soularr = {
@@ -192,56 +181,41 @@ def deployment(ctx: Context) -> Manifest:
         ],
         "resources": soularr_resources,
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "slskd", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # The config claim is ReadWriteOnce, and the VPN killswitch iptables live in
-            # the pod's netns.
+    return workload.deployment(
+        ctx,
+        "slskd",
+        # The config claim is ReadWriteOnce, and the VPN killswitch iptables live in
+        # the pod's netns.
+        {
             **workload.spec_shell("Recreate"),
             "replicas": 1,
             "progressDeadlineSeconds": int(ROLLOUT_TIMEOUT.removesuffix("s")),
-            "selector": {"matchLabels": {"app": "slskd"}},
-            "template": {
-                "metadata": {"labels": {"app": "slskd", "netpol-baseline": "enforced"}},
-                "spec": {
-                    **workload.pod_shell("homelab-standard"),
-                    **wireguard.src_valid_mark(),
-                    "initContainers": [sidecar, dirs],
-                    "containers": [slskd, soularr],
-                    "volumes": [
-                        {"name": "slskd-bundle", "emptyDir": {"sizeLimit": "256Mi"}},
-                        {"name": "slskd-tmp", "emptyDir": {"sizeLimit": "256Mi"}},
-                        {
-                            "name": "slskd-config",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["slskd_k8s_claim"]
-                            },
-                        },
-                        {
-                            "name": "media",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["slskd_k8s_media_claim"]
-                            },
-                        },
-                        *wireguard.sidecar_volumes("slskd"),
-                        {
-                            "name": "slskd-options",
-                            "configMap": {"name": "slskd-options"},
-                        },
-                        {"name": "soularr-data", "emptyDir": {}},
-                        {
-                            "name": "soularr-config",
-                            "secret": {
-                                "secretName": "slskd-soularr",
-                                # 0444, not 0400: Soularr runs as uid 1000 and configparser
-                                # silently skips an unreadable file.
-                                "defaultMode": 0o444,
-                            },
-                        },
-                    ],
-                },
-            },
         },
-    }
+        {
+            **workload.pod_shell("homelab-standard"),
+            **wireguard.src_valid_mark(),
+            "initContainers": [sidecar, dirs],
+            "containers": [slskd, soularr],
+            "volumes": [
+                {"name": "slskd-bundle", "emptyDir": {"sizeLimit": "256Mi"}},
+                {"name": "slskd-tmp", "emptyDir": {"sizeLimit": "256Mi"}},
+                workload.claim_volume("slskd-config"),
+                workload.claim_volume("media", ctx["slskd_k8s_media_claim"]),
+                *wireguard.sidecar_volumes("slskd"),
+                {
+                    "name": "slskd-options",
+                    "configMap": {"name": "slskd-options"},
+                },
+                {"name": "soularr-data", "emptyDir": {}},
+                {
+                    "name": "soularr-config",
+                    "secret": {
+                        "secretName": "slskd-soularr",
+                        # 0444, not 0400: Soularr runs as uid 1000 and configparser
+                        # silently skips an unreadable file.
+                        "defaultMode": 0o444,
+                    },
+                },
+            ],
+        },
+    )

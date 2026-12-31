@@ -34,10 +34,9 @@ Usage:
 
     python3 /jobs/home_allowlist.py
 
-It reads the ConfigMap through the sidecar's `kubectl`, as the pod's `crowdsec-jobs`
-ServiceAccount, and edits the allowlist through the sidecar's own `cscli`. Inputs from the
-environment: `HOME_IPS_CONFIGMAP` names the ConfigMap and `HOME_IPS_STALE_AFTER_S` bounds its
-age. Exit 0 means the verdict is up and exit 1 that it is down; the last stdout line says why.
+It reads the ConfigMap as files at `/home-ips`, one per field, so the pod needs no Kubernetes
+credential, and edits the allowlist through the sidecar's own `cscli`.
+`HOME_IPS_STALE_AFTER_S` in the environment bounds the lookup's age. Exit 0 means the verdict is up and exit 1 that it is down; the last stdout line says why.
 `-h` and `--help` print this text and exit 0.
 """
 
@@ -48,14 +47,14 @@ import subprocess
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 
 import crowdsec_jobs
 from home_ips_discover import WAN_UNREACHABLE
 
 ALLOWLIST = "home-ips"
-NAMESPACE = "homelab"
 CSCLI = "/tools/cscli"
-KUBECTL = "/tools/kubectl"
+LOOKUP_DIR = Path("/home-ips")
 
 
 def network(value: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network | None:
@@ -136,28 +135,22 @@ def run(argv: list[str]) -> str:
     return subprocess.run(argv, check=True, capture_output=True, text=True).stdout
 
 
+def lookup(directory: Path) -> dict[str, str]:
+    """The mounted ConfigMap's fields: a file per key, and none before the first lookup."""
+    return {
+        path.name: path.read_text() for path in directory.iterdir() if path.is_file()
+    }
+
+
 def main(
     runner: Callable[[list[str]], str] = run,
     env: Mapping[str, str] | None = None,
     now: datetime | None = None,
+    lookup_dir: Path = LOOKUP_DIR,
 ) -> int:
     environ = os.environ if env is None else env
     now = now or datetime.now(UTC)
-    configmap = json.loads(
-        runner(
-            [
-                KUBECTL,
-                "-n",
-                NAMESPACE,
-                "get",
-                "configmap",
-                environ["HOME_IPS_CONFIGMAP"],
-                "-o",
-                "json",
-            ]
-        )
-    )
-    data = configmap.get("data") or {}
+    data = lookup(lookup_dir)
     stale_after = float(environ["HOME_IPS_STALE_AFTER_S"])
     age = age_seconds(data.get("looked_up_at", ""), now)
     if age is None or age > stale_after:

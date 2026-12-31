@@ -118,58 +118,33 @@ def feed_cache_deployment(ctx: Context) -> Manifest:
             {"name": "feed-cache-nginx-run", "mountPath": "/var/run"},
             {"name": "feed-cache-nginx-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": health}),
         "resources": workload.container_resources(
-            cpu_limit=ctx["freshrss_k8s_cache_cpu_limit"],
-            mem_limit=ctx["freshrss_k8s_cache_mem_limit"],
-            cpu_request=ctx["freshrss_k8s_cache_cpu_request"],
-            mem_request=ctx["freshrss_k8s_cache_mem_request"],
+            cpu_limit="500m", mem_limit="128Mi", cpu_request="50m", mem_request="16Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "freshrss-feed-cache", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "freshrss-feed-cache"}},
-            "template": {
-                "metadata": {
-                    "labels": {
-                        "app": "freshrss-feed-cache",
-                        "netpol-baseline": "enforced",
-                    }
+    return workload.deployment(
+        ctx,
+        "freshrss-feed-cache",
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            **workload.pod_shell("homelab-standard"),
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [
+                {
+                    "name": "feed-cache-nginx-conf",
+                    "configMap": {"name": "freshrss-feed-cache"},
                 },
-                "spec": {
-                    **workload.pod_shell("homelab-standard"),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "feed-cache-nginx-conf",
-                            "configMap": {"name": "freshrss-feed-cache"},
-                        },
-                        {"name": N8N_FEEDS, "secret": {"secretName": N8N_FEEDS}},
-                        # nginx keeps client_temp and proxy_temp here, and does not start
-                        # without a writable directory for them.
-                        {"name": "feed-cache-nginx-cache", "emptyDir": {}},
-                        {"name": "feed-cache-nginx-run", "emptyDir": {}},
-                        {"name": "feed-cache-nginx-tmp", "emptyDir": {}},
-                    ],
-                },
-            },
+                {"name": N8N_FEEDS, "secret": {"secretName": N8N_FEEDS}},
+                # nginx keeps client_temp and proxy_temp here, and does not start
+                # without a writable directory for them.
+                {"name": "feed-cache-nginx-cache", "emptyDir": {}},
+                {"name": "feed-cache-nginx-run", "emptyDir": {}},
+                {"name": "feed-cache-nginx-tmp", "emptyDir": {}},
+            ],
         },
-    }
+    )
 
 
 def deployment(ctx: Context) -> Manifest:
@@ -234,75 +209,48 @@ def deployment(ctx: Context) -> Manifest:
                 "mountPath": "/config/www/freshrss/data/cache",
             },
         ],
-        "readinessProbe": {
-            "httpGet": root,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": root,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": root}),
         "resources": workload.container_resources(
-            cpu_limit=ctx["freshrss_k8s_cpu_limit"],
-            mem_limit=ctx["freshrss_k8s_mem_limit"],
-            cpu_request=ctx["freshrss_k8s_cpu_request"],
-            mem_request=ctx["freshrss_k8s_mem_request"],
+            cpu_limit="1", mem_limit="512Mi", cpu_request="100m", mem_request="64Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "freshrss", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # A ReadWriteOnce claim: a rolling update would deadlock, the new pod waiting
-            # for a volume the old one holds.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "freshrss"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "freshrss", "netpol-baseline": "enforced"}
+    return workload.deployment(
+        ctx,
+        "freshrss",
+        # A ReadWriteOnce claim: a rolling update would deadlock, the new pod waiting
+        # for a volume the old one holds.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            # No fsGroup: this LSIO image chowns /config to abc on startup.
+            **workload.pod_shell("homelab-standard"),
+            **workload.node_affinity_preference("daniel-server"),
+            "initContainers": [
+                workload.seed_from_image_init(
+                    ctx,
+                    "seed-app-www",
+                    ctx["freshrss_k8s_image"],
+                    {APP_WWW: "/app/www"},
+                ),
+                config_check,
+            ],
+            "containers": [container],
+            "volumes": [
+                workload.claim_volume("freshrss-config"),
+                {"name": "freshrss-app-cache", "emptyDir": {}},
+                {"name": APP_WWW, "emptyDir": {}},
+                # Memory because s6 expects a tmpfs at /run; it counts against the
+                # memory limit. kubelet makes it root-owned, which keeps the LSIO init
+                # out of its non-root mode.
+                {
+                    "name": RUN,
+                    "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
                 },
-                "spec": {
-                    # No fsGroup: this LSIO image chowns /config to abc on startup.
-                    **workload.pod_shell("homelab-standard"),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "initContainers": [
-                        workload.seed_from_image_init(
-                            ctx,
-                            "seed-app-www",
-                            ctx["freshrss_k8s_image"],
-                            {APP_WWW: "/app/www"},
-                        ),
-                        config_check,
-                    ],
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "freshrss-config",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["freshrss_k8s_claim"]
-                            },
-                        },
-                        {"name": "freshrss-app-cache", "emptyDir": {}},
-                        {"name": APP_WWW, "emptyDir": {}},
-                        # Memory because s6 expects a tmpfs at /run; it counts against the
-                        # memory limit. kubelet makes it root-owned, which keeps the LSIO init
-                        # out of its non-root mode.
-                        {
-                            "name": RUN,
-                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
-                        },
-                        # nginx's temp paths, PHP's sessions and the cron refresh's log.
-                        {"name": TMP, "emptyDir": {}},
-                        {
-                            "name": "freshrss-config-check",
-                            "configMap": {"name": "freshrss-config-check"},
-                        },
-                    ],
+                # nginx's temp paths, PHP's sessions and the cron refresh's log.
+                {"name": TMP, "emptyDir": {}},
+                {
+                    "name": "freshrss-config-check",
+                    "configMap": {"name": "freshrss-config-check"},
                 },
-            },
+            ],
         },
-    }
+    )

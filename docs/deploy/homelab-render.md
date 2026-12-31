@@ -1,9 +1,8 @@
 # Rendering Manifests
 
-`homelab-render` renders the k8s manifests from the git tree alone. Placeholder mode renders
-each secret reference as Flux's `${<key>}`, and stub mode renders each as a stub. Host and
-package modes render the host packages (*Render a host package*). The renderer writes only to
-the directory it is given. `promote` and Flux carry a published bundle to the cluster.
+`homelab-render` renders the k8s manifests from the git tree alone, with each secret
+reference as Flux's `${<key>}`. Host and package modes render the host packages (*Render a host
+package*). The renderer writes only to the directory it is given. `promote` and Flux carry a published bundle to the cluster.
 
 *Renderer* in [the contracts](../archive/contracts.md) defines the interface.
 
@@ -14,15 +13,7 @@ uv run python scripts/renderer/homelab_render.py cluster --out /tmp/r2-render
 uv run python scripts/renderer/homelab_render.py cluster --out /tmp/r2-sonarr --role sonarr
 ```
 
-Both commands render in placeholder mode (*Placeholder mode*). `--secret-stubs FILE` alone
-selects stub mode (*Modes* in [the contracts](../archive/contracts.md)). To render in stub mode,
-write a stub file for the commit and pass it to `cluster`:
-
-```bash
-uv run python scripts/renderer/shadow_diff.py stubs --out /tmp/r1-stubs.yml
-uv run python scripts/renderer/homelab_render.py cluster --out /tmp/r1-render \
-    --secret-stubs /tmp/r1-stubs.yml
-```
+Both commands write each secret reference as a placeholder (*Placeholder mode*).
 
 `--role TAG` renders only the tags it names, and it repeats. Without it, `cluster` renders
 every k8s render target of daniel-box, the list
@@ -32,8 +23,10 @@ or a vendored manifest.
 
 ## The stub form
 
-A stub render never reads a secret's value. Every secret renders as its stub instead, which the
-filter `homelab_secret_stub` builds. A secret's name is its key in a template, and
+A check that reads manifests needs a value for each secret, and may decrypt none. The render
+guards, the docs generators, the round trip and the tests call `render_tag` with
+`secret_stubs.py:stub_vars`, which maps every secret to its stub. No command writes such a
+render, so a bundle cannot hold a stub. A secret's name is its key in a template, and
 `scripts/lib/secret_store.py:names` lists the names from the files under `secrets/values/`
 (`secret-rotation.md`, *How a secret is stored*).
 
@@ -44,11 +37,6 @@ filter `homelab_secret_stub` builds. A secret's name is its key in a template, a
   The operator ruled on 2026-10-14 that it is a variable, not a secret, and deleted it from
   the store on 2026-10-15. Every render reads its value from
   `estate/vars.yml`.
-
-One more filter serves the stale-stub-file refusal. `homelab_unstubbed_keys` returns the keys
-whose value is not exactly its stub. It returns names only, never a value. The names it takes
-come from `secret_store.names`, which reads names only, so the ciphertext files are enough. `homelab_render.py cluster --secret-stubs` refuses a stub
-file that leaves any key without its stub, and writes nothing (*Write the stub file*).
 
 ## Render the cluster tree
 
@@ -89,15 +77,15 @@ renderer attaches nothing from there, and the role's builder ships it in a Confi
 
 ### What a render with `--role` adds
 
-A placeholder render with `--role` also writes the publish bundle, `DIR/flux/` and
+A render with `--role` also writes the publish bundle, `DIR/flux/` and
 `DIR/digests.json`, for the k8s tags it names, plus each shared kind's
 `DIR/flux/<kind>.yaml` and `DIR/cluster/<kind>/`. `docs/deploy/flux-deploy-plane.md`'s *The bundle*
-describes them. A stub render and a render without `--role` write none of them. A published tag whose role lists `render_sops_manifests`
+describes them. A render without `--role` writes none of them. A published tag whose role lists `render_sops_manifests`
 also gets a byte copy of each `.sops.bin` file those entries name, a `secretGenerator` that
 makes each Secret from them, and `decryption` on its Kustomization
 (*Manifests placeholder mode leaves out*, below).
 
-Every placeholder render also writes the image contexts (*Cluster output* in
+Every render also writes the image contexts (*Cluster output* in
 [the contracts](../archive/contracts.md)).
 `DIR/images/<name>/` holds one file per file of that image's build context, byte for byte
 as `scripts/renderer/builders/image_context.py:context_data` returns it. `DIR/images/tags.json`
@@ -109,11 +97,11 @@ only those images. A render
 without `--role` therefore writes every one. A `--role` render writes the named builders'
 contexts alone, and no `DIR/images/` when it names none. `--all-images` renders every
 one whatever `--role` names, and the publish job passes it, because its `images` job builds
-every context. Every placeholder render refuses an `--out` whose `images/` already holds a
+every context. Every render refuses an `--out` whose `images/` already holds a
 file. A consumer's ref reads its tag
 from the same computation. No
-Kustomization's path reaches `DIR/images/`, and the bundle's footprints leave it out. A stub
-render writes no image context, and `--shared-only` writes one only beside `--all-images`. `scripts/renderer/renderer_lib/images.py`
+Kustomization's path reaches `DIR/images/`, and the bundle's footprints leave it out.
+`--shared-only` writes an image context only beside `--all-images`. `scripts/renderer/renderer_lib/images.py`
 holds the writer and the checks. promote's `images` job builds and pushes the contexts.
 
 `--image-digests FILE` pins each built image's ref at the digest `FILE` names, as
@@ -122,31 +110,27 @@ passes the file its `images` job wrote. The render fails when `FILE` names no di
 image it builds, or when a ref carries none. Without the flag a ref carries its content tag
 alone.
 
-Every render, in either mode, stamps `checksum/restart` on the pod template of each workload
+Every render stamps `checksum/restart` on the pod template of each workload
 of a flux-owned tag that names a ConfigMap or Secret, less those its builder's `NO_RESTART`
-names. Both modes hash the
-placeholder-form documents and the digest of each secret's ciphertext
-(`scripts/lib/secret_store.py:digests`), so they stamp the same value.
+names. The value hashes the
+documents and the digest of each secret's ciphertext (`scripts/lib/secret_store.py:digests`).
 `docs/deploy/flux-deploy-plane.md`'s *Restart triggers* has the rule.
 
-Every render, in either mode, also labels each PersistentVolumeClaim and Namespace of a
+Every render also labels each PersistentVolumeClaim and Namespace of a
 flux-owned tag `kustomize.toolkit.fluxcd.io/prune: disabled`, so Flux leaves the
 object in place when it leaves the render (*Prune exemptions* in
-[the contracts](../archive/contracts.md)). The label is
-inserted as text and moves no other byte. `scripts/renderer/renderer_lib/prune_label.py` holds
-the rule.
+[the contracts](../archive/contracts.md)). `scripts/renderer/builders/role.py:texts`
+sets the label before it writes a file, and refuses a document that carries another value.
 
 `cluster --out DIR --shared-only` writes the shared kinds, a root listing them and
 `digests.json`, and renders no tag. The publish job calls it when no tag is flux-owned, with
 `--all-images`, so the `images` job still finds every context and `tags.json`. It
-takes neither `--role` nor `--secret-stubs`, and either beside it is a usage error. The
+does not take `--role`, which is a usage error beside it. The
 `cluster-vars` kind copies the dotenv file of each secret that a published tag names, byte for
 byte, and lists every copy in its `secretGenerator`'s `envs`.
 
-`cluster` exits 2 and writes nothing in six cases:
+`cluster` exits 2 and writes nothing in five cases:
 
-- In stub mode, the stub file does not stub every secret. The message names the secrets, never a
-  value. Write a fresh stub file for the commit.
 - A `--role` names a tag that is not a k8s render target of daniel-box.
 - A directory it would write under `DIR/cluster/` already holds files from an earlier
   render, or `DIR/flux/`, `DIR/digests.json` or `DIR/images/` does.
@@ -161,7 +145,7 @@ byte, and lists every copy in its `secretGenerator`'s `envs`.
 
 It exits 1 when a template fails to render, and it writes nothing then either. It also exits
 1 when a flux-owned tag's restart target names no rendered workload or reads a secret that has no
-file. A placeholder render exits 1 in three more cases: an
+file. It exits 1 in three more cases: an
 image context holds a secret's sentinel, a rendered ref names a built image with a tag other
 than `DIR/images/tags.json`'s, or a Kustomization path reaches `DIR/images/`. It exits 64
 on a usage error. `scripts/lib/exit_codes.py` holds the four codes as its `RENDER_*` family.
@@ -170,14 +154,12 @@ on a usage error. `scripts/lib/exit_codes.py` holds the four codes as its `RENDE
 
 A role's templates render with these variables:
 
-- role defaults, `estate/vars.yml` and `k8s/vars.yml`, in that rising precedence, with the stub file's
-  variables over both. No host's host_vars merge in: a template or a builder names the host it
+- role defaults, `estate/vars.yml` and `k8s/vars.yml`, in that rising precedence, with each secret's
+  placeholder or stub over both. No host's host_vars merge in: a template or a builder names the host it
   reads, as jellyfin's builder reads the `render_gid` of `hosts[k8s_primary_node]`;
-- `services`: every entry of `k8s/services.yml`, in the dependency order of
-  `toposort_containers`. `scripts/renderer/renderer_lib/context.py` sorts it with
-  `scripts/renderer/template_filters/toposort.py`, and templates read that order. An entry's position
-  in the list therefore does not matter: an ordering no template carries goes in
-  `depends_on:` on the entry;
+- `services`: every entry of `k8s/services.yml`, in the file's order. Homepage tiles and scrape
+  jobs keep that order. It sets no deploy order (`docs/deploy/flux-deploy-plane.md`,
+  *Ordering: `dependsOn`*);
 - `container_item`, the tag's own entry from that list;
 - `hosts`, one entry per `hosts/<host>/vars.yml`, holding that host's literal value of each key
   in `scripts/lib/render_context.py:_HOSTS_KEYS`. `k8s_pi_client_ip` in `k8s/vars.yml` reads
@@ -202,10 +184,7 @@ below to what the builder returns, and checks the builder's list against the rol
 
 - **The file list.** `scripts/lib/k8s_roles.py:resolved_manifest_files` names the files the
   builder must write: `service.yaml` for an entry with a `port` and `ingressroute.yaml` for
-  one with a `hostname`, less those the builder's `OMITTED_DEFAULTS` lists. Such
-  a route leaves no string in the role, so
-  `scripts/renderer/template_filters/toposort.py` derives the traefik edge from the entry's
-  `hostname`. An entry's `public_route: false` makes the default route LAN-only: it renders
+  one with a `hostname`, less those the builder's `OMITTED_DEFAULTS` lists. An entry's `public_route: false` makes the default route LAN-only: it renders
   the `.local.` name and no public one, whatever `k8s_public_route` says.
 - **The claims.** Each `k8s_claims` entry renders to `claim-<name>.yaml` through
   `scripts/renderer/builders/role.py:claim`.
@@ -258,7 +237,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 | Module under `scripts/renderer/` | What it holds |
 |---|---|
-| `builders/workload.py` | the workload shell, the hardened container security context, container resources, the node preference, the required node pin and the linuxserver.io env |
+| `builders/workload.py` | a Deployment (`deployment`) and the workload shell it takes, a claim's volume, the env entry that reads a Secret key, the hardened container security context, container resources, the node preference, the required node pin and the linuxserver.io env |
 | `builders/edge.py` | a Service and the default Service (`service` takes a `namespace`), the IngressRoutes of an entry (`default_ingressroutes`) and of any other Service (`ingressroutes`), `route_tls`, the Service and EndpointSlice of a `host_backed` entry, the monitoring route (a second one takes a `door` suffix) and the caller fence |
 | `builders/route_copies.py` | the Middleware, TLSOption and origin-pull CA copies that a namespace with its own routes needs |
 | `builders/crowdsec.py` | the CrowdSec agent's init containers, sidecar and volumes |
@@ -273,8 +252,10 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 A route with no forward-auth names `session-strip`, a route written whole included.
 `tests/repo/_builder_shape_rows.py` fails a literal `securityContext`, `resources` or `PUID`/`PGID`
 entry, and a Deployment or DaemonSet that writes a field `spec_shell` or `pod_shell` owns. It also
-fails a literal Role, ClusterRole, binding or CronJob outside the files its rows allow. A root
-container's `securityContext` stays literal.
+fails a literal Deployment, Opaque Secret, `secretKeyRef`, Role, ClusterRole, binding or CronJob
+outside the files its rows allow. A root
+container's `securityContext` stays literal. A container's CPU and memory go in its
+`container_resources` call, and the same rows fail such a value in a role's `defaults/main.yml`.
 
 **Secrets.** A builder never holds a secret's value: it holds a `SecretRef`, whose one legal use
 is a bare f-string field. The render builds each role twice with two different tokens and refuses
@@ -305,13 +286,13 @@ The render reads no role's `tasks/`, and no role under `k8s/roles/` has one.
 The renderer holds one default as a constant, `scripts/lib/k8s_roles.py:ROLLOUT_TIMEOUT_DEFAULT`.
 
 **The test harness reads this render.** `tests/_k8s_render.py:rendered_docs` and
-`rendered_texts` read `render_tag`'s files and deferred files in stub mode, so a fleet guard
+`rendered_texts` read `render_tag`'s files and deferred files with stubs, so a fleet guard
 reads the labelled bytes. They stop before the restart stamp and placeholder mode.
 `render_role_template` renders one payload template, or one file a builder writes, unlabelled
 with `role_context`'s variables, for a guard that sets a value the inventory does not hold. A
 name such as `configmap.yaml` returns that file from the builder, and a name such as
 `config/config.alloy.j2` renders the payload. `scripts/validate/render_lib/k8s.py` validates
-the same stub-mode files, and the files each tag's `verify` and `precheck` write too.
+the same files, and the files each tag's `verify` and `precheck` write too.
 
 ### How the renderer writes a document it builds
 
@@ -396,10 +377,7 @@ the map exists (`scripts/renderer/renderer_lib/cluster.py:role_context`).
 
 ## Placeholder mode
 
-Placeholder mode is the mode the publish job runs (*Only placeholder mode publishes* in
-[the contracts](../archive/contracts.md)).
-`cluster` without `--secret-stubs` renders every secret reference as `${<key>}`, where `<key>`
-is the secret's name. Flux substitutes the real values at apply time.
+`cluster` renders every secret reference as `${<key>}`, where `<key>` is the secret's name. Flux substitutes the real values at apply time.
 
 `scripts/renderer/renderer_lib/placeholders.py` renders in three passes, because the escape
 would also escape a placeholder emitted before it:
@@ -442,7 +420,7 @@ Secret holds keys, and `pihole-deferred` does not.
 
 ### Every tag renders in placeholder mode
 
-Placeholder mode renders every tag it is asked for, as stub mode does. It skips no tag, so a tag
+Placeholder mode renders every tag it is asked for. It skips no tag, so a tag
 that cannot render with sentinels fails the render instead of being left out. A builder that
 parses a JSON key fails this way, because a sentinel is not JSON.
 
@@ -506,7 +484,7 @@ drops the template's quotes and types the value as a number. Each such key goes 
 Secret of its own. The role lists that Secret's manifest in the defaults variable
 `render_sops_manifests`, and placeholder mode emits no document for it. It drops the file
 before pass 2 and rebuilds the directory's `kustomization.yaml` without it, so its key counts
-in no key set and in no standalone set. Stub mode still renders it.
+in no key set and in no standalone set. `render_tag` still renders it for a check.
 
 | Role | Entry | Secret | Key |
 |---|---|---|---|
@@ -544,7 +522,12 @@ render checks only the tags it rendered, which CI's full render covers.
 
 `shadow_diff.py roundtrip` proves that Flux's substitution of the placeholder render gives the
 stub render back, object for object (`scripts/renderer/renderer_lib/roundtrip.py`). It needs the
-pinned flux CLI on `PATH`. CI's `flux_roundtrip` job runs it, and it also runs on daniel-box.
+pinned flux CLI on `PATH`, which the host packages of daniel-box and daniel-server ship
+(`hosts/components/flux/component.yml`) and CI's `flux_roundtrip` job fetches.
+
+A stub is a plain string, so the comparison cannot show a value that changes type, such as `0123`.
+`scripts/renderer/renderer_lib/roundtrip.py:retyped` looks for that case in Python: it puts `0123`
+in the place of every key outside the standalone-value guard and reads each document as Flux does.
 
 ```bash
 uv run python scripts/renderer/shadow_diff.py roundtrip --out /tmp/r2-roundtrip \
@@ -575,9 +558,8 @@ template shape fixes it, so the guard checks each value when `secret.py set` sto
 - **`secret.py set` checks the value.** It reads the standalone key sets from a placeholder
   render, and refuses a value the resolver refuses when its key is in one. It prints the key
   and never the value.
-- **The round trip reads the same sets.** In its second pass a key that stands alone under
-  any rendered tag keeps its plain stub (*The round trip*). No committed list of those keys
-  exists.
+- **The round trip reads the same sets.** It puts `0123` in the place of every key outside
+  them (*The round trip*). No committed list of those keys exists.
 - **The resolver** is `scripts/lib/plain_scalar.py:refused`. It refuses a value when either of
   two readers takes its bare text for anything but the same string. The first is PyYAML's
   `safe_load`, a YAML 1.1 reader, which types timestamps and sexagesimal numbers, and which
@@ -634,22 +616,6 @@ keep the old value. The operator ruled on 2026-10-13 what follows: rotate the va
 stays a string (**operator-only**), or list the Secret that holds it in `render_sops_manifests`,
 which ships the value whole.
 
-## Write the stub file
-
-The file is a function of the git tree alone, so an agent, CI and the operator write the
-same bytes for one commit. It reads only the secrets' names, from their files' names, and
-decrypts nothing.
-
-```bash
-uv run python scripts/renderer/shadow_diff.py stubs --out /tmp/r1-stubs.yml
-```
-
-The file holds every stub and the sentinel `homelab_secret_stubs: true`. Pass it only to the
-renderer, never to a run that applies anything.
-
-A stub file goes stale when a secret key is added or removed, so write a fresh one for each
-commit you render.
-
 ## Hash a render tree
 
 `shadow_diff.py digest DIR` prints one line per directory under `DIR/cluster/`, as
@@ -662,21 +628,31 @@ lines for those tags as a render of all of them. `digest_line` and `directory_di
 It exits 64 on a usage error. `scripts/lib/exit_codes.py` holds the codes as its `SHADOW_*`
 family.
 
+## Print what a change does to the render
+
+To see what a committed change does to the manifests, run
+`uv run python scripts/validate/render_diff_gates.py --base origin/master`, which
+`scripts/dev/repo_guards.py` also runs. After its verdict the gate prints how many rendered
+files differ and the first lines of the difference
+(`scripts/validate/render_diff_gates.py:difference`). `--full-diff` prints every line. The
+content digests, and the names and values that rerun a Job when a digest moves, are left out.
+The difference changes no exit code, and a host without `dyff` gets one line instead.
+
 ## The advisory render-diff job
 
-`.github/workflows/render-diff.yml` renders the merge base and the PR head with one
-`--revision`, prints the head's digest, and prints the difference of the two trees with
-`shadow_diff.py diff`. That subcommand pairs the two trees' files by path and hands each YAML
+The gate renders both sides under the PR's environment, so a dependency bump that changes the
+render shows no difference there. `.github/workflows/render-diff.yml` covers that case, and
+starts only for a change to `uv.lock` or `pyproject.toml`. It renders the merge base and the PR
+head with one `--revision`, each under its own lock file, prints the head's digest, and prints
+the difference of the two trees with `shadow_diff.py diff`. That subcommand pairs the two trees' files by path and hands each YAML
 or JSON pair to `dyff`, which compares by structure. A reordered key therefore prints nothing,
 and a changed field prints its path. Every other file gets a text diff, and a file in one tree
 alone is named. The subcommand skips `digests.json`, because its hashes cover raw bytes and
 move on a reorder; the digest step prints those bytes' hashes. When `dyff` fails on a pair, the
-subcommand prints the rest and exits 2. The job starts only for a change under
-`scripts/renderer/` or `scripts/lib/`, or to `uv.lock` or `pyproject.toml`, so a change to a
-role or to host vars prints no diff. The job fetches `dyff` through
+subcommand prints the rest and exits 2. The job fetches `dyff` through
 `.github/actions/pinned-tool`, pinned by version and sha256. The job sets
 `continue-on-error: true` and no ruleset requires it, so it blocks nothing. A reviewer reads
-the printed diff before merging a change to the renderer or to a package it imports.
+the printed diff before merging a bump of a package the renderer imports.
 `renovate.json` disables automerge for the dependencies of the renderer (`jinja2`, `pyyaml`,
 `markupsafe`, and `pydantic` with its four), so a bump of one waits for that read.
 `scripts/tests/test_renovate_renderer_closure_no_automerge.py` holds the rule to the imports

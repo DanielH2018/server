@@ -171,7 +171,7 @@ def render_package(
     for present, refusal in (
         (package.legacy, "lists no legacy entry; its host package does"),
         (package.links, "lists no enable link; its host package does"),
-        (has_arms(package), "declares no ufw, libvirt, users or lines"),
+        (has_arms(package), "declares no ufw, users or lines"),
         (package.checks, "lists no check; its host package does"),
     ):
         if present:
@@ -323,7 +323,6 @@ def _render_unit(
         directory,
         arms,
         lambda text: _render_string(env, text, ctx, reasons, directory),
-        lambda src: _render_template(env, src, ctx, reasons, directory),
         ships,
     )
     for entry in legacy:

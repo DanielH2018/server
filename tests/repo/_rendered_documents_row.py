@@ -23,10 +23,6 @@ OWN_WALKS = {
         "counts every non-null document, so a scalar beside the Secret is a problem; "
         "`parse_documents` would drop it"
     ),
-    ("scripts/renderer/renderer_lib/shadow.py", "_secret_data_values"): (
-        "reads every bundle file, image contexts included, and `K8sObject.from_item` "
-        "raises on a mapping whose `metadata` or `status` is a scalar"
-    ),
     ("scripts/renderer/renderer_lib/placeholders.py", "standalone_keys"): (
         "walks every node of every document for a placeholder, not an object's fields"
     ),

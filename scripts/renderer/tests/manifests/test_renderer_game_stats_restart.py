@@ -22,7 +22,7 @@ ANNOTATION_BUDGET = 262144 // 2
 
 
 def test_the_pod_runs_its_script_from_its_config_map(tmp_path):
-    assert homelab_render.cluster(tmp_path / "out", [TAG], None) == RENDER_OK
+    assert homelab_render.cluster(tmp_path / "out", [TAG]) == RENDER_OK
     paths = list((tmp_path / "out" / "cluster" / TAG).glob("*.yaml"))
     assert len(paths) >= 2
     docs: list[dict] = [
