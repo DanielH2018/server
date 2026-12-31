@@ -13,8 +13,10 @@ from renderer.builders.role import Context, Manifest
 # The Secret that `cloudflare-origin-pull` verifies a client with.
 ORIGIN_PULL_CA = "cloudflare-origin-pull-ca"
 
-# Two keyings per profile: plain keys on the remote address (`.local.` hosts, direct), `-proxied`
-# on XFF depth 1 (public, via Cloudflare); test_rate_limit_keys_on_the_client.py forbids mixing.
+# A client is the address in this header. Traefik writes it from the connection, and the
+# `cloudflare-realip` plugin, first in the https entrypoint's chain, writes the visitor's for a
+# Cloudflare connection.
+CLIENT = {"requestHeaderName": "X-Real-Ip"}
 RATE_LIMIT_PROFILES = [
     # The default per-client budget every route carries.
     ("rate-limit", 300, 150),
@@ -22,18 +24,24 @@ RATE_LIMIT_PROFILES = [
     # _bulk_docs, per-chunk reads; the shared 300/min 429'd a phone mid-pull).
     # Referenced by the file-provider token gate.
     ("rate-limit-public-livesync", 6000, 600),
-    # For a page that fetches many small files at once, which the default's 150 answers with 429:
-    # tft-assistant and tft-dev (up to 580 icons for Set 19, and the burst covers two such readers),
-    # home-assistant (one page load's scripts and icons) and texbrain (about 5,000 TeX files for
-    # offline use, about 28 a second). Each of those builders attaches it.
-    ("rate-limit-tft-assistant", 3000, 1500),
+    # For a page or a caller that asks for many small answers at once, which the default's 150
+    # answers with 429. tft-assistant needs the most: up to 580 icons for Set 19, for two readers.
+    ("rate-limit-many-files", 3000, 1500),
     # For a page with a login form of its own that anyone may open: the Authelia portal and
-    # Jellyfin.
+    # Jellyfin. Their public routes name `LOGIN_PUBLIC`.
     ("rate-limit-login", 300, 150),
 ]
-# The profiles whose public limiter counts an IPv6 network of this prefix length as one client. A
-# provider hands a home a whole network, up to a /56, and each device picks its own addresses in it.
-_IPV6_SUBNETS = {"rate-limit-login": 56}
+# The public login limiter counts an IPv6 network as one client. A provider hands a home a whole
+# network, up to a /56, and each device picks its own addresses in it. `ipv6Subnet` needs an
+# `ipStrategy`, which finds no address on a direct connection, so no `.local.` route may name it.
+LOGIN_PUBLIC = "rate-limit-login-proxied"
+# Named by no route; the revision after the one that moved the routes deletes them.
+RETIRED = [
+    ("rate-limit-proxied", 300, 150),
+    ("rate-limit-public-livesync-proxied", 6000, 600),
+    ("rate-limit-tft-assistant", 3000, 1500),
+    ("rate-limit-tft-assistant-proxied", 3000, 1500),
+]
 
 # The TLS floor and ciphers of `modern`, which `cloudflare-origin-pull` shares.
 _TLS_FLOOR: Manifest = {
@@ -84,17 +92,21 @@ def _tls_options(ctx: Context) -> list[Manifest]:
 
 
 def _rate_limits(ctx: Context) -> list[Manifest]:
-    documents = []
-    for name, average, burst in RATE_LIMIT_PROFILES:
-        for suffix in ("", "-proxied"):
-            limit: Manifest = {"average": average, "burst": burst, "period": "1m"}
-            if suffix:
-                strategy = {"depth": 1}
-                if name in _IPV6_SUBNETS:
-                    strategy["ipv6Subnet"] = _IPV6_SUBNETS[name]
-                limit["sourceCriterion"] = {"ipStrategy": strategy}
-            documents.append(_middleware(ctx, name + suffix, {"rateLimit": limit}))
-    return documents
+    def limiter(name: str, average: int, burst: int, client: Manifest) -> Manifest:
+        limit = {"average": average, "burst": burst, "period": "1m"}
+        return _middleware(
+            ctx,
+            name,
+            {"rateLimit": {**limit, "sourceCriterion": copy.deepcopy(client)}},
+        )
+
+    profiles = {name: (average, burst) for name, average, burst in RATE_LIMIT_PROFILES}
+    network = {"ipStrategy": {"depth": 1, "ipv6Subnet": 56}}
+    return [
+        *(limiter(*profile, CLIENT) for profile in RATE_LIMIT_PROFILES),
+        limiter(LOGIN_PUBLIC, *profiles["rate-limit-login"], network),
+        *(limiter(*profile, CLIENT) for profile in RETIRED),
+    ]
 
 
 def edge_middlewares(ctx: Context) -> list[Manifest]:
@@ -188,9 +200,9 @@ def _realip(ctx: Context) -> Manifest:
     untouched. The https entrypoint chains it first (the static config says why); the plugin
     source is files/cloudflare-realip/cloudflarerealip.go.
 
-    After it, the rightmost-entry consumers are unchanged: the bouncer and the `-proxied`
-    limiters' `depth: 1` read the client either way, since Cloudflare's appended entry was
-    already the rightmost one. A backend sees `client, edge`, so N8N_PROXY_HOPS: 2 still
+    Every rate limit counts by the X-Real-Ip it writes. The bouncer and the public login
+    limiter read the rightmost X-Forwarded-For entry, which is the client with or without the
+    plugin. A backend sees `client, edge`, so N8N_PROXY_HOPS: 2 still
     resolves the client.
     """
     return _middleware(

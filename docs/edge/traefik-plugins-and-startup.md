@@ -104,6 +104,11 @@ A request through Cloudflare reaches Traefik from one of Cloudflare's own addres
 adds the visitor's address at the right-hand end of the `X-Forwarded-For` header. A visitor can
 write anything to the left of it, so only the rightmost entry can be trusted.
 
+`cloudflare-realip` writes the visitor's address into `X-Real-Ip` too. Traefik drops an `X-Real-Ip`
+that any other source sends and writes the address of the connection there. Each rate limit counts by
+that header, so one limit serves a public and a home name
+(`k8s/roles/traefik/builder_lib/middlewares.py:CLIENT`).
+
 The access log's `ClientHost` field holds that whole chain, because Traefik writes the field before
 `cloudflare-realip` runs. From a source that is not Cloudflare, Traefik drops the header and logs
 the address of the connection. The CrowdSec agent beside Traefik takes the rightmost entry,

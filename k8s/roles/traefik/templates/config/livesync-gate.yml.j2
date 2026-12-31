@@ -1,8 +1,7 @@
 http:
   routers:
-{# `suffix` picks the limiter keying: public is Cloudflare-proxied, `.local.` is direct.
-   `tls_option`: only the public name requires Cloudflare's origin-pull certificate. #}
-{% for key, host, suffix, tls_option in [('public', 'livesync.' ~ domain, '-proxied', 'cloudflare-origin-pull'), ('local', 'livesync.local.' ~ domain, '', 'modern')] %}
+{# `tls_option`: only the public name requires Cloudflare's origin-pull certificate. #}
+{% for key, host, tls_option in [('public', 'livesync.' ~ domain, 'cloudflare-origin-pull'), ('local', 'livesync.local.' ~ domain, 'modern')] %}
     livesync-sync-{{ key }}:
       entryPoints:
         - https
@@ -10,7 +9,7 @@ http:
       service: livesync-couchdb
       middlewares:
         # High ceiling: a phone 429s mid-sync on the default limiter.
-        - {{ k8s_namespace }}-rate-limit-public-livesync{{ suffix }}@kubernetescrd
+        - {{ k8s_namespace }}-rate-limit-public-livesync@kubernetescrd
         - {{ k8s_namespace }}-session-strip@kubernetescrd
       tls:
         certResolver: {{ k8s_tls_cert_resolver }}
