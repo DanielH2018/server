@@ -26,7 +26,7 @@ from _edge_property_rows import EDGE_PROPERTIES
 from _fence_property_rows import FENCE_PROPERTIES
 from _helpers import REPO, rollout_timeout_s
 from _image_property_rows import IMAGE_PROPERTIES
-from _k8s_render import pod_spec
+from _k8s_render import pod_spec, pod_template
 from _memory_property_rows import MEMORY_PROPERTIES
 from _monitoring_property_rows import MONITORING_PROPERTIES
 from _port_property_rows import PORT_PROPERTIES
@@ -39,6 +39,7 @@ from _scrape_property_rows import SCRAPE_PROPERTIES
 from _security_property_rows import SECURITY_PROPERTIES
 from _volume_property_rows import VOLUME_PROPERTIES
 from _workload_property_rows import OBSERVABILITY, POD_KINDS, WORKLOAD_PROPERTIES
+from renderer.builders import workload
 
 _K8S_ROLES = REPO / "k8s/roles"
 
@@ -79,24 +80,33 @@ def _tenancy_offence(role: str, doc: dict) -> str | None:
 _PROBE_KEYS = ("readinessProbe", "livenessProbe", "startupProbe")
 
 
-def _jellyfin_probes(role: str, tpl: str, doc: dict):
-    if role != "jellyfin" or doc.get("kind") not in {
-        "Deployment",
-        "DaemonSet",
-        "StatefulSet",
-    }:
-        return
-    spec = pod_spec(doc)
-    for container in spec.get("containers", []) + spec.get("initContainers", []):
-        for key in _PROBE_KEYS:
-            if key in container:
-                yield f"{container['name']}.{key}", container[key]
+def _ready_containers(role: str, tpl: str, doc: dict):
+    """Each long-running container that has a readinessProbe, as `<role>/<container>`."""
+    if doc.get("kind") in {"Deployment", "DaemonSet", "StatefulSet"}:
+        for container in pod_spec(doc)["containers"]:
+            if "readinessProbe" in container:
+                yield f"{role}/{container['name']}", container
 
 
-def _probe_timeout_offence(role: str, probe: dict) -> str | None:
-    if "timeoutSeconds" in probe:
-        return None
-    return "inherits the 1s default timeout — set timeoutSeconds explicitly (#1500)"
+def _pod_labels(role: str, tpl: str, doc: dict):
+    if doc.get("kind") in {"Deployment", "DaemonSet", "StatefulSet", "CronJob", "Job"}:
+        labels = pod_template(doc).get("metadata", {}).get("labels", {})
+        yield f"{role}/{doc['metadata']['name']}", labels
+
+
+def _unread_label_offence(role: str, labels: dict) -> str | None:
+    if "netpol-baseline" in labels:
+        return "carries netpol-baseline, which no policy selects"
+    return None
+
+
+def _guessed_timing_offence(role: str, container: dict) -> str | None:
+    checks = {key: container[key] for key in _PROBE_KEYS if key in container}
+    if late := [key for key, p in checks.items() if p.get("initialDelaySeconds")]:
+        return f"{', '.join(late)} waits a fixed delay: use workload.probes()"
+    if hasty := [key for key, p in checks.items() if "timeoutSeconds" not in p]:
+        return f"{', '.join(hasty)} inherits the 1s default timeout"
+    return None
 
 
 def _cronjobs(role: str, tpl: str, doc: dict):
@@ -221,22 +231,51 @@ PROPERTIES = (
             must_find=frozenset({"Deployment/prometheus", "Deployment/grafana"}),
         ),
         Property(
-            name="jellyfin-probes-set-a-timeout",
+            name="no-pod-carries-the-old-fence-label",
             reason=(
-                "Kubernetes defaults timeoutSeconds to 1, so a /health slower than a second is a "
-                "probe failure. On jellyfin the readiness probe then empties the endpoints and "
-                "Traefik answers 404 for the hostname, and the liveness probe kills the container "
-                "with exit 137. Scoped to jellyfin on purpose: most roles set no timeout and have "
-                "had no incident, which is a different change with a different argument."
+                "The baseline fences every pod without `netpol-baseline-exempt`. A pod labelled "
+                "`netpol-baseline: enforced` reads as opted in, so one without it reads as open."
             ),
-            select=_jellyfin_probes,
-            offence=_probe_timeout_offence,
-            red=("jellyfin", {"httpGet": {"path": "/health", "port": 8096}}),
-            green=(
+            select=_pod_labels,
+            offence=_unread_label_offence,
+            red=("sonarr", {"app": "sonarr", "netpol-baseline": "enforced"}),
+            green=("karakeep", {"app": "x", "netpol-baseline-exempt": "true"}),
+            must_find=frozenset({"sonarr/sonarr", "crowdsec/crowdsec"}),
+            allow={
+                key: "the label goes with this pod's next restart, not with one of its own"
+                for key in (
+                    "home-assistant/home-assistant",
+                    "nut/nut",
+                    "traefik/traefik",
+                    "valheim/valheim",
+                )
+            },
+        ),
+        Property(
+            name="health-checks-guess-no-start-time",
+            reason=(
+                "A fixed delay keeps an app that has started out of its Service, and liveness "
+                "restarts one that starts later than it. The 1s default timeout restarts a "
+                "healthy app on a busy node. workload.probes() sets a startup check and the "
+                "timeouts."
+            ),
+            select=_ready_containers,
+            offence=_guessed_timing_offence,
+            red=(
                 "jellyfin",
-                {"httpGet": {"path": "/health", "port": 8096}, "timeoutSeconds": 5},
+                {"readinessProbe": {"initialDelaySeconds": 15, "timeoutSeconds": 5}},
             ),
-            must_find=frozenset({"jellyfin.readinessProbe", "jellyfin.livenessProbe"}),
+            more_red=(("jellyfin", {"readinessProbe": {"periodSeconds": 10}}),),
+            green=("jellyfin", workload.probes({"tcpSocket": {"port": 80}})),
+            must_find=frozenset({"jellyfin/jellyfin", "authelia/authelia"}),
+            allow={
+                "coredns/coredns": "k3s's own values, taken over as they are",
+                "flux/manager": "Flux's own manifests",
+                "home-assistant/home-assistant": "it answers minutes before it has loaded",
+                "node-exporter/node-exporter": "doc_values_lib reads its timing by regex",
+                "nut/nut": "a restart leaves the UPS unwatched for a minute",
+                "traefik/traefik": "it has a startup check, and a restart drops every route",
+            },
         ),
     )
     + CONFIG_PROPERTIES

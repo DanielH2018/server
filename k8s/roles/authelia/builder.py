@@ -107,16 +107,7 @@ def deployment(ctx: Context) -> Manifest:
         # Read-only only while configuration.yml sets `server.disable_healthcheck`.
         "securityContext": workload.hardened_security_context(non_root=True),
         "volumeMounts": mounts,
-        "readinessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 20,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": health}),
         "resources": resources,
     }
     # The seed first. It needs no network, so it overlaps the policy lag that
@@ -172,7 +163,6 @@ def _deployment(ctx: Context, name: str, pod: Manifest) -> Manifest:
             "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
             **pod,
         },
-        labels={"netpol-baseline": "enforced"},
     )
 
 
@@ -338,8 +328,7 @@ def redis_deployment(ctx: Context) -> Manifest:
             {"name": "redis-config", "mountPath": "/etc/redis", "readOnly": True},
             *data,
         ],
-        "readinessProbe": {**probe, "initialDelaySeconds": 2, "periodSeconds": 10},
-        "livenessProbe": {**probe, "initialDelaySeconds": 15, "periodSeconds": 30},
+        **workload.probes(probe),
         "resources": resources,
     }
     return _deployment(

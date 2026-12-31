@@ -139,7 +139,4 @@ def home_ips_cronjob(ctx: Context) -> Manifest:
         # A missed run is not made up, and a failed one is not retried: the next one looks
         # the addresses up again, and the sidecar pages a stale lookup.
         starting_deadline=period * 60,
-        # Inert: nothing selects this label, and the host network is outside NetworkPolicy
-        # selection anyway.
-        labels={"netpol-baseline": "enforced"},
     )
