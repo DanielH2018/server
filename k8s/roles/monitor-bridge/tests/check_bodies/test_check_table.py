@@ -30,7 +30,7 @@ def test_each_name_appears_once():
 def test_the_registry_runs_every_row_gate_rows_first_in_table_order():
     registered = [c.name for c in registry.build_checks()]
     # Named members, so an empty table cannot make both sides equal and empty.
-    assert {"n8n", "speedtest"} <= set(registered)
+    assert {"n8n", "discord"} <= set(registered)
     gates = [row.name for row in CHECKS if row.is_gate]
     assert registered == gates + [row.name for row in CHECKS if not row.is_gate]
     assert {c.fn for c in registry.build_checks()} == {row.fn for row in CHECKS}

@@ -40,15 +40,6 @@ the resends are failing too.
 - Look in Karma for an alert group that changes on every evaluation and so sends on every
   `group_interval`.
 
-### `LongMuteLineRefused`
-
-The bridge posts one line to Discord when a mute has been active for 23 of the last 24 hours. It
-posts to the webhook itself, because a mute can cover any alert. This fires when Discord refuses
-that line.
-
-- Open Karma and read the mute: who made it, what it matches and when it ends.
-- Read the reason in the bridge's DOWN line. `DiscordDeliveryFailing` covers a dead webhook.
-
 ### `WarningUnresolved`
 
 A warning has fired for 48 hours, so it pages as a critical. The `escalated_from` label names
@@ -135,9 +126,9 @@ link or no DNS. One failed cycle, such as the first one after a reboot, does not
 - Check the router and the modem first.
 - Read the probe's errors: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
   wan_reachable '`.
-- An inhibit rule holds the rows that need the internet while this fires: Discord delivery, R2
-  headroom, Cloudflare IP drift, Healthchecks.io console drift and the domain registration
-  read. They page again after the WAN returns if they are still down.
+- The bridge skips the rows that need the internet while this fires, and they read up: Discord
+  delivery, R2 headroom, Cloudflare IP drift, Healthchecks.io console drift and the domain
+  registration read among them. They page after the WAN returns if they are still down.
 
 ### `DiscordDeliveryFailing`
 
@@ -154,8 +145,10 @@ Renovate digests.
 
 ### `DomainRegistrationExpiring`
 
-The registry's RDAP record dates the domain's expiry within the alert's threshold.
+The registry's RDAP record dates the domain's expiry 25 days out or less. Cloudflare's auto-renew
+first runs about 30 days out, so it has not renewed the domain.
 
+- Check the payment method and the auto-renew switch in the Cloudflare Registrar dashboard.
 - Renew the domain at the registrar.
 - A lapse takes down ACME renewal, every public route, the WireGuard endpoint name and the
   alert plane's own notifications.

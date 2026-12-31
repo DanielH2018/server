@@ -62,12 +62,13 @@ def deployment(ctx: Context) -> Manifest:
             # Results are stored in UTC; this is the UI-display timezone only.
             {"name": "DISPLAY_TIMEZONE", "value": ctx["tz"]},
             {"name": "OOKLA_EULA_GDPR", "value": "true"},
+            # SpeedtestDegraded's windows follow these times, which the app reads in DISPLAY_TIMEZONE.
             # DECIDED: the schedule stays INTERNAL to the app rather than becoming a k8s CronJob,
             # which cannot write into the app's own results table without reimplementing the Ookla
             # run. Revisit if a miss ever occurs without a pod restart beside it.
-            {"name": "SPEEDTEST_SCHEDULE", "value": "0 */6 * * *"},
-            # Pinned: auto-select sometimes draws a much slower server. The monitor-bridge 100 Mbps
-            # floor flags a pin that degrades.
+            {"name": "SPEEDTEST_SCHEDULE", "value": "7 6,12,18,21 * * *"},
+            # Pinned: auto-select sometimes draws a much slower server. SpeedtestDegraded's
+            # 100 Mbps floor flags a pin that degrades.
             {"name": "SPEEDTEST_SERVERS", "value": "41671"},
             {"name": "PRUNE_RESULTS_OLDER_THAN", "value": "30"},
             # The results page alone needs no app login. Authelia still gates the route.

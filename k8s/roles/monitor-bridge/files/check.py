@@ -19,9 +19,6 @@ Design: docs/monitoring/observability/monitor-bridge-internals.md.
 Usage:
 
     python /app/cli.py [--once]
-
-This module is a library, not the entry point. Running `check.py` directly prints a pointer
-to `cli.py` on stderr and exits 2. `-h` and `--help` print this text and exit 0.
 """
 
 import time
@@ -39,7 +36,7 @@ from bridge.types import Check, CheckFn, CheckResult, VerdictRecorder
 LOGGED_WHEN_UP = frozenset({"b2_storage", "r2_usage"})
 
 # A key is also how `run_once` tells a gate row from any other. A skipped dependent's body is not
-# called and its gauge reads 0.
+# called and its gauge reads 1, so only the gate's rule pages.
 # No Prometheus gate: the Watchdog pages a dead Prometheus, which cannot evaluate a rule either.
 GATE_SKIP = {
     "b2_reachable": "skipped — B2 unreachable (see B2Unreachable)",
@@ -69,9 +66,8 @@ def run_once(
     """Runs one full check cycle: every selected check, the two gate rows first.
 
     `checks` arrives in the order `registry.build_checks` returns it, the gate rows first. A row
-    whose `gate` names a gate row that read down this cycle is not run: its gauge reads 0 and
-    Alertmanager's inhibit rule holds its page behind the gate's. Every other row is evaluated and
-    logged.
+    whose `gate` names a gate row that read down this cycle is not run: its gauge reads 1, so
+    only the gate's rule pages. Every other row is evaluated and logged.
 
     Args:
       cfg: The frozen config `main()` built — the ONLY source of configuration in a cycle.
@@ -84,7 +80,7 @@ def run_once(
       only: The names `--check` gave, to run exactly those rows. Empty runs every row, which is
         what the pod does.
       export: Where each selected row's verdict is recorded for Prometheus. A row skipped by a
-        gate records 0 and its body is not called. Any other row records
+        gate records 1 and its body is not called. Any other row records
         `_evaluate`'s verdict, and a down row its result's `details` as well. None records nothing, which is every caller but the looping pod.
     """
     # A routine verdict is logged only on a narrowed run; ~50 OK lines per cycle would bury DOWN
@@ -97,11 +93,10 @@ def run_once(
         name = entry.name
         if only and name not in only:
             continue
-        exported = False
         details: tuple[str, ...] = ()
-        # DECIDED: the gate skip stays in the bridge, ahead of the body, though Alertmanager
-        # owns the paging suppression. A rule cannot stop a call, and B2 bills each call it answers
-        # with a cap denial.
+        # DECIDED: the gate skip stays in the bridge, ahead of the body, because a rule cannot
+        # stop a call and B2 bills each call it answers with a cap denial. A skipped row records
+        # up, so only the gate's rule pages the outage.
         if entry.gate in down_gates:
             ok, msg = True, GATE_SKIP[entry.gate]
             if log_all:
@@ -109,16 +104,15 @@ def run_once(
         else:
             result = _evaluate(cfg, src, name, entry.fn)
             ok, msg = result
-            exported = ok
             if not ok:
                 details = result.details
             if name in GATE_SKIP and not ok:
                 down_gates.add(name)
-            noted = "streak" in msg or "never pinged" in msg
+            noted = "never pinged" in msg
             if log_all or not ok or noted or name in LOGGED_WHEN_UP:
                 bridge.common.log("OK  " if ok else "DOWN", name, "-", msg)
         if export is not None:
-            export.record(name, exported, time.time(), details)
+            export.record(name, ok, time.time(), details)
         if msg.startswith("skipped"):
             counts["skipped"] += 1
         else:
@@ -128,17 +122,3 @@ def run_once(
         "%(up)d up, %(down)d down, %(skipped)d skipped" % counts,
         "- run with --check <name> to log every verdict",
     )
-
-
-if __name__ == "__main__":
-    # `python check.py --once` is what stale runbooks still run; without this it exits 0 having
-    # printed nothing, which reads as a clean run.
-    import os
-    import sys
-
-    if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
-        print((__doc__ or "").strip())
-        sys.exit(0)
-
-    print("the entry point is cli.py — run `python cli.py` instead", file=sys.stderr)
-    sys.exit(os.EX_USAGE)

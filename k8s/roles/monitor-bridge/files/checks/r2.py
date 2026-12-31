@@ -18,7 +18,7 @@ from bridge import sigv4
 from bridge.config import Config
 from bridge.sources import Sources
 from bridge.parsing import FETCH_BODY_MAX
-from bridge.streaks import confirmed
+from bridge.streaks import cached_success, confirmed
 from bridge.types import CheckResult, JsonValue, as_list, as_object, as_object_list
 from verdicts.storage import (
     R2_CANARY_PREFIX,
@@ -155,20 +155,20 @@ def check_r2_usage(
     cycle, and Cloudflare's GraphQL API is rate-limited per account. A FAILURE is not cached: these
     calls are free and count against no R2 budget, so unlike b2_reachable there is nothing to
     protect by holding a stale verdict, and a re-probe next cycle detects recovery sooner. The
-    one-cycle blip that re-probing would otherwise page on is absorbed by STARTUP_GRACE.
+    one-cycle blip that re-probing would otherwise page on is absorbed by the rule's `for: 10m`.
     """
     if not cfg.CF_ACCOUNT_ID or not cfg.CF_ANALYTICS_TOKEN or not cfg.R2_BUCKET:
         return True, "R2 usage check disabled (no account id / token / bucket)"
     now = now if now is not None else time.time()
-    if (
-        src.state.r2_probe["ts"] is not None
-        and src.state.r2_probe["ok"]
-        and now - src.state.r2_probe["ts"] < cfg.R2_PROBE_INTERVAL_S
-    ):
-        return True, "%s (checked %.0fm ago)" % (
-            src.state.r2_probe["msg"],
-            (now - src.state.r2_probe["ts"]) / 60,
-        )
+
+    def read() -> CheckResult:
+        return _read_r2_usage(cfg, src, now)
+
+    return cached_success(src.state.r2_probe, cfg.R2_PROBE_INTERVAL_S, now, read)
+
+
+def _read_r2_usage(cfg: Config, src: Sources, now: float) -> CheckResult:
+    """One uncached usage read and its verdict, holding the last storage number."""
     usage = r2_query_usage(cfg, src, now)
     held = src.state.r2_storage
     uploads = usage.uploads
@@ -195,9 +195,7 @@ def check_r2_usage(
         unread_s,
         cfg.R2_STORAGE_UNREAD_MAX_S,
     )
-    src.state.r2_probe["ts"] = now
-    src.state.r2_probe["ok"], src.state.r2_probe["msg"] = result
-    return result
+    return CheckResult.of(result)
 
 
 def _r2_send(cfg: Config, src: Sources, method: str, path: str, now: float) -> bytes:

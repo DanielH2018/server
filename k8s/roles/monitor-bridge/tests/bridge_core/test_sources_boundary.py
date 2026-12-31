@@ -20,13 +20,6 @@ _VECTOR = {
     [
         (lambda s: s.prom_scalar("up"), _VECTOR, "/api/v1/query", {"query": "up"}, 2.0),
         (
-            lambda s: s.prom_vector("up"),
-            _VECTOR,
-            "/api/v1/query",
-            {"query": "up"},
-            [({"job": "node"}, 2.0)],
-        ),
-        (
             lambda s: s.loki_count('{job="x"}', "5m"),
             _VECTOR,
             "/loki/api/v1/query",

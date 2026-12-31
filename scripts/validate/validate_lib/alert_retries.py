@@ -67,7 +67,6 @@ CONFIRMED: dict[str, str] = {
     "LogShipperDroppingEntries": "Counts more than 3000 entries, and the shipper retries each batch.",
     "LokiDiscardingEntries": "Counts more than 3000 entries.",
     "LokiRulerNotificationsFailing": "Counts two failed sends.",
-    "LongMuteLineRefused": "The bridge posts again every 5 minutes, inside the 15-minute wait.",
     "LonghornBackupHealthFailed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "LonghornRestoreTestFailed": "The drill retries a failed volume, and the check reads twice on its host.",
     "OtelSavingsRollupFailed": "The user unit runs a second time before `unit-verdict` (dotfiles) writes a failure.",
@@ -105,6 +104,8 @@ SINGLE_READING: dict[str, str] = {
     "MaintainerrErrorsFound": "Maintainerr logged an error, and its next run can be hours away.",
     "NotesAccessAnswered": "One answer on the consent page is the event.",
     "PiUndervoltage": "The firmware latched a real voltage drop that one scrape alone may catch.",
+    "ProwlarrIndexersFailing": "Counts more than 8000 unavailable minutes of a week's 10080.",
+    "SpeedtestDegraded": "A slow arm takes the maximum over 10h, so at least two results are slow.",
 }
 
 

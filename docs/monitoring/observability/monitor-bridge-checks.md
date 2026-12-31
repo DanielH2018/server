@@ -38,8 +38,8 @@ internals page lists which checks each gate suppresses.
     A queue item that needs review pages on the cycle it is seen.
   - **To fix:** open the app's queue and review the release. A poisoned release can sit seeding with
     nothing else reporting it.
-  - **An unreachable app** waits `ARR_FETCH_CONSECUTIVE` (3 cycles, 15 minutes), because each
-    rollout of the app refuses connections for a while.
+  - **An unreachable app** is `down` at once. A rollout of the app refuses connections for a while,
+    which the warning route's 15-minute wait covers.
   - **Also down** on the first reply that has no `records` list or no `totalRecords`, or that holds
     fewer records than `totalRecords` (`bridge/common.py:full_records`).
   - **Sonarr's self-clearing title holds wait** `ARR_TITLE_HOLD_GRACE_H` (48). Sonarr applies "TBA
@@ -49,13 +49,6 @@ internals page lists which checks each gate suppresses.
     autofix-bridge leaves such an item alone through the same `bridge/common.py:only_title_holds`.
   - **Keys:** an empty `SONARR_API_KEY` or `RADARR_API_KEY` skips that app, and both empty disables
     the check.
-- **`prowlarr_indexers`** watches Prowlarr's `/api/v1/indexerstatus` and `/api/v1/indexer`.
-  - **Down when** an indexer has failed for `PROWLARR_INDEXER_MIN_DOWN_MIN` (10080, one week),
-    measured from Prowlarr's own `initialFailure`. Only a long outage pages, and the age survives a
-    bridge redeploy. `ArrHealthFailing` pages when every indexer is down.
-  - `PROWLARR_INDEXER_IGNORE` (`The Pirate Bay,1337x`) drops trackers whose backends flap for hours.
-  - An empty `PROWLARR_API_KEY` disables the check. A null or unreadable `initialFailure` is skipped.
-    An unreachable Prowlarr is `down`.
 - **`maintainerr`** watches the Maintainerr pod's error lines in Loki.
   - **Down when** a `[ERROR]` or `[FATAL]` line appears later than `MAINTAINERR_STARTUP_GRACE_S`
     (600 s) after the container started, over the last `MAINTAINERR_WINDOW_H` (12 h) or since the
@@ -158,7 +151,7 @@ internals page lists which checks each gate suppresses.
   sometimes has no Mac runner, and that repo's `mac-retry.yml` runs the test on main afterwards.
   - **Down** when the test failed on main, or the oldest landing without one is older than
     `DOTFILES_MAC_TEST_MAX_WAIT_S` (a day). The message names every landing since the last pass.
-  - A failed read holds for `DOTFILES_CI_UNREADABLE_CONSECUTIVE` cycles (an hour). Behind
+  - A failed read is `down`. Behind
     `wan_reachable`. An empty `DEPLOY_PIPELINE_GITHUB_TOKEN` disables it.
 - **`uptime_robot_monitors`** requires each monitor in `monitor_bridge_uptime_robot_monitors` to exist
   and not be paused. A monitor that is down is Uptime Robot's own page.
@@ -169,21 +162,10 @@ internals page lists which checks each gate suppresses.
   `DOMAIN_RDAP_URL`.
   - **Down** only when the read fails or the record has no `expiration`. It is retried every cycle,
     and the cached date survives.
-  - **The expiry date pages from two rules**, on `homelab_domain_registration_expiry_days`:
-    `DomainRegistrationExpiringSoon` warns at 25 days, when Cloudflare's auto-renew at about 30 days
-    is overdue, and `DomainRegistrationExpiring` pages at 14.
+  - **The expiry date pages from one rule**, `DomainRegistrationExpiring`, on
+    `homelab_domain_registration_expiry_days`. It is critical at 25 days, when Cloudflare's
+    auto-renew at about 30 days is overdue.
   - A success is cached for a day. Behind `wan_reachable`. An empty URL disables it.
-- **`speedtest`** reads speedtest-tracker's `/api/v1/results`.
-  - **Down** in this order: a failed newest result; a newest result older than
-    `SPEEDTEST_MAX_AGE_H` (14h, against a 6h schedule), which is the only sign of a dead scheduler;
-    or `SPEEDTEST_FLOOR_CONSECUTIVE` (2) results in a row under 100 Mbps. A failed or empty result
-    breaks that run.
-  - **The floor** is about the fifth percentile of 95 runs on the pinned server 41671 (median 869
-    Mbps). It also shows a pinned server that has gone bad.
-  - A failed fetch waits `SPEEDTEST_CONSECUTIVE` cycles.
-  - The bridge must be in speedtest's `netpol_from` list in `hosts/daniel-box/vars.yml`.
-  - It reads the REST API, not Prometheus, because the scrape has no result timestamp and needs a
-    hand-set UI toggle (the `# DECIDED:` at the fetch in `checks/host_edge.py`).
 - **`wan_reachable`** is the gate for the internet checks. It fetches the two URLs of
   `estate/vars.yml:wan_probe_urls` by hostname, stopping at the first answer.
   - **Down only when neither answers**, so one provider's outage suppresses nothing. It never uses an
@@ -204,14 +186,15 @@ internals page lists which checks each gate suppresses.
   - **It also logs in to the alert email account** (`email_backstop`), so a revoked app password
     pages over Discord. A success is cached for `EMAIL_PROBE_INTERVAL_S` (6h), because Gmail flags
     frequent logins.
-  - A failure waits `DISCORD_CONSECUTIVE` (2) cycles. An empty webhook URL or `SMTP_PASSWORD`
+  - An empty webhook URL or `SMTP_PASSWORD`
     disables that part.
   - **Limit:** it does not prove that a route sends to the webhook.
     `tests/services/alertmanager/test_alertmanager_routing.py` checks the routing tree.
-- **`long_mute`** posts one line to the Alertmanager webhook when a mute has been active for 23 of
-  the last 24 hours. It posts the line itself, because a mute can cover any alert.
+- **The long-mute line** is not a monitor of its own. The looping pod posts one line to the
+  Alertmanager webhook when a mute has been active for 23 of the last 24 hours. It posts the line
+  itself, because a mute can cover any alert.
   - The line goes out once for each mute. A bridge restart during a mute sends it again.
-  - **Down** when Discord refuses the line. The next cycle posts it again.
+  - A refused post or a failed silence read is one log line, and the next cycle tries again.
   - **Measured 2026-12-28:** over the 25.7 days that Prometheus held, it would have posted twice.
 
 ## Where other checks went
@@ -228,6 +211,8 @@ Checks on host files, metrics and logs are not bridge rows. These rules cover th
 | Error lines in workload logs | `WorkloadLogErrors` in `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` |
 | The host-package builder stops fetching, or a commit of master is not built | `HostPackageBuilderStalled` in `files/rules/bridge-exporter.yaml` |
 | Home Assistant's automations stop running | `HomeAssistantAutomationsStalled` in `files/rules/bridge-exporter.yaml` |
+| The speed test stops, fails every run, or reads slow | `SpeedtestDegraded` in `files/rules/bridge-exporter.yaml` |
+| A Prowlarr indexer fails for most of a week | `ProwlarrIndexersFailing` in `files/rules/arr-apps.yaml` |
 | Home Assistant bans an address | `HomeAssistantBannedAnAddress` in `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` |
 
 The rule files' comments and `DECIDED:` markers hold the reason for each threshold. `WorkloadLogErrors`
@@ -240,11 +225,8 @@ because a 90% memory floor on a 456 MB box would fire with 45.6 MB free.
 
 ## Check mechanics, and what set each number
 
-- The pod-count, target and route checks use `prom_vector()`, which keeps series labels, so the alert
-  names the failing one. The others use `prom_scalar()`.
-- **A `startup_grace` row holds nothing in the bridge.** Its rule carries `for: 10m`, which rides out
-  the weekly reboot. The rules of the gates and their dependents carry it too, so one bad cycle never
-  pages.
+- **The bridge holds no verdict back.** The `for: 10m` on a row's rule rides out the weekly reboot
+  and one bad cycle. `arr_queue` has none.
 - Thresholds are env-tunable in `templates/config/env.yaml.j2`, the only place each value is written.
   A failed query or unreachable source makes a check `down` with a message, so a broken exporter does
   not read green.
@@ -253,7 +235,7 @@ because a 90% memory floor on a 456 MB box would fire with 45.6 MB free.
 
 Every value below is a literal in the template, so a change there moves this table on the next
 `gen_doc_fragments.py` run. A key rendered from a role variable or a secret is not listed.
-`*_CONSECUTIVE` is a count of cycles at `INTERVAL` seconds each.
+`N8N_CONSECUTIVE_MAX` counts failed executions, not cycles.
 
 --8<-- "assets/generated/fragments/bridge-thresholds.md"
 

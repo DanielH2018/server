@@ -184,7 +184,6 @@ containers_list:
         port: 9707
     netpol_role_owned: true
     netpol_from:
-      - monitor-bridge
       - sonarr
       - radarr
       - lidarr
@@ -231,8 +230,6 @@ containers_list:
     metrics:
       - job: speedtest
         path: /prometheus
-    netpol_from:
-      - monitor-bridge  # SPEEDTEST_URL
   - name: cloudflare-ddns
   - name: freshrss
     weekly_backup_claims: {freshrss-config: 5}  # Fri

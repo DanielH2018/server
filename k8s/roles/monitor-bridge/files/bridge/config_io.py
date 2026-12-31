@@ -64,7 +64,6 @@ class IoConfig:
     UPTIME_ROBOT_PROBE_INTERVAL_S: float
     DISCORD_WEBHOOK_URL: str = field(repr=False)
     DISCORD_GITOPS_WEBHOOK_URL: str = field(repr=False)
-    DISCORD_CONSECUTIVE: int
     SMTP_HOST: str
     SMTP_PORT: int
     SMTP_USER: str
@@ -224,14 +223,13 @@ def io_config(
         UPTIME_ROBOT_PROBE_INTERVAL_S=_num("UPTIME_ROBOT_PROBE_INTERVAL_S"),
         # GET-verifies the webhook still exists (200 with metadata, 404 once gone), never a POST, so
         # no test message reaches the channel.
-        # Empty URL disables the check; the streak hysteresis rides out a transient blip.
+        # Empty URL disables the check.
         DISCORD_WEBHOOK_URL=_env("DISCORD_WEBHOOK_URL"),
         # The GitOps/Renovate webhook is a SECOND independent hop: it delivers both the
         # gitops-deploy rollback alert AND every Renovate agent digest, neither
         # via Alertmanager, so a rotated/revoked webhook here drops every digest silently.
         # Verify it too. Empty = not checked.
         DISCORD_GITOPS_WEBHOOK_URL=_env("DISCORD_GITOPS_WEBHOOK_URL"),
-        DISCORD_CONSECUTIVE=_int("DISCORD_CONSECUTIVE"),
         # SMTP login probe for the Alertmanager email backstop, folded into check_discord so a
         # revoked app-password flips it down.
         # Throttled to EMAIL_PROBE_INTERVAL_S because Gmail flags frequent AUTHs: a success is

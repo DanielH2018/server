@@ -1,4 +1,4 @@
-"""Service-health verdicts for check.py — n8n, the *arrs, Prowlarr, Maintainerr.
+"""Service-health verdicts for check.py — n8n, the *arrs, Maintainerr.
 
 The Discord webhook verdict lives in verdicts/notify.py; it moved out of here because this
 module had become the place a verdict landed when no sibling named its subject.
@@ -13,7 +13,6 @@ one poll. It takes the state dict as an argument, which is what keeps it testabl
 live here.
 """
 
-from collections.abc import Collection
 from datetime import datetime, timedelta, timezone
 
 from bridge.common import full_records, only_title_holds, sanitize
@@ -213,46 +212,6 @@ def _within_title_hold_grace(
     if stamp.tzinfo is None:
         stamp = stamp.replace(tzinfo=timezone.utc)
     return (now - stamp).total_seconds() / 3600 < grace_h
-
-
-def indexers_down(
-    status_json: list | None,
-    name_by_id: dict[int, str],
-    now: datetime,
-    min_down_min: float,
-    ignore: Collection[str] | None = None,
-) -> list[tuple[str, float]]:
-    """Pure: (name, minutes_down) for each Prowlarr indexer failing >= min_down_min minutes.
-
-    Fed /api/v1/indexerstatus (a list of {indexerId, initialFailure, disabledTill, ...}) and an
-    indexerId->name map from /api/v1/indexer. An indexer is listed in indexerstatus only while
-    Prowlarr has it disabled due to failures; initialFailure is when the CURRENT failure run
-    started, so (now - initialFailure) is the outage duration — a flap that recovers before the
-    threshold drops out of the list and never qualifies. A null/absent/unparseable initialFailure
-    is skipped (treated as just-started) rather than crashing the whole check. `ignore` is an
-    iterable of indexer names (matched case-insensitively) that are never flagged — for
-    chronically-flaky public trackers (see PROWLARR_INDEXER_IGNORE). Sorted worst-first so the
-    longest outage leads the alert msg.
-    """
-    cutoff_s = min_down_min * 60
-    ignored = {n.strip().lower() for n in (ignore or ()) if n.strip()}
-    offenders = []
-    for s in status_json or []:
-        init = s.get("initialFailure")
-        if not init:
-            continue
-        try:
-            age_s = (now - datetime.fromisoformat(init)).total_seconds()
-        except ValueError, TypeError:
-            continue
-        if age_s >= cutoff_s:
-            iid = s.get("indexerId")
-            name = name_by_id.get(iid) or "indexer %s" % iid
-            if name.strip().lower() in ignored:
-                continue
-            offenders.append((name, age_s / 60.0))
-    offenders.sort(key=lambda nm: -nm[1])
-    return offenders
 
 
 def maintainerr_window_s(uptime_s: float, window_s: float, grace_s: float) -> float:

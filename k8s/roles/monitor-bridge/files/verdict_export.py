@@ -21,7 +21,7 @@ job as three gauges per row, labelled `check="<row>"`, and one gauge for the who
   selector reads both, under a name of its own, so no reader of `ALERTS` starts to count it.
 
 The value is the end state's verdict, taken before suppression. A row whose gate reads down
-exports 0 with a fresh timestamp and its body is not called.
+exports 1 with a fresh timestamp and its body is not called.
 
 The three `homelab_check_*` series take their names and HELP text from
 `scripts/lib/check_exporter.py`, which the pod mounts at `lib/check_exporter.py`. It serves

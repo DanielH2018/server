@@ -11,7 +11,7 @@ Three reads, in order:
 3. Alertmanager's active silences (`alertmanager_api.report`).
 
 `--checks [NAME]` reads each monitor-bridge check's verdict instead (`monitor_checks`): the
-red checks that fire nothing, because a streak holds them, a gate skips them or no rule pages.
+red checks that fire nothing, because a gate skips them or no rule pages.
 """
 
 import argparse
