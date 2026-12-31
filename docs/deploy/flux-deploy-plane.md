@@ -1038,7 +1038,12 @@ notification-controller posts on T, one per Kustomization.
   tag also holds `soak`. A suspended Kustomization is left out. A failure of a name T did not
   change never holds, and the Flux alerts page it instead.
 - **The verdict.** Every expected status `success` is `good`. Any `failure` or `error` is
-  `failed`. A status that is still missing or `pending` at the timeout is `failed` too.
+  `failed`. A status that is still missing or `pending` at the timeout is `failed` too, less the
+  missing ones below.
+- **A status that never arrives.** Flux posts each status once, and drops it when GitHub refuses
+  it. `flux/soak` stands in for a missing one, because the soak Job reads the Kustomizations in
+  the cluster. When `flux/soak` itself is the one lost, `verify` waits for the Kustomization's
+  next reconcile, up to 30 minutes.
 - **Only this promotion's statuses count.** `verify` ignores a status older than the move of
   `prod`. Flux posts nothing for a result that repeats its newest status on a commit, so before
   a second promotion of T, `tag` posts `pending` for every `flux/` status on T.
