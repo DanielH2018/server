@@ -14,9 +14,8 @@ It reaches a service by one of three transports:
 
 - The cluster route `<name>.local.<domain>`, pinned to the MetalLB ingress VIP with
   `curl --resolve` (`lib/observability.py:k8s_endpoint`). Prometheus, the homelab Loki
-  and Home Assistant go this way, because this host's resolver bypasses the LAN
-  DNS.
-- The observability Loki's ClusterIP, read from the role default that pins it
+  and Home Assistant go this way. The pin lets a read work while DNS is down.
+- The observability Loki's ClusterIP, read from the inventory that pins it
   (`lib/observability.py:observability_loki_ip`). That Loki has no route.
 - A k8s Service ClusterIP looked up through kubectl (`probe_lib/cluster_ip.py:
   resolve_service_ip`), for `arr`, whose API path has no Authelia bypass on the route.

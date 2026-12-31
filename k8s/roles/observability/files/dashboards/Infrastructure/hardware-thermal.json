@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "Temperature, clock speed and thermal throttling for all three homelab hosts on one board. node-exporter is the only source. daniel-pi0 scrapes under job=node-pi and the two cluster nodes under job=node, so no panel here filters on job. The GPU row reads its drm and hwmon collectors. The drm collector reads amdgpu cards alone, so the row shows daniel-box.",
+  "description": "Temperature, clock speed and thermal throttling for all four homelab hosts on one board: daniel-box, daniel-server, daniel-pi0 and daniel-pi5. node-exporter is the only source. The two Pis scrape under job=node-pi and job=node-pi5 and the other two under job=node, so no panel here filters on job. The GPU row reads the drm collector, which reads amdgpu cards alone, so it shows daniel-box.",
   "editable": true,
   "graphTooltip": 1,
   "panels": [
@@ -11,7 +11,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Hottest CPU-package sensor per host. The chip is coretemp on daniel-server (Intel), k10temp on daniel-box (AMD) and cpu_thermal on daniel-pi0, so the query selects on chip_name rather than on a chip path that differs per host.",
+      "description": "Hottest CPU-package sensor per host. The chip is coretemp on daniel-server (Intel), k10temp on daniel-box (AMD) and cpu_thermal on daniel-pi0 and daniel-pi5, so the query selects on chip_name rather than on a chip path that differs per host.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -86,7 +86,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Each NVMe drive's Composite temperature, the reading SMART reports and the drive's own limits apply to. daniel-pi0 runs off an SD card, has no NVMe sensor, and is absent here by design.",
+      "description": "Each NVMe drive's Composite temperature, the reading SMART reports and the drive's own limits apply to. The two Raspberry Pis have no NVMe sensor, and are absent here by design.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -161,7 +161,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Times the CPU package cut its own clock because it was too hot, over the dashboard's time range. An event lasts milliseconds, so read the count beside CPU temperature. Only daniel-server's Intel chip counts these: daniel-box's AMD chip and daniel-pi0 export no such counter, so neither has a value here. The kernel's Processor cooling step, on the Cooling device state panel, stays at 0 through these events.",
+      "description": "Times the CPU package cut its own clock because it was too hot, over the dashboard's time range. An event lasts milliseconds, so read the count beside CPU temperature. Only daniel-server's Intel chip counts these: daniel-box's AMD chip and the two Pis export no such counter, so none of them has a value here.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -217,7 +217,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "The Raspberry Pi firmware's own undervoltage alarm. 1 means the 5V supply fell below the critical threshold, which corrupts SD cards and stalls USB devices. Only daniel-pi0 reports this sensor.",
+      "description": "The Raspberry Pi firmware's own undervoltage alarm. 1 means the 5V supply fell below the critical threshold, which corrupts SD cards and stalls USB devices. Only the two Raspberry Pis report this sensor.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -397,7 +397,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Every NVMe sensor: the Composite reading (temp1) and the drive's internal sensors. daniel-box's temp3 is left out: it reports a flat 79.85 C whatever the drive does.",
+      "description": "Clock speed to read next to temperature. A sustained drop with a rising temperature is thermal throttling; a drop with a flat temperature is only an idle governor.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -446,7 +446,7 @@
               }
             ]
           },
-          "unit": "celsius"
+          "unit": "hertz"
         },
         "overrides": []
       },
@@ -456,7 +456,7 @@
         "x": 12,
         "y": 6
       },
-      "id": 6,
+      "id": 8,
       "options": {
         "legend": {
           "calcs": [
@@ -479,14 +479,26 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "node_hwmon_temp_celsius{instance=~\"$instance\"} * on (instance, chip) group_left (chip_name) node_hwmon_chip_names{chip_name=\"nvme\"} unless on (instance, chip, sensor) node_hwmon_temp_celsius{instance=\"daniel-box\",chip=\"nvme_nvme0\",sensor=\"temp3\"}",
+          "expr": "avg by (instance) (node_cpu_scaling_frequency_hertz{instance=~\"$instance\"})",
           "instant": false,
-          "legendFormat": "{{instance}} {{sensor}}",
+          "legendFormat": "{{instance}} mean",
           "range": true,
           "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (instance) (node_cpu_scaling_frequency_hertz{instance=~\"$instance\"})",
+          "instant": false,
+          "legendFormat": "{{instance}} max",
+          "range": true,
+          "refId": "B"
         }
       ],
-      "title": "NVMe temperature over time",
+      "title": "CPU frequency",
       "type": "timeseries"
     },
     {
@@ -549,7 +561,7 @@
       },
       "gridPos": {
         "h": 10,
-        "w": 12,
+        "w": 24,
         "x": 0,
         "y": 15
       },
@@ -562,7 +574,9 @@
           ],
           "displayMode": "table",
           "placement": "bottom",
-          "showLegend": true
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true
         },
         "tooltip": {
           "mode": "multi",
@@ -584,212 +598,6 @@
         }
       ],
       "title": "Every hardware temperature sensor",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "description": "Clock speed to read next to temperature. A sustained drop with a rising temperature is thermal throttling; a drop with a flat temperature is only an idle governor.",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisBorderShow": false,
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "drawStyle": "line",
-            "fillOpacity": 8,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            },
-            "insertNulls": false,
-            "lineInterpolation": "linear",
-            "lineWidth": 1,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          },
-          "mappings": [],
-          "min": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "unit": "hertz"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 10,
-        "w": 12,
-        "x": 12,
-        "y": 15
-      },
-      "id": 8,
-      "options": {
-        "legend": {
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ],
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "avg by (instance) (node_cpu_scaling_frequency_hertz{instance=~\"$instance\"})",
-          "instant": false,
-          "legendFormat": "{{instance}} mean",
-          "range": true,
-          "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "max by (instance) (node_cpu_scaling_frequency_hertz{instance=~\"$instance\"})",
-          "instant": false,
-          "legendFormat": "{{instance}} max",
-          "range": true,
-          "refId": "B"
-        }
-      ],
-      "title": "CPU frequency",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "description": "Every kernel cooling device, including PCIe link-speed throttling and intel_powerclamp. Read it against node_cooling_device_max_state for how much room each device still has.",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisBorderShow": false,
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "drawStyle": "line",
-            "fillOpacity": 8,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            },
-            "insertNulls": false,
-            "lineInterpolation": "linear",
-            "lineWidth": 1,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          },
-          "mappings": [],
-          "min": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "unit": "none"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 9,
-        "w": 24,
-        "x": 0,
-        "y": 25
-      },
-      "id": 9,
-      "options": {
-        "legend": {
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ],
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "max by (instance, type) (node_cooling_device_cur_state{instance=~\"$instance\"})",
-          "instant": false,
-          "legendFormat": "{{instance}} / {{type}}",
-          "range": true,
-          "refId": "A"
-        }
-      ],
-      "title": "Cooling device state",
       "type": "timeseries"
     },
     {
@@ -877,7 +685,7 @@
         "h": 9,
         "w": 24,
         "x": 0,
-        "y": 34
+        "y": 25
       },
       "id": 10,
       "options": {
@@ -975,7 +783,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 44
+        "y": 34
       },
       "id": 11,
       "title": "GPU",
@@ -986,7 +794,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Both nodes, and each needs its own expression because the drivers expose different things: amdgpu (daniel-box) publishes a busy percentage, i915 (daniel-server) publishes RC6 idle-residency, so its utilization is 1 minus the rate of that counter. A panel plotting only the first would silently cover one node, and which node that is depends on where jellyfin happens to be scheduled, since it is not pinned.",
+      "description": "daniel-box only. daniel-server's Intel chip has no reading.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1042,9 +850,9 @@
       },
       "gridPos": {
         "h": 9,
-        "w": 12,
+        "w": 24,
         "x": 0,
-        "y": 45
+        "y": 35
       },
       "id": 12,
       "options": {
@@ -1078,176 +886,6 @@
       ],
       "title": "GPU utilization",
       "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "description": "amdgpu's shader clock, reported in MHz and scaled to Hz here, so it reads on the same axis as the CPU frequency panel above. A clock pinned at its floor under a busy GPU is the shape of a power or thermal limit.",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisBorderShow": false,
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "drawStyle": "line",
-            "fillOpacity": 8,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            },
-            "insertNulls": false,
-            "lineInterpolation": "linear",
-            "lineWidth": 1,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          },
-          "mappings": [],
-          "min": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "unit": "hertz"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 9,
-        "w": 12,
-        "x": 12,
-        "y": 45
-      },
-      "id": 13,
-      "options": {
-        "legend": {
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ],
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "node_hwmon_freq_freq_mhz{sensor=\"sclk\",instance=~\"$instance\"} * 1e6",
-          "instant": false,
-          "legendFormat": "{{origin}} {{sensor}}",
-          "range": true,
-          "refId": "A"
-        }
-      ],
-      "title": "GPU frequency",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "description": "node_drm_card_info lists each amdgpu card, so a card listed here with no line on the utilization panel is present and reporting nothing (a driver or collector fault) rather than absent.",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            }
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 6,
-        "w": 12,
-        "x": 0,
-        "y": 54
-      },
-      "id": 14,
-      "options": {
-        "footer": {
-          "reducer": [
-            "sum"
-          ],
-          "show": false
-        },
-        "showHeader": true
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "node_drm_card_info{instance=~\"$instance\"}",
-          "format": "table",
-          "instant": true,
-          "range": false,
-          "refId": "A"
-        }
-      ],
-      "title": "GPUs present",
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true,
-              "Value": true,
-              "instance": true,
-              "job": true
-            }
-          }
-        }
-      ],
-      "type": "table"
     }
   ],
   "refresh": "1m",

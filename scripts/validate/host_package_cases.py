@@ -27,7 +27,7 @@ packages from a repository signed with a throwaway key with `python3 -m http.ser
     drop-in on homelab-updater.timer, and the timer, which has an enable link (H3.9b), stays
     active;
   * install the real Pi package by hand on a fresh container, then upgrade to one rendered
-    without homelab-pi-sd-health.timer's enable link, and that timer, which was active, is
+    without homelab-kernel-upgrade.timer's enable link, and that timer, which was active, is
     stopped with no reboot (H3.8b's disarm; `validate_lib/disarm_case.py`).
 
 A last case installs a fixture package that carries `secrets-unit` with a ciphertext encrypted to

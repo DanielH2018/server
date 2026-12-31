@@ -100,6 +100,27 @@ def test_the_role_snapshot_names_no_credential_and_both_scopes() -> None:
     assert "archiving.keep_max" in snapshot.user
 
 
+def test_the_role_snapshot_reports_a_switched_off_extension_and_no_extra_one() -> None:
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text(encoding="utf-8"))
+    pins = {
+        path: want
+        for path, want in defaults["freshrss_k8s_app_config"]["user"].items()
+        if path.startswith("extensions_enabled")
+    }
+    enabled = {"Karakeep Button": True, "Toggle Sidebar": True, "Removed One": False}
+    config = {"extensions_enabled": enabled}
+
+    on = config_check.verdict("user u", pins, _live(pins, config))
+    enabled["Karakeep Button"] = False
+    off = config_check.verdict("user u", pins, _live(pins, config))
+
+    assert on == "freshrss-config-check: user u ok"
+    assert off == (
+        "freshrss-config-check: user u drift; drift: "
+        "extensions_enabled.Karakeep Button=false (git: true)"
+    )
+
+
 def test_main_prints_a_line_per_file_and_no_unnamed_value(tmp_path, capsys) -> None:
     data = tmp_path / "data"
     _write(data / "config.php", SYSTEM_PHP)

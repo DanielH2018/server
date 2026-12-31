@@ -212,7 +212,7 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
         _c(
             LAND_SETTLED,
             "LAND_SETTLED",
-            "deployed and settled or with a declared outage, or nothing to deploy.",
+            "deployed and settled, or nothing to deploy.",
         ),
         _c(
             LAND_FAILED,
@@ -225,7 +225,7 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
             LAND_GAVE_UP,
             "LAND_GAVE_UP",
             "gave up waiting — a budget elapsed, no promotion covered the merge in time, "
-            "the health gate could not read its store, "
+            "the health gate could not grade, "
             "or no host package containing the merge is published, "
             "or another landing of the PR is live, so no landing started.",
         ),

@@ -63,9 +63,6 @@ def _fixed_but_never_pushed(tmp_path, delta=CLEAN, **kwargs):
     """A fix round and `delta`'s review of it, with the PR still at the first head."""
     pipeline, run = _pipeline(tmp_path, [*fixed_review()[:3], delta], **kwargs)
     run.fix_round_pushed = False
-    run.draft = True
-    # A run would register at once, so a pipeline that marked the draft ready would go on.
-    run.ci_runs = [[1], [1, 2]]
     return pipeline, run
 
 
@@ -124,14 +121,11 @@ def test_a_pr_whose_head_cannot_be_read_is_not_landed(tmp_path):
     assert run.lands == []
 
 
-def test_a_draft_is_landed_as_a_draft_with_no_ci_wait_before_it(tmp_path):
+def test_a_draft_is_landed_as_a_draft(tmp_path):
     """`land.sh` marks the draft ready or tests it in a landing batch, so no run comes first."""
     pipeline, run = _pipeline(tmp_path, _clean_review())
-    run.draft = True
-    # A run would register at once, so a pipeline that marked the draft ready would go on.
-    run.ci_runs = [[1], [1, 2]]
     pipeline.run_all()
-    assert run.readied == [] and run.ci_calls == []
+    assert run.readied == []
     assert [c[0].endswith("land.sh") for c in run.lands] == [True, False]
 
 
@@ -164,7 +158,7 @@ def test_a_landing_still_running_at_the_deadline_names_the_wait_to_resume(tmp_pa
     run.waits = [75]
 
     def first_wait_outlasts_the_unit(argv, stdin):
-        if "cc-wait" in argv and "gh-ci" not in argv:
+        if "cc-wait" in argv:
             now[0] = float(10**6)
         return run(argv, stdin)
 

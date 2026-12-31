@@ -41,7 +41,7 @@ KEYRING = "/usr/share/keyrings/homelab-archive-keyring.gpg"
 UNIT_DIR = "/usr/lib/systemd/system"
 UNIT_CHANGE = "Environment=HOMELAB_FIXTURE=unit-changed"
 DROPIN = f"{UNIT_DIR}/{UPDATER}.timer.d/50-homelab.conf"
-DISARMED_TIMER = "homelab-pi-gz-integrity.timer"
+DISARMED_TIMER = "homelab-kernel-upgrade.timer"
 # The real Pi drop-in's daily time, and the one its changed copy fires at instead.
 DROPIN_MINUTE = "03:05:00"
 DROPIN_CHANGED = "03:10:00"
@@ -130,7 +130,7 @@ def pi_dropin_variant(head: Path, out: Path) -> Path:
 def pi_disarmed_variant(out: Path, secrets_dir: Path = SECRETS) -> Path:
     """Render the real homelab-daniel-pi0 with DISARMED_TIMER's link dropped under `out`; return it.
 
-    The render reads a copy of the hosts tree whose pi-heartbeats component has no enable line
+    The render reads a copy of the hosts tree whose pi-tuning component has no enable line
     for the timer, the edit an operator makes to disarm one. `secrets_dir` holds the ciphertext
     the package carries.
 
@@ -140,7 +140,7 @@ def pi_disarmed_variant(out: Path, secrets_dir: Path = SECRETS) -> Path:
     with tempfile.TemporaryDirectory(dir=SCRATCH_ROOT) as scratch:
         hosts = Path(scratch) / "hosts"
         shutil.copytree(REPO / "hosts", hosts, ignore=shutil.ignore_patterns("tests"))
-        component = hosts / "components" / "pi-heartbeats" / "component.yml"
+        component = hosts / "components" / "pi-tuning" / "component.yml"
         link = f"\n  {DISARMED_TIMER}: timers.target\n"
         text = component.read_text()
         if text.count(link) != 1:

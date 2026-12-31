@@ -50,9 +50,8 @@ def daemonset(ctx: Context) -> Manifest:
                 },
                 "spec": {
                     **workload.pod_shell("homelab-best-effort"),
-                    # The 9100 listener is host-firewalled except for the server node's
-                    # LAN IP (k3s_join_agent_ports). Cross-node scrapes arrive
-                    # masqueraded, not over the vxlan.
+                    # The k3s-agent component's 9100 rule admits the server node's scrape,
+                    # which arrives masqueraded, not over the vxlan.
                     "hostNetwork": True,
                     "hostPID": True,
                     "containers": [

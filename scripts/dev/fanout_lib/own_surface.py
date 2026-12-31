@@ -4,7 +4,8 @@
 the ruling `place status` shows, and a review pipeline asks it before it lands its own draft
 (`review_ci.pipeline_lands`). Neither reads the approval list the agent user's lander holds a PR
 for: that lander refuses such a PR itself. A path under `OWN_PATHS` holds the PR, except `pyproject.toml` when
-its only change is to `testpaths`, which reads the PR's diff from GitHub.
+its only change is to `testpaths`, which reads the PR's diff from GitHub. A PR that renames a
+file is held too.
 """
 
 import copy
@@ -19,6 +20,8 @@ from dev.fanout_lib.account import account_of_branch
 from dev.fanout_lib.target import SERVER, branch_name
 from lib.gh import gh
 
+# What opens the ruling on a PR whose files hold it; `operator_waits` matches it.
+OWN_SURFACE = "it changes the lander's own surface: "
 # The branch a server batch's PR lands onto, and the `gh` timeout.
 BASE = "master"
 GH_TIMEOUT_S = 60.0
@@ -157,5 +160,12 @@ def _rule_hold(pr: dict, batch: str, pyproject_ok: Callable[[str], bool]) -> str
         return f"it changes {len(files)} files, at the listing cap"
     own = [f for f in files if holds(f, lambda: pyproject_ok(head))]
     if own:
-        return f"it changes the lander's own surface: {', '.join(own[:3])}"
+        return f"{OWN_SURFACE}{', '.join(own[:3])}"
+    renamed = [
+        f"{f.get('path')} (renamed)"
+        for f in pr.get("files") or []
+        if f.get("changeType") == "RENAMED"
+    ]
+    if renamed:
+        return f"{OWN_SURFACE}{', '.join(renamed[:3])}"
     return ""

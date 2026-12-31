@@ -5,15 +5,14 @@ host and reach both stores through the VIP-pinned edge with curl (`lib/observabi
 curl, and reaches both stores by their in-cluster Service names. Before this module each
 built its own query strings and its own Loki window.
 
-STDLIB ONLY, AND NO FIRST-PARTY IMPORT. homelab-mcp's image carries this file flat at
-`/app/obs_api.py` (`k8s/roles/homelab-mcp/defaults/main.yml`), where neither `scripts/`
-nor any `sys.path` bootstrap exists. A first-party import here breaks that pod at import time,
+STDLIB ONLY, AND NO FIRST-PARTY IMPORT. homelab-mcp's ConfigMap carries this file flat to
+`/app/obs_api.py` (`k8s/roles/homelab-mcp/builder.py:script_configmap`), where neither
+`scripts/` nor any `sys.path` bootstrap exists. A first-party import here breaks that pod at import time,
 which no host-side test notices. `test_obs_api.py` imports this file with `scripts/` off
 `sys.path` to catch exactly that.
 
-This file is part of homelab-mcp's image build context. homelab-mcp is flux-owned, so a merged
-edit here alone moves its content tag, and the next promotion builds the image and rolls the
-pod. No separate deploy step applies it.
+homelab-mcp is flux-owned, so a merged edit here alone moves its restart checksum, and the
+next promotion rolls the pod. No separate deploy step applies it.
 """
 
 import json

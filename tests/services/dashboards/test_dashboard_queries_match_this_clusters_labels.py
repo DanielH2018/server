@@ -118,44 +118,63 @@ def test_no_claude_code_log_panel_reads_the_homelab_loki():
 
 
 # A raw sum of the per-session cost counter drops each session once its series goes stale, and
-# `increase()` misses each series' first sample.
+# `increase()` misses each series' first sample. A panel that reads the counter therefore takes
+# each series' peak in the range less its last value before it.
 COST_PANELS = frozenset(
     {
         "Cost estimate (USD)",
         "Cost by model (USD, estimated)",
-        "Cost by entrypoint (USD, estimated)",
+        "Cost by workflow (USD, estimated)",
         "Cost by node (USD, estimated)",
         "Top sessions by cost (USD, estimated)",
     }
 )
 EVENT_COST = "| event_name=`api_request` | unwrap cost_usd [$__range]"
+COUNTER_RISE = (
+    "max_over_time(claude_code_cost_usage_USD_total[$__range])",
+    "last_over_time(claude_code_cost_usage_USD_total[8d] offset $__range)",
+)
 
 
-def cost_panels(board: Path) -> dict[str, bool]:
-    """Each panel titled for cost, mapped to whether it shows the range's whole cost.
+def shows_the_whole_range(panel: dict) -> bool:
+    """Whether a cost panel's queries cover everything spent in the dashboard's time range.
 
-    It must sum the api_request events. An instant Loki query answers with one table, and a bar
-    gauge draws only that table's last row unless it shows all values.
+    From Loki it must sum the api_request events. An instant Loki query answers with one table,
+    and a bar gauge draws only that table's last row unless it shows all values. From
+    Prometheus it must be an instant query of the counter's rise over the range.
     """
-    doc = json.loads(board.read_text())
-    return {
-        panel["title"]: panel.get("datasource", {}).get("uid") == "loki"
-        and all(EVENT_COST in t.get("expr", "") for t in panel["targets"])
+    targets = panel["targets"]
+    if panel.get("datasource", {}).get("uid") == "prometheus":
+        return all(
+            t.get("instant") and all(part in t.get("expr", "") for part in COUNTER_RISE)
+            for t in targets
+        )
+    return (
+        panel.get("datasource", {}).get("uid") == "loki"
+        and all(EVENT_COST in t.get("expr", "") for t in targets)
         and (
             panel.get("type") != "bargauge"
             or panel["options"]["reduceOptions"].get("values", False)
         )
+    )
+
+
+def cost_panels(board: Path) -> dict[str, bool]:
+    """Each panel titled for cost, mapped to whether it shows the range's whole cost."""
+    doc = json.loads(board.read_text())
+    return {
+        panel["title"]: shows_the_whole_range(panel)
         for panel in _panels(doc)
         if "cost" in panel.get("title", "").lower() and panel.get("targets")
     }
 
 
-def test_every_claude_cost_panel_sums_api_request_events_is_clean():
+def test_every_claude_cost_panel_covers_the_whole_range_is_clean():
     panels = {}
     for name in CLAUDE_BOARDS:
         panels.update(cost_panels(DASHBOARDS / "AI" / name))
     assert COST_PANELS <= panels.keys()
-    assert [title for title, sums_events in panels.items() if not sums_events] == []
+    assert [title for title, whole in panels.items() if not whole] == []
 
 
 def test_a_cost_panel_showing_part_of_the_cost_is_flagged(tmp_path):

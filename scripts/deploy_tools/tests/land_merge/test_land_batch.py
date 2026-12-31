@@ -12,7 +12,7 @@ from dataclasses import replace
 import pytest
 
 from dev import tested_tree
-from _land_batch_fakes import OWN, answers, head_of, land, standing
+from _land_batch_fakes import OWN, answers, head_of, land, standing, ticket_of
 from _land_fakes import Fakes
 from deploy_tools.land_lib import (
     batch_github,
@@ -46,6 +46,28 @@ def test_the_drafts_in_the_line_are_tested_in_one_run_and_merged_in_order(
     assert answers(the_line, "7", "9") == [line.MERGED, line.MERGED]
     # Nobody needed a second run.
     assert hub.full_runs == []
+
+
+def test_drafts_that_join_the_line_just_after_the_turn_is_taken_share_its_run(
+    batch_of, capsys
+):
+    moved = Fakes(compare=[["docs/notes.md"]])
+    ln, hub, the_line = batch_of(fakes=moved, over={"7": {}})
+    updated = "f" * 40
+    real = ln.tools.gh
+
+    def seven_joins_during_the_update(*args, **kwargs):
+        if "PUT" in args and args[3].endswith("/update-branch"):
+            hub.prs[OWN]["headRefOid"] = updated
+            the_line("join", "7", head_of("7"), ticket_of("7"))
+        return real(*args, **kwargs)
+
+    ln.tools = replace(ln.tools, gh=seven_joins_during_the_update)
+    land(ln)
+    # The batch stacks the head the update made, not the one the landing took the turn with.
+    assert hub.stacked == {f"queue/{OWN}": [updated, head_of("7")]}
+    assert hub.merged == [OWN, "7"]
+    assert "testing #999 #7 in one run" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

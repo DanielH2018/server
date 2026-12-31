@@ -5,8 +5,8 @@ Read console lines already ingested into Loki, fold them into all-time per-playe
 of truth), serve Prometheus metrics for Grafana. Stdlib only (python:3.15-alpine, no
 deps). The Valheim container is never touched.
 
-The Loki fetch, cursor handling, metric rendering/escaping, the HTTP handler, the run loop
-and the env reader live in `stats_lib` (see that module's docstring and
+The Loki fetch, cursor handling, metric rendering/escaping, the HTTP handler and the run
+loop live in `stats_lib` (see that module's docstring and
 `k8s/roles/game-stats/builder.py:configmap` for how it gets here). What stays here is
 the part that is genuinely per-game:
 
@@ -37,17 +37,10 @@ Usage:
 Takes no arguments. The deployment runs it as the container command, and it polls until
 killed. `-h` and `--help` print this text and exit 0.
 
-Environment (all optional except METRICS_PORT):
+Environment:
 
     METRICS_PORT      port for the Prometheus metrics and health endpoints (required, no default)
     LOKI_URL          Loki base URL (default http://loki-homelab:3100)
-    LOKI_QUERY        LogQL selector for the console lines (default '{container="valheim"}')
-    POLL_INTERVAL     seconds between Loki polls (default 20)
-    HTTP_TIMEOUT      seconds allowed per Loki request (default 10)
-    DB_PATH           SQLite file holding the stats (default /data/stats.db)
-    BACKFILL_DAYS     most days of Loki history a start reads back (default 28)
-    LOKI_PAGE_LIMIT   lines per Loki page (default 5000)
-    HEALTH_MAX_AGE    seconds without a poll before health fails (default 3 * POLL_INTERVAL + 30)
 """
 
 import os
@@ -55,25 +48,22 @@ import re
 import sqlite3
 import sys
 import time
-from collections.abc import Callable
 
 import stats_lib
 
-_env = stats_lib.env
 log = stats_lib.log
 extract_entries = stats_lib.extract_entries
 escape_label_value = stats_lib.escape_label_value
 
-LOKI_URL = _env("LOKI_URL", "http://loki-homelab:3100").rstrip("/")
-LOKI_QUERY = _env("LOKI_QUERY", '{container="valheim"}')
-POLL_INTERVAL = int(_env("POLL_INTERVAL", "20"))
-HTTP_TIMEOUT = int(_env("HTTP_TIMEOUT", "10"))
-DB_PATH = _env("DB_PATH", "/data/stats.db")
+LOKI_URL = os.environ.get("LOKI_URL", "http://loki-homelab:3100").rstrip("/")
+LOKI_QUERY = '{container="valheim"}'
+POLL_INTERVAL = 20
+HTTP_TIMEOUT = 10
+DB_PATH = "/data/stats.db"
 # Stay under Loki's max_query_length (721h), or the first query after a fresh DB or a long stop
 # 400s.
-BACKFILL_DAYS = float(_env("BACKFILL_DAYS", "28"))
-LOKI_PAGE_LIMIT = int(_env("LOKI_PAGE_LIMIT", "5000"))
-HEALTH_MAX_AGE = int(_env("HEALTH_MAX_AGE", str(3 * POLL_INTERVAL + 30)))
+BACKFILL_DAYS = 28
+HEALTH_MAX_AGE = 3 * POLL_INTERVAL + 30
 
 # parsing (pure) — the genuinely per-game part; see the module docstring.
 HANDSHAKE_RE = re.compile(r"Got handshake from client (?P<steam_id>\d{5,25})")
@@ -493,23 +483,6 @@ def loki_fetch(start_ns: int, end_ns: int, limit: int) -> list[tuple[int, str]]:
     return extract_entries(stats_lib.http_get_json(url, HTTP_TIMEOUT, "valheim-stats"))
 
 
-def run_cycle(
-    state: StatsState,
-    store: Store,
-    cursor: int,
-    end_ns: int,
-    fetch: Callable[[int, int, int], list[tuple[int, str]]],
-) -> int:
-    """One poll: page through new entries from `cursor`, fold, persist. Returns new cursor.
-
-    Thin wrapper over stats_lib.run_cycle binding this game's apply_entries + page limit —
-    see that function's docstring for the paging/persistence contract.
-    """
-    return stats_lib.run_cycle(
-        state, store, cursor, end_ns, fetch, apply_entries, LOKI_PAGE_LIMIT
-    )
-
-
 def main() -> None:
     """Runs the poll loop over stats_lib's shared entry point."""
     stats_lib.run(
@@ -517,7 +490,6 @@ def main() -> None:
             service_name="valheim-stats",
             loki_url=LOKI_URL,
             backfill_days=BACKFILL_DAYS,
-            page_limit=LOKI_PAGE_LIMIT,
             poll_interval=POLL_INTERVAL,
             # No default: the port is the `valheim-stats` metrics item on the containers_list entry;
             # a default would be a second copy.

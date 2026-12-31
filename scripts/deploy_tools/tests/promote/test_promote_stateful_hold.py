@@ -30,6 +30,21 @@ def _snapshot(tag: str, digest8: str, claims: dict[str, str]) -> dict[str, bytes
     return {f"cluster/{tag}-snapshot/{n}": t.encode() for n, t in files.items()}
 
 
+def _app(tag: str, image: str = "app:1", claim: str = "", version: str = "") -> dict:
+    """`cluster/<tag>/`: a Deployment on `image`, with a claim and a data version when named."""
+    annotations = (
+        f"\n  annotations: {{homelab/data-version: '{version}'}}" if version else ""
+    )
+    text = (
+        f"kind: Deployment\nmetadata:\n  name: {tag}{annotations}\nspec:\n  template:\n"
+        f"    spec:\n      initContainers: [{{name: init, image: '{image}'}}]\n"
+        "      containers: [{name: app, image: 'app:1'}]\n"
+    )
+    if claim:
+        text += f"---\nkind: PersistentVolumeClaim\nmetadata: {{name: {claim}}}\n"
+    return {f"cluster/{tag}/deployment.yaml": text.encode()}
+
+
 def _bundle(own: dict[str, str], footprint: dict[str, str] | None = None, **extra):
     """A bundle whose `digests.json` records `own` per tag, plus `extra` files by path."""
     footprint = footprint or {}
@@ -44,6 +59,7 @@ def _bundle(own: dict[str, str], footprint: dict[str, str] | None = None, **extr
 
 
 SONARR_SNAP = _snapshot("sonarr", SONARR, {"sonarr-config": "media"})
+SONARR_BEFORE = _snapshot("sonarr", "0000ffff", {"sonarr-config": "media"})
 
 
 @pytest.fixture
@@ -106,6 +122,31 @@ def test_a_revision_that_leaves_every_snapshot_roles_own_digest_is_not_stateful(
 
 
 @pytest.mark.parametrize(
+    ("before", "after", "form"),
+    [
+        (_app("sonarr"), _app("sonarr"), "reset"),
+        (_app("sonarr"), _app("sonarr", image="app:2"), "stateful"),
+        (_app("sonarr"), _app("sonarr", claim="sonarr-more"), "stateful"),
+        (_app("sonarr", version="p 1"), _app("sonarr", version="p 2"), "stateful"),
+    ],
+    ids=["settings", "init-image", "claim", "data-version"],
+)
+def test_a_changed_snapshot_role_is_stateful_only_when_its_data_version_changed(
+    tmp_path, monkeypatch, capsys, before, after, form
+):
+    """The snapshot Job is renamed by any change, so its new `digest8` alone holds nothing."""
+    w = World(tmp_path, size=2)
+    base = w.commits[-1]
+    w.set_prod(base, files=_bundle({"sonarr": "s1"}, a=SONARR_BEFORE, b=before))
+    w.set_last_good(base)
+    r = w.commit("change sonarr")
+    w.publish(r, files=_bundle({"sonarr": "s2"}, a=SONARR_SNAP, b=after))
+    code, outputs = _decide(w, monkeypatch, capsys, tmp_path / "handoff")
+    assert (code, outputs["verdict"]) == (0, "promote")
+    assert outputs["hold_form"] == form
+
+
+@pytest.mark.parametrize(
     ("roles", "tags", "form"),
     [
         (("sonarr",), (), "stateful"),
@@ -138,9 +179,17 @@ FAILED = stateful.VerifyVerdict.FAILED
 
 def _parsed(tmp_path, target, base=None) -> stateful.StatefulRecord:
     """`decide`'s record of `target` against `base`, written and read back as the post reads it."""
-    found = stateful.record(target, json.loads(target["digests.json"]), base, DIGEST)
+    found = stateful.record(target, base, DIGEST)
     stateful.write(tmp_path, found)
     return stateful.read(tmp_path)
+
+
+def test_a_role_unreadable_in_last_good_is_stateful(tmp_path):
+    """The reset target cannot say which version it ran, so nothing proves a reset safe."""
+    target = _bundle({"sonarr": "s2"}, a=SONARR_SNAP, b=_app("sonarr"))
+    broken = {"cluster/sonarr/deployment.yaml": b"{"}
+    base = _bundle({"sonarr": "s1"}, a=SONARR_BEFORE, b=broken)
+    assert list(_parsed(tmp_path, target, base).stateful) == ["sonarr"]
 
 
 def _record(tmp_path, failed_soak_job: str = "") -> stateful.StatefulRecord:
@@ -155,7 +204,7 @@ def _record(tmp_path, failed_soak_job: str = "") -> stateful.StatefulRecord:
         target["cluster/soak/job.yaml"] = (
             f"apiVersion: batch/v1\nkind: Job\nmetadata:\n  name: {failed_soak_job}\n"
         ).encode()
-    base = json.loads(_bundle({"sonarr": "s1", "radarr": "r1"})["digests.json"])
+    base = _bundle({"sonarr": "s1", "radarr": "r1"})
     return _parsed(tmp_path, target, base)
 
 
@@ -179,7 +228,7 @@ def _hold(
 def test_two_changed_snapshot_roles_each_get_a_whole_block_and_the_failed_one_is_marked(
     tmp_path,
 ):
-    """The post carries a block for every changed snapshot role.
+    """The post carries a block for every stateful role.
 
     The red half is a post that carries a block for the failed role only.
     """

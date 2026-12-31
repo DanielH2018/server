@@ -279,7 +279,7 @@ def test_role_health_absent_workload_is_flagged():
 def test_role_health_unhealthy_sibling_is_flagged():
     """A workload the tag is NOT named after still fails the role.
 
-    karakeep-time-tagger crashlooping behind a healthy `karakeep` was invisible before the
+    karakeep-meilisearch crashlooping behind a healthy `karakeep` was invisible before the
     resolution step.
     """
     text, code = health.format_role_health(
@@ -289,7 +289,7 @@ def test_role_health_unhealthy_sibling_is_flagged():
             _target(
                 "homelab",
                 "Deployment",
-                "karakeep-time-tagger",
+                "karakeep-meilisearch",
                 _deploy(ready=0, available=0),
                 pods(),
             ),
@@ -297,4 +297,4 @@ def test_role_health_unhealthy_sibling_is_flagged():
         NOW,
     )
     assert code == PROBE_ROLLING
-    assert "karakeep-time-tagger" in text.splitlines()[0]
+    assert "karakeep-meilisearch" in text.splitlines()[0]

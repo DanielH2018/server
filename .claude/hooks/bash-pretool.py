@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-# gen-hooks: register
-#   event: PreToolUse
-#   matcher: Bash
-#   timeout: 15
-#   order: 10
-#   args: --ask-on-cd=block-protected-bash,block-footguns
 """One PreToolUse:Bash hook that runs the Bash arms in a single process.
 
 Usage: Claude Code runs this hook on PreToolUse:Bash, passing
@@ -62,7 +56,6 @@ _DECISION_ARMS = (
     ("block-protected-bash", "block_protected_bash"),
     ("block-footguns", "block_footguns"),
     ("block-batch-full-suite", "block_batch_full_suite"),
-    ("block-batch-push", "block_batch_push"),
 )
 _CONTEXT_ARM = ("inject-nested-docs", "inject_nested_docs")
 

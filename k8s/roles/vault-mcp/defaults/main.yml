@@ -26,7 +26,7 @@ vault_mcp_k8s_uid: 1000
 # that folder and everything under it, matched by whole path segments, ignoring case. Every
 # hidden folder (a segment starting with `.`) is hidden by vault_notes.py whatever this says.
 vault_mcp_exclude_paths:
-  - "94 Docs/superpowers/"
+  - "90 Meta/94 Docs/superpowers/"
 
 # The only sources the public route admits: Anthropic's outbound ranges for MCP calls, from
 # https://platform.claude.com/docs/en/api/ip-addresses. Anthropic lists no outbound IPv6.

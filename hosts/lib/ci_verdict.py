@@ -231,7 +231,7 @@ def checks_verdict(checks: Iterable[CheckRun]) -> CIVerdict | None:
 
     Any failed check is FAIL. Otherwise a check that is unfinished or ended with no verdict
     is PENDING. A passed commit status counts for nothing, because one such as
-    `homelab/landing-attempt/<pr>` is posted before any CI runs.
+    `homelab/upgrade-gates` says nothing about CI.
 
     Returns:
         The verdict, or None when the head holds no check other than passed commit statuses.

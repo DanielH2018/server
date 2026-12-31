@@ -79,9 +79,10 @@ The dotfiles PRs, `{{ pins.dotfiles_repo }}`:
 - A major version, or a change that is more than version numbers, lands only when DanielH2018 has
   approved the PR's head. Name each one you leave for want of an approval in the summary, with its
   link and what it changes.
-- Its lander checks all of that again, merges the head it checked and stops there. Nothing is
-  installed until the next `chezmoi apply` on a machine. A PR that `main` has overtaken is refused,
-  and the lander asks Renovate to rebuild it for a later run.
+- Its lander checks all of that again, merges the head it checked and stops there. The
+  change reaches the `claude` user on both servers within 15 minutes, and the operator's account
+  at the next `chezmoi apply`. A PR that `main` has overtaken is refused, and the lander asks
+  Renovate to rebuild it for a later run.
 - A group name with `lockstep` means that a pin in this repository must hold the same version: `python`
   with `host_python_version` in `estate/vars.yml`, `gitleaks` with `prek.toml`. A mismatch fails
   `gate`. The name can also sit on a PR that moves neither pin, which lands like any other.

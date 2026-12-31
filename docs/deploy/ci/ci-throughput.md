@@ -335,12 +335,13 @@ the line, so another landing can stack it.
 - **A fan-out batch** leaves its PR a draft through the review, and its pipeline lands the draft
   (`scripts/dev/fanout_lib/review/review_ci.py:land_draft`). A landing that ends `pr-ci-red`
   resumes the batch's agent once, and the pipeline lands the PR again.
-- **A daniel-server pipeline** lands only a PR that `own_surface.pr_problems` passes
+- **A pipeline of the agent user** lands only a PR that `own_surface.pr_problems` passes
   (`review_ci.pipeline_lands`). That rule holds a PR that changes the landing code, the fan-out
   tooling, `secrets/`, `.github/`, `.claude/` or the `claude-code` component, and one whose body
-  names an operator step. A held PR stays a draft with no run until a person starts its
-  `land.sh`. A CI fix that reaches a held path ends the batch `needs input`. A plain
-  daniel-server batch stops at its PR.
+  names an operator step. A PR no pipeline lands stays a draft with no run, whatever holds it,
+  until a person starts its `land.sh`. A CI fix that reaches a held path ends the batch `needs input`.
+  The operator's batches of this repo land without that rule, on either host
+  (`scripts/dev/fanout_lib/brief.py:lands`).
 - **A command for daniel-pi0 from daniel-server runs through daniel-box.** daniel-pi0 accepts no key
   from daniel-server, so `scripts/lib/ssh.py:ssh_argv` runs it through an ssh session on
   daniel-box.
@@ -350,9 +351,10 @@ the line, so another landing can stack it.
 The landing converts a green ready PR that master moved past to draft and updates its branch, so
 it stands in the line (`stale_base.rejoin_line`). A PR that master moves past while it waits for
 the turn gives the turn back once it takes it, and rejoins the line as a draft
-(`merge.await_merge`). The landing updates the branch first and then marks the draft ready,
-because GitHub builds the tree a pull-request run tests when the branch is pushed. A ready flip
-does not build it again.
+(`merge.await_merge`). A PR that got its first run while it stood in line rejoins the same way
+when master changed a path it changes. The landing updates the branch first and then marks the
+draft ready, because GitHub builds the tree a pull-request run tests when the branch is pushed. A
+ready flip does not build it again.
 
 A landing-code PR may be a batch member. To land one with no batch, use `LAND_BATCH=0`. A merge
 outside the turn during a batch's run breaks that batch.

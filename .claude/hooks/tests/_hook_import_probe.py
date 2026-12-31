@@ -88,7 +88,7 @@ def _first_party(roots):
         where = getattr(module, "__file__", None) or next(
             iter(getattr(module, "__path__", None) or []), None
         )
-        if where and _under(os.path.realpath(where), roots):
+        if name != "__main__" and where and _under(os.path.realpath(where), roots):
             found[name] = where
     return found
 

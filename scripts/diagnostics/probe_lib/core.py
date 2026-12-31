@@ -45,9 +45,8 @@ def ha_host() -> str:
     """HA's unsuffixed .local hostname.
 
     Carries no Authelia and pointed at the same HA before AND after the cutover. Since
-    the bridge teardown (slice-7 BT4) the name serves from the cluster edge, and
-    host-shell DNS for it rides the Cloudflare grey-cloud wildcard — so callers pin it
-    to the ingress VIP (ha_resolve) instead of trusting DNS.
+    the bridge teardown (slice-7 BT4) the name serves from the cluster edge. Callers pin it
+    to the ingress VIP (ha_resolve), so a read needs no DNS.
     """
     return f"home-assistant.local.{estate.domain()}"
 
@@ -55,7 +54,7 @@ def ha_host() -> str:
 def ha_resolve() -> str:
     """A curl --resolve pin for ha_host(), aimed at the MetalLB ingress VIP.
 
-    Same reason as k8s_endpoint: the host shell's answer for the name is not the cluster edge.
+    Same reason as k8s_endpoint: a read works while DNS is down.
     """
     return f"{ha_host()}:443:{estate.metallb_vip()}"
 
