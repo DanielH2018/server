@@ -16,6 +16,8 @@
 # for a while after a publish `latest`, of Renovate or of one of its dependencies, can name a
 # version npm cannot serve yet (ETARGET, or a 404 on the tarball). `--min-release-age=1` makes
 # npm resolve only versions published at least one day ago, for Renovate and every dependency.
+# A dependency published seconds after its Renovate is refused until it is a day old as well, so
+# a failed install is tried again twice, a minute apart.
 #
 # WHY AN UNSUPPORTED NODE IS NAMED. Renovate refuses a Node outside its `engines.node` range, and
 # that range moves with `latest`. `--engine-strict` makes npm refuse the install, and npm's
@@ -53,18 +55,25 @@ done
 
 mkdir -p "$tmp"
 install_log="$tmp/renovate-install.log"
-if ! npm install --prefix "$prefix" --engine-strict --min-release-age=1 --no-save \
-  --no-package-lock --no-audit --no-fund renovate@latest >"$install_log" 2>&1; then
+for pause in 60 60 ""; do
+  if npm install --prefix "$prefix" --engine-strict --min-release-age=1 --no-save \
+    --no-package-lock --no-audit --no-fund renovate@latest >"$install_log" 2>&1; then
+    break
+  fi
   cat "$install_log" >&2
   if grep -q EBADENGINE "$install_log"; then
     echo "::error::renovate@latest does not support Node $(node --version); npm's 'Required'" \
       "line above names the Node it needs. With fnm, run:" \
       "fnm exec --using=<version> -- scripts/validate/renovate_config.sh ${checks[*]}" >&2
-  else
-    echo "::error::renovate@latest did not install" >&2
+    exit 1
   fi
-  exit 1
-fi
+  if [ -z "$pause" ]; then
+    echo "::error::renovate@latest did not install in three tries" >&2
+    exit 1
+  fi
+  echo "renovate@latest did not install; trying again in ${pause}s" >&2
+  sleep "$pause"
+done
 cat "$install_log"
 
 status=0

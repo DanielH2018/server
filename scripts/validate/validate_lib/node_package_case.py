@@ -74,9 +74,6 @@ AGENT_CLONES = (
 # The image masks systemd-udevd so no case reaches the runner's devices through --privileged. This
 # stub keeps a maintainer script's `udevadm` call from failing for want of the daemon.
 UDEVADM_STUB = "/usr/local/sbin/udevadm"
-# virsh's defines failed identically on 24.04 and 26.04, so the container refuses libvirt; the stub
-# leaves reconcile's libvirt arm untested here.
-VIRSH_STUB = "/usr/local/sbin/virsh"
 # Every container shares the runner's virtual consoles through --privileged, so getty on one trips
 # another's start limits; a node container masks the rest.
 GETTY_TEMPLATES = ("getty@.service", "autovt@.service")
@@ -180,16 +177,14 @@ def seed_node_host(c: Container, dropins: dict[str, str]) -> None:
     The nodes ship the Pi's sshd, ufw, auditd, hosts and modules-load subjects, so they
     get `seed_pi_host`, which unmounts /etc/resolv.conf: no name resolves after it, so every
     fetch from the archive comes first. A node adds the Ubuntu server packages in
-    SERVER_PACKAGES, the dotfiles tools in DOTFILES_TOOLS, `udevadm` and `virsh` as stubs that
-    exit 0,
-    the agent's clones in AGENT_CLONES, and `dropins`, from `case_dropins`.
+    SERVER_PACKAGES, the dotfiles tools in DOTFILES_TOOLS, `udevadm` as a stub that exits 0, the agent's clones in AGENT_CLONES, and `dropins`, from `case_dropins`.
     """
     c.ok(
         f"DEBIAN_FRONTEND=noninteractive {APT_INSTALL}"
         f" {' '.join(SERVER_PACKAGES)} < /dev/null"
     )
     seed_pi_host(c)
-    for path in (*DOTFILES_TOOLS, UDEVADM_STUB, VIRSH_STUB):
+    for path in (*DOTFILES_TOOLS, UDEVADM_STUB):
         _put(c, path, EXIT_0, "0755")
     c.ok("chown -R ubuntu:ubuntu /home/ubuntu/.local")
     c.ok(f"install -d {' '.join(AGENT_CLONES)}")

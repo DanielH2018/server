@@ -77,7 +77,7 @@ observability_ksm_flux_resource_state:
 k8s_autodeploy: false
 k8s_autodeploy_reason: "observability — the cluster metrics plane and Claude Code's own telemetry stack, one sub-image per workload across several Deployments. ALSO each stateful component (loki/grafana/prometheus/tempo/alertmanager) is Recreate + its own PVC — compounding, not single-component. COUPLING NOTE for a future promotion: UI-edited Grafana dashboards live only in the PVC until an export script round-trips them to git; a revert discards unsaved edits"
 
-# longhorn-nobackup, not longhorn: Loki holds prompts, responses and tool output verbatim, which the
+# longhorn-nobackup, not longhorn: Loki holds prompts, responses and commands verbatim, which the
 # default class would copy into B2. Loki and Prometheus are also bulky, regenerable state.
 observability_storage_class: longhorn-nobackup
 observability_loki_storage: 10Gi
@@ -93,7 +93,7 @@ k8s_claims:
   - name: loki-data
     storage_class: "{{ observability_storage_class }}"
     no_backup_reason: >-
-      Loki holds prompts, responses and tool output verbatim, which a backup would copy into B2
+      Loki holds prompts, responses and commands verbatim, which a backup would copy into B2
     size: "{{ observability_loki_storage }}"
     namespace: "{{ k8s_observability_namespace }}"
   - name: prometheus-data

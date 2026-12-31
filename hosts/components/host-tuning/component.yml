@@ -4,10 +4,10 @@
 #   systemd-sysctl reads only the sysctl.d directories at boot, never /etc/sysctl.conf, and 90-
 #   sorts after every /usr/lib/sysctl.d file the distribution ships, so the file wins at boot and
 #   at every `sysctl --system`. The Pi's vm.swappiness and vm.page-cluster are pi-tuning's.
-# - /etc/ufw/sysctl.conf is ufw's conffile. Ubuntu ships `log_martians=0` uncommented there, and
-#   ufw re-applies the file on every enable and reload, so both log_martians lines must read 1 in
-#   both files. Reconcile runs the line arm before the ufw arm for the same reason. The
-#   `rsyslog-filter` component drops the pod-to-pod martians this produces.
+# - /etc/ufw/sysctl.conf is ufw's conffile, and ufw re-applies it at boot and on every reload. Both
+#   log_martians lines read 0, as Ubuntu ships them. The rows undo the 1 that earlier package
+#   versions wrote there. Martian logging stays off because a day of it held one line that a device
+#   other than the node or its pods caused, and rp_filter drops such packets without it.
 # - /etc/login.defs is the `login.defs` package's conffile. No edit sets the password hash: pam_unix
 #   in /etc/pam.d/common-password picks it (yescrypt), so ENCRYPT_METHOD and its rounds stay as
 #   the package ships them.
@@ -20,6 +20,6 @@ files:
   - {src: templates/50-homelab-limits.conf, dst: /etc/security/limits.d/50-homelab.conf}
   - {src: templates/90-homelab-host-tuning.conf, dst: /etc/sysctl.d/90-homelab-host-tuning.conf, activate: sysctl}
 lines:
-  - {path: /etc/ufw/sysctl.conf, line: "net/ipv4/conf/all/log_martians=1", regexp: '^#?net/ipv4/conf/all/log_martians='}
-  - {path: /etc/ufw/sysctl.conf, line: "net/ipv4/conf/default/log_martians=1", regexp: '^#?net/ipv4/conf/default/log_martians='}
+  - {path: /etc/ufw/sysctl.conf, line: "net/ipv4/conf/all/log_martians=0", regexp: '^#?net/ipv4/conf/all/log_martians='}
+  - {path: /etc/ufw/sysctl.conf, line: "net/ipv4/conf/default/log_martians=0", regexp: '^#?net/ipv4/conf/default/log_martians='}
   - {path: /etc/login.defs, line: "UMASK\t\t027", regexp: '^UMASK\s'}

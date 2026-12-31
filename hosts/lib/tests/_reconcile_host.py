@@ -32,7 +32,6 @@ COMMANDS = (
     "getent",
     "usermod",
     "systemd-sysusers",
-    "virsh",
 )
 # The verbs that change a unit, as opposed to the reads reconcile asks before acting.
 ACTIONS = frozenset({"start", "stop", "restart", "try-restart"})

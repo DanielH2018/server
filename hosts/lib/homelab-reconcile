@@ -3,7 +3,7 @@
 
 docs/deploy/host-packages.md, *The restart contract*, is the runbook, and the numbered `Step`
 comments below are the run's steps. `homelab-reconcile.service` runs this as root, under the
-host's /usr/bin/python3, and uses the standard library only. The activation step, the four arms
+host's /usr/bin/python3, and uses the standard library only. The activation step, the three arms
 and the metrics file live in the reconcile_lib package beside it, which the same component ships;
 the reconcile-size census counts both against one line ceiling.
 
@@ -30,9 +30,9 @@ The manifest, /usr/lib/homelab/manifest.json, which the host package ships:
     {"units": {"<unit>": {"policy": "manual" | "windowed"}, "<unit>": {}, ...},
      "enable_links": ["<unit>", ...],
      "legacy": ["/abs/path", ...],
-     "reconcilers": [] | ["libvirt", "lines", "ufw", "users"],
+     "reconcilers": [] | ["lines", "ufw", "users"],
      "activations": {"<packaged path>": "<action>"},
-     "ufw": {"rules": [...]}, "libvirt": {...}, "users": {...},
+     "ufw": {"rules": [...]}, "users": {...},
      "lines": {...},
      "secrets_inputs_sha256": "<hex>"}
 
@@ -40,7 +40,7 @@ The manifest, /usr/lib/homelab/manifest.json, which the host package ships:
 drop-in target included. `enable_links` names each unit whose enable link the manifest's
 packages ship. `legacy` names each file or empty directory an earlier version left behind; every
 run removes the ones that exist, and one that will not go is a warning.
-`reconcilers` lists the arms the manifest carries state for. The four arms are in ARMS, and each
+`reconcilers` lists the arms the manifest carries state for. The three arms are in ARMS, and each
 section's schema is the docstring of its reconcile_lib module, so a manifest listing another
 kind fails the run here. `activations` maps a
 packaged file to the action step 3b runs when its hash changes (reconcile_lib/activate.py).
@@ -69,16 +69,16 @@ Its state and record, /var/lib/homelab-reconcile/applied.json:
      "pending": {"<unit>": "<InvocationID>"},      (units owed a restart: the manual: actions)
      "drift": {"<arm>": <items the arm left alone>},
      "ufw": {"ids": ["<rule id>", ...]},           (once any manifest has declared ufw)
-     "users": {"names": [...], "expired": [...]}, "libvirt": {"networks": {...}, "nwfilters": {...}},  (likewise)
+     "users": {"names": [...], "expired": [...]},  (likewise)
      "secrets_inputs_sha256": "<hex>"}   (only after a run in which homelab-secrets succeeded)
 
 homelab-updater reads only `result` and `last_ok`. Each per-entry item advances only when its
 step succeeded on it, or when the step's rule left it alone, so the next run retries exactly
 the actions that failed. A `null` hash reads as changed.
 
-Drift is an item an arm or a rule left alone on purpose: a ufw rule the floor kept, a libvirt
-object a running guest still references, or a user the floor kept. It is counted in `drift`,
-never fails the run, and is retried by the next run. A fault fails the run, which holds the host. The run also writes
+Drift is an item an arm or a rule left alone on purpose: a ufw rule or a
+user the floor kept. It is counted in `drift`, never fails the run, and is retried by the next
+run. A fault fails the run, which holds the host. The run also writes
 homelab_host_reconcile.prom (reconcile_lib/textfile.py).
 
 The journal names only the slow commands the run calls, and a slow wait on the dpkg lock. An
@@ -103,7 +103,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from reconcile_lib import activate, libvirt, lines, textfile, ufw, users
+from reconcile_lib import activate, lines, textfile, ufw, users
 from reconcile_lib.common import ERR, ROOT, WARNING, log, run, systemctl, timed, under_root
 
 LOCK = ROOT / "var/lib/dpkg/lock-frontend"
@@ -127,9 +127,9 @@ UNIT_NAME = re.compile(r"[A-Za-z0-9@_.:-]+\.(service|timer|socket|path)")
 POLICIES = frozenset({"manual", "windowed"})
 # Each arm module has valid(section) and reconcile(section, prev) -> (ok, record | None, drift).
 # Users and lines run before the units start: users before the secrets step, whose outputs a new
-# user or group can own, and lines before the activations read the files it edits. Libvirt then
-# ufw run last, so that ufw's enable applies the sysctl edit already made.
-ARMS = {"users": users, "lines": lines, "libvirt": libvirt, "ufw": ufw}
+# user or group can own, and lines before the activations read the files it edits. Ufw
+# runs last, so that its enable applies the sysctl edit already made.
+ARMS = {"users": users, "lines": lines, "ufw": ufw}
 EARLY = ("users", "lines")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 # systemctl's exit for a unit that is not loaded: there is nothing to stop.
@@ -786,7 +786,6 @@ def main(argv: list[str]) -> int:
         "actions",
         "pending",
         "drift",
-        "libvirt",
         "ufw",
         "users",
     )
