@@ -40,7 +40,6 @@ def script_configmap(ctx: Context) -> Manifest:
 
 
 def deployment(ctx: Context, port: int) -> Manifest:
-    namespace = ctx["k8s_namespace"]
     container = {
         "name": NAME,
         "image": ctx["k8s_python_image"],
@@ -85,40 +84,33 @@ def deployment(ctx: Context, port: int) -> Manifest:
             cpu_limit="1", mem_limit="64Mi", cpu_request="20m", mem_request="32Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": NAME, "namespace": namespace},
-        "spec": {
-            # One remediation actor: candidate-grace streaks are in-process, and two pods
-            # could act on one item.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": NAME}},
-            "template": {
-                "metadata": {"labels": {"app": NAME, "netpol-baseline": "enforced"}},
-                "spec": {
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=ctx["puid"],
-                        run_as_group=ctx["pgid"],
-                        non_root=True,
-                    ),
-                    # Off daniel-server: its drain and cold boot must not take the
-                    # remediation loop down.
-                    "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": SCRIPT,
-                            "configMap": {
-                                "name": SCRIPT,
-                                "items": key_items(_modules(ctx)),
-                            },
-                        },
-                        {"name": "autofix-bridge-tmp", "emptyDir": {}},
-                    ],
+    return workload.deployment(
+        ctx,
+        NAME,
+        # One remediation actor: candidate-grace streaks are in-process, and two pods
+        # could act on one item.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=ctx["puid"],
+                run_as_group=ctx["pgid"],
+                non_root=True,
+            ),
+            # Off daniel-server: its drain and cold boot must not take the
+            # remediation loop down.
+            "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
+            "containers": [container],
+            "volumes": [
+                {
+                    "name": SCRIPT,
+                    "configMap": {
+                        "name": SCRIPT,
+                        "items": key_items(_modules(ctx)),
+                    },
                 },
-            },
+                {"name": "autofix-bridge-tmp", "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

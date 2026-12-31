@@ -1,11 +1,11 @@
 """observability's Grafana: the server, its dashboard ConfigMaps and its Postgres datasources."""
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import payload, role_file
+from renderer.builders.payload import opaque_secret, payload, role_file
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.grafana_dashboards import grafana_deploy_annotated
 
-from .common import _block, _checksum, _config, _configmap, _metadata, _probe, _workload
+from .common import _block, _checksum, _config, _configmap, _probe, _workload
 
 
 def dashboards(ctx: Context) -> list[Manifest]:
@@ -61,13 +61,12 @@ def postgres_datasource(ctx: Context, name: str) -> Manifest:
     (scripts/renderer/builders/postgres.py:callers_networkpolicy).
     """
     template = f"config/{POSTGRES_DATASOURCES[name]}"
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": _metadata(ctx, f"grafana-{name}-datasource"),
-        "type": "Opaque",
-        "stringData": {f"{name}.yaml": payload(ctx, template)},
-    }
+    return opaque_secret(
+        ctx,
+        f"grafana-{name}-datasource",
+        {f"{name}.yaml": payload(ctx, template)},
+        namespace=ctx["k8s_observability_namespace"],
+    )
 
 
 def grafana(ctx: Context) -> list[Manifest]:
@@ -86,10 +85,7 @@ def grafana(ctx: Context) -> list[Manifest]:
         return {"name": name, "value": value}
 
     def secret_env(name: str, key: str) -> Manifest:
-        return {
-            "name": name,
-            "valueFrom": {"secretKeyRef": {"name": "grafana-admin", "key": key}},
-        }
+        return workload.secret_env(name, "grafana-admin", key)
 
     def oauth(name: str, value: str) -> Manifest:
         return env(f"GF_AUTH_GENERIC_OAUTH_{name}", value)
@@ -266,10 +262,7 @@ def grafana(ctx: Context) -> list[Manifest]:
                 }
                 for folder in folders
             ),
-            {
-                "name": "grafana-data",
-                "persistentVolumeClaim": {"claimName": "grafana-data"},
-            },
+            workload.claim_volume("grafana-data", "grafana-data"),
             {"name": "grafana-tmp", "emptyDir": {}},
         ],
     }

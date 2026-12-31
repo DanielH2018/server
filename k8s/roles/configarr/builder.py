@@ -45,10 +45,7 @@ def cronjob(ctx: Context) -> Manifest:
             {"name": "configarr-repos", "mountPath": "/app/repos"},
         ],
         "resources": workload.container_resources(
-            cpu_limit=ctx["configarr_k8s_cpu_limit"],
-            mem_limit=ctx["configarr_k8s_mem_limit"],
-            cpu_request=ctx["configarr_k8s_cpu_request"],
-            mem_request=ctx["configarr_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="16Mi"
         ),
     }
     return cron.cron_job(

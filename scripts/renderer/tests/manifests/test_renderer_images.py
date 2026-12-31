@@ -100,16 +100,16 @@ def test_a_role_that_uses_another_roles_image_renders_that_context_and_names_its
     tmp_path,
 ):
     out = tmp_path / "out"
-    argv = ["cluster", "--out", str(out), "--role", "authelia"]
+    argv = ["cluster", "--out", str(out), "--role", "traefik"]
     assert homelab_render.main(argv) == RENDER_OK
     assert set(_tags(out)) == _contexts(out) == {"crowdsec"}
     ref = f"{images.GHCR}/crowdsec:{_tags(out)['crowdsec']}"
     agent = _container(
-        out / "cluster" / "authelia" / "deployment.yaml", "crowdsec-agent"
+        out / "cluster" / "traefik" / "deployment.yaml", "crowdsec-agent"
     )
     assert agent["image"].startswith(ref)
     stubbed = cluster.render_tag(
-        "authelia", placeholders.placeholder_vars(secret_store.names())
+        "traefik", placeholders.placeholder_vars(secret_store.names())
     )
     assert ref in stubbed.files["deployment.yaml"]
 

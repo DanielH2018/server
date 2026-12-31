@@ -60,33 +60,23 @@ def deployment(ctx: Context, port: int) -> Manifest:
             "periodSeconds": 10,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["pihole_exporter_k8s_cpu_limit"],
-            mem_limit=ctx["pihole_exporter_k8s_mem_limit"],
-            cpu_request=ctx["pihole_exporter_k8s_cpu_request"],
-            mem_request=ctx["pihole_exporter_k8s_mem_request"],
+            cpu_limit="200m", mem_limit="64Mi", cpu_request="10m", mem_request="16Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": NAME}},
-            "template": {
-                "metadata": {"labels": {"app": NAME, "netpol-baseline": "enforced"}},
-                "spec": {
-                    # Dashboards, not resolution. DNS keeps working when this pod does not.
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=ctx["puid"],
-                        run_as_group=ctx["pgid"],
-                        non_root=True,
-                    ),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        NAME,
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            # Dashboards, not resolution. DNS keeps working when this pod does not.
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=ctx["puid"],
+                run_as_group=ctx["pgid"],
+                non_root=True,
+            ),
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

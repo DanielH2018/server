@@ -11,10 +11,5 @@ karma_severities:
   - {value: warning, color: "#f0ad4e"}
   - {value: info, color: "#5bc0de"}
 
-karma_k8s_cpu_limit: "500m"
-karma_k8s_mem_limit: 256Mi
-karma_k8s_cpu_request: "50m"
-karma_k8s_mem_request: 64Mi
-
 # Pinned because a test requires a uid: runAsNonRoot alone survives a tag bump changing the user.
 karma_k8s_uid: 65532

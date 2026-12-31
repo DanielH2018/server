@@ -9,19 +9,11 @@ zot_k8s_writer_user: homelab-writer
 k8s_autodeploy: false
 k8s_autodeploy_reason: "zot becomes every node's pull path, and a version bump can change its retention or sync behaviour, which deletes or refetches cached images"
 
-# zot syncs a missing image into its store's `.sync` directory before it answers, so the claim,
-# not memory, bounds the largest image.
-zot_k8s_cpu_limit: "1"
-zot_k8s_mem_limit: 1Gi
-zot_k8s_cpu_request: "50m"
-zot_k8s_mem_request: 128Mi
-
 # The image's own user is 0; zot needs no privilege beyond its store.
 zot_k8s_uid: 1000
 
-zot_k8s_claim: zot-data
 k8s_claims:
-  - name: "{{ zot_k8s_claim }}"
+  - name: zot-data
     storage_class: longhorn-nobackup
     no_backup_reason: a pull-through cache and a break-glass push target, refilled from the upstreams and the repo
     size: 80Gi

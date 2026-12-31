@@ -117,11 +117,9 @@ def _edge_container(ctx: Context) -> Manifest:
         "initialDelaySeconds": 15,
         "periodSeconds": 30,
     }
+    # Quantities in stored form ("1", not "1.0"): else every `kubectl apply` reports configured.
     container["resources"] = workload.container_resources(
-        cpu_limit=ctx["traefik_k8s_cpu_limit"],
-        mem_limit=ctx["traefik_k8s_mem_limit"],
-        cpu_request=ctx["traefik_k8s_cpu_request"],
-        mem_request=ctx["traefik_k8s_mem_request"],
+        cpu_limit="1", mem_limit="512Mi", cpu_request="100m", mem_request="192Mi"
     )
     return container
 
@@ -133,10 +131,7 @@ def _agent_sidecar(ctx: Context) -> Manifest:
         LOG,
         ctx["traefik_k8s_agent_collections"],
         workload.container_resources(
-            cpu_limit=ctx["traefik_k8s_agent_cpu_limit"],
-            mem_limit=ctx["traefik_k8s_agent_mem_limit"],
-            cpu_request=ctx["traefik_k8s_agent_cpu_request"],
-            mem_request=ctx["traefik_k8s_agent_mem_request"],
+            cpu_limit="0.5", mem_limit="256Mi", cpu_request="50m", mem_request="128Mi"
         ),
         parsers=ctx["traefik_k8s_agent_parsers"],
     )
@@ -154,10 +149,7 @@ def _access_log_rotate(ctx: Context) -> Manifest:
         "securityContext": workload.hardened_security_context(non_root=True),
         "volumeMounts": [_mount("traefik-logs", LOG_DIRECTORY)],
         "resources": workload.container_resources(
-            cpu_limit=ctx["traefik_k8s_logrotate_cpu_limit"],
-            mem_limit=ctx["traefik_k8s_logrotate_mem_limit"],
-            cpu_request=ctx["traefik_k8s_logrotate_cpu_request"],
-            mem_request=ctx["traefik_k8s_logrotate_mem_request"],
+            cpu_limit="100m", mem_limit="64Mi", cpu_request="10m", mem_request="16Mi"
         ),
     }
 
@@ -241,10 +233,7 @@ def _volumes(ctx: Context) -> list[Manifest]:
                 "defaultMode": 0o440,
             },
         },
-        {
-            "name": "traefik-acme",
-            "persistentVolumeClaim": {"claimName": "traefik-acme"},
-        },
+        workload.claim_volume("traefik-acme", "traefik-acme"),
         {"name": "traefik-tmp", "emptyDir": {}},
         *crowdsec.volumes("traefik"),
         # The traefik container gets only the key file; the sidecar's seed gets the whole

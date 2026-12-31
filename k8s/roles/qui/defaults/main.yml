@@ -5,32 +5,14 @@ k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO SQLite PVC, protected by the qui-snapshot Job before each revision and an operator revert to it after a failed one. WEIGHED: qui re-encrypts its stored qBittorrent credential one way on some upgrades, so a revert without the snapshot leaves the instance unable to log in until the credential is entered again"
 k8s_autodeploy_snapshot_pvcs: [qui-config]
 
-# config.toml (with the session secret that encrypts the stored qBittorrent credential), qui.db
-# (the instance, automations, cross-seed state) and backups/ (qui's own snapshots of torrent
-# state). Nothing else re-derives any of them.
-qui_k8s_claim: qui-config
-qui_k8s_size: 2Gi
-
-# Upstream states no RAM figure beyond "grows with the torrent count". The limit is in MiB as a
-# number because the template derives GOMEMLIMIT from it; raise it if qui OOMs on a larger
-# library.
-qui_k8s_cpu_limit: "1"
-qui_k8s_mem_limit_mib: 512
-qui_k8s_cpu_request: "50m"
-qui_k8s_mem_request: 128Mi
-
 # The image runs as root by default and drops to PUID itself. Under a non-root uid its entrypoint execs
 # qui directly, so any uid works and fsGroup makes /config writable.
 qui_k8s_uid: 1000
 
-render_secrets:
-  # The plaintext half of the Authelia client credential (Authelia holds only the pbkdf2 digest
-  # `qui_oidc_client_secret_hash`), so rotate the two keys together.
-  - name: qui-oidc
-    string_data:
-      client_secret: qui_oidc_client_secret
-
 k8s_claims:
-  - name: "{{ qui_k8s_claim }}"
+  # config.toml (with the session secret that encrypts the stored qBittorrent credential), qui.db
+  # (the instance, automations, cross-seed state) and backups/ (qui's own snapshots of torrent
+  # state). Nothing else re-derives any of them.
+  - name: qui-config
     storage_class: longhorn
-    size: "{{ qui_k8s_size }}"
+    size: 2Gi

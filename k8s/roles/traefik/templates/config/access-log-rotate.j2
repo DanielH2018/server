@@ -12,12 +12,29 @@ SLEEP_PID=
 
 log() { echo "access-log-rotate: $*"; }
 
-# Replaces two values in each line: the id after /api/webhook/ and an access_token parameter.
+# Replaces each value that the log collector replaces in these lines: the id after /api/webhook/,
+# a credential parameter, and the whole query under /rest/ and /share/img/.
 # awk, because BusyBox sed holds its output back.
-REDACT='{
-  gsub(/\/api\/webhook\/[^\/?&"\\[:space:]]+/, "/api/webhook/<redacted>")
-  gsub(/[Aa][Cc][Cc][Ee][Ss][Ss]_[Tt][Oo][Kk][Ee][Nn]=[^&"\\[:space:]]+/, "access_token=<redacted>")
-  print
+REDACT='
+# Each match of `re` in `line`, in any letter case, keeps its text up to the end of `mark`.
+function redact(re, mark,    rest, low, done, keep) {
+  rest = line
+  low = tolower(line)
+  done = ""
+  while (match(low, re)) {
+    keep = RSTART - 1 + index(substr(low, RSTART), mark) + length(mark) - 1
+    done = done substr(rest, 1, keep) "<redacted>"
+    rest = substr(rest, RSTART + RLENGTH)
+    low = substr(low, RSTART + RLENGTH)
+  }
+  line = done rest
+}
+{
+  line = $0
+  redact("/api/webhook/[^/?&\"\\\\[:space:]]+", "/webhook/")
+  redact("(access_token|([?&]|u0026)(api_key|apikey|token|code|jwt|authsig))=[^&\"\\\\[:space:]]+", "=")
+  redact("\"requestpath\":\"/(rest|share/img)/[^\"?[:space:]]*[?]([^\"\\\\[:space:]]|\\\\.)+", "?")
+  print line
   fflush()
 }'
 
