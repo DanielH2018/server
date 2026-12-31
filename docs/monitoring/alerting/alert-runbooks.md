@@ -482,7 +482,9 @@ serving.
 
 - `LonghornBackupHealthFailed`, under *Storage* below, says what each word of the backup check means.
 - [`longhorn-disaster-recovery.md`](../../recovery/longhorn-disaster-recovery.md) covers the backup
-  plane and the recovery kit.
+  plane.
+- `recovery-kit` is down when the kit's last refresh is too old:
+  [Refresh the kit](../../recovery/break-glass.md#refresh-the-kit).
 
 #### `pi-sd-health`
 

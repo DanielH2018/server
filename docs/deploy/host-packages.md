@@ -288,6 +288,26 @@ deletes a published `.deb`. On the host, from a LAN session:
 
 1. Once master carries a fix, unmask the timer as *Stopping updates on one host* describes.
 
+### When the builder's own package is broken
+
+The builder builds `homelab-daniel-box`, which carries the builder, so a broken version can stop the
+builds that would repair it. First put daniel-box back on the repository's previous version, by the
+steps above. Without the mask in step 1, the updater installs the broken version again within minutes.
+
+If that fails, build one package by hand (**operator-only**):
+
+1. Set the hold: `sudo touch /etc/homelab-builder/hold`.
+1. Check out the fix from master in a scratch directory.
+1. As `homelab-builder`, render there with `/usr/lib/homelab/bin/uv run --frozen --python
+   <host_python_version> python scripts/validate/host_packages.py render --tree . --out <out>`.
+1. As `homelab-builder`, build inside `<out>/hosts/daniel-box` with `HOMELAB_VERSION=<version>
+   /usr/lib/homelab/bin/nfpm package --config nfpm.yaml --packager deb --target <dir>/`.
+   `<version>` must be higher than the broken published one, or the updater replaces your package. Use
+   `0.<count>+g<first 12 characters of the SHA>`, where `git rev-list --count --first-parent HEAD`
+   prints `<count>` in a checkout that holds the fix.
+1. Install the file: `sudo apt install ./<file>.deb`.
+1. Release the hold: `sudo rm /etc/homelab-builder/hold`.
+
 ## Rotating the archive key, or recovering from a revoked one
 
 `Valid-Until` bounds how long a host accepts an old index signed by a working key. It does not
@@ -1200,8 +1220,8 @@ The second cause is a renamed CI job: GitHub shows master green while the reason
 `ci_required_contexts`. No commit carries the old context, so no commit is ever green. Change
 `ci_required_contexts` in `estate/vars.yml` to the new name, spelled exactly as `ci.yml`'s
 `name:`, and merge that. The installed builder still grades with the old name, so it cannot build
-that commit. Build the package by hand: item 9 of the recovery kit in
-[the break-glass doc](../recovery/break-glass.md), *build one package by hand*.
+that commit. Build one package by hand, as
+[When the builder's own package is broken](#when-the-builders-own-package-is-broken) says.
 
 ### `reason="keyring"`
 

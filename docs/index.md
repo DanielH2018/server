@@ -73,6 +73,9 @@ lands again. *Apply by hand*: do the step, then press *Dismiss*.
 On daniel-box:
 `sudo k3s kubectl -n homelab rollout restart deploy/<name> --field-manager=homelab-operator`
 
+Plain `kubectl` only reads. A command that changes something, or runs a program in a pod, needs
+`sudo k3s kubectl`.
+
 ### The docs look old, or the docs refresh failed
 
 The site is built again at 06:17 and 18:17 UTC. A page that has not changed for months is normal.

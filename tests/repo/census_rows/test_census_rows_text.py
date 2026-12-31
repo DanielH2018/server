@@ -26,6 +26,7 @@ from _comment_provenance_rows import (
 from _etcd_snapshot_flags_row import ETCD_SNAPSHOT_LONG_FLAGS
 from _runbook_exec_arguments_row import RUNBOOK_EXEC_ARGUMENTS_ARE_LITERAL
 from _runbook_k3s_sudo_row import RUNBOOK_K3S_COMMANDS_CARRY_SUDO
+from _runbook_kubectl_sudo_row import KUBECTL_WRITES_RUN_AS_ADMIN
 from _sshd_signin_journal_row import DOCS_SEARCH_AUTH_LOG_FOR_SIGN_INS
 from _runbook_rows import (
     BREAK_GLASS_LISTS_EVERY_SCENARIO,
@@ -350,6 +351,7 @@ ROWS += (
     ETCD_SNAPSHOT_LONG_FLAGS,
     RUNBOOK_EXEC_ARGUMENTS_ARE_LITERAL,
     RUNBOOK_K3S_COMMANDS_CARRY_SUDO,
+    KUBECTL_WRITES_RUN_AS_ADMIN,
     AGENTS_LIMIT_TOOLS_WITH_THE_TOOLS_KEY,
     COMPONENT_TIMERS_CARRY_A_CONTRACT,
     A_CHECKS_SCHEDULE_LIVES_IN_ITS_ENTRY,

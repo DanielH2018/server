@@ -17,6 +17,9 @@ in that held root shell. `kubectl` in the `ubuntu` shell uses the read-only kube
 `~/.kube/config`, which reads nodes, Longhorn nodes and snapshot records and changes nothing.
 Every `k3s` subcommand needs root.
 
+**Do not start an upgrade that can run into Sunday between 02:00 and 10:00 UTC.** The weekly clean-up,
+firmware, kernel and reboot timers run then, and the reboot does not check for a running upgrade.
+
 1. To make the host's package one the suite has tested on the target, merge a PR that adds the
    release to the `host_packages` matrix in `.github/workflows/ci.yml`, with the suite green. The
    PR makes the same edit to `.github/workflows/host-test-image.yml`. No test compares that
@@ -26,14 +29,17 @@ Every `k3s` subcommand needs root.
    [Stopping updates on one host](../../deploy/host-packages.md#stopping-updates-on-one-host)
    describes, so no package installs during the upgrade. `HostUpdateStale` can fire while the
    timer stays masked, which is expected.
-1. On daniel-pi0, mask every other timer that runs apt or restarts the host, from the `ubuntu`
-   shell. Leave `watchdog.service` running: it runs no load test, so a busy upgrade does not
-   trip it. The *Verify* steps unmask the timers.
+1. On the host, mask every other timer that runs apt or restarts the host, from the `ubuntu`
+   shell. On daniel-pi0, leave `watchdog.service` running: it runs no load test, so a busy upgrade does
+   not trip it. The *Verify* steps unmask the timers.
 
     ```bash
     sudo systemctl mask --now homelab-apt-autoremove.timer \
       homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
     ```
+
+    - On daniel-pi0, also run `sudo systemctl mask --now homelab-kernel-upgrade.timer`.
+    - On daniel-box, also run `sudo systemctl mask --now homelab-firmware-update.timer`.
 
 1. Install the updates the current release has pending, from the `ubuntu` shell.
    `do-release-upgrade` refuses to start while any are pending, with `Please install all
@@ -283,15 +289,18 @@ Every `k3s` subcommand needs root.
 
 1. Read Prometheus. `homelab_host_reconcile_ok{host="<host>"}` reads 1, and
    `homelab_host_applied_info{host="<host>"}` carries the version `dpkg-query` printed.
-1. On daniel-pi0, unmask the timers that the stop step masked, and check the watchdog.
+1. On the host, unmask the timers that the stop step masked.
 
     ```bash
     sudo systemctl unmask homelab-apt-autoremove.timer \
       homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
     sudo systemctl start homelab-apt-autoremove.timer \
       homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
-    systemctl is-active watchdog.service
     ```
+
+    - On daniel-pi0, do the same for `homelab-kernel-upgrade.timer`, then check the watchdog with
+      `systemctl is-active watchdog.service`.
+    - On daniel-box, do the same for `homelab-firmware-update.timer`.
 
 1. On a cluster node, remove the label from daniel-box. system-upgrade-controller resumes on the
    node.
@@ -322,4 +331,5 @@ from the Prometheus read. A
 host that fails the Prometheus read holds, so mask its timer again.
 Either host keeps its pause label. Its rollback is a
 rebuild on the previous release with `bootstrap-host.sh`. A cluster node follows
-[Rebuilding a cluster node](../../deploy/host-packages.md#rebuilding-a-cluster-node), and the Pi takes `sudo ./bootstrap-host.sh daniel-pi0`.
+[Rebuilding a cluster node](../../deploy/host-packages.md#rebuilding-a-cluster-node), and the Pi follows
+[Scenario: daniel-pi0 must be rebuilt from a blank SD card](../break-glass.md#scenario-daniel-pi0-must-be-rebuilt-from-a-blank-sd-card).

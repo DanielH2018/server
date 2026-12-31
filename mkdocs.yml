@@ -130,7 +130,8 @@ plugins:
         k3s-upgrade.md: recovery/upgrades/k3s-upgrade.md
         longhorn-upgrade.md: recovery/upgrades/longhorn-upgrade.md
         volume-snapshot-drills.md: recovery/drills/volume-snapshot-drills.md
-        volume-revert-drill-and-sizing.md: recovery/drills/volume-revert-drill-and-sizing.md
+        volume-revert-drill-and-sizing.md: recovery/drills/volume-snapshot-drills.md
+        recovery/drills/volume-revert-drill-and-sizing.md: recovery/drills/volume-snapshot-drills.md
         claude-tooling.md: claude/claude-tooling.md
         claude-shell-permissions.md: claude/claude-shell-permissions.md
         claude-code-root-helpers.md: claude/claude-tooling.md
@@ -271,7 +272,7 @@ nav:
       - A Lost Phone or Computer: recovery/lost-device.md
       - Setting Up a New Host: recovery/host-bring-up.md
       - Longhorn Disaster Recovery: recovery/longhorn-disaster-recovery.md
-      - Volume Snapshots and Rollback: recovery/drills/volume-snapshot-drills.md
+      - Rolling a Volume Back: recovery/drills/volume-snapshot-drills.md
       - Restoring the k3s Control Plane: recovery/k3s-etcd-restore.md
       - Replacing the Zigbee Radio: recovery/zigbee-radio.md
       - Upgrading k3s: recovery/upgrades/k3s-upgrade.md
