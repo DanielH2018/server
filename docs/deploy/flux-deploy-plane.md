@@ -1023,7 +1023,7 @@ notification-controller posts on T:
   crashed, timed out as a job or was cancelled, holds as `<T> unverified`.
 - **Anything else, when T changes a forward-only tag**, writes T's SHA alone to
   `DEPLOY_HOLD`, tags `sha-<T>` as `held` and leaves `prod` on T (*Forward-only tags*).
-- **Anything else, when T changes a snapshot role**, writes `<T> stateful=<names>` to
+- **Anything else, when T gives a snapshot role a new version**, writes `<T> stateful=<names>` to
   `DEPLOY_HOLD`, tags `sha-<T>` as `held`, leaves `prod` on T, and the `post` job posts the
   hold (*Snapshot roles hold without a reset*). This branch comes before the forward-only one.
 
@@ -1146,7 +1146,7 @@ digest, `reconcile` acts as follows:
   commit that started it would wait for the next merge.
 - A `failure` status for the digest writes the hold `settle` would have written, unless a
   hold already stands. The status's last word is that form. `stateful`, for a commit that
-  changes a snapshot role, writes `<commit> stateful=unverified`. `no-reset`, for one that
+  gives a snapshot role a new version, writes `<commit> stateful=unverified`. `no-reset`, for one that
   changes a forward-only tag, writes `<commit>` alone. Both tag the digest `held` and leave
   `prod`, because a reset would roll back migrated state. `reset` writes
   `<commit> unverified`, and the operator then dispatches `reset_to_last_good` and clears the
@@ -1238,15 +1238,19 @@ vendored file lacks.
 
 `promote` runs in CI and cannot reach Longhorn. A reset of `prod` after a failed revision would
 apply the old image onto data the failed image may have migrated, the state `volume-snapshot`
-exists to prevent. So a failed revision that changes a snapshot role holds without a reset.
+exists to prevent. So a failed revision that gives a snapshot role a new version holds without a
+reset. One that changes only the role's settings is reset, because the same version reads the same
+data. The operator ruled on 2026-10-17 that any change to a snapshot role holds, and approved this
+narrower form on 2026-12-31.
 `scripts/deploy_tools/promote_lib/stateful.py` holds the rules.
 
-- **Which revisions.** `decide` names, in its `stateful` output, each snapshot role whose
-  `own` digest differs between T's `digests.json` and `last-good`'s, or that one of the two
-  lacks. A snapshot role is a tag whose `cluster/<tag>-snapshot/job.yaml` T's bundle holds
-  (*The snapshot Job*). `own` is the digest that renames the snapshot Job, so a role whose
-  `own` is unchanged took no snapshot for T and does not count.
-- **The trigger is a changed snapshot role, not a failed one.** A revision that changes sonarr
+- **Which revisions.** A snapshot role is a tag whose `cluster/<tag>-snapshot/job.yaml` T's
+  bundle holds (*The snapshot Job*). `decide` names one in its `stateful` output when its data
+  version differs between T's bundle and `last-good`'s. The data version is every image its
+  workloads run, every claim it renders or snapshots, and its `homelab/data-version` annotation,
+  which names a version that no image names, such as Jellyfin's plugins. A role that `last-good`
+  lacks counts, and so does every snapshot role when `last-good`'s bundle cannot be read.
+- **The trigger is a new version, not a failed role.** A revision that gives sonarr a new image
   and breaks traefik holds without a reset too, and traefik stays broken until the operator
   acts. A reset would roll sonarr, which applied T, back onto data T may have migrated.
 - **The hold.** On anything but `good`, `settle` writes `<T> stateful=<names>`, where
@@ -1260,12 +1264,12 @@ exists to prevent. So a failed revision that changes a snapshot role holds witho
   to the `discord_alert_webhook` channel through the `DEPLOY_DISCORD_WEBHOOK` repository secret,
   a copy of `discord_alert_webhook`. It names the held SHA, every changed tag and
   every failed name, each marked as a snapshot role or not, and, when `soak` failed, the soak
-  Job and the command that reads the services it named. Then, for each changed snapshot
-  role, it prints the `digest8`, each claim's snapshot prefix, and a command block in the
+  Job and the command that reads the services it named. Then, for each role in `stateful`,
+  it prints the `digest8`, each claim's snapshot prefix, and a command block in the
   revert runbook's Branch 1 order: classify, two suspends, the `volume_revert.py` run, two
   resumes. Beside the classify command it prints `prod@sha256:<digest of sha-<T>>`, the
   string a role that attempted T reads in `.status.lastAttemptedRevision`. CI cannot read the
-  cluster, so every changed snapshot role gets a block, and the classify step picks which to
+  cluster, so every role in `stateful` gets a block, and the classify step picks which to
   revert. A message never passes Discord's 2,000 characters: a header that lists every tag
   splits across messages, and no line or block is cut. Each block runs the revert once per
   claim namespace, passing `--namespace`, and the header says so when the checkout lacks
