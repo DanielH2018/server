@@ -4,10 +4,9 @@
 # config drop-in and the `ExecStart` lines, and the installer's unit still carries every flag.
 #
 # The package ships the files and applies nothing. Each file k3s reads at startup carries
-# `activate: manual:k3s.service`, which puts it in the hash homelab-k3s-restart takes
-# (hosts/components/k3s-restart). The first window after an install that changes the hash
-# therefore restarts k3s once, behind the gates, and the host package marks k3s.service
-# `windowed` so reconcile never restarts it. A path k3s does not read at startup (logrotate,
+# `activate: manual:k3s.service`, and the host package marks k3s.service `windowed`, so reconcile
+# never restarts it. A change goes live at k3s's next start: the Sunday reboot, a SUC upgrade, or a
+# hand restart. A path k3s does not read at startup (logrotate,
 # tmpfiles.d, the CoreDNS marker) carries no k3s activation; the renderer gives the tmpfiles.d
 # file the `tmpfiles` action, which never touches k3s.
 #
@@ -295,6 +294,13 @@ checks:
     own_rule: WiredGatewayUnreachable
     about: Reads whether the gateway answers over the wired link.
 legacy:
+  # What the retired homelab-k3s-restart job left.
+  - {path: /var/lib/node-exporter-textfile/homelab_k3s_restart.prom}
+  - {path: /var/lib/homelab-k3s-restart/applied.sha256}
+  - {path: /var/lib/homelab-k3s-restart/attempt.sha256}
+  - {path: /var/lib/homelab-k3s-restart/failed.sha256}
+  - {path: /var/lib/homelab-k3s-restart/last_success}
+  - {path: /var/lib/homelab-k3s-restart}
   # dpkg owns no copy in /etc/netplan, because `homelab-netplan-wifi` writes it.
   - {path: /etc/netplan/80-homelab-wifi-fallback.yaml, when: "k3s_node_wifi_link | length == 0"}
 lines:

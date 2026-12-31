@@ -108,18 +108,13 @@ cd /home/ubuntu/server && sudo k3s kubectl auth can-i get plans.upgrade.cattle.i
 
 ## Autonomous-role contract
 
-SUC and `homelab-k3s-restart` change state with no human in the loop. This section is their
-contract.
+SUC changes state with no human in the loop. This section is its contract.
 
 - **Scope.** SUC replaces the k3s binary with the pinned version on a selected node, daniel-pi5 last, and never
-  drains, cordons or downgrades. The restart unit restarts one k3s unit once per changed config
-  hash, inside the window.
-- **Mode and arming.** `system_upgrade_nodes`, the node pause label `homelab/k3s-upgrade-paused`,
-  and the restart timer's mask.
-- **Abort valves.** The `prepare` gates, the Job deadline, the restart unit's gates with their
-  SUC and Flux in-flight checks, and one attempt per hash, a killed attempt included.
-- **Required evidence.** The Plans' `Complete` condition and `flux/system-upgrade`, the restart
-  unit's notice lines and textfile metrics, and the five alerts. `K3sUpgradeJobFailed` is in
-  `k8s/roles/observability/files/rules/k3s-upgrade.yaml`.
-- **Next-run review.** Read the last bump's Plan conditions and the restart unit's journal
-  before widening the scope or narrowing the window.
+  drains, cordons or downgrades.
+- **Mode and arming.** `system_upgrade_nodes` and the node pause label
+  `homelab/k3s-upgrade-paused`.
+- **Abort valves.** The `prepare` gates and the Job deadline.
+- **Required evidence.** The Plans' `Complete` condition, `flux/system-upgrade`, and the alerts in
+  `k8s/roles/observability/files/rules/k3s-upgrade.yaml`, `K3sUpgradeJobFailed` first.
+- **Next-run review.** Read the last bump's Plan conditions before widening the scope.

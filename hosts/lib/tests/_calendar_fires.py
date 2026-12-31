@@ -1,8 +1,7 @@
-"""Cron and systemd `OnCalendar` expansion for the k3s restart window test.
+"""systemd `OnCalendar` expansion: the seconds of one day at which a schedule fires.
 
-Both parsers expand a schedule into the seconds of one day it fires, for a given date. They
-accept the forms this tree uses and raise `Unparseable` on any other, so a new form fails the
-test instead of passing as "never fires".
+The parser accepts the forms this tree uses and raises `Unparseable` on any other, so a new form
+fails the test instead of passing as "never fires".
 """
 
 import re
@@ -30,28 +29,6 @@ def _field(spec: str, low: int, high: int) -> set[int]:
             last = high if step != 1 else first
         values.update(range(first, last + 1, step))
     return values
-
-
-def cron_fires(expr: str, day: date) -> list[int]:
-    """Seconds of `day` at which a five-field cron expression fires."""
-    fields = expr.split()
-    if len(fields) != 5:
-        raise Unparseable(f"cron {expr!r}")
-    minute, hour, dom, month, dow = fields
-    if day.month not in _field(month, 1, 12):
-        return []
-    weekday = {w % 7 for w in _field(dow, 0, 7)}
-    dom_ok = day.day in _field(dom, 1, 31)
-    dow_ok = (day.weekday() + 1) % 7 in weekday
-    # Standard cron: with both fields restricted, either one matches.
-    if dom != "*" and dow != "*":
-        if not (dom_ok or dow_ok):
-            return []
-    elif not (dom_ok and dow_ok):
-        return []
-    return sorted(
-        h * 3600 + m * 60 for h in _field(hour, 0, 23) for m in _field(minute, 0, 59)
-    )
 
 
 _DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -113,7 +90,3 @@ def calendar_fires(expr: str, day: date) -> list[int]:
         if utc.date() == day:
             shifted.append(utc.hour * 3600 + utc.minute * 60 + utc.second)
     return sorted(shifted)
-
-
-def clock_text(seconds: int) -> str:
-    return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"

@@ -79,7 +79,7 @@ also means the `DEPLOY_HOLD` variable could not be read, which is not a hold.
 4. **daniel-box and daniel-server Ready.** The gate does not read daniel-pi5.
 
 Gates 1, 2 and 4 are the checks in `hosts/lib/k3s_gates.py`. Each upgrade Plan's `prepare`
-container and `homelab-k3s-restart` run the same ones on the host.
+container runs the same ones on the host.
 
 ## Read the release notes for what this cluster actually runs
 
@@ -147,8 +147,7 @@ The apiserver goes away for the length of the restart. The containers keep runni
 2026-12-22 and 2026-12-29.
 
 The server's flags are daniel-box's package's: they live in
-`hosts/components/k3s-server/component.yml`, and `homelab-k3s-restart` applies a change inside
-its window.
+`hosts/components/k3s-server/component.yml`, and a change goes live at the Sunday reboot.
 
 The evidence is each node. Its label `plan.upgrade.cattle.io/k3s-server` or
 `plan.upgrade.cattle.io/k3s-agent` equals that Plan's `status.latestHash`, its Job shows a
@@ -353,6 +352,30 @@ re-pin.
 k3s takes automatic etcd snapshots (the cluster runs with `--cluster-init`). *Before you merge a minor
 bump* has the command that lists the newest.
 
+## Apply a k3s setting before Sunday
+
+A merged k3s setting reaches the host within minutes, and k3s reads it at its next start. To apply
+an urgent one sooner, restart k3s by hand on daniel-box (**operator-only**). DNS, sign-in and every
+site are away for up to a minute.
+
+1. Check the cluster. Go on only when the gate prints `PASS`:
+
+    ```bash
+    sudo python3 /usr/lib/homelab/k3s_gates.py host --server https://127.0.0.1:6443 \
+      --token-file /run/credstore/k3s_readonly_token \
+      --ca-file /var/lib/rancher/k3s/agent/server-ca.crt
+    ```
+
+1. Restart it:
+
+    ```bash
+    sudo systemctl restart k3s
+    ```
+
+`K3sUnplannedRestart` fires for a restart by hand and clears an hour after the start. When the
+command does not return, follow [the break-glass
+scenario](../break-glass.md#scenario-systemctl-restart-k3s-never-returns-after-an-api-server-flag-change).
+
 ## Pause and resume
 
 Each lever is **operator-only**, except the pull request:
@@ -361,7 +384,6 @@ Each lever is **operator-only**, except the pull request:
 |---|---|---|
 | SUC on one node, at once | `sudo k3s kubectl label node <n> homelab/k3s-upgrade-paused=true` | the same command with `homelab/k3s-upgrade-paused-` |
 | SUC on every node, daniel-pi5 included | a PR that sets `system_upgrade_nodes: []` | a PR that restores the list |
-| The windowed restart on one host | `sudo systemctl mask --now homelab-k3s-restart.timer` | `sudo systemctl unmask homelab-k3s-restart.timer`, then `start` it |
 | Every package change on one host | `sudo systemctl mask --now homelab-updater.timer` | `sudo systemctl unmask homelab-updater.timer`, then `start` it |
 
 ### Check a node's binary after a pause

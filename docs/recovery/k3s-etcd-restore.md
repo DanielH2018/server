@@ -129,14 +129,12 @@ gate 3 needs the API server up.
 Single-server cluster, so this is a `--cluster-reset` restore on daniel-box. **It rolls the whole
 cluster back to the snapshot's moment** — anything created since is gone.
 
-**First mask the two timers that restart or replace k3s unattended**, so neither fires while
-k3s is stopped or half restored. `homelab-k3s-restart.timer` would restart the unit inside its
-window, and `homelab-updater.timer` installs package changes that reach it. Mask them before the
-stop, and unmask them only once the checks under *After the restore* pass. Do not start the
-restore on a weekday between 11:32 and 11:40 (host time) without masking first.
+**First mask the timer that installs package changes**, so it does not fire while k3s is stopped
+or half restored. Mask it before the stop, and unmask it only once the checks under *After the
+restore* pass.
 
 ```bash
-sudo systemctl mask --now homelab-k3s-restart.timer homelab-updater.timer
+sudo systemctl mask --now homelab-updater.timer
 ```
 
 **On a rebuilt host, put the saved token in place next**, if it is not there yet:
@@ -239,12 +237,11 @@ same env file on daniel-pi5.
    Kustomization inventory names once the bundle stops declaring it. An object that no inventory
    names stays, so read `kubectl get ingressroute,deployment -A` for a retired name.
 
-Last, unmask the two timers once steps 1 to 4 pass, and start them so the next window and the next
-update run on schedule:
+Last, unmask the timer once steps 1 to 4 pass, and start it so the next update runs on schedule:
 
 ```bash
-sudo systemctl unmask homelab-k3s-restart.timer homelab-updater.timer
-sudo systemctl start homelab-k3s-restart.timer homelab-updater.timer
+sudo systemctl unmask homelab-updater.timer
+sudo systemctl start homelab-updater.timer
 ```
 
 ## What a snapshot covers

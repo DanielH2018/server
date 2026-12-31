@@ -141,7 +141,7 @@ k3s_audit_log_path: "{{ k3s_audit_log_dir }}/audit.log"
 # port. The endpoint is plain HTTP with no auth, behind the host's default-deny UFW policy. It
 # exposes counters and latencies, never key material or object data.
 #
-# A change takes effect when the next `homelab-k3s-restart` window restarts k3s.
+# A change takes effect at k3s's next start, which the Sunday reboot brings.
 #
 # DECIDED: off, and the DB-size risk is covered by a proxy instead. The flag opens an
 # unauthenticated :2381, and the `EtcdDBNearQuota` rule reads the DB size without it, from

@@ -9,8 +9,6 @@ ssh_host_ed25519_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKldKcWhT3hMsOEZ3PSHSV
 ssh_config_path: /etc/ssh/sshd_config.d/50-cloud-init.conf
 # No `domain` override: daniel-pi0.com does not resolve; use `pi.`-prefixed subdomains instead.
 has_repo_checkout: false
-# rsyslog is masked (journald is the log of record), so the package must not list `rsyslog-filter`.
-has_rsyslog: false
 # On 512 MB, heavy apt/dpkg steps OOM-kill mid-transaction and corrupt the package DB without swap.
 # Created by hosts/bootstrap-host.sh before its apt steps.
 pi_swapfile_path: /swapfile

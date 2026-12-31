@@ -26,7 +26,7 @@ PrivateTmp=yes
 # Root-owned, never a clone a session reads, so a steered session cannot change what the poller
 # sees.
 ExecStartPre=+/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/homelab-claude-triage.conf
-ExecStartPre=/usr/lib/homelab/bin/uv python install --no-bin {{ host_python_version }}
+ExecStartPre=/usr/lib/homelab/bin/uv python install -q --no-bin {{ host_python_version }}
 ExecStart=/usr/lib/homelab/bin/uv run --no-project --no-python-downloads \
   --python {{ host_python_version }} /opt/claude-triage/claude_triage_poll.py
 # Root copies the metric file into node_exporter's directory, which this user cannot write. A

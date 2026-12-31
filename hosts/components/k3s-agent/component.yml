@@ -5,8 +5,8 @@
 #
 # The package ships the files and applies nothing. Each file k3s reads at startup carries
 # `activate: manual:k3s-agent.service`, and the host package marks k3s-agent.service `windowed`,
-# so reconcile never restarts the agent. daniel-server's package lists no `k3s-restart`, so the
-# change goes live at the agent's next start: the weekly reboot, a SUC upgrade, or a hand restart.
+# so reconcile never restarts the agent. The change goes live at the agent's next start: the weekly
+# reboot, a SUC upgrade, or a hand restart.
 # A path k3s does not read at startup (logrotate, tmpfiles.d) carries no k3s activation; the
 # renderer gives the tmpfiles.d file the `tmpfiles` action, which never touches k3s.
 #
@@ -58,7 +58,7 @@ defaults:
   # memory.
   k3s_agent_system_reserved_memory: 4Gi
   # Each key is a flag name without `--`; a repeatable flag is a list. An empty list is left out.
-  # A change goes live at the agent's next start: daniel-server's package lists no `k3s-restart`.
+  # A change goes live at the agent's next start.
   k3s_agent_config:
     node-ip: "{{ server_ip }}"
     # INERT: Longhorn honors this label only when `create-default-disk-labeled-nodes` is true, which
