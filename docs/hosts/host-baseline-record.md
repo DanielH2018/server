@@ -65,8 +65,10 @@ The `ssh-firewall` component declares two SSH rules, `lan-ssh` and `ssh-limit`. 
   k3s node reloads the ruleset under kube-router, which enforces the cluster's network policies.
 
 **UFW owns a second sysctl file, `/etc/ufw/sysctl.conf`,** and applies it again on every
-`ufw enable` or `reload`. Ubuntu ships it with `log_martians=0`. The `host-tuning` component sets
-both `log_martians` lines there to 1, so UFW does not undo the value in its own sysctl drop-in.
+`ufw enable` or `reload`. The `host-tuning` component holds both `log_martians` lines there at 0,
+the value Ubuntu ships. Logging them wrote two lines for each packet that the node's own addresses
+or a pod caused, and 70% of daniel-box's journal was such lines. To look for a faked sender address,
+switch the logging on until the next boot: `sudo sysctl -w net.ipv4.conf.all.log_martians=1`.
 
 ### sudo
 
@@ -155,8 +157,8 @@ key logged in. rsyslog sees only what journald forwards.
 
 **The filter exempts three facilities.** `auth` and `authpriv` carry the authentication records.
 `kern` must be exempt because rsyslog reads kernel messages itself through `imklog`, so dropping
-their info would remove lines from `kern.log`. The filter also drops the kernel's martian-source
-lines between two pod addresses.
+their info would remove lines from `kern.log`. The filter also drops UFW's blocks of the pods' IPv6
+announcements on the pod bridge, which `/var/log/ufw.log` keeps.
 
 The `rsyslog-filter` component ships the filter to every host but daniel-pi0, whose rsyslog is
 masked.
