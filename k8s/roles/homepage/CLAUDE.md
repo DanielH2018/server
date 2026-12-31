@@ -31,7 +31,7 @@ reads as `/app/config` (`k8s/roles/homepage/builder.py:deployment`):
   `tests/services/homepage/test_homepage_reload_on_return.py`. Flux substitutes `${…}` in this
   Secret, so the script holds no dollar-brace, and the renderer refuses one
   (`scripts/renderer/renderer_lib/secret_checks.py:NO_BARE_DOLLAR_BRACE`).
-- **`custom.js` fires a `focus` event every 5 minutes, which refreshes every widget.** Four
+- **`custom.js` fires a `focus` event every 5 minutes, which refreshes every widget.** Three
   tiles and the weather have no timer of their own. ENFORCED by
   `tests/services/homepage/test_homepage_refreshes_widgets.py`. Keep the weather's `cache:` in
   `widgets.yaml.j2` below that interval.
