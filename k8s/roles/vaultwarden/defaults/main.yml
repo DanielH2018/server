@@ -1,5 +1,4 @@
 ---
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "one claim that re-applies unchanged; no image pin and no workload"
 

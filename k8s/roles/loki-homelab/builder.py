@@ -1,6 +1,6 @@
 """loki-homelab's manifests: Loki, its config and rules, its two LAN doors and the Alloy shipper."""
 
-from renderer.builders import edge, workload
+from renderer.builders import edge, rbac, workload
 from renderer.builders.payload import payload, role_file
 from renderer.builders.role import Context, Manifest
 
@@ -243,36 +243,18 @@ def alloy(ctx: Context) -> list[Manifest]:
         ),
     }
     return [
-        {
-            "apiVersion": "v1",
-            "kind": "ServiceAccount",
-            "metadata": {"name": "alloy", "namespace": namespace},
-        },
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "ClusterRole",
-            "metadata": {"name": "alloy"},
-            "rules": [
+        rbac.account("alloy", namespace),
+        *rbac.grant(
+            "alloy",
+            [
                 {
                     "apiGroups": [""],
                     "resources": ["pods"],
                     "verbs": ["get", "list", "watch"],
                 }
             ],
-        },
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "ClusterRoleBinding",
-            "metadata": {"name": "alloy"},
-            "roleRef": {
-                "apiGroup": "rbac.authorization.k8s.io",
-                "kind": "ClusterRole",
-                "name": "alloy",
-            },
-            "subjects": [
-                {"kind": "ServiceAccount", "name": "alloy", "namespace": namespace}
-            ],
-        },
+            ("alloy", namespace),
+        ),
         {
             "apiVersion": "apps/v1",
             "kind": "DaemonSet",

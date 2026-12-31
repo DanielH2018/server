@@ -30,8 +30,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   it before Lidarr first starts.
 - **The `lidarr-snapshot` Job snapshots `lidarr-config` before each revision applies**
   (`k8s/roles/lidarr/defaults/main.yml:k8s_autodeploy_snapshot_pvcs`), as radarr's does, and
-  `media-data` is mounted but never reverted
-  (`k8s/roles/lidarr/defaults/main.yml:k8s_autodeploy_unreverted_claims`).
+  `media-data` is mounted but never reverted.
 - **Mounts all of `media-data` at `/data`**
   (`k8s/roles/lidarr/defaults/main.yml:lidarr_k8s_media_claim`). The root folder is
   `/data/media/music`, and

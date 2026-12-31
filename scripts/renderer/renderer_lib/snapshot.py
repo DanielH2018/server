@@ -31,6 +31,8 @@ from dataclasses import dataclass
 from lib.tag_kinds import SNAPSHOT
 from pathlib import Path
 
+from renderer.builders import rbac as rbac_shapes
+from renderer.renderer_lib.digest_job import NOBODY
 from renderer.renderer_lib.manifest_yaml import dump, dump_all
 
 from lib import yaml_fast
@@ -217,23 +219,6 @@ def snapshot_claims(
     }
 
 
-def _binding(kind: str, name: str, namespace: str | None) -> dict:
-    meta = {"name": name} | ({"namespace": namespace} if namespace else {})
-    return {
-        "apiVersion": "rbac.authorization.k8s.io/v1",
-        "kind": f"{kind}Binding",
-        "metadata": meta,
-        "roleRef": {
-            "apiGroup": "rbac.authorization.k8s.io",
-            "kind": kind,
-            "name": name,
-        },
-        "subjects": [
-            {"kind": "ServiceAccount", "name": name, "namespace": FLUX_NAMESPACE}
-        ],
-    }
-
-
 def rbac(tag: str, claims: Iterable[str]) -> list[dict]:
     """The ServiceAccount `snapshot-<tag>` and the grants `flux_snapshot.py` uses, no more.
 
@@ -261,45 +246,28 @@ def rbac(tag: str, claims: Iterable[str]) -> list[dict]:
             }
         ],
     }
-    docs: list[dict] = [
-        {
-            "apiVersion": "v1",
-            "kind": "ServiceAccount",
-            "metadata": {"name": name, "namespace": FLUX_NAMESPACE},
-        }
-    ]
+    holder = (name, FLUX_NAMESPACE)
+    docs: list[dict] = [rbac_shapes.account(name, FLUX_NAMESPACE)]
     for namespace, held in sorted(rules.items()):
-        docs.append(
+        docs += rbac_shapes.grant(name, held, holder, namespace=namespace)
+    docs += rbac_shapes.grant(
+        name,
+        [
             {
-                "apiVersion": "rbac.authorization.k8s.io/v1",
-                "kind": "Role",
-                "metadata": {"name": name, "namespace": namespace},
-                "rules": held,
-            }
-        )
-        docs.append(_binding("Role", name, namespace))
-    docs.append(
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "ClusterRole",
-            "metadata": {"name": name},
-            "rules": [
-                {
-                    "apiGroups": [""],
-                    "resources": ["persistentvolumeclaims"],
-                    "resourceNames": sorted(claims),
-                    "verbs": ["get"],
-                },
-                # Longhorn generates a PV's name, so this grant cannot be narrowed.
-                {
-                    "apiGroups": [""],
-                    "resources": ["persistentvolumes"],
-                    "verbs": ["get"],
-                },
-            ],
-        }
+                "apiGroups": [""],
+                "resources": ["persistentvolumeclaims"],
+                "resourceNames": sorted(claims),
+                "verbs": ["get"],
+            },
+            # Longhorn generates a PV's name, so this grant cannot be narrowed.
+            {
+                "apiGroups": [""],
+                "resources": ["persistentvolumes"],
+                "verbs": ["get"],
+            },
+        ],
+        holder,
     )
-    docs.append(_binding("ClusterRole", name, None))
     return docs
 
 
@@ -378,12 +346,7 @@ def snapshot_files(
                     "serviceAccountName": base,
                     "restartPolicy": "Never",
                     "enableServiceLinks": False,
-                    "securityContext": {
-                        "runAsNonRoot": True,
-                        "runAsUser": 65534,
-                        "runAsGroup": 65534,
-                        "seccompProfile": {"type": "RuntimeDefault"},
-                    },
+                    "securityContext": dict(NOBODY),
                     "containers": [
                         {
                             "name": "snapshot",
