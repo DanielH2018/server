@@ -89,6 +89,29 @@ def test_a_tag_the_pr_adds_with_its_edges_is_clean():
     assert gate.problems(base, head) == []
 
 
+@pytest.mark.parametrize(
+    ("tag", "base_edges", "refused"),
+    [
+        pytest.param("netpol-baseline", {"homepage"}, [], id="onto-the-added-tag-only"),
+        pytest.param(
+            "netpol-baseline", set(), ["homepage"], id="onto-an-existing-tag-too"
+        ),
+        pytest.param("traefik", {"homepage"}, ["karma"], id="from-any-other-tag"),
+    ],
+)
+def test_only_netpol_baseline_gains_an_edge_onto_an_added_tag_beside_a_change(
+    tag, base_edges, refused
+):
+    base = gate.Snapshot(renders={tag: "a"}, deps={tag: base_edges, "homepage": set()})
+    head = gate.Snapshot(
+        renders={tag: "b", "karma": "a"},
+        deps={tag: {"homepage", "karma"}, "homepage": set(), "karma": set()},
+    )
+    expected = [f"arm 2: {tag} gains dependsOn {refused} "] if refused else []
+    found = gate.problems(base, head)
+    assert [line[: len(e)] for line, e in zip(found, expected, strict=True)] == expected
+
+
 # texbrain is the role the inventory edit must not move.
 ROLES = ("bento-pdf", "authelia", "texbrain", "headlamp")
 SERVICES = "k8s/services.yml"
