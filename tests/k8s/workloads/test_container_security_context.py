@@ -201,6 +201,7 @@ _UNMEASURED_SHORT_LIVED = {
     # A `nc` retry loop from the crowdsec image, whose default user is root.
     ("livesync", "seed-config"),
     ("n8n", "wait-for-broker"),
+    ("peanut", "seed-config"),
 }
 
 _ROOT_ALLOWED = (
