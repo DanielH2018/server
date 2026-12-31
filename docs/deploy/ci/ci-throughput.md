@@ -260,7 +260,9 @@ builds more than three. A bootstrap leg ends well before the last `host_packages
 if a bootstrap case step grows past about 120 s or a bootstrap leg ends last.
 
 A pull request that edits the test image's Dockerfile builds the image in each bootstrap leg.
-That build takes about 120 s.
+The build takes the steps before its first changed one from the last published image's cache
+(`hosts/lib/tests/container/build-image.sh`), and downloads the rest from snapshot.ubuntu.com, so
+its time follows that mirror's speed.
 
 ## The `hooks` and `host_packages` jobs run several legs each
 
@@ -325,9 +327,10 @@ exits with its code. While it waits, `tail --pid` streams the script's log, so a
 shows its apt fetches in the job log even when the job is cancelled. That step's duration is
 therefore only the part of the pull left after the restore.
 
-- **The image's large layer stays whole.** One 565 MB layer takes nearly all of the pull.
-  Splitting it would not obviously help, and a change to the image costs a cold build of up to 40
-  minutes on the first pull request.
+- **Each apt download group of the image is a layer of its own.** The split is for the build,
+  not the pull: a changed package list reruns its own group and the groups after it, and the
+  groups before it come from the `<release>-<arch>-cache` image. A change to the first step
+  still costs a cold build of up to 40 minutes on the first pull request.
 - **A stalled cache segment ends as a miss after 2 minutes.** The hand-off action's restore sets
   `SEGMENT_DOWNLOAD_TIMEOUT_MINS` to 2, and the bootstrap cases then download each pin.
 

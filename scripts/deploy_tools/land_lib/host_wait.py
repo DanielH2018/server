@@ -23,20 +23,15 @@ merge adds: the venv gains it when `homelab-checkout-sync` next runs.
 | a target reached only through shared packages: each one's installed SHA instead | returns |
 | a target's `homelab_host_reconcile_ok` at 0, and it cannot or did not get past it with this merge | `deploy-failed`, exit 1 |
 | a target's first-parent package ships no enable link for the updater's timer | `deferred`, exit 75 |
-| a target's deadline is more than 45 minutes away | `deferred`, exit 75 |
-| a target is still unsettled past its deadline | `deferred`, exit 75 |
+| a target is still unsettled `HOST_LIMIT_S`, 21 minutes, after the wait's first query | `deferred`, exit 75 |
 | a target it would defer on has no package published at or after the merge, and the builder's reason is not `ok`, `canary` or `no-green` | `unbuilt`, exit 75 |
 
 A held host installs each newer version of its own package once, so a target held on an older
-version still waits for its attempt (`stuck`). One held at its deadline ends `deploy-failed`.
+version still waits for its attempt (`stuck`). One held at the limit ends `deploy-failed`.
 
-A target's deadline is the second updater fire after the wait's first query plus 10 minutes,
-read from the first parent's rendered schedule. That query follows master CI going green at
-the merge, the earliest moment the builder can start on it. The first fire can still precede
-the builder's publish. A first
-parent that arms `homelab-updater-poll.timer` adds the poll's fires to the schedule, because the
-poll starts the updater once the publish lands. A one-minute poll does not bring the deadline
-forward: `host_schedule.py:PUBLISH_S` is the time the publish itself may take.
+Every target has the same limit, counted from the wait's first query. That query follows master
+CI going green at the merge, the earliest moment the builder can start on it. Every host's
+`homelab-updater-poll.timer` fires each minute, so the limit does not depend on the host.
 `host_published.py` decides the `unbuilt` row, which replaces each `deferred` row it covers.
 
 Typical usage example (`pipeline.py`'s, after master CI is green on the merge commit):
@@ -53,7 +48,8 @@ import tempfile
 import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -64,16 +60,16 @@ from deploy_tools.land_lib.host_prometheus import (
     fetch_url,
     query,
 )
-from deploy_tools.land_lib.host_published import package_of, unbuilt_hosts
+from deploy_tools.land_lib.host_published import (
+    RECONCILE_OK,
+    failed_trial,
+    package_of,
+    unbuilt_hosts,
+)
 from deploy_tools.land_lib.host_shared import (
     HostTree,
     changed_arches,
     changed_installs,
-)
-from deploy_tools.land_lib.host_schedule import (
-    deadline,
-    next_fire,
-    utc,
 )
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.outcome import Cause, Verdict, say
@@ -83,7 +79,6 @@ from deploy_tools.land_lib.tools import gate_snapshot
 from lib import snapshot_uv
 from lib.git import git as run_git
 from lib.repo_paths import REPO
-from lib.systemd_timer import timer_settings
 
 # The renderer's host mode, run from a gate snapshot's root. HOST_RENDER_TIMEOUT stops a wedged
 # render, which `host_targets` reads as a failed one, and a failed render waits on every host.
@@ -96,21 +91,15 @@ MISSING_MODULE = re.compile(r"ModuleNotFoundError: No module named '([^'.]+)")
 
 APPLIED = "homelab_host_applied_info"
 INSTALLED = "homelab_package_installed_info"
-RECONCILE_OK = "homelab_host_reconcile_ok"
 LAST_SUCCESS = "homelab_host_update_success_timestamp_seconds"
 
+# The enable link a host package ships to arm its updater.
 UPDATER_TIMER = "homelab-updater.timer"
-UNIT_ROOT = PurePosixPath("root/usr/lib/systemd/system")
-DROPIN = UNIT_ROOT / f"{UPDATER_TIMER}.d" / "50-homelab.conf"
-# The poll (hosts/components/updater-poll/), which starts the updater on a publish.
-POLL_TIMER = "homelab-updater-poll.timer"
-# The shared timer, copied byte for byte into homelab-updater. A host drop-in overrides it.
-SHARED_TIMER = Path("hosts/packages/homelab-updater/units") / UPDATER_TIMER
 
-# DECIDED: the schedule is read in UTC. OnCalendar fires on the host's local clock, and every
-# host runs Etc/UTC (`weekly_reboot_timezone` in estate/vars.yml records the same fact for
-# the reboot cron).
-MAX_WAIT_S = 45 * 60
+# DECIDED: one fixed limit for every host, and no timer is read (operator, 2026-12-31). Every
+# host's homelab-updater-poll.timer fires each minute, which
+# test_updater_poll_component.py holds, so no host is due later than another.
+HOST_LIMIT_S = 21 * 60
 POLL_S = 30
 
 START_UPDATER = "sudo systemctl start homelab-updater.service"
@@ -119,15 +108,12 @@ CLEAR_HOLD = "sudo /usr/lib/homelab/homelab-updater --clear-hold"
 
 @dataclass(frozen=True)
 class HostTarget:
-    """A host whose package the merge changes, and what its first parent's package arms.
+    """A host whose package the merge changes, and whether its updater is armed.
 
     Attributes:
         host: The inventory host name, as `homelab-updater` labels its series.
         armed: Whether the first parent's package ships the enable link for the updater's
             timer. None when the render that would say failed.
-        triggers: The timer's triggers with the host's drop-in applied, as
-            `systemd_timer.timer_settings` returns them. None when unknown.
-        delay: The timer's `RandomizedDelaySec`, in seconds.
         via: The shared packages the merge reaches the host through when its own package is
             unchanged, so the builder republishes only those and `settled` reads their
             installed versions. Empty when the merge changes the host's own package.
@@ -135,8 +121,6 @@ class HostTarget:
 
     host: str
     armed: bool | None = None
-    triggers: dict[str, list[str]] | None = None
-    delay: int = 0
     via: frozenset[str] = frozenset()
 
     @property
@@ -270,7 +254,11 @@ def host_targets(
                 return _every_host(primary, merge, reads)
             via = frozenset() if new != old else changed_installs(host, new, shared)
             if new != old or via:
-                targets.append(replace(_target(host, old, at_parent), via=via))
+                # DECIDED: the enable link comes from the first parent's render, never the merge
+                # commit's, because a host holds at best the first parent's package until an
+                # updater run installs this merge.
+                armed = _links(old, UPDATER_TIMER)
+                targets.append(HostTarget(host, armed=armed, via=via))
         return targets
 
 
@@ -324,7 +312,7 @@ def _say_render_failed(
 
 
 def _every_host(primary: Path, merge: str, reads: HostReads) -> list[HostTarget]:
-    """Every host with a `hosts/<host>/package.yml` at `merge`, each with its schedule unknown."""
+    """Every host with a `hosts/<host>/package.yml` at `merge`, each with `armed` unknown."""
     listing = reads.git(
         "ls-tree", "--name-only", merge, "hosts/", cwd=primary, check=False
     )
@@ -346,32 +334,6 @@ def _every_host(primary: Path, merge: str, reads: HostReads) -> list[HostTarget]
         # The merge commit cannot be read, so this checkout's own tree is the nearest answer.
         hosts = _hosts_in(REPO)
     return [HostTarget(host) for host in sorted(hosts)]
-
-
-def _target(host: str, old: HostTree, at_parent: Path) -> HostTarget:
-    """`host` as a target, armed and scheduled the way its first-parent package is.
-
-    DECIDED: both the enable link and the schedule come from the first parent's render, never
-    the merge commit's, because a host holds at best the first parent's package until an updater
-    run installs this merge.
-    """
-    armed = _links(old, UPDATER_TIMER)
-    shared = at_parent / SHARED_TIMER
-    if not old or not shared.is_file():
-        return HostTarget(host, armed=armed)
-    dropin = old.get(str(DROPIN))
-    dropins = [dropin[2].decode()] if dropin else []
-    poll = old.get(str(UNIT_ROOT / POLL_TIMER))
-    try:
-        triggers, delay = timer_settings(shared.read_text(), dropins)
-        if poll and _links(old, POLL_TIMER):
-            polls, poll_delay = timer_settings(poll[2].decode(), [])
-            for key, values in polls.items():
-                triggers.setdefault(key, []).extend(values)
-            delay = max(delay, poll_delay)
-    except ValueError:
-        return HostTarget(host, armed=armed)
-    return HostTarget(host, armed=armed, triggers=triggers, delay=delay)
 
 
 def _links(tree: HostTree, unit: str) -> bool:
@@ -515,9 +477,9 @@ def wait_for_hosts(
 ) -> None:
     """Return once every target has settled on `merge`; otherwise end the landing.
 
-    It queries once before anything else, so a target that already settled never waits. The
-    deadline counts updater fires after that first query. The caller runs this only once
-    master CI is green at `merge`.
+    It queries once before anything else, so a target that already settled never waits.
+    `HOST_LIMIT_S` counts from that first query. The caller runs this only once master CI is
+    green at `merge`.
 
     Args:
         ln: The landing, which `finish` ends.
@@ -527,14 +489,13 @@ def wait_for_hosts(
 
     Raises:
         Outcome: Through `ln.finish`: `deploy-failed` for a held host, and `deferred` for a
-            target the landing cannot wait for, or one still unsettled past its deadline.
+            target whose updater is not armed, or one still unsettled past the limit.
             `unbuilt` replaces `deferred` when the builder has published no package at or
             after the merge for a host it names.
     """
     primary = ln.opts.primary
     head = f"PR #{ln.opts.pr}, {merge[:12]}"
     pending = list(targets)
-    deadlines: dict[str, float] = {}
     green_at: float | None = None
     progress = OnChange(say)
     while True:
@@ -560,27 +521,31 @@ def wait_for_hosts(
             return
         now = reads.clock()
         if green_at is None:
+            # DECIDED: the limit counts from `green_at`, never from the merge, because no host
+            # can apply a merge before master CI is green at it.
             green_at = now
-            unwaitable = _unwaitable(pending, green_at, deadlines)
-            if held := [h for h in unwaitable if _held((states or {}).get(h))]:
+            unarmed = _unarmed(pending)
+            if held := [h for h in unarmed if _held((states or {}).get(h))]:
                 _finish_held(ln, head, held)
-            if unwaitable:
+            if unarmed:
                 _defer(
                     ln,
                     head,
-                    unwaitable,
+                    unarmed,
                     pending,
                     merge,
                     green_at,
                     reads,
                     Cause.UPDATER_NOT_DUE,
                 )
-        late = [t for t in pending if now > deadlines[t.host]]
-        if held := [t.host for t in late if _held((states or {}).get(t.host))]:
-            _finish_held(ln, head, held)
-        if late:
-            reasons = _late(late, states, deadlines)
-            _defer(ln, head, reasons, late, merge, green_at, reads, None)
+        # DECIDED: a target whose render failed, with `armed` None, waits the limit rather than
+        # being refused, so a failure waits rather than skips (operator, 2026-12-31).
+        due = green_at + HOST_LIMIT_S
+        if now > due:
+            if held := [t.host for t in pending if _held((states or {}).get(t.host))]:
+                _finish_held(ln, head, held)
+            reasons = _late(pending, states, due)
+            _defer(ln, head, reasons, pending, merge, green_at, reads, None)
         progress(f"waiting for hosts to apply: {', '.join(t.host for t in pending)}")
         reads.sleep(POLL_S)
 
@@ -612,7 +577,8 @@ def _defer(
     the builder still working. A failing reason from a fetch before `green_at`, the wait's
     first query, may predate the merge's fix, so this waits for the builder's next run, up to
     `probe.py builder`'s fetch deadline. Past it, the reason stands. `cause` rides beside
-    `deferred` only, never beside `unbuilt`.
+    `deferred` only, never beside `unbuilt`. A `deferred` behind a failed trial host names that
+    host first, so a reason's next action still ends the detail.
     """
     hosts = {t.host: t.packages for t in targets if t.host in reasons}
     primary = ln.opts.primary
@@ -630,49 +596,30 @@ def _defer(
         ln.finish(Verdict.UNBUILT, 75, f"{head} — {'; '.join(unbuilt)}")
     if cause:
         ln.ledger.cause = cause
-    ln.finish(Verdict.DEFERRED, 75, f"{head} — {'; '.join(reasons.values())}")
+    trial = failed_trial(reads, query)
+    parts = [*([trial] if trial else []), *reasons.values()]
+    ln.finish(Verdict.DEFERRED, 75, f"{head} — {'; '.join(parts)}")
 
 
-def _unwaitable(
-    pending: list[HostTarget],
-    green_at: float,
-    deadlines: dict[str, float],
-) -> dict[str, str]:
-    """Why each target no wait can see settle cannot be waited for; fills `deadlines`.
+def _unarmed(pending: list[HostTarget]) -> dict[str, str]:
+    """Why each target with no armed updater timer cannot be waited for, keyed by host."""
+    return {
+        target.host: (
+            f"{target.host}'s package at the first parent ships no enable link for "
+            f"{UPDATER_TIMER}, so no timer is armed. Start the updater on "
+            f"{target.host}: `{START_UPDATER}`"
+        )
+        for target in pending
+        if target.armed is False
+    }
 
-    DECIDED: a target whose schedule is unknown, because its render failed or its timer is
-    one this cannot read, waits the full 45 minutes rather than being refused, so a failure
-    waits rather than skips (H3.9a item 2).
 
-    DECIDED: the deadline counts fires after `green_at`, never after the merge, because no host
-    can apply a merge before master CI is green at it.
-    """
-    reasons = {}
-    for target in pending:
-        if target.armed is False:
-            reasons[target.host] = (
-                f"{target.host}'s package at the first parent ships no enable link for "
-                f"{UPDATER_TIMER}, so no timer is armed. Start the updater on "
-                f"{target.host}: `{START_UPDATER}`"
-            )
-            continue
-        due = deadline(target, green_at)
-        deadlines[target.host] = green_at + MAX_WAIT_S if due is None else due
-        if due is not None and due - green_at > MAX_WAIT_S:
-            fire = next_fire(target, green_at)
-            when = utc(fire) if fire is not None else "an unknown time"
-            reasons[target.host] = (
-                f"{target.host}'s next updater fire is at {when}, and its deadline "
-                f"{utc(due)} is more than {MAX_WAIT_S // 60} minutes away. To apply "
-                f"sooner, start the updater on {target.host}: `{START_UPDATER}`"
-            )
-    return reasons
+def utc(ts: float) -> str:
+    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d %H:%M UTC")
 
 
 def _late(
-    late: list[HostTarget],
-    states: dict[str, HostState] | None,
-    deadlines: dict[str, float],
+    late: list[HostTarget], states: dict[str, HostState] | None, due: float
 ) -> dict[str, str]:
     parts = {}
     for target in late:
@@ -683,6 +630,6 @@ def _late(
             else f"it reports no {LAST_SUCCESS}"
         )
         parts[target.host] = (
-            f"{target.host} has not applied it by {utc(deadlines[target.host])}; {success}"
+            f"{target.host} has not applied it by {utc(due)}; {success}"
         )
     return parts

@@ -16,7 +16,7 @@ This page holds the procedures an operator runs when the pipeline stops or must 
 
 ## How a package reaches a host
 
-1. `homelab-builder.timer` runs `homelab-builder.service` every 2 minutes. The builder fetches
+1. `homelab-builder.timer` runs `homelab-builder.service` every minute. The builder fetches
    master, picks the newest green first-parent commit since the last one it built, renders and
    builds every package whose render changed, and writes them to
    `/var/lib/homelab-builder/staged/` with `staged/chosen`, which names that commit.
@@ -28,8 +28,8 @@ This page holds the procedures an operator runs when the pipeline stops or must 
 3. `homelab-apt-repo.service` serves `/var/lib/homelab-signer/repo/` on port 8791. Each host's
    `homelab-updater-poll.timer` asks it for a changed index every minute, and starts
    `homelab-updater.service` once per new version of a package the host installs
-   (`hosts/components/updater-poll/`). The updater installs the newest versions and runs
-   reconcile.
+   (`hosts/components/updater-poll/`). On daniel-box the signer also starts that check after
+   each run that exits 0. The updater installs the newest versions and runs reconcile.
 4. `homelab-updater.timer` starts the same service on its own schedule, every 5 minutes on
    daniel-box, daniel-server and daniel-pi5 and once a day on daniel-pi0. It is the fallback for a
    poll that did not start the updater, and it retries an updater run that failed.
@@ -1398,7 +1398,7 @@ Those lines would otherwise inflate the denial count the upgrade procedure reads
 `homelab-repo-sign.service` pages once per new failure through
 `homelab-alert@homelab-repo-sign.service`. A failure other than a refusal runs again after a
 minute, and pages only when that run fails too. A repeat of the same failure exits 0, so the page does not
-repeat every 2 minutes. Read `journalctl -u homelab-repo-sign` for the reason:
+repeat every minute. Read `journalctl -u homelab-repo-sign` for the reason:
 
 - **`refused staged/`.** A staged entry broke the refusal rule. It was a package not named
   `homelab-*`, a version that names a commit other than `staged/chosen`'s, a stray file, a
