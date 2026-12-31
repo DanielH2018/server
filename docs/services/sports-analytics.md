@@ -23,7 +23,8 @@ GitHub API quota. Airflow runs the loads, preferring daniel-server.
   season from 1999 to the current one fails the run and leaves the table as it was.
 - **A scheduled run reloads the current season, then every season from 1999 that the store
   lacks.** One run therefore fills an empty store. A new season starts on the Monday after the
-  September kickoff. The offseason reloads the season just finished.
+  September kickoff. The offseason reloads the season just finished. A past season that is loaded is
+  not read again. If nflverse corrects one, reload it by hand, as the next point says.
 - **To reload chosen seasons**, trigger the DAG in the Airflow UI with the `seasons` param set to
   a list, such as `[1999, 2000, 2001]`. A repeat is safe.
 - **Each table keeps a typed subset of its file.** A play-by-play row has 372 columns. To add
@@ -65,8 +66,9 @@ dbt test fails the task.
 - **Mart tables** in `nfl_mart`: `team_week_epa` (each team's offensive and defensive EPA per
   week), `qb_week` (each passer's pass plays, QB EPA and mean CPOE) and `player_week_usage` (each
   player's share of the team's targets and carries). The target share is empty for 2003 to 2008,
-  because the source holds almost no targets for those seasons. EPA is expected points added.
-  CPOE is completion percentage over expected.
+  because the source holds almost no targets for those seasons. EPA is expected points added. CPOE is
+  completion percentage over expected. A play that a penalty cancels has no named passer, so
+  `qb_week` leaves it out.
 - **Tests** check keys for uniqueness and nulls, the season type, and that each share is between
   0 and 1.
 - **Read access** comes from the project's `on-run-end` hook, which grants `sports_reader` USAGE

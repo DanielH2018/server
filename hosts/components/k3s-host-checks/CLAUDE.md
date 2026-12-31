@@ -21,9 +21,9 @@
   the B2 bucket's Object Lock setting and its listing.
 - **Abort valves:** the boot grace in the two */10 checks, and the reader's own per-call deadlines.
   The retention sweep's valve is the key: a key without `writeFileRetentions` blocks it.
-- **Required evidence, every run:** a check textfile that a Prometheus rule reads, and a
-  Healthchecks.io ping. The retention sweep is the exception: only a run that exits 0 writes its
-  textfile, and it pings nothing. `systemd-units-check` starts a failed run
+- **Required evidence, every run:** a check textfile that a Prometheus rule reads. The disk, token
+  and Longhorn backup checks also send a Healthchecks.io ping. The etcd drill and the retention
+  sweep send none, and the sweep writes its textfile only on a run that exits 0. `systemd-units-check` starts a failed run
   again once, `SystemdUnitsFailed` reports one that stays failed, and `CheckNotReporting` pages a
   sweep that stopped.
 - **Next-run review:** read `journalctl -t b2-retention` before widening the sweep's scope.

@@ -3,10 +3,9 @@
 One pod with two containers from one image. The crawler stores ranked matches from Riot's API
 and builds one static page from them once an hour. The web container serves that page. The
 image and its source are [`DanielH2018/tft-assistant`](https://github.com/DanielH2018/tft-assistant).
-See repo-root `CLAUDE.md` for shared conventions.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=tft-assistant` gates the rollout
 - **Image:** `ghcr.io/danielh2018/tft-assistant` (`tft_assistant_k8s_image`)
 - **Route:** `tft.<domain>` · `tft.local.<domain>`, Authelia one_factor

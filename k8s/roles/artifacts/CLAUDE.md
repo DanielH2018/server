@@ -8,7 +8,7 @@ a timer in daniel-box's host package
 how that sync behaves.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=artifacts` gates the rollout
 - **Image:** `ghcr.io/danielh2018/artifact-server` (`artifacts_k8s_image`)
 - **Route:** `artifacts.<domain>` · `artifacts.local.<domain>`, Authelia one_factor
@@ -17,8 +17,6 @@ how that sync behaves.
 
 - The Deployment is `RollingUpdate` with one replica, so a roll keeps one pod serving. The host
   directories it mounts are the setup plane's (below), so Flux creates none of them.
-- **Its rollout.** The Kustomization's `wait` holds the rollout. The restart checksum the
-  renderer stamps on the Deployment rolls the pod, so a ConfigMap edit reaches it.
 
 ## The server's code lives in dotfiles, and this role pins its image
 
@@ -105,9 +103,10 @@ repo declares its origin rather than asking for a prefix there.**
   and `artifacts_stars_dir`, from
   `hosts/components/claude-code/tmpfiles.d/homelab-artifacts.conf.j2`, because a Flux-owned role
   runs no task. Each is a `type: Directory` hostPath, and `systemd-tmpfiles-setup.service`
-  creates them at boot, before the pod starts. The claude_code role's `claude_code_artifacts_*`
-  copies of those keys must equal this role's, which
-  `hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py` holds.
+  creates them at boot, before the pod starts. The pod and the host package
+  read the same keys in `estate/vars.yml`, and
+  `hosts/lib/tests/host_baselines/test_claude_artifacts_node_timers.py` checks the directories the
+  package creates.
 - **The agent user's tree is a third source.** `artifacts_agent_dir`
   (`/var/lib/claude/.claude/artifacts`) mounts read-only at `/srv/artifacts/daniel-box-claude`, so the index lists it as the host
   `daniel-box-claude` beside the operator's `daniel-box`. An empty value removes the volume and
@@ -135,24 +134,22 @@ list to the peer's `stars_path`. The template is
 same keys in `estate/vars.yml`, so one edit to the peer list reaches both: Flux applies the
 mounts, and the next daniel-box package version carries the sync and its directories.
 
-**daniel-box opens every connection.** The reason is written at the task and is worth repeating
-because it looks backwards at first glance: the name `daniel-box` does not resolve from
+**daniel-box opens every connection.** The reason looks backwards at first glance: the name `daniel-box` does not resolve from
 daniel-server (measured), and a peer-side job would need an ssh key inside the cluster.
-It is a host cron rather than a sidecar for the same reason — **the ssh credential stays on the
+It is a host timer rather than a sidecar for the same reason — **the ssh credential stays on the
 host and never enters a pod.**
 
 Consequences worth knowing before debugging a missing artifact:
 
 - **An artifact written on daniel-server takes up to 5 minutes to appear.** That is the interval,
   not a fault. A session on daniel-box mounts its own tree directly and never waits.
-- **The cron runs as `sys_user`, not root**, and only on `artifacts_k8s_node`
-  (daniel-box). An `artifacts` deploy neither renders the script nor installs the cron.
+- **The timer's service runs as `sys_user`, not root**, and only on `artifacts_k8s_node`
+  (daniel-box). An `artifacts` deploy neither renders the script nor installs the timer.
 - **Every failed run goes to the journal, and a sustained outage adds one more line.** Read it
   with `journalctl -t sync-artifacts` on daniel-box. Every failed run logs there, with the
   consecutive-failure count, and a recovery logs the streak it ended. The run that reaches
-  `claude_code_artifacts_sync_alert_after_failures` consecutive failures is the only one that
-  writes to stderr. The cron pipes that stderr to the same tag rather than to mail.
-  The script's `DECIDED:` comment has why.
+  `claude_code_artifacts_sync_alert_after_failures` consecutive failures logs one more line,
+  `sync-artifacts: <peer> has failed N consecutive runs`. The script's `DECIDED:` comment has why.
 - **The ssh transport passes `ClearAllForwardings=yes`.** `ssh` reads `~/.ssh/config` for every
   connection, so a `LocalForward` on the peer's host entry applies to this one too, and a bind
   collision on its local port fails the whole connection. rsync needs no forward, so the sync

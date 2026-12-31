@@ -157,7 +157,7 @@ Alertmanager
 [Cc]onfigarr
 [Ee]tcd
 [Ff]lare[Ss]olverr
-[Ff]reshrss
+[Ff]resh(rss|RSS)
 [Hh]ealthchecks
 [Jj]anitorr
 [Jj]ellyfin
@@ -165,7 +165,7 @@ jsDelivr
 [Kk]arakeep
 [Kk]opiaignore
 [Ll]ittlelink
-LiveSync
+(LiveSync|livesync)
 [Mm]eilisearch
 MetalLB
 [Mm]osquitto
@@ -665,7 +665,7 @@ handback
 # The music pipeline: its apps, navidrome scrobbling and its artist-image agent
 scrobbles
 Deezer
-Lidarr
+[Ll]idarr
 slskd
 Soularr
 Soulseek
@@ -700,3 +700,4 @@ dbt
 nflverse
 [Oo]ffseason
 Lahman
+Aqara

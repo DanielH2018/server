@@ -23,13 +23,16 @@ terminal rather than putting the value in a command you run.
    file.
 
 2. **Classify the tier** (this changes how you add it):
-   - **pinned** (`authelia_storage_encryption_key` and similar break-glass
-     keys): **DO NOT** set these — altering them is a DANGER procedure with
+   - **pinned** (any row whose tier is `pinned` in `secrets/secret_rotation.yml`, such as
+     `authelia_storage`): **DO NOT** set these — altering them is a DANGER procedure with
      data-loss risk. Stop and point the user at the `pinned` runbook in `docs/deploy/secret-rotation.md`.
    - **generated** — locally generated, no external coupling. Safe to generate. Register it
      `internal` when nothing accepts it from the internet without Authelia, and `assisted`
      otherwise or in doubt (`docs/deploy/secret-rotation.md`, *Tiers*).
-   - **assisted / external** — value comes from a provider console or has an app-side step.
+   - **assisted / external** — value comes from a provider console or has an app-side step. A
+     provider key minted with a 90-day expiry is `external-90d`.
+   - **ignore** — a value nobody rotates by itself: a username, an account ID, a key ID or a
+     digest that changes only with its credential.
 
 3. **Reference it where it is read.** This comes before the value, because `secret.py set`
    encrypts the file to the readers the tree names.
@@ -53,10 +56,12 @@ terminal rather than putting the value in a command you run.
 
 6. **Check its rotation tier.** `set` added the key's row to `secrets/secret_rotation.yml`
    (plaintext registry: names/tiers/dates, no values) with today's date. It knows only
-   `*_user`/`*_username` (`ignore`); every other name lands in `assisted`. **If step 2 classified
-   the key `internal`, `external` or `pinned`, edit its `tier` in the registry now** — a later
-   `set` preserves the edit. Then
-   `uv run python scripts/secrets_mgmt/secret_rotation.py audit` to confirm it registered cleanly.
+   `*_user`/`*_username` (`ignore`); every other name lands in `assisted`. **If step 2 gave the
+   key another tier, edit its `tier` in the registry now** — a later `set` preserves the edit.
+   Then `uv run python scripts/secrets_mgmt/secret_rotation.py audit` to confirm it registered
+   cleanly. A key on `assisted`, `external`, `external-90d` or `pinned` also needs a row in *How to
+   rotate each dated secret* in `docs/deploy/secret-rotation.md`
+   (`scripts/secrets_mgmt/tests/test_secret_runbook.py::test_the_runbook_names_every_secret_of_the_section`).
 
 7. **Commit** the secret's file, the registry and the edits of step 3 together, and open the PR.
 

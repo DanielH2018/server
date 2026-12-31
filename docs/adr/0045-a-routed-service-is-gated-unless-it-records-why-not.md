@@ -16,6 +16,11 @@ It supersedes [Authelia for Every Login](0004-authelia-is-the-single-sign-on-lay
 
 Accepted on 2026-12-02.
 
+## What changed since
+
+- 2026-12-25: daniel-pi0 runs no Docker, so its own service list and its `use_authelia` key are
+  gone ([daniel-pi0 Runs WireGuard Without Docker](0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)).
+
 ## Context
 
 The superseded record made Authelia the SSO layer, enforced at the edge by a forward-auth middleware
@@ -49,8 +54,8 @@ of the gate locks out access to everything behind it, including the tools needed
 it names an `auth_tier`, and serving it open takes a written reason on the entry.
 `scripts/dev/new_k8s_service.py` writes `two_factor` when no tier is named.
 
-**Every opt-out says why, where the entry lives.** The ten `auth_exempt` entries carry their reasons
-in `k8s/services.yml`, so a reviewer reads the reason beside the route it governs.
+**Every opt-out says why, where the entry lives.** The `auth_exempt` entries carry their reasons in
+`k8s/services.yml`, so a reviewer reads the reason beside the route it governs.
 
 **A 302 proves the edge is up and nothing about the backend.** The redirect fires in the middleware
 before Traefik proxies, so any health check that accepts a 302 is checking Authelia, not the
@@ -64,9 +69,6 @@ fail loudly against a forward-auth gate: they get a redirect and keep reporting 
 are separate IngressRoute documents.
 `tests/k8s/edge/test_route_gates.py::test_every_served_route_carries_forward_auth_or_a_reason` reads
 every router Traefik serves and fails on one without the middleware or a recorded reason.
-
-**The Pi keeps `use_authelia`.** Its `compose_services` are a separate list with their own
-validator, and no Traefik on the Pi reads them.
 
 ## Governs
 

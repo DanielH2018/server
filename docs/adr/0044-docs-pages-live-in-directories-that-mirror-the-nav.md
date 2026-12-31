@@ -36,7 +36,12 @@ was.
   `exclude_docs` keeps that folder out of the build, so a page on the site names one of its pages by
   path and does not link it.
 - **The archive is out of the search** (2026-12-27). It held 37% of the search entries. Its pages are
-  still served, and links to them work. `docs/archive/.meta.yml` sets this.
+  still served, and links to them work.
+- **The sidebar lists only the pages the operator uses, and the search reads only those**
+  (2026-12-31). The other pages are still built, and links to them work. `not_in_nav` in
+  `mkdocs.yml` names their folders, and `scripts/docs/build_docs.py:search_the_sidebar` cuts the
+  search index. An ADR is reached through [All
+  Decisions](index.md).
 
 ## Context
 

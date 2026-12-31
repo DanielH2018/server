@@ -18,8 +18,9 @@ causes apart from the log. Loki lines carry pod-local time from the `TZ` env, an
   `k8s/roles/zigbee2mqtt/builder.py` restarts Z2M inside the container, so these do not count as
   container restarts.
 - **Coordinator off the network.** This lasts for minutes and leads to a crash loop. The fix is on
-  the device side. The SLZB's own `uptime` (`http://<slzb_ip>/ha_sensors`) shows whether it lost
-  power or rebooted. `ExtraProbeFailed` pages for this.
+  the device side. The SLZB's own page (`http://<slzb_ip>/`) shows its uptime, and so whether it
+  lost power or rebooted. The page needs its login, which only the operator has. `ExtraProbeFailed`
+  warns on Discord after about 17 minutes.
 - **Broker not ready at first start.** It happens right after a node event. The watchdog starts only
   after a successful first start, so the `mqtt-broker-wait` init container covers this. It sends
   mosquitto an anonymous MQTT CONNECT and starts Z2M only when a CONNACK comes back. A plain TCP

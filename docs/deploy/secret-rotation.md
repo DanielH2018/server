@@ -110,7 +110,15 @@ name. Rename in one commit:
    registry row to the new name with its date and tier. Run it before `secret.py set`, which would
    add a row for the new name dated today.
 1. Store the value under the new name (*Storing a value from a prompt*, above), and delete the
-   old name's file.
+   old name's file. To carry the value over without showing it (**operator-only**), run this and
+   then delete the old file. For a `.sops.bin` file, extract `["data"]`:
+
+    ```bash
+    sops -d --extract '["<old>"]' secrets/values/<old>.sops.env | uv run python scripts/secrets_mgmt/secret.py set <new>
+    ```
+
+The same command with one name in both places stores a secret again after it gains or loses a
+reader.
 
 `set` leaves the date of a row whose file is new, so the secret's clock does not reset. Prove it
 with `secret_rotation.py audit --check` (registry drift) and `audit` (the date held).
@@ -232,7 +240,7 @@ recovery key. `docs/recovery/break-glass.md` lists the key in its recovery kit.
 
 ## Tiers
 
-<!-- Cadences and counts are generated from DEFAULT_TIER_DAYS and the registry; edit those. -->
+<!-- Cadences are generated from DEFAULT_TIER_DAYS; edit that. -->
 --8<-- "assets/generated/fragments/secret-tiers.md"
 
 - `assisted` — app passwords, API keys and OIDC secrets. An app-side step, below.
@@ -243,8 +251,9 @@ recovery key. `docs/recovery/break-glass.md` lists the key in its recovery kit.
   not app-issued, but it works only within radio range. `mullvad_account` is the other exception.
   Mullvad issued it and accepts it from the internet, but an account number has no routine
   rotation: Mullvad changes one only on request, so a yearly reminder would have no step to run.
-- `external` — provider-managed (Cloudflare, Discord, Mullvad, SMTP, LLM). Mint in the
-  provider console.
+- `external` — a key that a provider's console issues, such as Cloudflare DNS, the Discord
+  webhooks, GitHub, Riot and Anthropic. Mint it in the console. Some provider keys are on
+  `assisted`, which has the same yearly date.
 - `external-90d` — provider-managed like `external`, minted with a 90-day expiry, such as
   the promote workflow's `PROMOTE_TOKEN`. The audit flags the copy before the token expires.
 - `pinned` — **must not be naively swapped**. The special procedure, below.
@@ -269,6 +278,41 @@ Authelia itself, Home Assistant, Jellyfin, LiveSync, Karakeep and Valheim. `auth
 A change that opens a service this way moves its secrets from `internal` back to `assisted` in
 the same PR.
 
+## How to rotate each dated secret
+
+A dated secret is one on a tier with a reminder. `internal` and `ignore` have none.
+
+| Secret | How |
+|---|---|
+| `authelia_password`, `authelia_claude_password`, `authelia_agent_password`, `authelia_claude_unix_password` | [Authelia user passwords](#authelia-user-passwords-mint-the-digest-then-store-both) |
+| `authelia_claude_totp_secret` | The last paragraph of [Authelia user passwords](#authelia-user-passwords-mint-the-digest-then-store-both) |
+| `grafana_oidc_client_secret`, `headlamp_oidc_client_secret`, `qui_oidc_client_secret` | [OIDC client secrets](#oidc-client-secrets-mint-the-digest-then-store-both) |
+| `authelia_secret`, `authelia_oidc_hmac_secret`, `authelia_oidc_rsa_key_content`, `calendar_1`, `calendar_2` | [`assisted`](#assisted-app-issued-regenerate-in-the-app-then-update-sops) |
+| `homelab_mcp_token`, `livesync_db_password`, `livesync_sync_token` | A new random value, land it, then set it on every client that [`assisted`](#assisted-app-issued-regenerate-in-the-app-then-update-sops) names |
+| `calendar_4` | The address of the gist that holds the Obsidian calendar. Store the new address and land it |
+| `claude_ha_token`, `monitor_bridge_ha_token`, `prometheus_ha_token` | A new long-lived token in Home Assistant under the same user, which [Host bring-up](../recovery/host-bring-up.md) names. Land it, then delete the old token |
+| `airflow_github_token` | A new fine-grained token with the access that `k8s/roles/airflow/CLAUDE.md` lists. Land it, then delete the old token |
+| `monitor_bridge_deploy_pipeline_github_token`, `homelab_builder_github_token`, `cloudflare_dns_token`, `karakeep_anthropic_api_key`, `discord_alert_webhook`, `monitor_discord_webhook_url` | [`external`](#external-provider-consoles-audit-only) |
+| `renovate_agent_gh_token`, `renovate_agent_gh_read_token`, `renovate_agent_claude_oauth_token` | [The Renovate agent's arming checklist](../repo/renovate/renovate-agent-bounds-and-digest.md#arming-it) |
+| `claude_code_agent_gh_token`, `claude_code_triage_claude_oauth_token` | [Claude runs as its own user](../claude/sessions/claude-agent-user.md) |
+| `promote_token` | [Keys that SOPS only copies](#keys-that-sops-only-copies) |
+| `flux_github_app_private_key` | A new private key in the GitHub App's settings. Pipe the file into `secret.py set` and land it |
+| `cloudflare_analytics_token`, `uptimerobot_api_key`, `healthchecks_api_read_only_key` | A new key with the access that [How Monitor Bridge Works](../monitoring/observability/monitor-bridge-internals.md) names. Land it, then delete the old key |
+| `healthchecks_ping_key` | A new ping key for the Healthchecks.io project. Land it. Each host installs it with its next package version |
+| `r2_secret_access_key`, `longhorn_b2_application_key` | A new key for the same bucket. Store its key ID too (`r2_access_key_id`, `longhorn_b2_key_id`) and land both |
+| `riot_api_key` | A new key in Riot's developer portal. Land it |
+| `karakeep_nextauth_secret` | A new random value. Land it |
+| `karakeep_python_api_key`, `karakeep_homepage_api_key` | A new API key in Karakeep. Land it, then delete the old key |
+| `valheim_server_pass` | A new join password. Land it, and tell the players |
+| `soulseek_password` | Change the Soulseek account's password, then store it and land it |
+| `smtp_notify_app_password` | A new app password on the sending Google account. Land it, then revoke the old one |
+| `slskd_wireguard_private_key`, `wireguard_interface_private_key` | [The download pods' Mullvad keys](#the-download-pods-mullvad-keys) |
+| `authelia_storage`, `zigbee_network_key`, `livesync_e2ee_passphrase` | [`pinned`](#pinned-danger-never-secretpy-set-blindly) |
+| `pi_wireguard_private_key`, `pi_wireguard_peers` | [The home VPN's server keys](#the-home-vpns-server-keys) |
+
+To store a value and land it, take the steps of
+[*Rotating a value the cluster reads*](#rotating-a-value-the-cluster-reads).
+
 ## `assisted` — app-issued (regenerate in the app, then update SOPS)
 
 An `internal` secret is rotated the same way.
@@ -278,6 +322,9 @@ the cluster reads*, above. The landing restarts every consumer in the tree, a ho
 Examples:
 
 - `*_api_key` (sonarr/radarr/prowlarr): Settings → General → regenerate API key.
+- `lidarr_api_key`: no app step, because Lidarr takes its key from SOPS. Run
+  `openssl rand -hex 16 | uv run python scripts/secrets_mgmt/secret.py set lidarr_api_key`, and
+  land it. The `prowlarr-app-keys` job updates Prowlarr's copy.
 - `calendar_1` and `calendar_2`, the Google Calendar feeds: in Google Calendar, open the
   calendar's settings, then *Integrate calendar*, and reset the `Secret address in iCal format`.
   Store the new address as *Rotating a value the cluster reads* shows. The old address stops
@@ -299,9 +346,9 @@ Examples:
   - Sonarr, Radarr and Lidarr hold `prowlarr_api_key` in every indexer Prowlarr synced to
     them. After rotating it, run Prowlarr → Settings → Apps → Sync App Indexers. Then check
     that `probe.py arr <app> indexerstatus` reports no failing indexer in each app.
-  - Sonarr, Radarr and Lidarr hold `qbittorrent_password` in their download client entry. After
-    rotating it, set it in each app under `Settings → Download Clients → qBittorrent →
-    Password`.
+  - Sonarr, Radarr and Lidarr hold `qbittorrent_password` in their download client entry, and `qui`
+    holds it in its qBittorrent instance. After rotating it, set it in each app under
+    `Settings → Download Clients → qBittorrent → Password`, and in `qui` on that instance.
   - Home Assistant's MQTT integration holds `mqtt_password`, and its NUT integration holds
     `nut_ha_password`. Both are config entries created through its UI. After rotating either,
     set it under Settings → Devices & services → that integration → Reconfigure.
@@ -413,10 +460,15 @@ Examples:
         gh workflow run promote.yml -R DanielH2018/server --ref master -f sha=<master tip>
         ```
 
-  Verify after: `kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli bouncers list`
+  Verify after: `sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli bouncers list`
   (fresh `last_pull`) and a `kubectl -n homelab logs deploy/traefik` free of LAPI 403s.
 
-- `grafana_admin_password`, `*_password`: change in the app (or its env on first run).
+- `grafana_admin_password` and `pihole_password`: no app step. Store the new value and land it.
+  Each start sets the app's password from the stored value, so a change made in the app does not
+  last.
+- The Postgres passwords of airflow and sports-db: store and land, then run `ALTER ROLE ... PASSWORD`
+  in the pod (`k8s/roles/airflow/CLAUDE.md`, `k8s/roles/sports-db/CLAUDE.md`).
+- Any other `*_password`: change it in the app too.
 - The machine keys, the `ubuntu` user's `id_ed25519` on daniel-box and on daniel-server, are
   not in SOPS. To rotate one, generate the new keypair on its node and commit the public half
   as that node's `ssh_machine_key` in `hosts/<node>/vars.yml`. Each host the key logs in to
@@ -459,7 +511,7 @@ Each Authelia user has two SOPS keys: the plaintext password and its argon2 dige
 `authelia_password` pairs with `authelia_password_argon2`, and `authelia_claude_password`,
 `authelia_agent_password` and `authelia_claude_unix_password` pair with their `_argon2` keys the
 same way.
-`k8s/roles/authelia/templates/config/configuration.yml.j2` reads only the digests. A changed
+`k8s/roles/authelia/templates/config/users_database.yml.j2` reads only the digests. A changed
 plaintext alone therefore changes no login. `secret.py set` refuses a malformed `_argon2` digest
 and a `:` in `mqtt_password_hash`, and names the key only. It cannot check that a digest matches
 its plaintext. This procedure does.
@@ -574,7 +626,10 @@ shows:
 
 - `cloudflare_dns_token`: Cloudflare dashboard → API Tokens (keep it **zone-scoped**: DNS
   edit + Zone read for the one zone — audit this scope when rotating).
-- `*_discord_webhook*`: Discord → channel → Integrations → Webhooks → regenerate.
+- `*_discord_webhook*`: in Discord, open the channel's Integrations → Webhooks, make a new webhook
+  and copy its URL. Store and land it, check that a message arrives, then delete the old webhook.
+  After a leak, delete the old one first and accept that the channel is silent until the landing
+  ends.
     - `discord_alert_webhook` has a second copy, the `DEPLOY_DISCORD_WEBHOOK`
       repository secret, which `promote.yml`'s `post` job reads for the stateful hold's post.
       A rotation re-sets that secret too, with `gh secret set DEPLOY_DISCORD_WEBHOOK -R
@@ -650,8 +705,7 @@ never a swap (harness-engineering's consequential-operation state machine — ve
 before you destroy the old one):
 
 1. **Back up the anchored data first** (snapshot `authelia/config/db.sqlite3` — a Longhorn
-   snapshot of the authelia PVC, or `kubectl cp` the file out). This backup is the recovery
-   path — keep it until step 5 passes.
+   snapshot of the authelia PVC). This backup is the recovery path — keep it until step 5 passes.
 2. **Re-key through the tool, not `secret.py set`** (`authelia storage encryption change-key`) so the data is re-anchored to the
    new value.
 3. **Prove the new value opens the data BEFORE overwriting the old one.** **Whether you still
@@ -660,12 +714,12 @@ before you destroy the old one):
    Authelia's `change-key` does not: it re-encrypts the SQLite database **in place**, so the
    instant it succeeds the old key opens nothing and the step-1 backup is the only way back.
    Assume in-place unless the tool documents otherwise.
-4. **Only then** `secret.py set` the new value and redeploy the consumer.
+4. **Only then** land the new value, which waits on an open PR.
 5. **Verify live** (audit resets green, the audit's `CheckFailed` resolved, a real restore/login works) — and only
    after that delete the pre-rotation backup. If any step fails, restore the step-1 backup;
    see step 3 for why the old value itself may no longer be a fallback.
 
-The failure this prevents: `secret.py set` first, redeploy, discover the data is now undecryptable — and
+The failure this prevents: land the new value first, and discover the data is now undecryptable — and
 the only value that could open it has already been overwritten. The procedure below is a concrete
 instance of this discipline, and the history entry shows the retirement variant:
 
@@ -678,53 +732,69 @@ instance of this discipline, and the history entry shows the retirement variant:
   Longhorn's backup-target credential, renamed `kopia_b2_*` to `longhorn_b2_*` on 2026-09-09.
 - **`authelia_storage`** — the Authelia DB encryption key. It encrypts the TOTP secrets and
   WebAuthn credentials in `/config/db.sqlite3` on the authelia Longhorn PVC. A raw swap makes
-  that database undecryptable, and code-server, n8n and longhorn are `two_factor` — so a
-  botched rotation locks those three behind a challenge nobody can satisfy until every
-  enrolment is redone. Snapshot the PVC in the Longhorn UI first.
+  that database undecryptable, and Authelia then refuses to start, so a botched rotation closes
+  every page behind Authelia. If the enrolments are lost, every `two_factor` page stays closed
+  until you register a second factor again. Snapshot the PVC in the Longhorn UI first.
 
   The container reads the current key from its mounted config. The new key travels over stdin to
   a shell in the container, because `sudo` and the API server both record the arguments of a
   `kubectl exec`. Run these on daniel-box, and **not from a Claude Code session** — a
   bash-input is transcribed, and a transcribed key is the exposure this file exists to prevent.
 
-  The conditions above are gates, and they run as one script before the first command below:
-  the registry row is still `pinned`, a hand-taken Longhorn snapshot of `authelia-config` is
-  younger than two hours, Authelia has an available replica, and this shell is a plain one on
-  daniel-box. The exit code names the first gate that refused (the shape
-  `docs/recovery/upgrades/k3s-upgrade.md` set); exit 4 from a Claude Code session is the expected reading, and
-  the three state gates still print their verdicts before it:
+  1. In a plain terminal on daniel-box, in a worktree on a new branch, make and store the key:
 
-  ```bash
-  uv run python scripts/deploy_tools/runbook_gates.py pinned-rotation
-  ```
+      ```bash
+      NEW=$(openssl rand -hex 32)
+      printf '%s\n' "$NEW" | uv run python scripts/secrets_mgmt/secret.py set authelia_storage
+      ```
 
-  ```bash
-  NEW=$(openssl rand -hex 32)
-  printf '%s\n' "$NEW" | sudo k3s kubectl -n homelab exec -i deploy/authelia -c authelia -- sh -c '
-    IFS= read -r key
-    authelia storage encryption change-key -c /secrets/configuration.yml --new-encryption-key "$key"'
+      Commit the secret's file and the registry, open the PR and wait for green CI. Do not merge.
+      The live pod still has the old key.
 
-  # must SUCCEED — the new key opens the data
-  printf '%s\n' "$NEW" | sudo k3s kubectl -n homelab exec -i deploy/authelia -c authelia -- sh -c '
-    IFS= read -r key
-    authelia storage encryption check -c /secrets/configuration.yml --encryption-key "$key"'
+  1. Take the Longhorn snapshot, and run the gates. The gates check that the registry row is still
+     `pinned`, that a hand-taken snapshot of `authelia-config` is younger than two hours, that
+     Authelia has an available replica and that this shell is a plain one on daniel-box. The exit
+     code names the first gate that refused. Exit 4 from a Claude Code session is the expected
+     reading.
 
-  # must FAIL — the config still carries the old key, which should now open nothing
-  sudo k3s kubectl -n homelab exec deploy/authelia -c authelia -- \
-    authelia storage encryption check -c /secrets/configuration.yml
-  ```
+      ```bash
+      uv run python scripts/deploy_tools/runbook_gates.py pinned-rotation
+      ```
 
-  Take both halves of that pair. A `check` observed only succeeding does not show that
-  `change-key` did anything; the second command failing is the evidence that it did.
+  1. In the same terminal, with the same `$NEW`, re-key and check:
 
-  Between `change-key` and the redeploy, the database is on the new key while the running pod's
-  config still carries the old one, so TOTP verification is broken. Keep the gap short. The
-  redeploy is also a real SSO outage for everything behind the Authelia middleware, because the
-  Deployment is `replicas: 1` with `strategy: Recreate`.
+      ```bash
+      printf '%s\n' "$NEW" | sudo k3s kubectl -n homelab exec -i deploy/authelia -c authelia -- sh -c '
+        IFS= read -r key
+        authelia storage encryption change-key -c /secrets/configuration.yml --new-encryption-key "$key"'
 
-  Verify with a **TOTP challenge, not a login** — a password login succeeds without the storage
-  key ever being read.
+      # must SUCCEED — the new key opens the data
+      printf '%s\n' "$NEW" | sudo k3s kubectl -n homelab exec -i deploy/authelia -c authelia -- sh -c '
+        IFS= read -r key
+        authelia storage encryption check -c /secrets/configuration.yml --encryption-key "$key"'
 
+      # must FAIL — the config still carries the old key, which should now open nothing
+      sudo k3s kubectl -n homelab exec deploy/authelia -c authelia -- \
+        authelia storage encryption check -c /secrets/configuration.yml
+      ```
+
+      Take both halves of that pair. A `check` observed only succeeding does not show that
+      `change-key` did anything; the second command failing is the evidence that it did.
+
+  1. Run `land.sh` at once. Until it ends, sign-in codes fail, and any restart of the pod keeps
+     Authelia down, which closes every page behind it. Landing the new key brings it back. If that
+     cannot be done, restore the snapshot. The redeploy is also a real SSO outage for everything
+     behind the Authelia middleware, because the Deployment is `replicas: 1` with
+     `strategy: Recreate`.
+  1. Verify with a **TOTP challenge, not a login** — a password login succeeds without the storage
+     key ever being read.
+
+- **`zigbee_network_key`** — the Zigbee network's key. A new key makes a new network, so every
+  light, sensor and switch must be paired again. Change it only after a leak.
+- **`livesync_e2ee_passphrase`** — it encrypts the notes. It changes in the Self-hosted LiveSync
+  plugin on every device and in SOPS together, and the notes are encrypted again. vault-mcp reads
+  the same value, so its settings must equal the clients'. Read the plugin's own instructions for
+  the order before you start. These steps have not been run here.
 - **`pi_wireguard_private_key` and `pi_wireguard_peers`** — the server key and the device list
   of daniel-pi0's backup VPN (`hosts/components/pi-wireguard/`). They hold no data, but every
   device's config names the server's public key and its own `PresharedKey`. A new server key
