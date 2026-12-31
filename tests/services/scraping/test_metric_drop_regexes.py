@@ -80,6 +80,11 @@ MUST_KEEP = [
         "monitor-bridge's restart arm reads it (check.py:1145)",
     ),
     (
+        "kubernetes-cadvisor",
+        "container_oom_events_total",
+        "monitor-bridge reads it (check.py:1171)",
+    ),
+    (
         "longhorn",
         "longhorn_workqueue_work_duration_seconds_sum",
         "_sum and _count survive deliberately, so rates and averages stay available",
@@ -135,6 +140,11 @@ MUST_KEEP = [
         "kube-state-metrics",
         "kube_cronjob_spec_suspend",
         "CronJobNeverScheduled in observability's files/rules/pods.yaml stays quiet on it",
+    ),
+    (
+        "kube-state-metrics",
+        "kube_service_status_load_balancer_ingress",
+        "MosquittoLanAddressNotPinned in observability's files/rules/k8s-services.yaml reads it",
     ),
     (
         "flux",
