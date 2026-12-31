@@ -29,11 +29,10 @@ services needed a route, so the cost per route mattered more than the abstractio
 ## Decision
 
 Traefik is the edge. Routes are `IngressRoute` CRDs, written by one builder function
-(`scripts/renderer/builders/edge.py:ingressroutes`), so a service's route is one call.
+(`scripts/renderer/builders/edge.py:default_ingressroutes`), so a service's route is one call.
 
-It writes the `.local.` route and attaches a rate limit to every route. A role's default routes add
-a public one when `k8s_public_route` is on and the service's entry does not set
-`public_route: false` (`edge.py:default_ingressroutes`).
+It writes the `.local.` route and attaches a rate limit to every route. It adds a public one when
+`k8s_public_route` is on and the service's entry does not set `public_route: false`.
 
 ## Consequences
 

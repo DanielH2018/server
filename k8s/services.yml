@@ -110,6 +110,8 @@ containers_list:
     claude_access: {level: read_only}
   - name: longhorn-ui
     hostname: "longhorn"
+    # The UI deletes volumes and backups, and only the authelia middleware gates it.
+    public_route: false
     port: 80
     # The only access control: the UI has no login.
     auth_tier: two_factor  # the UI deletes volumes and their backup chain

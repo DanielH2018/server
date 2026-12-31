@@ -397,10 +397,8 @@ def redis_secret(ctx: Context) -> Manifest:
 def forwardauth_middlewares(ctx: Context) -> list[Manifest]:
     """The `authelia` chain every protected route names, after the two members written here.
 
-    Its third member, `session-strip`, is the traefik role's. The observability role copies all
-    four into its namespace, and tests/k8s/edge/test_forwardauth_rebuilds_request_target.py
-    holds the copies equal. The members come first because an apply walks the file top to
-    bottom.
+    Its third member, `session-strip`, is the traefik role's. The members come first because
+    an apply walks the file top to bottom.
     """
     namespace = ctx["k8s_namespace"]
     port = ctx["container_item"]["port"]
