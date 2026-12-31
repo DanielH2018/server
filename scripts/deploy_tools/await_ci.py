@@ -495,7 +495,7 @@ def _is_run_less(
         return False
 
 
-def _promote_command(sha: str) -> str:
+def promote_command(sha: str) -> str:
     """The dispatch that promotes `sha`; promote.yml's `render` refuses all but a 40-hex `sha`."""
     return (
         f"`gh workflow run promote.yml -R DanielH2018/server --ref master -f sha={sha}`"
@@ -628,7 +628,7 @@ def wait(
                             f"its nearest descendant {nearest[:8]} is RED and {fixed[:8]} after "
                             f"it is green, and neither verdict changes on a re-run. The tip "
                             f"{tip[:8]} contains {target[:8]}: promote it with "
-                            f"{_promote_command(tip)}"
+                            f"{promote_command(tip)}"
                             + (f" once {tip[:8]} is green" if tip != fixed else "")
                         )
                     if not unsettled:
@@ -677,7 +677,7 @@ def wait(
                         f"the tip {tip[:8]} with `gh workflow run ci.yml --ref master`. A "
                         "dispatched CI run starts no promotion, and `promote` refuses a commit "
                         "without green CI, so once it is green promote the tip with "
-                        f"{_promote_command(tip)}, then re-run"
+                        f"{promote_command(tip)}, then re-run"
                     )
                 if dropped:
                     return 75, (

@@ -1,6 +1,6 @@
 """The promote workflow keeps render code away from every token that can sign or move a tag.
 
-`promote.yml` triggers on `workflow_run`, so GitHub runs master's copy of the file and a PR that
+`promote.yml` triggers on a push to master, so GitHub runs master's copy of the file and a PR that
 edits it never runs its own edit. Every property is therefore a row here, checked statically
 before the edit reaches master. ADR-0020 records the decision behind each one. Each row's red
 half is the real file with that one property broken.
@@ -19,7 +19,6 @@ from _promote_workflow import (
     PUBLISHED,
     STATUS_CHECK,
     SUSPENDED_POST,
-    TRIGGER_GUARDS,
     VERDICT_GATE,
     MOVED_GATE,
     POST_GATE,
@@ -45,10 +44,10 @@ from _workflow_rows import PROMOTE, checkouts, judge, jobs, mutants, steps, trig
 PROMOTE_ROWS = (
     Census(
         **promote_row(
-            name="promote-runs-on-masters-ci-runs",
+            name="promote-runs-on-pushes-to-master",
             reason=(
-                "promote publishes and moves `prod`, so it starts only from a completed CI run "
-                "on master. A `pull_request` trigger would run a PR author's edit of this file "
+                "promote publishes and moves `prod`, so it starts only from a push to master or a "
+                "dispatch. A `pull_request` trigger would run a PR author's edit of this file "
                 "with its tokens."
             ),
             offence=judge(trigger_problems),
@@ -57,9 +56,9 @@ PROMOTE_ROWS = (
                 a_pull_request_trigger=lambda wf: triggers(wf).update(
                     pull_request=None
                 ),
-                a_trigger_on_every_branchs_CI=lambda wf: triggers(wf)[
-                    "workflow_run"
-                ].pop("branches"),
+                a_trigger_on_every_branch=lambda wf: triggers(wf)["push"].pop(
+                    "branches"
+                ),
             ),
         )
     ),
@@ -67,8 +66,7 @@ PROMOTE_ROWS = (
         **promote_row(
             name="promote-jobs-carry-their-guards",
             reason=(
-                "Every job runs only for a successful push run of CI on master, from master's "
-                "copy of the file, started by an account on the starter list; the reset jobs "
+                "Every job runs only from master's copy of the file, started by an account on the starter list; the reset jobs "
                 "only for a dispatch that sets reset_to_last_good. DanielClaudeBot holds write "
                 "access, so without the starter guard it could dispatch a reset. "
                 "`refuse-starter` runs on exactly the starter guard's negation. CLAUSES holds "
@@ -81,7 +79,6 @@ PROMOTE_ROWS = (
             offence=judge(guard_problems),
             red=mutants(
                 PROMOTE,
-                a_trigger_guard_removed=remove_from("render", TRIGGER_GUARDS[2]),
                 a_job_without_the_ref_check=remove_from("tag", REF_GUARD),
                 the_bot_on_the_starter_list=the_bot_on_the_starter_list,
                 a_refusal_that_is_not_the_guards_negation=lambda wf: wf["jobs"][
@@ -190,11 +187,13 @@ PROMOTE_ROWS = (
     ),
     Census(
         **promote_row(
-            name="promote-contexts-checks-a-dispatched-commit-first",
+            name="promote-contexts-checks-its-commit",
             reason=(
-                "A dispatch names any `sha`, so `contexts` refuses one that is not on master and "
-                "re-reads its CI verdict, both before the build step runs its code. `render` "
-                "checks out the commit this job hands on."
+                "A dispatch names any `sha`, so `contexts` refuses one that is not on master "
+                "before the build step runs its code. The run starts beside CI's own, and every "
+                "job that pushes, signs or moves a tag needs this one, so its last step waits "
+                "for a green verdict and nothing skips it. `render` checks out the commit this "
+                "job hands on."
             ),
             offence=judge(ancestry_problems),
             red=mutants(
@@ -206,9 +205,12 @@ PROMOTE_ROWS = (
                 an_ancestry_step_that_reads_github_sha=lambda wf: step_by(
                     wf, "contexts", id="ancestry"
                 )["env"].update(WANTED="${{ github.sha }}"),
-                contexts_with_no_CI_recheck=drop_steps(
-                    "contexts", lambda s: s.get("id") != "ci-recheck"
+                contexts_with_no_wait_for_CI=drop_steps(
+                    "contexts", lambda s: s.get("id") != "ci-wait"
                 ),
+                a_wait_for_CI_on_a_dispatch_alone=lambda wf: step_by(
+                    wf, "contexts", id="ci-wait"
+                ).update({"if": "${{ inputs.sha != '' }}"}),
             ),
         )
     ),
@@ -217,7 +219,7 @@ PROMOTE_ROWS = (
             name="promote-later-jobs-read-decides-outputs",
             reason=(
                 "`decide` names the target and digest it verified. A step after it that reads "
-                "the trigger's head_sha acts on a commit decide did not weigh. HANDOFFS names each "
+                "the triggering commit acts on one decide did not weigh. HANDOFFS names each "
                 "value a later step acts on: a broken link moves `prod` without comparing it, "
                 "counts an earlier promotion's statuses, or writes and posts no hold."
             ),
@@ -226,10 +228,10 @@ PROMOTE_ROWS = (
                 PROMOTE,
                 tag_reads_head_sha=lambda wf: step_by(wf, "tag", name="Move prod")[
                     "env"
-                ].update(TARGET="${{ github.event.workflow_run.head_sha }}"),
+                ].update(TARGET="${{ github.sha }}"),
                 verify_waits_on_the_triggering_commit=lambda wf: step_by(
                     wf, "verify", id="verify"
-                )["env"].update(TARGET="${{ github.event.workflow_run.head_sha }}"),
+                )["env"].update(TARGET="${{ github.sha }}"),
                 lost_settle_not_handed_on=lambda wf: wf["jobs"]["promote"][
                     "outputs"
                 ].pop("lost_settle"),
