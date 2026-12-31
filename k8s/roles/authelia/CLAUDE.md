@@ -102,8 +102,7 @@ the wildcard by omission. ENFORCED:
 ## OIDC clients: Grafana stays `one_factor` on the LAN, and `vault-mcp` is a public client
 
 The relying parties are in `templates/config/configuration.yml.j2`:
-`grafana`, `headlamp`, `qui` and `vault-mcp`. The `qui` client's policy admits the
-operator alone (`k8s/roles/qui/CLAUDE.md`). **Headlamp takes the
+`grafana`, `headlamp` and `vault-mcp`. **Headlamp takes the
 `lan_one_factor` policy**: `one_factor` from RFC1918 and `two_factor` elsewhere, as its route does.
 Grafana's `grafana` policy is the same, and refuses `claude-unix` first, as its route does.
 Grafana must stay `one_factor` on the LAN, because `two_factor` stalls the headless `-m ui` browser

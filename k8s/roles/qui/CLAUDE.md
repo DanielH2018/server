@@ -21,16 +21,6 @@ See repo-root `CLAUDE.md` for shared conventions.
   the cluster could then drive qBittorrent through qui. Upstream also asks the operator, not
   a tool, to set the acknowledgement variable that mode needs
   (`k8s/roles/qui/builder.py:DECIDED: qui keeps its own login`).
-- **qui's login page offers OIDC through Authelia, on the LAN name only.** The Authelia client
-  `qui` registers one callback, on `qui.local.<domain>`, and qui's issuer is the LAN portal,
-  because Authelia derives its issuer from the request host. On `qui.<domain>` the password
-  form is the way in, and it stays on as the break-glass path during an Authelia outage. The
-  client's `qui` authorization policy admits the operator alone, because qui holds one user
-  account. The client secret is one credential in two SOPS keys, `qui_oidc_client_secret` and
-  the digest `qui_oidc_client_secret_hash`, so rotate them together, as
-  *OIDC client secrets* in `docs/deploy/secret-rotation.md` describes.
-  `tests/services/authelia/test_authelia_qui_client.py` holds the two roles to the settings
-  each writes.
 - **The qBittorrent instance is live state in `qui.db`, not in this role.** The operator adds
   it once in qui's UI, with the URL `http://qbittorrent:8080` and qBittorrent's existing
   WebUI login. qui encrypts that password with the session secret in its `config.toml` on
@@ -43,8 +33,8 @@ See repo-root `CLAUDE.md` for shared conventions.
   entries in `k8s/services.yml`, and `k8s/roles/qui/builder.py:CONNECTED_APPS` names the same
   four. Without either, the call fails while qui's pod reads Ready. A new integration, such as
   Lidarr, needs both.
-- **The `qui-egress` policy also admits the `.local.` routes, for the OIDC sign-in, DNS and the
-  internet, and no other private address**
+- **The `qui-egress` policy also admits DNS and the internet, and no other private address.** Give
+  qui an app's Service name, because a `.local.` address does not connect
   (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
 - **qui has no VPN tunnel, so its traffic leaves from the home address.** The Deployment
   turns off tracker icon fetching for that reason. Cross-seed sends searches to Torznab

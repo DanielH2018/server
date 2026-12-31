@@ -514,9 +514,9 @@ changed.
 
 ### OIDC client secrets — mint the digest, then store both
 
-The `grafana`, `headlamp` and `qui` clients each have two SOPS keys: the plaintext, which the app
+The `grafana` and `headlamp` clients each have two SOPS keys: the plaintext, which the app
 reads, and `<key>_hash`, the pbkdf2 digest Authelia reads. The keys are
-`grafana_oidc_client_secret`, `headlamp_oidc_client_secret` and `qui_oidc_client_secret`. The
+`grafana_oidc_client_secret` and `headlamp_oidc_client_secret`. The
 procedure is **operator-only**, because it decrypts. Below, `KEY` stands for one of those names.
 
 1. Set a new plaintext:
