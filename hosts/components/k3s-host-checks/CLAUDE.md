@@ -12,9 +12,9 @@
   `etcd-token-drift.sh` compares the cluster token with the operator's stamp and writes neither.
   It also uploads and deletes one empty object, `etcd-snapshots/lock-canary`, in R2 to test the
   bucket lock (ADR-0041), reads that object's age, and writes the stamp that restore gate 1 reads.
-  The two reapers delete stranded objects, operator-invoked and dry-run by default. Scheduling
-  either is out of contract, and they run from the checkout, so this component ships nothing of
-  theirs (tests/longhorn/test_longhorn_reap_never_scheduled.py).
+  The reaper `scripts/backup/longhorn_reap.py` deletes stranded backups, operator-invoked and
+  dry-run by default. Scheduling it is out of contract, and it runs from the checkout, so this
+  component ships nothing of it (tests/longhorn/test_longhorn_reap_never_scheduled.py).
 - **Mode (explicit and reversible):** each timer's enable link arms it. Dropping the component stops
   the timers on the install that drops it. `systemctl stop <timer>` stops one until the next install.
 - **Authoritative sources:** the Longhorn objects through the read-only kubeconfig, the journal, the

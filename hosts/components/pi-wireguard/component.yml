@@ -37,8 +37,7 @@ checks:
   pi-wireguard:
     timer: homelab-pi-wireguard-check.timer
     on_calendar: "*:2/5"
-    own_rule: PiWireguardFailed
-    about: Watches the backup VPN.
+    about: Nobody can reach home when the cluster VPN is down.
 ufw:
   rules:
     - {id: wireguard, spec: "allow {{ pi_wireguard_port }}/udp"}

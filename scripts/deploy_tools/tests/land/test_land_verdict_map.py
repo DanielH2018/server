@@ -41,4 +41,4 @@ def test_a_landing_that_ends_with_a_verdict_its_state_does_not_list_is_flagged(l
 
 def test_a_handoff_that_ends_with_a_verdict_handed_off_does_not_list_is_flagged():
     with pytest.raises(UnlistedVerdict, match="`merge-timeout` in state `handed-off`"):
-        handoff._stopped("999", LAND_GAVE_UP, "the unit gave up", Verdict.MERGE_TIMEOUT)
+        handoff.stopped("999", LAND_GAVE_UP, "the unit gave up", Verdict.MERGE_TIMEOUT)

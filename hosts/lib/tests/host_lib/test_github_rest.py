@@ -1,4 +1,5 @@
 import hashlib
+import http.client
 import io
 import json
 import subprocess
@@ -78,6 +79,21 @@ def test_github_get_sends_the_token_and_parses_the_body():
 
     github_rest.github_get("repos/o/n/issues", None, user_agent="ua", opener=opener)
     assert captured["req"].get_header("Authorization") is None
+
+
+@pytest.mark.parametrize("fault", ["open", "read"])
+def test_a_cut_off_answer_is_an_oserror_every_caller_handles(fault):
+    class CutOff(io.BytesIO):
+        def read(self, *_a):
+            raise http.client.IncompleteRead(b"{", 10)
+
+    def opener(_req, timeout=None):
+        if fault == "open":
+            raise http.client.BadStatusLine("")
+        return CutOff()
+
+    with pytest.raises(OSError, match="cut-off answer"):
+        github_rest.github_get("repos/o/n", None, user_agent="ua", opener=opener)
 
 
 def test_github_get_counts_an_authenticated_read_under_the_token_it_sends(

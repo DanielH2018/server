@@ -2,7 +2,7 @@
 """Refuse a PR whose render diff Flux would apply unsafely (D4.4, D5.1d, D5.1f, D6.12).
 
 This gate renders the cluster at the PR's base and head with `homelab-render cluster` and
-refuses four shapes. It was `cross_plane_order.py` until D6.12, when every k8s role was
+refuses five shapes. It was `cross_plane_order.py` until D6.12, when every k8s role was
 flux-owned and its arm 1, the order between a flux-owned and an Ansible-owned tag along one
 dependency edge, lost its subject. R4.7 deleted arm 4, the retirement arm, with the play's
 teardown. The numbers of the arms that stay are kept, because docs and commit messages cite
@@ -32,6 +32,11 @@ them. A tag counts for arm 2 whenever its
   directory stays, `flux` is missing at the head, or a tag whose base render holds a
   PersistentVolume leaves at all (`tag_rule.py`). The publish job's guard is the same rule
   against `prod`, which also catches a PR whose checks ran on an old base.
+- **Arm 7, a dropped account.** A workload in both renders names a ServiceAccount at the base and
+  none at the head. The API server copies `serviceAccountName` into the older `serviceAccount`,
+  which no manager owns, and fills the name from that copy when an apply leaves it out. So the
+  live workload keeps the old account, and creates no pod once that account is pruned. Naming
+  `default` replaces both fields.
 
 Arm 3 reads the trailers from the PR's own commits, and the CI step runs on pull requests
 only, where `HEAD^1..HEAD` is those commits and the merge.
@@ -68,6 +73,7 @@ from lib import removes_object
 from lib.cli_help import ArgumentParser
 from renderer.renderer_lib.targets import render_targets
 from lib.git import extract, git_env, git_stdout
+from lib.k8s_objects import K8sObject
 from lib.k8s_roles import role_dirs
 from lib.render_guard import k8s_services
 from lib.repo_paths import REPO
@@ -75,6 +81,7 @@ from lib.tag_kinds import DEFERRED, split_kind
 from renderer.renderer_lib.bundle import DIGESTS, FLUX_DIR, SHARED_KINDS
 from renderer.renderer_lib.documents import parse_documents
 from renderer.renderer_lib.ordering import SUSPENDED_DEPS
+from renderer.renderer_lib.pod_names import any_pod_template
 from renderer.renderer_lib.tree_diff import diff_trees
 from validate.validate_lib.scratch import SCRATCH_ROOT
 
@@ -113,6 +120,8 @@ class Snapshot:
         digests: The render's parsed `digests.json`, or empty when the render wrote none.
         tags: The deploy tags the render's `flux/` publishes.
         role_names: The role directories in the tree.
+        accounts: Each workload whose pod template names a ServiceAccount, as
+            `<kind>/<namespace>/<name>`, mapped to that account.
     """
 
     renders: Mapping[str, str]
@@ -122,6 +131,7 @@ class Snapshot:
     digests: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
     tags: Collection[str] = ()
     role_names: Collection[str] = ()
+    accounts: Mapping[str, str] = field(default_factory=dict)
 
 
 def counted(base: Snapshot, head: Snapshot) -> set[str]:
@@ -194,8 +204,21 @@ def tag_problems(base: Snapshot, head: Snapshot) -> list[str]:
     return [f"arm 6: {line}" for line in found]
 
 
-def _objects(dirs: Mapping[str, Mapping[str, str]]) -> tuple[dict, frozenset[str]]:
-    """Each tag's objects, and the ones prune skips, from `cluster/`'s directories."""
+def account_problems(base: Snapshot, head: Snapshot) -> list[str]:
+    """Arm 7: each workload that stays and stops naming its ServiceAccount, one line each."""
+    held = set().union(*(set(idents) for idents in head.objects.values()))
+    return [
+        f"arm 7: {ident} no longer names a ServiceAccount, and the live object keeps "
+        f"{account}. Write `serviceAccountName: default` on it."
+        for ident, account in sorted(base.accounts.items())
+        if account != "default" and ident in held and ident not in head.accounts
+    ]
+
+
+def _objects(
+    dirs: Mapping[str, Mapping[str, str]],
+) -> tuple[dict, frozenset[str], dict[str, str]]:
+    """Each tag's objects, the ones prune skips and the accounts, from `cluster/`'s directories."""
     files = {
         f"cluster/{name}/{path}": text.encode()
         for name, contents in dirs.items()
@@ -203,15 +226,21 @@ def _objects(dirs: Mapping[str, Mapping[str, str]]) -> tuple[dict, frozenset[str
     }
     objects: dict[str, set[str]] = {}
     unpruned = set()
+    accounts = {}
     try:
         for ident, directory, doc in bundle_documents(files):
             objects.setdefault(split_kind(directory)[0], set()).add(ident)
             if prune_disabled(doc):
                 unpruned.add(ident)
+            pod = (any_pod_template(K8sObject.from_item(doc)) or {}).get("spec") or {}
+            if account := pod.get("serviceAccountName"):
+                accounts[ident] = account
     except ReadError as exc:
         raise RenderFailed(str(exc)) from exc
-    return {tag: frozenset(idents) for tag, idents in objects.items()}, frozenset(
-        unpruned
+    return (
+        {tag: frozenset(idents) for tag, idents in objects.items()},
+        frozenset(unpruned),
+        accounts,
     )
 
 
@@ -324,7 +353,7 @@ def snapshot(
         for tag in names
         if tag in dirs
     }
-    objects, unpruned = _objects(dirs)
+    objects, unpruned, accounts = _objects(dirs)
     return Snapshot(
         renders=renders,
         deps=deps,
@@ -333,6 +362,7 @@ def snapshot(
         digests=digests if isinstance(digests, dict) else {},
         tags=tags,
         role_names=frozenset(path.name for path in role_dirs(roles_dir)),
+        accounts=accounts,
     )
 
 
@@ -428,13 +458,14 @@ def gate(
     found += removal_problems(snaps[0], snaps[1], removes_object.declared(messages))
     found += suspended_problems(snaps[0], snaps[1])
     found += tag_problems(snaps[0], snaps[1])
+    found += account_problems(snaps[0], snaps[1])
     for line in found:
         print(f"[FAIL] {line}", file=sys.stderr)
     if not found:
         print(
             f"render-diff-gates: {base[:9]}..{head[:9]} adds no edge beside a change, "
-            f"removes nothing Flux owns undeclared, changes no suspended tag and drops no "
-            f"tag the tag rule keeps"
+            f"removes nothing Flux owns undeclared, changes no suspended tag, drops no "
+            f"tag the tag rule keeps and leaves no workload on an account it stopped naming"
         )
     print("\n".join(differs))
     return REFUSED if found else CLEAN

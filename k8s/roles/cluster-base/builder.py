@@ -1,5 +1,6 @@
 """cluster-base's manifests: the workload tiers and the read-only identity."""
 
+from renderer.builders import rbac
 from renderer.builders.role import Context, Manifest
 
 RBAC = "rbac.authorization.k8s.io"
@@ -20,15 +21,14 @@ def priority_classes() -> list[Manifest]:
     (2000000000), so the scheduler, the CNI and the kubelet's plumbing win every contest
     against a workload.
 
-    Priority decides which pod the scheduler preempts when a node has no room, and the
-    order the kubelet evicts in under node pressure. It throttles no CPU, reserves no memory
-    and does not steer normal placement. Requests sit well below node capacity, so the tiers
-    are insurance against memory pressure on daniel-box, whose limits are overcommitted.
+    Priority decides which pod the scheduler preempts when a node has no room, and which pod
+    the kubelet evicts first when a disk is full: it takes a pod whose use exceeds its request
+    before any other, then the lowest priority. It throttles no CPU, reserves no memory and
+    does not steer normal placement.
 
-    QoS ranks above priority at eviction. The kubelet sorts by QoS class first (BestEffort,
-    Burstable, Guaranteed) and breaks ties within a class by priority. Nearly every workload
-    here is Burstable, so the tiers do discriminate, but a Guaranteed tier-4 pod outlives a
-    Burstable tier-1 one. Right tiers do not replace right requests.
+    Priority decides nothing when memory runs out. No node sets a memory threshold for the
+    kubelet, so the kernel chooses what to kill, and it takes Claude's processes on
+    daniel-box first.
 
     Every homelab workload carries one of these. A pod with no `priorityClassName` sits at
     0 with the unclassified infrastructure of kube-system, longhorn-system and
@@ -81,11 +81,7 @@ def _identity(name: str, namespace: str) -> list[Manifest]:
     token.
     """
     return [
-        {
-            "apiVersion": "v1",
-            "kind": "ServiceAccount",
-            "metadata": {"name": name, "namespace": namespace},
-        },
+        rbac.account(name, namespace),
         {
             "apiVersion": "v1",
             "kind": "Secret",

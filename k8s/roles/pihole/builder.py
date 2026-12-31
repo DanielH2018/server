@@ -4,6 +4,7 @@ import json
 
 from lib.guard_jinja_env import ansible_bool
 from renderer.builders import edge, workload
+from renderer.builders import rbac as rbac_shapes
 from renderer.builders.payload import (
     opaque_secret,
     public_payload,
@@ -12,13 +13,9 @@ from renderer.builders.payload import (
 )
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest_job import (
-    NOBODY,
     SERVICE_ACCOUNT_CA,
-    named_job,
+    digest_job,
     roll_digest8,
-    script_configmap,
-    script_container,
-    verify_sa,
 )
 from renderer.template_filters.service_tier import tier_priority_class
 
@@ -383,17 +380,11 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     """
     namespace = ctx["k8s_namespace"]
     port = ctx["container_item"]["port"]
-    docs = ctx["manifests_documents"]
-    script = "pihole_gravity.py"
     declared = {"adlists": ctx["pihole_k8s_adlists"]}
-    configmap = script_configmap(
-        namespace,
-        "pihole-gravity",
-        {
-            **role_scripts(ctx, f"files/{script}"),
-            "declared.json": json.dumps(declared, sort_keys=True),
-        },
-    )
+    scripts = {
+        **role_scripts(ctx, "files/pihole_gravity.py"),
+        "declared.json": json.dumps(declared, sort_keys=True),
+    }
     targets = [
         f"pihole=http://pihole.{namespace}.svc.cluster.local:{port}",
         f"pihole-2=http://pihole-2-web.{namespace}.svc.cluster.local:{port}",
@@ -407,40 +398,16 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
         {"name": "DECLARED_PATH", "value": "/job/declared.json"},
         {
             "name": "PIHOLE_ROLL_DIGEST8",
-            "value": roll_digest8(
-                ctx,
-                docs["deployment.yaml"]
-                + docs["deployment-2.yaml"]
-                + docs["configmap.yaml"],
-                docs["secret.yaml"],
-            ),
+            "value": roll_digest8(ctx, "deployment.yaml", "deployment-2.yaml"),
         },
     ]
-    spec = {
+    head = {
         # No retry: a retry logs in again, and a mutation that failed partway is safer read by
         # a person.
         "backoffLimit": 0,
         # Two logins, two reads and two 1-2 minute gravity rebuilds; the verify timeout is
         # this plus 60s.
         "activeDeadlineSeconds": 600,
-        "template": {
-            "metadata": {"labels": {"app": "pihole-gravity"}},
-            "spec": {
-                "serviceAccountName": "pihole-verify",
-                # The Job reads FTL's API, not the Kubernetes API, so its pod holds no token.
-                "automountServiceAccountToken": False,
-                "restartPolicy": "Never",
-                "enableServiceLinks": False,
-                "securityContext": NOBODY,
-                "containers": [script_container(ctx, "gravity", "/job", script, env)],
-                "volumes": [
-                    {
-                        "name": "script",
-                        "configMap": {"name": configmap["metadata"]["name"]},
-                    }
-                ],
-            },
-        },
     }
     annotations = {
         "homelab/job-kind": "mutation",
@@ -448,12 +415,16 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
         "::test_a_second_run_writes_nothing_and_rebuilds_nothing",
     }
     return {
-        "gravity.yaml": [
-            configmap,
-            named_job(namespace, "pihole-gravity", spec, annotations),
-        ],
-        # No Role: the Job reads FTL's API and execs into no pod.
-        "rbac.yaml": [verify_sa(ctx, "pihole-verify")],
+        "gravity.yaml": digest_job(
+            ctx,
+            "pihole-gravity",
+            scripts,
+            head,
+            env,
+            container="gravity",
+            script_dir="/job",
+            annotations=annotations,
+        ),
     }
 
 
@@ -492,46 +463,25 @@ def precheck(ctx: Context) -> dict[str, list[Manifest]]:
     """
     name = "pihole-sibling-guard"
     namespace = ctx["k8s_namespace"]
-    docs = ctx["manifests_documents"]
-    meta = {"name": name, "namespace": namespace}
     rbac = [
-        {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": dict(meta)},
+        rbac_shapes.account(name, namespace),
         # The guard lists EndpointSlices by label, and RBAC cannot narrow a `list` by label,
         # so the Role covers every EndpointSlice in pihole's namespace, read-only.
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "Role",
-            "metadata": dict(meta),
-            "rules": [
+        *rbac_shapes.grant(
+            name,
+            [
                 {
                     "apiGroups": ["discovery.k8s.io"],
                     "resources": ["endpointslices"],
                     "verbs": ["get", "list"],
                 }
             ],
-        },
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "RoleBinding",
-            "metadata": dict(meta),
-            "roleRef": {
-                "apiGroup": "rbac.authorization.k8s.io",
-                "kind": "Role",
-                "name": name,
-            },
-            "subjects": [
-                {"kind": "ServiceAccount", "name": name, "namespace": namespace}
-            ],
-        },
+            (name, namespace),
+            namespace=namespace,
+        ),
     ]
     if not ansible_bool(ctx["pihole_k8s_sibling_guard"]):
         return {"rbac.yaml": rbac}
-    script = "pihole_sibling_guard.py"
-    configmap = script_configmap(
-        namespace,
-        name,
-        role_scripts(ctx, f"files/{script}"),
-    )
     env = [
         {"name": "GUARD_NAMESPACE", "value": namespace},
         # Each web Service selects one instance; `pihole-dns` selects both.
@@ -540,37 +490,25 @@ def precheck(ctx: Context) -> dict[str, list[Manifest]]:
         {"name": "GUARD_WAIT_SECONDS", "value": "300"},
         {
             "name": "PIHOLE_INSTANCE_1_ROLL_DIGEST8",
-            "value": roll_digest8(
-                ctx,
-                docs["deployment.yaml"] + docs["configmap.yaml"],
-                docs["secret.yaml"],
-            ),
+            "value": roll_digest8(ctx, "deployment.yaml"),
         },
         {"name": "SSL_CERT_FILE", "value": SERVICE_ACCOUNT_CA},
     ]
-    spec = {
+    head = {
         # No retry. A check that fails must not pass on its second try.
         "backoffLimit": 0,
         # The 300s wait, plus two API reads of 10s each and the helper's 60s of connect
         # retries.
         "activeDeadlineSeconds": 420,
-        "template": {
-            "metadata": {"labels": {"app": name}},
-            "spec": {
-                "serviceAccountName": name,
-                "restartPolicy": "Never",
-                "enableServiceLinks": False,
-                "securityContext": NOBODY,
-                "containers": [script_container(ctx, "guard", "/guard", script, env)],
-                "volumes": [
-                    {
-                        "name": "script",
-                        "configMap": {"name": configmap["metadata"]["name"]},
-                    }
-                ],
-            },
-        },
     }
-    # A read-only check that runs before `pihole` applies, the kind `pihole-precheck` admits.
-    job = named_job(namespace, name, spec, {"homelab/job-kind": "precheck"})
-    return {"guard.yaml": [configmap, job], "rbac.yaml": rbac}
+    job = digest_job(
+        ctx,
+        name,
+        role_scripts(ctx, "files/pihole_sibling_guard.py"),
+        head,
+        env,
+        account=name,
+        container="guard",
+        annotations={"homelab/job-kind": "precheck"},
+    )
+    return {"guard.yaml": job, "rbac.yaml": rbac}

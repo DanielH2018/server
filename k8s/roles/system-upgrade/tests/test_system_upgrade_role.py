@@ -93,7 +93,7 @@ def test_the_server_selects_the_control_plane_and_the_agent_does_not():
 def test_the_two_plans_run_the_gate_in_their_own_mode():
     for template, mode in zip(PLANS, ("server", "agent"), strict=True):
         prepare = _plan(template)["spec"]["prepare"]
-        assert prepare["args"] == [GATES, mode, "--host-root", "/host"]
+        assert prepare["args"] == [GATES, mode]
         # SUC mounts the host's root into this container.
         assert "@sha256:" in prepare["image"]
 

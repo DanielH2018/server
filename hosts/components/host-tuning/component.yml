@@ -23,6 +23,3 @@ lines:
   - {path: /etc/ufw/sysctl.conf, line: "net/ipv4/conf/all/log_martians=1", regexp: '^#?net/ipv4/conf/all/log_martians='}
   - {path: /etc/ufw/sysctl.conf, line: "net/ipv4/conf/default/log_martians=1", regexp: '^#?net/ipv4/conf/default/log_martians='}
   - {path: /etc/login.defs, line: "UMASK\t\t027", regexp: '^UMASK\s'}
-  - {path: /etc/login.defs, line: "PASS_MIN_DAYS\t1", regexp: '^PASS_MIN_DAYS\s'}
-  - {path: /etc/login.defs, line: "PASS_MAX_DAYS\t365", regexp: '^PASS_MAX_DAYS\s'}
-  - {path: /etc/login.defs, line: "PASS_WARN_AGE\t14", regexp: '^PASS_WARN_AGE\s'}

@@ -13,8 +13,7 @@ they are suspended. The Prometheus job drops every other CronJob family. `CronJo
 judges, so a new CronJob needs no rule of its own. `CronJobNeverScheduled` covers a CronJob that
 has no clocks yet: it fires three days after creation, or three days after the job was last
 suspended. No rule reports a deleted CronJob, because every series goes with the object. The
-`pods` group also reads the autofix-bridge exporter and the cloudflare-ddns Deployment's
-availability. The `pod-producers` group judges
+`pods` group also reads the autofix-bridge exporter. The `pod-producers` group judges
 configarr's sync Jobs from `kube_job_status_*`, selecting them by name, because
 kube-state-metrics exports no Job labels.
 
@@ -76,29 +75,34 @@ To take one reading from a check by hand, set `HOMELAB_RECHECK=1` in its environ
 
 ## How an alert becomes a message
 
-Alertmanager groups alerts by name and `service`, and a group is one message. Some routes group
-differently:
+Alertmanager groups alerts by name, `check` and `escalated_from`, and a group is one message whose
+title lists the services and hosts:
 
-- A host alert groups by name and `check`, so one fault on every host is one message.
-- An escalated warning groups by the warning it came from (`escalated_from`) and `check`.
-- Failed web probes (`IngressProbeFailed`) group by name, so one message lists every service.
-- daniel-pi0's warnings share one message, at most one per 30 minutes after the first. Its critical
-  alerts keep the normal pace. A Pi alert that fires and clears between two messages posts nothing,
-  and `probe.py alerts` still lists it.
+- One alert on several services or hosts is one message, so an edge or DNS fault that fails many
+  probes at once is one message.
+- Two failed checks are two messages, because both fire as `CheckFailed` and `check` differs.
+- An escalated warning has a message of its own, because `escalated_from` names it.
 - The four warnings for a workload that is not running share one message: `K8sContainerCrashLooping`,
   `K8sDaemonSetUnavailable`, `K8sDeploymentReplicasUnavailable` and `K8sDeploymentZeroAvailable`.
-- `FluxNotReady` posts at most once per 30 minutes after its first message.
 
-A new group of warnings waits 15 minutes before its first message, and Discord gets no "cleared"
-message for a warning. `IngressProbeFailedCritical` waits two minutes longer than other critical alerts.
+A new group of warnings waits 15 minutes before its first message. `IngressProbeFailedCritical` waits two minutes longer than other critical alerts.
 A rule about one event must therefore stay firing for longer than the warning wait. It is critical,
 or it reads a window well over 15 minutes, or it sets `keep_firing_for`.
 
-A critical posts on Discord both when it fires and when it clears. Only a firing critical carries
-`@everyone`. Email carries critical alerts only, and it sends no message when one clears.
+Three receivers post to the one Discord webhook, because `send_resolved` belongs to the receiver:
+
+| Receiver | Takes | Posts that it cleared | Mails |
+|---|---|---|---|
+| `critical` | every other critical | yes | yes |
+| `critical-event` | a rule that carries `mute: "false"` | no | yes |
+| `warning` | every other alert | no | no |
+
+An email never says that an alert cleared. Only a firing critical carries `@everyone`. Its headline
+is the summary of the first firing critical, with the count of firing alerts when there are several,
+and it is also the email subject. The email body states each start time in Central time.
 
 The weekly reboot mutes every alert but the Watchdog and a rule that carries `mute: "false"`.
-daniel-pi0's alerts are also muted from its kernel install to the reboot. The label is for a critical
+The label is for a critical
 on one event. A critical that lasts needs no label, because it posts when the mute ends.
 
 The routes and the reasons are in `k8s/roles/observability/templates/config/alertmanager.yml.j2`,
@@ -124,8 +128,9 @@ The `loki-homelab` ruler never writes `ALERTS`. monitor-bridge reads the ruler's
 cycle and serves them as `homelab_log_alert`
 (`k8s/roles/monitor-bridge/files/log_alerts.py:firing`). `WarningUnresolved` has a second arm that
 reads that series for the log warnings it names one by one: `LokiSecurityLogSilent`,
-`TftAssistantCrawlFailing`, `KarakeepTaggingFailing`, `ConfigarrSyncLoggedError` and
-`CloudflareDdnsUpdateFailing`. The other log warnings do not escalate.
+`TftAssistantCrawlFailing`, `KarakeepTaggingFailing`, `ConfigarrSyncLoggedError`,
+`CloudflareDdnsUpdateFailing` and `CloudflareDdnsUpdateSilent`. The other log warnings do not
+escalate.
 
 - The arm counts the series' samples of the last 48 hours against `up` of the `monitor-bridge` job,
   so a gap of about 2 hours does not restart the age, and minutes with monitor-bridge down do not
@@ -214,9 +219,9 @@ period plus a margin.
 One `HostCheckOverdue` rule covers every host. It compares each check's timestamp with the
 `homelab_check_deadline_seconds` the check declares, so it covers a producer that no component
 lists. It cannot see a file that is gone, because only a check's name says which series should
-exist. It also fires on a stale file that `CheckNotReporting` pages. An Alertmanager inhibit keyed
-on `check` and `origin` mutes it wherever a `*NotReporting` rule fires, so it pages alone only for
-a check the host's list leaves out.
+exist. It skips every check a host package lists, which `CheckNotReporting` pages, and
+`claude-triage-poll`, `ghcr-mirror-pull` and `iscsi-sessions`, which have a `NotReporting` rule of
+their own. It therefore pages only a check nothing else watches.
 
 `SystemdUnitsFailed` covers the other gap, a failed unit with no verdict of its own:
 host-maintenance's `systemd-units` check counts every failed system unit on each host every 5
@@ -239,9 +244,7 @@ is its one report.
 The triage poll's `SystemdUnitsFailed` also inhibits `ClaudeTriagePollNotReporting` on the same
 `origin`, and that rule's `for: 7m` lets the source fire first at every phase of the 5-minute
 check, so a poll that fails every tick posts once
-(`tests/services/alertmanager/test_alertmanager_inhibits.py`). That
-rule is pending when `HostCheckOverdue` would fire, so `HostCheckOverdue` skips a check with a
-pending `*NotReporting` rule, and fires 2 minutes after that rule, held by it.
+(`tests/services/alertmanager/test_alertmanager_inhibits.py`).
 A check's unit therefore fails only when no verdict was written (*The producer metric contract*,
 the exit code), so one verdict never pages twice.
 
@@ -291,6 +294,12 @@ Two rules read the list, in `files/rules/expected-checks.yaml`, and page every c
   host exports no list. A check with no result is late one deadline after its last run, or after
   the list first named it.
 
+The critical `CheckNotReporting` holds 15 minutes past the deadline, because the first run after a
+boot can be that late. A stopped check therefore rings its deadline plus 15 minutes after its last
+run: 40 minutes for a 1500 s deadline. A host with no list rings after 30 minutes, and only the
+critical copy reports it. The warning copy has no `for:`, and the 15-minute wait of a warning
+delays its message.
+
 No other rule may name a check that is on the list, apart from the check's own `own_rule`
 (`hosts/tests/host_checks/test_expected_checks.py::test_only_a_checks_own_rule_names_it`).
 `CheckFailed` leaves these verdicts to their own alert, through `own_rule`:
@@ -299,9 +308,6 @@ No other rule may name a check that is on the list, apart from the check's own `
 - `longhorn-backup-health`: `LonghornBackupHealthFailed` fires once per class of problem, and
   `LonghornRestoreTestFailed` once per volume that failed its restore test and the retry.
 - `wired-gateway`: `WiredGatewayUnreachable` holds 3 minutes and yields to a link that is down.
-- `kubelet-shutdown-lock`: `KubeletShutdownLockMissing` holds 15 minutes, for a k3s restart.
-- `pi-power-wake`: its `Failed` rule holds 30 minutes.
-- `pi-wireguard`: `PiWireguardFailed` holds 10 minutes, for a restart of the tunnel.
 - `aide-check` and `rkhunter-check`: `AideCheckFailed` and `RkhunterScanFailed` carry
   `escalate: "false"`.
 - `github-ruleset-drift`, `github-interaction-limit`, `renovate-running` and `renovate-lookups`: each
@@ -340,33 +346,33 @@ A missed run delays work and hides no damage:
   reads already paged when they fired, so a missed week costs only the findings.
 - `homelab-board-sync` (daniel-box) writes the Project board, which nothing reads as
   truth. The issues and their `Claim:` comments stay authoritative.
-- `homelab-claude-agent-browser` (daniel-box, daniel-server) converges the homelab-ui
+- `homelab-claude-agent-browser` (daniel-box) converges the homelab-ui
   toolchain. A stopped timer leaves the last installed toolchain in place, and the next run
   catches up on a pin bump.
-- `homelab-claude-cgroup-metrics` (daniel-box, daniel-server) samples the Claude cgroups. A
-  stopped sampler shows as a flat line on the dashboards.
-- `homelab-claude-rc-restart` (daniel-box, daniel-server) is a weekly `try-restart` that
+- `homelab-claude-rc-restart` (daniel-box) is a weekly `try-restart` that
   adopts an update. A miss only delays the update, and a deadline would page from the
   install until the first run.
 - `homelab-kernel-upgrade` (daniel-pi0) installs kernel packages before the Sunday reboot.
   A missed Sunday leaves the kernel one week older. A hand stop lasts until the next package
   install, and `hosts/lib/tests/host_baselines/test_pi_kernel_window.py` holds the enable link.
 
-## Scrape-target rules and their inhibits
+## Scrape-target rules
 
-`ScrapeTargetDown` and `ScrapeTargetFlapping` each read every target, and both take their
-`service` from `homelab:scrape_job_service:info`. `ScrapeTargetFlapping` pages a target that
+`ScrapeTargetDown` and `ScrapeTargetFlapping` each take their `service` from
+`homelab:scrape_job_service:info`. `ScrapeTargetFlapping` reads every target, and pages one that
 failed more than 30% of its scrapes over 30 minutes and went down at least twice, with no
 11-minute window of the 30 failing every scrape. That is the flapping case the per-series
 10-minute hold never fires on.
 `tests/services/alert_rules/test_scrape_target_rule_jobs.py` holds the two alerts to one mute and
 one service join.
 
-- `BlackboxExporterDown` holds back `ScrapeTargetDown` for the jobs `blackbox-ingress` and
-  `blackbox-extra` through an Alertmanager inhibit, so a dead exporter pages once
-  (`tests/services/alertmanager/test_alertmanager_inhibits.py`).
-- `FluxControllerDown`'s `up == 0` arm holds back `ScrapeTargetDown` for the same `job` and
-  `instance`, so a dead Flux controller pages once, as a critical
-  (`tests/services/alertmanager/test_alertmanager_inhibits.py`).
-- `AutofixBridgeDown` holds back `ScrapeTargetDown` for the same job through an inhibit in
-  `alertmanager.yml.j2`, so one dead exporter pages once.
+`ScrapeTargetDown` skips a failed scrape that another alert pages as a critical, so one outage
+pages once:
+
+- the jobs `flux`, `autofix-bridge` and `monitor-bridge`, which `FluxControllerDown`,
+  `AutofixBridgeDown` and `MonitorBridgeDown` page;
+- the jobs `blackbox-ingress` and `blackbox-extra` while every `blackbox-ingress` target fails,
+  which `BlackboxExporterDown` pages. A `blackbox-extra` outage with the ingress targets
+  answering still fires.
+
+A new job with a critical of its own needs its name in that expression, or it posts twice.

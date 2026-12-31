@@ -68,7 +68,7 @@
                       Content-Type: application/json
                       Remote-User: homepage
                   requestBody:
-                      filters: ["@state=active", "@receiver!=blackhole", "@receiver!=email", "severity={{ severity }}"]
+                      filters: ["@state=active", "@receiver!=blackhole", "severity={{ severity }}"]
                       defaultGroupLimit: 1
                   refreshInterval: 60000
                   mappings:
@@ -182,7 +182,7 @@
                       format:
                           type: number
                     - label: Down
-                      query: round(sum(rate(qbittorrent_session_download_bytes[1m])))
+                      query: round(sum(rate(qbittorrent_session_download_bytes[3m])))
                       format:
                           type: bibyterate
                           options:

@@ -33,7 +33,7 @@ name when R renders one, and `sha-<R>`'s manifest digest, which `decide` read fr
 
 THE POST. `promote.py hold` runs in its own job after `settle`, once `settle` has written the
 stateful hold. It posts to the deploy Discord channel:
-  - the held SHA, the hold's value, and that `prod` was not reset;
+  - the held SHA, the hold's form and how many names it holds, and that `prod` was not reset;
   - every changed tag and every Kustomization that failed or timed out, each marked as a
     snapshot role or not, so the operator can pick the runbook's branch;
   - when `soak` failed, the soak Job's name and the read-only command that prints the
@@ -483,10 +483,13 @@ def messages(
         failing = [_mark(n, snapshot) for n in failed]
     else:
         failing = ["none named, because verify ended with no verdict"]
+    # The value's names alone can pass Discord's limit. The listings below carry every one.
+    form, _, names = hold.partition("=")
     header = [
-        f"{marker} DEPLOY_HOLD set to `{hold}`. prod was NOT reset and stays on "
-        f"sha-{target}, because it changes the version or the claims of "
-        f"{', '.join(sorted(stateful))}.",
+        f"{marker} DEPLOY_HOLD set to `{form}=` and {len(names.split(','))} name(s). prod was "
+        f"NOT reset and stays on sha-{target}, because it changes the version or the claims of "
+        "a snapshot role.",
+        *_listing("Changed snapshot roles", sorted(stateful)),
         *_listing("Changed tags", changed),
         *_listing("Failed or timed out", failing),
     ]

@@ -49,12 +49,10 @@ git pull --quiet --ff-only origin master
 after=$(git rev-parse HEAD)
 if [[ $before == "$after" ]]; then
   echo "up to date at ${after:0:12}"
-  exit 0
+else
+  echo "advanced ${before:0:12}..${after:0:12}"
 fi
-echo "advanced ${before:0:12}..${after:0:12}"
 
 # The hook shim runs guards with `uv run --no-sync`: a stale venv leaves guards that cannot import,
-# and each falls back to `ask`.
-if ! git diff --quiet "$before" "$after" -- uv.lock pyproject.toml; then
-  "$HOME/.local/bin/uv" sync --frozen --compile-bytecode
-fi
+# and each falls back to `ask`. Every run syncs, so a sync that failed is tried again by the next.
+uv sync --frozen --compile-bytecode --quiet

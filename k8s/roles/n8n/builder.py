@@ -1,6 +1,6 @@
 """n8n's manifests: n8n, its task runners, the nightly workflow export and the broker fence."""
 
-from renderer.builders import edge, workload
+from renderer.builders import cron, edge, workload
 from renderer.builders.role import Context, Manifest
 
 
@@ -143,7 +143,7 @@ def deployment(ctx: Context) -> Manifest:
             # The install path is PVC state, not image state: n8n npm-installs each package
             # under /home/node/.n8n/nodes, a child of the n8n-data PVC mounted below.
             # The `.cache` emptyDir shadows only /home/node/.n8n/.cache, never `nodes`. So
-            # an installed package survives a pod restart and an image rebuild, and NOTHING
+            # an installed package survives a pod restart and an image bump, and NOTHING
             # in this repo records which packages are installed.
             "N8N_COMMUNITY_PACKAGES_ENABLED": "true",
             # Held at "true": installed packages cannot be enumerated, so tightening has an
@@ -193,7 +193,7 @@ def deployment(ctx: Context) -> Manifest:
     )
     container = {
         "name": "n8n",
-        "image": workload.built_image(ctx, "n8n"),
+        "image": ctx["n8n_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [
             {"containerPort": port},
@@ -213,7 +213,6 @@ def deployment(ctx: Context) -> Manifest:
             # and a Memory medium would charge it to the memory limit.
             {"name": "n8n-tmp", "mountPath": "/tmp"},
             {"name": "n8n-data", "mountPath": "/home/node/.n8n"},
-            {"name": "n8n-files", "mountPath": "/files"},
             # n8n's .cache is re-derived (kopia's .cache/ rule).
             {"name": "n8n-cache", "mountPath": "/home/node/.n8n/.cache"},
         ],
@@ -257,21 +256,13 @@ def deployment(ctx: Context) -> Manifest:
                 },
                 "spec": {
                     **workload.pod_shell("homelab-best-effort"),
-                    # Prefers daniel-box: CPU-bound workflow execution, and daniel-box has
-                    # 16 threads to daniel-server's 8.
-                    **workload.node_affinity_preference(ctx["k8s_primary_node"]),
+                    **workload.node_affinity_preference("daniel-server"),
                     "containers": [container],
                     "volumes": [
                         {
                             "name": "n8n-data",
                             "persistentVolumeClaim": {
                                 "claimName": ctx["n8n_k8s_claim"]
-                            },
-                        },
-                        {
-                            "name": "n8n-files",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["n8n_k8s_files_claim"]
                             },
                         },
                         {"name": "n8n-cache", "emptyDir": {}},
@@ -314,6 +305,9 @@ def runners_deployment(ctx: Context) -> Manifest:
             {"name": "runners-tmp", "mountPath": "/tmp"},
         ],
         "env": [
+            # The launcher passes TZ to both runners, and the JavaScript runner reads
+            # GENERIC_TIMEZONE for `$now` and `$today`, defaulting to America/New_York.
+            *_env({"TZ": ctx["tz"], "GENERIC_TIMEZONE": ctx["tz"]}),
             {
                 "name": "N8N_RUNNERS_TASK_BROKER_URI",
                 "value": f"http://n8n:{broker_port}",
@@ -355,9 +349,7 @@ def runners_deployment(ctx: Context) -> Manifest:
                 "spec": {
                     **workload.pod_shell("homelab-best-effort"),
                     "initContainers": [wait_for_broker],
-                    # Prefers daniel-box: CPU-bound workflow execution, and daniel-box has
-                    # 16 threads to daniel-server's 8.
-                    **workload.node_affinity_preference(ctx["k8s_primary_node"]),
+                    **workload.node_affinity_preference("daniel-server"),
                     "containers": [container],
                     "volumes": [
                         {"name": "runners-home", "emptyDir": {}},
@@ -373,7 +365,7 @@ def export_cronjob(ctx: Context) -> Manifest:
     """The nightly export of every workflow to the `n8n-export` claim, credentials excluded."""
     container = {
         "name": "export",
-        "image": workload.built_image(ctx, "n8n"),
+        "image": ctx["n8n_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["/bin/sh", "-euc", EXPORT_SCRIPT],
         "env": _env(
@@ -399,10 +391,7 @@ def export_cronjob(ctx: Context) -> Manifest:
         ),
     }
     pod = {
-        "restartPolicy": "Never",
-        "enableServiceLinks": False,
         "automountServiceAccountToken": False,
-        "priorityClassName": "homelab-best-effort",
         # fsGroup makes the fresh n8n-export claim writable by uid 1000; kubelet skips it on
         # the read-only n8n-data volume.
         "securityContext": {
@@ -438,34 +427,17 @@ def export_cronjob(ctx: Context) -> Manifest:
             },
         ],
     }
-    return {
-        "apiVersion": "batch/v1",
-        "kind": "CronJob",
-        "metadata": {"name": "n8n-export", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            "schedule": ctx["n8n_k8s_export_schedule"],
-            "timeZone": "Etc/UTC",
-            "concurrencyPolicy": "Forbid",
-            "startingDeadlineSeconds": 3600,
-            "successfulJobsHistoryLimit": 1,
-            "failedJobsHistoryLimit": 2,
-            "jobTemplate": {
-                "spec": {
-                    "backoffLimit": 1,
-                    "activeDeadlineSeconds": ctx["n8n_k8s_export_deadline_seconds"],
-                    "ttlSecondsAfterFinished": ctx["n8n_k8s_export_job_ttl_seconds"],
-                    "template": {
-                        "metadata": {
-                            # `n8n-export`, never `n8n`: the Service, the n8n-broker policy
-                            # and this pod's own podAffinity all select `app: n8n`.
-                            "labels": {
-                                "app": "n8n-export",
-                                "netpol-baseline": "enforced",
-                            }
-                        },
-                        "spec": pod,
-                    },
-                }
-            },
-        },
-    }
+    return cron.cron_job(
+        # `n8n-export`, never `n8n`: the Service, the n8n-broker policy and this pod's own
+        # podAffinity all select `app: n8n`.
+        "n8n-export",
+        ctx["k8s_namespace"],
+        ctx["n8n_k8s_export_schedule"],
+        pod,
+        deadline=ctx["n8n_k8s_export_deadline_seconds"],
+        ttl=ctx["n8n_k8s_export_job_ttl_seconds"],
+        starting_deadline=3600,
+        labels={"netpol-baseline": "enforced"},
+        job_labels=False,
+        retries=1,
+    )

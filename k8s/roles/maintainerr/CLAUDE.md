@@ -81,41 +81,44 @@ repo-root `CLAUDE.md` for shared conventions.
 - **A whole-show or whole-movie delete can repeat on additional Sonarr or Radarr servers.** A
   collection's `additionalArrSettingsIds` names them, and it is empty by default. The repeat
   sends the same `DELETE` with `deleteFiles=true`, and a failure there only logs a warning.
-- **Its health signal is monitor-bridge's `maintainerr` row**
-  (`k8s/roles/monitor-bridge/files/checks/service.py:check_maintainerr`), every 5 minutes. It
-  counts `[ERROR]` and `[FATAL]` lines in Maintainerr's log in Loki, past a 10-minute startup
-  grace, over the last 12 hours. `MaintainerrErrorsFound` in observability's
-  `bridge-exporter.yaml` pages a down row. The grace exists because Maintainerr can boot before
-  Jellyfin answers after a node reboot, and logs the failed read at ERROR. The probes read
+- **Its health signal is the `MaintainerrErrorsFound` log rule**
+  (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`). It counts `[ERROR]` and `[FATAL]` lines
+  in Maintainerr's log over the last 12 hours, without the two that a stop writes. Maintainerr can
+  boot before Jellyfin answers after a node reboot, and that failed read counts. The probes read
   `/api/health/live` and `/api/health/ready`, and the ready probe also checks the database.
-- **A disk-pressure rule keys on gigabytes, not on a percentage.** `/srv/media` shares
-  daniel-box's root LV with Longhorn, which stops scheduling below 25% available. Both age
-  rules test *Remaining disk space (GB)*, so each states that floor in GB. Maintainerr also offers
-  *Remaining disk space (%)*, which neither age rule uses. `CheckFailed` for `disk-health`, at 75% used,
-  (`hosts/components/k3s-host-checks/defaults/main.yml:k3s_disk_max_pct`) still pages either
-  way.
+- **A disk-space rule needs its disk chosen.** Without one, Maintainerr adds up every entry of
+  Sonarr's or Radarr's disk list. That list names daniel-box's root disk several times, so the rule
+  starts far too late. No rule tests free disk. `CheckFailed` for `disk-health`, at 75% used
+  (`hosts/components/k3s-host-checks/defaults/main.yml:k3s_disk_max_pct`), pages instead.
 - **The root filesystem is read-only**, with an `emptyDir` at `/tmp`. Every file Maintainerr
   writes, including the UI bundle `start.sh` restages on each boot, goes under `DATA_DIR`
   (`/opt/data`).
-- **`files/rule-movies.yml` and `files/rule-shows.yml` record the two age rules.** A third rule,
-  *Watch Episodes*, is only in Maintainerr's database. The files are Maintainerr's YAML exports, and nothing applies them: re-import by hand after a rebuild. Movies matches
-  Radarr items added more than 180 days ago without the `janitorr-keep` tag while free disk is
-  under 220 GB. Shows matches Sonarr items added more than 240 days ago without that tag while
-  free disk is under 229 GB.
-- **The rules can delete titles once free disk is under a rule's limit.** The library has no
-  backup and no recycle bin, and the `janitorr-keep` tag protects only a title that carries it.
-- **To protect a title**, open it in Sonarr or Radarr, choose Edit, type `janitorr-keep` under
-  Tags and save. The app creates the tag. The rules run every 8 hours and read it at the next
-  run. A tag that no title has disappears from the list, so its absence means that nothing is
+- **`files/rule-watch-episodes.yml` records the one rule, *Watch Episodes*.** It is Maintainerr's YAML
+  export, and nothing applies it: re-import it by hand after a rebuild. It matches a watched episode
+  of a series without the `janitorr-keep` tag. The operator deleted the two rules that removed old
+  films and shows (2026-12-31), so no rule touches a film.
+- **The rule compares the last view with the date added**, because Jellyfin gives an episode its
+  watched mark back when the same episode is downloaded again. Without that condition, a new copy
+  would match before anybody plays it.
+- ***Is Watched* is true once any Jellyfin user has watched the episode.** Maintainerr reads the
+  watch history of every user (`getWatchState` in its `jellyfin-adapter.service.ts`).
+- **The delete action on an episode is *Unmonitor and delete episode*.** Sonarr stops monitoring the
+  episode, so it does not fetch it again. The library has no backup and no recycle bin, and the
+  `janitorr-keep` tag protects only a title that carries it.
+- **To protect a series**, open it in Sonarr, choose Edit, type `janitorr-keep` under Tags and
+  save. Sonarr creates the tag. The rules read it at the next run. A tag that no title has disappears from the list, so its absence means that nothing is
   protected.
+- **Maintainerr's schedule and log lines are in the pod's `TZ`, not UTC.** The rules run at 00:00, 08:00
+  and 16:00, and the collections are handled at 00:00 and 12:00, so in winter the first deletion after the
+  08:00 run comes at 18:00 UTC. The database holds the schedule.
 - **`BEFORE` with a number of days means added more than that many days ago.** `AFTER` means a
   date that many days in the future, so an added-date rule that uses it matches nothing.
-- **The export carries neither a collection's action nor its hold.** Read both in the UI. The
-  *Collection handler summary* log line counts the collections it skipped as *Do Nothing*, so 0
+- **Maintainerr's YAML export of a rule carries neither a collection's action nor its hold.**
+  Read both in the UI. The *Collection handler summary* log line counts the collections it skipped as *Do Nothing*, so 0
   there means no active collection is held off that way.
 
 ## Editing
 
 - Manifests: `builder.py`. The Service and the IngressRoute come from `scripts/renderer/builders/edge.py:default_service` and `scripts/renderer/builders/edge.py:default_ingressroutes`, off the containers_list entry.
 - Image pin, Renovate stance, resources, uid and the claim: `defaults/main.yml`.
-- Read the health row: `uv run python scripts/diagnostics/probe.py monitors --checks maintainerr`.
+- Read its alert: `uv run python scripts/diagnostics/probe.py monitors` lists it while it fires.

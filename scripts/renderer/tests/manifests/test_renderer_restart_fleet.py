@@ -17,11 +17,8 @@ from renderer.renderer_lib.documents import parse_documents
 from renderer import homelab_render
 from lib.tag_kinds import DEFERRED
 from renderer.renderer_lib.placeholders import PlaceholderRender, render_placeholders
-from renderer.renderer_lib.restart import (
-    RESTART_ANNOTATION,
-    pod_template,
-    restart_values,
-)
+from renderer.renderer_lib.pod_names import pod_template
+from renderer.renderer_lib.restart import RESTART_ANNOTATION, restart_values
 
 # observability's workloads that read a ConfigMap or Secret. kube-state-metrics reads
 # neither, so D3's rule gives it no value.

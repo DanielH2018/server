@@ -22,7 +22,8 @@ from lib.k8s_roles import k8s_tags
 from render_share import placeholder_renderer
 from renderer import homelab_render
 from lib.tag_kinds import DEFERRED
-from renderer.renderer_lib.restart import RESTART_ANNOTATION, pod_template
+from renderer.renderer_lib.pod_names import pod_template
+from renderer.renderer_lib.restart import RESTART_ANNOTATION
 from renderer.renderer_lib.restart import opted_out, outside_secrets, sops_secrets
 
 # secretKeyRef on an extra rollout, envFrom.secretRef, a workload rendered in a

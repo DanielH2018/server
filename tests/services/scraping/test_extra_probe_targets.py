@@ -76,6 +76,12 @@ def test_the_home_critical_tiles_are_the_critical_tier():
     assert "traefik" in expected
 
 
+def test_jellyfins_probe_failure_fails_a_deploy_that_changes_it():
+    """A warning-tier probe reaches the soak only through `verify`; the critical ones need none."""
+    labels = {t["service"]: t for t in job_targets(EXTRA_JOB).values()}
+    assert labels["jellyfin"]["verify"] == "true"
+
+
 def test_the_edge_all_clear_host_is_pinned_by_the_exporter():
     """An unrouted name resolves nowhere unless the probing pod pins it."""
     doc: dict = as_object(

@@ -212,7 +212,7 @@ def target_problems() -> list[str]:
     """hooklib's scrape-target lines, bound to this file's `_run` and REPO."""
     if service_lines is None:
         return []
-    return service_lines.target_problems(_run, REPO)
+    return service_lines.target_problems(_run)
 
 
 def master_moved_problems(git: GitRunner | None = None) -> list[str]:
@@ -228,9 +228,8 @@ def master_moved_problems(git: GitRunner | None = None) -> list[str]:
     checkout happened to do (a login shell's periodic fetch, a manual `git fetch`, an
     earlier `git pull`). That is the honest answer for a read-only, always-runs
     SessionStart hook: a live check would mean a network call on every session open. The
-    line says "last fetched" rather than claiming to be current, and the stale-probe rule
-    (`.claude/hooks/_stale_probe_rule.py`) is what actually refuses a probe gate from a stale
-    tree -- this is only the earlier, cheaper warning. [] on any failure of the git READ,
+    line says "last fetched" rather than claiming to be current. A `probe.py health` run
+    from a stale tree starts again from the primary checkout by itself. [] on any failure of the git READ,
     including a checkout with no origin/master ref at all -- diagnosing that is not this
     hook's job. A timeout propagates, so `run_sections` names it.
 

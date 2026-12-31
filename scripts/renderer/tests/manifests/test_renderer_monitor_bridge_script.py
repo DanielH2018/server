@@ -18,12 +18,8 @@ from lib.k8s_objects import K8sObject
 from lib.repo_paths import K8S_ROLES, SCRIPTS
 from renderer import homelab_render
 from renderer.renderer_lib.placeholders import references
-from renderer.renderer_lib.restart import (
-    RESTART_ANNOTATION,
-    pod_references,
-    pod_template,
-    restart_values,
-)
+from renderer.renderer_lib.pod_names import pod_references, pod_template
+from renderer.renderer_lib.restart import RESTART_ANNOTATION, restart_values
 
 # Some modules of each bridge, by the key each ships under: its role's own and a shared one.
 MODULES = {

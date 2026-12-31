@@ -1,8 +1,7 @@
 """The line for the landing turn: the landings that wait for it, each in the order it asked.
 
-Every landing that waits for the turn holds a place: one file per PR on `turn.TURN_HOST`. The
-place holds the landing's ticket, the time on the turn host's clock when the landing first
-asked for the turn. A landing writes the same ticket back each time it stands again, after a
+Every landing that waits for the turn holds a place: one file per PR. The place holds the
+landing's ticket, the time when the landing first asked for the turn. A landing writes the same ticket back each time it stands again, after a
 step out of the turn too, so it keeps its order. As it stands it reads the other fresh
 tickets, and `queue_machine.schedule` defers it to one that ranks first.
 
@@ -18,9 +17,8 @@ next poll (`Answer`). A place with no draft names `NO_HEAD`, and no holder stack
 A place counts while its landing keeps it fresh, once every merge poll. A landing that dies
 stops, so its place goes stale, nobody acts on it, and the next read of the line removes it.
 
-A landing stacks and answers only the places its own user wrote, where the user is the one on
-the turn's host: for a landing on another host, the user its ssh logs in as. It reads every
-user's tickets, because both users' landings take the same turn. Every place is written by
+A landing stacks and answers only the places its own user wrote. It reads every user's
+tickets, because both users' landings take the same turn. Every place is written by
 renaming a file over it, and the directory is sticky, as /tmp is, so no user but the one that
 created the directory can replace another's place. A place some other user left for the same
 PR therefore closes the line to that landing.
@@ -33,28 +31,24 @@ it. Each user's landings write their own file, because the sticky bit refuses a 
 another user's, and the reader takes the newest.
 
 The directory also holds each landing's state record (`transitions.py`), `<pr>.<uid>.state`,
-written through the same operations and the same ssh session as a place. The uid in the name
-keeps a landing from ever replacing another user's record, which the sticky bit refuses. Each
+written through the same operations as a place. The uid in the name keeps a landing from
+ever replacing another user's record, which the sticky bit refuses. Each
 write of a record removes this user's records untouched for `RECORD_KEPT_S`, because the sticky
 bit keeps every other user, the deploy UI's reader included, from removing them.
 """
 
-import inspect
 import os
-import shlex
 import stat
-import subprocess
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from deploy_tools.land_lib.core import queue_state
-from deploy_tools.land_lib.lock_files import TURN_DIR_ENV, TURN_HOST, is_turn_host
-from lib.ssh import ssh_argv
+from deploy_tools.land_lib.lock_files import lock_dir
 
-# Beside the turn's lock file, on the same tmpfs.
-DIR = Path("/run/lock/homelab-land-line")
+# The line's directory, beside the turn's lock file.
+DIR_NAME = "homelab-land-line"
 # A landing that polls slower than four merge polls at 30 seconds reads as gone and lands alone.
 FRESH_S = 120
 # What the holder of the turn writes into a place once it has merged that PR.
@@ -69,7 +63,6 @@ NO_HEAD = "-"
 BULK = "@bulk"
 # A state record untouched this long is a landing that ended or died, and no reader shows it.
 RECORD_KEPT_S = 24 * 3600
-_SSH_TIMEOUT_S = 30
 
 # One operation on the line, by name: its arguments as strings, its result as text.
 type Line = Callable[..., str]
@@ -105,16 +98,11 @@ class Answer:
 def _op(directory: str, op: str, *args: str) -> str:
     """Run one operation on the line kept in `directory`.
 
-    It names nothing but `os`, `stat`, `time`, `FRESH_S`, `NO_HEAD`, `BULK` and
-    `RECORD_KEPT_S`, and uses no syntax newer than
-    Python 3.10, because `over_ssh` and `turn._POLL` run this source under the turn host's
-    own `python3`.
-
     A place holds its head, then `@<ticket>`, then `@bulk` for a bulk landing, then the
     answer, if any, then the words the holder wrote after it.
 
     - `join <pr> <head> <ticket> [@bulk]` writes the PR's place anew, with no answer. An
-      empty ticket is replaced by the turn host's clock, in nanoseconds. `@bulk` marks the
+      empty ticket is replaced by the time, in nanoseconds. `@bulk` marks the
       place as a bulk landing's.
     - `stand <pr> <head> <ticket> [@bulk]` refreshes the place. A place that is missing, or
       names another head or ticket, is written anew.
@@ -276,62 +264,10 @@ def _op(directory: str, op: str, *args: str) -> str:
     return ""
 
 
-def here(directory: Path = DIR) -> Line:
-    """The line on this host."""
-    return lambda op, *args: _op(str(directory), op, *args)
-
-
-def at_turn_host(hostname: str, directory: Path = DIR) -> Line:
-    """The line for the turn, as the host named `hostname` reaches it.
-
-    `TURN_DIR_ENV` moves it into a directory on this host, whatever the host.
-    """
-    moved = os.environ.get(TURN_DIR_ENV)
-    if moved:
-        return here(Path(moved) / directory.name)
-    if is_turn_host(hostname):
-        return here(directory)
-    return over_ssh(TURN_HOST, directory)
-
-
-# `_op` and the names it reads, for a script that runs it on `TURN_HOST` (`turn._POLL` too).
-OP_SOURCE = f"""import os, stat, sys, time
-FRESH_S = {FRESH_S}
-NO_HEAD = {NO_HEAD!r}
-BULK = {BULK!r}
-RECORD_KEPT_S = {RECORD_KEPT_S}
-{inspect.getsource(_op)}
-"""
-_REMOTE = f"""{OP_SOURCE}
-print(_op(*sys.argv[1:]))
-"""
-
-
-def over_ssh(host: str, directory: Path = DIR) -> Line:
-    """The line on `host`, one ssh command for each operation.
-
-    Raises:
-        OSError: `host` did not answer, or the operation failed there.
-    """
-
-    def run(op: str, *args: str) -> str:
-        words = ("python3", "-c", _REMOTE, str(directory), op, *args)
-        try:
-            done = subprocess.run(
-                ssh_argv(host, shlex.join(words)),
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=_SSH_TIMEOUT_S,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise OSError(f"ssh {host}: no answer in {_SSH_TIMEOUT_S}s") from exc
-        if done.returncode != 0:
-            why = done.stderr.strip().splitlines()
-            raise OSError(f"ssh {host}: {why[-1] if why else 'no answer'}")
-        return done.stdout.strip()
-
-    return run
+def here(directory: Path | None = None) -> Line:
+    """The line for the turn; `directory` is where it is kept, which a test may move."""
+    kept = str(directory or lock_dir() / DIR_NAME)
+    return lambda op, *args: _op(kept, op, *args)
 
 
 def waiting(line: Line, pr: str) -> list[queue_state.Place]:
@@ -351,7 +287,7 @@ def waiting(line: Line, pr: str) -> list[queue_state.Place]:
 class Place:
     """One landing's place in the line, and the ticket it keeps for as long as it lives.
 
-    The first stand takes a ticket from the turn host's clock, and decides the place's lane.
+    The first stand takes a ticket, and decides the place's lane.
     Every later one, after a leave too, writes the same ticket and lane back. A line that
     fails leaves the place doing nothing and reading no other ticket until the leave that
     ends the wait, and the next wait tries the line again.
@@ -360,7 +296,7 @@ class Place:
         bulk: Decides, once, whether the landing stands in the bulk lane (`lane.py`).
 
     Attributes:
-        ticket: The ticket the turn host gave this landing, or 0 before its first stand.
+        ticket: The ticket of the landing's first stand, or 0 before it.
     """
 
     def __init__(
@@ -381,11 +317,11 @@ class Place:
         """This landing's place as `queue_machine.schedule` reads it, standing with `head`."""
         return queue_state.Place(self._pr, head, self.ticket, bulk=bool(self._bulk))
 
-    def _run(self, op: str, *args: str, through: Line | None = None) -> str:
+    def _run(self, op: str, *args: str) -> str:
         if self._line is None:
             return ""
         try:
-            return (through or self._line)(op, *args)
+            return self._line(op, *args)
         except (OSError, ValueError) as exc:
             self._say(
                 f"could not use the line for the landing turn ({exc}); waiting for the "
@@ -394,9 +330,7 @@ class Place:
             self._line = None
             return ""
 
-    def stand(
-        self, head: str, through: Line | None = None
-    ) -> tuple[Answer, tuple[queue_state.Place, ...]]:
+    def stand(self, head: str) -> tuple[Answer, tuple[queue_state.Place, ...]]:
         """Take the place with `head`, or refresh it, and read the line.
 
         A stand with a head other than the last one's starts the place anew, so an answer
@@ -405,9 +339,6 @@ class Place:
 
         Args:
             head: The draft's head a holder may stack, or "" for a landing with none.
-            through: What runs this one stand in place of the line, as the line would: the
-                ssh session that goes on to try the turn's lock (`turn._OneSession`). A
-                failure in it fails the line as a failure of the line does.
 
         Returns:
             What the holder of the turn answered, and the other PRs' fresh places, each with
@@ -424,7 +355,6 @@ class Place:
             head or NO_HEAD,
             str(self.ticket or ""),
             *lane,
-            through=through,
         )
         if not reply:
             return Answer(), ()

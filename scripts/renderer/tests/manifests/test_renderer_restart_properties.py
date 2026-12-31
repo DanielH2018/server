@@ -23,9 +23,9 @@ from hypothesis import strategies as st
 from lib import yaml_fast
 from lib.json_types import as_object_list
 from renderer.renderer_lib.environment import RenderError
+from renderer.renderer_lib.pod_names import WORKLOAD_KINDS
 from renderer.renderer_lib.restart import (
     RESTART_ANNOTATION,
-    WORKLOAD_KINDS,
     reloaded_in_place,
     restart_values,
     stamp,

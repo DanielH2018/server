@@ -11,6 +11,7 @@ Typical usage example:
 """
 
 import functools
+import http.client
 import importlib.util
 import json
 import os
@@ -99,7 +100,7 @@ def github_get(
     Raises:
         urllib.error.URLError: the API could not be reached, or answered non-2xx
             (``HTTPError`` is a subclass).
-        TimeoutError, OSError: the socket failed.
+        TimeoutError, OSError: the socket failed, or the answer was cut off (``ConnectionError``).
         ValueError: the body was not JSON.
     """
     count_github_call("GET", path.lstrip("/"), token)
@@ -111,8 +112,11 @@ def github_get(
             **github_auth_headers(token),
         },
     )
-    with (opener or urllib.request.urlopen)(req, timeout=timeout) as resp:
-        return json.load(resp)
+    try:
+        with (opener or urllib.request.urlopen)(req, timeout=timeout) as resp:
+            return json.load(resp)
+    except http.client.HTTPException as exc:
+        raise ConnectionError("a cut-off answer from the API: %r" % exc) from exc
 
 
 def count_github_call(method: str, path: str, token: str | None) -> None:

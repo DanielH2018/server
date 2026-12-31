@@ -4,6 +4,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_health_gate.
 """
 
 import subprocess
+import threading
 
 from deploy_tools.land_lib import health_gate
 from lib import failing_inputs
@@ -59,3 +60,19 @@ def test_a_gate_with_no_failing_tag_settles():
     tools = health_gate.GateTools(run=_probe)
     assert health_gate.gate([], tools=tools).settled
     assert health_gate.gate(["sonarr", "netpol-baseline"], tools=tools).settled
+
+
+def test_the_report_keeps_the_order_asked_for_while_probes_overlap():
+    """The first probe answers only after the second one started, and still reports first."""
+    second_started = threading.Event()
+
+    def run(argv: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        tag = argv[-1]
+        if tag == "radarr":
+            assert second_started.wait(10), "the second probe waited for the first"
+        else:
+            second_started.set()
+        return subprocess.CompletedProcess(argv, 1, f"{tag}: 0/1 ready\n", "")
+
+    result = health_gate.gate(["radarr", "loki"], health_gate.GateTools(run=run))
+    assert result.lines[1:] == ["radarr: 0/1 ready", "loki: 0/1 ready"]

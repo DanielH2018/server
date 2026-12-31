@@ -22,7 +22,6 @@ claude_code_config_render_enabled: true
 claude_code_agent_homelab_ui_enabled: true
 # Background jobs and fan-out still start as ubuntu; the login caps leave user-1000.slice.
 claude_code_login_uids: []
-# `has_igpu` is deliberately unset, so no i915 option ships; k8s workloads use render_gid.
 # The `render` group GID on this host; a wrong value gives EACCES on open (EPERM is the cgroup
 # filter).
 render_gid: 993
@@ -42,7 +41,3 @@ t2_egress_enabled: true
 # triage and Renovate session units point HTTPS_PROXY at it. Removing it takes the proxy out of
 # both sessions.
 t2_egress_proxy: "127.0.0.2:3128"
-
-# Avoids the 11:30-11:45 cron fires, the hourly :23 timer and the 1st of the month (drill at 11:20).
-# hosts/lib/tests/k3s/test_k3s_restart_window.py derives and re-checks it.
-k3s_restart_window: "Mon..Fri *-*-02..31 11:32:00"

@@ -4,9 +4,9 @@ Claude Code exports cumulative counters, one series per session, so a session's 
 day is how far its counter rose from where it last stood before the day began. Three things
 make that harder than PromQL's `increase()`, which gets all three wrong:
 
-- A restarted collector pod re-exports every live session under a new `instance`, so series
-  are merged `without (instance)` into one counter per session.
-- The collector forgets a series `metric_expiration` (168h) after its last update, and a
+- A session can be exported under more than one `instance`, so series are merged
+  `without (instance)` into one counter per session.
+- The collector forgets a series `metric_expiration` (25h) after its last update, and a
   restart forgets every idle one. A session that resumes later reappears with its whole
   lifetime total, so its baseline is its last value in the `BASELINE_LOOKBACK` before the day,
   not its value at midnight. A day is loaded only once Prometheus holds that much before it.
@@ -47,7 +47,7 @@ DDL = (
 STEP_S = 300
 # A scrape gap shorter than this keeps a session's series continuous across it.
 LOOKBACK = "1h"
-# Longer than the collector's metric_expiration (168h), so a forgotten session keeps its value.
+# Longer than the collector's metric_expiration (25h), so a forgotten session keeps its value.
 BASELINE_LOOKBACK = "8d"
 BASELINE_SPAN = timedelta(days=8)
 

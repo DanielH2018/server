@@ -1,9 +1,4 @@
 ---
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Observability: the auto-remediation twin of monitor-bridge — a broken deploy silently stops
-# fixing *arr queue issues with no page of its own (AutofixBridgeStale is a slower
-# backstop, not a rollout gate). ALSO renders no readinessProbe on its Deployment (probe-less),
-# which compounds independently of the observability classification.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "observability — auto-remediation loop; a broken deploy silently stops fixing arr issues. ALSO no readinessProbe (probe-less) — two independent reasons"
 

@@ -45,7 +45,6 @@ checks:
   disk-health:
     timer: homelab-disk-health.timer
     on_calendar: "*:00/10"
-    severity: critical
     about: Watches the root disk. Down means its use is over the threshold or df failed. Longhorn stops scheduling replicas at 75%.
   # Each run queries the k8s API, and nothing changes faster than the daily backup.
   longhorn-backup-health:
@@ -78,4 +77,4 @@ checks:
     on_calendar: "*-*-* 08:45:00"
     deadline_s: 93600
     severity: critical
-    about: Locks the B2 weekly backups. Only a good run reports, so none has for 26 hours. Read journalctl -t b2-retention.
+    about: Locks the B2 weekly backups. Only a good run reports. Read journalctl -t b2-retention.

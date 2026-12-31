@@ -20,7 +20,6 @@ _KEYS = st.sampled_from(
         "reason",
         "message",
         "lastTransitionTime",
-        "lastHeartbeatTime",
         "observedGeneration",
         "x",
     ]

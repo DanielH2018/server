@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Tests for postflight.py — the docs/recovery/host-bring-up.md §9 verifier.
+"""Tests for postflight.py — the docs/recovery/after-the-first-deploy.md verifier.
 
-The point of the script is that each §9 step fails SILENTLY in production, so the
+The point of the script is that each step on that page fails SILENTLY in production, so the
 thing worth testing is that a bad response is reported as FAIL rather than passing
 through. HTTP is injected out, so these are hermetic.
 
@@ -206,7 +206,7 @@ def test_an_unanswered_clusterip_falls_back_to_the_traefik_route(monkeypatch):
     """Postflight runs on daniel-box only, so a pod on daniel-server had no asker.
 
     The ClusterIP answers only a caller on the pod's own node — each workload's NetworkPolicy
-    admits pod selectors and no ipBlock for the node — which made §9.5 structurally SKIP rather
+    admits pod selectors and no ipBlock for the node — which made the Authelia check structurally SKIP rather
     than ever reporting. The route reaches either node.
     """
     seen = []

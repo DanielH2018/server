@@ -61,7 +61,7 @@ def test_the_deploy_user_may_restart_the_page_and_nothing_else(package, context)
         (user, unit, "restart"),
         ("claude", unit, "restart"),
         (user, unit, "stop"),
-        (user, "homelab-k3s-restart.service", "restart"),
+        (user, "k3s.service", "restart"),
     ]
 
     out = subprocess.run(

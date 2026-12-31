@@ -1,4 +1,4 @@
-# The `oom` and `cpu` checks, from cAdvisor and, for `oom`, kube-state-metrics too. Restarts are
+# The `cpu` check, from cAdvisor, and the `oom` check, from kube-state-metrics. Restarts are
 # K8sContainerCrashLooping's, in k8s-workloads.yaml.
 # Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim.
 #
@@ -18,17 +18,14 @@ groups:
   - name: container-checks
     rules:
       # Resolves one hour after the kill, so read the notification for the evidence.
-      # cAdvisor's counter belongs to one container id, so it sees only a kill the container
-      # survives, such as a child process. The kube-state-metrics arm sees a kill that ends the
-      # container. kube-state-metrics keeps only the latest termination, so a later restart for
-      # another reason clears the alert early.
+      # Every container runs with memory.oom.group=1, so an OOM kill always ends the container
+      # and kube-state-metrics records the reason. It keeps only the latest termination, so a
+      # later restart for another reason clears the alert early.
       # pint rule/set promql/series ignore/label-value reason
       - alert: ContainerOOMKilled
         expr: |
           (
               count by (namespace, pod) (
-                increase(container_oom_events_total{container!="", container!="POD"}[1h]) > 0
-                or
                 (time() - kube_pod_container_status_last_terminated_timestamp < 3600
                  and on(namespace, pod, container)
                  kube_pod_container_status_last_terminated_reason{reason="OOMKilled"})
@@ -39,8 +36,6 @@ groups:
           or
           label_replace(
               count by (namespace, pod) (
-                increase(container_oom_events_total{container!="", container!="POD"}[1h]) > 0
-                or
                 (time() - kube_pod_container_status_last_terminated_timestamp < 3600
                  and on(namespace, pod, container)
                  kube_pod_container_status_last_terminated_reason{reason="OOMKilled"})
@@ -105,38 +100,30 @@ groups:
             {{ $labels.pod }} had {{ $value | humanizePercentage }} of its CFS periods throttled
             over 15 minutes, for 15 minutes running. Raise the limit in its role or accept it;
             short bursts never reach this alert.
-      # The cAdvisor census, one arm per check because the three vectors differ in size: the cpu
-      # arm sees only pods that carry a cpu limit. `or vector(0)` is the zero-series case: a
-      # vanished kubernetes-cadvisor job leaves every count() empty. `for: 10m` is no shorter than
-      # ScrapeTargetDown's. No inhibit: one keyed on ScrapeTargetDown would mute this rule while one
-      # node's cAdvisor is down and a selector break empties the other's.
-      # DECIDED: floor 20 pods, from measurement rather than intuition. The smallest vector, the
-      # cpu arm's, holds about 70, so a deploy draining pods cannot reach 20, while a broken
-      # selector lands at 0.
+      # The census of the cpu rule's cAdvisor vector, which holds only pods that carry a cpu
+      # limit. `or vector(0)` is the zero-series case: a vanished kubernetes-cadvisor job leaves
+      # the count() empty. `for: 10m` is no shorter than ScrapeTargetDown's. No inhibit: one keyed
+      # on ScrapeTargetDown would mute this rule while one node's cAdvisor is down and a selector
+      # break empties the other's.
+      # DECIDED: floor 20 pods, from measurement rather than intuition. The vector holds about 70,
+      # so a deploy draining pods cannot reach 20, while a broken selector lands at 0.
       - alert: CAdvisorCoverageShortfall
         expr: |
-          label_replace(
-            (count(sum by (namespace, pod) (increase(container_oom_events_total{container!="", container!="POD"}[1h]))) or vector(0)) < 20,
-            "arm", "oom", "", "")
-          or
-          label_replace(
-            (count(
-                sum by (namespace, pod) (rate(container_cpu_cfs_throttled_periods_total{container!="", container!="POD"}[15m]))
-              /
-                sum by (namespace, pod) (rate(container_cpu_cfs_periods_total{container!="", container!="POD"}[15m]))
-            ) or vector(0)) < 20,
-            "arm", "cpu", "", "")
+          (count(
+              sum by (namespace, pod) (rate(container_cpu_cfs_throttled_periods_total{container!="", container!="POD"}[15m]))
+            /
+              sum by (namespace, pod) (rate(container_cpu_cfs_periods_total{container!="", container!="POD"}[15m]))
+          ) or vector(0)) < 20
         for: 10m
         labels:
           severity: warning
           service: observability
         annotations:
           summary: >-
-            observability: cAdvisor covers {{ $value | printf "%.0f" }} pods for the {{ $labels.arm
-            }} check, under the floor of 20.
+            observability: cAdvisor covers {{ $value | printf "%.0f" }} pods for the cpu check,
+            under the floor of 20.
           description: >-
-            The {{ $labels.arm }} check reads a cAdvisor vector that holds
-            {{ $value | printf "%.0f" }} pods, not the usual 70 to 100. The kubernetes-cadvisor job
-            or a selector is broken, so the CPU rule reads green and the OOM rule misses a kill its
-            container survives. Read that job's targets.
+            The CPU rule reads a cAdvisor vector that holds {{ $value | printf "%.0f" }} pods, not
+            the usual 70 to 100. The kubernetes-cadvisor job or a selector is broken, so the CPU
+            rule reads green. Read that job's targets.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#cadvisorcoverageshortfall

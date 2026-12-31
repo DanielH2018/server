@@ -26,8 +26,11 @@ _RATE_LIMITED = re.compile(
     r"rate limit (?:already )?exceeded|secondary rate limit", re.IGNORECASE
 )
 _SECONDARY = re.compile(r"secondary rate limit", re.IGNORECASE)
-# gh prefixes a GraphQL error with "GraphQL:"; that quota resets apart from core's.
-_GRAPHQL = re.compile(r"\bGraphQL\b", re.IGNORECASE)
+# gh prefixes a GraphQL error with "GraphQL:", and `gh api graphql` prints one with no HTTP
+# status. That quota resets apart from core's.
+_GRAPHQL = re.compile(
+    r"\bGraphQL\b|\Agh: (?!.*\(HTTP \d+\))", re.IGNORECASE | re.DOTALL
+)
 
 # gh's stderr carries no `Retry-After`, so a secondary limit waits GitHub's documented minimum.
 SECONDARY_WAIT_S = 60

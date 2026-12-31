@@ -120,10 +120,7 @@ The last stages of
   (`k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_storage_class`,
   `k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_size`,
   `k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_retention`).
-- **The monitors that read from here:** the ruler's own rules and monitor-bridge's one
-  LogQL check, `maintainerr`
-  (`k8s/roles/monitor-bridge/files/checks/service.py:check_maintainerr`). A broken apply blinds
-  the LogQL check without paging. The host crons'
+- **The monitors that read from here:** the ruler's own rules. The host crons'
   `status=` lines land here too, as the local record of each verdict.
 - Flux applies this tag only after the traefik Kustomization is Ready
   (`scripts/renderer/renderer_lib/ordering.py:kustomization_edges`). The Loki Deployment is

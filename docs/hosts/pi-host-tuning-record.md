@@ -178,8 +178,7 @@ boot.
   after the reboot's slot opens misses it, and the kernel boots a week later.
 - `homelab-apt-autoremove` removes the unused kernels on Sunday at 02:00.
 
-Alertmanager mutes every daniel-pi0 alert from 06:00 until the `weekly-reboot` mute opens at 07:25. A
-fault that lasts still pages when that mute closes at 08:15. To install a kernel by hand, run
+Alertmanager does not mute the install, so a daniel-pi0 alert that fires during it posts. To install a kernel by hand, run
 `sudo systemctl start homelab-kernel-upgrade` on the Pi from a LAN session, then reboot. To pause the
 timer, run `sudo systemctl mask --now homelab-kernel-upgrade.timer`. To resume it, `unmask` it and
 then `start` it.
@@ -277,9 +276,8 @@ Step 4 of `hosts/bootstrap-host.sh` does this once, and it persists on a running
   bridges. fwupd's hourly refresh swap-thrashed the board, and firmware arrives through apt. One
   `appstream` refresh ran for 53 minutes on 2026-11-05.
 - **Masked:** `rsyslog.service`, because journald is the log of record, and `wpa_supplicant.service`,
-  because the Pi is wired. A mask survives a package update. `has_rsyslog: false` in
-  `hosts/daniel-pi0/vars.yml` keeps the `rsyslog-filter` component off the Pi. Flip it if you unmask
-  rsyslog.
+  because the Pi is wired. A mask survives a package update. `hosts/daniel-pi0/package.yml` lists no
+  `rsyslog-filter` component. Add it if you unmask rsyslog.
 - **Removed:** rsyslog's text logs.
 
 To purge `appstream` by hand on a Pi that is already up:

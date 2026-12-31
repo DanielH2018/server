@@ -1,12 +1,11 @@
 """The interpreter a host-package render runs on: the built tree's pin, installed on demand.
 
-The builder runs on its unit's `HOMELAB_PYTHON`, but the render of a commit runs on that
-commit's own `host_python_version`. The unit carrying a new pin ships in `homelab-daniel-box`,
-which only the render builds, so a render on the unit's pin deadlocks an interpreter cutover.
+The builder script runs on the host's /usr/bin/python3, but the render of a commit runs on that
+commit's own `host_python_version`. A pin carried by the builder's unit would ship in
+`homelab-daniel-box`, which only the render builds, and so deadlock an interpreter cutover.
 `host_package_builder.Builder.render` calls `render_python` before every render.
 """
 
-import os
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -47,16 +46,17 @@ def _pin(text: str, name: str) -> str | None:
     return None
 
 
-def render_python(tree: Path, fallback: str, uv: str, run: Callable[..., Any]) -> str:
-    """Install the interpreter `tree` pins, or `fallback` when it pins none, and return it.
+def render_python(tree: Path, uv: str, run: Callable[..., Any]) -> str:
+    """Install the interpreter `tree` pins and return it.
 
     Raises:
-        Failure: reason `build`, for a malformed pin or an install that exits non-zero.
+        Failure: reason `build`, for a missing or malformed pin, or an install that exits
+          non-zero.
     """
-    python = tree_python(tree) or fallback
-    # ExecStart= sets UV_PYTHON_DOWNLOADS=never for the whole run, which refuses an install.
-    env = {**os.environ, "UV_PYTHON_DOWNLOADS": "manual"}
-    proc = run([uv, "python", "install", "--no-bin", python], env=env, check=False)
+    python = tree_python(tree)
+    if python is None:
+        raise Failure("build", f"{PYTHON_PIN} pins no host_python_version")
+    proc = run([uv, "python", "install", "--no-bin", python], check=False)
     if proc.returncode != 0:
         raise Failure("build", f"uv python install {python} exited {proc.returncode}")
     return python

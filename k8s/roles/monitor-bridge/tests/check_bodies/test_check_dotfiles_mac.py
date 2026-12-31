@@ -78,14 +78,15 @@ def test_the_oldest_untested_landing_sets_the_wait(armed, hours, ok):
     assert ok or "2222222 Waiting" in result.msg
 
 
-def test_an_unreadable_github_is_held_for_an_hour_then_down(armed):
+def test_an_unreadable_github_is_down_and_says_why(armed):
     def refuse(url, headers):
         raise RuntimeError("HTTP 502")
 
     src = FakeSources(get_json_cached=refuse)
-    cycles = armed.DOTFILES_CI_UNREADABLE_CONSECUTIVE
-    verdicts = [mac.check_dotfiles_mac_test(armed, src, NOW)[0] for _ in range(cycles)]
-    assert verdicts == [True] * (cycles - 1) + [False]
+    result = CheckResult.of(mac.check_dotfiles_mac_test(armed, src, NOW))
+    assert not result.ok
+    assert "HTTP 502" in result.msg
+    assert result.details == ("CI runs unreadable",)
 
 
 def test_a_run_without_one_macos_job_is_unreadable_not_passed(armed):
