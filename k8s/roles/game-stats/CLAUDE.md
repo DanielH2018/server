@@ -80,7 +80,7 @@ game's `Store` subclasses it to declare its own `players` schema in `_init_game_
 write `load_state`/`write_state`. `run_cycle` (`k8s/roles/game-stats/files/stats_lib.py:run_cycle`)
 restores the in-memory state when a page's fold or save raises, so the retry folds the page
 once. `run` (`k8s/roles/game-stats/files/stats_lib.py:run`) is the entry point the game's `main()` reduces to, reading its
-tunables from a `RunConfig` (`k8s/roles/game-stats/files/stats_lib.py:RunConfig`) the game builds from its own env constants.
+tunables from a `RunConfig` (`k8s/roles/game-stats/files/stats_lib.py:RunConfig`) the game builds from its own constants.
 
 ### How it ships
 

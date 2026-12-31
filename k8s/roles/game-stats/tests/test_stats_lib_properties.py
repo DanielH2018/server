@@ -21,6 +21,6 @@ LOKI_MAX_QUERY_NS = 721 * 3600 * SECOND_NS
 def test_the_first_query_fits_loki_and_keeps_a_cursor_inside_the_window(now, age_ns):
     now_ns = now * SECOND_NS
     stored = now_ns - age_ns
-    cursor = stats_lib.initial_cursor(stored, False, float(now), BACKFILL_DAYS)
+    cursor = stats_lib.initial_cursor(stored, float(now), BACKFILL_DAYS)
     assert now_ns - cursor <= LOKI_MAX_QUERY_NS
     assert cursor == max(stored, now_ns - WINDOW_NS)
