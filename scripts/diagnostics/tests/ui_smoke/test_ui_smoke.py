@@ -450,10 +450,9 @@ def test_jupyter_api_reaches_jupyter_when_the_lab_sends_its_token_header(
 ):
     """An API call carrying JupyterLab's `Authorization: token` header gets past Authelia.
 
-    The lab's front end sends that header on every API call. A forward-auth endpoint that read
-    header credentials would refuse the unknown scheme with a 401 before Jupyter saw the
-    request, and the lab would render a blank page while its login page still passed the title
-    check. Jupyter itself answers a
+    The lab's front end sends that header on every API call. Authelia's forward-auth refuses
+    the unknown scheme with a 401 before Jupyter sees the request, and the lab renders a
+    blank page while its login page still passes the title check. Jupyter itself answers a
     token it does not know, or no credential at all, with a 403 whose body is JSON holding
     `message` and `reason`. Authelia's and Traefik's own 403s are plain text, so the body,
     not the status, shows the request reached Jupyter.
@@ -473,8 +472,8 @@ def test_jupyter_api_reaches_jupyter_when_the_lab_sends_its_token_header(
     status, body = answer["status"], answer["body"]
     assert status == 403, (
         f"jupyter: /api/kernelspecs answered {status}, expected Jupyter's own 403. A 401 is "
-        f"Authelia refusing the `Authorization: token` header, so its forward-auth endpoint "
-        f"reads that header again (server.endpoints.authz in authelia's configuration)."
+        f"Authelia refusing the `Authorization: token` header, so the route no longer "
+        f"deletes it before the `authelia` middleware (k8s/roles/jupyterlab/builder.py)."
     )
     try:
         refusal = json.loads(body)

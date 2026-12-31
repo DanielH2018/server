@@ -1,6 +1,6 @@
 """`k8s_lookups.k8s_lookup_map`: the k8s roles that `lookup()` another role's file.
 
-traefik embeds crowdsec's whitelist. The secret census reads this map.
+authelia and traefik embed crowdsec's allowlists. The secret census reads this map.
 
 Run: uv run pytest scripts/lib/tests/k8s/test_k8s_lookups.py
 """
@@ -13,9 +13,10 @@ CHECK_TABLE = "k8s/roles/monitor-bridge/files/check_table.py"
 
 def test_the_map_names_the_live_readers_and_no_unread_file():
     lookups = k8s_lookup_map(REPO)
-    assert lookups[
-        "k8s/roles/crowdsec/files/crowdsec-authenticated-app-whitelist.yaml"
-    ] == {"traefik"}
+    assert lookups["k8s/roles/crowdsec/files/crowdsec-whitelist.yaml"] == {
+        "authelia",
+        "traefik",
+    }
     assert CHECK_TABLE not in lookups
 
 

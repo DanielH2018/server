@@ -1,0 +1,9 @@
+# Redundant by design: the hub parser `crowdsecurity/whitelists` already exempts 10.0.0.0/8 and the
+# other RFC1918 ranges. This file keeps the exemption if that parser is not installed. Verify with:
+#   kubectl exec -n homelab deploy/crowdsec -- cscli parsers list | grep whitelists
+name: local/home-whitelist
+description: "Whitelist home network"
+whitelist:
+  reason: "Home LAN"
+  cidr:
+    - "10.0.0.0/24"

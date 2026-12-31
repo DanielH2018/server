@@ -18,6 +18,7 @@ WRITABLE_PATHS = MappingProxyType(
     {
         "crowdsec": ("crowdsec", CROWDSEC_WRITABLE_PATHS),
         "traefik": ("crowdsec-agent", CROWDSEC_WRITABLE_PATHS),
+        "authelia": ("crowdsec-agent", CROWDSEC_WRITABLE_PATHS),
         # /run: the image's own is node-owned, and s6's preinit exits 111 when it cannot chown
         # it. A root-owned emptyDir leaves nothing to chown.
         "karakeep": (

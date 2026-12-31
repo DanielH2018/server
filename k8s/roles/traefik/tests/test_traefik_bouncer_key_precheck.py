@@ -66,10 +66,10 @@ def test_an_accepted_key_passes_and_is_sent_as_a_head():
     assert request.get_header("X-api-key") == "k3y"
 
 
-def test_a_rejected_key_fails_naming_the_restart(capsys):
-    """A 403 is a key no bouncer row holds, and the failure names the fix."""
+def test_a_rejected_key_fails_naming_the_prune_to_wait_for(capsys):
+    """A 403 is the LAPI holding another key's hash, and the failure names the fix."""
     assert precheck.main([], ENV, _opener(403, [])) == 1
-    assert "restart it if it did not" in capsys.readouterr().err
+    assert "wait for the hourly bouncer prune" in capsys.readouterr().err
 
 
 def test_a_connect_with_no_answer_fails():
@@ -87,7 +87,7 @@ def _render_copy(tree: Path, rotate: str | None = None) -> dict[str, dict[str, s
     def edit(role: Path) -> None:
         # The pod runs crowdsec's image, whose tag hashes the Dockerfile and its inputs, and the
         # traefik-crowdsec Secret embeds crowdsec's whitelists.
-        for part in ("templates", "files"):
+        for part in ("defaults", "templates", "files"):
             shutil.copytree(
                 K8S_ROLES / "crowdsec" / part, role.parent / "crowdsec" / part
             )

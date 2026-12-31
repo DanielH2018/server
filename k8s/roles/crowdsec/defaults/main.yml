@@ -1,12 +1,13 @@
 ---
-# The log-parsing agent lives next to the log, as a sidecar in the traefik pod.
+# Log-parsing agents live next to the logs, as sidecars in the traefik and authelia pods.
 
 # crowdsec_k8s_sidecar_agents / crowdsec_k8s_lapi_port / crowdsec_k8s_appsec_port live in
 # k8s/vars.yml — the app pods' sidecars and traefik's bouncer middleware consume them too, and
 # role defaults are invisible across roles.
 
-# The engine and the traefik sidecar run this one image: upstream's, with the rules baked in, so a
-# start needs no internet. traefik names it through its `image_builder_uses`.
+# The engine and the traefik and authelia sidecars run this one image: upstream's,
+# with the rules baked in, so a start needs no internet. The other two roles name it through their
+# `image_builder_uses`.
 image_builder_builds:
   - image_builder_name: crowdsec
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
@@ -27,7 +28,7 @@ k8s_claims:
 # tests/services/crowdsec/test_crowdsec_image_bakes_every_rule.py holds each reader's list inside
 # this one, because an offline container exits on a collection the image lacks.
 crowdsec_k8s_collections: >-
-  crowdsecurity/linux crowdsecurity/traefik crowdsecurity/http-cve
+  crowdsecurity/linux crowdsecurity/traefik LePresidente/authelia crowdsecurity/http-cve
   crowdsecurity/whitelist-good-actors crowdsecurity/appsec-virtual-patching
   crowdsecurity/appsec-generic-rules
 
@@ -38,7 +39,7 @@ crowdsec_k8s_baked_parsers: crowdsecurity/jellyfin-whitelist
 # the lapi-register initContainer.
 crowdsec_k8s_engine_machine: engine-local
 
-# The budget of `crowdsec-prepull`. It covers the engine pod's images down to 1.0 MB/s.
+# The budget of `crowdsec-prepull`. It covers the engine pod's three images down to 1.0 MB/s.
 flux_prepull_timeout: 600s
 
 # The /64 is visible only on daniel-box's host network, so the crowdsec-home-ips CronJob runs there

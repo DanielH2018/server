@@ -1,7 +1,9 @@
 """The crowdsec-jobs sidecar's scheduler, and the pod layout it runs from.
 
-`files/crowdsec_jobs.py` runs the bouncer prune and the home allowlist in the crowdsec pod, each
-on its schedule. The first tests drive its schedule and its verdict handling with stubs. The last ones read the rendered Deployment and
+`files/crowdsec_jobs.py` runs the remote allowlist, the AppSec verify and the bouncer prune in
+the crowdsec pod since H2.4b, and the home allowlist since H2.4c, on the schedules their host
+crons had. The first tests drive its
+schedule and its verdict handling with stubs. The last ones read the rendered Deployment and
 ConfigMap, build the sidecar's `/jobs` directory exactly as the kubelet mounts it, and run every
 module from it, so a module the ConfigMap stops carrying fails here rather than in the pod.
 
@@ -15,11 +17,13 @@ import pytest
 from _jobs_layout import crowdsec_pod, jobs_configmaps, write_jobs_dir
 from _k8s_render import render_role_template
 from lib import check_exporter, yaml_fast
-from lib.json_types import as_object_list
+from lib.json_types import as_object, as_object_list
 
+import appsec_verify
 import bouncer_prune
 import crowdsec_jobs as cj
 import home_allowlist
+import remote_allowlist
 
 JOBS = {job.tag: job for job in cj.JOBS}
 
@@ -28,11 +32,10 @@ def _minutes(tag: str) -> list[int]:
     return [minute for minute in range(60) if cj.due(JOBS[tag], minute)]
 
 
-def test_the_home_allowlist_runs_two_minutes_after_each_discovery_slot(cronjob):
-    # The CronJob writes at minutes 0, 5, ...; the kubelet refreshes the mounted ConfigMap about
-    # once a minute, so the job reads two minutes later.
+def test_the_home_allowlist_runs_a_minute_after_each_discovery_slot(cronjob):
+    # The CronJob writes at minutes 0, 5, ...; the job reads one minute later.
     period = int(cronjob["spec"]["schedule"].split()[0].removeprefix("*/"))
-    assert _minutes("crowdsec-home-allowlist") == list(range(2, 60, period))
+    assert _minutes("crowdsec-home-allowlist") == list(range(1, 60, period))
 
 
 def test_a_job_that_hangs_twice_reports_inside_its_deadline():
@@ -73,50 +76,50 @@ def _run(job_tag, *codes, stdout="", raises=None):
 
 def test_a_clean_run_prints_up_with_its_last_line_and_exports_success():
     rc, printed, exported, _ = _run(
-        "crowdsec-home-allowlist", 0, stdout="noise\nhome IPs unchanged\n"
+        "crowdsec-remote-allowlist", 0, stdout="noise\nremote-ips: 2 live\n"
     )
     assert rc == 0
-    assert printed == ["crowdsec-home-allowlist: status=up home IPs unchanged"]
-    assert exported == [("crowdsec-home-allowlist", True)]
+    assert printed == ["crowdsec-remote-allowlist: status=up remote-ips: 2 live"]
+    assert exported == [("crowdsec-remote-allowlist", True)]
 
 
 def test_a_failed_run_prints_down_and_logs_the_lines_above_its_summary():
     rc, printed, exported, _ = _run(
-        "crowdsec-home-allowlist",
+        "crowdsec-appsec-verify",
         1,
         1,
-        stdout="Traceback line\nIPv6: 2 distinct global /64s\n",
+        stdout="Traceback line\nno enabled appsec-configs\n",
     )
     assert rc == 1
     assert printed == [
-        "crowdsec-home-allowlist: Traceback line",
-        "crowdsec-home-allowlist: running again in 30s, "
-        "first run: IPv6: 2 distinct global /64s",
-        "crowdsec-home-allowlist: Traceback line",
-        "crowdsec-home-allowlist: status=down IPv6: 2 distinct global /64s",
+        "crowdsec-appsec-verify: Traceback line",
+        "crowdsec-appsec-verify: running again in 30s, "
+        "first run: no enabled appsec-configs",
+        "crowdsec-appsec-verify: Traceback line",
+        "crowdsec-appsec-verify: status=down no enabled appsec-configs",
     ]
-    assert exported == [("crowdsec-home-allowlist", False)]
+    assert exported == [("crowdsec-appsec-verify", False)]
 
 
 def test_one_failed_run_exports_no_failure():
-    rc, _, exported, slept = _run("crowdsec-home-allowlist", 1, 0, stdout="x\n")
+    rc, _, exported, slept = _run("crowdsec-appsec-verify", 1, 0, stdout="x\n")
     assert (rc, exported, slept) == (
         0,
-        [("crowdsec-home-allowlist", True)],
+        [("crowdsec-appsec-verify", True)],
         [cj.RECHECK_S],
     )
 
 
 def test_a_run_past_its_timeout_is_down():
     _, printed, exported, _ = _run(
-        "crowdsec-home-allowlist",
+        "crowdsec-remote-allowlist",
         raises=subprocess.TimeoutExpired(cmd="x", timeout=1),
     )
     assert printed[-1] == (
-        "crowdsec-home-allowlist: status=down "
-        "home_allowlist.py killed after its 180s timeout"
+        "crowdsec-remote-allowlist: status=down "
+        "remote_allowlist.py killed after its 180s timeout"
     )
-    assert exported == [("crowdsec-home-allowlist", False)]
+    assert exported == [("crowdsec-remote-allowlist", False)]
 
 
 def test_a_failed_call_in_a_job_names_its_verb_and_never_the_address(
@@ -129,15 +132,15 @@ def test_a_failed_call_in_a_job_names_its_verb_and_never_the_address(
                 "/tools/cscli",
                 "allowlists",
                 "add",
-                "home-ips",
+                "remote-ips",
                 "203.0.113.9",
-                "-d",
-                "home",
+                "-e",
+                "168h",
             ],
             stderr="level=info msg=starting\nlevel=fatal msg=database is locked\n",
         )
 
-    monkeypatch.setattr(sys, "argv", ["home_allowlist.py"])
+    monkeypatch.setattr(sys, "argv", ["remote_allowlist.py"])
     with pytest.raises(SystemExit) as exited:
         cj.entrypoint(main, __doc__)
     assert exited.value.code == 1
@@ -161,22 +164,20 @@ def test_a_job_still_running_at_its_next_slot_is_skipped():
         started.append(job.tag)
         return _Alive(True)
 
-    running: dict[str, cj.Running] = {"crowdsec-home-allowlist": _Alive(True)}
-    # Minute 17 is a slot of both jobs.
-    cj.tick(17, running, start=start, out=printed.append)
-    assert started == ["crowdsec-bouncer-prune"]
+    running: dict[str, cj.Running] = {"crowdsec-remote-allowlist": _Alive(True)}
+    cj.tick(0, running, start=start, out=printed.append)
+    assert started == ["crowdsec-appsec-verify"]
     assert printed == [
-        "crowdsec-home-allowlist: skipped minute 17, the previous run is still going"
+        "crowdsec-remote-allowlist: skipped minute 00, the previous run is still going"
     ]
-    running["crowdsec-home-allowlist"] = _Alive(False)
-    cj.tick(22, running, start=start)
-    assert started == ["crowdsec-bouncer-prune", "crowdsec-home-allowlist"]
+    running["crowdsec-remote-allowlist"] = _Alive(False)
+    cj.tick(5, running, start=start)
+    assert started == ["crowdsec-appsec-verify", "crowdsec-remote-allowlist"]
 
 
 def test_no_job_starts_in_the_startup_grace():
-    # The clock starts at 13:00:30 UTC and wakes 1 ms early once, which sleeps again. The slot at
-    # 13:02 falls inside the grace.
-    now = [1792303230.0]
+    # The clock starts at 12:59:30 UTC and wakes 1 ms early once, which sleeps again.
+    now = [1792303170.0]
     wakes = iter([-0.001])
 
     def sleep(seconds):
@@ -189,13 +190,16 @@ def test_no_job_starts_in_the_startup_grace():
         return _Alive(False)
 
     cj.main(clock=lambda: now[0], sleep=sleep, start=start, minutes=7)
-    assert started == [("crowdsec-home-allowlist", 7)]
+    assert started == [
+        ("crowdsec-remote-allowlist", 5),
+        ("crowdsec-home-allowlist", 6),
+    ]
 
 
 def test_a_late_wake_still_runs_the_minute_it_slept_to():
-    # From 13:06:30 the sleep to 13:07 overshoots by 61 s and wakes at 13:08:01; the clock reads
-    # minute 8, but the boundary slept to is minute 7.
-    now = [1792328790.0]
+    # From 13:04:30 the sleep to 13:05 overshoots by 61 s and wakes at 13:06:01; the clock reads
+    # minute 6, but the boundary slept to is minute 5.
+    now = [1792328670.0]
     wakes = iter([61.0])
 
     def sleep(seconds):
@@ -208,7 +212,7 @@ def test_a_late_wake_still_runs_the_minute_it_slept_to():
         return _Alive(False)
 
     cj.main(clock=lambda: now[0], sleep=sleep, start=start, minutes=2, grace_s=0)
-    assert started == ["crowdsec-home-allowlist"]
+    assert started == ["crowdsec-remote-allowlist"]
 
 
 @pytest.fixture(scope="module")
@@ -242,7 +246,14 @@ def test_the_sidecar_runs_the_scheduler_from_the_configmap_with_the_tools_the_mo
         for c in pod["initContainers"]
         if c["name"].startswith("jobs-")
     }
-    for path in (bouncer_prune.CSCLI, home_allowlist.CSCLI):
+    for path in (
+        appsec_verify.CSCLI,
+        bouncer_prune.CSCLI,
+        remote_allowlist.CSCLI,
+        remote_allowlist.KUBECTL,
+        home_allowlist.CSCLI,
+        home_allowlist.KUBECTL,
+    ):
         assert copies[path] == mounts["/tools"]
     # The engine's config and database, which cscli reads in the sidecar as in the engine.
     [engine] = [c for c in pod["containers"] if c["name"] == "crowdsec"]
@@ -264,24 +275,40 @@ def test_the_engines_trace_link_resolves_to_a_writable_directory_in_the_sidecar(
     assert "emptyDir" in volumes[mount["name"]]
 
 
-def test_the_pod_holds_no_kubernetes_token(pod):
+def test_only_the_sidecar_holds_the_service_account_token(pod):
+    # The Role reads every homelab pod's log, so the token must not reach the engine container,
+    # which parses attacker-controlled requests.
+    assert pod["serviceAccountName"] == "crowdsec-jobs"
     assert pod["automountServiceAccountToken"] is False
-    assert pod["serviceAccountName"] == "default"
-    assert not [v for v in pod["volumes"] if "serviceAccountToken" in str(v)]
-
-
-def test_the_home_allowlist_reads_the_configmap_the_cronjob_writes(pod, cronjob):
-    [sidecar] = [c for c in pod["containers"] if c["name"] == "crowdsec-jobs"]
-    volumes = {v["name"]: v for v in pod["volumes"]}
-    mounted = volumes[_mounts(sidecar)[str(home_allowlist.LOOKUP_DIR)]]
-    [discovery] = cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"][
-        "containers"
+    [token] = [v for v in pod["volumes"] if v["name"] == "crowdsec-jobs-token"]
+    assert any("serviceAccountToken" in src for src in token["projected"]["sources"])
+    holders = [
+        c["name"]
+        for c in pod["containers"] + pod["initContainers"]
+        if "crowdsec-jobs-token" in _mounts(c).values()
     ]
-    env = {e["name"]: e.get("value") for e in discovery["env"]}
-    assert mounted["configMap"]["name"] == env["HOME_IPS_CONFIGMAP"]
-    assert {e["name"]: e.get("value") for e in sidecar["env"]}[
-        "PYTHONUNBUFFERED"
-    ] == "1"
+    assert holders == ["crowdsec-jobs"]
+
+
+def test_the_kubeconfig_names_the_paths_the_sidecar_mounts(pod):
+    kubeconfig: dict = as_object(
+        yaml_fast.safe_load(jobs_configmaps()["crowdsec-jobs"]["kubeconfig"]),
+        "crowdsec-jobs kubeconfig",
+    )
+    [sidecar] = [c for c in pod["containers"] if c["name"] == "crowdsec-jobs"]
+    env = {e["name"]: e.get("value") for e in sidecar["env"]}
+    mounts = _mounts(sidecar)
+    # KUBECONFIG names the file the ConfigMap mount carries.
+    assert env["KUBECONFIG"] == "/jobs/kubeconfig"
+    assert mounts["/jobs"] == "crowdsec-jobs-code"
+    token_dir = next(
+        path for path, name in mounts.items() if name == "crowdsec-jobs-token"
+    )
+    [user] = kubeconfig["users"]
+    [cluster] = kubeconfig["clusters"]
+    assert user["user"]["tokenFile"] == f"{token_dir}/token"
+    assert cluster["cluster"]["certificate-authority"] == f"{token_dir}/ca.crt"
+    assert env["PYTHONUNBUFFERED"] == "1"
 
 
 def test_every_module_imports_from_the_pods_mounted_layout(tmp_path):
