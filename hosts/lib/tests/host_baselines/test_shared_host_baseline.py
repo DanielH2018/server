@@ -223,6 +223,10 @@ def test_every_host_holds_an_unwanted_unit_stopped_by_a_false_condition(
     assert manifest["units"][unit] == {}
 
 
+def test_every_host_switches_cloud_init_off_after_its_first_start(package):
+    assert "/etc/cloud/cloud-init.disabled" in package.files
+
+
 @pytest.mark.parametrize("tool", HOMELAB_TOOLS)
 def test_the_cluster_hosts_put_each_homelab_tool_on_path(hostname, package, tool):
     if hostname not in CLUSTER_HOSTS:

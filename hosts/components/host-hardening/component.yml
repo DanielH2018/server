@@ -28,6 +28,11 @@
 # lxd-installer.socket installs the LXD snap as root for any member of the lxd group, which the
 # sys user is. LXD is not installed, so its drop-in, like apport's, keeps the socket from starting.
 #
+# cloud-init sets a host up at its first start, which comes before the host package is installed.
+# The empty /etc/cloud/cloud-init.disabled keeps it from running at any later start. daniel-box's
+# installer wrote a file at that path, and the package takes it over. Removing the entry removes
+# the file, so cloud-init runs again at the next start, on daniel-box too.
+#
 # unattended-upgrades is a Depends here. Its origin policy is the `unattended-upgrades`
 # component's. 53homelab-keep-conffiles sets `--force-confold` for every apt run on the host.
 # Without a force-conf option, unattended-upgrade skips any package whose conffile would prompt,
@@ -51,6 +56,7 @@ files:
   - {src: templates/lxd-installer-dropin.conf, dst: /usr/lib/systemd/system/lxd-installer.socket.d/50-homelab.conf}
   - {src: tmpfiles.d/homelab-hardening.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-hardening.conf}
   - {src: templates/53homelab-keep-conffiles, dst: /etc/apt/apt.conf.d/53homelab-keep-conffiles}
+  - {src: templates/cloud-init.disabled, dst: /etc/cloud/cloud-init.disabled}
   - {src: templates/i915.conf, dst: /etc/modprobe.d/i915.conf, when: has_igpu}
 lines:
   - {path: /etc/issue, line: "WARNING: Unauthorized access to this system is prohibited.", regexp: '^(Ubuntu |WARNING: Unauthorized access)'}
