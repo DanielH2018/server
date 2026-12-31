@@ -62,10 +62,8 @@ own memory ceiling ([below](#the-weekly-upgrade)).
 ## Logs in RAM
 
 Log2Ram mounts `/var/log` as a tmpfs, which is RAM, to spare the SD card. It copies it to
-`/var/hdd.log` on the card at 23:55 each day and before each weekly upgrade. `pi-tuning` declares
-these values:
-
---8<-- "assets/generated/fragments/pi-log2ram.md"
+`/var/hdd.log` on the card at 23:55 each day and before each weekly upgrade.
+`hosts/components/pi-tuning/component.yml` sets `SIZE` and the other `/etc/log2ram.conf` values.
 
 A rebuilt Pi moves `/var/log` to RAM at its first reboot after `hosts/bootstrap-host.sh` installs the
 package.
@@ -219,7 +217,8 @@ repeats the table on any host with a systemd user manager.
 Each apt timer runs at one quiet time, up to 10 minutes late. Ubuntu's default fires the update
 twice a day at any hour, and each run is a burst this host cannot spare.
 
---8<-- "assets/generated/fragments/pi-apt-timers.md"
+The drop-ins `apt-daily-quiet-hour.conf` and `apt-daily-upgrade-quiet-hour.conf` in
+`hosts/components/pi-tuning/templates/` set the two times.
 
 Separately, `homelab-updater` installs the homelab packages whenever a new version is published.
 

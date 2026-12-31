@@ -121,6 +121,9 @@ needs, decides which one.
     admit callers to. sonarr's, radarr's, prowlarr's and qbittorrent's caller lists
     are `netpol_from` on their entries, with `netpol_role_owned: true`.
 
+An outgoing rule is not in this role. The app's own builder writes it with
+`scripts/renderer/builders/edge.py:egress`.
+
 **A policy change and the workload change it fences can land in one PR.** Flux applies
 `netpol-baseline` after every other tag (`K8S_APPLIES_LAST`), so the workload rolls before
 its policy changes. `docs/adr/background/networkpolicy-slice-answers.md` records why that

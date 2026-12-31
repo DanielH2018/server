@@ -32,8 +32,8 @@ name. `r2_backup_claims` and `no_backup_claims` do the same for the other two ti
 
 --8<-- "assets/generated/fragments/longhorn-volume-shards.md"
 
-The table lists the volumes the three tier lists name. Every other volume sits on
-`longhorn-nobackup`. The [services page](../../reference/services.md) carries the backup tier of
+A volume with tier *None* has no backup. `media-data` is not in the table, because it is a directory on
+daniel-box's disk and not a Longhorn volume. It has no backup either. The [services page](../../reference/services.md) carries the backup tier of
 each service.
 
 `k3s_longhorn_backup_armed` and `k3s_longhorn_r2_armed` in
@@ -430,41 +430,6 @@ fails the row for one cycle only, and the next cycle probes again.
 - **It does not read the rule's prefix list.** A rule widened over `longhorn/` passes the row,
   and `r2_usage` notices it only once Longhorn's retried prunes have spent the month's
   operations.
-
-### Step 4: remove the test's scratch objects
-
-The 2026-11-21 test under *Why it works this way* left scratch objects. The cluster holds no `lock-spike` volume or backup
-target. The first three commands can run at any time:
-
-```bash
-sudo k3s kubectl -n longhorn-system delete volumes.longhorn.io lock-spike
-```
-
-```bash
-sudo k3s kubectl -n longhorn-system delete backuptarget lock-spike
-```
-
-```bash
-sudo k3s kubectl -n longhorn-system delete secret lock-spike-b2
-```
-
-After the locks expire, empty the bucket, then delete its key and the bucket. B2 refuses to
-delete a bucket that holds any version, and refuses to delete a locked version:
-
-```bash
-b2 rm -r --versions b2://lock-spike-45841c6d
-```
-
-```bash
-b2 key delete "$(b2 key list | awk '$2 == "lock-spike" {print $1}')"
-```
-
-```bash
-b2 bucket delete lock-spike-45841c6d
-```
-
-If the key deletion prints a usage error, `b2 key list` has no `lock-spike` row, so the key is
-already gone.
 
 ## Moving `livesync-data` onto the weekly tier
 

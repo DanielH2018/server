@@ -117,7 +117,7 @@ that pin.
 **A broken builder package.** The builder builds `homelab-daniel-box`, which carries the builder.
 When a new version fails to build, the builder publishes nothing, the host keeps the installed
 version, and the failure pages once. When a new version builds and installs but breaks the builder,
-nothing new publishes either. The way out is `docs/recovery/break-glass.md` item 9: put daniel-box
+nothing new publishes either. The way out is `docs/deploy/host-packages.md`, *When the builder's own package is broken*: put daniel-box
 back on the previous version with `homelab-updater.timer` masked, or build one package by hand.
 
 The component reads two values other roles own. `ci_required_contexts` and `ci_ancestor_walk_max`

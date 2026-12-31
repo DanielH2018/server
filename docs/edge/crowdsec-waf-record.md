@@ -5,8 +5,29 @@ addresses to ban, and inspects requests for attacks (AppSec). A Traefik plugin, 
 engine and refuses banned addresses. One agent runs beside Traefik and one beside Authelia, in the
 same pod, and each reads that app's log.
 
-`k8s/roles/crowdsec/CLAUDE.md` holds the rules for editing the role, the jobs that run beside the
-engine, and how to lift a ban.
+`k8s/roles/crowdsec/CLAUDE.md` holds the rules for editing the role and the jobs that run beside the
+engine.
+
+## Locked out
+
+Every page answers `403 Forbidden`. Open one app by its `.local` name to tell the causes apart, for
+example <span class="fqdn" data-host="homepage.local">homepage.local.&lt;domain&gt;</span>.
+
+**The `.local` name opens.** CrowdSec has banned your public address. Use the `.local` names until the
+ban ends, which takes 4 hours. To lift it at once:
+
+1. Read the banned address on the Grafana board *CrowdSec bans*.
+1. Run this on daniel-box, with that address:
+
+    ```bash
+    sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli decisions delete --ip <ip>
+    ```
+
+1. Wait one minute, then open the page again.
+
+**The `.local` name answers 403 too.** CrowdSec is down. Traefik refuses every page after about an hour
+without an answer from it, so no web page helps. Connect with SSH and follow
+[`CrowdSecDown`](../monitoring/alerting/alert-runbooks.md#crowdsecdown).
 
 ## How CrowdSec starts without the internet
 

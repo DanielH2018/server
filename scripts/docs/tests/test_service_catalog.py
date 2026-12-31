@@ -36,7 +36,7 @@ def test_auth_tier_gated_exempt_and_unrouted(tmp_path):
     rows = service_catalog.build_rows(**catalog_args(paths))
     by_name = {r.name: r for r in rows}
     assert by_name["shell"].auth_tier == "Authelia two_factor"
-    assert by_name["jellyfin"].auth_tier == "none (public/no-auth)"
+    assert by_name["jellyfin"].auth_tier == "no Authelia: apps cannot pass SSO"
     assert by_name["mystery"].auth_tier == "none (no route)"
 
 

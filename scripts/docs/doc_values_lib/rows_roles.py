@@ -8,7 +8,6 @@ from docs.doc_values_lib.readers import (
     cardinal,
     constant,
     count,
-    dependents,
     key,
     match,
     metrics_port,
@@ -110,11 +109,6 @@ VALUES = rows(
                 _role("nut-exporter", "CLAUDE.md"),
                 r"`network_ups_tools_\*` on `:(\d+)`",
                 metrics_port("nut-exporter"),
-            ),
-            (
-                _role("media-volume", "CLAUDE.md"),
-                r"the volume (\w+) media-stack roles mount",
-                dependents("media-volume"),
             ),
             (
                 _role("docs", "CLAUDE.md"),

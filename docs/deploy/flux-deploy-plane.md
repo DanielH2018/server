@@ -1509,7 +1509,7 @@ A flux-owned service retires through its own render, in this order:
 1. **Delete the claim by hand (operator-only).** Prune never deletes a claim labelled
    `kustomize.toolkit.fluxcd.io/prune: disabled`, so the claim and its Longhorn volume
    outlive the retirement. Once the retiring PR is on master, and only when the data is no
-   longer wanted, the operator deletes the claim with `kubectl delete pvc -n <namespace> <claim>`.
+   longer wanted, the operator deletes the claim with `sudo k3s kubectl delete pvc -n <namespace> <claim>`.
    The agent's ServiceAccount cannot run that write. A `longhorn`-class claim that the entry
    listed in `no_backup_claims` leaves the no-backup list with the entry. `longhorn-reconcile`
    then moves its volume to the `default` group, and `daily-backup` backs up that volume even

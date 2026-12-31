@@ -2,82 +2,14 @@
 
 The k3s nodes run backup and health checks outside the cluster's workloads, and daniel-box's host
 package ships most of them in the `k3s-host-checks` and `k3s-server` components. This page covers
-the restore drill, the checks on the backups, where k3s logs, and how the nodes keep their network.
+the checks on the backups, where k3s logs, and how the nodes keep their network.
 `hosts/components/k3s-host-checks/CLAUDE.md` holds the editing rules.
 
-## The restore drill's waivers and its retry bound
+## The daily restore test
 
-The drill restores the newest backup of one eligible volume into a new volume, mounts it in a
-throwaway pod, checks the data is real, and tears everything down. It is the CronJob
-`longhorn-restore-drill` in `homelab` (`k8s/roles/longhorn-restore-drill/`), and it runs twice a
-day, at 12:10 and 14:10 UTC, after that day's backup jobs.
-
-### Running it by hand
-
-A hand run is **operator-only**, because the agent's kubeconfig cannot create a Job. Run it outside
-the 12:10 and 14:10 UTC slots, and after the 04:30 UTC weekly backup, because a restore from B2
-spends the download cap that backup needs. A plain run creates a Job from the CronJob:
-
-```bash
-sudo k3s kubectl -n homelab create job --from=cronjob/longhorn-restore-drill longhorn-restore-drill-manual-1
-```
-
-A pinned run drills one volume without disturbing the rotation. It sets `RESTORE_DRILL_PIN` in the
-container, which `create job` cannot do. Render the Job with `--dry-run=client -o json`, add the
-variable with `jq`, and create it:
-
-```bash
-kubectl -n homelab create job --from=cronjob/longhorn-restore-drill longhorn-restore-drill-pin-1 \
-  --dry-run=client -o json \
-  | jq '.spec.template.spec.containers[0].env += [{"name":"RESTORE_DRILL_PIN","value":"<pvc>"}]' \
-  | sudo k3s kubectl create -f -
-```
-
-A pinned run stamps `success.<pvc>` but not `last-success`, so it proves the volume without hiding
-a dead schedule from the freshness check. A plain run stamps both, like a scheduled run. To clear a
-stale `last-success` before a Longhorn upgrade, use the plain form. A hand run leaves the published
-candidate list whole, so the coverage check's window keeps its size. A pinned run ignores the B2
-budget, and the scheduled runs later that UTC day count it. Do not backdate an `attempts.<pvc>` key to
-steer the rotation. Read the result in the pod log, with
-`probe.py loki-query '{container="longhorn-restore-drill"}'`.
-
-### How it chooses a volume
-
-- A volume is eligible by its `recurring-job-group.longhorn.io/*` label. The `no-backup` group is
-  excluded by name.
-- The drill takes the volume least recently **attempted**, not least recently succeeded, so one
-  broken volume cannot starve the rest.
-- After the UTC day's first restore from B2, a run takes only a volume that is on R2 or that fits
-  what is left of `k3s_longhorn_restore_drill_b2_daily_budget_bytes`. The day's first B2 restore
-  may be larger than the budget.
-- **A failed attempt is retried on the next run, once per failure.** A failed restore from B2 waits
-  for the next UTC day, because B2's daily cap may be what failed it. The `retries.<pvc>` key bounds
-  it: a volume that fails its retry waits for its own turn. `LonghornRestoreTestFailed` pages that
-  volume. It reads the `failing.<pvc>` key, the first retry since the volume's last pass.
-
-### A volume that is allowed to be empty
-
-The name goes in `k3s_longhorn_restore_drill_empty_ok_pvcs`, in
-`k8s/roles/longhorn-restore-drill/defaults/main.yml`. The drill then waives its two content
-assertions for that volume, and checks everything else. The waiver holds only while the source
-volume's `status.actualSize` stays under
-`k3s_longhorn_restore_drill_empty_ok_max_actual_bytes`, in the same file. Over that ceiling the
-drill withholds the waiver, so a volume that has filled up passes or fails on the ordinary
-assertions. Without the ceiling, an empty restore of a filled volume would count as proven.
-
-### Where the drill keeps its state
-
-The state is the ConfigMap `longhorn-restore-drill-stamps`. The script reads it once per run and
-writes each stamp with a merge `patch`, as the `longhorn-restore-drill` ServiceAccount, whose Role
-grants `get` and `patch` on that one ConfigMap. The key table is in
-`docs/recovery/longhorn-disaster-recovery.md`.
-
-- A missing ConfigMap fails the run with `stamp ConfigMap absent`. A failed patch fails it before
-  the restore starts.
-- At the Job's deadline, the script catches the kubelet's SIGTERM and removes the restored
-  Volume, PV, PVC and the probe pod. After a SIGKILL those objects stay, and the next run sweeps them.
-- The `mktemp` template ends in `XXXXXX`, because `alpine/k8s` ships busybox, whose `mktemp`
-  rejects a suffix.
+[Assurance gap](../recovery/longhorn-disaster-recovery.md#assurance-gap-known-narrowing) says what the test
+proves, and [Running the restore test by hand](../recovery/longhorn-disaster-recovery.md#running-the-restore-test-by-hand)
+has the commands.
 
 ## What checks the backups and the trim
 

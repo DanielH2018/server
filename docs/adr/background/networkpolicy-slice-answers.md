@@ -57,9 +57,8 @@ port before the policy sees the packet. A policy that named Traefik's Service po
 denied every in-cluster caller, while the same route answered 200 from the LAN. Check `targetPort`
 for every service you fence.
 
-<!-- Generated from traefik_k8s_http_port and traefik_k8s_https_port in the traefik role's
-     defaults; edit those. -->
---8<-- "assets/generated/fragments/traefik-ports.md"
+`k8s/roles/traefik/defaults/main.yml` sets Traefik's pod ports, as `traefik_k8s_http_port` and
+`traefik_k8s_https_port`.
 
 A wrong port on a verify Job row that expects a refusal passes. Nothing listens there, so the
 connection fails as if the fence worked.

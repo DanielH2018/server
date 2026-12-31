@@ -279,9 +279,7 @@ The database lives at `/var/lib/aide/aide.db`. The first run (`aideinit`) takes 
 config changes directly from the kernel, bypassing userspace logging. It watches identity files,
 SSH config, and sudoers.
 
-**Watched paths and their keys:**
-
---8<-- "assets/generated/fragments/auditd-watches.md"
+`hosts/components/host-hardening/templates/hardening.rules` lists each watched path and its key.
 
 **Check for findings:**
 

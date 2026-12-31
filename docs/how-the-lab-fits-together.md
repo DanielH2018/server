@@ -55,9 +55,10 @@ settings, scheduled jobs and system services, and a file that leaves the package
 ## Where the data lives
 
 Longhorn keeps each volume on two machines at once, so one can stop without losing it. The volumes
-that would hurt most to lose, such as the password vault and Home Assistant, are copied to
+that would hurt most to lose, such as the login service's data and Home Assistant, are copied to
 Cloudflare R2 each day. Others that cannot be rebuilt are copied to Backblaze B2 each week. About
-half of all volumes can be rebuilt and have no backup.
+half of all volumes can be rebuilt and have no backup. The films, series and music are on one disk in
+daniel-box, with no second copy and no backup.
 [Longhorn Backup Tiers](adr/background/longhorn-backup-tiering.md) says which volume gets which, and
 [Longhorn Disaster Recovery](recovery/longhorn-disaster-recovery.md) says how to restore.
 
