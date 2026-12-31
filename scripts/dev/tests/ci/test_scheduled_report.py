@@ -14,14 +14,12 @@ from dev.findings_lib.issue_model import (
 from dev.scheduled_report import (
     REPORTS,
     WORKFLOWS,
-    STALE_TABLES_TITLE,
     added_at,
     allowance,
     cron_period,
     has_stopped,
     report,
     watch_schedules,
-    watch_tables,
 )
 
 REPO = "o/r"
@@ -202,51 +200,3 @@ def test_a_shallow_clone_gives_no_added_time_and_reads_as_stopped(tmp_path):
     added = added_at(WORKFLOW_FILES[0], shallow)
     assert added is None
     assert has_stopped(timedelta(days=30), None, added, NOW)
-
-
-def _watch_tables(tmp_path, stored: datetime | None, added: datetime, issues: list):
-    _commit_at(tmp_path, added, "scripts/lib/suite_tables.py")
-    artifacts = [
-        {
-            "expired": False,
-            "created_at": stored.isoformat() if stored else None,
-            "workflow_run": {
-                "id": 1,
-                "head_branch": "master",
-                "repository_id": 7,
-                "head_repository_id": 7,
-            },
-        }
-    ]
-
-    def read(*args, **kwargs):
-        if args[0] == "api":
-            return {"artifacts": artifacts if stored else []}
-        return issues
-
-    calls = []
-    watch_tables(REPO, NOW, run=lambda *a: calls.append(a), read=read, root=tmp_path)
-    return [c[:2] for c in calls]
-
-
-@pytest.mark.parametrize(
-    ("stored_days", "added_days", "open_issues", "calls"),
-    [
-        pytest.param(4, 30, [], [("issue", "create")], id="stale"),
-        pytest.param(4, 30, [{"number": 5}], [], id="stale-and-already-open"),
-        pytest.param(1, 30, [], [], id="fresh"),
-        pytest.param(1, 30, [{"number": 5}], [("issue", "close")], id="fresh-again"),
-        pytest.param(None, 30, [], [("issue", "create")], id="never-stored"),
-        pytest.param(None, 1, [], [], id="not-stored-yet"),
-    ],
-)
-def test_tables_older_than_three_days_hold_an_issue_open(
-    tmp_path, stored_days, added_days, open_issues, calls
-):
-    found = [{**issue, "title": STALE_TABLES_TITLE} for issue in open_issues]
-    stored = None if stored_days is None else NOW - timedelta(days=stored_days)
-
-    assert (
-        _watch_tables(tmp_path, stored, NOW - timedelta(days=added_days), found)
-        == calls
-    )

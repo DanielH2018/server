@@ -1,10 +1,10 @@
 # jupyterlab — notebooks over the sports-db marts
 
-JupyterLab on daniel-server for the sports analytics milestone. See repo-root `CLAUDE.md` for
-shared conventions, and `docs/services/sports-analytics.md`, *Notebooks*, for how it is used.
+JupyterLab on daniel-server for the sports analytics milestone. See
+`docs/services/sports-analytics.md`, *Notebooks*, for how it is used.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=jupyterlab` gates the rollout
 - **Image:** `ghcr.io/danielh2018/jupyterlab` (built here)
 - **Route:** `jupyter.local.<domain>` (LAN only), Authelia two_factor
@@ -67,9 +67,9 @@ shared conventions, and `docs/services/sports-analytics.md`, *Notebooks*, for ho
   (`tests/services/apps/test_jupyterlab.py::test_the_pod_makes_its_jupyter_token_once_and_passes_it_by_env`).
   No SOPS key holds it, so no step outside the pod creates or rotates it.
 - **To log in the first time**, the operator reads the token with
-  `kubectl exec -n homelab deploy/jupyterlab -- cat /home/notebook/work/.jupyter/token` and
-  enters it on the login page, which keeps it as a cookie. To rotate it, delete the file and
-  restart the pod.
+  `sudo k3s kubectl -n homelab exec deploy/jupyterlab -- cat /home/notebook/work/.jupyter/token` and
+  enters it on the login page, which keeps it as a cookie. To rotate it, run the same command with
+  `rm` in place of `cat`, then `sudo k3s kubectl -n homelab rollout restart deploy/jupyterlab`.
 - **The route deletes the `Authorization` header before Authelia reads it.** JupyterLab's
   front end sends `Authorization: token <t>` on every API call, and Authelia's forward-auth
   answers 401 for a scheme it does not know, which leaves the lab a blank page. The

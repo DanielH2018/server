@@ -1,19 +1,14 @@
-"""The value rows whose docs are a host component's `CLAUDE.md`, a rule or a skill."""
+"""The value rows whose docs are a host component's `CLAUDE.md` or a skill."""
 
 from docs.doc_values_lib.readers import (
-    CARDINALS,
-    ORDINALS,
     cardinal,
     constant,
     key,
     match,
     per,
-    phrase,
     rows,
-    staged_count,
 )
 
-_GENERATED_DOCS = ".claude/rules/generated-docs.md"
 _CLAUDE_CODE = "hosts/components/claude-code"
 _CC_DOC = "docs/claude/sessions/claude-code-host-units.md"
 _WORKTREE_SKILL = ".claude/skills/worktree-cleanup/SKILL.md"
@@ -33,18 +28,6 @@ VALUES = rows(
                 "docs/claude/claude-tooling.md",
                 r"restarted in the last (\d+)s\.",
                 constant("RECENT_RESTART_SECONDS"),
-            ),
-        ],
-        "hosts/components/docs-refresh/templates/docs-refresh.sh.j2": [
-            (
-                _GENERATED_DOCS,
-                r"^(\w+) paths: `docs/reference/`",
-                staged_count([word.capitalize() for word in CARDINALS]),
-            ),
-            (
-                _GENERATED_DOCS,
-                r"^Adding a (\w+) means editing the cron's `git add`",
-                staged_count(ORDINALS, offset=1),
             ),
         ],
         f"{_CLAUDE_CODE}/component.yml": [
@@ -86,21 +69,11 @@ VALUES = rows(
                 key("claude_code_triage_poll_storm_size", cardinal),
             ),
         ],
-        "hosts/components/deploy-ui/files/deploy_ui.html": [
+        "scripts/deploy_tools/land_lib/options.py": [
             (
-                "docs/deploy/landing/deploy-page.md",
-                r"polls each panel every (\d+) seconds",
-                match(r"\bBUSY_S=(\d+)"),
-            ),
-            (
-                "docs/deploy/landing/deploy-page.md",
-                r"`/api/log` every (\d+) seconds",
-                match(r"pollLog\(\);\},(\d+)\)", per(1000)),
-            ),
-            (
-                "docs/deploy/landing/deploy-page.md",
-                r"all of them ask once (a minute)",
-                match(r"\bIDLE_S=(\d+)", phrase({"60": "a minute"})),
+                "docs/deploy/landing/landing.md",
+                r"still open after (\d+) minutes",
+                constant("CI_TIMEOUT_S", per(60)),
             ),
         ],
         "scripts/lib/exit_codes.py": [

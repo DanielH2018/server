@@ -45,12 +45,10 @@ code had to change.
 - No deploy renders from the checkout: CI renders, and Flux applies.
 - The docs refresh and the eval run work in their own worktrees and take no lock. The deploy-ui
   panel reads the lock and holds none.
-- The `# DECIDED:` marker that *Governs* names was deleted with the deploy timer.
 - [Separate Locks for the Tree and Each Service](0017-the-tree-lock-guards-the-tree-not-the-cluster.md)
   shortened how long the lock was held. That later record is superseded.
 
 ## Governs
 
-The `# DECIDED: contention exits 75` marker in
-`ansible/roles/setup/gitops_deploy/templates/gitops-deploy.service.j2` — the marker
-recording that contention exits 75 and the unit succeeds.
+No marker is left. `hosts/components/checkout-sync/units/homelab-checkout-sync.service.j2`
+takes the lock and exits 75 when it is held.

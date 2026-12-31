@@ -8,6 +8,7 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_log_tmpfs.py
 
 import re
 
+import _host_packages
 import pytest
 
 from reconcile_lib import lines
@@ -24,7 +25,7 @@ from test_pi_tuning_component import (
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi0")
+    return _host_packages.package("daniel-pi0")
 
 
 JOURNALD_CAP = "/etc/systemd/journald.conf.d/60-homelab-pi.conf"

@@ -1,10 +1,13 @@
 [Unit]
-Description=Run the homelab host-package builder every 2 minutes
+Description=Run the homelab host-package builder every minute
 
 [Timer]
 OnBootSec=2min
 # Counted from the last start. A run still going when it elapses is not started a second time.
-OnUnitActiveSec=2min
+OnUnitActiveSec=1min
+# systemd may fire a timer up to its default accuracy of one minute late, which would double a
+# one-minute interval.
+AccuracySec=5s
 
 [Install]
 WantedBy=timers.target

@@ -224,7 +224,7 @@ class Signer:
             return self._failed({"reason": exc.reason}, str(exc))
         except (OSError, subprocess.SubprocessError) as exc:
             # A filesystem or tool error left uncaught would exit 1 every run, and OnFailure= would
-            # page every 2 minutes.
+            # page every minute.
             return self._failed({"reason": "io"}, f"{type(exc).__name__}: {exc}")
         self.state.pop("failure", None)
         return 0

@@ -4,13 +4,12 @@ import json
 import subprocess
 from pathlib import Path
 
+import _host_packages
 import github_rest
 import pytest
 from _checkout_package import render_daniel_box
 from _reconcile_size import imported_modules
 from gh_quota import Ledger
-
-from renderer.renderer_lib import host as host_mode
 
 
 GH_QUOTA_FILE = Path(__file__).parents[3] / "components/gh-quota/files/gh_quota.py"
@@ -129,7 +128,7 @@ def test_every_sandboxed_unit_that_reads_through_github_rest_can_write_the_ledge
     }
     importing = {
         Path(dst).parent.name
-        for dst, (body, _mode) in host_mode.render_host("daniel-box").files.items()
+        for dst, (body, _mode) in _host_packages.package("daniel-box").files.items()
         if dst.endswith(".py") and "github_rest" in imported_modules(body.decode())
     }
     assert importing == reader_units.keys()

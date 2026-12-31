@@ -19,6 +19,10 @@ Accepted on 2026-11-12. It supersedes [Separate Locks for the Tree and Each
 Service](0017-the-tree-lock-guards-the-tree-not-the-cluster.md) and the bring-up sections of the
 setup roles' `CLAUDE.md` files.
 
+## What changed since
+
+- `homelab-checkout-sync` runs on daniel-server too and keeps that host's checkout current.
+
 ## Context
 
 Before this record, Ansible configured every host. Bring-up playbooks applied the setup roles, and a

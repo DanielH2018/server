@@ -12,5 +12,3 @@
 k8s/roles/monitor-bridge/files/checks/healthchecks.py 1
 k8s/roles/monitor-bridge/files/checks/uptime_robot.py 1
 scripts/backup/longhorn_reap_lib/selection.py 2
-scripts/docs/reference/scripts.py 1
-scripts/docs/reference/secrets.py 1

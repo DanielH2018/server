@@ -115,6 +115,6 @@ runtime state, not drift.
 
 ## Related
 - **Rename a device:** different topic — `zigbee2mqtt/bridge/request/device/rename` with
-  `{"from":"<old>","to":"<new>"}`. Renames ARE persisted by Z2M (in its `configuration.yaml`).
+  `{"from":"<old>","to":"<new>"}`. Renames ARE persisted by Z2M, in `devices.yaml` on its volume.
 - **Network key** is PINNED in the Z2M config — never regenerate it (see the zigbee2mqtt role,
   `k8s/roles/zigbee2mqtt/templates/config/configuration.yaml.j2`).
