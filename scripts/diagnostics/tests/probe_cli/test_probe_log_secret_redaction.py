@@ -102,22 +102,12 @@ def test_pod_log_token_is_redacted_and_the_line_kept(line, secret, kept):
     assert kept in out
 
 
-def test_subsonic_credentials_under_rest_are_redacted():
-    out = core.redact_log_secrets(
-        '"RequestPath":"/rest/ping?u=alice&p=pw&t=tok&s=salt&c=app"'
-    )
-    assert out == (
-        '"RequestPath":"/rest/ping?u=<redacted>&p=<redacted>&t=<redacted>&s=<redacted>&c=app"'
-    )
-
-
-def test_json_escaped_ampersand_before_a_subsonic_param_is_redacted():
-    out = core.redact_log_secrets(
-        '"RequestPath":"/rest/ping?u=alice\\u0026p=pw\\u0026c=app"'
-    )
-    assert (
-        out == '"RequestPath":"/rest/ping?u=<redacted>\\u0026p=<redacted>\\u0026c=app"'
-    )
+@pytest.mark.parametrize(
+    "query", ["u=alice&p=pw&c=app", r"u=alice\u0026p=pw\u0026c=app"]
+)
+def test_the_whole_query_under_a_media_path_is_redacted(query):
+    out = core.redact_log_secrets(f'"RequestPath":"/rest/ping?{query}"')
+    assert out == '"RequestPath":"/rest/ping?<redacted>"'
 
 
 @pytest.mark.parametrize(

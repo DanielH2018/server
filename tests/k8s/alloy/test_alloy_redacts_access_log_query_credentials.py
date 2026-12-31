@@ -14,8 +14,10 @@ two implementations equal: a name added to one and not the other fails here. The
 two of the values before they reach its stdout, and the last test holds it to these stages.
 """
 
+import json
 import re
 import shutil
+from urllib.parse import quote
 
 import pytest
 
@@ -91,30 +93,54 @@ def test_a_path_with_no_credential_parameter_is_unchanged(request_path: str) -> 
     assert _ship(line) == line
 
 
-def test_every_subsonic_parameter_on_one_path_is_redacted() -> None:
-    out = _ship(_access_line("/rest/ping?u=alice&p=pw&t=tok&s=salt&c=app"))
-    assert "/rest/ping?u=<redacted>&p=<redacted>&t=<redacted>&s=<redacted>&c=app" in out
+WHOLE_QUERY_PATHS = ("/rest/ping", "/share/img/abc")
+_QUERY = rf"size=300\u0026u={FAKE}\u0026t={FAKE}\u0026f=json"
 
 
-def test_a_json_escaped_ampersand_before_a_subsonic_parameter() -> None:
-    out = _ship(_access_line("/rest/ping?u=alice\\u0026p=pw\\u0026c=app"))
-    assert "/rest/ping?u=<redacted>\\u0026p=<redacted>\\u0026c=app" in out
+@pytest.mark.parametrize("path", WHOLE_QUERY_PATHS)
+def test_the_whole_query_goes_under_a_media_path(path: str) -> None:
+    line = _access_line(f"{path}?{_QUERY}")
+    out = _ship(line)
+    assert out == line.replace(_QUERY, "<redacted>")
+    assert core.redact_log_secrets(line) == out
 
 
-def _redacted_names(redact, path_prefix: str, names) -> set[str]:
-    """The names, among `names`, that `redact` blanks on a URL under `path_prefix`."""
-    return {
-        name for name in names if FAKE not in redact(f"{path_prefix}?{name}={FAKE}")
-    }
+def test_an_escaped_quote_in_the_query_keeps_the_record_valid_json() -> None:
+    out = _ship(_access_line(rf"/rest/ping?a=\"{FAKE}\"\u0026t={FAKE}"))
+    assert json.loads(out)["RequestPath"] == "/rest/ping?<redacted>"
 
 
-def test_alloy_and_probe_redact_the_same_subsonic_names() -> None:
-    letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-    alloy = _redacted_names(
-        lambda path: _ship(_access_line(path)), "/rest/ping", letters
+@pytest.mark.parametrize("path", ["/api/rest/ping?p=2", "/share/imgs?p=2"])
+def test_another_path_keeps_its_query(path: str) -> None:
+    line = _access_line(path)
+    assert _ship(line) == line == core.redact_log_secrets(line)
+
+
+def _authelia_line(path: str) -> str:
+    """Authelia's refusal: the address, then the login redirect that carries it encoded."""
+    encoded = quote(f"https://app.example.com{path}?u={FAKE}&t={FAKE}", safe="")
+    return (
+        f'{{"level":"info","method":"GET","msg":"Access to https://app.example.com{path}?'
+        rf"u={FAKE}\u0026t={FAKE} (method GET) is not authorized to user "
+        r"\u003canonymous\u003e, responding with status code 401 with location redirect to "
+        rf'https://auth.example.com/?rd={encoded}\u0026rm=GET","path":"/api/authz/forward-auth"}}'
     )
-    probe = _redacted_names(core.redact_log_secrets, "/rest/ping", letters)
-    assert alloy == probe == set(core.SUBSONIC_REST_PARAMS)
+
+
+@pytest.mark.parametrize("path", [*WHOLE_QUERY_PATHS, "/any/other"])
+def test_authelia_ships_no_query_of_a_refused_address(path: str) -> None:
+    out = ship("authelia", _authelia_line(path))
+    assert FAKE not in out
+    message = json.loads(out)["msg"]
+    assert f"Access to https://app.example.com{path}?<redacted> (method GET)" in message
+    assert message.endswith("https://auth.example.com/?<redacted>")
+
+
+@pytest.mark.parametrize("path", WHOLE_QUERY_PATHS)
+def test_probe_prints_no_query_of_a_stored_refusal(path: str) -> None:
+    out = core.redact_log_secrets(_authelia_line(path))
+    assert FAKE not in out
+    assert "is not authorized to user" in out
 
 
 def test_probe_redacts_every_generic_name_alloy_does() -> None:

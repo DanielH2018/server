@@ -157,10 +157,17 @@ _ENCODED_QUERY_PARAM_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Subsonic names redact under `/rest/` only: a bare `p=` is pagination on other paths.
-_SUBSONIC_PARAM_RES = tuple(
-    re.compile(rf"((?<![A-Za-z_.~%-])/rest/[^\"\s]*(?:[?&]|u0026){name}=)[^&\"\s\\]+")
-    for name in ("u", "t", "s", "p")
+# The whole query goes under these two paths, in a request line, a full URL and a percent-encoded
+# one. The path may not continue a longer one (`/api/rest/…`).
+_WHOLE_QUERY_RES = (
+    re.compile(
+        r"((?:(?<![A-Za-z0-9_.~%-])|https?://[^/\s\"?]+)/(?:rest|share/img)/[^\"?\s]*\?)"
+        r"(?:[^\"\\\s]|\\.)+"
+    ),
+    re.compile(
+        r"(%3A%2F%2F[^%\s\"]+%2F(?:rest|share%2Fimg)%2F(?:(?!%3F)[^\"&\s])*%3F)[^\"&\s\\]+",
+        re.IGNORECASE,
+    ),
 )
 
 # A private tracker's announce URL carries its passkey in the path.
@@ -186,7 +193,7 @@ def _redact_url_secrets(text: str) -> str:
             return f"{m.group(1)}{m.group(2)}{m.group(3)}{_REDACTED}"
         return m.group(0)
 
-    for pattern in (*_SUBSONIC_PARAM_RES, *_ANNOUNCE_KEY_RES):
+    for pattern in (*_WHOLE_QUERY_RES, *_ANNOUNCE_KEY_RES):
         text = pattern.sub(rf"\g<1>{_REDACTED}", text)
     text = _QUERY_PARAM_RE.sub(_sub, text)
     return _ENCODED_QUERY_PARAM_RE.sub(_encoded_sub, text)

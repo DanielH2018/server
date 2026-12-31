@@ -1,4 +1,4 @@
-"""The rendered Alloy drops of routine lines: Flux, the CrowdSec LAPI, zot, Loki and Traefik.
+"""The rendered Alloy drops of routine lines: health checks, probes and idle controllers.
 
 A drop fails silently in both directions, so each case is a real line shape that must drop or
 must ship. Addresses and names in the lines are documentation values.
@@ -103,6 +103,14 @@ def _zot_login(identity: str) -> str:
     )
 
 
+def _zot_gc(message: str) -> str:
+    return (
+        f'{{"time":"2026-12-30T17:31:13.2Z","level":"warn","message":"{message}",'
+        '"error":"blob not found: storage object or path is missing: local: Path not found",'
+        '"repository":"lscr/example/app","goroutine":197}'
+    )
+
+
 def _loki(level: str, err: str) -> str:
     return (
         f"level={level} ts=2026-12-30T19:59:58.1Z caller=gennumber_loader.go:136 "
@@ -110,7 +118,86 @@ def _loki(level: str, err: str) -> str:
     )
 
 
+def _probe(path: str, status: int = 200) -> str:
+    return f'10.42.0.9 - - [31/Dec/2026 00:04:17] "GET {path} HTTP/1.1" {status} -'
+
+
+def _kube_probe(agent: str = "kube-probe/1.37", status: int = 200) -> str:
+    return (
+        "10.42.0.1 - - [31/Dec/2026:00:04:25 +0000] "
+        f'"GET / HTTP/1.1" {status} 20856 "-" "{agent}"'
+    )
+
+
+def _authelia(url: str, ip: str = "10.42.0.9", who: str = r"\u003canonymous\u003e"):
+    return (
+        f'{{"level":"info","method":"GET","msg":"Access to {url} (method GET) is not '
+        f"authorized to user {who}, responding with status code 302 with location redirect "
+        f'to https://auth.example.com/?rd=x","path":"/api/authz/forward-auth",'
+        f'"remote_ip":"{ip}","time":"2026-12-30T18:02:36-06:00"}}'
+    )
+
+
+def _access_401(router: str, ip: str = "10.42.0.9") -> str:
+    return (
+        f'{{"ClientHost":"{ip}","DownstreamStatus":401,"Duration":3823389,'
+        f'"RequestMethod":"GET","RequestPath":"/","RouterName":"{router}"}}'
+    )
+
+
+def _tempo(err: str) -> str:
+    return (
+        "level=error ts=2026-12-31T00:01:02.3Z caller=backend_worker.go:210 "
+        f'msg="error calling scheduler" err="{err}" backoff=1m0s'
+    )
+
+
+def _redis(text: str, level: str = "*") -> str:
+    return f"1:M 30 Dec 2026 23:55:16.050 {level} {text}"
+
+
+_AUTHELIA = ("authelia", "homelab")
+_TEMPO = ("tempo", "observability")
+_REDIS = ("redis", "homelab")
+_MQTT = ("mosquitto", "homelab")
+_APP = ("artifacts", "homelab")
+_FRONT_PAGE = "https://app.local.example.com/"
+_VAULT_ROUTER = "homelab-vault-mcp-701891c728760ffaadce@kubernetescrd"
+
 DROPPED = {
+    "health": (_APP, _probe("/health")),
+    "healthz": (_APP, _probe("/healthz")),
+    "api-health": (_APP, _probe("/api/health")),
+    "health-jwks": (_APP, _probe("/health/jwks")),
+    "kube-probe": (_APP, _kube_probe()),
+    "couchdb-up": (
+        ("couchdb", "homelab"),
+        "[notice] 2026-12-31T00:04:23.353409Z nonode@nohost <0.1.0> 89c36deabe "
+        "127.0.0.1:5984 127.0.0.1 admin GET /_up 200 ok 1",
+    ),
+    "mqtt-probe-connect": (
+        _MQTT,
+        "1798675343: New connection from 10.42.0.1:48088 on port 1883.",
+    ),
+    "mqtt-probe-disconnect": (
+        _MQTT,
+        "1798675343: Client 10.42.0.1 [10.42.0.1:48088] disconnected: connection closed "
+        "by client.",
+    ),
+    "redis-save-reason": (_REDIS, _redis("1 changes in 60 seconds. Saving...")),
+    "redis-save-start": (_REDIS, _redis("Background saving started by pid 242779")),
+    "redis-save-end": (_REDIS, _redis("Background saving terminated with success")),
+    "authelia-pod-probe": (_AUTHELIA, _authelia(_FRONT_PAGE)),
+    "access-log-livesync-probe": (_ACCESS_LOG, _access_401("livesync-probe@file")),
+    "access-log-vault-mcp-probe": (_ACCESS_LOG, _access_401(_VAULT_ROUTER)),
+    "tempo-idle": (
+        _TEMPO,
+        _tempo("rpc error: code = NotFound desc = no jobs found"),
+    ),
+    "zot-absent-platform": (
+        _ZOT,
+        _zot_gc("skipping missing manifest blob while collecting referenced blobs"),
+    ),
     "zot-writer-login": (_ZOT, _zot_login(_ZOT_WRITER)),
     "loki-no-deletion-warn": (_LOKI, _loki("warn", _NO_DELETION)),
     "loki-no-deletion-error": (
@@ -167,6 +254,41 @@ DROPPED = {
 }
 
 SHIPPED = {
+    "health-of-an-app-the-list-does-not-name": (
+        ("some-app", "homelab"),
+        _probe("/health"),
+    ),
+    "health-failed": (_APP, _probe("/health", 503)),
+    "health-of-another-path": (_APP, _probe("/api/healthy")),
+    "kube-probe-failed": (_APP, _kube_probe(status=500)),
+    "a-person-on-the-front-page": (_APP, _kube_probe(agent="Mozilla/5.0")),
+    "mqtt-lan-client": (
+        _MQTT,
+        "1798675343: New connection from 192.0.2.7:48088 on port 1883.",
+    ),
+    "mqtt-probe-address-timed-out": (
+        _MQTT,
+        "1798675343: Client bridge [10.42.0.8:48088] disconnected: exceeded timeout.",
+    ),
+    "redis-failed-save": (_REDIS, _redis("Background saving error", level="#")),
+    "redis-start": (_REDIS, _redis("Ready to accept connections tcp")),
+    "authelia-deeper-path": (_AUTHELIA, _authelia(f"{_FRONT_PAGE}settings")),
+    "authelia-public-name": (_AUTHELIA, _authelia("https://app.example.com/")),
+    "authelia-outside-the-cluster": (
+        _AUTHELIA,
+        _authelia(_FRONT_PAGE, ip="192.0.2.7"),
+    ),
+    "authelia-a-signed-in-user": (_AUTHELIA, _authelia(_FRONT_PAGE, who="'alice'")),
+    "access-log-401-on-another-route": (
+        _ACCESS_LOG,
+        _access_401("homelab-sonarr-701891c728760ffaadce@kubernetescrd"),
+    ),
+    "access-log-401-from-outside": (
+        _ACCESS_LOG,
+        _access_401(_VAULT_ROUTER, ip="192.0.2.7"),
+    ),
+    "tempo-another-error": (_TEMPO, _tempo("context deadline exceeded")),
+    "zot-another-gc-warning": (_ZOT, _zot_gc("failed to remove blob")),
     "zot-another-identitys-login": (_ZOT, _zot_login("someone-else")),
     "loki-another-error": (
         _LOKI,
