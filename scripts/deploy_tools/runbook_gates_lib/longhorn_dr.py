@@ -1,7 +1,7 @@
 """Run the stop conditions of `docs/recovery/longhorn-disaster-recovery.md` in order, exit code naming the first failure.
 
-The recovery procedure's one ordering rule with teeth is step 4: restore the volumes BEFORE any `deploy.yml`,
-because a deploy first provisions fresh, empty PVCs under the very names the backups would have restored into.
+The recovery procedure's one ordering rule with teeth is step 4: restore the volumes BEFORE the root Kustomization,
+because Flux would first provision fresh, empty PVCs under the very names the backups would have restored into.
 Steps 2 and 3 are what make step 4 possible at all. Each is a verdict over what the rebuilt cluster answered,
 the runner stops at the first failure, and the exit code is the gate number (the shape `k3s_upgrade.py`
 sets). Run it on the rebuilt cluster after bring-up and before the first restore.
@@ -11,9 +11,9 @@ The gates, in the order the runbook gives them:
   1. Both backup targets are armed and available. The four R2 volumes restore only from the
      `r2` target, so a B2-only bring-up leaves them with nothing to restore from; and an armed
      target that is not `available` cannot list what it holds.
-  2. The backupstore has synced. The poll interval is 0, so nothing syncs on its own: until
-     Backup → Sync is forced in the UI, no `BackupVolume` exists and there is nothing to
-     restore. Every required target must show at least one.
+  2. The backupstore has synced. A new target syncs once by itself, and nothing syncs after that,
+     because the poll interval is 0. Until the first sync, no `BackupVolume` exists and there is
+     nothing to restore. Every required target must show at least one.
   3. No backed-up volume has already been provisioned empty. For each `BackupVolume`, the
      PVC it was taken from (its `KubernetesStatus` label) must not be bound to a live volume
      that was not created from a backup. A live cluster fails this gate on every volume —
@@ -22,11 +22,11 @@ The gates, in the order the runbook gives them:
      After an etcd-first restore the gate also refuses, for a different reason. The snapshot
      carries Longhorn's `Volume` CRs, so each PVC comes back bound to its ORIGINAL volume, with
      no `fromBackup`. The gate tells that volume apart by name: it is the `BackupVolume`'s
-     `spec.volumeName`, where a deploy would have provisioned a new `pvc-<uid>`. That volume's
+     `spec.volumeName`, where Flux would have provisioned a new `pvc-<uid>`. That volume's
      data survives if one of its replicas did, on daniel-server's disk for one. A restore under
-     its name needs it gone first, and the delete takes that copy too, so the runbook's *Does
-     daniel-server hold a usable copy?* comes before it. No drill has run this path
-     (`docs/recovery/longhorn-disaster-recovery.md`, step 4).
+     its name needs it gone first. The delete takes that copy, the PV and the PVC too, so the
+     runbook's *Does daniel-server hold a usable copy?* and *Restoring a volume under its own
+     name* own the order. No drill has run this path.
 
 Every cluster read goes through `lib.kubectl` with the cluster named `prod`. The B2
 transaction cap is not scriptable from here: a cap denial surfaces as `cannot find volume.cfg
@@ -117,7 +117,7 @@ def unsynced_targets(
     """Required targets with no `BackupVolume` — the sync has not happened for them."""
     synced = {backup_volume.target for backup_volume in backup_volumes}
     return [
-        f"{name} (no BackupVolume yet — force Backup → Sync in the Longhorn UI)"
+        f"{name} (no BackupVolume yet — force a sync, step 3 of {RUNBOOK})"
         for name in required
         if name not in synced
     ]
@@ -130,7 +130,7 @@ def provisioned_empty(
 
     A volume named as its `BackupVolume`'s `spec.volumeName` is the original volume, which only
     an etcd restore (or a cluster that never lost it) brings back. It is reported with that
-    cause, since "a deploy ran first" would send the operator after the wrong fault.
+    cause, since "Flux ran first" would send the operator after the wrong fault.
     """
     backed_up: dict[tuple[str, str], BackupVolume] = {}
     for backup_volume in backup_volumes:
@@ -146,13 +146,14 @@ def provisioned_empty(
             found.append(
                 f"{pvc[0]}/{pvc[1]} is bound to its original volume {original}, "
                 f"never lost or brought back as an object by an etcd restore — a healthy one "
-                f"needs no restore; delete a faulted one, to restore {backup_volume}, only when "
-                f"daniel-server is up and holds no usable copy ({RUNBOOK})"
+                f"needs no restore; restore a faulted one from {backup_volume} only when "
+                f"daniel-server is up and holds no usable copy, by *Restoring a volume under its "
+                f"own name*, because the delete also removes the claim ({RUNBOOK})"
             )
             continue
         found.append(
             f"{pvc[0]}/{pvc[1]} is bound to {volume.name}, provisioned empty — "
-            f"a deploy ran before the restore (backup volume {backup_volume})"
+            f"Flux ran before the restore (backup volume {backup_volume})"
         )
     return found
 

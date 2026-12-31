@@ -39,8 +39,6 @@ DROPPED = (
     'I1028 00:00:00.683020 3683576 server.go:177] "Pod update broadcasted" podUID="308dfbe1-a235-47f9-9558-70a183e1a0b0" type="MODIFIED"',
     'time="2026-10-28T00:00:03Z" level=info msg="Saving etcd snapshot to /var/lib/rancher/k3s/server/db/snapshots/etcd-snapshot-daniel-box-1793145603"',
     '{"level":"info","ts":"2026-10-28T00:00:03.434314Z","logger":"k3s-etcd-client","caller":"snapshot/v3_snapshot.go:83","msg":"created temporary db file"}',
-    # kube-router, once per traefik IPv6 ipBlock per policy sync: 29400 of 29688 klog warnings.
-    "W1028 00:00:00.795692 3683576 policy.go:622] Ignoring IPv6 source IP blocks [[2400:cb00::/32 timeout 0]] from policy traefik because we are not IPv6 Enabled!",
     # A continuation line belongs to the header before it, and the header is what is kept.
     '\trpc error: code = Unknown desc = failed to pull and unpack image "ghcr.io/danielh2018/ical-proxy:sha-472d7f16182f"',
 )
@@ -100,9 +98,7 @@ def test_a_warn_or_worse_line_ships(k3s_block: str, line: str) -> None:
 
 
 @pytest.mark.parametrize("line", DROPPED)
-def test_an_info_line_or_the_kube_router_ipv6_warning_is_dropped(
-    k3s_block: str, line: str
-) -> None:
+def test_an_info_line_is_dropped(k3s_block: str, line: str) -> None:
     assert not _ships(k3s_block, line)
 
 

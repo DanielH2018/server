@@ -790,12 +790,16 @@ jobs:
       github.event.workflow_run.head_branch == 'master' &&
       github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    # A commit promoted again posts one status per Flux Kustomization, over 100 of them, a second
+    # apart before the move.
+    timeout-minutes: 15
     concurrency:
       group: promote
       cancel-in-progress: false
+    # `statuses: write` meets the rule at `verdict-status`: this job checks out nothing.
     permissions:
       packages: write
+      statuses: write
     # `verify` and `settle` run only once `prod` has moved, whatever else this job did.
     outputs:
       moved: ${{ steps.move.outputs.moved }}
@@ -873,6 +877,20 @@ jobs:
 
           ghcr_login
           repo=ghcr.io/danielh2018/homelab-manifests
+          # Flux posts nothing for a result equal to its newest status on a commit, and verify
+          # ignores the statuses of an earlier promotion of T. A `pending` on each makes Flux post
+          # again. T on its first promotion carries none. A failed post never stops the move.
+          stale="$(GH_TOKEN="$GITHUB_TOKEN" retry gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/commits/$TARGET/status?per_page=100" \
+            --jq '.statuses[] | select((.context | startswith("flux/")) and .state != "pending") | .context')" \
+            || annotate warning "the statuses on $TARGET could not be read, so a second promotion of it may never verify"
+          while read -r context; do
+            [ -n "$context" ] || continue
+            GH_TOKEN="$GITHUB_TOKEN" retry gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$TARGET" \
+              -f state=pending -f context="$context" -f description="promoted again" > /dev/null \
+              || { annotate warning "$context could not be set to pending on $TARGET, so verify may never read it"; break; }
+            sleep 1
+          done <<<"$stale"
           # Stamped before the move, so verify ignores any older status on T.
           moved_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           if [ -n "${SUPERSEDES:-}" ]; then
