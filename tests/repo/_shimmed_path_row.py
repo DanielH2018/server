@@ -235,13 +235,8 @@ RESET_PATHS = Census(
             "cron ships a bare PATH; `test_github_interaction_limit.py` rewrites this exact "
             "line to put its stub directory first, and asserts the line is still there"
         ),
-        "hosts/components/renovate-agent/templates/renovate-agent-setup.sh.j2": (
+        "hosts/lib/session-toolchain": (
             "the reset applies only under root's `runuser`, which every test stubs, and the "
-            "commands it carries (`mkdir`, `cp`, `git`, the agent's `uv` and installer) are "
-            "none of `SHIMMED_BINARIES`"
-        ),
-        "hosts/components/claude-code/templates/claude-triage-setup.sh.j2": (
-            "the reset applies only under root's `runuser`, as in renovate-agent-setup, and the "
             "commands it carries (`mkdir`, `cp`, `git`, the controller's `uv`, `claude` and "
             "installer) are none of `SHIMMED_BINARIES`"
         ),

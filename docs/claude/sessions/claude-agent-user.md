@@ -134,8 +134,6 @@ git and no code in `/var/lib/claude/server`.
   widens it for the operator's group.
 - **A detached landing logs per user.** The log directory is `/tmp/homelab-landings-<user>`, so
   one user's directory never blocks the other's `land.sh --detach`.
-- **The Claude Code installer runs with `CLAUDE_INSTALL_ALLOW_SUDO=1`**, because the installer
-  refuses to run under a sudo guard otherwise.
 
 To take the commit hooks off the agent, run `prek uninstall` as `claude` in `~/server`. Taking
 the install out of `claude-agent-setup` does not remove the hook. A broken hook refuses every agent commit, and
@@ -577,7 +575,7 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
   through its group. So no interactive session as `claude` can start a run, plant an episode,
   or change what a run reads. `templates/claude-triage-pins.j2` pins both users and every path.
   `claude-triage-setup`, which the runner runs as root before each run, keeps the controller's
-  toolchain, the clone and its venv current while no run holds the lock, and copies the operator's read-only kubeconfig to
+  toolchain, the clone and its venv current through `hosts/lib/session-toolchain` while no run holds the lock, and copies the operator's read-only kubeconfig to
   `/etc/claude-triage/kubeconfig` for the session.
 - **The unit** `claude-triage@<episode>.service` runs as `claude-triage-ctl`, with the hardening
   the `renovate-agent` unit carries. It reads `<state_dir>/inbox/<episode>.json` and runs

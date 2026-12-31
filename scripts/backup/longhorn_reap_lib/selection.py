@@ -1,7 +1,6 @@
 """The hand-made backup selection: the Backup CRs with no job label.
 
-Companion to logic.py beside it, which holds the strays classifier and the shared pieces
-both reapers use. The selection has exactly one implementation, and it is this one.
+Companion to logic.py beside it, which holds the strays classifier and the shared pieces. The selection has exactly one implementation, and it is this one.
 
 It answers a different question from `classify_backups`, over a population that function
 deliberately skips on a live volume. There `classify_backups` works on Completed backups that
@@ -16,8 +15,8 @@ that DO carry a job label, and whether the backup is older than the oldest of th
 two share is parsed-JSON selection, the entry point's deletion cap, and its kubeconfig and
 delete transport.
 
-Stdlib only. Imported by backups.py beside it, the `longhorn_reap.py backups` subcommand, which
-does the kubectl reads/writes and the printing.
+Stdlib only. Imported by `longhorn_reap.py`, which does the kubectl reads and writes and the
+printing.
 """
 
 from dataclasses import dataclass, field

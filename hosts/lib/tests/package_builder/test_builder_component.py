@@ -15,9 +15,7 @@ from pathlib import Path
 import pytest
 from _checkout_package import render_daniel_box
 
-from lib import yaml_fast
 from lib.estate import shared_vars
-from lib.json_types import as_object, as_object_list
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
@@ -62,7 +60,7 @@ SANDBOX = {
 @pytest.fixture(scope="module")
 def package(tmp_path_factory) -> host_mode.Package:
     return render_daniel_box(
-        tmp_path_factory.mktemp("builder"), "failure-alert", "builder"
+        tmp_path_factory.mktemp("builder"), "failure-alert", "builder", "host-lib"
     )
 
 
@@ -182,37 +180,36 @@ def test_the_builder_runs_on_the_hosts_python_and_keeps_uv_for_the_render(packag
 
 
 # `-I -S` keeps PYTHONPATH, the working directory and every site-packages off the path, so only the
-# standard library and hosts/lib/ can answer an import.
+# standard library and the package's own copies can answer an import. The builder appends
+# /usr/lib/homelab itself, and a module found there would hide one the package does not ship.
 IMPORT_PROBE = """
 import importlib, importlib.util, sys
-sys.path.insert(0, sys.argv[1])
-for name in sys.argv[3:]:
+sys.path[:0] = ["builder", "."]
+for name in sys.argv[2:]:
     importlib.import_module(name)
-spec = importlib.util.spec_from_file_location("gh_quota", sys.argv[2])
+spec = importlib.util.spec_from_file_location("gh_quota", sys.argv[1])
 spec.loader.exec_module(importlib.util.module_from_spec(spec))
+files = [str(getattr(m, "__file__", "")) for m in sys.modules.values()]
+unshipped = [f for f in files if f.startswith("/usr/lib/homelab/")]
+assert not unshipped, unshipped
 print(*sys.version_info[:2])
 """
 
 
 def test_the_builders_modules_import_on_the_hosts_python_without_the_uv_environment(
-    tmp_path,
+    package, tmp_path
 ):
     """The builder ships its own fix, so a module only the repo's newer Python loads stops it.
 
     ruff targets 3.14 and so holds the grammar, not a standard-library name 3.15 added. The CI
     runner's /usr/bin/python3 is the release the hosts run.
     """
-    component = as_object(
-        yaml_fast.safe_load(
-            (REPO / "hosts/components/builder/component.yml").read_text()
-        ),
-        "builder component.yml",
-    )
-    modules = [
-        str(entry["lib"]).removesuffix(".py")
-        for entry in as_object_list(component["files"], "files")
-        if str(entry.get("lib", "")).endswith(".py")
-    ]
+    for dst in package.files:
+        if dst.startswith("/usr/lib/homelab/") and dst.endswith(".py"):
+            copy = tmp_path / dst.removeprefix("/usr/lib/homelab/")
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_bytes(package.files[dst][0])
+    modules = [path.stem for path in (tmp_path / "builder").glob("*.py")]
     assert "host_package_builder" in modules
     done = subprocess.run(
         [
@@ -222,7 +219,6 @@ def test_the_builders_modules_import_on_the_hosts_python_without_the_uv_environm
             "-B",
             "-c",
             IMPORT_PROBE,
-            str(REPO / "hosts" / "lib"),
             # Loaded by path at run time (github_rest.py), so no import statement reaches it.
             str(REPO / "hosts/components/gh-quota/files/gh_quota.py"),
             *modules,

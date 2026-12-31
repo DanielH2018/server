@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-31 13:15 UTC
-generated_sha: 9a36be31d5
+generated_at: 2026-12-31 13:38 UTC
+generated_sha: 63888867b4
 ---
 
 ??? note "Generated page: how to change it"
@@ -14,7 +14,7 @@ generated_sha: 9a36be31d5
 
 90 script(s) in `scripts/` that something or someone runs. Each summary is the script's own module docstring — change the docstring to change this page.
 
-473 module(s) that are only imported are left out. Each is under `scripts/`, and its module docstring says what it holds.
+469 module(s) that are only imported are left out. Each is under `scripts/`, and its module docstring says what it holds.
 
 The sections below split them by **how each one is run**, which is derived from the tree rather than declared: a host unit or timer, a `prek.toml` entry, a workflow step, a Claude hook, a role's or host component's template or file, or another script that runs it. The *Reached by* column is the evidence, so a wrong answer is a wrong answer about a real file. The filter bar above the first table narrows all three at once: by section, by directory, or by any text in a row. A header click sorts by that column.
 
@@ -39,7 +39,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/label_worktree.py` | dev | Label this worktree with what it works on, for a worktree whose name Claude Code chose. | no automated caller in the tree | `test_label_worktree.py` | — |
 | `scripts/deploy_tools/land_lib/land_probe.py` | deploy_tools | The `land` source for cc-wait: one detached landing's state, read from its log. | no automated caller in the tree | `test_land_probe.py` | — |
 | `scripts/diagnostics/landing_clear.py` | diagnostics | The `landing-clear` source for cc-wait: whether anything in CLAUDE.md's *When to wait* blocks. | no automated caller in the tree | `test_landing_clear.py` | — |
-| `scripts/backup/longhorn_reap.py` | backup | Delete Longhorn Backup and Snapshot objects that no RecurringJob will ever prune. | backups.py (a person runs it) | — | — |
+| `scripts/backup/longhorn_reap.py` | backup | Delete Longhorn Backup objects that no RecurringJob will ever prune. | no automated caller in the tree | — | — |
 | `scripts/dev/new_k8s_service.py` | dev | Scaffold a k3s service role from its name, image and port, instead of copying a sibling. | no automated caller in the tree | `test_new_k8s_service.py` | — |
 | `scripts/diagnostics/postflight.py` | diagnostics | Verify the post-deploy setup that no deploy can do (docs/recovery/after-the-first-deploy.md). | no automated caller in the tree | `test_postflight.py` | — |
 | `scripts/dev/pr_changed_files.sh` | dev | List the files a pull request changes, and say whether its scoped CI run can be trusted. | no automated caller in the tree | — | — |

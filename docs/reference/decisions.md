@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-31 13:34 UTC
-generated_sha: 9777c6ebe9
+generated_at: 2026-12-31 14:06 UTC
+generated_sha: c2d0b3fa29
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 9777c6ebe9
 
 # Decision Notes in the Code
 
-697 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+680 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 ## k8s/roles
 
@@ -335,7 +335,6 @@ generated_sha: 9777c6ebe9
 | the daniel-pi0 keys route to `none`. | `hosts/components/claude-code/templates/claude-triage-pins.j2` | 2026-12-27 |
 | UMask=0027. The operator's group can traverse the state directory, so under systemd's default 0022 it could read a file there by its fixed name. | `hosts/components/claude-code/templates/claude-triage-poll.service.j2` | 2026-12-29 |
 | UMask=0027, so the result the session writes is readable by the controller through the session's group and by nobody else. | `hosts/components/claude-code/templates/claude-triage-session.service.j2` | 2026-11-14 |
-| the install script is fetched unpinned, as the operator's install is. The controller owns the binary and updates it here; the session runs it with DISABLE_AUTOUPDATER=1. | `hosts/components/claude-code/templates/claude-triage-setup.sh.j2` | 2026-11-14 |
 | UMask=0027. The operator's group can traverse the state directory, so under systemd's default 0022 it could read a file there by its fixed name. | `hosts/components/claude-code/templates/claude-triage@.service.j2` | 2026-12-29 |
 | every failure logs a line, and only the run that REACHES the threshold logs the `sync-artifacts:` outage line, because a peer that is simply powered off is the common case. | `hosts/components/claude-code/templates/sync-artifacts.sh.j2` | 2026-12-04 |
 | no file-age staleness check. rsync -a copies the peer's own mtimes, so the newest file's age measures how often the peer writes artifacts, not whether this sync runs. | `hosts/components/claude-code/templates/sync-artifacts.sh.j2` | 2026-12-25 |
@@ -357,13 +356,7 @@ generated_sha: 9777c6ebe9
 | the kubernetes Service, not an app's ClusterIP. A target proves the fence only if daniel-server's host leg reaches it, and an app's Service can sit behind a NetworkPolicy that refuses the host. No NetworkPolicy reaches the API server, and the address never moves. | `hosts/components/hypervisor/defaults/main.yml` | 2026-12-02 |
 | pin the checksum even though `current` rotates, so a guest is never built from an image nobody reviewed. A host with no copy fails here once upstream rotates: re-pin it then. | `hosts/components/hypervisor/templates/etcd-drill-prepare.sh.j2` | 2026-11-07 |
 | a rehearsal writes no textfile verdict and no stamp. Both verdicts and the stamp answer "did the WEEKLY drill run", and a rehearsal that refreshed them would hide a week the timer skipped. Its syslog lines carry their own tag for the same reason. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-11-01 |
-| a rehearsal writes no textfile verdict and no stamp. Both verdicts and the stamp answer "did the WEEKLY drill run", and a rehearsal that refreshed them would hide a week the timer skipped. Its syslog lines carry their own tag for the same reason. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-11-01 |
-| a rehearsal writes no textfile verdict and no stamp. Both verdicts and the stamp answer "did the WEEKLY drill run", and a rehearsal that refreshed them would hide a week the timer skipped. Its syslog lines carry their own tag for the same reason. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-11-01 |
 | a leak aborts the run before any credential is staged; a target that answers from NEITHER side is reported and not fatal, because losing a week of restore-drill coverage to a ClusterIP that moved is the worse trade. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-09-30 |
-| a leak aborts the run before any credential is staged; a target that answers from NEITHER side is reported and not fatal, because losing a week of restore-drill coverage to a ClusterIP that moved is the worse trade. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-09-30 |
-| a leak aborts the run before any credential is staged; a target that answers from NEITHER side is reported and not fatal, because losing a week of restore-drill coverage to a ClusterIP that moved is the worse trade. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-09-30 |
-| the fence verdict is a check of its own, etcd-restore-drill-egress-fence, which the EtcdRestoreDrillEgressFence* rules read. An unproven range leaves the drill PASSING, so the drill's own verdict would alert nobody. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-11-01 |
-| the fence verdict is a check of its own, etcd-restore-drill-egress-fence, which the EtcdRestoreDrillEgressFence* rules read. An unproven range leaves the drill PASSING, so the drill's own verdict would alert nobody. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-11-01 |
 | the fence verdict is a check of its own, etcd-restore-drill-egress-fence, which the EtcdRestoreDrillEgressFence* rules read. An unproven range leaves the drill PASSING, so the drill's own verdict would alert nobody. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-11-01 |
 | a libvirt nwfilter, not a ufw `route deny` and not a FORWARD hook script. | `hosts/components/hypervisor/templates/staging-nwfilter.xml.j2` | 2026-08-28 |
 | drop one destination, do not allowlist. | `hosts/components/hypervisor/templates/staging-nwfilter.xml.j2` | 2026-08-28 |
@@ -381,16 +374,8 @@ generated_sha: 9777c6ebe9
 | a CoreDNS bump goes live at the unit's next start, which the weekly reboot bounds, rather than at a restart nothing would gate on the forwarder answering. | `hosts/components/k3s-host-dns/component.yml` | 2026-12-25 |
 | the wildcard, rather than the node's own routable address. CoreDNS starts healthy with no metrics listener when the address it binds is not yet assigned. No ExecStartPost asserts the listener: under `Restart=always` a failing one would take the node's DNS down. | `hosts/components/k3s-host-dns/templates/host-corefile.j2` | 2026-12-25 |
 | the wifi fallback reaches /etc/netplan through a copy, never an output's symlink. `netplan generate` fails on a dangling link there, so a missing SOPS key would take every link down at the next boot. | `hosts/components/k3s-server/component.yml` | 2026-12-25 |
-| the wifi fallback reaches /etc/netplan through a copy, never an output's symlink. `netplan generate` fails on a dangling link there, so a missing SOPS key would take every link down at the next boot. | `hosts/components/k3s-server/component.yml` | 2026-12-25 |
-| the wifi fallback reaches /etc/netplan through a copy, never an output's symlink. `netplan generate` fails on a dangling link there, so a missing SOPS key would take every link down at the next boot. | `hosts/components/k3s-server/component.yml` | 2026-12-25 |
-| user.slice counts. The Claude sessions there compete with pods for memory. | `hosts/components/k3s-server/component.yml` | 2026-11-14 |
-| user.slice counts. The Claude sessions there compete with pods for memory. | `hosts/components/k3s-server/component.yml` | 2026-11-14 |
 | user.slice counts. The Claude sessions there compete with pods for memory. | `hosts/components/k3s-server/component.yml` | 2026-11-14 |
 | etcd-expose-metrics stays unset. It opens an unauthenticated :2381, and the `EtcdDBNearQuota` rule reads the database size without it. | `hosts/components/k3s-server/component.yml` | 2026-12-31 |
-| etcd-expose-metrics stays unset. It opens an unauthenticated :2381, and the `EtcdDBNearQuota` rule reads the database size without it. | `hosts/components/k3s-server/component.yml` | 2026-12-31 |
-| etcd-expose-metrics stays unset. It opens an unauthenticated :2381, and the `EtcdDBNearQuota` rule reads the database size without it. | `hosts/components/k3s-server/component.yml` | 2026-12-31 |
-| a name that sorts last, not a same-name /etc file that masks unattended-upgrades' own. A mask stops working silently if the package renames its file. | `hosts/components/k3s-server/component.yml` | 2026-11-21 |
-| a name that sorts last, not a same-name /etc file that masks unattended-upgrades' own. A mask stops working silently if the package renames its file. | `hosts/components/k3s-server/component.yml` | 2026-11-21 |
 | a name that sorts last, not a same-name /etc file that masks unattended-upgrades' own. A mask stops working silently if the package renames its file. | `hosts/components/k3s-server/component.yml` | 2026-11-21 |
 | MemoryLow on the homelab plane, beside the fleet's own hard limit, so reclaim takes the Claude fleet's pages first. No MemoryMin: a hard floor turns fleet pressure into a global OOM. | `hosts/components/k3s-server/defaults/main.yml` | 2026-12-25 |
 | 2560M stays (operator, 2026-12-25, #12842), though its peak rounds up to 3G, because k3s passes 2560M only briefly and by a small margin. Contradict this with a peak from normal running. | `hosts/components/k3s-server/defaults/main.yml` | 2026-12-25 |
@@ -403,7 +388,6 @@ generated_sha: 9777c6ebe9
 | daniel-pi0's unattended upgrade runs with MinimalSteps off (operator, 2026-12-17). Each small step re-solves the apt cache from swap on the SD card. The shared unattended-upgrades component leaves daniel-box and daniel-server on the default. | `hosts/components/pi-tuning/component.yml` | 2026-12-27 |
 | Sunday 06:00 UTC, 90 minutes before the 07:30 reboot, because an install takes up to 35 minutes and that reboot boots the new kernel. The slot is clear of the Pi's other Sunday jobs. | `hosts/components/pi-tuning/units/homelab-kernel-upgrade.timer.j2` | 2026-12-25 |
 | a PR that never had a soak status may land on its retry, as it may on a first landing, and one whose rebuild lost the status may not (operator, 2026-12-24). | `hosts/components/renovate-agent/files/branch_rebuild.py` | 2026-12-24 |
-| the install script is fetched unpinned, as the operator's install is. The controller owns the binary and updates it here; the session runs it with DISABLE_AUTOUPDATER=1. | `hosts/components/renovate-agent/templates/renovate-agent-setup.sh.j2` | 2026-11-15 |
 | a wrapper in a host component, not a symlink in homelab-tools, because a shared package installs nothing on PATH (scripts/renderer/renderer_lib/host_tools.py). | `hosts/components/sops/component.yml` | 2026-12-25 |
 | the LAN is exempt from SSH rate-limiting, and `lan-ssh` must sort ABOVE `ssh-limit`. Several Claude sessions open ssh connections at once, and their retries would hold a block open. ufw takes the first matching rule, so an allow below the limit rule does nothing. | `hosts/components/ssh-firewall/component.yml` | 2026-12-25 |
 | arp_filter on the WiFi link alone, never on `all` or the wired link. The kernel then answers ARP on WiFi only while the route back to the asker leaves by WiFi, which is while the wired link has no carrier. On the wired link a wrong route would silence server_ip. | `hosts/components/wifi-standby/templates/wifi-standby-sysctl.conf.j2` | 2026-12-26 |
@@ -547,8 +531,6 @@ generated_sha: 9777c6ebe9
 | a lookup into a DECLARED role is an edge too (authelia and traefik -> crowdsec), because filtering it out would need the walked tree's host_vars, which the throwaway tree a test walks does not have. | `scripts/lib/k8s_role_callers.py` | 2026-12-25 |
 | secret values render as stubs, so a rendered-manifest guard must key on field names and assert a non-empty denominator, never on credential-shaped values. | `scripts/lib/render_guard.py` | 2026-09-30 |
 | two slots, the second only at 8 GiB of MemAvailable (operator ruling, 2026-12-22). Two unconditional slots admit about 6 GiB of runs, and one slot queues 27-42% of them. A memory check with no count admits every run that starts together. | `scripts/lib/run_slots.py` | 2026-12-22 |
-| a separate module despite one production importer (`lib.script_classify`). Its interface is two functions over ~200 lines of import resolution, so it is deep rather than a pass-through seam, and folding it in would push `script_classify` past 650 lines. | `scripts/lib/script_imports.py` | 2026-10-09 |
-| an insert whose argument is a name (`HOST_LIB_FILES`) is skipped rather than evaluated, because every such insert in the tree points outside `scripts/`, or at `scripts/` itself, which `_roots` already covers. | `scripts/lib/script_imports.py` | 2026-11-13 |
 | the digest is of the ciphertext, not a keyed hash of the value. A new recipient key therefore restarts every reader and re-runs every verify Job. | `scripts/lib/secret_store.py` | 2026-12-25 |
 | a library module contributes only the imports and inserts that run when it is imported, never those inside a function body, because a call-time import is how a module keeps a venv-only dependency off the no-venv path. | `scripts/lib/stdlib_only.py` | 2026-10-11 |
 | an import resolving inside a staged install directory passes, a basename two roles share included. The component's `files` entry chose which file sits there, so the host has exactly one candidate and `sys.path` order is not a question. | `scripts/lib/stdlib_only.py` | 2026-10-11 |
@@ -664,6 +646,7 @@ generated_sha: 9777c6ebe9
 | the nodes a restart waits for are named, never read from the cluster. These two hold the control plane and every Longhorn replica. A list read from the cluster would let any other node that is down hold back their upgrades, and would pass when one of these two is missing. | `hosts/lib/k3s_gates.py` | 2026-12-25 |
 | an empty Backup list passes, where an empty volume or node list refuses. The daily and weekly tiers keep dozens of Backup CRs, so an empty list is not a state a live cluster reaches; an API outage is a ReadError, which refuses. | `hosts/lib/k3s_gates.py` | 2026-12-22 |
 | daniel-pi5's Plan and its Job are left out. | `hosts/lib/k3s_gates.py` | 2026-12-29 |
+| the install script is fetched unpinned, as the operator's install is. The controller owns the binary and updates it here; the session runs it with DISABLE_AUTOUPDATER=1. | `hosts/lib/session-toolchain` | 2026-12-31 |
 | the bundle is a secret mount, not a bind mount from a build context. BuildKit hashes a bind mount's content into this step's cache key, so a runner image with another bundle would miss the cache and fetch from the mirror again. apt authenticates the packages through the signed InRelease, so the bundle cannot change what this layer holds. The mode is 0444 because apt's https method runs as _apt, and a secret mount defaults to 0400 for root. | `hosts/lib/tests/container/Dockerfile` | 2026-11-05 |
 | only the Dockerfile is hashed. The script passes RELEASE alone as a build argument and the tag carries it, so an edit to the pull logic here still exercises the pull. | `hosts/lib/tests/container/build-image.sh` | 2026-11-08 |
 | raising CEILING is an operator ruling, never part of an ordinary change. Crossing it is the trigger to cut reconcile, to raise the ceiling in [Each Host Has Its Own Package](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) with a reason, or to switch the host plan to ansible-pull. | `hosts/lib/tests/reconcile/test_reconcile_size_census.py` | 2026-10-24 |

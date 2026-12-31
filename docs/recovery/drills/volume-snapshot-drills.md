@@ -260,11 +260,9 @@ read the snapshot list. The per-run token gives that second snapshot its own nam
 the name could belong to a CR that is `markRemoved` but not gone, which `create` never adopts.
 
 **Known cost, not fixed here: renaming a service strands its old snapshots permanently.** The
-prune selects on `autodeploy-<tag>-`, and `scripts/backup/longhorn_reap.py snapshots` — the
-cluster-wide orphan reaper — skips any snapshot carrying no `RecurringJob` label, which every
-`autodeploy-*` snapshot does by construction. Rename a service and its snapshots under the old
-name become invisible to both the Job's prefix filter and the reaper: nothing prunes them,
-nothing reaps them, and they pin their blocks against `filesystem trim` forever.
+prune selects on `autodeploy-<tag>-`. Rename a service and that filter no longer matches its
+snapshots under the old name. Nothing prunes them, and they pin their blocks against
+`filesystem trim` until you delete them in the Longhorn UI.
 
 ### A snapshot name stays under 64 bytes
 

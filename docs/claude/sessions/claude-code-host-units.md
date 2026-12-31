@@ -566,8 +566,8 @@ To move forward again, take back steps 5 to 7, then on daniel-box first run
 
 - **Scope:** per agent: a `--ff-only` pull of its clone
   (`hosts/tests/claude_code/test_agent_clone_fast_forward.py::test_a_clean_master_advances_to_origin`),
-  then the venv if its lock moved
-  (`hosts/tests/claude_code/test_agent_clone_fast_forward.py::test_a_moved_lock_resyncs_the_venv_and_installs_no_collections`);
+  then `uv sync` on its venv
+  (`hosts/tests/claude_code/test_agent_clone_fast_forward.py::test_a_sync_that_failed_is_tried_again_although_the_clone_is_up_to_date`);
   and a pull and `chezmoi apply` of the operator's dotfiles
   (`hosts/tests/claude_code/test_agent_dotfiles.py::test_the_agent_variant_is_applied_in_two_passes_that_spare_the_role_owned_dirs`).
 - **Mode:** `claude_code_agent_user_enabled` gates both, and `claude_code_agent_dotfiles` gates

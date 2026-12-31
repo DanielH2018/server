@@ -10,6 +10,7 @@ unreachable or silent leaves the gate open, which fails closed. Stdlib only, plu
 `host_lib` and `flux_job_parse` modules the `host-lib` component installs.
 """
 
+import http.client
 import json
 import re
 import urllib.parse
@@ -79,9 +80,12 @@ def admit(
 
 
 def fetch_url(url: str, timeout: float) -> bytes:
-    """The body of an HTTP GET of `url`."""
-    with urllib.request.urlopen(url, timeout=timeout) as response:
-        return response.read()
+    """The body of an HTTP GET of `url`. Raises OSError for every failed request."""
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response:
+            return response.read()
+    except http.client.HTTPException as exc:
+        raise ConnectionError(f"a cut-off answer from {url}: {exc!r}") from exc
 
 
 class RolloutGate:

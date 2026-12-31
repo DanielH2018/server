@@ -9,6 +9,9 @@
 # the installed bytes. hosts/lib/tests/components/test_host_lib_component.py holds that every
 # shipped importer finds the module in its own package, and that no directory but deploy-ui's
 # holds a copy.
+#
+# session-toolchain is a script, not a module: the setups of the claude-code and renovate-agent
+# components both end by starting it.
 files:
   - {lib: host_lib.py, dst: /usr/lib/homelab/host_lib.py}
   - {lib: ci_verdict.py, dst: /usr/lib/homelab/ci_verdict.py}
@@ -17,5 +20,6 @@ files:
   - {lib: renovate_identity.py, dst: /usr/lib/homelab/renovate_identity.py}
   - {lib: claude_config_lock.py, dst: /usr/lib/homelab/claude_config_lock.py}
   - {lib: weekly_window.py, dst: /usr/lib/homelab/weekly_window.py}
+  - {lib: session-toolchain, dst: /usr/lib/homelab/session-toolchain, mode: "0755"}
   - {shared: json_types.py, dst: /usr/lib/homelab/lib/json_types.py}
   - {shared: flux_job_parse.py, dst: /usr/lib/homelab/flux_job_parse.py}
