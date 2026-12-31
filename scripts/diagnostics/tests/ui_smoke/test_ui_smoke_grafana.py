@@ -49,7 +49,7 @@ GRAFANA_DASHBOARDS = [
     # The first four were observed live.
     ("longhorn-storage", 13),
     ("claude-code-otel", 14),
-    ("ddmlqvk12uozka", 18),  # traefik-custom
+    ("ddmlqvk12uozka", 8),  # traefik-custom
     # Every panel is a `row`: it draws no panel header until a row is expanded, so 0 means
     # assert on rows instead.
     ("6L2GdB47z", 0),  # crowdsec-details-per-machine
