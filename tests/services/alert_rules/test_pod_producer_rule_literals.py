@@ -101,7 +101,6 @@ def configarr_problems(rules: dict[str, dict], log_rules: dict[str, dict]) -> li
 
 
 def test_the_configarr_rules_name_what_the_role_renders_is_clean():
-    # fact: k8s/roles/configarr/CLAUDE.md#How the role runs: a nightly CronJob, a gate Job per revision, and the alert rules that judge the sync
     assert (
         configarr_problems(
             rules_by_name(RULES.read_text()), rules_by_name(LOG_RULES.read_text())

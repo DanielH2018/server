@@ -326,7 +326,6 @@ def test_kubelets_reset_of_kubepods_memory_low_is_overridden_and_reapplied(
     node_package,
 ):
     """kubelet writes MemoryLow=0 to the transient drop-in at each start; a later name wins."""
-    # fact: hosts/components/k3s-server/CLAUDE.md#Autonomous-role contract (`homelab-kubepods-memory-low.path`, the reload after kubelet's reset)
     kubelet_name = KUBELET_MEMORY_LOW.rsplit("/", 1)[1]
     names = [
         path.removeprefix(KUBEPODS_DROPINS)

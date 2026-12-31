@@ -43,7 +43,6 @@ def test_coredns_allowed_versions_skip_the_upstream_stray_tags() -> None:
 
 def test_no_k8s_role_image_is_disabled_by_a_package_rule() -> None:
     """A rule matching `currentValue: /^latest$/` once disabled every `latest@sha256:...` pin."""
-    # fact: k8s/roles/texbrain/CLAUDE.md#The image comes from a fork, and why
     disabling = [r for r in _PACKAGE_RULES if r.get("enabled") is False]
     assert disabling, "no packageRule disables anything, so this reads the wrong key"
     assert not [r["description"] for r in disabling if "matchCurrentValue" in r]

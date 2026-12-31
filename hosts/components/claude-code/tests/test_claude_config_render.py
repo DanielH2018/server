@@ -170,7 +170,6 @@ def test_a_tampered_or_incomplete_stage_publishes_nothing(
     host, tmp_path, tamper, reason
 ):
     """The stage claims a newly verified commit, and the version published before it stays."""
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-config-render`, T2's Claude Code config from the verified tag)
     stage, paths = host
     cr.publish(stage, **paths)
     before = _published(paths, "triage.json")

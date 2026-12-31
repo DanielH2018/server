@@ -71,7 +71,6 @@ def test_claim_refuses_an_issue_a_running_batch_holds_is_held(capsys):
 
 
 def test_reap_leaves_a_claim_a_running_batch_holds_is_held(capsys):
-    # fact: .claude/skills/issue-fanout/SKILL.md#2. Claim before spawning, under the orchestrator's own worktree name
     tools, calls = _tools(RUNNING)
     assert main(["reap"], tools) == 0
     assert "0 stale claim(s) released" in capsys.readouterr().out

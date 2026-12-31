@@ -114,7 +114,6 @@ def test_a_missing_variable_exports_no_series_rather_than_a_zero(piped):
     ],
 )
 def test_a_failed_read_drops_only_the_gauges_it_feeds(piped, fail, read, kept):
-    # fact: k8s/roles/monitor-bridge/CLAUDE.md#The two exporters
     found, problems = deploy_pipeline.collect(piped, github(fail=fail), NOW)
     assert set(found) == kept | {
         "homelab_deploy_read_timestamp_seconds",
@@ -205,7 +204,6 @@ def test_an_unchanged_github_read_is_answered_from_the_etag_cache(piped):
 
 
 def test_the_endpoint_serves_the_seven_gauges_and_nothing_else(piped):
-    # fact: k8s/roles/monitor-bridge/CLAUDE.md#The two exporters
     exposition = deploy_pipeline.Exposition()
     found, _ = deploy_pipeline.collect(piped, github(), NOW)
     exposition.publish(found)

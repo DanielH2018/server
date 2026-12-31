@@ -58,7 +58,8 @@ loop to auto-tag bookmarks
 ## A failed or missing nightly pruner run pages
 
 `CronJobFailed` and `CronJobStale` in `k8s/roles/observability/files/rules/pods.yaml` watch the
-nightly runs.
+nightly runs
+(`tests/services/alert_rules/test_pods_rule_literals.py::test_every_rendered_cronjob_fits_the_two_cronjob_rules`).
 
 ## AI tagging calls Claude through the OpenAI-compatible endpoint, and repeated failures page
 

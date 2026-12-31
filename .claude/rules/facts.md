@@ -18,7 +18,7 @@ it, because no detector reaches prose that describes the tree and cites nothing.
 | A sentence that | Lives in |
 |---|---|
 | states a value: a count, a port, a timeout | a row under `scripts/docs/doc_values_lib/`, which rewrites the value at commit time |
-| states a behaviour | a test whose body carries `# fact: <doc>#<heading>`, cited as a test node |
+| states a behaviour | a test, cited as a test node |
 | describes code | a symbol, YAML key or `DECIDED:` marker citation |
 | records history or a decision | a `**HISTORY —` paragraph, a `# DECIDED:` marker or an ADR |
 | tells the reader what to do | the sentence itself, which cites nothing |

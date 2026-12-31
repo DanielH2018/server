@@ -141,7 +141,6 @@ def _reconcile_calls(monkeypatch, tmp_path) -> list[tuple[str, str]]:
 def test_the_longhorn_reconcile_role_grants_every_call_its_script_makes(
     monkeypatch, tmp_path
 ) -> None:
-    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#Report-only first; RBAC stays at list and patch; a volume on two lists or in no group is never guessed at
     needs = rest_needs(_reconcile_calls(monkeypatch, tmp_path))
     # The script lists once and never reads one volume.
     assert needs == {
@@ -275,7 +274,6 @@ def _zot_tagger_calls(monkeypatch) -> list[tuple[str, str]]:
 
 
 def test_the_zot_tagger_role_grants_every_call_its_script_makes(monkeypatch) -> None:
-    # fact: k8s/roles/zot/CLAUDE.md#What the tagger writes (the autonomous-role contract)
     needs = rest_needs(_zot_tagger_calls(monkeypatch))
     assert needs == {
         (None, group, resource, "list", None)

@@ -144,7 +144,6 @@ def test_each_login_renders_where_the_setup_script_links_to_it(box, server):
 def test_the_mqtt_login_ships_to_both_hosts_readable_by_claude_and_ubuntu_alone(
     box, server
 ):
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#Who runs it
     for package in (box, server):
         rows = json.loads(package.files["/usr/lib/homelab/secrets.json"][0])["outputs"]
         (row,) = [r for r in rows if r.get("link") == "/etc/homelab/mqtt-agent.json"]

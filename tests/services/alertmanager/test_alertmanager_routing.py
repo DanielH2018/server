@@ -415,7 +415,6 @@ def unmuted(labels: dict[str, str], tree: dict | None = None) -> list[str]:
 
 @pytest.mark.parametrize("severity", sorted(PAGING))
 def test_every_route_a_paging_alert_reaches_is_muted_unless_it_opts_out(severity):
-    # fact: k8s/roles/observability/CLAUDE.md#The weekly reboot mutes every page but the Watchdog and a rule that carries `mute: "false"`, and the Pi has an earlier mute
     labels, receivers = PAGING[severity]
     assert [r["receiver"] for r in reached(route_tree(), labels)] == receivers
     assert unmuted(labels) == (receivers if labels.get("mute") == "false" else [])
@@ -473,7 +472,6 @@ def shipped_jobs() -> dict[str, bool]:
 
 
 def test_the_jobs_that_page_from_their_own_hook_reach_only_the_blackhole():
-    # fact: k8s/roles/observability/CLAUDE.md#`HostCheckOverdue` is the backstop, and a new host check needs a `checks:` entry
     jobs = shipped_jobs()
     hooked = {job for job, names_hook in jobs.items() if names_hook}
     assert {

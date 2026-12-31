@@ -65,7 +65,6 @@ def test_a_file_the_operator_deleted_leaves_the_copy(box, operator, setup):
 def test_a_guard_copy_without_a_working_shfmt_fails_the_setup(
     box, operator, setup, broken
 ):
-    # fact: hosts/components/renovate-agent/CLAUDE.md#Arming it
     shfmt = operator / GUARD / "core/shfmt"
     if broken == "missing":
         shfmt.unlink()

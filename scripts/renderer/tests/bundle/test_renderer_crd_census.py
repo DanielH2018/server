@@ -88,8 +88,6 @@ def test_a_crd_in_a_deferred_directory_of_a_tag_with_prune_false_is_flagged():
 
 
 def test_no_render_target_renders_a_crd_under_prune(tmp_path):
-    # fact: k8s/roles/longhorn/CLAUDE.md#Editing: a bump is the upgrade, a Setting edit is live, and a removed object stays until the operator deletes it
-    # fact: k8s/roles/metallb/CLAUDE.md#At a glance
     out = tmp_path / "out"
     code = homelab_render.cluster(out, None, None, render=placeholder_renderer())
     assert code == RENDER_OK

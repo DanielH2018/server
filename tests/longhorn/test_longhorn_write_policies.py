@@ -150,7 +150,6 @@ def _volume(owners: list[dict] | None = None, **spec: str) -> dict:
 
 
 def test_no_job_that_may_patch_a_volume_can_give_it_an_owner():
-    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#Report-only first; RBAC stays at list and patch; a volume on two lists or in no group is never guessed at
     patchers = _volume_patchers()
     assert "system:serviceaccount:longhorn-system:longhorn-reconcile" in patchers
     assert [

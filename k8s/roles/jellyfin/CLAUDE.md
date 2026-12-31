@@ -66,7 +66,7 @@ first play of a file with many fonts starts slowly, a cost the operator accepted
 
 The hourly `longhorn-reconcile` job holds `spec.snapshotMaxSize` on the volume bound to
 `jellyfin-config` at twice the volume's size
-(`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:hold_snapshot_limits`). This role
+(`k8s/roles/longhorn-reconcile/tests/test_longhorn_reconcile_limit.py::test_only_the_volume_bound_to_a_listed_claim_takes_twice_its_size`). This role
 declares no limit and runs no Job for it. Longhorn's default is `"0"`, uncapped.
 
 - **The claim is named in

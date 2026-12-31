@@ -67,7 +67,6 @@ def sidecar(tmp_path):
 )
 def test_a_bad_answer_gets_the_address_of_the_last_good_start(sidecar, answer):
     # The whole config is compared, so the kill-switch lines come through unchanged.
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#The sidecar resets the netns on every start: the gate goes up before the tunnel comes down
     good = CONF.format(key="key-one", address=GOOD)
     assert sidecar.start(GOOD)[:2] == (0, good)
     rc, conf, out = sidecar.start(answer)

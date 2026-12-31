@@ -38,7 +38,6 @@ def _item(status, state, messages):
 
 @given(status=st.sampled_from(["warning", None]), messages=HOLD_MESSAGES)
 def test_an_import_blocked_title_hold_is_never_a_candidate(status, messages):
-    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     item = _item(status, "importBlocked", messages)
     assert autofix.is_candidate(item, autofix.DANGEROUS_MSG_PATTERNS) is False
 

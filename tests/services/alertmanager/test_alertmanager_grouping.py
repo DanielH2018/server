@@ -74,7 +74,6 @@ HOST_PLANE = {
 
 @pytest.mark.parametrize("name", sorted(HOST_PLANE))
 def test_a_host_plane_alert_groups_by_alertname_and_check_across_hosts(name):
-    # fact: k8s/roles/observability/CLAUDE.md#One fault on every host is one message, so each grouping route nests the paging routes
     labels, receivers = PAGING[name]
     if on_the_pis_shared_message(labels):
         want = ["service"]

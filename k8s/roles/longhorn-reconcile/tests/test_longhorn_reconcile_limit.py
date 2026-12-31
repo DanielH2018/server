@@ -36,7 +36,6 @@ def _limits(world: World) -> dict[str, str | None]:
 @pytest.mark.parametrize("size", [8 * GIB, 64 * GIB], ids=["8Gi", "64Gi"])
 def test_only_the_volume_bound_to_a_listed_claim_takes_twice_its_size(size, env):
     """`pvc-old` served the same claim before and still says so in its status."""
-    # fact: k8s/roles/jellyfin/CLAUDE.md#The snapshot cap is deliberately loose and derived from the PVC size; keep the pre-apply snapshot armed
     world = World(
         [
             _volume("pvc-jf", CLAIM, "default", size=size, limit="0"),

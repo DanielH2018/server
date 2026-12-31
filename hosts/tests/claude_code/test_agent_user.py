@@ -54,7 +54,6 @@ def test_a_fanout_unit_the_agent_starts_carries_every_export_of_its_login_profil
     None
 ):
     """A `systemd-run --user` unit reads no profile, so `account.PROFILE_ENV` forwards each export."""
-    # fact: docs/claude/sessions/claude-agent-user.md#The fan-out agent on daniel-server
     exported = set()
     for lander in (True, False):
         profile = render_component_text(

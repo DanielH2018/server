@@ -31,7 +31,6 @@ def _patches() -> dict[tuple[str, str], dict]:
 
 
 def test_each_patch_requests_memory_and_sets_no_memory_limit():
-    # fact: k8s/roles/metallb/CLAUDE.md#At a glance
     patches = _patches()
     assert set(patches) == PATCHED
     for member, patch in patches.items():
@@ -42,13 +41,11 @@ def test_each_patch_requests_memory_and_sets_no_memory_limit():
 
 
 def test_no_metallb_workload_runs_besteffort():
-    # fact: k8s/roles/metallb/CLAUDE.md#At a glance
     # An evicted speaker drops every VIP its node announces.
     assert besteffort_workloads(ROLE) == []
 
 
 def test_each_metallb_workload_runs_at_homelab_critical():
-    # fact: k8s/roles/metallb/CLAUDE.md#At a glance
     # At priority 0 a full node evicts the announcer before every classed app.
     classes = {
         member: patch["spec"]["template"]["spec"].get("priorityClassName")

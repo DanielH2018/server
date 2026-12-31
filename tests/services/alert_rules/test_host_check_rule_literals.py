@@ -33,7 +33,6 @@ def test_the_cgroup_pairs_follow_the_inventory():
     inventory: a host that gains Claude Code without a rule is a writer nothing checks, and a host
     whose RC unit is switched off would page for a cgroup it legitimately lacks.
     """
-    # fact: k8s/roles/node-exporter/CLAUDE.md#The textfile collector directory
     defaults: dict = as_object(
         yaml_fast.safe_load((CLAUDE_CODE / "defaults" / "main.yml").read_text()),
         "defaults/main.yml",

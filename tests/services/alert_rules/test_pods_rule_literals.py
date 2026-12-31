@@ -133,7 +133,6 @@ def cronjob_mapping() -> str:
 
 
 def test_every_rendered_cronjob_fits_the_two_cronjob_rules():
-    # fact: k8s/roles/karakeep/CLAUDE.md#A failed or missing nightly pruner run pages
     cronjobs = rendered_cronjobs()
     assert MUST_FIND <= set(cronjobs), sorted(cronjobs)
     rules = rules_by_name(RULES.read_text())
@@ -226,7 +225,6 @@ DDNS_OK_LINES = (
 
 
 def test_the_cloudflare_ddns_failure_rule_matches_favonia_failures_on_the_updater_pod():
-    # fact: k8s/roles/cloudflare-ddns/CLAUDE.md#Notable
     doc: dict = as_object(yaml_fast.safe_load(LOKI_RULES.read_text()), "rules")
     [group] = doc["groups"]
     [rule] = [r for r in group["rules"] if r["alert"] == "CloudflareDdnsUpdateFailing"]

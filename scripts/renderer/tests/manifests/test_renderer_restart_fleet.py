@@ -110,7 +110,6 @@ def _observability_values(edit: bool) -> dict[str, str]:
 
 def test_a_board_rule_or_scrape_config_edit_moves_no_restart_value():
     """Grafana and Prometheus re-read these ConfigMaps in place."""
-    # fact: k8s/roles/observability/CLAUDE.md#One config change, one restart
     before = _observability_values(edit=False)
     after = _observability_values(edit=True)
     assert set(before) == OBSERVABILITY_STAMPED

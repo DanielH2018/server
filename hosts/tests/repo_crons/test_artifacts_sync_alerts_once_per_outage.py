@@ -115,7 +115,6 @@ def _runner(tmp_path: Path) -> _Runner:
 
 
 def test_the_verdict_goes_down_at_the_threshold_and_stays_down_past_it(tmp_path):
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`sync-artifacts`, a mirror of another host's tree)
     run = _runner(tmp_path)
     for _ in range(THRESHOLD + 3):
         run("fail")
@@ -133,7 +132,6 @@ def test_a_recovery_resets_the_streak(tmp_path):
 
 def test_the_star_list_is_pushed_to_the_peer_after_the_pull(tmp_path):
     """The peer prunes its own tree, so it keeps a starred artifact only once the list lands."""
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`sync-artifacts`, a mirror of another host's tree)
     run = _runner(tmp_path)
     run.stars.write_text(f"{PEER}/plan.html\n")
     assert run("ok").returncode == 0

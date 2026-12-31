@@ -43,7 +43,6 @@ def _counts(run: Harness, pvc: str = PVC) -> tuple[str, str]:
 def test_a_volume_with_one_database_fewer_fails_and_keeps_its_stamps(
     tmp_path: Path, sqlite: int, postgres: int, kind: str
 ) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
     run = harness(tmp_path, [PVC], on_r2={PVC})
     assert _turn(run, 2, 1).returncode == 0
     # A rise passes and moves the baseline, so a drop back to the first count is a loss.

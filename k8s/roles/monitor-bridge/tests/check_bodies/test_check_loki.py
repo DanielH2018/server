@@ -64,7 +64,6 @@ def _logql_selector_names(cfg):
 
 
 def test_loki_selectors_use_real_stream_labels(cfg):
-    # fact: k8s/roles/monitor-bridge/CLAUDE.md#The Alloy k8s pod streams have no `app` label, so a fail-open arm reads a wrong selector as health
     names = _logql_selector_names(cfg)
     # A roster that matches nothing would pass every assertion below.
     assert {"MAINTAINERR_ERROR_SELECTOR"} <= set(names)

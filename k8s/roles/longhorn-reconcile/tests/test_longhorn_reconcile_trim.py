@@ -130,7 +130,6 @@ def test_the_label_leaves_a_volume_the_rule_no_longer_admits(tmp_path):
 
 
 def test_a_second_run_with_the_trim_arm_changes_nothing(tmp_path, capsys):
-    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     running = {"state": "attached", "workloads": RUNNING_RS}
     world = _world(
         # TIERS routes this claim to r2, so the target arm has nothing to write.

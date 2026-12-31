@@ -38,7 +38,6 @@ def _history_uri(source: str) -> str | None:
     "pod", ["prometheus-6fdf7589b7-dj2rn", "prometheus-dcbd66c88-dsvhf"]
 )
 def test_history_queries_the_prometheus_service_for_any_pod_name(pod):
-    # fact: k8s/roles/karma/CLAUDE.md#Notable
     assert (
         _history_uri(f"http://{pod}:9090")
         == "http://prometheus.observability.svc.cluster.local:9090"

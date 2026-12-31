@@ -78,7 +78,6 @@ def _workloads():
 
 
 def test_a_workload_mounting_a_role_configmap_carries_the_checksum_annotation():
-    # fact: k8s/roles/observability/CLAUDE.md#One config change, one restart
     docs = _role_docs()
     own_configmaps = _names_of_kind(docs, "ConfigMap")
     assert own_configmaps, "observability renders no ConfigMap — the census is vacuous."
@@ -141,7 +140,6 @@ def _reload_problems(workload, configmap):
 
 @pytest.mark.parametrize("configmap", _RELOADED_CONFIGMAPS)
 def test_prometheus_reloads_what_it_mounts_is_clean(configmap):
-    # fact: k8s/roles/observability/CLAUDE.md#One config change, one restart
     prometheus = _workloads()["prometheus"]
     # Non-vacuity: Prometheus mounts it, so the predicate has a subject.
     assert configmap in _mounted_configmaps(prometheus)

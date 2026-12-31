@@ -67,7 +67,6 @@ def test_the_unattended_upgrade_runs_weekly_on_a_day_other_than_sunday(package):
 
 def test_only_daniel_pi_runs_the_unattended_upgrade_without_minimal_steps(package):
     """Each minimal step re-solved the apt cache from swap on the Pi's SD card."""
-    # fact: hosts/components/pi-tuning/CLAUDE.md#The weekly unattended upgrade's limits on daniel-pi0
     assert _minimal_steps(package) == "false"
     for host in ("daniel-box", "daniel-server"):
         assert _minimal_steps(_host_packages.package(host)) is None, host

@@ -19,7 +19,6 @@ def _docs(kind: str) -> list[dict]:
 
 
 def test_every_route_is_the_lan_name_behind_authelia():
-    # fact: k8s/roles/jupyterlab/CLAUDE.md#The route is LAN-only and two_factor
     routes = [route for doc in _docs("IngressRoute") for route in doc["spec"]["routes"]]
 
     assert routes
@@ -29,7 +28,6 @@ def test_every_route_is_the_lan_name_behind_authelia():
 
 
 def test_every_route_deletes_the_authorization_header_before_authelia_reads_it():
-    # fact: k8s/roles/jupyterlab/CLAUDE.md#The route is LAN-only and two_factor
     routes = [route for doc in _docs("IngressRoute") for route in doc["spec"]["routes"]]
     strips = {
         doc["metadata"]["name"]
@@ -46,7 +44,6 @@ def test_every_route_deletes_the_authorization_header_before_authelia_reads_it()
 
 
 def test_the_pod_reads_the_store_as_sports_reader():
-    # fact: k8s/roles/jupyterlab/CLAUDE.md#The kernel reads sports-db as `sports_reader`
     [deployment] = _docs("Deployment")
     [container] = pod_spec(deployment)["containers"]
     env = {item["name"]: item for item in container["env"]}
@@ -76,7 +73,6 @@ def _start(script: str, root: Path, stub_bin: Path) -> str:
 
 
 def test_the_pod_makes_its_jupyter_token_once_and_passes_it_by_env(tmp_path):
-    # fact: k8s/roles/jupyterlab/CLAUDE.md#The route is LAN-only and two_factor
     [deployment] = _docs("Deployment")
     [container] = pod_spec(deployment)["containers"]
     shell, flag, script = container["command"]

@@ -315,7 +315,6 @@ LAST_GOOD = oci_repository("last-good", f"last-good@{digest(1)}")
 def test_an_image_only_last_good_names_stays_held_until_the_cluster_is_on_it(
     flux, capsys
 ):
-    # fact: k8s/roles/zot/CLAUDE.md#What the tagger writes (the autonomous-role contract)
     repo = "ghcr/a/b"
     zot = FakeZot()
     zot.hold(repo, digest(110), tags=[keep(110)])

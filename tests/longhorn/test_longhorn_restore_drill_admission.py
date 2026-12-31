@@ -129,7 +129,6 @@ def _objects_per_case(
 def test_every_write_the_drill_makes_is_admitted(
     drill_objects: dict[str, dict],
 ) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; a test evaluates its CEL
     policy = _policy()
     (cronjob,) = yaml_fast.safe_load_all(
         render_role_template("longhorn-restore-drill", "cronjob.yaml")
@@ -444,7 +443,6 @@ def test_a_write_outside_the_drills_shape_is_refused_by_its_one_rule(
     edits: list[tuple[tuple, object]],
     fragment: str,
 ) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; a test evaluates its CEL
     policy = _policy()
     changed = _edited(drill_objects[resource], edits)
     results = _evaluate(policy, resource, operation, changed)

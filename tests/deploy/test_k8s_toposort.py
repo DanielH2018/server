@@ -132,8 +132,6 @@ def test_the_derived_traefik_edge_agrees_with_the_render(host):
     only sound if it agrees with the render -- except for OVER_DERIVED_TRAEFIK_EDGE, where an
     extra edge is the safe direction and a missing one is still a failure.
     """
-    # fact: k8s/roles/traefik-crds/CLAUDE.md#traefik-crds — the Traefik CRDs, in a tag of their own
-    # fact: k8s/roles/traefik/CLAUDE.md#traefik — the cluster ingress edge
     _path, entries, _idx = host
     derived = _derived_traefik_edge(entries)
     for c in entries:
@@ -269,9 +267,6 @@ def test_documented_pairwise_ordering_survives_an_adversarial_list(host, before,
     so sorting it proves nothing about the edge. `after` is moved to the head and `before`
     to the tail: only an edge in build_k8s_dep_map can put them back.
     """
-    # fact: k8s/roles/mosquitto/CLAUDE.md#At a glance
-    # fact: k8s/roles/media-volume/CLAUDE.md#At a glance
-    # fact: k8s/roles/game-stats/CLAUDE.md#At a glance
     _path, entries, idx = host
     if before not in idx or after not in idx:
         pytest.skip(f"host does not deploy both {before} and {after}")

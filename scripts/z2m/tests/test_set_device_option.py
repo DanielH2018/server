@@ -91,7 +91,6 @@ def _topics(recorded: list[str]) -> tuple[str, str]:
 
 
 def test_a_matching_readback_is_confirmed_and_a_number_is_sent_unquoted(tmp_path):
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#2. Apply and confirm
     result, recorded = _run(
         tmp_path,
         ["Aqara FP300", "absence_delay_timer", "60"],
@@ -103,7 +102,6 @@ def test_a_matching_readback_is_confirmed_and_a_number_is_sent_unquoted(tmp_path
 
 
 def test_a_bare_word_is_sent_as_a_json_string(tmp_path):
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#2. Apply and confirm
     result, recorded = _run(
         tmp_path,
         ["Aqara FP300", "motion_sensitivity", "high"],
@@ -114,7 +112,6 @@ def test_a_bare_word_is_sent_as_a_json_string(tmp_path):
 
 
 def test_a_different_readback_is_flagged(tmp_path):
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#2. Apply and confirm
     result, _recorded = _run(
         tmp_path,
         ["Aqara FP300", "motion_sensitivity", "high"],
@@ -125,7 +122,6 @@ def test_a_different_readback_is_flagged(tmp_path):
 
 
 def test_no_readback_is_unconfirmed_not_rejected(tmp_path):
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#2. Apply and confirm
     result, recorded = _run(
         tmp_path, ["Aqara FP300", "motion_sensitivity", "high"], state=""
     )
@@ -143,7 +139,6 @@ def test_fewer_than_three_arguments_is_a_usage_error(tmp_path, args):
 
 
 def test_the_scoped_login_from_the_login_file_reaches_both_clients(tmp_path):
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#Who runs it
     result, recorded = _run(
         tmp_path,
         ["Aqara FP300", "motion_sensitivity", "high"],
@@ -157,7 +152,6 @@ def test_the_scoped_login_from_the_login_file_reaches_both_clients(tmp_path):
 
 
 def test_an_unreadable_login_is_a_usage_error_and_publishes_nothing(tmp_path):
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#Who runs it
     result, recorded = _run(
         tmp_path, ["Aqara FP300", "motion_sensitivity", "high"], state="", login=None
     )
@@ -167,7 +161,6 @@ def test_an_unreadable_login_is_a_usage_error_and_publishes_nothing(tmp_path):
 
 
 def test_options_mode_sets_a_device_option_through_the_bridge(tmp_path):
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#2. Apply and confirm
     reply = {
         "data": {
             "id": "Tap Dial",
@@ -193,7 +186,6 @@ def test_options_mode_sets_a_device_option_through_the_bridge(tmp_path):
 
 
 def test_options_mode_reports_the_bridge_error(tmp_path):
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#2. Apply and confirm
     reply = {"data": {}, "status": "error", "error": "Device 'Tap Dail' does not exist"}
     result, _recorded = _run(
         tmp_path,
@@ -213,7 +205,6 @@ _REPORTING = {
 
 
 def test_reporting_mode_configures_an_attribute_through_the_bridge(tmp_path):
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#2. Apply and confirm
     reply = {
         "data": {
             "id": "Desk Surge Protector Strip",
@@ -247,7 +238,6 @@ def test_reporting_mode_configures_an_attribute_through_the_bridge(tmp_path):
 
 
 def test_reporting_mode_reports_the_bridge_error(tmp_path):
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#2. Apply and confirm
     reply = {
         "data": {},
         "status": "error",

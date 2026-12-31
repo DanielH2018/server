@@ -93,7 +93,6 @@ def test_the_reviewers_operator_ruling_refuses_the_landing_and_reaches_the_lande
 
 
 def test_an_agent_users_batch_lands_under_that_users_own_branch_and_login_only():
-    # fact: docs/claude/sessions/claude-agent-user.md#The fan-out agent on daniel-server
     agent = {
         **LANDABLE,
         "headRefName": "worktree-claude+fanout-1345",

@@ -96,7 +96,6 @@ def _inflight(landings: list[dict], **turn) -> dict:
 
 
 def test_queue_renders_the_daemons_order_with_each_landings_place_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     inflight = _inflight(
         [
             _row("1", "turn"),
@@ -123,7 +122,6 @@ def test_queue_renders_the_daemons_order_with_each_landings_place_is_clean():
 
 def test_text_from_outside_reaches_no_panel_as_markup_is_flagged():
     """A player types into a game's console, and the page can start games and cancel landings."""
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     tag = "<img src=x onerror=1>"
     row = _row("3", "stepped-out") | {"title": tag, "reason": tag}
     change = {"changes": [CHANGE | {"title": tag}], "stages": STAGES}
@@ -139,7 +137,6 @@ def test_text_from_outside_reaches_no_panel_as_markup_is_flagged():
 
 
 def test_a_failed_status_read_shows_its_reason_and_no_lock_gauges_is_flagged():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     failed = _inflight([]) | {
         "landings_unavailable": "land.sh --status: land.sh exited 1",
         "turn": None,
@@ -151,7 +148,6 @@ def test_a_failed_status_read_shows_its_reason_and_no_lock_gauges_is_flagged():
 
 
 def test_a_lagging_checkout_is_a_note_not_a_failure_or_an_empty_queue_is_flagged():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     note = (
         "land.sh --status: the checkout has not yet synced the code this daemon calls"
     )
@@ -187,7 +183,6 @@ CHANGE = {
 
 
 def test_only_the_changes_that_need_an_action_are_listed_for_attention_is_flagged():
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     row = {"title": "", "in_state_s": 59694, "tone": "", "needs_action": False}
     failed = row | {
         "pr": "7",
@@ -218,9 +213,6 @@ def test_only_the_changes_that_need_an_action_are_listed_for_attention_is_flagge
 def test_an_unread_source_is_named_and_never_reads_as_all_clear_is_flagged(
     field, source
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
     bodies = [
         {"changes": rows, "stages": STAGES, field: "timed out"}
         for rows in ([], [CHANGE])
@@ -242,7 +234,6 @@ def test_an_unread_source_is_named_and_never_reads_as_all_clear_is_flagged(
 
 
 def test_the_status_strip_states_the_page_and_says_when_its_read_is_stale_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     body = _inflight([_row("1", "turn"), _row("2", "waiting", 1)]) | {
         "gates": {
             "hold": {"active": True, "age_s": 7510, "promoted_before": None},
@@ -262,7 +253,6 @@ def test_the_status_strip_states_the_page_and_says_when_its_read_is_stale_is_cle
 
 
 def test_the_hold_and_master_ci_show_as_gauges_and_a_failed_read_says_so_is_flagged():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     held = {
         "hold": {"active": True, "age_s": 7500},
         "hold_unavailable": "",
@@ -287,7 +277,6 @@ def test_the_hold_and_master_ci_show_as_gauges_and_a_failed_read_says_so_is_flag
 
 
 def test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#The page cancels, runs game actions and dismisses a row; the hold is cleared with `gh`, never from the page
     posted = (
         "(() => {{ const sent = []; globalThis.post = (path, body) => sent.push([path, body]);"
         " globalThis.confirm = text => (sent.push(text), {answer});"
@@ -302,7 +291,6 @@ def test_a_cancel_asks_first_and_posts_only_on_a_yes_is_flagged():
 
 
 def test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#The page cancels, runs game actions and dismisses a row; the hold is cleared with `gh`, never from the page
     answers = "[said(200, 'sent SIGTERM to 7'), said(409, 'busy')]"
     assert page_eval(answers) == ["sent SIGTERM to 7", "refused (409): busy"]
 
@@ -323,7 +311,6 @@ def _run(kind: str, pr: str, pid: int) -> dict:
 
 
 def test_a_queue_row_carries_its_landings_log_and_cancel_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#In flight
     inflight = _inflight([_row("1", "turn"), _row("2", "waiting", 1)])
     inflight["runs"] = [_run("land", "1", 4321)]
     table = page_eval(f"queue({json.dumps(inflight)})").split("<table>")[1]

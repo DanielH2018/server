@@ -31,7 +31,6 @@ PRECHECK = f"{TAG}-precheck"
 
 def test_pihole_waits_on_the_guard_for_longer_than_its_deadline():
     """A failing guard holds instance 1: `pihole` depends on `pihole-precheck`."""
-    # fact: k8s/roles/pihole/CLAUDE.md#The sibling guard and its break-glass
     directories = render_role(TAG).directories()
     assert PRECHECK in directories, f"the role copy renders no {PRECHECK}"
     files = bundle_files(directories, {}, [TAG], "300s", {})
@@ -49,7 +48,6 @@ def test_pihole_waits_on_the_guard_for_longer_than_its_deadline():
 
 def test_the_break_glass_renders_no_guard_and_leaves_pihole_unheld():
     """With the switch false the Job and its script are gone, and `pihole` still waits on the tag."""
-    # fact: k8s/roles/pihole/CLAUDE.md#The sibling guard and its break-glass
     directories = render_role(TAG, {"pihole_k8s_sibling_guard": False}).directories()
     docs = manifest_docs(directories[PRECHECK])
     assert _jobs(directories[PRECHECK]) == []

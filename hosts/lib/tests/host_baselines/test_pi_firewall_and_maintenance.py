@@ -57,7 +57,6 @@ def test_the_rkhunter_scan_downloads_no_data_files(package):
 
 
 def test_the_node_exporter_port_admits_only_its_two_callers(package, context):
-    # fact: docs/hosts/pi-host-tuning-record.md#Host metrics
     hosts = context["hosts"]
     manifest = json.loads(_text(package, "/usr/lib/homelab/manifest.json"))
     specs = {r["spec"] for r in manifest["ufw"]["rules"] if "port 9100 " in r["spec"]}

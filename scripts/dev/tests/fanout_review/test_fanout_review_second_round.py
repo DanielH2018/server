@@ -27,7 +27,6 @@ def _findings(*found):
 def test_a_medium_leftover_gets_a_second_fix_and_delta_review_that_can_clear_it(
     tmp_path,
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Changes
     survivor = _finding("still off by one", severity="medium", confidence=0.7)
     reports = fixed_review(survivor) + [
         _report(f"Fixed again. {PR}"),

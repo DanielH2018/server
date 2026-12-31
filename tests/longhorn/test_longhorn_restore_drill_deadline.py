@@ -37,7 +37,6 @@ def _probe_bound_seconds() -> int:
 
 
 def test_the_deadline_clears_the_restore_timeout_plus_the_probe_bound() -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
     defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
     job = _cronjob()["spec"]["jobTemplate"]["spec"]
     deadline = job["activeDeadlineSeconds"]
@@ -63,8 +62,6 @@ def test_the_backup_check_judges_a_retry_only_once_its_run_must_be_over() -> Non
 
 
 def test_the_cronjob_is_unsuspended_and_never_overlaps() -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#longhorn-restore-drill — the restore drill's own Flux tag and its stamp ConfigMap
     spec = _cronjob()["spec"]
     assert spec["suspend"] is False, (
         "H2.3e unsuspended it, after the host cron file was gone"

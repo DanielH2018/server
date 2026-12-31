@@ -182,8 +182,6 @@ def test_a_commit_that_went_green_after_the_exporters_read_never_clears_a_ci_red
 def test_a_failed_soak_clears_only_once_last_good_passes_its_merge_with_no_hold(
     status, held, lag, last_good_ago, landing, runs
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     series = {
         "hold_active": int(held),
         "unpromoted_age_seconds": lag,

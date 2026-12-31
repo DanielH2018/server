@@ -170,8 +170,6 @@ def test_the_one_factor_rule_is_scoped_like_the_wildcard_it_replaces():
 def test_a_user_outside_admins_is_denied_a_silence_ui():
     """claude-agent has no groups and holds a one_factor session. Without the `deny` rule
     it would skip the subject-scoped rule and fall through to the `*.local` wildcard."""
-    # fact: k8s/roles/authelia/CLAUDE.md#A service's tier is `auth_tier` on its `containers_list` entry, and an entry without one fails the render
-    # fact: k8s/roles/karma/CLAUDE.md#Notable
     rules = _rendered_rules()
     host = f"karma.local.{host_context()['domain']}"
     assert _policy(rules, host, "10.0.0.5") == "deny"
@@ -181,7 +179,6 @@ def test_a_user_outside_admins_is_denied_a_silence_ui():
 def test_the_public_silence_ui_admits_admins_only_from_any_source():
     """Without the public `deny`, a non-admin falls through to the `*.<domain>` wildcard at
     two_factor and reaches the silence UI from the internet."""
-    # fact: k8s/roles/authelia/CLAUDE.md#A service's tier is `auth_tier` on its `containers_list` entry, and an entry without one fails the render
     rules = _rendered_rules()
     host = f"karma.{host_context()['domain']}"
     assert _policy(rules, host, "1.2.3.4", groups=("admins",)) == "two_factor"
@@ -244,7 +241,6 @@ CLAUDE_REACH = {
 
 @pytest.mark.parametrize("hostname", CLAUDE_REACH)
 def test_claudes_accounts_reach_what_the_entry_declares(hostname):
-    # fact: k8s/roles/authelia/CLAUDE.md#A service's tier is `auth_tier` on its `containers_list` entry, and an entry without one fails the render
     for user, read in zip(CLAUDE_ACCOUNTS, CLAUDE_REACH[hostname], strict=True):
         assert _claude_policy(user, hostname) == read, user
         for method in ("POST", "PUT", "PATCH", "DELETE"):

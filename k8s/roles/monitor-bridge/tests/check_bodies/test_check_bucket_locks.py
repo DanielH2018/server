@@ -69,7 +69,6 @@ def _run(r2_cfg, bucket, now=NOON, state=None):
 
 
 def test_a_refused_delete_of_yesterdays_canary_is_clean(r2_cfg):
-    # fact: k8s/roles/monitor-bridge/CLAUDE.md#Autonomous-role contract (the one row that writes)
     yesterday = _canary(TODAY - timedelta(days=1))
     bucket = FakeR2([yesterday], locked={yesterday, _canary(TODAY)})
     (ok, msg), _ = _run(r2_cfg, bucket)
@@ -102,7 +101,6 @@ def test_a_second_run_the_same_day_neither_uploads_nor_reads_r2(r2_cfg):
 
 
 def test_a_missing_lock_uploads_a_canary_an_hour_after_the_confirming_one(r2_cfg):
-    # fact: k8s/roles/monitor-bridge/CLAUDE.md#Autonomous-role contract (the one row that writes)
     bucket = FakeR2([], locked=set())
     state = None
     for cycle in range(36):

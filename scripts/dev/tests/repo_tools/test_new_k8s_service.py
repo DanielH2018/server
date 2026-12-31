@@ -114,7 +114,6 @@ def _entry(args) -> dict:
 
 def test_the_builder_writes_each_shared_default_the_entry_earns(args, tmp_path):
     """The render refuses a builder that leaves out a file the entry's `port` or `hostname` earns."""
-    # fact: .claude/skills/new-k8s-service/SKILL.md#1. The role — scaffold it, do not copy a sibling
     built = _built(args, tmp_path)
     earned = resolved_manifest_files("widget", tmp_path, _entry(args))
     assert earned == {"service.yaml", "ingressroute.yaml"}

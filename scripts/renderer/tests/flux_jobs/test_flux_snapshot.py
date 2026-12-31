@@ -252,7 +252,6 @@ def _recorded(world: World, name: str) -> str | None:
 
 
 def test_a_config_only_revision_leaves_the_copy_from_before_the_last_update(world):
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#One copy is from before the app's last update
     world.claim("sonarr-config")
     [earlier] = _old(world, "sonarr-config", "2026-10-01", image=OLDER)
     before_update, middle, newest = _old(
@@ -286,7 +285,6 @@ def _same_version(world: World, claim: str) -> str:
 
 
 def test_a_ready_snapshot_of_the_same_version_is_kept_and_nothing_is_pruned(world):
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#A claim keeps its newest snapshot while the version is the same
     world.claim("sonarr-config")
     _old(world, "sonarr-config", "2026-10-01", "2026-10-02", "2026-10-03")
     kept = _same_version(world, "sonarr-config")
@@ -305,7 +303,6 @@ def test_a_snapshot_of_the_same_version_that_reports_no_readiness_is_not_kept(wo
 
 
 def test_a_kept_snapshot_passes_a_volume_at_its_cap(world):
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#A claim keeps its newest snapshot while the version is the same
     world.claim("sonarr-config")
     world.caps["pvc-sonarr-config"] = "100"
     world.snapshots[_same_version(world, "sonarr-config")]["status"]["size"] = 100
@@ -325,7 +322,6 @@ def test_only_the_claim_without_a_snapshot_of_this_version_takes_one(world):
 
 @pytest.mark.parametrize("failure", [500, CUT_OFF])
 def test_an_unreadable_list_takes_a_snapshot(world, failure):
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#A claim keeps its newest snapshot while the version is the same
     world.claim("sonarr-config")
     _same_version(world, "sonarr-config")
     world.listing_fails = [failure]
@@ -343,7 +339,6 @@ def test_a_list_still_unreadable_at_the_prune_fails_and_deletes_nothing(world):
 
 
 def test_a_mark_removed_snapshot_does_not_count_toward_retention(world):
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#Pruning is asynchronous, and a lingering CR is normal
     world.claim("sonarr-config")
     # Retain 3: this run's, the newest older live one and the oldest. The markRemoved CR sits
     # between the first two, so counting it would push one more live snapshot out of the window.
@@ -370,7 +365,6 @@ def test_a_retain_below_three_still_keeps_three(world):
 
 
 def test_a_reached_cap_fails_naming_the_cap_before_any_claim_is_snapshotted(world):
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#What fails the Job
     world.claim("sonarr-config")
     world.claim("sonarr-logs")
     world.caps["pvc-sonarr-logs"] = "100"
@@ -407,7 +401,6 @@ def test_a_listing_that_lacks_the_new_snapshot_fails_before_any_delete(world):
 
 
 def test_a_new_claim_absent_live_and_from_the_inventory_is_skipped_and_logged(world):
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#What fails the Job
     world.claim("sonarr-config")
     logged = _run(world, "sonarr-config", "sonarr-new")
     assert any(line.startswith("skip media/sonarr-new:") for line in logged)
@@ -416,7 +409,6 @@ def test_a_new_claim_absent_live_and_from_the_inventory_is_skipped_and_logged(wo
 
 
 def test_a_claim_the_inventory_lists_and_the_cluster_lacks_fails_naming_the_pvc(world):
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#What fails the Job
     world.claim("sonarr-config")
     world.inventory("sonarr-new")
     with pytest.raises(Failed, match="PVC media/sonarr-new is gone"):

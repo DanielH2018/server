@@ -150,7 +150,6 @@ def test_crowdsec_verify_waits_on_the_rolled_traefik():
 
 
 def test_a_snapshot_kind_inherits_its_tags_edges_and_the_tag_waits_on_it():
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#What fails the Job
     ordering = Ordering(deps={"pihole": ["bento-pdf", "traefik"], "traefik": []})
     docs = _docs(ordering, ["bento-pdf", "pihole"], _every_kind())
     for kind in ("snapshot", "prepull", "precheck"):

@@ -48,7 +48,9 @@ the config is also removed from Sonarr. In Radarr, Configarr never deletes a CF.
   (`radarr-quality-profile-hd-bluray-web` / `radarr-custom-formats-hd-bluray-web`).
 
 - **Both guide profiles also score `Fake/Mislabeled Remux Groups` at -10000.** Neither allows
-  a Remux quality, so the CF rejects NTRX's other releases there. Their `minFormatScore` is 0.
+  a Remux quality, so the CF rejects NTRX's other releases there
+  (`k8s/roles/configarr/tests/test_configarr_gate.py::test_every_synced_profile_rejects_the_fake_remux_groups`).
+  Their `minFormatScore` is 0.
 
 - **Sonarr's `quality_definition: type: series` sets the sizes of every Sonarr profile but
   `Anime`, which takes TRaSH's `anime` preset.** Sonarr v5 keeps size limits in each quality

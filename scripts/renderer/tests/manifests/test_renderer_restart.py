@@ -164,7 +164,6 @@ def _annotations(out, tag: str) -> dict[str, str | None]:
 def test_the_stub_and_placeholder_renders_of_a_flux_owned_tag_carry_the_same_value(
     tmp_path,
 ):
-    # fact: k8s/roles/cloudflare-ddns/CLAUDE.md#Notable
     stubs = tmp_path / "stubs.yml"
     stubs.write_text(stub_file_text())
     sides = {}
@@ -271,7 +270,6 @@ def test_every_outside_secret_declares_the_keys_its_owning_role_renders(fleet):
 
     pihole-exporter is the named member: it reads `pihole_password` from pihole's `pihole-env`.
     """
-    # fact: k8s/roles/pihole-exporter/CLAUDE.md#It holds no credential of its own
     secrets = {
         as_object(obj.get("metadata") or {}, "metadata").get("name"): (
             t.tag,

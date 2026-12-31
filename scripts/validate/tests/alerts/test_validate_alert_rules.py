@@ -138,7 +138,6 @@ def test_a_tool_rejecting_the_rendered_config_is_flagged(command):
 
 
 def test_a_lokitool_rejection_of_a_loki_rule_file_is_flagged():
-    # fact: k8s/roles/loki-homelab/CLAUDE.md#A new rule file joins `loki_homelab_rule_groups` in the same commit, and every rules edit restarts Loki
     problems = alert_rules.check_tree(
         run=lambda argv: (
             (1, "could not parse expression")
@@ -250,7 +249,6 @@ def test_the_tree_rules_meet_every_convention_is_clean():
 
 
 def test_a_loki_rule_file_the_list_does_not_name_is_flagged(tmp_path):
-    # fact: k8s/roles/loki-homelab/CLAUDE.md#A new rule file joins `loki_homelab_rule_groups` in the same commit, and every rules edit restarts Loki
     for stem in ("homelab-logs", "stray"):
         (tmp_path / f"{stem}.yaml").write_text("groups: []\n")
 

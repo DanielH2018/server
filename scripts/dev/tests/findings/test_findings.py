@@ -117,7 +117,6 @@ def test_dry_run_is_accepted_before_the_subcommand(make_tools):
 
 
 def test_touch_names_the_sighting_this_run_makes(issue):
-    # fact: .claude/skills/homelab-review/SKILL.md#2. Prime from memory FIRST (the signal-booster — do this before dispatching)
     seen_three_times = issue(
         1, comments=("Re-observed by a", "Re-observed by b", "Re-observed by c")
     )

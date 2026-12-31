@@ -60,7 +60,6 @@ def _is_map_of(value: object, expected: str) -> bool:
 @pytest.mark.parametrize("name", MAP_SETTINGS)
 def test_a_rendered_setting_carries_its_default_as_a_json_map_string(name: str) -> None:
     """The shape Longhorn actually reads, built from the value the defaults hold."""
-    # fact: k8s/roles/longhorn/CLAUDE.md#The patches hold the values; a class with a secret parameter needs two patches removed first
     defaults: dict = as_object(load_yaml(LONGHORN_DEFAULTS), "defaults/main.yml")
     default = str(defaults[MAP_SETTINGS[name]])
     assert _is_map_of(_rendered_value(name), default), (
@@ -71,7 +70,6 @@ def test_a_rendered_setting_carries_its_default_as_a_json_map_string(name: str) 
 
 def test_a_bare_string_value_is_flagged() -> None:
     """The mistake this guard exists for: copying a sibling setting's `value: enabled`."""
-    # fact: k8s/roles/longhorn/CLAUDE.md#The patches hold the values; a class with a secret parameter needs two patches removed first
     assert _is_map_of('{"v1":"enabled","v2":"enabled"}', "enabled")
     assert not _is_map_of("enabled", "enabled")
     assert not _is_map_of("2", "2")

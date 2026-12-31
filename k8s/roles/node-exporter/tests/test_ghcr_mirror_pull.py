@@ -165,7 +165,6 @@ def test_a_refused_endpoint_turns_the_check_red(dirs, mirror):
 def test_a_mirror_that_honours_only_the_first_accept_line_turns_the_check_red(
     dirs, relay
 ):
-    # fact: k8s/roles/node-exporter/CLAUDE.md#The textfile collector directory
     target, out = dirs
     assert _write_once(target, out, "daniel-server", DEAD, relay)[SUCCESS] == "0"
 

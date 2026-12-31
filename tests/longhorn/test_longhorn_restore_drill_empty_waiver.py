@@ -49,7 +49,6 @@ def test_a_still_empty_declared_volume_passes_and_stamps(tmp_path: Path) -> None
 
 def test_a_filled_declared_volume_fails_and_stamps_nothing(tmp_path: Path) -> None:
     """FLAGGED half: over the ceiling, an empty restore is a failure and proves nothing."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#Three bounds: operator pin, empty-restore waiver, one retry
     pvc = _declared()
     run = harness(tmp_path, [pvc], actual_sizes={pvc: _ceiling() + 1})
     proc = run(restore="pass", env={"K3S_STUB_PROBE": EMPTY_PROBE})
@@ -72,7 +71,6 @@ def test_an_undeclared_volume_that_restores_empty_fails_and_stamps_nothing(
     tmp_path: Path, counts: str, message: str
 ) -> None:
     """The source volume is under the ceiling, so only its name keeps the waiver off."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#Three bounds: operator pin, empty-restore waiver, one retry
     run = harness(tmp_path, ["authelia-config"])
     probe = EMPTY_PROBE.replace("files=0 bytes=0", counts)
     proc = run(restore="pass", env={"K3S_STUB_PROBE": probe})

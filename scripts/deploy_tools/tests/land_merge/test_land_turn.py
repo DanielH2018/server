@@ -28,7 +28,6 @@ from lib.exit_codes import CI_RED
 
 
 def test_a_landing_waits_while_another_holds_the_turn(landing, capsys):
-    # fact: .claude/skills/renovate-prs/SKILL.md#6. Land them one at a time
     ln, _ = turn_landing(landing, turn=[False, False, True], merge_poll=7)
     land_in_turn(ln)
     out = capsys.readouterr().out

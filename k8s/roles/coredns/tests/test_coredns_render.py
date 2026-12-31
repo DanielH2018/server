@@ -63,7 +63,6 @@ def _rendered_corefile() -> tuple[str, str]:
 
 
 def test_the_configmap_carries_only_the_corefile_key():
-    # fact: k8s/roles/coredns/CLAUDE.md#coredns — cluster DNS, derived from k3s's bundled addon
     cm: dict = as_object(
         yaml_fast.safe_load(render_role_template("coredns", "configmap.yaml")),
         "coredns configmap.yaml",
@@ -75,7 +74,6 @@ def test_the_configmap_carries_only_the_corefile_key():
 
 
 def test_the_deployment_runs_two_replicas():
-    # fact: k8s/roles/coredns/CLAUDE.md#coredns — cluster DNS, derived from k3s's bundled addon
     deployments = [
         doc
         for _, _, doc in rendered_role_docs("coredns")

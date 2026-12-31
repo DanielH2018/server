@@ -109,7 +109,6 @@ def test_an_owned_path_that_is_not_a_conffile_is_refused_and_fails_the_run(node)
 
 
 def test_a_missing_package_owned_conffile_is_refused_and_not_created(node):
-    # fact: hosts/components/aide-scan/CLAUDE.md#Autonomous-role contract (the scan runs weekly with no human in the loop)
     write(node, "/etc/.keep", "")
     own(node, "/etc/login.defs", conffile=True)
     declare(node, {**SWAPPY, "path": "/etc/login.defs"})

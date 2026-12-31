@@ -30,7 +30,6 @@ def _rows():
 
 def test_runs_fold_each_family_to_its_root_is_clean():
     """One row per landing, whatever the wrapper depth."""
-    # fact: docs/deploy/landing/deploy-page.md#In flight
     assert set(_rows()) == {4321, 4400, 4500}
 
 
@@ -44,7 +43,6 @@ def test_runs_queued_landing_is_waiting_not_holding_is_flagged():
 
 def test_runs_bare_lock_holder_is_a_row_is_clean():
     """A holder that matches no run pattern still shows by its tree-lock hold."""
-    # fact: docs/deploy/landing/deploy-page.md#In flight
     ps = " 6000     1    20 /x/python3 /opt/homelab/other_holder.py\n 6001  6000     2 git fetch\n"
     rows = reads.runs(
         reads.parse_ps(ps),
@@ -57,7 +55,6 @@ def test_runs_bare_lock_holder_is_a_row_is_clean():
 
 
 def test_runs_ignore_the_daemons_own_status_read_is_flagged():
-    # fact: docs/deploy/landing/deploy-page.md#In flight
     ps = (
         " 8000     1     1 uv run python scripts/deploy_tools/land.py --status\n"
         " 8001  8000     1 /x/python3 scripts/deploy_tools/land.py --status\n"
@@ -100,7 +97,6 @@ STATUS = ["scripts/deploy_tools/land.sh", "--status"]
 
 
 def test_a_usage_error_past_a_checkout_sync_is_unavailable_not_a_lag_is_flagged():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     clock = {"now": 0.0}
     errors = reads.UsageErrors(lambda: clock["now"])
     assert isinstance(errors.failed(STATUS, USAGE_ERROR, USAGE), reads.CheckoutLags)
