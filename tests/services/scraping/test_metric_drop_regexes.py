@@ -21,6 +21,9 @@ import re
 
 import pytest
 from _prometheus_jobs import scrape_jobs
+from lib.json_types import as_object
+from lib.repo_paths import REPO
+from lib.yaml_fast import safe_load
 
 
 def _drop_regexes(job):
@@ -62,7 +65,9 @@ MUST_DROP = [
     ("kubernetes-kubelet", "apiserver_watch_events_dispatch_duration_seconds_bucket"),
 ]
 
-# (job, metric, why it matters) — the half that catches a rule widened past its intent.
+# (job, metric, why it matters) — the half that catches a rule widened past its intent. A metric
+# that an alert or recording rule reads needs no row:
+# test_no_drop_rule_takes_a_metric_that_a_rule_reads covers it.
 MUST_KEEP = [
     (
         "kubernetes-cadvisor",
@@ -80,11 +85,6 @@ MUST_KEEP = [
         "monitor-bridge's restart arm reads it (check.py:1145)",
     ),
     (
-        "kubernetes-cadvisor",
-        "container_oom_events_total",
-        "monitor-bridge reads it (check.py:1171)",
-    ),
-    (
         "longhorn",
         "longhorn_workqueue_work_duration_seconds_sum",
         "_sum and _count survive deliberately, so rates and averages stay available",
@@ -95,56 +95,9 @@ MUST_KEEP = [
         "_sum and _count survive deliberately, so rates and averages stay available",
     ),
     (
-        "longhorn",
-        "longhorn_volume_robustness",
-        "the volume-state signal; 12 references in the repo",
-    ),
-    (
-        "longhorn",
-        "longhorn_disk_usage_bytes",
-        "storage headroom; 5 references in the repo",
-    ),
-    (
-        "kube-state-metrics",
-        "kube_replicaset_owner",
-        "the pod to Deployment hop in observability's files/rules/workload-service.yaml",
-    ),
-    (
-        "kube-state-metrics",
-        "kube_job_status_completion_time",
-        "ZotTaggerStale and ConfigarrSyncStale in observability's files/rules read it",
-    ),
-    (
-        "kube-state-metrics",
-        "kube_job_status_failed",
-        "ConfigarrSyncFailed reads the pod count, beside kube_job_failed's condition",
-    ),
-    (
-        "kube-state-metrics",
-        "kube_job_failed",
-        "K3sUpgradeJobFailed in observability's files/rules/k3s-upgrade.yaml reads the "
-        "Failed condition (H6.1b); until then the family was dropped and the rule was inert",
-    ),
-    (
-        "kube-state-metrics",
-        "kube_cronjob_status_last_schedule_time",
-        "CronJobFailed in observability's files/rules/pods.yaml compares it with "
-        "kube_cronjob_status_last_successful_time",
-    ),
-    (
-        "kube-state-metrics",
-        "kube_cronjob_created",
-        "CronJobNeverScheduled and homelab:cronjob_service:info in observability's files/rules start from it",
-    ),
-    (
         "kube-state-metrics",
         "kube_cronjob_spec_suspend",
         "CronJobNeverScheduled in observability's files/rules/pods.yaml stays quiet on it",
-    ),
-    (
-        "kube-state-metrics",
-        "kube_service_status_load_balancer_ingress",
-        "MosquittoLanAddressNotPinned in observability's files/rules/k8s-services.yaml reads it",
     ),
     (
         "flux",
@@ -182,6 +135,40 @@ def test_the_drop_rule_does_not_reach_a_metric_something_reads(job, metric, why)
     assert not _drops(job, metric), (
         f"{metric} is now dropped on job {job}, and it must not be — {why}. A drop regex was "
         "widened past the families it was written for."
+    )
+
+
+RULES_DIR = REPO / "k8s/roles/observability/files/rules"
+# The Flux controllers' own buckets are the only ones that job holds.
+OTHER_JOBS_METRICS = {("flux", "traefik_service_request_duration_seconds_bucket")}
+
+
+def _names_rules_read() -> dict[str, set[str]]:
+    """Each identifier in a rule's expression, with the names of the rules that hold it."""
+    read: dict[str, set[str]] = {}
+    for path in RULES_DIR.glob("*.yaml"):
+        doc: dict = as_object(safe_load(path.read_text()), path.name)
+        for group in doc["groups"]:
+            for rule in group["rules"]:
+                for name in re.findall(r"[A-Za-z_:][\w:]*", rule["expr"]):
+                    read.setdefault(name, set()).add(
+                        rule.get("alert") or rule["record"]
+                    )
+    return read
+
+
+def test_no_drop_rule_takes_a_metric_that_a_rule_reads():
+    read = _names_rules_read()
+    assert {"kube_pod_status_unschedulable", "kube_job_failed"} <= read.keys()
+    dropped = {
+        (job, name): sorted(rules)
+        for job, config in scrape_jobs().items()
+        for pattern in _drop_regexes(config)
+        for name, rules in read.items()
+        if pattern.match(name)
+    }
+    assert dropped.keys() == OTHER_JOBS_METRICS, (
+        f"a rule reads a metric that a scrape job drops, so it can never fire: {dropped}"
     )
 
 

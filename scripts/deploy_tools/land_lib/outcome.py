@@ -66,6 +66,9 @@ class Cause(StrEnum):
     `promote-timeout` is the wait reaching its deadline: twice the promote timeout, counted
     again from each poll that reads an earlier commit's verification in flight. It rides beside
     `deferred`: the promotion applies this PR itself, and a later one may still cover it.
+    `promote-stopped` rides beside `deferred` when the merge's `promote` run stopped at its CI
+    wait and the commit's CI has passed since, so the detail names the dispatch that promotes it
+    (`stopped_promotion.py`).
 
     `gate-unreadable` rides beside `deferred` from step 6 for a health gate that could not grade
     a workload: it could not read its store, or its tree was older than `origin/master`, past
@@ -125,6 +128,7 @@ class Cause(StrEnum):
     TAG_MISS = "tag-miss"
     PROMOTE_HELD = "promote-held"
     PROMOTE_TIMEOUT = "promote-timeout"
+    PROMOTE_STOPPED = "promote-stopped"
     GATE_UNREADABLE = "gate-unreadable"
     OUTSIDE_DIFF = "outside-diff"
     SOAK_FAILED = "soak-failed"
@@ -145,7 +149,9 @@ CAUSES = frozenset(Cause)
 
 # The causes whose landing's one open action is promoting a merge commit master CI passed, so a
 # later promotion that covers it finishes the landing. Not `ci-red`: that commit never went green.
-PROMOTION_CAUSES = frozenset({Cause.PROMOTE_HELD, Cause.PROMOTE_TIMEOUT})
+PROMOTION_CAUSES = frozenset(
+    {Cause.PROMOTE_HELD, Cause.PROMOTE_TIMEOUT, Cause.PROMOTE_STOPPED}
+)
 
 # The causes whose landing failed its soak after its merge, so a later promotion whose soak
 # passed on a master that contains the merge commit, moving `last-good` past it, settles it.
@@ -286,6 +292,10 @@ STEPS: dict[tuple[str, str | int | None], str] = {
         "No promotion covered the merge commit in time. Read the promote workflow's failed "
         "`publish` jobs first, then re-run land.sh."
     ),
+    (Verdict.DEFERRED, Cause.PROMOTE_STOPPED): (
+        "The commit's promotion stopped before its CI passed, and nothing starts another until "
+        "the next merge. Run the promote dispatch in the verdict, then re-run land.sh."
+    ),
     (Verdict.DEFERRED, Cause.GATE_UNREADABLE): (
         "The health gate could not grade a workload, and the landing's log says why. Nothing "
         "grades it later, so re-run land.sh."
@@ -370,6 +380,7 @@ NEXT: dict[tuple[str, str | int | None], Next] = {
     # A host's updater applies its package; cc-wait ends it with exit 4.
     (Verdict.DEFERRED, None): Next.DONE,
     (Verdict.DEFERRED, Cause.PROMOTE_TIMEOUT): Next.FIX_AND_RERUN,
+    (Verdict.DEFERRED, Cause.PROMOTE_STOPPED): Next.DISPATCH_AND_RERUN,
     (Verdict.DEFERRED, Cause.GATE_UNREADABLE): Next.RERUN,
     (Verdict.DEFERRED, Cause.UPDATER_NOT_DUE): Next.OPERATOR,
     (Verdict.UNHEALTHY, None): Next.FIX_AND_RERUN,

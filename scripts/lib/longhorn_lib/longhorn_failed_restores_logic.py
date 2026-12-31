@@ -121,6 +121,23 @@ def failed_restores(
     return failed
 
 
+def metric_lines(failed: list[FailedRestore]) -> list[str]:
+    """The textfile lines LonghornRestoreTestFailed names the volume and its days from."""
+    if not failed:
+        return []
+    name = "homelab_restore_failed_days_left"
+    return [
+        f"# HELP {name} Whole days until the newest copy that passed a restore test is deleted, "
+        "per volume that failed its test and the retry. 0: none is left. -1: unknown.",
+        f"# TYPE {name} gauge",
+        *(
+            f'{name}{{check="longhorn-backup-health",volume="{volume.pvc}"}} '
+            f"{-1 if volume.days_left is None else volume.days_left}"
+            for volume in failed
+        ),
+    ]
+
+
 def problem(failed: list[FailedRestore]) -> tuple[int, str] | None:
     """The check's (rank, message), or None when no volume failed. Same rank as check 8."""
     if not failed:

@@ -4,9 +4,8 @@ promtool accepts a rule that pages nobody useful, and a rule file that never rea
 Prometheus. `rule_problems` holds the role's rule files to these conventions:
 
 - every rule file parses, and holds one group named like the file;
-- the stems in `files/rules/`, `observability_rule_groups` and the rendered `prometheus-rules`
-  ConfigMap's keys are one set, because a file the list does not name never reaches the
-  ConfigMap. `GROUP_FLOOR` names the groups the run must find;
+- the rendered `prometheus-rules` ConfigMap has one key per file in `files/rules/`.
+  `GROUP_FLOOR` names the groups the run must find;
 - every alert carries a literal `severity` from `SEVERITIES`, and `shadow` is absent or
   `"true"`;
 - every alert carries a `service` from one of two sources:
@@ -209,26 +208,22 @@ def _alerts(doc: object) -> list[tuple[str | None, dict]]:
     return [(group, rule) for group, rule in _rules(doc) if "alert" in rule]
 
 
-def group_list_problems(
+def rendered_group_problems(
     stems: set[str],
-    groups: list[str],
     keys: set[str],
     floor: frozenset[str] = GROUP_FLOOR,
-    list_name: str = "observability_rule_groups",
     configmap: str = RULES_CONFIGMAP,
     rules_path: str = "files/rules",
 ) -> list[str]:
-    """A problem for each group the rule directory, the list and the ConfigMap disagree on.
+    """A problem for each group the rule directory and the rendered ConfigMap disagree on.
 
     The defaults describe the observability role's Prometheus rules. `alert_rules.py` passes
     the loki-homelab ruler's names for its LogQL rules.
 
     Args:
         stems: The rule files' names without `.yaml`.
-        groups: The role default that lists the groups, such as `observability_rule_groups`.
         keys: The rendered rules ConfigMap's data keys.
         floor: The groups the run must find.
-        list_name: The role default's name, for the messages.
         configmap: The rules ConfigMap's name, for the messages.
         rules_path: The rule directory, for the messages.
     """
@@ -238,19 +233,10 @@ def group_list_problems(
         for group in sorted(floor - stems)
     ]
     rendered = {key.removesuffix(".yaml") for key in keys}
-    for stem in sorted(stems - set(groups)):
+    for group in sorted(stems ^ rendered):
         problems.append(
-            f"{rules_path}/{stem}.yaml: {list_name} does not name it, so it never "
-            f"reaches the {configmap} ConfigMap. Add the group to the list."
-        )
-    for group in sorted(set(groups) - stems):
-        problems.append(
-            f"{list_name} names {group}, and {rules_path}/{group}.yaml does not exist"
-        )
-    for group in sorted((stems & set(groups)) ^ rendered):
-        problems.append(
-            f"rule group {group}: the rendered {configmap} ConfigMap and "
-            f"{list_name} disagree on it"
+            f"rule group {group}: {rules_path}/ and the rendered {configmap} ConfigMap "
+            "disagree on it"
         )
     return problems
 
@@ -495,7 +481,6 @@ def rule_test_stem(path: Path) -> str:
 
 
 def rule_problems(
-    groups: list[str],
     keys: set[str],
     rules_dir: Path = RULES_DIR,
     tests_dir: Path = RULE_TESTS_DIR,
@@ -504,7 +489,6 @@ def rule_problems(
     """A problem for each rule convention the role's rule files and their tests break.
 
     Args:
-        groups: `observability_rule_groups`.
         keys: The rendered `prometheus-rules` ConfigMap's data keys.
         rules_dir: The rule files.
         tests_dir: Their promtool tests.
@@ -526,7 +510,7 @@ def rule_problems(
             problems.append(err)
         else:
             docs[path.stem] = doc
-    problems += group_list_problems({p.stem for p in rule_paths}, groups, keys)
+    problems += rendered_group_problems({p.stem for p in rule_paths}, keys)
     problems += watchdog_problems(docs)
     tests = {}
     for path in test_paths:

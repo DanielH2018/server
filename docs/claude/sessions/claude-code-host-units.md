@@ -189,8 +189,8 @@ template carries why it is a host timer at all.
   `ExecStartPre=+` runs `systemd-tmpfiles --create` on it.
 - **Each run writes a check file, and neither unit loads a credential.** Each run logs a `status=<up|down>` line under its own syslog tag and writes a check
   file to `/var/lib/node-exporter-textfile/`, `sync-artifacts.prom` or `claude-otel-health.prom`,
-  through `write_check_textfile` in `homelab-check-lib.sh`. `CheckFailed` and `CheckNotReporting`
-  page from those files. Each script renders its deadline from its own minute default, so that
+  through `finish_check` in `homelab-check-lib.sh`. `CheckFailed` and `CheckNotReporting`
+  page from those files. Each check's deadline follows its timer's minute default, so that
   default must stay `*/N`.
 
 ## Autonomous-role contract (`claude-guardrail-audit`, the audit watches on the guardrail paths)

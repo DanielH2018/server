@@ -202,33 +202,6 @@ observability_tempo_retention: 720h
 # docs/monitoring/alerting/healthchecks-io-deadman.md sizes the check.
 observability_alertmanager_watchdog_repeat_seconds: 60
 
-# A rule file this list does not name never reaches Prometheus; add the group in the commit that
-# adds its file (scripts/validate/alert_rules.py fails until they agree).
-observability_rule_groups:
-  - alerting-meta
-  - workload-service
-  - k8s-workloads
-  - loki-homelab
-  - flux
-  - ingress-probes
-  - host-checks
-  - expected-checks
-  - deploy-pipeline
-  - registry
-  - bridge-exporter
-  - container-checks
-  - scrape-targets
-  - log-pipeline
-  - edge
-  - storage
-  - hosts
-  - smart
-  - extra-probes
-  - pod-producers
-  - pods
-  - k3s-upgrade
-  - arr-apps
-
 # The host table: every host, each with the scrape job that reads its node exporter and the age
 # in seconds past which its last successful update pages.
 # scripts/validate/validate_lib/host_rules.py holds the host rules in files/rules/ to these hosts.

@@ -9,8 +9,9 @@ crash writes nothing and is paged by OnFailure=. The `+` runs the line as root p
 User= and sandboxing, because only root writes the textfile directory. `%%s` keeps systemd from
 expanding `%s` to the user's shell.
 
-`deadline_s` is the check's, from its entry under `checks:` in component.yml.
+A check listed under `checks:` in component.yml takes its deadline from the installed list. A
+check no package lists passes `deadline_s`.
 -#}
-{% macro timer_textfile(check, deadline_s) -%}
-ExecStartPost=+/usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c 'source /usr/lib/homelab/homelab-check-lib.sh && write_check_textfile {{ check }} 1 "$(date +%%s)" {{ deadline_s }} || echo "{{ check }}: textfile write failed (homelab-check-lib.sh missing or the textfile directory unwritable)" >&2'
+{% macro timer_textfile(check, deadline_s=none) -%}
+ExecStartPost=+/usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c 'source /usr/lib/homelab/homelab-check-lib.sh && {{ 'write_listed_check' if deadline_s is none else 'write_check_textfile' }} {{ check }} 1 "$(date +%%s)"{{ '' if deadline_s is none else ' ' ~ deadline_s }} || echo "{{ check }}: textfile write failed (homelab-check-lib.sh missing or the textfile directory unwritable)" >&2'
 {%- endmacro %}

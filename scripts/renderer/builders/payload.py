@@ -77,6 +77,18 @@ def role_file(ctx: Context, path: str, *, role: str | None = None) -> str:
     return role_file_path(Path(ctx["role_path"]), path, role).read_text().rstrip()
 
 
+def rule_files(ctx: Context) -> dict[str, str]:
+    """Each file of the role's `files/rules/` by name, as a rules ConfigMap's data holds it.
+
+    The text is read as it is, so the Go templates in a rule's annotations stay intact.
+    """
+    rules = Path(ctx["role_path"]) / "files" / "rules"
+    return {
+        path.name: role_file(ctx, f"files/rules/{path.name}") + "\n"
+        for path in sorted(rules.glob("*.yaml"))
+    }
+
+
 def role_scripts(
     ctx: Context,
     path: str,

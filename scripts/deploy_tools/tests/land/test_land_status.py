@@ -353,7 +353,7 @@ def test_held_promotion_and_soak_causes_are_listed_and_a_ci_red_landings_is_not_
     found = _printed(lock_dir)
     assert found["soak_causes"] == ["soak-failed"]
     causes = found["promotion_causes"]
-    assert causes == ["promote-held", "promote-timeout"]
+    assert causes == ["promote-held", "promote-stopped", "promote-timeout"]
     listed = {r["pr"]: (r["cause"] in causes, r["merged_at"]) for r in found["ended"]}
     assert listed == {"6": (True, NOW - 30), "7": (False, NOW - 20), "8": (False, None)}
 

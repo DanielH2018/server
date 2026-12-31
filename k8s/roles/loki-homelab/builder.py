@@ -1,7 +1,7 @@
 """loki-homelab's manifests: Loki, its config and rules, its two LAN doors and the Alloy shipper."""
 
 from renderer.builders import edge, rbac, workload
-from renderer.builders.payload import payload, role_file
+from renderer.builders.payload import payload, rule_files
 from renderer.builders.role import Context, Manifest
 
 # The positions volume, at the same path on the host and in the container.
@@ -43,20 +43,12 @@ def alloy_configmap(ctx: Context) -> Manifest:
 
 
 def rules_configmap(ctx: Context) -> Manifest:
-    """The ruler's tenant directory: one key per group in `loki_homelab_rule_groups`.
-
-    The list names each file because the render has no glob, so a file it omits never
-    reaches the ruler. `scripts/validate/alert_rules.py` fails when the files, the list and
-    these keys disagree.
-    """
+    """The ruler's tenant directory: one key per file in `files/rules/`."""
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": {"name": "loki-homelab-rules", "namespace": ctx["k8s_namespace"]},
-        "data": {
-            f"{group}.yaml": role_file(ctx, f"files/rules/{group}.yaml") + "\n"
-            for group in ctx["loki_homelab_rule_groups"]
-        },
+        "data": rule_files(ctx),
     }
 
 

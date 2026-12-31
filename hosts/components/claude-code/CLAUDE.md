@@ -194,7 +194,7 @@ resume it with `claude --resume <id>`, then `/remote-control`.
 ## The artifacts node's two timers
 
 `homelab-sync-artifacts.timer` and `homelab-claude-otel-health.timer` ship only on
-`artifacts_k8s_node` (daniel-box). Each script renders its deadline from its own minute default, so
+`artifacts_k8s_node` (daniel-box). Each check's deadline follows its timer's minute default, so
 that default must stay `*/N`. The keys the k8s roles also read are in `estate/vars.yml`, so a change
 to one ships in the next daniel-box package and through `promote`. The package creates the
 directories the artifacts pod mounts. `k8s/roles/artifacts/CLAUDE.md` documents how the sync behaves.

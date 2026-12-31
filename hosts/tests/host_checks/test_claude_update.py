@@ -13,6 +13,7 @@ import sys
 from datetime import UTC, date, datetime, time
 
 import pytest
+from _host_packages import installed_check_list
 from _helpers import REPO
 from _host_packages import package, shipped_text
 from _shell_render import rendered_shell_text
@@ -74,6 +75,7 @@ def _run(
             "HOME": str(home),
             "HOMELAB_LIB_DIR": str(CHECK_LIB_DIR),
             "TEXTFILE_DIR": str(results),
+            "CHECK_LIST": installed_check_list(tmp_path),
             **(env or {}),
         },
         # The limits are real time, so a stub enforces a short one with the real `timeout`.

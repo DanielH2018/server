@@ -52,7 +52,7 @@
 # so the script decrypts nothing. A user who cannot read the file gets exit 64.
 #
 # Environment (each has a default; the tests override them):
-#   Z2M_MQTT_HOST         broker address (default: mqtt_k8s_vip from k8s/vars.yml)
+#   Z2M_MQTT_HOST         broker address (default: the cluster address of the Service `mosquitto`)
 #   Z2M_MQTT_LOGIN        JSON file holding the login's username / password
 #   Z2M_READBACK_TIMEOUT  seconds to wait for the republished state
 #
@@ -84,14 +84,13 @@ key=$2
 raw_value=$3
 [[ -n "$device" && -n "$key" ]] || usage
 
-repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 login_file=${Z2M_MQTT_LOGIN:-/etc/homelab/mqtt-agent.json}
 timeout_s=${Z2M_READBACK_TIMEOUT:-20}
 
 if [[ -z "${Z2M_MQTT_HOST:-}" ]]; then
-  Z2M_MQTT_HOST=$(sed -n 's/^mqtt_k8s_vip:[[:space:]]*//p' "$repo_root/k8s/vars.yml")
+  Z2M_MQTT_HOST=$(kubectl -n homelab get service mosquitto -o jsonpath='{.spec.clusterIP}') || true
 fi
-[[ -n "$Z2M_MQTT_HOST" ]] || { echo "set_device_option: no broker address (Z2M_MQTT_HOST unset, mqtt_k8s_vip not in group_vars)" >&2; exit 64; }
+[[ -n "$Z2M_MQTT_HOST" ]] || { echo "set_device_option: no broker address (Z2M_MQTT_HOST unset, and kubectl reads no Service mosquitto)" >&2; exit 64; }
 
 for bin in jq mosquitto_pub mosquitto_sub; do
   command -v "$bin" >/dev/null || { echo "set_device_option: $bin not on PATH (mosquitto-clients host package?)" >&2; exit 64; }
