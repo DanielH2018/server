@@ -67,7 +67,7 @@ connection fails as if the fence worked.
 ## Order of a deploy
 
 **Workloads roll first, and the policies apply last.** A per-workload policy alone does not admit
-Traefik. `K8S_APPLIES_LAST` in `scripts/renderer/template_filters/toposort.py` makes
+Traefik. `K8S_APPLIES_LAST` in `scripts/renderer/renderer_lib/ordering.py` makes
 `netpol-baseline` depend on every other tag. A revision whose workload change fails its `wait`
 therefore never applies the policies.
 

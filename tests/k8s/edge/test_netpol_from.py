@@ -28,10 +28,9 @@ from lib.json_types import as_object
 from lib.render_guard import load_yaml
 from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import PRECHECK, VERIFY
-from renderer import shadow_diff
 from renderer.renderer_lib import cluster
-from renderer.renderer_lib.context import load_stubs
 from renderer.renderer_lib.ordering import ships_jobs
+from renderer.template_filters.secret_stubs import stub_vars
 
 KNOWN_FENCES = {
     "crowdsec": "netpol-baseline",
@@ -58,11 +57,8 @@ HOMEPAGE_WIDGET_FENCES = frozenset({"karma", "ical-proxy"})
 
 
 @pytest.fixture(scope="module")
-def verify_pod_labels(tmp_path_factory) -> set[str]:
+def verify_pod_labels() -> set[str]:
     """The `app` label of every verify or precheck Job a role ships, as Flux receives it."""
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    stubs = load_stubs(path)
     labels = set()
     roles = {
         role.name
@@ -70,7 +66,7 @@ def verify_pod_labels(tmp_path_factory) -> set[str]:
         if any(ships_jobs(role.name, kind) for kind in (VERIFY, PRECHECK))
     }
     for role in sorted(roles):
-        rendered = cluster.render_tag(role, stubs)
+        rendered = cluster.render_tag(role, stub_vars())
         for name, text in [
             *rendered.kinds.get(VERIFY, {}).items(),
             *rendered.kinds.get(PRECHECK, {}).items(),

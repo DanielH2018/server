@@ -57,7 +57,7 @@ def _render(role: str, roles_dir: Path) -> list[dict]:
     """`role`'s stub-mode render as parsed documents, keyed on both arguments as passed."""
     from renderer.renderer_lib.cluster import render_tag
     from renderer.renderer_lib.documents import parse_documents
-    from renderer.shadow_diff import stub_vars
+    from renderer.template_filters.secret_stubs import stub_vars
 
     rendered = render_tag(role, stub_vars(), roles=roles_dir)
     return [doc for _, doc in parse_documents(rendered.manifest_texts())]

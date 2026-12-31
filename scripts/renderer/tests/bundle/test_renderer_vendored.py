@@ -13,7 +13,7 @@ from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import role_defaults
 from lib.tag_kinds import DEFERRED
-from renderer import homelab_render, shadow_diff
+from renderer import homelab_render
 from renderer.renderer_lib.bundle import bundle_files
 from renderer.renderer_lib.cluster import (
     KUSTOMIZATION,
@@ -150,10 +150,8 @@ def _vendored_into(directory) -> bool:
     } in kustomization.get("patches", [])
 
 
-def test_a_stub_render_writes_the_vendored_files(tmp_path, vendoring):
-    stubs = tmp_path / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(stubs)]) == 0
+def test_a_render_writes_the_vendored_files(tmp_path, vendoring):
     out = tmp_path / "out"
-    code = homelab_render.cluster(out, ["littlelink"], stubs, vendored=vendoring)
+    code = homelab_render.cluster(out, ["littlelink"], vendored=vendoring)
     assert code == RENDER_OK
     assert _vendored_into(out / "cluster" / "littlelink")

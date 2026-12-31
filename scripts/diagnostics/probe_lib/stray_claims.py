@@ -109,7 +109,7 @@ def rendered_claims(tags: list[str] | None = None) -> frozenset[str]:
     """
     from renderer.renderer_lib.cluster import render_tag, select_tags
     from renderer.renderer_lib.documents import parse_documents
-    from renderer.shadow_diff import stub_vars
+    from renderer.template_filters.secret_stubs import stub_vars
 
     stubs = stub_vars()
     claims = frozenset(

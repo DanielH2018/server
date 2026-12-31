@@ -22,9 +22,7 @@ A ConfigMap whose name matches `RELOADED_IN_PLACE` is never an input: its reader
 the mount by itself, so an edit to it rolls nothing.
 
 A workload that names no ConfigMap or Secret of its own render gets no annotation. `stamp` finds
-a workload by name alone, so a name that two workloads of one render share is refused. Both render
-modes hash the placeholder-form documents, never a stub, so a stub render and a placeholder
-render of one tag carry the same value. `stamp` inserts the annotation as text, at the place
+a workload by name alone, so a name that two workloads of one render share is refused. `stamp` inserts the annotation as text, at the place
 the YAML parser marks, so no other byte of the file moves: a re-serialised document would drop
 the quotes around a `"${key}"` and change the type Flux substitutes into it.
 
