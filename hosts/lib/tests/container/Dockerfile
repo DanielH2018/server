@@ -94,8 +94,7 @@ RUN set -eu; \
 RUN set -eu; \
     apt-get install -y --download-only nut-client netplan.io;
 
-# The Pi package Depends on zram-tools,
-# watchdog and earlyoom (H7.25), and on locales and log2ram, so their debs and recommends are
+# The Pi package Depends on zram-tools, earlyoom and locales, so their debs and recommends are
 # downloaded. It also Depends on acct and rkhunter (H7.30), and the nodes' on aide and
 # aide-common. The Pi cases unmount /etc/resolv.conf before the
 # install (`pi_host_seed`), so the container has no DNS and an apt that needs a fetch retries
@@ -103,7 +102,7 @@ RUN set -eu; \
 # libpam-tmpdir, unattended-upgrades, unzip and update-notifier-common (H7.58), and daniel-server's
 # on rsyslog (H7.59). The nodes' `apt-github-cli` component Depends on `gh`.
 RUN set -eu; \
-    apt-get install -y --download-only tree zram-tools watchdog earlyoom locales log2ram \
+    apt-get install -y --download-only tree zram-tools earlyoom locales \
         acct rkhunter aide aide-common qrencode \
         auditd debsums jq libpam-tmpdir unattended-upgrades unzip update-notifier-common rsyslog \
         gh;

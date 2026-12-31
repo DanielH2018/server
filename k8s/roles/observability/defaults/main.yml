@@ -130,12 +130,10 @@ k8s_claims:
 # backends hold prompts verbatim, so the node listener must never bind 0.0.0.0.
 observability_query_host_ip: 127.0.0.1
 
-# Pinned because they are quoted as constants outside this repo: with hostPort on unpinned replicas
-# only one node answers on loopback, and otelq/otel-sweep fall back to these addresses.
-# spec.clusterIP is immutable; moving one means deleting the Service and updating the constants in
-# both repos.
-observability_loki_cluster_ip: 10.43.99.158
-observability_prometheus_cluster_ip: 10.43.39.218
+# Pinned because it is quoted as a constant outside this repo: with hostPort on unpinned replicas
+# only one node answers on loopback, and otelq/otel-sweep fall back to this address.
+# spec.clusterIP is immutable; moving it means deleting the Service and updating the constants in
+# both repos. Loki's and Prometheus's are in k8s/vars.yml, which the host packages read too.
 observability_tempo_cluster_ip: 10.43.4.147
 
 # Every prompt and response is kept verbatim for this window.

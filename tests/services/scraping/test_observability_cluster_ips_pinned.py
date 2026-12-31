@@ -13,12 +13,11 @@ later, on another machine, in a tool this repo does not contain. Hence a test.
 """
 
 import pytest
-from lib import yaml_fast
 from _helpers import K8S_ROLES
 from _k8s_render import rendered_role_docs
+from lib.estate import role_defaults, shared_vars
 
 ROLE = K8S_ROLES / "observability"
-DEFAULTS = ROLE / "defaults" / "main.yml"
 
 # Service name -> the defaults variable its manifest must interpolate.
 PINNED = {
@@ -29,8 +28,9 @@ PINNED = {
 
 
 @pytest.fixture(scope="module")
-def defaults():
-    return yaml_fast.safe_load(DEFAULTS.read_text())
+def declared():
+    """The role's defaults under the shared vars, as a render layers them."""
+    return role_defaults(ROLE) | shared_vars()
 
 
 def rendered_service(name):
@@ -47,10 +47,10 @@ def rendered_service(name):
 
 
 @pytest.mark.parametrize(("name", "variable"), sorted(PINNED.items()))
-def test_service_pins_its_cluster_ip(name, variable, defaults):
+def test_service_pins_its_cluster_ip(name, variable, declared):
     pinned = (rendered_service(name).get("spec") or {}).get("clusterIP")
-    assert str(pinned) == str(defaults[variable]), (
+    assert str(pinned) == str(declared[variable]), (
         f"the rendered {name} Service has clusterIP {pinned!r}, not {variable} "
-        f"({defaults[variable]}); without the pin the address is reassigned on recreate and "
+        f"({declared[variable]}); without the pin the address is reassigned on recreate and "
         "otelq's fallback strands"
     )

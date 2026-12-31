@@ -55,9 +55,9 @@ from typing import Any
 
 
 from deploy_tools.land_lib.host_prometheus import (
-    OBSERVABILITY_DEFAULTS,
     PrometheusUnreachable,
     fetch_url,
+    prometheus_cluster_ip,
     query,
 )
 from deploy_tools.land_lib.host_published import (
@@ -215,7 +215,7 @@ class HostReads:
     fetch: Callable[[str, float], bytes] = fetch_url
     clock: Callable[[], float] = time.time
     sleep: Callable[[float], None] = time.sleep
-    defaults: Path = field(default=OBSERVABILITY_DEFAULTS)
+    cluster_ip: Callable[[], str | None] = prometheus_cluster_ip
 
 
 REAL_READS = HostReads()

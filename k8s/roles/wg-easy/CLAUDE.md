@@ -16,7 +16,8 @@ is broken. daniel-pi0 runs the backup way in, a second VPN with no web page
 
 - **Pinned `:15@sha256:…`** — `:15` keeps Renovate tracking the major so a v16 arrives as a
   deliberate PR; the digest keeps it immutable within v15.x.
-- **`udp_port: 51820`** on the `containers_list` entry.
+- **`udp_port: 51820`** on the `containers_list` entry. It is a hostPort on daniel-box's LAN
+  address, which the router's forward targets. No Service carries it.
 - The Deployment is `Recreate` and the role declares no snapshot claim, so the tag renders no
   `-snapshot` Job. A change that rolls the pod cuts every WireGuard peer until the new pod is up.
   After a roll that fails, recover from the LAN or through the Pi's backup VPN: revert the change

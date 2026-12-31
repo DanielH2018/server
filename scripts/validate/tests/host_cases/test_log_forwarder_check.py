@@ -11,7 +11,7 @@ from validate.validate_lib import log_forwarder_check as check
 
 CONFIG, SHADOW = check.OFF_LIMITS
 HELD = {check.LOG: True, check.AUDIT_LOG: True, CONFIG: False, SHADOW: False}
-PUSHED = check.LINE + check.SIGN_IN
+PUSHED = " ".join(check.SHIPPED.values())
 
 
 def test_a_confined_forwarder_that_pushed_its_line_is_clean():
@@ -21,8 +21,10 @@ def test_a_confined_forwarder_that_pushed_its_line_is_clean():
 @pytest.mark.parametrize(
     ("pushed", "label", "opened", "problem"),
     [
-        (check.SIGN_IN, check.PROFILE, HELD, f"pushed no line of {check.LOG}"),
-        (check.LINE, check.PROFILE, HELD, f"pushed no line of {check.AUDIT_LOG}"),
+        *(
+            (PUSHED.replace(line, ""), check.PROFILE, HELD, f"pushed no line of {log}")
+            for log, line in check.SHIPPED.items()
+        ),
         (PUSHED, "unconfined\n", HELD, "runs as 'unconfined'"),
         (PUSHED, check.PROFILE, HELD | {check.LOG: False}, "refuses"),
         (PUSHED, check.PROFILE, HELD | {CONFIG: True}, "admits"),
@@ -30,6 +32,7 @@ def test_a_confined_forwarder_that_pushed_its_line_is_clean():
     ids=[
         "no-host-line",
         "no-sign-in",
+        "no-journal-line",
         "unconfined",
         "log-refused",
         "off-limits-admitted",
