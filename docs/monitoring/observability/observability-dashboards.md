@@ -115,6 +115,7 @@ All three leave a healthy pod, a passing `-m ui` suite and a blank panel.
 
   `tests/services/dashboards/test_dashboard_queries_match_this_clusters_labels.py::test_every_step_window_holds_two_scrapes_is_clean`
   refuses a panel with a shorter minimum or none.
+
 - **The right data in the wrong Loki.** Claude Code's logs are in the `loki` datasource (the collector
   exports to `http://loki:3100`), not `loki-homelab` (uid `bf4q19tuivta8e`). The deploy annotation on
   those boards reads the soak Job's log on `loki-homelab`, so one file holds both UIDs.

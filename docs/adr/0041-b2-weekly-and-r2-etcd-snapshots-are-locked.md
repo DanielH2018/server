@@ -203,8 +203,8 @@ Longhorn and k3s write with, which can also delete the unlocked `longhorn/` dail
 monitor-bridge credential therefore reaches every R2 object the lock does not cover. The operator
 accepted this over an account-wide Cloudflare token, which could read and change every bucket's
 rules. Each canary is zero bytes, because k3s lists every non-empty object under `etcd-snapshots/`
-as a ready snapshot, and a non-empty canary would hide a stale snapshot from backup health's check
-12. No canary name matches `offbox-*`, so k3s's retention never counts one.
+as a ready snapshot, and a non-empty canary would hide a stale snapshot from backup health's
+check 12. No canary name matches `offbox-*`, so k3s's retention never counts one.
 
 **A B2 setting that departs from this record fires a warning.** A warning that holds for 48 hours
 escalates to a page through `WarningUnresolved`.
