@@ -203,7 +203,7 @@ rest.
 
 On the Pi, `sudo /usr/lib/homelab/pi-wireguard-check` compares the config with the running
 interface. It prints `match` or `differ` for each field and never a value. A timer runs it every
-5 minutes, and `PiWireguardFailed` fires when the check fails for 10 minutes.
+5 minutes, and `CheckFailed` for check `pi-wireguard` fires when a run fails.
 
 ### Add a device
 

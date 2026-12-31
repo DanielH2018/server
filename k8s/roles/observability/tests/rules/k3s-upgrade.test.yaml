@@ -324,33 +324,6 @@ tests:
         alertname: K3sConfigRestartPending
         exp_alerts: []
 
-  - interval: 1m
-    input_series:
-      - series: 'homelab_k3s_restart_failed{host="daniel-box"}'
-        values: '0x30 stale'
-    alert_rule_test:
-      - eval_time: 29m
-        alertname: K3sConfigRestartMetricsAbsent
-        exp_alerts: []
-      - eval_time: 90m
-        alertname: K3sConfigRestartMetricsAbsent
-        exp_alerts: []
-      - eval_time: 91m
-        alertname: K3sConfigRestartMetricsAbsent
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              service: daniel-box
-              host: daniel-box
-            exp_annotations:
-              summary: 'daniel-box: homelab-k3s-restart has written no metrics in an hour.'
-              description: >-
-                No homelab_k3s_restart_failed series carries host="daniel-box", so either the
-                unit's textfile never reached Prometheus or the timer stopped. Read `systemctl
-                list-timers homelab-k3s-restart.timer` and `journalctl -u homelab-k3s-restart -p
-                notice` on daniel-box.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sconfigrestartmetricsabsent
-
   # K3sUnplannedRestart: k3s on daniel-box restarts at 90.5m with no planned cause. Pending from
   # the 91m scrape, it fires at 98m, inside 10 minutes. An hour after the start the expression
   # goes false, and `keep_firing_for` resolves it 20 minutes later.

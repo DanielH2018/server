@@ -51,7 +51,7 @@ EXEMPT = {
     "homelab-claude-guardrail-ack.timer": "diffs guardrail files and posts to Discord; no k3s",
     "homelab-claude-dotfiles-mirror.timer": "fetches and verifies the dotfiles repo; no k3s",
     "homelab-systemd-units.timer": "counts failed units through systemctl; never touches k3s",
-    "homelab-kubelet-shutdown-lock.timer": "reads logind's locks; the alert's 15m `for` covers a restart",
+    "homelab-kubelet-shutdown-lock.timer": "reads logind's locks; a warning's 15-minute wait covers a restart",
     # A */5 schedule fires inside any window longer than 5 minutes, so the span cannot avoid it.
     "CronJob crowdsec */5 * * * *": "home-IP lookup; a missed run is not made up (backoffLimit 0)",
 }

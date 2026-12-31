@@ -95,11 +95,9 @@ log rule reaches anyone.
 
 ### `CAdvisorCoverageShortfall`
 
-The per-pod cAdvisor vector behind the OOM or CPU rule (the `arm` label) holds fewer than 20
-pods, where the estate holds about 70 to 100. The CPU rule reads green while it lasts, so CPU
-throttling goes unreported. A thin OOM vector hides only a
-kill that the container survives. `ContainerOOMKilled` reads a kill that ends the container from
-kube-state-metrics.
+The per-pod cAdvisor vector behind the CPU rule holds fewer than 20 pods, where the estate
+holds about 70 to 100. The CPU rule reads green while it lasts, so CPU throttling goes
+unreported.
 
 - An empty vector is the healthy answer for an offender filter, so a thin vector says that the
   `kubernetes-cadvisor` job or a selector is broken, not that the cluster is quiet.
@@ -227,6 +225,20 @@ Pi times out by itself.
 - If the wired card answered, read its link and errors with `ip -s link show <wired card>`, then
   the MetalLB speaker's log on daniel-box.
 - If other machines on the LAN reach the address, the fault is daniel-pi0's own link.
+
+### `PublicAddressUnreachable`
+
+No request on a public Authelia route got a 200 for 30 minutes, while the probe of Authelia inside
+the cluster passed. Uptime Robot's `Auth Health` monitor asks that route every 5 minutes, so a
+working public path always has visitors. The alert stays quiet while the WAN check is down.
+
+- Open the public login page from a phone that is off the home network.
+- Check that the public DNS records point at the home address, and that Cloudflare reports no
+  outage.
+- Check the router's port forward to the ingress address.
+- If the page opens, read the Uptime Robot dashboard. A paused or deleted `Auth Health` monitor,
+  or a longer check interval, fires this alert.
+  [Uptime Robot monitors](uptime-robot-monitors.md) records its settings.
 
 ### `IngressProbeFailedCritical`
 
@@ -438,10 +450,35 @@ Down means the root filesystem on daniel-box is above its threshold, or `df` fai
 - Read the newest run directory under `/var/log/etcd-restore-drill` on daniel-server for the
   monthly drill. A run that dies before the fence leg writes no fence verdict.
 
+#### `kubelet-shutdown-lock`
+
+Down means the kubelet on the node holds no shutdown delay lock, so the next shutdown stops pods
+without draining them and can abort Longhorn's ext4 journals.
+
+- Read `{job="k3s"}` in `loki-homelab` for `Failed to start node shutdown manager`.
+  `systemd-analyze cat-config systemd/logind.conf` prints the setting that the line names.
+- Restart the node's k3s unit: `k3s` on daniel-box, `k3s-agent` on daniel-server and daniel-pi5.
+  The lock check runs every 5 minutes, and its next run resolves the alert.
+
 #### `longhorn-backup-health` and `recovery-kit`
 
 - [`longhorn-disaster-recovery.md`](../../recovery/longhorn-disaster-recovery.md) covers the backup
   plane and the recovery kit.
+
+#### `pi-power-wake`
+
+Down means that a server is off after an outage and the Pi did not get it back, or that the Pi
+could not wake a server after the next one.
+
+- Run `/usr/lib/homelab/pi-power-wake status` on daniel-pi0. `journalctl -t pi-power-wake` there
+  has the reason for each refusal.
+- **`outage recorded` for a host that is off.** Press its power button. `2 of 2 wakes tried` with an
+  old `last wake` means that the packets did not leave the Pi.
+- **`address unknown` for a host.** The Pi learns the address from its neighbour table while the
+  host answers a ping. Check that a `ping` from the Pi reaches the host.
+- **`signal device: silent`.** The device that shows mains has not answered for a day. It is
+  unplugged, off the Wi-Fi or on another address.
+  `hosts/components/pi-power-wake/component.yml:defaults.pi_power_wake_signal_ip` names the address.
 
 #### `pi-sd-health`
 
@@ -456,6 +493,18 @@ unreadable, the rotated-log integrity verdict is bad or stale, or `/var/log` is 
   `/var/log/dpkg.log` since the last boot names the second. The package is held, so that
   upgrade ran by hand outside a planned window (#9940). Fix the cause if there is one, then
   reboot.
+
+#### `pi-wireguard`
+
+Down means that the backup VPN is not running, or that it runs on another key, port, address or
+device list than its config. The cluster's VPN is not affected.
+
+- Run `sudo /usr/lib/homelab/pi-wireguard-check` on daniel-pi0. `differ` in every field means
+  that `wg0` does not exist.
+- Read `journalctl -u homelab-wireguard -u homelab-secrets`. A failed decrypt leaves no config,
+  and the service tries again every 30 seconds.
+- `differ` in one field means that the running VPN is older than its config. Run
+  `sudo systemctl restart homelab-wireguard`, which drops connected devices for a few seconds.
 
 #### `renovate-running` and `renovate-lookups`
 
@@ -545,16 +594,17 @@ The alert stays firing for 20 minutes past that hour, and through a second resta
   2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)).
 - A restart by hand also fires this alert. It resolves one hour after the start.
 
-### `K3sConfigRestartMetricsAbsent`
+### `HostMetricsFileOld`
 
-No `homelab_k3s_restart_failed{host="daniel-box"}` series reaches Prometheus. The restart unit
-writes it on every run, so either its textfile never arrived or the timer stopped.
+A warning. A timer rewrites the named textfile, and node_exporter serves the old one until it is
+deleted. The limit is 10 minutes for `claude_cgroup.prom` and 5 days for
+`homelab_k3s_restart.prom`, whose timer skips weekends and the first day of the month.
 
-- `K3sConfigRestartFailed` and `K3sConfigRestartPending` read empty while this fires, so a
-  failed or refused restart pages nothing.
-- Read `systemctl list-timers homelab-k3s-restart.timer` and
-  `journalctl -u homelab-k3s-restart -p notice` on daniel-box.
-- Then check the textfile directory for `homelab-k3s-restart.prom`.
+- `claude_cgroup.prom`: read `systemctl list-timers homelab-claude-cgroup-metrics.timer` and
+  `journalctl -u homelab-claude-cgroup-metrics` on the host.
+- `homelab_k3s_restart.prom`: read `systemctl list-timers homelab-k3s-restart.timer` and
+  `journalctl -u homelab-k3s-restart -p notice` on daniel-box. While it is old,
+  `K3sConfigRestartFailed` and `K3sConfigRestartPending` read an old verdict.
 
 ### `SystemdUnitsFailed`
 
@@ -613,16 +663,6 @@ Alertmanager repeats it daily.
   change clears on the next run.
 - `sudo systemctl start homelab-rkhunter-check.service` re-runs the scan. A DOWN run exits 0,
   so the unit fails only when the run could not write its verdict.
-
-### `KubeletShutdownLockMissing`
-
-The kubelet on the node holds no shutdown delay lock, so the next shutdown stops pods without
-draining them.
-
-- `systemd-analyze cat-config systemd/logind.conf` prints the setting that the k3s log line in
-  `loki-homelab` names.
-- Restart the node's k3s unit: `k3s` on daniel-box, `k3s-agent` on daniel-server. The lock
-  check runs every 5 minutes, and its next run resolves the alert.
 
 ### `WiredLinkDown`
 
@@ -702,34 +742,6 @@ is not active, or it is active and `/var/log/audit/audit.log` has had no write f
 - `auditd` suspends logging when `/var/log` runs out of space, and only a restart resumes it.
   Read `df -m /var/log` first, then run `sudo systemctl restart auditd`.
 - The `pi-audit-health` lines in `/var/log/pi-health/health.log` date the stop.
-
-### `PiWireguardFailed`
-
-`pi-wireguard-check` on daniel-pi0 has failed for 10 minutes. The backup VPN is not running, or
-it runs on another key, port, address or device list than its config. The cluster's VPN is not
-affected.
-
-- Run `sudo /usr/lib/homelab/pi-wireguard-check` on daniel-pi0. `differ` in every field means
-  that `wg0` does not exist.
-- Read `journalctl -u homelab-wireguard -u homelab-secrets`. A failed decrypt leaves no config,
-  and the service tries again every 30 seconds.
-- `differ` in one field means that the running VPN is older than its config. Run
-  `sudo systemctl restart homelab-wireguard`, which drops connected devices for a few seconds.
-
-### `PiPowerWakeFailed`
-
-`pi-power-wake` on daniel-pi0 has failed its check for 30 minutes. Either a server is off after an
-outage and the Pi did not get it back, or the Pi could not wake a server after the next one.
-
-- Run `/usr/lib/homelab/pi-power-wake status` on daniel-pi0. `journalctl -t pi-power-wake` there
-  has the reason for each refusal.
-- **`outage recorded` for a host that is off.** Press its power button. `2 of 2 wakes tried` with an
-  old `last wake` means that the packets did not leave the Pi.
-- **`address unknown` for a host.** The Pi learns the address from its neighbour table while the
-  host answers a ping. Check that a `ping` from the Pi reaches the host.
-- **`signal device: silent`.** The device that shows mains has not answered for a day. It is
-  unplugged, off the Wi-Fi or on another address.
-  `hosts/components/pi-power-wake/component.yml:defaults.pi_power_wake_signal_ip` names the address.
 
 ### `PiPowerWakeHeld`
 
@@ -950,6 +962,17 @@ the UPS is unmonitored on that arm. A renamed or removed series is the usual cau
 `docs/recovery/longhorn-disaster-recovery.md` holds the Longhorn restore procedures, and
 `docs/recovery/drills/volume-snapshot-drills.md` the snapshot revert.
 
+### `HostFilesystemReadOnly`
+
+`/` or `/boot` on daniel-box or daniel-server is mounted read-only. The kernel does that after an
+error on the system disk. Logs on that disk stop, so the log alerts about the host go quiet.
+
+- Read `sudo dmesg --level=err,warn` on the host for the disk or file system error.
+- Check the drive against the alerts under *Drive health*, then reboot so that the boot checks
+  the file system.
+- If daniel-box's own system disk locks, Prometheus can stop with it. Then only the outside
+  watchdog reports.
+
 ### `HostFilesystemRemountedReadOnly`
 
 The kernel remounted a filesystem read-only in the last hour. An `sdX` device is a Longhorn
@@ -1151,6 +1174,18 @@ control plane stops.
 - `docs/recovery/k3s-etcd-restore.md` holds the restore procedure if the control plane is already down.
 
 ## Nodes
+
+### `K3sServerDown`
+
+More than 5 scrapes of the kubelet on daniel-box failed in 10 minutes. k3s there is stopped, hung
+or restarting in a loop. Running apps mostly stay up, but nothing restarts, schedules or deploys.
+Alerts about backups, Flux and volume claims that arrive with this one are its effects.
+
+- On daniel-box, read `systemctl status k3s` and `tail -n 200 /var/log/k3s.log`.
+- A crash loop reads `active` between two restarts, so the unit state alone proves nothing.
+- A planned restart or upgrade that keeps k3s away for 6 minutes also fires this.
+- For a restart that never returns, read the
+  [break-glass scenario](../../recovery/break-glass.md#scenario-systemctl-restart-k3s-never-returns-after-an-api-server-flag-change).
 
 ### `K8sNodeNotReady`
 

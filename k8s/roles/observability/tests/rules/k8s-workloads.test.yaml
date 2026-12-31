@@ -15,9 +15,8 @@ rule_files:
   - ../../files/rules/k8s-workloads.yaml
 evaluation_interval: 1m
 tests:
-  # The three Deployment arms with a mapping, one workload each, before and after each hold:
-  # valheim has an unavailable replica (15m), jellyfin has none available (10m) and sonarr's
-  # rollout is stuck (15m).
+  # The two Deployment arms with a mapping, one workload each, before and after each hold:
+  # valheim has an unavailable replica (15m) and jellyfin has none available (10m).
   - interval: 1m
     input_series:
       - series: 'kube_deployment_status_replicas_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim"}'
@@ -29,12 +28,6 @@ tests:
       - series: 'kube_deployment_spec_replicas{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="jellyfin"}'
         values: '1x20'
       - series: 'homelab:deployment_service:info{namespace="homelab", deployment="jellyfin", service="jellyfin"}'
-        values: '1x20'
-      - series: 'kube_deployment_status_replicas_updated{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="sonarr"}'
-        values: '0x20'
-      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="sonarr"}'
-        values: '1x20'
-      - series: 'homelab:deployment_service:info{namespace="homelab", deployment="sonarr", service="sonarr"}'
         values: '1x20'
     alert_rule_test:
       - alertname: K8sDeploymentReplicasUnavailable
@@ -69,20 +62,6 @@ tests:
             exp_annotations:
               summary: 'homelab/jellyfin: the Deployment has no available replica.'
               description: jellyfin wants replicas and has had none available for 10 minutes.
-      - alertname: K8sDeploymentRolloutStalled
-        eval_time: 14m
-        exp_alerts: []
-      - alertname: K8sDeploymentRolloutStalled
-        eval_time: 16m
-        exp_alerts:
-          - exp_labels:
-              namespace: homelab
-              deployment: sonarr
-              service: sonarr
-              severity: warning
-            exp_annotations:
-              summary: 'homelab/sonarr: the rollout has stalled.'
-              description: sonarr has had fewer updated replicas than it wants for 15 minutes.
 
   # The two Deployments every web page depends on. A 3-minute roll is quiet, and an outage that
   # starts at minute 10 pages after its 5m hold.
@@ -276,10 +255,6 @@ tests:
         values: '0x20'
       - series: 'kube_deployment_spec_replicas{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="jellyfin"}'
         values: '1x20'
-      - series: 'kube_deployment_status_replicas_updated{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="sonarr"}'
-        values: '0x20'
-      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="sonarr"}'
-        values: '1x20'
       - series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="node-exporter"}'
         values: '1x20'
       - series: 'kube_pod_status_phase{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="homepage-6799bc955c-c2rvk", uid="u1", phase="Failed"}'
@@ -300,17 +275,6 @@ tests:
             exp_annotations:
               summary: 'homelab/jellyfin: the Deployment has no available replica.'
               description: jellyfin wants replicas and has had none available for 10 minutes.
-      - alertname: K8sDeploymentRolloutStalled
-        eval_time: 20m
-        exp_alerts:
-          - exp_labels:
-              namespace: homelab
-              deployment: sonarr
-              service: unmapped
-              severity: warning
-            exp_annotations:
-              summary: 'homelab/sonarr: the rollout has stalled.'
-              description: sonarr has had fewer updated replicas than it wants for 15 minutes.
       - alertname: K8sDaemonSetUnavailable
         eval_time: 10m
         exp_alerts:
@@ -672,6 +636,64 @@ tests:
               summary: 'observability: a workload in homelab has no deploy tag in workload-service.'
               description: Pod valheim-7c9d-k2m4q has had no deploy tag for 30 minutes, so its alerts carry service="unmapped". Add it to the override table in workload-service.yaml, or label it.
 
+  # K3sServerDown. Five failed scrapes in 10 minutes stay quiet, and the sixth fires.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="kubernetes-kubelet", instance="daniel-box", node_role_kubernetes_io_control_plane="true"}'
+        values: '1x10 0x4 1x15'
+    alert_rule_test:
+      - alertname: K3sServerDown
+        eval_time: 15m
+        exp_alerts: []
+      - alertname: K3sServerDown
+        eval_time: 20m
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'up{job="kubernetes-kubelet", instance="daniel-box", node_role_kubernetes_io_control_plane="true"}'
+        values: '1x10 0x5 1x15'
+    alert_rule_test:
+      - alertname: K3sServerDown
+        eval_time: 15m
+        exp_alerts: []
+      - alertname: K3sServerDown
+        eval_time: 16m
+        exp_alerts:
+          - exp_labels: {instance: daniel-box, service: daniel-box, severity: critical}
+            exp_annotations:
+              summary: 'daniel-box: k3s does not answer, so nothing restarts or deploys.'
+              description: "More than 5 of the last 10 scrapes of the kubelet on daniel-box failed. Running apps mostly stay up. Backup, Flux and volume claim alerts that come with this one are its effects. Read `tail -n 200 /var/log/k3s.log` on daniel-box."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sserverdown
+
+  # A k3s that crashes, fails two scrapes and answers one, over and over.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="kubernetes-kubelet", instance="daniel-box", node_role_kubernetes_io_control_plane="true"}'
+        values: '0 0 1 0 0 1 0 0 1 0 0 1 0 0 1'
+    alert_rule_test:
+      - alertname: K3sServerDown
+        eval_time: 12m
+        exp_alerts:
+          - exp_labels: {instance: daniel-box, service: daniel-box, severity: critical}
+            exp_annotations:
+              summary: 'daniel-box: k3s does not answer, so nothing restarts or deploys.'
+              description: "More than 5 of the last 10 scrapes of the kubelet on daniel-box failed. Running apps mostly stay up. Backup, Flux and volume claim alerts that come with this one are its effects. Read `tail -n 200 /var/log/k3s.log` on daniel-box."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sserverdown
+
+  # Three failed scrapes on a series that has just appeared, as after Prometheus starts.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="kubernetes-kubelet", instance="daniel-box", node_role_kubernetes_io_control_plane="true"}'
+        values: '_x10 0x2 1x5'
+    alert_rule_test:
+      - alertname: K3sServerDown
+        eval_time: 12m
+        exp_alerts: []
+      - alertname: K3sServerDown
+        eval_time: 18m
+        exp_alerts: []
+
   # K8sNodeNotReady. daniel-server's Ready turns Unknown at minute 3 and fires 2 minutes later.
   # Its series vanish at minute 8, and the alert keeps firing through the change.
   - interval: 1m
@@ -911,9 +933,6 @@ tests:
       - &available
         series: 'kube_deployment_status_replicas_available{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim"}'
         values: '1x10'
-      - &updated
-        series: 'kube_deployment_status_replicas_updated{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim"}'
-        values: '1x10'
       - &restarts
         series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", pod="valheim-7c9d-k2m4q", uid="u1", container="valheim"}'
         values: '0x10'
@@ -929,6 +948,9 @@ tests:
       - &daemonset_labels
         series: 'kube_daemonset_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="node-exporter", label_homelab_role="node-exporter"}'
         values: '1x10'
+      - &cronjob
+        series: 'kube_cronjob_status_last_schedule_time{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", cronjob="valheim-backup"}'
+        values: '1x10'
     alert_rule_test:
       - alertname: K8sStateSeriesMissing
         eval_time: 6m
@@ -939,7 +961,7 @@ tests:
 
   # Each case below drops one family, and the alert names it.
   - interval: 1m
-    input_series: [*daemonset_unavailable, *allocatable, *spec, *available, *updated, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels]
+    input_series: [*daemonset_unavailable, *allocatable, *spec, *available, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels, *cronjob]
     alert_rule_test:
       - alertname: K8sStateSeriesMissing
         eval_time: 6m
@@ -948,11 +970,11 @@ tests:
             exp_annotations:
               summary: >-
                 observability: Prometheus holds no kube_deployment_status_replicas_unavailable series.
-              description: "An alert or mapping in k8s-workloads that reads kube_deployment_status_replicas_unavailable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_deployment_status_replicas_unavailable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
 
   # No DaemonSet series.
   - interval: 1m
-    input_series: [*unavailable, *allocatable, *spec, *available, *updated, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels]
+    input_series: [*unavailable, *allocatable, *spec, *available, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels, *cronjob]
     alert_rule_test:
       - alertname: K8sStateSeriesMissing
         eval_time: 6m
@@ -961,11 +983,11 @@ tests:
             exp_annotations:
               summary: >-
                 observability: Prometheus holds no kube_daemonset_status_number_unavailable series.
-              description: "An alert or mapping in k8s-workloads that reads kube_daemonset_status_number_unavailable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_daemonset_status_number_unavailable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
 
   # No node series, which leaves K8sExtendedResourceMissing blind and quiet.
   - interval: 1m
-    input_series: [*unavailable, *daemonset_unavailable, *spec, *available, *updated, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels]
+    input_series: [*unavailable, *daemonset_unavailable, *spec, *available, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels, *cronjob]
     alert_rule_test:
       - alertname: K8sStateSeriesMissing
         eval_time: 6m
@@ -974,13 +996,13 @@ tests:
             exp_annotations:
               summary: >-
                 observability: Prometheus holds no kube_node_status_allocatable series.
-              description: "An alert or mapping in k8s-workloads that reads kube_node_status_allocatable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_node_status_allocatable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
       - alertname: K8sExtendedResourceMissing
         eval_time: 6m
         exp_alerts: []
 
   - interval: 1m
-    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *available, *updated, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels]
+    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *available, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels, *cronjob]
     alert_rule_test:
       - alertname: K8sStateSeriesMissing
         eval_time: 6m
@@ -988,10 +1010,10 @@ tests:
           - exp_labels: {family: kube_deployment_spec_replicas, service: observability, severity: warning}
             exp_annotations:
               summary: 'observability: Prometheus holds no kube_deployment_spec_replicas series.'
-              description: "An alert or mapping in k8s-workloads that reads kube_deployment_spec_replicas evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_deployment_spec_replicas evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
 
   - interval: 1m
-    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *spec, *updated, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels]
+    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *spec, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels, *cronjob]
     alert_rule_test:
       - alertname: K8sStateSeriesMissing
         eval_time: 6m
@@ -1000,22 +1022,10 @@ tests:
             exp_annotations:
               summary: >-
                 observability: Prometheus holds no kube_deployment_status_replicas_available series.
-              description: "An alert or mapping in k8s-workloads that reads kube_deployment_status_replicas_available evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_deployment_status_replicas_available evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
 
   - interval: 1m
-    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *spec, *available, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels]
-    alert_rule_test:
-      - alertname: K8sStateSeriesMissing
-        eval_time: 6m
-        exp_alerts:
-          - exp_labels: {family: kube_deployment_status_replicas_updated, service: observability, severity: warning}
-            exp_annotations:
-              summary: >-
-                observability: Prometheus holds no kube_deployment_status_replicas_updated series.
-              description: "An alert or mapping in k8s-workloads that reads kube_deployment_status_replicas_updated evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
-
-  - interval: 1m
-    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *spec, *available, *updated, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels]
+    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *spec, *available, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels, *cronjob]
     alert_rule_test:
       - alertname: K8sStateSeriesMissing
         eval_time: 6m
@@ -1024,10 +1034,10 @@ tests:
             exp_annotations:
               summary: >-
                 observability: Prometheus holds no kube_pod_container_status_restarts_total series.
-              description: "An alert or mapping in k8s-workloads that reads kube_pod_container_status_restarts_total evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_pod_container_status_restarts_total evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
 
   - interval: 1m
-    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *spec, *available, *updated, *restarts, *replicaset_owner, *deployment_labels, *daemonset_labels]
+    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *spec, *available, *restarts, *replicaset_owner, *deployment_labels, *daemonset_labels, *cronjob]
     alert_rule_test:
       - alertname: K8sStateSeriesMissing
         eval_time: 6m
@@ -1035,10 +1045,10 @@ tests:
           - exp_labels: {family: kube_pod_owner, service: observability, severity: warning}
             exp_annotations:
               summary: 'observability: Prometheus holds no kube_pod_owner series.'
-              description: "An alert or mapping in k8s-workloads that reads kube_pod_owner evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_pod_owner evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
 
   - interval: 1m
-    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *spec, *available, *updated, *restarts, *pod_owner, *deployment_labels, *daemonset_labels]
+    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *spec, *available, *restarts, *pod_owner, *deployment_labels, *daemonset_labels, *cronjob]
     alert_rule_test:
       - alertname: K8sStateSeriesMissing
         eval_time: 6m
@@ -1046,10 +1056,10 @@ tests:
           - exp_labels: {family: kube_replicaset_owner, service: observability, severity: warning}
             exp_annotations:
               summary: 'observability: Prometheus holds no kube_replicaset_owner series.'
-              description: "An alert or mapping in k8s-workloads that reads kube_replicaset_owner evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_replicaset_owner evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
 
   - interval: 1m
-    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *spec, *available, *updated, *restarts, *pod_owner, *replicaset_owner, *daemonset_labels]
+    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *spec, *available, *restarts, *pod_owner, *replicaset_owner, *daemonset_labels, *cronjob]
     alert_rule_test:
       - alertname: K8sStateSeriesMissing
         eval_time: 6m
@@ -1057,10 +1067,10 @@ tests:
           - exp_labels: {family: kube_deployment_labels, service: observability, severity: warning}
             exp_annotations:
               summary: 'observability: Prometheus holds no kube_deployment_labels series.'
-              description: "An alert or mapping in k8s-workloads that reads kube_deployment_labels evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_deployment_labels evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
 
   - interval: 1m
-    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *spec, *available, *updated, *restarts, *pod_owner, *replicaset_owner, *deployment_labels]
+    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *spec, *available, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *cronjob]
     alert_rule_test:
       - alertname: K8sStateSeriesMissing
         eval_time: 6m
@@ -1068,7 +1078,19 @@ tests:
           - exp_labels: {family: kube_daemonset_labels, service: observability, severity: warning}
             exp_annotations:
               summary: 'observability: Prometheus holds no kube_daemonset_labels series.'
-              description: "An alert or mapping in k8s-workloads that reads kube_daemonset_labels evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_daemonset_labels evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+
+  - interval: 1m
+    input_series: [*unavailable, *daemonset_unavailable, *allocatable, *spec, *available, *restarts, *pod_owner, *replicaset_owner, *deployment_labels, *daemonset_labels]
+    alert_rule_test:
+      - alertname: K8sStateSeriesMissing
+        eval_time: 6m
+        exp_alerts:
+          - exp_labels: {family: kube_cronjob_status_last_schedule_time, service: observability, severity: warning}
+            exp_annotations:
+              summary: >-
+                observability: Prometheus holds no kube_cronjob_status_last_schedule_time series.
+              description: "An alert or mapping that reads kube_cronjob_status_last_schedule_time evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
 
   - interval: 1m
     input_series: []
@@ -1082,53 +1104,53 @@ tests:
           - exp_labels: {family: kube_deployment_spec_replicas, service: observability, severity: warning}
             exp_annotations:
               summary: 'observability: Prometheus holds no kube_deployment_spec_replicas series.'
-              description: "An alert or mapping in k8s-workloads that reads kube_deployment_spec_replicas evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_deployment_spec_replicas evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
           - exp_labels: {family: kube_deployment_status_replicas_available, service: observability, severity: warning}
             exp_annotations:
               summary: >-
                 observability: Prometheus holds no kube_deployment_status_replicas_available series.
-              description: "An alert or mapping in k8s-workloads that reads kube_deployment_status_replicas_available evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
-          - exp_labels: {family: kube_deployment_status_replicas_updated, service: observability, severity: warning}
-            exp_annotations:
-              summary: >-
-                observability: Prometheus holds no kube_deployment_status_replicas_updated series.
-              description: "An alert or mapping in k8s-workloads that reads kube_deployment_status_replicas_updated evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_deployment_status_replicas_available evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
           - exp_labels: {family: kube_pod_container_status_restarts_total, service: observability, severity: warning}
             exp_annotations:
               summary: >-
                 observability: Prometheus holds no kube_pod_container_status_restarts_total series.
-              description: "An alert or mapping in k8s-workloads that reads kube_pod_container_status_restarts_total evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_pod_container_status_restarts_total evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
           - exp_labels: {family: kube_pod_owner, service: observability, severity: warning}
             exp_annotations:
               summary: 'observability: Prometheus holds no kube_pod_owner series.'
-              description: "An alert or mapping in k8s-workloads that reads kube_pod_owner evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_pod_owner evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
           - exp_labels: {family: kube_replicaset_owner, service: observability, severity: warning}
             exp_annotations:
               summary: 'observability: Prometheus holds no kube_replicaset_owner series.'
-              description: "An alert or mapping in k8s-workloads that reads kube_replicaset_owner evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_replicaset_owner evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
           - exp_labels: {family: kube_deployment_labels, service: observability, severity: warning}
             exp_annotations:
               summary: 'observability: Prometheus holds no kube_deployment_labels series.'
-              description: "An alert or mapping in k8s-workloads that reads kube_deployment_labels evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_deployment_labels evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
           - exp_labels: {family: kube_daemonset_labels, service: observability, severity: warning}
             exp_annotations:
               summary: 'observability: Prometheus holds no kube_daemonset_labels series.'
-              description: "An alert or mapping in k8s-workloads that reads kube_daemonset_labels evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_daemonset_labels evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
           - exp_labels: {family: kube_deployment_status_replicas_unavailable, service: observability, severity: warning}
             exp_annotations:
               summary: >-
                 observability: Prometheus holds no kube_deployment_status_replicas_unavailable series.
-              description: "An alert or mapping in k8s-workloads that reads kube_deployment_status_replicas_unavailable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_deployment_status_replicas_unavailable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
           - exp_labels: {family: kube_daemonset_status_number_unavailable, service: observability, severity: warning}
             exp_annotations:
               summary: >-
                 observability: Prometheus holds no kube_daemonset_status_number_unavailable series.
-              description: "An alert or mapping in k8s-workloads that reads kube_daemonset_status_number_unavailable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_daemonset_status_number_unavailable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
           - exp_labels: {family: kube_node_status_allocatable, service: observability, severity: warning}
             exp_annotations:
               summary: >-
                 observability: Prometheus holds no kube_node_status_allocatable series.
-              description: "An alert or mapping in k8s-workloads that reads kube_node_status_allocatable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+              description: "An alert or mapping that reads kube_node_status_allocatable evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
+          - exp_labels: {family: kube_cronjob_status_last_schedule_time, service: observability, severity: warning}
+            exp_annotations:
+              summary: >-
+                observability: Prometheus holds no kube_cronjob_status_last_schedule_time series.
+              description: "An alert or mapping that reads kube_cronjob_status_last_schedule_time evaluates to nothing. Check kube-state-metrics' --resources and its scrape job's metric_relabel_configs."
 
   # 180 Jobs an hour fires once it has held 2 hours; 30 an hour never does.
   - interval: 1m

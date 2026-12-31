@@ -86,6 +86,7 @@ ROUTED = [
         [
             "CertExpiringSoon/traefik",
             "LanCannotReachEdge/traefik",
+            "PublicAddressUnreachable/traefik",
         ],
     ),
     (
@@ -141,6 +142,8 @@ ROUTED = [
         [
             "HostDiskFull/daniel-box",
             "HostDiskFull/daniel-server",
+            "HostFilesystemReadOnly/daniel-box",
+            "HostFilesystemReadOnly/daniel-server",
             "UPSBatteryLow/nut-exporter",
             "UPSOnBattery/nut-exporter",
             "UPSReplaceBattery/nut-exporter",
@@ -169,6 +172,7 @@ ROUTED = [
             "AutheliaSessionStoreDown/authelia",
             "CrowdSecDown/crowdsec",
             "CrowdSecNotReadByTraefik/crowdsec",
+            "K3sServerDown/daniel-box",
             "K8sNodeNotReady/daniel-server",
         ],
     ),

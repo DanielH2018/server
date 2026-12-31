@@ -80,11 +80,6 @@ MUST_KEEP = [
         "monitor-bridge's restart arm reads it (check.py:1145)",
     ),
     (
-        "kubernetes-cadvisor",
-        "container_oom_events_total",
-        "monitor-bridge reads it (check.py:1171)",
-    ),
-    (
         "longhorn",
         "longhorn_workqueue_work_duration_seconds_sum",
         "_sum and _count survive deliberately, so rates and averages stay available",

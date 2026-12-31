@@ -379,3 +379,74 @@ tests:
       - eval_time: 45m
         alertname: LanCannotReachEdge
         exp_alerts: []
+
+  # PublicAddressUnreachable. The visits stop at minute 20: 30 minutes of window and the 10m hold.
+  - interval: 1m
+    input_series:
+      - series: 'traefik_router_requests_total{job="traefik-k8s", instance="traefik-metrics:8080", router="homelab-authelia-public-0a1b@kubernetescrd", code="200"}'
+        values: '0+1x20 20x50'
+      - series: 'probe_success{job="blackbox-ingress", service="authelia"}'
+        values: '1x70'
+      - series: 'homelab_check_success{job="monitor-bridge", check="wan_reachable"}'
+        values: '1x70'
+    alert_rule_test:
+      - eval_time: 55m
+        alertname: PublicAddressUnreachable
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: PublicAddressUnreachable
+        exp_alerts:
+          - exp_labels: {severity: critical, service: traefik}
+            exp_annotations:
+              summary: 'traefik: nobody has reached the public login page for 30 minutes.'
+              description: "No request for the public login page got a 200 for 30 minutes, while it answers in the house. Check the domain records, Cloudflare and the router's port forward. An Uptime Robot that stopped asking fires this too."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#publicaddressunreachable
+
+  # Authelia is down in the house too, which its own probe alert reports.
+  - interval: 1m
+    input_series:
+      - series: 'traefik_router_requests_total{job="traefik-k8s", instance="traefik-metrics:8080", router="homelab-authelia-public-0a1b@kubernetescrd", code="200"}'
+        values: '0+1x20 20x50'
+      - series: 'probe_success{job="blackbox-ingress", service="authelia"}'
+        values: '1x20 0x50'
+      - series: 'homelab_check_success{job="monitor-bridge", check="wan_reachable"}'
+        values: '1x70'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: PublicAddressUnreachable
+        exp_alerts: []
+
+  # An internet outage stays one alert.
+  - interval: 1m
+    input_series:
+      - series: 'traefik_router_requests_total{job="traefik-k8s", instance="traefik-metrics:8080", router="homelab-authelia-public-0a1b@kubernetescrd", code="200"}'
+        values: '0+1x20 20x50'
+      - series: 'probe_success{job="blackbox-ingress", service="authelia"}'
+        values: '1x70'
+      - series: 'homelab_check_success{job="monitor-bridge", check="wan_reachable"}'
+        values: '1x20 0x50'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: PublicAddressUnreachable
+        exp_alerts: []
+
+  # An hour without a scrape, then visits every 5 minutes again: one sample holds no increase,
+  # and the hold outlasts the wait for the second visit.
+  - interval: 1m
+    input_series:
+      - series: 'traefik_router_requests_total{job="traefik-k8s", instance="traefik-metrics:8080", router="homelab-authelia-public-0a1b@kubernetescrd", code="200"}'
+        values: '0+1x20 _x60 25x4 26x4 27x4 28x4'
+      - series: 'probe_success{job="blackbox-ingress", service="authelia"}'
+        values: '1x20 _x60 1x19'
+      - series: 'homelab_check_success{job="monitor-bridge", check="wan_reachable"}'
+        values: '1x20 _x60 1x19'
+    alert_rule_test:
+      - eval_time: 85m
+        alertname: PublicAddressUnreachable
+        exp_alerts: []
+      - eval_time: 92m
+        alertname: PublicAddressUnreachable
+        exp_alerts: []
+      - eval_time: 100m
+        alertname: PublicAddressUnreachable
+        exp_alerts: []
