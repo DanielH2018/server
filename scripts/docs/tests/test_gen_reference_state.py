@@ -131,9 +131,8 @@ def test_a_loop_naming_a_timer_no_package_ships_fails_rather_than_reading_unknow
         g._timer_cadence("homelab-gone.timer")
 
 
-def test_the_etcd_drill_row_reads_daniel_boxs_weekly_timer():
-    # daniel-server ships a monthly timer under the same unit name.
-    assert g._timer_cadence("homelab-etcd-restore-drill.timer") == 10080.0
+def test_the_etcd_drill_row_reads_daniel_boxs_daily_timer():
+    assert g._timer_cadence("homelab-etcd-token-drift.timer") == 1440.0
 
 
 def test_build_rows_reads_the_longhorn_drill_through_the_tools_it_is_given():

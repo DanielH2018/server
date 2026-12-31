@@ -1,12 +1,14 @@
 # Shipped by the host package's k3s-host-checks component. Started by homelab-etcd-token-drift.timer.
 [Unit]
-Description=Compare the cluster token with the operator's stamp and report the verdict
-After=network-online.target homelab-secrets.service
+Description=Check the off-site etcd copies: the cluster token, the listing and the bucket lock
+After=network-online.target homelab-secrets.service k3s.service
 Wants=network-online.target homelab-secrets.service
 
 [Service]
 SyslogLevel=notice
 Type=oneshot
+# `k3s etcd-snapshot list` runs from /usr/local/bin.
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
 ExecStart=/usr/lib/homelab/etcd-token-drift.sh
 # The textfile, the Healthchecks.io slug and the rules read this name.
 SyslogIdentifier=etcd-snapshot-offbox

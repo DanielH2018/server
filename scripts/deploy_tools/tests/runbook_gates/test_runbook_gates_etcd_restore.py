@@ -164,7 +164,7 @@ def test_a_missing_baseline_is_gate_two(drill_dir, homelab_dir, tools):
 def test_only_gate_three_runs_gate_three_and_nothing_else(
     drill_dir, homelab_dir, tools
 ):
-    """The weekly drill's call. Gates 1 and 2 must not run: gate 1 reads the stamp that same
+    """The daily check's call. Gates 1 and 2 must not run: gate 1 reads the stamp that same
     drill writes, which is circular, and gate 2's stamp is the operator's to take."""
     # A stale gate-1 stamp and no gate-2 baseline at all — neither may affect the verdict.
     (drill_dir / gates.DRILL_STAMP).write_text(_stamp(NOW - 90 * DAY))

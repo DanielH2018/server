@@ -97,7 +97,7 @@ def test_a_volume_that_failed_its_test_and_the_retry_is_flagged(success):
         pytest.param(
             [_backup(LAST_PASS + DAY), _backup(LAST_PASS - HOUR, volume="pvc-2")],
             0,
-            "no tested copy left",
+            "no tested copy is listed",
             id="only-untested-copies-are-left",
         ),
         pytest.param(
@@ -116,7 +116,10 @@ def test_the_message_says_how_long_the_last_tested_copy_is_kept(
         stamps, {"notes": "pvc-1"}, completed, RETAINS, RUN_TIMES, float(NOW)
     )
     assert [volume.days_left for volume in failed] == [days_left]
-    assert logic.problem(failed) == (
-        3,
-        f"volume(s) that failed the restore drill and its retry: notes ({said})",
+    found = logic.problem(failed)
+    assert found is not None and found[0] == 3
+    assert found[1].startswith(
+        f"volume(s) that failed the restore drill and its retry: notes ({said})"
     )
+    # Only a volume with no listed copy is sent to the runbook's way of finding one.
+    assert ("'A volume failed its restore test twice'" in found[1]) is (days_left == 0)

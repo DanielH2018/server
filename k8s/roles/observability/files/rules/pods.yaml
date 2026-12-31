@@ -108,7 +108,7 @@ groups:
             {{ $labels.deployment }} has had no available replica for 10 minutes, or
             kube-state-metrics reports none, so its Cloudflare A records are not being kept
             current. Read its pod events and log in the homelab namespace.
-      # Every CronJob, bar those another rule judges: Longhorn's backup and trim jobs and
+      # Every CronJob, bar those another rule judges: Longhorn's backup jobs and
       # longhorn-restore-drill are the backup checks', and configarr's deploy also syncs, which
       # no CronJob clock records (pod-producers.yaml). 3h outlasts every job's deadline, so a run
       # in progress stays quiet, and so does a failed run that the next one clears within it. A
@@ -117,7 +117,7 @@ groups:
       - alert: CronJobFailed
         expr: |
           (
-              kube_cronjob_status_last_schedule_time{cronjob!~"configarr|daily-backup|longhorn-restore-drill|trim|weekly-backup-d[0-9]+"}
+              kube_cronjob_status_last_schedule_time{cronjob!~"configarr|daily-backup|longhorn-restore-drill|weekly-backup-d[0-9]+"}
             >
               (
                   kube_cronjob_status_last_successful_time
@@ -148,7 +148,7 @@ groups:
         expr: |
           (
             time()
-              - kube_cronjob_status_last_successful_time{cronjob!~"configarr|daily-backup|longhorn-restore-drill|trim|weekly-backup-d[0-9]+|zot-tagger"}
+              - kube_cronjob_status_last_successful_time{cronjob!~"configarr|daily-backup|longhorn-restore-drill|weekly-backup-d[0-9]+|zot-tagger"}
             > 259200
           )
           * on(namespace, cronjob) group_left(service)
@@ -174,7 +174,7 @@ groups:
         expr: |
           (
             time()
-              - kube_cronjob_created{cronjob!~"configarr|daily-backup|longhorn-restore-drill|trim|weekly-backup-d[0-9]+|zot-tagger"}
+              - kube_cronjob_created{cronjob!~"configarr|daily-backup|longhorn-restore-drill|weekly-backup-d[0-9]+|zot-tagger"}
             > 259200
             unless on(namespace, cronjob) kube_cronjob_status_last_schedule_time
             unless on(namespace, cronjob) (max_over_time(kube_cronjob_spec_suspend[3d]) > 0)

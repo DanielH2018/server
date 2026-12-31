@@ -25,7 +25,9 @@ timer's `OnCalendar=`, and `every`, an `<N>min` span, is the `OnUnitActiveSec=` 
 counts from its last run. `deadline_s` is the longest legitimate gap between two verdicts. Leave
 it out where the schedule repeats every N minutes and one missed run is what the check may lose:
 it is then two periods plus 300 seconds. Any other schedule needs it written. When two entries
-name one timer, one of them holds the schedule and the deadline, and the other reads them.
+name one timer, one of them holds the schedule, and the other reads it. The other also reads the
+deadline, unless it writes a `deadline_s` of its own, as a check does that a run may leave
+unwritten.
 
 The component's templates read `checks["<check>"].on_calendar`, `.every` and `.deadline_s`. A
 component that borrows another through `component:` also has each of its checks whose timer it
@@ -72,7 +74,8 @@ _DEADLINES = (
     r"^\s*(?:Environment=)?(?:DEADLINE_S|deadline_s)\s*=\s*(\d+)$",
     r'"deadline_s":\s*(\d+)',
     r"--deadline-s (\d+)",
-    r'write_check_textfile {check} \S+ "\$\(date \+%%s\)" (\d+)',
+    # A unit writes `%%s`, systemd's escape for the `%s` a script writes.
+    r'write_check_textfile {check} \S+ "\$\(date \+%%?s\)" (\d+)',
 )
 
 
@@ -131,11 +134,11 @@ def _valid(entry: object) -> bool:
 
 
 def _schedule(name: str, timer: str, checks: dict[str, dict], where: object) -> dict:
-    """The `on_calendar` or `every`, and the `deadline_s`, of the check `timer` runs."""
+    """The `on_calendar` or `every`, and the `deadline_s`, of the check `name` that `timer` runs."""
     owners = [
         entry
         for entry in checks.values()
-        if entry["timer"] == timer and any(key in entry for key in _SCHEDULE)
+        if entry["timer"] == timer and ("on_calendar" in entry or "every" in entry)
     ]
     if len(owners) != 1 or ("on_calendar" in owners[0]) == ("every" in owners[0]):
         raise RenderRefused(
@@ -143,6 +146,8 @@ def _schedule(name: str, timer: str, checks: dict[str, dict], where: object) -> 
             "on_calendar or every, and only one of the two"
         )
     found = {key: owners[0][key] for key in _SCHEDULE if key in owners[0]}
+    if "deadline_s" in checks[name]:
+        found["deadline_s"] = checks[name]["deadline_s"]
     if "deadline_s" not in found:
         period_s = _period_s(**found)
         if period_s is None:
