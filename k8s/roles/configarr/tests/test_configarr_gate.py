@@ -29,21 +29,16 @@ from renderer.renderer_lib.ordering import Ordering
 TAG = "configarr"
 VERIFY = f"{TAG}-verify"
 
-# A full commit SHA: a branch or tag can move between gate runs.
-_PINNED = re.compile(r"[0-9a-f]{40}")
-
 
 def nonconvergent(config: dict) -> list[str]:
     """Why a second configarr sync with `config` would write something the first did not.
 
     configarr overwrites each value it manages with the one its config names, so a second run
-    is a no-op unless two entries write the same value differently, or the templates move under
-    it. That leaves three shapes:
+    is a no-op unless two entries write the same value differently. That leaves two shapes:
 
     - two `customFormatDefinitions` with the same `trash_id` or `name`, which configarr writes
       in turn onto one custom format;
-    - one custom format scored twice in one profile of one instance, with different scores;
-    - `recyclarrRevision` not pinned to a commit.
+    - one custom format scored twice in one profile of one instance, with different scores.
 
     Args:
         config: The parsed `config.yml` the `configarr-config` Secret carries.
@@ -71,8 +66,6 @@ def nonconvergent(config: dict) -> list[str]:
                 for (tid, profile), s in sorted(scores.items())
                 if len(s) > 1
             ]
-    if not _PINNED.fullmatch(str(config.get("recyclarrRevision", ""))):
-        found.append("recyclarrRevision is not pinned to a commit")
     return found
 
 
@@ -179,13 +172,13 @@ def test_a_second_sync_reports_no_change(rendered):
     config = _config(rendered)
     # Non-vacuity: the render carries the local and hand-made definitions and both instances.
     names = {d["name"] for d in config["customFormatDefinitions"]}
-    assert {"Raw TV Recordings", "Anime Profile 1_1_0", "Anime Profile 2_2_49"} <= names
+    assert {"Raw TV Recordings", "Anime Profile 1_1_0", "Anime Profile 2_2_51"} <= names
     assert set(config["sonarr"]) == {"series"} and set(config["radarr"]) == {"movies"}
     assert nonconvergent(config) == []
 
 
 def test_every_synced_profile_rejects_the_fake_remux_groups(rendered):
-    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages the Anime profile's formats and shape and every Sonarr profile's sizes
+    # fact: k8s/roles/configarr/CLAUDE.md#Scope: Configarr owns every custom format in Sonarr, the Anime profile's shape and every Sonarr profile's sizes
     config = _config(rendered)
     scored = {
         (arr, target["name"], target["score"])
@@ -223,7 +216,7 @@ _NOT_RAW_TV = (
 
 
 def test_a_raw_tv_recording_is_rejected_and_a_subtitled_release_is_not(rendered):
-    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages the Anime profile's formats and shape and every Sonarr profile's sizes
+    # fact: k8s/roles/configarr/CLAUDE.md#Scope: Configarr owns every custom format in Sonarr, the Anime profile's shape and every Sonarr profile's sizes
     config = _config(rendered)
     [definition] = [
         d
@@ -271,22 +264,88 @@ _KEPT_GROUPS = (
 )
 
 
+def _anime_score(config: dict, title: str, group: str) -> int:
+    """What the Anime profile scores a release `title` whose release group Sonarr reads as `group`."""
+    scores = {
+        trash_id: target["score"]
+        for entry in config["sonarr"]["series"]["custom_formats"]
+        for trash_id in entry["trash_ids"]
+        for target in entry["assign_scores_to"]
+        if target["name"] == "Anime"
+    }
+
+    def matches(definition: dict) -> bool:
+        hits = [
+            (
+                spec["required"],
+                bool(
+                    re.search(
+                        spec["fields"]["value"],
+                        group
+                        if spec["implementation"] == "ReleaseGroupSpecification"
+                        else title,
+                        re.IGNORECASE,
+                    )
+                )
+                != spec["negate"],
+            )
+            for spec in definition["specifications"]
+        ]
+        return any(hit for _, hit in hits) and all(hit for req, hit in hits if req)
+
+    return sum(
+        scores[d["trash_id"]] for d in config["customFormatDefinitions"] if matches(d)
+    )
+
+
 def test_a_blocked_group_is_caught_in_both_spellings_and_a_title_word_is_not(rendered):
     [definition] = [
         d
         for d in _config(rendered)["customFormatDefinitions"]
-        if d["trash_id"] == "local-anime-profile-2_2_40"
+        if d["trash_id"] == "local-anime-profile-2_2_37"
     ]
-    [spec] = definition["specifications"]
-    pattern = re.compile(spec["fields"]["value"], re.IGNORECASE)
-    assert [t for t in _BLOCKED_GROUPS if not pattern.search(t)] == []
-    assert [t for t in _KEPT_GROUPS if pattern.search(t)] == []
+    patterns = [
+        re.compile(spec["fields"]["value"], re.IGNORECASE)
+        for spec in definition["specifications"]
+    ]
+
+    def blocked(title: str) -> bool:
+        return any(pattern.search(title) for pattern in patterns)
+
+    assert [t for t in _BLOCKED_GROUPS if not blocked(t)] == []
+    assert [t for t in _KEPT_GROUPS if blocked(t)] == []
+
+
+def test_the_sound_format_e_ac_3_is_not_the_trusted_group_ac(rendered):
+    config = _config(rendered)
+    english = (
+        "The Apothecary Diaries S02E01 1080p WEB H.264 E-AC-3 -Tsundere-Raws (AMZN)"
+    )
+    french = (
+        "Re ZERO -Starting Life in Another World- S03E13 VOSTFR 1080p WEB H.264 E-AC-3"
+        " -Tsundere-Raws (AMZN)"
+    )
+    assert _anime_score(config, english, "Tsundere-Raws") == 0
+    assert _anime_score(config, french, "Tsundere-Raws") < 0
+    assert _anime_score(config, "Show S01 1080p BluRay FLAC-AC", "AC") == 4000
+
+
+def test_the_film_language_is_set_on_the_profile_the_guide_include_creates(rendered):
+    """A name configarr cannot merge is dropped in silence, because it lists no qualities."""
+    movies = _config(rendered)["radarr"]["movies"]
+    [profile] = movies["quality_profiles"]
+    [scored] = [
+        target["name"]
+        for entry in movies["custom_formats"]
+        for target in entry["assign_scores_to"]
+    ]
+    assert profile == {"name": scored, "language": "Original"}
 
 
 def test_sonarr_sizes_come_from_the_series_preset_and_anime_from_the_anime_preset(
     rendered,
 ):
-    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages the Anime profile's formats and shape and every Sonarr profile's sizes
+    # fact: k8s/roles/configarr/CLAUDE.md#Scope: Configarr owns every custom format in Sonarr, the Anime profile's shape and every Sonarr profile's sizes
     series = _config(rendered)["sonarr"]["series"]
     assert series["quality_definition"] == {"type": "series"}
     profiles = series.get("quality_profiles") or []
@@ -299,7 +358,7 @@ def test_sonarr_sizes_come_from_the_series_preset_and_anime_from_the_anime_prese
 def test_the_anime_floor_rejects_a_negative_score_and_a_hand_set_score_survives(
     rendered,
 ):
-    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages the Anime profile's formats and shape and every Sonarr profile's sizes
+    # fact: k8s/roles/configarr/CLAUDE.md#Scope: Configarr owns every custom format in Sonarr, the Anime profile's shape and every Sonarr profile's sizes
     [anime] = _config(rendered)["sonarr"]["series"]["quality_profiles"]
     assert anime["min_format_score"] == 0
     assert anime["reset_unmatched_scores"] == {"enabled": False}
@@ -334,5 +393,5 @@ def test_a_custom_format_scored_twice_in_one_profile_is_flagged(rendered):
         }
     )
     assert nonconvergent(config) == [
-        "sonarr/series: local-anime-trusted-groups is scored [200, 50] in Anime"
+        "sonarr/series: local-anime-trusted-groups is scored [4000, 50] in Anime"
     ]

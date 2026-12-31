@@ -96,8 +96,8 @@ Each installer also holds its own version at every start:
 - **Before you reinstall Trakt**, read its write-back analysis in Git history
   (`git log -S 'SyncFromTraktTask' -- k8s/roles/jellyfin/CLAUDE.md`). It has a task that can
   clear watch state. A newer release may differ.
-- **Only Maintainerr deletes library media** (`k8s/roles/maintainerr/CLAUDE.md`). A plugin that
-  deletes is a decision.
+- **Maintainerr is the only tool that removes titles by rule** (`k8s/roles/maintainerr/CLAUDE.md`).
+  Sonarr and Radarr also delete the old file on an upgrade. A plugin that deletes is a decision.
 - **The settings of a removed plugin stay** in `configurations/`. To bring one back, restore its
   installer, its `KEEP` name and its pins from Git history
   (`git log --diff-filter=D -- k8s/roles/jellyfin/templates/config/`), and it reads them again.
@@ -111,12 +111,9 @@ sat against the cap on 2026-09-10.
 
 The cap can still fill over a long time. The copy from before the last image change has no age
 limit, and it grows while Jellyfin stays on one image. The operator accepted that on 2026-12-24.
-When the cap fills, `jellyfin-snapshot` fails and names the numbers. To clear it:
-
-1. Delete one of the volume's snapshots.
-1. Delete the failed Job. Flux creates it again.
-
-Both deletes are operator-only.
+When the cap fills, `jellyfin-snapshot` fails and names the numbers. Follow
+[Branch 3](../../recovery/drills/volume-snapshot-drills.md#branch-3-a-snapshot-job-failed-on-a-full-cap),
+which ends by clearing the deploy hold.
 
 ## Transcoding settings
 
@@ -145,19 +142,17 @@ The operator turned these two on in the dashboard on 2026-12-28. No command line
 To read the first list again, query
 `{namespace="homelab",container="jellyfin"} |~ "TranscodeManager: /usr"`.
 
-No session can read `encoding.xml`. Transcode throttling and segment deletion are both off, as
-inferred from the logs on 2026-12-28: `ffmpeg` runs to the end of a file without pausing, and no
-video copy carries `-readrate`. The hardware-decode codec list is not written down. Read all
-three under Dashboard > Playback > Transcoding.
+No session can read `encoding.xml`. The hardware-decode codec list is not written down; read it
+under Dashboard > Playback > Transcoding.
 
 ## What the verify Job checks
 
 `k8s/roles/jellyfin/builder.py:verify_job` runs `files/jellyfin_verify.py`, which makes two
-checks. The render node opens. The library sits at the depth Jellyfin's database expects, with a
-readable file.
+checks. The render node opens. The library sits at the depth Jellyfin's database expects, and
+a file in it reads. A library with no file passes.
 
-The Job's pod is built like Jellyfin's: the same device request, render group, PUID and both
-read-only `media-data` mounts. It checks that wiring, not the live pod. It dials no Service and no
+The Job's pod is built like Jellyfin's: the same device request, render group, PUID and
+read-only library mount. It checks that wiring, not the live pod. It dials no Service and no
 API, so it needs no NetworkPolicy entry and no Role.
 
 No Job checks the VAAPI encode or HDR tone mapping. The Job image has no `ffmpeg`, and Jobs here

@@ -117,7 +117,8 @@ Its one failure mode: a pod killed mid-download leaves `/modcache/<name>.lock` b
 starts **wait on it and then skip the mod** — *the same symptom as the outage this cache prevents*.
 The verify Job warns rather than fails on a lock, which is legitimate mid-download
 (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_a_modcache_lock_beside_a_tarball_warns_and_passes`). If the sidecar
-logs a skip or a lock timeout rather than `Downloading` or `found in modcache`, delete the lock file.
+logs a skip or a lock timeout rather than `Downloading` or `found in modcache`, delete the lock file with
+the command in `docs/services/media/qbittorrent-vpn-and-prefs.md`, *The mod cache*.
 
 ## Throughput settings live on the PVC, not in this role
 
@@ -137,8 +138,10 @@ and reads back to prove the write, so a second run reports "nothing to do".
 qBittorrent marks a file matching `*.exe`, `*.7z`, `*.iso` or another pattern in
 `k8s/roles/qbittorrent/files/desired_prefs.py:EXCLUDED_FILE_NAMES` "do not
 download" when a torrent is added. A fake episode that is only such a file then
-downloads and seeds nothing. Sonarr still flags the empty download, so Arr Queue Warnings still
-pages and a human still removes it. RAR volumes are on the list too, because nothing in this
+downloads and seeds nothing. Sonarr refuses an archive as a user-rejected extension
+(`userRejectedExtensions` in `k8s/roles/configarr/templates/config/config.yml.j2`), and
+autofix-bridge blocklists the release and searches again. A fake that no program removes pages
+as `ArrQueueNeedsReview`. RAR volumes are on the list too, because nothing in this
 stack unpacks them, so a RAR release cannot be imported anyway
 (`k8s/roles/qbittorrent/tests/test_desired_prefs.py::test_excluded_file_names_skip_fakes_and_keep_real_releases`). The comment above the keys in
 `desired_prefs.py` has the observed fake shapes.
@@ -153,8 +156,8 @@ With both caps equal, music torrents with no peers hold every slot while the res
 `DESIRED` pins the slow-rate thresholds and the timer too. A dead torrent still never
 completes: removing it with blocklist in Lidarr is what gets a different release searched.
 
-**`DESIRED` pins the no-seeding policy.** Every indexer is public, so a finished torrent stops at
-ratio 0 with no upload slots
+**`DESIRED` pins the no-seeding policy.** Almost every indexer is public, so a finished torrent
+stops at ratio 0 with no upload slots. Two indexers need an account
 (`k8s/roles/qbittorrent/files/desired_prefs.py:DECIDED: no seeding`). Seeding to a ratio
 would also make qui's cross-seed useful; change both keys and this paragraph together.
 
