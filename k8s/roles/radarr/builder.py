@@ -2,7 +2,6 @@
 
 from renderer.builders import edge, servarr
 from renderer.builders.role import Context, Manifest
-from renderer.template_filters.homepage_tiles import netpol_callers
 
 # The budget is `servarr.deployment`'s 180s startupProbe window plus 180s for what precedes the
 # container: Recreate's 30s termination grace, Longhorn detaching and reattaching the RWO claim, and
@@ -11,16 +10,9 @@ ROLLOUT_TIMEOUT = "360s"
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
-    entry = ctx["container_item"]
     return {
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
-        # Keep traefik listed: it covers a pod lacking the baseline label, which only this
-        # policy selects. prowlarr syncs indexers into radarr over the ClusterIP, so fencing
-        # it out fails silently.
-        "networkpolicy.yaml": [
-            edge.networkpolicy(ctx, entry["name"], entry["port"], netpol_callers(entry))
-        ],
         "service.yaml": [edge.default_service(ctx)],
     }
 

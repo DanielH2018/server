@@ -12,7 +12,8 @@ Usage:
 
     python app.py
 
-Takes no arguments. The image runs it as the container command, and it serves MCP over HTTP
+Takes no arguments. The pod mounts it from a ConfigMap and runs it as the container command,
+and it serves MCP over HTTP
 until killed. `-h` and `--help` print this text and exit 0.
 
 Environment:
@@ -47,7 +48,7 @@ from starlette.responses import JSONResponse, PlainTextResponse
 
 import k8s_reads
 
-# The image copies scripts/lib/obs_api.py flat beside this file.
+# builder.py ships scripts/lib/obs_api.py flat beside this file.
 import obs_api  # pyright: ignore[reportMissingImports]
 import safe_reads
 from refusing_server import RefusingServer
@@ -124,7 +125,7 @@ def _prom_rows(promql: str) -> list[dict]:
     """A Prometheus instant query as {metric labels, value} rows.
 
     Every Prometheus and Loki read here goes through obs_api, the client probe.py shares
-    (`scripts/lib/obs_api.py`, shipped into this image by defaults/main.yml).
+    (`scripts/lib/obs_api.py`, which builder.py mounts beside this file).
     """
     return safe_reads.parse_metric(
         obs_api.get_json(obs_api.prom_query_url(PROMETHEUS, promql))

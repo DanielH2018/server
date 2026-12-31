@@ -5,6 +5,7 @@ from renderer.builders.payload import public_payload, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import JOB_RESOURCES, digest_job, verify_sa
+from renderer.renderer_lib.snapshot import DATA_VERSION
 
 # Each runs before Jellyfin starts, in this order: the sweep removes every plugin the
 # installers after it do not write. Each script is `templates/config/<name>.py.j2`.
@@ -127,7 +128,14 @@ def deployment(ctx: Context) -> Manifest:
     return {
         "apiVersion": "apps/v1",
         "kind": "Deployment",
-        "metadata": {"name": "jellyfin", "namespace": ctx["k8s_namespace"]},
+        "metadata": {
+            "name": "jellyfin",
+            "namespace": ctx["k8s_namespace"],
+            "annotations": {
+                DATA_VERSION: f"ani-sync {ctx['jellyfin_k8s_anisync_version']}, "
+                f"intro-skipper {ctx['jellyfin_k8s_introskipper_version']}"
+            },
+        },
         "spec": {
             # The config PVC is RWO: a rolling update deadlocks
             # on a volume the old pod has not released.

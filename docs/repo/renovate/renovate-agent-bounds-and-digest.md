@@ -628,8 +628,9 @@ keep that marker reachable:
 - **Read the branch as well as the title.** Renovate titles a single-dependency group
   `Update <dep> …` and drops the group name, so the marker can survive in the branch alone,
   slugified as `k8s_autodeploy-false`. The prompt therefore reads `headRefName` beside the title.
-- **Every rule carrying the marker sets `groupSingleUpdates: true`**, which applies the group's
-  `commitMessageTopic` to a one-dependency branch too and so puts the marker in its title.
+- **The shared `(manual` rule in `renovate.json` sets `groupSingleUpdates: true`** on every group
+  whose name carries the marker. It applies the group's `commitMessageTopic` to a one-dependency
+  branch too, and so puts the marker in its title.
   `tests/deploy/test_renovate_denylist_marker_reaches_the_pr_title.py` holds it.
 
 ## Why it works this way

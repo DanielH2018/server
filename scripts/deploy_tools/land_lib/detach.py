@@ -127,10 +127,11 @@ def default_log_dir() -> Path:
     job_dir = os.environ.get(LOG_DIR_ENV)
     if job_dir:
         return Path(job_dir) / "tmp"
-    return _owned_or_absent(_user_log_dir())
+    return _owned_or_absent(user_log_dir())
 
 
-def _user_log_dir(user: str = "") -> Path:
+def user_log_dir(user: str = "") -> Path:
+    """The per-user landing directory of `user`, or of the caller. Reads nothing."""
     root = os.environ.get(LOG_ROOT_ENV)
     if root and not user:
         return Path(root)
@@ -179,7 +180,7 @@ def batch_log_path(worktree: str | Path, user: str = "") -> Path:
     runs as another user. A reader on this host calls `batch_log_dir`.
     """
     path = Path(worktree)
-    return _user_log_dir(user) / f"{path.parent.parent.parent.name}-{path.name}"
+    return user_log_dir(user) / f"{path.parent.parent.parent.name}-{path.name}"
 
 
 def batch_log_dir(worktree: str | Path) -> Path:
@@ -199,10 +200,11 @@ def batch_log_dir(worktree: str | Path) -> Path:
 
 def trusted_dir_test(path: Path) -> str:
     """The shell test `batch_log_dir` makes, for a command that runs on the batch's host."""
-    return f"{_owned_dir_test(path.parent)} && {_owned_dir_test(path)}"
+    return f"{owned_dir_test(path.parent)} && {owned_dir_test(path)}"
 
 
-def _owned_dir_test(path: Path) -> str:
+def owned_dir_test(path: Path) -> str:
+    """The shell test that `path` is a plain directory the user running the command owns."""
     quoted = shlex.quote(str(path))
     return f"[ -d {quoted} ] && [ ! -L {quoted} ] && [ -O {quoted} ]"
 
@@ -220,7 +222,7 @@ def fresh_batch_log_dir_command(worktree: str | Path, user: str = "") -> str:
     path = batch_log_path(worktree, user)
     quoted, base = shlex.quote(str(path)), shlex.quote(str(path.parent))
     return (
-        f"mkdir -p -m 0700 {base} && {_owned_dir_test(path.parent)} && "
+        f"mkdir -p -m 0700 {base} && {owned_dir_test(path.parent)} && "
         f"{{ ! {{ [ -e {quoted} ] || [ -L {quoted} ]; }} || "
         f'mv {quoted} {quoted}."$(date -u +%Y%m%dT%H%M%SZ)"; }} && '
         f"mkdir -m 0700 {quoted}"

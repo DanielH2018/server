@@ -135,9 +135,9 @@ ordinary path.
 
 **The revert is an operator-only runbook.** The `<tag>-snapshot` Job takes
 the snapshot in this role's name shape, with the role's `digest8` in place of `<sha8>`. `promote`
-runs in CI and cannot reach Longhorn, so a failed revision that changes a snapshot role holds as
-`<T> stateful=<names>` and leaves `prod` on T. The hold's Discord post carries each changed
-role's revert commands, and the operator reverts each changed snapshot role through
+runs in CI and cannot reach Longhorn, so a failed revision that gives a snapshot role a new version holds as
+`<T> stateful=<names>` and leaves `prod` on T. The hold's Discord post carries each such
+role's revert commands, and the operator reverts it through
 `scripts/backup/volume_revert.py` before the reset. The runbook is *The revert runbook* in
 `docs/recovery/drills/volume-snapshot-drills.md`, and `docs/deploy/flux-deploy-plane.md`'s *Snapshot roles hold without
 a reset* has the rule.

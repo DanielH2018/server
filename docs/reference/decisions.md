@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-31 11:53 UTC
-generated_sha: 2dc756cfea
+generated_at: 2026-12-31 12:45 UTC
+generated_sha: 826d5f328f
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 2dc756cfea
 
 # Decision Notes in the Code
 
-691 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+685 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 ## k8s/roles
 
@@ -94,7 +94,6 @@ generated_sha: 2dc756cfea
 | keep this, do not "tidy it away" as dead code. A config volume can hold a copy in /config/plugins, which Jellyfin never scans, and nothing but this container reaches that path. | `k8s/roles/jellyfin/templates/config/install-ani-sync.py.j2` | 2026-12-25 |
 | daniel-pi5's Plan is a tag of its own, and no object here judges its Job, so nothing waits for a Pi that is off, full or failing. Flux reads a Plan as healthy whatever its Job does, unless the tag has `flux_health_check_exprs`. Never add them here. | `k8s/roles/k3s-pi/builder.py` | 2026-12-29 |
 | an emptyDir alone, no env var. fontconfig needs the directory to be writable, not preserved, and it tries its other cache paths only when this one fails. | `k8s/roles/karakeep/builder.py` | 2026-12-25 |
-| a plain (non-subPath) ConfigMap mount under a re-exec loop, so an edited script takes effect after kubelet syncs, with no rollout. | `k8s/roles/karakeep/builder.py` | 2026-12-10 |
 | the profiles come from `lidarr_quality_profiles` and `lidarr_release_ignored_terms` in | `k8s/roles/lidarr/builder.py` | 2026-12-25 |
 | the API key comes from `lidarr-exportarr`, which lidarr's own render applies. | `k8s/roles/lidarr/builder.py` | 2026-12-25 |
 | the operator's ruling on #8190 (2026-11-12). The lossy profile allows MP3 320, MP3 VBR V0 and AAC 256 and above, and the lossless one 16-bit FLAC only. Lidarr has no Opus quality, and no Vorbis tier stands in for it. | `k8s/roles/lidarr/defaults/main.yml` | 2026-11-13 |
@@ -149,9 +148,8 @@ generated_sha: 2dc756cfea
 | the UI keeps its public name despite near-zero traffic, by operator ruling. | `k8s/roles/n8n/builder.py` | 2026-12-25 |
 | 2 hops, and it must not drop to 1. A public request crosses Cloudflare and Traefik, and a wrong count makes n8n key its login throttling and audit log on the wrong client IP. | `k8s/roles/n8n/builder.py` | 2026-12-25 |
 | 60 s, the same value `runners_deployment` gives the runners, because the runners pod executes arbitrary workflow code and a short task limit backs up its resource cap as the DoS guard. | `k8s/roles/n8n/builder.py` | 2026-12-25 |
-| the spec embeds a digest of n8n's rendered NetworkPolicy and Deployment, not only | `k8s/roles/n8n/builder.py` | 2026-12-11 |
 | no node affinity; the bound media-data local PV's nodeAffinity pins this pod to daniel-box, where the library lives, and a preference for any other node is dead. | `k8s/roles/navidrome/builder.py` | 2026-12-11 |
-| an entry with `netpol_role_owned: true` is skipped here, because its own role renders the policy. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
+| an entry with `netpol_role_owned: true` is skipped here, because the renderer ships that policy with the entry's own role. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-31 |
 | jellyfin's :8096 is open to every source for its LAN clients, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | loki-homelab admits grafana from the observability namespace, so this fence stays bespoke, and whole: a split would give one pod's fence two owners. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | the sentinel admits pods by the `netpol-probe: control` label, not by an `app:` label, and its name differs from the app it selects, so it stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
@@ -250,7 +248,6 @@ generated_sha: 2dc756cfea
 | the spec carries `roll_digest8` of instance 1's roll inputs alone, so a revision | `k8s/roles/pihole/builder.py` | 2026-12-25 |
 | `local=` here, not `address=/local.<domain>/::`. | `k8s/roles/pihole/templates/config/pihole-dnsmasq.conf.j2` | 2026-11-19 |
 | 780s, which leaves 245s over the one measured pull. A cached image rolls in seconds, so the budget costs time only on a real hang. | `k8s/roles/prowlarr/builder.py` | 2026-12-22 |
-| the spec embeds a digest of flaresolverr's NetworkPolicy and Deployment, not | `k8s/roles/prowlarr/builder.py` | 2026-12-11 |
 | the seed runs on a schedule as well as once per revision, because a `prowlarr-config` | `k8s/roles/prowlarr/builder.py` | 2026-12-25 |
 | the keys come from the `<app>-exportarr` Secrets, which each app's own render | `k8s/roles/prowlarr/builder.py` | 2026-12-11 |
 | the jobTemplate embeds the ciphertext digest of the three app keys. | `k8s/roles/prowlarr/builder.py` | 2026-12-25 |
@@ -392,10 +389,8 @@ generated_sha: 2dc756cfea
 | every reader's Secret watch logs both ResponseStarted and ResponseComplete, with no | `hosts/components/k3s-server/templates/audit-policy.yaml.j2` | 2026-11-19 |
 | a UPS last seen in ALARM or OFF is not presumed dead when upsd goes away. upsmon's defaults presume it at once, with no DEADTIME, so a restart of the nut pod while the UPS flags a worn battery would power off both nodes with mains on. A host that is still running proves the outlets are not off. A UPS last seen on battery still powers the host off within about 20 s. upsmon has no setting for the same rule on CAL and BYPASS, which the pod's driver never reports for this UPS. Evidence in k8s/roles/nut/CLAUDE.md, *When upsd goes away*. | `hosts/components/nut-secondary/templates/host-upsmon.conf.j2` | 2026-12-24 |
 | FINALDELAY stays 5 on every host, and is deliberately NOT parameterised to stagger the two poweroffs. The tempting design is to let daniel-box shut down before daniel-server, whose pod hosts upsd, so it cannot be stranded when upsd disappears. It is unnecessary: a secondary needs upsd only to OBSERVE FSD, not to complete SHUTDOWNCMD, and both hosts observe it within one POLLFREQALERT (5 s) of the pod's `upsmon -c fsd` — long before daniel-server's poweroff reaches containerd. Staggering would also rest on FINALDELAY applying in secondary mode, which upsmon.conf(5) documents for primary mode only. Full reasoning in k8s/roles/nut/CLAUDE.md. | `hosts/components/nut-secondary/templates/host-upsmon.conf.j2` | 2026-08-28 |
-| log2ram stays held, and lifts only for a planned upgrade that ends in a reboot. The package's prerm unmounts /var/log and its postinst waits for a reboot, so an unplanned upgrade leaves every log write on the SD card until the weekly reboot. | `hosts/components/pi-tuning/component.yml` | 2026-11-22 |
 | the patched copy drops `--sparse`, never `--inplace` and never USE_RSYNC=false. `--sparse` with `--inplace` leaves stale bytes where a file holds NULs, which corrupts rotated .gz files. Without `--inplace` a sync writes a full temp copy; the `cp` fallback never deletes. | `hosts/components/pi-tuning/component.yml` | 2026-12-25 |
 | daniel-pi0's unattended upgrade runs with MinimalSteps off (operator, 2026-12-17). Each small step re-solves the apt cache from swap on the SD card. The shared unattended-upgrades component leaves daniel-box and daniel-server on the default. | `hosts/components/pi-tuning/component.yml` | 2026-12-27 |
-| no load test on daniel-pi0 (operator, 2026-12-03). Load here counts tasks blocked on the SD card, so an unattended upgrade passed every limit tried while the board still worked. | `hosts/components/pi-tuning/component.yml` | 2026-12-27 |
 | Sunday 06:00 UTC, 90 minutes before the 07:30 reboot, because an install takes up to 35 minutes and that reboot boots the new kernel. The slot is clear of the Pi's other Sunday jobs. | `hosts/components/pi-tuning/units/homelab-kernel-upgrade.timer.j2` | 2026-12-25 |
 | a PR that never had a soak status may land on its retry, as it may on a first landing, and one whose rebuild lost the status may not (operator, 2026-12-24). | `hosts/components/renovate-agent/files/branch_rebuild.py` | 2026-12-24 |
 | the install script is fetched unpinned, as the operator's install is. The controller owns the binary and updates it here; the session runs it with DISABLE_AUTOUPDATER=1. | `hosts/components/renovate-agent/templates/renovate-agent-setup.sh.j2` | 2026-11-15 |
@@ -414,6 +409,7 @@ generated_sha: 2dc756cfea
 | the pin is the digest the build names, not the one its tag serves, because a tag can move after the push. A docker driver that names the config digest fails the read-back. | `scripts/deploy_tools/ci_images.py` | 2026-12-22 |
 | a tag the base also names is never built here, even when no bundle records it yet. That tag is the base's to build, so a broken context on master cannot turn every other pull request red. | `scripts/deploy_tools/ci_images.py` | 2026-12-22 |
 | a usage error is not a landing, so it annotates nothing. `parse_args` exits `LAND_BAD_ARGS` before a Landing or a Ledger exists, so the only row it could write means "you typed the command wrong". | `scripts/deploy_tools/land.py` | 2026-11-26 |
+| every member is labelled right after the holder's merge, so their short runs go | `scripts/deploy_tools/land_lib/batch.py` | 2026-12-31 |
 | a batch never fails the landing that forms it. | `scripts/deploy_tools/land_lib/batch.py` | 2026-12-26 |
 | the same. This landing's own PR has merged, and its deploy comes next. | `scripts/deploy_tools/land_lib/batch.py` | 2026-11-29 |
 | the landing's code is compared with master here, once, and not again before a member's merge. Until the last member merges, master moves only by this batch's own merges, so a member merges under the code and the policy that admitted it. | `scripts/deploy_tools/land_lib/batch_members.py` | 2026-11-29 |
@@ -424,9 +420,8 @@ generated_sha: 2dc756cfea
 | 6. The operator raised it from 4 on 2026-11-27, because every batch was full while more PRs stood in line. A larger batch is red more often, and a red batch splits; lower it from the red-batch rate. | `scripts/deploy_tools/land_lib/core/queue_machine.py` | 2026-12-25 |
 | one hour, the most a bulk landing yields to single-task landings that asked after it, which bounds its wait however many of them arrive. Raise it if single-task sessions still wait on bulk ones; lower it if bulk landings are kept waiting. | `scripts/deploy_tools/land_lib/core/queue_machine.py` | 2026-12-11 |
 | the tip may hold a role change `promote` has not applied yet, and the gate then | `scripts/deploy_tools/land_lib/health_verdict.py` | 2026-11-09 |
-| an unreadable store is retried before the landing defers, because a deferred | `scripts/deploy_tools/land_lib/health_verdict.py` | 2026-12-25 |
+| a gate that could not grade is asked again before the landing defers, because a | `scripts/deploy_tools/land_lib/health_verdict.py` | 2026-12-31 |
 | a rollout in progress is retried before the landing ends `unhealthy`. | `scripts/deploy_tools/land_lib/health_verdict.py` | 2026-12-30 |
-| a line added after any landing attempt never counts, so that no commit message can | `scripts/deploy_tools/land_lib/health_verdict.py` | 2026-12-22 |
 | the gate stays a step of its own after land-wait, not reads folded into the soak, because it grades warning-tier ingress probes, a fresh probe_success sample and CronJob runs, none of which the soak reads. | `scripts/deploy_tools/land_lib/health_verdict.py` | 2026-12-21 |
 | an `ok`, `canary` or `no-green` builder that has not reached the merge is lagging | `scripts/deploy_tools/land_lib/host_published.py` | 2026-11-03 |
 | `sync=False`. Both snapshots share the primary's `.venv`, and their `uv.lock` can differ, so a synced render would change that venv while a session or `homelab-checkout-sync` may be using it. | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-12-25 |
@@ -486,8 +481,8 @@ generated_sha: 2dc756cfea
 | the implement phase keeps the project source. | `scripts/dev/fanout_lib/review/held_hooks.py` | 2026-11-19 |
 | every test run the pipeline starts is reaped, and nothing else. | `scripts/dev/fanout_lib/review/processes.py` | 2026-12-25 |
 | the fix round resumes the implementer session rather than starting a fresh one. | `scripts/dev/fanout_lib/review/review.py` | 2026-10-08 |
-| a daniel-box batch spends no CI run before its landing (`docs/deploy/ci/ci-throughput.md`, *Who opens a draft, and what lands it*). About 6.5% of first runs are red, and a draft can share a landing batch's run. | `scripts/dev/fanout_lib/review/review_ci.py` | 2026-12-26 |
-| the CI resume inside a running batch gets no delta review. It repairs a check CI named, and the next CI run is the independent verdict on it. `ci_resume` reviews a fix pushed after the batch ended. | `scripts/dev/fanout_lib/review/review_ci.py` | 2026-12-04 |
+| a daniel-box batch spends no CI run before its landing (`docs/deploy/ci/ci-throughput.md`, *Who opens a draft, and what lands it*). Some first runs are red, and a draft can share a landing batch's run. | `scripts/dev/fanout_lib/review/review_ci.py` | 2026-12-26 |
+| the CI resume inside a running batch gets no delta review. It repairs a check CI named, and the next CI run is the independent verdict on it. `ci_resume` reviews a fix pushed after the batch ended. | `scripts/dev/fanout_lib/review/review_ci.py` | 2026-12-31 |
 | `land.sh` runs from a fresh detached worktree at the target's base, not the batch | `scripts/dev/fanout_lib/review/review_land.py` | 2026-12-25 |
 | a design finding keeps the medium floor, and the reviewer's prompt says when to grade one medium ([How Design Findings Are Graded](../adr/0051-a-design-finding-is-graded-by-what-leaving-it-costs.md)) | `scripts/dev/fanout_lib/review/review_record.py` | 2026-12-18 |
 | 0.5, not 0.6 (#3675). Judged against 86 batches' records, 5 of the 6 medium findings at 0.5-0.55 were material defects the fix round never saw; at 0.45 it was 3 of 7. | `scripts/dev/fanout_lib/review/review_record.py` | 2026-10-11 |
@@ -514,8 +509,6 @@ generated_sha: 2dc756cfea
 | a reopen rewrites only its own source's detail; any other re-file posts its body as a comment, as a touch does (operator ruling 2026-12-17). | `scripts/dev/findings_lib/plans.py` | 2026-12-17 |
 | a re-file never rewrites an open issue's body, since any session could then overwrite another's analysis; it posts the body as a comment (operator ruling 2026-12-17). | `scripts/dev/findings_lib/plans.py` | 2026-12-17 |
 | the pipeline's own vocabulary, not a diff-based gate in `launch`, because a diff exists only after the agent has spent its budget. Whole phrases only: a bare "review" or "gate" appears in half the register. | `scripts/dev/findings_lib/solo_only.py` | 2026-12-25 |
-| `$CLAUDE_PROJECT_DIR`, so each session runs the hooks its own checkout carries. The cost is that a half-finished edit to a hook can disable that session's own guard, which is accepted because these hooks stop footguns and are not a boundary against the session itself. | `scripts/dev/gen_hook_settings.py` | 2026-12-25 |
-| guards only. On `Stop`, exit 2 means "keep working", so a missing script would trap the session in a loop it cannot leave. | `scripts/dev/gen_hook_settings.py` | 2026-12-29 |
 | six shards, on slot-seconds per landing and p90 queue wait (#8456, 2026-11-14; kept 2026-11-20) | `scripts/dev/pytest_shard.py` | 2026-11-20 |
 | `git ls-files`, not `rglob`, which would also take the copies under | `scripts/dev/pytest_shard.py` | 2026-12-25 |
 | /bin/sh, not bash — cron uses sh, and sh word-splits where zsh does not. | `scripts/dev/run_as_cron.sh` | 2026-12-25 |
@@ -578,7 +571,7 @@ generated_sha: 2dc756cfea
 | the Job sets no `activeDeadlineSeconds`. | `scripts/renderer/renderer_lib/prepull.py` | 2026-12-25 |
 | the Job retries a failed Pod `BACKOFF_LIMIT` times, because an eviction or a node reboot | `scripts/renderer/renderer_lib/prepull.py` | 2026-12-25 |
 | the no-op is a shell script, not Python, because the kubelet runs each pulled image and | `scripts/renderer/renderer_lib/prepull.py` | 2026-12-25 |
-| these ConfigMaps never move `checksum/restart`. Their reader re-reads the mount by itself, and a roll of either reader costs an outage, because both are `Recreate`. `pod_references` still reports them, for the outside-role reference test. | `scripts/renderer/renderer_lib/restart.py` | 2026-10-18 |
+| these ConfigMaps never move `checksum/restart`. Their reader re-reads the mount by itself, and a roll of any of these readers costs an outage, because each is `Recreate`. `pod_references` still reports them, for the outside-role reference test. | `scripts/renderer/renderer_lib/restart.py` | 2026-10-18 |
 | a pair and not a member of `PLACEHOLDER_ANYWHERE`, so the exemption cannot widen to another kind. | `scripts/renderer/renderer_lib/secret_checks.py` | 2026-10-22 |
 | `soak: "false"` drops a rule from the soak's waits and verdict but still pages; the soak then misses a deploy that trips that rule (#10603). | `scripts/renderer/renderer_lib/soak.py` | 2026-12-24 |
 | no check reads a template's source for the name of such a secret. Rule 4 of `secret_checks.py` refuses its placeholder in any render that reaches the template, and a branch no render reaches goes unchecked ([Python Builds the Cluster Manifests](../adr/0046-python-builders-render-the-cluster-manifests.md)). | `scripts/renderer/renderer_lib/sops_entries.py` | 2026-12-25 |
@@ -612,14 +605,15 @@ generated_sha: 2dc756cfea
 | no fallback to a stale local copy when the deploy is missing. Raise instead, because a fallback copy would silently serve decisions pinned at whatever it last held. | `.claude/hooks/_claude_guard.py` | 2026-12-25 |
 | a payload with no absolute `cwd` runs in the process cwd, not `""` or `.`, because every hook joins it as a path prefix and must read the same repo root. | `.claude/hooks/_hook_common.py` | 2026-12-25 |
 | every arm runs under its own `try/except`, and an arm that raises loses its verdict | `.claude/hooks/bash-pretool.py` | 2026-09-24 |
-| a PreToolUse arm, not a git pre-push hook or a Stop hook. | `.claude/hooks/block-batch-push.py` | 2026-12-29 |
 | deny, not arm 1's ask. Here a false positive costs the agent one rephrased read, while a missed write is the injected action the arm exists to stop. | `.claude/hooks/hooklib/read_only_agents.py` | 2026-12-25 |
 | allowlist, not denylist. | `.claude/hooks/hooklib/read_only_commands.py` | 2026-10-12 |
 | a copy of monitor-bridge's envelope rule (`bridge/net.py:_query_result`), not an import: hooklib imports nothing first-party, and reads probe.py only as a subprocess. | `.claude/hooks/hooklib/service_lines.py` | 2026-11-20 |
 | the `cd` arm and a missing `.py` both ask under `--ask-on-cd`; every other failure stays fail-open, so a broken guard never bricks every tool call. An `ask` is a prompt, while a bare `exit 0` from a DENY guard disarms it in silence. | `.claude/hooks/run-hook.sh` | 2026-12-25 |
 | the hook's own scripts/ goes ahead of the venv's .pth, which names the venv's own checkout, and a module this checkout lacks falls through to that checkout. ([How Scripts Import Each Other](../adr/0039-scripts-is-installed-in-place.md)) | `.claude/hooks/run-hook.sh` | 2026-11-19 |
 | return [] on any error, so a broken health read never blocks a session start; SESSION_HEALTH_VERBOSE=1 forces output. | `.claude/hooks/session-health.py` | 2026-09-30 |
-| the gen-hooks block above carries no `matcher`, so the hook also fires on `compact`, where `main` logs `MEMORY.md` and deletes the nested-docs state. A separate `compact`-only entry saves nothing, because the interpreter start is the whole cost. | `.claude/hooks/session-health.py` | 2026-11-18 |
+| the `SessionStart` entry in `.claude/settings.json` carries no `matcher`, so the hook also fires on `compact`, where `main` logs `MEMORY.md` and deletes the nested-docs state. A separate `compact`-only entry saves nothing, because the interpreter start is the whole cost. | `.claude/hooks/session-health.py` | 2026-12-31 |
+| `$CLAUDE_PROJECT_DIR`, so each session runs the hooks its own checkout carries. The cost is that a half-finished edit to a hook can disable that session's own guard, which is accepted because these hooks stop footguns and are not a boundary against the session itself. | `.claude/hooks/tests/hook_contract/test_hook_shim_fail_open.py` | 2026-12-31 |
+| guards only. On `Stop`, exit 2 means "keep working", so a missing script would trap the session in a loop it cannot leave. | `.claude/hooks/tests/hook_contract/test_hook_shim_fail_open.py` | 2026-12-31 |
 | `ha-review` stays its own skill, not a `/homelab-review` domain (#2428, | `.claude/skills/ha-review/SKILL.md` | 2026-09-24 |
 | no `maxTurns` on `implementer`. | `.claude/skills/homelab-review/SKILL.md` | 2026-12-09 |
 | the step below names actions/cache by version tag with `zizmor: ignore[unpinned-uses]`, for the reason .github/actions/setup/action.yml gives. | `.github/actions/gitleaks/action.yml` | 2026-11-28 |

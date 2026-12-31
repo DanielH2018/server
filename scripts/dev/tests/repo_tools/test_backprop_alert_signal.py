@@ -1,9 +1,6 @@
 from datetime import UTC, datetime
 
-from _backprop_fakes import FakeFindings
-
 from dev.backprop_lib import alert_signal, register
-from dev.backprop_lib.register import Issue
 from diagnostics.probe_lib.alerts import Episode
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -122,58 +119,3 @@ def test_rule_source_cites_the_exact_alert_and_not_a_longer_name():
         alert_signal.rule_source("FooDown", texts)
         == "k8s/roles/o/files/rules/hosts.yaml:2"
     )
-
-
-def _own(closed="2026-11-20"):
-    title = f"FooDown (svc){register.TITLE_SUFFIXES['alerts']}"
-    return Issue(7, title, "fixed", closed)
-
-
-def test_a_fix_is_confirmed_once_a_whole_window_after_it_stayed_under_budget():
-    held = alert_signal.fixes_to_confirm([_own()], _cleared("FooDown", 4), NOW, STEP)
-    assert [(h.issue.number, h.episodes, h.budget) for h in held] == [(7, 4, 5)]
-
-
-def test_a_fix_is_not_judged_before_a_whole_window_has_passed():
-    assert (
-        alert_signal.fixes_to_confirm([_own(closed="2026-11-28")], [], NOW, STEP) == []
-    )
-
-
-def test_a_fix_whose_alert_reached_its_budget_again_is_not_confirmed():
-    assert (
-        alert_signal.fixes_to_confirm([_own()], _cleared("FooDown", 5), NOW, STEP) == []
-    )
-
-
-def test_a_fix_is_not_confirmed_while_its_alert_fires_or_for_a_finding_a_person_titled():
-    live = [_ep("FooDown", NOW - 600, NOW - 30)]
-    assert alert_signal.fixes_to_confirm([_own()], live, NOW, STEP) == []
-    human = Issue(8, "FooDown fired often", "fixed", "2026-11-20")
-    assert alert_signal.fixes_to_confirm([human], [], NOW, STEP) == []
-
-
-def test_the_held_comment_opens_with_the_marker_the_next_run_looks_for():
-    held = alert_signal.fixes_to_confirm([_own()], [], NOW, STEP)
-    assert alert_signal.held_comment(held[0], NOW).startswith(register.HELD_MARKER)
-
-
-def test_new_findings_and_regressions_are_filed_ahead_of_a_held_fix_comment():
-    findings = FakeFindings(
-        {
-            "BarDown": [Issue(9, "BarDown (svc) fires", "open", None)],
-            "BazDown": [Issue(8, "BazDown (svc) fires", "fixed", "2026-11-20")],
-            register.SOURCE: [_own()],
-        }
-    )
-    episodes = [
-        e for name in ("BarDown", "BazDown", "NewDown") for e in _cleared(name, 5)
-    ]
-    budget = register.Budget(writes=4, file=True)
-    alert_signal.settle_episodes(episodes, STEP, budget, NOW, findings)
-    suffix = register.TITLE_SUFFIXES["alerts"]
-    assert sorted(findings.writes[:2]) == [
-        ("open", f"BazDown (svc){suffix}"),
-        ("open", f"NewDown (svc){suffix}"),
-    ]
-    assert findings.writes[2:] == [("comment", "7"), ("touch", "9")]

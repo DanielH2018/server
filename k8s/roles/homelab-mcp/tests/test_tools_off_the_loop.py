@@ -4,7 +4,7 @@ what a failed call reports.
 Every tool waits on its backend in a worker thread. A refusal reaches the client with its
 reason, and a crash with the tool's name alone.
 
-app.py imports `obs_api` by the bare name the image gives it, so the repo's copy under
+app.py imports `obs_api` by the bare name the pod gives it, so the repo's copy under
 `scripts/diagnostics/probe_lib` takes that name for the import.
 """
 

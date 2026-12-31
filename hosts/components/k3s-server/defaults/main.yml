@@ -30,35 +30,6 @@ k3s_node_static_link: ""
 # pinned link's 100. Empty removes it.
 k3s_node_wifi_link: ""
 
-# The lists mirror each other except 6443 (agents dial the API); a test enforces it.
-# A port missing from BOTH lists passes that test (MetalLB's 7946): only a live probe proves
-# completeness.
-k3s_join_server_ports:  # allowed FROM each agent, ON the server
-  - { port: "6443", proto: tcp }
-  - { port: "8472", proto: udp }
-  - { port: "10250", proto: tcp }
-  # Mirror of the agent-side 9100 rule, kept symmetric: Prometheus has no nodeSelector and may land
-  # on either node, and the node it is not on must admit the scrape. Fix the firewall, not the
-  # placement.
-  - { port: "9100", proto: tcp }
-  # MetalLB memberlist gossip. INERT while L2Advertisement homelab-l2 pins every pool to daniel-box
-  # (one speaker).
-  # It matters once the pin is lifted; symmetric on both lists, so the symmetry test cannot catch
-  # it.
-  - { port: "7946", proto: tcp }
-  - { port: "7946", proto: udp }
-k3s_join_agent_ports:  # allowed FROM the server, ON the agent
-  - { port: "8472", proto: udp }
-  - { port: "10250", proto: tcp }
-  # node-exporter is hostNetwork and Prometheus scrapes the agent's 9100 masqueraded from the
-  # server's LAN IP, a path the vxlan/kubelet allows never covered; without it the daniel-server
-  # target sits down.
-  - { port: "9100", proto: tcp }
-  # Mirror of the server-side MetalLB rule: inert, but must land before the L2Advertisement pin is
-  # lifted.
-  - { port: "7946", proto: tcp }
-  - { port: "7946", proto: udp }
-
 # Weight 1-10000, only under contention: a starved etcd costs the controller-manager its lease,
 # exiting k3s.
 # 1000 is ten times a sibling's share (default 100); it does not rank system.slice at the root

@@ -318,8 +318,7 @@ scrape_configs:
         labels:
           origin: daniel-pi5
           instance: daniel-pi5
-  # Node LAN IP, not 127.0.0.1: Prometheus runs in a pod. UFW default-deny INPUT applies, so the
-  # component's `ufw:` allows from the pod CIDR and agent node must match this job.
+{# Node LAN IP, not 127.0.0.1: Prometheus runs in a pod. #}
   - job_name: coredns-host
     scrape_interval: 1m
     static_configs:

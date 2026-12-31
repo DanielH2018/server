@@ -46,7 +46,6 @@ ALLOWLIST: list[tuple[str, str]] = [
     (r"docs/archive/", "superseded planning docs; excluded from the census itself too"),
     (r"(^|/)tests?/", "fixture/assertion value, not a source"),
     (r"(^|/)test_[^/]+\.py$", "fixture/assertion value, not a source"),
-    (r"(^|/)_pi_health\.py$", "test helper"),
     (r"(^|/)conftest\.py$", "pytest fixture module"),
     (r"\.md$", "prose — a doc quotes a value, it does not define one"),
     (r"(^|/)CLAUDE\.md$", "prose"),

@@ -56,9 +56,8 @@ freshrss_k8s_app_config:
     archiving.keep_favourites: true
     archiving.keep_labels: true
     archiving.keep_unreads: false
-    extensions_enabled:
-      Karakeep Button: true
-      Toggle Sidebar: true
+    extensions_enabled.Karakeep Button: true
+    extensions_enabled.Toggle Sidebar: true
   xpath:
     Hazy Research:
       item: "//section[contains(@class,'Blog_post')]"
@@ -69,11 +68,10 @@ freshrss_k8s_app_config:
       itemUid: "concat(substring('https://hazyresearch.stanford.edu', 1, 33 * not(starts-with(.//h2/a/@href, 'http'))), .//h2/a/@href)"
       itemUri: "concat(substring('https://hazyresearch.stanford.edu', 1, 33 * not(starts-with(.//h2/a/@href, 'http'))), .//h2/a/@href)"
     Baseten:
-      item: "//*[local-name()='url'][contains(*[local-name()='loc'],'/blog/') and not(contains(*[local-name()='loc'],'/blog/category')) and substring-after(*[local-name()='loc'],'/blog/') != '']"
-      itemTimestamp: "string(*[local-name()='lastmod'])"
-      itemTitle: "translate(substring-after(*[local-name()='loc'],'/blog/'),'-/',' ')"
-      itemUid: "string(*[local-name()='loc'])"
-      itemUri: "string(*[local-name()='loc'])"
+      item: "//h3[a[starts-with(@href,'/blog/')]]"
+      itemTitle: "normalize-space(a)"
+      itemUid: "concat('https://www.baseten.co', a/@href)"
+      itemUri: "concat('https://www.baseten.co', a/@href)"
     Uber Engineering:
       item: "//div[@data-testid='newsroom-article-feed-card']"
       itemThumbnail: "string(.//img/@src)"

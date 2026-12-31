@@ -46,9 +46,9 @@ github-ruleset-drift.sh is the cover for that.
 `opts.require_author` (from `LAND_REQUIRE_AUTHOR`, which renovate-agent-land@.service sets to
 `app/renovate`) makes --arm-merge refuse a PR by anyone else, before any merge call. The
 agent's contract says "never a PR by another author", and this is the check; an
-interactive session leaves the variable unset and is unaffected. The refusal names the hand-off
-rather than the `--any-author` override: only the unattended session ever reads it, and the
-operator chose that a `manual —` bump goes to a person.
+interactive session leaves the variable unset and is unaffected. The refusal names the hand-off:
+only the unattended session ever reads it, and the operator chose that a `manual —` bump goes to
+a person.
 
 When a lander unit sets the landing policy (`policy.py`), --arm-merge runs its checks and pins
 the REST merge to the head SHA they read through its `sha=` field. --await-merge dies if the
@@ -76,6 +76,7 @@ from deploy_tools.land_lib import (
     closing_refs,
     failing_checks,
     gh_read,
+    line,
     pin_gate,
     policy,
     pr_lock,
@@ -83,6 +84,7 @@ from deploy_tools.land_lib import (
     stale_base,
     stall,
     stuck_checks,
+    turn,
 )
 from deploy_tools.land_lib.landing import BRANCH, Landing
 from deploy_tools.land_lib.outcome import Cause, Outcome, Verdict, disarmed, say
@@ -90,7 +92,7 @@ from deploy_tools.land_lib.pr_json import CommitMessage
 from deploy_tools.land_lib.core import landing_actions as act
 from deploy_tools.land_lib.core import landing_machine
 from deploy_tools.land_lib.core.landing_actions import Die, End
-from deploy_tools.land_lib.core.landing_state import Ci, LandingState, Setup
+from deploy_tools.land_lib.core.landing_state import Ci, LandingState, Setup, State
 from deploy_tools.land_lib.transitions import CHECKS
 
 
@@ -143,10 +145,10 @@ _REQUIRED_CHECK = re.compile(r'^Required status check "([^"]+)" is (.+?)\.?$')
 def refusal_reason(stderr: str) -> str:
     """gh's merge refusal as one line, e.g. `required check prek in progress`."""
     reasons = []
-    for line in stderr.splitlines():
-        line = _REFUSAL_NOISE.sub("", line.strip()).strip()
-        if line:
-            reasons.append(_REQUIRED_CHECK.sub(r"required check \1 \2", line))
+    for raw in stderr.splitlines():
+        text = _REFUSAL_NOISE.sub("", raw.strip()).strip()
+        if text:
+            reasons.append(_REQUIRED_CHECK.sub(r"required check \1 \2", text))
     return "; ".join(reasons)
 
 
@@ -199,8 +201,7 @@ def _require_author(ln: Landing) -> None:
         ln.die(
             f"authored by {have or '<unknown>'}, not {want} — this session may only arm "
             f"{want}'s PRs (LAND_REQUIRE_AUTHOR). Leave it open and file a hand-off finding "
-            "carrying its land.sh command, so an interactive session lands it (#2746); do "
-            "not pass --any-author from the session this variable is set in",
+            "carrying its land.sh command, so an interactive session lands it (#2746)",
             1,
         )
 
@@ -237,9 +238,17 @@ def _refuse_private_repo(ln: Landing) -> None:
 
 
 def arm_merge(ln: Landing) -> None:
-    """Check this PR and leave it for await_merge to merge, unless it is already merged."""
+    """Check this PR and leave it for await_merge to merge, unless it is already merged.
+
+    The landing enters `armed` only once it has read the PR, so a landing stopped at that read
+    writes no state record and the PR's earlier ending stands. A re-run of a merged PR stamps
+    the merge here, so a stop at any later point still names a re-run.
+    """
     pr = ln.opts.pr
     view = ln.view("state,title,body,reviewDecision")
+    if view.get("state") == "MERGED":
+        ln.ledger.t_merged = ln.tools.clock()
+    ln.transitions.enter(State.ARMED)
     if view.get("state") == "MERGED":
         say("already merged; --arm-merge is a no-op")
         return
@@ -253,7 +262,7 @@ def arm_merge(ln: Landing) -> None:
     _refuse_private_repo(ln)
     if ln.opts.policy_active:
         ln.pinned_head = policy.check(ln)
-    subject = ln.opts.subject or view.get("title", "")
+    subject = view.get("title", "")
     review = view.get("reviewDecision")
     if review == "CHANGES_REQUESTED":
         ln.die(
@@ -267,12 +276,47 @@ def arm_merge(ln: Landing) -> None:
 def _mark_ready(ln: Landing) -> None:
     """Mark a draft PR ready: a draft's CI run runs no job, and a draft cannot merge."""
     stale_base.ready_again(ln)
+    ln.marked_ready = True
     say(f"PR #{ln.opts.pr} was a draft; marked it ready")
 
 
 def _no_turn(_draft: str) -> tuple[bool, int]:
     """`await_merge`'s `take_turn` for a caller that has no landing turn to offer."""
     return False, 0
+
+
+def _second_look(
+    ln: Landing,
+    ask: Callable[[str, bool], tuple[bool, int]],
+    head: str,
+    updated: bool,
+) -> tuple[bool, int]:
+    """Ask for the turn again before a draft's run starts, when drafts have joined the line.
+
+    Landings started together stand in the line just after the first of them read it, as it
+    took the turn. The turn answers a second ask at once, and `batch.forming` then batches
+    them with this PR at the head its branch has now. A landing that has a batch or lands
+    alone does not ask, and neither does one whose head the policy pinned.
+
+    Returns:
+        What `ask` returns, or the turn still held and 0 seconds when it was not asked.
+    """
+    if not ln.opts.batch or ln.lands_alone or ln.tested_head or ln.pinned_head:
+        return True, 0
+    try:
+        waiting = line.waiting(turn.line_of(ln), ln.opts.pr)
+    except OSError:
+        return True, 0
+    # A draft the first look read was judged then, and asking about it again costs its reads.
+    if {(p.pr, p.head) for p in waiting} <= ln.line_seen:
+        return True, 0
+    if updated:
+        seen = ln.view("headRefOid").get("headRefOid") or ""
+        # GitHub may still show the head the update replaced, which no batch may stack.
+        if seen in ("", head):
+            return True, 0
+        head = seen
+    return ask(head, True)
 
 
 def _start_run(
@@ -293,6 +337,14 @@ def _start_run(
     the flip starts tests the master of the push. The update is a push, so the run the flip after it starts tests the master of the
     turn. A flip before the update started a run on the stale head, which the update's push
     cancels after it has held runners for minutes.
+
+    Before the flip the landing looks at the line once more, and batches the drafts that
+    joined it since it took the turn (`_second_look`).
+
+    A head that had no run when the landing asked, and has one after the wait in line, is
+    marked as one whose turn was interrupted (`Landing.turn_interrupted`): master may have
+    moved since that run, so the merge gives the turn back and rejoins the line rather than
+    refusing.
 
     Any other head with a CI run that ran jobs keeps it and takes no turn here:
     `await_merge` takes
@@ -323,6 +375,8 @@ def _start_run(
         asked = True
         if not (queued or ln.turn_interrupted):
             break
+    if queued and not untested:
+        ln.turn_interrupted = True
     draft = view.get("isDraft") is True
     # DECIDED: a landing that went on without the turn updates too: one push costs less than a
     # run on the master of the PR's last push and the stale-overlap refusal at its merge.
@@ -340,6 +394,9 @@ def _start_run(
     # Marked ready only after the update, so the one run starts on the updated head, not one the
     # update's push cancels.
     if draft:
+        if in_turn:
+            in_turn, batched = _second_look(ln, ask, head, updated)
+            queued += batched
         _mark_ready(ln)
     return (head if updated else ""), in_turn, queued
 
@@ -478,7 +535,8 @@ def await_merge(ln: Landing, take_turn: TakeTurn = _no_turn) -> None:
     (`stale_base.batch_tested`). The seconds of the batch's run reach this wait with the
     seconds in line for the turn, and the wait then ends inside the two merge budgets.
 
-    A head whose CI no longer moves on its own is named on the poll that first reads it:
+    A head whose CI no longer moves on its own is named once it has stayed so for
+    `stall.ANNOUNCE_AFTER_S`:
     every run skipped as a draft or was cancelled (`ci_stall.draft_skipped`), or every
     check-run finished with no verdict (`ci_stall.no_run_left`). Once it has stayed so for
     `stall.GRACE_S`, a ready PR gets one run for that head and stall: a draft toggle

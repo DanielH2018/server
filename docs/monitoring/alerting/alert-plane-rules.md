@@ -306,7 +306,6 @@ No other rule may name a check that is on the list, apart from the check's own `
 - `longhorn-backup-health`: `LonghornBackupHealthFailed` fires once per class of problem, and
   `LonghornRestoreTestFailed` once per volume that failed its restore test and the retry.
 - `wired-gateway`: `WiredGatewayUnreachable` holds 3 minutes and yields to a link that is down.
-- `pi-watchdog-health` and `pi-audit-health`: each `Failed` rule holds 30 minutes.
 - `aide-check` and `rkhunter-check`: `AideCheckFailed` and `RkhunterScanFailed` carry
   `escalate: "false"`.
 - `github-ruleset-drift`, `github-interaction-limit`, `renovate-running` and `renovate-lookups`: each
@@ -329,12 +328,6 @@ entry gives. A timer that is not listed here and has no deadline is a gap to fil
 
 Covered by a signal downstream of the timer:
 
-- `homelab-pi-gz-integrity` (daniel-pi0) writes the verdict that `pi-sd-health` reads.
-  `pi-sd-health` reports `down` on a verdict older than
-  `hosts/components/pi-heartbeats/component.yml:optimize_pi_gz_integrity_max_age_h`, and
-  `CheckFailed` pages it.
-- `homelab-log2ram-hold` (daniel-pi0) also runs at every boot. An upgrade that gets past
-  the hold unmounts the `/var/log` tmpfs, which `CheckFailed` pages for `pi-sd-health`.
 - `homelab-updater-poll` (every host) only shortens the wait for a published package.
   `homelab-updater.timer` still runs, daily on daniel-pi0 and every 5 minutes on the other hosts,
   and `HostUpdateStale` pages an updater with no success inside the host's `limit_seconds`.

@@ -207,7 +207,7 @@ Land and re-land **only the PRs of your own runs**, without asking, inside `CLAU
 from you.
 
 - **Follow the line `place status` prints** for each PR the pipeline did not land
-  (`docs/claude/sessions/issue-claiming-and-fanout.md`, *Who lands a daniel-server batch's PR*).
+  (`docs/claude/sessions/issue-claiming-and-fanout.md`, *Who lands a batch's PR*).
   A `claude` batch's line is an ssh command. A plain `land.sh` is for a landing that ended
   `refused` with cause `needs-approval` (issue-fanout, *A PR of the `claude` user's*).
 - **A `parked` PR is re-landed.** Run `cc-wait landing-clear`, then the `land.sh` command its

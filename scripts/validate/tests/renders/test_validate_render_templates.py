@@ -1,9 +1,8 @@
 """Tests for scripts/validate/render_templates.py, the entry point over the render families.
 
 Each family's own rules, and the known-bad fixture each must flag, are in
-`test_render_<family>.py` beside this file. The `validate-render-templates` hook runs every
-family over the real tree, in a commit and in CI's hooks job. This module holds the entry point's
-summary and exit code.
+`test_render_<family>.py` beside this file, with the family's run over the real tree. This
+module holds the entry point's choice of families, its summary and its exit code.
 """
 
 import re
@@ -32,15 +31,12 @@ def _chosen(path: str) -> set[str]:
     return {name for name, family in rt.FAMILIES.items() if family.files.match(path)}
 
 
-FAMILIES = ("k8s", "setup", "shell", "units")
-
-
 def test_a_family_failure_fails_the_run_and_is_named_in_the_summary(capsys):
     assert rt.main([], {"clean": _family(_clean), "broken": _family(_broken)}) == 1
     assert (
         capsys.readouterr()
         .out.strip()
-        .endswith("5 template(s) checked (clean 3, broken 2 (1 failed)), 1 failure(s).")
+        .endswith("5 file(s) checked (clean 3, broken 2 (1 failed)), 1 failure(s).")
     )
 
 
@@ -72,12 +68,9 @@ def test_the_hook_matches_every_path_a_family_selects():
     assert [path for path in selected if not pattern.search(path)] == []
 
 
-def test_a_role_shell_template_selects_shell_and_the_k8s_render_that_can_embed_it():
-    assert _chosen("k8s/roles/longhorn/files/x.sh.j2") == {"shell", "k8s"}
-
-
-def test_a_role_s_defaults_select_each_family_that_renders_over_them():
-    assert _chosen("k8s/roles/longhorn/defaults/main.yml") == {"shell", "units", "k8s"}
+def test_a_role_file_selects_the_k8s_family_alone():
+    assert _chosen("k8s/roles/longhorn/files/x.sh.j2") == {"k8s"}
+    assert _chosen("k8s/roles/longhorn/defaults/main.yml") == {"k8s"}
 
 
 def test_a_skip_naming_no_family_is_flagged(capsys):
@@ -86,7 +79,7 @@ def test_a_skip_naming_no_family_is_flagged(capsys):
 
 
 def test_a_shared_input_selects_every_family():
-    assert _chosen("scripts/lib/render_guard.py") == set(FAMILIES)
+    assert _chosen("scripts/lib/render_guard.py") == {"hosts", "k8s"}
 
 
 def test_files_run_only_the_matching_families_and_the_summary_names_the_skipped(capsys):
@@ -96,6 +89,6 @@ def test_files_run_only_the_matching_families_and_the_summary_names_the_skipped(
         capsys.readouterr()
         .out.strip()
         .endswith(
-            "3 template(s) checked (clean 3), 0 failure(s); skipped broken, no input changed."
+            "3 file(s) checked (clean 3), 0 failure(s); skipped broken, no input changed."
         )
     )

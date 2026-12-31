@@ -96,8 +96,13 @@ class Sim:
     soak: dict = field(default_factory=dict)
     soak_reads: list = field(default_factory=list)
     reboot_window: list = field(default_factory=lambda: [None])
-    sleeps: int = 0
+    # The seconds of each sleep, in order.
+    slept: list = field(default_factory=list)
     poll: int = 0
+
+    @property
+    def sleeps(self) -> int:
+        return len(self.slept)
 
     def _kustomizations(self):
         answer = self.polls[min(self.poll, len(self.polls) - 1)]
@@ -139,8 +144,8 @@ class Sim:
             raise answer
         return answer
 
-    def _sleep(self, _seconds):
-        self.sleeps += 1
+    def _sleep(self, seconds):
+        self.slept.append(seconds)
 
     def reads(self) -> promote_wait.WaitReads:
         return promote_wait.WaitReads(
@@ -155,7 +160,7 @@ class Sim:
                 min(self.sleeps, len(self.reboot_window) - 1)
             ],
             sleep=self._sleep,
-            clock=lambda: float(self.sleeps * promote_wait.POLL_S),
+            clock=lambda: float(sum(self.slept)),
         )
 
     def wait(self, services=("bento-pdf",)) -> promote_wait.WaitResult:

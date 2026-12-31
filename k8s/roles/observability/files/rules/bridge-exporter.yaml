@@ -301,7 +301,7 @@ groups:
             Home Assistant answers its scrape, but input_datetime.ha_heartbeat, which its
             automation stamps every minute, is over 5 minutes old or missing. Read
             automation.ha_heartbeat's state and Home Assistant's log.
-      # The builder runs on daniel-box every 2 minutes and publishes both series through that
+      # The builder runs on daniel-box every minute and publishes both series through that
       # node exporter. A failed fetch writes nothing, so a dead timer, a missing token and a fetch
       # that keeps failing all age the fetch stamp. The unbuilt stamp is the committer time of the
       # oldest unbuilt commit and 0 when caught up. In each unbuilt case the builder exits 0, so no

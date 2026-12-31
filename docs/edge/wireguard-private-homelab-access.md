@@ -230,6 +230,15 @@ Pi-hole runs on the cluster and this VPN is for when the cluster is down. Public
 `pi-wireguard-device list` prints each device's name and address. To remove one, run the command
 above with `remove` in place of `add`, then land the changed file the same way.
 
+`remove` also cuts the device off the running interface, so it loses its way in at once. When that
+step fails, the command says the device is still connected and still prints the new list. The last
+device is cut off too, but it cannot leave the list, so add its replacement first and remove it
+again.
+
+Until the Pi installs the change, its config file still names the device. A restart of the VPN or
+of the Pi brings the device back, and `PiWireguardFailed` fires after 10 minutes because the
+interface and the config differ.
+
 ### Prove the path from outside the LAN
 
 A change to the port, the keys or the firewall needs this proof. It is **operator-only**.

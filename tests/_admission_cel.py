@@ -6,10 +6,10 @@ them. The evaluator is cel-rust (`common-expression-language`), not the API serv
 a policy keeps to the subset both evaluate alike: `has`, `all`, `in`, `startsWith`, `==`, list
 `+` and the ternary operator.
 
-cel-rust reads plain dicts and type-checks nothing against the OpenAPI schema, so a wrong-typed
-comparison can still pass here. `scripts/validate/validate_lib/policy_cel_types.py` catches one
-on an `object` field. One on a `request` field shows only when the API server receives the
-policy.
+cel-rust reads plain dicts and type-checks nothing against the OpenAPI schema. It evaluates a
+comparison with a value of the wrong type to false, so only a case whose verdict turns on that
+comparison finds the mistake. The `every-admission-policy-is-evaluated-by-a-test` row in
+`tests/k8s/rendered_properties/_security_property_rows.py` requires such cases of each policy.
 """
 
 import contextlib

@@ -12,8 +12,8 @@ RUN pip install --no-cache-dir \
       "apache-airflow-providers-standard" \
       --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-3.4.1/constraints-3.12.txt"
 
-{# dbt in its own venv, so its pins never move Airflow's. It installs before the build context
-   is copied, so a DAG edit reuses this layer. The image sets PIP_USER, which a venv refuses. #}
+{# dbt in its own venv, so its pins never move Airflow's. The image sets PIP_USER, which a venv
+   refuses. #}
 USER root
 # DECIDED: one image runs every Airflow pod, with dbt in a venv of its own (operator, 2026-12-28).
 RUN python -m venv /opt/dbt \

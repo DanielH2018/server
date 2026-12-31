@@ -49,12 +49,14 @@ class Watch:
         head: the stalled head, or "" when the last poll read no stall.
         stall: that head's stall, or None.
         since: the `waited` its grace started at.
+        announced: whether the log has named this stall.
         tried: each (head, stall) the landing already started a run for.
     """
 
     head: str = ""
     stall: Stall | None = None
     since: int = 0
+    announced: bool = False
     tried: frozenset[tuple[str, Stall]] = frozenset()
 
     def retried(self) -> bool:

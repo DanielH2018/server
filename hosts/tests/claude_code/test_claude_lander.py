@@ -86,13 +86,13 @@ def test_land_sh_accepts_the_units_arguments_and_writes_the_verdict_where_the_se
     None
 ):
     (exec_start,) = directive(unit(), "ExecStart")
-    argv = shlex.split(exec_start)
+    argv = shlex.split(exec_start.replace("%i", "42"))
     args = argv[argv.index(next(a for a in argv if a.endswith("/land.sh"))) + 1 :]
     opts = options.parse_args(args, "")
-    assert (opts.pr, opts.arm_merge, opts.await_merge) == ("%i", True, True)
+    assert (opts.pr, opts.arm_merge, opts.await_merge) == ("42", True, True)
     assert not opts.detach and not opts.tags
     state_dir = directive(unit(), "StateDirectory")[0]
-    assert opts.verdict_file == f"/var/lib/{state_dir}/%i.verdict"
+    assert opts.verdict_file == f"/var/lib/{state_dir}/42.verdict"
 
 
 def test_the_unit_switches_on_every_leg_of_the_landing_policy() -> None:
