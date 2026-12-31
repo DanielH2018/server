@@ -312,15 +312,18 @@ def rejoin_line(ln: Landing, head: str, conflicting: bool = False) -> bool:
     stack it, and its own turn gives it one run on the master its merge lands on.
 
     Leaves alone a head the update would void or that it cannot make: one GitHub reads as
-    `conflicting`, one the operator approved, and one `LAND_REQUIRE_HEAD` names. An update
-    that fails marks the PR ready again, so the landing goes on as it would have; dies when
-    that fails too, because a draft never merges.
+    `conflicting`, one the operator approved, one `LAND_REQUIRE_HEAD` names, and one a batch
+    tested on the master of this moment (`batch_tested`), whose own short run can be green
+    before its merge. An update that fails marks the PR ready again, so the landing goes on
+    as it would have; dies when that fails too, because a draft never merges.
 
     Returns:
         Whether the PR is now a draft at an updated head, for `merge._start_run` to take
         once GitHub has moved the head.
     """
     if conflicting or head == ln.approved_head or ln.opts.require_head is not None:
+        return False
+    if batch_tested(ln, head):
         return False
     try:
         moved = master_paths_since(ln, head)

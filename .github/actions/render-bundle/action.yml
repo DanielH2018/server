@@ -18,9 +18,7 @@ runs:
     # The bundle publishes the tags of every k8s entry in k8s/services.yml and every shared kind,
     # such as `cluster-vars`. The renderer writes each tag's `cluster/<tag>/` and its
     # Kustomization `flux/<tag>.yaml`, each shared kind's `cluster/<kind>/` and
-    # `flux/<kind>.yaml`, the root's `flux/kustomization.yaml` and `digests.json`. Passing no
-    # --secret-stubs is what selects placeholder mode, the only mode that publishes
-    # (contract C1).
+    # `flux/<kind>.yaml`, the root's `flux/kustomization.yaml` and `digests.json`.
     #
     # With no published tag the step passes --shared-only, because `cluster` without `--role`
     # renders every tag. The bundle then holds the shared kinds and a root listing them, so

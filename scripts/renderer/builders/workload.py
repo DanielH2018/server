@@ -284,7 +284,10 @@ def lsio_env(ctx: Context) -> list[Manifest]:
 
 
 # Takes (image path, volume) pairs as its arguments.
-_SEED_SCRIPT = 'while [ "$#" -gt 0 ]; do cp -R "$1/." "/seed/$2/"; shift 2; done'
+_SEED_SCRIPT = (
+    'while [ "$#" -gt 0 ]; do [ -e "/seed/$2/.seeded" ] || '
+    '{ cp -R "$1/." "/seed/$2/"; sync; touch "/seed/$2/.seeded"; }; shift 2; done'
+)
 
 
 def seed_from_image_init(
@@ -298,6 +301,10 @@ def seed_from_image_init(
 
     It runs as the estate uid: an emptyDir is world-writable, so every tree it copies must be
     world-readable in the image. The app's own init can then chown the copies.
+
+    After a node crash the same pod runs its init containers again, over copies the app has
+    chowned or replaced. A finished copy leaves `.seeded` in its volume, and a volume that
+    holds it is not copied again. The `sync` puts the files on disk before the marker.
 
     Args:
         ctx: The role's render context, for `puid` and `pgid`.

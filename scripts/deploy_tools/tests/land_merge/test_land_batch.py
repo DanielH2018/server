@@ -95,6 +95,26 @@ def test_a_head_the_batch_tested_gets_no_branch_update_and_no_stale_base_check(
     assert updates == []
 
 
+def test_a_member_whose_short_run_is_green_before_its_merge_stays_in_the_batch(
+    batch_of,
+):
+    """Each merge ahead of a member moves master past the member's short run."""
+    fakes = Fakes(compare=[["docs/notes.md"]])
+    ln, hub, _ = batch_of(drafts=("7", "9"), fakes=fakes)
+
+    def runs(head: str) -> list[dict]:
+        ready = any(
+            p["headRefOid"] == head and not p["isDraft"] for p in hub.prs.values()
+        )
+        verdict = "success" if ready else "skipped"
+        return [{"id": 1, "status": "completed", "conclusion": verdict}]
+
+    fakes.head_runs = runs
+    land(ln)
+    assert hub.merged == [OWN, "7", "9"]
+    assert hub.full_runs == []
+
+
 def test_a_batch_holds_as_many_prs_as_its_gate_reads():
     assert queue_machine.MAX_STACKED == tested_tree.MAX_MEMBERS
 

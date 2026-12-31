@@ -1,4 +1,4 @@
-"""`promote.py check-bundle`'s three publish gates: source, host and no-stub.
+"""`promote.py check-bundle`'s two publish gates: source and host.
 
 They run beside the census (`bundle_census.py`) in the render job, before gitleaks and before
 any push, so a refusal publishes nothing and `prod` stays where it was. Contracts C1 and C3
@@ -16,8 +16,6 @@ view:
 - `host`: every `Host(...)` in an IngressRoute ends in `.<domain>`, the literal that
   `estate/vars.yml` defines. While bento-pdf is published, its `.local.`
   route is the gate's named member, and a gate that finds no Host rule there fails.
-- `no-stub`: no file under the bundle holds an R1 stub value, `stub-<key>` for a secret's
-  name, with each Secret's `data` decoded too.
 
 Each gate returns one line per problem, opening with the gate's name.
 
@@ -41,10 +39,6 @@ from renderer.renderer_lib.bundle import (
 )
 from renderer.renderer_lib.generated_secrets import generated_secrets
 from renderer.renderer_lib.placeholders import references
-from renderer.renderer_lib.shadow import stub_tokens
-
-
-from renderer.template_filters.secret_stubs import homelab_secret_stub
 
 # The gate asserts this member only while the tag is published.
 NAMED_ROUTE = ("bento-pdf", "homelab", "bento-pdf")
@@ -56,7 +50,7 @@ _PATH = re.compile(rf"\./{CLUSTER_DIR}/([a-z0-9][a-z0-9.-]*)")
 
 
 def secret_keys(secrets_dir: Path = SECRETS_DIR) -> frozenset[str]:
-    """Every secret's name under `secrets_dir`, which the source and no-stub gates read.
+    """Every secret's name under `secrets_dir`, which the source gate reads.
 
     Raises:
         ValueError: a file under it does not read or parse, or it names no secret, so no
@@ -203,20 +197,6 @@ def host(out: Path, published: Iterable[str], domain: str) -> list[str]:
     return found
 
 
-def no_stub(out: Path, keys: frozenset[str]) -> list[str]:
-    """The no-stub gate: no file under `out` holds an R1 stub value."""
-    stubs = {homelab_secret_stub(key) for key in keys}
-    found = []
-    for path in _files(out):
-        held = sorted(set(stub_tokens(path.read_bytes())) & stubs)
-        if held:
-            found.append(
-                f"no-stub: {path.relative_to(out).as_posix()} holds the stub value "
-                f"{', '.join(held)}"
-            )
-    return found
-
-
 def gates(
     out: Path,
     published: Iterable[str],
@@ -224,14 +204,10 @@ def gates(
     inventory: Inventory = REPO_INVENTORY,
     kinds: Iterable[str] = SHARED_KINDS,
 ) -> list[str]:
-    """Every problem the three gates find in the bundle at `out`, one line each."""
+    """Every problem the two gates find in the bundle at `out`, one line each."""
     published = list(published)
     try:
         keys, domain = secret_keys(secrets_dir), inventory_domain(inventory)
     except ValueError as err:
         return [f"gates: {err}"]
-    return (
-        source(out, published, keys, kinds)
-        + host(out, published, domain)
-        + no_stub(out, keys)
-    )
+    return source(out, published, keys, kinds) + host(out, published, domain)

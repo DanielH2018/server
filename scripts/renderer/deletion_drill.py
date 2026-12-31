@@ -8,7 +8,7 @@ no `kubectl`, `flux` or `cosign`: the workflow pipes `kubectl get -o json` into 
 every verdict is testable on fixture JSON.
 
 The bundles come from the renderer's own writers, never from a hand-written Kustomization:
-`prune_label.label` stamps the prune marker, and `bundle.flux_files` and
+`role.texts` stamps the prune marker, and `bundle.flux_files` and
 `bundle.kustomization_text` write each tag's Kustomization and the root's `resources`. The
 drill therefore proves that the form the renderer writes is one that Flux honours. It does not
 run the `homelab-render cluster` CLI, which renders the repo's own tree.
@@ -47,10 +47,11 @@ from lib.k8s_conditions import (
 from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import DEFERRED
 from lib import secret_store
+from renderer.builders import role
 from renderer.renderer_lib.bundle import flux_files, kustomization_text
 from renderer.renderer_lib.cluster import render_tag
 from renderer.renderer_lib.placeholders import placeholder_vars
-from renderer.renderer_lib.prune_label import PRUNE_DISABLED, PRUNE_LABEL, label
+from renderer.renderer_lib.prune_label import PRUNE_DISABLED, PRUNE_LABEL
 
 FIXTURES = _Path(__file__).resolve().parent / "tests" / "fixtures" / "deletion_drill"
 FLUX_DEFAULTS = K8S_ROLES / "flux" / "defaults" / "main.yml"
@@ -79,7 +80,7 @@ VERIFICATION_WORDS = re.compile(r"verif|signature|cosign", re.IGNORECASE)
 
 
 def strip_marker(text: str) -> str:
-    """`text` without the prune marker line `prune_label.label` inserted."""
+    """`text` without the prune marker line `role.texts` writes."""
     entry = f"{PRUNE_LABEL}: {PRUNE_DISABLED}"
     return "".join(line for line in text.splitlines(keepends=True) if entry not in line)
 
@@ -103,8 +104,13 @@ def tag_directory(
     for path in sorted((FIXTURES / tag).glob("*.yaml")):
         if drop_pvcs and path.name.startswith("pvc"):
             continue
-        text = label(path.read_text().replace(IMAGE_TOKEN, image), f"{tag}/{path.name}")
-        files[path.name] = strip_marker(text) if path.name in unmarked else text
+        fixture = path.read_text().replace(IMAGE_TOKEN, image)
+        documents = [
+            as_object(d, path.name) for d in yaml_fast.safe_load_all(fixture) if d
+        ]
+        files.update(role.texts({path.name: documents}, None))
+        if path.name in unmarked:
+            files[path.name] = strip_marker(files[path.name])
     files["kustomization.yaml"] = kustomization_text(files)
     return files
 
