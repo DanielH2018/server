@@ -9,9 +9,6 @@
 # merge to main, and Renovate opens the digest bump.
 texbrain_k8s_image: ghcr.io/danielh2018/texbrain:latest@sha256:7b0f85c086b79466859ecd375fe7a4a4af6b8f6638ecb206329809ea6e63668a
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Stateless: RollingUpdate Deployment, no PVC, readinessProbe on the only Deployment, and
-# the image is digest-pinned rather than a mutable tag.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC, readinessProbe, digest-pinned image"
 

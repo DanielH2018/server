@@ -19,12 +19,11 @@ from renderer import homelab_render
 from lib.k8s_roles import k8s_tags
 from renderer.renderer_lib.cluster import RenderedTag, RenderError
 from renderer.renderer_lib.placeholders import PlaceholderRender, references, sentinel
+from renderer.renderer_lib.pod_names import any_pod_template, pod_references
 from renderer.renderer_lib.restart import (
     RESTART_ANNOTATION,
-    any_pod_template,
     opted_out,
     outside_secrets,
-    pod_references,
     restart_values,
     sops_secrets,
     stamp,

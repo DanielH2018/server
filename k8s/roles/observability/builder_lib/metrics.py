@@ -3,7 +3,7 @@
 import json
 import re
 
-from renderer.builders import edge, workload
+from renderer.builders import edge, rbac, workload
 from renderer.builders.payload import payload, role_file
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
@@ -15,7 +15,6 @@ from .common import (
     _metadata,
     _pinned_service,
     _probe,
-    _rbac,
     _workload,
 )
 
@@ -228,10 +227,10 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
         "args": [
             "--resources=pods,deployments,replicasets,statefulsets,daemonsets,nodes,"
             "services,jobs,cronjobs",
-            # homelab/role and kustomize.toolkit.fluxcd.io/name name the deploy tag that
-            # applied a Deployment or DaemonSet. They reach Prometheus as
-            # label_homelab_role and label_kustomize_toolkit_fluxcd_io_name on
-            # kube_<kind>_labels, which the workload-service recording rules read.
+            # kustomize.toolkit.fluxcd.io/name names the deploy tag that applied a Deployment
+            # or DaemonSet. The workload-service recording rules read it as
+            # label_kustomize_toolkit_fluxcd_io_name on kube_<kind>_labels. No rule reads
+            # homelab/role.
             "--metric-labels-allowlist=pods=[app],"
             "deployments=[app,homelab/role,kustomize.toolkit.fluxcd.io/name],"
             "daemonsets=[homelab/role,kustomize.toolkit.fluxcd.io/name]",
@@ -264,7 +263,16 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
         "containers": [container],
     }
     return [
-        *_rbac(ctx, "kube-state-metrics", rules),
+        rbac.account(
+            "kube-state-metrics",
+            ctx["k8s_observability_namespace"],
+            automount=True,
+        ),
+        *rbac.grant(
+            "kube-state-metrics",
+            rules,
+            ("kube-state-metrics", ctx["k8s_observability_namespace"]),
+        ),
         _workload(
             ctx, "Deployment", "kube-state-metrics", pod, strategy="RollingUpdate"
         ),
@@ -395,8 +403,7 @@ def prometheus(ctx: Context) -> list[Manifest]:
         "livenessProbe": _probe(
             "/-/healthy", 9090, 30, 30, timeoutSeconds=5, failureThreshold=10
         ),
-        # The request governs eviction order: below the working set, Prometheus is evicted
-        # early. The limit leaves headroom because an OOMKill loses the unflushed head
+        # The request covers the working set. The limit leaves headroom because an OOMKill loses the unflushed head
         # block.
         "resources": workload.container_resources(
             cpu_limit="1", mem_limit="3Gi", cpu_request="50m", mem_request="1728Mi"
@@ -440,7 +447,10 @@ def prometheus(ctx: Context) -> list[Manifest]:
     )
     return [
         _configmap(ctx, "prometheus-config", {"prometheus.yml": config}),
-        *_rbac(ctx, "prometheus", rules),
+        rbac.account("prometheus", ctx["k8s_observability_namespace"], automount=True),
+        *rbac.grant(
+            "prometheus", rules, ("prometheus", ctx["k8s_observability_namespace"])
+        ),
         # Recreate: an RWO claim on one node leaves a rolling update's new pod Pending.
         _workload(ctx, "Deployment", "prometheus", pod, strategy="Recreate"),
         service,

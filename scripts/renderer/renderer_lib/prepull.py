@@ -64,6 +64,7 @@ from renderer.renderer_lib.bundle import (
 )
 from renderer.renderer_lib.cluster import RenderedTag
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
+from renderer.renderer_lib.digest_job import NOBODY
 from renderer.renderer_lib.documents import parse_documents
 from renderer.renderer_lib.environment import RenderError
 from lib.k8s_roles import role_defaults
@@ -220,12 +221,7 @@ def prepull_files(tag: str, pulls: Iterable[tuple[dict, list[str]]]) -> dict[str
                         "restartPolicy": "Never",
                         "enableServiceLinks": False,
                         "automountServiceAccountToken": False,
-                        "securityContext": {
-                            "runAsNonRoot": True,
-                            "runAsUser": 65534,
-                            "runAsGroup": 65534,
-                            "seccompProfile": {"type": "RuntimeDefault"},
-                        },
+                        "securityContext": dict(NOBODY),
                         "containers": [
                             {
                                 "name": f"pull-{index}",

@@ -39,8 +39,8 @@ nothing else upgrades k3s. The decision is
   the patch reads them.
   - `system-upgrade-controller.yaml` pins the controller image by digest and sets the pod's
     `priorityClassName` to the platform tier's class. It also sets the controller's
-    requests and limits, because a BestEffort pod is evicted first under memory pressure
-    whatever its class. Changing them rolls the controller pod.
+    requests and limits, because the kernel kills a BestEffort pod before any other when
+    memory runs out, whatever its class. Changing them rolls the controller pod.
   - `system-upgrade-controller-env.yaml` sets the default Job deadline, no maximum, and the Job
     backoff limit. A maximum would also end `k3s-pi`'s Job, which has no deadline.
     The controller reads its environment at start, so a change moves `checksum/controller-env` in
