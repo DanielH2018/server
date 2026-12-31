@@ -1,15 +1,15 @@
 """Run the stop conditions of a MetalLB pin bump in order, exit code naming the first failure.
 
 Merging `k3s_metallb_version` is the upgrade, so `land.sh` runs these gates before
-it merges such a bump (k8s/roles/metallb/CLAUDE.md). MetalLB owns the LoadBalancer VIPs, and its speakers
-announce them from every node, so the bump must land on a cluster that is whole and on a
+it merges such a bump (k8s/roles/metallb/CLAUDE.md). MetalLB owns the LoadBalancer VIPs, and a bad
+upgrade takes them all down, so the bump must land on a cluster that is whole and on a
 promotion that is not already holding a failed change. Both gates are the ones
 `k3s_upgrade.py` runs:
 
   1. `DEPLOY_HOLD` reads `none`. A hold means a previous promotion failed its health gate,
      and the upgrade would land on top of that.
-  2. Every production node is Ready. A speaker on a NotReady node cannot announce, so a VIP
-     that fails over during the roll has nowhere to go.
+  2. Every production node is Ready. The upgrade rolls MetalLB's controller, which may run
+     on any node.
 
 Gate 1 reads the `DEPLOY_HOLD` repository variable, as `k3s_upgrade.py`'s gate 3 does.
 

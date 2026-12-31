@@ -12,6 +12,9 @@ metadata:
 spec:
   template:
     spec:
+      # `k8s_primary_node` written out, because a patch is not templated.
+      nodeSelector:
+        kubernetes.io/hostname: daniel-box
       priorityClassName: homelab-critical
       containers:
         - name: speaker
