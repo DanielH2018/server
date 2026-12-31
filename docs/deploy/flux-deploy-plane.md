@@ -287,13 +287,11 @@ The `flux` rule group, `k8s/roles/observability/files/rules/flux.yaml`, pages th
 Alertmanager. Every rule carries `service="flux"`.
 
 - **`FluxControllerDown`, critical.** Two rules share the name.
-    - One fires when a controller's scrape has failed for 5 minutes.
-      `ScrapeTargetDown{job="flux"}` reads the same failed scrape as a warning after 10
-      minutes. An Alertmanager inhibit with `equal: [job, instance]` holds that warning
-      while this rule fires, so one outage pages once.
+    - One fires when a controller's scrape has failed for 5 minutes. `ScrapeTargetDown` leaves
+      the `flux` job out, so one outage pages once.
     - The other fires when a controller has had no scrape target for 5 minutes, or has been
       scraped with no `controller_runtime_reconcile_total` series. Pod discovery finds no
-      target for a controller with no pod, so `ScrapeTargetDown` cannot see that loss. This rule
+      target for a controller with no pod, so no rule that reads `up == 0` sees that loss. This rule
       carries no shadow label.
 - **`FluxNotReady`, warning.** A Kustomization, or the `OCIRepository` `homelab`, has had a
   Ready condition other than `True` for 15 minutes. So has the `OCIRepository` `last-good`. The

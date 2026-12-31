@@ -3,7 +3,7 @@
 Run: uv run pytest scripts/validate/tests/alerts/test_host_rules.py
 """
 
-from lib.host_alerts import HOST_SERVICE
+from lib.host_alerts import HOST_SERVICE, TARGET_SERVICE
 from validate.alert_conventions import RULES_DIR
 from validate.validate_lib.host_rules import (
     Host,
@@ -84,4 +84,15 @@ def test_a_rule_copied_once_per_host_is_flagged():
 def test_a_service_template_other_than_the_host_one_is_flagged():
     rule = _rule("up == 0", "{{ $labels.machine }}")
     [problem] = alert_problems("f", "A", [rule], [], HOSTS)
-    assert "the one template a rule may use" in problem
+    assert "a rule may use" in problem
+
+
+def test_the_probe_targets_service_over_a_probe_job_is_clean():
+    rule = _rule('probe_success{job="blackbox-extra"} == 0', TARGET_SERVICE)
+    assert alert_problems("f", "A", [rule], [], HOSTS) == []
+
+
+def test_the_probe_targets_service_over_another_job_is_flagged():
+    rule = _rule('probe_success{job="node"} == 0', TARGET_SERVICE)
+    [problem] = alert_problems("f", "A", [rule], [], HOSTS)
+    assert "over a blackbox probe job" in problem

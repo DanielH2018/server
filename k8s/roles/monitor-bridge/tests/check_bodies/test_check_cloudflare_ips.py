@@ -7,9 +7,12 @@ parameters of the check, so nothing here patches the module.
 """
 
 from dataclasses import replace
+from email.message import Message
+import urllib.error
 
 from bridge.types import CheckResult
 import checks.cloudflare_ips as cf
+from _fake_sources import FakeSources
 from bridge.streaks import ProbeCache
 
 V4 = [f"198.51.{i}.0/24" for i in range(8)]
@@ -77,3 +80,17 @@ def test_a_fetch_that_does_not_answer_is_down_and_not_cached(cfg):
     assert not ok and "unverified" in msg and "ips-v6" in msg
     assert not cf.cloudflare_ips_drift(cfg, now=1300.0, fetch=boom, probe=probe)[0]
     assert len(calls) == 2
+
+
+def test_an_http_error_from_a_range_page_is_a_failed_fetch(cfg):
+    def refuse(url):
+        err = urllib.error.HTTPError(url, 503, "unavailable", Message(), None)
+        err.close()
+        raise err
+
+    cfg = replace(cfg, CLOUDFLARE_IPS_EXPECTED=frozenset({"192.0.2.0/24"}))
+    result = CheckResult.of(
+        cf.check_cloudflare_ips_drift(cfg, FakeSources(get_bytes=refuse))
+    )
+    assert not result.ok
+    assert result.details == ("fetch failed",)

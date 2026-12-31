@@ -21,6 +21,8 @@ Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) changed
 - **The host check timers have other names.** This record kept the eight `kuma-check-*` timers. Each
   check is instead a host component whose units carry the `homelab-` prefix, and the down markers
   live under `/var/lib/homelab/check/`.
+- **No inhibit holds a row behind a bridge gate.** This record made the gates `inhibit_rules`. The
+  bridge skips such a row and records it as up, so the gate's own rule is the one page.
 
 ## Context
 

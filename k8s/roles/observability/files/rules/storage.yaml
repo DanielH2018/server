@@ -5,13 +5,12 @@
 #
 # All ten are critical, so Discord and email.
 #
-# NO INHIBIT. PVCFreeFloorUnmonitored and PVCCoverageShortfall fire beside ScrapeTargetDown when
-# a kubelet target dies, and the rest go quiet on a dead scrape. Neither carries `job` or
-# `instance`, so an inhibit would need no `equal`, and one dead kubelet target would then mute
-# the claim census while a selector break empties the other node's vector.
+# NO INHIBIT. PVCCoverageShortfall fires beside ScrapeTargetDown when a kubelet target dies, and
+# the rest go quiet on a dead scrape. It carries no `job` or `instance`, so an inhibit would need
+# no `equal`, and one dead kubelet target would then mute the claim census while a selector break
+# empties the other node's vector.
 #
-# THE LITERALS. A literal another role declares (valheim's transient, the Longhorn disk floor) is
-# held to that role by
+# THE LITERALS. The Longhorn disk floor, which another role declares, is held to that role by
 # tests/services/alert_rules/test_storage_rule_literals.py.
 #
 # LONGHORN'S ONE-HOT `state` LABEL. `longhorn_volume_robustness` carries four series per volume,
@@ -35,13 +34,15 @@ groups:
           severity: critical
           service: longhorn
         annotations:
-          summary: 'longhorn: volume {{ $labels.pvc }} is {{ $labels.state }}.'
+          summary: >-
+            longhorn: volume {{ $labels.pvc }} has {{ if eq $labels.state "faulted" }}no good copy
+            left{{ else }}only one good copy{{ end }}.
           description: >-
-            {{ $labels.volume }} (claim {{ $labels.pvc }}) has reported the robustness
-            {{ $labels.state }} for 15 minutes. With two replicas, degraded is one copy from data
-            loss and faulted is no healthy replica. `longhorn-disaster-recovery` has the rebuild
-            and revert procedures.
-          runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
+            {{ if eq $labels.state "faulted" }}The app has lost its disk. Delete nothing. The
+            runbook has the restore steps.{{ else }}The app still runs. Longhorn makes the second
+            copy again by itself once both servers are up. If this lasts an hour, check both servers
+            and their free disk space.{{ end }}
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornvolumedegraded
       # The one-hot shape guarantees a `state="healthy"` series per volume even at value 0, so its
       # absence means the exporter went away, which is not the same as healthy. The second arm
       # requires up == 1, so a failed scrape stays ScrapeTargetDown's page.
@@ -111,48 +112,6 @@ groups:
             inodes. At 100% it cannot create a file, however many bytes are free. Expand the
             volume in its role, which adds inodes, or delete old files.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvcinodesfull
-      # The free-bytes floor, for a claim whose peak is a step rather than a slope.
-      # DECIDED: 3 GiB even though 85% of the 20Gi claim also breaches at 3 GiB free. The floor is
-      # valheim-server's largest transient, so a resize moves what 85% means and leaves this where
-      # the copy is.
-      # DECIDED: `for: 5m`, one bridge cycle, so a single scrape does not page.
-      - alert: PVCBelowFreeFloor
-        expr: >-
-          max by (namespace, persistentvolumeclaim) (
-            kubelet_volume_stats_available_bytes{persistentvolumeclaim="valheim-server"}
-          ) < 3221225472
-        for: 5m
-        labels:
-          severity: critical
-          service: longhorn
-        annotations:
-          summary: >-
-            longhorn: the claim {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} has less
-            free space than its largest transient.
-          description: >-
-            {{ $labels.persistentvolumeclaim }} has {{ $value | humanize1024 }}B free, under the
-            3 GiB its updater stages before swapping the install in. Expand the volume in its role.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvcbelowfreefloor
-      # A declared floor whose claim reports no free bytes is a breach, not silence: the arm above
-      # evaluates to nothing exactly when its input vanishes. A valheim Deployment parked at zero
-      # replicas mounts no volume, so the kubelet reports nothing by design: the `unless` mutes
-      # the rule while kube-state-metrics reads zero replicas, and stays loud when it reads none.
-      # DECIDED: `for: 5m`, one bridge cycle, so a single missed scrape does not page.
-      - alert: PVCFreeFloorUnmonitored
-        expr: >-
-          absent(kubelet_volume_stats_available_bytes{persistentvolumeclaim="valheim-server"})
-          unless on() (kube_deployment_spec_replicas{namespace="homelab",deployment="valheim"} == 0)
-        for: 5m
-        labels:
-          severity: critical
-          service: longhorn
-        annotations:
-          summary: 'longhorn: the kubelet reports no free bytes for the claim valheim-server.'
-          description: >-
-            PVCBelowFreeFloor reads kubelet_volume_stats_available_bytes for valheim-server and
-            finds no series, so its free-space floor is UNMONITORED. The claim was renamed or
-            excluded, or the kubelet stopped reporting it.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvcfreefloorunmonitored
       # Fewer claims visible than the floor means the kubelet stats are not scraped, and an empty
       # fullness vector reads like "no claim is full". The count includes excluded claims. Each
       # node's target reports its own claims, so a dead target drops the count below the floor and

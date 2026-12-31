@@ -208,8 +208,6 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
         # For kube_node_status_allocatable: dri-device-plugin can wedge while its pod
         # stays Ready.
         read("", "nodes"),
-        # For kube_service_status_load_balancer_ingress alone, the MetalLB VIP check.
-        read("", "services"),
         # For the soak, snapshot and verify Job durations a landing waits on.
         read("batch", "jobs"),
         # For the four kube_cronjob_* families that files/rules/pods.yaml reads.
@@ -226,7 +224,7 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
         "imagePullPolicy": "IfNotPresent",
         "args": [
             "--resources=pods,deployments,replicasets,statefulsets,daemonsets,nodes,"
-            "services,jobs,cronjobs",
+            "jobs,cronjobs",
             # kustomize.toolkit.fluxcd.io/name names the deploy tag that applied a Deployment
             # or DaemonSet. The workload-service recording rules read it as
             # label_kustomize_toolkit_fluxcd_io_name on kube_<kind>_labels. No rule reads

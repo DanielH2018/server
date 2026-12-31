@@ -115,9 +115,6 @@ COMMENTS_CARRY_NO_DATE = Census(
     must_find=frozenset({".claude/hooks/run-hook.sh", "prek.toml"}),
     allow={
         "scripts/lib/facts/citations.py": "it quotes the history sentences the facts lint skips",
-        "k8s/roles/monitor-bridge/tests/check_bodies/test_check_speedtest.py": (
-            "the dates are the two serializations of the fixture row the test reads"
-        ),
     },
 )
 

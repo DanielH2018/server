@@ -52,30 +52,6 @@ inventory, so a new host that a matcher skips is flagged.
 THE SECOND READING. `scripts/validate/validate_lib/alert_retries.py:retry_problems` refuses an alert, in either
 rule plane, that posts on one bad reading and is not named there with its reason.
 
-THE THIRD `service` SOURCE. An alert carries `service` as a literal, through a join to a
-service mapping's recording rule, or from its scrape job's targets. The third source is for an alert like
-`probe_success{job="x"} == 0`, whose series carry `service` because every target of the job
-sets it. `alert_conventions.service_from_job` and `rule_test_problems` accept an alert with no
-literal `service` on this source only when all three conditions hold:
-
-1. Every vector selector in its expression carries a `job` matcher by equality, and all of them
-   name the same job. A regex matcher, a selector with no `job` matcher, or two jobs fail.
-2. Every target of that job in the rendered `prometheus.yml` sets `service` in its `labels`.
-   A job that discovers its targets sets no static label, so it fails, and so does a job with
-   one target that lacks `service`. So does a job whose `relabel_configs` or
-   `metric_relabel_configs` can drop or rewrite `service` or `job`, because the static label
-   would then never reach the series.
-3. Every `exp_alerts` entry for the alert in its promtool test lists `service` in
-   `exp_labels`. promtool compares whole label sets, so an expression that drops `service`
-   fails that case in the tool phase. An aggregation whose `by` omits it, a `without
-   (service)`, an `absent()` and vector matching with `on()` all fail there, without a lexical
-   check having to name each shape.
-
-The script hands the rendered `prometheus.yml` to `rule_problems` for condition 2. The second
-`promtool test rules` proof shows condition 3 rests on promtool: its bad fixture is an
-aggregation whose firing case lists `service`, and promtool fails it because the fired alert
-carries none.
-
 THE LOKI RULER. loki-homelab's ruler evaluates LogQL rules from that role's `files/rules/`,
 which the role's builder carries into the `loki-homelab-rules` ConfigMap one
 key per group in `loki_homelab_rule_groups`. Two checks cover them:
@@ -301,13 +277,6 @@ PROOFS = (
         "good-rules.test.yaml",
         "bad-rules.test.yaml",
         "alertname: FixtureTargetDown, time: 3m",
-    ),
-    Proof(
-        "promtool",
-        ("test", "rules"),
-        "good-job-service-rules.test.yaml",
-        "bad-job-service-rules.test.yaml",
-        "alertname: FixtureProbesAggregated, time: 3m",
     ),
     Proof(
         "amtool",
@@ -696,7 +665,6 @@ def check_tree(
         keys,
         rules_dir,
         tests_dir,
-        prometheus_yml=found.get("prometheus.yml"),
     )
     problems += host_rule_problems(rules_dir)
     problems += loki_group_problems(loki_groups, loki_keys, loki_rules_dir)

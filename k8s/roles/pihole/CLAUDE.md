@@ -76,12 +76,8 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
 - **The gravity reconcile is `k8s/roles/pihole/builder.py:verify`, a mutation Job** that runs
   `files/pihole_gravity.py` against each FTL.
 - **Instance 2 rolls only after instance 1 is Ready** (`tests/test_pihole_gravity.py`).
-- **Observability's `PiholeLanAddressNotPinned` rule checks the pinned VIP.** The rule
-  reads `pihole-dns`'s LoadBalancer ingress from kube-state-metrics, at `warning` with
-  `verify="true"`, so the soak checks it on every revision. Its address is a literal, so moving
-  `dns_k8s_vip` is an edit to that rule too.
-  `tests/services/alert_rules/test_lan_address_rules_agree.py` holds the literal to the rendered
-  Service.
+- **Observability's probe checks the pinned VIP.** The `blackbox-extra` job asks
+  `dns_k8s_vip` for a record, at `critical`, so the soak checks it on every revision.
 
 ## The sibling guard and its break-glass
 

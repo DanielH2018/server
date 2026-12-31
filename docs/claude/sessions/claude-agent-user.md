@@ -618,7 +618,7 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
   The page is `claude-triage-report-alert@<episode>:<state>.service`, which holds the webhook. A
   polkit rule lets the controller start the page, the run and the session unit, in fixed shapes
   only. A run that crashes pages through `OnFailure=homelab-alert@%n.service`.
-- **The page says what the run found.** It names the alert, the cause and the suggested fix,
+- **The page says what the run found.** It names the alert, the summary and the suggested fix,
   each cut to a fixed length, and links that episode's report. A run with no diagnosis says so
   and links the report. The report unit reads the run's record as root and builds the link
   from the root-owned config. Each field the session wrote is a code span, so Discord renders
@@ -673,8 +673,8 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
 - **A route table decides which falls open a run.** `poll_routes` in
   `hosts/components/claude-code/templates/claude-triage-pins.j2` maps an alert name to the
   profile that runs its episode, holds the reason for each `none`, and each episode carries that
-  `profile`. The table is used instead of a severity floor, because every down-class alert except
-  the two `*Critical` twins is a `warning`. A `critical` alert opens nothing until a route names
+  `profile`. The table is used instead of a severity floor, because most down-class alerts are a
+  `warning`. A `critical` alert opens nothing until a route names
   it. Triage is the one profile today. A key may also be
   `<alert>:<service>`, which wins over the alert's own key, and the profile `none` opens
   nothing. An alert the table does not name opens nothing. The poller logs each unrouted fall,

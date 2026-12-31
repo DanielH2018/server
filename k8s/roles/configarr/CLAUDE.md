@@ -156,13 +156,13 @@ such a capture scored 100 and cleared the profile's floor of 0.
   (`k8s/roles/configarr/tests/test_configarr_gate.py::test_the_reconcile_gate_is_a_rerun_safe_mutation_the_sync_rules_count`).
 - **A Loki rule judges the log, because the exit code can lie.** A sync can log an error outside
   an instance's own result and exit 0, which `ConfigarrSyncFailed` reads as a success. `ConfigarrSyncLoggedError`, in
-  `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`, fires when two pods each logged a
-  line with an `ERROR` or `FATAL` level prefix over the last 26h, so a failed run and its clean
-  second run stay quiet. The pattern is
+  `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`, fires when a line with an `ERROR` or `FATAL` level
+  prefix came in the last 26h and another in the 25h before, so one bad night stays quiet. The
+  pattern is
   anchored to the line start, so the `Error CFs: 0` count inside an INFO line never matches.
-  The alert stays firing until only one such pod is under 26h old, even after a clean sync.
+  The alert clears about 26h after the last such line, even after a clean sync.
   `tests/services/alert_rules/test_pod_producer_rule_literals.py::test_the_configarr_rules_name_what_the_role_renders_is_clean`
-  pins the window to `configarr_k8s_max_age_hours` and the pattern to configarr's line shapes.
+  pins both windows to `configarr_k8s_max_age_hours` and the pattern to configarr's line shapes.
 - **`flux_cronjob_gates` in `defaults/main.yml` names the gate Job.** The renderer copies the
   CronJob's `jobTemplate` into `configarr-verify` as `configarr-deploy-gate-<spec digest8>`.
   The gate is a post-apply
