@@ -122,7 +122,7 @@ def test_a_landing_asked_for_elsewhere_gives_back_the_log_and_the_code(
 ):
     there.landing(_ENDS % code)
     verdict = tmp_path / "999.verdict"
-    argv = ["--arm-merge", "--await-merge", "--subject", "Kept"]
+    argv = ["--arm-merge", "--await-merge"]
     assert there.land(*argv, "--verdict-file", str(verdict)) == code
     assert (there.checkout / "land999.log").read_text() in capsys.readouterr().out
     assert there.argv() == ["--pr", "999", *argv, "--detach"]
