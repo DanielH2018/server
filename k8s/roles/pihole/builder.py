@@ -8,7 +8,6 @@ from renderer.builders import rbac as rbac_shapes
 from renderer.builders.payload import (
     opaque_secret,
     public_payload,
-    role_file,
     role_scripts,
 )
 from renderer.builders.role import Context, Manifest
@@ -50,7 +49,7 @@ def deferred(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def configmap(ctx: Context) -> Manifest:
-    """The dnsmasq and unbound config, and the root hints and anchor unbound-seed copies."""
+    """The dnsmasq and unbound config."""
     config = {**ctx, "pihole_unbound_port": ctx["pihole_k8s_unbound_port"]}
     return {
         "apiVersion": "v1",
@@ -58,12 +57,7 @@ def configmap(ctx: Context) -> Manifest:
         "metadata": {"name": "pihole-dns-config", "namespace": ctx["k8s_namespace"]},
         "data": {
             "02-wildcard.conf": public_payload(config, "config/pihole-dnsmasq.conf.j2"),
-            "my_settings.conf": public_payload(config, "config/pihole-unbound.conf.j2"),
-            # internic's named.root and the DS records of IANA's root-anchors.xml: refresh
-            # them when either source changes.
-            "unbound-root-hints": role_file(ctx, "files/unbound/named.root") + "\n",
-            "unbound-trust-anchor": role_file(ctx, "files/unbound/root-trust-anchor.ds")
-            + "\n",
+            "unbound.conf": public_payload(config, "config/pihole-unbound.conf.j2"),
         },
     }
 
@@ -130,31 +124,6 @@ def _web_service(namespace: str, name: str, instance: str, port: int) -> Manifes
     }
 
 
-def unbound_seed(ctx: Context) -> Manifest:
-    """The init container that seeds unbound's run directory.
-
-    unbound rewrites its trust anchor beside the root hints there, and its scratch image has
-    no cp to seed that emptyDir itself. After a node crash the same pod seeds again, and the
-    anchor then belongs to unbound's uid, so the copy replaces the file.
-    """
-    return {
-        "name": "unbound-seed",
-        "image": ctx["pihole_k8s_image"],
-        "imagePullPolicy": "IfNotPresent",
-        "command": ["cp", "-f", "/seed/root.hints", "/seed/root.key", "/var/unbound/"],
-        "securityContext": workload.hardened_security_context(
-            non_root=True, run_as_user=1000, run_as_group=1000
-        ),
-        "volumeMounts": [
-            {"name": "unbound-seed", "mountPath": "/seed", "readOnly": True},
-            {"name": "unbound-run", "mountPath": "/var/unbound"},
-        ],
-        "resources": workload.container_resources(
-            cpu_limit="100m", mem_limit="32Mi", cpu_request="10m", mem_request="8Mi"
-        ),
-    }
-
-
 def pihole(ctx: Context) -> Manifest:
     """The Pi-hole container.
 
@@ -208,7 +177,7 @@ def pihole(ctx: Context) -> Manifest:
         "volumeMounts": [
             {"name": "etc-pihole", "mountPath": "/etc/pihole"},
             # Only this one key: the ConfigMap also holds unbound's config, and dnsmasq parses
-            # EVERY file in its conf-dir. Mounting my_settings.conf here would kill FTL at
+            # EVERY file in its conf-dir. Mounting unbound.conf here would kill FTL at
             # startup.
             {
                 "name": "dns-config",
@@ -273,11 +242,10 @@ def unbound(ctx: Context) -> Manifest:
         "imagePullPolicy": "IfNotPresent",
         "securityContext": workload.hardened_security_context(add=["SETUID", "SETGID"]),
         "volumeMounts": [
-            {"name": "unbound-run", "mountPath": "/var/unbound"},
             {
                 "name": "dns-config",
-                "mountPath": "/etc/unbound/custom.conf.d/my_settings.conf",
-                "subPath": "my_settings.conf",
+                "mountPath": "/etc/unbound/unbound.conf",
+                "subPath": "unbound.conf",
                 "readOnly": True,
             },
         ],
@@ -328,7 +296,6 @@ def deployment(ctx: Context, name: str, claim: str) -> Manifest:
                     "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
                     # Edge/auth/DNS eviction ordering; see k8s/roles/cluster-base/builder.py.
                     **workload.pod_shell(tier_priority_class(ctx["services"], NAME)),
-                    "initContainers": [unbound_seed(ctx)],
                     "containers": [pihole(ctx), unbound(ctx)],
                     "volumes": [
                         workload.claim_volume("etc-pihole", claim),
@@ -336,17 +303,6 @@ def deployment(ctx: Context, name: str, claim: str) -> Manifest:
                             "name": "dns-config",
                             "configMap": {"name": "pihole-dns-config"},
                         },
-                        {
-                            "name": "unbound-seed",
-                            "configMap": {
-                                "name": "pihole-dns-config",
-                                "items": [
-                                    {"key": "unbound-root-hints", "path": "root.hints"},
-                                    {"key": "unbound-trust-anchor", "path": "root.key"},
-                                ],
-                            },
-                        },
-                        {"name": "unbound-run", "emptyDir": {}},
                     ],
                 },
             },
