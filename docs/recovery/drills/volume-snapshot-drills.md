@@ -44,8 +44,8 @@ prunes R's soak Job together with its pod, and the first read needs that pod.
       `kubectl -n flux-system get ocirepository homelab -o jsonpath='{.status.artifact.revision}'`
       prints the same `prod@sha256:` value. This read is valid only before any reset.
     - A role that an upstream failure blocked never reads R's value there, so its data is
-      unchanged. It took no snapshot for R, so `volume-revert` would fail on it ("Fail
-      when no snapshot matches this deploy"). Leave it out of Branch 1.
+      unchanged. It took no snapshot for R, so `scripts/backup/volume_revert.py` would refuse it with
+      `no snapshot named '<prefix>*' exists for Longhorn volume <volume>`. Leave it out of Branch 1.
 
 Then pick the branch:
 
@@ -77,6 +77,7 @@ resumed `<s>` re-applies whatever `prod` names.
    The field manager keeps each suspend in place through every reconcile of the
    Kustomization that applies the suspended object: the root, and from the flux PR on,
    `flux-deferred`. The root therefore needs no suspend of its own.
+
 2. **Revert the volumes, one run per role.** Run the revert line of each role's block in the
    post, exactly as printed. Each line carries that role's own `digest8` and claims, and the
    script takes one service per run. Do not assemble the line by hand from another role's
@@ -101,6 +102,7 @@ resumed `<s>` re-applies whatever `prod` names.
 
    The snapshot Job for `last-good`'s digest runs again with a fresh token. Then `<s>`
    applies `last-good`'s spec, which restores the replica count.
+
 5. **Clear the hold.** Land the revert of the failed commit. Then clear the hold with
    `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server` and dispatch `promote`
    for the revert, as *Clearing a hold* in `docs/deploy/flux-deploy-plane.md` says.
@@ -234,9 +236,8 @@ kubectl -n longhorn-system get snapshots.longhorn.io \
   -o custom-columns=NAME:.metadata.name,READY:.status.readyToUse --no-headers | grep '^autodeploy-'
 ```
 
-The only CRs that ever stayed unready were 13 over-long ones from 2026-08-22, which no
-supported route could delete. The operator removed them on 2026-09-27, and *A snapshot name
-over 63 bytes cannot be deleted* below says how. Still unverified:
+The only CRs that ever stayed unready were 13 over-long ones from 2026-08-22, which the operator
+removed on 2026-09-27. Still unverified:
 
 - **`readyToUse` timing** against the 120s ceiling has not been measured.
 
@@ -286,11 +287,8 @@ cluster-wide orphan reaper — skips any snapshot carrying no `RecurringJob` lab
 name become invisible to both the Job's prefix filter and the reaper: nothing prunes them,
 nothing reaps them, and they pin their blocks against `filesystem trim` forever.
 
-### A snapshot name over 63 bytes cannot be deleted
+### A snapshot name stays under 64 bytes
 
-No supported route removes such a Snapshot CR on Longhorn v1.12.1. Its validating webhook denies
-every Kubernetes DELETE, and the manager API's `snapshotDelete` action clears the engine's chain
-and never removes the object. `scripts/renderer/job_files/flux_snapshot.py:NAME_LIMIT` keeps new
-names under the ceiling. The one way that worked was an operator-run webhook bypass limited to the
-named objects: label only those CRs, set `objectSelector` on the webhook to skip that label, delete
-them by name, and restore the selector.
+Longhorn up to v1.12.1 refused to delete a Snapshot CR with a longer name. v1.13.1 fixed that
+([longhorn#14563](https://github.com/longhorn/longhorn/issues/14563)).
+`scripts/renderer/job_files/flux_snapshot.py:NAME_LIMIT` keeps the limit, which costs nothing.

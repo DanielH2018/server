@@ -6,6 +6,8 @@ server:
   http_listen_port: 3100
   grpc_listen_port: 9096
   log_level: warn
+  # An answer travels in one gRPC message, and a larger one fails as a timeout. The default is 4 MB.
+  grpc_server_max_recv_msg_size: 67108864
 common:
   instance_addr: 127.0.0.1
   path_prefix: /loki

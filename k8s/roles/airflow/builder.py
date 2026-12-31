@@ -333,6 +333,9 @@ def dag_processor_deployment(ctx: Context) -> Manifest:
             {
                 "AIRFLOW__DAG_PROCESSOR__MIN_FILE_PROCESS_INTERVAL": "600",
                 "AIRFLOW__DAG_PROCESSOR__PRINT_STATS_INTERVAL": "600",
+                "AIRFLOW__LOGGING__NAMESPACE_LEVELS": (
+                    "airflow.serialization.definitions.dag=WARNING airflow.models.dag=WARNING"
+                ),
             }
         ),
         # Each check starts a whole `airflow` program, about 7 CPU-seconds.

@@ -7,6 +7,11 @@ paths:
 
 # Generated docs fragments and `## At a glance` blocks
 
+**A list needs a blank line before it, and a nested list 4 spaces of indent.** GitHub renders one
+without them, and the docs site prints it as running text. An item that follows a code block or an
+indented paragraph needs the blank line too
+(`scripts/docs/tests/test_site_extensions.py::test_every_list_renders_as_a_list`).
+
 The hand-written pages under `docs/` transclude their fact tables — a `--8<--` include pulling
 in a file `scripts/docs/gen_doc_fragments.py` writes under `docs/assets/generated/fragments/`.
 The prose stays hand-written; the tunables beside it are re-read from the tree.

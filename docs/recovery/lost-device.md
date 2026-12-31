@@ -21,8 +21,9 @@ setup on the devices you still have.
       each line name the device.
     - Delete that device's line from `~/.ssh/authorized_keys`, and leave the lines whose names
       end in `-machine`. The hosts use those to reach each other.
-    - To end a connection that is still open, run `who`, then `sudo pkill -KILL -t <terminal>`
-      with the terminal it prints.
+    - Removing the key does not end a connection that is already open. To see the open ones, run
+      `w -h`. To end them all, run `sudo pkill -KILL -u ubuntu -x sshd-session` on each host. It ends
+      your own connection too, so sign in again and run `w -h` once more.
 1. **Sign every browser out of the homelab.** One that ticked *Remember me* stays signed in for a
    month, and code-server opens a terminal in the browser. To sign them all out, give
    `authelia_secret` and `authelia_oidc_hmac_secret` new values in one PR, as
@@ -65,7 +66,7 @@ A computer can hold more than sign-ins. Check these too.
 - **A copy of this repo's decryption key,** `~/.config/sops/age/keys.txt`. No personal computer
   should hold one. If this one did, every secret in the repo is readable, so follow
   [Changing the keys every file is encrypted to](../deploy/secret-rotation.md#changing-the-keys-every-file-is-encrypted-to)
-  and then rotate the secrets themselves.
+  and land that first, then rotate the secrets themselves.
 - **The homelab token in its Claude settings.** Rotate `homelab_mcp_token`, then set the new value
   on the computers you still have.
 - **Copies of the recovery kit.** If the computer held any part of it, replace that part as
@@ -84,6 +85,7 @@ A computer can hold more than sign-ins. Check these too.
     The hosts sign in to each other, so expect their addresses with large counts. To see when a
     line's sign-ins happened, run `sudo zgrep -ah '<address>' /var/log/auth.log*`. `journalctl`
     does not show them: sshd logs a sign-in at `info`, and the journal keeps `notice` and above.
+
 - daniel-pi0 keeps no `auth.log`. Its audit log names the account and address of each session for
   about three days, so run this one the same day:
 
@@ -101,13 +103,14 @@ For a sign-in you do not recognise, or a Claude session you did not start, treat
 read. A session there can copy this repo's decryption key, the GitHub sign-in and the machine key
 to the other hosts, and the steps above do not take a copy back. From a device you trust:
 
-1. **Rotate the secrets themselves.** This is the step that counts, because a copy of the repo
-   from before a key change still opens with the old key.
-1. **Change the keys every file is encrypted to**, as
-   [that procedure](../deploy/secret-rotation.md#changing-the-keys-every-file-is-encrypted-to)
-   describes. It restarts about 60 services, so land it alone. Read *A suspected compromise needs
-   more than this procedure* under
+1. **Change the keys every file is encrypted to first**, and land that change. A value stored before
+   it is encrypted to the copied key, and the repo is public.
+   [Replacing daniel-box's key](../deploy/secret-rotation.md#replacing-daniel-boxs-key) has the
+   steps. It restarts about 60 services, so land it alone. Read *A suspected compromise needs more
+   than this procedure* under
    [Rotating the cluster key](../deploy/secret-rotation.md#rotating-the-cluster-key) too.
+1. **Then rotate the secrets themselves.** This is the step that counts, because a copy of the
+   repo from before the key change still opens with the old key.
 1. **Replace both machine keys**, as the machine keys entry under
    [`assisted` secrets](../deploy/secret-rotation.md#assisted-app-issued-regenerate-in-the-app-then-update-sops)
    describes. Delete any line you do not recognise from `~/.ssh/authorized_keys` on each host.

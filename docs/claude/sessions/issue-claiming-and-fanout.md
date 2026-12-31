@@ -357,6 +357,7 @@ fan-out batch claims through `claim`.
     With `--json` the line goes to stderr, so the array stays the free set.
   `next --milestone "<title>"` lists the project's own backlog as before. `new-issues`
   reads the same free set, so a plain `cc-wait findings` does not end on a project's issue.
+
 - `list` marks a reserved issue `[project:<title>]`.
 - `claim --worktree <branch>` refuses a reserved issue with exit 3, and names the project
   and its branch. The project's own branch claims it. So does each of that branch's fan-out
@@ -864,18 +865,6 @@ load. To see a malformed entry, run `claude doctor` in the batch's worktree. The
 relaunch the batch.
 
 The check does not cover the triage and Renovate agents, which run from host packages.
-
-### What a batch's commits skip on daniel-server
-
-While its implementer writes code, a review batch of this repo on daniel-server skips the
-`static-ratchet-tests` hook at each commit. The pipeline passes its id to prek in `SKIP`
-(`scripts/dev/fanout_lib/review/batch_run.py:BatchRun._batch_hooks`). On one day, 40 batches spent
-313 minutes on 81 commits, and `scripts/dev/repo_guards.py` ran the same tests again before each
-PR. With the skip, that run is the first one, so a failure shows up a few minutes later.
-
-Every other hook stays on. The review and fix phases, a daniel-box batch and another repo's
-batch skip nothing. `scripts/lib/static_test_hooks.py:static_test_hooks` reads
-the ids from `prek.toml` by prefix, so a sibling hook is skipped too, and `repo_guards.py` runs its tests.
 
 ### A batch's landing log
 

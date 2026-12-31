@@ -100,13 +100,19 @@ def new_artifact(revision: str, first: float, last: float | None = None) -> dict
     }
 
 
-def kustomization(name, revision=R, ready=True, depends=(), suspend=False) -> dict:
+def kustomization(
+    name, revision=R, ready=True, depends=(), suspend=False, since: float | None = None
+) -> dict:
+    """The Kustomization `name`, whose Ready names no transition time when `since` is None."""
+    condition = {"type": "Ready", "status": str(ready)}
+    if since is not None:
+        condition["lastTransitionTime"] = iso(since)
     return {
         "metadata": {"name": name},
         "spec": {"dependsOn": [{"name": d} for d in depends], "suspend": suspend},
         "status": {
             "lastAppliedOriginRevision": f"master@sha1:{revision}",
-            "conditions": [{"type": "Ready", "status": str(ready)}],
+            "conditions": [condition],
         },
     }
 

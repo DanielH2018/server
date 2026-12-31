@@ -168,7 +168,8 @@ on a failing drive.
 ### `DriveCriticalWarning`
 
 The value is a bit field: 1 spare low, 2 temperature, 4 reliability degraded, 8 read-only,
-16 volatile memory backup failed. A temperature bit alone clears when the drive cools.
+16 volatile memory backup failed. A temperature bit alone clears when the drive cools. For any other
+bit, check that the backup alerts are quiet, then plan a new drive.
 
 For any other bit, treat the drive as dying: check the backups of every volume on it
 (`docs/recovery/longhorn-disaster-recovery.md`), then replace it.
@@ -354,6 +355,17 @@ security fixes. The job hides its own failures, and this check reads the date st
 - After the repair, run `sudo systemctl start apt-daily.service apt-daily-upgrade.service`. The
   next hourly check resolves the alert.
 
+#### `b2-retention`
+
+The daily job that locks the weekly backups in Backblaze has not had a good run for 26 hours. The
+backups are still there and can be restored. The newest ones are not locked against deletion yet,
+and each lock on the older ones lasts 7 days from the last good run.
+
+- Read `journalctl -t b2-retention` on daniel-box. A `blocked:` line names a missing lock setting
+  or a missing permission of the key.
+- [What the daily sweep does](../../adr/background/longhorn-backup-tiering.md#what-the-daily-sweep-does)
+  explains each message.
+
 #### `checkout-sync`
 
 Down means `homelab-checkout-sync` refused its last run, so that host's primary checkout is not
@@ -464,6 +476,7 @@ without draining them and can abort Longhorn's ext4 journals.
 
 #### `longhorn-backup-health` and `recovery-kit`
 
+- `LonghornBackupHealthFailed`, under *Storage* below, says what each word of the backup check means.
 - [`longhorn-disaster-recovery.md`](../../recovery/longhorn-disaster-recovery.md) covers the backup
   plane and the recovery kit.
 
@@ -515,6 +528,16 @@ itself.
 
 - A read of GitHub that fails logs `no verdict` with the error and writes nothing.
 - Run `gh auth status` as the deploy user to check the login.
+
+#### `sd-card-health`
+
+The SD card of daniel-pi5 has returned errors. There is no hurry and nothing to save: that Pi
+runs only second copies of services and holds no data.
+
+- Buy a new card, then rebuild the Pi as the daniel-pi5 step of
+  [Total loss, from the kit alone](../../recovery/break-glass.md#scenario-total-loss-from-the-kit-alone)
+  describes. The other steps of that scenario do not apply.
+- The count stays until an `fsck`, so the alert holds until the card is replaced.
 
 #### `ucf-dist`
 
@@ -744,6 +767,15 @@ is not active, or it is active and `/var/log/audit/audit.log` has had no write f
 - `auditd` suspends logging when `/var/log` runs out of space, and only a restart resumes it.
   Read `df -m /var/log` first, then run `sudo systemctl restart auditd`.
 - The `pi-audit-health` lines in `/var/log/pi-health/health.log` date the stop.
+
+### `PiFilesystemReadOnly`
+
+The SD card failed a write, and the Pi stopped writing to it. What already runs can keep running.
+Do not reboot the Pi until a new card is ready, because it may not start again.
+
+- For daniel-pi0, follow
+  [daniel-pi0 must be rebuilt from a blank SD card](../../recovery/break-glass.md#scenario-daniel-pi0-must-be-rebuilt-from-a-blank-sd-card).
+- For daniel-pi5, follow `sd-card-health` above.
 
 ### `PiPowerWakeHeld`
 
@@ -1094,6 +1126,59 @@ Do not delete or revert a snapshot, replica or volume. Report the volume to the 
 - Check the app's data, above all what it wrote just before the old pod stopped.
 - The alert clears 6 hours after the line. That does not mean the data is intact.
 
+### `LonghornVolumeDegraded`
+
+Longhorn keeps two copies of each volume, one on daniel-box and one on daniel-server. The alert
+names the volume and its state.
+
+**`degraded` means that one copy is left.** The app keeps working. This usually clears by itself:
+Longhorn waits 10 minutes for the lost copy to come back
+(`replica-replenishment-wait-interval`), then builds a new one.
+
+1. Check that both nodes read `Ready` with `kubectl get nodes`. A copy cannot be rebuilt while its
+   node is off, so bring the node back first.
+1. List the volumes that are not whole:
+
+    ```bash
+    kubectl -n longhorn-system get volumes.longhorn.io -o json | jq -r '.items[] | select(.status.robustness | IN("healthy", "unknown") | not) | [.metadata.name, .status.kubernetesStatus.pvcName, .status.robustness] | @tsv'
+    ```
+
+1. If both nodes are `Ready` and the volume is still on the list after an hour, check that
+   `LonghornDiskOverSchedulingFloor` does not fire. Longhorn builds no copy on a disk that is over
+   75% full.
+
+**`faulted` means that Longhorn has no good copy, and the app cannot read its data.** Follow
+[Does daniel-server hold a usable copy?](../../recovery/longhorn-disaster-recovery.md#does-daniel-server-hold-a-usable-copy)
+before you restore anything.
+
+In both states, do not delete the volume, a replica or a snapshot, and do not reboot the node that
+holds the good copy.
+
+### `LonghornBackupHealthFailed`
+
+The check that reads the backups every 10 minutes found a fault. The apps and their data are not
+affected. The alert names the fault in one word, and a second fault opens a second alert.
+
+To read the full message, run `journalctl -t longhorn-backup-health -n 5` on daniel-box.
+
+| Word in the alert | What it means | What to do |
+|---|---|---|
+| `errored-backups`, `failed-jobs` | A backup failed in the last 24 hours. | Wait. It clears when a later backup of the same volume succeeds, or 24 hours after the failure. |
+| `freshness`, `tier-coverage` | A volume, or every volume, has no recent backup. | For a daily volume, wait for the next night's run. The `longhorn-seed` job repeats a missed weekly backup. If the alert is still there a day later, read the message. |
+| `targets` | A backup store does not answer, or none is set. | If `B2Unreachable` fires too, start there. Otherwise read the message for the store's own error. |
+| `restore-drill` | The test that restores a backup is overdue, or it leaves a volume out. | The backups exist, but nothing has proved them lately. The message names the volume. |
+| `etcd-s3` | The newest copy of the cluster's database outside the house is too old. | Run `kubectl get etcdsnapshotfiles.k3s.cattle.io` for the copies that exist. A row with an `s3://` location is outside the house. |
+| `trim` | The job that hands back free space failed or did not run. | No backup is at risk. Read the pod log that the message names. |
+| `recurring-jobs`, `backup-list`, `recurring-job-logs` | The check could not read the cluster. | Wait for the next run. If it stays, the Kubernetes API or its read-only account is the fault. |
+| `failed-restore` | A backup failed its restore test twice. | `LonghornRestoreTestFailed` reports this one, with its own steps. |
+
+An alert without a word means that the check itself failed. The same journal has its error.
+
+Do not delete a backup or a snapshot to clear this alert. To back up a volume at once, use
+*Create Backup* on the volume in the Longhorn UI. [After a whole-cluster cold
+start](../../recovery/longhorn-disaster-recovery.md#after-a-whole-cluster-cold-start-both-nodes-down-at-once)
+describes the job that repeats a missed weekly backup.
+
 ### `LonghornVolumesMissing`
 
 Either no `up{job="longhorn"}` series exists, so the scrape job is gone from `prometheus.yml`,
@@ -1267,6 +1352,7 @@ of the edge, DNS or storage pods do.
 
     If the list is empty, the imbalance has another cause. `kubectl describe node daniel-box`
     shows which pods reserve the most.
+
 1. Check that no promotion runs, because a restart can fail its health check. This command prints
    nothing when none is queued or in progress:
 
@@ -1285,6 +1371,7 @@ of the edge, DNS or storage pods do.
     An app with a volume is down until Longhorn attaches the volume on daniel-server. Keep the
     field manager. Flux removes the restart annotation that kubectl's default manager writes,
     and that restarts the pod a second time.
+
 1. Repeat the last two steps down the list, until the gap between the two shares is under 0.35 or
    the list is empty.
 
@@ -1292,6 +1379,35 @@ The weekly reboot takes both nodes down together and leaves the pods spread even
 follows it has another cause.
 
 ## Pods
+
+### An app does not start or keeps restarting
+
+This section covers `K8sDeploymentZeroAvailable`, `K8sDeploymentReplicasUnavailable`,
+`K8sDeploymentRolloutStalled`, `K8sContainerCrashLooping` and `K8sDaemonSetUnavailable`.
+
+**Wait first.** Of the 31 such alerts in the four weeks to 2026-12-30, 29 cleared by themselves
+within 45 minutes. Most follow a deploy, a reboot or a slow image download.
+
+If it lasts longer, read these in order. They change nothing:
+
+```bash
+kubectl get pods -A -o wide | grep <app>
+kubectl -n <namespace> describe pod <pod>
+kubectl -n <namespace> logs <pod> --all-containers --previous --tail=50
+```
+
+| Reason in `describe` | What it means |
+|---|---|
+| `ImagePullBackOff` | The image cannot be downloaded. Check zot and the internet connection. |
+| `CrashLoopBackOff` | The app starts and stops again. The last command shows its final lines. |
+| `OOMKilled` | The app used more memory than its limit. |
+| `CreateContainerConfigError` | A secret or a config the pod needs is missing. |
+| `FailedAttachVolume`, `Multi-Attach error` | Its volume is still attached to the other node. This can take several minutes. |
+| `FailedScheduling` | No node has room. See `K8sPodUnschedulable` below. |
+
+To restart an app, use the restart command in *K8sNodesUnbalanced* above, with its field manager.
+If the alert began just after a deploy, `promote` holds or puts back a version that does not come
+up, so read `uv run python scripts/diagnostics/probe.py landing` before you restart anything.
 
 ### `AutofixBridgeDown`
 
@@ -1344,6 +1460,7 @@ restarts k3s.
     `type="assumed_pods"` above 0 for minutes, means the cache holds pods the API does not.
     Both read 0 throughout the 2026-12-06 outage, so there the cache held the right pods and
     the excess sat in the requests it summed for the node, not in its pod list.
+
 1. List the node's pods by phase, and the pods it held before the reboot:
 
     ```bash
@@ -1359,6 +1476,7 @@ restarts k3s.
     The 174 `Succeeded` shutdown tombstones requested 7.3 cores. 28 more pre-reboot pods,
     already marked for deletion, requested about 2.4 cores until the kubelet deleted them at
     20:45:09. Together they come to 9.7 cores. Nothing else on the node comes close.
+
 1. Dump every pod's allocated resources:
 
     ```bash
@@ -1367,6 +1485,7 @@ restarts k3s.
 
     Compare `status.containerStatuses[].allocatedResources` with each container's
     `resources.requests`.
+
 1. Ask the operator to copy the kubelet's allocation checkpoints on the refusing node. The
    files are root-only, and `rootq` cannot read them:
 

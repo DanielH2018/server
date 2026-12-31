@@ -583,8 +583,8 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
   `/etc/claude-triage/kubeconfig` for the session.
 - **The unit** `claude-triage@<episode>.service` runs as `claude-triage-ctl`, with the hardening
   the `renovate-agent` unit carries. It reads `<state_dir>/inbox/<episode>.json` and runs
-  `files/claude_triage_run.py` under `flock -n`, so one run goes at a time. A busy lock exits
-  75. That exit is not a failure, and the episode waits in the inbox.
+  `files/claude_triage_run.py` under `flock -n`, so one run goes at a time. A busy lock
+  exits 75. That exit is not a failure, and the episode waits in the inbox.
 - **The session runs in its own unit**, `homelab-claude-triage-session.service`.
   The runner writes the framed prompt to the exchange's `in/`,
   starts the unit through `host_lib.start_unit` and waits for it. The unit runs
@@ -704,6 +704,7 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
 
   The table is used instead of a severity floor because every down-class alert is a `warning`.
   A `critical` alert opens nothing until a route names it.
+
 - **No routed alert counts log text a session can write.** A
   session can write a syslog line with any tag, so any rule that counts log lines, whatever it
   filters on, would let it open the next episode.

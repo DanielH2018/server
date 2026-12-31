@@ -90,7 +90,7 @@ def _hooks_leg_problems(wf: Workflow) -> list[str]:
     return [
         f"hook {hook} runs in {counts[hook]} {HOOKS_JOB} legs, not one"
         for hook in ids
-        if hook not in _skips(tokens) and counts[hook] != 1
+        if counts[hook] != 1
     ]
 
 
@@ -133,8 +133,7 @@ SWEEP_ROWS = (
                 "The `hooks` job splits the sweep across matrix legs, each running the hooks "
                 "its `hooks` value selects. A leg dropped from the matrix, or a selection that "
                 "names a hook the other leg also runs, leaves a hook unrun or runs it twice, "
-                "and both legs still end green. The static-ratchet hooks the sweep skips for "
-                "the `pytest` job are left out of the count."
+                "and both legs still end green."
             ),
             offence=judge(_hooks_leg_problems),
             red=mutants(

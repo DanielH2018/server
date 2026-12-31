@@ -82,7 +82,10 @@ merges it outside `land.sh`, runs `land.sh --regate <pr>` for it, then clears th
    `tests/longhorn/test_longhorn_storageclass.py` fails if the parameter reappears, and
    fails if the patched class differs from upstream's in anything but that parameter. Apply the same
    diff to `nobackup_class` in `k8s/roles/longhorn/builder.py`.
-3. **Merge through `land.sh`.** The merge is the apply.
+3. **Merge through `land.sh`, on a Sunday after 05:00 UTC or on a Monday.** The merge is the apply.
+   `livesync-data`, `n8n-data` and `code-server-workspace` hold work that exists nowhere else, and
+   their weekly backup runs on Sunday at 04:30 UTC. On those two days it is under two days old. Keep
+   clear of the weekly reboot. An urgent data fix does not wait for the day.
    Run the command the `land-after-merge` skill gives for this PR. `land.sh` runs
    the gates above, posts `homelab/upgrade-gates`, merges, and follows the merge until `promote`
    has applied it. The `longhorn` Kustomization renders `wait: true`, so Flux waits for every
@@ -137,6 +140,7 @@ merges it outside `land.sh`, runs `land.sh --regate <pr>` for it, then clears th
    kubectl -n longhorn-system get instancemanagers.longhorn.io \
      -o custom-columns=NAME:.metadata.name,NODE:.spec.nodeID,IMAGE:.spec.image
    ```
+
 5. **Verify** before declaring the hop done: every volume healthy, the StorageClass still carries no
    `numberOfReplicas`, and `default-replica-count` still reads its expected value.
 
@@ -157,6 +161,12 @@ through Flux. `k3s_longhorn_version` records where it stands. Four lessons carry
 - **Check the backup targets after a hop, not only the manager.** The `longhorn-backup`
   Kustomization owns the targets and the RecurringJobs. `probe.py health longhorn-backup` reads
   each target's `status.available`.
+- **A snapshot from before 2026-12-23 22:43 UTC can have holes.** Longhorn before v1.13.1 could lose
+  blocks in both copies of a volume at once
+  ([#13268](https://github.com/DanielH2018/server/issues/13268)), so equal copies prove nothing. Do
+  not revert to such a snapshot without a check of the app's database afterwards. Prefer a backup,
+  except for `lidarr-config`, which has only Lidarr's own zip files. Delete this item once no such
+  snapshot is left.
 - **Read the release notes for image and Kubernetes floors.** v1.10 fully qualified image
   refs, so every node re-pulls and shows a transient `ImagePullBackOff`. v1.11 requires
   Kubernetes ≥ v1.34, and v1.13 keeps that floor for its CSI external-provisioner v6.3.0.
@@ -178,7 +188,7 @@ through Flux. `k3s_longhorn_version` records where it stands. Four lessons carry
 Two node-CR conditions read `False` here and neither is an upgrade failure:
 
 - **`Multipathd=False`** — long-standing. `multipathd` runs, and the role blacklists Longhorn
-  devices from it (`/etc/multipath.conf`). Longhorn flags the daemon's presence regardless.
+  devices from it (`/etc/multipath/conf.d/50-homelab-longhorn.conf`). Longhorn flags the daemon's presence regardless.
 - **`KernelModulesLoaded=False`** — a node condition added in v1.10. It reports `dm_crypt`
   missing, which is only required for **encrypted** volumes. Nothing here uses volume
   encryption, so this is informational. It would become real if an encrypted StorageClass were

@@ -24,11 +24,12 @@ first play of a file with many fonts starts slowly, a cost the operator accepted
   never one alone**, and **each addition TIGHTENS the pin**: the constraint is `max` over the declared
   `targetAbi` values. The `jellyfin-image-satisfies-every-plugin-target-abi` row of
   `tests/repo/_config_file_rows.py:CONFIG_FILE_ROWS` reads each `targetAbi` from
-  `defaults/main.yml`, so it covers a plugin added without its own guard. **Ask what blocks the next Jellyfin line
-  before planning a bump**; the docs page has that survey.
+  `defaults/main.yml`, so it covers a plugin added without its own guard. **Before planning a bump, check that
+  each installed plugin publishes a build for the next Jellyfin line**; the docs page, *Moving to a
+  new Jellyfin line*, has the rule.
 - **The newest plugin release is routinely the wrong one**, because **picking the wrong asset
-  installs cleanly and never loads**. The docs page, *How the installers sweep and hold plugin
-  versions*, has each plugin's tag scheme.
+  installs cleanly and never loads**. The docs page, *The two installed
+  plugins*, has the tag scheme.
 - **There is no way back to 10.11 with the library database.** The 12 image line migrated it one
   way, and no 10.11 copy is left: the snapshots that predate the move are pruned, and no B2
   backup of `jellyfin-config` predates it. A 10.11 image would need an empty claim and a full
@@ -42,14 +43,15 @@ first play of a file with many fonts starts slowly, a cost the operator accepted
 
 ## Dropping a plugin installer is not a removal, and plugin configuration is dashboard state on the PVC
 
-- **No Jellyfin plugin deletes media.** Maintainerr is the only thing that deletes library media
-  (`k8s/roles/maintainerr/CLAUDE.md`); the operator removed Media Cleaner, which did the same
-  job, on 2026-12-17. Adding a deleting plugin back is a decision.
+- **No Jellyfin plugin deletes media.** Maintainerr is the only tool that removes titles by
+  rule (`k8s/roles/maintainerr/CLAUDE.md`). Sonarr and Radarr also delete the old file on an
+  upgrade, with no recycle bin; the app's History gives the reason for each deleted file. The
+  operator removed Media Cleaner, which did Maintainerr's job, on 2026-12-17. Adding a deleting plugin back is a decision.
 - **Plugin configuration is dashboard state on the PVC and stays there** — it
   lives in the plugins directory under `configurations/`, and the sweep leaves a removed plugin's
   settings there. Pinning changes the version, not what it points at.
   Jellyfin's transcoding settings, its encoding.xml on the volume, are dashboard state too. The docs page,
-  *Transcoding settings*, is their only copy off the volume.
+  *Transcoding settings*, is their only written copy.
 - **`sweep-unlisted-plugins` removes every plugin this role does not install**, because
   **dropping an installer is not a removal**: Jellyfin scans the PVC directory every start.
   `tests/services/jellyfin/test_jellyfin_plugin_allowlist.py` holds its `KEEP` tuple equal to
