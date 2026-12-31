@@ -70,7 +70,7 @@ checks:
   # writes the verdict, so the deadline, a day plus two hours, is what reports a sweep that stopped.
   b2-retention:
     timer: homelab-b2-retention.timer
-    on_calendar: "*-*-* 7:30:00"
+    on_calendar: "*-*-* 08:45:00"
     deadline_s: 93600
     severity: critical
     about: Locks the B2 weekly backups. Only a good run reports, so none has for 26 hours. Read journalctl -t b2-retention.
