@@ -12,8 +12,7 @@ import re
 
 import _host_packages
 import pytest
-from _setup_render import rendered_component_text, role_context
-from validate.render_lib.setup_plane import COMPONENTS
+from _setup_render import COMPONENTS, rendered_component_text, role_context
 
 _TEMPLATE = "resolv.conf.j2"
 

@@ -9,8 +9,6 @@ detail, file a regression of a fix that did not hold, or skip one the operator a
   (`backprop_lib/alert_signal.py`).
 - `landings`: a failing landing verdict that ends several PRs' landings
   (`backprop_lib/landing_signal.py`).
-- `sweep`: a file that tests keep failing in on the nightly sweep
-  (`backprop_lib/sweep_signal.py`).
 - `hooks`: a Claude Code hook matcher whose runs keep reporting errors
   (`backprop_lib/hook_signal.py`).
 - `autofix`: a reason that keeps making autofix-bridge blocklist releases
@@ -37,7 +35,6 @@ from dev.backprop_lib import (
     hook_signal,
     landing_signal,
     register,
-    sweep_signal,
 )
 from lib import cli_help
 from lib.exit_codes import FAILED, PROBE_UNREADABLE
@@ -45,14 +42,12 @@ from lib.exit_codes import FAILED, PROBE_UNREADABLE
 SIGNALS = {
     "alerts": (alert_signal.run, alert_signal.WHAT),
     "landings": (landing_signal.run, landing_signal.WHAT),
-    "sweep": (sweep_signal.run, sweep_signal.WHAT),
     "hooks": (hook_signal.run, hook_signal.WHAT),
     "autofix": (autofix_signal.run, autofix_signal.WHAT),
 }
 UNREADABLE = (
     alert_signal.Unreadable,
     landing_signal.Unreadable,
-    sweep_signal.Unreadable,
     hook_signal.Unreadable,
     autofix_signal.Unreadable,
     register.Unread,

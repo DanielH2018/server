@@ -19,7 +19,7 @@ _TICKET = re.compile(
 
 # A TODO keeps its link, and the other markers are text a tool or a citation reads.
 _EXEMPT = (
-    "TODO", "fact:", "renovate:", "gen-hooks:", "ENFORCED", "Non-vacuity:",
+    "TODO", "fact:", "renovate:", "ENFORCED", "Non-vacuity:",
 )  # fmt: skip
 
 

@@ -755,10 +755,12 @@ def clean_run(
         else:
             kept.append(b.batch)
             settles = line.endswith((UNIT_ACTIVE, PID_BUSY))
-            run.batches[i] = (
-                b.kept_streak_cleared() if settles else b.kept_by_clean(line)
-            )
-            manifest_mod.save(run, root=root)
+            left = b.kept_streak_cleared() if settles else b.kept_by_clean(line)
+            # `Batch.extra` holds the streak and is left out of equality. An unchanged batch is not
+            # saved, because the save writes back the whole run, without a batch launched since.
+            if left.to_json() != b.to_json():
+                run.batches[i] = left
+                manifest_mod.save(run, root=root)
     if all(b.removed_at for b in run.batches):
         manifest_mod.retire(run.run_id, root)
     return kept, failed

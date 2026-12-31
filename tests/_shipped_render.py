@@ -1,4 +1,4 @@
-"""Render a template to the bytes the renderer ships, for the guards that lint the result.
+"""Render one host component or role template to the bytes the renderer ships.
 
 The renderer renders a host component through `renderer_lib.environment.strict_env` and
 `render_file`, and a k8s role's embedded script through the same pair. That environment drops
@@ -6,19 +6,16 @@ a template's last newline and `render_file` pads it as Ansible's template module
 `{% include %}` loses its last newline. `template_env` alone keeps it, so a guard rendering
 through it can pass on text the package never ships.
 
-The setup, shell and unit guards render here. Each passes its own undefined class,
-because a guard has no SOPS secrets and must not abort on the first one.
+`_setup_render` and `_shell_render` render here, each over its own context. A name nothing
+defines renders as `StubUndefined`, because a test has no SOPS secrets and must not abort on the
+first one.
 """
 
 from pathlib import Path
 
-from jinja2 import Undefined
-
 from lib.k8s_yaml import to_json_stub
 from lib.render_guard import StubUndefined
 from renderer.renderer_lib.environment import render_file, strict_env
-
-__all__ = ["render_shipped", "render_shipped_text", "template_loader"]
 
 
 def template_loader(tpl: Path) -> tuple[Path, str]:
@@ -33,34 +30,21 @@ def template_loader(tpl: Path) -> tuple[Path, str]:
     return tpl.parent, tpl.name
 
 
-def render_shipped(
-    tpl: Path, ctx: dict, undefined_cls: type[Undefined] = StubUndefined
-) -> tuple[str | None, str | None]:
-    """Render `tpl` to the bytes the renderer ships, with `undefined_cls` for missing names.
+def render_shipped_text(tpl: Path, ctx: dict) -> str:
+    """Render `tpl` to the bytes the renderer ships, with `StubUndefined` for missing names.
 
     `ctx` reaches the template as variables only, as in `renderer_lib/host.py`. The renderer's
     `to_json` refuses a stubbed secret, so the environment carries `to_json_stub`, which writes
     the same JSON for plain data.
 
-    Returns:
-        `(rendered, None)` on success, or `(None, "render error: <Type>: <msg>")`.
+    Raises:
+        AssertionError: Naming `tpl`, when the render fails, so a template that stopped
+            rendering cannot drop out of a census built on this.
     """
     root, name = template_loader(tpl)
-    env = strict_env(root, undefined_cls=undefined_cls)
+    env = strict_env(root, undefined_cls=StubUndefined)
     env.filters["to_json"] = to_json_stub
     try:
-        return render_file(env, name, ctx), None
+        return render_file(env, name, ctx)
     except Exception as exc:
-        return None, f"render error: {type(exc).__name__}: {exc}"
-
-
-def render_shipped_text(tpl: Path, ctx: dict) -> str:
-    """`render_shipped` with `StubUndefined`, RAISING RuntimeError if `tpl` will not render.
-
-    Raises:
-        RuntimeError: Carrying `render_shipped`'s message, when the render fails.
-    """
-    rendered, err = render_shipped(tpl, ctx)
-    if rendered is None:
-        raise RuntimeError(err)
-    return rendered
+        raise AssertionError(f"{tpl}: {type(exc).__name__}: {exc}") from exc

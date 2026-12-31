@@ -229,10 +229,9 @@ def _file_list(files: Sequence[str]) -> str:
 def conflict_prompt(pr: str, line: str, files: Sequence[str], base: str) -> str:
     """The prompt that resumes the implementer for a PR that conflicts with its base.
 
-    `line` is the `VERDICT:` line of the landing that stopped on the conflict, or the one
-    `place resume` builds for a PR no landing has run on. This session never saw the
-    conflict. It only brings the branch up to the base: `conflict_resume` reviews the
-    resolution and runs the landing.
+    `line` is the `VERDICT:` line of the landing that stopped on the conflict. This session
+    never saw the conflict. It only brings the branch up to the base: `conflict_resume`
+    reviews the resolution and runs the landing.
     """
     return f"""{pr} conflicts with master, and the pipeline cannot land it until the branch
 is brought up to master. Nothing merged and nothing deployed:

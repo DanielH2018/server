@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-# gen-hooks: register
-#   event: InstructionsLoaded
-#   timeout: 10
-#   order: 10
 """Record which CLAUDE.md / .claude/rules file loaded into context, and why.
 
 Usage: Claude Code runs this hook on the InstructionsLoaded event. It reads the hook JSON

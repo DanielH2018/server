@@ -281,7 +281,8 @@ def sync_board(
         repo: `owner/name`, or None for `PR_REPO`.
         dry_run: read and plan, write nothing.
         gh: runs one gh command; a test passes a fake.
-        sleep: the pause between mutation requests; a test passes a recorder.
+        sleep: the pause between mutation requests, for more issues than one request
+            writes; a test passes a recorder.
 
     Returns:
         Issue number to `(outcome, detail)`. The outcome is `updated`, `unchanged` or
@@ -289,9 +290,10 @@ def sync_board(
         reports what it would update as `updated`.
     """
     owner, name = (repo or PR_REPO).split("/", 1)
-    gh = _paced(gh, sleep)
     outcomes: dict[int, tuple[str, str]] = {}
     ordered = sorted(set(numbers))
+    if len(ordered) > MUTATIONS_PER_CALL:
+        gh = _paced(gh, sleep)
     for start in range(0, len(ordered), CHUNK):
         chunk = ordered[start : start + CHUNK]
         try:

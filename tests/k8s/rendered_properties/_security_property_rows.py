@@ -4,12 +4,15 @@
 in its docstring.
 """
 
+import ast
 from functools import cache
 
 from _k8s_render import rendered_docs
 from _property_table import Property
 from lib import yaml_fast
+from lib.git import tracked_matching
 from lib.json_types import as_object
+from lib.repo_paths import REPO
 from renderer.renderer_lib.digest_job import NOBODY
 from _workload_property_rows import (
     MIN_POD_TEMPLATES,
@@ -66,6 +69,33 @@ def _unrendered_policy_offence(role: str, binding: dict) -> str | None:
     return (
         f"binds policy {policy!r}, and no rendered ValidatingAdmissionPolicy has that name; "
         "a policy created later under it would be enforced at once"
+    )
+
+
+def _validating_policies(role: str, tpl: str, doc: dict):
+    if doc["kind"] == "ValidatingAdmissionPolicy":
+        yield doc["metadata"]["name"], doc
+
+
+@cache
+def _strings_in_admission_tests() -> frozenset[str]:
+    """Every string literal of each test module that imports the CEL evaluator."""
+    texts = [p.read_text() for p in tracked_matching(REPO, "tests/**/test_*.py")]
+    return frozenset(
+        node.value
+        for text in texts
+        if "from _admission_cel import" in text
+        for node in ast.walk(ast.parse(text))
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    )
+
+
+def _unevaluated_policy_offence(role: str, policy: dict) -> str | None:
+    if policy["metadata"]["name"] in _strings_in_admission_tests():
+        return None
+    return (
+        "no test that imports tests/_admission_cel.py names this policy, so nothing "
+        "evaluates its CEL before the API server does"
     )
 
 
@@ -415,6 +445,23 @@ SECURITY_PROPERTIES = (
         green=("longhorn-restore-drill", _binding("longhorn-restore-drill")),
         min_matches=2,
         must_find=frozenset({"longhorn-restore-drill"}),
+    ),
+    Property(
+        name="every-admission-policy-is-evaluated-by-a-test",
+        reason=(
+            "A comparison with a value of the wrong type passes the create of a "
+            "ValidatingAdmissionPolicy, and the policy then refuses real requests or admits "
+            "the ones it is there to refuse. Running the CEL over requests that must pass and "
+            "requests that must not is what finds it."
+        ),
+        select=_validating_policies,
+        offence=_unevaluated_policy_offence,
+        red=("cluster-base", {"metadata": {"name": "fake-untested-policy"}}),
+        green=("longhorn", {"metadata": {"name": "longhorn-images"}}),
+        min_matches=4,
+        must_find=frozenset(
+            {"airflow-task-pods", "longhorn-images", "longhorn-restore-drill"}
+        ),
     ),
     Property(
         name="longhorn-manager-api-admits-named-pods-only",

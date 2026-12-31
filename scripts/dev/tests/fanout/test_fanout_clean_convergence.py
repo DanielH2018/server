@@ -7,6 +7,7 @@ under test is a two-pass sequence, so these drive `main` over a saved manifest r
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_clean_convergence.py
 """
 
+import dataclasses
 import json
 import subprocess
 
@@ -221,3 +222,18 @@ def test_a_stopped_batch_whose_tree_is_gone_but_an_issue_is_open_is_kept(tmp_pat
     manifest, tools = _stopped_then_gone(tmp_path, IssueState.OPEN)
     _sweep(tools, (), tmp_path)
     assert manifest_path(manifest.run_id, tmp_path).exists()
+
+
+def test_a_batch_launched_while_the_sweep_reads_a_host_stays_in_the_manifest(tmp_path):
+    active = ok(f"kept: /w/2 — unit fanout-2 {UNIT_ACTIVE}")
+    manifest = _manifest(tmp_path, [B2])
+    tools, _calls = fake_tools(answers={"daniel-server": active})
+
+    def launch_meanwhile(host, command, timeout, stdin):
+        save(Manifest(manifest.run_id, "o", [B2, B1]), root=tmp_path)
+        return active
+
+    tools = dataclasses.replace(tools, run=launch_meanwhile)
+    _sweep(tools, (), tmp_path)
+    left = json.loads(manifest_path(manifest.run_id, tmp_path).read_text())
+    assert [b["batch"] for b in left["batches"]] == ["2", "1"]
