@@ -7,7 +7,7 @@ its `containers_list` entry is in `k8s/services.yml`.
 mechanics behind the rules below.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=code-server` gates the rollout
 - **Image:** `ghcr.io/danielh2018/code-server` (built here)
 - **Route:** `code-server.<domain>` · `code-server.local.<domain>`, Authelia two_factor
@@ -38,8 +38,9 @@ mechanics behind the rules below.
   `tests/services/apps/test_code_server_build_is_pinned.py` and
   `tests/services/apps/test_pip_packages_are_pinned.py` refuse a floating input.
 - Renovate has no datasource for a VS Code extension, so those bump by hand — the base-image PR
-  is the natural moment. The exception is `Anthropic.claude-code`: it moves with every Renovate
-  bump of the CLI, in the same PR, and the `code-server build pins` group name says so.
+  is the natural moment. Two extensions are exceptions. `Anthropic.claude-code` moves in the same PR
+  as every Renovate bump of the CLI. Renovate also bumps CodeLLDB, from its GitHub release; the PR
+  text gives the command that finishes its sha256.
 
 ## Only the small claim is backed up; anything worth keeping goes under one of its four paths
 
@@ -101,7 +102,7 @@ mechanics behind the rules below.
 
 - The operator ruled that the pod carries no docker plumbing: no docker proxy and no docker network.
 
-## How Flux deploys it: the image, the password Secret and the pre-pull
+## How Flux deploys it: the image and the pre-pull
 
 - **Image:** built by the promote workflow's `images` job from `templates/Dockerfile.j2`,
   pushed to `ghcr.io/danielh2018/code-server:<content tag>`.
@@ -110,12 +111,6 @@ mechanics behind the rules below.
   registry tag for Renovate to track. A merged change to a build
   input moves the content tag, the `images` job pushes it, and `promote` rolls the pod.
 - **Host:** daniel-box (k3s), pinned by a required node affinity · **Port:** 8443
-- `k8s_autodeploy: false` stops Renovate's automerge of a base-image or build-pin bump.
-- **The password Secret substitutes from `homelab-cluster-vars`.** `code_server_password` is a
-  `${<key>}` placeholder in the published render. Flux substitutes the value from the
-  `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so a rotated
-  value is live before code-server reconciles, and the restart checksum rolls the pod.
-  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
 - **The new image is pulled before the old pod stops**, by the `code-server-prepull`
   Kustomization, so the editor is down only for the container start. A cordoned daniel-box
   leaves the pod unschedulable instead of moving it to daniel-server (operator ruling).

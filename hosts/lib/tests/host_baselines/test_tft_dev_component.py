@@ -7,6 +7,7 @@ import json
 import shutil
 import subprocess
 
+import _host_packages
 import pytest
 
 from lib.estate import REPO_INVENTORY
@@ -18,7 +19,7 @@ HOST = "daniel-box"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host(HOST)
+    return _host_packages.package(HOST)
 
 
 @pytest.fixture(scope="module")

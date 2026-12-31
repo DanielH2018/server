@@ -76,7 +76,8 @@ A computer can hold more than sign-ins. Check these too.
 
 ## Check that it worked
 
-- On daniel-box, daniel-server and daniel-pi5, you recognise every line this prints. It counts the
+- On daniel-box, daniel-server and daniel-pi5 (`ssh ubuntu@daniel-pi5.lan`), you recognise every line this
+  prints. It counts the
   sign-ins in the current and rotated logs by account, address and key:
 
     ```bash
@@ -121,5 +122,5 @@ to the other hosts, and the steps above do not take a copy back. From a device y
 After any restore from an older copy, repeat these removals. An older copy also restores
 devices, sessions and passwords removed since. Start with the main VPN.
 
-To set up the replacement, start with
+To let the replacement's SSH key in and set it up, start with
 [the laptop scenario in Break glass](break-glass.md#scenario-the-laptopmachine-holding-your-working-access-is-dead-the-lab-hosts-are-fine).

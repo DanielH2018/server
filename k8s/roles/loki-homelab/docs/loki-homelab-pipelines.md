@@ -145,7 +145,8 @@ the apiserver's own file on daniel-box keeps every request for about a day. The 
 
 auditd's log ships as `{job="audit"}` on each node. It carries the records of the Claude Code
 guardrail watches that `claude-guardrail-audit` loads, under the keys `claude-guardrail` and
-`claude-memory`. The `loki.process "host_audit"` stage drops the kernel's BPF, netfilter and
+`claude-memory`, and of the account, ssh and sudo watches that the `host-hardening` component ships,
+under `identity`, `sshd` and `actions`. `HostAccessRulesChanged` reads the last two. The `loki.process "host_audit"` stage drops the kernel's BPF, netfilter and
 systemd-service records and their SYSCALL lines that carry no key. One event spans several lines that
 share `msg=audit(<time>:<serial>)`, so find the key on the SYSCALL line, then read the PATH line with
 the same serial. `tests/k8s/alloy/test_alloy_ships_audit_log.py` runs the drops over real line shapes.

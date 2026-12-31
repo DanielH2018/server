@@ -12,6 +12,8 @@ import base64
 import dataclasses
 import os
 
+import _host_packages
+from _host_packages import text
 import pytest
 from _readonly_kubeconfig import UNIT as KUBECONFIG_UNIT
 from _readonly_kubeconfig import run_kubeconfig, written_kubeconfig
@@ -40,11 +42,7 @@ AGENT_CA = "/var/lib/rancher/k3s/agent/server-ca.crt"
 
 @pytest.fixture(scope="module")
 def package():
-    return host_mode.render_host("daniel-server")
-
-
-def text(package, dst: str) -> str:
-    return package.files[dst][0].decode()
+    return _host_packages.package("daniel-server")
 
 
 def settings(content: str) -> dict[str, list[str]]:

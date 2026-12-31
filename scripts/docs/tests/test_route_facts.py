@@ -80,6 +80,12 @@ def test_a_file_provider_route_on_a_local_name_is_lan_only():
     assert rf.reachability(live, entry) == rf.LAN
 
 
+def test_a_route_without_a_page_names_its_host_without_a_link():
+    cell = rf.route_cell("loki", rf.LAN, page=False)
+    assert cell == "`loki.local.<domain>` (no browser page, LAN only)"
+    assert rf.linkify_fqdns(cell) == cell
+
+
 def test_a_service_nothing_routes_has_no_route(tmp_path):
     entry = k8s_entries()["livesync"]
     alone = shutil.copytree(K8S_ROLES / "livesync", tmp_path / "livesync")

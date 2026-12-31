@@ -1,10 +1,10 @@
 # ical-proxy — iCal feed aggregation proxy
 
 Small Flask app (`k8s/roles/ical-proxy/files/ical_proxy.py`) that republishes several ICS
-calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUDE.md` for shared conventions.
+calendars, one feed each, for the Homepage calendar widget.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=ical-proxy` gates the rollout
 - **Image:** `ghcr.io/danielh2018/ical-proxy` (built here)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
@@ -28,17 +28,6 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
   `files/ical_proxy.py` or `templates/Dockerfile.j2` moves the content tag, and the next
   promotion builds the image and rolls the pod. A Renovate bump of the `FROM` digest moves it
   the same way.
-- **The calendar-feed Secret substitutes from `homelab-cluster-vars`.** `calendar_1`,
-  `calendar_2` and `calendar_4` are `${<key>}` placeholders in the published render. Flux
-  substitutes the values from the `homelab-cluster-vars` Secret. The Kustomization depends on
-  `cluster-vars`, so a rotated value is live before ical-proxy reconciles, and the restart
-  checksum rolls the pod. `docs/deploy/secret-rotation.md`, *Rotating a value the cluster
-  reads*, has the steps.
-- **Its image build and rollout.** Promote's `images` job builds the image and pushes it to
-  GHCR. The Kustomization's `wait` holds the Deployment's rollout, and the renderer stamps the
-  restart checksum on it.
-  `k8s_autodeploy: true` gates no apply: Flux applies every merged
-  change. It still decides whether Renovate automerges the image bump.
 
 ## Notable
 
@@ -60,6 +49,9 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
 - **An Obsidian task with no date is served as due today, all day.** Homepage otherwise puts it
   at the minute the page loads (`k8s/roles/ical-proxy/files/ical_proxy.py:process_obsidian_ics`). `TZ` in
   `k8s/roles/ical-proxy/builder.py:deployment` decides which day that is.
+- **The Obsidian tasks come from a gist** that a plugin in the Obsidian app writes from each device.
+  `calendar_4` is the gist's address. When Homepage shows old tasks and `/health` answers 200, the
+  plugin on the device has stopped: open Obsidian there.
 - To change the image, edit `templates/Dockerfile.j2` or the app and merge. The next
   promotion builds the new content tag and rolls the pod.
 

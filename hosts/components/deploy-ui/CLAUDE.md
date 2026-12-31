@@ -94,8 +94,10 @@ It does not run the checkout's daemon, so a change to the daemon's Python does n
 
 ## Rules for editing the daemon and the page
 
-`docs/deploy/landing/deploy-page.md` describes each panel, under the headings named in italics
-here. Read a panel's section there before you change it.
+Each panel's rules are its tests, under `hosts/components/deploy-ui/tests/` and
+`scripts/deploy_tools/tests/land/`. Read a panel's tests before you change it. The headings
+named in italics here are the panels, as `docs/deploy/landing/deploy-page.md` describes them for
+the operator.
 
 What the page may read and do:
 
@@ -129,6 +131,13 @@ What clears a flag (*Needs attention*):
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes_properties.py::test_a_failed_soak_clears_only_once_last_good_passes_its_merge_with_no_hold`),
   and never an `unhealthy` landing
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_is_flagged`).
+- A `ci-red` landing clears only once `prod` holds a green commit pushed after its merge,
+  because its own merge commit never went green
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_ci_red_pr_clears_once_prod_holds_a_green_commit_pushed_after_its_merge_is_clean`).
+- An `unhealthy` landing clears only when a later landing that gated each tag it found
+  unhealthy ends with the verdict the read's `regraded_by` names. A record with no tags is never
+  regraded
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_an_unhealthy_pr_clears_once_a_later_landing_settles_the_tag_that_failed_is_clean`).
 - Compare `prod` with the landing's own times, never with zero lag. `prod` trails master after every
   merge, so a rule that waits for no lag flags every older row again at each merge
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_closed_pr_and_a_merged_one_prod_holds_need_nothing_is_clean`).

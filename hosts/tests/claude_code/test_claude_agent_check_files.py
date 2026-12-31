@@ -5,9 +5,9 @@ Run: uv run pytest hosts/tests/claude_code/test_claude_agent_check_files.py
 
 import re
 
+import _host_packages
 import pytest
 
-from renderer.renderer_lib import host as host_mode
 
 TEXTFILE_DIR = "/var/lib/node-exporter-textfile"
 AGENT = "claude"
@@ -17,7 +17,7 @@ GROUPS_LINE = re.compile(r"^groups=\((?P<groups>[^)]*)\)$", re.MULTILINE)
 
 def rendered_files(host: str) -> dict[str, str]:
     """The text of every file the host's package ships, by destination path."""
-    package = host_mode.render_host(host)
+    package = _host_packages.package(host)
     return {
         dst: body[0].decode(errors="replace") for dst, body in package.files.items()
     }

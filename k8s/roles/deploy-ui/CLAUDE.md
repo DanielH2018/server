@@ -8,7 +8,7 @@ repo's first Traefik→host route. One fact follows:
   loading at `deploy.local.<domain>` and `deploy.<domain>` behind two-factor.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=deploy-ui` gates the rollout
 - **Route:** `deploy.<domain>` · `deploy.local.<domain>`, Authelia two_factor
 - **Claims:** none (no PVC)

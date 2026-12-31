@@ -5,14 +5,16 @@ collection's set number of days, then acts on it through Sonarr or Radarr. See
 repo-root `CLAUDE.md` for shared conventions.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=maintainerr` gates the rollout
 - **Image:** `ghcr.io/maintainerr/maintainerr` (`maintainerr_k8s_image`)
 - **Route:** `maintainerr.<domain>` · `maintainerr.local.<domain>`, Authelia two_factor
 - **Claim:** `maintainerr-data` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-- **It is the library's only deleter.** Two deleters on one library act on each other's
+- **It is the only tool that removes titles by rule.** Sonarr and Radarr also delete the old
+  file on an upgrade, with no recycle bin; the app's History gives the reason for each deleted
+  file. Two deleters on one library act on each other's
   state, so retire Maintainerr before another cleanup tool goes in.
 - **The route sits behind Authelia two_factor**, because the UI can set a collection to delete
   media (`k8s/services.yml` holds the `DECIDED:` marker on the entry). Maintainerr's docs name
@@ -87,21 +89,25 @@ repo-root `CLAUDE.md` for shared conventions.
   Jellyfin answers after a node reboot, and logs the failed read at ERROR. The probes read
   `/api/health/live` and `/api/health/ready`, and the ready probe also checks the database.
 - **A disk-pressure rule keys on gigabytes, not on a percentage.** `/srv/media` shares
-  daniel-box's root LV with Longhorn, which stops scheduling below 25% available. Both rules
-  test *Remaining disk space (GB)*, so each states that floor in GB. Maintainerr also offers
-  *Remaining disk space (%)*, which neither rule uses. `CheckFailed` for `disk-health`, at 75% used,
+  daniel-box's root LV with Longhorn, which stops scheduling below 25% available. Both age
+  rules test *Remaining disk space (GB)*, so each states that floor in GB. Maintainerr also offers
+  *Remaining disk space (%)*, which neither age rule uses. `CheckFailed` for `disk-health`, at 75% used,
   (`hosts/components/k3s-host-checks/defaults/main.yml:k3s_disk_max_pct`) still pages either
   way.
 - **The root filesystem is read-only**, with an `emptyDir` at `/tmp`. Every file Maintainerr
   writes, including the UI bundle `start.sh` restages on each boot, goes under `DATA_DIR`
   (`/opt/data`).
-- **`files/rule-movies.yml` and `files/rule-shows.yml` record the rules.** They are Maintainerr's
-  YAML exports, and nothing applies them: re-import by hand after a rebuild. Movies matches
+- **`files/rule-movies.yml` and `files/rule-shows.yml` record the two age rules.** A third rule,
+  *Watch Episodes*, is only in Maintainerr's database. The files are Maintainerr's YAML exports, and nothing applies them: re-import by hand after a rebuild. Movies matches
   Radarr items added more than 180 days ago without the `janitorr-keep` tag while free disk is
   under 220 GB. Shows matches Sonarr items added more than 240 days ago without that tag while
   free disk is under 229 GB.
 - **The rules can delete titles once free disk is under a rule's limit.** The library has no
   backup and no recycle bin, and the `janitorr-keep` tag protects only a title that carries it.
+- **To protect a title**, open it in Sonarr or Radarr, choose Edit, type `janitorr-keep` under
+  Tags and save. The app creates the tag. The rules run every 8 hours and read it at the next
+  run. A tag that no title has disappears from the list, so its absence means that nothing is
+  protected.
 - **`BEFORE` with a number of days means added more than that many days ago.** `AFTER` means a
   date that many days in the future, so an added-date rule that uses it matches nothing.
 - **The export carries neither a collection's action nor its hold.** Read both in the UI. The

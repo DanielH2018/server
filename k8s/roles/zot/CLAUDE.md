@@ -1,11 +1,10 @@
 # zot — the pull-through cache of ghcr.io, lscr.io and docker.io, and a writable local store
 
 zot replaced the `registry` role's three `registry:3` processes and the `registry-gc` host
-component (`docs/adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md`). See
-repo-root `CLAUDE.md` for shared conventions.
+component (`docs/adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md`).
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=zot` gates the rollout
 - **Images:** `ghcr.io/project-zot/zot` (`zot_k8s_image`), `httpd` (`zot_k8s_htpasswd_image`),
   `python` (`k8s_python_image`)

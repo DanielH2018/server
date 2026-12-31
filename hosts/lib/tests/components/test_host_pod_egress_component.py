@@ -11,6 +11,7 @@ import pwd
 import re
 import sys
 
+import _host_packages
 import pytest
 import yaml
 
@@ -38,7 +39,7 @@ TRAEFIK_DEFAULTS = REPO / "k8s/roles/traefik/defaults/main.yml"
 
 @pytest.fixture(scope="module")
 def packages() -> dict[str, host_mode.Package]:
-    return {node: host_mode.render_host(node) for node in NODES}
+    return {node: _host_packages.package(node) for node in NODES}
 
 
 @pytest.fixture(scope="module")

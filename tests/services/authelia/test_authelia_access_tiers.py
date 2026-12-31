@@ -121,6 +121,10 @@ def _sso_entries():
     return [c for c in k8s_services() if gated(c)]
 
 
+def test_a_request_no_rule_matches_is_denied():
+    assert config()["access_control"]["default_policy"] == "deny"
+
+
 def test_every_sso_entry_resolves_to_its_declared_tier():
     rules = _rendered_rules()
     entries = _sso_entries()

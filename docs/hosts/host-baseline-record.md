@@ -140,38 +140,6 @@ server, and stock postfix listens on every address. `hosts/bootstrap-host.sh` an
 **Step 4 of `hosts/bootstrap-host.sh` creates the Pi's swap file,** before its first heavy apt run.
 Heavy apt on a 512 MB Zero 2 W runs out of memory without disk swap.
 
-## The generated-docs refresh cron, in detail
-
-`homelab-docs-refresh.timer` on daniel-box regenerates the reference pages and rebuilds the site at
-06:17 and 18:17. It is a systemd timer, though the repo still calls it the cron. The script is
-`hosts/components/docs-refresh/templates/docs-refresh.sh.j2`.
-
-- **The site follows twice a day, and the repo once a week.** Every run serves the pages it
-  generated. `save_due` opens a pull request only when the last save on master is a week old. A save
-  that fails stays due.
-- **The run starts no tests.** CI tests the pull request. A red pull request stays unlanded, so the
-  next run reports DOWN and names it. Before the commit the run checks the exit code of the
-  generators and the site build, looks for writes outside the two staged paths, and runs the commit
-  hooks. A hook that fails publishes nothing.
-- **It works in its own worktree, never in the primary checkout.** `prepare_tree` checks out
-  `/var/lib/homelab/docs-refresh.d/tree` at the primary checkout's HEAD and runs `git clean -ffdx`,
-  keeping only `.venv`. The primary checkout keeps ignored leftovers that CI never sees. The tree
-  persists between runs, because the detached landing runs `land.py` from it.
-- **A write outside the two staged paths degrades the run.** The commit leaves the write out, the
-  next `prepare_tree` discards it, and the run reports DOWN and names it.
-- **It keeps one unlanded pull request at a time** (`publish_pr.py unlanded`). It reads origin, not
-  the open-PR list. It closes a previous pull request that conflicts with master and deletes its
-  branch.
-- **Each failing run keeps its own log** in `/var/lib/homelab/docs-refresh.d`, named
-  `failure-<UTC start>.log`. The script keeps the newest five.
-- **A command's output goes into the `status=` message as one line.** The journal splits a record
-  at each newline.
-- **Check a third staged path, or a new hook on either path, against generator output.** A hook
-  that can fail on that output stops every run. Vale is the one kept exception: it lints
-  `docs/assets/generated/fragments/`, and a Vale error there reports DOWN until someone fixes the
-  generator.
-- **`PUSH_STATUS` defaults to `down`,** so a code path that forgets to set it reports a failure.
-
 ## The journald cap, the rsyslog filter, and what a forensic read loses
 
 Two files work as one setting, and deploying either alone is a defect:

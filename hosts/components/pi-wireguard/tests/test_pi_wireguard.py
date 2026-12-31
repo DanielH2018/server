@@ -5,11 +5,11 @@ Run: uv run pytest hosts/components/pi-wireguard/tests/test_pi_wireguard.py
 
 from pathlib import Path
 
+import _host_packages
 import pytest
 from _shell_render import rendered_shell_text
 from lib.proc_testing import fake_bin, run
 from lib.repo_paths import REPO
-from renderer.renderer_lib import host as host_mode
 
 CHECK = rendered_shell_text("components", "pi-wireguard", "pi-wireguard-check.sh.j2")
 CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
@@ -104,7 +104,7 @@ def pi(tmp_path) -> Pi:
 
 @pytest.fixture(scope="module")
 def device_script(tmp_path_factory) -> Path:
-    package = host_mode.render_host("daniel-pi0")
+    package = _host_packages.package("daniel-pi0")
     path = tmp_path_factory.mktemp("device") / "pi-wireguard-device"
     path.write_bytes(package.files["/usr/lib/homelab/pi-wireguard-device"][0])
     return path
