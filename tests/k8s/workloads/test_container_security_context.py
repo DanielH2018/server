@@ -132,7 +132,6 @@ _LSIO_CHOWN_THEN_DROP = {
     ("home-assistant", "home-assistant"),
     ("jellyfin", "jellyfin"),
     ("lidarr", "lidarr"),
-    ("prowlarr", "prowlarr"),
     ("qbittorrent", "qbittorrent"),
     ("radarr", "radarr"),
     ("sonarr", "sonarr"),

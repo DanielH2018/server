@@ -1,31 +1,19 @@
-"""The secret stub form of the shadow render (target slice R1).
+"""The stub form of a secret: what a check renders where the cluster gets the value.
 
-The shadow render compares `homelab-render` with the Ansible manifests role for identical
-inputs, and the inputs it can share without decrypting anything are stub values: every
-secret key `K` renders as `stub-` plus `K` with underscores turned to hyphens. That shape is a
-valid DNS label, so a stubbed host name still passes `kubectl apply --dry-run=server`. This
-module is the one definition of the form, which the renderer and its render guards are
-built to share, so neither restates it. `docs/deploy/homelab-render.md` is the operator's page.
+A guard, a docs generator or a test that reads a role's manifests needs a value for each
+secret, and may decrypt none. Each secret `K` is then `stub-` plus `K` with underscores turned
+to hyphens. That shape is a valid DNS label, so a stubbed host name still passes
+`kubectl apply --dry-run=server`. `docs/deploy/homelab-render.md` is the operator's page.
 """
 
-from collections.abc import Iterable, Mapping
-
-STUB_PREFIX = "stub-"
+from lib import secret_store
 
 
 def homelab_secret_stub(key: object) -> str:
     """The stub value of the secret variable `key`: `stub-<key with hyphens>`."""
-    return STUB_PREFIX + str(key).replace("_", "-")
+    return "stub-" + str(key).replace("_", "-")
 
 
-def homelab_unstubbed_keys(
-    keys: Iterable[object], values: Mapping[str, object]
-) -> list[str]:
-    """The names in `keys` whose value is not exactly its `homelab_secret_stub`.
-
-    A name `values` lacks counts as unstubbed. The result holds names only, never a value, so
-    an assert may print it whatever the run loaded.
-    """
-    return [
-        key for key in map(str, keys) if values.get(key) != homelab_secret_stub(key)
-    ]
+def stub_vars() -> dict[str, object]:
+    """Every secret's stub, as the overrides `render_tag` takes."""
+    return {key: homelab_secret_stub(key) for key in secret_store.names()}

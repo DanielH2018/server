@@ -21,7 +21,7 @@ Runs one `favonia/cloudflare-ddns` Deployment for the proxied apex record and th
 
 - The Deployment restarts on a Secret change, because the renderer makes every workload that
   reads its own render's Secret a restart target
-  (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_the_stub_and_placeholder_renders_of_a_flux_owned_tag_carry_the_same_value`).
+  (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_a_workload_that_reads_its_own_renders_secret_carries_a_restart_value`).
 - **`PROXIED` is `is(<domain>)`, which is true for the apex alone.** It applies to a record the
   updater creates. A record that exists keeps its proxy status.
 - **`DELETE_ON_STOP` stays unset**, which is `false`, so stopping the pod deletes no record.

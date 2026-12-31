@@ -2,18 +2,19 @@ name: render-diff
 
 # Advisory: renders the merge base and the PR head with one commit value, then prints the
 # head's tree digest and the difference by structure (`shadow_diff.py diff`, through dyff). It
-# fails nothing and no ruleset requires it. A human reads the printed diff before merging a
-# renderer or renderer-dependency change. renovate.json
-# disables automerge for the renderer's dependency closure, so a bump that moves output waits
-# for that read. On a draft the job skips at job level and takes no runner; the read happens
-# before merge, and `ready_for_review` starts the run that prints the diff.
+# starts only for a change to the locked dependencies, because each side renders here under its
+# own `uv.lock`. scripts/validate/render_diff_gates.py renders both sides under one environment,
+# so it prints the difference of any other change and none for a dependency bump. The job fails
+# nothing and no ruleset requires it. A human reads the printed diff before merging a bump of a
+# renderer dependency. renovate.json disables automerge for the renderer's dependency closure,
+# so a bump that moves output waits for that read. On a draft the job skips at job level and
+# takes no runner; the read happens before merge, and `ready_for_review` starts the run that
+# prints the diff.
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - scripts/renderer/**
-      - scripts/lib/**
       - uv.lock
       - pyproject.toml
 

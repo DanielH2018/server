@@ -92,7 +92,7 @@ def test_one_name_in_two_namespaces_or_one_tags_two_directories_is_clean():
 
 def test_no_two_render_targets_render_one_object(tmp_path):
     out = tmp_path / "out"
-    code = homelab_render.cluster(out, None, None, render=placeholder_renderer())
+    code = homelab_render.cluster(out, None, render=placeholder_renderer())
     assert code == RENDER_OK
     # rglob, because a vendoring tag such as traefik-crds keeps its files under upstream/.
     directories = {
