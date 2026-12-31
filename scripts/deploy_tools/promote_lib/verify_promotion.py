@@ -141,7 +141,7 @@ POLL_S = 30
 # inside GitHub's 6-hour job limit.
 #
 # DECIDED: a verification in flight is guarded by two checks rather than by joining `verify`
-# and `settle` to the `promote` concurrency group, because GitHub keeps one pending job per group
+# and `settle` to the `promote` concurrency group, because GitHub by default keeps one pending job per group
 # and a newer one would cancel a `settle` with its hold unwritten.
 IN_FLIGHT_WAIT_S = 350 * 60
 IN_FLIGHT_POLL_S = 30

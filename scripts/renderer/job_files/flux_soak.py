@@ -24,7 +24,8 @@ notification-controller posts as `flux/soak`. In order, it:
    origin key, which a source-controller rollout leaves. In every step, API server and
    Prometheus reads retry a 429, a 5xx, a dropped or cut-off answer, a timeout or a temporary
    DNS failure until a deadline; any other 4xx fails;
-4. waits W past the latest first Ready among the pods R created, then fails on a restart after
+4. waits W past the later of two times, the latest first Ready among the pods R created and the
+   latest Ready among the Kustomizations R changed directly, then fails on a restart after
    a pod's first Ready, on a pod it cannot map or order, and on a critical or `verify="true"`
    alert activated after T0. A pod with no series of its own whose workload maps to a service
    outside the scope is printed as advisory instead. A restart counts for a container or a native sidecar (an
@@ -37,7 +38,8 @@ notification-controller posts as `flux/soak`. In order, it:
 A pass that judged a service names the judged services, then prints one `event=deploy` logfmt
 line naming them, the deploy annotation. A pass that judged none prints no such line. A failure
 prints that line with `result=fail` and `duration_s`, writes
-`failed-services: <service>,...` to the termination message and exits 1. Every read is
+`failed-services: <service>,...` to the termination message and exits 1. A soak that ends
+because `homelab` left R exits 1 too, and prints no such line, because R did not fail. Every read is
 `soak_reads.py`'s, whose connections go through `flux_job_connect.open_url`, which the Job
 census requires.
 
@@ -71,7 +73,14 @@ from soak_pods import (
     sidecar_names,
 )
 from soak_prior import failing_before, prior_loop
-from soak_reads import Reads, SoakError, TransientError, live_reads, parse_time
+from soak_reads import (
+    Reads,
+    SoakError,
+    SupersededError,
+    TransientError,
+    live_reads,
+    parse_time,
+)
 from soak_stores import FLUX_NAMESPACE, first_store, stored_after, stores
 from tag_kinds import split_kind  # pyright: ignore[reportMissingImports]
 
@@ -203,13 +212,18 @@ def _true(obj: Mapping, kind: str) -> bool:
 
 
 def anchor(source: Mapping, revision: str) -> Artifact:
-    """`source`'s artifact once it names R; TransientError while it names none, else SoakError."""
+    """`source`'s artifact once it names R.
+
+    Raises:
+        TransientError: it names no revision yet.
+        SupersededError: it names another one.
+    """
     artifact = (source.get("status") or {}).get("artifact") or {}
     named = (artifact.get("metadata") or {}).get(ORIGIN_KEY)
     if named is None:
         raise TransientError(f"OCIRepository {SOURCE}'s artifact names no origin")
     if named != origin(revision):
-        raise SoakError(
+        raise SupersededError(
             f"OCIRepository {SOURCE} holds {named!r}, not {origin(revision)}; "
             "an operator reset or a newer promotion moved it"
         )
@@ -324,18 +338,32 @@ def bound_t0(reads: Reads, inputs: Inputs, artifact: Artifact) -> float:
     return min([*stamps, *(at for at in found if at is not None)])
 
 
+def last_applied(kustomizations: list, names: Iterable[str]) -> list[float]:
+    """When each of `names` last turned Ready, less those that report no time."""
+    wanted = set(names)
+    stamps = [
+        parse_conditions(k).get("Ready", NO_CONDITION).last_transition
+        for k in kustomizations
+        if k["metadata"]["name"] in wanted
+    ]
+    return [parse_time(stamp) for stamp in stamps if stamp]
+
+
 def await_ready(
     reads: Reads,
     inputs: Inputs,
     digests: tuple,
     deadline: float,
     failing: Callable[[Collection[str]], frozenset[str]],
-) -> tuple[Scope, list[str]]:
+) -> tuple[Scope, list[str], list[float]]:
     """The settled scope, once it and the root all read Ready at R, less the excused names.
 
     The second value lists the excused: each dependent that does not read Ready at R and was
     failing before R. `promote.py verify` excuses a dependent by its status on `prod`'s commit
     alone, so this rule is the stricter one. Neither excuses a name whose own footprint R moved.
+
+    The third value holds `last_applied` for each name R changed directly. A dependent is left
+    out, because R changed nothing in it that an alert could report.
 
     `digests.json` keys no reserved-suffix name, so the live list decides those. It holds a
     name R removes until the root prunes it and lacks a name R adds until the root applies
@@ -363,7 +391,8 @@ def await_ready(
             excused = [name for name in left if name in prior]
             left = [name for name in left if name not in prior]
         if not left:
-            return scope, excused
+            direct = scope.kustomizations - scope.dependents
+            return scope, excused, last_applied(kustomizations, direct)
         if reads.clock() >= deadline:
             raise SoakError(
                 f"Kustomizations not Ready at R by the deadline: {', '.join(left)}"
@@ -684,8 +713,9 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
         )
 
     verdict = Verdict()
+    applied: list[float] = []
     if scope.services:
-        scope, excused = await_ready(reads, inputs, digests, deadline, failing)
+        scope, excused, applied = await_ready(reads, inputs, digests, deadline, failing)
         verdict.advisories.update(
             (f"Kustomization {name} is not Ready, and was failing before R", None)
             for name in excused
@@ -706,7 +736,7 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
     readies = [
         since for key in judged if (since := _ready_since(first[key].pod)) is not None
     ]
-    ready = max(readies, default=t0)
+    ready = max([t0, *applied, *readies])
     until = ready + SCRAPE_AND_EVAL_SECONDS
     if until > reads.clock():
         reads.sleep(until - reads.clock())
@@ -768,8 +798,9 @@ def main(argv: list[str] | None = None, reads: Reads | None = None) -> int:
     except SoakError as err:
         print(f"soak: {err}", file=sys.stderr)
         args.termination_log.write_text(f"error: {err}\n")
-        took = time.monotonic() - started
-        print(deploy_event("flux", inputs.revision, "fail", duration_s=took))
+        if not isinstance(err, SupersededError):
+            took = time.monotonic() - started
+            print(deploy_event("flux", inputs.revision, "fail", duration_s=took))
         return 1
     for advisory in verdict.advisories:
         print(f"soak: advisory: {advisory}", file=sys.stderr)

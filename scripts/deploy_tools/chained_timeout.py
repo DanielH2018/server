@@ -22,7 +22,7 @@ ROOT_TIMEOUT_S = 5 * 60
 ROOT_RETRY_S = 60
 # kustomize-controller's `--requeue-dependency`: each `dependsOn` hop costs up to one interval.
 # test_chained_timeout.py fails a drift from the flag the flux role renders.
-REQUEUE_DEPENDENCY_S = 10
+REQUEUE_DEPENDENCY_S = 5
 # Workers kustomize-controller reconciles at once; a changed set larger than this queues in rounds.
 # tests/k8s/workloads/test_flux_role.py fails a drift from `k8s_rollout_batch_width` plus one.
 CONCURRENT = 5
