@@ -7,7 +7,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=lidarr` gates the rollout
-- **Images:** `ghcr.io/danielh2018/lidarr` (built here), `alpine` (`k8s_alpine_image`),
+- **Images:** `lscr.io/linuxserver/lidarr` (`lidarr_k8s_image`), `alpine` (`k8s_alpine_image`),
   `ghcr.io/onedr0p/exportarr` (`k8s_exportarr_image`)
 - **Route:** `lidarr.<domain>` · `lidarr.local.<domain>`, Authelia one_factor
 - **Claims:** `lidarr-config` (no backup (listed in k3s_longhorn_nobackup_volumes)),
@@ -16,7 +16,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 
 - **The Lidarr pin is the v4 develop channel, and its bumps are never automerged.** The
   operator chose the pre-release to get the case-insensitive blocklist info-hash match
-  (`k8s/roles/lidarr/templates/Dockerfile.j2:DECIDED: Lidarr runs the v4 develop channel`).
+  (`k8s/roles/lidarr/defaults/main.yml:DECIDED: Lidarr runs the v4 develop channel`).
   LinuxServer publishes it as `develop-4.0.0.N-lsNN`. A renovate.json rule matches only that
   channel and major, so a 3.x stable or nightly tag is never offered, and a bump waits for a
   tick on the dependency dashboard. Lidarr cannot move from develop, nightly or the plugins
@@ -75,11 +75,11 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
 ## Edit the manifest through the shared arr shape and the settings in `defaults/main.yml`
 
 - Manifest: `k8s/roles/lidarr/builder.py`. Its Deployment is one call to
-  `scripts/renderer/builders/servarr.py:deployment`, the shape radarr and sonarr
+  `scripts/renderer/builders/servarr.py:deployment`, the shape radarr, sonarr and prowlarr
   render from too.
-- The root filesystem is read-only. The `music/` tree on `media-data` is owned by the
-  estate uid with mode 2755, so `templates/Dockerfile.j2` sets abc's uid to the estate's at
-  build time. `k8s/roles/sonarr/CLAUDE.md` has the detail.
+- The pod starts Lidarr directly, on a read-only root. The `music/` tree on `media-data` is
+  owned by the estate uid with mode 2755, so Lidarr runs as that uid.
+  `k8s/roles/sonarr/CLAUDE.md` has the detail.
 - **Lidarr shows no login form to a LAN client, so Authelia is the login there.**
   `scripts/renderer/builders/servarr.py:login_env` has the settings and the reason.
   The public name still asks for Lidarr's login after Authelia.
@@ -87,8 +87,8 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   `scripts/renderer/builders/servarr.py:allowed_hosts_env` derives the list from the Service
   names and the routes, so a caller sends one of those as Host, never an IP. The rejection is
   logged only at debug level. The probes send `Host: localhost`, which Lidarr always admits.
-- The LSIO base pin is the Dockerfile's `FROM`. Renovate stance and resources:
-  `defaults/main.yml`. Log bounds: `scripts/renderer/builders/servarr.py:log_env`.
+- The image pin, the Renovate stance and the resources are in `defaults/main.yml`. Log bounds:
+  `scripts/renderer/builders/servarr.py:log_env`.
 
 ## The seed Job owns the quality and release profiles, and Lidarr has no Opus tier by the operator's ruling
 

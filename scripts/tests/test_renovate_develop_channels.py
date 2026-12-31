@@ -9,11 +9,11 @@ Run: uv run pytest scripts/tests/test_renovate_develop_channels.py
 """
 
 import pytest
-from _renovate_rule_rows import Dep, Has, Row, k8s_base_image, moved, resolve, without
+from _renovate_rule_rows import Dep, Has, Row, k8s_image, moved, resolve, without
 from test_renovate_package_rules import pinned_tag, versioning_pattern
 
-SONARR = k8s_base_image("lscr.io/linuxserver/sonarr", "sonarr", tag="develop-5.")
-LIDARR = k8s_base_image("lscr.io/linuxserver/lidarr", "lidarr", tag="develop-4.")
+SONARR = k8s_image("lscr.io/linuxserver/sonarr", "sonarr", tag="develop-5.")
+LIDARR = k8s_image("lscr.io/linuxserver/lidarr", "lidarr", tag="develop-4.")
 RULES = {
     SONARR: "Sonarr runs the v5 beta",
     LIDARR: "Lidarr runs the v4 develop channel",

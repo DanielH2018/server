@@ -1,9 +1,5 @@
 ---
-# Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
-# content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
-image_builder_builds:
-  - image_builder_name: qbittorrent
-    image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
+qbittorrent_k8s_image: lscr.io/linuxserver/qbittorrent:5.3.2_v2.1.3-ls497@sha256:5f60c84225b8798b5e5d80773b5f9788858062ae925984be76718bea912f32a7
 
 qbittorrent_k8s_verify_egress_url: https://api.ipify.org
 
