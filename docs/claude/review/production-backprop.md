@@ -21,12 +21,16 @@ register does not read. This tool counts what recurs and files it.
 
 - A warning that cleared 5 or more times, or a critical that cleared 2 or more times
   (`EPISODE_BUDGET`).
-- A one-step episode does not count.
+- A one-step episode does not count, and neither does a warning that cleared within 15 minutes
+  (`WARNING_POSTS_AFTER_S`), because Alertmanager posts none that short.
 - A shadow alert is left out, because it pages nobody.
 - A log alert on a security event (`UNFILED_ALERTS`) is left out, because the register is public.
   Each one already posts when it fires.
 - An alert firing now is left out whole. A live incident belongs to the pager and the
   triage poller.
+
+Critical alerts are looked up first, then the alerts furthest over their budget, because a run
+looks up and files only a few.
 
 Each gap is attributed to the rule file that declares `alert: <Name>`.
 

@@ -32,9 +32,9 @@ def _ep(
     }
 
 
-def _cleared(name: str, n: int, **kw) -> list[Episode]:
+def _cleared(name: str, n: int, lasted: float = 1800, **kw) -> list[Episode]:
     return [
-        _ep(name, NOW - DAY * (i + 1), NOW - DAY * (i + 1) + 600, **kw)
+        _ep(name, NOW - DAY * (i + 1), NOW - DAY * (i + 1) + lasted, **kw)
         for i in range(n)
     ]
 
@@ -54,6 +54,23 @@ def test_one_step_blips_shadow_alerts_and_alerts_firing_now_are_left_out():
     shadow = _cleared("Shadowed", 6, shadow=True)
     live = [*_cleared("Live", 6), _ep("Live", NOW - 600, NOW - 30)]
     assert alert_signal.find_gaps(blips + shadow + live, NOW, STEP) == []
+
+
+def test_a_warning_too_short_to_post_does_not_count():
+    posts_after = alert_signal.WARNING_POSTS_AFTER_S
+    short = _cleared("Short", 6, lasted=posts_after - STEP)
+    posted = _cleared("Posted", 5, lasted=posts_after)
+    [gap] = alert_signal.find_gaps(short + posted, NOW, STEP)
+    assert gap.name == "Posted"
+
+
+def test_a_critical_comes_before_a_warning_further_over_its_budget():
+    episodes = [
+        *_cleared("Warns", 6),
+        *_cleared("Rings", 2, lasted=STEP, severity="critical"),
+    ]
+    gaps = alert_signal.find_gaps(episodes, NOW, STEP)
+    assert [g.name for g in gaps] == ["Rings", "Warns"]
 
 
 LOG_RULES = register.REPO / "k8s/roles/loki-homelab/files/rules/homelab-logs.yaml"
