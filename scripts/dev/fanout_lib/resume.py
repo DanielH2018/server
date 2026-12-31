@@ -62,7 +62,6 @@ from lib.exit_codes import (
     FANOUT_PLACE_NOTHING_PLACED,
     FANOUT_PLACE_OK,
 )
-from lib.inventory_lists import LANDING_HOST
 
 # A PR that conflicts a third time is changing files master keeps changing.
 MAX_RESUMES = 2
