@@ -140,8 +140,6 @@ git and no code in `/var/lib/claude/server`.
   widens it for the operator's group.
 - **A detached landing logs per user.** The log directory is `/tmp/homelab-landings-<user>`, so
   one user's directory never blocks the other's `land.sh --detach`.
-- **The Claude Code installer runs with `CLAUDE_INSTALL_ALLOW_SUDO=1`**, because the installer
-  refuses to run under a sudo guard otherwise.
 
 To take the commit hooks off the agent, run `prek uninstall` as `claude` in `~/server`. Taking
 the install out of `claude-agent-setup` does not remove the hook. A broken hook refuses every agent commit, and
