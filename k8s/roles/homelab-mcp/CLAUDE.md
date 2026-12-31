@@ -35,14 +35,15 @@ Serves the 15 `@mcp.tool()` functions in `files/app.py`, all read-only.
   pod logs a traceback
   (`k8s/roles/homelab-mcp/tests/test_tools_off_the_loop.py::test_a_malformed_backend_answer_tells_the_client_only_the_tool_name`).
 
-## A file the server imports goes in `script_configmap`, and an edit to one rolls the pod without a build
+## A module the server imports ships by its import, and an edit to one rolls the pod without a build
 
-- `k8s/roles/homelab-mcp/builder.py:script_configmap` carries `app.py`, `safe_reads.py`,
-  `k8s_reads.py`, `refusing_server.py` and `obs_api.py` verbatim into the `homelab-mcp-script`
-  ConfigMap the pod mounts at `/app`. Each is read unrendered, because they embed PromQL whose
-  `{{...}}` braces a Jinja render would eat. A module left out of it crashes the pod at import
-  (`tests/services/apps/test_python_servers_mount_their_code.py`). The image holds the base and
-  the pip packages alone.
+- `k8s/roles/homelab-mcp/builder.py:script_configmap` puts `app.py` and each module it imports in
+  the `homelab-mcp-script` ConfigMap, which the pod mounts at `/app`. `role_scripts` reads the list
+  from the imports, unrendered, because `app.py` embeds PromQL whose `{{...}}` braces a Jinja
+  render would eat. The image holds the base and the pip packages alone, so a new pip package goes
+  in `templates/Dockerfile.j2` and in the builder's `image_packages`. The render fails on an import
+  that neither holds
+  (`scripts/lib/tests/script_census/test_import_closure.py::test_an_import_that_would_not_ship_is_refused`).
 - **vault-mcp's image carries `files/safe_reads.py` too**, for `allowed_hosts_and_origins`,
   and `files/refusing_server.py` (`k8s/roles/vault-mcp/defaults/main.yml:image_builder_builds`).
   An edit to either rolls this pod and rebuilds vault-mcp's image.

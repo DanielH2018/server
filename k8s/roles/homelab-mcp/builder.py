@@ -1,7 +1,8 @@
 """homelab-mcp's manifests: its Deployment, its code, its read-only cluster identity and Service."""
 
+from lib.repo_paths import SCRIPTS
 from renderer.builders import edge, workload
-from renderer.builders.payload import repo_file, role_file
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 
 # DECIDED: keep this server although sessions on daniel-box use probe.py and kubectl instead
@@ -26,22 +27,21 @@ def _secret_env(key: str) -> Manifest:
 
 
 def script_configmap(ctx: Context) -> Manifest:
-    """The server's modules, which the pod mounts at /app over an image of packages alone.
+    """The server and each module it imports, which the pod mounts at /app.
 
-    Each file is read as it is: app.py embeds PromQL whose {{...}} braces Jinja would eat.
+    The image holds the packages alone. `obs_api` comes from `scripts/lib/`, so an edit there
+    rolls this pod too.
     """
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",
         "metadata": {"name": SCRIPT, "namespace": ctx["k8s_namespace"]},
-        "data": {
-            "app.py": role_file(ctx, "files/app.py"),
-            "safe_reads.py": role_file(ctx, "files/safe_reads.py"),
-            "k8s_reads.py": role_file(ctx, "files/k8s_reads.py"),
-            "refusing_server.py": role_file(ctx, "files/refusing_server.py"),
-            # Outside this role: an edit rolls this pod too.
-            "obs_api.py": repo_file(ctx, "scripts/lib/obs_api.py"),
-        },
+        "data": role_scripts(
+            ctx,
+            "files/app.py",
+            roots=(SCRIPTS / "lib",),
+            image_packages=("httpx", "mcp", "starlette", "uvicorn"),
+        ),
     }
 
 
