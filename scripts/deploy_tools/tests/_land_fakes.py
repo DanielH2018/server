@@ -150,6 +150,9 @@ class Fakes:
         ]
     )
     check_runs: Any = field(default_factory=list)
+    # The newest `promote` run on master, and the names of its failed steps.
+    promote_run: Any = field(default_factory=dict)
+    promote_failed_steps: Any = field(default_factory=list)
     completed_suites: Any = field(default_factory=list)
     # The contexts master's ruleset requires, as `failing_checks.find` reads them.
     required_contexts: Any = field(default_factory=list)
@@ -282,6 +285,8 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
                 raise runs
             return runs
         for route, answer in (
+            ("/workflows/promote.yml/runs?", f.promote_run),
+            ("/jobs?", f.promote_failed_steps),
             ("/check-runs?", f.check_runs),
             ("/check-suites?", f.completed_suites),
             ("/rules/branches/", f.required_contexts),

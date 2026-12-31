@@ -857,7 +857,8 @@ CI's own run. Its first job, `contexts`, works while CI runs and then waits up t
 the commit's green verdict (`scripts/deploy_tools/promote_lib/ci_contexts.py:ci_check`). Every job
 that pushes, signs or moves a tag needs that job, so a commit without green CI publishes nothing.
 A commit whose CI went red and then green on a re-run starts no promotion by itself: the next
-merge promotes it, or a dispatch does. The workflow publishes the commit as the OCI artifact
+merge promotes it, or a dispatch does. A landing of that commit ends `deferred` and prints the
+dispatch. The workflow publishes the commit as the OCI artifact
 `ghcr.io/danielh2018/homelab-manifests:sha-<commit>` and moves the tag `prod` to the newest
 published master commit. The `OCIRepository` `homelab` follows `prod`. While no
 `containers_list` entry was published, the bundle's root Kustomization is empty, so a

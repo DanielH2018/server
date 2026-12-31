@@ -871,6 +871,11 @@ Instead it reads the cluster every 30 seconds:
   owed and each host package the landing did not wait on, and the gate does not run. The
   suspend PR itself owes neither, so it keeps `nothing-to-deploy`. A PR that changes a host
   package and owes neither goes on to the host wait, and its verdict comes from that wait.
+- **`deferred`, cause `promote-stopped`, exit 75.** The `promote` run of the merge commit stopped at its CI
+  wait, and the commit's CI has passed since: it was red and then green on a re-run, or it took
+  longer than the wait. Nothing promotes the commit until the next merge, so the verdict ends at
+  once and prints the `promote` dispatch for it
+  (`scripts/deploy_tools/land_lib/stopped_promotion.py:stopped`). Dispatch it, then re-run.
 - **`deferred`, cause `promote-timeout`, exit 75.** No promotion covered the merge commit
   within twice the promote timeout (83 minutes,
   `scripts/deploy_tools/promote_lib/wait.py:LAND_WAIT_TIMEOUT_S`), or within twice

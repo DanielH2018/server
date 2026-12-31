@@ -16,6 +16,7 @@ landing's words:
 | settled | the landing goes on to the health gate | -- | -- |
 | deploy-failed | `deploy-failed` | `promote-held`, or `soak-failed` for R's `flux/soak` | 1 |
 | gave-up | `deferred` | `promote-timeout` | 75 |
+| not run, because the merge's promotion stopped before its CI passed | `deferred` | `promote-stopped` | 75 |
 | gave-up, no kubectl or kubeconfig | `deferred` | `gate-unreadable` | 75 |
 | suspended | `nothing-to-deploy`, or the next steps when a host package changed | -- | 0 |
 | suspended, with a plane or other hosts owed | `needs-manual-apply` | -- | 1 |
@@ -34,6 +35,8 @@ from collections.abc import Sequence
 from typing import assert_never
 
 
+from deploy_tools.await_ci import promote_command
+from deploy_tools.land_lib import stopped_promotion
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.transitions import KUSTOMIZATIONS
 from deploy_tools.land_lib.outcome import (
@@ -159,6 +162,16 @@ def wait_on_promotion(ln: Landing) -> None:
     """
     pr, sha = ln.opts.pr, ln.merge_sha
     named = f" ({','.join(ln.flux_tags)})" if ln.flux_tags else ""
+    if stopped_promotion.stopped(ln):
+        _print_what_else_it_owes(ln)
+        ln.ledger.cause = Cause.PROMOTE_STOPPED
+        ln.finish(
+            Verdict.DEFERRED,
+            75,
+            f"PR #{pr}, {sha} — its promotion stopped before the commit's CI passed, so "
+            f"nothing applies it until the next merge. Dispatch it with {promote_command(sha)}, "
+            "then re-run",
+        )
     say(f"waiting until a promotion covers {sha[:12]}{named}")
     # DECIDED: 2026-11-28, the operator's ruling on #10538. A landing whose changed set reads
     # `homelab` alone gives its slot up and waits on to its verdict, so the next landing takes
