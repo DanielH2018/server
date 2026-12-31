@@ -9,6 +9,7 @@ Run: uv run pytest hosts/lib/tests/package_builder/test_builder_component.py
 
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -182,10 +183,10 @@ def test_the_builder_runs_on_the_hosts_python_and_keeps_uv_for_the_render(packag
 
 
 # `-I -S` keeps PYTHONPATH, the working directory and every site-packages off the path, so only the
-# standard library and hosts/lib/ can answer an import.
+# standard library, hosts/lib/ and the working directory's lib/ can answer an import.
 IMPORT_PROBE = """
 import importlib, importlib.util, sys
-sys.path.insert(0, sys.argv[1])
+sys.path[:0] = [sys.argv[1], "."]
 for name in sys.argv[3:]:
     importlib.import_module(name)
 spec = importlib.util.spec_from_file_location("gh_quota", sys.argv[2])
@@ -214,6 +215,9 @@ def test_the_builders_modules_import_on_the_hosts_python_without_the_uv_environm
         if str(entry.get("lib", "")).endswith(".py")
     ]
     assert "host_package_builder" in modules
+    # The one module that `host-lib` installs under /usr/lib/homelab/lib/ and the builder imports.
+    (tmp_path / "lib").mkdir()
+    shutil.copy(REPO / "scripts/lib/json_types.py", tmp_path / "lib")
     done = subprocess.run(
         [
             "/usr/bin/python3",
