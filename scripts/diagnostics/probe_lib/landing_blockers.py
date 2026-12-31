@@ -58,6 +58,7 @@ import time
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from diagnostics.probe_lib.cli_parser import Subcommand, flag
@@ -216,7 +217,9 @@ def collect(
     get_text: Callable[[str], str] = _get_text,
     promote: PromoteReads | None = None,
 ) -> dict:
-    """Read every source once. A source that fails is named in `errors`, its field `null`.
+    """Read every source once, all at the same time.
+
+    A source that fails is named in `errors`, its field `null`.
 
     Args:
         get_json: GETs one deploy-ui API path and parses it.
@@ -244,12 +247,17 @@ def collect(
         "turn": None,
     }
 
-    def attempt(name: str, fn: Callable[[], None]) -> None:
+    def attempt(source: tuple[str, Callable[[], None]]) -> str | None:
+        name, read = source
         # One failed source must not hide the others.
         try:
-            fn()
+            read()
         except Exception as exc:
-            snap["errors"].append(f"{name}: {type(exc).__name__}: {exc}")
+            return f"{name}: {type(exc).__name__}: {exc}"
+        return None
+
+    # Each reader writes keys of `snap` that no other one writes.
+    sources: list[tuple[str, Callable[[], None]]] = []
 
     def read_ci() -> None:
         runs = json.loads(
@@ -329,25 +337,29 @@ def collect(
                 # Absent, as opposed to unread: no verified promotion has seeded it yet.
                 snap["promote"][name] = {"commit": "", "digest": ""}
 
-            attempt(name, read)
+            sources.append((name, read))
         read_objects = promote.suspended
         if read_objects is not None:
 
             def read_suspended() -> None:
                 snap["promote"]["suspended"] = read_objects()
 
-            attempt("suspended", read_suspended)
+            sources.append(("suspended", read_suspended))
         read_annotated = promote.reconcile_disabled
         if read_annotated is not None:
 
             def read_reconcile_disabled() -> None:
                 snap["promote"]["reconcile_disabled"] = read_annotated()
 
-            attempt("reconcile_disabled", read_reconcile_disabled)
-    attempt("ci", read_ci)
-    attempt("runs", read_runs)
-    attempt("last_verdict", read_last_verdict)
-    attempt("sessions", read_sessions)
+            sources.append(("reconcile_disabled", read_reconcile_disabled))
+    sources += [
+        ("ci", read_ci),
+        ("runs", read_runs),
+        ("last_verdict", read_last_verdict),
+        ("sessions", read_sessions),
+    ]
+    with ThreadPoolExecutor(len(sources)) as pool:
+        snap["errors"] = [error for error in pool.map(attempt, sources) if error]
     snap["blockers"] = blockers(snap)
     return snap
 

@@ -12,11 +12,9 @@ Read-only homelab diagnostics, allow-listed (no prompt). It resolves a k3s workl
 Service ClusterIP through `kubectl`. Prefer it over curling a hand-copied IP, which goes stale
 when a Service is recreated.
 
-To see every subcommand with a one-line description, run
-`uv run python scripts/diagnostics/probe.py --list`. The list comes from the `REGISTRY` in
-`scripts/diagnostics/probe_lib/subcommands.py`, built on the shared `scripts/lib/cli_registry.py`
-(monitor-bridge's check registry,
-in that role's `files/registry.py`, uses the same shape).
+To see how to type each subcommand and what it answers, run
+`uv run python scripts/diagnostics/probe.py --list`
+(`scripts/diagnostics/probe_lib/subcommands.py:list_lines`).
 
 Each subcommand declares itself once, as a `scripts/diagnostics/probe_lib/cli_parser.py:Subcommand`
 in the `probe_lib` module that backs it. The declaration holds the name, the `--list` summary,
