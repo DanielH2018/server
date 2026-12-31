@@ -140,6 +140,7 @@ merges it outside `land.sh`, runs `land.sh --regate <pr>` for it, then clears th
    kubectl -n longhorn-system get instancemanagers.longhorn.io \
      -o custom-columns=NAME:.metadata.name,NODE:.spec.nodeID,IMAGE:.spec.image
    ```
+
 5. **Verify** before declaring the hop done: every volume healthy, the StorageClass still carries no
    `numberOfReplicas`, and `default-replica-count` still reads its expected value.
 

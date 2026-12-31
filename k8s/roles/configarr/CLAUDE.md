@@ -34,11 +34,12 @@ profiles the retired `recyclarr` role synced, plus Sonarr's "Anime" profile
 
 - Unit tests: `uv run pytest k8s/roles/configarr/tests`.
 
-## Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages the Anime profile's formats and shape and every Sonarr profile's sizes
+## Scope: Configarr owns every custom format in Sonarr, the Anime profile's shape and every Sonarr profile's sizes
 
-`delete_unmanaged_custom_formats` is **OFF** everywhere
-(`k8s/roles/configarr/templates/config/config.yml.j2`): Configarr never deletes a CF it did
-not create.
+`delete_unmanaged_custom_formats` is **on for Sonarr and off for Radarr**
+(`k8s/roles/configarr/templates/config/config.yml.j2`). In Sonarr, the next sync deletes every CF
+the config does not name, one made by hand included (operator, 2026-12-31). So a row removed from
+the config is also removed from Sonarr. In Radarr, Configarr never deletes a CF.
 
 - **Sonarr `WEB-1080p` profile** — guide-backed, via recyclarr `include:` templates
   (`sonarr-v4-quality-profile-web-1080p` / `sonarr-v4-custom-formats-web-1080p`).
@@ -68,11 +69,11 @@ not create.
 
 - **Sonarr `Anime` profile** — the operator's own scheme, all of it in git. Its hand-made
   `Anime Profile N_N_N` custom formats are the `configarr_k8s_anime_formats` table, one row per
-  format with its title pattern and score. An edit to one in Sonarr reverts on the next sync, so
+  format with its title patterns and score. An edit to one in Sonarr reverts on the next sync, so
   edit the table. Configarr also manages the profile's size limits, as above, its qualities and
   upgrade settings, below, and five more local CFs and their scores:
   `Fake/Mislabeled Remux Groups` (-10000, rejected because the profile's `minFormatScore` is
-  0), `Raw TV Recordings` (-10000, rejected the same way), `Trusted Anime Groups` (+200),
+  0), `Raw TV Recordings` (-10000, rejected the same way), `Trusted Anime Groups` (+4000),
   `Anime English-Sub Groups` (+300) and `Anime Multi-Sub / Dual-Audio (title)` (+100).
   `k8s/roles/configarr/docs/configarr-anime-profile.md` has the match and effect of each.
 
@@ -85,8 +86,8 @@ not create.
   allowed qualities, their order and groups, the `Bluray-1080p Remux` cutoff and the
   `cutoffFormatScore` of 300. A UI edit to the order, the groups, the cutoff or the cutoff
   score reverts on the next sync, so edit the template instead. The entry sets
-  `reset_unmatched_scores: enabled: false`, so a score set in Sonarr on a format this config does
-  not name survives
+  `reset_unmatched_scores: enabled: false`, so a sync leaves the score of a format this config
+  does not score there
   (`k8s/roles/configarr/tests/test_configarr_gate.py::test_the_anime_floor_rejects_a_negative_score_and_a_hand_set_score_survives`).
 
   **Configarr never writes an `allowed` flag on its own.** It rewrites the profile's items

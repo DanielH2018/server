@@ -43,19 +43,6 @@ k8s_claims:
     storage_class: "{{ sonarr_k8s_storage_class }}"
     size: "{{ sonarr_k8s_size }}"
 
-# The air-date Release Profile (k8s/roles/sonarr/builder.py:verify)
-# The profile's name, which the seed Job finds it by.
-sonarr_k8s_air_date_profile_name: Reject early releases
-# Hours, negative: a release published up to 24 hours before its episode airs still passes.
-# A stricter window also rejects real releases whose TVDB air date is a later broadcast.
-sonarr_k8s_air_date_grace_hours: -24
-# Series carrying one of these Sonarr tags are exempt. A tag named here must already exist.
-sonarr_k8s_air_date_excluded_tags: []
-# Series of these Sonarr series types (standard, daily, anime) are exempt. The seed creates a tag
-# named after each type and an Auto Tagging rule that adds it to every series of that type.
-# TVDB air dates for anime are off by up to a week, so the rule would reject real anime releases.
-sonarr_k8s_air_date_excluded_series_types: [anime]
-
 render_secrets:
   # Sonarr's own API key: sonarr offers no scoped read-only key.
   - name: sonarr-exportarr

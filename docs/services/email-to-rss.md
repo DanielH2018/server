@@ -57,10 +57,10 @@ managed in Cloudflare DNS.
    `npx wrangler kv namespace create EMAIL_STORAGE`
    `npx wrangler kv namespace create EMAIL_STORAGE --preview`
 5. Copy wrangler-example.toml to wrangler.toml and fill in:
-   - compatibility_date: today's date (YYYY-MM-DD)
-   - KV namespace IDs from step 4
-   - DOMAIN: daniel-hunter.com
-   - routes: email-rss.daniel-hunter.com (subdomain required — root domain has existing A records)
+    - compatibility_date: today's date (YYYY-MM-DD)
+    - KV namespace IDs from step 4
+    - DOMAIN: daniel-hunter.com
+    - routes: email-rss.daniel-hunter.com (subdomain required — root domain has existing A records)
 6. Set admin password: `npx wrangler secret put ADMIN_PASSWORD --env production` (confirm worker
    creation when prompted)
 7. Deploy: `npm run deploy`. Every later deploy runs from the fork's CI.

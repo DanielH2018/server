@@ -50,6 +50,13 @@ def test_a_present_device_and_a_library_at_the_right_depth_pass(tmp_path, capsys
     assert "e01.mkv" in out
 
 
+def test_a_library_with_no_file_left_passes(tmp_path, capsys):
+    data = _library(tmp_path)
+    (data / "tv" / "Show" / "Season 01" / "e01.mkv").unlink()
+    assert _main(_env(tmp_path, data=data)) == 0
+    assert "no .mkv file under" in capsys.readouterr().out
+
+
 def test_a_missing_render_node_fails_the_job(tmp_path, capsys):
     assert _main(_env(tmp_path, device=tmp_path / "absent")) == 1
     assert "cannot open the render node" in capsys.readouterr().err

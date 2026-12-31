@@ -58,8 +58,8 @@ def test_a_failing_soak_prints_a_fail_annotation_and_no_pass_line(
 # Open question 19: the run-time wait.
 
 
-def test_a_reset_that_moves_homelab_off_r_ends_the_wait_within_one_poll(
-    world, tmp_path
+def test_a_reset_that_moves_homelab_off_r_ends_the_wait_with_no_deploy_annotation(
+    world, tmp_path, capsys
 ):
     # The Kustomizations apply last-good, so none names R.
     world.kustomizations[0] = kustomization("authelia", revision=OTHER)
@@ -68,6 +68,7 @@ def test_a_reset_that_moves_homelab_off_r_ends_the_wait_within_one_poll(
     assert code == 1
     assert "master@sha1:" + R in message
     assert len(world.sleeps) == 1
+    assert "event=deploy" not in capsys.readouterr().out
 
 
 def test_a_source_controller_restart_during_the_wait_is_waited_out(world, tmp_path):

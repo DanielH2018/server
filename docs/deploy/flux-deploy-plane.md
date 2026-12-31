@@ -138,7 +138,7 @@ Kustomization outside that set, the reconcile is an apply that changes nothing.
 
 **Dependency requeues add more reconcile attempts than the applies do.** When `prod` moves,
 a Kustomization whose dependency has not yet applied the new revision reads
-`DependencyNotReady`. It requeues every 10 seconds, the `--requeue-dependency` the flux role
+`DependencyNotReady`. It requeues every 5 seconds, the `--requeue-dependency` the flux role
 sets, until the dependency is Ready (*The timeout follows the chain*). Each attempt patches the
 Kustomization's status, but it builds nothing and applies nothing. The deepest chain ends
 requeue most, and a Kustomization with no `dependsOn` never requeues. The requeues are
@@ -842,6 +842,7 @@ k3s admin kubeconfig. To stop one service now:
     ```
 
     For a StatefulSet, scale `statefulset/<app>`. The suspend keeps Flux from scaling it back.
+
 4. To bring it back, first follow break-glass's *Before you clear `DEPLOY_HOLD` or resume a
    suspended tag* (`docs/recovery/break-glass.md`). The resume is step 2's command with `false`.
 
@@ -1117,7 +1118,7 @@ to three more times, 10 seconds apart, because no run deletes `prod` and GHCR ha
 for a `prod` that exists. A `prod` still absent after those reads fails the job, and `tag`
 moves nothing. `scripts/deploy_tools/tests/promote/test_promote_settle.py` runs the step.
 
-`verify` and `settle` join no concurrency group: GitHub keeps one pending job per group and a
+`verify` and `settle` join no concurrency group: GitHub keeps one pending job per group by default and a
 newer one cancels it, so a pending `settle` could be dropped with its hold unwritten. Without
 the two checks, a second run could move `prod` past a T that `verify` still waits on, Flux
 would never post T's statuses, and the timeout would write a false hold. A run that never
@@ -1162,7 +1163,9 @@ next run names the state again. A read that finds `prod` absent counts as a fail
 `reconcile` does not run and writes no hold that would invite a reset. `decide`'s reason keeps the two operator-only commands for
 a `reconcile` that keeps failing.
 
-**Clearing a hold** is the operator's decision: set `DEPLOY_HOLD` back to `none` (*Publishing
+### Clearing a hold
+
+Clearing a hold is the operator's decision: set `DEPLOY_HOLD` back to `none` (*Publishing
 and promotion*), then dispatch `promote` with `-f sha=<master tip>`. An agent may run the clear
 once the operator approves its permission prompt. `decide` promotes the newest
 eligible commit, a fix that merged after the failed commit included. With no newer commit it
@@ -1349,7 +1352,7 @@ only after its dependencies finish, so the wait sums five terms:
   name. A changed name on the path counts its own `timeout`. An unchanged ancestor counts no
   `timeout`: Flux still waits for it to reconcile T, but its apply changes nothing, and a
   healthy one passes its health check at once. Each edge on the path counts one
-  `--requeue-dependency` interval, 10 seconds. A Kustomization whose dependency is
+  `--requeue-dependency` interval, 5 seconds. A Kustomization whose dependency is
   not Ready requeues after that interval and no sooner. The walk covers every Kustomization in
   the bundle, so `cluster-vars` counts whenever it sits on the path.
 - **The queueing term.** The smaller of two bounds on when the last changed name, dependents
@@ -1452,7 +1455,7 @@ it. One of two jobs runs it, depending on whether the commit needs an image buil
 
 1. `contexts` renders the image contexts, and `promote.py known-digests` reads the image digests
    out of the newest published bundle that cosign verifies. When that bundle lacks an image and
-   an earlier run has not published, it reads again for up to 3 minutes
+   an earlier run has not published, it reads again for up to 5 minutes
    (`scripts/deploy_tools/promote_lib/known_digests.py:known_digests`), so two merges close
    together build the image once. When the record holds every image and GHCR serves each digest
    (`scripts/deploy_tools/ci_images.py:reuse`), `contexts` runs the action itself. `images` and
@@ -1941,7 +1944,7 @@ to `cluster/<tag>/` renames the Job and Flux runs it again before the change app
 - **The snapshot name** is `autodeploy-<tag>-<digest8>-<claim>-<token>`, the shape
   `volume-snapshot` writes. `<claim>` drops a leading `<tag>-`, and `<token>` is the UTC time
   the Job's pod starts. `volume-revert` reads these snapshots with
-  `volume_revert_sha=<digest8>`. The render fails when the longest name could pass 63 bytes,
+  `--sha <digest8>`. The render fails when the longest name could pass 63 bytes,
   and the Job checks again before it creates anything.
 - **The same version keeps its snapshot.** When a volume's newest `autodeploy-<tag>-` snapshot is
   ready and carries this `digest8`, the Job keeps it, and creates and prunes nothing for that
@@ -2001,9 +2004,12 @@ from. The Job's exit is the `flux/soak` status.
   changes on every commit. `digests.json` records `soak` over a render at an all-zero SHA, so a
   docs-only commit still has an empty changed set. `homelab_render.py cluster --revision`
   names R, and defaults to the checkout's `HEAD`, which the publish job pins.
-- **W.** The Job first waits W, 90 s past the last Ready pod, whatever R changes. That is one
-  60 s scrape and two 15 s rule evaluations, so a fault present at the last Ready is a pending
-  alert when W ends. The operator chose it on 2026-12-25
+- **W.** The Job first waits W, 90 s past the last Ready, whatever R changes. The last Ready is
+  the later of two times: when the last pod R created became Ready, and when the last
+  Kustomization R changed directly became Ready. The second covers a change that restarts no
+  pod, such as an alert rule or a NetworkPolicy. A Kustomization in the set through its
+  `dependsOn` chain alone does not count. W is one 60 s scrape and two 15 s rule evaluations,
+  so a fault present at the last Ready is a pending alert when W ends. The operator chose it on 2026-12-25
   (`flux_soak.py:SCRAPE_AND_EVAL_SECONDS`, `DECIDED:`). They accepted the cost: a fault that
   starts after W pages but does not undo the deploy.
 - **Past W.** When W ends, the Job judges the pods and reads the alerts that can fail it. With
@@ -2013,8 +2019,7 @@ from. The Job's exit is the `flux/soak` status.
   each published tag to the longest `for:` among the critical or `verify="true"` rules under
   `k8s/roles/observability/files/rules/` that can fire for it, and to the namespaces its tag
   renders into. A rule with no static `service` label counts for every tag. The Job stops
-  waiting at the longest entry among the changed tags plus 90 s, counted from the last Ready
-  pod. That is at least 210 s, because `IngressProbeFailedCritical` counts for every tag at
+  waiting at the longest entry among the changed tags plus 90 s, counted from the last Ready. That is at least 210 s, because `IngressProbeFailedCritical` counts for every tag at
   `for: 2m`. An alert pending when W ends moves that limit to the end of its own hold
   (`flux_soak.py:wait_limit`). An alert still pending at the limit does not fail R. The operator
   chose this rule on 2026-12-24 (`flux_soak.py:next_pause`, `DECIDED:`).
@@ -2043,6 +2048,7 @@ from. The Job's exit is the `flux/soak` status.
   (*Verification*).
 
   Three faults that look older than R still fail it:
+
     - **A fault that starts between T0 and the workload's own rollout.** R may have caused it
       through a dependency that it changed first.
     - **A Kustomization whose own footprint R moved and that never reads Ready at R.** The Job
@@ -2051,6 +2057,7 @@ from. The Job's exit is the `flux/soak` status.
     - **A dependent that began failing under a revision that never passed.** `verify` may excuse
       it, because it reads only the status on `prod`'s commit. The soak fails R, because a pass
       would move `last-good` onto a failure that no soak has cleared.
+
 - **Its timeout.** The Job starts beside the tags, so its wait for them to read Ready at R,
   `--wait-seconds`, is `chained_timeout.promote_timeout` over the bundle's other
   Kustomizations with every one counted as changed. The render cannot know which ones R

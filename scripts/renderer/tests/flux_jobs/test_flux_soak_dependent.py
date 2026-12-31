@@ -40,6 +40,14 @@ def test_a_dependent_failing_before_r_is_reported_and_not_waited_for(
     assert world.now - started <= flux_soak.SCRAPE_AND_EVAL_SECONDS
 
 
+def test_a_dependent_that_turns_ready_late_does_not_lengthen_w(world, tmp_path):
+    world.kustomizations[1] = kustomization(
+        DEPENDENT, depends=["authelia"], since=T0 + 90
+    )
+    assert run(world, tmp_path) == (0, "")
+    assert world.now == T0 + 60 + flux_soak.SCRAPE_AND_EVAL_SECONDS
+
+
 def _was_ready(world):
     world.readiness[DEPENDENT].insert(2, (T0 - SCRAPE, "True"))
 

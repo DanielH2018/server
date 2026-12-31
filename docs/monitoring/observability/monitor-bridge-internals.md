@@ -152,16 +152,16 @@ member. This table is generated from that column.
    the check pages and a person decides. Store it with `secret.py set`, then smoke-test with
    `--once`: the unit tests mock the payload, so only the live run proves Cloudflare accepts the query
    and the token's scope. The check also reads the existing `r2_account_id` and `r2_bucket`.
-   - **Break-glass stop:** a hard stop is a manual step, never routine. Revoke the key under
-     R2 → Manage R2 API Tokens, and restore the path by re-minting it and updating
-     `r2_access_key_id` and `r2_secret_access_key`. A token that could revoke R2 access would park a
-     more privileged standing credential in the cluster, and its firing would break the backup path
-     it guards.
-   - **Lifecycle rule:** the bucket's 7-day `AbortIncompleteMultipartUpload` rule is set by hand,
-     because it needs the S3 API or Wrangler and the stdlib-only bridge has neither:
-     `npx wrangler r2 bucket lifecycle add <bucket> --name abort-mpu --abort-multipart-days 7`,
-     or dashboard → R2 → the bucket → Settings → Object Lifecycle Rules. The uploads arm notices it
-     missing.
+    - **Break-glass stop:** a hard stop is a manual step, never routine. Revoke the key under
+      R2 → Manage R2 API Tokens, and restore the path by re-minting it and updating
+      `r2_access_key_id` and `r2_secret_access_key`. A token that could revoke R2 access would park a
+      more privileged standing credential in the cluster, and its firing would break the backup path
+      it guards.
+    - **Lifecycle rule:** the bucket's 7-day `AbortIncompleteMultipartUpload` rule is set by hand,
+      because it needs the S3 API or Wrangler and the stdlib-only bridge has neither:
+      `npx wrangler r2 bucket lifecycle add <bucket> --name abort-mpu --abort-multipart-days 7`,
+      or dashboard → R2 → the bucket → Settings → Object Lifecycle Rules. The uploads arm notices it
+      missing.
 4. `monitor_bridge_ha_token`: an HA Long-Lived Access Token (Profile → Security), tier `assisted`.
    Mint it as an admin user: the `ha_trusted_proxies` row sends the admin-only `http/config` websocket
    command, and a non-admin token reads as down.
