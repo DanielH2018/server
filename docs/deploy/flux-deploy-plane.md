@@ -842,6 +842,7 @@ k3s admin kubeconfig. To stop one service now:
     ```
 
     For a StatefulSet, scale `statefulset/<app>`. The suspend keeps Flux from scaling it back.
+
 4. To bring it back, first follow break-glass's *Before you clear `DEPLOY_HOLD` or resume a
    suspended tag* (`docs/recovery/break-glass.md`). The resume is step 2's command with `false`.
 
@@ -1117,7 +1118,7 @@ to three more times, 10 seconds apart, because no run deletes `prod` and GHCR ha
 for a `prod` that exists. A `prod` still absent after those reads fails the job, and `tag`
 moves nothing. `scripts/deploy_tools/tests/promote/test_promote_settle.py` runs the step.
 
-`verify` and `settle` join no concurrency group: GitHub keeps one pending job per group and a
+`verify` and `settle` join no concurrency group: GitHub keeps one pending job per group by default and a
 newer one cancels it, so a pending `settle` could be dropped with its hold unwritten. Without
 the two checks, a second run could move `prod` past a T that `verify` still waits on, Flux
 would never post T's statuses, and the timeout would write a false hold. A run that never
@@ -1162,7 +1163,9 @@ next run names the state again. A read that finds `prod` absent counts as a fail
 `reconcile` does not run and writes no hold that would invite a reset. `decide`'s reason keeps the two operator-only commands for
 a `reconcile` that keeps failing.
 
-**Clearing a hold** is the operator's decision: set `DEPLOY_HOLD` back to `none` (*Publishing
+### Clearing a hold
+
+Clearing a hold is the operator's decision: set `DEPLOY_HOLD` back to `none` (*Publishing
 and promotion*), then dispatch `promote` with `-f sha=<master tip>`. An agent may run the clear
 once the operator approves its permission prompt. `decide` promotes the newest
 eligible commit, a fix that merged after the failed commit included. With no newer commit it
@@ -1452,7 +1455,7 @@ it. One of two jobs runs it, depending on whether the commit needs an image buil
 
 1. `contexts` renders the image contexts, and `promote.py known-digests` reads the image digests
    out of the newest published bundle that cosign verifies. When that bundle lacks an image and
-   an earlier run has not published, it reads again for up to 3 minutes
+   an earlier run has not published, it reads again for up to 5 minutes
    (`scripts/deploy_tools/promote_lib/known_digests.py:known_digests`), so two merges close
    together build the image once. When the record holds every image and GHCR serves each digest
    (`scripts/deploy_tools/ci_images.py:reuse`), `contexts` runs the action itself. `images` and
@@ -2045,6 +2048,7 @@ from. The Job's exit is the `flux/soak` status.
   (*Verification*).
 
   Three faults that look older than R still fail it:
+
     - **A fault that starts between T0 and the workload's own rollout.** R may have caused it
       through a dependency that it changed first.
     - **A Kustomization whose own footprint R moved and that never reads Ready at R.** The Job
@@ -2053,6 +2057,7 @@ from. The Job's exit is the `flux/soak` status.
     - **A dependent that began failing under a revision that never passed.** `verify` may excuse
       it, because it reads only the status on `prod`'s commit. The soak fails R, because a pass
       would move `last-good` onto a failure that no soak has cleared.
+
 - **Its timeout.** The Job starts beside the tags, so its wait for them to read Ready at R,
   `--wait-seconds`, is `chained_timeout.promote_timeout` over the bundle's other
   Kustomizations with every one counted as changed. The render cannot know which ones R

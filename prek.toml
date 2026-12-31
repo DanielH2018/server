@@ -396,10 +396,9 @@ files = '''(?x)^(
 # ratchet still fails on it -- and it writes unconditionally, never running the suite first, so
 # a failing ratchet cannot block its own repair.
 #
-# `static-ratchet-tests` sits after this hook, and CI's `pytest` job and `uv run pytest` run
-# after the commit, so by the time the ratchet reads the lists off disk this hook has already
-# rewritten them. Like a formatter, it exits non-zero when it rewrote a list, so the author
-# stages what it wrote.
+# `repo_guards.py` and CI's `pytest` job run after the commit, so by the time the ratchet reads
+# the lists off disk this hook has already rewritten them. Like a formatter, it exits non-zero
+# when it rewrote a list, so the author stages what it wrote.
 #
 # The `files` gate keeps it off a docs-only commit, and prek SKIPS a hook whose gate matches
 # nothing even with pass_filenames = false, so the docs-refresh cron never pays it.
@@ -444,47 +443,6 @@ entry = "uv run --frozen python scripts/dev/autodeploy_renovate_paths.py --fix"
 language = "system"
 pass_filenames = false
 files = "^(renovate\\.json|k8s/roles/[^/]+/(defaults/main\\.yml|templates/Dockerfile[^/]*)|scripts/dev/autodeploy_renovate_paths\\.py|scripts/lib/.*\\.py)$"
-
-# Static test modules that turn more PRs red than any other test the author's own code did not
-# break. Each failure names its own repair, so finding it at commit time saves a CI round trip
-# and a fix commit. The whole suite stays out of prek because it costs minutes, and runs only
-# in CI and the docs-refresh cron.
-#
-# One hook and one pytest run, because the run takes one test slot and its workers share one
-# render of the k8s roles (tests/render_share.py). `-n 4` rather than pyproject.toml's `-n auto`:
-# tests/xdist_width.py sizes `auto` from recorded seconds, which leave out the renders and the
-# census pass that this run spreads over its workers.
-#
-# It runs after the hooks that rewrite what its tests read: the ratchet allowlists, the doc
-# fragments and values, and renovate.json. `files` is the data the tests read plus their import
-# closure (scripts/tests/test_prek_files_cover_entry_imports.py), and it is wider than `.py`:
-# - a cited facts atom is often a YAML key or a `DECIDED:` marker in a template, and the doc
-#   fragments read role defaults, inventory and the host templates;
-# - an eval case may cite any file under a role, and the soak and checksum tests render every
-#   role;
-# - the census rows read every workflow, prek.toml, the shell scripts, the skills and agents,
-#   and refuse a tracked compiled module (`.pyc`, `.so`, anything under __pycache__/).
-# The macro row reads every Markdown doc under docs/ and .claude/ and every CLAUDE.md, and only
-# the CLAUDE.md files, the skills and the agents are gated. A docs/ page or a .claude/rules/
-# file that names a deleted macro goes red in CI instead. Gating all Markdown would charge
-# every docs-only commit this hook, and the edit that usually breaks the row deletes a macro
-# template, which `.j2` already gates.
-#
-# `test_secrets_tree.py` stays out, because the `secret-values` hook runs the same check.
-#
-# CI skips it, because its `pytest` job runs the same files. That job's checkout is not shallow
-# (`fetch-depth: 0`), so the ratchet's allowlist comparison runs there too, against the merge
-# base with origin/master. A daniel-server fan-out implementer skips it, and repo_guards.py runs
-# its tests before the PR (scripts/dev/fanout_lib/review/batch_run.py). To commit past it,
-# `SKIP=static-ratchet-tests git commit`.
-[[repos.hooks]]
-id = "static-ratchet-tests"
-priority = 100
-name = "Static ratchet tests (allowlists, census rows, doc fragments, imports, soak deadlines, Renovate rules)"
-entry = "uv run --frozen pytest -q -n 4 -p no:cacheprovider tests/repo/ratchets/test_allowlist_ratchets.py tests/repo/docs/test_every_section_lints_clean.py tests/repo/ci_workflows/test_pytest_shards_partition_the_suite.py scripts/docs/tests/test_gen_doc_fragments.py tests/repo/docs/test_role_claude_md.py tests/repo/census_rows/test_census_rows_python.py tests/repo/census_rows/test_census_rows_suite.py tests/repo/census_rows/test_census_rows_roles.py tests/repo/census_rows/test_census_rows_text.py tests/repo/census_rows/test_census_rows_layout.py scripts/tests/test_census_rows_test_modules.py scripts/tests/test_census_rows_test_renders.py scripts/tests/test_scripts_import_direction.py scripts/lib/tests/script_census/test_exit_codes.py scripts/tests/test_prek_files_cover_entry_imports.py tests/repo/ratchets/test_tracked_python_hazards.py hosts/tests/repo_crons/test_lander_deadlines_cover_the_soak.py tests/repo/suite/test_shell_entry_points_answer_help.py tests/deploy/test_renovate_per_package_manual_rules_carry_the_denylist_marker.py tests/deploy/test_renovate_denylist_marker_reaches_the_pr_title.py evals/tests/test_eval_cases.py tests/deploy/test_landing_annotations.py scripts/validate/tests/alerts/test_validate_alert_rules.py::test_the_tree_rules_meet_every_convention_is_clean scripts/validate/tests/renders/test_render_units.py::test_discover_templates_finds_the_known_set"
-language = "system"
-pass_filenames = false
-files = "(\\.py$|(^|/)CLAUDE\\.md$|^tests/repo/(monkeypatch|copied_tests)_allowlist\\.txt$|^pyproject\\.toml$|^\\.github/workflows/[^/]+\\.yml$|^\\.github/actions/[^/]+/action\\.yml$|^(k8s|estate|secrets|tests)/.*\\.(ya?ml|j2|ini)$|^prek\\.toml$|^(\\.claude/(skills|agents)|evals/cases)/.*\\.(md|json)$|\\.(pyc|so)$|(^|/)__pycache__/|\\.(sh|bash)$|^hosts/(lib|components)/|^hosts/([^/]+/)?vars\\.yml$|^\\.claude/wait-sources/|^k8s/roles/|^(uv\\.lock|renovate\\.json)$)"
 
 # The `hooks` key of .claude/settings.json is rendered from the `# gen-hooks:` block each file
 # under .claude/hooks/ carries (scripts/dev/gen_hook_settings.py). `--check` fails on a hook

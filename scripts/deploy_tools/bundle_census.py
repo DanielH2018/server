@@ -178,9 +178,11 @@ def verifying_tags(published: Iterable[str], roles: Path = K8S_ROLES) -> frozens
 
 
 def _documents(path: Path) -> list[object] | str:
-    """The parsed documents of `path`, or the parse error as text."""
+    """The parsed documents of `path`, or why it holds none, as text."""
     try:
         return [d for d in yaml_fast.safe_load_all(path.read_text()) if d is not None]
+    except FileNotFoundError:
+        return "is missing"
     except yaml.YAMLError as exc:
         return f"does not parse: {exc}"
 

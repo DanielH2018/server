@@ -50,7 +50,7 @@ DESIRED: dict[str, bool | int | str] = {
     "excluded_file_names_enabled": True,
     # The WebUI API joins and splits this list on "\n" (appcontroller.cpp).
     "excluded_file_names": "\n".join(EXCLUDED_FILE_NAMES),
-    # DECIDED: no seeding; every indexer is public, so a torrent stops at ratio 0 (operator, 2026-12-09).
+    # DECIDED: no seeding; almost every indexer is public, so a torrent stops at ratio 0 (operator, 2026-12-09).
     "max_ratio_enabled": True,
     "max_ratio": 0,
     "max_ratio_act": 0,

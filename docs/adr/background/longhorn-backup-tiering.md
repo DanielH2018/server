@@ -519,6 +519,7 @@ cutover inside the Sunday no-promotion window, because the last step lands a PR.
     ```
 
     `<pv>` is the name the second command prints. Use it in every later step.
+
 1. Keep the old volume when its claim goes. Set the PV's reclaim policy to `Retain`, delete
    the claim, then clear the PV's claim reference so a new claim can bind it:
 
@@ -532,6 +533,7 @@ cutover inside the Sunday no-promotion window, because the last step lands a PR.
 
     The old volume is the fallback until the last step. It survives every step before that,
     so no separate snapshot is needed.
+
 1. Create two claims. `livesync-data-old` binds the old volume, and `livesync-data` is a new,
    empty volume on `longhorn` with the spec the resume PR renders. Do not create it between
    03:17 and 03:30 UTC. A new `longhorn` volume sits in the daily group until the hourly
@@ -575,6 +577,7 @@ cutover inside the Sunday no-promotion window, because the last step lands a PR.
     ```
 
     The two `du` totals should match, and the files should keep the CouchDB uid.
+
 1. Check the new volume. Its `spec.backupBlockSize` reads `16777216`. Within the hour,
    longhorn-reconcile labels it `recurring-job-group.longhorn.io/weekly-backup-d0`:
 
