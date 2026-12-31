@@ -25,7 +25,7 @@ import flux_job_verify
 import netpol_baseline_verify as verify
 from lib.render_guard import load_yaml
 from lib.repo_paths import K8S_ROLES
-from renderer.renderer_lib.restart import WORKLOAD_KINDS
+from renderer.renderer_lib.pod_names import WORKLOAD_KINDS
 from renderer.template_filters.scrape_jobs import entry_port
 
 VERIFY_LABELS = {"app": "netpol-baseline-verify", "netpol-probe": "control"}

@@ -230,7 +230,7 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
             # kustomize.toolkit.fluxcd.io/name names the deploy tag that applied a Deployment
             # or DaemonSet. The workload-service recording rules read it as
             # label_kustomize_toolkit_fluxcd_io_name on kube_<kind>_labels. No rule reads
-            # label_homelab_role.
+            # homelab/role.
             "--metric-labels-allowlist=pods=[app],"
             "deployments=[app,homelab/role,kustomize.toolkit.fluxcd.io/name],"
             "daemonsets=[homelab/role,kustomize.toolkit.fluxcd.io/name]",

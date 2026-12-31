@@ -42,15 +42,17 @@ from pathlib import Path
 import yaml
 
 from lib import yaml_fast
-from lib.k8s_objects import K8sObject
 from renderer.renderer_lib.documents import parse_documents
 from lib.repo_paths import K8S_ROLES, builder_constant
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.placeholders import Sentinels, references
+from renderer.renderer_lib.pod_names import (
+    WORKLOAD_KINDS,
+    pod_references,
+    pod_template,
+)
 
 RESTART_ANNOTATION = "checksum/restart"
-# The kinds `kubectl rollout restart` acts on.
-WORKLOAD_KINDS = frozenset({"Deployment", "DaemonSet", "StatefulSet"})
 # DECIDED: these ConfigMaps never move `checksum/restart`. Their reader re-reads the mount by
 # itself, and a roll of any of these readers costs an outage, because each is `Recreate`.
 # `pod_references` still reports them, for the outside-role reference test.
@@ -60,8 +62,6 @@ RELOADED_IN_PLACE = (
     "prometheus-config",
     "prometheus-rules",
 )
-
-Ref = tuple[str, str]
 
 
 def opted_out(tag: str, roles: Path = K8S_ROLES) -> dict[str, str]:
@@ -106,63 +106,6 @@ def _constant(tag: str, name: str, roles: Path) -> dict:
         return builder_constant(roles / tag, name, none)
     except ValueError as exc:
         raise RenderError(str(exc)) from exc
-
-
-def pod_template(obj: K8sObject) -> dict | None:
-    """The pod template of a workload document, or None for any other document."""
-    if obj.kind not in WORKLOAD_KINDS:
-        return None
-    template = obj.spec.get("template")
-    return template if isinstance(template, dict) else None
-
-
-def any_pod_template(obj: K8sObject) -> dict | None:
-    """The pod template of any document that runs a pod: a workload, a Job or a CronJob."""
-    if obj.kind == "CronJob":
-        job = (obj.spec.get("jobTemplate") or {}).get("spec") or {}
-        template = job.get("template")
-    elif obj.kind == "Job":
-        template = obj.spec.get("template")
-    else:
-        return pod_template(obj)
-    return template if isinstance(template, dict) else None
-
-
-def pod_references(template: Mapping) -> set[Ref]:
-    """Each `(kind, name)` of a ConfigMap or Secret that `template` names.
-
-    It reads `envFrom` and `env[].valueFrom` of every container and init container, and
-    every volume, a projected volume's sources included.
-    """
-    spec = template.get("spec") or {}
-    found: set[Ref] = set()
-    for container in [
-        *(spec.get("containers") or []),
-        *(spec.get("initContainers") or []),
-    ]:
-        for source in container.get("envFrom") or []:
-            if (source.get("configMapRef") or {}).get("name"):
-                found.add(("ConfigMap", source["configMapRef"]["name"]))
-            if (source.get("secretRef") or {}).get("name"):
-                found.add(("Secret", source["secretRef"]["name"]))
-        for env in container.get("env") or []:
-            value_from = env.get("valueFrom") or {}
-            if (value_from.get("configMapKeyRef") or {}).get("name"):
-                found.add(("ConfigMap", value_from["configMapKeyRef"]["name"]))
-            if (value_from.get("secretKeyRef") or {}).get("name"):
-                found.add(("Secret", value_from["secretKeyRef"]["name"]))
-    for volume in spec.get("volumes") or []:
-        sources = [volume] + [
-            s for s in (volume.get("projected") or {}).get("sources") or []
-        ]
-        for source in sources:
-            if (source.get("configMap") or {}).get("name"):
-                found.add(("ConfigMap", source["configMap"]["name"]))
-            if (source.get("secret") or {}).get("secretName"):
-                found.add(("Secret", source["secret"]["secretName"]))
-            if (source.get("secret") or {}).get("name"):
-                found.add(("Secret", source["secret"]["name"]))
-    return found
 
 
 def sops_secrets(sops: Mapping[str, str | None], keys: Iterable[str]) -> dict[str, set]:

@@ -27,7 +27,7 @@ from renderer.renderer_lib.digest8 import (
     digest8,
     job_spec_digest8,
 )
-from renderer.renderer_lib.restart import pod_references, pod_template
+from renderer.renderer_lib.pod_names import pod_references, pod_template
 
 VERIFY_KIND = {"homelab/job-kind": "verify"}
 NOBODY = {

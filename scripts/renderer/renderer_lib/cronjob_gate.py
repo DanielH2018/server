@@ -37,7 +37,7 @@ from renderer.renderer_lib.digest8 import job_spec_digest8
 from renderer.renderer_lib.environment import RenderError
 from lib.k8s_roles import role_defaults
 from lib.tag_kinds import VERIFY, split_kind
-from renderer.renderer_lib.restart import any_pod_template
+from renderer.renderer_lib.pod_names import any_pod_template
 from renderer.renderer_lib.snapshot import role_digest8
 
 # The Job census's annotations (`scripts/renderer/tests/_job_census.py`).

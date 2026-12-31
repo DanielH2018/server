@@ -18,7 +18,7 @@ the measurements. The `prepull-*` rows of
 
 The role renders four Kustomizations:
 
-1. `karakeep-snapshot` snapshots `karakeep-data` before `karakeep` applies.
+1. The snapshot Job snapshots `karakeep-data` before `karakeep` applies.
 1. `karakeep-prepull` pulls the images beside it, and `karakeep` depends on both.
 1. `karakeep` waits up to its 1200s `ROLLOUT_TIMEOUT`.
 1. `karakeep-verify` then runs the archive pruner's gate (`k8s/roles/karakeep/CLAUDE.md`, *The
