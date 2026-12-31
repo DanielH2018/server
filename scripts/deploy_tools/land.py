@@ -7,12 +7,8 @@ module per phase; this file holds ``main`` and the docstring ``--help`` prints f
 ``--help`` prints the summary line above and everything from ``Usage::`` on. The sections
 between are rationale for whoever edits this file, so they print nowhere.
 
-WHY ONE INVOCATION RATHER THAN A CHAIN. A session cannot write this sequence inline: shell
-control flow and command substitution defeat the worktree containment check, which refuses with
-"too complex to verify that it stays inside the worktree". A single script invocation is
-accepted, loops and all. Run it backgrounded and the session is re-invoked when it exits, instead
-of hand-polling CI for five to fifteen minutes -- 835 polls across 213 wait episodes before this
-existed.
+WHY ONE INVOCATION RATHER THAN A CHAIN. The session runs it in the background and
+is re-invoked when it exits, instead of hand-polling CI for five to fifteen minutes.
 
 ``--detach && cc-wait land <pr>`` IS THE ONE-COMMAND FORM, and it is what a session should reach
 for. ``--detach`` names its own logfile, forks the landing into it and returns; ``cc-wait land

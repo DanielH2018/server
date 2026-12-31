@@ -178,8 +178,9 @@ pi_kernel_upgrade_lead_minutes: 90
 #
 # A change to this key or to `ci_ancestor_walk_max` reaches daniel-box only through its host
 # package: the builder and checkout-sync components render both into `homelab-daniel-box`, so
-# they take effect when daniel-box installs the package version carrying them. Until then a
-# renamed CI job leaves both waiting on the old name.
+# they take effect when daniel-box installs the package version carrying them. After a renamed
+# CI job, the installed builder waits on the old name and never builds that version. Build it by
+# hand: docs/deploy/host-packages.md, *When the builder's own package is broken*.
 ci_required_contexts:
   - prek (lint + validate + tests + secrets)
 

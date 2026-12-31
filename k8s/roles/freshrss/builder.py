@@ -176,7 +176,7 @@ def deployment(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
     root = {"path": "/", "port": port}
     # Log-only: compares the settings on the volume with freshrss_k8s_app_config and always
-    # exits 0. Read it with `kubectl logs deploy/freshrss -c config-check`.
+    # exits 0. Read it with `kubectl -n homelab logs deploy/freshrss -c config-check`.
     config_check = {
         "name": "config-check",
         "image": ctx["k8s_python_image"],
