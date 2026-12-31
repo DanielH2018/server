@@ -92,9 +92,6 @@ scrape_configs:
       - source_labels: [__name__]
         action: drop
         regex: kube_replicaset_(annotations|created|labels|metadata_generation|spec_replicas|status_fully_labeled_replicas|status_observed_generation|status_ready_replicas|status_replicas|status_terminating_replicas)
-      - source_labels: [__name__]
-        action: drop
-        regex: kube_service_(annotations|created|deletion_timestamp|info|labels|spec_external_ip|spec_type)
       # kube_job_failed is kept: its condition="true" series is what K3sUpgradeJobFailed reads.
       - source_labels: [__name__]
         action: drop
@@ -224,7 +221,7 @@ scrape_configs:
       - targets: ['{{ mqtt_k8s_vip }}:1883']
         labels: {service: mosquitto, module: tcp_connect, page_tier: {{ 'critical' if services | in_service_tier('mosquitto', 'home-critical') else 'warning' }}}
       - targets: ['{{ jellyfin_k8s_lan_ip }}:8096']
-        labels: {service: jellyfin, module: tcp_connect, page_tier: warning}
+        labels: {service: jellyfin, module: tcp_connect, page_tier: warning, verify: "true"}
       - targets: ['{{ slzb_ip }}:6638']
         labels: {service: zigbee2mqtt, module: tcp_connect, page_tier: warning}
       - targets: ['nut.{{ k8s_namespace }}.svc.cluster.local:3493']

@@ -779,12 +779,12 @@ tests:
               service: daniel-box
             exp_annotations:
               summary: >-
-                daniel-box: the gateway does not answer over the wired link eno1, which still
+                daniel-box: the gateway does not answer over the wired link, which still
                 has carrier.
               description: >-
-                The gateway has not answered a ping over eno1 for 3 minutes while the link
-                keeps carrier, and the wired route still wins, so daniel-box is offline. Read
-                `journalctl -k -g eno1` on daniel-box.
+                The gateway has not answered a ping over the wired link for 3 minutes while the
+                link keeps carrier, and the wired route still wins, so daniel-box is offline. Read
+                `journalctl -k` on daniel-box.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewayunreachable
 
   # The same fault on daniel-server's enp88s0. daniel-box's gateway answers, so its copy is quiet.
@@ -814,12 +814,12 @@ tests:
               service: daniel-server
             exp_annotations:
               summary: >-
-                daniel-server: the gateway does not answer over the wired link enp88s0, which still
+                daniel-server: the gateway does not answer over the wired link, which still
                 has carrier.
               description: >-
-                The gateway has not answered a ping over enp88s0 for 3 minutes while the link
-                keeps carrier, and the wired route still wins, so daniel-server is offline. Read
-                `journalctl -k -g enp88s0` on daniel-server.
+                The gateway has not answered a ping over the wired link for 3 minutes while the
+                link keeps carrier, and the wired route still wins, so daniel-server is offline. Read
+                `journalctl -k` on daniel-server.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewayunreachable
 
   # The same fault on daniel-pi5, whose copy is a warning.
@@ -1257,11 +1257,7 @@ tests:
               unit: homelab-claude-triage-poll.service
             exp_annotations:
               summary: 'daniel-box: homelab-claude-triage-poll.service has failed.'
-              description: >-
-                Read `systemctl status <unit>` and `journalctl -u <unit> -b` on daniel-box, fix the
-                cause, then run `systemctl reset-failed <unit>`; the next check resolves this alert.
-                A summary that names no unit means the check named none, so run `systemctl --failed`
-                on daniel-box.
+              description: "Read `journalctl -u homelab-claude-triage-poll.service -n 50` on daniel-box, fix the cause, then run `sudo systemctl reset-failed homelab-claude-triage-poll.service`."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
       - eval_time: 18m
         alertname: ClaudeTriagePollNotReporting
@@ -1296,11 +1292,7 @@ tests:
               unit: homelab-claude-triage-poll.service
             exp_annotations:
               summary: 'daniel-box: homelab-claude-triage-poll.service has failed.'
-              description: >-
-                Read `systemctl status <unit>` and `journalctl -u <unit> -b` on daniel-box, fix the
-                cause, then run `systemctl reset-failed <unit>`; the next check resolves this alert.
-                A summary that names no unit means the check named none, so run `systemctl --failed`
-                on daniel-box.
+              description: "Read `journalctl -u homelab-claude-triage-poll.service -n 50` on daniel-box, fix the cause, then run `sudo systemctl reset-failed homelab-claude-triage-poll.service`."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
       - eval_time: 18m
         alertname: ClaudeTriagePollNotReporting
@@ -1326,6 +1318,8 @@ tests:
         values: '0x15'
       - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box", unit="nut-monitor.service"}'
         values: '1x15'
+      - series: 'homelab_check_info{check="claude-pipeline-timeline", unit="homelab-claude-pipeline-timeline", about="Joins GitHub, journals and review records into one timeline. Down means a source was unreadable.", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x15'
       - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box", unit="homelab-claude-pipeline-timeline.service"}'
         values: '1x15'
       - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-server", job="node", origin="daniel-server", unit="systemd-fsck@dev-disk-by\\x2duuid-1.service"}'
@@ -1347,11 +1341,7 @@ tests:
               unit: nut-monitor.service
             exp_annotations:
               summary: 'daniel-box: nut-monitor.service has failed.'
-              description: >-
-                Read `systemctl status <unit>` and `journalctl -u <unit> -b` on daniel-box, fix the
-                cause, then run `systemctl reset-failed <unit>`; the next check resolves this alert.
-                A summary that names no unit means the check named none, so run `systemctl --failed`
-                on daniel-box.
+              description: "Read `journalctl -u nut-monitor.service -n 50` on daniel-box, fix the cause, then run `sudo systemctl reset-failed nut-monitor.service`."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
           - exp_labels:
               check: systemd-units
@@ -1363,11 +1353,7 @@ tests:
               unit: homelab-claude-pipeline-timeline.service
             exp_annotations:
               summary: 'daniel-box: homelab-claude-pipeline-timeline.service has failed.'
-              description: >-
-                Read `systemctl status <unit>` and `journalctl -u <unit> -b` on daniel-box, fix the
-                cause, then run `systemctl reset-failed <unit>`; the next check resolves this alert.
-                A summary that names no unit means the check named none, so run `systemctl --failed`
-                on daniel-box.
+              description: "Joins GitHub, journals and review records into one timeline. Down means a source was unreadable. Read `journalctl -u homelab-claude-pipeline-timeline.service -n 50` on daniel-box, fix the cause, then run `sudo systemctl reset-failed homelab-claude-pipeline-timeline.service`."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
           - exp_labels:
               check: systemd-units
@@ -1379,11 +1365,7 @@ tests:
               unit: "systemd-fsck@dev-disk-by\\x2duuid-1.service"
             exp_annotations:
               summary: 'daniel-server: systemd-fsck@dev-disk-by\x2duuid-1.service has failed.'
-              description: >-
-                Read `systemctl status <unit>` and `journalctl -u <unit> -b` on daniel-server, fix
-                the cause, then run `systemctl reset-failed <unit>`; the next check resolves this
-                alert. A summary that names no unit means the check named none, so run `systemctl
-                --failed` on daniel-server.
+              description: "Read `journalctl -u systemd-fsck@dev-disk-by\\x2duuid-1.service -n 50` on daniel-server, fix the cause, then run `sudo systemctl reset-failed systemd-fsck@dev-disk-by\\x2duuid-1.service`."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
           - exp_labels:
               check: systemd-units
@@ -1394,11 +1376,7 @@ tests:
               service: daniel-pi0
             exp_annotations:
               summary: 'daniel-pi0: system units have failed that the check did not name.'
-              description: >-
-                Read `systemctl status <unit>` and `journalctl -u <unit> -b` on daniel-pi0, fix the
-                cause, then run `systemctl reset-failed <unit>`; the next check resolves this alert.
-                A summary that names no unit means the check named none, so run `systemctl --failed`
-                on daniel-pi0.
+              description: "Run `systemctl --failed` on daniel-pi0."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
   - interval: 1m
     input_series:
@@ -1409,42 +1387,6 @@ tests:
     alert_rule_test:
       - eval_time: 16m
         alertname: SystemdUnitsFailed
-        exp_alerts: []
-  # KubeletShutdownLockMissing: the lock is missing from minute 0 and kubelet takes it at minute
-  # 20. The 15m `for` holds the page through the 14th minute, and the next verdict of 1 resolves
-  # it with no silence.
-  - interval: 1m
-    input_series:
-      - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '1x30'
-      - series: 'homelab_check_success{check="kubelet-shutdown-lock", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0x20 1x10'
-    alert_rule_test:
-      - eval_time: 14m
-        alertname: KubeletShutdownLockMissing
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: KubeletShutdownLockMissing
-        exp_alerts:
-          - exp_labels:
-              check: kubelet-shutdown-lock
-              instance: daniel-server
-              job: node
-              origin: daniel-server
-              severity: warning
-              service: daniel-server
-            exp_annotations:
-              summary: >-
-                daniel-server: the kubelet holds no shutdown delay lock, so its next shutdown skips
-                the pod drain.
-              description: >-
-                Without the lock, a shutdown stops pods undrained and can abort Longhorn's ext4
-                journals. Read {job="k3s"} in loki-homelab for "Failed to start node shutdown
-                manager" and the logind value it names, then restart the node's k3s unit
-                (k3s or k3s-agent).
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubeletshutdownlockmissing
-      - eval_time: 21m
-        alertname: KubeletShutdownLockMissing
         exp_alerts: []
   # The dotfiles user timers. The check label is `<unit>@<user>`, so the `@.+` regex matches the
   # operator's `@ubuntu` and the agent's `@claude` alike, and the alert keeps the user's check
@@ -1730,28 +1672,6 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'homelab_check_success{check="pi-power-wake", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
-        values: '1x3 0x40 1x10'
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: PiPowerWakeFailed
-        exp_alerts: []
-      - eval_time: 40m
-        alertname: PiPowerWakeFailed
-        exp_alerts:
-          - exp_labels: {check: pi-power-wake, instance: daniel-pi0, job: node-pi, origin: daniel-pi0, severity: warning, service: daniel-pi0}
-            exp_annotations:
-              summary: 'daniel-pi0: a server stays off after a power cut until someone turns it on.'
-              description: >-
-                pi-power-wake on daniel-pi0 cannot do its job, or did it and a server is still off. It holds
-                no hardware address, sent wakes that failed, or the device that shows mains is silent for
-                a day. Run `/usr/lib/homelab/pi-power-wake status` there, then read its journal.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pipowerwakefailed
-      - eval_time: 50m
-        alertname: PiPowerWakeFailed
-        exp_alerts: []
-  - interval: 1m
-    input_series:
       - series: 'homelab_power_wake_held_since_timestamp_seconds{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0x60 3600x1500 0x10'
     alert_rule_test:
@@ -1775,27 +1695,6 @@ tests:
       - eval_time: 1565m
         alertname: PiPowerWakeHeld
         exp_alerts: []
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_success{check="pi-wireguard", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
-        values: '1x3 0x5 1x5 0x20'
-    alert_rule_test:
-      - eval_time: 12m
-        alertname: PiWireguardFailed
-        exp_alerts: []
-      - eval_time: 26m
-        alertname: PiWireguardFailed
-        exp_alerts:
-          - exp_labels: {check: pi-wireguard, instance: daniel-pi0, job: node-pi, origin: daniel-pi0, severity: warning, service: daniel-pi0}
-            exp_annotations:
-              summary: 'daniel-pi0: the backup VPN is not running, or not on its own config.'
-              description: >-
-                wg0 on daniel-pi0 is missing, or its key, port or device list differs from the config,
-                so nobody can reach the LAN when the cluster's VPN is down. Run
-                `sudo /usr/lib/homelab/pi-wireguard-check` there, then read the journal of
-                homelab-wireguard.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piwireguardfailed
-
   # Thirteen sessions in a row that landed nothing stay quiet, the fourteenth fires, and a landing
   # clears it.
   - interval: 1m

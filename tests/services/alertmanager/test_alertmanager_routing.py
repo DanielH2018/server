@@ -22,7 +22,7 @@ import re
 
 import pytest
 from lib import yaml_fast
-from lib.host_alerts import HOST_SERVICE, rule_hosts
+from lib.host_alerts import HOST_SERVICE, TARGET_SERVICE, rule_hosts
 from validate.validate_lib.host_rules import inventory_hosts, jobs_of
 from lib.json_types import as_object
 from _helpers import K8S_ROLES
@@ -89,12 +89,13 @@ ROUTED = [
         [
             "CertExpiringSoon/traefik",
             "LanCannotReachEdge/traefik",
+            "PublicAddressUnreachable/traefik",
         ],
     ),
     (
         "extra-probes.yaml",
         [
-            "ExtraProbeFailedCritical",
+            f"ExtraProbeFailedCritical/{TARGET_SERVICE}",
         ],
     ),
     (
@@ -144,6 +145,8 @@ ROUTED = [
         [
             "HostDiskFull/daniel-box",
             "HostDiskFull/daniel-server",
+            "HostFilesystemReadOnly/daniel-box",
+            "HostFilesystemReadOnly/daniel-server",
             "UPSBatteryLow/nut-exporter",
             "UPSOnBattery/nut-exporter",
             "UPSReplaceBattery/nut-exporter",
@@ -155,7 +158,7 @@ ROUTED = [
         "ingress-probes.yaml",
         [
             "BlackboxExporterDown/blackbox-exporter",
-            "IngressProbeFailedCritical",
+            f"IngressProbeFailedCritical/{TARGET_SERVICE}",
         ],
     ),
     (
@@ -165,7 +168,6 @@ ROUTED = [
             "K3sUpgradeJobFailed/system-upgrade",
         ],
     ),
-    ("k8s-services.yaml", []),
     # The Sunday reboot takes daniel-server down on purpose, so the mute must hold this one.
     (
         "k8s-workloads.yaml",
@@ -173,6 +175,7 @@ ROUTED = [
             "AutheliaSessionStoreDown/authelia",
             "CrowdSecDown/crowdsec",
             "CrowdSecNotReadByTraefik/crowdsec",
+            "K3sServerDown/daniel-box",
             "K8sNodeNotReady/daniel-server",
         ],
     ),
@@ -200,7 +203,6 @@ ROUTED = [
         [
             "DriveCriticalWarning/smartctl-exporter",
             "DriveMediaErrors/smartctl-exporter",
-            "DriveSmartFailed/smartctl-exporter",
             "DriveSpareLow/smartctl-exporter",
         ],
     ),
@@ -214,9 +216,7 @@ ROUTED = [
             "LonghornSnapshotNearCap/longhorn",
             "LonghornVolumeDegraded/longhorn",
             "LonghornVolumesMissing/longhorn",
-            "PVCBelowFreeFloor/longhorn",
             "PVCCoverageShortfall/longhorn",
-            "PVCFreeFloorUnmonitored/longhorn",
             "PVCFull/longhorn",
             "PVCInodesFull/longhorn",
         ],

@@ -225,30 +225,12 @@ groups:
             {{ $labels.origin }}: {{ with $labels.unit }}{{ . }} has failed.{{ else }}system units
             have failed that the check did not name.{{ end }}
           description: >-
-            Read `systemctl status <unit>` and `journalctl -u <unit> -b` on {{ $labels.origin }},
-            fix the cause, then run `systemctl reset-failed <unit>`; the next check resolves this
-            alert. A summary that names no unit means the check named none, so run `systemctl
-            --failed` on {{ $labels.origin }}.
+            {{ with printf "homelab_check_info{unit='%s',origin='%s'}" (reReplaceAll "[.]service$"
+            "" $labels.unit) $labels.origin | query }}{{ with first . }}{{ .Labels.about }} {{ end
+            }}{{ end }}{{ with $labels.unit }}Read `journalctl -u {{ . }} -n 50` on {{
+            $labels.origin }}, fix the cause, then run `sudo systemctl reset-failed {{ . }}`.{{
+            else }}Run `systemctl --failed` on {{ $labels.origin }}.{{ end }}
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
-      # The 15m `for` covers a k3s restart, which drops the lock until kubelet starts.
-      # hosts: [daniel-box, daniel-pi5, daniel-server]
-      - alert: KubeletShutdownLockMissing
-        expr: |
-          homelab_check_success{check="kubelet-shutdown-lock",origin=~"daniel-box|daniel-pi5|daniel-server"} == 0
-        for: 15m
-        labels:
-          severity: warning
-          service: '{{ $labels.origin }}'
-        annotations:
-          summary: >-
-            {{ $labels.origin }}: the kubelet holds no shutdown delay lock, so its next shutdown
-            skips the pod drain.
-          description: >-
-            Without the lock, a shutdown stops pods undrained and can abort Longhorn's ext4
-            journals. Read {job="k3s"} in loki-homelab for "Failed to start node shutdown
-            manager" and the logind value it names, then restart the node's k3s unit
-            (k3s or k3s-agent).
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubeletshutdownlockmissing
       # The catch-all deadman. It reads each check's own homelab_check_deadline_seconds, so it
       # covers a producer that no host package lists, such as a dotfiles user timer. It is the
       # backstop, never the rule a check relies on: only the list says which series should exist, so
@@ -435,31 +417,13 @@ groups:
       # hosts: {host_var: k3s_node_static_link}
       - alert: WiredGatewayUnreachable
         expr: |
-          homelab_check_success{check="wired-gateway",origin="daniel-box"} == 0
+          homelab_check_success{check="wired-gateway",origin=~"daniel-box|daniel-server"} == 0
           unless on (origin)
             (
                 node_network_carrier{device="eno1",origin="daniel-box"} == 0
               or
                 node_network_up{device="eno1",origin="daniel-box"} == 0
-            )
-        for: 3m
-        labels:
-          severity: critical
-          service: daniel-box
-        annotations:
-          summary: >-
-            daniel-box: the gateway does not answer over the wired link eno1,
-            which still has carrier.
-          description: >-
-            The gateway has not answered a ping over eno1 for 3 minutes
-            while the link keeps carrier, and the wired route still wins, so daniel-box is
-            offline. Read `journalctl -k -g eno1` on daniel-box.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewayunreachable
-      - alert: WiredGatewayUnreachable
-        expr: |
-          homelab_check_success{check="wired-gateway",origin="daniel-server"} == 0
-          unless on (origin)
-            (
+              or
                 node_network_carrier{device="enp88s0",origin="daniel-server"} == 0
               or
                 node_network_up{device="enp88s0",origin="daniel-server"} == 0
@@ -467,15 +431,15 @@ groups:
         for: 3m
         labels:
           severity: critical
-          service: daniel-server
+          service: '{{ $labels.origin }}'
         annotations:
           summary: >-
-            daniel-server: the gateway does not answer over the wired link enp88s0,
+            {{ $labels.origin }}: the gateway does not answer over the wired link,
             which still has carrier.
           description: >-
-            The gateway has not answered a ping over enp88s0 for 3 minutes
-            while the link keeps carrier, and the wired route still wins, so daniel-server is
-            offline. Read `journalctl -k -g enp88s0` on daniel-server.
+            The gateway has not answered a ping over the wired link for 3 minutes
+            while the link keeps carrier, and the wired route still wins, so {{ $labels.origin }}
+            is offline. Read `journalctl -k` on {{ $labels.origin }}.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#wiredgatewayunreachable
       # daniel-pi5's copy is a warning: it holds no replica and no only copy of a service.
       - alert: WiredGatewayUnreachable
@@ -623,36 +587,6 @@ groups:
             active, or /var/log/audit/audit.log has had no write for an hour. Read
             `df -m /var/log` on daniel-pi0, then run `sudo systemctl restart auditd`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piauditfailed
-      # `for` spans two runs of the check, so a restart of the VPN between them pages nobody.
-      - alert: PiWireguardFailed
-        expr: homelab_check_success{check="pi-wireguard",origin="daniel-pi0"} == 0
-        for: 10m
-        labels:
-          severity: warning
-          service: daniel-pi0
-        annotations:
-          summary: 'daniel-pi0: the backup VPN is not running, or not on its own config.'
-          description: >-
-            wg0 on daniel-pi0 is missing, or its key, port or device list differs from the config,
-            so nobody can reach the LAN when the cluster's VPN is down. Run
-            `sudo /usr/lib/homelab/pi-wireguard-check` there, then read the journal of
-            homelab-wireguard.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piwireguardfailed
-      # `for` outlasts an address that is not in the Pi's neighbour table yet after an install.
-      - alert: PiPowerWakeFailed
-        expr: homelab_check_success{check="pi-power-wake",origin="daniel-pi0"} == 0
-        for: 30m
-        labels:
-          severity: warning
-          service: daniel-pi0
-        annotations:
-          summary: 'daniel-pi0: a server stays off after a power cut until someone turns it on.'
-          description: >-
-            pi-power-wake on daniel-pi0 cannot do its job, or did it and a server is still off. It
-            holds no hardware address, sent wakes that failed, or the device that shows mains is
-            silent for a day. Run `/usr/lib/homelab/pi-power-wake status` there, then read its
-            journal.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pipowerwakefailed
       - alert: PiPowerWakeHeld
         expr: time() - (homelab_power_wake_held_since_timestamp_seconds{origin="daniel-pi0"} > 0) > 86400
         labels:

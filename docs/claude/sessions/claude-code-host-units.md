@@ -123,7 +123,7 @@ updates it.
   on the file it leaves, so the PR that disarms a timer adds a `legacy:` entry that removes the file.
   `claude-rc-restart` writes no file: a weekly try-restart whose miss only delays adopting an
   update would page from the install until its first run. `claude-cgroup-metrics` writes
-  none either, because a stopped sampler shows as a flat line on the dashboards.
+  none either, because `HostMetricsFileOld` reads the age of its `claude_cgroup.prom`.
 - **The agent writes only the check files the package hands it.** The agent has no write on
   `/var/lib/node-exporter-textfile/`, so it cannot replace or delete another check's verdict.
   `tmpfiles.d/homelab-claude-agent-checks.conf.j2` pre-creates `<unit>@claude.prom`, owned by

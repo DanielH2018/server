@@ -130,7 +130,7 @@ The B2 Object Lock sweep is not one of these checks. Its `b2-retention` host che
 
 The Longhorn backup check, the disk health check and the weekly etcd drill read the cluster or the
 bucket and write nothing to either. The Longhorn and disk checks write textfile metrics, such as
-`disk-health.prom`, that the `host-checks` rules page through Alertmanager.
+`disk-health.prom`, that Prometheus rules read and Alertmanager sends.
 
 The etcd drill on daniel-box runs Monday at 10:20 with `--list-only`, because a full etcd restore
 cannot pass beside a live k3s. It is armed by `k3s_etcd_restore_drill_armed`. It also runs restore

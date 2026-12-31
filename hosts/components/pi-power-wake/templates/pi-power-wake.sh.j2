@@ -61,7 +61,7 @@ note() {
   NOTES[$1]=$2
 }
 
-# Notes why a host stays off, or would after an outage, and fails the check that PiPowerWakeFailed reads.
+# Notes why a host stays off, or would after an outage, and fails the check.
 stranded() {
   note "$1" "$2"
   HEALTHY=0

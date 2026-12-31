@@ -14,6 +14,8 @@ from typing import NamedTuple
 from lib.repo_paths import K8S_ROLES
 
 HOST_SERVICE = "{{ $labels.origin }}"
+# The `service` a blackbox probe target sets on its own series.
+TARGET_SERVICE = "{{ $labels.service }}"
 HOST_TABLE = K8S_ROLES / "observability" / "defaults" / "main.yml"
 
 _SELECTOR = re.compile(r"(?P<metric>[A-Za-z_:][\w:]*)\{(?P<matchers>[^{}]*)\}")

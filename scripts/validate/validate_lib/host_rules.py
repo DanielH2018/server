@@ -16,7 +16,8 @@ a second host that matches is flagged.
 A problem comes back for:
 
 - an inventory host that `observability_expected_hosts` does not list;
-- a `service` template other than `HOST_SERVICE`, or a rule with it and no `# hosts:` comment;
+- a `service` template other than `HOST_SERVICE`, or a rule with it and no `# hosts:` comment.
+  `TARGET_SERVICE` is allowed where every selector reads a blackbox probe job;
 - a metric the alert reads for fewer hosts than the comment names. An `absent` arm counts on its
   own, one host at a time, because it cannot name a host it was not written for;
 - a `device` matcher that differs from the host's link variable;
@@ -43,6 +44,7 @@ _DIRECTIVE = re.compile(r"^\s*# hosts: (.+)$")
 _RULE = re.compile(r"^\s*- (?:alert|record):\s*(\S+)\s*$")
 _GROUPING = re.compile(r"\b(on|by|without)\s*\(([^)]*)\)")
 _THRESHOLD = re.compile(r">\s*(\d+)\b")
+_PROBE_JOBS = ("blackbox-ingress", "blackbox-extra")
 
 
 class Host(NamedTuple):
@@ -189,6 +191,11 @@ def _copy_problems(where: str, rules: list[dict], hosts: dict[str, Host]) -> lis
     ]
 
 
+def _reads_probes(rule: dict) -> bool:
+    found = list(host_alerts.selectors(str(rule.get("expr", ""))))
+    return bool(found) and all(s.value("job") in _PROBE_JOBS for s in found)
+
+
 def alert_problems(
     stem: str, name: str, rules: list[dict], comments: list[str], hosts: dict[str, Host]
 ) -> list[str]:
@@ -200,10 +207,13 @@ def alert_problems(
         service = str((rule.get("labels") or {}).get("service", ""))
         if service == host_alerts.HOST_SERVICE:
             templated.append(rule)
-        elif "{{" in service:
+        elif "{{" in service and not (
+            service == host_alerts.TARGET_SERVICE and _reads_probes(rule)
+        ):
             problems.append(
-                f"{where}: service is {service!r}; the one template a rule may use is "
-                f"{host_alerts.HOST_SERVICE!r}"
+                f"{where}: service is {service!r}; a rule may use "
+                f"{host_alerts.HOST_SERVICE!r}, or over a blackbox probe job "
+                f"{host_alerts.TARGET_SERVICE!r}"
             )
     for rule in templated:
         for keyword, labels in _GROUPING.findall(str(rule.get("expr", ""))):

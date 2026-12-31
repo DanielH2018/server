@@ -136,7 +136,7 @@ tests:
 
   # PVC fullness. `full` is 90% full and fires after the 5m hold. `roomy` is 50% full. `media-data`
   # is 99% full and excluded. The same claim scraped under two jobs reads once. valheim-server
-  # has 1 GiB free, under its 3 GiB floor. zot-data's page names zot's retention count.
+  # has 1 GiB free. zot-data's page names zot's retention count.
   # PVCCoverageShortfall stays quiet with 32 claims.
   - interval: 1m
     input_series:
@@ -204,25 +204,6 @@ tests:
                 zot-data is 86% full. Lower `zot_k8s_keep_versions` in the zot role's defaults, or
                 expand the volume in its role.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvcfull
-      - eval_time: 6m
-        alertname: PVCBelowFreeFloor
-        exp_alerts:
-          - exp_labels:
-              namespace: homelab
-              persistentvolumeclaim: valheim-server
-              severity: critical
-              service: longhorn
-            exp_annotations:
-              summary: >-
-                longhorn: the claim homelab/valheim-server has less free space than its largest
-                transient.
-              description: >-
-                valheim-server has 1GiB free, under the
-                3 GiB its updater stages before swapping the install in. Expand the volume in its role.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvcbelowfreefloor
-      - eval_time: 6m
-        alertname: PVCFreeFloorUnmonitored
-        exp_alerts: []
       - eval_time: 16m
         alertname: PVCCoverageShortfall
         exp_alerts:
@@ -276,47 +257,6 @@ tests:
                 many bytes are free. Expand the volume in its role, which adds inodes, or delete
                 old files.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvcinodesfull
-
-  # The free-bytes floor's claim stops reporting while others do: PVCFreeFloorUnmonitored fires.
-  - interval: 1m
-    input_series:
-      - series: 'kubelet_volume_stats_available_bytes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="roomy"}'
-        values: '500x30'
-    alert_rule_test:
-      - eval_time: 4m
-        alertname: PVCFreeFloorUnmonitored
-        exp_alerts: []
-      - eval_time: 6m
-        alertname: PVCFreeFloorUnmonitored
-        exp_alerts:
-          - exp_labels:
-              persistentvolumeclaim: valheim-server
-              severity: critical
-              service: longhorn
-            exp_annotations:
-              summary: 'longhorn: the kubelet reports no free bytes for the claim valheim-server.'
-              description: >-
-                PVCBelowFreeFloor reads kubelet_volume_stats_available_bytes for valheim-server and
-                finds no series, so its free-space floor is UNMONITORED. The claim was renamed or
-                excluded, or the kubelet stopped reporting it.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvcfreefloorunmonitored
-
-  # A valheim Deployment parked at zero replicas mounts no volume, so the kubelet reports no free
-  # bytes for it: PVCFreeFloorUnmonitored stays quiet. The case above, with no replicas series,
-  # shows the rule still fires when kube-state-metrics is missing.
-  - interval: 1m
-    input_series:
-      - series: 'kubelet_volume_stats_available_bytes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="roomy"}'
-        values: '500x30'
-      - series: 'kube_deployment_spec_replicas{namespace="homelab", deployment="valheim"}'
-        values: '0x30'
-    alert_rule_test:
-      - eval_time: 6m
-        alertname: PVCFreeFloorUnmonitored
-        exp_alerts: []
-      - eval_time: 16m
-        alertname: PVCFreeFloorUnmonitored
-        exp_alerts: []
 
   # The claim census with one claim reporting: PVCCoverageShortfall fires and names the count.
   - interval: 1m

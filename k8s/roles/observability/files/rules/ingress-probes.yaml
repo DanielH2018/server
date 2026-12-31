@@ -2,10 +2,9 @@
 # `blackbox-ingress` scrape job. Plain YAML, never Jinja:
 # builder.py:prometheus_rules carries this file verbatim.
 #
-# The two per-target rules carry no literal `service`. Each series takes it from the scrape
-# target that `templates/config/prometheus.yml.j2` renders per tile, and scripts/validate/alert_rules.py
-# accepts that only while every selector names this one job and every target sets `service`.
-# `page_tier` on the target picks which of the two rules fires, so severity stays a literal.
+# The two per-target rules take `service` from the scrape target that
+# `templates/config/prometheus.yml.j2` renders per tile. `page_tier` on the target picks which
+# of the two rules fires, so severity stays a literal.
 groups:
   - name: ingress-probes
     rules:
@@ -15,6 +14,7 @@ groups:
         for: 2m
         labels:
           severity: critical
+          service: '{{ $labels.service }}'
         annotations:
           summary: '{{ $labels.service }}: the ingress probe is failing.'
           description: >-
@@ -28,6 +28,7 @@ groups:
         for: 2m
         labels:
           severity: warning
+          service: '{{ $labels.service }}'
         annotations:
           summary: '{{ $labels.service }}: the ingress probe is failing.'
           description: >-

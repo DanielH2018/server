@@ -35,8 +35,6 @@ tests:
   # A spare of 9 fires too, below the floor of 10 although the drive's threshold is 5.
   - interval: 1m
     input_series:
-      - series: 'smartctl_device_smart_status{device="nvme0", instance="daniel-box", job="smartctl"}'
-        values: '1x20'
       - series: 'smartctl_device_critical_warning{device="nvme0", instance="daniel-box", job="smartctl"}'
         values: '0x20'
       - series: 'smartctl_device_media_errors{device="nvme0", instance="daniel-box", job="smartctl"}'
@@ -47,8 +45,6 @@ tests:
         values: '5x20'
       - series: 'smartctl_device_percentage_used{device="nvme0", instance="daniel-box", job="smartctl"}'
         values: '80x20'
-      - series: 'smartctl_device_smart_status{device="nvme0", instance="daniel-server", job="smartctl"}'
-        values: '0x20'
       - series: 'smartctl_device_critical_warning{device="nvme0", instance="daniel-server", job="smartctl"}'
         values: '4x20'
       - series: 'smartctl_device_media_errors{device="nvme0", instance="daniel-server", job="smartctl"}'
@@ -64,21 +60,13 @@ tests:
       - series: 'smartctl_device_available_spare_threshold{device="nvme1", instance="daniel-box", job="smartctl"}'
         values: '5x20'
     alert_rule_test:
-      - alertname: DriveSmartFailed
-        eval_time: 11m
-        exp_alerts:
-          - exp_labels: {device: nvme0, instance: daniel-server, job: smartctl, severity: critical, service: smartctl-exporter}
-            exp_annotations:
-              summary: 'daniel-server: nvme0 failed its SMART self-assessment.'
-              description: "The drive reports that it is failing. Check the backups of every volume on the node, then replace the drive."
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivesmartfailed
       - alertname: DriveCriticalWarning
         eval_time: 11m
         exp_alerts:
           - exp_labels: {device: nvme0, instance: daniel-server, job: smartctl, severity: critical, service: smartctl-exporter}
             exp_annotations:
               summary: 'daniel-server: nvme0 raised NVMe critical warning 4.'
-              description: "The controller set a bit of its critical warning field: spare, temperature, reliability, read-only mode or the volatile memory backup."
+              description: "The drive reports a fault. Code 2 alone means it is too hot and clears when it cools. For any other code, check the backups of every volume on the node, then replace the drive."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivecriticalwarning
       - alertname: DriveMediaErrors
         eval_time: 11m

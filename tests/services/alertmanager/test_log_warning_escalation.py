@@ -30,6 +30,7 @@ NAMED = {
     "KarakeepTaggingFailing",
     "ConfigarrSyncLoggedError",
     "CloudflareDdnsUpdateFailing",
+    "CloudflareDdnsUpdateSilent",
 }
 RANGE = re.compile(r"\[(\d+)([mh])\]")
 

@@ -13,8 +13,7 @@ they are suspended. The Prometheus job drops every other CronJob family. `CronJo
 judges, so a new CronJob needs no rule of its own. `CronJobNeverScheduled` covers a CronJob that
 has no clocks yet: it fires three days after creation, or three days after the job was last
 suspended. No rule reports a deleted CronJob, because every series goes with the object. The
-`pods` group also reads the autofix-bridge exporter and the cloudflare-ddns Deployment's
-availability. The `pod-producers` group judges
+`pods` group also reads the autofix-bridge exporter. The `pod-producers` group judges
 configarr's sync Jobs from `kube_job_status_*`, selecting them by name, because
 kube-state-metrics exports no Job labels.
 
@@ -94,8 +93,9 @@ The `loki-homelab` ruler never writes `ALERTS`. monitor-bridge reads the ruler's
 cycle and serves them as `homelab_log_alert`
 (`k8s/roles/monitor-bridge/files/log_alerts.py:firing`). `WarningUnresolved` has a second arm that
 reads that series for the log warnings it names one by one: `LokiSecurityLogSilent`,
-`TftAssistantCrawlFailing`, `KarakeepTaggingFailing`, `ConfigarrSyncLoggedError` and
-`CloudflareDdnsUpdateFailing`. The other log warnings do not escalate.
+`TftAssistantCrawlFailing`, `KarakeepTaggingFailing`, `ConfigarrSyncLoggedError`,
+`CloudflareDdnsUpdateFailing` and `CloudflareDdnsUpdateSilent`. The other log warnings do not
+escalate.
 
 - The arm counts the series' samples of the last 48 hours against `up` of the `monitor-bridge` job,
   so a gap of about 2 hours does not restart the age, and minutes with monitor-bridge down do not
@@ -257,6 +257,12 @@ Two rules read the list, in `files/rules/expected-checks.yaml`, and page every c
   host exports no list. A check with no result is late one deadline after its last run, or after
   the list first named it.
 
+The critical `CheckNotReporting` holds 15 minutes past the deadline, because the first run after a
+boot can be that late. A stopped check therefore rings its deadline plus 15 minutes after its last
+run: 40 minutes for a 1500 s deadline. A host with no list rings after 30 minutes, and only the
+critical copy reports it. The warning copy has no `for:`, and the 15-minute wait of a warning
+delays its message.
+
 No other rule may name a check that is on the list, apart from the check's own `own_rule`
 (`hosts/tests/host_checks/test_expected_checks.py::test_only_a_checks_own_rule_names_it`).
 `CheckFailed` leaves these verdicts to their own alert, through `own_rule`:
@@ -265,9 +271,7 @@ No other rule may name a check that is on the list, apart from the check's own `
 - `longhorn-backup-health`: `LonghornBackupHealthFailed` fires once per class of problem, and
   `LonghornRestoreTestFailed` once per volume that failed its restore test and the retry.
 - `wired-gateway`: `WiredGatewayUnreachable` holds 3 minutes and yields to a link that is down.
-- `kubelet-shutdown-lock`: `KubeletShutdownLockMissing` holds 15 minutes, for a k3s restart.
-- `pi-watchdog-health`, `pi-audit-health` and `pi-power-wake`: each `Failed` rule holds 30 minutes.
-- `pi-wireguard`: `PiWireguardFailed` holds 10 minutes, for a restart of the tunnel.
+- `pi-watchdog-health` and `pi-audit-health`: each `Failed` rule holds 30 minutes.
 - `aide-check` and `rkhunter-check`: `AideCheckFailed` and `RkhunterScanFailed` carry
   `escalate: "false"`.
 - `github-ruleset-drift`, `github-interaction-limit`, `renovate-running` and `renovate-lookups`: each
@@ -315,8 +319,6 @@ A missed run delays work and hides no damage:
 - `homelab-claude-agent-browser` (daniel-box, daniel-server) converges the homelab-ui
   toolchain. A stopped timer leaves the last installed toolchain in place, and the next run
   catches up on a pin bump.
-- `homelab-claude-cgroup-metrics` (daniel-box, daniel-server) samples the Claude cgroups. A
-  stopped sampler shows as a flat line on the dashboards.
 - `homelab-claude-rc-restart` (daniel-box, daniel-server) is a weekly `try-restart` that
   adopts an update. A miss only delays the update, and a deadline would page from the
   install until the first run.
@@ -364,9 +366,9 @@ A new job with a critical of its own needs its name in that expression, or it po
   read something other than a listed check.
 - `files/rules/pod-producers.yaml` holds the pod-producer rules.
 - `files/rules/extra-probes.yaml` holds the rules for the hand-written probes. Its per-target
-  alerts take `service` from the `blackbox-extra` scrape job, so their rule labels carry none.
-- `files/rules/pods.yaml` holds the rules for autofix-bridge, the cloudflare-ddns
-  Deployment, and every CronJob that no other rule judges.
+  alerts set `service` to `{{ $labels.service }}`, which the `blackbox-extra` scrape target sets.
+- `files/rules/pods.yaml` holds the rules for autofix-bridge and every CronJob that no other
+  rule judges.
 
 ## hosts.yaml
 

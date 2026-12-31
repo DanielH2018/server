@@ -9,37 +9,10 @@ rule_files:
   - ../../files/rules/container-checks.yaml
 evaluation_interval: 1m
 tests:
-  # ContainerOOMKilled. One kill at minute 5 fires, and clears an hour after it, as the tile did.
+  # ContainerOOMKilled. A kill ends the container, and kube-state-metrics keeps the reason.
+  # failed ended at the same minute for another reason and stays silent.
   - interval: 1m
     input_series:
-      - series: 'container_oom_events_total{namespace="homelab", pod="hungry-abc", container="app"}'
-        values: '0x5 1x140'
-      - series: 'homelab:pod_service:info{namespace="homelab", pod="hungry-abc", service="hungry"}'
-        values: '1x145'
-    alert_rule_test:
-      - alertname: ContainerOOMKilled
-        eval_time: 30m
-        exp_alerts:
-          - exp_labels:
-              namespace: homelab
-              pod: hungry-abc
-              service: hungry
-              severity: warning
-            exp_annotations:
-              summary: 'homelab/hungry-abc: a container was OOM-killed in the last hour.'
-              description: "hungry-abc had an OOM kill within the last hour. Raise the container's memory limit in its role, or find the leak."
-      - alertname: ContainerOOMKilled
-        eval_time: 130m
-        exp_alerts: []
-  # ContainerOOMKilled, a kill that ends the container. The killed container's id stays at 0 and
-  # goes stale at minute 5, and its replacement starts at 0, so no counter ever increases. failed
-  # ended at the same minute for another reason and stays silent.
-  - interval: 1m
-    input_series:
-      - series: 'container_oom_events_total{namespace="homelab", pod="killed-abc", container="app", id="old"}'
-        values: '0x4 stale'
-      - series: 'container_oom_events_total{namespace="homelab", pod="killed-abc", container="app", id="new"}'
-        values: '_x5 0x140'
       - series: 'kube_pod_container_status_last_terminated_reason{namespace="homelab", pod="killed-abc", container="app", reason="OOMKilled"}'
         values: '_x5 1x140'
       - series: 'kube_pod_container_status_last_terminated_timestamp{namespace="homelab", pod="killed-abc", container="app"}'
@@ -154,60 +127,14 @@ tests:
       - alertname: CAdvisorCoverageShortfall
         eval_time: 11m
         exp_alerts:
-          - exp_labels: {arm: oom, service: observability, severity: warning}
-            exp_annotations:
-              summary: >-
-                observability: cAdvisor covers 0 pods for the oom check, under the floor of 20.
-              description: "The oom check reads a cAdvisor vector that holds 0 pods, not the usual 70 to 100. The kubernetes-cadvisor job or a selector is broken, so the CPU rule reads green and the OOM rule misses a kill its container survives. Read that job's targets."
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#cadvisorcoverageshortfall
-          - exp_labels: {arm: cpu, service: observability, severity: warning}
+          - exp_labels: {service: observability, severity: warning}
             exp_annotations:
               summary: >-
                 observability: cAdvisor covers 0 pods for the cpu check, under the floor of 20.
-              description: "The cpu check reads a cAdvisor vector that holds 0 pods, not the usual 70 to 100. The kubernetes-cadvisor job or a selector is broken, so the CPU rule reads green and the OOM rule misses a kill its container survives. Read that job's targets."
+              description: "The CPU rule reads a cAdvisor vector that holds 0 pods, not the usual 70 to 100. The kubernetes-cadvisor job or a selector is broken, so the CPU rule reads green. Read that job's targets."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#cadvisorcoverageshortfall
   - interval: 1m
     input_series:
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-00", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-01", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-02", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-03", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-04", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-05", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-06", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-07", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-08", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-09", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-10", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-11", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-12", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-13", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-14", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-15", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-16", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-17", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-18", container="app"}'
-        values: '0x30'
-      - series: 'container_oom_events_total{namespace="homelab", pod="census-19", container="app"}'
-        values: '0x30'
       - series: 'container_cpu_cfs_periods_total{namespace="homelab", pod="census-00", container="app"}'
         values: '0+100x30'
       - series: 'container_cpu_cfs_throttled_periods_total{namespace="homelab", pod="census-00", container="app"}'
@@ -288,9 +215,9 @@ tests:
       - alertname: CAdvisorCoverageShortfall
         eval_time: 11m
         exp_alerts:
-          - exp_labels: {arm: cpu, service: observability, severity: warning}
+          - exp_labels: {service: observability, severity: warning}
             exp_annotations:
               summary: >-
                 observability: cAdvisor covers 19 pods for the cpu check, under the floor of 20.
-              description: "The cpu check reads a cAdvisor vector that holds 19 pods, not the usual 70 to 100. The kubernetes-cadvisor job or a selector is broken, so the CPU rule reads green and the OOM rule misses a kill its container survives. Read that job's targets."
+              description: "The CPU rule reads a cAdvisor vector that holds 19 pods, not the usual 70 to 100. The kubernetes-cadvisor job or a selector is broken, so the CPU rule reads green. Read that job's targets."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#cadvisorcoverageshortfall

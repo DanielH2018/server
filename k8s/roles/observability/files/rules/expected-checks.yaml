@@ -69,6 +69,7 @@ groups:
       # The last arm fires when a host's list is gone, which would otherwise silence that host. It
       # is absent_over_time, because a node-exporter roll drops every series for a minute. A host
       # that is down exports neither the list nor a result, and ScrapeTargetDown pages it alone.
+      # The critical copy alone reports a lost list.
       # hosts: all
       - alert: CheckNotReporting
         expr: |
@@ -93,18 +94,20 @@ groups:
           or
             label_replace(
                 (
-                  absent_over_time(homelab_check_expected_deadline_seconds{origin="daniel-box",severity="critical"}[15m])
+                  absent_over_time(homelab_check_expected_deadline_seconds{origin="daniel-box"}[15m])
                 or
-                  absent_over_time(homelab_check_expected_deadline_seconds{origin="daniel-server",severity="critical"}[15m])
+                  absent_over_time(homelab_check_expected_deadline_seconds{origin="daniel-server"}[15m])
                 or
-                  absent_over_time(homelab_check_expected_deadline_seconds{origin="daniel-pi0",severity="critical"}[15m])
+                  absent_over_time(homelab_check_expected_deadline_seconds{origin="daniel-pi0"}[15m])
                 or
-                  absent_over_time(homelab_check_expected_deadline_seconds{origin="daniel-pi5",severity="critical"}[15m])
+                  absent_over_time(homelab_check_expected_deadline_seconds{origin="daniel-pi5"}[15m])
                 )
               unless on (origin)
                 (up{job=~"node.*"} == 0),
               "check", "expected-checks", "", ""
             )
+        # The first run after a boot can be 17 minutes away: a 10-minute timer, a 7-minute grace.
+        for: 15m
         labels:
           severity: critical
           service: '{{ $labels.origin }}'
@@ -136,21 +139,6 @@ groups:
                   )
               )
           )
-          or
-            label_replace(
-                (
-                  absent_over_time(homelab_check_expected_deadline_seconds{origin="daniel-box",severity="warning"}[15m])
-                or
-                  absent_over_time(homelab_check_expected_deadline_seconds{origin="daniel-server",severity="warning"}[15m])
-                or
-                  absent_over_time(homelab_check_expected_deadline_seconds{origin="daniel-pi0",severity="warning"}[15m])
-                or
-                  absent_over_time(homelab_check_expected_deadline_seconds{origin="daniel-pi5",severity="warning"}[15m])
-                )
-              unless on (origin)
-                (up{job=~"node.*"} == 0),
-              "check", "expected-checks", "", ""
-            )
         labels:
           severity: warning
           service: '{{ $labels.origin }}'
@@ -159,6 +147,5 @@ groups:
           description: >-
             {{ with printf "homelab_check_info{check='%s',origin='%s'}" $labels.check $labels.origin
             | query }}{{ with first . }}{{ .Labels.about }} No current verdict: read `systemctl
-            status {{ .Labels.unit }}.timer`.{{ end }}{{else}}No current verdict.
-            `expected-checks` means the check list is gone.{{ end }}
+            status {{ .Labels.unit }}.timer`.{{ end }}{{else}}No current verdict.{{ end }}
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting

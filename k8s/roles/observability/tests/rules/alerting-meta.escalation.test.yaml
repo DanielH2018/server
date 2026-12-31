@@ -200,6 +200,8 @@ tests:
         values: '1x3000'
       - series: 'homelab_log_alert{alertstate="firing", alertname="HostLogErrors", service="host-syslog", severity="warning", job="monitor-bridge", instance="monitor-bridge:9181"}'
         values: '1x3000'
+      - series: 'homelab_log_alert{alertstate="firing", alertname="CloudflareDdnsUpdateSilent", service="cloudflare-ddns", severity="warning", job="monitor-bridge", instance="monitor-bridge:9181"}'
+        values: '1x3000'
     alert_rule_test:
       - eval_time: 47h
         alertname: WarningUnresolved
@@ -216,6 +218,19 @@ tests:
               summary: 'cloudflare-ddns: CloudflareDdnsUpdateFailing has fired as a warning for 48 hours.'
               description: >-
                 Fix the warning CloudflareDdnsUpdateFailing for cloudflare-ddns, which has fired for 48 hours; the
+                Karma link lists it with its own description and runbook. This page resolves when
+                the warning does. A warning that holds by design takes the rule label escalate:
+                "false".
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
+          - exp_labels:
+              escalated_from: CloudflareDdnsUpdateSilent
+              escalated_service: cloudflare-ddns
+              severity: critical
+              service: alert-escalation
+            exp_annotations:
+              summary: 'cloudflare-ddns: CloudflareDdnsUpdateSilent has fired as a warning for 48 hours.'
+              description: >-
+                Fix the warning CloudflareDdnsUpdateSilent for cloudflare-ddns, which has fired for 48 hours; the
                 Karma link lists it with its own description and runbook. This page resolves when
                 the warning does. A warning that holds by design takes the rule label escalate:
                 "false".

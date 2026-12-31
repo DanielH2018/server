@@ -105,8 +105,8 @@ groups:
             from being off. Read `kubectl get nodes`, then the Job and its pod with
             `kubectl -n system-upgrade get jobs,pods -o wide`.
           runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/#when-daniel-pi5-stays-on-the-old-version
-      # homelab-k3s-restart writes these series every run, so a clean host reads 0 and an absent
-      # series is not a pass.
+      # homelab-k3s-restart writes these series every run, so a clean host reads 0.
+      # HostMetricsFileOld in hosts.yaml reports a file it stops rewriting.
       # `failed` is 1 after an attempt that did not bring k3s back or was killed; the unit makes one
       # attempt per hash, so the page stands until the operator recovers the node and removes
       # failed.sha256.
@@ -185,20 +185,3 @@ groups:
             homelab-k3s-restart run, boot or upgrade explains it. Read `journalctl -u k3s -p
             warning` on daniel-box for the exit.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sunplannedrestart
-      # daniel-box alone has a term: daniel-server ships no k3s-restart component, and a term for it
-      # would fire at once.
-      # `absent()` keeps the equality matcher's label, so the alert carries `host`.
-      - alert: K3sConfigRestartMetricsAbsent
-        expr: absent(homelab_k3s_restart_failed{host="daniel-box"})
-        for: 1h
-        labels:
-          severity: warning
-          service: daniel-box
-        annotations:
-          summary: 'daniel-box: homelab-k3s-restart has written no metrics in an hour.'
-          description: >-
-            No homelab_k3s_restart_failed series carries host="daniel-box", so either the unit's
-            textfile never reached Prometheus or the timer stopped. Read `systemctl list-timers
-            homelab-k3s-restart.timer` and `journalctl -u homelab-k3s-restart -p notice` on
-            daniel-box.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sconfigrestartmetricsabsent
