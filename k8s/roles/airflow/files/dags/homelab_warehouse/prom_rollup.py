@@ -169,7 +169,7 @@ def get_json(
     opener: Callable = urllib.request.urlopen,
     sleep: Callable[[float], None] = time.sleep,
 ) -> dict:
-    """GET a Prometheus or Loki API URL through `read_json` and return its `data`.
+    """GET a Prometheus API URL through `read_json` and return its `data`.
 
     Raises:
       RuntimeError: The API answered with a status other than `success`.

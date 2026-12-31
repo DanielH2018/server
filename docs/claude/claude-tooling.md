@@ -1134,17 +1134,11 @@ rather than as unverified application context.
 
 ## Permission auditing
 
-Two readers cover Claude Code's permission decisions:
+`otelq savings prompts --since 24h --rows` lists the commands behind the prompts a person
+answered. The script lives in the dotfiles repo.
 
-- **`otelq savings prompts --since 24h --rows`** lists the commands behind the prompts a person
-  answered. The script lives in the dotfiles repo.
-- **The Grafana panel *Claude Code permission prompts per day*** shows the daily counts from the
-  Airflow warehouse, for longer than Loki keeps the events
-  ([the warehouse page](../services/airflow-warehouse.md)).
-
-Both read Claude Code's OTEL `tool_decision` events, which name the deciding authority (`config`
-rule, `hook`, `user`), and both apply the rules in
-`k8s/roles/airflow/files/dags/homelab_warehouse/claude_decisions.py:classify`. In auto mode a
+It reads Claude Code's OTEL `tool_decision` events, which name the deciding authority (`config`
+rule, `hook`, `user`). In auto mode a
 `config` source is a settings rule or a classifier verdict, and only an event the classifier
 decided carries `classifier_verdict`. Both hosts' Claude Code exports OTLP to their own node's
 collector hostPort (127.0.0.1:4317).

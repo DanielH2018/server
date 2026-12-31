@@ -58,18 +58,6 @@ Healthchecks.io when a DAG did not pass yesterday.
   re-exports each live session under a new `instance`. The baseline looks back eight days, past the
   collector's 168h `metric_expiration`. A day loads only once Prometheus holds those eight days, so
   the DAG backfills about two weeks, not three.
-- **`claude_decisions_rollup`** loads `claude.decision_daily` and `claude.tool_result_daily` from
-  observability's Loki, which its task pods reach through netpol-baseline's `loki-callers`. The CLI
-  and the SDK report as `claude-code` and the desktop app as `claude-code-desktop`, and every query
-  selects both. LogQL metric queries give exact counts. The DAG classifies each `user_*` decision
-  from its session's raw events as `prompted`, `machine`, `remembered` or `unresolved`, and a
-  `config` or `hook` decision is a `rule` or `hook`. The load refuses a day where the classified
-  decisions do not add up to the counts, and halves any raw page that comes back full. The rules and
-  their thresholds are in
-  `k8s/roles/airflow/files/dags/homelab_warehouse/claude_decisions.py:classify`.
-  `k8s/roles/airflow/tests/test_claude_decisions.py::test_the_backfill_window_stays_a_day_inside_lokis_retention`
-  holds `LOKI_KEEP_DAYS` to `observability_loki_retention`. The query keeps only the fields the
-  classification reads, so no command, prompt or session id leaves Loki.
 - **`edge_daily_rollup`** loads `edge.counts_daily`: Traefik's requests per entrypoint and per route
   by status code, CrowdSec's scenario overflows, AppSec requests and blocks and the bouncer's LAPI
   requests, and the day's highest active-decision count per origin. Each counter series counts its
