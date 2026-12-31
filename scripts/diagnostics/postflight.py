@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Verify the post-deploy setup that no deploy can do (docs/recovery/host-bring-up.md §9).
+"""Verify the post-deploy setup that no deploy can do (docs/recovery/after-the-first-deploy.md).
 
-Every step in §9 lives in an app's own database, and most of them fail SILENTLY —
+Every step on that page lives in an app's own database, and most of them fail SILENTLY —
 the container stays healthy while the feature behind it does nothing. This script
-exercises each one against the live host and exits non-zero naming the README item
-that still needs a human.
+exercises each one against the live host and exits non-zero naming the step that
+still needs a human.
 
     uv run python scripts/diagnostics/postflight.py
 
@@ -132,7 +132,7 @@ def _forward_auth_intercepted(app: str, status: int) -> tuple[str, str]:
     )
 
 
-# §9.1: the alert plane, read through Prometheus.
+# The alert plane, read through Prometheus.
 
 
 def _cluster_prom_query(promql: str) -> tuple[int, str]:
@@ -154,7 +154,7 @@ def _instant(promql: str) -> list[JsonValue] | str:
 
 
 def check_alert_plane() -> tuple[str, str]:
-    """§9.1 — Prometheus scrapes Alertmanager, and rule evaluation fires the Watchdog.
+    """Prometheus scrapes Alertmanager, and rule evaluation fires the Watchdog.
 
     An empty `ALERTS` is what a healthy estate and a dead rule evaluator both return, so the
     Watchdog, which always fires, is what tells them apart. `up{job="alertmanager"}` is the
@@ -193,7 +193,7 @@ def _unreachable(app: str, detail: str) -> tuple[str, str]:
 
 
 def check_arr_key(app: str) -> tuple[str, str]:
-    """§9.3 — verify ``app``'s SOPS-held API key authenticates against its own instance.
+    """Verify ``app``'s SOPS-held API key authenticates against its own instance.
 
     The request goes to the app's Service from the node that holds its pod, over ssh when that
     is another node, as `probe.py arr` does (`arr.curl_host` says why).
@@ -230,7 +230,7 @@ HA_TOKENS = [
 
 
 def check_ha_token(name: str) -> tuple[str, str]:
-    """§9.4 — verify one Home Assistant long-lived token still authenticates.
+    """Verify one Home Assistant long-lived token still authenticates.
 
     Args:
         name: The SOPS secret name of the token to check (one of ``HA_TOKENS``).
@@ -254,7 +254,7 @@ def check_ha_token(name: str) -> tuple[str, str]:
 
 
 def check_authelia() -> tuple[str, str]:
-    """§9.5 — verify Authelia is serving and its OIDC secrets are present.
+    """Verify Authelia is serving and its OIDC secrets are present.
 
     The OIDC material is read from SOPS first, so it is still checked even when the network
     half cannot run: it needs no network at all.
@@ -290,16 +290,14 @@ def check_authelia() -> tuple[str, str]:
     return OK, f"healthy ({json.loads(body).get('status', '?')}), OIDC material present"
 
 
-# 9.6 was removed; the numbering stays so §9.x keeps matching docs/recovery/host-bring-up.md.
-
 CHECKS = [
-    ("9.1", "Alert plane (Alertmanager scraped, Watchdog firing)", check_alert_plane),
+    ("Alert plane (Alertmanager scraped, Watchdog firing)", check_alert_plane),
     *[
-        ("9.3", f"{app} API key", (lambda a: lambda: check_arr_key(a))(app))
+        (f"{app} API key", (lambda a: lambda: check_arr_key(a))(app))
         for app in ("sonarr", "radarr", "prowlarr")
     ],
-    *[("9.4", name, (lambda n: lambda: check_ha_token(n))(name)) for name in HA_TOKENS],
-    ("9.5", "Authelia", check_authelia),
+    *[(name, (lambda n: lambda: check_ha_token(n))(name)) for name in HA_TOKENS],
+    ("Authelia", check_authelia),
 ]
 
 
@@ -320,7 +318,7 @@ def build_parser() -> ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run every §9 check, print a line for each FAIL or SKIP, and exit non-zero on any FAIL.
+    """Run every check, print a line for each FAIL or SKIP, and exit non-zero on any FAIL.
 
     An OK check prints no line of its own; the closing lines count it and the skipped ones.
 
@@ -332,8 +330,8 @@ def main(argv: list[str] | None = None) -> int:
     """
     build_parser().parse_args(argv)
     failures = passed = skipped = 0
-    width = max(len(name) for _, name, _ in CHECKS)
-    for item, name, check in CHECKS:
+    width = max(len(name) for name, _ in CHECKS)
+    for name, check in CHECKS:
         try:
             status, detail = check()
         except Skip as exc:
@@ -344,19 +342,19 @@ def main(argv: list[str] | None = None) -> int:
         passed += status == OK
         skipped += status == SKIP
         if status != OK:
-            print(f"[{status:4}] §{item}  {name:<{width}}  {detail}")
-    print(f"{passed} of {len(CHECKS)} §9 checks OK.")
+            print(f"[{status:4}] {name:<{width}}  {detail}")
+    print(f"{passed} of {len(CHECKS)} checks OK.")
     if skipped:
-        print(f"{skipped} §9 check(s) skipped, so not verified.")
+        print(f"{skipped} check(s) skipped, so not verified.")
 
     if failures:
         print(
-            f"\n{failures} post-deploy step(s) still need a human — see docs/recovery/host-bring-up.md §9.",
+            f"\n{failures} post-deploy step(s) still need a human — see docs/recovery/after-the-first-deploy.md.",
             file=sys.stderr,
         )
         return 1
     if not skipped:
-        print("\nAll §9 post-deploy steps verified.")
+        print("\nAll post-deploy steps verified.")
     return 0
 
 

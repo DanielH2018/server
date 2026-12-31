@@ -125,7 +125,7 @@ generated_sha: d147b00a2
 | [Monitor Bridge Checks](../monitoring/observability/monitor-bridge-checks.md) | 2026-12-28 | 23 | 0 | — |
 | [Dashboards and Telemetry](../monitoring/observability/observability-dashboards.md) | 2026-12-28 | 19 | 0 | — |
 | [Break Glass](../recovery/break-glass.md) | 2026-12-28 | 54 | 0 | — |
-| [Setting Up a New Host](../recovery/host-bring-up.md) | 2026-12-28 | 20 | 0 | — |
+| [After the First Deploy](../recovery/after-the-first-deploy.md) | 2026-12-28 | 20 | 0 | — |
 | [Restoring the k3s Control Plane](../recovery/k3s-etcd-restore.md) | 2026-12-28 | 13 | 0 | — |
 | [Longhorn Disaster Recovery](../recovery/longhorn-disaster-recovery.md) | 2026-12-28 | 26 | 0 | — |
 | [A Lost Phone or Computer](../recovery/lost-device.md) | 2026-12-28 | 0 | 0 | — |

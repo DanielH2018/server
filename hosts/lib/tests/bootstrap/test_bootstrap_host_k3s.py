@@ -17,7 +17,8 @@ def test_the_agent_installs_k3s_in_agent_mode_and_never_prints_the_token(tmp_pat
     assert result.returncode == 0, result.stderr
     args = (host.root / "installer.args").read_text()
     assert args.startswith(f"agent {K3S_VERSION} skipenable=true skipstart=true")
-    assert "url=https://server.invalid:6443 token=set" in args
+    # REPO_URL's address: tests/repo/test_lan_facts_have_one_source.py holds it to daniel-box's.
+    assert "url=https://10.0.0.215:6443 token=set" in args
     assert AGENT_ENV["K3S_TOKEN"] not in result.stdout + result.stderr
     assert (host.root / "etc/systemd/system/k3s-agent.service").exists()
     assert not (host.root / "etc/systemd/system/k3s.service").exists()
@@ -31,23 +32,22 @@ def test_a_rerun_with_the_binary_and_unit_in_place_never_runs_the_installer_agai
     host = stocked_server(tmp_path)
     host.run("daniel-server", "--offline", str(host.kit), **AGENT_ENV)
 
-    second = host.run("daniel-server", "--offline", str(host.kit), **AGENT_ENV)
+    # An archive key change reruns the script on every live host, with no token at hand.
+    second = host.run("daniel-server", "--offline", str(host.kit))
 
     assert second.returncode == 0, second.stderr
     assert (host.root / "installer.runs").read_text().splitlines() == ["run"]
 
 
-@pytest.mark.parametrize("missing", ["K3S_URL", "K3S_TOKEN"])
-def test_an_agent_without_its_join_credentials_is_refused_before_anything_is_written(
-    tmp_path, missing
+def test_an_agent_without_its_join_token_is_refused_before_anything_is_written(
+    tmp_path,
 ):
     host = stocked_server(tmp_path)
-    env = {k: v for k, v in AGENT_ENV.items() if k != missing}
 
-    result = host.run("daniel-server", "--offline", str(host.kit), **env)
+    result = host.run("daniel-server", "--offline", str(host.kit))
 
     assert result.returncode == 1
-    assert f"{missing} is not set" in result.stderr
+    assert "K3S_TOKEN is not set" in result.stderr
     assert host.written() == []
 
 
@@ -64,6 +64,7 @@ def test_the_server_installs_in_server_mode_even_with_agent_variables_exported(
         str(clone),
         "--offline",
         str(host.kit),
+        K3S_URL="https://server.invalid:6443",
         **AGENT_ENV,
     )
 

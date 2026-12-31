@@ -12,7 +12,7 @@
 # host has no Docker, and no fwupd per the DECIDED marker at its has_fwupd) and ufw
 # (ssh-firewall). check-lib ships the textfile library the scans and the maintenance wrapper
 # source, and host-lib the Python modules claude-code's and checkout-sync's scripts import. The
-# scans and the reboot read one more credential, `healthchecks_ping_key`.
+# reboot reads one more credential, `healthchecks_ping_key`.
 #
 # `k3s-gates` ships alone from the k3s-restart pair: the k3s-agent Plan's `prepare` runs
 # /usr/lib/homelab/k3s_gates.py from the host's root. The windowed restart, `k3s-restart`, stays

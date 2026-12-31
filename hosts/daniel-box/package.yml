@@ -16,8 +16,8 @@
 # scans (integrity-scans for rkhunter and aide-scan for AIDE), process accounting, the
 # maintenance timers (host-maintenance: the weekly reboot, apt autoremove, dpkg
 # purge and, as `has_fwupd` is true only here, the firmware update; this host has no Docker) and
-# ufw (ssh-firewall). The scans and the reboot read one more credential,
-# `healthchecks_ping_key`.
+# ufw (ssh-firewall). The reboot and the k3s host checks read one more
+# credential, `healthchecks_ping_key`.
 #
 # The host baseline is the same components as daniel-pi0 and daniel-server: `host-hardening` ships
 # the sudo cache, auditd's rules, the module blacklist, the core-dump drop-in, the apport drop-in,

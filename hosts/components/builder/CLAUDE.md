@@ -267,10 +267,10 @@ replace the contents of `staged/` (`hosts/lib/tests/package_builder/test_builder
   (`hosts/lib/tests/package_builder/test_builder_component.py::test_a_signer_with_a_network_or_a_second_writable_path_is_flagged`). It **never**
   publishes a package outside the refusal rule, and never runs code from the builder's clone.
 - **Mode (explicit + reversible):** the timer's enable link arms the builder
-  (`hosts/lib/tests/package_builder/test_builder_component.py::test_the_timer_fires_every_two_minutes_and_is_enabled`). `sudo systemctl mask
-  --now homelab-builder.timer` pauses it, and `unmask` then `start` resumes it
-  (**operator-only**). Dropping the link
-  from a package version stops the timer on the install that drops it.
+  (`hosts/lib/tests/package_builder/test_builder_component.py::test_the_timer_fires_every_two_minutes_and_is_enabled`). The hold
+  below stops publishing for any length of time (**operator-only**). Never mask the timer for
+  that: only the builder starts the signer, and an index nobody re-signs expires after 7 days.
+  Dropping the link from a package version stops the timer on the install that drops it.
 - **Authoritative sources:** `origin/master` as fetched this run, GitHub's check-runs API
   graded over `CI_CONTEXTS`
   (`hosts/lib/tests/package_builder/test_builder_component.py::test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip`), and `archive-key.fpr`. The builder reads nothing from its clone
@@ -288,8 +288,8 @@ replace the contents of `staged/` (`hosts/lib/tests/package_builder/test_builder
   (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_staged_set_the_rule_refuses_publishes_nothing`). The operator's root-owned
   `/etc/homelab-builder/hold` stops both from publishing anything new
   (`hosts/lib/tests/package_builder/test_host_package_builder.py::test_a_held_builder_fetches_and_builds_nothing`,
-  `hosts/lib/tests/package_builder/test_repo_signer.py::test_a_hold_leaves_staged_alone_and_publishes_nothing`), and a
-  masked timer stops both.
+  `hosts/lib/tests/package_builder/test_repo_signer.py::test_a_hold_leaves_staged_alone_and_publishes_nothing`).
+  The signer still re-signs the published tree during a hold.
 - **Required evidence:** `homelab_builder.prom` on every run past the fetch,
   `homelab_repo.prom` on every publish, a refused set kept under
   the signer's `refused/` directory (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_staged_set_the_rule_refuses_publishes_nothing`),

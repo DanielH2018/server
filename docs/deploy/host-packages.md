@@ -485,12 +485,10 @@ The next builder run builds the newest green commit and stages again any set the
 The signer then publishes it. `HostPackageBuilderStalled` pages once a hold has left a
 commit waiting to be built for 7200 seconds.
 
-To stop the pipeline for longer than an incident, pause the timer instead. Run
-`sudo systemctl mask --now homelab-builder.timer`, and `sudo systemctl unmask homelab-builder.timer
-&& sudo systemctl start homelab-builder.timer` to resume. The repository keeps serving the last
-published tree while the timer is paused, and `HostUpdateStale` fires once a host's limit passes
-with nothing new. To take the repository down too, stop `homelab-apt-repo.service`; each host's
-updater then fails its fetch.
+Use the hold for a stop of any length. **Do not mask `homelab-builder.timer` instead.** Only the
+builder starts the signer, so a masked timer also stops the daily re-sign. The index then expires
+after 7 days, every host refuses it, and `HostUpdateStale` fires for each host. To take the
+repository down too, stop `homelab-apt-repo.service`; each host's updater then fails its fetch.
 
 ## Releasing the other hosts before the canary reports: the rollout gate
 
@@ -644,16 +642,14 @@ No other LVM volume exists on either node.
 ### Preparing the installer on either node
 
 1. To set up the installer's inputs, set the hostname to the node's inventory name, because step
-   1 refuses any other. Wait for cloud-init and stop Ubuntu's first apt jobs, because they hold
-   the `dpkg` lock that the script's install does not wait for. The stop waits for a running job to
-   end. Then install what the next step and step 2 read before any package exists. Step 3
-   installs `age` itself:
+   1 refuses any other. Then install what the next step and step 2 read before any package
+   exists. Ubuntu's own first updates hold the package locks on a new disk, so the commands wait for
+   them, as the script does:
 
     ```bash
     cloud-init status --wait
-    sudo systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service
-    sudo apt-get update
-    sudo apt-get install -y git gnupg curl
+    sudo apt-get -o DPkg::Lock::Timeout=3600 update
+    sudo apt-get -o DPkg::Lock::Timeout=3600 install -y git gnupg curl
     ```
 
 1. To give the root volume the whole disk, extend it. The Ubuntu installer creates the one LVM
@@ -917,6 +913,18 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     ~/.local/bin/prek install
     ```
 
+1. Unless the old disk survived, replace this host's machine key by the *machine keys* entry of
+   [the secret rotation page](secret-rotation.md#assisted-app-issued-regenerate-in-the-app-then-update-sops).
+   Its public half is `ssh_machine_key` in `hosts/daniel-box/vars.yml`. Until the new one is
+   merged and installed, the other hosts refuse this one, so the copy jobs and the fan-out between
+   the servers fail.
+
+1. Log the `claude` user in and register its new signing key, by the same step of
+   [Rebuilding daniel-server](#rebuilding-daniel-server). On daniel-box that user also has a new key
+   for its logins to daniel-server. Commit the public half of the key that
+   `claude_agent_ssh_key_path` names as `claude_agent_peer_public_key` in
+   `hosts/components/claude-code/component.yml`.
+
 ### Rebuilding daniel-server
 
 daniel-server installs from daniel-box's repository, so daniel-box and the repository must be up.
@@ -947,17 +955,15 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     Merge the PR, and wait until `uv run python scripts/diagnostics/probe.py builder` lists a
     `homelab-daniel-server` version built from the merge, before you run the script.
 
-1. Read the token from [the break-glass doc](../recovery/break-glass.md), item 2, without echoing it, and run
-   the script. On a new cluster, use the token you saved from that cluster in *Rebuilding
-   daniel-box*, not an older entry. The installer writes both values to the agent's env file,
-   `/etc/systemd/system/k3s-agent.service.env`, and the script never prints the token. A rerun that
-   finds k3s installed skips the installer, so it never rewrites that file.
+1. Run the script. It asks for the cluster's join token and does not show it. The token is in
+   [the break-glass doc](../recovery/break-glass.md), item 2. On a new cluster, use the token you
+   saved from that cluster in *Rebuilding daniel-box*, not an older entry. The installer writes the
+   token and daniel-box's address to the agent's env file,
+   `/etc/systemd/system/k3s-agent.service.env`. A rerun that finds the pinned k3s installed asks for
+   nothing and never rewrites that file.
 
     ```bash
-    export K3S_URL=https://<daniel-box server_ip>:6443
-    read -rs K3S_TOKEN
-    export K3S_TOKEN
-    sudo --preserve-env=K3S_URL,K3S_TOKEN ./bootstrap-host.sh daniel-server
+    sudo ./bootstrap-host.sh daniel-server
     ```
 
 1. Rebuild the initramfs and reboot, before the agent starts. The reboot does two things:
@@ -1069,6 +1075,14 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     ~/.local/bin/uv python list --only-installed
     ```
 
+1. To push from the host, log in to GitHub, then apply the dotfiles once more, for the reason
+   daniel-box's step gives:
+
+    ```bash
+    gh auth login
+    /usr/lib/homelab/bin/chezmoi apply
+    ```
+
 1. To commit from the host, clone the repo and install its git hooks. No package or role runs this:
 
     ```bash
@@ -1076,6 +1090,12 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     cd ~/server
     ~/.local/bin/prek install
     ```
+
+1. Unless the old disk survived, replace this host's machine key by the *machine keys* entry of
+   [the secret rotation page](secret-rotation.md#assisted-app-issued-regenerate-in-the-app-then-update-sops).
+   Its public half is `ssh_machine_key` in `hosts/daniel-server/vars.yml`. Until the new one is
+   merged and installed, the other hosts refuse this one, so the copy jobs and the fan-out between
+   the servers fail.
 
 1. Log the `claude` user in, and register its new signing key. A rebuilt host holds neither, and
    `fanout.py place launch` refuses a host whose key is not registered. Open a shell as `claude`,
@@ -1173,7 +1193,10 @@ the guest clones GitHub at that checkout's `HEAD`. The run's directory under
 
 Steps 1 and 3 to 5 go in the host's first PR, and step 7 is a second PR. A host on another
 architecture first needs `homelab-tools` built for it, and `bootstrap-host.sh` pins amd64 and
-arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. To give a second
+arm64 only. Before step 2, set a password on the machine at its console, copy your login key to it
+with `ssh-copy-id ubuntu@<address>`, and sign in with that key. The user must be `ubuntu`, and a
+clone of the repo must sit at `/home/ubuntu/server`, because units and scripts name both.
+The `arm64` build ships only the tools daniel-pi0's packages name. To give a second
 `arm64` host another tool, add the tool to `tools_on` in
 `hosts/packages/homelab-tools/package.yml`.
 
@@ -1271,6 +1294,11 @@ arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. T
     ```bash
     sudo ./bootstrap-host.sh <host>
     ```
+
+    On a cluster node the script asks for the join token and leaves `k3s-agent.service` stopped.
+    Finish with the steps of
+    [rebuilding daniel-pi5](../recovery/break-glass.md#scenario-daniel-pi5-must-be-rebuilt-from-a-blank-sd-card)
+    from the reboot on.
 
 1. Once Prometheus reports `homelab_host_applied_info` for the host, decide whether it should
    be a canary. To make it one, open a second PR that moves it from `NEVER_CANARY` into

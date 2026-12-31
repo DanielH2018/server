@@ -10,6 +10,33 @@ import pytest
 from _bootstrap_host import AGENT_ENV, NFPM_ARCHIVE, FakeHost, stocked_server
 
 
+def test_ubuntus_first_updates_end_before_the_first_apt_call(tmp_path):
+    host = FakeHost(tmp_path)
+    running = tmp_path / "apt-daily.running"
+    running.touch()
+    host._stub(
+        "systemctl",
+        f'[ "$1 $5" = "show apt-daily.service" ] && [ -e {running} ] && echo activating\n'
+        "[ $1 != is-failed ]",
+    )
+    host._stub("sleep", f'rm {running}; echo "sleep $*" >> {host.log}')
+    host._stub(
+        "apt-get",
+        f'echo "apt-get $1 $(cat "$APT_CONFIG")" >> {host.log}\n'
+        'if [ "$1" = download ]; then : > "$2_0_amd64.deb"; fi',
+    )
+
+    result = host.run("daniel-pi0")
+
+    assert result.returncode == 0, result.stderr
+    waits = ("cloud-init", "sleep", "apt-get")
+    calls = [c for c in host.commands() if c.startswith(waits)]
+    assert calls[:2] == ["cloud-init status --wait", "sleep 5"]
+    # A job that starts later is waited for by apt itself, in every call.
+    assert len(calls) > 2
+    assert all(c.endswith('DPkg::Lock::Timeout "3600";') for c in calls[2:])
+
+
 def test_the_pi_purges_only_what_is_installed(tmp_path):
     host = FakeHost(tmp_path)
     host._stub(

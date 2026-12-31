@@ -24,6 +24,7 @@ them. None has been run from end to end. *Documented vs drilled* has the evidenc
 1. [Power is back after both nodes went down](#scenario-power-returns-after-both-nodes-went-down): partly
 1. [You must shut the whole lab down](#scenario-a-planned-shutdown-of-the-whole-lab): partly
 1. [daniel-pi0 needs a new SD card](#scenario-daniel-pi0-must-be-rebuilt-from-a-blank-sd-card): never
+1. [daniel-pi5 needs a new SD card](#scenario-daniel-pi5-must-be-rebuilt-from-a-blank-sd-card): never
 1. [`systemctl restart k3s` never returns](#scenario-systemctl-restart-k3s-never-returns-after-an-api-server-flag-change): never
 1. [`sudo` refuses after an Ubuntu upgrade](#scenario-sudo-refuses-after-a-hosts-ubuntu-release-upgrade): never
 1. [GitHub, GHCR or Sigstore is down](#scenario-github-ghcr-or-sigstore-is-unreachable): partly
@@ -323,8 +324,7 @@ server. *The offline vault export* below is the operator's export routine.
     - **To replace it** on a rebuilt daniel-server, let the script create a fresh key at the
       same path (its step 3) and print the public key. Run it by
       [Rebuilding daniel-server](../deploy/host-packages.md#rebuilding-daniel-server), which
-      copies the script and the keyring into one directory and sets the `K3S_URL` and `K3S_TOKEN`
-      that the script needs. The host decrypts nothing until the fresh key replaces the old one on
+      copies the script and the keyring into one directory. The host decrypts nothing until the fresh key replaces the old one on
       its line and in its files. To do that, run the `sed` and `rotate` step of *Re-keying a
       rebuilt daniel-box* with daniel-server's two public keys, on daniel-box or any host
       holding the recovery key. Then merge the changed files through a pull request.
@@ -517,38 +517,10 @@ reconciled Flux, and each step links the page that holds its procedure. Every st
    serves its package repository. The agent joins with the server token of the cluster daniel-box
    runs: item 2 after a restore, the newly saved token on a new cluster.
 1. Rebuild daniel-pi0 by *Scenario: daniel-pi0 must be rebuilt from a blank SD card* below.
-1. Rebuild daniel-pi5 after the other hosts. It can wait, because it runs only second copies of
-   services and holds no data.
-    1. Flash and first boot it by steps 1 to 3 of *Scenario: daniel-pi0 must be rebuilt from a
-       blank SD card* below, with the hostname `daniel-pi5` and the `server_ip` from
-       `hosts/daniel-pi5/vars.yml`.
-    1. Run `sudo sh /boot/firmware/bootstrap-host.sh daniel-pi5 --until 3`, which creates a fresh
-       host key. Put its public key on the `daniel-pi5` line of `secrets/.sops.yaml`. Then
-       re-encrypt its files and merge them, as step 5 of that scenario does for daniel-pi0. Wait
-       until `probe.py builder` lists a `homelab-daniel-pi5` version built from the merge.
-    1. Run the script to the end. `read -rs` takes the server token without echoing it: item 2
-       after an etcd restore, the newly saved token on a new cluster.
+1. Rebuild daniel-pi5 by *Scenario: daniel-pi5 must be rebuilt from a blank SD card* below, after
+   the other hosts. It can wait, because it runs only second copies of services and holds no data.
 
-        ```bash
-        export K3S_URL=https://<daniel-box server_ip>:6443
-        read -rs K3S_TOKEN
-        export K3S_TOKEN
-        sudo --preserve-env=K3S_URL,K3S_TOKEN sh /boot/firmware/bootstrap-host.sh daniel-pi5
-        ```
-
-        It installs k3s and **leaves `k3s-agent.service` stopped**.
-
-    1. `sudo reboot` the Pi, which brings up its static address.
-    1. On daniel-box, delete the old node entry if `sudo k3s kubectl get node daniel-pi5` prints
-       one. A new SD card has lost the node's password, and the cluster refuses the join while it
-       keeps the old entry: `sudo k3s kubectl delete node daniel-pi5`.
-    1. On the Pi, check that `ip -4 addr show eth0` shows `server_ip`. Then start the agent with
-       `sudo systemctl enable --now k3s-agent.service`.
-    1. On daniel-box, confirm the join:
-       `sudo k3s kubectl wait --for=condition=Ready node/daniel-pi5 --timeout=300s`.
-
-1. Run the post-deploy setup in
-   [§9 of the bring-up runbook](host-bring-up.md#9-post-deploy-setup-that-no-package-or-render-can-do).
+1. Run the steps in [After the First Deploy](after-the-first-deploy.md).
    It needs a running cluster with its workloads applied, so it comes after the Flux step.
    `postflight.py` checks the alert plane, the Sonarr, Radarr and Prowlarr API keys,
    Home Assistant's tokens and Authelia, and names each one still pending. It does not look for
@@ -809,8 +781,8 @@ Check these before you start:
 
 2. Copy `hosts/bootstrap-host.sh` and `hosts/keys/homelab-archive-keyring.gpg` from a clone or
     the item 8 bundle onto the boot partition. Both files are public.
-3. Boot the Pi and log in at the console. Wait for cloud-init, because the script's `apt-get`
-    calls need the lock cloud-init holds on first boot.
+3. Boot the Pi and log in at the console. Wait for cloud-init, which sets the hostname and the
+    login key.
 
     ```bash
     cloud-init status --wait
@@ -922,6 +894,40 @@ To roll back at any step before step 11, put the old SD card back in the Pi and 
 host-key pin commit if step 8 merged one. The old age key stays a recipient until step 11, so the
 old card still decrypts the next package. Leave the recipient commit in place until the next
 rebuild.
+
+### Scenario: daniel-pi5 must be rebuilt from a blank SD card
+
+daniel-pi5 runs only second copies of services and holds no data, so nothing waits for it. Every
+step is **operator-only**, and the steps it shares with daniel-pi0 are in the scenario above.
+
+1. Flash and first boot it by steps 1 to 3 above, with the hostname `daniel-pi5` and the
+   `server_ip` from `hosts/daniel-pi5/vars.yml`.
+1. Create a fresh age key, and put its public key on the `daniel-pi5` line of
+   `secrets/.sops.yaml`. Then re-encrypt its files and merge them, as step 5 above does. Wait until
+   `probe.py builder` lists a `homelab-daniel-pi5` version built from the merge.
+
+    ```bash
+    sudo sh /boot/firmware/bootstrap-host.sh daniel-pi5 --until 3
+    ```
+
+1. Run the script to the end. It asks for the cluster's join token: item 2 after an etcd restore,
+   the newly saved token on a new cluster. It installs k3s and **leaves `k3s-agent.service`
+   stopped**.
+
+    ```bash
+    sudo sh /boot/firmware/bootstrap-host.sh daniel-pi5
+    ```
+
+1. `sudo reboot` the Pi, which brings up its static address.
+1. On daniel-box, delete the old node entry if `sudo k3s kubectl get node daniel-pi5` prints
+   one. A new SD card has lost the node's password, and the cluster refuses the join while it
+   keeps the old entry: `sudo k3s kubectl delete node daniel-pi5`.
+1. On the Pi, check that `ip -4 addr show eth0` shows `server_ip`. Then start the agent with
+   `sudo systemctl enable --now k3s-agent.service`.
+1. On daniel-box, confirm the join:
+   `sudo k3s kubectl wait --for=condition=Ready node/daniel-pi5 --timeout=300s`.
+1. Re-pin its host key, as step 8 above does for daniel-pi0. The value is `ssh_host_ed25519_key` in
+   `hosts/daniel-pi5/vars.yml`.
 
 ### Scenario: one node is down and the survivor runs short of memory
 
