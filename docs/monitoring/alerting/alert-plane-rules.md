@@ -268,7 +268,7 @@ No other rule may name a check that is on the list, apart from the check's own `
   `LonghornRestoreTestFailed` once per volume that failed its restore test and the retry.
 - `wired-gateway`: `WiredGatewayUnreachable` holds 3 minutes and yields to a link that is down.
 - `kubelet-shutdown-lock`: `KubeletShutdownLockMissing` holds 15 minutes, for a k3s restart.
-- `pi-watchdog-health`, `pi-audit-health` and `pi-power-wake`: each `Failed` rule holds 30 minutes.
+- `pi-power-wake`: its `Failed` rule holds 30 minutes.
 - `pi-wireguard`: `PiWireguardFailed` holds 10 minutes, for a restart of the tunnel.
 - `aide-check` and `rkhunter-check`: `AideCheckFailed` and `RkhunterScanFailed` carry
   `escalate: "false"`.
@@ -292,12 +292,6 @@ entry gives. A timer that is not listed here and has no deadline is a gap to fil
 
 Covered by a signal downstream of the timer:
 
-- `homelab-pi-gz-integrity` (daniel-pi0) writes the verdict that `pi-sd-health` reads.
-  `pi-sd-health` reports `down` on a verdict older than
-  `hosts/components/pi-heartbeats/component.yml:optimize_pi_gz_integrity_max_age_h`, and
-  `CheckFailed` pages it.
-- `homelab-log2ram-hold` (daniel-pi0) also runs at every boot. An upgrade that gets past
-  the hold unmounts the `/var/log` tmpfs, which `CheckFailed` pages for `pi-sd-health`.
 - `homelab-updater-poll` (every host) only shortens the wait for a published package.
   `homelab-updater.timer` still runs, daily on daniel-pi0 and every 5 minutes on the two nodes,
   and `HostUpdateStale` pages an updater with no success inside the host's `limit_seconds`.
@@ -326,12 +320,8 @@ A missed run delays work and hides no damage:
   A missed Sunday leaves the kernel one week older. A hand stop lasts until the next package
   install, and `hosts/lib/tests/host_baselines/test_pi_kernel_window.py` holds the enable link.
 
-Two timers from the same survey are not exempt:
+One timer from the same survey is not exempt:
 
-- `homelab-pi-journal-warnings` (daniel-pi0) has a deadline of its own.
-  `CheckNotReporting` pages a stopped timer, because a stopped copy would
-  otherwise show only after the hard reboot the copy exists for. A failed copy fails the
-  unit, which `SystemdUnitsFailed` pages.
 - `homelab-claude-config-render` (daniel-box) has a deadline of its own.
   `CheckNotReporting` pages a stopped timer, because the triage and Renovate
   sessions would otherwise keep reading old settings with no signal.

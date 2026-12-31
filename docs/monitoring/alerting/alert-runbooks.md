@@ -470,19 +470,11 @@ Down means the root filesystem on daniel-box is above its threshold, or `df` fai
 - [`longhorn-disaster-recovery.md`](../../recovery/longhorn-disaster-recovery.md) covers the backup
   plane and the recovery kit.
 
-#### `pi-sd-health`
+#### `sd-card-health`
 
-Down means one of three legs failed: the root filesystem's ext4 `errors_count` is nonzero or
-unreadable, the rotated-log integrity verdict is bad or stale, or `/var/log` is not log2ram's tmpfs.
-
-- The `pi-sd-health` line in `/var/log/pi-health/health.log` names the failing leg.
-- Only a nonzero `errors_count` calls for an `fsck` and a card replacement.
-- A `/var/log` that is not a tmpfs means log2ram is not mounted, for one of two reasons.
-  Either log2ram refused to start at boot, or a `log2ram` package upgrade stopped it: the
-  package's `prerm` stops the unit and its `postinst` waits for a reboot. A `log2ram` line in
-  `/var/log/dpkg.log` since the last boot names the second. The package is held, so that
-  upgrade ran by hand outside a planned window (#9940). Fix the cause if there is one, then
-  reboot.
+Down means the root filesystem's ext4 `errors_count` is nonzero or unreadable, on daniel-pi0 or
+daniel-pi5. Read `dmesg` and run `fsck`. A nonzero count means the SD card returned errors: back up
+what it holds and replace it.
 
 #### `renovate-running` and `renovate-lookups`
 
@@ -689,36 +681,6 @@ fallback never engages.
   10 minutes. Alertmanager runs on daniel-box, so a page about daniel-box's own gateway arrives
   after the link recovers.
 
-
-### `PiWatchdogFailed`
-
-The last `pi-watchdog-health` line in `/var/log/pi-health/health.log` on daniel-pi0 names one of
-two causes. Loki holds the same lines.
-
-**`watchdog.service` has not been active for 30 minutes.** Only `wd_keepalive` can feed the
-hardware watchdog then, and systemd can fail to start it: on 2026-12-03 a restart logged
-`Failed to enqueue OnFailure=wd_keepalive.service job`.
-
-- A stop, or a daemon that died, is the cause. A restart leaves the daemon running and raises
-  nothing.
-- Run `sudo systemctl start watchdog` on daniel-pi0.
-- The first line that names the state dates the stop.
-
-**The daemon rebooted the board in the last day.** The line ends with the daemon's own reason.
-
-- `/var/lib/pi-health/watchdog.log` holds the errors the daemon logged before it, such as
-  `file table overflow detected!` or a failed write to `/dev/watchdog`.
-- The alert clears a day after the reboot. To clear it earlier, run
-  `truncate -s 0 /var/lib/pi-health/watchdog.log` on daniel-pi0.
-
-### `PiAuditFailed`
-
-`pi-audit-health` on daniel-pi0 has read `status=down` for 30 minutes. Either `auditd.service`
-is not active, or it is active and `/var/log/audit/audit.log` has had no write for an hour.
-
-- `auditd` suspends logging when `/var/log` runs out of space, and only a restart resumes it.
-  Read `df -m /var/log` first, then run `sudo systemctl restart auditd`.
-- The `pi-audit-health` lines in `/var/log/pi-health/health.log` date the stop.
 
 ### `PiFilesystemReadOnly`
 

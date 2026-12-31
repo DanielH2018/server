@@ -18,5 +18,4 @@ tests/repo/census_rows/test_census_rows_layout.py 1
 tests/repo/census_rows/test_census_rows_python.py 1
 tests/repo/census_rows/test_census_rows_roles.py 1
 tests/repo/census_rows/test_census_rows_suite.py 1
-tests/repo/census_rows/test_census_rows_text.py 1
 tests/repo/census_rows/test_census_rows_workflows.py 1

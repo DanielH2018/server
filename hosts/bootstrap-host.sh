@@ -547,7 +547,7 @@ if [ "$host" = daniel-pi0 ]; then
     done
     mask_unit rsyslog.service
     mask_unit wpa_supplicant.service
-    # rsyslog ran from first boot, and log2ram would copy these into its RAM-backed /var/log.
+    # rsyslog ran from first boot, and nothing rotates these once it is masked.
     rm -f "$ROOT"/var/log/syslog* "$ROOT"/var/log/kern.log* "$ROOT"/var/log/auth.log* \
         "$ROOT"/var/log/daemon.log* "$ROOT"/var/log/user.log* "$ROOT"/var/log/messages* \
         "$ROOT"/var/log/debug*
@@ -829,7 +829,7 @@ if [ -e "$ROOT$UNIT_DIR/homelab-aide-check.timer" ]; then
         # aide-check scans with, so the first baseline holds the same trees.
         aideinit -y -c /usr/lib/homelab/aide.conf || die "aideinit failed"
         baseline_written aide-baseline
-        # The report is dead RAM under log2ram. aideinit.log stays: first_baseline reads it.
+        # Nothing rotates or reads the report. aideinit.log stays: first_baseline reads it.
         rm -f "$ROOT/var/log/aide/aide.log"
     fi
 fi

@@ -42,8 +42,8 @@
 # component's. 53homelab-keep-conffiles sets `--force-confold` for every apt run on the host.
 # Without a force-conf option, unattended-upgrade skips any package whose conffile would prompt,
 # which includes a package such as motd-news-config once the line arm edits its conffile. The
-# option keeps the edited file. A caller's own `--force-confnew`, such as bootstrap's log2ram
-# install, is still answered without a prompt.
+# option keeps the edited file. A caller's own `--force-confnew` is still answered without a
+# prompt.
 depends:
   - apparmor
   - auditd

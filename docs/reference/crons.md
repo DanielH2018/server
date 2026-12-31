@@ -57,14 +57,8 @@ generated_sha: 5d39c98088
 | homelab-k3s-restart.timer | `OnCalendar=Mon..Fri *-*-02..31 11:32:00` | daniel-box | `root` | yes (restart) | `hosts/components/k3s-restart/units/homelab-k3s-restart.timer.j2` |
 | homelab-kernel-upgrade.timer | `OnCalendar=Sun *-*-* 06:00:00 UTC` | daniel-pi0 | `root` | read the script | `hosts/components/pi-tuning/units/homelab-kernel-upgrade.timer.j2` |
 | homelab-kubelet-shutdown-lock.timer | `OnCalendar=*:0/5` | daniel-box, daniel-pi5, daniel-server | `root` | read the script | `hosts/components/k3s-server/component.yml` |
-| homelab-log2ram-hold.timer | `OnCalendar=*-*-* 05:05:00` | daniel-pi0 | `root` | read the script | `hosts/components/pi-tuning/units/homelab-log2ram-hold.timer` |
 | homelab-longhorn-backup-health.timer | `OnCalendar=*:00/10` | daniel-box | `ubuntu` | yes (backup) | `hosts/components/k3s-host-checks/component.yml` |
-| homelab-pi-audit-health.timer | `OnCalendar=*:0/5` | daniel-pi0 | `ubuntu` | read the script | `hosts/components/pi-heartbeats/component.yml` |
-| homelab-pi-gz-integrity.timer | `OnCalendar=*-*-* 01:40:00, OnActiveSec=1min` | daniel-pi0 | `ubuntu` | read the script | `hosts/components/pi-heartbeats/units/homelab-pi-gz-integrity.timer` |
-| homelab-pi-journal-warnings.timer | `OnCalendar=*:*:00` | daniel-pi0 | `ubuntu` | read the script | `hosts/components/pi-heartbeats/component.yml` |
 | homelab-pi-power-wake.timer | `OnCalendar=*:*:30` | daniel-pi0 | `ubuntu` | read the script | `hosts/components/pi-power-wake/component.yml` |
-| homelab-pi-sd-health.timer | `OnCalendar=*:0/5` | daniel-pi0 | `ubuntu` | read the script | `hosts/components/pi-heartbeats/component.yml` |
-| homelab-pi-watchdog-health.timer | `OnCalendar=*:0/5` | daniel-pi0 | `ubuntu` | read the script | `hosts/components/pi-heartbeats/component.yml` |
 | homelab-pi-wireguard-check.timer | `OnCalendar=*:2/5` | daniel-pi0 | `root` | read the script | `hosts/components/pi-wireguard/component.yml` |
 | homelab-promote-window-end.timer | `OnCalendar=Sun *-*-* 08:15:00 UTC` | daniel-box | `ubuntu` | read the script | `hosts/components/promote-window-end/units/homelab-promote-window-end.timer.j2` |
 | homelab-reboot.timer | `OnCalendar=Sun *-*-* 07:30:00 UTC` | daniel-box, daniel-pi0, daniel-server | `root` | yes (reboot) | `hosts/components/host-maintenance/units/homelab-reboot.timer.j2` |
@@ -72,7 +66,7 @@ generated_sha: 5d39c98088
 | homelab-renovate-agent.timer | `OnCalendar=*-*-* 08:30:00 UTC` | daniel-box | `renovate-agent-ctl` | read the script | `hosts/components/renovate-agent/templates/homelab-renovate-agent.timer.j2` |
 | homelab-renovate-dashboard.timer | `OnCalendar=*-*-* *:52:00` | daniel-box | `ubuntu` | read the script | `hosts/components/github-checks/units/homelab-renovate-dashboard.timer.j2` |
 | homelab-rkhunter-check.timer | `OnCalendar=Wed *-*-* 02:00:00` | daniel-box, daniel-pi0, daniel-pi5, daniel-server | `root` | read the script | `hosts/components/integrity-scans/units/homelab-rkhunter-check.timer.j2` |
-| homelab-sd-card-health.timer | `OnCalendar=*:0/5` | daniel-pi5 | `ubuntu` | read the script | `hosts/components/sd-card-health/component.yml` |
+| homelab-sd-card-health.timer | `OnCalendar=*:0/5` | daniel-pi0, daniel-pi5 | `ubuntu` | read the script | `hosts/components/sd-card-health/component.yml` |
 | homelab-secret-rotation-audit.timer | `OnCalendar=*-*-* 08:30:00` | daniel-box | `ubuntu` | read the script | `hosts/components/secret-rotation/units/homelab-secret-rotation-audit.timer.j2` |
 | homelab-sync-artifacts.timer | `OnCalendar=*-*-* *:00/5:00` | daniel-box | `ubuntu` | read the script | `hosts/components/claude-code/component.yml` |
 | homelab-systemd-units.timer | `OnCalendar=*:0/5` | daniel-box, daniel-pi0, daniel-pi5, daniel-server | `root` | read the script | `hosts/components/host-maintenance/component.yml` |

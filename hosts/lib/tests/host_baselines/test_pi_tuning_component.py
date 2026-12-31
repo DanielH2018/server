@@ -3,7 +3,7 @@
 These tests hold what `pi-tuning`, `pi-node-exporter` and `pi-resolver` ship: each edit adopts
 the line Ansible wrote, the patched Log2Ram differs from upstream only by `--sparse`, and the
 textfile directory exists with M3's owner contract.
-`test_pi_log_tmpfs.py` holds what fills the 128 MB log2ram tmpfs, and
+`test_pi_log_tmpfs.py` holds what rotates process accounting, and
 `test_pi_unattended_upgrade.py` what bounds the weekly unattended upgrade run. The unit tests of
 the node exporter stay beside the code they read, in `hosts/tests/`.
 
@@ -18,17 +18,14 @@ import pytest
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
 from lib.json_types import as_object
-from lib.proc_testing import run
 from lib.render_context import render_context
 from lib.repo_paths import REPO
 from reconcile_lib import lines
 from renderer.renderer_lib import host as host_mode
 
 COMPONENTS = REPO / "hosts" / "components"
-LOG2RAM_CONF = "/etc/log2ram.conf"
 AUDITD_CONF = "/etc/audit/auditd.conf"
 ACCT_LOGROTATE = "/etc/logrotate.d/acct"
-WATCHDOG_RESTART = "try-restart:watchdog.service"
 APT_DROPINS = {
     "apt-daily.timer": "/usr/lib/systemd/system/apt-daily.timer.d/50-homelab.conf",
     "apt-daily-upgrade.timer": "/usr/lib/systemd/system/apt-daily-upgrade.timer.d/50-homelab.conf",
@@ -103,59 +100,13 @@ def test_log2ram_runs_the_packaged_copy_and_no_live_restart_follows_a_change(pac
     assert package.policies["log2ram.service"] == "manual"
 
 
-@pytest.mark.parametrize("flushed", [False, True], ids=["at-boot", "mid-boot"])
-def test_a_log2ram_start_clears_the_active_journals_only_before_the_flush(
-    package, tmp_path, flushed
-):
-    """A file of the present boot exists only once journald has flushed, so that start keeps all."""
-    dropin = _text(package, "/usr/lib/systemd/system/log2ram.service.d/50-homelab.conf")
-    [command] = re.findall(r"^ExecStartPre=-/bin/sh -c '(.+)'$", dropin, re.M)
-    journal = tmp_path / "journal" / "0123abcd"
-    journal.mkdir(parents=True)
-    active = {"system.journal", "user-1000.journal"}
-    archives = {"system@f6a4-11195-0006.journal", "user-1000@f6a4-11194-0006.journal"}
-    for name in active | archives:
-        (journal / name).touch()
-    flag = tmp_path / "flushed"
-    if flushed:
-        flag.touch()
-    assert "/var/log/journal/" in command and "/run/systemd/journal/flushed" in command
-    command = command.replace("/var/log/journal", str(tmp_path / "journal")).replace(
-        "/run/systemd/journal/flushed", str(flag)
-    )
-    run(["/bin/sh", "-c", command], check=True)
-    left = {path.name for path in journal.iterdir()}
-    assert left == (active | archives if flushed else archives)
-
-
-def test_log2ram_is_held_at_every_boot_and_reconcile_once_it_is_installed(package):
-    unit = "homelab-log2ram-hold.service"
-    text = _text(package, f"/usr/lib/systemd/system/{unit}")
-    assert "/usr/lib/systemd/system/multi-user.target.wants/" + unit in package.links
-    # Reconcile starts an enabled unit only while it is inactive and not manual.
-    assert unit not in package.policies
-    assert not re.search(r"^RemainAfterExit=", text, re.M)
-    assert "Type=oneshot\n" in text
-    assert "ConditionPathExists=/var/lib/dpkg/info/log2ram.list\n" in text
-    assert re.search(r"^ExecStart=/usr/bin/apt-mark .*\bhold log2ram$", text, re.M)
-
-
-def test_the_log2ram_hold_is_reapplied_daily_before_the_unattended_upgrade(package):
-    """The updater runs reconcile only when a package changes, so a timer re-applies the hold."""
-    timer = _text(package, "/usr/lib/systemd/system/homelab-log2ram-hold.timer")
-    assert "homelab-log2ram-hold.timer" in package.enable_links()
-
-    def minute(text: str) -> int:
-        found = re.findall(r"^OnCalendar=(?:\w{3} )?\*-\*-\* (\d\d):(\d\d)", text, re.M)
-        assert len(found) == 1, text
-        return int(found[0][0]) * 60 + int(found[0][1])
-
-    hold = minute(timer)
-    update = minute(_text(package, APT_DROPINS["apt-daily.timer"]))
-    upgrade = minute(_text(package, APT_DROPINS["apt-daily-upgrade.timer"]))
-    # apt-daily's RandomizedDelaySec=10min plus its four-minute run.
-    assert update + 14 < hold < upgrade
-    assert re.search(r"^RandomizedDelaySec=0$", timer, re.M)
+def test_neither_log2ram_nor_the_watchdog_daemon_starts_again(package):
+    for unit in ("log2ram", "watchdog"):
+        text = _text(
+            package, f"/usr/lib/systemd/system/{unit}.service.d/50-homelab.conf"
+        )
+        [installed] = re.findall(r"^ConditionPathExists=!(\S+)$", text, re.M)
+        assert installed in package.files
 
 
 # The line arm: each edit adopts what Ansible wrote.
@@ -166,12 +117,6 @@ ADOPTED = [
     ("/boot/firmware/config.txt", "dtparam=watchdog=on", "reboot"),
     ("/etc/default/zramswap", "PERCENT=100", "reboot"),
     ("/etc/default/zramswap", "#ALGO=lz4", "reboot"),
-    (LOG2RAM_CONF, "SIZE=128M", "reboot"),
-    (LOG2RAM_CONF, "ZL2R=false", "reboot"),
-    (LOG2RAM_CONF, "LOG_DISK_SIZE=256M", "reboot"),
-    (LOG2RAM_CONF, "COMP_ALG=lz4", "reboot"),
-    ("/etc/watchdog.conf", "#watchdog-device\t= /dev/watchdog", WATCHDOG_RESTART),
-    ("/etc/watchdog.conf", "max-load-1 = 24", WATCHDOG_RESTART),
     (AUDITD_CONF, "max_log_file = 8", "try-restart:auditd.service"),
     (AUDITD_CONF, "num_logs = 5", "try-restart:auditd.service"),
     (AUDITD_CONF, "space_left = 75", "try-restart:auditd.service"),
@@ -322,7 +267,7 @@ def test_earlyoom_keeps_a_non_binding_swap_guard_and_protects_the_processes_that
     found = re.search(r"--avoid '([^']*)'", args)
     assert found
     avoid = found.group(1)
-    for name in ("dbus-daemon", "sshd", "watchdog", "systemd"):
+    for name in ("dbus-daemon", "sshd", "systemd"):
         assert name in avoid, name
 
 
