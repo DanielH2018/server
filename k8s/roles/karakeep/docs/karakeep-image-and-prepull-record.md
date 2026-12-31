@@ -69,8 +69,8 @@ degrades without meilisearch, so the init wait is the reason.
 Each port and caller list is a `netpol_fences` item with `role_owned: true` on the role's
 `containers_list` entry. `k8s/roles/karakeep/builder.py` renders each one.
 `tests/services/apps/test_karakeep_backend_policies.py` pins the ports.
-`netpol_baseline_enforced` does not turn these two off: it is a netpol-baseline default,
-which does not reach this role.
+`netpol_baseline_enforced: false` opens meilisearch, because the baseline selects it. It does not
+open chrome, which is exempt from the baseline.
 
 ## A key rotation rolls meilisearch; chrome is exempt
 
