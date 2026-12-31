@@ -82,7 +82,8 @@ def _entry_is_routed(container: Mapping[str, Any]) -> bool:
     It also claims an edge no builder writes, for a role whose route lives in traefik's
     own file provider rather than in an IngressRoute of its own -- livesync is the one, and its
     CLAUDE.md already states the dependency. An edge too many costs an ordering constraint that
-    was already true; one too few applies a Traefik CRD before traefik owns the CRDs.
+    was already true; one too few applies a Traefik CRD before `traefik-crds` has applied
+    the CRDs.
     """
     return bool(container.get("hostname"))
 
