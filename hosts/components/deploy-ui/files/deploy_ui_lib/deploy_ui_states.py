@@ -45,7 +45,8 @@ class Landing:
     """One live landing, as `land.sh --status` prints it under `landings`.
 
     Attributes:
-        alive: whether the landing's process runs.
+        alive: True while the landing runs, False once its process is gone, None when no
+            source can tell.
         queue: `turn`, `waiting`, `stepped-out`, or "" for a landing out of the queue.
         position: the waiting landing's rank from 1, or None.
         bulk: whether it stands in the bulk lane, False when the checkout's `land.sh` does
@@ -62,7 +63,7 @@ class Landing:
     since: float
     history: tuple[Passed, ...]
     progress: Progress | None
-    alive: bool
+    alive: bool | None
     queue: str
     position: int | None
     bulk: bool
@@ -86,7 +87,7 @@ class Landing:
             progress=Progress(int(p["done"]), int(p["total"]), str(p["what"]))
             if p
             else None,
-            alive=bool(raw["alive"]),
+            alive=None if raw["alive"] is None else bool(raw["alive"]),
             queue=str(raw["queue"]),
             position=None if raw["position"] is None else int(raw["position"]),
             bulk=bool(raw.get("bulk")),

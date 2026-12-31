@@ -61,24 +61,3 @@ def test_a_landing_forms_a_batch_unless_land_batch_is_0(monkeypatch, value, batc
     if value is not None:
         monkeypatch.setenv("LAND_BATCH", value)
     assert options.parse_args(["--pr", "7"], "d").batch is batch
-
-
-def test_a_setting_the_asking_host_sent_and_that_did_not_arrive_is_refused(
-    monkeypatch, capsys
-):
-    monkeypatch.setenv(
-        options.SENT_KNOBS_ENV, "LAND_REQUIRE_AUTHOR,LAND_APPROVAL_PATHS"
-    )
-    monkeypatch.setenv("LAND_REQUIRE_AUTHOR", "app/renovate")
-    monkeypatch.setenv("LAND_APPROVAL_PATHS", "")
-    with pytest.raises(SystemExit) as exc:
-        options.parse_args(["--pr", "7"], "d")
-    assert exc.value.code == exit_codes.USAGE_ERROR
-    assert "sent LAND_APPROVAL_PATHS, which did not arrive" in capsys.readouterr().err
-    monkeypatch.setenv("LAND_APPROVAL_PATHS", "/etc/claude-land/approval-paths")
-    assert options.parse_args(["--pr", "7"], "d").policy_active
-
-
-def test_every_setting_a_landing_reads_is_one_another_host_sends():
-    named = {v for k, v in vars(options).items() if k.endswith("_ENV")}
-    assert named - {options.SENT_KNOBS_ENV} == set(options.ENV_KNOBS)

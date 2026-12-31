@@ -21,7 +21,7 @@ from typing import Any
 
 from deploy_tools.land_lib.health_gate import GateResult
 from deploy_tools.land_lib import fresh, landing as landing_mod
-from deploy_tools.land_lib import pr_json
+from deploy_tools.land_lib import pr_json, turn
 from _land_host_fakes import host_fakes
 from _land_pin_fakes import pin_fakes
 from deploy_tools.land_lib.options import Options
@@ -125,10 +125,14 @@ class Fakes:
     compare: list[list[str] | Exception] = field(default_factory=lambda: [[]])
     # What `closing_refs`' GraphQL read answers, one entry per call.
     closing_refs: list[dict | Exception] = field(default_factory=lambda: [{}])
-    # What each try for the turn answers.
-    turn: list[bool | Exception] = field(default_factory=lambda: [True])
+    # What each try for the turn answers; a process is a turn held over that ssh session.
+    turn: list[bool | subprocess.Popen[str] | Exception] = field(
+        default_factory=lambda: [True]
+    )
     # The same, for each try for a landing slot.
-    slot: list[bool | Exception] = field(default_factory=lambda: [True])
+    slot: list[bool | subprocess.Popen[str] | Exception] = field(
+        default_factory=lambda: [True]
+    )
     # Whether `tools.in_reboot_window` reads now as inside the reboot's no-promotion window.
     in_window: bool = False
     # The core quota's `(remaining, reset epoch)` as `gh api rate_limit` answers it.
@@ -386,6 +390,8 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         answer = turn_seq()
         if isinstance(answer, Exception):
             raise answer
+        if isinstance(answer, subprocess.Popen):
+            return turn.SshLock(answer, release_turn)
         return release_turn if answer else None
 
     slot_seq = _seq(f.slot, calls, "try_slot")
@@ -398,14 +404,18 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         def release() -> None:
             calls.append(("release_slot", (), {}))
 
+        if isinstance(answer, subprocess.Popen):
+            return turn.SshLock(answer, release)
         return release if answer else None
 
-    def fresh_landing(primary, argv, turn_fd=None, parent="", on_start=lambda: None):
+    def fresh_landing(
+        primary, argv, turn_fd=None, parent="", pr_lock=None, on_start=lambda: None
+    ):
         calls.append(
             (
                 "fresh_landing",
                 (primary, argv),
-                {"turn_fd": turn_fd, "parent": parent},
+                {"turn_fd": turn_fd, "parent": parent, "pr_lock": pr_lock},
             )
         )
         if f.fresh_fails:
@@ -415,8 +425,9 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
             f.during_fresh()
         return f.fresh_rc
 
-    def fork(log, landing, scope_prefix, keep=()):
+    def fork(log, landing, scope_prefix, keep=(), start=lambda: None):
         calls.append(("fork", (log,), {}))
+        start()
         landing()
         return 4242
 

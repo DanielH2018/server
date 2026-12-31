@@ -1,7 +1,10 @@
 """The landing-turn harness the turn and rejoin tests share."""
 
+import time
+from pathlib import Path
+
 from _land_fakes import Fakes
-from deploy_tools.land_lib import merge, turn
+from deploy_tools.land_lib import merge, pr_lock, turn
 
 HEAD = "a" * 40
 OPEN = {"state": "OPEN", "mergeable": "MERGEABLE", "headRefOid": HEAD}
@@ -14,6 +17,22 @@ START_VIEW = "isDraft,state,mergeable,headRefOid"
 MASTER_MOVED = [["docs/other.md"]]
 # A run that ran jobs on the head, which a landing never holds the turn to wait for.
 A_RUN = [{"id": 2, "status": "in_progress"}]
+
+
+def recorded_holder(pr: str, directory: Path) -> pr_lock.Holder:
+    """The landing that holds `pr`'s lock, read from daniel-box once its record is written.
+
+    A session over ssh answers `held` before it reads the record from its stdin, so a read
+    straight after the take can find the file empty.
+    """
+    deadline = time.monotonic() + 30
+    while True:
+        holder = pr_lock.take(pr, "daniel-box", directory)
+        assert isinstance(holder, pr_lock.Holder)
+        if holder.pid:
+            return holder
+        assert time.monotonic() < deadline, "the holder never wrote its record"
+        time.sleep(0.05)
 
 
 def turn_landing(landing, polls=(OPEN, MERGED), start=OPEN, **fakes_or_opts):

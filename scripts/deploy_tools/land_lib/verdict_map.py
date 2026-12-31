@@ -37,7 +37,7 @@ ENDS: dict[State, frozenset[Verdict]] = {
     State.NO_TURN: _MERGE_WAIT,
     State.MERGED: _REFUSED,
     # The landing in the fresh checkout or the lander unit names every other verdict. These
-    # ends are outside `pipeline.run`: `land._refuse_unstarted` and `handoff.stopped`.
+    # ends are outside `pipeline.run`: `land._refuse_unstarted` and `handoff._stopped`.
     State.HANDED_OFF: _REFUSED | {Verdict.HANDOFF_TIMEOUT},
     State.RESOLVING: _REFUSED | {Verdict.NOTHING_TO_DEPLOY},
     State.MASTER_CI: _REFUSED

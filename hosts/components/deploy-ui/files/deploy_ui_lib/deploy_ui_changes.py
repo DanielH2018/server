@@ -202,7 +202,7 @@ def _change(
 def _landing_place(landing: states.Landing) -> Place:
     """A live landing's place."""
     state, progress = landing.state, landing.progress
-    if not landing.alive:
+    if landing.alive is False:
         waits = "nothing: its landing process is gone; re-run land.sh"
     elif landing.queue == "waiting":
         waits = f"the turn, place {landing.position} in the queue"
@@ -221,7 +221,7 @@ def _landing_place(landing: states.Landing) -> Place:
         landing.label,
         landing.since,
         waits,
-        needs_action=not landing.alive,
+        needs_action=landing.alive is not True,
     )
 
 

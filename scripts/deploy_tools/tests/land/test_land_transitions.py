@@ -221,7 +221,7 @@ def test_writers_that_raise_leave_the_verdict_as_it_was(capsys):
     rc, out, calls = _land(capsys, _settles(), failing_writers=True)
     assert rc == 0
     assert _results(out) == _results(settled)
-    assert "could not write PR #999's state record (no landing host)" in out
+    assert "could not write PR #999's state record (no turn host)" in out
     # The first failure stops the record until the verdict, which is tried once all the same.
     tried = [json.loads(c[1][1])["state"] for c in calls if c[0] == "record"]
     assert tried == [_records(settled_calls)[0]["state"], "verdict"]
@@ -243,7 +243,7 @@ def _land(capsys, fakes: Fakes, failing_writers: bool = False):
         def line_failing_on_record(op, *args):
             if op == "record":
                 calls.append(("record", args, {}))
-                raise RuntimeError("no landing host")
+                raise RuntimeError("no turn host")
             return line(op, *args)
 
         tools = replace(tools, logger=logger, line=line_failing_on_record)

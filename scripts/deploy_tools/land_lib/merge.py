@@ -79,6 +79,7 @@ from deploy_tools.land_lib import (
     line,
     pin_gate,
     policy,
+    pr_lock,
     slots,
     stale_base,
     stall,
@@ -561,6 +562,14 @@ def await_merge(ln: Landing, take_turn: TakeTurn = _no_turn) -> None:
     while it waited, so before its merge a head master moved past gives the turn back and
     rejoins the line as a draft (`stale_base.rejoin_in_turn`).
 
+    Just before the merge call, a landing reads whether the ssh session that held each of
+    its locks has ended. It takes a lost PR lock again, and ends `refused` when another
+    landing of the PR took it in between (`pr_lock.keep`).
+    A landing whose turn was held over an ssh session that has since ended
+    (`turn.SshLock.lost`) does not merge: another landing may hold the turn by then. It gives
+    the turn back and asks for it again, as after a rate-limit wait, and polls on. A batch
+    member reads its holder's turn, so a lost one ends the batch there.
+
     `core/landing_machine.step` decides every call above from one `LandingState`, and
     `_perform` makes each call it returns.
     """
@@ -682,6 +691,12 @@ def _call(ln: Landing, take_turn: TakeTurn, action: act.Action) -> act.Observati
             return act.Tested(stale_base.batch_tested(ln, head), interrupted)
         case act.RefuseStaleOverlap(head=head):
             stale_base.refuse_stale_overlap(ln, head)
+        case act.KeepPrLock():
+            pr_lock.keep(ln)
+        case act.ReadTurnLost():
+            return act.Answer(ln.turn_lost())
+        case act.StepOut(reason=reason):
+            ln.without_turn(lambda: None, reason)
         case act.Merge(head=head, commits=commits):
             return act.MergeAnswered(
                 _merge_directly(ln, head, cast(list[CommitMessage], list(commits)))

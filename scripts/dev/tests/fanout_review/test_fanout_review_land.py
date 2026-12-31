@@ -192,7 +192,7 @@ def test_a_start_refused_for_a_live_landing_parks_and_resumes_no_one(tmp_path):
     ledger = Ledger(pr="4000", t_start=0.0)
     ledger.cause = Cause.LANDING_LIVE
     holder = pr_lock.Holder("daniel-box", "41", "ubuntu", "/tmp/land4000-1.log")
-    refused = Outcome(75, holder.refusal("4000"), "refused")
+    refused = Outcome(75, holder.refusal("4000", "daniel-box"), "refused")
     pipeline, run = _pipeline(tmp_path, _clean_review())
     run.land_rc = 75
     run.land_out = (

@@ -235,7 +235,7 @@ def live_landing(tools: Tools, pr: str) -> str:
     path = lock_files.LOCK_DIR / lock_files.lock_name(pr)
     command = f"{lock_files.probe_command(str(path))}; cat {path} 2>/dev/null"
     try:
-        proc = tools.run(LANDING_HOST, command, LOCK_TIMEOUT_S, None)
+        proc = tools.run(lock_files.TURN_HOST, command, LOCK_TIMEOUT_S, None)
     except subprocess.TimeoutExpired:
         return ""
     state, _, record = proc.stdout.partition("\n")

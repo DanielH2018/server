@@ -3,6 +3,8 @@
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_turn.py
 """
 
+import subprocess
+
 import pytest
 
 from _land_fakes import Fakes
@@ -64,9 +66,7 @@ def test_the_merge_wait_gets_a_whole_budget_after_the_wait_for_the_turn(landing)
     assert "still OPEN after 8s" in exc.value.error
 
 
-def test_a_waiter_that_cannot_open_the_turn_lock_goes_on_without_the_turn(
-    landing, capsys
-):
+def test_a_waiter_that_loses_the_turn_host_goes_on_without_the_turn(landing, capsys):
     ln, calls = turn_landing(
         landing,
         turn=[OSError("ssh daniel-box: no route")],
@@ -179,6 +179,29 @@ def test_a_line_that_fails_leaves_the_landing_waiting_for_the_turn(landing, caps
     assert line_calls(calls) == [("join", "999", HEAD, ""), ("waiting", "120")]
     out = capsys.readouterr().out
     assert out.count("(no route); waiting for the turn without it") == 1
+
+
+def test_a_turn_whose_ssh_session_ended_is_taken_again_before_the_merge(
+    landing, capsys
+):
+    with subprocess.Popen(["true"], stdin=subprocess.PIPE, text=True) as ended:
+        ended.wait()
+        ln, calls = turn_landing(
+            landing, polls=(OPEN, OPEN, MERGED), turn=[ended, True]
+        )
+        land_in_turn(ln)
+    turns = ("try_turn", "release_turn", "merge")
+    assert [name for name in call_order(calls) if name in turns] == [
+        "try_turn",
+        "release_turn",
+        "try_turn",
+        "merge",
+        "release_turn",
+    ]
+    out = capsys.readouterr().out
+    assert (
+        "gave the landing turn back because the ssh session that held it ended" in out
+    )
 
 
 def test_the_turn_is_given_up_when_the_landing_ends_without_merging(landing):

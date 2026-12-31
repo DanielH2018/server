@@ -1,4 +1,4 @@
-"""Properties of `Transitions`' state record against a landing host that fails some writes.
+"""Properties of `Transitions`' state record against a turn host that fails some writes.
 
 Whatever writes fail, the record of the verdict is tried, and after the first failure nothing
 but the verdict is. The property tests run under the profile `tests/hypothesis_profiles.py`
@@ -45,7 +45,7 @@ class _Tools:
         failed = len(self.tried) in self.failing
         self.tried.append((json.loads(payload)["state"], failed))
         if failed:
-            raise OSError("no landing host")
+            raise OSError("no turn host")
         return ""
 
 

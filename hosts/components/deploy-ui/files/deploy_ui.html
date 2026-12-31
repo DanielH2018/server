@@ -87,7 +87,7 @@ meter::-moz-meter-bar{border-radius:999px;background:var(--green)}meter:-moz-met
 .card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-s);padding:7px 10px 7px 26px;margin:4px 0 6px;font-size:13px;overflow-wrap:anywhere;--dot:var(--blue)}
 .card::before{content:"";position:absolute;left:10px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--dot)}
 .card.turn,.card.tone-ok{--dot:var(--green)}.card.tone-warn{--dot:var(--yellow)}.card.dead,.card.tone-bad{--dot:var(--red)}.card.tone-none{--dot:var(--mute)}
-.card[class*=tone-]{border-color:var(--line)}.card.turn{border-color:color-mix(in srgb,var(--green) 50%,transparent)}.card.dead{opacity:.7}
+.card[class*=tone-]{border-color:var(--line)}.card.turn{border-color:color-mix(in srgb,var(--green) 50%,transparent)}.card.dead,.card.unknown{opacity:.7}
 .batch{border:1px dashed var(--surface1);border-radius:var(--r-s);padding:6px 8px 2px;margin:4px 0 6px}
 .runs{margin:14px 0 0;border-top:1px solid var(--line);padding-top:12px}.runs summary{cursor:pointer;font-weight:600;font-size:14px}.runs[open] summary{margin-bottom:8px}
 
@@ -184,7 +184,7 @@ const procName=args=>{const w=args.split(/\s+/).filter(Boolean);return base(w.fi
 const prog=p=>p?` <span class="mute">${p.done}/${p.total} ${esc(p.what)}</span>`:'';
 const why=r=>r?` <span class="mute">${esc(r)}</span>`:'';
 const QUEUE_WORDS={turn:'<b>holds the turn</b>','stepped-out':'stepped out'};
-const queueWord=l=>!l.alive?'<span class="unavail">died</span>':(l.queue==='waiting'?`waiting #${l.position}`:QUEUE_WORDS[l.queue]||'')+(l.bulk?' · bulk lane':'');
+const queueWord=l=>l.alive===false?'<span class="unavail">died</span>':l.alive===null?'<span class="warn-text">liveness unknown</span>':(l.queue==='waiting'?`waiting #${l.position}`:QUEUE_WORDS[l.queue]||'')+(l.bulk?' · bulk lane':'');
 // The deploy hold and master CI, which decide a landing after its merge. A gate that could not be
 // read says so on its own gauge. The daemon names each CI state and its tone.
 function gateGauges(g){if(!g)return '';
@@ -202,7 +202,7 @@ function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=
   const staged=new Set(b.stages.flatMap(s=>s.states.map(x=>x.state)));
   const other=[...new Map(live.filter(l=>!staged.has(l.state)).map(l=>[l.state,{state:l.state,label:l.label}])).values()];
   const lanes=[...b.stages.filter(s=>s.live),...(other.length?[{name:'other',states:other}]:[])];
-  const card=l=>{const cls=!l.alive?'dead':l.queue==='turn'?'turn':'';
+  const card=l=>{const cls=l.alive===false?'dead':l.alive===null?'unknown':l.queue==='turn'?'turn':'';
     return `<div class="card ${cls}${folded.has('pr:'+l.pr)?' mini':''}">${foldBtn('pr:'+l.pr)}${prLink(l.pr)}<span class="rest">${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${aged(l.state,l.in_state_s)}</span>${prog(l.progress)+why(l.reason)}<br><span class="cap">${inBatch(l)?word(l.label)+' · ':''}${queueWord(l)}</span></span></div>`;};
   const group=l=>holder&&l.pr===holder.pr&&t.batch?`<div class="batch"><span class="mute">batch ${t.batch.prs.map(prLink).join(' ')}</span>${card(l)}${live.filter(inBatch).map(card).join('')}</div>`:card(l);
   const row=s=>{const c=live.filter(l=>l.state===s.state&&!inBatch(l)).map(group).join('');
@@ -213,7 +213,7 @@ function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=
   return (noGauges?'':gauges(t,holder,b.gates))+(shut?'':'<div class="pipe">'+lanes.map(lane).join('')+'</div>')+`<div class="tabs"><span class="mute">view</span><button class="plain" onclick="toggleFold('gauges')">${noGauges?'show':'hide'} the gauges</button><button class="plain" onclick="toggleFold('pipeline')">${shut?'show':'hide'} the pipeline</button></div>`;}
 // Where a landing stands among the daemon's stages: one segment a stage, those before its own filled.
 const track=(l,stages)=>{const at=stages.findIndex(s=>s.states.some(x=>x.state===l.state));if(at<0)return '';
-  return `<div class="track" title="${esc(stages[at].name)}, stage ${at+1} of ${stages.length}">`+stages.map((s,i)=>`<i class="${i<at?'done':i>at?'':!l.alive?'dead':'now'}"></i>`).join('')+'</div>';};
+  return `<div class="track" title="${esc(stages[at].name)}, stage ${at+1} of ${stages.length}">`+stages.map((s,i)=>`<i class="${i<at?'done':i>at?'':l.alive===false?'dead':'now'}"></i>`).join('')+'</div>';};
 // The rows come in the daemon's queue order: the turn's holder, the waiting in order, the rest.
 function queue(b){const q=b.landings;const run=pr=>b.runs.find(r=>r.kind==='land'&&r.pr===pr);
   const head=(b.landings_unavailable?`<p class="unavail">unavailable: ${esc(b.landings_unavailable)}</p>`:'')+(b.landings_lagging?`<p class="mute">${esc(b.landings_lagging)}</p>`:'')+pipeline(b);
@@ -419,7 +419,7 @@ const BUSY_S=10,IDLE_S=60;
 // Whether the page asks only once every IDLE_S: no landing runs or waits, or the person is signed out.
 // A queue that was not read is not idle, and queueLost says the latest read of it failed.
 let queueLost=false;
-const idle=b=>signedOut||!queueLost&&!!b&&!b.landings_unavailable&&!b.landings_lagging&&!b.landings.some(l=>l.alive)&&!b.runs.some(r=>r.kind==='land');
+const idle=b=>signedOut||!queueLost&&!!b&&!b.landings_unavailable&&!b.landings_lagging&&!b.landings.some(l=>l.alive!==false)&&!b.runs.some(r=>r.kind==='land');
 const since=s=>s<90?`${Math.round(s)}s`:dur(s);
 function statusLine(b,c,age){if(!b||age==null)return '<span class="mute">reading the queue</span>';
   const n=b.landings.length,need=c?c.changes.filter(x=>x.needs_action).length:0,g=b.gates,h=g&&g.hold,ci=g&&g.master_ci,stale=3*(idle(b)?IDLE_S:BUSY_S);

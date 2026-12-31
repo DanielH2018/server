@@ -62,6 +62,9 @@ may move during that wait, so the batch ends with it. While the batch forms, the
 none and lands its PR alone. After the batch's run, that member and the ones after it land alone.
 The holder's own rate-limit wait keeps the batch, because the holder reads master again after
 it, unless the holder could not take the turn back. The batch then ends the same way.
+A member reads the holder's turn just before its merge (`Landing.turn_lost`). When the ssh
+session that held it has ended, the member gives the turn back the same way, and it and the
+members after it land alone.
 
 A holder whose landing code is older than master's forms its batch from master's code: it hands
 the turn to a landing of its PR from a fresh checkout (`turn.HandOver`), which forms the batch.

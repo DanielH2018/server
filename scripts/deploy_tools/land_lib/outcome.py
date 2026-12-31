@@ -266,8 +266,8 @@ HINTS: dict[Verdict, tuple[str, str]] = {
     ),
     Verdict.HANDOFF_TIMEOUT: (
         "warn",
-        "The landing may still be running. Re-run the same command; it waits on the "
-        "lander unit again, or names the live landing.",
+        "The lander unit may still be running. Re-run the same command; it waits on the "
+        "unit again.",
     ),
     Verdict.UNBUILT: (
         "bad",

@@ -3,13 +3,13 @@
 It prints one compact JSON object, and it only reads. The deploy UI runs it in place of
 reading the landing files itself (`docs/deploy/landing/deploy-page.md`, *Landing queue*).
 
-Every landing runs on `LANDING_HOST` (`remote.py`), so the read sees them all from there. A
-landing writes its state record, `<pr>.<uid>.state`, into the line's directory at each change
-of state (`transitions.py`). The same directory holds each waiting
+The read sees the landings of both hosts from the turn host alone. A landing writes its
+state record, `<pr>.<uid>.state`, into the line's directory there at each change of state
+(`transitions.py`), through ssh from daniel-server. The same directory holds each waiting
 landing's place, with its ticket, and the holder's record `tip.<uid>` (`line.py`). The turn,
 slot and PR locks are files beside that directory, read from `/proc/locks`
 (`flock.holder_pid`), so the read takes no lock and cannot make a landing's own attempt
-fail. Off that host it refuses, because another host's directory holds no landing.
+fail. Off the turn host it refuses, because that host's directory holds no landing.
 
 Any user can create a file in the line's sticky directory, so the reader opens a file without
 following a link or blocking, and reads only a regular file of at most `MAX_RECORD_BYTES`.
@@ -27,11 +27,11 @@ import re
 import stat
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from deploy_tools.land_lib import line, lock_files, remote, slots, turn
+from deploy_tools.land_lib import line, lock_files, slots, turn
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.core.queue_state import Place
@@ -44,8 +44,8 @@ from deploy_tools.land_lib.outcome import (
     Next,
 )
 from deploy_tools.land_lib.transitions import Progress
+from deploy_tools.land_lib import record_endings
 from lib import flock
-from lib.inventory_lists import LANDING_HOST
 
 # A record is a few hundred bytes; a larger file is not one.
 MAX_RECORD_BYTES = 64 * 1024
@@ -126,6 +126,7 @@ _QUEUE_OF: dict[str, str] = {
     State.MERGED: "",
 }
 _QUEUE_RANK = {"turn": 0, "waiting": 1, "stepped-out": 2, "": 3}
+_ALIVE_RANK = {True: 0, None: 1, False: 2}
 
 
 @dataclass(frozen=True)
@@ -372,8 +373,8 @@ class Landing:
     """One live landing, as `--status` prints it under `landings`.
 
     Attributes:
-        alive: Whether the landing's process runs. False is a landing that died without its
-            verdict.
+        alive: True while the landing runs, False once its process is gone on the turn host,
+            None when no source can tell.
         queue: `turn`, `waiting`, `stepped-out`, or "" for a landing out of the queue.
         position: The waiting landing's rank from 1, or None.
         bulk: Whether its place in the line stands in the bulk lane (`lane.py`), which
@@ -391,7 +392,7 @@ class Landing:
     since: float
     history: tuple[Passed, ...]
     progress: Progress | None
-    alive: bool
+    alive: bool | None
     queue: str
     position: int | None
     bulk: bool
@@ -399,25 +400,39 @@ class Landing:
     reason: str
 
 
-def landings(records: Sequence[Record], lock_dir: Path) -> list[Landing]:
+def landings(records: Sequence[Record], hostname: str, lock_dir: Path) -> list[Landing]:
     """One row per live landing: the turn's holder, the waiting in order, then the rest.
 
     The waiting landings rank by their place in the line, in the order
     `queue_machine.schedule` serves them, and `position` numbers them from 1. A landing with
     no place ranks by the time it entered `queued`. `bulk` is read from the same place.
 
-    Only a live landing holds a place in the queue. A landing is alive while `/proc` holds its
-    pid, and died once it does not. The dead rows sort last.
+    Only a live landing holds a place in the queue. A record's pid belongs to the host that
+    wrote it, so a landing on this host is alive while `/proc` holds its pid, and died once it
+    does not. One on another host is alive while its PR lock in `lock_dir` is held, which it
+    holds through an ssh session the turn host frees once its heartbeat stops (`pr_lock.py`).
+    A free PR lock proves nothing, because a landing goes on without the lock when it cannot
+    take or keep it, so that landing's liveness is None: out of the queue, but not called
+    dead. Rows sort live, unknown, then died. `read` ends an unknown one whose verdict its
+    host logged.
+
+    Raises:
+        OSError: `/proc/locks` cannot be read.
     """
-    places = _places(lock_dir / line.DIR_NAME)
+    places = _places(lock_dir / line.DIR.name)
     placed = []
     for r in records:
-        alive = Path(f"/proc/{r.pid}").exists()
+        alive: bool | None
+        if r.host.split(".")[0] == hostname.split(".")[0]:
+            alive = Path(f"/proc/{r.pid}").exists()
+        else:
+            pr_lock = lock_dir / lock_files.lock_name(r.pr)
+            alive = None if flock.holder_pid(str(pr_lock)) is None else True
         where, queued_at = r.queue() if alive else ("", r.since)
         place = places.get(r.pr)
         if where == "waiting" and place:
             queued_at = queue_machine.order(place)[0] / 1e9
-        rank = (not alive, _QUEUE_RANK[where], queued_at, r.pr)
+        rank = (_ALIVE_RANK[alive], _QUEUE_RANK[where], queued_at, r.pr)
         placed.append((rank, r, alive, where, bool(place and place.bulk)))
     placed.sort(key=lambda p: p[0])
     rows, waiting = [], 0
@@ -486,9 +501,9 @@ def turn_locks(lock_dir: Path, rows: Sequence[Landing]) -> TurnLocks:
 
     live = [r for r in rows if r.alive]
     turn_pr = next((r.pr for r in live if r.queue == "turn"), "")
-    tip = _tip(lock_dir / line.DIR_NAME)
+    tip = _tip(lock_dir / line.DIR.name)
     return TurnLocks(
-        turn_held=held(turn.LOCK_NAME),
+        turn_held=held(turn.LOCK.name),
         slots=Slots(sum(held(n) for n in slots.SLOT_NAMES), len(slots.SLOT_NAMES)),
         batch=Batch(*tip) if tip and tip[0] == turn_pr else None,
     )
@@ -552,23 +567,40 @@ class Status:
     soak_causes: tuple[str, ...]
 
 
-def read(lock_dir: Path, now: float) -> Status:
+def read(
+    lock_dir: Path,
+    hostname: str,
+    now: float,
+    verdicts: Callable[[str], list[dict]] = record_endings.logged_verdicts,
+) -> Status:
     """The status, read from the landing locks and the line in `lock_dir`.
+
+    A landing on another host whose liveness is unknown reads as ended once that host's
+    verdict log holds its verdict (`record_endings.py`), so a record that stopped short of its
+    verdict does not stay live for the records' window.
 
     Args:
         lock_dir: The directory of the turn's locks, which holds the line's directory.
+        hostname: The host the read runs on, which tells a local landing's pid from a
+            remote one's.
         now: The epoch second the records' window ends at.
+        verdicts: Reads the newest verdict-log line of each PR on the named host, raising
+            `observability.Unreadable` when the host does not answer.
 
     Raises:
         OSError: `/proc/locks` cannot be read.
     """
-    found = read_records(lock_dir / line.DIR_NAME, now)
-    rows = landings(found.live, lock_dir)
+    found = read_records(lock_dir / line.DIR.name, now)
+    rows = landings(found.live, hostname, lock_dir)
+    unknown = {row.pr for row in rows if row.alive is None}
+    logged = record_endings.ended(found.live, unknown, verdicts)
+    rows = [row for row in rows if row.pr not in logged]
+    ended = (*found.ended, *logged.values())
     return Status(
         landings=tuple(rows),
         unavailable=found.unavailable,
         turn=turn_locks(lock_dir, rows),
-        ended=tuple(sorted(found.ended, key=lambda r: r.since, reverse=True)),
+        ended=tuple(sorted(ended, key=lambda r: r.since, reverse=True)),
         stages=stages(),
         verdicts={v: Hint(*hint) for v, hint in HINTS.items()},
         next={
@@ -588,14 +620,17 @@ def read(lock_dir: Path, now: float) -> Status:
 
 def main(hostname: str) -> int:
     """Print the status as one compact JSON line; exit 1, naming why, when it cannot be read."""
-    if remote.lands_there(hostname):
+    moved = os.environ.get(lock_files.TURN_DIR_ENV)
+    if not moved and not lock_files.is_turn_host(hostname):
         print(
-            f"land.sh --status reads the landing line on {LANDING_HOST}; run it there",
+            f"land.sh --status reads the landing line on {lock_files.TURN_HOST}; "
+            "run it there",
             file=sys.stderr,
         )
         return 1
+    lock_dir = Path(moved) if moved else lock_files.LOCK_DIR
     try:
-        found = read(lock_files.lock_dir(), time.time())
+        found = read(lock_dir, hostname, time.time())
     except OSError as exc:
         print(f"land.sh --status: {exc}", file=sys.stderr)
         return 1

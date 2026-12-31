@@ -6,11 +6,11 @@ Run: uv run pytest scripts/deploy_tools/tests/land/test_land_line.py
 import os
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
 from deploy_tools.land_lib import line
+from lib.proc_testing import fake_bin, path_with
 
 HEAD = "a" * 40
 MOVED = "b" * 40
@@ -210,15 +210,28 @@ def test_a_place_whose_ticket_is_not_a_number_is_left_out(the_line, tmp_path, ti
     assert _waiting(the_line) == [f"7 {HEAD} 5"]
 
 
+def test_a_landing_on_another_host_stands_in_the_same_line_over_ssh(
+    the_line, tmp_path, ssh_here
+):
+    remote = line.over_ssh("turn-host", tmp_path / "line")
+    the_line("join", "9", MOVED, "1")
+    assert remote("join", "7", HEAD, "2").splitlines() == ["2", "9 1"]
+    assert _waiting(the_line) == _waiting(remote) == [f"7 {HEAD} 2", f"9 {MOVED} 1"]
+    the_line("answer", "7", HEAD, line.MERGED)
+    assert _answer(remote("stand", "7", HEAD, "2")) == line.MERGED
+    remote("leave", "7")
+    assert not (tmp_path / "line" / "7").exists()
+
+
 def test_a_state_record_replaces_this_users_last_one_and_takes_no_place(
-    the_line, tmp_path
+    the_line, tmp_path, ssh_here
 ):
     the_line("join", "7", HEAD, "1")
     # The name another user's landing of the same PR writes, which the sticky bit would keep
     # this user from replacing.
     theirs = tmp_path / "line" / f"7.{os.getuid() + 1}.state"
     theirs.write_text('{"state": "verdict"}')
-    the_line("record", "7", '{"state": "queued"}')
+    line.over_ssh("turn-host", tmp_path / "line")("record", "7", '{"state": "queued"}')
     the_line("record", "7", '{"state": "holding"}')
     mine = tmp_path / "line" / f"7.{os.getuid()}.state"
     assert mine.read_text() == '{"state": "holding"}'
@@ -260,14 +273,26 @@ def test_a_link_or_a_fifo_at_a_places_name_is_read_as_no_place_without_blocking(
     (lines / "9").symlink_to(elsewhere)
     os.mkfifo(lines / "8")
 
-    # In a child process, so a read that blocks fails on the timeout.
-    stand = "import sys; from deploy_tools.land_lib import line; print(line._op(*sys.argv[1:]))"
-    done = subprocess.run(
-        [sys.executable, "-c", stand, str(lines), "stand", "7", HEAD, "5"],
-        env={**os.environ, "PYTHONPATH": str(Path(line.__file__).resolve().parents[2])},
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=True,
+    def turn_host(*args: str) -> str:
+        done = subprocess.run(
+            [sys.executable, "-c", line._REMOTE, str(lines), *args],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
+        )
+        return done.stdout.strip()
+
+    assert turn_host("stand", "7", HEAD, "5") == "5"
+
+
+def test_a_turn_host_that_does_not_answer_the_line_raises_oserror(
+    tmp_path, monkeypatch
+):
+    stubs = fake_bin(
+        tmp_path / "bin",
+        ssh="#!/usr/bin/env bash\necho 'Warning: added a key' >&2\necho 'ssh: no route' >&2\nexit 255\n",
     )
-    assert done.stdout.strip() == "5"
+    monkeypatch.setenv("PATH", path_with(stubs))
+    with pytest.raises(OSError, match="ssh turn-host: ssh: no route"):
+        line.over_ssh("turn-host", tmp_path / "line")("join", "7", HEAD, "1")

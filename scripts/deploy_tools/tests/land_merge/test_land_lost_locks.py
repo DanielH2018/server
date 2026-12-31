@@ -1,0 +1,138 @@
+"""A landing reads whether the ssh session that held each of its locks ended, before relying on it.
+
+Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_lost_locks.py
+"""
+
+import os
+import subprocess
+import time
+
+import pytest
+
+from _land_fakes import Fakes
+from _land_turn_fakes import (
+    HEAD,
+    MERGED,
+    OPEN,
+    START_VIEW,
+    land_in_turn,
+    recorded_holder,
+)
+from deploy_tools.land_lib import fresh, pr_lock, turn
+from deploy_tools.land_lib.outcome import Cause, Outcome, Verdict
+
+_OPEN_PR = {
+    "state,mergeable,headRefOid": [OPEN, OPEN, MERGED],
+    START_VIEW: {"isDraft": False, **OPEN},
+    "files,headRefOid": {
+        "files": [{"path": "k8s/roles/sonarr/defaults/main.yml"}],
+        "headRefOid": HEAD,
+    },
+}
+
+
+@pytest.fixture
+def ended():
+    """An ssh session that has ended: nothing reads the pipe into its stdin any more."""
+    with subprocess.Popen(["true"], stdin=subprocess.PIPE, text=True) as session:
+        session.wait()
+        yield session
+
+
+@pytest.fixture
+def silent_pr_lock(tmp_path, ssh_here, monkeypatch):
+    """PR #999's lock, held over ssh by a landing that stopped writing its heartbeat.
+
+    The turn host has freed it, so its session has ended. This process names no held PR,
+    so it can take the lock again as another landing.
+    """
+    monkeypatch.delenv(turn.TURN_DIR_ENV)
+    monkeypatch.setenv(pr_lock.HELD_ENV, "")
+    lock = pr_lock.take("999", "daniel-server", tmp_path, beat=0.1)
+    assert isinstance(lock, pr_lock.Held)
+    monkeypatch.delenv(pr_lock.HELD_ENV)
+    lock.for_fork(tmp_path / "land.log")  # stops this process's heartbeat
+    deadline = time.monotonic() + 30
+    while not lock.lost():
+        assert time.monotonic() < deadline, "the turn host never freed the silent lock"
+        time.sleep(0.05)
+    yield lock
+    lock.release()
+
+
+def _names(calls) -> list[str]:
+    return ["merge" if c[0] == "gh" and "PUT" in c[1] else c[0] for c in calls]
+
+
+def test_a_pr_lock_whose_ssh_session_ended_is_taken_again(tmp_path, silent_pr_lock):
+    assert silent_pr_lock.take_back() is None
+    assert not silent_pr_lock.lost()
+    holder = recorded_holder("999", tmp_path)
+    assert (holder.pid, holder.log) == (str(os.getpid()), str(tmp_path / "land.log"))
+
+
+def test_a_landing_whose_pr_lock_another_landing_took_merges_nothing(
+    tmp_path, silent_pr_lock, landing
+):
+    other = pr_lock.take("999", "daniel-box", tmp_path)
+    assert isinstance(other, pr_lock.Held)
+    ln, calls = landing(Fakes(gh_views=_OPEN_PR))
+    ln.direct_merge_subject = "Take turns"
+    ln.pr_lock = silent_pr_lock
+    try:
+        with pytest.raises(Outcome) as stop:
+            land_in_turn(ln)
+    finally:
+        other.release()
+    assert (stop.value.rc, stop.value.verdict) == (75, Verdict.REFUSED)
+    assert f"pid {os.getpid()}" in stop.value.error
+    assert ln.ledger.cause == Cause.LANDING_LIVE
+    assert "merge" not in _names(calls)
+
+
+@pytest.fixture
+def parent_pr_lock(tmp_path, ssh_here, monkeypatch):
+    """PR #999's lock, held over ssh by a landing that moves to a fresh checkout."""
+    monkeypatch.delenv(turn.TURN_DIR_ENV)
+    monkeypatch.setenv(pr_lock.HELD_ENV, "")
+    lock = pr_lock.take("999", "daniel-server", tmp_path, beat=0.1)
+    assert isinstance(lock, pr_lock.Held)
+    yield lock
+    lock.release()
+
+
+def test_a_fresh_checkouts_landing_reads_its_parents_lost_pr_lock_before_the_merge(
+    tmp_path, parent_pr_lock, landing, monkeypatch
+):
+    assert parent_pr_lock.session is not None
+    monkeypatch.setenv(fresh.PR_LOCK_FD_ENV, str(os.dup(parent_pr_lock.session)))
+    child = pr_lock.take("999", "daniel-server", tmp_path, beat=0.1)
+    assert isinstance(child, pr_lock.Held)
+    assert not child.lost()
+    parent_pr_lock.for_fork(tmp_path / "land.log")  # stops the parent's heartbeat
+    deadline = time.monotonic() + 30
+    while not child.lost():
+        assert time.monotonic() < deadline, "the child never read the lock lost"
+        time.sleep(0.05)
+    monkeypatch.delenv(pr_lock.HELD_ENV)
+    other = pr_lock.take("999", "daniel-box", tmp_path)
+    assert isinstance(other, pr_lock.Held)
+    ln, calls = landing(Fakes(gh_views=_OPEN_PR))
+    ln.direct_merge_subject = "Take turns"
+    ln.pr_lock = child
+    try:
+        with pytest.raises(Outcome) as stop:
+            land_in_turn(ln)
+    finally:
+        other.release()
+        child.release()
+    assert (stop.value.rc, stop.value.verdict) == (75, Verdict.REFUSED)
+    assert "merge" not in _names(calls)
+
+
+def test_a_pipeline_reads_its_locks_before_each_step_past_the_merge(land_run, ended):
+    rc, _, _, calls, _ = land_run([], Fakes(slot=[ended, True]))
+    names = _names(calls)
+    assert rc == 0
+    assert names.index("release_slot") < names.index("await_ci")
+    assert names.count("try_slot") == 2

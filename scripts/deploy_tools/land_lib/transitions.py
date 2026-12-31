@@ -1,12 +1,13 @@
-"""A landing's state, written at each change: a state record and a syslog line.
+"""A landing's state, written at each change: a state record on the turn host and a syslog line.
 
 `Transitions` is the one writer of the states `core.landing_state.State` names, and each
 `Landing` owns one. Nothing in the landing decides on what it writes.
 
 Each state change writes two records:
 
-- **A state record**, `<pr>.<uid>.state` in the line's directory, replaced by
-  a rename (`line.py`'s `record` operation). It is one JSON object: `pr`, `host`, `pid`, `state`,
+- **A state record**, `<pr>.<uid>.state` in the line's directory on `TURN_HOST`, replaced by
+  a rename (`line.py`'s `record` operation). A landing on another host writes it through ssh, as
+  it writes its place in the line. It is one JSON object: `pr`, `host`, `pid`, `state`,
   `since` (epoch seconds), `history` (each state before it, with its `since`), `progress`
   (`done`, `total` and `what`, or null), `verdict`, `reason`, `cause`, `tags`, `next` and
   `failed`.
@@ -41,8 +42,9 @@ They are `kind=`, `draft=` and `land_hold`, a record for a person who debugs the
 `progress` rewrites the state record alone, and only when the triple changes.
 
 Neither write ever fails a landing. The first state record that fails to write stops the
-record until the verdict. The verdict's record is tried once all the same, so a directory
-that takes a write again by then holds the landing's end, not a state it left. The
+record until the verdict, so a turn host that does not answer costs one ssh timeout for the
+states and progress, not one per write. The verdict's record is tried once all the same: a
+turn host that answers again by then holds the landing's end, not a state it left. The
 transition lines go on.
 """
 
@@ -145,7 +147,9 @@ class Transitions:
         self._pr = pr
         self._tools = tools
         self._host = tools.hostname() if tools else ""
-        self._line = None if tools is None else tools.line or line.here()
+        self._line = (
+            None if tools is None else tools.line or line.at_turn_host(self._host)
+        )
         self._record_down = False
         self.state: State | None = None
         self._since = 0.0

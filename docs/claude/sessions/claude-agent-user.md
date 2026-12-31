@@ -206,10 +206,8 @@ lander. The checks and the merge live in `land.sh`, and the lander does not re-i
   `templates/claude-land-pins.j2`, so no inventory value moves them. A polkit rule lets `claude`
   start only `homelab-claude-land@<n>.service`.
   `scripts/validate/render_lib/package_files.py` node-checks every polkit rule a host package ships.
-  `claude_code_lander_enabled`, true by default, switches the unit and the rule on. The unit on
-  daniel-server starts the landing on daniel-box with the same policy settings and copies its log
-  back, over the operator's ssh key (`docs/deploy/landing/landing.md`, *Every landing runs on
-  daniel-box*).
+  `claude_code_lander_enabled`, true by default, switches the unit and the rule on. A PR lands
+  from the host its session runs on, and the landing turn serializes the two hosts' landings.
 - **An approval-list PR lands when the operator's latest review approves its head SHA.** An
   approval of an older commit refuses, and so does a later `CHANGES_REQUESTED`.
 - **The agent's side.** `land.sh` run as `claude` starts the unit and reports the unit's verdict
@@ -421,9 +419,9 @@ batch as the operator instead
 
 - **Landing.** A `claude` batch on either host lands its own PR when
   `scripts/dev/fanout_lib/own_surface.py:pr_problems` passes it. The pipeline runs `land.sh` as
-  `claude`, which hands the PR to `homelab-claude-land@<n>.service` on that host. The landing runs
-  on daniel-box and refuses as `checkout-behind` while that host's checkout is older than master.
-  The pipeline lands the PR again until the checkout catches up
+  `claude`, which hands the PR to `homelab-claude-land@<n>.service` on that host. The lander
+  refuses as `checkout-behind` while the host's checkout is older than master, so the pipeline
+  lands the PR again until the checkout catches up
   (`scripts/dev/fanout_lib/review/review_land.py:land`). For any other PR, `place status`
   prints the ssh command that lands it as `claude`. The coordinating session runs that command.
 - **Notes.** A batch as `claude` starts without saved notes:

@@ -131,6 +131,23 @@ class RefuseStaleOverlap:
 
 
 @dataclass(frozen=True)
+class KeepPrLock:
+    """Take back the PR lock once the ssh session that held it ended. `pr_lock.keep`. -> `Done`."""
+
+
+@dataclass(frozen=True)
+class ReadTurnLost:
+    """`ln.turn_lost`: whether the ssh session that held the turn ended. -> `Answer`."""
+
+
+@dataclass(frozen=True)
+class StepOut:
+    """`ln.without_turn` around nothing: give the turn back and ask for it again. -> `Done`."""
+
+    reason: str
+
+
+@dataclass(frozen=True)
 class Merge:
     """`merge._merge_directly` pinned to `head`. -> `MergeAnswered`."""
 
@@ -224,6 +241,9 @@ type Action = (
     | ReadCommits
     | ReadTested
     | RefuseStaleOverlap
+    | KeepPrLock
+    | ReadTurnLost
+    | StepOut
     | Merge
     | FindFailing
     | FindStuck

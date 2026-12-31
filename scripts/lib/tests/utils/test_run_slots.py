@@ -97,10 +97,8 @@ def _line(proc: subprocess.Popen[str]) -> str:
 
 
 def test_two_runs_hold_slots_while_memory_is_plentiful_and_a_third_waits(start):
-    first = start(PLENTY)
-    assert _line(first) == "held"
-    second = start(PLENTY)
-    assert _line(second) == "held"
+    first, second = start(PLENTY), start(PLENTY)
+    assert (_line(first), _line(second)) == ("held", "held")
     third = start(PLENTY)
     waiting = _line(third)
     assert waiting.startswith("waiting for a test slot (held by pid ")

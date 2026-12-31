@@ -1,8 +1,8 @@
 """Advisory locks on files that several users and processes share.
 
 The landing locks (`deploy_tools/land_lib/turn.py`) and the test slots (`run_slots.py`) take
-theirs here. `land_lib/lock_files.py` sends the source of `holder_pid` to the landing host, so
-that function names nothing but `os`.
+theirs here. The landing also sends the source of these functions to another host, where each may
+name only `os`, `fcntl` and one another.
 """
 
 import fcntl
