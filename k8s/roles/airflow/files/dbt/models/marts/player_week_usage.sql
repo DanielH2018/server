@@ -25,7 +25,12 @@ select
     players.position,
     players.targets,
     teams.team_targets,
-    players.targets::double precision / nullif(teams.team_targets, 0) as target_share,
+    -- nflverse's player file has almost no targets for 2003 to 2008, so a share of them is
+    -- blank or 100%.
+    case
+        when players.season not between 2003 and 2008
+            then players.targets::double precision / nullif(teams.team_targets, 0)
+    end as target_share,
     players.carries,
     teams.team_carries,
     players.carries::double precision / nullif(teams.team_carries, 0) as carry_share

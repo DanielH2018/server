@@ -73,10 +73,10 @@ def _module_dict(tree: ast.Module, name: str) -> ast.Dict:
 def land_next_rows(
     path: _Path, codes: dict[str, int]
 ) -> list[tuple[str, str, str, str]]:
-    """`(verdict, cause or exit code, next, waits on)` for each row of `NEXT`, in its order.
+    """`(verdict, cause or exit code, next, step)` for each row of `NEXT`, in its order.
 
     Args:
-        path: `land_lib/outcome.py`, whose `NEXT` and `NEXT_LABELS` are read.
+        path: `land_lib/outcome.py`, whose `NEXT`, `STEPS` and `HINTS` are read.
         codes: each exit code's constant name to its value, for a `NEXT` key that names one.
     """
     tree = ast.parse(path.read_text())
@@ -90,20 +90,26 @@ def land_next_rows(
         assert isinstance(node, ast.Constant)
         return "" if node.value is None else str(node.value)
 
-    labels_node = _module_dict(tree, "NEXT_LABELS")
-    labels = {
-        word(k): ast.literal_eval(v)
-        for k, v in zip(labels_node.keys, labels_node.values, strict=True)
+    def by_ending(name: str) -> dict[tuple[str, str], ast.expr]:
+        table = _module_dict(tree, name)
+        found = {}
+        for key, value in zip(table.keys, table.values, strict=True):
+            assert isinstance(key, ast.Tuple)
+            verdict, when = (word(e) for e in key.elts)
+            found[verdict, when] = value
+        return found
+
+    hints = _module_dict(tree, "HINTS")
+    general = {
+        word(k): ast.literal_eval(v)[1]
+        for k, v in zip(hints.keys, hints.values, strict=True)
         if k is not None
     }
-    rows = []
-    table = _module_dict(tree, "NEXT")
-    for key, value in zip(table.keys, table.values, strict=True):
-        assert isinstance(key, ast.Tuple)
-        verdict, when = (word(e) for e in key.elts)
-        action = word(value)
-        rows.append((verdict, when, action, labels[action]))
-    return rows
+    steps = {key: ast.literal_eval(v) for key, v in by_ending("STEPS").items()}
+    return [
+        (*key, word(action), steps.get(key) or general[key[0]])
+        for key, action in by_ending("NEXT").items()
+    ]
 
 
 def land_exit_codes() -> list[tuple[int, str, str]]:
@@ -123,16 +129,16 @@ def render_land_verdicts(
 
     Args:
         codes: `(value, name, meaning)` for each exit code.
-        next_rows: `(verdict, cause or exit code, next, waits on)` for each result.
+        next_rows: `(verdict, cause or exit code, next, step)` for each result.
         causes: the reasons a landing's annotation can name beside its verdict.
     """
     lines = [
-        "| `VERDICT:` | Cause or exit code | `next=` | What the change waits on |",
+        "| `VERDICT:` | Cause or exit code | `next=` | What to do |",
         "|---|---|---|---|",
     ]
-    for verdict, when, action, waits in next_rows:
+    for verdict, when, action, todo in next_rows:
         cause = f"`{when}`" if when else "any other"
-        lines.append(f"| `{verdict}` | {cause} | `{action}` | {md_cell(waits)} |")
+        lines.append(f"| `{verdict}` | {cause} | `{action}` | {md_cell(todo)} |")
     lines += ["", "| Exit | Name | Meaning |", "|---|---|---|"]
     for value, name, meaning in codes:
         lines.append(f"| {value} | `{name}` | {md_cell(meaning)} |")

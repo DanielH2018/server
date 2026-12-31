@@ -36,6 +36,9 @@ BUILDERS_READ_ANOTHER_ROLES_FILE_ON_PURPOSE = Census(
             "its Plan upgrades daniel-pi5 to the k3s pin system-upgrade holds, so one pin "
             "change moves every node's Plan"
         ),
+        "k8s/roles/netpol-baseline/builder.py": (
+            "its verify Job runs again at each k3s version, which system-upgrade pins"
+        ),
         "k8s/roles/slskd/builder.py": (
             "its WireGuard sidecar runs qbittorrent's netns reset, the one script both "
             "tunnelled pods share"

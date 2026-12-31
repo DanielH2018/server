@@ -1,9 +1,8 @@
-"""`remote_clean_command`'s gone-tree shell chain, EXECUTED against a scratch repo.
+"""`remote_clean_command`'s shell chain, EXECUTED against a scratch repo.
 
-An assertion on the chain's shape passes a quoting regression in the `gh pr list … --json
-headRefOid` / `grep -c -x` pair. These run it under `bash -c` with a fake `gh` on PATH instead,
-so the quoting is what decides the verdict. That is not theoretical: running the chain is what
-found the `branch -D`-before-deregister ordering bug that shape assertions had passed for months.
+An assertion on the chain's shape passes a quoting or ordering regression; these run it under
+`bash -c`, so what the shell does decides the verdict. What `clean-one` itself does with a tree
+is in test_fanout_clean_real_git.py.
 
 Every test passes `remote_clean_command` its `repo` seam, pointing at a scratch checkout.
 Aimed at the default instead, this chain
@@ -19,22 +18,13 @@ silently stop being reached.
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_clean_chain.py
 """
 
-import shlex
-import subprocess
 import shutil
-import socket
-import threading
 from functools import partial
 
-import pytest
-
-from dev.fanout_lib import clean
-from dev.fanout_lib.clean import live_process_scan, remote_clean_command
+from dev.fanout_lib.clean import remote_clean_command
 from dev.fanout_lib.record_store import STATE_SUBDIR, held_hook_root
-from lib.git_testing import git, git_out, init_repo
-from lib.proc_testing import fake_bin
-from lib.socket_testing import listening, short_socket_path
-from _chain_fakes import BRANCH, UNIT, execute_chain, stubbed_bin
+from lib.git_testing import git, init_repo
+from _chain_fakes import BRANCH, UNIT, add_origin, execute_chain, stubbed_bin
 
 
 def _branches(repo):
@@ -46,88 +36,43 @@ def _registrations(repo):
 
 
 def _scratch_with_a_gone_worktree(tmp_path):
-    """Build the state the gone-tree branch exists for: a registration with nothing behind it.
+    """A locked batch registration with nothing behind it, on a branch that holds no commit.
 
     The `origin` is real because the chain's `git fetch --quiet origin master` is `&&`-joined
     to everything after it — without a remote it short-circuits and the test proves nothing.
-    The worktree is locked the way `launch` locks it, so the chain's `worktree unlock` has
-    something to release.
 
     Returns:
-        `(repo, worktree path, the branch's tip SHA)`.
+        `(repo, worktree path)`.
     """
-    origin = init_repo(tmp_path / "origin.git", bare=True)
     repo = init_repo(tmp_path / "repo", initial_commit="init")
-    git(repo, "remote", "add", "origin", str(origin))
-    git(repo, "push", "-q", "origin", "master")
+    add_origin(repo)
     worktree = tmp_path / "w"
     git(repo, "worktree", "add", "-q", "-b", BRANCH, str(worktree))
-    git(worktree, "commit", "-q", "-m", "work", "--allow-empty", "--no-gpg-sign")
-    tip = git_out(repo, "rev-parse", f"refs/heads/{BRANCH}")
     git(repo, "worktree", "lock", "--reason", UNIT, str(worktree))
     shutil.rmtree(worktree)
-    return repo, worktree, tip
+    return repo, worktree
 
 
-def _run_chain(repo, worktree, stub_bin, proc_root=None):
+def _run_chain(repo, worktree, stub_bin):
     command = partial(remote_clean_command, repo=str(repo), server=str(repo))
-    return execute_chain(command, clean, repo, worktree, stub_bin, proc_root)
-
-
-def _gh_merged_head_and_compare(merged_head, status):
-    """A `gh` whose `pr list` names `merged_head` and whose `api` compare answers `status`."""
-    return (
-        "#!/bin/sh\n"
-        f'case "$1" in api) printf "%s\\n" {shlex.quote(status)} ;; '
-        f'*) printf "%s\\n" {shlex.quote(merged_head)} ;; esac\n'
-    )
-
-
-def test_a_branch_inside_the_merged_pr_head_is_deleted(tmp_path):
-    """`land.sh` merged master into the branch, so the merged head is the tip plus a merge.
-
-    The SHAs differ, but GitHub's compare calls the tip an ancestor of the merged head, which
-    means no local commit is unlanded.
-    """
-    repo, worktree, _tip = _scratch_with_a_gone_worktree(tmp_path)
-    gh = _gh_merged_head_and_compare("1" * 40, "ahead")
-    proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, gh_script=gh))
-    assert proc.stdout.strip() == f"removed: {worktree} (already gone)"
-    assert BRANCH not in _branches(repo)
+    return execute_chain(command, repo, worktree, stub_bin)
 
 
 def test_a_cleaned_batch_loses_the_hook_copy_a_killed_run_left(tmp_path, monkeypatch):
-    repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
+    repo, worktree = _scratch_with_a_gone_worktree(tmp_path)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     held = held_hook_root(tmp_path / "home" / STATE_SUBDIR, "x")
     held.mkdir(parents=True)
-    proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, f"{tip}\n"))
-    assert proc.stdout.strip() == f"removed: {worktree} (already gone)"
-    assert not held.exists()
-
-
-def test_a_branch_with_commits_the_merged_pr_head_lacks_survives(tmp_path):
-    """The reject half: a diverged tip holds work nothing proves landed."""
-    repo, worktree, _tip = _scratch_with_a_gone_worktree(tmp_path)
-    gh = _gh_merged_head_and_compare("1" * 40, "diverged")
-    proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, gh_script=gh))
-    assert "unmerged, tree gone" in proc.stdout
-    assert BRANCH in _branches(repo)
-
-
-def test_a_gh_that_answers_nothing_leaves_the_branch_alone(tmp_path):
-    """An unauthenticated or offline gh must read as not-merged, never as merged."""
-    repo, worktree, _tip = _scratch_with_a_gone_worktree(tmp_path)
     proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, ""))
-    assert "unmerged, tree gone" in proc.stdout
-    assert BRANCH in _branches(repo)
+    assert proc.stdout.strip() == f"removed: {worktree} (already gone)", proc.stderr
+    assert not held.exists()
 
 
 def test_a_failed_fetch_stops_the_chain_and_touches_nothing(tmp_path):
     """Without a fresh `origin`, the merged check could judge a stale tip, so nothing runs."""
-    repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
+    repo, worktree = _scratch_with_a_gone_worktree(tmp_path)
     git(repo, "remote", "set-url", "origin", str(tmp_path / "no-such-origin.git"))
-    proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, f"{tip}\n"))
+    proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, ""))
     assert proc.stdout.strip() == ""
     assert BRANCH in _branches(repo)
     assert str(worktree) in _registrations(repo)
@@ -136,12 +81,12 @@ def test_a_failed_fetch_stops_the_chain_and_touches_nothing(tmp_path):
 def test_an_active_unit_is_kept_and_nothing_is_touched(tmp_path):
     """FLAGGED half: a batch still running is never cleaned out from under itself.
 
-    Executed with the merged answer that would otherwise delete the branch: the refusal has
-    to come before the merge check, because a clean tree at master is exactly what a running
-    batch that has not committed yet looks like.
+    The branch holds no commit, so only the refusal keeps it: a clean tree at master is
+    exactly what a running batch that has not committed yet looks like, and the merge check
+    reads it as landed.
     """
-    repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
-    stub_bin = stubbed_bin(tmp_path, f"{tip}\n", unit_active=True)
+    repo, worktree = _scratch_with_a_gone_worktree(tmp_path)
+    stub_bin = stubbed_bin(tmp_path, "", unit_active=True)
     proc = _run_chain(repo, worktree, stub_bin)
     assert proc.stdout.strip() == (
         f"kept: {worktree} — unit {UNIT} still active; stop it first"
@@ -152,178 +97,3 @@ def test_an_active_unit_is_kept_and_nothing_is_touched(tmp_path):
     assert (stub_bin / "systemctl-calls").read_text().splitlines() == [
         f"--user is-active --quiet {UNIT}"
     ]
-
-
-def _stub_uv(stub_bin):
-    """A `uv` that records its argv and speaks a `kept:` verdict, so the checkout branch is provable.
-
-    The real interpreter leg would run `clean-one` for real; what these tests need is
-    evidence the chain REACHED it, and that it did not reach it for a stub directory.
-    """
-    return fake_bin(
-        stub_bin,
-        uv=f'#!/bin/sh\necho "$@" >> {stub_bin / "uv-calls"}\necho "kept: by-uv"\n',
-    )
-
-
-def test_a_directory_that_is_no_longer_a_checkout_reads_as_gone(tmp_path):
-    """A worktree removed on exit leaves a `.remember/` stub where the tree was.
-
-    `-e` on that path is true, so a chain keyed on it would take the checkout branch and
-    run the script inside a tree that no longer carries one — `python: can't open file`,
-    exit 2, the leg `failed`, and the manifest never converging. The discriminator is the
-    `.git` file every linked worktree carries, not the directory. The stub goes with the
-    tree: a relaunch of the same batch id refuses on `test ! -e <worktree>`.
-    """
-    repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
-    (worktree / ".remember" / "logs").mkdir(parents=True)
-    stub_bin = _stub_uv(stubbed_bin(tmp_path, f"{tip}\n"))
-    proc = _run_chain(repo, worktree, stub_bin)
-    assert proc.stdout.strip() == f"removed: {worktree} (already gone)"
-    assert not worktree.exists()
-    assert BRANCH not in _branches(repo)
-    assert str(worktree) not in _registrations(repo)
-    assert not (stub_bin / "uv-calls").exists()
-
-
-def test_a_stub_a_live_process_still_uses_is_kept_not_deleted(tmp_path):
-    """The gone-tree leg deleted the stub without `remove`'s live-process refusal."""
-    repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
-    (worktree / ".remember").mkdir(parents=True)
-    holder = subprocess.Popen(["sleep", "60"], cwd=worktree)
-    try:
-        proc = _run_chain(
-            repo, worktree, stubbed_bin(tmp_path, f"{tip}\n"), proc_root="/proc"
-        )
-    finally:
-        holder.kill()
-        holder.wait()
-    assert proc.stdout.strip() == f"kept: {worktree} — pid {holder.pid} still uses it"
-    assert (worktree / ".remember").is_dir()
-    assert BRANCH in _branches(repo)
-
-
-@pytest.fixture
-def sock():
-    """A socket path under `/tmp`, which a long `tmp_path` would push past `sun_path`."""
-    with short_socket_path() as path:
-        yield path
-
-
-def _serving(sock, answer: bytes) -> threading.Thread:
-    """A listener at `sock` that sends `answer` to one connection, as the service does."""
-    listener = listening(sock)
-
-    def one():
-        with listener:
-            listener.settimeout(30)
-            try:
-                conn, _ = listener.accept()
-            except TimeoutError:
-                return
-            with conn:
-                conn.sendall(answer)
-
-    thread = threading.Thread(target=one, daemon=True)
-    thread.start()
-    return thread
-
-
-def _scan(worktree, sock) -> subprocess.CompletedProcess:
-    """`live_process_scan` run under bash, asking `sock` through the real `nc -U`.
-
-    Its `/proc` loop walks an empty directory, as in `_run_chain`: no process sits in a
-    `tmp_path` tree, so the host's pids could only add cost, never change `busy`.
-    """
-    proc_root = worktree.parent / "proc"
-    proc_root.mkdir(exist_ok=True)
-    script = (
-        live_process_scan(str(worktree), sock=str(sock), proc_root=str(proc_root))
-        + 'echo "$busy"'
-    )
-    return subprocess.run(
-        ["bash", "-c", script], capture_output=True, text=True, check=True, timeout=30
-    )
-
-
-def _busy_with_helper(sock, worktree, answer: bytes) -> str:
-    """What `live_process_scan` sets `busy` to when a helper at `sock` answers `answer`."""
-    thread = _serving(sock, answer)
-    busy = _scan(worktree, sock).stdout.strip()
-    thread.join(timeout=10)
-    return busy
-
-
-def test_the_root_helper_sees_another_uids_holder_the_proc_loop_cannot_is_flagged(
-    tmp_path, sock
-):
-    """A `systemd-run --uid=claude` process in the tree is invisible to /proc as ubuntu."""
-    worktree = tmp_path / "wt"
-    worktree.mkdir()
-    sibling = f"{worktree}-other"
-    answer = f"ok\n41\tcwd\t{sibling}\n42\tcwd\t{worktree}/sub\nend\n".encode()
-
-    assert _busy_with_helper(sock, worktree, answer) == "42"
-
-
-def test_a_refused_garbled_truncated_or_blind_answer_keeps_the_tree_is_flagged(
-    tmp_path, sock
-):
-    # A socket carries no exit status, so the framing tells a finished answer from a mid-scan death.
-    worktree = tmp_path / "wt"
-    worktree.mkdir()
-
-    for answer in (b"refused\tno root\n", b"", b"ok\n", b"ok\n7 cwd /x\nend\n"):
-        assert _busy_with_helper(sock, worktree, answer).startswith("unknown"), answer
-        sock.unlink()
-    blind = b"ok\n7\tunreadable\tcwd: EPERM\nend\n"
-    assert _busy_with_helper(sock, worktree, blind) == "7"
-
-
-def test_a_socket_nothing_listens_on_keeps_the_tree_is_flagged(tmp_path, sock):
-    worktree = tmp_path / "wt"
-    worktree.mkdir()
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as bound:
-        bound.bind(str(sock))
-        busy = _scan(worktree, sock).stdout.strip()
-
-    assert busy.startswith("unknown")
-
-
-def test_a_socket_this_uid_may_not_write_falls_back_and_says_so_is_clean(
-    tmp_path, sock
-):
-    # A session predating its group grant: the chain scans /proc itself rather than keep every tree.
-    worktree = tmp_path / "wt"
-    worktree.mkdir()
-    with listening(sock):
-        sock.chmod(0o000)
-        proc = _scan(worktree, sock)
-
-    assert proc.stdout.strip() == ""
-    assert "cannot connect to" in proc.stderr
-
-
-def _origin_heads(repo):
-    return git(repo, "ls-remote", "--heads", "origin", BRANCH).stdout
-
-
-def test_a_merged_branchs_origin_copy_is_deleted(tmp_path):
-    """The ruleset blocks GitHub's delete-on-merge, so the chain removes origin's copy."""
-    repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
-    git(repo, "push", "-q", "origin", BRANCH)
-    proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, f"{tip}\n"))
-    assert proc.stdout.strip() == f"removed: {worktree} (already gone)"
-    assert _origin_heads(repo) == ""
-    assert BRANCH not in _branches(repo)
-
-
-def test_an_origin_copy_that_has_not_landed_keeps_both_branches(tmp_path):
-    """Origin's tip is neither the landed local tip nor a merged head: work nothing landed."""
-    repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
-    git(repo, "push", "-q", "origin", f"master:refs/heads/{BRANCH}")
-    proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, f"{tip}\n"))
-    assert proc.stdout.startswith(f"kept: {worktree} — branch {BRANCH} not deleted: ")
-    assert "has not landed" in proc.stdout
-    assert BRANCH in _origin_heads(repo)
-    assert BRANCH in _branches(repo)

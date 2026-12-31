@@ -12,10 +12,6 @@ ical_proxy_k8s_mem_request: 96Mi
 image_builder_builds:
   - image_builder_name: ical-proxy
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
-    # Flat key (ConfigMap keys cannot contain '/'). ical_proxy.py, not app.py, so it cannot shadow
-    # homelab-mcp's app.py in a shared pytest session; the image runs it as app.py.
-    image_builder_context:
-      "{{ role_file('files/ical_proxy.py') }}": app.py
 
 render_secrets:
   # Private calendar URLs: possession of a URL is access to its feed.

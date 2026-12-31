@@ -41,6 +41,9 @@ class GameControl:
         self.audit: Callable[[str], None] = writes.audit
         self._api_lock = threading.Lock()
         self._api: tuple[str, Path] | None = None
+        self._scaling = threading.Lock()
+        # Each game's restart that still has to start it; a later press replaces or removes it.
+        self._restarts: dict[str, object] = {}
 
     def game_servers(self) -> dict:
         """Each registered game's state, from its Deployments and their pods."""
@@ -194,31 +197,35 @@ class GameControl:
         )
         return out.split()
 
-    def finish_restart(self, game: game_reads.Game) -> None:
+    def finish_restart(self, game: game_reads.Game, restart: object) -> None:
         """Start `game` again once its pods are gone, or leave it stopped after the wait.
 
-        Runs on its own thread after `game_action` scaled the game to 0. Every outcome is one
-        audit line, because no request is left to answer.
+        Runs on its own thread after `game_action` scaled the game to 0 and stored `restart`
+        for it. A later press of any button ends this restart, and that press decides what
+        runs. Every outcome is one audit line, because no request is left to answer.
         """
-        deadline = time.monotonic() + self.cfg.restart_wait_s
         try:
-            while self._game_pods(game):
-                if time.monotonic() >= deadline:
-                    self.audit(
-                        f"action=game-restart game={game.name} result=left-stopped "
-                        f"reason=pods-still-running-after-{self.cfg.restart_wait_s}s"
-                    )
-                    return
-                self.sleep(5)
+            result = self._start_once_stopped(game, restart)
+        except Unavailable as exc:
+            result = "left-stopped " + logfmt({"reason": str(exc)[:200]})
+        self.audit(f"action=game-restart game={game.name} result={result}")
+
+    def _start_once_stopped(self, game: game_reads.Game, restart: object) -> str:
+        """Wait for `game`'s pods to go, then start it; the audit line's `result=` text."""
+        deadline = time.monotonic() + self.cfg.restart_wait_s
+        while self._restarts.get(game.name) is restart and self._game_pods(game):
+            if time.monotonic() >= deadline:
+                return (
+                    "left-stopped "
+                    f"reason=pods-still-running-after-{self.cfg.restart_wait_s}s"
+                )
+            self.sleep(5)
+        with self._scaling:
+            if self._restarts.get(game.name) is not restart:
+                return "superseded"
             for deployment in game.deployments:
                 self._scale(deployment, 1)
-        except Unavailable as exc:
-            self.audit(
-                f"action=game-restart game={game.name} result=left-stopped "
-                + logfmt({"reason": str(exc)[:200]})
-            )
-            return
-        self.audit(f"action=game-restart game={game.name} result=started")
+        return "started"
 
     def game_action(self, body: dict) -> tuple[int, str]:
         """Start, stop or restart one game: every Deployment it lists, together.
@@ -235,13 +242,18 @@ class GameControl:
         if action != "stop" and game.start_refused:
             return 409, f"{name} cannot be started: {game.start_refused}"
         replicas = 1 if action == "start" else 0
-        for deployment in game.deployments:
-            self._scale(deployment, replicas)
+        restart = object()
+        with self._scaling:
+            self._restarts.pop(name, None)
+            for deployment in game.deployments:
+                self._scale(deployment, replicas)
+            if action == "restart":
+                self._restarts[name] = restart
         self.audit(f"action=game-{action} game={name}")
         if action == "restart":
             threading.Thread(
                 target=self.finish_restart,
-                args=(game,),
+                args=(game, restart),
                 name=f"game-restart-{name}",
                 daemon=True,
             ).start()
