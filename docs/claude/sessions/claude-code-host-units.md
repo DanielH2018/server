@@ -601,8 +601,9 @@ week. A host that lists the `claude-code` component lists
 
 This timer lands nothing. It says who each unlanded PR waits on, for the batches of
 daniel-server and of the agent user on each host, sweeps finished
-batches' worktrees and pages for a project with no coordinator. Each of those review batches
-lands its own draft when `scripts/dev/fanout_lib/own_surface.py:pr_problems` passes it, and the
+batches' worktrees and pages for a project with no coordinator. A review batch of the agent user
+lands its own draft when `scripts/dev/fanout_lib/own_surface.py:pr_problems` passes it, an
+operator's batch lands its draft on either host unless its pipeline holds it, and the
 session that coordinates the batch lands every other PR. The unit, the subcommand `land-server`
 and the state directory keep the names they had when the timer also landed PRs, because the unit
 ships in a host package and the code in the checkout, and a rename would fail each pass between

@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev.backprop_lib import autofix_signal
+from dev.backprop_lib import autofix_signal, register
 from dev.backprop_lib.autofix_signal import ARR_QUEUE, DEAD_TORRENT, FAILED_IMPORT
 
 NOW = datetime(2026, 12, 3, tzinfo=UTC).timestamp()
@@ -45,3 +45,14 @@ def test_a_week_with_no_bridge_log_line_is_unreadable_not_free_of_gaps():
     counts = {(): {(): 0}, ("app", "reason"): {}}
     with pytest.raises(autofix_signal.Unreadable):
         autofix_signal.read_counts(NOW, lambda *args: counts[args[-1]])
+
+
+@pytest.mark.parametrize(
+    ("closed", "kind"), [("2026-11-30", "held"), ("2026-11-24", "regression")]
+)
+def test_a_fix_is_judged_only_once_the_whole_window_lies_after_it(closed, kind):
+    """The read is one count for the window, so it cannot say which side of a fix each lies."""
+    counts = {("Lidarr", "metaDL, 0%, running 2.2h, no data for 2.2h"): 17}
+    [gap] = autofix_signal.find_gaps(counts, NOW, CITES)
+    issue = register.Issue(1, gap.title, "fixed", closed)
+    assert register.decide(gap, [issue]).kind == kind

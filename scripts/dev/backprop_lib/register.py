@@ -51,7 +51,9 @@ class Gap:
         scope: where it recurred: a service, a host, a test file.
         suffix: the rest of the title, after `<name> (<scope>)`. It carries no count, because
             `findings.py open` fingerprints the title.
-        starts: epoch seconds of each occurrence, newest first.
+        starts: epoch seconds of each occurrence, newest first. A signal that reads only a
+            count over its window gives each one the window's start, so none counts against a
+            fix until the whole window lies after it.
         budget: the count that makes a gap.
         severity: the finding's severity: high, medium or low.
         detail: the finding body's Markdown, before the regression note and the footer.
