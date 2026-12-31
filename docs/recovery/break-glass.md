@@ -1270,6 +1270,25 @@ The fix is **operator-only**, on the node that holds the damaged image:
 On 2026-12-15 the operator ran both steps, and every replacement pod recovered. Those
 replacements ran on daniel-server, so a fresh pull on daniel-box after the `rmi` is untested.
 
+#### A git clone damaged by the power loss
+
+A clone whose host lost power during a commit or a fetch can hold empty object files. Every git
+command there then fails with `object file .git/objects/… is empty` or `bad object HEAD`, and
+`homelab-checkout-sync` stops. `/etc/gitconfig` on both cluster hosts makes git sync these files,
+so expect this only on another machine.
+
+1. To remove the empty files, run this in the clone:
+   `find .git/objects -type f -size 0 -delete`.
+2. To get the lost commits back from GitHub, run `git fetch origin`. The first run can name a
+   branch it cannot read, such as `bad object refs/heads/<name>`. Its commits were only on this
+   host.
+3. For each branch the fetch named, delete the ref: `git update-ref -d refs/heads/<name>`.
+4. Run `git fsck --connectivity-only`. It is healthy when it names no branch, `HEAD` or
+   `origin/master`. `invalid reflog entry` lines are harmless.
+
+A scratch clone with every new object file emptied recovered `master` with these steps on
+2026-12-31. The commits of its one unpushed branch were lost.
+
 ### Scenario: Longhorn backups must stop and the disarm PR cannot reach the cluster
 
 The normal lever is a PR that sets `k3s_longhorn_backup_armed: false` (or

@@ -255,8 +255,7 @@ def _eval(
 ) -> str | Path | None:
     """A `sys.path` insert's argument, for the idioms the tree uses; None when unknown.
 
-    `script_imports._path_expr` reads only `Path(__file__)`-rooted spellings and skips a named
-    constant by design. Here a named constant is the point (`MONITOR_BRIDGE_FILES` is how a
+    A named constant counts (`MONITOR_BRIDGE_FILES` is how a
     role directory reaches the path), and session-health spells its inserts with `os.path`.
     """
     match node:

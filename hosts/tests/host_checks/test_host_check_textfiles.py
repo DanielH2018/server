@@ -13,6 +13,8 @@ Run: uv run pytest hosts/tests/host_checks/test_host_check_textfiles.py
 
 import re
 
+import pytest
+
 from _helpers import REPO
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, path_with, run, write_exec
@@ -121,7 +123,7 @@ def test_a_down_exit_writes_success_zero_and_logs_its_status_line(tmp_path):
 # secret-rotation-audit: the audit's exit code is the verdict
 
 
-def _run_audit(tmp_path, audit_rc=0, kit_rc=0):
+def _run_audit(tmp_path, audit_rc=0, kit_rc=0, gh_rc=0, wan_rc=0):
     """Run the rendered wrapper in a scratch checkout with `uv` standing in for the audit.
 
     The stub records its argv, so a case can read which flag the wrapper asked for. Asked for
@@ -157,8 +159,8 @@ def _run_audit(tmp_path, audit_rc=0, kit_rc=0):
         STUB_KIT_RC=str(kit_rc),
         UV_ARGV=str(tmp_path / "uv-argv"),
     )
-    # `gh` answers the token check.
-    stubs = fake_bin(tmp_path / "bin", gh="exit 0\n")
+    # `gh` answers the token check, and `curl` the probe that asks whether the internet is up.
+    stubs = fake_bin(tmp_path / "bin", gh=f"exit {gh_rc}\n", curl=f"exit {wan_rc}\n")
     env["PATH"] = path_with(stubs)
     result = run([str(script)], env=env, check=False)
     (tmp_path / "logged").write_text(result.stderr)
@@ -180,6 +182,15 @@ def test_a_clean_audit_writes_success_one_and_exits_zero(tmp_path):
     argv = (tmp_path / "uv-argv").read_text()
     assert "secret_rotation.py audit --verdict" in argv
     assert "secrets_mgmt/recovery_kit.py check" in argv
+
+
+@pytest.mark.parametrize(("wan_rc", "reported"), [(0, True), (6, False)])
+def test_a_lost_github_login_is_reported_only_while_the_internet_answers(
+    tmp_path, wan_rc, reported
+):
+    _run_audit(tmp_path, gh_rc=1, wan_rc=wan_rc)
+    argv = (tmp_path / "uv-argv").read_text()
+    assert ("--extra-down the gh CLI token" in argv) is reported
 
 
 def test_a_stale_recovery_kit_is_flagged(tmp_path):
