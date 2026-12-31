@@ -2,12 +2,11 @@
 # Launch @playwright/mcp against this homelab's LAN routes.
 #
 # Registered as an MCP server, so Claude gets browser tools (navigate, click, type,
-# accessibility snapshot) pointed at `<svc>.local.<domain>`. Three things have to be true
-# before that works on this host, and this wrapper supplies all three:
+# accessibility snapshot) pointed at `<svc>.local.<domain>`. This wrapper supplies three things
+# the browser needs on this host:
 #
-#   1. DNS. This host's resolver bypasses the LAN DNS, so `.local.<domain>` does not
-#      resolve to the cluster edge from a shell here — the same trap lib/observability.py documents
-#      and works around with `curl --resolve`. Chromium's equivalent is
+#   1. The address. `.local.<domain>` is pinned to the cluster edge, so a page load needs no
+#      DNS, as lib/observability.py does with `curl --resolve`. Chromium's equivalent is
 #      --host-resolver-rules, which only reaches it through a config file's launchOptions.
 #   2. Auth. Every `*.local.<domain>` route is Authelia one_factor; the browser context
 #      loads the session cookie ui_login.py mints. A session logs in as `claude-agent`

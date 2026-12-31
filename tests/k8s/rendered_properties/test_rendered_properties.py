@@ -200,7 +200,6 @@ PROPERTIES = (
                     "karakeep",
                     "karakeep-chrome",
                     "karakeep-meilisearch",
-                    "karakeep-time-tagger",
                 }
             ),
         ),

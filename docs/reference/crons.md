@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/crons.py
-generated_at: 2026-12-31 11:49 UTC
-generated_sha: bc7d8a67a2
+generated_at: 2026-12-31 12:29 UTC
+generated_sha: ce1f9ed82b
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: bc7d8a67a2
 
 # Scheduled Jobs
 
-62 job(s) scheduled by the host packages' timers, and 20 in the cluster.
+62 job(s) scheduled by the host packages' timers, and 21 in the cluster.
 
 ## Host timers
 
@@ -93,6 +93,7 @@ A timer's schedule shows its triggers as systemd reads them, each host's drop-in
 | failed-pod-reaper | `*/15 * * * *` | homelab | CronJob | `k8s/roles/failed-pod-reaper/builder.py` |
 | failed-pod-reaper-addons | `*/15 * * * *` | kube-system | CronJob | `k8s/roles/failed-pod-reaper/builder.py` |
 | karakeep-archive-pruner | `15 5 * * *` (America/Chicago) | homelab | CronJob | `k8s/roles/karakeep/builder.py` |
+| karakeep-tagger | `*/15 * * * *` (America/Chicago) | homelab | CronJob | `k8s/roles/karakeep/builder.py` |
 | longhorn-reconcile | `17 * * * *` | longhorn-system | CronJob | `k8s/roles/longhorn-reconcile/builder.py` |
 | longhorn-restore-drill | `10 12,14 * * *` | homelab | CronJob | `k8s/roles/longhorn-restore-drill/builder.py` |
 | longhorn-seed | `47 * * * *` | longhorn-system | CronJob | `k8s/roles/longhorn-seed/builder.py` |

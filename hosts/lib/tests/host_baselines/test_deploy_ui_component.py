@@ -1,7 +1,7 @@
 """daniel-box's package carries the deploy UI daemon with its in-flight panel.
 
 The daemon's behaviour has its own tests under `hosts/components/deploy-ui/tests/`. These hold
-the unit and its enable link, the restart on a changed file, and the port's ufw allows.
+the unit and its enable link, the restart on a changed file, and the port's ufw allow.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_deploy_ui_component.py
 """
@@ -75,10 +75,6 @@ def test_a_changed_python_file_restarts_the_daemon_is_clean(package, manifest):
     )
 
 
-def test_the_port_admits_the_pod_cidr_and_both_nodes_and_never_the_lan(
-    manifest, context
-):
-    nodes = {context["server_ip"], context["hosts"]["daniel-server"]["server_ip"]}
+def test_the_port_admits_daniel_server_and_never_the_lan(manifest, context):
     sources = {r["spec"].split()[2] for r in _port_rules(manifest)}
-    assert sources == {context["k3s_pod_cidr"]} | nodes
-    assert context["lan_subnet"] not in sources
+    assert sources == {context["hosts"]["daniel-server"]["server_ip"]}

@@ -58,6 +58,10 @@ SNAPSHOT_DEFAULTS = K8S_ROLES / "volume-snapshot" / "defaults" / "main.yml"
 MOUNT = "/opt/snapshot"
 # Longhorn's delete webhook refuses a longer snapshot name through every route.
 NAME_LIMIT = 63
+# On a workload's own metadata: a version that decides what the app's data looks like and that no
+# image names, such as a plugin its start script pins. `promote` resets no failed revision that
+# changes it.
+DATA_VERSION = "homelab/data-version"
 # `%Y%m%d%H%M%S`, the token the Job appends at run time.
 TOKEN_WIDTH = 14
 # Below the Kustomization's `timeout`, so the Job fails with its own message before Flux reports a

@@ -360,8 +360,8 @@ Examples:
   - Each MCP client registered with homelab-mcp holds `homelab_mcp_token` in its own Claude
     configuration. The operator's desktop is one. After rotating it, set the new token on each
     client.
-  - n8n holds no copy of a SOPS key: its Google Calendar and Gmail credentials are OAuth2
-    grants. A credential added to n8n that copies a SOPS key gets an `OUTSIDE_THE_TREE` row.
+  - n8n holds no copy of a SOPS key. A credential added to n8n that copies a SOPS key gets an
+    `OUTSIDE_THE_TREE` row.
 - `k3s_readonly_token`: the token of the cluster's read-only ServiceAccount
   (`homelab-readonly` in `kube-system`), which `homelab-k3s-kubeconfig` writes into the read-only `~/.kube/config` on daniel-box and
   daniel-server. It is non-expiring, so rotating it means deleting the ServiceAccount's token

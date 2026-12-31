@@ -30,7 +30,7 @@ replace the contents of `staged/` (`hosts/lib/tests/package_builder/test_builder
   Dropping the link from a package version stops the timer on the install that drops it.
 - **Authoritative sources:** `origin/master` as fetched this run, GitHub's check-runs API
   graded over `CI_CONTEXTS`
-  (`hosts/lib/tests/package_builder/test_builder_component.py::test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip`), and `archive-key.fpr`. The builder reads nothing from its clone
+  (`hosts/lib/tests/package_builder/test_builder_component.py::test_the_settings_carry_the_shared_ci_contexts`), and `archive-key.fpr`. The builder reads nothing from its clone
   to decide what to trust. The signer trusts only `staged/chosen` and the control fields of
   the packages it checks, and signs with the key `archive-key.fpr` names.
 - **Abort valves:** an empty `CI_CONTEXTS` or a walk bound that is not a positive integer
@@ -124,10 +124,8 @@ nothing new publishes either. The way out is `docs/deploy/host-packages.md`, *Wh
 back on the previous version with `homelab-updater.timer` masked, or build one package by hand.
 
 The component reads two values other roles own. `ci_required_contexts` and `ci_ancestor_walk_max`
-come from `estate/vars.yml`. The Prometheus ClusterIP in `builder_prom_urls`
-repeats `observability_prometheus_cluster_ip`, and
-`hosts/lib/tests/package_builder/test_builder_component.py::test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip`
-holds the two equal.
+come from `estate/vars.yml`. `builder_prom_urls` reads `observability_prometheus_cluster_ip` from
+`k8s/vars.yml`.
 
 ## The builder's run
 

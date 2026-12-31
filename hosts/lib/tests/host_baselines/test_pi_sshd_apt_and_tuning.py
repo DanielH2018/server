@@ -94,7 +94,7 @@ def test_the_sshd_settings_sit_in_the_first_drop_in_and_the_match_block_in_the_l
     assert settings["AllowTcpForwarding"] == "no"
     assert "sha1" not in settings["MACs"]
     assert settings["AuthorizedKeysFile"] == ".ssh/authorized_keys"
-    assert len(settings) == 19
+    assert len(settings) == 17
     match = _text(package, f"{SSHD_D}/90-homelab-match.conf")
     assert "    AllowTcpForwarding all\n" in match
 

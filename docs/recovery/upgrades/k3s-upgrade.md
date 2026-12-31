@@ -93,6 +93,14 @@ bump moves those within a minor. A **minor** bump additionally needs Longhorn's 
 checked, and Longhorn upgraded on its own ladder first — that is `docs/recovery/upgrades/longhorn-upgrade.md`, a
 separate procedure with a separate pin (`k3s_longhorn_version`).
 
+**Before the minor bump to v1.40, move Traefik's Service off `spec.externalIPs`.** Kubernetes
+turns the field off in kube-proxy in v1.40 at the earliest, with a setting that turns it back on,
+and removes it in v1.43 at the earliest
+([Kubernetes blog, 2026-05-14](https://kubernetes.io/blog/2026/05/14/kubernetes-v1-36-deprecation-and-removal-of-service-externalips/)).
+The router's forwards for ports 80 and 443 reach Traefik through that field, so every public page
+stops without it. wg-easy and Valheim show the replacement, a `hostPort` with a `hostIP`. The
+property row `only-traefik-sets-external-ips` keeps the field out of every other role.
+
 ## Before you merge a minor bump
 
 A minor cannot be downgraded, so a failed one goes back through `docs/recovery/k3s-etcd-restore.md`,
