@@ -105,7 +105,7 @@ def _gated_cycle(cfg, gate, result):
     export = FakeExport()
     check.run_once(
         cfg,
-        FakeSources(prom_vector=lambda q: []),
+        FakeSources(),
         [
             Check(gate, as_body(result)),
             Check("behind", mk(ran, "behind"), gate),

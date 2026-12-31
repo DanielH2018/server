@@ -98,7 +98,7 @@ def test_the_loop_exports_the_days_left_from_the_cached_expiry():
     def stop(_seconds):
         raise Stop
 
-    sources = FakeSources(prom_vector=lambda q: [])
+    sources = FakeSources()
     sources.state.domain_registration_probe["expiry"] = 4102444800.0
     export = verdict_export.CheckExposition(300)
     with pytest.raises(Stop):

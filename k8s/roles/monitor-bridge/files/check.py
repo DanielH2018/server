@@ -19,9 +19,6 @@ Design: docs/monitoring/observability/monitor-bridge-internals.md.
 Usage:
 
     python /app/cli.py [--once]
-
-This module is a library, not the entry point. Running `check.py` directly prints a pointer
-to `cli.py` on stderr and exits 2. `-h` and `--help` print this text and exit 0.
 """
 
 import time
@@ -125,17 +122,3 @@ def run_once(
         "%(up)d up, %(down)d down, %(skipped)d skipped" % counts,
         "- run with --check <name> to log every verdict",
     )
-
-
-if __name__ == "__main__":
-    # `python check.py --once` is what stale runbooks still run; without this it exits 0 having
-    # printed nothing, which reads as a clean run.
-    import os
-    import sys
-
-    if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
-        print((__doc__ or "").strip())
-        sys.exit(0)
-
-    print("the entry point is cli.py — run `python cli.py` instead", file=sys.stderr)
-    sys.exit(os.EX_USAGE)

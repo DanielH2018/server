@@ -20,14 +20,12 @@ cache is `src.state.cloudflare_ips_probe` (`bridge.streaks.State`).
 """
 
 from collections.abc import Callable
-import urllib.request
+import urllib.error
 
-from bridge.common import HTTP_TIMEOUT
 from bridge.config import Config
 from bridge.streaks import ProbeCache, cached_success
 from bridge.sources import Sources
 from bridge.types import CheckResult
-from bridge.parsing import describe_fetch_failure
 
 IPS_URLS = ("https://www.cloudflare.com/ips-v4", "https://www.cloudflare.com/ips-v6")
 
@@ -36,20 +34,17 @@ IPS_URLS = ("https://www.cloudflare.com/ips-v4", "https://www.cloudflare.com/ips
 MIN_PLAUSIBLE_RANGES = 10
 
 
-def fetch_ranges(urls: tuple[str, ...] = IPS_URLS) -> list[str]:
+def fetch_ranges(
+    get_bytes: Callable[[str], bytes], urls: tuple[str, ...] = IPS_URLS
+) -> list[str]:
     """Every non-blank line of the published range pages, in page order.
 
-    Raises RuntimeError naming the endpoint on any transport or HTTP failure, so the caller's
-    verdict says which page did not answer rather than reporting an empty list as drift.
+    `get_bytes` raises on any transport or HTTP failure, so the caller's verdict says which
+    page did not answer rather than reporting an empty list as drift.
     """
     ranges: list[str] = []
     for url in urls:
-        req = urllib.request.Request(url, headers={"User-Agent": "monitor-bridge"})
-        try:
-            with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
-                body = resp.read().decode("utf-8", "replace")
-        except Exception as e:
-            raise RuntimeError(describe_fetch_failure(url, e)) from e
+        body = get_bytes(url).decode("utf-8", "replace")
         ranges.extend(line.strip() for line in body.splitlines() if line.strip())
     return ranges
 
@@ -83,8 +78,8 @@ def cloudflare_ips_verdict(
 def cloudflare_ips_drift(
     cfg: Config,
     now: float | None = None,
-    fetch: Callable[[], list[str]] = fetch_ranges,
     *,
+    fetch: Callable[[], list[str]],
     probe: ProbeCache,
 ) -> tuple[bool, str]:
     """Throttled allowlist drift check. (ok, msg).
@@ -104,7 +99,7 @@ def cloudflare_ips_drift(
     def read() -> CheckResult:
         try:
             live = fetch()
-        except RuntimeError as e:
+        except (RuntimeError, urllib.error.HTTPError) as e:
             return CheckResult(
                 False,
                 "failed to fetch Cloudflare ranges — allowlist unverified: %s" % e,
@@ -116,4 +111,8 @@ def cloudflare_ips_drift(
 
 
 def check_cloudflare_ips_drift(cfg: Config, src: Sources) -> tuple[bool, str]:
-    return cloudflare_ips_drift(cfg, probe=src.state.cloudflare_ips_probe)
+    return cloudflare_ips_drift(
+        cfg,
+        fetch=lambda: fetch_ranges(src.get_bytes),
+        probe=src.state.cloudflare_ips_probe,
+    )

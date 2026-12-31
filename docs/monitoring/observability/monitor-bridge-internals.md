@@ -186,8 +186,8 @@ member. This table is generated from that column.
 | `bridge/types.py` | `PushCheck`, `Check`, `CheckResult`, `CheckFn` — shared by `registry.py` and `check.py` without either importing the other |
 | `checks/<domain>.py` | the `check_*` bodies by domain: `service`, `notify`, `b2`, `r2`, `cloudflare_ips`, `ha_http` (HA's stored HTTP settings and Repairs list, over a minimal stdlib websocket client), `healthchecks`, `domain_registration`, `dotfiles_mac` (the dotfiles repo's Mac test on main), `uptime_robot`, `wan`. |
 | `bridge/config.py` + `config_{service,io}.py` | the `_env`/`_int`/`_num`/`_env_file` parsers, `class Config(ServiceConfig, IoConfig)`, `load_config(env)`; one builder per domain |
-| `bridge/net.py` | the transport: `_get_json`, `_get_json_conditional` (a GET answered from an `ETag` cache on a 304), `_get_bytes`, `_post_json`, `_request` (any method, raw body), `prom_scalar`, `prom_vector`, and `loki_count`. Every helper that reads a URL takes `cfg` FIRST. No check body calls its fetchers; they go through `bridge/sources.py` |
-| `bridge/sources.py` | `Sources(cfg)`, every query a gate or check body sends (`prom_scalar`, `prom_vector`, `loki_count`, `get_json`, `get_json_cached`, `get_bytes`, `post_json`, `send`). `cli.main()` builds one; `run_once` hands it to every body as `src`. |
+| `bridge/net.py` | the transport: `_get_json`, `_get_json_conditional` (a GET answered from an `ETag` cache on a 304), `_get_bytes`, `_post_json`, `_request` (any method, raw body), `prom_scalar` and `loki_count`. Every helper that reads a URL takes `cfg` FIRST. No check body calls its fetchers; they go through `bridge/sources.py` |
+| `bridge/sources.py` | `Sources(cfg)`, every query a gate or check body sends (`prom_scalar`, `loki_count`, `get_json`, `get_json_cached`, `get_bytes`, `post_json`, `send`). `cli.main()` builds one; `run_once` hands it to every body as `src`. |
 | `bridge/sigv4.py` | `sign()`, the AWS SigV4 headers for an S3 request, which the `r2_etcd_lock` row signs its R2 requests with. `tests/check_bodies/test_sigv4.py` holds it to signatures `curl --aws-sigv4` produced |
 | `bridge/streaks.py` | `State` (every streak counter and probe cache, carried as `src.state`), `cached_success` and `confirmed` |
 | `bridge/common.py` | the env readers, `log`, `touch_heartbeat`, `sanitize` and the Sonarr and Radarr queue helpers — shared verbatim with autofix-bridge's `autofix.py` |
@@ -201,9 +201,9 @@ member. This table is generated from that column.
   Narrow it with `dataclasses.replace(cfg, X=...)`, or call `load_config(bridge_env(X=...))` when the
   READ is under test. A default argument cannot read the config, because it evaluates at import.
 - **A test states what a check reads.** Every check body and gate probe takes `(cfg, src)`, and a
-  test hands it `tests/_fake_sources.py`'s `FakeSources(prom_vector=lambda q: ...)` rather than
+  test hands it `tests/_fake_sources.py`'s `FakeSources(prom_scalar=lambda q: ...)` rather than
   patching `bridge.net`. An unanswered query raises, so `FakeSources()` proves a check does no I/O.
-  `src.queries("prom_vector")` lists the PromQL it sent. A test states the registry with gate rows
+  `src.queries("prom_scalar")` lists the PromQL it sent. A test states the registry with gate rows
   first.
 - **A test states where results go and how a request is sent.** `run_once` records each verdict
   through its `export` argument, and a test hands it `tests/_fake_sources.py`'s `FakeExport()` and

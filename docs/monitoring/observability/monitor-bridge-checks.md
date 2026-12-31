@@ -224,8 +224,6 @@ because a 90% memory floor on a 456 MB box would fire with 45.6 MB free.
 
 ## Check mechanics, and what set each number
 
-- The pod-count, target and route checks use `prom_vector()`, which keeps series labels, so the alert
-  names the failing one. The others use `prom_scalar()`.
 - **The bridge holds no verdict back.** The `for: 10m` on a row's rule rides out the weekly reboot
   and one bad cycle. `arr_queue` has none.
 - Thresholds are env-tunable in `templates/config/env.yaml.j2`, the only place each value is written.

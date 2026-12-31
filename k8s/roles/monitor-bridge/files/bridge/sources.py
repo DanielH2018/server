@@ -2,13 +2,12 @@
 
 `cli.main()` builds one `Sources(cfg)` per process and `check.run_once` hands it to every gate
 probe and check body beside the frozen `Config`, so a check body reaches its data as
-`src.prom_vector(promql)` and never through a module function. A test hands in a fake holding
+`src.prom_scalar(promql)` and never through a module function. A test hands in a fake holding
 canned answers (`tests/_fake_sources.py`) instead of patching `bridge.net`.
 
 This is the I/O half of the rule the role's CLAUDE.md states for configuration: a check
 ACCEPTS its dependencies rather than looking them up. Before this object existed the suite
-stubbed `bridge.net.prom_vector` and its peers on the module, about 150 patches across 29 test
-files, each a process-wide mutation that a misspelt name turns into a silent no-op.
+stubbed the `bridge.net` functions on the module, each a process-wide mutation that a misspelt name turns into a silent no-op.
 
 The live methods delegate to `bridge.net`, which keeps the transport: the envelope parsing,
 the User-Agent, the HTTPError contract. `cfg` and the `opener` that sends each request are bound
@@ -45,10 +44,6 @@ class Sources:
     def prom_scalar(self, promql: str) -> float | None:
         """The first series' value of an instant PromQL query, or None when the vector is empty."""
         return bridge.net.prom_scalar(self.cfg, promql, opener=self.opener)
-
-    def prom_vector(self, promql: str) -> list[tuple[dict[str, str], float]]:
-        """An instant PromQL query as [(labels, value), ...]; empty when nothing matches."""
-        return bridge.net.prom_vector(self.cfg, promql, opener=self.opener)
 
     def loki_count(self, selector: str, window: str) -> float | None:
         """Total log lines for `selector` over `window`, or None when no stream matches."""
