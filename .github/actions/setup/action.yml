@@ -64,8 +64,9 @@ runs:
       if: inputs.uv == 'true'
       uses: astral-sh/setup-uv@v10.4.2  # zizmor: ignore[unpinned-uses]
       with:
-        # The action keys the uv cache on uv.lock.
         enable-cache: true
+        # The default also hashes pyproject.toml, which holds every lint and type-check setting.
+        cache-dependency-glob: uv.lock
         # The cache saves only on a miss, so jobs sharing the full key would leave lint jobs a
         # partial entry.
         cache-suffix: ${{ env.UV_NO_DEV == '1' && 'runtime' || env.UV_NO_GROUP == 'lint' && 'test' || 'dev' }}

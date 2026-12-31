@@ -193,6 +193,7 @@ jobs:
         timeout-minutes: 2
         with:
           fetch-depth: 0  # the merge-base diff below needs history
+          filter: blob:none
           persist-credentials: false  # nothing here pushes; the merge-base fetch carries its own token
 
       - uses: $/.github/actions/setup
@@ -448,6 +449,7 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false  # nothing here pushes; the batch step fetches anonymously
 
       # A landing batch is a pull request from a `queue/` branch of this repository that holds
@@ -591,7 +593,7 @@ jobs:
     # The slowest leg ends the run, and GitHub's slowest arm64 CPU matches its fastest x64 one. The
     # nightly sweep runs every module on x64.
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 10  # twice the longest healthy leg, so a hung test frees the landing turn
     # Every leg computes `scope` from the same diff and table, so whichever writes last writes the
     # same word.
     outputs:
@@ -764,6 +766,11 @@ jobs:
             uv run python scripts/renderer/homelab_render.py cluster --out out --all-images "${roles[@]}"
           fi
 
+      # Promote runs it again after the merge, where a refusal stops every promotion.
+      - name: Check the cluster bundle
+        id: bundle-check
+        run: uv run python scripts/deploy_tools/promote.py check-bundle out
+
       - name: Scan the cluster bundle for secrets
         id: bundle-gitleaks
         run: |
@@ -850,6 +857,7 @@ jobs:
         timeout-minutes: 2
         with:
           fetch-depth: 0  # the merge-base diff below needs history
+          filter: blob:none
           persist-credentials: false  # nothing here pushes; pr_changed_files.sh's fetch carries its own token
 
       - name: Check whether this PR touches the type proof's inputs
@@ -1139,6 +1147,7 @@ jobs:
         timeout-minutes: 2
         with:
           fetch-depth: 0  # the merge-base render below needs history
+          filter: blob:none
           persist-credentials: false  # nothing here pushes or fetches
 
       - uses: $/.github/actions/setup
@@ -1904,6 +1913,7 @@ jobs:
         timeout-minutes: 2
         with:
           fetch-depth: 0  # the merge-base diff below needs history
+          filter: blob:none
           persist-credentials: false  # nothing here pushes; the merge-base fetch carries its own token
 
       - name: Reuse the landing batch's Renovate checks
