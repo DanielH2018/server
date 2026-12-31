@@ -334,7 +334,6 @@ def test_a_new_k3s_version_renames_the_job(tmp_path):
     def job_name(version: str) -> str:
         def pin(role):
             defaults = role.parent / "system-upgrade" / "defaults" / "main.yml"
-            defaults.parent.mkdir(parents=True)
             defaults.write_text(f"k3s_version: {version}\n")
 
         rendered = render_role_copy(tmp_path / version, TAG, pin)

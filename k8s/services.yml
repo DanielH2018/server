@@ -38,7 +38,6 @@ containers_list:
       - job: crowdsec-jobs
         port: 9182
     netpol_from:  # the LAPI; the baseline admits traefik, on this port and on AppSec's
-      - authelia  # its crowdsec-agent sidecar; refused, every sign-in route goes down
       - crowdsec-verify
       - traefik-precheck  # holds `traefik` until it reaches the LAPI
   - name: cluster-base

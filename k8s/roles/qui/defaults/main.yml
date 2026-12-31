@@ -9,13 +9,6 @@ k8s_autodeploy_snapshot_pvcs: [qui-config]
 # qui directly, so any uid works and fsGroup makes /config writable.
 qui_k8s_uid: 1000
 
-render_secrets:
-  # The plaintext half of the Authelia client credential (Authelia holds only the pbkdf2 digest
-  # `qui_oidc_client_secret_hash`), so rotate the two keys together.
-  - name: qui-oidc
-    string_data:
-      client_secret: qui_oidc_client_secret
-
 k8s_claims:
   # config.toml (with the session secret that encrypts the stored qBittorrent credential), qui.db
   # (the instance, automations, cross-seed state) and backups/ (qui's own snapshots of torrent

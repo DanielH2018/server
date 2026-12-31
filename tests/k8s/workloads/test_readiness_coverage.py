@@ -49,7 +49,6 @@ _NO_READINESS = {
         "traefik",
         "access-log-rotate",
     ): "sidecar; a tail/rotate hiccup must never gate the edge proxy's Service",
-    ("authelia", "crowdsec-agent"): "same shape as traefik's sidecar; would gate SSO",
     (
         "airflow",
         "airflow-scheduler",
@@ -132,10 +131,6 @@ _NO_LIVENESS = {
         "crowdsec-agent",
     ): "its shell loop restarts an agent that exits; `cscli lapi status` tests the engine, so an "
     "engine outage would restart this container and take the edge out of its Service",
-    (
-        "authelia",
-        "crowdsec-agent",
-    ): "same shape as traefik's sidecar; an engine outage would take SSO out of its Service",
     (
         "vault-mcp",
         "livesync-cli",

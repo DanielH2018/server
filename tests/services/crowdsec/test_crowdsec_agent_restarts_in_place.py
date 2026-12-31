@@ -1,6 +1,6 @@
 """The CrowdSec agent sidecar restarts its agent inside the container, and stops when told to.
 
-A container in restart backoff is not Ready, and takes Traefik or Authelia out of its Service.
+A container in restart backoff is not Ready, and takes Traefik out of its Service.
 The command is its container's PID 1, where an untrapped SIGTERM is ignored. A test process is
 not PID 1, so without the trap the shell here dies of the signal, and its exit status and the
 agent left running tell the two apart.
@@ -16,19 +16,19 @@ from _k8s_render import pod_spec, rendered_role_docs
 ENTRYPOINT = "/crowdsec_start.sh"
 
 
-def _rendered(role: str) -> list[str]:
-    for _role, _tpl, doc in rendered_role_docs(role):
-        if doc["kind"] == "Deployment" and doc["metadata"]["name"] == role:
+def _rendered() -> list[str]:
+    for _role, _tpl, doc in rendered_role_docs("traefik"):
+        if doc["kind"] == "Deployment" and doc["metadata"]["name"] == "traefik":
             [agent] = [
                 c for c in pod_spec(doc)["containers"] if c["name"] == "crowdsec-agent"
             ]
             return agent["command"]
-    raise AssertionError(f"the {role} Deployment did not render")
+    raise AssertionError("the traefik Deployment did not render")
 
 
-def _command(role: str, entrypoint: str, tmp_path: Path) -> list[str]:
-    """The role's rendered command, with `entrypoint` as the image's own script."""
-    shell, flag, script = _rendered(role)
+def _command(entrypoint: str, tmp_path: Path) -> list[str]:
+    """The sidecar's rendered command, with `entrypoint` as the image's own script."""
+    shell, flag, script = _rendered()
     assert script.count(ENTRYPOINT) == 1
     assert script.count("sleep 30") == 1
     stub = tmp_path / "crowdsec_start.sh"
@@ -37,10 +37,9 @@ def _command(role: str, entrypoint: str, tmp_path: Path) -> list[str]:
     return [shell, flag, script]
 
 
-@pytest.mark.parametrize("role", ["traefik", "authelia"])
-def test_a_start_that_keeps_failing_is_logged_and_tried_again(role, tmp_path):
+def test_a_start_that_keeps_failing_is_logged_and_tried_again(tmp_path):
     out = tmp_path / "out"
-    with running(_command(role, "exit 3\n", tmp_path), out) as proc:
+    with running(_command("exit 3\n", tmp_path), out) as proc:
         wait_until(
             lambda: out.read_text().count("exited 3") >= 3, "three failures logged"
         )
@@ -54,7 +53,7 @@ def test_a_stop_request_reaches_the_agent_and_ends_the_container(prelude, tmp_pa
     agent = (
         "trap 'echo stopped; exit 0' TERM\necho up\nwhile true; do sleep 0.05; done\n"
     )
-    shell, flag, script = _command("traefik", agent, tmp_path)
+    shell, flag, script = _command(agent, tmp_path)
     with running([shell, flag, prelude + script], out) as proc:
         wait_until(lambda: "up" in out.read_text(), "the agent runs")
         proc.send_signal(signal.SIGTERM)
