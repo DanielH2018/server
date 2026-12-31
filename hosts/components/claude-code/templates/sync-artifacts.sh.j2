@@ -25,7 +25,7 @@ done
 
 # Destination paths are written out per host below rather than through a shared variable:
 # the peer list can be empty, and an unused variable is a shellcheck failure in the rendered
-# script (validate/render_lib/shell.py renders with the loop unrolled to nothing).
+# script.
 
 # The override lets tests run the rendered script against a temporary directory.
 # The unit uses /tmp, where a reboot clears every counter: the right reset, as a reboot ends any
@@ -96,7 +96,6 @@ verdict_ts=$(date +%s)
 echo "status=$verdict ${report:-no peers configured}" >&2
 
 # The textfile, which node_exporter's collector reads and host-checks.yaml pages.
-deadline_s={{ checks["sync-artifacts"].deadline_s }}
 check_lib="${SYNC_ARTIFACTS_CHECK_LIB:-/usr/lib/homelab/homelab-check-lib.sh}"
 if [ ! -r "$check_lib" ]; then
   echo "$check_lib missing, no textfile written; install homelab-daniel-box on this host" >&2
@@ -104,10 +103,6 @@ if [ ! -r "$check_lib" ]; then
 fi
 # shellcheck source=/dev/null
 source "$check_lib"
-success=0
-if [ "$verdict" = up ]; then success=1; fi
 # A failed peer is the verdict, not this unit's failure: exiting 1 would also page SystemdUnitsFailed.
-write_check_textfile sync-artifacts "$success" "$verdict_ts" "$deadline_s" || {
-  echo "textfile write failed (verdict=$verdict)" >&2
-  exit 1
-}
+CHECK_ONCE=1 CHECK_TS="$verdict_ts" CHECK_FAIL_MSG="textfile write failed (verdict=$verdict)" \
+  finish_check sync-artifacts "$verdict" || exit 1

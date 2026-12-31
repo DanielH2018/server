@@ -1,26 +1,16 @@
 """The alert signal: alerts that fire and clear past their weekly episode budget.
 
 It reads 7 days of firing alerts, metric and log rules alike, through `probe.py alerts`' own
-episode code, finds
-each alert whose cleared episodes reached its budget, and cites the rule file that declares
-it. It also measures each fixed finding it filed once a whole window has passed since the fix,
-and comments once on each whose alert stayed under budget.
+episode code, finds each alert whose cleared episodes reached its budget, and cites the rule
+file that declares it.
 """
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from dev.backprop_lib import register
-from dev.backprop_lib.register import (
-    Budget,
-    Findings,
-    Gap,
-    HeldComment,
-    Issue,
-    Outcome,
-)
+from dev.backprop_lib.register import Budget, Gap, Outcome
 from diagnostics.probe_lib import alerts as alert_history
 from lib import observability
 from diagnostics.probe_lib.alerts import Episode
@@ -30,6 +20,8 @@ from lib.json_types import as_object, as_object_list, object_or_empty
 WINDOW_DAYS = 7
 # Cleared episodes in WINDOW_DAYS that make an alert a gap; an unlisted severity uses warning's.
 EPISODE_BUDGET = {"critical": 2, "warning": 5}
+# Equals the warnings' `group_wait` in observability's alertmanager.yml.j2; a shorter warning posts nothing.
+WARNING_POSTS_AFTER_S = 15 * 60
 # An alert that is meant to fire and clear often on one service gets its own budget here, keyed
 # (alertname, service), with the reason. One check of a general rule is `CheckFailed/<check>`.
 # Closing an alert's finding as accepted silences it instead; an entry here raises its threshold.
@@ -52,9 +44,6 @@ UNFILED_ALERTS = frozenset(
     }
 )
 WHAT = "alert(s) over their weekly episode budget, last 7d"
-_OWN_TITLE = re.compile(
-    rf"^(\S+) \(([^)]+)\){re.escape(register.TITLE_SUFFIXES['alerts'])}$"
-)
 _RULE_SUFFIXES = (".yaml", ".yml", ".j2")
 
 
@@ -62,27 +51,16 @@ class Unreadable(Exception):
     """The alert history could not be read from Prometheus."""
 
 
-@dataclass(frozen=True)
-class Held:
-    """A fixed finding this tool filed whose alert stayed under budget for a full window after the fix.
-
-    Attributes:
-        issue: the closed finding.
-        alertname: the alert its title names.
-        service: the service its title names.
-        episodes: cleared episodes since the day after the close.
-        budget: the episode budget they were compared with.
-    """
-
-    issue: Issue
-    alertname: str
-    service: str
-    episodes: int
-    budget: int
-
-
 def _firing_now(eps: Sequence[Episode], now: float, step_s: int) -> bool:
     return any(now - e["last_s"] <= step_s * alert_history._GAP_STEPS for e in eps)
+
+
+def _counts(e: Episode) -> bool:
+    """Whether an episode is more than a blip, and lasted long enough to post if it is a warning."""
+    lasted = e["last_s"] - e["first_s"]
+    return lasted > 0 and (
+        e["severity"] == "critical" or lasted >= WARNING_POSTS_AFTER_S
+    )
 
 
 def _severity_budget(
@@ -164,9 +142,9 @@ def find_gaps(
     step_s: int,
     texts: dict[str, str] | None = None,
 ) -> list[Gap]:
-    """The alerts whose cleared episodes reached their budget, worst ratio first. Pure.
+    """The alerts whose cleared episodes reached their budget, criticals first and then by ratio. Pure.
 
-    A one-step episode is a blip and is not counted. An alert firing now is left out whole,
+    `_counts` says which episodes count. An alert firing now is left out whole,
     because a live incident is the triage poller's and the pager's, not a recurrence. Shadow
     alerts page nobody and are left out, and so are `UNFILED_ALERTS`.
 
@@ -180,7 +158,7 @@ def find_gaps(
     for (alertname, service), eps in _by_alert(episodes).items():
         if alertname in UNFILED_ALERTS or _firing_now(eps, now, step_s):
             continue
-        cleared = [e for e in eps if e["last_s"] > e["first_s"]]
+        cleared = [e for e in eps if _counts(e)]
         severity, budget = _severity_budget(alertname, service, eps)
         if len(cleared) < budget:
             continue
@@ -203,49 +181,11 @@ def find_gaps(
                 reserve=security,
             )
         )
-    gaps.sort(key=lambda g: (-g.count / g.budget, g.name, g.scope))
-    return gaps
-
-
-def fixes_to_confirm(
-    issues: list[Issue], episodes: Sequence[Episode], now: float, step_s: int
-) -> list[Held]:
-    """The fixed findings this tool filed whose alert stayed under budget since the fix. Pure.
-
-    A finding is judged only once a whole window has passed since the day after it closed, so
-    every episode in the window postdates the fix: a quiet first day proves nothing. An alert
-    firing now is not confirmed. A finding whose title is not this tool's is left out.
-    """
-    grouped = _by_alert(episodes)
-    held = []
-    for issue in issues:
-        title = _OWN_TITLE.match(issue.title)
-        since = issue.fixed_from_s()
-        if issue.outcome != "fixed" or not title or since is None:
-            continue
-        if now - since < WINDOW_DAYS * 86400:
-            continue
-        alertname, service = title.groups()
-        eps = grouped.get((alertname, service), [])
-        if _firing_now(eps, now, step_s):
-            continue
-        _, budget = _severity_budget(alertname, service, eps)
-        cleared = sum(
-            1 for e in eps if e["last_s"] > e["first_s"] and e["first_s"] >= since
-        )
-        if cleared < budget:
-            held.append(Held(issue, alertname, service, cleared, budget))
-    return held
-
-
-def held_comment(h: Held, now: float) -> str:
-    """The comment that records a fix held, opening with HELD_MARKER. Pure."""
-    until = datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%d %H:%M")
-    return (
-        f"{register.HELD_MARKER} `{h.alertname}` (`service={h.service}`) cleared "
-        f"{h.episodes} times in the {WINDOW_DAYS} days to {until} UTC, all after this finding "
-        f"closed on {h.issue.closed}. Its budget is {h.budget}, so the fix held."
+    critical = FINDING_SEVERITY["critical"]
+    gaps.sort(
+        key=lambda g: (g.severity != critical, -g.count / g.budget, g.name, g.scope)
     )
+    return gaps
 
 
 def read_episodes(now: float) -> tuple[list[Episode], int]:
@@ -279,53 +219,8 @@ def rule_texts() -> dict[str, str]:
 
 
 def run(budget: Budget, now: float) -> Outcome:
-    """Settle the window's alert gaps, and confirm the fixes that held."""
+    """Settle the window's alert gaps."""
     episodes, step_s = read_episodes(now)
-    return settle_episodes(episodes, step_s, budget, now)
-
-
-def settle_episodes(
-    episodes: list[Episode],
-    step_s: int,
-    budget: Budget,
-    now: float,
-    findings: Findings = register.run_findings,
-) -> Outcome:
-    """Decide the gaps and the held fixes in `episodes`, then make the writes the budget allows."""
-    gaps = find_gaps(episodes, now, step_s, rule_texts())
-    out = register.look_up("alerts", gaps, budget, findings)
-    _add_held_fixes(out, episodes, step_s, budget, now, findings)
-    register.carry_out(out, budget, findings)
-    return out
-
-
-def _add_held_fixes(
-    out: Outcome,
-    episodes: list[Episode],
-    step_s: int,
-    budget: Budget,
-    now: float,
-    findings: Findings,
-) -> None:
-    """Add a note and a pending comment to `out` for each held fix with no comment yet."""
-    if not budget.take_lookup():
-        return
-    own = register.history(register.SOURCE, findings)
-    if len(own) >= register.SEARCH_LIMIT:
-        out.notes.append(
-            f"the `{register.SOURCE}` search was cut off at {register.SEARCH_LIMIT} hits, "
-            "so a fix that held may be missing"
-        )
-    for h in fixes_to_confirm(own, episodes, now, step_s):
-        if not budget.take_lookup():
-            break
-        if register.has_comment_starting(
-            h.issue.number, register.HELD_MARKER, findings
-        ):
-            continue
-        out.notes.append(
-            f"{'fix held':<10} {h.service}/{h.alertname}  {h.episodes}/{h.budget} "
-            f"#{h.issue.number} (since it closed)"
-        )
-        label = f"{h.service}/{h.alertname}"
-        out.comments.append(HeldComment(h.issue.number, held_comment(h, now), label))
+    return register.settle(
+        "alerts", find_gaps(episodes, now, step_s, rule_texts()), budget
+    )

@@ -22,7 +22,7 @@
 # the real number:
 #   uv run pytest tests/repo/ratchets/test_allowlist_ratchets.py -k no_test_module_patches
 k8s/roles/autofix-bridge/tests/test_autofix.py 5
-scripts/backup/tests/test_longhorn_reap_delete_transport.py 3
+scripts/backup/tests/test_longhorn_reap_delete_transport.py 1
 scripts/deploy_tools/tests/conftest.py 1
 scripts/deploy_tools/tests/land/test_land_pipeline.py 1
 scripts/deploy_tools/tests/land_deploy/test_land_tags.py 1
@@ -40,4 +40,3 @@ scripts/lib/tests/git_and_gh/test_worktrees.py 4
 scripts/validate/tests/host_cases/test_bootstrap_case_concurrent.py 6
 scripts/validate/tests/host_cases/test_host_package_cases_concurrent.py 3
 scripts/validate/tests/renders/test_render_k8s.py 1
-scripts/validate/tests/renders/test_render_units.py 3

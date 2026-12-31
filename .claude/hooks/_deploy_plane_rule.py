@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# gen-hooks: library
-#   reason: imported by block-footguns.py for its deploy-plane rule
 """The `block-footguns` rule that keeps agents off the Flux deploy plane's writes.
 
 Three verdicts, one per direction a write moves the cluster:

@@ -141,7 +141,7 @@ which target holds them from the BackupVolume's `spec.backupTargetName`:
 kubectl -n longhorn-system get backupvolumes.longhorn.io | grep <pvc-name>
 ```
 
-1. Run `scripts/backup/longhorn_reap.py backups` as a dry run; its `--help` has both command
+1. Run `scripts/backup/longhorn_reap.py` as a dry run; its `--help` has both command
    lines. It lists them under `orphaned (volume deleted)`, whichever target holds them. **Read the
    whole list.** The next command deletes the backups of every volume on it, so go on only when it
    names the retired service alone. Never run it while a restore is open: a volume that is not

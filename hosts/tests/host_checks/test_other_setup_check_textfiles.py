@@ -1,7 +1,7 @@
 """The B4 producers write a homelab_check_* textfile (M6 batch B4).
 
 ADR-0026 records the decision. The UPS secondary watchdog, the etcd restore drill with its
-egress-fence leg, daniel-box's weekly list-only etcd drill, and the renovate agent each write
+egress-fence leg, and the renovate agent each write
 `<check>.prom` through homelab-check-lib.sh, which
 `CheckFailed`, `CheckNotReporting` and `HostCheckOverdue` read. Each case runs the rendered script, or the rendered function or
 unit line that writes the verdict, against the REAL library from the role tree: a CI runner has
@@ -9,7 +9,7 @@ no /usr/lib/homelab/homelab-check-lib.sh, and daniel-box does, so a case that ra
 would pass here and fail there. `uv`, `upsc`, `systemctl` and `date` are stubs.
 
 Each case pins that the file carries success 1 for an up verdict and 0 for a down one, the
-stamped time and the rendered deadline.
+stamped time and the listed deadline.
 
 Run: uv run pytest hosts/tests/host_checks/test_other_setup_check_textfiles.py
 """
@@ -17,9 +17,9 @@ Run: uv run pytest hosts/tests/host_checks/test_other_setup_check_textfiles.py
 import re
 import shlex
 
-import _host_packages
 import pytest
 from _helpers import REPO
+from _host_packages import installed_check_list
 from _setup_render import render_component_text
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, path_with, run, write_exec
@@ -62,6 +62,7 @@ def _env(tmp_path, check, stubs=None):
     )
     env = {
         "TEXTFILE_DIR": str(textfile_dir),
+        "CHECK_LIST": installed_check_list(tmp_path),
         "CHECK_UNDER_TEST": check,
         "PATH": path_with(bin_dir),
     }
@@ -88,7 +89,7 @@ def _run_drill_functions(tmp_path, calls, *, writable=True):
         )
         lifted.append(match.group(0))
     constants = []
-    for name in ("CHECK_DRILL", "CHECK_FENCE", "DEADLINE_S", "TAG"):
+    for name in ("CHECK_DRILL", "CHECK_FENCE", "TAG"):
         [constant] = re.findall(rf"^{name}=.*$", body, re.M)
         constants.append(constant)
     textfile_dir, env = _env(
@@ -124,10 +125,8 @@ def test_the_drill_and_its_fence_leg_write_separate_verdicts(tmp_path):
         == "1"
     )
     for check in ("etcd-restore-drill-vm", "etcd-restore-drill-egress-fence"):
-        # A 31-day month plus four days of slack.
-        assert (
-            _value(textfile_dir, check, "homelab_check_deadline_seconds") == "3024000"
-        )
+        # A week plus a day.
+        assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "691200"
         assert _value(
             textfile_dir, check, "homelab_check_last_run_timestamp_seconds"
         ) == str(EPOCH)
@@ -148,51 +147,6 @@ def test_a_failed_drill_fails_the_run_only_without_a_verdict(
     assert written == (writable and not rehearse)
 
 
-LIST_ONLY_UNIT = "/usr/lib/systemd/system/homelab-etcd-restore-drill.service"
-
-
-def _run_list_only_verdict(tmp_path, exit_code, exit_status):
-    """Run daniel-box's drill unit's ExecStopPost line as systemd would after the drill's exit.
-
-    ExecStart='s `-` makes SERVICE_RESULT read success whatever the drill did. Returns (exit
-    code, the textfile directory).
-    """
-    unit = _host_packages.package("daniel-box").files[LIST_ONLY_UNIT][0].decode()
-    assert "\nExecStart=-/bin/sh -c '/usr/lib/homelab/etcd-restore-drill " in unit
-    [line] = [raw for raw in unit.splitlines() if raw.startswith("ExecStopPost=")]
-    argv = shlex.split(
-        line.removeprefix("ExecStopPost=").replace("%%", "%").replace("$$", "$")
-    )
-    assert argv[:2] == ["/bin/bash", "-c"] and CHECK_LIB_PATH in argv[2]
-    textfile_dir, env = _env(tmp_path, "etcd-restore-drill-list-only")
-    env |= {
-        "SERVICE_RESULT": "success",
-        "EXIT_CODE": exit_code,
-        "EXIT_STATUS": exit_status,
-    }
-    result = run([*argv[:2], argv[2].replace(CHECK_LIB_PATH, str(CHECK_LIB))], env=env)
-    return result.returncode, textfile_dir
-
-
-@pytest.mark.parametrize(
-    ("exit_code", "exit_status", "success"),
-    [("exited", "0", "1"), ("exited", "1", "0"), ("killed", "TERM", "0")],
-)
-def test_the_list_only_drill_unit_writes_its_result_as_the_verdict(
-    tmp_path, exit_code, exit_status, success
-):
-    check = "etcd-restore-drill-list-only"
-    code, textfile_dir = _run_list_only_verdict(tmp_path, exit_code, exit_status)
-
-    assert code == 0
-    assert _value(textfile_dir, check, "homelab_check_success") == success
-    assert _value(
-        textfile_dir, check, "homelab_check_last_run_timestamp_seconds"
-    ) == str(EPOCH)
-    # One weekly cadence plus a day.
-    assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "691200"
-
-
 UNITS = {
     "renovate-agent": ("renovate-agent", "homelab-renovate-agent.service.j2", {}),
 }
@@ -206,7 +160,7 @@ def _textfile_argv(unit_text) -> list[str]:
     [line] = [
         raw
         for raw in unit_text.splitlines()
-        if raw.startswith("ExecStartPost=+") and "write_check_textfile" in raw
+        if raw.startswith("ExecStartPost=+") and "write_listed_check" in raw
     ]
     return shlex.split(line.removeprefix("ExecStartPost=+").replace("%%", "%"))
 
@@ -224,6 +178,7 @@ def _run_unit_line(tmp_path, check, lib, bin_dir_env):
         *argv[:2],
         f"PATH={stubs}:/usr/bin:/bin",
         f"TEXTFILE_DIR={bin_dir_env['TEXTFILE_DIR']}",
+        f"CHECK_LIST={bin_dir_env['CHECK_LIST']}",
         *argv[3:-1],
         argv[-1].replace(CHECK_LIB_PATH, str(lib)),
     ]

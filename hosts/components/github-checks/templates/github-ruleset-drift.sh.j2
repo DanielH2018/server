@@ -1,9 +1,8 @@
 #!/bin/bash
-# Daily drift check: does the LIVE GitHub ruleset still require the contexts this repo declares,
-# each pinned to the GitHub Actions app, does the branch-protection ruleset still exclude Renovate's branches, and does the fence still
-# keep the agent's account to its own branches? Three arms, one verdict. Ahead of all three, the repo
-# must be public: on the free plan GitHub enforces no ruleset on a private repo.
-# After them it reads the fork approval policy (ADR-0054), and last each repo's settings:
+# Daily drift check: is each LIVE GitHub ruleset still the one github_rulesets declares, and does
+# the merge gate still require the declared contexts, each pinned to the GitHub Actions app? Ahead
+# of that, each repo must be public: on the free plan GitHub enforces no ruleset on a private repo.
+# After it come the fork approval policy (ADR-0054), and last each repo's settings:
 # collaborators per role, deploy key titles, webhook count, Actions policy, default workflow token
 # permission and Actions secret names.
 #
@@ -39,7 +38,7 @@
 # no GitHub token in SOPS — the same call shape renovate_dashboard.py uses from this host, and the
 # same token source a landing's await_ci.py poll uses. Note `bypass_actors` is null
 # anonymously rather than empty: GitHub returns the list only to a caller with admin on the repo.
-# The contexts, enforcement and the Renovate exclusion are checked either way. The bypass lists
+# Everything else in a ruleset is checked either way. The bypass lists
 # are checked only on an authenticated read, and an anonymous one reports them UNVERIFIED and
 # records down (check_bypass below), because the fence's bypass list is the whole of what keeps
 # the agent off branches outside its own prefix. github-interaction-limit.sh already records down without a token.
@@ -70,13 +69,9 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-DEADLINE_S={{ checks["github-ruleset-drift"].deadline_s }}
-
 push() { # up|down msg
   echo "status=$1 $2" >&2
-  recheck_if_down "$1"
-  write_check_textfile github-ruleset-drift "$([[ "$1" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
-    || echo "textfile write failed (status=$1)" >&2
+  CHECK_FAIL_MSG="textfile write failed (status=$1)" finish_check github-ruleset-drift "$1" || :
 }
 
 # Fetch arms only: a dead link is the WAN tile's page; a wrong-shaped 200 keeps `push down`.
@@ -110,8 +105,6 @@ check_bypass() {
   fi
 }
 
-RULESET_URL="https://api.github.com/repos/{{ github_repo }}/rulesets/{{ github_ruleset_id }}"
-
 # Quoted heredoc: context names contain spaces, parentheses and `+`. The blank-line filter makes the
 # render match a bare Jinja Environment, which lacks Ansible's trim_blocks.
 EXPECTED=$(
@@ -121,22 +114,6 @@ EXPECTED=$(
 {% endfor %}
 CONTEXTS
 )
-# Each ruleset's declared bypass list, baked in the same way. An empty list renders to "".
-EXPECTED_CI_BYPASS=$(
-  sed '/^[[:space:]]*$/d' <<'ACTORS' | sort
-{% for actor in github_ruleset_bypass_actors %}
-{{ actor }}
-{% endfor %}
-ACTORS
-)
-EXPECTED_FENCE_BYPASS=$(
-  sed '/^[[:space:]]*$/d' <<'ACTORS' | sort
-{% for actor in github_fence_ruleset_bypass_actors %}
-{{ actor }}
-{% endfor %}
-ACTORS
-)
-
 # `-H` makes gh read the deploy user's $HOME, not root's. Any failure leaves TOKEN empty
 # (anonymous).
 TOKEN=$(sudo -n -u "{{ sys_user }}" -H gh auth token 2>/dev/null || true)
@@ -168,22 +145,71 @@ if [ -z "$VISIBILITY" ]; then
   exit 1
 fi
 
+# Compare each exactly: an added rule changes what it refuses as much as a dropped one, and a
+# narrowed target protects nothing while reading active.
+declare -A RULESET_BODY
+# Fail unless REPO is public: a private free-plan repo's ruleset reads active and enforces nothing.
+check_public() {
+  local repo=$1 body visibility
+  if ! body=$(curl -s --max-time 20 -K <(printf '%s\n' "$AUTH_CONFIG") \
+    -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${repo}"); then
+    push_reachout "failed to fetch repo ${repo} — its rulesets UNVERIFIED"
+    exit 1
+  fi
+  visibility=$(printf '%s' "$body" | jq -r '.visibility // empty' 2>/dev/null)
+  if [ "$visibility" != "public" ]; then
+    push down "repo ${repo} reads '${visibility:-no visibility}', not public — its rulesets are not enforced on the free plan"
+    exit 1
+  fi
+}
 # Process substitution, not a pipe: under pipefail `printf | curl -K -` reports printf's EPIPE when
 # curl exits early. `<(...)` also keeps the token off argv.
-if ! BODY=$(curl -sf --max-time 20 -K <(printf '%s\n' "$AUTH_CONFIG") \
-  -H "Accept: application/vnd.github+json" "$RULESET_URL"); then
-  # An unreachable source must say it could not look; it is not 'no drift'.
-  push_reachout "failed to fetch ruleset {{ github_ruleset_id }} — branch protection UNVERIFIED"
-  exit 1
-fi
+#
+# check_ruleset REPO ID TARGET COVERS RULES — COVERS and RULES are sorted, one per line, and an
+# excluded ref starts with `!`.
+check_ruleset() {
+  local repo=$1 id=$2 target=$3 covers=$4 rules=$5 body live
+  if ! body=$(curl -sf --max-time 20 -K <(printf '%s\n' "$AUTH_CONFIG") \
+    -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${repo}/rulesets/${id}"); then
+    push_reachout "failed to fetch ruleset ${id} on ${repo} — UNVERIFIED"
+    exit 1
+  fi
+  live=$(printf '%s' "$body" | jq -r '.enforcement // empty')
+  if [ -z "$live" ]; then
+    # A 200 that is not a ruleset (error object, HTML, truncated) is a bad fetch, not a change.
+    push down "ruleset ${id} on ${repo} response had no .enforcement — bad fetch, UNVERIFIED"
+    exit 1
+  fi
+  if [ "$live" != "active" ]; then
+    push down "ruleset ${id} on ${repo} enforcement is '${live}', not active — nothing it holds applies"
+    exit 1
+  fi
+  live=$(printf '%s' "$body" | jq -r '.target // "nothing"')
+  if [ "$live" != "$target" ]; then
+    push down "ruleset ${id} on ${repo} targets '${live}', not ${target}"
+    exit 1
+  fi
+  live=$(printf '%s' "$body" | jq -r '.conditions.ref_name.include[]?, (.conditions.ref_name.exclude[]? | "!" + .)' | sort)
+  if [ "$live" != "$covers" ]; then
+    push down "ruleset ${id} on ${repo} covers [$(printf '%s' "$live" | tr '\n' ' ')], declared [$(printf '%s' "$covers" | tr '\n' ' ')] — reconcile github_rulesets only if the change was deliberate"
+    exit 1
+  fi
+  live=$(printf '%s' "$body" | jq -r '.rules[]?.type' | sort)
+  if [ "$live" != "$rules" ]; then
+    push down "ruleset ${id} on ${repo} rules [$(printf '%s' "$live" | tr '\n' ' ')], declared [$(printf '%s' "$rules" | tr '\n' ' ')]"
+    exit 1
+  fi
+  RULESET_BODY[$id]=$body
+}
+{% for repo in github_rulesets | map(attribute='repo') | unique | reject('equalto', github_repo) %}
+check_public "{{ repo }}"
+{% endfor %}
+{% for rs in github_rulesets %}
+check_ruleset "{{ rs.repo }}" {{ rs.id }} {{ rs.target }} "$(printf '%s\n' {% for ref in rs.covers %}'{{ ref }}' {% endfor %}| sort)" "$(printf '%s\n' {{ rs.rules | join(' ') }} | sort)"
+{% endfor %}
 
-ENFORCEMENT=$(printf '%s' "$BODY" | jq -r '.enforcement // empty')
-if [ -z "$ENFORCEMENT" ]; then
-  # A 200 that is not a ruleset (error object, HTML, truncated) is a bad fetch, not 'contexts gone'.
-  push down "ruleset {{ github_ruleset_id }} response had no .enforcement — bad fetch, UNVERIFIED"
-  exit 1
-fi
-
+# The merge gate: the ruleset whose contexts decide what may reach master.
+BODY=${RULESET_BODY[{{ github_ruleset_id }}]}
 LIVE=$(printf '%s' "$BODY" \
   | jq -r '.rules[]?.parameters?.required_status_checks[]?.context // empty' \
   | sed '/^[[:space:]]*$/d' | sort)
@@ -191,21 +217,7 @@ LIVE_COUNT=$(printf '%s\n' "$LIVE" | grep -c .)
 
 # An empty context list reads like 'every check removed'; the stated count tells them apart.
 if [ "$LIVE_COUNT" -eq 0 ]; then
-  push down "ruleset {{ github_ruleset_id }} requires NO status checks (enforcement=${ENFORCEMENT}) — every merge gate is open, or the response shape changed"
-  exit 1
-fi
-
-if [ "$ENFORCEMENT" != "active" ]; then
-  push down "ruleset {{ github_ruleset_id }} enforcement is '${ENFORCEMENT}', not active — required checks are advisory"
-  exit 1
-fi
-
-# A ruleset aimed at another ref reads active and gates no merge to master.
-COVERS=$(printf '%s' "$BODY" \
-  | jq -r '"\(.target // "no target")", (.conditions.ref_name.include[]?), (.conditions.ref_name.exclude[]? | "!" + .)' | sort)
-EXPECTED_COVERS=$(printf '%s\n' branch {% for ref in github_ruleset_include | sort %}'{{ ref }}' {% endfor %}| sort)
-if [ "$COVERS" != "$EXPECTED_COVERS" ]; then
-  push down "ruleset {{ github_ruleset_id }} covers [$(printf '%s' "$COVERS" | tr '\n' ' ')], declared [$(printf '%s' "$EXPECTED_COVERS" | tr '\n' ' ')] — reconcile github_ruleset_include only if the change was deliberate"
+  push down "ruleset {{ github_ruleset_id }} requires NO status checks — every merge gate is open, or the response shape changed"
   exit 1
 fi
 
@@ -228,14 +240,9 @@ if [ -n "$UNPINNED" ]; then
   exit 1
 fi
 
-# The PR rule stops a token pushing to master directly, since the fence does not cover master.
 # A required review would hold every land.sh merge.
 PR_RULE=$(printf '%s' "$BODY" \
   | jq -c 'first(.rules[]? | select(.type == "pull_request") | .parameters) // empty')
-if [ -z "$PR_RULE" ]; then
-  push down "ruleset {{ github_ruleset_id }} has no pull_request rule — a token that can update master pushes to it without a PR"
-  exit 1
-fi
 # `tostring`, not `// empty`: jq's `//` treats a missing value and false alike.
 APPROVALS=$(printf '%s' "$PR_RULE" | jq -r '.required_approving_review_count | tostring')
 if [ "$APPROVALS" != "{{ github_ruleset_required_approvals }}" ]; then
@@ -243,141 +250,9 @@ if [ "$APPROVALS" != "{{ github_ruleset_required_approvals }}" ]; then
   exit 1
 fi
 
-# "Default" applies `deletion` and `non_fast_forward` to every ref with an admin-only bypass.
-# Renovate is not an admin, so with no exclusion GitHub refuses the app's post-merge branch
-# delete and its rebase force-push. A merged branch then survives at its green SHA, Renovate
-# opens the next version's PR onto it, and the stale verdict automerges an empty squash before
-# CI can run. The exclusion below is what lets the app delete and rebase under `renovate/`; this
-# arm alerts when it is missing. Same rule as above: reconcile the ruleset, never this default.
-BRANCH_RULESET_URL="https://api.github.com/repos/{{ github_repo }}/rulesets/{{ github_branch_ruleset_id }}"
-if ! BRANCH_BODY=$(curl -sf --max-time 20 -K <(printf '%s\n' "$AUTH_CONFIG") \
-  -H "Accept: application/vnd.github+json" "$BRANCH_RULESET_URL"); then
-  push_reachout "failed to fetch ruleset {{ github_branch_ruleset_id }} — renovate branch exclusion UNVERIFIED"
-  exit 1
-fi
-
-if [ -z "$(printf '%s' "$BRANCH_BODY" | jq -r '.enforcement // empty')" ]; then
-  push down "ruleset {{ github_branch_ruleset_id }} response had no .enforcement — bad fetch, UNVERIFIED"
-  exit 1
-fi
-
-# -x -F: the whole line, literally. `**` is a glob in the pattern, not in the comparison.
-if ! grep -qxF '{{ github_branch_ruleset_renovate_exclude }}' \
-  < <(printf '%s' "$BRANCH_BODY" | jq -r '.conditions.ref_name.exclude[]? // empty'); then
-  push down "ruleset {{ github_branch_ruleset_id }} does not exclude {{ github_branch_ruleset_renovate_exclude }} — Renovate cannot delete or rebase its branches, and a merged branch's stale green automerges the next PR empty (#1759)"
-  exit 1
-fi
-
-# Without the fence the agent could push onto an operator's branch and its landing would carry the
-# commit to master. Compare the exclusions exactly: each added one is a branch the agent can push
-# to.
-FENCE_RULESET_URL="https://api.github.com/repos/{{ github_repo }}/rulesets/{{ github_fence_ruleset_id }}"
-if ! FENCE_BODY=$(curl -sf --max-time 20 -K <(printf '%s\n' "$AUTH_CONFIG") \
-  -H "Accept: application/vnd.github+json" "$FENCE_RULESET_URL"); then
-  push_reachout "failed to fetch ruleset {{ github_fence_ruleset_id }} — agent push fence UNVERIFIED"
-  exit 1
-fi
-
-FENCE_ENFORCEMENT=$(printf '%s' "$FENCE_BODY" | jq -r '.enforcement // empty')
-if [ -z "$FENCE_ENFORCEMENT" ]; then
-  push down "ruleset {{ github_fence_ruleset_id }} response had no .enforcement — bad fetch, UNVERIFIED"
-  exit 1
-fi
-if [ "$FENCE_ENFORCEMENT" != "active" ]; then
-  push down "ruleset {{ github_fence_ruleset_id }} enforcement is '${FENCE_ENFORCEMENT}', not active — the agent can push to any branch"
-  exit 1
-fi
-
-if ! grep -qxF '~ALL' < <(printf '%s' "$FENCE_BODY" | jq -r '.conditions.ref_name.include[]? // empty'); then
-  push down "ruleset {{ github_fence_ruleset_id }} no longer covers ~ALL — the agent can push to the branches it dropped"
-  exit 1
-fi
-
-EXPECTED_FENCE_EXCLUDE=$(
-  sed '/^[[:space:]]*$/d' <<'REFS' | sort
-{% for ref in github_fence_ruleset_exclude %}
-{{ ref }}
-{% endfor %}
-REFS
-)
-FENCE_EXCLUDE=$(printf '%s' "$FENCE_BODY" | jq -r '.conditions.ref_name.exclude[]? // empty' | sort)
-if [ "$FENCE_EXCLUDE" != "$EXPECTED_FENCE_EXCLUDE" ]; then
-  OPENED=$(comm -23 <(printf '%s\n' "$FENCE_EXCLUDE") <(printf '%s\n' "$EXPECTED_FENCE_EXCLUDE") | grep . | tr '\n' ' ')
-  CLOSED=$(comm -13 <(printf '%s\n' "$FENCE_EXCLUDE") <(printf '%s\n' "$EXPECTED_FENCE_EXCLUDE") | grep . | tr '\n' ' ')
-  push down "ruleset {{ github_fence_ruleset_id }} exclusions DRIFTED — newly-open-to-the-agent:[${OPENED}] no-longer-excluded:[${CLOSED}]; reconcile github_fence_ruleset_exclude only if the change was deliberate"
-  exit 1
-fi
-
-UNRESTRICTED=""
-for rule in creation update deletion; do
-  if ! printf '%s' "$FENCE_BODY" | jq -e --arg r "$rule" 'any(.rules[]?; .type == $r)' >/dev/null; then
-    UNRESTRICTED="${UNRESTRICTED}${rule} "
-  fi
-done
-if [ -n "$UNRESTRICTED" ]; then
-  push down "ruleset {{ github_fence_ruleset_id }} no longer restricts [${UNRESTRICTED}] — the agent can do that on any branch"
-  exit 1
-fi
-
-# Compare each exactly: an added rule changes what it refuses as much as a dropped one, and a
-# narrowed target protects nothing while reading active.
-declare -A RESTRICTION_BODY
-# Fail unless REPO is public: a private free-plan repo's ruleset reads active and enforces nothing.
-check_public() {
-  local repo=$1 body visibility
-  if ! body=$(curl -s --max-time 20 -K <(printf '%s\n' "$AUTH_CONFIG") \
-    -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${repo}"); then
-    push_reachout "failed to fetch repo ${repo} — its rulesets UNVERIFIED"
-    exit 1
-  fi
-  visibility=$(printf '%s' "$body" | jq -r '.visibility // empty' 2>/dev/null)
-  if [ "$visibility" != "public" ]; then
-    push down "repo ${repo} reads '${visibility:-no visibility}', not public — its rulesets are not enforced on the free plan"
-    exit 1
-  fi
-}
-# check_restriction REPO ID TARGET INCLUDE RULES — INCLUDE and RULES are sorted, one per line.
-check_restriction() {
-  local repo=$1 id=$2 target=$3 include=$4 rules=$5 body live
-  if ! body=$(curl -sf --max-time 20 -K <(printf '%s\n' "$AUTH_CONFIG") \
-    -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${repo}/rulesets/${id}"); then
-    push_reachout "failed to fetch ruleset ${id} on ${repo} — its update restriction UNVERIFIED"
-    exit 1
-  fi
-  live=$(printf '%s' "$body" | jq -r '.enforcement // empty')
-  if [ "$live" != "active" ]; then
-    push down "ruleset ${id} on ${repo} enforcement is '${live:-missing}', not active — its refs take any update"
-    exit 1
-  fi
-  live=$(printf '%s' "$body" | jq -r '.target // empty')
-  if [ "$live" != "$target" ]; then
-    push down "ruleset ${id} on ${repo} targets '${live}', not ${target}"
-    exit 1
-  fi
-  live=$(printf '%s' "$body" | jq -r '.conditions.ref_name.include[]?, (.conditions.ref_name.exclude[]? | "!" + .)' | sort)
-  if [ "$live" != "$include" ]; then
-    push down "ruleset ${id} on ${repo} covers [$(printf '%s' "$live" | tr '\n' ' ')], declared [$(printf '%s' "$include" | tr '\n' ' ')] — reconcile github_update_restriction_rulesets only if the change was deliberate"
-    exit 1
-  fi
-  live=$(printf '%s' "$body" | jq -r '.rules[]?.type' | sort)
-  if [ "$live" != "$rules" ]; then
-    push down "ruleset ${id} on ${repo} rules [$(printf '%s' "$live" | tr '\n' ' ')], declared [$(printf '%s' "$rules" | tr '\n' ' ')]"
-    exit 1
-  fi
-  RESTRICTION_BODY[$id]=$body
-}
-{% for repo in github_update_restriction_rulesets | map(attribute='repo') | unique | reject('equalto', github_repo) %}
-check_public "{{ repo }}"
-{% endfor %}
-{% for rs in github_update_restriction_rulesets %}
-check_restriction "{{ rs.repo }}" {{ rs.id }} {{ rs.target }} "$(printf '%s\n' {% for ref in rs.include | sort %}'{{ ref }}' {% endfor %}| sort)" "$(printf '%s\n' {{ rs.rules | sort | join(' ') }} | sort)"
-{% endfor %}
-
 # These and every read below need an admin token, so an anonymous run judges everything above first.
-check_bypass {{ github_ruleset_id }} "$BODY" "$EXPECTED_CI_BYPASS"
-check_bypass {{ github_fence_ruleset_id }} "$FENCE_BODY" "$EXPECTED_FENCE_BYPASS"
-{% for rs in github_update_restriction_rulesets %}
-check_bypass {{ rs.id }} "${RESTRICTION_BODY[{{ rs.id }}]}" "$(printf '%s\n' {{ rs.bypass | sort | join(' ') }} | sort)"
+{% for rs in github_rulesets %}
+check_bypass {{ rs.id }} "${RULESET_BODY[{{ rs.id }}]}" "$(printf '%s\n' '{{ rs.bypass | join("' '") }}' | sort)"
 {% endfor %}
 
 # No `-f`: a token without admin gets an error body, which says more than curl's exit code.
@@ -430,5 +305,5 @@ check_setting "{{ s.repo }}" actions/permissions/workflow '"default_workflow_per
 check_setting "{{ s.repo }}" actions/secrets '.secrets | arrays | map(.name) | join("\n")' '{{ s.actions_secrets | sort(case_sensitive=true) | join("\n") }}'
 {% endfor %}
 
-push up "repo public; ruleset {{ github_ruleset_id }} active on {{ github_ruleset_include | join(', ') }}, ${LIVE_COUNT} required contexts, matches the declared set, each pinned to app {{ github_actions_app_id }};ruleset {{ github_branch_ruleset_id }} excludes {{ github_branch_ruleset_renovate_exclude }}; ruleset {{ github_ruleset_id }} requires a PR with {{ github_ruleset_required_approvals }} approving reviews; ruleset {{ github_fence_ruleset_id }} restricts every branch except {{ github_fence_ruleset_exclude | join(', ') }}; {% for rs in github_update_restriction_rulesets %}ruleset {{ rs.id }} restricts {{ rs.include | join(', ') }} on {{ rs.repo }}; {% endfor %}all bypass lists as declared; fork pull requests wait for approval ({{ github_fork_approval_policy }}); repository settings as declared on {{ github_repo_settings | map(attribute='repo') | join(', ') }}"
+push up "repo public; {{ github_rulesets | length }} rulesets active and as declared, bypass lists included; ruleset {{ github_ruleset_id }} requires ${LIVE_COUNT} contexts, each pinned to app {{ github_actions_app_id }}, and a PR with {{ github_ruleset_required_approvals }} approving reviews; fork pull requests wait for approval ({{ github_fork_approval_policy }}); repository settings as declared on {{ github_repo_settings | map(attribute='repo') | join(', ') }}"
 exit 0

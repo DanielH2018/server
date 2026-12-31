@@ -62,7 +62,7 @@ class Host:
             "repo": {"homelab-updater": [V1], "homelab-daniel-pi0": [V1]},
             "update_exit": 0,
             "install_failures": 0,
-            "install_output": "E: Unable to correct problems, you have held broken packages.",
+            "install_output": "E: Unable to satisfy dependencies. Reached two conflicting assignments:",
             "audit": "",
             "configure_exit": 0,
             "configure_output": "",

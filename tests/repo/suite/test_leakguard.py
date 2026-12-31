@@ -280,9 +280,8 @@ def test_every_allowlisted_nodeid_names_a_test_that_exists() -> None:
     stale nodeid that matches nothing. A guard that globs for its own subject can find none of
     it; the fix is always to assert against something concrete.
     """
-    assert len(leakguard._LIVE_API_TESTS) >= 2, (
-        "the live-API allowlist has shrunk below its two systemd tests: if one was retired, "
-        "say so here"
+    assert leakguard._LIVE_API_TESTS, (
+        "the live-API allowlist lost its last systemd test: if it was retired, say so here"
     )
     for nodeid in sorted(leakguard._LIVE_API_TESTS):
         relative, _, test_name = nodeid.partition("::")
@@ -336,6 +335,7 @@ from pathlib import Path
 def test_the_check_library_writes_into_a_temp_textfile_dir():
     textfile_dir = Path(os.environ.get("TEXTFILE_DIR", "{_REAL_TEXTFILE_DIR}"))
     assert textfile_dir != Path("{_REAL_TEXTFILE_DIR}")
+    assert Path(os.environ["CHECK_LIST"]).parent == textfile_dir
     subprocess.run(
         ["bash", "-c", 'source {_CHECK_LIB} && write_check_textfile leakguard-probe 1 0 60'],
         check=True,
@@ -346,7 +346,12 @@ def test_the_check_library_writes_into_a_temp_textfile_dir():
 
 def test_the_plugin_points_the_textfile_dir_at_a_temp_directory(tmp_path: Path) -> None:
     proc = _run_child(
-        tmp_path, _WRITES_A_TEXTFILE, extra_env={"TEXTFILE_DIR": _REAL_TEXTFILE_DIR}
+        tmp_path,
+        _WRITES_A_TEXTFILE,
+        extra_env={
+            "TEXTFILE_DIR": _REAL_TEXTFILE_DIR,
+            "CHECK_LIST": f"{_REAL_TEXTFILE_DIR}/homelab-expected-checks.prom",
+        },
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
 

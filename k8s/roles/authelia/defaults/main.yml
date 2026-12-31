@@ -1,11 +1,10 @@
 ---
 authelia_k8s_image: authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Platform: the SSO/OIDC gate every Authelia-fronted route depends on. A failed deploy locks
-# out access to the rest of the fleet, including whatever tooling would be used to fix it.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — SSO/OIDC gate; a failed deploy locks out access to everything behind it, including the tools to fix it"
+
+k8s_autodeploy_snapshot_pvcs: [authelia-config]
 
 # The `vault-mcp` OIDC client, its authorization policy and its lifespan. False cuts claude.ai's
 # vault connector off: no new sign-in and no refresh. An access token already issued stays valid
@@ -26,8 +25,6 @@ authelia_k8s_cookie_name: authelia_session_k8s
 # it back on signs out whoever signed in while it was off.
 authelia_k8s_redis_sessions: true
 
-# repo:tag with no digest — the same shape as authelia_k8s_image above, so Renovate's docker
-# manager tracks it.
 authelia_k8s_redis_image: redis:8.12-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
 
 # Sessions are a CACHE with a one-month ceiling, not a record, so redis keeps them on a claim
@@ -49,7 +46,6 @@ authelia_k8s_storage: 1Gi
 # only when the claim carries `recurring-job.longhorn.io/source: enabled`, which none here does.
 authelia_k8s_storage_class: longhorn
 
-# The claim the renderer emits for this role, which the authelia Kustomization applies.
 k8s_claims:
   - name: authelia-config
     storage_class: "{{ authelia_k8s_storage_class }}"
@@ -66,7 +62,7 @@ authelia_k8s_mem_limit: 512Mi
 authelia_k8s_cpu_request: "100m"
 authelia_k8s_mem_request: 144Mi
 
-# Raise with `-e authelia_k8s_log_level=debug`: per-provider startup failures surface only at debug.
+# Per-provider startup failures surface only at debug: set it here in a PR and revert after.
 authelia_k8s_log_level: info
 
 # The agent sidecar runs the image the crowdsec role builds.

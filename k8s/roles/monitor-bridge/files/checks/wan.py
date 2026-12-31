@@ -28,33 +28,20 @@ fails, so a healthy cycle costs one request of about 0.1 s.
 """
 
 from collections.abc import Callable
-import urllib.request
 
-from bridge.common import HTTP_TIMEOUT
 from bridge.config import Config
 from bridge.sources import Sources
-from bridge.parsing import describe_fetch_failure
-
-
-def _fetch_ok(url: str) -> None:
-    """Fetch `url`, raising RuntimeError naming the endpoint on any transport or HTTP failure."""
-    req = urllib.request.Request(url, headers={"User-Agent": "monitor-bridge"})
-    try:
-        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
-            resp.read(1)
-    except Exception as e:
-        raise RuntimeError(describe_fetch_failure(url, e)) from e
 
 
 def wan_verdict(
     urls: tuple[str, ...],
-    fetch: Callable[[str], None] = _fetch_ok,
+    fetch: Callable[[str], object],
 ) -> tuple[bool, str]:
     """Pure-ish: probe each URL in turn, stopping at the first that answers.
 
     Args:
       urls: The endpoints to try, in order. Empty disables the gate.
-      fetch: Called with one URL; returns None when it answered and raises otherwise.
+      fetch: Called with one URL; returns when it answered and raises otherwise.
 
     Returns:
       (ok, msg). `ok` is True as soon as one endpoint answers, so a healthy cycle makes one
@@ -74,6 +61,6 @@ def wan_verdict(
     return False, "no WAN: %s" % "; ".join(failures)
 
 
-def check_wan_reachable(cfg: Config, _src: Sources) -> tuple[bool, str]:
+def check_wan_reachable(cfg: Config, src: Sources) -> tuple[bool, str]:
     """The gate body: can this host reach the public internet at all?"""
-    return wan_verdict(cfg.WAN_PROBE_URLS)
+    return wan_verdict(cfg.WAN_PROBE_URLS, src.get_bytes)

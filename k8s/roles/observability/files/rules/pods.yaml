@@ -1,14 +1,12 @@
-# The pod producers: autofix-bridge, the cloudflare-ddns Deployment, and every CronJob's runs.
+# The pod producers: autofix-bridge and every CronJob's runs.
 # Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim. A pod exports
 # its verdict through a metrics endpoint rather than a textfile or a Pushgateway.
 #
-# THREE SOURCES.
+# TWO SOURCES. The cloudflare-ddns updater serves no metrics, so loki-homelab's homelab-logs.yaml
+# watches its log lines.
 # - autofix-bridge serves `homelab_check_*` on the `autofix-bridge` scrape job, the series shape
 #   of monitor-bridge's check exporter (bridge-exporter.yaml) and of the crowdsec sidecar's. Its
 #   one `check` is `arr-autoblock`.
-# - favonia's cloudflare-ddns image serves no metrics, so the Deployment's availability is the
-#   Prometheus half. The update-line half is a LogQL rule in loki-homelab's homelab-logs.yaml,
-#   which never reaches `ALERTS`, so nothing here can see it.
 # - kube-state-metrics exports each CronJob's `kube_cronjob_status_last_successful_time`, which
 #   only moves when a run exits 0, and its `kube_cronjob_status_last_schedule_time`. A CronJob
 #   that was never scheduled has neither, so `kube_cronjob_created` stands in for it.
@@ -42,8 +40,7 @@ groups:
             namespace.
       # A restart reads up 0 for a scrape or two and the pod has no readinessProbe, so the 10m hold
       # rides it out.
-      # templates/config/alertmanager.yml.j2 inhibits ScrapeTargetDown{job="autofix-bridge"} while this
-      # fires.
+      # ScrapeTargetDown leaves the autofix-bridge job out, so this rule alone pages it.
       - alert: AutofixBridgeDown
         expr: up{job="autofix-bridge"} == 0 or absent(up{job="autofix-bridge"})
         for: 10m
@@ -83,32 +80,7 @@ groups:
             minutes the cycle's verdict has aged past its deadline or the exporter serves no
             homelab_check_success, so the loop is hung or never completes a cycle.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#autofixbridgestale
-      # favonia's image serves no metrics and has no readiness probe, so Deployment availability is
-      # the only evidence the updater runs.
-      # `verify: "true"` makes the rule gate `probe.py health cloudflare-ddns`, which a warning
-      # alone would not.
-      # It overlaps K8sDeploymentZeroAvailable and the two page separately; `unless` leaves a dead
-      # kube-state-metrics to ScrapeTargetDown.
-      - alert: CloudflareDdnsUnavailable
-        expr: |
-          (
-              kube_deployment_status_replicas_available{namespace="homelab", deployment="cloudflare-ddns"} == 0
-            or
-              absent(kube_deployment_status_replicas_available{namespace="homelab", deployment="cloudflare-ddns"})
-          )
-          unless on () (up{job="kube-state-metrics"} == 0)
-        for: 10m
-        labels:
-          severity: warning
-          service: cloudflare-ddns
-          verify: "true"
-        annotations:
-          summary: 'cloudflare-ddns: {{ $labels.deployment }} has no available replica.'
-          description: >-
-            {{ $labels.deployment }} has had no available replica for 10 minutes, or
-            kube-state-metrics reports none, so its Cloudflare A records are not being kept
-            current. Read its pod events and log in the homelab namespace.
-      # Every CronJob, bar those another rule judges: Longhorn's backup and trim jobs and
+      # Every CronJob, bar those another rule judges: Longhorn's backup jobs and
       # longhorn-restore-drill are the backup checks', and configarr's deploy also syncs, which
       # no CronJob clock records (pod-producers.yaml). 3h outlasts every job's deadline, so a run
       # in progress stays quiet, and so does a failed run that the next one clears within it. A
@@ -117,7 +89,7 @@ groups:
       - alert: CronJobFailed
         expr: |
           (
-              kube_cronjob_status_last_schedule_time{cronjob!~"configarr|daily-backup|longhorn-restore-drill|trim|weekly-backup-d[0-9]+"}
+              kube_cronjob_status_last_schedule_time{cronjob!~"configarr|daily-backup|longhorn-restore-drill|weekly-backup-d[0-9]+"}
             >
               (
                   kube_cronjob_status_last_successful_time
@@ -148,7 +120,7 @@ groups:
         expr: |
           (
             time()
-              - kube_cronjob_status_last_successful_time{cronjob!~"configarr|daily-backup|longhorn-restore-drill|trim|weekly-backup-d[0-9]+|zot-tagger"}
+              - kube_cronjob_status_last_successful_time{cronjob!~"configarr|daily-backup|longhorn-restore-drill|weekly-backup-d[0-9]+|zot-tagger"}
             > 259200
           )
           * on(namespace, cronjob) group_left(service)
@@ -174,7 +146,7 @@ groups:
         expr: |
           (
             time()
-              - kube_cronjob_created{cronjob!~"configarr|daily-backup|longhorn-restore-drill|trim|weekly-backup-d[0-9]+|zot-tagger"}
+              - kube_cronjob_created{cronjob!~"configarr|daily-backup|longhorn-restore-drill|weekly-backup-d[0-9]+|zot-tagger"}
             > 259200
             unless on(namespace, cronjob) kube_cronjob_status_last_schedule_time
             unless on(namespace, cronjob) (max_over_time(kube_cronjob_spec_suspend[3d]) > 0)

@@ -3,31 +3,15 @@
 # repo@sha256 with no tag gets no Renovate tracking.
 karakeep_k8s_image: ghcr.io/karakeep-app/karakeep:release@sha256:b6edd18580d4db13093fcddc6cd1fafc9787524a265c4060352f34c91ca8c9d2
 karakeep_k8s_chrome_image: ghcr.io/karakeep-app/karakeep-chrome:release@sha256:5c6a96e0e37081912d11e5b1d3ba5be0b12be3e4d869604b54f0a1b24b75d91d
-# The budget of the karakeep-prepull Kustomization, whose Job pulls all four Deployments'
-# images onto their node before the karakeep Kustomization applies
-# (scripts/renderer/renderer_lib/prepull.py). `karakeep` and `karakeep-meilisearch` are
-# `Recreate`, so without it the old pod stops before the new pod's pull starts, and a failed
-# pull leaves karakeep down.
-# The budget covers the app and chrome images pulled one after the other from a slow GHCR. The
-# Job has no deadline, so a slower pull costs that revision its verdict, the Job keeps pulling,
-# and Flux applies karakeep on a later retry.
+# The budget of `karakeep-prepull`. It covers the app and chrome images pulled one after the other from a slow GHCR.
 flux_prepull_timeout: 4500s
 karakeep_k8s_meili_image: getmeili/meilisearch:v1.60.1@sha256:886ac790377daf1aa13a837c59591bd763c3d4917c22e098fa86d684dfdba9e3
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Three independent reasons: (1) stateful — a meilisearch bump migrates the index in
-# place (MEILI_UPGRADE_DB in builder.py's meilisearch_deployment), and upstream says that migration
-# is not atomic, so a failure mid-flight needs a human to reindex rather than a retry; (2)
-# probe-less — the time-tagger sub-deployment renders no readinessProbe, so `rollout status`
-# would return on Running and prove nothing for it even if the primary Deployment were fine;
-# (3) migrating state — strategy is Recreate and the config PVC comes from k8s_claims below
-# (hardcoded ReadWriteOnce).
 k8s_autodeploy: false
-k8s_autodeploy_reason: "three reasons: (1) stateful — meilisearch migrates its index in place on a bump, non-atomically; (2) probe-less time-tagger sub-deployment; (3) migrating state — Recreate + RWO PVC. COUPLING NOTE for a future promotion: karakeep-meili is deliberately excluded from the snapshot, so reverting karakeep-data alone desyncs the search index until a manual reindex"
+k8s_autodeploy_reason: "two reasons: (1) stateful — meilisearch migrates its index in place on a bump, non-atomically; (2) migrating state — Recreate + RWO PVC. COUPLING NOTE for a future promotion: karakeep-meili is deliberately excluded from the snapshot, so reverting karakeep-data alone desyncs the search index until a manual reindex"
 # Snapshotted before each revision because an app bump runs a one-way DB migration; meili is rebuilt
 # by reindexing.
 k8s_autodeploy_snapshot_pvcs: [karakeep-data]
 
-# Each memory request below is its container's 7-day p95 working set rounded up to 64Mi: 946Mi for the app, 591Mi for chrome and 770Mi for meilisearch.
 karakeep_k8s_cpu_limit: "2"
 karakeep_k8s_mem_limit: 2048Mi
 karakeep_k8s_cpu_request: "100m"
@@ -47,6 +31,12 @@ karakeep_k8s_tagger_mem_limit: 512Mi
 karakeep_k8s_tagger_cpu_request: "50m"
 karakeep_k8s_tagger_mem_request: 64Mi
 
+karakeep_k8s_tagger_schedule: "*/15 * * * *"
+# Under the schedule period, so a hung run ends before the next firing.
+karakeep_k8s_tagger_deadline_seconds: 600
+# At most 2700, so a Job the weekly reboot kills ages out within the hour after boot.
+karakeep_k8s_tagger_job_ttl_seconds: 2700
+
 karakeep_k8s_pruner_schedule: "15 5 * * *"
 karakeep_k8s_pruner_delete_days: 90
 # With it false the job logs what it would do and changes nothing, which is the way to pause it.
@@ -65,18 +55,12 @@ karakeep_k8s_claim: karakeep-data
 karakeep_k8s_storage_class: longhorn
 karakeep_k8s_size: 4Gi
 
-# The Meilisearch index, deliberately NOT seeded and NOT backed up. It is a
-# derived artifact: karakeep rebuilds it by reindexing from db.db, which IS seeded and backed
-# up. The upgrade runbook in the role's CLAUDE.md already ends in "Reindex All Bookmarks".
+# The Meilisearch index, deliberately NOT backed up. It is a derived artifact: karakeep
+# rebuilds it by reindexing from db.db, which is backed up. The upgrade runbook in the role's CLAUDE.md already ends in "Reindex All Bookmarks".
 karakeep_k8s_meili_claim: karakeep-meili
 karakeep_k8s_meili_storage_class: longhorn-nobackup
 karakeep_k8s_meili_size: 2Gi
 
-# The claims the renderer emits for this role. The karakeep Kustomization applies them after the
-# karakeep-snapshot Job.
-# karakeep-meili is a plain claim on longhorn-nobackup: the Meilisearch index is derived from
-# db.db and rebuilt with "Reindex All Bookmarks", so it is neither seeded nor worth B2
-# transactions.
 k8s_claims:
   - name: "{{ karakeep_k8s_claim }}"
     storage_class: "{{ karakeep_k8s_storage_class }}"
@@ -88,8 +72,7 @@ k8s_claims:
       up
     size: "{{ karakeep_k8s_meili_size }}"
 
-# With pruner_apply true the gate run deletes, so it is a mutation; the named test shows a rerun
-# changes nothing.
+# With pruner_apply true the gate run deletes, so it is a mutation.
 flux_cronjob_gates:
   karakeep-archive-pruner:
     kind: mutation

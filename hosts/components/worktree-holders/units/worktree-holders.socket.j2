@@ -1,5 +1,5 @@
 # The worktree holder scan's socket. A worktree removal connects here to ask root which
-# processes hold a tree (lib.worktrees.privileged_holders, fanout_lib.clean.live_process_scan).
+# processes hold a tree (lib.worktrees.privileged_holders).
 # A socket needs no setuid, so a claude-rc.service session, which runs with
 # NoNewPrivileges=yes, can ask it too. The group decides who may connect; the service then maps
 # the caller's SO_PEERCRED uid to a worktree root and refuses a uid the map does not name.

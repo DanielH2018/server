@@ -19,7 +19,6 @@ from lib import yaml_fast
 from lib.json_types import as_object
 
 from _renovate import (
-    _CONFIG_MANAGERS,
     _REPO,
     expected_deps,
     homelab_tools_amd64_pin,
@@ -29,18 +28,6 @@ from _renovate import (
 WORKFLOW = ".github/workflows/promote.yml"
 FLUX_DEFAULTS = "k8s/roles/flux/defaults/main.yml"
 DEP_NAME = "fluxcd/flux2"
-
-
-def _manager() -> dict:
-    (manager,) = [
-        m
-        for m in _CONFIG_MANAGERS
-        if any(
-            "depName=fluxcd/flux2" in ms and "FLUX_VERSION" in ms
-            for ms in m.get("matchStrings", [])
-        )
-    ]
-    return manager
 
 
 def _flux_version() -> str:
@@ -58,6 +45,6 @@ def test_the_flux_cli_pin_is_extracted_with_its_digest_and_equals_the_roles() ->
     extracted = [
         d
         for d in expected_deps(WORKFLOW, DEP_NAME)
-        if d.datasource == _manager()["datasourceTemplate"]
+        if d.datasource == "github-release-attachments"
     ]
     assert [d.digest for d in extracted] == ["digest"] * len(pins)

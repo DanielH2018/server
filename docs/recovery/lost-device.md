@@ -39,8 +39,9 @@ setup on the devices you still have.
    outside the home.
     - On the main VPN, open `wg-easy.local.<domain>` and delete the device's client.
     - On the Pi's backup VPN, follow
-      [Remove a device](../edge/wireguard-private-homelab-access.md#remove-a-device). It takes
-      effect when the change has landed and the Pi has installed it.
+      [Remove a device](../edge/wireguard-private-homelab-access.md#remove-a-device). The command
+      cuts the device off at once. Land the change the same day, because a restart of the VPN
+      or of the Pi before then lets the device back in.
 
 ## Then close the sign-ins
 

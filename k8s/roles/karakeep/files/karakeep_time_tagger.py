@@ -1,11 +1,13 @@
-"""Tag every Karakeep link and text bookmark with its time to read, through the REST API.
+"""Tag every unarchived Karakeep link and text bookmark with its time to read, by the REST API.
 
 The tag names a slot of reading time, from the words of the stored page or note at 200 words a
-minute. Each run reads every bookmark and corrects the ones whose time tags differ, so a page
-that karakeep crawled again moves to its new slot. A bookmark of another type is left alone.
+minute, and a bookmark with no stored text gets none. Each run reads every unarchived bookmark
+and corrects the ones whose time tags differ, so a page that karakeep crawled again moves to its
+new slot. An archived bookmark keeps its tags, because every reading-time list leaves it out. A
+bookmark of another type is left alone.
 
 The run reads every page before it changes anything, and changes nothing when the pages do not
-hold as many bookmarks as `users/me/stats` counts.
+hold as many bookmarks as `users/me/stats` counts as unarchived.
 
 A tag is attached as `human`, so the archive pruner lists the slots as automatic
 (`karakeep_k8s_pruner_auto_tags` in the role's defaults).
@@ -71,32 +73,36 @@ class _Text(HTMLParser):
             self.parts.append(data)
 
 
-def slot(content: str) -> str:
-    """The time tag of `content`, which is HTML or plain text.
+def slot(content: str) -> str | None:
+    """The time tag of `content`, which is HTML or plain text; None when it holds no word.
 
     A tag boundary adds no space, so the words on both sides of one count as one.
     """
     parser = _Text()
     parser.feed(content)
     parser.close()
-    minutes = len("".join(parser.parts).split()) / WORDS_PER_MINUTE
+    words = len("".join(parser.parts).split())
+    if not words:
+        return None
+    minutes = words / WORDS_PER_MINUTE
     return next((tag for tag, most in SLOTS if minutes <= most), LONGEST_SLOT)
 
 
-def read_library(api: Api) -> tuple[list[tuple[str, str, list[str]]], int]:
-    """Read every bookmark.
+def read_library(api: Api) -> tuple[list[tuple[str, list[str], list[str]]], int]:
+    """Read every unarchived bookmark.
 
     Returns:
-        Each link or text bookmark as (id, the tag it should have, the time tags it has), and
-        the number of bookmarks of other types.
+        Each link or text bookmark as (id, the time tags it should have, the time tags it
+        has), and the number of bookmarks of other types.
 
     Raises:
         RuntimeError: The pages did not hold as many bookmarks as karakeep counts.
     """
-    count = api.request("GET", "users/me/stats")["numBookmarks"]
+    stats = api.request("GET", "users/me/stats")
+    count = stats["numBookmarks"] - stats["numArchived"]
     readable, others, cursor = [], 0, None
     while True:
-        params = {"limit": PAGE_SIZE, "includeContent": "true"}
+        params = {"limit": PAGE_SIZE, "includeContent": "true", "archived": "false"}
         if cursor:
             params["cursor"] = cursor
         page = api.request("GET", "bookmarks", params)
@@ -107,21 +113,24 @@ def read_library(api: Api) -> tuple[list[tuple[str, str, list[str]]], int]:
                 others += 1
                 continue
             has = [t["name"] for t in bookmark["tags"] if t["name"] in TIME_TAGS]
-            readable.append((bookmark["id"], slot(content.get(field) or ""), has))
+            tag = slot(content.get(field) or "")
+            readable.append((bookmark["id"], [tag] if tag else [], has))
         cursor = page.get("nextCursor")
         if not cursor:
             break
     if len(readable) + others != count:
-        raise RuntimeError(f"read {len(readable) + others} of {count} bookmarks")
+        read = len(readable) + others
+        raise RuntimeError(f"read {read} of {count} unarchived bookmarks")
     return readable, others
 
 
-def retag(api: Api, bookmark_id: str, tag: str, has: list[str]) -> None:
-    """Replace the time tags `has` on one bookmark with `tag`."""
+def retag(api: Api, bookmark_id: str, want: list[str], has: list[str]) -> None:
+    """Replace the time tags `has` on one bookmark with `want`; an empty list is none."""
     path = f"bookmarks/{bookmark_id}/tags"
     if has:
         api.request("DELETE", path, body=_tags(has))
-    api.request("POST", path, body=_tags([tag]))
+    if want:
+        api.request("POST", path, body=_tags(want))
 
 
 def _tags(names: list[str]) -> dict:
@@ -148,16 +157,16 @@ def main(argv: list[str] | None = None, *, opener: Opener = open_url) -> int:
         log.error("Failed to read the library: %r", error)
         return 1
     errors = 0
-    for bookmark_id, tag, has in readable:
-        if has == [tag]:
+    for bookmark_id, want, has in readable:
+        if has == want:
             continue
         try:
-            retag(api, bookmark_id, tag, has)
+            retag(api, bookmark_id, want, has)
         except REQUEST_ERRORS as error:
             log.error("Failed to tag bookmark %s: %r", bookmark_id, error)
             errors += 1
         else:
-            log.info("Tagged bookmark %s %s, was %s", bookmark_id, tag, has)
+            log.info("Tagged bookmark %s %s, was %s", bookmark_id, want, has)
     log.info(
         "Processing complete. Processed: %d, Skipped (type): %d, Errors: %d",
         len(readable),

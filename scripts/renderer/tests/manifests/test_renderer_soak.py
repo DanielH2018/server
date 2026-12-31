@@ -158,15 +158,9 @@ def test_an_unreadable_for_fails_the_render(tmp_path):
         soak.longest_for(rules)
 
 
-@pytest.mark.parametrize(
-    ("service", "seconds"),
-    [
-        pytest.param("mosquitto", 300, id="MosquittoLanAddressNotPinned"),
-        pytest.param("dri-device-plugin", 300, id="K8sExtendedResourceMissing"),
-    ],
-)
-def test_a_shipped_verify_rule_gives_its_service_a_wait(service, seconds):
-    assert soak.longest_for().get(service) == seconds
+def test_a_shipped_verify_rule_gives_its_service_a_wait():
+    """K8sExtendedResourceMissing."""
+    assert soak.longest_for().get("dri-device-plugin") == 300
 
 
 def test_the_map_names_each_tags_namespaces_its_deferred_ones_included():
@@ -331,11 +325,15 @@ def test_a_role_in_a_tags_namespace_is_what_the_check_refuses():
     assert _namespaced_outside_flux_system(files) == ["Role/media"]
 
 
-def test_scrape_seconds_matches_the_kube_state_metrics_job():
+def _scrape_interval(text: str) -> str:
+    """The global scrape interval, which no job overrides."""
+    [interval] = re.findall(r"^ +scrape_interval: (\S+)", text, re.MULTILINE)
+    return interval
+
+
+def test_scrape_seconds_matches_the_scrape_interval():
     text = (K8S_ROLES / "observability/templates/config/prometheus.yml.j2").read_text()
-    match = re.search(r"job_name: kube-state-metrics\n\s+scrape_interval: (\S+)", text)
-    assert match, "the kube-state-metrics scrape job moved"
-    assert soak.prometheus_seconds(match.group(1)) == soak.SCRAPE_SECONDS
+    assert soak.prometheus_seconds(_scrape_interval(text)) == soak.SCRAPE_SECONDS
 
 
 @pytest.mark.parametrize("job", ["blackbox-ingress", "blackbox-extra"])
@@ -344,11 +342,9 @@ def test_a_probe_failing_from_the_first_second_is_pending_when_w_ends(job):
     text = (K8S_ROLES / "observability/templates/config/prometheus.yml.j2").read_text()
     section = re.search(rf"job_name: {job}\n(.*?)\n  - job_name:", text, re.DOTALL)
     assert section, f"the {job} scrape job moved"
-    interval = re.search(r"scrape_interval: (\S+)", section.group(1))
     timeout = re.search(r"scrape_timeout: (\S+)", section.group(1))
-    assert interval, f"{job} names no scrape_interval"
     # Prometheus's own default `scrape_timeout` is 10s.
-    lag = soak.prometheus_seconds(interval.group(1)) + (
+    lag = soak.prometheus_seconds(_scrape_interval(text)) + (
         soak.prometheus_seconds(timeout.group(1)) if timeout else 10
     )
     assert lag + soak.EVAL_SECONDS <= soak.SCRAPE_AND_EVAL_SECONDS

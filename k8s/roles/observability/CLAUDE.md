@@ -36,16 +36,17 @@ Quote or fold the YAML scalar. A templated summary needs a promtool case that as
 Then run `scripts/validate/alert_rules.py --write-renders` and review the rewritten `.txt`
 files (`scripts/validate/notification_renders.py:render_problems`).
 
-## The weekly reboot mutes every page but the Watchdog and a rule that carries `mute: "false"`, and the Pi has an earlier mute
+## The weekly reboot mutes every page but the Watchdog and a rule that carries `mute: "false"`
 
-Never write either mute interval as a literal; both derive from `estate/vars.yml`
+Never write the mute interval as a literal; it derives from `estate/vars.yml`
 (`tests/services/alertmanager/test_alertmanager_reboot_mute.py::test_moving_the_reboot_moves_the_mute`).
 A critical on one event carries `mute: "false"`, and a new one joins
-`tests/services/alertmanager/test_alertmanager_routing.py:THROUGH_THE_REBOOT`.
+`tests/services/alertmanager/test_alertmanager_routing.py:THROUGH_THE_REBOOT`. Its receiver
+`critical-event` posts no "cleared".
 
-## One fault on every host is one message, so each grouping route nests the paging routes
+## One alert on several services is one message, because no route groups by `service`
 
-An alert stops at the first route it matches
+A route that groups by `service` sends one message per service for one fault
 (`tests/services/alertmanager/test_alertmanager_grouping.py::test_a_host_plane_alert_groups_by_alertname_and_check_across_hosts`).
 
 ## A warning that fires for 48 hours pages as a critical; a rule opts out with `escalate: "false"`
@@ -61,8 +62,8 @@ and do not write it a copy in `k8s/roles/loki-homelab/files/rules/homelab-logs.y
 
 Make a rule that reports one event critical, or give it a window well over that wait
 (`tests/services/alertmanager/test_alertmanager_grouping.py::test_a_warning_waits_fifteen_minutes_before_its_first_message`).
-A new route for a non-critical alert takes the `discord-warnings` receiver
-(`tests/services/alertmanager/test_alertmanager_routing.py::test_only_a_critical_posts_that_it_cleared`).
+A new route for a non-critical alert takes the `warning` receiver
+(`tests/services/alertmanager/test_alertmanager_routing.py::test_only_a_lasting_critical_posts_that_it_cleared`).
 
 ## A new host takes a host-table entry, then every rule the host check names
 
@@ -82,10 +83,10 @@ The entry sits in the check's component, with its timer and an `about:` line, an
 two lack, and name that rule as `own_rule` (`hosts/tests/host_checks/test_expected_checks.py`)
 (`tests/services/alertmanager/test_alertmanager_routing.py::test_the_jobs_that_page_from_their_own_hook_reach_only_the_blackhole`).
 
-## An Alertmanager config edit stays in Jinja raw blocks, and a rule group ships only once named
+## An Alertmanager config edit stays in Jinja raw blocks, and a new rule file needs a promtool test
 
-A new file in `files/rules/` needs a promtool test in `tests/rules/` and an
-`observability_rule_groups` entry.
+The test goes in `tests/rules/`. The builder ships every file in `files/rules/`
+(`k8s/roles/observability/builder_lib/metrics.py:prometheus_rules`).
 
 ## Start a missing-data arm in `hosts.yaml` from `up == 1`, so a dead exporter pages once
 
@@ -98,8 +99,8 @@ An entry opts out with `probe: false` (`tests/services/scraping/test_blackbox_in
 
 ## A per-workload alert takes its `service` label from a recording rule, and Jobs run `restartPolicy: Never`
 
-Its overrides live in `files/rules/workload-service.yaml`
-(`tests/k8s/workloads/test_workload_service_overrides.py`).
+The rule is `files/rules/workload-service.yaml`. A Deployment's or a DaemonSet's tag is the
+name of the Flux Kustomization that applies it.
 
 ## Prometheus keeps only the `claude_code_*` names from the collector, so a forged series fires no alert
 
@@ -136,7 +137,8 @@ hashes the ConfigMap body into that pod template
 as `checksum/config` (`k8s/roles/observability/builder_lib/common.py:_checksum`). A Secret edit rolls
 its readers through the renderer's restart annotation.
 
-Prometheus' config and rules and the dashboard ConfigMaps reload in place and roll nothing
+Prometheus' config and rules, the dashboard ConfigMaps and the `loki-homelab` role's rules reload
+in place and roll nothing
 (`k8s/roles/observability/builder_lib/metrics.py:DECIDED: the config and the rules reload in place`,
 `scripts/renderer/renderer_lib/restart.py:RELOADED_IN_PLACE`). The `observability-verify` Job fails
 the deploy when Prometheus refuses a config. A rule file that does not load shows only as

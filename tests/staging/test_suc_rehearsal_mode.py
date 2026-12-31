@@ -3,7 +3,7 @@
 Three properties are asserted, because a rehearsal that fails any of them is worse than none:
 
 - the guest is destroyed and its disk deleted on EVERY exit path, and nothing is ever `virsh define`d;
-- the monthly drill's evidence is untouched: no stamp and no textfile verdict;
+- the weekly drill's evidence is untouched: no stamp and no textfile verdict;
 - nothing is staged into the guest until the egress fence has been measured, and then only the
   bundle: no cluster token and no R2 credential.
 

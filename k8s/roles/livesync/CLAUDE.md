@@ -31,9 +31,9 @@ Self-hosted LiveSync plugin.
   conflict storm above. Weigh a forward fix before the revert runbook in
   `docs/recovery/drills/volume-snapshot-drills.md`.
 - **`livesync-data` is on the weekly B2 tier, shard 0 (Sunday).**
-  The shard is its `weekly_backup_claims` entry in `k8s/services.yml`. longhorn-reconcile
-  moves a volume into a shard only from the daily group, so the claim had to be on `longhorn`
-  before it uploaded anything. LiveSync's end-to-end encryption
+  The shard is its `weekly_backup_claims` entry in `k8s/services.yml`. The claim stays on
+  `longhorn`, because longhorn-reconcile stops on a listed claim of class
+  `longhorn-nobackup`. LiveSync's end-to-end encryption
   leaves only ciphertext in CouchDB, so the B2 copy leaks nothing. The decrypted mirror on
   the `vault-mcp` claims stays unbacked. That reason is about reverting the volume
   under live clients. A restore from B2 after a total loss can run while devices hold newer

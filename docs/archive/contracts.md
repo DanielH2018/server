@@ -241,7 +241,7 @@ C-4b waits on D6, but nothing from C-1 to C-7 waits on C-4b.
   - `held`, the revision that a hold without a reset left as `prod` (H1.1b).
 - **Promotion target.** `promote` is a GitHub Actions workflow. Its `promote` and `tag` jobs
   share the job-level concurrency group `promote`, with `cancel-in-progress: false`. It runs
-  after each green CI run on master. GitHub may evict a queued run, so a run is not tied
+  on each push to master, and publishes nothing before that commit's CI is green. GitHub may evict a queued run, so a run is not tied
   to one commit. Each run promotes the newest published master commit: `promote.py decide`
   walks `origin/master` from its tip back to `prod`'s commit and takes the first commit T with
   a published `sha-<T>` tag, a signature that verifies and a green CI verdict. A serial
@@ -317,7 +317,8 @@ C-4b waits on D6, but nothing from C-1 to C-7 waits on C-4b.
   when `verify` left no verdict or its names were malformed; it is D5's own value, not C2's
   bare `<T> unverified`. The operator accepted the hold in principle on 2026-10-16, and
   confirmed its two co-batched cases and the `stateful=unverified` value on 2026-10-17 in
-  D5.2b1's review (D5 Open question 1). Each of these holds
+  D5.2b1's review (D5 Open question 1). On 2026-12-31 the operator approved a narrower form: a
+  snapshot role counts only when the revision gives it a new version. Each of these holds
   clears only by hand. Its `settle` tags T as `held`, D5's stateful hold included, because
   `last-good` stays on the older revision while `prod` names T.
 - **The hold post.** From D5.2b1, a hold posts to the deployer's Discord channel, with a

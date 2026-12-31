@@ -69,7 +69,6 @@ def refused_flags(opts: Options) -> list[str]:
         for flag, value in (
             ("--tags", opts.tags),
             ("--since", opts.since),
-            ("--subject", opts.subject),
             ("--fresh", opts.fresh),
         )
         if value
@@ -189,7 +188,7 @@ def land_through_unit(
         with _relaying_phases(follow, instance, since):
             started = systemctl("start", instance, timeout=START_TIMEOUT_S)
     except subprocess.TimeoutExpired:
-        return _stopped(
+        return stopped(
             pr,
             LAND_GAVE_UP,
             f"gave up waiting on {instance} after {START_TIMEOUT_S // 3600}h; it may "
@@ -202,21 +201,31 @@ def land_through_unit(
     )
     line = written.line
     if not line or line == PENDING:
+        status = _status(systemctl, instance)
+        # land.sh writes PENDING first, so with no line at all the 75 is `flock`'s.
+        if not line and status.get("ExecMainStatus") == str(LAND_GAVE_UP):
+            return stopped(
+                pr,
+                LAND_GAVE_UP,
+                "other landings of the agent's PRs held the lander for its whole wait, so "
+                "nothing was merged",
+                Verdict.HANDOFF_TIMEOUT,
+            )
         why = started.stderr.strip() or (
-            f"Result={_status(systemctl, instance).get('Result') or '<unknown>'}"
+            f"Result={status.get('Result') or '<unknown>'}"
         )
-        return _stopped(
+        return stopped(
             pr,
             LAND_FAILED,
             f"{instance} ended without a verdict ({why}); journalctl -u {instance}",
         )
-    stopped = re.fullmatch(r"STOPPED: rc=(\d+) (.*)", line, re.DOTALL)
-    if stopped:
-        rc = int(stopped.group(1))
-        return _stopped(
+    halted = re.fullmatch(r"STOPPED: rc=(\d+) (.*)", line, re.DOTALL)
+    if halted:
+        rc = int(halted.group(1))
+        return stopped(
             pr,
             rc if rc in LAND_CODES else LAND_FAILED,
-            stopped.group(2),
+            halted.group(2),
             cause=written.cause,
         )
     if written.result:
@@ -226,7 +235,7 @@ def land_through_unit(
     return landing_code(written.cause, recorded), written
 
 
-def _stopped(
+def stopped(
     pr: str, rc: int, msg: str, verdict: str | None = None, cause: str = ""
 ) -> tuple[int, VerdictFile]:
     """Print the lines a landing that ended `rc` for `msg` prints; `cause` is the unit's."""

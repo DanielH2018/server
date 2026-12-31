@@ -25,17 +25,21 @@ timer's `OnCalendar=`, and `every`, an `<N>min` span, is the `OnUnitActiveSec=` 
 counts from its last run. `deadline_s` is the longest legitimate gap between two verdicts. Leave
 it out where the schedule repeats every N minutes and one missed run is what the check may lose:
 it is then two periods plus 300 seconds. Any other schedule needs it written. When two entries
-name one timer, one of them holds the schedule and the deadline, and the other reads them.
+name one timer, one of them holds the schedule, and the other reads it. The other also reads the
+deadline, unless it writes a `deadline_s` of its own, as a check does that a run may leave
+unwritten.
 
-The component's templates read `checks["<check>"].on_calendar`, `.every` and `.deadline_s`. A
+The component's templates read `checks["<check>"].on_calendar` and `.every`. A
 component that borrows another through `component:` also has each of its checks whose timer it
 enables. A timer the component's `files:` does not ship is written here, with the schedule and
 nothing else; a timer with a setting of its own, such as `Persistent=`, keeps its file, and the
 render refuses a shipped file that holds no such setting.
 
-The deadline is then read back from the producer: the timer's service, and the packaged files
-that service names. The render fails when they do not name the check, or when what the timer or
-the producer holds is not what the entry says.
+A producer reads its deadline from the list when it runs, through `write_listed_check` or
+`finish_check` of homelab-check-lib.sh, or `write_check_textfile` of host_lib. The producer is
+the timer's service and the packaged files that service names. The render fails when it does
+not name the check or passes a deadline of its own, or when the timer does not hold the
+entry's schedule.
 
 The list ships as a static textfile. It never comes from the result files, because a missing
 result file would then remove its own expectation. `about` and the timer's unit travel on a
@@ -52,6 +56,8 @@ from renderer.renderer_lib.host_manifest import UNIT_DIR
 from renderer.renderer_lib.host_package import Check, Package
 
 CHECK_LIST = "/var/lib/node-exporter-textfile/homelab-expected-checks.prom"
+# The library a producer sources, which is not part of any producer's own text.
+CHECK_LIB = "/usr/lib/homelab/homelab-check-lib.sh"
 SERIES = "homelab_check_expected_deadline_seconds"
 INFO = "homelab_check_info"
 SEVERITIES = ("warning", "critical")
@@ -68,12 +74,6 @@ _MINUTE_STEP = re.compile(r"(?:\*-\*-\* )?\*:(\d{1,2})/([1-9]\d?)(?::00)?")
 _SCHEDULE = ("on_calendar", "every", "deadline_s")
 # Every setting a timer `_timer` writes holds.
 _WRITTEN_KEYS = frozenset({"Description", "OnCalendar", "AccuracySec", "WantedBy"})
-_DEADLINES = (
-    r"^\s*(?:Environment=)?(?:DEADLINE_S|deadline_s)\s*=\s*(\d+)$",
-    r'"deadline_s":\s*(\d+)',
-    r"--deadline-s (\d+)",
-    r'write_check_textfile {check} \S+ "\$\(date \+%%s\)" (\d+)',
-)
 
 
 def component_checks(
@@ -131,11 +131,11 @@ def _valid(entry: object) -> bool:
 
 
 def _schedule(name: str, timer: str, checks: dict[str, dict], where: object) -> dict:
-    """The `on_calendar` or `every`, and the `deadline_s`, of the check `timer` runs."""
+    """The `on_calendar` or `every`, and the `deadline_s`, of the check `name` that `timer` runs."""
     owners = [
         entry
         for entry in checks.values()
-        if entry["timer"] == timer and any(key in entry for key in _SCHEDULE)
+        if entry["timer"] == timer and ("on_calendar" in entry or "every" in entry)
     ]
     if len(owners) != 1 or ("on_calendar" in owners[0]) == ("every" in owners[0]):
         raise RenderRefused(
@@ -143,6 +143,8 @@ def _schedule(name: str, timer: str, checks: dict[str, dict], where: object) -> 
             "on_calendar or every, and only one of the two"
         )
     found = {key: owners[0][key] for key in _SCHEDULE if key in owners[0]}
+    if "deadline_s" in checks[name]:
+        found["deadline_s"] = checks[name]["deadline_s"]
     if "deadline_s" not in found:
         period_s = _period_s(**found)
         if period_s is None:
@@ -232,6 +234,8 @@ WantedBy=timers.target
 def producer_text(package: Package, timer: str) -> str:
     """The text of the service `timer` starts and of each packaged file that service names.
 
+    The check library is left out.
+
     Raises:
         RenderRefused: The package ships no such service.
     """
@@ -239,16 +243,16 @@ def producer_text(package: Package, timer: str) -> str:
     if service not in package.files:
         raise RenderRefused(f"{package.name}: {timer} has no {service}")
     unit = package.files[service][0].decode()
-    reached = sorted(set(_PATH.findall(unit)) & package.files.keys())
+    reached = sorted(set(_PATH.findall(unit)) & package.files.keys() - {CHECK_LIB})
     return "\n".join([unit, *(package.files[path][0].decode() for path in reached)])
 
 
-def deadline(package: Package, check: str, entry: Check) -> int:
-    """The deadline in seconds that the producer `entry.timer` starts writes for `check`.
+def require_producer(package: Package, check: str, entry: Check) -> None:
+    """Refuse a list entry that the producer `entry.timer` starts does not answer to.
 
     Raises:
-        RenderRefused: The producer does not name the check, holds no one deadline, or does not
-            carry what the entry gives.
+        RenderRefused: The producer does not name the check or passes a deadline of its own, or
+            the timer does not hold the entry's schedule.
     """
     timer = entry.timer
     text = producer_text(package, timer)
@@ -256,17 +260,11 @@ def deadline(package: Package, check: str, entry: Check) -> int:
         raise RenderRefused(
             f"{package.name}: nothing {timer} starts names check {check!r}"
         )
-    found = {
-        int(value)
-        for pattern in _DEADLINES
-        for value in re.findall(pattern.replace("{check}", check), text, re.M)
-    }
-    if len(found) != 1:
+    if re.search(rf'write_check_textfile {check}[ "]', text):
         raise RenderRefused(
-            f"{package.name}: check {check!r}: what {timer} starts holds the deadlines "
-            f"{sorted(found)}, not exactly one"
+            f"{package.name}: check {check!r}: what {timer} starts passes its own deadline; "
+            "call write_listed_check or finish_check"
         )
-    [seconds] = found
     unit = package.files[str(UNIT_DIR / timer)][0].decode()
     setting, want = (
         ("OnUnitActiveSec", entry.every)
@@ -279,19 +277,13 @@ def deadline(package: Package, check: str, entry: Check) -> int:
             f"{package.name}: check {check!r}: {timer} has {setting} {held}, not the "
             f"entry's {want!r}"
         )
-    if seconds != entry.deadline_s:
-        raise RenderRefused(
-            f"{package.name}: check {check!r}: what {timer} starts writes the deadline "
-            f"{seconds}, not the entry's {entry.deadline_s}"
-        )
-    return seconds
 
 
 def add_check_list(package: Package) -> None:
     """Install the textfile that lists each of `package.checks` with its deadline.
 
     Raises:
-        RenderRefused: A check's deadline cannot be read from its producer.
+        RenderRefused: `require_producer` refuses a check.
     """
     if not package.checks:
         return
@@ -307,7 +299,8 @@ def add_check_list(package: Package) -> None:
         labels = {"check": check, "severity": entry.severity}
         if entry.own_rule:
             labels["own_rule"] = entry.own_rule
-        lines.append(_sample(SERIES, labels, deadline(package, check, entry)))
+        require_producer(package, check, entry)
+        lines.append(_sample(SERIES, labels, entry.deadline_s))
         unit = entry.timer.removesuffix(".timer")
         info.append(
             _sample(INFO, {"check": check, "unit": unit, "about": entry.about}, 1)

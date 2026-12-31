@@ -8,6 +8,7 @@ The rendered script runs under bash with the real check library sourced from the
 neither the runner's network nor its clock decides a case.
 """
 
+from _host_packages import installed_check_list
 from _helpers import REPO
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, run, write_exec
@@ -36,6 +37,7 @@ def _run(tmp_path, door_open: bool):
     )
     env = {
         "TEXTFILE_DIR": str(textfile),
+        "CHECK_LIST": installed_check_list(tmp_path),
         "PATH": "/usr/bin:/bin",
     }
     result = run(["bash", str(script)], env=env, stub_bin=stubs, check=True)

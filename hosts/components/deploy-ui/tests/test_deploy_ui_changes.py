@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import subprocess
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,6 +24,7 @@ from dev.fanout_lib.transport import Tools
 
 import deploy_ui
 from deploy_ui_lib.deploy_ui_gates import MASTER_CI
+from deploy_ui_lib.deploy_ui_reads import PR_LIMIT
 from deploy_ui_lib.deploy_ui_writes import PROXY_KEY
 from test_deploy_ui_states import StatusRun, _landing, make_config
 
@@ -80,10 +82,14 @@ def make_app(tmp_path):
         root=manifests,
     )
 
-    def make(board_fails: tuple[int, str] | None = None, reply: str = HOST_REPLY):
+    def make(
+        board_fails: tuple[int, str] | None = None,
+        reply: str = HOST_REPLY,
+        prs: Sequence[dict] = (PR_ROW,),
+    ):
         def run(argv, **_kw):
             if argv[:3] == ["gh", "pr", "list"]:
-                return subprocess.CompletedProcess(argv, 0, json.dumps([PR_ROW]), "")
+                return subprocess.CompletedProcess(argv, 0, json.dumps([*prs]), "")
             if argv[-2:] == ["scripts/dev/fanout.py", "board"]:
                 if board_fails:
                     return subprocess.CompletedProcess(
@@ -107,7 +113,7 @@ def make_app(tmp_path):
 
 
 def _records(tmp_path) -> Path:
-    return tmp_path / "run_lock" / line.DIR.name
+    return tmp_path / "run_lock" / line.DIR_NAME
 
 
 def test_a_batch_its_pr_and_its_landing_are_one_row_in_the_landing_stage_is_clean(
@@ -396,3 +402,12 @@ def test_a_landed_change_the_pr_list_dropped_gets_its_title_and_needs_nothing_is
     assert rows["77"]["finished"]
     app.change_view.changes()
     assert views == ["77"]
+
+
+def test_a_pr_list_at_its_limit_keeps_its_rows_and_says_it_was_cut_is_flagged(
+    make_app,
+):
+    prs = [{**PR_ROW, "number": n, "headRefName": f"b{n}"} for n in range(PR_LIMIT)]
+    changes = make_app(prs=prs).change_view.changes()
+    assert changes["prs_unavailable"] == f"only the newest {PR_LIMIT} were read"
+    assert len(changes["changes"]) >= PR_LIMIT

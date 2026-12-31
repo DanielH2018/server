@@ -89,11 +89,9 @@ checks the data is real, and tears everything down.
   Volume, PV, claim and probe pod a passing run of the script creates, and against one changed
   field per guarded clause. Keep the CEL to what cel-rust and the API server's cel-go evaluate
   alike: `has`, `all`, `in`, `startsWith`, `==`, list `+` and the ternary operator. The
-  evaluator does not type-check the CEL against the API schema.
-  `scripts/validate/validate_lib/policy_cel_types.py` checks the types of the PV, claim and pod
-  comparisons in the commit hook and in CI. Nothing offline types the Longhorn Volume rule, so a type
-  error there surfaces only when the API server receives the policy. To check that, run a server-side
-  dry run as the drill's ServiceAccount, which is operator-only.
+  evaluator does not type-check the CEL against the API schema, so a type error in a comparison
+  no case turns on surfaces only when the API server receives the policy. To check that, run a
+  server-side dry run as the drill's ServiceAccount, which is operator-only.
 
 ## A SIGKILL leaves leftovers; a stuck one blocks every scheduled drill
 
@@ -115,22 +113,14 @@ checks the data is real, and tears everything down.
   `tests/longhorn/test_longhorn_restore_drill_state.py::test_a_volume_a_live_run_can_hold_is_not_swept`,
   `tests/longhorn/test_longhorn_restore_drill_state.py::test_a_leftover_that_cannot_be_removed_fails_the_run_before_any_restore`.
 
-## Three bounds: operator pin, empty-restore waiver, one retry
+## Two bounds: operator pin, one retry
 
-- **The drill's three bounds** are an operator pin, an empty-restore waiver with a size ceiling and
-  one retry per failure. A test holds each. ENFORCED:
+- **The drill's two bounds** are an operator pin and one retry per failure. A test holds each. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_operator_pin.py::test_a_pin_drills_that_volume_not_the_rotations_pick`,
-  `tests/longhorn/test_longhorn_restore_drill_empty_waiver.py::test_an_undeclared_volume_that_restores_empty_fails_and_stamps_nothing`,
-  `tests/longhorn/test_longhorn_restore_drill_empty_waiver.py::test_a_filled_declared_volume_fails_and_stamps_nothing`,
   `tests/longhorn/test_longhorn_restore_drill_retry.py::test_a_retry_already_spent_leaves_the_rotation_alone`.
 - **The pin** is `RESTORE_DRILL_PIN` in the container, which `create job` cannot set, so the pinned form
   adds it to a rendered Job. A pinned run ignores the B2 budget, and the scheduled runs later that UTC
   day count it.
-- **A volume that is allowed to be empty** has its name in `k3s_longhorn_restore_drill_empty_ok_pvcs`, in
-  `k8s/roles/longhorn-restore-drill/defaults/main.yml`. The drill then waives its two content
-  assertions for that volume, and checks everything else. The waiver holds only while the source
-  volume's `status.actualSize` stays under `k3s_longhorn_restore_drill_empty_ok_max_actual_bytes`, in
-  the same file. Without that ceiling, an empty restore of a filled volume would count as proven.
 - **A failed attempt is retried on the next run, once per failure.** A failed restore from B2 waits for
   the next UTC day, because B2's daily cap may be what failed it. The `retries.<pvc>` key bounds it: a
   volume that fails its retry waits for its own turn. `LonghornRestoreTestFailed` pages that volume. It
@@ -179,7 +169,7 @@ and writes each stamp with a merge `patch`. Its Role grants `get` and `patch` on
   it, one alert per volume, about an hour after the failed retry starts.
 - **The heartbeat also pages each line of the two `excluded` keys**, and clears on the next drill run after
   the cause is gone.
-- **Gate 2 of `docs/recovery/upgrades/longhorn-upgrade.md` and `docs/reference/state.md` read the same
+- **Gate 1 of `docs/recovery/upgrades/longhorn-upgrade.md` and `docs/reference/state.md` read the same
   ConfigMap.** An absent ConfigMap, or one with no `last-success`, is a drill that has never passed. A
   failed read is its own fault: the heartbeat reports a failed fetch, the gate exits 69, and the state
   page marks the row unreadable.

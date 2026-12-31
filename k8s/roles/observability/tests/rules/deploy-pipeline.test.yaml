@@ -120,7 +120,7 @@ tests:
                 DEPLOY_HOLD reads something other than none, so promote moves prod nowhere. Read it
                 with `gh variable get DEPLOY_HOLD` and run `probe.py landing`;
                 docs/deploy/flux-deploy-plane.md says how to clear each form of hold.
-              runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/
+              runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/#clearing-a-hold
 
   - interval: 1m
     input_series:

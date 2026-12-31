@@ -21,4 +21,4 @@ checks:
     timer: homelab-docs-refresh.timer
     on_calendar: "*-*-* 06,18:17:00"
     deadline_s: 46800
-    about: Regenerates the docs. Down means a generator, the site build, a commit hook or the publish failed, or an earlier PR is unlanded.
+    about: Regenerates the docs. Down means a generator, the site build, a commit hook or the publish failed, or the last save is more than nine days old.

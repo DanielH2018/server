@@ -14,7 +14,7 @@ landing.
 
 Each landing in flight shows its place, its state and the time in that state. Gauges above show
 the landing turn, the landing slots, the deploy hold and master CI. A row has a `log` button,
-and a landing on daniel-box has a `cancel` button. `cancel` asks first, then stops the landing.
+and a live landing has a `cancel` button. `cancel` asks first, then stops the landing.
 *Recently finished landings* sits below, starts folded and shows the newest five.
 
 The page reads once a minute when nothing runs, so a landing can show up to a minute late.
@@ -60,6 +60,7 @@ Each game shows its state and the last lines of its console, a stopped game's la
 
 Press `start`, `restart` or `stop` on the game. The page asks first. A restart stops the game,
 waits for it to end and starts it again. When it does not end in time, the game stays stopped.
+A `start` or `stop` pressed during the wait ends the restart.
 A game that refuses to start shows the reason. When the page answers that a credential is
 missing, run the command the answer names.
 

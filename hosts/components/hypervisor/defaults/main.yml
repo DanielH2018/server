@@ -27,9 +27,9 @@ hypervisor_base_image_sha256: 7b90593f5532b49b7e3fe3d2743f0d1f0d822e5b07cebcd8e0
 hypervisor_base_image_path: /var/lib/libvirt/images/resolute-server-cloudimg-amd64.img
 
 # A THROWAWAY guest that exists only while a FULL etcd restore drill runs in it.
-# `scripts/backup/etcd_restore_drill.sh` assumes it is the only k3s on the host, so the
-# orchestrator below makes the guest look like a k3s server node whose k3s is stopped: the binary,
-# the token file and the R2 env file sit at the paths the script reads, and it runs unmodified.
+# The drill script, `files/etcd-drill-guest-run.sh`, assumes it is the only k3s on the host, so
+# the orchestrator below makes the guest look like a k3s server node whose k3s is stopped: the
+# binary, the token file and the R2 env file sit at the paths the script reads.
 #
 # Sizing: the drill guest runs one API server against one restored etcd and nothing else: no
 # kubelet, no CNI, no pods. The agent guest runs a kubelet with no pods. 2 GiB / 2 vCPU / 20 G is
@@ -82,9 +82,6 @@ hypervisor_etcd_drill_agent_xml: "{{ hypervisor_etcd_drill_share_dir }}/{{ hyper
 hypervisor_etcd_drill_runner_path: /usr/lib/homelab/etcd-restore-drill-vm
 hypervisor_etcd_drill_prepare_path: /usr/lib/homelab/etcd-drill-prepare
 hypervisor_etcd_drill_guest_script_path: "{{ hypervisor_etcd_drill_share_dir }}/etcd-drill-guest-run.sh"
-# scripts/backup/etcd_restore_drill.sh, which the package ships. Reading it straight out of
-# /home/<user>/server would make the timer depend on whatever that checkout holds.
-hypervisor_etcd_drill_script_path: "{{ hypervisor_etcd_drill_share_dir }}/etcd-restore-drill.sh"
 # Copied into the guest for a run, then deleted with it. 0600 root: these are R2 write credentials.
 # The token is this host's K3S_TOKEN (k3s-agent env file); a wrong one fails the restore stage
 # loudly.

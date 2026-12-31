@@ -7,9 +7,6 @@ image_builder_builds:
 
 qbittorrent_k8s_verify_egress_url: https://api.ipify.org
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# DENIED for state coupling: a revert of the config volume rewinds in-flight torrent bookkeeping
-# while media-data (torrents/ subpath) does not move, so the two disagree about what is on disk.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "state coupled outside the volume — reverting qbittorrent-config to a snapshot rewinds in-flight torrent bookkeeping while the media-data volume it references does not move; the snapshot Job and the operator revert work fine and are not the blocker"
 k8s_autodeploy_snapshot_pvcs: [qbittorrent-config]

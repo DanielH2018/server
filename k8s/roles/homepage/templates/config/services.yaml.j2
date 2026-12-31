@@ -68,7 +68,7 @@
                       Content-Type: application/json
                       Remote-User: homepage
                   requestBody:
-                      filters: ["@state=active", "@receiver!=blackhole", "@receiver!=email", "severity={{ severity }}"]
+                      filters: ["@state=active", "@receiver!=blackhole", "severity={{ severity }}"]
                       defaultGroupLimit: 1
                   refreshInterval: 60000
                   mappings:
@@ -117,13 +117,19 @@
             icon: karakeep.png
             href: {{ services | homepage_href('karakeep', domain) }}
             description: Karakeep
+            # Karakeep's stats hold no unarchived count, so this counts one page of the unarchived
+            # list. A page holds at most 100, so the tile reads 100 for any higher count.
             widget:
-                type: karakeep
-                url: {{ services | homepage_widget_url('karakeep', k8s_namespace) }}
-                key: {{ karakeep_homepage_api_key }}
-                # karakeep has no unarchived count and no widget can subtract, so both numBookmarks
-                # and numArchived are shown.
-                fields: [bookmarks, archived]
+                type: customapi
+                url: {{ services | homepage_widget_url('karakeep', k8s_namespace) }}/api/v1/bookmarks?archived=false&limit=100
+                # The default is 10 seconds.
+                refreshInterval: 60000
+                headers:
+                    Authorization: Bearer {{ karakeep_homepage_api_key }}
+                mappings:
+                    - field: bookmarks
+                      format: size
+                      label: Unread
         - FreshRSS:
             icon: freshrss.png
             href: {{ services | homepage_href('freshrss', domain) }}
@@ -133,7 +139,7 @@
                 url: {{ services | homepage_widget_url('freshrss', k8s_namespace) }}
                 username: {{ freshrss_username }}
                 password: {{ freshrss_password }}
-                # Dropped: subscriptions. This is the only single-stat tile on the dashboard.
+                # Dropped: subscriptions.
                 fields: [unread]
         - UPS:
             icon: apc.png
@@ -176,7 +182,7 @@
                       format:
                           type: number
                     - label: Down
-                      query: round(sum(rate(qbittorrent_session_download_bytes[1m])))
+                      query: round(sum(rate(qbittorrent_session_download_bytes[3m])))
                       format:
                           type: bibyterate
                           options:
@@ -244,7 +250,7 @@
               type: calendar
               firstDayInWeek: sunday
               view: monthly
-              maxEvents: 8
+              maxEvents: 20
               showTime: true
               timezone: {{ tz }}
               integrations:

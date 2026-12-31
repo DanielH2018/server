@@ -36,6 +36,8 @@ def test_arm_merge_is_a_no_op_on_a_merged_pr(landing):
     )
     merge.arm_merge(ln)
     assert not [c for c in calls if c[0] == "gh"]
+    # A landing stopped after this point names a re-run, because the PR has merged.
+    assert ln.ledger.t_merged is not None
 
 
 def test_arm_merge_dies_on_a_closed_pr(landing):

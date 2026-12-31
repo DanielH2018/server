@@ -16,7 +16,6 @@ done
 # shellcheck source=/dev/null
 source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || exit 1
 
-DEADLINE_S={{ checks["sd-card-health"].deadline_s }}
 DEV=$(findmnt -n -o SOURCE --mountpoint / 2>/dev/null)
 COUNTER="${EXT4_SYSFS:-/sys/fs/ext4}/${DEV##*/}/errors_count"
 COUNT=$(cat "$COUNTER" 2>/dev/null)
@@ -29,9 +28,5 @@ elif [ -n "$COUNT" ]; then
 else
   echo "cannot read ${COUNTER}" >&2
 fi
-recheck_if_down "$SUCCESS"
 
-write_check_textfile sd-card-health "$SUCCESS" "$(date +%s)" "$DEADLINE_S" || {
-  echo "textfile write failed" >&2
-  exit 1
-}
+finish_check sd-card-health "$SUCCESS" || exit 1

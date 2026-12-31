@@ -41,7 +41,7 @@ def _build(role: Path) -> dict:
         (lambda role, v: None, False),
         (lambda role, v: (role / "Dockerfile.j2").write_text("FROM alpine\n"), True),
         (lambda role, v: (role / "extensions.sh.j2").write_text("echo bye\n"), True),
-        # homelab-mcp's app.py arrives this way, read as it is.
+        # nut's entrypoint.sh arrives this way, read as it is.
         (lambda role, v: (role / "app.py").write_text("print(2)\n"), True),
         # The destination is where the Dockerfile's COPY finds the file.
         (
@@ -50,7 +50,7 @@ def _build(role: Path) -> dict:
             ),
             True,
         ),
-        # n8n and nut pass a Dockerfile and nothing else.
+        # nut passes a Dockerfile and nothing else.
         (
             lambda role, v: v.update(
                 image_builder_context={}, image_builder_context_files={}

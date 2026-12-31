@@ -3,48 +3,46 @@
 n8n with an external task runner in its own Deployment
 (`runners_deployment` in `k8s/roles/n8n/builder.py`).
 
-Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
-`k8s/roles/n8n/templates/Dockerfile-runners.j2` and
+The `n8n` pod and the export run n8n's own image, `n8n_k8s_image`. The runners image is built
+from `k8s/roles/n8n/templates/Dockerfile-runners.j2` and
 `k8s/roles/n8n/templates/config/n8n-task-runners.json.j2`.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=n8n` gates the rollout
-- **Images:** `ghcr.io/danielh2018/n8n` (built here), `ghcr.io/danielh2018/n8n-runners` (built
-  here), `alpine` (`k8s_alpine_image`)
+- **Images:** `ghcr.io/danielh2018/n8n-runners` (built here), `n8nio/n8n` (`n8n_k8s_image`),
+  `alpine` (`k8s_alpine_image`)
 - **Route:** `n8n.<domain>` · `n8n.local.<domain>`, Authelia two_factor
-- **Claims:** `n8n-data` (weekly -> B2 (default target)), `n8n-export` (daily -> R2),
-  `n8n-files` (weekly -> B2 (default target))
+- **Claims:** `n8n-data` (weekly -> B2 (default target)), `n8n-export` (daily -> R2)
 <!-- /generated_from -->
 
 - **`n8n-data` is snapshotted before each new revision** (`k8s_autodeploy_snapshot_pvcs`),
   because an n8n update runs a one-way database migration. A failed deploy that changes n8n
   then holds for the operator and does not reset `prod` (`docs/deploy/flux-deploy-plane.md`,
   *Snapshot roles hold without a reset*). The snapshot sits on the same volume, so it covers
-  a bad update and not a lost disk. `n8n-files` has no snapshot, so a revert of `n8n-data`
-  can leave the two out of step.
-- **Built by CI.** The promote workflow's `images` job builds both images and pushes
-  `ghcr.io/danielh2018/n8n` and `ghcr.io/danielh2018/n8n-runners` under their content tags. A
-  changed build input moves the `sha-…` tag, so the pod template changes and Flux rolls the
-  pod. Both pull with `imagePullPolicy: IfNotPresent`.
+  a bad update and not a lost disk.
+- **The runners image is built by CI.** The promote workflow's `images` job builds it and
+  pushes `ghcr.io/danielh2018/n8n-runners` under its content tag. A changed build input moves
+  the `sha-…` tag, so the pod template changes and Flux rolls the pod. Both Deployments pull
+  with `imagePullPolicy: IfNotPresent`.
 - **The new images are pulled before the old pod stops.** `n8n` is `Recreate`, and a base
-  bump re-pulls about 465 MB from GHCR. GHCR served it at 0.15-0.36 MB/s on 2026-10-17 and at
+  bump re-pulls about 465 MB. GHCR served that at 0.15-0.36 MB/s on 2026-10-17 and at
   44-98 MB/s on 2026-10-24. The budget is sized for the slow rate, so the role sets
   `flux_prepull_timeout: 3600s`. The render adds the `n8n-prepull` Kustomization, and `n8n`
   depends on it. Its one Job runs all three images the two Deployments pull: n8n, n8n-runners
   and the runners' `alpine` init container. The Job copies the pods' placement, a
-  *preferred* node affinity for daniel-box, so the Job and both pods usually land there but
-  are not guaranteed to. A pod the scheduler sends to daniel-server after the Job ran pays the
-  cold pull inside the 600s rollout budget. Pinning both to daniel-box with a required
-  affinity would close that gap, at the cost of no failover while daniel-box is down; that
+  *preferred* node affinity for daniel-server, so the Job and both pods usually land there but
+  are not guaranteed to. A pod the scheduler sends to daniel-box after the Job ran pays the
+  cold pull inside the 600s rollout budget. Pinning both to daniel-server with a required
+  affinity would close that gap, at the cost of no failover while daniel-server is down; that
   is an operator choice this role has not made. `defaults/main.yml` has the measurements, and
   `docs/deploy/flux-deploy-plane.md`, *The pre-pull Job*, has the mechanism.
-- **Its builds and checks.** The `images` job builds both images, and the `n8n-verify` Job runs
-  the broker-isolation probe.
-- **Base images:** each Dockerfile is `FROM` the upstream `:stable` channel tag with a digest
-  beside it. Renovate bumps the digest, the tag holds the channel, and no `*_image:` var names
-  an upstream image. A merged bump moves both content tags, and `promote` builds and rolls
-  them.
+- **Its build and checks.** The `images` job builds the runners image, and
+  `netpol-baseline-verify` proves that n8n's fence refuses a stranger.
+- **Pins:** `n8n_k8s_image` and the `FROM` of `Dockerfile-runners.j2` each name the upstream
+  `:stable` channel tag with a digest beside it, and the two move in one Renovate PR
+  (`scripts/tests/test_renovate_dockerfiles.py::test_n8n_base_pins_in_lockstep`). A merged bump
+  changes the n8n image ref and the runners' content tag, and `promote` rolls both.
 - **Port:** 5678 · **Depends on:** traefik, authelia
 - **Network:** the cluster pod network. The broker binds `0.0.0.0:5679` (n8n has no
   per-interface bind option), so the `n8n-broker` NetworkPolicy in
@@ -52,10 +50,9 @@ Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
   The same policy fences 5678 to `app: traefik`, `app: monitor-bridge` and
   `app: freshrss-feed-cache`, which forwards only its feeds' webhooks. No other pod can reach
   the web port and skip Authelia, CrowdSec and the rate-limit.
-  The `n8n-verify` Job (`k8s/roles/n8n/builder.py:verify_job`, running `files/n8n_verify.py`)
-  verifies both fences after every apply; Flux runs it in the `n8n-verify` Kustomization once
-  `n8n` reads Ready. `n8n_runner_auth_token` is the second layer, not the only one.
-  `verify_job`'s docstring carries the Job's caller census.
+  Two rows of `k8s/roles/netpol-baseline/defaults/main.yml:netpol_baseline_probe_targets` dial
+  both ports from an unlisted pod, at each run of `netpol-baseline-verify`. A change to n8n
+  alone does not run that Job. `n8n_runner_auth_token` is the second layer, not the only one.
 - **A Code node reaches the internet and the broker, and nothing on the LAN or in the cluster.**
   The `n8n-runners-egress` policy sets that. An HTTP Request node runs in the `n8n` pod, which
   has no outbound limit, so a workflow that calls a LAN service uses one.
@@ -73,13 +70,17 @@ Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
 - **Every n8n route carries Authelia, `/webhook/` included.** FreshRSS reads its feeds from n8n
   through the feed-cache inside the cluster (`k8s/roles/freshrss/CLAUDE.md`). A webhook that an
   outside service calls needs `bridge_bypass_prefixes` on the entry in `k8s/services.yml`.
-- Update both images by merging a change to their build inputs. The
-  runners image `COPY`s exactly one file, `n8n-task-runners.json.j2`, staged via
-  the `image_builder_context` of its `image_builder_builds` entry; the context key must match the `COPY` path exactly.
-- **The one npm package both images add, `fuzzball`, is pinned by exact version**. One renovate.json regex manager reads both pins over the npm datasource and opens a
-  manual PR in its own `n8n fuzzball` group; a merged bump moves both content tags, and
-  `promote` builds and rolls them. `tests/services/apps/test_n8n_build_is_pinned.py` refuses a bare or
-  ranged install in either Dockerfile and asserts the manager's matchString finds both pins.
+- Update the runners image by merging a change to its build inputs. It `COPY`s exactly one
+  file, `n8n-task-runners.json.j2`, staged via the `image_builder_context` of its
+  `image_builder_builds` entry; the context key must match the `COPY` path exactly.
+- **Code steps run in the runners pod, and `fuzzball` is installed there alone.** It is pinned by
+  exact version. A renovate.json regex manager reads the pin over the npm datasource and opens a
+  manual PR in its own `n8n fuzzball` group; a merged bump moves the content tag, and
+  `promote` builds and rolls it. `tests/services/apps/test_n8n_build_is_pinned.py` refuses a
+  bare or ranged install in the Dockerfile and asserts the manager's matchString finds the pin.
+- **Code steps run in the household's time zone.** The runners pod sets `TZ` and
+  `GENERIC_TIMEZONE`, and the JavaScript runner's `allowed-env` passes `GENERIC_TIMEZONE` on
+  (`tests/services/apps/test_n8n_deprecated_defaults_are_pinned.py::test_code_steps_run_in_the_zone_n8n_runs_in`).
 - **The runners image installs fuzzball outside the runner's own tree.** A `pnpm add` inside
   `/opt/runners/task-runner-javascript` prunes everything its `package.json` does not declare,
   `@n8n/di` included, so `Dockerfile-runners.j2` adds fuzzball in `/opt/runners/extra-js` and
@@ -127,7 +128,7 @@ restored workflow that uses a community node still needs the package reinstalled
 
 The `n8n-export` CronJob (`k8s/roles/n8n/builder.py:export_cronjob`) runs
 `n8n export:workflow --all --pretty --separate` at 02:00 UTC each night, and once per role
-revision as a gate Job in `n8n-verify`. It writes one JSON file per workflow to the
+revision as a gate Job after the role's apply. It writes one JSON file per workflow to the
 `n8n-export` claim, which the daily R2 backup at 03:30 UTC picks up (ADR 0007). A workflow
 can then be read, diffed or imported with `n8n import:workflow` without the `n8n-data`
 claim. The repo is public and an export carries `/webhook/` paths, so the export goes to no
@@ -163,7 +164,7 @@ git repository.
 
 ## Every digest bump appends a row to `base-pin-history.tsv`
 
-The `FROM`s pin a channel tag with a digest beside it, so a bump changes 64 hex characters and
+Both pins name a channel tag with a digest beside it, so a bump changes 64 hex characters and
 no version string, and the diff cannot show which way the version moved. Renovate can propose
 the digests of an older version over the running one, a downgrade that passes every check
 unless someone resolves each digest by hand.
@@ -175,5 +176,6 @@ if a version decreases with no `DOWNGRADE-ACK:` note; what it forbids is a SILEN
 
 ## Editing
 
-- Images: `k8s/roles/n8n/templates/Dockerfile.j2`, `k8s/roles/n8n/templates/Dockerfile-runners.j2`
-  - `k8s/roles/n8n/templates/config/n8n-task-runners.json.j2`
+- n8n's image: the `n8n_k8s_image` pin in `k8s/roles/n8n/defaults/main.yml`
+- Runners image: `k8s/roles/n8n/templates/Dockerfile-runners.j2`
+  and `k8s/roles/n8n/templates/config/n8n-task-runners.json.j2`

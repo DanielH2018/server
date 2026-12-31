@@ -26,20 +26,20 @@ groups it doesn't cover (`k8s/roles/headlamp/defaults/main.yml:headlamp_k8s_crd_
   `flux-view-flux-system` aggregates them into `view`
   (`tests/k8s/rbac/test_aggregated_clusterroles.py` pins them).
 
-## Keep the ServiceAccount and the OIDC Group bound together in every binding
+## Bind a grant to the OIDC Group, which is the identity a browser reads the cluster as
 
-Each binding in the builder's `rbac.yaml` names two
-subjects: the ServiceAccount, and the `headlamp_k8s_oidc_group` Group. They are deliberately the same grant twice.
+Each binding in the builder's `rbac.yaml` names one subject, the `headlamp_k8s_oidc_group`
+Group (`tests/k8s/rbac/test_k8s_manifests_rbac.py::test_headlamp_binds_the_oidc_group_alone`).
 
-- **A binding the Group is missing from is an empty resource list**, behind a login that
-  succeeded, with nothing logged. `test_headlamp_oidc_group_is_bound_wherever_the_serviceaccount_is`
-  in `tests/k8s/rbac/test_k8s_manifests_rbac.py` is the guard; adding a binding for
-  the SA alone is what it exists to catch.
-- **The SA is bound beside the Group.** A signed-in browser uses the Group's grants, not the
-  SA's. Dropping the SA's bindings is a separate change.
-- **The Group is what the dashboard uses under OIDC**, and `headlamp_k8s_oidc_group` is the API
-  server's groups prefix plus the Authelia group, so it is not a free choice.
-  `k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md`, *Why the dashboard uses the OIDC Group*, has why.
+- **A binding without the Group is an empty resource list**, behind a login that succeeded, with
+  nothing logged.
+- **The Group's name is not a free choice.** `headlamp_k8s_oidc_group` is the API server's
+  groups prefix plus the Authelia group. `k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md`,
+  *Why the dashboard uses the OIDC Group*, has why.
+- **The `headlamp` ServiceAccount has no binding.** The object and its token mount stay, because
+  `-in-cluster` reads the mount.
+- **`-enable-namespace-discovery` and cluster discovery call the API as the ServiceAccount**, so
+  either one needs a grant for that account first.
 
 ## Sign-in is OIDC: verify a changed value by logging in, not by a healthy pod
 
@@ -78,16 +78,16 @@ A login stands on three live pieces: the API server's trust in Authelia
   optional `asset_prefix`). Flux is the one entry; its writes fail as Forbidden by design. A
   bad digest or an unreachable GitHub fails the pod rather than starting a plugin-less dashboard.
 
-## Flux applies the role with a negative self-test
+## Flux applies the role, and the shared network check proves its fence
 
 - Flux applies the role (its entry is in `k8s/services.yml`). Renovate may automerge its image
   bumps (`k8s_autodeploy: true`): it is a stateless RollingUpdate Deployment with a
   readinessProbe and a digest-pinned image.
-- The `headlamp-verify` Job, `k8s/roles/headlamp/builder.py:verify`, is a **negative** self-test: it must FAIL to
-  reach headlamp from a non-traefik pod, proving the builder's `networkpolicy.yaml` fences it.
+- The fence admits Traefik alone: it is `netpol_from` on the entry, which the renderer ships with
+  the role. A row of `k8s/roles/netpol-baseline/defaults/main.yml:netpol_baseline_probe_targets`
+  proves that an unlisted pod is refused, at each run of `netpol-baseline-verify`. A change to
+  headlamp alone does not run that Job.
 - **The pod reaches the Kubernetes API, DNS and the internet, and no other private address**,
   through the `headlamp-egress` policy
   (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
-  The internet carries the public OIDC issuer and the plugin download. The policy has a file of
-  its own, `networkpolicy-egress.yaml`, so a change to it does not rerun `headlamp-verify`.
-- `k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md`, *The negative self-test*, has the rest.
+  The internet carries the public OIDC issuer and the plugin download.

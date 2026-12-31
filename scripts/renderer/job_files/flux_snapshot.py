@@ -3,19 +3,19 @@
 The Job `snapshot-<tag>-<spec digest8>` runs this in `flux-system`, as the only work of the
 Kustomization `<tag>-snapshot`, which `<tag>` depends on (target slice D5, *Snapshots as a Job
 per role revision (D5.2a)*). It keeps every check the retired volume-snapshot task
-`tasks/claim.yml` made. Every claim is resolved, named and checked against its snapshot-space
-cap before any snapshot is created, so a failing claim leaves nothing behind. Then, per claim, it
-creates `autodeploy-<tag>-<digest8>-<claim>-<token>`, waits for `readyToUse`, and prunes that
-claim's `autodeploy-<tag>-` snapshots down to the retention window.
+`tasks/claim.yml` made. Every claim is resolved and named before any snapshot is created, so a
+failing claim leaves nothing behind. Then, per claim, it creates
+`autodeploy-<tag>-<digest8>-<claim>-<token>`, waits for `readyToUse`, and prunes that claim's
+`autodeploy-<tag>-` snapshots down to the retention window.
 
 Each snapshot records the app image of the revision it precedes, in the annotation
 `IMAGE_ANNOTATION`. The prune reads it to spare the snapshot from before the app's last update,
 which takes one of the window's places (`retained`).
 
 A claim whose newest `autodeploy-<tag>-` snapshot is ready and carries this revision's
-`<digest8>` keeps it: the Job creates and prunes nothing for that claim, and no cap can fail it.
-So a run that only a change to this script or its image started costs no recovery point. When the
-snapshot list cannot be read, every claim takes a snapshot.
+`<digest8>` keeps it: the Job creates and prunes nothing for that claim. So a run that only a
+change to this script or its image started costs no recovery point. When the snapshot list cannot
+be read, every claim takes a snapshot.
 
 A claim whose PVC is absent live is new in this revision when `<tag>`'s `status.inventory`
 does not list it, because `<tag>` has never applied it and it holds no data. The Job skips it
@@ -53,13 +53,17 @@ KUSTOMIZATIONS = (
 LONGHORN_DRIVER = "driver.longhorn.io"
 # `volume-snapshot`'s run token: the UTC time the Job's pod starts.
 TOKEN_FORMAT = "%Y%m%d%H%M%S"
-# Longhorn's delete webhook refuses a longer name, so nothing could prune the snapshot.
+# The longest valid label value. Longhorn selects linked clones by a snapshot's name.
 NAME_LIMIT = 63
 # The newest, the one before it, which a revert needs because a rollback snapshots and prunes
 # first, and the one from before the app's last update.
 RETAIN_FLOOR = 3
 # An annotation, because an image ref is no legal label value.
 IMAGE_ANNOTATION = "homelab/app-image"
+# How long a read outlasts an API server that restarts or refuses for load.
+READ_PATIENCE_S = 120
+# `_get`'s status for a call the API server did not answer.
+NO_ANSWER = 0
 
 
 class Failed(Exception):
@@ -113,7 +117,6 @@ class Snapshot:
         created: Its `creationTimestamp`, which sorts as text.
         ready: Whether Longhorn reports it `readyToUse`.
         removed: Whether it is `markRemoved`, so Longhorn is already deleting it.
-        size: The bytes it holds.
         image: The app image of the revision it precedes, or "" when it records none.
     """
 
@@ -122,7 +125,6 @@ class Snapshot:
     created: str
     ready: bool
     removed: bool
-    size: int
     image: str
 
     @classmethod
@@ -134,16 +136,51 @@ class Snapshot:
             meta.get("creationTimestamp") or "",
             status.get("readyToUse") is True,
             bool(status.get("markRemoved")),
-            _bytes(status.get("size")),
             (meta.get("annotations") or {}).get(IMAGE_ANNOTATION) or "",
         )
 
 
+def _get(kube: Kube, path: str) -> tuple[int, dict]:
+    """One GET, where a call that got no answer reads as `NO_ANSWER`."""
+    try:
+        return kube.call("GET", path)
+    except OSError as err:
+        return NO_ANSWER, {"message": str(err)}
+
+
+def _passing(status: int) -> bool:
+    """Whether the same read may well succeed a moment later."""
+    return status in (NO_ANSWER, 429) or status >= 500
+
+
+@dataclass(frozen=True)
+class _PatientKube:
+    """`kube`, with a GET repeated for `READ_PATIENCE_S` while its failure is a passing one.
+
+    A POST or a DELETE is sent once: a create that got no answer may have made its snapshot.
+    """
+
+    kube: Kube
+    pause: Callable[[], None]
+    clock: Callable[[], float]
+
+    def call(
+        self, method: str, path: str, body: Mapping | None = None
+    ) -> tuple[int, dict]:
+        if method != "GET":
+            return self.kube.call(method, path, body)
+        deadline = self.clock() + READ_PATIENCE_S
+        while True:
+            status, answer = _get(self.kube, path)
+            if not _passing(status) or self.clock() >= deadline:
+                return status, answer
+            self.pause()
+
+
 def _ok(status: int, body: dict, what: str) -> dict:
     if status != 200:
-        raise Failed(
-            f"reading {what} answered HTTP {status}: {body.get('message', '')}"
-        )
+        got = "got no answer" if status == NO_ANSWER else f"answered HTTP {status}"
+        raise Failed(f"reading {what} {got}: {body.get('message', '')}")
     return body
 
 
@@ -153,7 +190,7 @@ def snapshot_name(tag: str, digest8: str, claim: str, token: str) -> str:
     return f"autodeploy-{tag}-{digest8}-{short}-{token}"
 
 
-def inventory(kube: Kube, tag: str) -> set[str] | None:
+def inventory(kube: _PatientKube, tag: str) -> set[str] | None:
     """The ids `<tag>`'s `status.inventory` lists, or None when `<tag>` has never applied.
 
     A 404 or an absent inventory is a tag that has never applied. Any other answer fails, so
@@ -171,7 +208,7 @@ def inventory(kube: Kube, tag: str) -> set[str] | None:
 
 
 def resolve(
-    kube: Kube,
+    kube: _PatientKube,
     claim: Claim,
     listed: set[str] | None,
     log: Callable[[str], None],
@@ -205,7 +242,7 @@ def resolve(
     return str(csi["volumeHandle"])
 
 
-def _snapshots(kube: Kube) -> list[Snapshot] | None:
+def _snapshots(kube: _PatientKube) -> list[Snapshot] | None:
     """Every Snapshot CR, or None when the list cannot be read."""
     try:
         status, body = kube.call("GET", f"{LONGHORN}/snapshots")
@@ -278,48 +315,6 @@ def retained(live: Sequence[Snapshot], image: str, window: int) -> list[Snapshot
     return kept
 
 
-def _bytes(value: object) -> int:
-    text = str(value if value is not None else "").strip()
-    return int(text) if text.isdigit() else 0
-
-
-def check_cap(
-    kube: Kube,
-    volume: str,
-    snapshots: Iterable[Snapshot],
-    label: str,
-    log: Callable[[str], None],
-) -> None:
-    """Fail only when the volume's numbers positively say its snapshot-space cap is full.
-
-    A reached cap latches, because Longhorn refuses new snapshots rather than pruning, so
-    without this check every later revision would hold on a bare readiness timeout.
-    """
-    status, body = kube.call("GET", f"{LONGHORN}/volumes/{volume}")
-    # DECIDED: this gate FAILS OPEN, as a gate in front of every snapshot role must never turn a
-    # bad read into a fleet-wide deploy stop. `"0"`, an absent field and a failed read all mean
-    # no cap.
-    cap = (
-        _bytes((body.get("spec") or {}).get("snapshotMaxSize")) if status == 200 else 0
-    )
-    if not cap:
-        return
-    used = sum(
-        s.size
-        for s in snapshots
-        if s.volume == volume and s.name != "volume-head" and not s.removed
-    )
-    if used >= cap:
-        raise Failed(
-            f"Longhorn volume {volume} ({label}) is at its snapshot-space cap: {used} bytes "
-            f"of snapshots against a spec.snapshotMaxSize of {cap} bytes, {max(cap - used, 0)} "
-            "bytes of headroom. Longhorn refuses new snapshots rather than pruning. Delete "
-            "some of this volume's snapshots, then delete this failed Job so Flux creates it "
-            "again; Flux never re-runs a failed Job under the same name"
-        )
-    log(f"{label}: {used} of {cap} snapshot bytes used")
-
-
 def create(kube: Kube, name: str, volume: str, image: str) -> None:
     """Create the Snapshot CR `name`; an existing one fails and is never adopted."""
     body = {
@@ -355,14 +350,17 @@ def wait_ready(
 ) -> None:
     deadline = clock() + cfg.timeout
     while True:
-        status, body = kube.call("GET", f"{LONGHORN}/snapshots/{name}")
+        status, body = _get(kube, f"{LONGHORN}/snapshots/{name}")
         # A refused or vanished read is no readiness answer, so it fails at once instead of polling
-        # out to a timeout.
-        state = _ok(status, body, f"Snapshot {name}").get("status") or {}
+        # out to a timeout. One that may pass counts as not ready.
+        if _passing(status):
+            state = {}
+        else:
+            state = _ok(status, body, f"Snapshot {name}").get("status") or {}
         if state.get("readyToUse") is True:
             return
         if clock() >= deadline:
-            _, vol = kube.call("GET", f"{LONGHORN}/volumes/{volume}")
+            _, vol = _get(kube, f"{LONGHORN}/volumes/{volume}")
             raise Failed(
                 f"Snapshot {name} of volume {volume} did not report readyToUse within "
                 f"{cfg.timeout:g}s (readyToUse={state.get('readyToUse')}, "
@@ -374,7 +372,7 @@ def wait_ready(
 
 
 def prune(
-    kube: Kube,
+    kube: _PatientKube,
     name: str,
     volume: str,
     image: str,
@@ -418,8 +416,9 @@ def run(
 ) -> None:
     """Snapshot every claim of `cfg` that lacks one; raise `Failed` on the first failed check."""
     token = now().strftime(TOKEN_FORMAT)
-    listed = inventory(kube, cfg.tag)
-    snapshots = _snapshots(kube)
+    patient = _PatientKube(kube, lambda: sleep(cfg.poll), clock)
+    listed = inventory(patient, cfg.tag)
+    snapshots = _snapshots(patient)
     if snapshots is None:
         log("the snapshot list could not be read, so every claim takes a snapshot")
         snapshots = []
@@ -432,19 +431,18 @@ def run(
                 f"the snapshot name {name} is {len(name.encode())} bytes, over Longhorn's "
                 f"{NAME_LIMIT}-byte delete limit; shorten the tag or the claim name"
             )
-        volume = resolve(kube, claim, listed, log)
+        volume = resolve(patient, claim, listed, log)
         if volume is None:
             continue
         kept = covering(snapshots, volume, cfg.tag, cfg.digest8, claim.name)
         if kept:
             log(f"{label}: kept {kept.name}, taken before this same version")
             continue
-        check_cap(kube, volume, snapshots, label, log)
         planned.append((name, volume, claim.image, label))
     for name, volume, image, label in planned:
         create(kube, name, volume, image)
         wait_ready(kube, name, volume, cfg, sleep, clock)
-        prune(kube, name, volume, image, cfg, log)
+        prune(patient, name, volume, image, cfg, log)
         log(f"{label}: {name} is ready")
 
 

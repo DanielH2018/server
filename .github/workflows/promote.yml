@@ -7,13 +7,15 @@ name: promote
 #
 # Fourteen jobs, so code that runs during a render or a decision never holds a token that can
 # sign, push, move a tag or post a status:
-#   contexts  contents: read, checks: read, packages: read. Checks out the triggering commit, or
-#            the dispatched `sha`, refuses one that is not on master, re-reads a dispatched
-#            commit's CI, and renders every image context. Runs `promote.py known-digests`, which
+#   contexts  contents: read, checks: read, packages: read. Checks out the pushed commit, or
+#            the dispatched `sha`, refuses one that is not on master, and renders every image
+#            context. Runs `promote.py known-digests`, which
 #            reads the image digests out of the newest published bundle cosign verifies, after a
 #            wait of at most 5 minutes for an earlier run's bundle when that one lacks an image.
 #            When the record names every image and GHCR serves each one, it renders, checks and
 #            hands on the bundle itself, as `render` does, and `images` and `render` are skipped.
+#            Its last step waits for the commit's green CI. Every job that pushes, signs or moves
+#            a tag needs this one, so nothing leaves the runner before that verdict.
 #   images   contents: read, packages: write. Runs only when `contexts` found an image with no
 #            served digest. Checks out this workflow's own commit, refuses any
 #            context in `out/images/` that does not hash to its tag in `tags.json` before a
@@ -44,7 +46,7 @@ name: promote
 #            where the form names the hold `settle` writes for T: success
 #            for good, failure otherwise, nothing for superseded. `settle` does not need it.
 #   settle   packages: write, actions: write. Checks out nothing. A good verdict moves
-#            `last-good` to T. When T changes a snapshot role (D5.2b1), anything else writes
+#            `last-good` to T. When T gives a snapshot role a new version (D5.2b1), anything else writes
 #            DEPLOY_HOLD as `<T> stateful=<names>`, tags T `held` and leaves `prod`. When T
 #            changes a forward-only tag, it writes T's SHA alone in the same way. Otherwise it
 #            writes DEPLOY_HOLD, then resets `prod` to
@@ -53,7 +55,7 @@ name: promote
 #            commit when that commit is newer than T.
 #   post     contents: read. Runs only after `settle` wrote the stateful hold. Checks out this
 #            workflow's own commit and runs `promote.py hold`, which posts the hold, with a
-#            command block per changed snapshot role, to the deploy Discord channel through
+#            command block per role with a new version, to the deploy Discord channel through
 #            the DEPLOY_DISCORD_WEBHOOK secret. A failed post fails the run.
 #   reconcile  packages: write, statuses: read, actions: write. Checks out nothing. Runs only
 #            when `decide` names a run that ended without its `settle` (`lost_settle`).
@@ -75,12 +77,8 @@ name: promote
 # handoff here.
 
 on:
-  # zizmor: ignore[dangerous-triggers] -- every job requires a successful push run of CI on master in this repository, `contexts` refuses a commit not on master, and no job checks out a pull-request ref.
-  # `branches` keeps a pull request's CI run from starting a run that every job's guard then
-  # skips. The job guards stay the security check.
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
+  # The run starts beside CI's own run of the push, and `contexts` waits for that verdict last.
+  push:
     branches: [master]
   workflow_dispatch:
     inputs:
@@ -216,35 +214,30 @@ env:
 
 jobs:
   contexts:
-    # The same guard opens every job: a successful push run of CI on master, or a dispatch of
-    # master's copy of this file, so a branch's copy never runs with these tokens.
+    # The same guard opens every job: a push to master, or a dispatch of master's copy of this
+    # file, so a branch's copy never runs with these tokens.
     if: >-
       (github.event_name != 'workflow_dispatch' && github.run_attempt == '1' || contains(fromJSON('["DanielH2018", "github-actions[bot]"]'), github.triggering_actor)) &&
       !inputs.reset_to_last_good &&
-      github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' || (
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
-      github.event.workflow_run.head_repository.full_name == github.repository))
+      github.ref == 'refs/heads/master'
     runs-on: ubuntu-26.04
     # test_lander_deadlines_cover_the_soak.py counts this in the landing's wait. known-digests
-    # can spend 5 minutes of it waiting for an earlier run's bundle.
-    timeout-minutes: 7
+    # can spend 5 minutes of it waiting for an earlier run's bundle, and the wait for CI starts
+    # after it and lasts up to 25 (promote_lib/ci_contexts.py:CI_WAIT_S).
+    timeout-minutes: 32
     permissions:
       contents: read
-      checks: read  # the CI re-check of a dispatched `sha`
+      checks: read  # the wait for the commit's CI
       packages: read  # the pull of the newest signed bundle
     outputs:
       sha: ${{ steps.ancestry.outputs.sha }}
       bundled: ${{ steps.reuse.outputs.bundled }}
     steps:
-      # A dispatch has no workflow_run event, so it renders the `sha` input, or master's tip when
-      # empty.
+      # A dispatch renders the `sha` input, or master's tip when empty.
       - uses: actions/checkout@v7.0.1
         timeout-minutes: 2
         with:
-          ref: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ inputs.sha || github.sha }}
           fetch-depth: 0  # the ancestry check reads origin/master's history
           filter: tree:0  # history is read for its commits only, never for an older file
           persist-credentials: false
@@ -253,7 +246,7 @@ jobs:
       - name: Refuse a commit that is not on master
         id: ancestry
         env:
-          WANTED: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
+          WANTED: ${{ inputs.sha || github.sha }}
         run: |
           set -euo pipefail
           if ! grep -Eqx '[0-9a-f]{40}' <<<"$WANTED"; then
@@ -276,15 +269,6 @@ jobs:
 
       # Python and uv for the renderer and promote.py.
       - uses: $/.github/actions/setup
-
-      # A dispatched `sha` carries no CI success, so its CI is read again as `decide` reads it.
-      - name: Refuse a dispatched commit whose CI is not green
-        id: ci-recheck
-        if: ${{ inputs.sha != '' }}
-        env:
-          SHA: ${{ steps.ancestry.outputs.sha }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: uv run --frozen python scripts/deploy_tools/promote.py ci-verdict "$SHA"
 
       - name: Render every image context
         id: build
@@ -344,18 +328,22 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # Last, so the work above overlaps CI's run. A red or missing verdict fails this job, and
+      # every job that pushes anything needs it.
+      - name: Refuse a commit whose CI does not go green
+        id: ci-wait
+        env:
+          SHA: ${{ steps.ancestry.outputs.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --frozen python scripts/deploy_tools/promote.py ci-verdict "$SHA"
+
   # `render` needs this, so a failing image stops the promotion.
   images:
     needs: contexts
     if: >-
       (github.event_name != 'workflow_dispatch' && github.run_attempt == '1' || contains(fromJSON('["DanielH2018", "github-actions[bot]"]'), github.triggering_actor)) &&
       needs.contexts.outputs.bundled != 'true' &&
-      github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' || (
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
-      github.event.workflow_run.head_repository.full_name == github.repository))
+      github.ref == 'refs/heads/master'
     runs-on: ubuntu-26.04
     # About 3x the slowest measured run (a rebuild of all ten, 394s), at a 20-minute floor.
     timeout-minutes: 20
@@ -415,12 +403,7 @@ jobs:
     if: >-
       (github.event_name != 'workflow_dispatch' && github.run_attempt == '1' || contains(fromJSON('["DanielH2018", "github-actions[bot]"]'), github.triggering_actor)) &&
       !inputs.reset_to_last_good &&
-      github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' || (
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
-      github.event.workflow_run.head_repository.full_name == github.repository))
+      github.ref == 'refs/heads/master'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -454,15 +437,10 @@ jobs:
       !cancelled() &&
       needs.contexts.result == 'success' &&
       (needs.contexts.outputs.bundled == 'true' || needs.render.result == 'success') &&
-      github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' || (
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
-      github.event.workflow_run.head_repository.full_name == github.repository))
+      github.ref == 'refs/heads/master'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
-    # GitHub can deliver one CI completion as two workflow_run events, and two publishes of one
+    # A dispatch can name the commit a push run is publishing, and two publishes of one
     # commit race to write its signature; GHCR refuses the second with `write_package`.
     concurrency:
       group: publish-${{ needs.contexts.outputs.sha }}
@@ -674,13 +652,8 @@ jobs:
       !cancelled() &&
       !inputs.verify_drill &&
       !inputs.reset_to_last_good &&
-      github.ref == 'refs/heads/master' && (
-      needs.publish.result == 'success' && (
-      github.event_name == 'workflow_dispatch' || (
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
-      github.event.workflow_run.head_repository.full_name == github.repository)))
+      github.ref == 'refs/heads/master' &&
+      needs.publish.result == 'success'
     runs-on: ubuntu-26.04
     # `decide` waits up to 350 minutes on a verification in flight; 360 is GitHub's hosted-runner
     # limit, so this cannot rise.
@@ -747,7 +720,7 @@ jobs:
       - name: Decide
         id: decide
         env:
-          TRIGGER: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
+          TRIGGER: ${{ inputs.sha || github.sha }}
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ secrets.PROMOTE_TOKEN }}
         run: >-
@@ -784,12 +757,7 @@ jobs:
       needs.promote.result == 'success' &&
       needs.promote.outputs.verdict == 'promote' &&
       !inputs.verify_drill &&
-      github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' || (
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
-      github.event.workflow_run.head_repository.full_name == github.repository))
+      github.ref == 'refs/heads/master'
     runs-on: ubuntu-26.04
     # A commit promoted again posts one status per Flux Kustomization, over 100 of them, a second
     # apart before the move.
@@ -929,12 +897,7 @@ jobs:
       always() &&
       needs.tag.outputs.moved == 'true' &&
       !inputs.verify_drill &&
-      github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' || (
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
-      github.event.workflow_run.head_repository.full_name == github.repository))
+      github.ref == 'refs/heads/master'
     runs-on: ubuntu-26.04
     # Above the cap on every derived timeout and below decide's in-flight wait; a job killed at this
     # limit leaves no verdict, which settle holds as unverified.
@@ -986,12 +949,7 @@ jobs:
       always() &&
       needs.tag.outputs.moved == 'true' &&
       !inputs.verify_drill &&
-      github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' || (
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
-      github.event.workflow_run.head_repository.full_name == github.repository))
+      github.ref == 'refs/heads/master'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     # DECIDED: statuses: write sits in a job that checks out nothing, never in `verify`, which
@@ -1040,12 +998,7 @@ jobs:
       always() &&
       needs.tag.outputs.moved == 'true' &&
       !inputs.verify_drill &&
-      github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' || (
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
-      github.event.workflow_run.head_repository.full_name == github.repository))
+      github.ref == 'refs/heads/master'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -1151,7 +1104,7 @@ jobs:
               exit 1
             fi
             echo "stateful_hold=$hold" >> "$GITHUB_OUTPUT"
-            echo "DEPLOY_HOLD set to '$hold': T changes a snapshot role, so prod stays on sha-$TARGET"
+            echo "DEPLOY_HOLD set to '$hold': T gives a snapshot role a new version, so prod stays on sha-$TARGET"
             if ! { ghcr_login && flux tag artifact "oci://$repo@$DIGEST" --tag held; }; then
               echo "::error::tagging sha-$TARGET held failed, so the next run after a clear waits as in flight"
               exit 1
@@ -1238,12 +1191,7 @@ jobs:
       always() &&
       needs.settle.outputs.stateful_hold != '' &&
       !inputs.verify_drill &&
-      github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' || (
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
-      github.event.workflow_run.head_repository.full_name == github.repository))
+      github.ref == 'refs/heads/master'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     # Repo code runs here, so the job holds no token that writes.
@@ -1287,12 +1235,7 @@ jobs:
       needs.promote.result == 'success' &&
       needs.promote.outputs.lost_settle != '' &&
       !inputs.verify_drill &&
-      github.ref == 'refs/heads/master' && (
-      github.event_name == 'workflow_dispatch' || (
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
-      github.event.workflow_run.head_repository.full_name == github.repository))
+      github.ref == 'refs/heads/master'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     # DECIDED: a job that checks out nothing holds packages: write to move `last-good` for a
@@ -1409,7 +1352,7 @@ jobs:
                 echo "::error::tagging $DIGEST held failed, so the next run after a clear waits as in flight"
                 exit 1
               fi
-              echo "::warning::DEPLOY_HOLD set to '$new_hold': $COMMIT's verdict reads '$verdict', and $COMMIT changes a snapshot role or a forward-only tag, so prod stays on it. Do not reset it" ;;
+              echo "::warning::DEPLOY_HOLD set to '$new_hold': $COMMIT's verdict reads '$verdict', and $COMMIT changes a snapshot role's version or a forward-only tag, so prod stays on it. Do not reset it" ;;
             *)
               echo "::warning::DEPLOY_HOLD set to '$new_hold': $COMMIT's verdict reads '${verdict:-absent}', not good for $DIGEST. To reset prod (operator-only), dispatch promote.yml with reset_to_last_good=true" ;;
           esac

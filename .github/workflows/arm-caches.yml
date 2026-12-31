@@ -6,7 +6,7 @@ name: arm-caches
 # Python, and fetches the test tools again.
 #
 # It runs on every push, because a warm run takes seconds and a list of the files behind each cache
-# key would go stale. It is not a ci.yml job: promote starts when that workflow ends.
+# key would go stale. It is not a ci.yml job: promote waits for that workflow's verdict.
 
 on:
   push:

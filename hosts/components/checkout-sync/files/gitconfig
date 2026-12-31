@@ -1,0 +1,6 @@
+# Git's settings for every user of this host. Shipped by the checkout-sync component.
+#
+# Git syncs packs and refs to disk by default, and leaves out loose objects. After a power cut a
+# ref can then name a commit whose file is empty, and no fetch works in that clone.
+[core]
+	fsync = committed

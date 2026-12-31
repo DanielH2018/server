@@ -10,13 +10,16 @@ Run: uv run pytest scripts/renderer/tests/flux_jobs/test_flux_snapshot.py
 import http.server
 import json
 import threading
+import urllib.error
 from datetime import datetime, timezone
+from email.message import Message
 
 import pytest
 
 import flux_snapshot
 from backup import volume_revert
 from renderer.renderer_lib.snapshot import rbac
+from flux_job_connect import open_url
 from flux_job_kube import Kube
 from flux_snapshot import Claim, Config, Failed
 
@@ -32,8 +35,6 @@ KUSTOMIZATION = (
 
 # An answer whose body stops short of its Content-Length.
 CUT_OFF = -1
-# A cap whose volume read answers 500.
-UNREADABLE = "unreadable"
 
 
 def _pvc_id(name: str) -> str:
@@ -48,7 +49,6 @@ class World:
         self.kustomization: dict | None = {"status": {"inventory": {"entries": []}}}
         self.kustomization_status = 200
         self.pvcs: dict[str, str] = {}
-        self.caps: dict[str, str] = {}
         self.snapshots: dict[str, dict] = {}
         self.becomes_ready: bool | None = True
         self.snapshot_read_status = 200
@@ -69,9 +69,7 @@ class World:
             {"id": _pvc_id(n), "v": "v1"} for n in names
         ]
 
-    def snapshot(
-        self, name: str, volume: str, created: str, removed=False, size=0, image=""
-    ):
+    def snapshot(self, name: str, volume: str, created: str, removed=False, image=""):
         annotations = {flux_snapshot.IMAGE_ANNOTATION: image} if image else {}
         self.snapshots[name] = {
             "metadata": {
@@ -80,7 +78,7 @@ class World:
                 "annotations": annotations,
             },
             "spec": {"volume": volume},
-            "status": {"readyToUse": not removed, "markRemoved": removed, "size": size},
+            "status": {"readyToUse": not removed, "markRemoved": removed},
         }
 
     def methods(self, method: str) -> list[str]:
@@ -103,11 +101,7 @@ class World:
                 "spec": {"csi": {"driver": "driver.longhorn.io", "volumeHandle": name}}
             }
         if path.startswith(f"{LONGHORN}/volumes/"):
-            name = path.rsplit("/", 1)[1]
-            if self.caps.get(name) == UNREADABLE:
-                return 500, {"message": "unavailable"}
-            spec = {"snapshotMaxSize": self.caps[name]} if name in self.caps else {}
-            return 200, {"spec": spec, "status": {"state": "attached"}}
+            return 200, {"status": {"state": "attached"}}
         if path == f"{LONGHORN}/snapshots" and method == "GET":
             if self.listing_fails:
                 return self.listing_fails.pop(0), {"message": "unavailable"}
@@ -180,14 +174,14 @@ class Clock:
         self.now += seconds
 
 
-def _run(world: World, *claims: str, retain: int = 3) -> list[str]:
+def _run(world: World, *claims: str, retain: int = 3, opener=open_url) -> list[str]:
     """Run the Job over `claims` in `media`; return what it logged."""
     cfg = Config(
         TAG, DIGEST8, tuple(Claim(c, "media", IMAGE) for c in claims), retain, 120, 2
     )
     clock, logged = Clock(), []
     flux_snapshot.run(
-        Kube(world.base, "token"),
+        Kube(world.base, "token", opener),
         cfg,
         now=lambda: datetime(2026, 10, 16, 12, 0, 0, tzinfo=timezone.utc),
         sleep=clock.sleep,
@@ -304,15 +298,6 @@ def test_a_snapshot_of_the_same_version_that_reports_no_readiness_is_not_kept(wo
     assert _name("sonarr-config") in world.snapshots
 
 
-def test_a_kept_snapshot_passes_a_volume_at_its_cap(world):
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#A claim keeps its newest snapshot while the version is the same
-    world.claim("sonarr-config")
-    world.caps["pvc-sonarr-config"] = "100"
-    world.snapshots[_same_version(world, "sonarr-config")]["status"]["size"] = 100
-    _run(world, "sonarr-config")
-    assert world.methods("POST") == []
-
-
 def test_only_the_claim_without_a_snapshot_of_this_version_takes_one(world):
     world.claim("sonarr-config")
     world.claim("sonarr-logs")
@@ -323,19 +308,63 @@ def test_only_the_claim_without_a_snapshot_of_this_version_takes_one(world):
     assert _name("sonarr-logs") in world.snapshots
 
 
-@pytest.mark.parametrize("failure", [500, CUT_OFF])
-def test_an_unreadable_list_takes_a_snapshot(world, failure):
+# One more read than the Job makes of a list in `READ_PATIENCE_S`.
+FOR_GOOD = [500] * 61
+
+
+@pytest.mark.parametrize("failures", [FOR_GOOD, [CUT_OFF]], ids=["500", "cut-off"])
+def test_an_unreadable_list_takes_a_snapshot(world, failures):
     # fact: k8s/roles/volume-snapshot/CLAUDE.md#A claim keeps its newest snapshot while the version is the same
     world.claim("sonarr-config")
     _same_version(world, "sonarr-config")
-    world.listing_fails = [failure]
+    world.listing_fails = list(failures)
     _run(world, "sonarr-config")
     assert _name("sonarr-config") in world.snapshots
 
 
+def _refused(request) -> Exception:
+    return urllib.error.URLError(ConnectionRefusedError(111, "refused"))
+
+
+def _busy(request) -> Exception:
+    return urllib.error.HTTPError(request.full_url, 503, "busy", Message(), None)
+
+
+@pytest.mark.parametrize("fault", [_refused, _busy])
+def test_a_read_that_fails_once_is_asked_again(world, fault):
+    world.claim("sonarr-config")
+    asked = set()
+
+    def opener(request, timeout):
+        if request.get_method() == "GET" and request.full_url not in asked:
+            asked.add(request.full_url)
+            raise fault(request)
+        return open_url(request, timeout=timeout)
+
+    _run(world, "sonarr-config", opener=opener)
+    assert f"{world.base}{LONGHORN}/snapshots/{_name('sonarr-config')}" in asked
+    assert _name("sonarr-config") in world.snapshots
+
+
+def test_a_create_that_got_no_answer_is_not_sent_again(world):
+    """The API server may have made the snapshot before the connection broke."""
+    world.claim("sonarr-config")
+    sent = []
+
+    def opener(request, timeout):
+        if request.get_method() == "POST":
+            sent.append(request.full_url)
+            raise _refused(request)
+        return open_url(request, timeout=timeout)
+
+    with pytest.raises(OSError, match="refused"):
+        _run(world, "sonarr-config", opener=opener)
+    assert len(sent) == 1
+
+
 def test_a_list_still_unreadable_at_the_prune_fails_and_deletes_nothing(world):
     world.claim("sonarr-config")
-    world.listing_fails = [500, 500]
+    world.listing_fails = FOR_GOOD * 2
     with pytest.raises(Failed, match="nothing was deleted"):
         _run(world, "sonarr-config")
     assert _name("sonarr-config") in world.snapshots
@@ -367,34 +396,6 @@ def test_a_retain_below_three_still_keeps_three(world):
     )
     _run(world, "sonarr-config", retain=0)
     assert world.methods("DELETE") == [f"{LONGHORN}/snapshots/{middle}"]
-
-
-def test_a_reached_cap_fails_naming_the_cap_before_any_claim_is_snapshotted(world):
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#What fails the Job
-    world.claim("sonarr-config")
-    world.claim("sonarr-logs")
-    world.caps["pvc-sonarr-logs"] = "100"
-    world.snapshot(
-        "autodeploy-sonarr-ffffffff-logs-1",
-        "pvc-sonarr-logs",
-        "2026-10-01T00:00:00Z",
-        size=100,
-    )
-    with pytest.raises(
-        Failed, match=r"spec\.snapshotMaxSize of 100 bytes, 0 bytes of headroom"
-    ):
-        _run(world, "sonarr-config", "sonarr-logs")
-    assert world.methods("POST") == []
-
-
-@pytest.mark.parametrize("cap", ["", "0", UNREADABLE])
-def test_an_empty_zero_or_unreadable_cap_reads_as_uncapped(world, cap):
-    world.claim("sonarr-config")
-    world.caps["pvc-sonarr-config"] = cap
-    _old(world, "sonarr-config", "2026-10-01")
-    world.snapshots[next(iter(world.snapshots))]["status"]["size"] = 10**12
-    _run(world, "sonarr-config")
-    assert world.snapshots[_name("sonarr-config")]["status"]["readyToUse"]
 
 
 def test_a_listing_that_lacks_the_new_snapshot_fails_before_any_delete(world):
@@ -485,11 +486,10 @@ _CLAIMS = ("sonarr-config", "sonarr-logs")
 
 
 def _every_call(world: World) -> list[tuple[str, str]]:
-    """A run that makes every kind of call the script has: read, cap list, create, prune."""
+    """A run that makes every kind of call the script has: read, create, prune."""
     world.claim("sonarr-config")
     world.claim("sonarr-logs")
     _same_version(world, "sonarr-logs")
-    world.caps["pvc-sonarr-config"] = str(10**12)
     _old(world, "sonarr-config", "2026-10-01", "2026-10-02", "2026-10-03")
     _run(world, *_CLAIMS)
     assert {m for m, _ in world.calls} == {"GET", "POST", "DELETE"}

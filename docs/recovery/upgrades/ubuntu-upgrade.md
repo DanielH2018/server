@@ -30,12 +30,12 @@ firmware, kernel and reboot timers run then, and the reboot does not check for a
    describes, so no package installs during the upgrade. `HostUpdateStale` can fire while the
    timer stays masked, which is expected.
 1. On the host, mask every other timer that runs apt or restarts the host, from the `ubuntu`
-   shell. On daniel-pi0, leave `watchdog.service` running: it runs no load test, so a busy upgrade does
-   not trip it. The *Verify* steps unmask the timers.
+   shell. On daniel-pi0, the hardware watchdog runs no load test, so a busy upgrade does not trip it.
+   The *Verify* steps unmask the timers.
 
     ```bash
     sudo systemctl mask --now homelab-apt-autoremove.timer \
-      homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
+      apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
     ```
 
     - On daniel-pi0, also run `sudo systemctl mask --now homelab-kernel-upgrade.timer`.
@@ -61,8 +61,7 @@ firmware, kernel and reboot timers run then, and the reboot does not check for a
 
 1. On a cluster node, pause system-upgrade-controller and check the cluster, both from daniel-box.
    The label stops a promoted k3s bump from starting a Job on the node. Go on only when the gate
-   exits 0. daniel-box's restart runs at `k3s_restart_window` in
-   `hosts/daniel-box/vars.yml`, so pick a quiet slot outside that window.
+   exits 0.
 
     ```bash
     sudo k3s kubectl label node <node> homelab/k3s-upgrade-paused=true
@@ -136,17 +135,6 @@ firmware, kernel and reboot timers run then, and the reboot does not check for a
 
     The listing holds only the files a package owns, so a source file that no package owns is
     missing from it by design.
-
-1. On daniel-pi0, lift the `log2ram` hold for the run, in the root shell. A held package stays
-   on the old release's version. Stop the timer that re-applies the hold daily, because the
-   upgrade can run past its 05:05 UTC slot. The release upgrade ends in a reboot, which is the
-   planned window the hold waits for: the boot remounts `/var/log` as a tmpfs, starts the
-   timer, and `homelab-log2ram-hold.service` holds the package again.
-
-    ```bash
-    systemctl stop homelab-log2ram-hold.timer
-    apt-mark unhold log2ram
-    ```
 
 1. Stop `do-release-upgrade` from removing the homelab packages. Once their source is
    disabled, it counts every `homelab-*` package as obsolete. It reads `/etc/update-manager/release-upgrades.d/*.cfg` over its own
@@ -293,13 +281,13 @@ firmware, kernel and reboot timers run then, and the reboot does not check for a
 
     ```bash
     sudo systemctl unmask homelab-apt-autoremove.timer \
-      homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
+      apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
     sudo systemctl start homelab-apt-autoremove.timer \
-      homelab-dpkg-purge.timer apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
+      apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
     ```
 
-    - On daniel-pi0, do the same for `homelab-kernel-upgrade.timer`, then check the watchdog with
-      `systemctl is-active watchdog.service`.
+    - On daniel-pi0, do the same for `homelab-kernel-upgrade.timer`, then check that
+      `cat /sys/class/watchdog/watchdog0/state` prints `active`.
     - On daniel-box, do the same for `homelab-firmware-update.timer`.
 
 1. On a cluster node, remove the label from daniel-box. system-upgrade-controller resumes on the

@@ -11,6 +11,7 @@ import json
 import re
 from typing import NamedTuple
 
+from _renovate_groups import group_matches
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import REPO
@@ -78,16 +79,16 @@ def _minimatch_to_regex(glob: str) -> re.Pattern:
     return re.compile("^" + "".join(out) + "$")
 
 
-# Both n8n FROMs pin a channel tag with a digest beside it, so a digest bump shows no version
-# string. The ledger beside the Dockerfiles records the version each digest carries; the helpers
-# here parse it, and test_renovate_dockerfiles.py asserts against it.
+# Both n8n pins name a channel tag with a digest beside it, so a digest bump shows no version
+# string. The ledger in the role records the version each digest carries; the helpers here parse
+# it, and test_renovate_dockerfiles.py asserts against it.
 N8N_ROLE_DIR = REPO / "k8s/roles/n8n"
 N8N_PIN_HISTORY = N8N_ROLE_DIR / "base-pin-history.tsv"
 
 # Named rather than globbed: a census that discovers its subjects returns an empty set after a
 # rename, and `all()` over nothing passes.
 N8N_PINS = {
-    "n8nio/n8n": "templates/Dockerfile.j2",
+    "n8nio/n8n": "defaults/main.yml",
     "n8nio/runners": "templates/Dockerfile-runners.j2",
 }
 
@@ -195,10 +196,15 @@ def _resolve_setting(
     earlier one asserts through here rather than against the rule's own body. `dep_type` is
     the manager's `depTypeTemplate`; a rule with `matchDepTypes` matches only a dep carrying
     one of them. `manager` is the manager that extracts the dep; it defaults to custom.regex,
-    which extracts every dep the other guards ask about.
+    which extracts every dep the other guards ask about. A rule with `matchJsonata` reads the
+    groupName the rules before it set, as Renovate hands each matcher the config built so far.
     """
-    value = None
+    value = group_name = None
     for rule in rules:
+        if "matchJsonata" in rule and not group_matches(
+            rule["matchJsonata"], group_name
+        ):
+            continue
         if "matchManagers" in rule and manager not in rule["matchManagers"]:
             continue
         if "matchDepTypes" in rule and dep_type not in rule["matchDepTypes"]:
@@ -216,6 +222,9 @@ def _resolve_setting(
             continue
         if "matchUpdateTypes" in rule and update_type not in rule["matchUpdateTypes"]:
             continue
-        if field in rule:
+        # Renovate appends a matching rule's description to the earlier ones, so the rule a
+        # whole group shares never displaces what the pin's own rule says.
+        if field in rule and not (field == "description" and "matchJsonata" in rule):
             value = rule[field]
+        group_name = rule.get("groupName", group_name)
     return value

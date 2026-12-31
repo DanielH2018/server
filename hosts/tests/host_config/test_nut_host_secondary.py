@@ -15,6 +15,7 @@ Run: uv run pytest hosts/tests/host_config/test_nut_host_secondary.py
 
 import re
 
+from _host_packages import installed_check_list
 import _host_packages
 import pytest
 from lib import yaml_fast
@@ -260,7 +261,11 @@ def _run_watchdog(
     textfile_dir.mkdir()
     result = run(
         ["bash", str(script)],
-        env={"TEXTFILE_DIR": str(textfile_dir), "PATH": "/usr/bin:/bin"},
+        env={
+            "TEXTFILE_DIR": str(textfile_dir),
+            "CHECK_LIST": installed_check_list(tmp_path),
+            "PATH": "/usr/bin:/bin",
+        },
         stub_bin=stubs,
         check=True,
     )

@@ -22,7 +22,7 @@ A PR is landed only when all of these hold:
   check can see which those are. An interactive session lands that class.
 - Its `renovate/stability-days` status, when it carries one, reads success and was posted by
   `renovate[bot]`. GitHub's auto-merge waits only on the required checks, so this check holds
-  back a PR whose status pends, and DanielClaudeBot's write access can post a status. A passed
+  back a PR whose status pends. Any account with write access can post a status. A passed
   status is no proof of a wait for a digest that `timestamp-optional` covers.
 
 Then `land.sh` runs as an interactive session would run it, pinned to the head SHA these checks
@@ -58,6 +58,7 @@ import re
 import sys
 from collections.abc import Callable
 from datetime import UTC, datetime
+from urllib.parse import quote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.append("/usr/lib/homelab")
@@ -266,10 +267,8 @@ def main(
     head = pr["headRefOid"]
     statuses = read_api(tools, f"repos/{repo}/commits/{head}/statuses?per_page=100")
     files = read_api(tools, f"repos/{repo}/pulls/{number}/files?per_page=100")
-    events = read_api(
-        tools,
-        f"repos/{repo}/activity?ref=refs/heads/{pr['headRefName']}&per_page=100",
-    )
+    ref = quote(f"refs/heads/{pr['headRefName']}", safe="/")
+    events = read_api(tools, f"repos/{repo}/activity?ref={ref}&per_page=100")
     if statuses is None or files is None or events is None:
         return refuse("cannot read the head's statuses, files or branch activity")
     commit_statuses = parse_commit_statuses(statuses)

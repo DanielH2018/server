@@ -6,24 +6,20 @@ it stays down with the time its rule holds.
 Run: uv run pytest k8s/roles/monitor-bridge/tests/check_bodies/test_check_confirmed_down.py
 """
 
+import calendar
+import email.message
+import urllib.error
 from dataclasses import replace
-from datetime import timedelta
 
 import pytest
 
 import checks.b2
-import checks.r2
 from _fake_sources import FakeSources
 from lib import prom_duration, yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
-from test_check_bucket_locks import (
-    NOON,
-    TODAY,
-    FakeR2,
-    _canary,
-    _http_error,
-)
+
+NOON = calendar.timegm((2026, 11, 23, 12, 0, 0))
 
 AUTH = {
     "accountId": "acct",
@@ -40,8 +36,13 @@ CYCLES = 24
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "bridge-exporter.yaml"
 CHECKS = {
     "b2_reachable": checks.b2.check_b2_reachable,
-    "r2_etcd_lock": checks.r2.check_r2_etcd_lock,
 }
+
+
+def _http_error(url: str, code: int, msg: str) -> urllib.error.HTTPError:
+    err = urllib.error.HTTPError(url, code, msg, email.message.Message(), None)
+    err.close()
+    return err
 
 
 def _hold_s(check: str) -> float:
@@ -74,7 +75,6 @@ def _down_s(cfg, check: str, refused_probes: int) -> int:
     def not_found(url, headers=None):
         raise _http_error(url, 404, 'download: {"code": "not_found", "status": 404}')
 
-    yesterday = _canary(TODAY - timedelta(days=1))
     auth = {
         **AUTH,
         "apiInfo": {
@@ -87,7 +87,6 @@ def _down_s(cfg, check: str, refused_probes: int) -> int:
     src = FakeSources(
         get_json=refused_first(lambda url, headers=None: auth),
         get_bytes=not_found,
-        send=refused_first(FakeR2([yesterday], {yesterday, _canary(TODAY)}).send),
     )
     verdicts = [
         CHECKS[check](cfg, src, now=NOON + CYCLE_S * cycle)[0]
@@ -102,10 +101,6 @@ def armed(cfg):
         cfg,
         B2_PROBE_KEY_ID="kid",
         B2_PROBE_APPLICATION_KEY="key",
-        CF_ACCOUNT_ID="acct",
-        R2_BUCKET="etcd-r2",
-        R2_S3_KEY_ID="kid",
-        R2_S3_SECRET_KEY="secret",
     )
 
 

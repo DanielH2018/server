@@ -1,5 +1,10 @@
 """Whether `probe.py health <tag>` runs from a checkout older than the tag's k8s role.
 
+A session's worktree falls behind master within minutes. There the probe starts again from the
+primary checkout, which `homelab-checkout-sync` keeps at master (`primary_run`). A landing never
+does: it runs the probe in the primary checkout or in a detached snapshot of the commit it
+deployed. The checks below cover those two.
+
 The resolver in health.py reads a role's workloads from the role's manifests in THIS checkout.
 A checkout that predates the role has no `k8s/roles/<tag>/`, so the resolver returns None and
 `run_health` guesses a workload named after the tag in the default namespace. For `metallb`,
@@ -21,14 +26,67 @@ probe from a checkout at or after the merge.
 import subprocess
 from collections.abc import Callable
 from pathlib import Path as _Path
+from typing import NamedTuple
 
+from lib.git import git, git_env
+from lib.repo_paths import K8S_ROLES, PRIMARY_CHECKOUT, REPO
 
-from lib.git import git
-from lib.repo_paths import K8S_ROLES, REPO
-
-# `detach_notify.gate` reads it to tell this deferral from a store that did not answer: a re-run
+# `health_gate.gate` reads it to tell this deferral from a store that did not answer: a re-run
 # from the same tree refuses again.
 STALE_CHECKOUT = "stale checkout"
+
+# What a health check reads from its own checkout: the roles, the owners and its own code.
+_READ_PATHS = ("k8s", "estate", "scripts")
+
+
+class PrimaryRun(NamedTuple):
+    """The same health check, run from the primary checkout with its own interpreter."""
+
+    argv: list[str]
+    cwd: _Path
+    env: dict[str, str]
+    stale: list[str]
+
+
+def primary_run(
+    tag: str, repo: _Path = REPO, primary: _Path = PRIMARY_CHECKOUT
+) -> PrimaryRun | None:
+    """The run to start in `primary` when `repo` is a worktree that holds old files, or None.
+
+    None too for a detached worktree and after any failure of git, so a failed read never moves
+    the check. The run drops `VIRTUAL_ENV` and `PYTHONPATH`, which name the worktree's code, and
+    calls the interpreter itself, because `uv run` would sync the primary's environment.
+    """
+    if not (repo / ".git").is_file():
+        return None
+    try:
+        if git("symbolic-ref", "-q", "HEAD", cwd=repo, check=False).returncode:
+            return None
+        stale = _stale_files(repo)
+    except OSError, subprocess.SubprocessError:
+        return None
+    if not stale:
+        return None
+    env = {k: v for k, v in git_env().items() if k not in ("VIRTUAL_ENV", "PYTHONPATH")}
+    probe = primary / "scripts/diagnostics/probe.py"
+    argv = [str(primary / ".venv/bin/python"), str(probe), "health", tag]
+    return PrimaryRun(argv, primary, env, stale)
+
+
+def _stale_files(repo: _Path) -> list[str]:
+    """The files `origin/master` changed since the merge base that HEAD still holds old.
+
+    A branch that holds master's change without its commit, as after a squash merge, holds none.
+    """
+
+    def changed(*revisions: str) -> set[str]:
+        args = ("diff", "--name-only", *revisions, "--", *_READ_PATHS)
+        return set(git(*args, cwd=repo, timeout=10).stdout.split())
+
+    base = git("merge-base", "HEAD", "origin/master", cwd=repo, timeout=10)
+    return sorted(
+        changed(base.stdout.strip(), "origin/master") & changed("HEAD", "origin/master")
+    )
 
 
 def role_on_origin(role: str, roles_dir: _Path = K8S_ROLES, repo: _Path = REPO) -> bool:

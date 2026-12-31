@@ -16,11 +16,11 @@ Every step that writes to the cluster or to `DEPLOY_HOLD` is **operator-only**. 
 permissions deny `sudo` and every `kubectl` write, and plain `kubectl` is read-only. The
 design of the hold is in `docs/deploy/flux-deploy-plane.md`, *Snapshot roles hold without a reset*.
 
-The runbook starts from a stateful hold. When a failed revision R changed a snapshot role,
-`promote` writes `DEPLOY_HOLD` as `<R> stateful=<names>`, does **not** reset `prod`, and
+The runbook starts from a stateful hold. When a failed revision R gave a snapshot role a new
+version, `promote` writes `DEPLOY_HOLD` as `<R> stateful=<names>`, does **not** reset `prod`, and
 posts to the `discord_alert_webhook` channel. The post lists every changed tag and every
-Kustomization that failed or timed out, each marked as a snapshot role or not. For each
-changed snapshot role it prints that role's `digest8`, the snapshot prefix of each claim,
+Kustomization that failed or timed out, each marked as a snapshot role or not. For each role
+with a new version it prints that role's `digest8`, the snapshot prefix of each claim,
 and a command block in Branch 1's order: the classify command, two suspends, one revert run,
 and two resumes. Beside the classify command it prints the string a role that attempted R
 reads there, `prod@sha256:<digest>`.
@@ -33,7 +33,7 @@ prunes R's soak Job together with its pod, and the first read needs that pod.
 - **Which services the soak named**, when `soak` failed. The soak Job writes them to its
   termination message. The post names the Job and prints the read:
   `kubectl -n flux-system get pods -l job-name=<soak Job> -o jsonpath='{.items[*].status.containerStatuses[0].state.terminated.message}'`.
-- **Which changed snapshot roles attempted R.** For each one, run the post's classify
+- **Which roles with a block in the post attempted R.** For each one, run the post's classify
   command, `kubectl -n flux-system get kustomization <s> -o jsonpath='{.status.lastAttemptedRevision}'`,
   and compare what it prints with the value the post prints beside it,
   `prod@sha256:<digest of sha-<R>>`. Equal means the role attempted R. Any other value means
@@ -49,9 +49,8 @@ prunes R's soak Job together with its pod, and the first read needs that pod.
 
 Then pick the branch:
 
-- **Branch 1** when a changed snapshot role that attempted R failed: its `<s>` or
+- **Branch 1** when a role with a block attempted R and failed: its `<s>` or
   `<s>-verify` failed or timed out, or the soak named its service.
-- **Branch 3** when a `<s>-snapshot` Job failed on a full cap.
 - ***A verify Job that failed for an environmental reason*** below, when the only failure
   is a `<tag>-verify` Job whose log names an environmental cause, such as
   `crowdsec-verify` naming the evidence channel. Check this before Branch 2, whose forward
@@ -60,10 +59,11 @@ Then pick the branch:
 
 ### Branch 1: a snapshot role failed
 
-A reset moves `prod` for the whole bundle, so it rolls back every changed snapshot role, not
-only the failed one. So revert every changed snapshot role that attempted R, each from its
-own block in the post. A role that did not attempt R needs no step, because the reset leaves
-it on the spec it already runs. Run the steps in this order. Resuming comes last, because a
+A reset moves `prod` for the whole bundle, so it rolls back every changed role, not only the
+failed one. So revert every role with a block in the post that attempted R, each from its own
+block. A role that did not attempt R needs no step, because the reset leaves it on the spec it
+already runs. A changed snapshot role without a block needs none either: only its settings
+changed, so its data suits both revisions. Run the steps in this order. Resuming comes last, because a
 resumed `<s>` re-applies whatever `prod` names.
 
 1. **Suspend every role you revert, before any revert.** For each role, suspend
@@ -110,31 +110,15 @@ only when the operator records in the hold's thread that its R-written data suit
 `last-good`'s image. The reset then rolls it back without a revert. Without that record,
 revert it.
 
-### Branch 2: no snapshot role that attempted R failed
+### Branch 2: no role with a new version failed
 
-The failures are in roles that are not snapshot roles, or in a `<s>-snapshot` Job that
-failed for a reason other than a full cap before `<s>` attempted R. No volume needs a
+The failures are in roles without a block in the post, or in a `<s>-snapshot` Job that
+failed before `<s>` attempted R. No volume needs a
 revert, so skip Branch 1's steps 1 to 4. The default is a forward revert: merge the revert of
 the commit that broke the failing tag by hand, then clear the hold and dispatch `promote`, in the
 order that [Undo a change](../../deploy/flux-deploy-plane.md#undo-a-change) gives under *While a hold
-stands*. The changed snapshot roles stay at R, which they applied successfully. Reset `prod` instead only
-after confirming that each changed snapshot role's data still suits `last-good`'s image.
-
-### Branch 3: a snapshot Job failed on a full cap
-
-The role never applied R, so its data is unchanged. The Job's failure names the cap, the
-space in use and the headroom. `scripts/renderer/job_files/flux_snapshot.py:check_cap` holds
-the check. Delete that volume's older snapshots by hand. Then delete
-the failed Job so that Flux creates it again. Both are `kubectl` writes. Then clear the hold
-with `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server` and dispatch `promote`
-for R.
-
-To list the snapshots and see which are ready:
-
-```bash
-kubectl -n longhorn-system get snapshots.longhorn.io \
-  -o custom-columns=NAME:.metadata.name,READY:.status.readyToUse --no-headers | grep '^autodeploy-'
-```
+stands*. The roles with a block stay at R, which they applied successfully. Reset `prod` instead only
+after confirming that the data of each still suits `last-good`'s image.
 
 ### A verify Job that failed for an environmental reason
 
@@ -249,7 +233,7 @@ in it.
 
 An auto-deployable role with the `Recreate` and rendered-RWO-claim shape has to opt in. Any
 other role opts in or stays out by its own choice: `n8n` opts in because its update migrates a
-database one way, and `code-server` stays out. The other roles of that shape which did not opt in
+database one way, `authelia` opts in too, and `code-server` stays out. The other roles of that shape which did not opt in
 carry the migration risk.
 
 ### The revert needs the newest two, and the third is from before the app's last update
@@ -276,11 +260,9 @@ read the snapshot list. The per-run token gives that second snapshot its own nam
 the name could belong to a CR that is `markRemoved` but not gone, which `create` never adopts.
 
 **Known cost, not fixed here: renaming a service strands its old snapshots permanently.** The
-prune selects on `autodeploy-<tag>-`, and `scripts/backup/longhorn_reap.py snapshots` — the
-cluster-wide orphan reaper — skips any snapshot carrying no `RecurringJob` label, which every
-`autodeploy-*` snapshot does by construction. Rename a service and its snapshots under the old
-name become invisible to both the Job's prefix filter and the reaper: nothing prunes them,
-nothing reaps them, and they pin their blocks against `filesystem trim` forever.
+prune selects on `autodeploy-<tag>-`. Rename a service and that filter no longer matches its
+snapshots under the old name. Nothing prunes them, and they pin their blocks against
+`filesystem trim` until you delete them in the Longhorn UI.
 
 ### A snapshot name stays under 64 bytes
 

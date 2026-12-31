@@ -1,14 +1,16 @@
 """Which failed reads the soak retries, raw or wrapped.
 
-They are a 429, a 5xx, a dropped connection, a timeout and a temporary DNS failure.
+They are a 429, a 5xx and every network error but a name that does not resolve.
 
 `urlopen` wraps an error raised while connecting in a `URLError` and raises one from reading
 the response bare, so each error is drawn both ways. The property tests run under the profile
 `tests/hypothesis_profiles.py` loads.
 """
 
+import errno
 import http.client
 import socket
+import ssl
 import urllib.error
 from email.message import Message
 from io import BytesIO
@@ -28,6 +30,9 @@ _NOT_READY = st.sampled_from(
         BrokenPipeError(32, "Broken pipe"),
         http.client.RemoteDisconnected("Remote end closed connection"),
         socket.gaierror(socket.EAI_AGAIN, "Try again"),
+        ssl.SSLEOFError(ssl.SSL_ERROR_EOF, "EOF occurred in violation of protocol"),
+        ssl.SSLError(ssl.SSL_ERROR_SSL, "tlsv1 alert internal error"),
+        OSError(errno.EHOSTUNREACH, "No route to host"),
     ]
 )
 
@@ -37,8 +42,15 @@ def _either_way(errors: st.SearchStrategy[OSError]) -> st.SearchStrategy[OSError
 
 
 @given(_either_way(_NOT_READY))
-def test_a_timeout_dropped_connection_or_dns_try_again_is_retried(err):
+def test_a_network_error_is_retried(err):
     assert transient(err)
+
+
+@given(
+    _either_way(st.just(socket.gaierror(socket.EAI_NONAME, "Name does not resolve")))
+)
+def test_a_name_that_does_not_resolve_is_final(err):
+    assert not transient(err)
 
 
 @given(st.integers(min_value=400, max_value=599))

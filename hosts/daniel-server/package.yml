@@ -12,20 +12,19 @@
 # host has no Docker, and no fwupd per the DECIDED marker at its has_fwupd) and ufw
 # (ssh-firewall). check-lib ships the textfile library the scans and the maintenance wrapper
 # source, and host-lib the Python modules claude-code's and checkout-sync's scripts import. The
-# scans and the reboot read one more credential, `healthchecks_ping_key`.
+# reboot reads one more credential, `healthchecks_ping_key`.
 #
-# `k3s-gates` ships alone from the k3s-restart pair: the k3s-agent Plan's `prepare` runs
-# /usr/lib/homelab/k3s_gates.py from the host's root. The windowed restart, `k3s-restart`, stays
-# off this package.
+# `k3s-gates` is here because the k3s-agent Plan's `prepare` runs /usr/lib/homelab/k3s_gates.py
+# from the host's root.
 #
 # `k3s-agent` carries the agent's same-path files: registries.yaml, the logging drop-in, its
 # logrotate file and the log file's tmpfiles.d entry, the join rules declared `keep`, the
 # multipath drop-in, the inotify key and the address pin, whose wifi half reads `wifi_ssid` and
 # `wifi_password`, and the read-only kubeconfig, which reads `k3s_readonly_token`. It ships the
 # first k3s-agent.service drop-in, so the package marks k3s-agent.service `windowed` and
-# reconcile never restarts it. With no `k3s-restart` here, a change to those files goes live at
+# reconcile never restarts it. A change to those files goes live at
 # the agent's next start: the Sunday weekly reboot, a SUC upgrade, or a hand restart. The
-# component is forward-only. The `hypervisor` component carries the monthly etcd restore drill and
+# component is forward-only. The `hypervisor` component carries the weekly etcd restore drill and
 # its libvirt state, and reads the `r2_*` keys.
 #
 # `claude-code` ships the agent user and the Claude Code setup, and
@@ -47,13 +46,15 @@
 # (docs/deploy/ci/github-quota.md), as on daniel-box.
 #
 # The host baseline: `host-hardening` ships the sudo cache, auditd's rules, the module blacklist,
-# the core-dump drop-in, the apport drop-in, the login banner, the i915 option and the base
-# packages; `rsyslog-filter` ships the info filter.
+# the apport drop-in and the base packages; `rsyslog-filter` ships the info filter.
 # No file needs a credential. The `unattended-upgrades` component above applies the regular
 # updates pocket, this host has no Docker to hold, and no homelab origin is allowed.
 #
-# `pi-ssh-name` gives every user `ssh daniel-pi0`: the /etc/hosts line and the Pi's pinned host
-# key, as on daniel-box.
+# `pi-resolver` ships /etc/resolv.conf, Pi-hole first and a public resolver behind it, and the
+# host's own line in /etc/hosts, as on daniel-pi0.
+#
+# `pi-ssh-name` gives every user the names `daniel-pi0` and `daniel-pi5`: the /etc/hosts lines and
+# each Pi's pinned host key, as on daniel-box. daniel-pi5 accepts no key of this host.
 #
 # `k3s-overlay-guard` keeps the pod and Service ranges off the physical links, as
 # on every k3s node.
@@ -74,7 +75,7 @@ lines:
     line: 'from="{{ hosts["daniel-box"].server_ip }}" {{ hosts["daniel-box"].ssh_machine_key }} daniel-box-machine'
     regexp: '{{ hosts["daniel-box"].ssh_machine_key.split()[1] | replace("+", "[+]") }}'
     mode: "0600"
-components: [reconcile, updater-poll, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, k3s-gates, k3s-agent, wifi-standby, k3s-overlay-guard, host-pod-egress, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, host-lib, hypervisor, integrity-scans, aide-scan, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, pi-ssh-name, tmp-on-disk]
+components: [reconcile, updater-poll, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, pi-resolver, k3s-gates, k3s-agent, wifi-standby, k3s-overlay-guard, host-pod-egress, k3s-apparmor, failure-alert, claude-code, sops, check-lib, host-lib, hypervisor, integrity-scans, aide-scan, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, pi-ssh-name, tmp-on-disk]
 # Flannel sends pod traffic between two agents directly, so each admits the other's VXLAN.
 # `keep`, like the k3s-agent component's rules: no revert deletes it. The peer sends no kubelet
 # scrape, because its taint keeps metrics-server and Prometheus off it.

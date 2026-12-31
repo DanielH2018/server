@@ -5,11 +5,7 @@ import json
 from renderer.builders import edge, servarr, workload
 from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest8 import digest8
-from renderer.renderer_lib.digest_job import digest_job, verify_sa
-from renderer.template_filters.homepage_tiles import netpol_callers
-
-VERIFY_SA = "lidarr-verify"
+from renderer.renderer_lib.digest_job import digest_job, roll_digest8
 
 # The budget is `servarr.deployment`'s 180s startupProbe window plus 180s for what precedes the
 # container: Recreate's 30s termination grace, Longhorn detaching and reattaching the RWO claim, and
@@ -18,13 +14,9 @@ ROLLOUT_TIMEOUT = "360s"
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
-    entry = ctx["container_item"]
     return {
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
-        "networkpolicy.yaml": [
-            edge.networkpolicy(ctx, entry["name"], entry["port"], netpol_callers(entry))
-        ],
         "service.yaml": [edge.default_service(ctx)],
     }
 
@@ -32,14 +24,12 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def verify(ctx: Context) -> dict[str, list[Manifest]]:
     """The Jobs of `lidarr-verify`, which Flux applies once `lidarr` is Ready.
 
-    Each Job's spec carries a digest of lidarr's Deployment, so every revision that rolls
-    lidarr renames the Job and Flux runs it again.
+    Each Job's spec carries `roll_digest8` of lidarr's Deployment, so every change that rolls
+    lidarr, a key rotation among them, renames the Job and Flux runs it again.
     """
-    digest = digest8([deployment(ctx)])
+    digest = roll_digest8(ctx, "deployment.yaml")
     return {
         "quality-profiles.yaml": quality_profiles_job(ctx, digest),
-        # No Role: the Jobs read lidarr's API over the pod network and exec into no pod.
-        "rbac.yaml": [verify_sa(ctx, VERIFY_SA)],
     }
 
 
@@ -96,7 +86,7 @@ def quality_profiles_job(ctx: Context, deployment_digest8: str) -> list[Manifest
             },
             {"name": "LIDARR_DEPLOYMENT_DIGEST8", "value": deployment_digest8},
         ],
-        sa=VERIFY_SA,
+        app="lidarr-verify",
         configmap="lidarr-quality-seed",
         container="seed",
         annotations={

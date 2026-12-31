@@ -1,11 +1,6 @@
 ---
-# A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
-# title. A `:latest@sha256:` pin turns a major release into a bare digest bump.
 peanut_k8s_image: brandawg93/peanut:6.3.0@sha256:95955adf44deec734469f23f264dd76c4b409da6ab63aa3a570161373acb7003
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Stateless RollingUpdate Deployment, no PVC, readinessProbe, digest-pinned image. Talks to the
-# nut Service as a client only — it owns no UPS state of its own.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC, readinessProbe, digest-pinned image"
 

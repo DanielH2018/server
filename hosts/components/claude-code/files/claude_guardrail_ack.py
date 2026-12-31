@@ -424,7 +424,9 @@ def classify(
         note = "a settings overlay, which the dotfiles do not ship"
         return Change(change.path, change.old, change.new, note=note)
     digest = hashlib.md5(change.new or b"").hexdigest()
-    owner = tools.owner(change.path) if change.new is not None else None
+    # A root helper copies some packaged files into a home. The copy is judged as its source.
+    shipped = config["package_copies"].get(change.path, change.path)
+    owner = tools.owner(shipped) if change.new is not None else None
     if owner is not None and owner.md5 == digest:
         published = tools.published(owner.package)
         if owner.version not in published:
@@ -433,10 +435,7 @@ def classify(
                 f"{owner.package} {owner.version} is installed, and no apt source "
                 f"serves it; the newest published version is {newest}"
             )
-        elif (
-            tools.published_md5s(owner.package, owner.version).get(change.path)
-            == digest
-        ):
+        elif tools.published_md5s(owner.package, owner.version).get(shipped) == digest:
             return Change(change.path, change.old, change.new, "package")
         else:
             note = (
@@ -591,7 +590,6 @@ def main(argv: list[str]) -> int:
         f"{textfile_dir}/{CHECK}.prom",
         CHECK,
         success=ok,
-        deadline_s=config["deadline_s"],
         started=started,
     )
     # A DOWN is the verdict, not this unit's failure: a failed unit also pages

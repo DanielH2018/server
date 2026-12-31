@@ -82,6 +82,12 @@ def _full_updates(host: Host) -> int:
         ("E: Sub-process /usr/bin/dpkg returned an error code (1)", 0),
         ("homelab-daniel-pi0 : Depends: tree but it is not installable", 1),
         (
+            "E: Unable to satisfy dependencies. Reached two conflicting assignments:\n"
+            "   1. homelab-daniel-box:amd64 is selected for install\n"
+            "   2. homelab-daniel-box:amd64 Depends tree but none of the choices are installable",
+            1,
+        ),
+        (
             "E: Failed to fetch http://ports.ubuntu.com/pool/main/t/tree/tree.deb  404",
             1,
         ),
@@ -91,6 +97,7 @@ def _full_updates(host: Host) -> int:
         "lock-timeout",
         "dpkg-error",
         "unresolved-depends",
+        "unresolved-depends-apt-3",
         "fetch-failure",
         "removal-refused",
     ],

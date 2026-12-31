@@ -192,6 +192,11 @@ def role_cronjob_targets(
     return [(namespace, name) for namespace, _kind, name in targets]
 
 
+def _failed_code(codes: set[int]) -> int:
+    """The exit code of a role whose failed checks answered `codes`."""
+    return PROBE_ROLLING if codes == {PROBE_ROLLING} else PROBE_FAILED
+
+
 def format_role_health(
     role: str,
     checked: Sequence[tuple[str, str, str, Workload | None, list[Pod]]],
@@ -229,8 +234,7 @@ def format_role_health(
             f"{role}: {len(failed)} of {len(checked)} workloads FAILED the gate — "
             + ", ".join(failed)
         )
-        rolling = codes == {PROBE_ROLLING}
-        return "\n".join([head, *lines]), PROBE_ROLLING if rolling else PROBE_FAILED
+        return "\n".join([head, *lines]), _failed_code(codes)
     noun = "workload" if len(checked) == 1 else "workloads"
     head = f"{role}: all {len(checked)} {noun} healthy"
     return "\n".join([head, *lines]), 0
@@ -242,7 +246,7 @@ def _read(args: Sequence[str], tools: Tools = DEFAULT_TOOLS) -> JsonObject | Non
     Only kubectl's own `(NotFound)` answer means absent. Any other failure (a timeout, an
     apiserver that did not answer, a Forbidden, output that is not JSON) means the probe did
     not see the cluster, and reading it as None printed MISSING for a workload nobody looked
-    at, or the no-Deployment line `detach_notify` counts as a skip.
+    at, or the no-Deployment line `health_gate` counts as a skip.
 
     Raises:
         observability.Unreadable: the read failed for any reason but NotFound.
@@ -368,7 +372,7 @@ def format_role_cronjob_health(
     `health_cronjob.SCHEDULE_GATE`: no gate Job runs it, so its schedule is the gate
     (`health_cronjob.format_schedule_gated`).
     """
-    unhealthy, lines = [], []
+    unhealthy, lines, codes = [], [], set()
     for namespace, name, cronjob, latest_job, pods, deploy_applied_at in checked:
         full = f"{namespace}/{name}"
         gate = (
@@ -380,13 +384,14 @@ def format_role_cronjob_health(
         lines.append(f"  {text}")
         if code:
             unhealthy.append(f"{namespace}/{name}")
+            codes.add(code)
 
     if unhealthy:
         head = (
             f"{role}: {len(unhealthy)} of {len(checked)} CronJobs FAILED the gate — "
             + ", ".join(unhealthy)
         )
-        return "\n".join([head, *lines]), 1
+        return "\n".join([head, *lines]), _failed_code(codes)
     noun = "CronJob" if len(checked) == 1 else "CronJobs"
     head = f"{role}: all {len(checked)} {noun} healthy"
     return "\n".join([head, *lines]), 0
@@ -517,6 +522,11 @@ def run_health(
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("container", help="service name, e.g. jellyfin")
+    parser.add_argument(
+        "--here",
+        action="store_true",
+        help="judge with this worktree's files, even when they are behind origin/master",
+    )
 
 
 HEALTH = Subcommand(

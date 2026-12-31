@@ -1,4 +1,4 @@
-# daniel-pi0's host package. It ships reconcile, the updater's schedule, the Pi heartbeats
+# daniel-pi0's host package. It ships reconcile, the updater's schedule, the SD card check
 # and the enable link for homelab-updater.timer, which arms the Pi's unattended updates. The first
 # install of that link needs one hand start of homelab-updater.service.
 #
@@ -7,12 +7,13 @@
 # The package ships crowdsec's edge probe timer. The probe reads no secret, so `credentials:` does
 # not name one.
 #
-# pi-log-forwarder tails /var/log/pi-health/ and pushes it to loki-homelab. It reads no secret.
+# pi-log-forwarder pushes /var/log/pi-health/ and the journal's warnings to loki-homelab. It reads no
+# secret.
 #
 # The host settings ship as components: apt's unattended upgrades, the sshd drop-ins and
 # the kernel, journald, limits and login hardening. No file here needs a credential.
 #
-# The Pi's own settings ship as the memory, log and watchdog tuning (pi-tuning), the node exporter
+# The Pi's own settings ship as the memory and log tuning (pi-tuning), the node exporter
 # unit and its textfile directory (pi-node-exporter), and the resolver and hostname line
 # (pi-resolver). No file here needs a credential.
 #
@@ -38,10 +39,11 @@
 # journal archives are root-only and last about five days. No file here needs a credential.
 #
 # The host baseline (host-hardening) is the sudo cache, auditd's rules, the module blacklist, the
-# core-dump drop-in, the apport drop-in, the login banner and the base packages. No file here needs
-# a credential.
+# apport drop-in and the base packages. No file here needs a credential.
+#
+# It lists no `rsyslog-filter`, because rsyslog is masked there: journald is the log of record.
 description: daniel-pi0's homelab host package
-components: [reconcile, host-lib, secrets-unit, updater-poll, pi-heartbeats, pi-power-wake, crowdsec-probe, pi-wireguard, pi-log-forwarder, unattended-upgrades, sshd, host-tuning, pi-tuning, pi-node-exporter, pi-resolver, sops, integrity-scans, accounting, host-maintenance, ssh-firewall, host-hardening]
+components: [reconcile, host-lib, secrets-unit, updater-poll, check-lib, sd-card-health, hardware-watchdog, pi-power-wake, crowdsec-probe, pi-wireguard, pi-log-forwarder, unattended-upgrades, sshd, host-tuning, pi-tuning, pi-node-exporter, pi-resolver, sops, integrity-scans, accounting, host-maintenance, ssh-firewall, host-hardening]
 credentials:
   - healthchecks_ping_key
 # The two nodes' machine keys, each usable only from its own node. The regexp matches the key

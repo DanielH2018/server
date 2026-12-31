@@ -8,7 +8,7 @@ from enum import Enum
 
 
 from deploy_tools.land_lib.detach import fresh_batch_log_dir_command
-from dev.fanout_lib.account import Account
+from dev.fanout_lib.account import AGENT, Account
 from dev.fanout_lib.branch_pr import OpenPr
 from dev.fanout_lib.claims import claim_batch_branch, release_batch_branch
 from dev.fanout_lib.manifest import Batch
@@ -32,7 +32,7 @@ SYSTEM_PROMPT_FILE = "scripts/dev/fanout_lib/headless_system_prompt.md"
 PROMPTS_OFF = ("--permission-prompts", "none")
 
 
-# A batch runs up to six sessions, two CI waits and a second landing under one unit.
+# A batch runs up to six sessions and two landings under one unit.
 # `review_land.LAND_MARGIN_S` skips a landing started too close to this cap.
 
 # DECIDED: `RuntimeMaxSec=` here, where `claude-rc-restart.service.j2` rejects it: systemd records its
@@ -58,7 +58,6 @@ SNAPSHOT_PATHS = (
     "hosts/components/gh-quota/files",
     # `host_lib` and `ci_verdict`, which `probe.py` and the longhorn libs under `scripts/` import.
     "hosts/lib",
-    ".claude/hooks",
     "pyproject.toml",
     "uv.lock",
     ".python-version",
@@ -68,17 +67,25 @@ SNAPSHOT_PATHS = (
 # The user manager's PATH lacks ~/.local/bin (claude, uv); `node` lives under the fnm default alias,
 # which a unit's shell never gets. Both sit under the HOME of the user the unit runs as.
 RESUME_FLAG = "--resume-conflict"
+# Set on an agent user's batch unit alone, not in its login profile, so its other sessions keep
+# their notes. The review phases' `claude -p` children inherit it.
+AGENT_UNIT_ENV = (("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"),)
 # Where `resume.resume_command` writes the PR and the landing's `VERDICT:` line, relative to the
 # worktree; not `conflict.json`.
 RESUME_REQUEST = ".fanout/resume.json"
 
 
 def unit_environment(account: Account) -> str:
-    """The `-p Environment=` flags of a unit that runs as `account`."""
+    """The `-p Environment=` flags of a unit that runs as `account`.
+
+    A unit of the agent user also starts without saved notes. That keys on the branch prefix,
+    so a unit the agent starts for itself (`account.OWN`) gets it too.
+    """
     names = (
         ("PATH", unit_path(account.home)),
         ("HOME", account.home),
         *account.environment,
+        *(AGENT_UNIT_ENV if account.prefix == AGENT.prefix else ()),
     )
     return " ".join(
         f"-p {shlex.quote(f'Environment={name}={value}')}" for name, value in names
@@ -246,10 +253,12 @@ def create_worktree_command(
     # unit name, which lib.fanout_lock.REASON matches. Without it a merged, clean tree is removable
     # while the unit still runs.
     wt = worktree_path(batch, target)
+    fetch = f"git -C {target.checkout} fetch --no-auto-maintenance origin"
     steps = [
         exists_check_command(batch, target),
         _step(fresh_batch_log_dir_command(wt, target.account.user), "log directory"),
-        _step(f"git -C {target.checkout} fetch --no-auto-maintenance origin", "fetch"),
+        # Another session's fetch can move a ref first, and that fails this one.
+        _step(f"{fetch} || {fetch}", "fetch"),
         ""
         if origin is OriginBranch.OPEN_PR
         else remote_branch_command(batch, target, origin is OriginBranch.MERGED),

@@ -208,7 +208,7 @@ claude_code_triage_poll_interval: 2min
 # key.
 claude_code_triage_prom_urls:
   - http://127.0.0.1:9090
-  - http://10.43.39.218:9090
+  - http://{{ observability_prometheus_cluster_ip }}:9090
 # A key must read down on this many consecutive polls before an episode opens.
 claude_code_triage_poll_streak: 2
 # More keys than this falling in one poll make one storm episode instead of one per key.
@@ -238,16 +238,10 @@ claude_code_pipeline_timeline_server_host: daniel-server
 # Below it each failure writes only its journal line, because daniel-server being off is ordinary.
 claude_code_artifacts_sync_alert_after_failures: 12
 
-# The operator's account, where fan-out batches and sessions run; not the agent user, which has
-# no sudo grant.
+# The operator's account; not the agent user, which has no sudo grant.
 claude_code_rootq_users:
   - "{{ sys_user }}"
 claude_code_rootq_script: /usr/local/sbin/homelab-rootq
-
-# The agent has no sudo grant; a root helper per socket connection runs the same script.
-claude_code_rootq_socket_group: homelab-rootq
-claude_code_rootq_socket_path: /run/homelab-rootq.sock
-claude_code_rootq_socket_helper: /usr/local/libexec/homelab-rootq-socket
 
 # A run, not a rules.d file: augenrules stops at the first watch whose directory is missing, taking
 # the host-hardening watches down. False removes the watches under the two keys on the next run.

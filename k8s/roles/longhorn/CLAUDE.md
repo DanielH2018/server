@@ -41,8 +41,10 @@ A bad apply here detaches volumes under every stateful service while host probes
   it, so the role needs no patch for a runtime-written field.
 - **The tag renders `prune: false`** (`flux_prune: false`, with the `DECIDED:` marker beside it
   in `defaults/main.yml`). A render that dropped a CRD would make Flux delete every Volume of
-  its kind. The cost: an object removed from the render, or retired by a later release, stays
-  live until the operator deletes it (**operator-only**).
+  its kind
+  (`scripts/renderer/tests/bundle/test_renderer_crd_census.py::test_no_render_target_renders_a_crd_under_prune`).
+  The cost: an object removed from the render, or retired by a later release, stays live until the
+  operator deletes it (**operator-only**).
 - **A StorageClass whose parameters change needs an operator delete.** StorageClass parameters are
   immutable, and no automation deletes the class when its parameters differ. If the manager does not
   replace a class whose ConfigMap changed, the fix is an **operator-only** delete of the class,
@@ -57,7 +59,8 @@ A bad apply here detaches volumes under every stateful service while host probes
 
 - **Ten patches change upstream objects**, all under `files/patches/`. The renderer lists them
   as the Kustomization's `patches:`, and each names its target by kind, name and namespace.
-- **Each patch's header has its reason, and a test holds it.**
+- **Each patch's header has its reason.** One test holds the resource values the patches set
+  (`tests/longhorn/test_longhorn_control_plane_resources.py::test_each_patched_container_sets_what_upstream_leaves_empty`).
 - **A StorageClass with a secret parameter needs both `longhorn-csi-secret` patches removed first**
   (`tests/longhorn/test_longhorn_csi_secret_grant.py::test_no_longhorn_class_needs_the_dropped_grant`).
 - **A third node needs its cni0 address in both `k3s_cni0_gateways` and

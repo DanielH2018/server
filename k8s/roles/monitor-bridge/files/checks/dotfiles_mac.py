@@ -16,7 +16,6 @@ from typing import NamedTuple
 
 from bridge.config import Config
 from bridge.sources import Sources
-from bridge.streaks import down_streak
 from bridge.types import CheckResult, JsonObject, as_list, as_object, as_object_list
 
 API = "https://api.github.com/repos/DanielH2018/dotfiles/actions"
@@ -109,17 +108,11 @@ def check_dotfiles_mac_test(
     """Down when the Mac test failed on main, or a landing has waited too long for it."""
     if not cfg.DEPLOY_PIPELINE_GITHUB_TOKEN:
         return True, "dotfiles Mac test check disabled (no GitHub token)"
-    streaks = src.state.down_streaks
     try:
         landings = read_landings(cfg, src)
     except Exception as e:
-        streaks["dotfiles_mac_test"], ok, msg = down_streak(
-            streaks.get("dotfiles_mac_test", 0),
-            cfg.DOTFILES_CI_UNREADABLE_CONSECUTIVE,
-            "cannot read the dotfiles CI runs: %s" % e,
-            "waiting out a GitHub API fault",
+        return CheckResult(
+            False, "cannot read the dotfiles CI runs: %s" % e, ["CI runs unreadable"]
         )
-        return CheckResult(ok, msg, ["CI runs unreadable"])
-    streaks["dotfiles_mac_test"] = 0
     now = time.time() if now is None else now
     return mac_verdict(landings, now, cfg.DOTFILES_MAC_TEST_MAX_WAIT_S)

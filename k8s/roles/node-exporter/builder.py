@@ -50,9 +50,8 @@ def daemonset(ctx: Context) -> Manifest:
                 },
                 "spec": {
                     **workload.pod_shell("homelab-best-effort"),
-                    # The 9100 listener is host-firewalled except for the server node's
-                    # LAN IP (k3s_join_agent_ports). Cross-node scrapes arrive
-                    # masqueraded, not over the vxlan.
+                    # The k3s-agent component's 9100 rule admits the server node's scrape,
+                    # which arrives masqueraded, not over the vxlan.
                     "hostNetwork": True,
                     "hostPID": True,
                     "containers": [
@@ -81,7 +80,10 @@ def exporter(ctx: Context) -> Manifest:
             # Exclusion stops at var/lib/kubelet/pods: Longhorn's CSI mounts under plugins/
             # stay scraped so node_filesystem_readonly reports a journal-abort remount.
             "--collector.filesystem.mount-points-exclude="
-            "^/(sys|proc|dev|host|etc|var/lib/kubelet/pods)($|/)",
+            "^/(sys|proc|dev|host|etc|run|var/lib/kubelet/pods)($|/)",
+            # A pod's virtual cable, under a random name that changes at each restart.
+            "--collector.netclass.ignored-devices=^veth",
+            "--collector.netdev.device-exclude=^veth",
             # The flag repeats: the host's directory, then one per sidecar.
             "--collector.textfile.directory=/textfile",
             "--collector.textfile.directory=/iscsi-textfile",

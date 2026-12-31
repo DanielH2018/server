@@ -1,8 +1,8 @@
 """The etcd restore drill's verification thresholds.
 
-`scripts/backup/etcd_restore_drill.sh` restores a snapshot into a throwaway data-dir, brings up a
-scratch API server on it, and then asserts the object graph came back. These tests feed it a
-degraded snapshot and confirm it refuses.
+`hosts/components/hypervisor/files/etcd-drill-guest-run.sh` restores a snapshot into a throwaway
+data-dir, brings up a scratch API server on it, and then asserts the object graph came back. These
+tests feed it a degraded snapshot and confirm it refuses.
 
 The script's `BASH_SOURCE` guard returns before argument parsing, the root check and the live S3
 credentials when it is sourced, so a test can call one of its functions. A stub `k3s` function
@@ -10,6 +10,7 @@ stands in for the real `kubectl get ... | wc -l` pipeline: it reports the counts
 """
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -17,7 +18,7 @@ import pytest
 from _helpers import REPO
 from lib.proc_testing import fake_bin, path_with, run, write_exec
 
-_SCRIPT = REPO / "scripts" / "backup" / "etcd_restore_drill.sh"
+_SCRIPT = REPO / "hosts/components/hypervisor/files/etcd-drill-guest-run.sh"
 
 
 def _run_verify(ns: int, deploys: int, pvcs: int) -> subprocess.CompletedProcess:
@@ -227,9 +228,28 @@ def test_sourcing_the_script_runs_no_live_side_effects():
     assert "must run as root" not in result.stderr
 
 
-def test_a_local_restore_hands_k3s_the_full_path_of_the_staged_snapshot(tmp_path):
-    # The whole script runs, with its host paths moved under tmp_path and `id` and `k3s` stubbed.
-    # The k3s stub fails the restore stage once it has recorded what it was handed.
+_RUNBOOK = REPO / "docs" / "recovery" / "k3s-etcd-restore.md"
+
+
+def _runbook_s3_flags() -> list[str]:
+    """The S3 flags of the runbook's restore command, with `b` and `e` for the two variables."""
+    [block] = [
+        block
+        for block in _RUNBOOK.read_text().split("```bash")
+        if "--cluster-reset-restore-path=<snapshot-name-from-the-list>" in block
+    ]
+    words = block.split("```")[0].replace("\\\n", " ").split()
+    flags = words[words.index("--etcd-s3") :]
+    assert "--etcd-s3-region" in flags, flags
+    values = {'"$ETCD_S3_BUCKET"': "b", '"$ETCD_S3_ENDPOINT"': "e"}
+    return [values.get(word, word) for word in flags]
+
+
+def _run_whole(tmp_path, k3s: str, **replaced: str):
+    """Run the whole script with its host paths under `tmp_path` and its commands stubbed.
+
+    The listing answers out of order. `replaced` maps a constant the script assigns to its value.
+    """
     body = _SCRIPT.read_text()
     for path in (
         "/var/lib/rancher/k3s/server/token",
@@ -238,26 +258,52 @@ def test_a_local_restore_hands_k3s_the_full_path_of_the_staged_snapshot(tmp_path
     ):
         assert path in body
         body = body.replace(path, str(tmp_path / Path(path).name))
-    script = write_exec(tmp_path / "drill.sh", body)
+    for name, value in replaced.items():
+        body, count = re.subn(rf"^{name}=.*$", f"{name}={value}", body, flags=re.M)
+        assert count == 1, name
     (tmp_path / "token").write_text("t\n")
-    (tmp_path / "etcd-s3.env").write_text("ETCD_S3_BUCKET=b\nETCD_S3_ENDPOINT=e\n")
-    snapshot = tmp_path / "offbox-node-1.zip"
-    snapshot.write_text("snapshot\n")
-    argv = tmp_path / "argv"
+    (tmp_path / "etcd-s3.env").write_text(
+        "AWS_ACCESS_KEY_ID=k\nAWS_SECRET_ACCESS_KEY=s\n"
+        "ETCD_S3_BUCKET=b\nETCD_S3_ENDPOINT=e\n"
+    )
+    keys = "".join(
+        f"<Key>etcd-snapshots/offbox-node-{n}.zip</Key>" for n in (1789, 1801, 1795)
+    )
     stubs = fake_bin(
         tmp_path / "bin",
         id="echo 0\n",
-        k3s=f"printf '%s\\n' \"$@\" > {argv}\nexit 1\n",
+        ip="echo '1.1.1.1 via 10.0.0.1 dev eth0 src 10.0.0.2 uid 0'\n",
+        curl=f"cat >/dev/null\necho '{keys}'\n",
+        k3s=f"[[ $1 == --version ]] && exit 0\n{k3s}",
     )
-
-    result = run(
-        ["bash", str(script), "--local-snapshot", str(snapshot)],
+    return run(
+        [
+            "bash",
+            str(write_exec(tmp_path / "drill.sh", body)),
+            "--await-agent",
+            "etcd-drill-agent",
+        ],
         env={**os.environ, "PATH": path_with(stubs)},
     )
 
-    assert "restore stage failed" in result.stderr, result.stderr
-    [flag] = [a for a in argv.read_text().split() if "restore-path" in a]
-    staged = Path(flag.partition("=")[2])
-    assert staged.is_absolute()
-    assert staged.parts[-4:] == ("server", "db", "snapshots", snapshot.name)
-    assert staged.read_text() == "snapshot\n"
+
+def test_the_guest_has_k3s_restore_the_newest_listed_snapshot_as_the_runbook_does(
+    tmp_path,
+):
+    argv = tmp_path / "argv"
+
+    result = _run_whole(tmp_path, f"printf '%s\\n' \"$@\" > {argv}\nexit 1\n")
+
+    assert "restore stage failed" in result.stderr, result.stdout + result.stderr
+    words = argv.read_text().split()
+    assert "--cluster-reset-restore-path=offbox-node-1801.zip" in words
+    flags = _runbook_s3_flags()
+    start = words.index("--etcd-s3")
+    assert words[start : start + len(flags)] == flags
+
+
+def test_a_restore_that_outruns_its_bound_is_reported_as_killed(tmp_path):
+    result = _run_whole(tmp_path, "exec sleep 30\n", RESTORE_TIMEOUT="1")
+
+    assert result.returncode == 1
+    assert "restore stage exceeded 1s and was killed" in result.stderr

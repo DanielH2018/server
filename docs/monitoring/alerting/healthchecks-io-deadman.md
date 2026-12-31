@@ -15,7 +15,7 @@ differs from this page or a check is paused (*The console drifts* below).
 
 | Check slug | Source | Pings `/fail` when |
 |---|---|---|
-| `longhorn-backup-health` | `hosts/components/k3s-host-checks/templates/longhorn-backup-health.sh.j2` | a backup target is unavailable, a backup is stale, missing or errored, a backup job failed, the restore drill is overdue or a volume failed it, the nightly trim failed, or k3s's newest S3 etcd snapshot is stale, missing or disarmed |
+| `longhorn-backup-health` | `hosts/components/k3s-host-checks/templates/longhorn-backup-health.sh.j2` | a backup target is missing or was unavailable at Longhorn's last read of it, a backup ended in an error, a volume in a backup tier has no recent copy or no volume is in a tier, the restore drill is overdue, misses a volume or has failed one twice, k3s's newest S3 etcd snapshot is stale, missing or disarmed, or a cluster read fails |
 | `daniel-box-disk-health` | `hosts/components/k3s-host-checks/templates/disk-health.sh.j2` | `/` over the headroom threshold, or `df` fails |
 | `etcd-snapshot-offbox` | `hosts/components/k3s-host-checks/templates/etcd-token-drift.sh.j2` | the cluster token changed since the off-box copy was stamped, or the token or its stamp cannot be read |
 | `alertmanager-watchdog` | the `healthchecks` receiver in `k8s/roles/observability/templates/config/alertmanager.yml.j2`, fed by the `Watchdog` rule in `k8s/roles/observability/files/rules/alerting-meta.yaml` | never: Alertmanager sends no resolved notification, and silence is the failure (see *Alertmanager's watcher* below) |
@@ -67,7 +67,8 @@ itself. A cluster outage is caught off-site, because the pinging scripts go sile
 
 ### A failed check runs again before it pings
 
-A check that pings `/fail` calls `recheck_if_down` first (`homelab-check-lib.sh`), so one bad reading
+A check that pings `/fail` calls `recheck_if_down` first, itself or through `finish_check`
+(`homelab-check-lib.sh`), so one bad reading
 pings nothing and a lasting fault pings about a minute later. The
 [alert plane rules](alert-plane-rules.md) list every kind of second reading.
 
@@ -83,7 +84,7 @@ and their graces of an hour or more already tolerate a late run.
 
 What it does not cover: Alertmanager accepting an alert while failing to deliver it.
 `AlertmanagerNotificationsFailing` and `DiscordDeliveryFailing` watch the Discord leg from inside the
-cluster, and the `email` receiver is the second channel. An Alertmanager that accepts an alert and
+cluster, and the email that the critical receivers send is the second channel. An Alertmanager that accepts an alert and
 then drops it still reads green here.
 
 ### Alertmanager's watcher
@@ -217,7 +218,7 @@ One project ping key covers every check, so a new slug needs no new secret.
    with the same expression and timezone, so the two cannot drift. An interval job takes Simple.
    A check whose period disagrees with its cron fires false alarms, and false alarms get ignored.
 3. **Size the grace to the slowest legitimate run.** `etcd-snapshot-offbox` allows an hour for
-   a late cron fire: the token comparison itself takes under a second.
+   a late cron fire: the run pings after its three checks, which take under a minute.
 4. **Add the slug to the table, the fragment's cron variable and
    `monitor_bridge_healthchecks_expected` in the same PR**, as *The console drifts* below says.
 5. **Turn on the project's email integration for the check**, as *How it reaches the operator*
@@ -256,7 +257,7 @@ grace, change the variable, this table and the list in the same PR.
 The `/10`-minute checks report within ten minutes of the deploy. To force the daily ones:
 
 ```bash
-sudo systemctl start homelab-etcd-token-drift.service   # compares the token with its stamp, changes nothing
+sudo systemctl start homelab-etcd-token-drift.service   # the daily etcd check; the ping carries the token verdict
 ```
 
 A failed ping is logged locally, on the job's stderr in its unit's journal, and nowhere else. A ping

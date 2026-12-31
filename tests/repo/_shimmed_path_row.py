@@ -227,10 +227,6 @@ RESET_PATHS = Census(
             "root's children get a fixed environment; its tests import it, so each child is "
             "the test's direct child and leakguard's `Popen` wrapper shims that `env`"
         ),
-        "hosts/components/claude-code/files/homelab_rootq_socket.py": (
-            "root's children get a fixed environment; it runs only `/usr/local/sbin/"
-            "homelab-rootq` by absolute path, which is no shimmed binary"
-        ),
         "hosts/components/github-checks/templates/github-ruleset-drift.sh.j2": (
             "cron ships a bare PATH; `_ruleset_drift.py` rewrites this exact line to put its "
             "stub directory first, and asserts the line is still there"
@@ -239,13 +235,8 @@ RESET_PATHS = Census(
             "cron ships a bare PATH; `test_github_interaction_limit.py` rewrites this exact "
             "line to put its stub directory first, and asserts the line is still there"
         ),
-        "hosts/components/renovate-agent/templates/renovate-agent-setup.sh.j2": (
+        "hosts/lib/session-toolchain": (
             "the reset applies only under root's `runuser`, which every test stubs, and the "
-            "commands it carries (`mkdir`, `cp`, `git`, the agent's `uv` and installer) are "
-            "none of `SHIMMED_BINARIES`"
-        ),
-        "hosts/components/claude-code/templates/claude-triage-setup.sh.j2": (
-            "the reset applies only under root's `runuser`, as in renovate-agent-setup, and the "
             "commands it carries (`mkdir`, `cp`, `git`, the controller's `uv`, `claude` and "
             "installer) are none of `SHIMMED_BINARIES`"
         ),

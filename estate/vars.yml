@@ -97,20 +97,18 @@ authelia_k8s_claude_unix_user: claude-unix
 
 # The label values loki-homelab's streams carry, one entry per stream role. Both log
 # shippers stamp their streams from this map: k8s/roles/loki-homelab's Alloy for the cluster nodes
-# and hosts/components/pi-log-forwarder for daniel-pi0. monitor-bridge's LogQL selectors in
-# config/env.yaml.j2 are rendered from it too.
+# and hosts/components/pi-log-forwarder for daniel-pi0.
 #
 # A consumer that cannot render a var is compared against it instead: the Grafana dashboards,
-# the observability deploy-annotation expr, probe.py's alert reconstruction and monitor-bridge's
-# Python constants. tests/services/scraping/test_loki_stream_labels.py holds both directions:
+# the observability deploy-annotation expr, probe.py's alert reconstruction and the ruler's rules.
+# tests/services/scraping/test_loki_stream_labels.py holds both directions:
 # every value here is emitted, and every `job` value a consumer selects is one listed here.
 #
 # Only daniel-pi0's streams name a `machine`. A cluster stream's machine is the node's HOSTNAME,
 # which Alloy reads at runtime, so no inventory value can own it.
 #
 # Two roles share `job: syslog`. That is deliberate: one parser and one board read every
-# host's verdict lines. It is also why monitor-bridge's file-tail arm must exclude
-# pi_health's machine.
+# host's verdict lines.
 loki_streams:
   cluster_pods:
     job: k8s
@@ -154,9 +152,9 @@ weekly_reboot_timezone: UTC
 weekly_reboot_mute_lead_minutes: 5
 # Measured node recovery ~16 min plus room; alertmanager.yml.j2 computes the window.
 weekly_reboot_mute_recovery_minutes: 40
-# daniel-pi0 installs kernel packages this many minutes before the weekly reboot's cron fires, and
-# Alertmanager mutes the Pi's alerts from then until the reboot's own mute. An install loads the SD
-# card for up to 35 minutes, so the lead must exceed that by the margin before the reboot.
+# daniel-pi0 installs kernel packages this many minutes before the weekly reboot's cron fires. An
+# install loads the SD card for up to 35 minutes, so the lead must exceed that by the margin before
+# the reboot.
 pi_kernel_upgrade_lead_minutes: 90
 
 # The CI gate every deploy path grades by
@@ -178,8 +176,9 @@ pi_kernel_upgrade_lead_minutes: 90
 #
 # A change to this key or to `ci_ancestor_walk_max` reaches daniel-box only through its host
 # package: the builder and checkout-sync components render both into `homelab-daniel-box`, so
-# they take effect when daniel-box installs the package version carrying them. Until then a
-# renamed CI job leaves both waiting on the old name.
+# they take effect when daniel-box installs the package version carrying them. After a renamed
+# CI job, the installed builder waits on the old name and never builds that version. Build it by
+# hand: docs/deploy/host-packages.md, *When the builder's own package is broken*.
 ci_required_contexts:
   - prek (lint + validate + tests + secrets)
 
