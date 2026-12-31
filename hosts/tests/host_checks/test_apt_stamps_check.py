@@ -13,6 +13,7 @@ import re
 
 import pytest
 
+from _host_packages import installed_check_list
 from _helpers import REPO
 from _host_packages import HOSTS, shipped_text
 from _shell_render import rendered_shell_text
@@ -48,6 +49,7 @@ def _run(tmp_path, **age_days: float):
             **os.environ,
             "HOMELAB_LIB_DIR": str(CHECK_LIB),
             "TEXTFILE_DIR": str(textfile),
+            "CHECK_LIST": installed_check_list(tmp_path),
             "STAMP_DIR": str(stamps),
         },
     )

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Decide which published master commit the cluster's `prod` tag moves to, wait on it, prune.
 
-THE PROBLEM. The `promote` workflow runs after each green CI run on master, and GitHub keeps
-only one pending job per concurrency group. Take merges X2 and then X3, where CI(X3) finishes
-first: promote(X2) can evict the queued promote(X3), so a decision keyed on the triggering SHA
+THE PROBLEM. The `promote` workflow runs on each push to master, and GitHub keeps only one
+pending job per concurrency group. Take merges X2 and then X3, where CI(X3) finishes first: promote(X2) can evict the queued promote(X3), so a decision keyed on the triggering SHA
 would promote X2 and strand X3. `decide` therefore ignores the trigger, except to print it. It
 walks master from its tip back to `prod`'s commit and takes the first commit T that has a
 published `sha-<T>` tag, a green CI verdict and a signature cosign accepts, and whose bundle
@@ -89,10 +88,10 @@ what `prod` changes against `last-good`, and is the hold form `reconcile` falls 
 THE OTHER SUBCOMMANDS, each stated in its module's docstring:
   prune        deletes old artifact versions, daily from prune-artifacts.yml (`prune.py`).
   verify T     prints `good` or `failed` for `settle` (`verify_promotion.py`).
-  ci-verdict   prints a commit's CI verdict, for render's re-check of a dispatched sha.
+  ci-verdict   waits for a commit's CI verdict and prints it (`ci_contexts.py`).
   reset-check  the `reset_to_last_good` dispatch's read job (`reset.py`, D5.2b2).
 
-CHECK-BUNDLE. `check-bundle DIR` runs the publish census and the source, host and no-stub gates
+CHECK-BUNDLE. `check-bundle DIR` runs the publish census and the source and host gates
 before any push, and `published-tags` prints the render step's `--role` list. Both read the
 checkout alone (`bundle_census.py`, `bundle_gates.py`). `--against-prod`, which the render job
 passes, also runs the tag rule against the bundle at `prod`, and a failed pull is a refusal
@@ -235,6 +234,7 @@ def decide(
             (tuple(candidates[:FIRST_RUN_WALK_MAX]),)
             if prod is None
             else serial.groups(
+                prod,
                 candidates,
                 reads.changed_paths,
                 lambda c: (
@@ -473,7 +473,8 @@ def build_parser() -> ArgumentParser:
         help="where a `promote` verdict writes prod's and T's bundles for `verify`",
     )
     ci = commands.add_parser(
-        "ci-verdict", help="print a commit's CI verdict, exiting 0 only for pass"
+        "ci-verdict",
+        help="wait for a commit's CI verdict and print it, exiting 0 only for pass",
     )
     ci.add_argument("sha", help="the commit whose check-runs are read")
     for sub in (cmd, ci):

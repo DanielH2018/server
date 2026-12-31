@@ -1,8 +1,8 @@
 WARNING: daniel-box: no coretemp temperature sensors published.
-Started 2026-10-24 09:00 UTC
+Started Sat Oct 24, 4:00 AM CDT
 
 WARNING: daniel-box: no nvme temperature sensors published.
-Started 2026-10-24 09:00 UTC
+Started Sat Oct 24, 4:00 AM CDT
 
 node_exporter publishes no temperature series, so nothing watches the host's temperature. Read `ls /sys/class/hwmon` on the host.
 

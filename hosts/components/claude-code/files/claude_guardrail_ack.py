@@ -590,7 +590,6 @@ def main(argv: list[str]) -> int:
         f"{textfile_dir}/{CHECK}.prom",
         CHECK,
         success=ok,
-        deadline_s=config["deadline_s"],
         started=started,
     )
     # A DOWN is the verdict, not this unit's failure: a failed unit also pages

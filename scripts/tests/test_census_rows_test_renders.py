@@ -66,7 +66,7 @@ ROWS = (
         must_find=frozenset(
             {
                 ".claude/hooks/tests/hook_contract/test_hook_scripts_executable.py",
-                "k8s/roles/monitor-bridge/tests/check_bodies/test_check_loki.py",
+                "k8s/roles/monitor-bridge/tests/check_bodies/test_check_cli.py",
                 "tests/k8s/_manifest_guards.py",
                 "tests/longhorn/_restore_drill.py",
                 "tests/longhorn/test_longhorn_reap_guard.py",
@@ -301,7 +301,6 @@ ROWS = (
         must_find=frozenset(
             {
                 "hosts/tests/host_checks/test_aide_check.py",
-                "tests/deploy/test_k8s_toposort.py",
                 "tests/k8s/edge/test_vip_pins.py",
                 "tests/k8s/workloads/test_volume_names_descriptive.py",
                 "tests/longhorn/test_pvc_sizes_match_block_size.py",

@@ -104,11 +104,12 @@ groups:
             {{ $labels.origin }}/{{ $labels.cgroup }} had {{ $value | printf "%.0f" }} `{{
             $labels.event }}` memory events in the last hour. The kernel killed something in
             that cgroup or a hard cap was hit.
+      # The fleet cgroup alone, so that one memory stall is named once.
       # hosts: {component: claude-code}
       - alert: ClaudeCgroupMemoryStalled
         expr: |
           max by (origin, job, instance, cgroup) (
-            rate(claude_cgroup_memory_pressure_stalled_usec_total{origin=~"daniel-box|daniel-server", kind="full"}[5m]) / 10000
+            rate(claude_cgroup_memory_pressure_stalled_usec_total{origin=~"daniel-box|daniel-server", cgroup="fleet", kind="full"}[5m]) / 10000
           ) > 10
         for: 10m
         labels:
@@ -122,49 +123,22 @@ groups:
             The PSI `full` stall rate of {{ $labels.origin }}/{{ $labels.cgroup }} is over 10% of
             the last 5 minutes, for 10 minutes running. No task in the cgroup made progress, which
             is the 2026-09-05 shape (#1243) while it is still only a stall.
-      # An expected cgroup is missing for its host, per (origin, cgroup).
-      # `max_over_time(...[5m:1m])` holds the arm true through a crash-looping unit's brief
-      # reappearances, which reset a bare `for:`. A gap under 5m stays quiet.
-      # hosts: {component: claude-code}
-      - alert: ClaudeCgroupNotReporting
-        expr: |
-          max_over_time((
-            label_replace(
-              up{job="node",origin=~"daniel-box|daniel-server"} == 1
-            unless on (origin, instance)
-              claude_cgroup_memory_pressure_stalled_usec_total{origin=~"daniel-box|daniel-server", kind="full", cgroup="fleet"},
-              "cgroup", "fleet", "", "")
-          )[5m:1m])
+      # The one textfile a timer rewrites and no check deadline covers.
+      # hosts: {job: node}
+      - alert: HostMetricsFileOld
+        expr: time() - node_textfile_mtime_seconds{job="node", file=~".*/claude_cgroup[.]prom"} > 600
         for: 10m
         labels:
           severity: warning
           service: '{{ $labels.origin }}'
         annotations:
-          summary: '{{ $labels.origin }}: no {{ $labels.cgroup }} cgroup metrics reported.'
+          summary: >-
+            {{ $labels.origin }}: {{ reReplaceAll ".*/" "" $labels.file }} is {{ $value |
+            humanizeDuration }} old, so its timer has stopped.
           description: >-
-            {{ $labels.origin }} is scraped but publishes no claude_cgroup_* series for {{
-            $labels.cgroup }}, so that cgroup is not being checked. Read /var/lib/node-exporter-
-            textfile/claude_cgroup.prom and the claude-cgroup-metrics timer on the host.
-      # daniel-box also runs the Remote Control unit, so it has the claude-rc copy.
-      - alert: ClaudeCgroupNotReporting
-        expr: |
-          max_over_time((
-            label_replace(
-              up{job="node",origin="daniel-box"} == 1
-            unless on (origin, instance)
-              claude_cgroup_memory_pressure_stalled_usec_total{origin="daniel-box", kind="full", cgroup="claude-rc"},
-              "cgroup", "claude-rc", "", "")
-          )[5m:1m])
-        for: 10m
-        labels:
-          severity: warning
-          service: daniel-box
-        annotations:
-          summary: '{{ $labels.origin }}: no {{ $labels.cgroup }} cgroup metrics reported.'
-          description: >-
-            {{ $labels.origin }} is scraped but publishes no claude_cgroup_* series for {{
-            $labels.cgroup }}, so that cgroup is not being checked. Read /var/lib/node-exporter-
-            textfile/claude_cgroup.prom and the claude-cgroup-metrics timer on the host.
+            Read `systemctl list-timers` on {{ $labels.origin }}, then the journal of the unit that
+            writes {{ $labels.file }}.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmetricsfileold
       # A sensor's limit is 0.90 of its first plausible source, in order:
       # node_hwmon_temp_max_celsius, node_hwmon_temp_crit_celsius, then the part's rating
       # (daniel-box's k10temp/Tctl at 100). A sensor with none takes a flat 85 raw, or 75 on a
@@ -422,6 +396,21 @@ groups:
           description: >-
             The filesystem on {{ $labels.device }} of {{ $labels.origin }} is over 90% full.
             A filling SD card is the slow Pi death. Read `df -h` on the host.
+      # The servers' system disk. HostFilesystemRemountedReadOnly reads a log on that same disk.
+      # hosts: [daniel-box, daniel-server]
+      - alert: HostFilesystemReadOnly
+        expr: |
+          node_filesystem_readonly{job="node", mountpoint=~"/|/boot"} == 1
+        for: 1m
+        labels:
+          severity: critical
+          service: '{{ $labels.origin }}'
+        annotations:
+          summary: '{{ $labels.origin }}: the system disk is read-only.'
+          description: >-
+            {{ $labels.mountpoint }} on {{ $labels.origin }} is mounted read-only, so nothing there
+            can be written. Read `sudo dmesg --level=err,warn` on the host before a reboot.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostfilesystemreadonly
       # No `for:`: a read-only remount does not self-heal.
       # hosts: [daniel-pi0, daniel-pi5]
       - alert: PiFilesystemReadOnly
@@ -436,7 +425,8 @@ groups:
             {{ $labels.mountpoint }} on {{ $labels.origin }} is read-only, which is an SD card
             remounting itself after an I/O error. Every other arm stays green through it. A reboot
             does not come back from it.
-      # `for: 10m` is ScrapeTargetDown's floor; the undervoltage arm is PiUndervoltageMissing.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pifilesystemreadonly
+      # `for: 10m` is ScrapeTargetDown's floor.
       # hosts: [daniel-pi0, daniel-pi5]
       - alert: PiMetricsMissing
         expr: |
@@ -469,22 +459,7 @@ groups:
             unless on (origin, instance)
               node_timex_sync_status{job=~"node-pi.*"},
             "arm", "clock", "", "")
-        for: 10m
-        labels:
-          severity: warning
-          service: '{{ $labels.origin }}'
-        annotations:
-          summary: '{{ $labels.origin }}: no {{ $labels.arm }} series published.'
-          description: >-
-            {{ $labels.origin }} is scraped but its node-exporter publishes no series for the {{
-            $labels.arm }} arm of the Pi checks, so nothing is watching it. Read the exporter on the
-            host.
-      # A renamed sensor or blind hwmon collector leaves PiUndervoltage nothing to read; the
-      # `up == 1`
-      # start keeps a dead scrape ScrapeTargetDown's.
-      # hosts: [daniel-pi0, daniel-pi5]
-      - alert: PiUndervoltageMissing
-        expr: |
+          or
           label_replace(
             up{job=~"node-pi.*"} == 1
             unless on (origin, instance)
@@ -495,12 +470,11 @@ groups:
           severity: warning
           service: '{{ $labels.origin }}'
         annotations:
-          summary: '{{ $labels.origin }}: no undervoltage series published.'
+          summary: '{{ $labels.origin }}: no {{ $labels.arm }} series published.'
           description: >-
-            {{ $labels.origin }} is scraped but its node-exporter publishes no
-            node_hwmon_in_lcrit_alarm_volts series, so PiUndervoltage has nothing to read and a
-            latched undervoltage alarm goes unseen. A renamed sensor or a blind hwmon collector is
-            the usual cause. Read the Pi's hwmon collector on the host.
+            {{ $labels.origin }} is scraped but its node-exporter publishes no series for the {{
+            $labels.arm }} arm of the Pi checks, so nothing is watching it. Read the exporter on the
+            host.
       # Judged first and alone: while this is red the charge, runtime and replace-battery rules
       # below stay silent through `unless`.
       # DECIDED: every UPS arm reads nut-exporter alone. Home Assistant's re-export reads the same

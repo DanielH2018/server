@@ -5,11 +5,8 @@ The rules file is hand-written, and this test joins it to `check_table.CHECKS`. 
 - exactly one rule selects its `check` label, with no `shadow` label;
 - severity follows the `critical` column, and `service` names the thing checked, never the
   bridge (operator ruling 2026-10-23);
-- the rule has `for: 10m` exactly when the row is `startup_grace`, a reachability gate or a row
-  behind one (operator rulings 2026-10-31 and 2026-11-02).
-  An in-body streak (`arr_queue`) holds one arm that a `for:` would widen to the whole row;
-- a row behind a reachability gate carries that gate's `requires` label and shares the gate
-  rule's group, so the rendered Alertmanager inhibit rule reaches it;
+- the rule has `for: 10m` unless the row is in `UNHELD`, whose verdicts stand on one read
+  (operator rulings 2026-10-31 and 2026-11-02);
 - `runbook_url` links the page the `runbook` column names. On `alert-runbooks` the anchor is
   the alert name, lowercased.
 
@@ -21,10 +18,8 @@ Run: uv run pytest k8s/roles/monitor-bridge/tests/bridge_core/test_bridge_row_ru
 import copy
 import re
 from collections.abc import Callable
-from typing import NamedTuple
 
 import pytest
-from _k8s_render import render_role_template
 from check_table import CHECKS
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -32,21 +27,11 @@ from lib.repo_paths import K8S_ROLES
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "bridge-exporter.yaml"
 DOCS = "https://docs.daniel-hunter.com"
-GRACE = "startup_grace"
 # Two bridge cycles (operator ruling): a one-cycle blip must not fire.
-GRACE_FOR = "10m"
-EQUALITY = re.compile(r'^(\w+)="([^"]*)"$')
+HOLD_FOR = "10m"
+UNHELD = frozenset({"arr_queue"})
 
-
-class Gate(NamedTuple):
-    requires: str
-    alert: str
-
-
-GATES = {
-    "wan_reachable": Gate("wan", "WANUnreachable"),
-    "b2_reachable": Gate("b2", "B2Unreachable"),
-}
+GATES = {"wan_reachable": "WANUnreachable", "b2_reachable": "B2Unreachable"}
 
 
 def groups() -> dict[str, list[dict]]:
@@ -72,12 +57,10 @@ def rule_of(row: str, rule_groups: dict[str, list[dict]]) -> dict:
 def want_runbook_url(row, alert: str) -> str | None:
     if not row.runbook:
         return None
-    anchor = (
-        f"#{alert.lower()}"
-        if row.runbook == "monitoring/alerting/alert-runbooks"
-        else ""
-    )
-    return f"{DOCS}/{row.runbook}/{anchor}"
+    page, _, anchor = row.runbook.partition("#")
+    if page == "monitoring/alerting/alert-runbooks":
+        anchor = alert.lower()
+    return f"{DOCS}/{page}/#{anchor}"
 
 
 def row_problems(rule_groups: dict[str, list[dict]]) -> list[str]:
@@ -87,14 +70,12 @@ def row_problems(rule_groups: dict[str, list[dict]]) -> list[str]:
         rule_groups: The parsed rules of bridge-exporter.yaml, keyed by group name.
     """
     problems = []
-    group_of = {}
     for row in CHECKS:
         found = selecting(row.name, rule_groups)
         if len(found) != 1:
             problems.append(f"{row.name}: {len(found)} rules select it")
             continue
-        [(group, rule)] = found
-        group_of[row.name] = group
+        [(_, rule)] = found
         labels, alert = rule["labels"], rule["alert"]
         severity = "critical" if row.critical else "warning"
         if labels.get("severity") != severity:
@@ -105,23 +86,14 @@ def row_problems(rule_groups: dict[str, list[dict]]) -> list[str]:
             problems.append(f"{row.name}: service must name the thing checked")
         if "shadow" in labels:
             problems.append(f"{row.name}: {alert} carries a shadow label")
-        # A dependent reads 0 whenever its gate does, so with a shorter hold it would page before
-        # its inhibit source exists.
-        in_gate_family = row.is_gate or row.gate in GATES
-        held = row.gate == GRACE or in_gate_family
-        want_for = GRACE_FOR if held else None
+        want_for = None if row.name in UNHELD else HOLD_FOR
         if rule.get("for") != want_for:
             problems.append(
                 f"{row.name}: {alert} has for={rule.get('for')!r}, want {want_for!r}"
             )
-        want_requires = GATES[row.gate].requires if row.gate in GATES else None
-        if labels.get("requires") != want_requires:
+        if row.is_gate and alert != GATES[row.name]:
             problems.append(
-                f"{row.name}: requires={labels.get('requires')!r}, want {want_requires!r}"
-            )
-        if row.is_gate and alert != GATES[row.name].alert:
-            problems.append(
-                f"{row.name}: the gate's rule is {alert}, not {GATES[row.name].alert}"
+                f"{row.name}: the gate's rule is {alert}, not {GATES[row.name]}"
             )
         url, want_url = (
             rule["annotations"].get("runbook_url"),
@@ -131,76 +103,7 @@ def row_problems(rule_groups: dict[str, list[dict]]) -> list[str]:
             problems.append(
                 f"{row.name}: runbook_url {url!r}, the runbook column gives {want_url!r}"
             )
-    for row in CHECKS:
-        if row.gate in GATES and row.name in group_of and row.gate in group_of:
-            if group_of[row.name] != group_of[row.gate]:
-                problems.append(f"{row.name}: not in its gate {row.gate}'s rule group")
     return problems
-
-
-def inhibits_of(config: dict, gate: Gate) -> list[dict]:
-    """The inhibits that hold back the gate's dependents, which a `requires` label marks."""
-    return [
-        i
-        for i in config.get("inhibit_rules", [])
-        if f'alertname="{gate.alert}"' in i.get("source_matchers", [])
-        and any(m.startswith("requires=") for m in i.get("target_matchers", []))
-    ]
-
-
-def inhibit_problems(config: dict, gate_row: str) -> list[str]:
-    """Why the rendered Alertmanager config's inhibit for `gate_row` would not work, or [].
-
-    Args:
-        config: The parsed `alertmanager.yml`.
-        gate_row: The name of a gate row in `GATES`.
-    """
-    gate = GATES[gate_row]
-    rule_groups = groups()
-    rules = [r for rs in rule_groups.values() for r in rs]
-    found = inhibits_of(config, gate)
-    if len(found) != 1:
-        return [f"{len(found)} inhibit rules take {gate.alert} as their source"]
-    [inhibit] = found
-    if not any(r["alert"] == gate.alert for r in rules):
-        return [f"no rule is named {gate.alert}"]
-    parsed = [EQUALITY.match(m) for m in inhibit["target_matchers"]]
-    labels = {m.group(1): m.group(2) for m in parsed if m}
-    if len(labels) != len(parsed):
-        return [
-            f"a target matcher is not an equality matcher: {inhibit['target_matchers']}"
-        ]
-    targets = {
-        r["alert"]
-        for r in rules
-        if all(r["labels"].get(k) == v for k, v in labels.items())
-    }
-    dependents = {
-        rule_of(row.name, rule_groups)["alert"]
-        for row in CHECKS
-        if row.gate == gate_row
-    }
-    problems = []
-    if targets != dependents:
-        problems.append(
-            f"the target matchers {inhibit['target_matchers']} select {sorted(targets)}, "
-            f"not the {gate_row} dependents"
-        )
-    if inhibit.get("equal"):
-        problems.append(
-            f"an equal list {inhibit['equal']} would need labels the rules lack"
-        )
-    return problems
-
-
-def rendered_alertmanager_text() -> str:
-    secret: dict = as_object(
-        yaml_fast.safe_load(
-            render_role_template("observability", "alertmanager-secret.yaml")
-        ),
-        "alertmanager-secret.yaml",
-    )
-    return secret["stringData"]["alertmanager.yml"]
 
 
 def test_every_check_a_bridge_rule_selects_is_a_row():
@@ -211,7 +114,7 @@ def test_every_check_a_bridge_rule_selects_is_a_row():
         for rule in rules
         for check in re.findall(r'check="(\w+)"', rule["expr"])
     }
-    assert "prowlarr_indexers" in selected
+    assert "ha_repairs" in selected
     assert selected - {row.name for row in CHECKS} == set()
 
 
@@ -243,15 +146,13 @@ def _drop(key: str) -> Callable[[dict], None]:
 
 
 MUTATIONS = {
-    "a grace rule loses its for": ("n8n", _drop("for")),
+    "a held rule loses its for": ("n8n", _drop("for")),
     "the WAN gate loses its for": ("wan_reachable", _drop("for")),
     "a WAN dependent gets a shorter for": ("discord", _set("for", "5m")),
-    "an ungated rule gains a for": ("arr_queue", _set("for", "5m")),
-    "an ungated rule gains requires": ("arr_queue", _label("requires", "wan")),
-    "a dependent loses requires": ("b2_storage", _label("requires", None)),
+    "an unheld rule gains a for": ("arr_queue", _set("for", "5m")),
     "service names the bridge": ("arr_queue", _label("service", "monitor-bridge")),
     "severity ignores critical": ("discord", _label("severity", "warning")),
-    "a rule gains shadow": ("speedtest", _label("shadow", "true")),
+    "a rule gains shadow": ("ha_repairs", _label("shadow", "true")),
     "a gate's rule is renamed": ("b2_reachable", _set("alert", "B2Down")),
     "runbook_url links another page": (
         "healthchecks_drift",
@@ -260,7 +161,7 @@ MUTATIONS = {
         ),
     ),
     "a rule without a runbook column gains a runbook_url": (
-        "speedtest",
+        "ha_repairs",
         lambda rule: rule["annotations"].update(
             runbook_url=f"{DOCS}/monitoring/alerting/alert-runbooks/"
         ),
@@ -280,37 +181,3 @@ def test_a_rule_that_departs_from_its_row_is_flagged(case: str):
     rule_groups = copy.deepcopy(groups())
     mutate(rule_of(row, rule_groups))
     assert new_problems_for(row, rule_groups)
-
-
-def test_a_dependent_outside_its_gates_group_is_flagged():
-    rule_groups = copy.deepcopy(groups())
-    [(group, rule)] = selecting("discord", rule_groups)
-    rule_groups[group].remove(rule)
-    rule_groups["elsewhere"] = [rule]
-    assert new_problems_for("discord", rule_groups)
-
-
-@pytest.mark.parametrize("gate_row", sorted(GATES))
-def test_the_rendered_inhibit_rule_reaches_exactly_the_gates_dependents(gate_row: str):
-    config = as_object(
-        yaml_fast.safe_load(rendered_alertmanager_text()), "alertmanager.yml"
-    )
-    assert inhibit_problems(config, gate_row) == []
-
-
-@pytest.mark.parametrize("gate_row", sorted(GATES))
-@pytest.mark.parametrize(
-    "edit",
-    [
-        lambda gate: {"target_matchers": ['requires="nowhere"']},
-        lambda gate: {"source_matchers": [f'alertname="{gate.alert}s"']},
-    ],
-    ids=["the_target_misses_the_dependents", "the_source_is_not_a_rule"],
-)
-def test_an_inhibit_that_joins_nothing_is_flagged(gate_row: str, edit):
-    config: dict = as_object(
-        yaml_fast.safe_load(rendered_alertmanager_text()), "alertmanager.yml"
-    )
-    [inhibit] = inhibits_of(config, GATES[gate_row])
-    inhibit.update(edit(GATES[gate_row]))
-    assert inhibit_problems(config, gate_row)

@@ -29,7 +29,7 @@ from lib.guard_jinja_env import make_env, register_ansible_filters
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer.renderer_lib import cluster
-from renderer.shadow_diff import stub_vars
+from renderer.template_filters.secret_stubs import stub_vars
 
 DEFAULTS = K8S_ROLES / TAG / "defaults" / "main.yml"
 LEVER = re.compile(r"^netpol_baseline_(?:\w+_)?enforced$")

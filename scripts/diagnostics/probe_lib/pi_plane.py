@@ -1,9 +1,7 @@
 """`probe.py targets [--pi]` — scrape targets, and daniel-pi0's own.
 
 Plain `targets` prints each down target and the up count; `targets --json` streams the raw
-Prometheus JSON through `plan()` instead. A down target whose job names a Deployment at
-`spec.replicas: 0`, such as an idle game server's stats exporter, prints as `scaled to 0` and
-does not fail the verdict. daniel-pi0 runs no kubelet, so `--pi` scopes the view
+Prometheus JSON through `plan()` instead. daniel-pi0 runs no kubelet, so `--pi` scopes the view
 to the jobs observability's prometheus.yml.j2 declares on it.
 
 `alerts --pi` filters in probe_lib/alerts.py, beside the series it reads, and takes its job
@@ -12,8 +10,7 @@ set from `declared_pi_job_names` here.
 
 import argparse
 import re
-import subprocess
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from collections.abc import Set as AbstractSet
 
 from diagnostics.probe_lib.cli_parser import Subcommand, exits, flag
@@ -28,7 +25,6 @@ from lib.obs_api import prom_targets_url
 
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject, as_object_list, object_or_empty
-from lib.kubectl import DEFAULT_CLUSTER, MissingKubectl, WrongCluster, kubectl_json
 from lib.repo_paths import REPO
 
 PROMETHEUS_TEMPLATE_PATH = (
@@ -108,70 +104,23 @@ def format_pi_targets(
     return text, 1 if missing or down else 0
 
 
-def format_targets(
-    active: Sequence[JsonObject], scaled_to_zero: Collection[str] = frozenset()
-) -> tuple[str, int]:
-    """(text, exit code) for every scrape target: the count, then one line per down target.
-
-    A down target whose job is in `scaled_to_zero` prints as `scaled to 0` and does not fail.
-    """
+def format_targets(active: Sequence[JsonObject]) -> tuple[str, int]:
+    """(text, exit code) for every scrape target: the count, then one line per down target."""
     down = [t for t in active if t.get("health") != "up"]
-    lines, failed = [], 0
+    lines = [f"{len(active) - len(down)}/{len(active)} targets up"]
     for t in down:
         labels = object_or_empty(t.get("labels"))
         job, inst = labels.get("job", "?"), labels.get("instance", "?")
-        if job in scaled_to_zero:
-            lines.append(f"  - {job} [{inst}] scaled to 0")
-            continue
-        failed += 1
         err = " ".join(str(t.get("lastError") or "no error given").split())[:120]
         lines.append(f"  ✗ {job} [{inst}] {err}")
-    count = f"{len(active) - len(down)}/{len(active)} targets up"
-    if len(down) > failed:
-        count += f", {len(down) - failed} scaled to 0"
-    return "\n".join([count, *lines]), 1 if failed else 0
-
-
-def scaled_to_zero_deployments(
-    read: Callable[..., JsonObject | None] = kubectl_json,
-) -> set[str]:
-    """Names of the workload namespace's Deployments that declare `spec.replicas: 0`.
-
-    Any failed read returns an empty set, so a down target nobody can show to be idle on
-    purpose keeps failing the verdict. `read` replaces `kubectl_json`, for a test.
-    """
-    try:
-        namespace = core.k8s_namespace()
-        data = read(
-            DEFAULT_CLUSTER, "-n", namespace, "get", "deployments", "-o", "json"
-        )
-    except WrongCluster, MissingKubectl, subprocess.TimeoutExpired, OSError:
-        return set()
-    items = (data or {}).get("items")
-    names: set[str] = set()
-    for d in items if isinstance(items, list) else []:
-        if not isinstance(d, dict):
-            continue
-        meta, spec = d.get("metadata"), d.get("spec")
-        if (
-            isinstance(meta, dict)
-            and isinstance(spec, dict)
-            and spec.get("replicas") == 0
-        ):
-            name = meta.get("name")
-            if isinstance(name, str):
-                names.add(name)
-    return names
+    return "\n".join(lines), 1 if down else 0
 
 
 def run_targets(
     ns: argparse.Namespace,
     client: observability.Client = observability.CLIENT,
-    scaled_lookup: Callable[[], set[str]] = scaled_to_zero_deployments,
 ) -> int:
-    """`probe.py targets` (exit 0 = every target is up or scaled to 0); `--pi` scopes it to daniel-pi0.
-
-    `client` reads Prometheus and `scaled_lookup` the live Deployment; a test passes fakes of both. The Deployment read runs only when a target is down.
+    """`probe.py targets` (exit 0 = every target is up); `--pi` scopes it to daniel-pi0.
 
     Raises:
         observability.Unreadable: Prometheus listed no target. It always scrapes some, so an
@@ -188,10 +137,7 @@ def run_targets(
     )
     if not active:
         raise observability.Unreadable("Prometheus listed no active scrape target")
-    scaled: set[str] = set()
-    if any(t.get("health") != "up" for t in active):
-        scaled = scaled_lookup()
-    text, code = format_targets(active, scaled)
+    text, code = format_targets(active)
     print(text)
     return code
 

@@ -1,8 +1,8 @@
 ---
 # The k3s services, one entry per deploy tag. A service's description is its role's CLAUDE.md.
 #
-# List order is only the toposort's tiebreak. scripts/renderer/template_filters/toposort.py
-# derives the CRD, authelia and applies-last edges; any other constraint is `depends_on:`.
+# List order sets no deploy order. scripts/renderer/renderer_lib/ordering.py derives the
+# traefik, authelia and applies-last edges; any other constraint is `depends_on:`.
 #
 # public_route: false renders a routed entry's .local. name alone, for home network use. An
 #   entry without it also answers on the public domain.
@@ -185,7 +185,6 @@ containers_list:
         port: 9707
     netpol_role_owned: true
     netpol_from:
-      - monitor-bridge
       - sonarr
       - radarr
       - lidarr
@@ -232,8 +231,6 @@ containers_list:
     metrics:
       - job: speedtest
         path: /prometheus
-    netpol_from:
-      - monitor-bridge  # SPEEDTEST_URL
   - name: cloudflare-ddns
   - name: freshrss
     weekly_backup_claims: {freshrss-config: 5}  # Fri
@@ -260,6 +257,7 @@ containers_list:
     hostname: "livesync"
     probe: false  # blackbox-extra's http_401 target covers it
     port: 5984
+    depends_on: [traefik]  # traefik's file provider holds its route
     # A bare `Host(livesync…)` router added beside traefik's livesync-gate-secret would bypass
     # the token gate.
     auth_exempt: >-
@@ -336,7 +334,7 @@ containers_list:
     netpol_fences:
       - app: mosquitto
         port: 1883
-        # blackbox-exporter probes the mosquitto-lan VIP, and arrives as its own pod IP.
+        # blackbox-exporter probes the broker's port.
         from: [zigbee2mqtt, home-assistant, blackbox-exporter]
 
   - name: zigbee2mqtt
@@ -421,11 +419,8 @@ containers_list:
       - job: loki-homelab
   - name: game-stats
     weekly_backup_claims: {valheim-stats-data: 1}  # Mon
+    port: 9420
     depends_on: [loki-homelab]
-    metrics:
-      - job: valheim-stats
-        service: valheim-stats
-        port: 9420
   - name: monitor-bridge
     tier: platform
     port: 9181

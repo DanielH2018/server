@@ -7,7 +7,8 @@ kept only the labels the rollup reads, with each session id replaced.
 """
 
 import json
-from datetime import date
+import re
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,9 @@ from dags.homelab_warehouse import prom_rollup as pr
 DAY = date(2026, 11, 14)
 WINDOW = pr.DayWindow.for_day(DAY)
 FIXTURES = Path(__file__).parent / "fixtures"
+COLLECTOR_CONFIG = (
+    Path(__file__).parents[2] / "observability/templates/config/otel-collector.yaml.j2"
+)
 COST = next(metric for metric in cu.METRICS if metric.metric == "cost_usd")
 
 
@@ -64,3 +68,13 @@ def test_spend_or_tokens_alone_and_a_negative_row_fail_the_check():
 
 def test_a_day_with_no_claude_code_use_passes_the_check():
     assert cu.quality_problems(DAY, []) == []
+
+
+def test_the_collector_keeps_a_session_past_its_day_and_the_baseline_outlasts_it():
+    configured = re.search(
+        r"^\s*metric_expiration:\s*(\d+)h$", COLLECTOR_CONFIG.read_text(), re.M
+    )
+
+    assert configured is not None
+    kept = timedelta(hours=int(configured.group(1)))
+    assert timedelta(days=1) < kept < cu.BASELINE_SPAN

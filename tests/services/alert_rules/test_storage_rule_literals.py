@@ -2,8 +2,8 @@
 
 `files/rules/storage.yaml` is plain YAML, so each threshold is a literal. A threshold of the
 rule's own carries its reason as a `DECIDED:` marker in the rules file. The tests here hold the
-literals another file owns: the Longhorn state allow-list, valheim's transient and
-k3s-host-checks' disk floor, plus the claims the fullness page must not drop.
+literals another file owns: the Longhorn state allow-list and k3s-host-checks' disk
+floor, plus the claims the fullness page must not drop.
 
 Run: uv run pytest tests/services/alert_rules/test_storage_rule_literals.py
 """
@@ -19,7 +19,6 @@ from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS
 import k3s_gates
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "storage.yaml"
-GIB = 1024**3
 
 
 def safe_robustness() -> str:
@@ -51,48 +50,13 @@ def rule_expr(alert: str, text: str | None = None) -> str:
     return " ".join(rules[alert]["expr"].split())
 
 
-def role_default(role: str, name: str) -> str:
-    """A role default read as text, so a value that moves into a template fails loudly."""
-    text = (K8S_ROLES / role / "defaults" / "main.yml").read_text()
-    match = re.search(rf"^{name}:\s*(\S+)\s*$", text, re.M)
-    assert match, f"{role} no longer declares {name} as a plain value"
-    return match.group(1)
-
-
-def valheim_floor_problems(text: str) -> list[str]:
-    """The tree-derived half, by NAME: the valheim role declares the transient its updater
-    stages, and `PVCBelowFreeFloor` must carry that claim and number. The rule's `DECIDED:`
-    marker says why the floor is the transient rather than a gap under the percentage.
-    """
-    claim = role_default("valheim", "valheim_k8s_server_claim")
-    transient = int(
-        role_default("valheim", "valheim_k8s_server_update_transient_bytes")
-    )
-    expr = rule_expr("PVCBelowFreeFloor", text)
-    problems = [
-        f"PVCBelowFreeFloor: expr lacks `{fragment}`"
-        for fragment in (f'persistentvolumeclaim="{claim}"', f"< {transient}")
-        if fragment not in expr
-    ]
-    # The floor must be reachable: a transient larger than the claim would page forever.
-    size = re.fullmatch(r"(\d+)Gi", role_default("valheim", "valheim_k8s_server_size"))
-    assert size, "valheim_k8s_server_size is no longer a plain Gi value"
-    if transient >= int(size.group(1)) * GIB:
-        problems.append("the transient does not fit in the claim")
-    return problems
-
-
-def test_the_valheim_floor_is_the_roles_own_transient():
-    assert valheim_floor_problems(RULES.read_text()) == []
-
-
 def disk_floor_problems(text: str) -> list[str]:
     """`LonghornDiskOverSchedulingFloor` must page at k3s-host-checks' `k3s_disk_max_pct`.
 
     Both encode Longhorn's replica scheduling floor (100 minus its 25%
-    storage-minimal-available-percentage): disk-health.sh pages daniel-box's root at it, and
-    the rule pages each node's Longhorn disk at it. One moved alone would page the two
-    nodes at different lines.
+    storage-minimal-available-percentage): disk-health.sh reports daniel-box's root down at it, and
+    the rule pages each node's Longhorn disk at it. One moved alone would put the two
+    at different lines.
     """
     match = re.search(
         r"^k3s_disk_max_pct:\s*(\d+)\s*$", K3S_HOST_CHECKS_DEFAULTS.read_text(), re.M
@@ -124,13 +88,6 @@ def test_the_longhorn_disk_floor_is_the_host_checks_floor():
             '"healthy"',
             [f'LonghornVolumeDegraded: expr lacks `state!~"{safe_robustness()}"`'],
             id="a-state-dropped-from-the-allow-list",
-        ),
-        pytest.param(
-            valheim_floor_problems,
-            "< 3221225472",
-            "< 2147483648",
-            ["PVCBelowFreeFloor: expr lacks `< 3221225472`"],
-            id="a-floor-below-valheims-transient",
         ),
         # 0.755 keeps `> 0.75` as a substring, so only a numeric comparison catches it.
         pytest.param(

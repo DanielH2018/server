@@ -287,13 +287,11 @@ The `flux` rule group, `k8s/roles/observability/files/rules/flux.yaml`, pages th
 Alertmanager. Every rule carries `service="flux"`.
 
 - **`FluxControllerDown`, critical.** Two rules share the name.
-    - One fires when a controller's scrape has failed for 5 minutes.
-      `ScrapeTargetDown{job="flux"}` reads the same failed scrape as a warning after 10
-      minutes. An Alertmanager inhibit with `equal: [job, instance]` holds that warning
-      while this rule fires, so one outage pages once.
+    - One fires when a controller's scrape has failed for 5 minutes. `ScrapeTargetDown` leaves
+      the `flux` job out, so one outage pages once.
     - The other fires when a controller has had no scrape target for 5 minutes, or has been
       scraped with no `controller_runtime_reconcile_total` series. Pod discovery finds no
-      target for a controller with no pod, so `ScrapeTargetDown` cannot see that loss. This rule
+      target for a controller with no pod, so no rule that reads `up == 0` sees that loss. This rule
       carries no shadow label.
 - **`FluxNotReady`, warning.** A Kustomization, or the `OCIRepository` `homelab`, has had a
   Ready condition other than `True` for 15 minutes. So has the `OCIRepository` `last-good`. The
@@ -467,6 +465,59 @@ that the flux role's builder writes (`k8s/roles/flux/builder.py:sync`), after `f
   the login `scripts/deploy_tools/forge.py:STATUS_AUTHORS` names for it. To rename the GitHub
   App that posts these, change its login there in the same PR, because a status from any other
   login reads as absent and `verify` waits for it.
+
+- **The admission policy `flux-source-guard`** keeps both `OCIRepository` objects off an older
+  bundle, as the next section says. It is in a file of its own, `admission-policy.yaml`.
+
+### An older bundle is refused
+
+A registry can answer a tag with data days old, and the old bundle's signature is valid. On
+2026-12-31 GHCR did so for `prod`, and Flux applied the old bundle each time.
+
+`publish` writes the number of commits on master at the bundle's commit into the manifest
+annotation `io.homelab.position`. source-controller copies it into the `OCIRepository`'s status.
+The API server refuses a status whose bundle has a lower position than the stored bundle or
+than the one `last-good` stores. source-controller then keeps the stored bundle, Flux goes on
+applying that one, and the next poll asks the registry again.
+
+- **A reset passes.** `last-good`'s own commit is admitted at any position
+  (`tests/k8s/flux/test_flux_source_guard.py::test_a_newer_bundle_and_a_reset_pass`).
+- **A fault in the policy turns it off.** `failurePolicy: Ignore` admits an update on which an
+  expression errors, so deploys go on without the guard. The API server refuses an expression
+  that does not compile, so `flux-deferred` fails and `promote` resets to `last-good`.
+- **The break-glass source is not judged,** because it has another URL.
+- **Two older answers still pass.** One is `last-good`'s own bundle while a promotion is in its
+  check, because it looks like a reset. The other is an answer to a source that stores no bundle
+  while `last-good` stores none, as on a rebuilt cluster.
+- **A refusal shows only in the log.** The `OCIRepository` stays Ready, and its Ready message
+  names the refused digest. `status.artifact` names the bundle Flux applies. To read the
+  refusals:
+
+    ```bash
+    uv run python scripts/diagnostics/probe.py loki-query '{namespace="flux-system"} |= "older bundle than the one Flux holds"' --since 1h
+    ```
+
+- **After a refusal the next poll comes later.** source-controller doubles its wait after each
+  failed reconcile, from under a second to 15 minutes, and a success resets it. So a promotion
+  right after a long wave can start late. To make it poll at once, the operator runs:
+
+    ```bash
+    sudo k3s kubectl -n flux-system annotate --overwrite ocirepository homelab reconcile.fluxcd.io/requestedAt="$(date +%s)"
+    ```
+
+`flux-deletion-drill.yml` proves these cases on the real controllers
+(`scripts/deploy_tools/source_guard_drill.py:drill`).
+
+A policy that refused every bundle would stop every deploy, the one that repairs it included.
+To take the guard out, the operator deletes the binding. Flux creates it again when
+`flux-deferred` next reconciles, so suspend `flux-deferred` first, as step 2 of *A broken sync
+object* says, and resume it once the fix is live:
+
+```bash
+sudo k3s kubectl delete validatingadmissionpolicybinding flux-source-guard
+```
+
+### The sources are pinned
 
 A renderer test pins the two `OCIRepository` objects' URL, `ref` and `verify` block to these values
 (`scripts/renderer/tests/manifests/test_renderer_bootstrap_documents.py`), so a change to them fails CI
@@ -740,7 +791,7 @@ step 1, or run them from another logged-in machine.
     flux list artifacts oci://ghcr.io/danielh2018/homelab-manifests --filter-regex '^(prod|last-good)$'
     ```
 
-    Render at that commit, in placeholder mode. Name every published tag with
+    Render at that commit. Name every published tag with
     `--role`, as `promote`'s *Build the bundle* step does: a render without `--role` writes
     `cluster/` alone, and steps 6 and 9 need its `flux/` files.
 
@@ -962,16 +1013,21 @@ the `kubectl` prefix, and the next reconcile would revert it.
 
 ## Publishing and promotion
 
-The `promote` workflow, `.github/workflows/promote.yml`, runs after each successful push run
-of CI on master. It publishes the commit as the OCI artifact
+The `promote` workflow, `.github/workflows/promote.yml`, starts on each push to master, beside
+CI's own run. Its first job, `contexts`, works while CI runs and then waits up to 25 minutes for
+the commit's green verdict (`scripts/deploy_tools/promote_lib/ci_contexts.py:ci_check`). Every job
+that pushes, signs or moves a tag needs that job, so a commit without green CI publishes nothing.
+A commit whose CI went red and then green on a re-run starts no promotion by itself: the next
+merge promotes it, or a dispatch does. A landing of that commit ends `deferred` and prints the
+dispatch. The workflow publishes the commit as the OCI artifact
 `ghcr.io/danielh2018/homelab-manifests:sha-<commit>` and moves the tag `prod` to the newest
 published master commit. The `OCIRepository` `homelab` follows `prod`. These are the main jobs
 of a promotion, and the header of `.github/workflows/promote.yml` describes every job:
 
 1. `contexts` checks out the triggering commit and refuses one that is not on master. It builds
    the bundle (*The bundle*), runs `promote.py check-bundle` over it, and scans it with
-   gitleaks in its step `Scan the bundle for secrets`. It holds read access only, and a refusal
-   at any step pushes nothing. When the commit needs an image built, the jobs `images` and
+   gitleaks in its step `Scan the bundle for secrets`. Its last step waits for the commit's
+   green CI. It holds read access only, and a refusal at any step pushes nothing. When the commit needs an image built, the jobs `images` and
    `render` do that work after it.
 1. `publish` checks out no repository code. It pushes the bundle as `sha-<commit>` and signs
    it with cosign, under a certificate that names the workflow's own identity.
@@ -1016,8 +1072,7 @@ Reading either variable with `gh variable get` stays allowed.
 
 A dispatch from master with the input `sha` publishes that commit. `decide` still promotes the
 newest eligible commit on master, so a dispatch with an old SHA is not a rollback. `contexts`
-refuses the SHA unless it is on `origin/master`, then re-reads its CI through the check-runs API
-with `promote.py ci-verdict`, and refuses anything but green.
+refuses the SHA unless it is on `origin/master`, and waits for its green CI as it does for a push.
 
 A dispatch of the workflow from master with the input `verify_drill` pushes the bundle
 unsigned to the tag `verify-drill`, for the flux role's signature drill. It skips `promote`
@@ -1037,8 +1092,16 @@ notification-controller posts on T, one per Kustomization.
   Kustomization that depends on one (`scripts/deploy_tools/changed_set.py`). A set that holds a
   tag also holds `soak`. A suspended Kustomization is left out. A failure of a name T did not
   change never holds, and the Flux alerts page it instead.
+- **After a hold that left `prod` on a failed commit.** `verify` also expects every name whose own
+  files changed since `last-good`, because the soak waits for those. A service the failed commit
+  broke therefore fails each promotion once Flux posts its failure, until a commit repairs it.
 - **The verdict.** Every expected status `success` is `good`. Any `failure` or `error` is
-  `failed`. A status that is still missing or `pending` at the timeout is `failed` too.
+  `failed`. A status that is still missing or `pending` at the timeout is `failed` too, less the
+  missing ones below.
+- **A status that never arrives.** Flux posts each status once, and drops it when GitHub refuses
+  it. `flux/soak` stands in for a missing one, because the soak Job reads the Kustomizations in
+  the cluster. When `flux/soak` itself is the one lost, `verify` waits for the Kustomization's
+  next reconcile, up to 30 minutes.
 - **Only this promotion's statuses count.** `verify` ignores a status older than the move of
   `prod`. Flux posts nothing for a result that repeats its newest status on a commit, so before
   a second promotion of T, `tag` posts `pending` for every `flux/` status on T.
@@ -1048,8 +1111,8 @@ notification-controller posts on T, one per Kustomization.
 - **Provisional failures.** While Longhorn upgrades, a failure of any other name can still turn
   into a success (`storage_rollout.py`). The same holds for `flux` and `soak` while
   `kustomize-controller` upgrades (`controller_rollout.py`).
-- **Excused dependents.** A dependent whose own files T did not change, and whose status read
-  `failure` before the move, is logged as `excused <name>`.
+- **Excused dependents.** A dependent whose own files changed neither in T nor since `last-good`,
+  and whose status read `failure` before the move, is logged as `excused <name>`.
 
 `settle` then applies the verdict. `good` tags the bundle `last-good`. Anything else writes one of
 the holds under *Clearing a hold*. For `failed=` and `unverified` it then resets `prod` to
@@ -1089,8 +1152,9 @@ every service, so its verdict covers no other change:
 - A serial commit shares no verification through a superseding promotion either, unless the
   other commit changes no deploy tag.
 - Once a waiting commit's own promotion has failed, no commit deploys alone until `prod` passes
-  it. `decide` reads the failure from the commit's `homelab/promote-verdict` status and promotes
-  the newest eligible commit, because the fix merged after the commit it repairs.
+  it. The same holds when the failed commit is the one `prod` names, because a hold can leave it
+  there. `decide` reads the failure from the commit's `homelab/promote-verdict` status and
+  promotes the newest eligible commit, because the fix merged after the commit it repairs.
 
 ### A promotion that never settles
 
@@ -1313,9 +1377,9 @@ runs the same rule on a pull request.
 
 ### The publish gates
 
-`bundle_gates.py` refuses a bundle with a placeholder that Flux would not substitute, an
-IngressRoute host that does not end in the published domain, or a stub secret value. Each refusal
-opens with the gate's name.
+`bundle_gates.py` refuses a bundle with a placeholder that Flux would not substitute, or an
+IngressRoute host that does not end in the published domain. Each refusal opens with the gate's
+name.
 
 ### The Job census
 

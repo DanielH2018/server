@@ -1,7 +1,7 @@
 """The shared kind `homelab-namespace` and the edge every `homelab` tag takes to it (D5 step 30).
 
-The kind renders the `homelab` Namespace with the prune exemption `prune_label.py` stamps on a
-flux-owned tag's Namespace, and the LimitRange from `k8s_default_limitrange`. A tag with a
+The kind renders the `homelab` Namespace with the prune exemption a tag's Namespace carries,
+and the LimitRange from `k8s_default_limitrange`. A tag with a
 document in `k8s_namespace`, in any of its directories, depends on the kind, and the tag's
 pre-apply kinds copy the edge.
 
@@ -14,7 +14,7 @@ from renderer.renderer_lib import cluster as cluster_mod
 from renderer.renderer_lib.bundle import homelab_namespace_files
 from renderer.renderer_lib.namespace import HOMELAB_NAMESPACE
 from renderer.renderer_lib.ordering import Ordering
-from renderer.renderer_lib.prune_label import label
+from renderer.renderer_lib.prune_label import PRUNE_DISABLED, PRUNE_LABEL
 
 HOMELAB = Ordering(workload_namespace="homelab")
 
@@ -44,12 +44,11 @@ def test_the_bundle_ordering_names_k8s_namespace():
     assert cluster_mod.bundle_ordering().workload_namespace == "homelab"
 
 
-def test_the_namespace_carries_the_prune_exemption_prune_label_stamps():
+def test_the_namespace_carries_the_prune_exemption():
     text = homelab_namespace_files(TIMEOUT)[
         f"cluster/{HOMELAB_NAMESPACE}/namespace.yaml"
     ]
-    assert "kustomize.toolkit.fluxcd.io/prune: disabled" in text
-    assert label(text, "homelab-namespace/namespace.yaml") == text
+    assert f"{PRUNE_LABEL}: {PRUNE_DISABLED}" in text
 
 
 def test_the_kustomization_orphans_its_objects_and_waits_on_nothing():

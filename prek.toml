@@ -151,8 +151,8 @@ files = "^(k8s/roles/observability/files/dashboards/.*\\.json|k8s/roles/observab
 # Check the alert plane's inputs with the tools that load them. promtool checks the rendered
 # prometheus.yml, every rule file and every rule test; amtool checks the Alertmanager config;
 # pint lints the rule files offline under scripts/validate/pint/offline.hcl.
-# lokitool parses loki-homelab's LogQL rule files, and the hook fails when those files,
-# loki_homelab_rule_groups and the rendered loki-homelab-rules ConfigMap disagree. alloy boots
+# lokitool parses loki-homelab's LogQL rule files, and the hook fails when those files
+# and the rendered loki-homelab-rules ConfigMap disagree. alloy boots
 # the pinned Alloy on loki-homelab's rendered config.alloy, because Alloy's parser rejects
 # selectors that Loki accepts and `alloy validate` does not build the components.
 # otelcol-contrib validates the observability role's rendered collector config, so a collector

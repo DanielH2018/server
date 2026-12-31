@@ -158,15 +158,9 @@ def test_an_unreadable_for_fails_the_render(tmp_path):
         soak.longest_for(rules)
 
 
-@pytest.mark.parametrize(
-    ("service", "seconds"),
-    [
-        pytest.param("mosquitto", 300, id="MosquittoLanAddressNotPinned"),
-        pytest.param("dri-device-plugin", 300, id="K8sExtendedResourceMissing"),
-    ],
-)
-def test_a_shipped_verify_rule_gives_its_service_a_wait(service, seconds):
-    assert soak.longest_for().get(service) == seconds
+def test_a_shipped_verify_rule_gives_its_service_a_wait():
+    """K8sExtendedResourceMissing."""
+    assert soak.longest_for().get("dri-device-plugin") == 300
 
 
 def test_the_map_names_each_tags_namespaces_its_deferred_ones_included():

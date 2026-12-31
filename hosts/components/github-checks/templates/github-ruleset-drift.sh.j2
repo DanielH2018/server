@@ -69,13 +69,9 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-DEADLINE_S={{ checks["github-ruleset-drift"].deadline_s }}
-
 push() { # up|down msg
   echo "status=$1 $2" >&2
-  recheck_if_down "$1"
-  write_check_textfile github-ruleset-drift "$([[ "$1" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
-    || echo "textfile write failed (status=$1)" >&2
+  CHECK_FAIL_MSG="textfile write failed (status=$1)" finish_check github-ruleset-drift "$1" || :
 }
 
 # Fetch arms only: a dead link is the WAN tile's page; a wrong-shaped 200 keeps `push down`.

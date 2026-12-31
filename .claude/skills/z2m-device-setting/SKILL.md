@@ -5,9 +5,9 @@ allowed-tools: Bash
 ---
 
 Set a Zigbee2MQTT **device** setting at runtime. Z2M and Mosquitto run in the k3s cluster on
-daniel-box (`k8s/roles/zigbee2mqtt/`, `k8s/roles/mosquitto/`). The broker has the pinned VIP
-`k8s/vars.yml:mqtt_k8s_vip` and requires auth (`k8s/roles/mosquitto/builder.py:config_secret`).
-Its NetworkPolicy refuses a connection from daniel-server and from any device on the LAN, so run
+daniel-box (`k8s/roles/zigbee2mqtt/`, `k8s/roles/mosquitto/`). The broker has no LAN
+address and requires auth (`k8s/roles/mosquitto/builder.py:config_secret`). The script reads its
+cluster address with `kubectl`. Its NetworkPolicy refuses a connection from daniel-server, so run
 the script from the repo root on daniel-box. The MQTT clients it runs come from the
 `mosquitto-clients` Debian package, which the `claude-code` host component
 (`hosts/components/claude-code/component.yml`) installs.

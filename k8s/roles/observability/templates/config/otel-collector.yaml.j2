@@ -14,6 +14,14 @@ processors:
       - key: node
         value: ${env:NODE_NAME}
         action: upsert
+  # Logs only: a counter that loses a label looks like a new session, and its lifetime total would
+  # be booked on that day.
+  attributes/no-account:
+    actions:
+      - {key: user.email, action: delete}
+      - {key: user.account_uuid, action: delete}
+      - {key: user.account_id, action: delete}
+      - {key: organization.id, action: delete}
 extensions:
   health_check:
     # Probe target only — in-cluster, never a hostPort, carries no telemetry.
@@ -21,9 +29,9 @@ extensions:
 exporters:
   prometheus:
     endpoint: 0.0.0.0:8889
-    # The 5m default drops idle metrics, so counter panels flicker to "No data" between
-    # sessions.
-    metric_expiration: 168h
+    # Longer than a day: the warehouse's nightly job counts a session only if its series is still
+    # there when the day ends.
+    metric_expiration: 25h
     # Every resource attribute becomes a label: the AI boards, `probe.py claude-spend` and the
     # fan-out reads filter on service_name, os_version, session_kind and fanout_*.
     resource_constant_labels:
@@ -56,7 +64,7 @@ service:
       exporters: [prometheus]
     logs:
       receivers: [otlp]
-      processors: [resource/node, batch]
+      processors: [resource/node, attributes/no-account, batch]
       exporters: [otlp_http/loki]
     traces:
       receivers: [otlp]

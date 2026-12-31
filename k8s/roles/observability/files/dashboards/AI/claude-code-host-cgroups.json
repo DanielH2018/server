@@ -22,7 +22,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "PSI memory.pressure, as the percent of wall time the cgroup spent stalled. `full` means EVERY task in the cgroup was stalled on memory — no forward progress at all; `some` means at least one was. ClaudeCgroupMemoryStalled fires when `full` holds over 10% for 10 minutes. This is the signal that would have narrated the 2026-09-05 incident: the claude-rc cgroup stalled in reclaim for about ten minutes before anything downstream failed.",
+      "description": "PSI memory.pressure, as the percent of wall time the cgroup spent stalled. `full` means EVERY task in the cgroup was stalled on memory — no forward progress at all; `some` means at least one was. ClaudeCgroupMemoryStalled fires when `full` holds over 10% for 10 minutes on the `fleet` cgroup. This is the signal that would have narrated the 2026-09-05 incident: the claude-rc cgroup stalled in reclaim for about ten minutes before anything downstream failed.",
       "fieldConfig": {
         "defaults": {
           "custom": {

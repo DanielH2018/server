@@ -50,8 +50,8 @@ The B2 Object Lock sweep has its own `b2-retention` host check in
 
 The Longhorn backup check, the disk health check and the daily etcd check read the cluster or the
 bucket. The etcd check also uploads and deletes one empty object there, to test the bucket lock.
-The Longhorn and disk checks write textfile metrics, such as `disk-health.prom`, that the
-`host-checks` rules page through Alertmanager.
+The Longhorn and disk checks write textfile metrics, such as `disk-health.prom`, that
+Prometheus rules read and Alertmanager sends.
 
 The etcd check on daniel-box runs daily at 02:45 UTC (`homelab-etcd-token-drift.timer`). It
 compares the cluster token with its off-box stamp, lists the off-site copies with

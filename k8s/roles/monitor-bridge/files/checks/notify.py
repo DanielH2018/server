@@ -1,8 +1,8 @@
 """Notification-path checks for monitor-bridge — webhook delivery, the SMTP backstop, long mutes.
 
 Reads config as `cfg.X`, every query through the `src` argument
-(`bridge.sources.Sources`) and its streak counters as `src.state` (`bridge.streaks.State`), so a
-test hands in a fake `src` and gets zeroed streaks with it.
+(`bridge.sources.Sources`) and its probe caches as `src.state` (`bridge.streaks.State`), so a
+test hands in a fake `src` and gets empty caches with it.
 `email_backstop` takes its cache as an argument, `src.state.email_probe` in production, and the
 SMTP login as `login`, so a test hands in a stub rather than patching `_smtp_login_ok`.
 """
@@ -15,9 +15,8 @@ import urllib.error
 
 from bridge.config import Config
 from bridge.sources import Sources
-import bridge.streaks
 from bridge.streaks import StampedCache
-from bridge.common import HTTP_TIMEOUT
+from bridge.common import HTTP_TIMEOUT, log
 from bridge.types import CheckResult, as_object
 from verdicts.notify import discord_webhook_ok
 
@@ -25,8 +24,8 @@ from verdicts.notify import discord_webhook_ok
 def _discord_webhooks(cfg: Config) -> list[tuple[str, str]]:
     """(label, url) pairs for each configured Discord webhook to verify (skips empties).
 
-    The Alertmanager webhook is Alertmanager's `discord` receiver, the delivery hop for every
-    alert; GitOps/Renovate's carries the
+    The Alertmanager webhook is the one Alertmanager's three receivers post to, the delivery hop
+    for every alert; GitOps/Renovate's carries the
     gitops-deploy rollback alert AND the Renovate agent's digests (whose "alive" marker greens
     regardless of delivery). No other check reads either, so both are verified together.
     """
@@ -76,7 +75,7 @@ def _smtp_login_ok(cfg: Config) -> tuple[bool, str]:
     """Connect to the SMTP server over implicit TLS and AUTH with the notify creds. (ok, msg).
 
     A revoked/expired Gmail app-password fails at login; a broken SMTP endpoint fails at connect. NOOP
-    then QUIT — never sends a message. Raises are caught by the caller and ridden through the streak.
+    then QUIT — never sends a message. Raises are caught by the caller.
     """
     ctx = ssl.create_default_context()
     with smtplib.SMTP_SSL(
@@ -97,9 +96,8 @@ def email_backstop(
 
     Empty SMTP_PASSWORD -> disabled (stays up). A SUCCESS is cached for EMAIL_PROBE_INTERVAL_S (so
     Gmail doesn't see an AUTH every cycle); a FAILURE isn't cached, so it re-probes every cycle until
-    it recovers — and check_discord's DISCORD_CONSECUTIVE streak rides out a transient blip before
-    paging. `probe` is the cache, `src.state.email_probe` in production, reset on container restart
-    like the streak counters — no persistent state needed. `login` performs the SMTP login and
+    it recovers. `probe` is the cache, `src.state.email_probe` in production, reset on container restart
+    like the other probe caches — no persistent state needed. `login` performs the SMTP login and
     returns (ok, msg) or raises; `_smtp_login_ok` in production.
     """
     if not cfg.SMTP_PASSWORD:
@@ -111,9 +109,7 @@ def email_backstop(
         )
     try:
         ok, msg = login(cfg)
-    except (
-        Exception
-    ) as e:  # revoked password / SMTP unreachable -> ride the check_discord streak
+    except Exception as e:  # revoked password / SMTP unreachable
         ok, msg = False, "email backstop SMTP login FAILED: %s" % e
     if ok:
         probe["ts"] = now
@@ -133,11 +129,8 @@ def check_discord(
     empty URL is skipped; all empty -> disabled (stays up), like
     check_n8n. Also probes the alert-email 2nd channel (email_backstop) — the independent delivery
     path this same monitor relies on when its Discord webhook is dead — so a silently revoked SMTP
-    credential surfaces here too. Streak hysteresis (DISCORD_CONSECUTIVE):
-    this check reaches the public internet (webhooks + SMTP), so a single transient non-200 / network
-    blip pushes `up` with a streak msg and only the Nth straight failure pages — a genuinely dead
-    webhook or SMTP credential stays bad and pages. `smtp_login` is the email backstop's login,
-    passed to `email_backstop`; the registry calls this with `(cfg, src)` alone.
+    credential surfaces here too. `smtp_login` is the email backstop's login, passed to
+    `email_backstop`; the registry calls this with `(cfg, src)` alone.
     """
     webhooks = _discord_webhooks(cfg)
     if not webhooks:
@@ -152,9 +145,7 @@ def check_discord(
             )
         except urllib.error.HTTPError as e:
             w_ok, w_msg = discord_webhook_ok(e.code)
-        except (
-            Exception
-        ) as e:  # network/DNS blip -> ride the streak, don't page on one cycle
+        except Exception as e:  # network or DNS
             # str(e) can quote the webhook URL, which is the channel's bearer credential, so it is
             # redacted; the real reason still reaches the operator.
             w_ok, w_msg = (
@@ -172,45 +163,35 @@ def check_discord(
         else:
             ok, msg, failed = False, e_msg, "email backstop"
     if ok:
-        src.state.down_streaks["discord"] = 0
         return True, "delivery channels valid (%s)" % ", ".join(valid)
-    src.state.down_streaks["discord"], ok, msg = bridge.streaks.down_streak(
-        src.state.down_streaks.get("discord", 0),
-        cfg.DISCORD_CONSECUTIVE,
-        msg,
-        "transient grace",
-    )
-    return CheckResult(ok, msg, [failed])
+    return CheckResult(False, msg, [failed])
 
 
-def check_long_mute(cfg: Config, src: Sources) -> tuple[bool, str]:
-    """Posts one line to Discord when a mute has been active for a day. (ok, msg).
+def post_long_mute(cfg: Config, src: Sources) -> None:
+    """Posts one line to Discord when a mute has been active for a day.
 
-    The line goes to the webhook itself and pings nobody. Down only when Discord refuses it, and
-    the next cycle posts again.
+    The line goes to the webhook itself and pings nobody. A refused post or a failed read is
+    logged, and the next cycle tries again.
     """
     if not cfg.DISCORD_WEBHOOK_URL:
-        return True, "long-mute line disabled (no Discord webhook)"
-    hours = src.prom_scalar(MUTED_HOURS)
-    if hours is None:
-        return True, "Alertmanager exports no silence count"
-    msg = "alerts were muted for %.0f of the last 24 hours" % hours
-    if hours < MUTE_OVER_HOURS:
-        src.state.long_mute_posted = False
-    if hours < LONG_MUTE_HOURS or src.state.long_mute_posted:
-        return True, msg
+        return
     try:
+        hours = src.prom_scalar(MUTED_HOURS)
+        if hours is None:
+            return
+        if hours < MUTE_OVER_HOURS:
+            src.state.long_mute_posted = False
+        if hours < LONG_MUTE_HOURS or src.state.long_mute_posted:
+            return
         src.post_json(
             cfg.DISCORD_WEBHOOK_URL + "?wait=true",
             {
-                "content": "alertmanager: %s. Karma lists each mute and who made it."
-                % msg,
+                "content": "alertmanager: alerts were muted for %.0f of the last 24 hours. "
+                "Karma lists each mute and who made it." % hours,
                 "allowed_mentions": {"parse": []},
             },
         )
     except Exception as e:
-        return False, _redact(
-            "Discord refused the long-mute line: %s" % e, [cfg.DISCORD_WEBHOOK_URL]
-        )
+        log(_redact("long-mute line failed: %s" % e, [cfg.DISCORD_WEBHOOK_URL]))
+        return
     src.state.long_mute_posted = True
-    return True, msg

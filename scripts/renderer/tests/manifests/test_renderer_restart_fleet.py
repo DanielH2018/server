@@ -48,8 +48,8 @@ def renders(tmp_path_factory) -> dict[str, Path]:
     root = tmp_path_factory.mktemp("restart-fleet")
     base, edited = root / "base", root / "edited"
     tags = ["observability", "pihole"]
-    assert homelab_render.cluster(base, tags, None) == RENDER_OK
-    assert homelab_render.cluster(edited, ["pihole"], None, render=_edited) == RENDER_OK
+    assert homelab_render.cluster(base, tags) == RENDER_OK
+    assert homelab_render.cluster(edited, ["pihole"], render=_edited) == RENDER_OK
     return {"base": base, "edited": edited}
 
 
@@ -128,7 +128,7 @@ def _loki_homelab_values(edited_file: str | None) -> dict[str, str]:
 
 def test_a_log_rule_edit_moves_no_restart_value():
     """The ruler re-reads its rule directory, which only a whole-directory mount refreshes."""
-    # fact: k8s/roles/loki-homelab/CLAUDE.md#A new rule file joins `loki_homelab_rule_groups` in the same commit, and a rules edit restarts nothing
+    # fact: k8s/roles/loki-homelab/CLAUDE.md#A rules edit restarts nothing, and the ruler keeps the old rules when a file does not parse
     assert _loki_homelab_values("rules-configmap.yaml") == _loki_homelab_values(None)
 
     (tag,) = render_placeholders(["loki-homelab"], secret_store.names()).tags

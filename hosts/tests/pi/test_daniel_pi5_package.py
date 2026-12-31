@@ -6,6 +6,7 @@ Run: uv run pytest hosts/tests/pi/test_daniel_pi5_package.py
 import re
 
 import pytest
+from _host_packages import installed_check_list
 from _helpers import REPO
 from _host_packages import package, shipped_text
 
@@ -57,6 +58,7 @@ def test_the_card_check_passes_only_on_a_count_of_zero(tmp_path, count, success)
             "HOMELAB_LIB_DIR": str(REPO / "hosts/components/check-lib/files"),
             "EXT4_SYSFS": str(tmp_path / "ext4"),
             "TEXTFILE_DIR": str(tmp_path),
+            "CHECK_LIST": installed_check_list(tmp_path),
         },
     )
 

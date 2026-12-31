@@ -77,7 +77,7 @@ def test_the_status_ranks_a_single_task_landing_before_an_older_bulk_one_and_mar
     tmp_path,
 ):
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    records = tmp_path / line.DIR.name
+    records = tmp_path / line.DIR_NAME
     for pr in ("10", "20"):
         _landing(records, pr, "daniel-box", [(State.QUEUED, NOW - 60)])
     the_line = line.here(records)

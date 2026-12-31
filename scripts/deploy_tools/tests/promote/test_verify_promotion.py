@@ -113,19 +113,56 @@ def test_a_timeout_names_each_expected_name_with_no_status():
     )
 
 
+def soaked_bundle(footprint: str) -> dict[str, bytes]:
+    """A bundle that renders the soak, with bento-pdf's own files at `footprint`."""
+    prints = digests(bento_pdf=footprint, soak="k")
+    prints["bento-pdf"]["suspended"] = False  # only a deploy tag's entry holds it
+    return bundle_files(
+        prints,
+        **{
+            "bento-pdf": ks("bento-pdf"),
+            "bento-pdf-verify": ks("bento-pdf-verify", "bento-pdf"),
+            "soak": ks("soak", timeout="13m"),
+        },
+    )
+
+
 @pytest.mark.parametrize(
     "soak", [{}, {"flux/soak": "failure"}], ids=["no status", "a failure"]
 )
 def test_every_other_status_success_holds_naming_soak(soak):
     """The soak gates `verify` although T changes only bento-pdf."""
-    flux = {"bento-pdf": ks("bento-pdf"), "soak": ks("soak", timeout="13m")}
-    old, new = digests(bento_pdf="a", soak="k"), digests(bento_pdf="b", soak="k")
-    for prints in (old, new):  # only a deploy tag's entry holds `suspended`
-        prints["bento-pdf"]["suspended"] = False
-    prod, target = bundle_files(old, **flux), bundle_files(new, **flux)
-    states = {**ok("homelab", "bento-pdf"), **soak}
-    verdict = vp.verify(reads({T: states}), T, PRIOR, vp.expected_set(target, prod))
+    states = {**ok("homelab", "bento-pdf", "bento-pdf-verify"), **soak}
+    expected = vp.expected_set(soaked_bundle("b"), soaked_bundle("a"))
+    verdict = vp.verify(reads({T: states}), T, PRIOR, expected)
     assert verdict == vp.Verdict(vp.VerifyVerdict.FAILED, ("soak",))
+
+
+def test_a_status_that_never_arrived_is_proven_by_the_soak(capsys):
+    expected = vp.expected_set(soaked_bundle("b"), soaked_bundle("a"))
+    clock = Clock()
+    states = ok("homelab", "bento-pdf", "soak")
+    verdict = vp.verify(reads({T: states}, clock), T, PRIOR, expected)
+    assert (verdict, clock.sleeps) == (vp.Verdict(vp.VerifyVerdict.GOOD), 0)
+    assert "no flux/bento-pdf-verify arrived" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("state", ["pending", "failure"])
+def test_the_soak_proves_no_status_that_did_arrive(state):
+    expected = vp.expected_set(soaked_bundle("b"), soaked_bundle("a"))
+    states = {**ok("homelab", "bento-pdf", "soak"), "flux/bento-pdf-verify": state}
+    verdict = vp.verify(reads({T: states}), T, PRIOR, expected)
+    assert verdict.failed == ("bento-pdf-verify",)
+
+
+def test_the_soak_proves_nothing_when_t_equals_last_good():
+    """After a hold `prod` differs from `last-good`. The soak compares T with the latter, and
+    passes without a wait when no service differs."""
+    expected = vp.expected_set(
+        soaked_bundle("b"), soaked_bundle("a"), last_good=soaked_bundle("b")
+    )
+    verdict = vp.verify(reads({T: ok("bento-pdf", "soak")}), T, PRIOR, expected)
+    assert verdict.failed == ("bento-pdf-verify", "homelab")
 
 
 def test_a_failed_status_read_is_retried_rather_than_read_as_good():
@@ -245,6 +282,37 @@ def test_a_name_whose_footprint_t_changed_is_never_excused():
         reads({T: states}), T, PRIOR, expected, recorded={"longhorn": "failure"}
     )
     assert verdict == vp.Verdict(vp.VerifyVerdict.FAILED, ("longhorn",))
+
+
+@pytest.mark.parametrize("t_changes", ["bento_pdf", "cluster_base"])
+def test_a_failed_change_that_a_hold_left_on_prod_fails_the_next_commit(t_changes):
+    """The soak waits for longhorn, whether or not T changes something it depends on."""
+    expected = vp.expected_set(
+        outage(longhorn="b", **{t_changes: "b"}),
+        outage(longhorn="b"),
+        last_good=OUTAGE_PROD,
+    )
+    clock = Clock()
+    verdict = vp.verify(
+        reads({T: {"flux/longhorn": "failure"}}, clock),
+        T,
+        PRIOR,
+        expected,
+        recorded={"longhorn": "failure"},
+    )
+    assert verdict == vp.Verdict(vp.VerifyVerdict.FAILED, ("longhorn",))
+    assert clock.sleeps == 0
+
+
+def test_a_failing_dependent_unchanged_since_last_good_stays_excused():
+    expected = vp.expected_set(
+        outage(metallb="b", cluster_base="b"), outage(metallb="b"), OUTAGE_PROD
+    )
+    states = {**EXPECTED_ELSEWHERE, **ok("metallb"), "flux/longhorn": "failure"}
+    verdict = vp.verify(
+        reads({T: states}), T, PRIOR, expected, recorded={"longhorn": "failure"}
+    )
+    assert verdict == vp.Verdict(vp.VerifyVerdict.GOOD, excused=("longhorn",))
 
 
 TWO_DOCUMENTS = bundle_files(

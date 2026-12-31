@@ -120,7 +120,7 @@ def test_a_promotion_after_a_kept_hold_waits_for_what_the_soak_judges(world):
     prod, target = verify_handoff.read_handoff(bundle_dir)
     last_good = verify_handoff.read_last_good(bundle_dir)
     expected = vp.expected_set(target, prod, last_good)
-    assert expected.names == {"homelab", "bento-pdf"}
+    assert expected.names == {"homelab", "bento-pdf", "sonarr"}
     assert expected.timeout_s > 60 * 60 > vp.expected_set(target, prod).timeout_s
 
 

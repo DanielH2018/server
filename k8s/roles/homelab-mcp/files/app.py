@@ -280,9 +280,10 @@ def claude_code_usage() -> dict:
     """Claude Code telemetry at a glance, from the otel-collector's Prometheus metrics.
 
     Totals plus by-model / by-type breakdowns. Empty until a Claude Code session has
-    exported to the collector. The two cost fields sum the trailing 7 days of api_request
-    events in the observability Loki. Cost is an API-equivalent estimate, not real spend on
-    a subscription plan.
+    exported to the collector. The counts are lifetime totals of the sessions that exported
+    in the last 25 hours. The two cost fields sum the trailing 7 days of api_request events
+    in the observability Loki. Cost is an API-equivalent estimate, not real spend on a
+    subscription plan.
     """
     queries = {
         "sessions": 'sum({__name__=~"claude_code_session_count.*"})',

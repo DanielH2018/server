@@ -12,4 +12,4 @@ Environment=HOME=/home/{{ sys_user }}
 ExecStart=/usr/lib/homelab/worktree-sweep
 SyslogIdentifier=worktree-sweep
 # Runs only after a clean ExecStart=. The `+` writes the textfile directory as root.
-ExecStartPost=+/usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c 'source /usr/lib/homelab/homelab-check-lib.sh && write_check_textfile worktree-sweep 1 "$(date +%%s)" {{ checks["worktree-sweep"].deadline_s }} || echo "worktree-sweep: textfile write failed (homelab-check-lib.sh missing or the textfile directory unwritable)" >&2'
+ExecStartPost=+/usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c 'source /usr/lib/homelab/homelab-check-lib.sh && write_listed_check worktree-sweep 1 "$(date +%%s)" || echo "worktree-sweep: textfile write failed (homelab-check-lib.sh missing or the textfile directory unwritable)" >&2'

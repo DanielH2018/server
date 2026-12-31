@@ -3,10 +3,9 @@
 #
 # ExtraProbeFailedCritical is critical, so Discord and email; the rest are warnings, so
 # Discord alone. ScrapeTargetDown (service loki-homelab) covers Loki's /ready.
-# The per-target rules carry no literal `service`. Each series takes it from the scrape target
-# that `templates/config/prometheus.yml.j2` renders per probe, and scripts/validate/alert_rules.py accepts that
-# only while every selector names one job and every target of it sets `service`. `page_tier` on
-# the target picks which of the two rules fires, so severity stays a literal.
+# The per-target rules take `service` from the scrape target that
+# `templates/config/prometheus.yml.j2` renders per probe. `page_tier` on the target picks which
+# of the two rules fires, so severity stays a literal.
 groups:
   - name: extra-probes
     rules:
@@ -16,8 +15,9 @@ groups:
         for: 2m
         labels:
           severity: critical
+          service: '{{ $labels.service }}'
         annotations:
-          summary: '{{ $labels.service }}: the probe is failing.'
+          summary: '{{ $labels.service }}: it does not answer its check.'
           description: >-
             blackbox_exporter's {{ $labels.module }} probe of {{ $labels.instance }} has failed for
             2 minutes. Read probe_http_status_code or probe_dns_lookup_time_seconds for this
@@ -29,8 +29,9 @@ groups:
         for: 2m
         labels:
           severity: warning
+          service: '{{ $labels.service }}'
         annotations:
-          summary: '{{ $labels.service }}: the probe is failing.'
+          summary: '{{ $labels.service }}: it does not answer its check.'
           description: >-
             blackbox_exporter's {{ $labels.module }} probe of {{ $labels.instance }} has failed
             for 2 minutes. Read probe_http_status_code for this instance when the module is an

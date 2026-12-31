@@ -134,13 +134,14 @@ def unbound_seed(ctx: Context) -> Manifest:
     """The init container that seeds unbound's run directory.
 
     unbound rewrites its trust anchor beside the root hints there, and its scratch image has
-    no cp to seed that emptyDir itself.
+    no cp to seed that emptyDir itself. After a node crash the same pod seeds again, and the
+    anchor then belongs to unbound's uid, so the copy replaces the file.
     """
     return {
         "name": "unbound-seed",
         "image": ctx["pihole_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
-        "command": ["cp", "/seed/root.hints", "/seed/root.key", "/var/unbound/"],
+        "command": ["cp", "-f", "/seed/root.hints", "/seed/root.key", "/var/unbound/"],
         "securityContext": workload.hardened_security_context(
             non_root=True, run_as_user=1000, run_as_group=1000
         ),

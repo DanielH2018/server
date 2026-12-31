@@ -2,7 +2,8 @@
 
 `sync.yaml` is deferred. Every kind in it is a Flux CRD that `components.yaml`
 installs, so the Kustomization `flux-deferred` applies it once `flux` reads Ready, and the
-root `homelab` applies `flux-deferred` in turn.
+root `homelab` applies `flux-deferred` in turn. The admission policy goes with it, because its
+parameter is one of those objects and `flux-deferred` prunes what a render drops.
 
 No object renders `spec.suspend`: an explicit `suspend: false` would take the field back from
 an operator's hand suspend. To stop everything, suspend the OCIRepository `homelab` by hand.
@@ -18,6 +19,11 @@ from renderer.template_filters.service_tier import tier_priority_class
 NOTIFIER = "notification-controller"
 SOURCE = "source.toolkit.fluxcd.io/v1"
 NOTIFICATION = "notification.toolkit.fluxcd.io/v1"
+ADMISSION = "admissionregistration.k8s.io/v1"
+SOURCE_GUARD = "flux-source-guard"
+# The manifest annotation in which promote.yml's `publish` writes how many commits master held at
+# the bundle's commit. source-controller copies it into the OCIRepository's status.
+POSITION_ANNOTATION = "io.homelab.position"
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
@@ -35,7 +41,7 @@ def deferred(ctx: Context) -> dict[str, list[Manifest]]:
 
     One directory apply would refuse them on a cluster that lacks the CRDs.
     """
-    return {"sync.yaml": sync(ctx)}
+    return {"sync.yaml": sync(ctx), "admission-policy.yaml": source_guard(ctx)}
 
 
 def components(ctx: Context) -> list[Manifest]:
@@ -202,6 +208,98 @@ def _followed(ctx: Context, name: str, tag: str) -> Manifest:
             "verify": _keyless(ctx),
         },
     )
+
+
+def source_guard(ctx: Context) -> list[Manifest]:
+    """The policy that keeps Flux on the bundle it runs when a tag answers with an older one.
+
+    A registry can serve a tag's old digest, whose signature is valid. source-controller stores a
+    bundle by updating its OCIRepository's status, so a refused update leaves the stored bundle in
+    use, and the next poll asks the registry again.
+
+    A status passes when its bundle is at or past both the stored one and the one the
+    OCIRepository `last-good` stores, by `POSITION_ANNOTATION`. A bundle without the annotation
+    counts as 0. `last-good`'s own commit always passes, which is how a reset moves `prod` back.
+    The break-glass source has another URL, so the policy does not match it.
+    """
+    namespace = ctx["flux_namespace"]
+
+    def metadata(obj: str) -> str:
+        return (
+            f"(has({obj}.status) && has({obj}.status.artifact)"
+            f" && has({obj}.status.artifact.metadata)"
+            f" ? {obj}.status.artifact.metadata : {{}})"
+        )
+
+    def position(variable: str) -> str:
+        found = f"variables.{variable}"
+        key = f"'{POSITION_ANNOTATION}'"
+        return f"({key} in {found} ? int({found}[{key}]) : 0)"
+
+    commit = "'org.opencontainers.image.revision'"
+    policy = {
+        "apiVersion": ADMISSION,
+        "kind": "ValidatingAdmissionPolicy",
+        "metadata": {"name": SOURCE_GUARD},
+        "spec": {
+            # DECIDED: an expression that errors admits the update, so a fault in this policy
+            # turns the guard off and stops no deploy.
+            "failurePolicy": "Ignore",
+            "paramKind": {"apiVersion": SOURCE, "kind": "OCIRepository"},
+            "matchConstraints": {
+                "resourceRules": [
+                    {
+                        "apiGroups": ["source.toolkit.fluxcd.io"],
+                        "apiVersions": ["v1"],
+                        "resources": ["ocirepositories/status"],
+                        "operations": ["UPDATE"],
+                    }
+                ]
+            },
+            "matchConditions": [
+                {
+                    "name": "a-followed-source",
+                    "expression": f"object.metadata.namespace == '{namespace}'"
+                    " && object.metadata.name in ['homelab', 'last-good']"
+                    f" && object.spec.url == '{ctx['flux_artifact_url']}'",
+                },
+                {
+                    "name": "holds-a-bundle",
+                    "expression": "has(object.status) && has(object.status.artifact)",
+                },
+            ],
+            "variables": [
+                {"name": "next", "expression": metadata("object")},
+                {"name": "stored", "expression": metadata("oldObject")},
+                {"name": "good", "expression": metadata("params")},
+            ],
+            "validations": [
+                {
+                    "expression": f"({commit} in variables.next && {commit} in variables.good"
+                    f" && variables.next[{commit}] == variables.good[{commit}])"
+                    f" || ({position('next')} >= {position('stored')}"
+                    f" && {position('next')} >= {position('good')})",
+                    "message": "the registry answered with an older bundle than the one Flux "
+                    "holds, so Flux keeps its own",
+                }
+            ],
+        },
+    }
+    binding = {
+        "apiVersion": ADMISSION,
+        "kind": "ValidatingAdmissionPolicyBinding",
+        "metadata": {"name": SOURCE_GUARD},
+        "spec": {
+            "policyName": SOURCE_GUARD,
+            "validationActions": ["Deny"],
+            "paramRef": {
+                "name": "last-good",
+                "namespace": namespace,
+                "parameterNotFoundAction": "Allow",
+            },
+        },
+    }
+    return [policy, binding]
 
 
 def _notification(ctx: Context, kind: str, name: str, spec: Manifest) -> Manifest:

@@ -56,4 +56,4 @@ ExecStartPost=+/usr/bin/env HOME=/root PYTHONNOUSERSITE=1 UV_NO_CONFIG=1 \
   /usr/lib/homelab/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} \
   /usr/lib/homelab/claude-config-render/claude_config_render.py publish
 {% from 'templates/timer-textfile.j2' import timer_textfile with context %}
-{{ timer_textfile('claude-config-render', checks['claude-config-render'].deadline_s) }}
+{{ timer_textfile('claude-config-render') }}
