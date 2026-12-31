@@ -593,12 +593,15 @@ step 1, or run them from another logged-in machine.
     ```
 
     If an arm PR must merge, it merges and promotes now, and the hold its verify leaves is
-    cleared in step 9.
+    cleared in step 9. The DR hold from the break-glass scenario would stop that promotion, so set
+    the hold to `none` for it.
 
 2. Settle the hold, then choose the revision. The root applies whatever `prod` names and
    adopts what the operator applied by hand, so every document below is rendered at `prod`'s
    commit. A reset moves `prod`, so the hold comes first. Read it with
    `gh variable get DEPLOY_HOLD -R DanielH2018/server`:
+    - **The DR hold** (`dr-restore`), which the first step of the break-glass scenario sets. Wait
+      until no run of the `promote` workflow is queued or in progress, then go on.
     - **No hold.** When it reads `none`, wait until no run of the `promote` workflow is
       queued or in progress. Then set the DR hold with
       `gh variable set DEPLOY_HOLD --body dr-restore -R DanielH2018/server`. Without it, a
@@ -695,7 +698,7 @@ step 1, or run them from another logged-in machine.
     sudo .venv/bin/python -B scripts/diagnostics/storage_smoke.py
     ```
 
-7. Force the backupstore sync and wait for both targets to read available, as
+7. Wait for both targets to read available and for the first backupstore sync, as
    `docs/recovery/longhorn-disaster-recovery.md`'s step 3 says.
 
 8. Run the DR gates, then restore each volume and create its PV and PVC, as that document's
