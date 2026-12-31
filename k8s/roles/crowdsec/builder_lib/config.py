@@ -7,8 +7,6 @@ from renderer.builders.role import Context, Manifest
 def config_secret(ctx: Context) -> Manifest:
     """`crowdsec-config`: the engine's seed files.
 
-    The traefik and authelia Secrets read the same whitelist files from `files/`.
-
     CrowdSec merges `config.yaml.local` over `config.yaml`. Every machine is added inside
     the pod, by `lapi-register` or the entrypoint, so no caller needs `POST /v1/watchers`
     from outside it.
@@ -29,7 +27,6 @@ def config_secret(ctx: Context) -> Manifest:
                 "labels:\n  type: appsec\n"
             ),
             "profiles.yaml": role_file(ctx, "files/crowdsec-profiles.yaml") + "\n",
-            "whitelist.yaml": role_file(ctx, "files/crowdsec-whitelist.yaml") + "\n",
         },
     )
 

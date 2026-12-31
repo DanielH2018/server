@@ -6,10 +6,10 @@ rules work.
 
 ## Find every caller first
 
-- **A sidecar carries its pod's identity.** Authelia's `crowdsec-agent` sidecar reaches CrowdSec as
-  `app: authelia`. A policy that did not admit that label crash-looped the sidecar, which made the
-  pod unready. That broke SSO on every protected route for about 17 minutes while the Authelia
-  container stayed healthy. `crowdsec_k8s_sidecar_agents` in
+- **A sidecar carries its pod's identity.** A `crowdsec-agent` sidecar that sat beside Authelia
+  reached CrowdSec as `app: authelia`. A policy that did not admit that label crash-looped the
+  sidecar, which made the pod unready. That broke SSO on every protected route for about 17 minutes
+  while the Authelia container stayed healthy. `crowdsec_k8s_sidecar_agents` in
   `k8s/vars.yml` lists the pods that carry one.
 - **Search the workload's own role too.** A search that skips the callee's role misses init
   containers and sibling workloads. A denied init container wedges the new pod in `Init` while the

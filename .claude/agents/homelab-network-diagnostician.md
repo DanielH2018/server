@@ -47,7 +47,7 @@ files or deploy. You are read-only.
   - Known trap: Pi-hole answers **AAAA `::`** per query type, which wedges grpc-go clients on
     `.local` names — they must dial the VIP with authority/SNI overrides.
 - **CrowdSec/WAF:** a banned IP gets 403s at Traefik. The engine runs in-cluster, fed by
-  an agent sidecar in the traefik and authelia pods. Authenticated remote addresses are
+  an agent sidecar in the traefik pod. Authenticated remote addresses are
   allowlisted by `k8s/roles/crowdsec/files/remote_allowlist.py`.
   RFC1918 / the WG gateway are exempt by design. Don't flag the allowlist as WAF-weakening.
   Note burst-testing a **public** hostname can self-ban the homelab's own IPv6 — burst

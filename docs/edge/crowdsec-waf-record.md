@@ -2,15 +2,15 @@
 
 CrowdSec is the firewall in front of Traefik. Its engine reads what the agents report, decides which
 addresses to ban, and inspects requests for attacks (AppSec). A Traefik plugin, the bouncer, asks the
-engine and refuses banned addresses. One agent runs beside Traefik and one beside Authelia, in the
-same pod, and each reads that app's log.
+engine and refuses banned addresses. One agent runs beside Traefik, in the same pod, and reads its
+log.
 
 `k8s/roles/crowdsec/CLAUDE.md` holds the rules for editing the role, the jobs that run beside the
 engine, and how to lift a ban.
 
 ## How CrowdSec starts without the internet
 
-The engine and both agents run one image. `k8s/roles/crowdsec/templates/Dockerfile.j2` bakes the
+The engine and the agent run one image. `k8s/roles/crowdsec/templates/Dockerfile.j2` bakes the
 hub's rules and data files into it, so a container starts with no internet.
 `k8s/roles/crowdsec/files/crowdsec-start.sh` runs before upstream's entrypoint and makes the
 internet calls itself:
@@ -46,20 +46,21 @@ In the last row the engine joined the Central API in a later reload than the one
 rules. Peak memory was 186 MiB in an agent, against a 256 MiB limit, and 206 MiB in the engine,
 against 512 MiB.
 
-## After a deploy, check the agents
+## After a deploy, check the agent
 
-To verify a deploy of Traefik or Authelia, read `up{job="crowdsec-traefik-agent"}` or
-`up{job="crowdsec-authelia-agent"}`. Pod readiness and the restart count both read healthy while an
-agent keeps failing. `ScrapeTargetDown` fires after 10 minutes of `up` reading 0.
+To verify a deploy of Traefik, read `up{job="crowdsec-traefik-agent"}`. Pod readiness and the
+restart count both read healthy while the agent keeps failing. `ScrapeTargetDown` fires after 10
+minutes of `up` reading 0.
 
-The init container `crowdsec-config-install` writes each agent's acquisition file, its whitelists
-and the app's log file, all as the pod's user. A failed write fails the pod, because an agent with
-no acquisition file watches nothing.
+The init container `crowdsec-config-install` writes the agent's acquisition file, its whitelist and
+the app's log file, all as the pod's user. A failed write fails the pod, because an agent with no
+acquisition file watches nothing.
 
 ## A sidecar that crash-loops takes its host app out of the Service
 
 One container that is not Ready makes its whole pod not Ready, and the Service then has no endpoint
-for the app. A crash-looping agent did this to Authelia and broke sign-in for about 17 minutes.
+for the app. A crash-looping agent that sat beside Authelia did this and broke sign-in for about 17
+minutes.
 
 So `scripts/renderer/builders/crowdsec.py:sidecar` starts the agent again inside its running
 container, 30 s after each exit. It logs a line that holds `starting it again`. The agent carries no
@@ -131,7 +132,7 @@ The command returns nothing while the fix holds.
 
 ## What a sidecar scrape job needs, and three dashboard findings
 
-A third protected app needs a declared `containerPort` 6060 on its sidecar, or its job finds
+Another protected app needs a declared `containerPort` 6060 on its sidecar, or its job finds
 nothing: Prometheus discovers one target per declared port. It needs no NetworkPolicy grant,
 because the sidecar carries its host pod's labels and the namespace baseline admits `prometheus`
 to every port.

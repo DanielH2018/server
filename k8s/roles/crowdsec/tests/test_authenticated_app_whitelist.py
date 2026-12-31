@@ -1,4 +1,4 @@
-"""The authenticated-app whitelist names routers the render really produces, and both agents load it.
+"""The authenticated-app whitelist names routers the render really produces, and the agent loads it.
 
 The whitelist's expressions match Traefik router names, which Traefik derives from each
 IngressRoute's namespace, name and match. A renamed route or a changed match moves the name,
@@ -19,8 +19,8 @@ from lib.repo_paths import K8S_ROLES
 
 WHITELIST = K8S_ROLES / "crowdsec/files/crowdsec-authenticated-app-whitelist.yaml"
 SEED = "authenticated-app-whitelist.yaml"
-# Both pods carrying an agent sidecar; a third must join this set rather than slip past it.
-AGENT_ROLES = frozenset({"traefik", "authelia"})
+# Each pod carrying an agent sidecar; another must join this set rather than slip past it.
+AGENT_ROLES = frozenset({"traefik"})
 
 
 def _expressions():
@@ -81,7 +81,7 @@ def _pods():
     }
 
 
-def test_both_agents_seed_the_whitelist_into_s02_enrich():
+def test_each_agent_seeds_the_whitelist_into_s02_enrich():
     secrets = {
         role: doc["stringData"]
         for role, _template, doc in rendered_docs()
@@ -98,6 +98,6 @@ def test_both_agents_seed_the_whitelist_into_s02_enrich():
         command = " ".join(install["command"])
         assert re.search(rf"/seed/{SEED}\s+/etc/crowdsec/parsers/s02-enrich/", command)
         [agent] = [c for c in pod["containers"] if c["name"] == "crowdsec-agent"]
-        parsers = {e["name"]: e.get("value") for e in agent["env"]}.get("PARSERS")
-        assert ("jellyfin-whitelist" in (parsers or "")) == (role == "traefik")
+        parsers = {e["name"]: e.get("value") for e in agent["env"]}["PARSERS"]
+        assert "jellyfin-whitelist" in parsers
     assert _pods().keys() == AGENT_ROLES

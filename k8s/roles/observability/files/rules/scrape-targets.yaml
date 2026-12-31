@@ -38,7 +38,7 @@ groups:
             or on(job)
               label_replace(last_over_time(up{job=~"flux"}[30m]), "service", "flux", "", "")
             or on(job)
-              label_replace(last_over_time(up{job=~"crowdsec|crowdsec-jobs|crowdsec-traefik-agent|crowdsec-authelia-agent"}[30m]), "service", "crowdsec", "", "")
+              label_replace(last_over_time(up{job=~"crowdsec|crowdsec-jobs|crowdsec-traefik-agent"}[30m]), "service", "crowdsec", "", "")
             or on(job)
               label_replace(last_over_time(up{job=~"traefik-k8s"}[30m]), "service", "traefik", "", "")
             or on(job)

@@ -281,9 +281,9 @@ def test_prometheus_admits_the_job_from_the_homelab_namespace_only(flipped):
     assert (job_app, 9090) not in _admitted(policy)
 
 
-def _edit_a_whitelist(role) -> None:
-    path = role / "files" / "crowdsec-whitelist.yaml"
-    path.write_text(path.read_text() + "# a whitelist-only edit\n")
+def _edit_the_profiles(role) -> None:
+    path = role / "files" / "crowdsec-profiles.yaml"
+    path.write_text(path.read_text() + "# a profiles-only edit\n")
 
 
 def _edit_a_job(role) -> None:
@@ -313,7 +313,7 @@ _ADD_A_SECRET_KEY = _edit_the_secret_builder(
 
 @pytest.mark.parametrize(
     "edit",
-    [_edit_a_whitelist, _edit_a_job, _rotate_the_bouncer_key, _ADD_A_SECRET_KEY],
+    [_edit_the_profiles, _edit_a_job, _rotate_the_bouncer_key, _ADD_A_SECRET_KEY],
     ids=["whitelist", "job", "rotation", "secret-key"],
 )
 def test_a_change_that_rolls_the_pod_renames_the_job(edit, flipped, tmp_path):

@@ -123,8 +123,8 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   handling ORs group bits into every file on the volume at mount time, which flips
   Traefik's own `0600` back to `0660` and makes it refuse to load the ACME account.
 - **A second initContainer, `crowdsec-config-install`, seeds the CrowdSec sidecar's
-  `/etc/crowdsec`** with its acquisition and its whitelists, and creates the access log. It and
-  the sidecar come from `scripts/renderer/builders/crowdsec.py`, which authelia's pod shares. The
+  `/etc/crowdsec`** with its acquisition and its whitelist, and creates the access log. It and
+  the sidecar come from `scripts/renderer/builders/crowdsec.py`. The
   traefik `containers_list` entry declares `depends_on: [crowdsec]` because that sidecar logs
   into the crowdsec engine's LAPI, whose machine credential the crowdsec role registers.
 - **Only the `traefik` container holds a Kubernetes token.** The pod does not automount one. The

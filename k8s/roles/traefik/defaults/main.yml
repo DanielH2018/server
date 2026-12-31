@@ -73,7 +73,7 @@ image_builder_uses: [crowdsec]
 
 # The CrowdSec bouncer plugin and the log-tailing agent sidecar. The sidecar parses this pod's
 # access log locally and ships signals to the in-cluster LAPI, so its collections are the
-# HTTP-side subset; the authelia parsers stay with the agent that reads that log.
+# HTTP-side ones.
 # The plugin's source ships from files/plugins/crowdsec-bouncer/, so Traefik downloads nothing at
 # start. After a version bump, refresh the copy; CI fails until the two agree:
 #   uv run python scripts/dev/vendor_manifest.py traefik

@@ -18,7 +18,7 @@ Metabase dashboard and the dashboard findings.
 
 ## One image runs every CrowdSec container, and its baked rules let it start with no internet
 
-The engine and the traefik and authelia sidecars run the image
+The engine and the traefik sidecar run the image
 `k8s/roles/crowdsec/templates/Dockerfile.j2` builds: the upstream release its `FROM` line pins,
 with the hub's rules and data files baked in. `k8s/roles/crowdsec/files/crowdsec-start.sh` is
 its entrypoint. Its header describes the start, and
@@ -127,8 +127,8 @@ returns nothing while the fix holds.
 
 ## The authenticated-app whitelist keeps normal use from scoring
 
-`files/crowdsec-authenticated-app-whitelist.yaml` is a parse-time whitelist that both agent
-sidecars load into `s02-enrich`. It drops a Traefik access-log event when one named router's
+`files/crowdsec-authenticated-app-whitelist.yaml` is a parse-time whitelist that the Traefik
+agent sidecar loads into `s02-enrich`. It drops a Traefik access-log event when one named router's
 backend answered behind its own authentication. Each rule keys on `OriginStatus`, which is 0
 when Traefik answered without reaching the backend, so the bouncer's 403s, Authelia redirects
 and the LiveSync gate's no-router 404s still score. Its header has the argument for each rule.
@@ -142,6 +142,9 @@ The Traefik agent also installs the hub's `crowdsecurity/jellyfin-whitelist`, fr
 `k8s/roles/traefik/defaults/main.yml:traefik_k8s_agent_parsers`.
 `tests/test_authenticated_app_whitelist.py` derives the router names from the render, so a
 renamed route fails there rather than exempting nothing.
+
+No file here exempts the home network. The upstream image installs the hub's parser for private
+addresses, which drops their events.
 
 ## Flux applies it, Traefik depends on it, and `crowdsec-prepull` pulls the engine images first
 
@@ -306,13 +309,13 @@ nothing re-proves the ban against that roll.
 
 ## Every crowdsec agent runs on a read-only root, so the entrypoint writes only to volumes
 
-The engine and the agent sidecar in traefik and authelia
+The engine and the agent sidecar in traefik
 (`scripts/renderer/builders/crowdsec.py`) run the image's `crowdsec_start.sh`, which ends in
 upstream's `docker_start.sh`. They copy the staged config into `/etc/crowdsec` and the data files
 into `/var/lib/crowdsec/data`, download the hub's newer ones there, and edit YAML with `yq -i`,
 which writes its temp file to `/tmp`.
 Each of these containers therefore needs an emptyDir at `/etc/crowdsec` and at `/tmp`, and
-the `read-only-write-paths-are-emptydirs` row holds all three workloads
+the `read-only-write-paths-are-emptydirs` row holds both workloads
 (`tests/k8s/rendered_properties/_read_only_path_property_rows.py:WRITABLE_PATHS`).
 
 One write still targets the image root. A Go panic writes its crash file through the
@@ -321,9 +324,9 @@ stack still reaches the container log, so read a crash from Loki rather than the
 
 ## Read the Prometheus job before writing a CrowdSec query, because `node` is not a CrowdSec label
 
-Three CrowdSec containers run here and one job in
+Two CrowdSec containers run here and one job in
 `k8s/roles/observability/templates/config/prometheus.yml.j2` covers each: `crowdsec` (the engine pod, LAPI
-plus AppSec), `crowdsec-traefik-agent` and `crowdsec-authelia-agent` (the two sidecars). The
+plus AppSec) and `crowdsec-traefik-agent` (the sidecar). The
 `crowdsec` job renders from the `metrics` item on this role's `containers_list` entry, which is
 also where the engine's `:6060` is defined. The sidecar jobs render one per entry of
 `k8s/vars.yml:crowdsec_k8s_sidecar_agents`, which the `lapi-register` initContainer also reads.

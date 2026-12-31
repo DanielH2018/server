@@ -211,19 +211,13 @@ def _seed_etc(etc) -> None:
         for doc in docs
         if doc["metadata"]["name"] == "crowdsec-config"
     ]
-    enrich = etc / "parsers" / "s02-enrich"
-    enrich.mkdir(parents=True)
+    etc.mkdir(parents=True)
     # Modes set rather than left to the umask: root with every capability dropped reads these
     # through `other` bits.
-    for directory in (etc, etc / "parsers", enrich):
-        directory.chmod(0o755)
-    for name, directory in (
-        ("acquis.yaml", etc),
-        ("profiles.yaml", etc),
-        ("whitelist.yaml", enrich),
-    ):
-        (directory / name).write_text(seed[name])
-        (directory / name).chmod(0o644)
+    etc.chmod(0o755)
+    for name in ("acquis.yaml", "profiles.yaml"):
+        (etc / name).write_text(seed[name])
+        (etc / name).chmod(0o644)
 
 
 def _lapi_machines() -> set[str]:

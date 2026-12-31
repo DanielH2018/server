@@ -434,7 +434,7 @@ EDGE_PROPERTIES = (
                 },
             ),
             (
-                "jupyterlab",
+                "traefik",
                 {"spec": {"headers": {"customRequestHeaders": {"Authorization": ""}}}},
             ),
             (

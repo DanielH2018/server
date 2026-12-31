@@ -333,18 +333,18 @@ Examples:
   `/etc/homelab/mqtt-agent.json` on both hosts, so set it in the same PR as its hash.
 - **CrowdSec bouncer keys** (`crowdsec_k8s_bouncer_api_key`, the cluster edge's — the only
   bouncer) and the agent password
-  (`crowdsec_k8s_agent_password`, shared by the traefik and authelia sidecar agents and the `crowdsec-verify` machine).
+  (`crowdsec_k8s_agent_password`, shared by the traefik sidecar agent and the `crowdsec-verify` machine).
   The single LAPI lives in the cluster. Bouncer registration is DECLARATIVE —
   the engine reads `BOUNCER_KEY_*` from its env rather than running `cscli`. Agent
   registration is not: the LAPI pod's `lapi-register` initContainer runs `cscli machines add`
   on every pod start, and adds a machine only when it is absent. It passes no
   `--force` and has no update path. A deleted machine comes back only when the engine pod next
   starts.
-  Flux owns the `crowdsec`, `traefik` and `authelia` roles, and no local script applies them.
+  Flux owns the `crowdsec` and `traefik` roles, and no local script applies them.
   For either value, take the steps of *Rotating a value the cluster reads*, above, up to the open
   PR. Then follow the value's own steps below, and land the PR with `land.sh`, without `--tags`.
-  Flux applies all three roles, and the `checksum/restart` annotation the renderer stamps
-  rolls each pod that reads the key, the sidecars included (`docs/deploy/flux-deploy-plane.md`, *Restart
+  Flux applies both roles, and the `checksum/restart` annotation the renderer stamps
+  rolls each pod that reads the key, the sidecar included (`docs/deploy/flux-deploy-plane.md`, *Restart
   triggers*).
 
     - **The bouncer key: wait, then land.** At each engine start the image entrypoint registers
@@ -372,8 +372,8 @@ Examples:
     - **The agent password: delete the machines, then land.** `lapi-register` never updates a
       machine that exists, so a rotation that skips the deletes leaves every machine on the old
       password. Once the PR is open, run one `cscli machines delete <name>` per machine. There are
-      three: `k8s-traefik-agent`, `k8s-authelia-agent` and `crowdsec-verify`. The landing restarts
-      the traefik and authelia pods, because the renderer stamps a restart checksum on each
+      two: `k8s-traefik-agent` and `crowdsec-verify`. The landing restarts
+      the traefik pod, because the renderer stamps a restart checksum on each
       workload that reads a Secret of its own render. That restart is what rotates them:
       `AGENT_PASSWORD` arrives through a `secretKeyRef`, and env resolves once at pod start, so
       only a new pod reads the new value. Expect the agents to fail their LAPI login from the
