@@ -307,11 +307,14 @@ def land_fresh(
         print(
             f"land: landing from a fresh checkout of {BASE} at {path}", file=sys.stderr
         )
+        env = {**os.environ, CHILD_ENV: "1"}
+        # The caller's virtualenv, which `uv run` in the checkout warns about and ignores.
+        env.pop("VIRTUAL_ENV", None)
         with dies_on_a_signal():
             try:
                 child = popen(
                     [str(path / LAND_SH), *argv],
-                    env={**os.environ, CHILD_ENV: "1"},
+                    env=env,
                     pass_fds=(lock_fd,),
                     # Its own process group, so `_stop_child` can kill the landing under `uv`.
                     start_new_session=True,
