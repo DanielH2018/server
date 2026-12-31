@@ -417,11 +417,8 @@ containers_list:
       - job: loki-homelab
   - name: game-stats
     weekly_backup_claims: {valheim-stats-data: 1}  # Mon
+    port: 9420
     depends_on: [loki-homelab]
-    metrics:
-      - job: valheim-stats
-        service: valheim-stats
-        port: 9420
   - name: monitor-bridge
     tier: platform
     port: 9181

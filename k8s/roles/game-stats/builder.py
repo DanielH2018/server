@@ -1,19 +1,16 @@
-"""game-stats's manifests: the valheim-stats exporter, its script and its metrics Service."""
+"""game-stats's manifests: the valheim-stats exporter and its script."""
 
-from renderer.builders import edge, workload
+from renderer.builders import workload
 from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
-from renderer.template_filters.scrape_jobs import metrics_port
+
+OMITTED_DEFAULTS = ["service.yaml"]
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
-    port = metrics_port(ctx["services"], "valheim-stats")
     return {
         "configmap-valheim.yaml": [configmap(ctx)],
-        "deployment-valheim.yaml": [deployment(ctx, port)],
-        "service-valheim.yaml": [
-            edge.service(ctx, "valheim-stats", port, port_name="metrics")
-        ],
+        "deployment-valheim.yaml": [deployment(ctx)],
     }
 
 
@@ -28,7 +25,8 @@ def configmap(ctx: Context) -> Manifest:
     }
 
 
-def deployment(ctx: Context, port: int) -> Manifest:
+def deployment(ctx: Context) -> Manifest:
+    port = ctx["container_item"]["port"]
     namespace = ctx["k8s_namespace"]
     # /healthz is 503 until the first successful poll and whenever the last one is older
     # than HEALTH_MAX_AGE. A failing liveness recreates the pod and feeds the crash-loop

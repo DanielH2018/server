@@ -234,6 +234,20 @@ scrape_configs:
         regex: "{{ services | entry_port('smartctl-exporter') }}"
       - source_labels: [__meta_kubernetes_pod_node_name]
         target_label: instance
+  # By pod, because the operator stops this exporter with its game. With no pod there is no
+  # target, where a Service with no endpoint would read `up == 0`.
+  - job_name: valheim-stats
+    kubernetes_sd_configs:
+      - role: pod
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        action: keep
+        regex: valheim-stats
+      - source_labels: [__meta_kubernetes_pod_container_port_number]
+        action: keep
+        regex: "{{ services | entry_port('game-stats') }}"
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        target_label: instance
   # `origin` carries the node name so monitor-bridge's origin="daniel-server" checks keep their
   # scope.
   - job_name: node

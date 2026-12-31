@@ -10,7 +10,7 @@ An exporter's metrics port is declared once, as a `metrics` item on its `contain
 - `entry_port`: a scrape job that stays hand-written, because it needs auth, reads the entry's
   own `port` by entry name, so it spells no second copy of the port (#3816).
 
-The item does not always set the port the process listens on. pihole-exporter, game-stats and
+The item does not always set the port the process listens on. pihole-exporter and
 nut-exporter pass it to the process as an env var or a flag, so their listener follows the item. crowdsec, traefik,
 speedtest and loki-homelab listen on a port their image or their own config fixes, so for
 those the item records that port: changing it moves the Service and the scrape target but not
