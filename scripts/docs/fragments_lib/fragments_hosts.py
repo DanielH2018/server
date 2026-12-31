@@ -76,7 +76,7 @@ def built_loadbalancers(role_dir: _Path) -> list[dict[str, str]]:
     """
     from renderer.renderer_lib.cluster import render_tag
     from renderer.renderer_lib.documents import parse_documents
-    from renderer.shadow_diff import stub_vars
+    from renderer.template_filters.secret_stubs import stub_vars
 
     rendered = render_tag(role_dir.name, stub_vars(), roles=role_dir.parent)
     return [

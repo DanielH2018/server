@@ -68,7 +68,7 @@ def stranded_objects(rendered: dict[str, list[dict]]) -> list[str]:
 @pytest.fixture(scope="module")
 def step_6_render(tmp_path_factory) -> dict[str, list[dict]]:
     out = tmp_path_factory.mktemp("step6") / "out"
-    assert homelab_render.cluster(out, sorted(STEP_6_TAGS), None) == 0
+    assert homelab_render.cluster(out, sorted(STEP_6_TAGS)) == 0
     return {tag: _objects(out, tag) for tag in sorted(STEP_6_TAGS)}
 
 

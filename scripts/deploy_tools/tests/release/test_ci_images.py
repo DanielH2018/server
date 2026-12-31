@@ -35,7 +35,6 @@ def out(tmp_path_factory):
     code = homelab_render.cluster(
         out,
         images.builder_roles(),
-        None,
     )
     assert code == RENDER_OK
     return out

@@ -32,7 +32,7 @@ TAG = "n8n"
 @pytest.fixture(scope="module")
 def rendered(tmp_path_factory):
     out = tmp_path_factory.mktemp("prepull") / "out"
-    assert homelab_render.cluster(out, [TAG], None, ordering=Ordering) == RENDER_OK
+    assert homelab_render.cluster(out, [TAG], ordering=Ordering) == RENDER_OK
     return out
 
 

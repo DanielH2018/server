@@ -1,17 +1,15 @@
 # Rendering Manifests
 
-`homelab-render` renders the k8s manifests from the git tree alone. Placeholder mode renders
-each secret reference as Flux's `${<key>}`, and stub mode renders each as a stub. Host and
-package modes render the host packages (*Render a host package*). The renderer writes only to
-the directory it is given. `promote` and Flux carry a published bundle to the cluster.
+`homelab-render` renders the k8s manifests from the git tree alone, with each secret
+reference as Flux's `${<key>}`. Host and package modes render the host packages (*Render a host
+package*). The renderer writes only to the directory it is given. `promote` and Flux carry a published bundle to the cluster.
 
 *Renderer* in [the contracts](../archive/contracts.md) defines the interface.
 
 ## What is in place
 
-- `scripts/renderer/template_filters/secret_stubs.py` holds the stub form. It is the one
-  definition that `homelab_render.py` and `shadow_diff.py` share, so neither restates it.
-- `scripts/renderer/shadow_diff.py stubs` writes the stub file a stub-mode render takes.
+- `scripts/renderer/template_filters/secret_stubs.py` holds the stub form, which a check
+  renders in a secret's place (*The stub form*).
 - The renderer pins no live fact, because no value a template reads comes from live state
   (*The renderer pins nothing*).
 - `scripts/renderer/homelab_render.py cluster` renders into the contract's layout. It applies the file
@@ -34,8 +32,8 @@ the directory it is given. `promote` and Flux carry a published bundle to the cl
   `scripts/renderer/renderer_lib/shadow.py` holds its library.
 - Four determinism modules in `scripts/renderer/tests/` render every tag twice under an audit
   hook (*The render is deterministic and reads only the repo*).
-- `scripts/renderer/renderer_lib/placeholders.py` holds placeholder mode: the mode call, the
-  three passes and the per-directory key sets (*Placeholder mode*).
+- `scripts/renderer/renderer_lib/placeholders.py` holds placeholder mode: the three
+  passes and the per-directory key sets (*Placeholder mode*).
 - `scripts/renderer/shadow_diff.py roundtrip` builds the placeholder render and the stub render
   with the pinned flux CLI and compares them, and `fluxprobe` checks that CLI on fixtures
   first. CI's `flux_roundtrip` job runs both (*The round trip*).
@@ -47,8 +45,10 @@ the directory it is given. `promote` and Flux carry a published bundle to the cl
 
 ## The stub form
 
-A stub render never reads a secret's value. Every secret renders as its stub instead, which the
-filter `homelab_secret_stub` builds. A secret's name is its key in a template, and
+A check that reads manifests needs a value for each secret, and may decrypt none. The render
+guards, the docs generators, the round trip and the tests call `render_tag` with
+`secret_stubs.py:stub_vars`, which maps every secret to its stub. No command writes such a
+render, so a bundle cannot hold a stub. A secret's name is its key in a template, and
 `scripts/lib/secret_store.py:names` lists the names from the files under `secrets/values/`
 (`secret-rotation.md`, *How a secret is stored*).
 
@@ -60,30 +60,12 @@ filter `homelab_secret_stub` builds. A secret's name is its key in a template, a
   the store on 2026-10-15. Every render reads its value from
   `estate/vars.yml`.
 
-One more filter serves the stale-stub-file refusal. `homelab_unstubbed_keys` returns the keys
-whose value is not exactly its stub. It returns names only, never a value. The names it takes
-come from `secret_store.names`, which reads names only, so the ciphertext files are enough. `homelab_render.py cluster --secret-stubs` refuses a stub
-file that leaves any key without its stub, and writes nothing (*Write the stub file*).
-
 ## Render the cluster tree
 
-`cluster` has two modes, and `--secret-stubs` alone selects between them (*Modes* in
-[the contracts](../archive/contracts.md)):
-
-- Without `--secret-stubs`, the render is in placeholder mode (*Placeholder mode*):
-
-  ```bash
-  uv run python scripts/renderer/homelab_render.py cluster --out /tmp/r2-render
-  ```
-
-- With `--secret-stubs FILE`, the render is in stub mode.
-
-To render the tags in stub mode, write a stub file for the commit and pass it to `cluster`:
+`cluster` renders every secret reference as a placeholder (*Placeholder mode*):
 
 ```bash
-uv run python scripts/renderer/shadow_diff.py stubs --out /tmp/r1-stubs.yml
-uv run python scripts/renderer/homelab_render.py cluster --out /tmp/r1-render \
-    --secret-stubs /tmp/r1-stubs.yml
+uv run python scripts/renderer/homelab_render.py cluster --out /tmp/render
 ```
 
 `--role TAG` renders only the tags it names, and it repeats. Without it, `cluster` renders
@@ -129,15 +111,15 @@ renderer attaches nothing from there, and the role's builder ships it in a Confi
 
 ### What a render with `--role` adds
 
-A placeholder render with `--role` also writes the publish bundle, `DIR/flux/` and
+A render with `--role` also writes the publish bundle, `DIR/flux/` and
 `DIR/digests.json`, for the k8s tags it names, plus each shared kind's
 `DIR/flux/<kind>.yaml` and `DIR/cluster/<kind>/`. `docs/deploy/flux-deploy-plane.md`'s *The bundle*
-describes them. A stub render and a render without `--role` write none of them. A published tag whose role lists `render_sops_manifests`
+describes them. A render without `--role` writes none of them. A published tag whose role lists `render_sops_manifests`
 also gets a byte copy of each `.sops.bin` file those entries name, a `secretGenerator` that
 makes each Secret from them, and `decryption` on its Kustomization
 (*Manifests placeholder mode leaves out*, below).
 
-Every placeholder render also writes the image contexts (*Cluster output* in
+Every render also writes the image contexts (*Cluster output* in
 [the contracts](../archive/contracts.md)).
 `DIR/images/<name>/` holds one file per file of that image's build context, byte for byte
 as `scripts/renderer/builders/image_context.py:context_data` returns it. `DIR/images/tags.json`
@@ -149,11 +131,11 @@ only those images. A render
 without `--role` therefore writes every one. A `--role` render writes the named builders'
 contexts alone, and no `DIR/images/` when it names none. `--all-images` renders every
 one whatever `--role` names, and the publish job passes it, because its `images` job builds
-every context. Every placeholder render refuses an `--out` whose `images/` already holds a
+every context. Every render refuses an `--out` whose `images/` already holds a
 file. A consumer's ref reads its tag
 from the same computation. No
-Kustomization's path reaches `DIR/images/`, and the bundle's footprints leave it out. A stub
-render writes no image context, and `--shared-only` writes one only beside `--all-images`. `scripts/renderer/renderer_lib/images.py`
+Kustomization's path reaches `DIR/images/`, and the bundle's footprints leave it out.
+`--shared-only` writes an image context only beside `--all-images`. `scripts/renderer/renderer_lib/images.py`
 holds the writer and the checks. promote's `images` job builds and pushes the contexts.
 
 `--image-digests FILE` pins each built image's ref at the digest `FILE` names, as
@@ -162,14 +144,13 @@ passes the file its `images` job wrote. The render fails when `FILE` names no di
 image it builds, or when a ref carries none. Without the flag a ref carries its content tag
 alone.
 
-Every render, in either mode, stamps `checksum/restart` on the pod template of each workload
+Every render stamps `checksum/restart` on the pod template of each workload
 of a flux-owned tag that names a ConfigMap or Secret, less those its builder's `NO_RESTART`
-names. Both modes hash the
-placeholder-form documents and the digest of each secret's ciphertext
-(`scripts/lib/secret_store.py:digests`), so they stamp the same value.
+names. The value hashes the
+documents and the digest of each secret's ciphertext (`scripts/lib/secret_store.py:digests`).
 `docs/deploy/flux-deploy-plane.md`'s *Restart triggers* has the rule.
 
-Every render, in either mode, also labels each PersistentVolumeClaim and Namespace of a
+Every render also labels each PersistentVolumeClaim and Namespace of a
 flux-owned tag `kustomize.toolkit.fluxcd.io/prune: disabled`, so Flux leaves the
 object in place when it leaves the render (*Prune exemptions* in
 [the contracts](../archive/contracts.md)). The label is
@@ -179,14 +160,12 @@ the rule.
 `cluster --out DIR --shared-only` writes the shared kinds, a root listing them and
 `digests.json`, and renders no tag. The publish job calls it when no tag is flux-owned, with
 `--all-images`, so the `images` job still finds every context and `tags.json`. It
-takes neither `--role` nor `--secret-stubs`, and either beside it is a usage error. The
+does not take `--role`, which is a usage error beside it. The
 `cluster-vars` kind copies the dotenv file of each secret that a published tag names, byte for
 byte, and lists every copy in its `secretGenerator`'s `envs`.
 
-`cluster` exits 2 and writes nothing in six cases:
+`cluster` exits 2 and writes nothing in five cases:
 
-- In stub mode, the stub file does not stub every secret. The message names the secrets, never a
-  value. Write a fresh stub file for the commit.
 - A `--role` names a tag that is not a k8s render target of daniel-box.
 - A directory it would write under `DIR/cluster/` already holds files from an earlier
   render, or `DIR/flux/`, `DIR/digests.json` or `DIR/images/` does.
@@ -201,7 +180,7 @@ byte, and lists every copy in its `secretGenerator`'s `envs`.
 
 It exits 1 when a template fails to render, and it writes nothing then either. It also exits
 1 when a flux-owned tag's restart target names no rendered workload or reads a secret that has no
-file. A placeholder render exits 1 in three more cases: an
+file. It exits 1 in three more cases: an
 image context holds a secret's sentinel, a rendered ref names a built image with a tag other
 than `DIR/images/tags.json`'s, or a Kustomization path reaches `DIR/images/`. It exits 64
 on a usage error. `scripts/lib/exit_codes.py` holds the four codes as its `RENDER_*` family.
@@ -210,8 +189,8 @@ on a usage error. `scripts/lib/exit_codes.py` holds the four codes as its `RENDE
 
 A role's templates render with these variables:
 
-- role defaults, `estate/vars.yml` and `k8s/vars.yml`, in that rising precedence, with the stub file's
-  variables over both. No host's host_vars merge in: a template or a builder names the host it
+- role defaults, `estate/vars.yml` and `k8s/vars.yml`, in that rising precedence, with each secret's
+  placeholder or stub over both. No host's host_vars merge in: a template or a builder names the host it
   reads, as jellyfin's builder reads the `render_gid` of `hosts[k8s_primary_node]`;
 - `services`: every entry of `k8s/services.yml`, in the file's order. Homepage tiles and scrape
   jobs keep that order. It sets no deploy order (`docs/deploy/flux-deploy-plane.md`,
@@ -347,7 +326,7 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   builder wrote them, without the `homelab/role` label.
   `scripts/renderer/builders/role.py:tag_files` takes them from the same two builds as the
   files, with each secret key as Flux's `${key}`, so a digest of a Secret is the same in the
-  placeholder render, the stub render and both round-trip passes. A Job that takes its name from the objects it
+  placeholder render and in a stub render. A Job that takes its name from the objects it
   checks digests `ctx["manifests_documents"]["<file>"]`. observability's verify Job digests
   `collector.yaml` that way, and headlamp's digests its fence and its Deployment. The `crowdsec` verify Job and
   pihole's guard and gravity Jobs digest their pod's Secrets too, through
@@ -438,7 +417,7 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   `tests/repo/census_rows/test_census_rows_roles.py` read each builder for the files it
   embeds.
   `scripts/docs/catalog_lib/catalog_backup.py` reads the claims a builder role's pods
-  mount, and the PVCs it writes, from its stub-mode manifests.
+  mount, and the PVCs it writes, from its stub render.
   `scripts/renderer/renderer_lib/ordering.py:kustomization_edges` reads the Traefik objects a
   tag renders, for its edge onto `traefik`. The route guards of `tests/k8s/edge/` read a builder
   role's IngressRoutes from its render through `tests/k8s/_manifest_guards.py:_route_files`.
@@ -457,13 +436,13 @@ The render reads no role's `tasks/`, and no role under `k8s/roles/` has one.
 The renderer holds one default as a constant, `scripts/lib/k8s_roles.py:ROLLOUT_TIMEOUT_DEFAULT`.
 
 **The test harness reads this render.** `tests/_k8s_render.py:rendered_docs` and
-`rendered_texts` read `render_tag`'s files and deferred files in stub mode, so a fleet guard
+`rendered_texts` read `render_tag`'s files and deferred files with stubs, so a fleet guard
 reads the labelled bytes. They stop before the restart stamp and placeholder mode.
 `render_role_template` renders one payload template, or one file a builder writes, unlabelled
 with `role_context`'s variables, for a guard that sets a value the inventory does not hold. A
 name such as `configmap.yaml` returns that file from the builder, and a name such as
 `config/config.alloy.j2` renders the payload. `scripts/validate/render_lib/k8s.py` validates
-the same stub-mode files, and the files each tag's `verify` and `precheck` write too.
+the same files, and the files each tag's `verify` and `precheck` write too.
 
 ### How the renderer writes a document it builds
 
@@ -550,7 +529,7 @@ the map exists (`scripts/renderer/renderer_lib/cluster.py:role_context`).
 
 Placeholder mode is the mode the publish job runs (*Only placeholder mode publishes* in
 [the contracts](../archive/contracts.md)).
-`cluster` without `--secret-stubs` renders every secret reference as `${<key>}`, where `<key>`
+`cluster` renders every secret reference as `${<key>}`, where `<key>`
 is the secret's name. Flux substitutes the real values at apply time.
 
 `scripts/renderer/renderer_lib/placeholders.py` renders in three passes, because the escape
@@ -593,7 +572,7 @@ substitute.
 
 ### Every tag renders in placeholder mode
 
-Placeholder mode renders every tag it is asked for, as stub mode does. It skips no tag, so a tag
+Placeholder mode renders every tag it is asked for. It skips no tag, so a tag
 that cannot render with sentinels fails the render instead of being left out. A builder that
 parses a JSON key fails this way, because a sentinel is not JSON.
 
@@ -657,7 +636,7 @@ drops the template's quotes and types the value as a number. Each such key goes 
 Secret of its own. The role lists that Secret's manifest in the defaults variable
 `render_sops_manifests`, and placeholder mode emits no document for it. It drops the file
 before pass 2 and rebuilds the directory's `kustomization.yaml` without it, so its key counts
-in no key set and in no standalone set. Stub mode still renders it.
+in no key set and in no standalone set. `render_tag` still renders it for a check.
 
 | Role | Entry | Secret | Key |
 |---|---|---|---|
@@ -880,39 +859,11 @@ which ships the value whole.
 ## The renderer pins nothing
 
 No value a k8s template reads comes from live state, so the renderer gives no fact a fixed
-stand-in. The stub file holds exactly the secret-key
-stub map plus the sentinel `homelab_secret_stubs`, and a placeholder render overrides only
-the secret keys.
-
-`scripts/renderer/tests/bundle/test_renderer_stub_file.py` requires the stub file's key set to
-be the secret keys plus the sentinel. A stub writer that adds one other key fails it. The
+stand-in. A render overrides only the secret keys. The
 renderer defines no `lookup`, so a template cannot shell out or query the cluster.
 
 A value a template needs from the cluster has no way in. Move it into the tree instead: a SOPS
 key, a committed file, or a value `task_inputs.built_image_tags` computes from the tree.
-
-## Stub output is never published
-
-A stub render is a comparison input. Nothing may push it as the cluster artifact, because
-every secret key in it holds a stub, not a value the workload can use.
-A publish job states its mode by passing no `--secret-stubs` (*Only placeholder mode publishes*
-in [the contracts](../archive/contracts.md)).
-
-## Write the stub file
-
-The file is a function of the git tree alone, so an agent, CI and the operator write the
-same bytes for one commit. It reads only the secrets' names, from their files' names, and
-decrypts nothing.
-
-```bash
-uv run python scripts/renderer/shadow_diff.py stubs --out /tmp/r1-stubs.yml
-```
-
-The file holds every stub and the sentinel `homelab_secret_stubs: true`. Pass it only to the
-renderer, never to a run that applies anything.
-
-A stub file goes stale when a secret key is added or removed, so write a fresh one for each
-commit you render.
 
 ## Hash a render tree
 
@@ -962,7 +913,7 @@ advisory and that these bumps never automerge.
 Four test modules prove that the render is deterministic: `test_renderer_determinism_0.py` to
 `test_renderer_determinism_3.py` in `scripts/renderer/tests/`. Module `k` takes the tags at
 positions `k`, `k + 4`, ... of the sorted `render_targets` list, so the parts stay balanced as
-tags join. It writes the stub file and renders its tags twice, each time in a subprocess with
+tags join. It renders its tags twice, with their bundle, each time in a subprocess with
 a different `PYTHONHASHSEED`, and requires the two trees to be identical. Module 0 also fails
 when a module for one of the four positions is missing.
 
@@ -974,7 +925,7 @@ it means adding or removing modules to match.
 
 Each subprocess runs `scripts/renderer/tests/_render_audit_child.py`, which installs an audit
 hook before it imports the renderer. The hook ends the process on any file open outside the
-repo, the output directory, the stub file and the interpreter's prefixes, and on any
+repo, the output directory and the interpreter's prefixes, and on any
 `socket.connect`. `/dev/null` is the one device it allows. It also ends the process on any
 program start, because a child process reads the host without an `open` in the process the hook
 watches. The hook lives in a subprocess because Python cannot remove an audit hook, and one
@@ -996,16 +947,16 @@ on its report with `record_property`, xdist carries the report back to the contr
 `RENDER_DIGEST_FILE` names.
 
 A directory's line depends on its own files alone, so the four modules' lines together hold
-every directory, whichever shards the modules ran on. None writes the `total` line. On a pull
+every directory a deploy tag renders, whichever shards the modules ran on. None writes the
+`total` line, or a line for a shared kind, whose files depend on which tags the render names. On a pull
 request the SHA is a synthetic merge commit, so compare the lines from the push run on master.
 To check them on daniel-box, render that commit in full and diff its `digest` against the
 artifacts. Replace `<run>` with the push run's id, which `gh run list --branch master --event push
 --commit <sha>` prints.
 
 ```bash
-uv run python scripts/renderer/shadow_diff.py stubs --out /tmp/r1-stubs.yml
-uv run python scripts/renderer/homelab_render.py cluster --out /tmp/r1 \
-  --secret-stubs /tmp/r1-stubs.yml
+uv run python scripts/deploy_tools/promote.py published-tags | sed 's/^/--role /' \
+  | xargs uv run python scripts/renderer/homelab_render.py cluster --out /tmp/r1
 uv run python scripts/renderer/shadow_diff.py digest /tmp/r1 | grep -v '^total ' \
   | LC_ALL=C sort > /tmp/r1-box.txt
 gh run download <run> --pattern 'render-digests-*' --dir /tmp/r1-digests
@@ -1014,7 +965,8 @@ cat /tmp/r1-digests/*/render-digests.txt | sed 's/^[^:]*: //' \
 diff /tmp/r1-ci.txt /tmp/r1-box.txt
 ```
 
-The `diff` must print nothing, and both files must hold one line per directory.
+The `diff` must print only the lines of `cluster-vars`, `homelab-namespace` and `soak`, the
+shared kinds. `/tmp/r1-ci.txt` must hold one line per directory a deploy tag renders.
 
 ## What the render does not cover
 

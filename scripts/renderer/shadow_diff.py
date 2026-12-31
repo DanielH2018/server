@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
-"""Shadow-render tooling beside `homelab-render`: the stub file, a tree's digest, the round trip.
+"""Checks beside `homelab-render`: a tree's digest, two trees' difference, the round trip.
 
-Stub values are never secrets, so a stub render needs no age key.
-
-- `stubs` writes them as an extra-vars file: every secret key's stub and the
-  sentinel `homelab_secret_stubs: true`, and nothing else. No template reads a live fact, so
-  the file pins none. The file is a function of the git tree alone, so an agent, CI and the
-  operator write the same bytes for one commit. It reads only the secrets' NAMES
-  (`lib.secret_store.names`). Nothing is decrypted, and no value reaches the output.
 - `digest DIR` prints one sha256 line per directory under `DIR/cluster/`, then a `total` line.
   R1's determinism tests write the same lines in CI with `renderer_lib/shadow.py`'s
   functions.
@@ -35,8 +28,7 @@ Exit codes: 0 done, with no difference; 1 a round-trip difference or a failed pr
 --out, no flux on PATH, or a round trip
 whose render failed or holds no directory that substitutes; 64 a usage error.
 
-Run: uv run python scripts/renderer/shadow_diff.py stubs --out /tmp/r1-stubs.yml
-     uv run python scripts/renderer/shadow_diff.py digest RENDER_DIR
+Run: uv run python scripts/renderer/shadow_diff.py digest RENDER_DIR
      uv run python scripts/renderer/shadow_diff.py diff BASE_RENDER HEAD_RENDER
      uv run python scripts/renderer/shadow_diff.py fluxprobe --out /tmp/r2-probe
      uv run python scripts/renderer/shadow_diff.py roundtrip --out /tmp/r2-roundtrip \\
@@ -49,12 +41,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-
-import yaml
-
 from lib import secret_store
 from lib.cli_help import ArgumentParser
-from lib.repo_paths import SECRETS as SECRETS_DIR
 from lib.exit_codes import SHADOW_OK, SHADOW_REFUSED
 from renderer.renderer_lib.cluster import (
     RenderError,
@@ -72,44 +60,7 @@ from renderer.renderer_lib.roundtrip import (
 )
 from renderer.renderer_lib.shadow import TreeRefused, digest_lines
 from renderer.renderer_lib.tree_diff import diff_trees
-
-
-from renderer.template_filters.secret_stubs import homelab_secret_stub
-
-SENTINEL = "homelab_secret_stubs"
-
-_HEADER = (
-    "# Written by scripts/renderer/shadow_diff.py stubs. Stub values only, for a k8s dry run\n"
-    "# and homelab-render. Never pass it to a run that applies anything.\n"
-)
-
-
-def stub_vars(secrets_dir: Path = SECRETS_DIR) -> dict[str, object]:
-    """The extra vars of a stub run: every secret key's stub and the sentinel.
-
-    Raises:
-        ValueError: the sentinel shares a name with a secret key, so one value would silently
-            replace the other.
-    """
-    keys = secret_store.names(secrets_dir)
-    stubs: dict[str, object] = {key: homelab_secret_stub(key) for key in keys}
-    if SENTINEL in stubs:
-        raise ValueError(f"{SENTINEL} is both a secret key and the stub-run sentinel")
-    stubs[SENTINEL] = True
-    return stubs
-
-
-def stub_file_text(secrets_dir: Path = SECRETS_DIR) -> str:
-    """The stub file's bytes: a YAML mapping with sorted keys after a fixed header.
-
-    Args:
-        secrets_dir: The `secrets/` directory whose secret names the stubs are built from.
-    """
-    variables = stub_vars(secrets_dir)
-    body = yaml.safe_dump(
-        variables, sort_keys=True, default_flow_style=False, width=4096
-    )
-    return _HEADER + body
+from renderer.template_filters.secret_stubs import stub_vars
 
 
 def _refused(command: str, reason: str) -> int:
@@ -209,13 +160,9 @@ def _fluxprobe(out: Path, red_proof: bool) -> int:
 
 
 def build_parser() -> ArgumentParser:
-    """The subcommand parser; the five subcommands take unrelated arguments."""
+    """The subcommand parser; the four subcommands take unrelated arguments."""
     parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    stubs = commands.add_parser(
-        "stubs", help="write the stub extra-vars file for a shadow render"
-    )
-    stubs.add_argument("--out", type=Path, required=True, help="the file to write")
     dig = commands.add_parser(
         "digest", help="print a sha256 per directory under DIR/cluster/, then a total"
     )
@@ -290,11 +237,7 @@ def main(
     if args.command == "roundtrip":
         unguard = frozenset(args.unguard)
         return _roundtrip(args.out, args.roles, args.red_proof, unguard, render)
-    if args.command == "fluxprobe":
-        return _fluxprobe(args.out, args.red_proof)
-    args.out.write_text(stub_file_text())
-    print(f"shadow_diff: wrote {args.out}")
-    return SHADOW_OK
+    return _fluxprobe(args.out, args.red_proof)
 
 
 if __name__ == "__main__":

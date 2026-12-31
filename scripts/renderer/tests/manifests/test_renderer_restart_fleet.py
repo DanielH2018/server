@@ -51,8 +51,8 @@ def renders(tmp_path_factory) -> dict[str, Path]:
     root = tmp_path_factory.mktemp("restart-fleet")
     base, edited = root / "base", root / "edited"
     tags = ["observability", "pihole"]
-    assert homelab_render.cluster(base, tags, None) == RENDER_OK
-    assert homelab_render.cluster(edited, ["pihole"], None, render=_edited) == RENDER_OK
+    assert homelab_render.cluster(base, tags) == RENDER_OK
+    assert homelab_render.cluster(edited, ["pihole"], render=_edited) == RENDER_OK
     return {"base": base, "edited": edited}
 
 

@@ -90,7 +90,7 @@ def _sync(out) -> list[dict]:
 def flux_render(tmp_path_factory):
     """`homelab-render cluster --role flux` at the head, where `flux` is flux-owned."""
     out = tmp_path_factory.mktemp("flux") / "out"
-    assert homelab_render.cluster(out, ["flux"], None) == RENDER_OK
+    assert homelab_render.cluster(out, ["flux"]) == RENDER_OK
     return out
 
 
@@ -100,7 +100,7 @@ def published_render(tmp_path_factory):
     out = tmp_path_factory.mktemp("published") / "out"
     plumbing = set(NAMED_MEMBERS) & k8s_tags()
     roles = sorted({"traefik", "traefik-crds"} | plumbing)
-    assert homelab_render.cluster(out, roles, None) == RENDER_OK
+    assert homelab_render.cluster(out, roles) == RENDER_OK
     return out, plumbing
 
 

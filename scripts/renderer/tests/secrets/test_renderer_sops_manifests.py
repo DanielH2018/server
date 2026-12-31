@@ -134,7 +134,7 @@ def test_a_placeholder_render_with_a_wrong_entry_exits_1(tmp_path, capsys):
         )
 
     out = tmp_path / "out"
-    assert homelab_render.cluster(out, [ROLE], None, render) == 1
+    assert homelab_render.cluster(out, [ROLE], render) == 1
     assert "sops-manifest-entries: qbittorrent/secret.yaml" in capsys.readouterr().err
     assert not out.exists()
 

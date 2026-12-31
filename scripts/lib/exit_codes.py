@@ -514,8 +514,8 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
             RENDER_REFUSED,
             "RENDER_REFUSED",
             "the render was refused before anything was written.",
-            "Pass a fresh stubs file, name only renderable tags or packages that exist, "
-            "and render into an empty --out.",
+            "Name only renderable tags or packages that exist, and render into an empty "
+            "--out.",
         ),
         _c(RENDER_BAD_ARGS, "RENDER_BAD_ARGS", "the command line is wrong."),
     ),

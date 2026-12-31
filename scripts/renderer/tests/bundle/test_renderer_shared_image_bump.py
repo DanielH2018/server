@@ -12,7 +12,7 @@ from deploy_tools.changed_set import changed_set
 from lib.estate import REPO_INVENTORY, Inventory, shared_vars
 from renderer.renderer_lib.bundle import CLUSTER_DIR, digests
 from renderer.renderer_lib.cluster import render_tag
-from renderer.shadow_diff import stub_vars
+from renderer.template_filters.secret_stubs import stub_vars
 
 # game-stats runs k8s_python_image in its pod, headlamp in its verify Job alone, karma nowhere.
 RUN_IT = {"game-stats", "headlamp"}

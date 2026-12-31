@@ -72,7 +72,6 @@ def _render() -> tuple[tuple[str, str, dict], ...]:
         code = homelab_render.cluster(
             out,
             tags,
-            None,
             ordering=Ordering,
         )
         assert code == RENDER_OK, f"the Flux render of {tags} exited {code}"

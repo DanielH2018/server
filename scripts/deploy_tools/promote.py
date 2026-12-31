@@ -92,7 +92,7 @@ THE OTHER SUBCOMMANDS, each stated in its module's docstring:
   ci-verdict   prints a commit's CI verdict, for render's re-check of a dispatched sha.
   reset-check  the `reset_to_last_good` dispatch's read job (`reset.py`, D5.2b2).
 
-CHECK-BUNDLE. `check-bundle DIR` runs the publish census and the source, host and no-stub gates
+CHECK-BUNDLE. `check-bundle DIR` runs the publish census and the source and host gates
 before any push, and `published-tags` prints the render step's `--role` list. Both read the
 checkout alone (`bundle_census.py`, `bundle_gates.py`). `--against-prod`, which the render job
 passes, also runs the tag rule against the bundle at `prod`, and a failed pull is a refusal

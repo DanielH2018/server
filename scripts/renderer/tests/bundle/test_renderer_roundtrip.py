@@ -21,6 +21,7 @@ import pytest
 from lib import secret_store
 from lib.proc_testing import fake_bin
 from renderer import shadow_diff
+from renderer.template_filters.secret_stubs import stub_vars
 from renderer.renderer_lib.cluster import RenderedTag, render_tag
 from renderer.renderer_lib.flux_probe import RESOLVER_CORPUS, TYPES_FIXTURE_MANIFEST
 from renderer.renderer_lib.placeholders import (
@@ -320,7 +321,7 @@ def test_roundtrip_dropping_a_document_more_than_the_entries_is_flagged(
         tmp_path / "rt",
         ["vault-mcp"],
         secret_store.names(),
-        shadow_diff.stub_vars(),
+        stub_vars(),
         stub_render=two_documents,
     )
 

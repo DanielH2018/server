@@ -20,7 +20,7 @@ TAG = "pihole-exporter"
 def _exporter_checksum(tree, name: str) -> str | None:
     """The exporter Deployment's `checksum/restart`, rendered from `tree`'s secrets."""
     out = tree / name
-    code = homelab_render.cluster(out, [TAG], None, secrets_dir=tree / "secrets")
+    code = homelab_render.cluster(out, [TAG], secrets_dir=tree / "secrets")
     assert code == RENDER_OK
     found = {}
     paths = sorted((out / "cluster" / TAG).glob("*.yaml"))

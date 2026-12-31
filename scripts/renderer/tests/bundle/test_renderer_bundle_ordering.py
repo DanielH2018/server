@@ -45,7 +45,6 @@ def test_the_render_refuses_a_cycle_and_writes_nothing(tmp_path, capsys):
     code = homelab_render.cluster(
         out,
         tags,
-        None,
         ordering=lambda: Ordering(
             deps={"bento-pdf": ["littlelink"], "littlelink": ["bento-pdf"]}
         ),
@@ -109,7 +108,7 @@ def test_the_render_refuses_a_reserved_tag_and_writes_nothing(
 ):
     out = tmp_path / "out"
     out.mkdir()
-    assert homelab_render.cluster(out, [tag], None, kinds=kinds) == RENDER_REFUSED
+    assert homelab_render.cluster(out, [tag], kinds=kinds) == RENDER_REFUSED
     assert (
         "a name ending in -deferred, -snapshot, -prepull, -precheck or -verify"
         in capsys.readouterr().err

@@ -1,6 +1,6 @@
 """`task_inputs` reads a role's defaults and writes each build's context.
 
-A check on the real tree renders it with a fresh stub file.
+A check on the real tree renders it with a stub for each secret.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_task_inputs.py
 """
@@ -12,11 +12,10 @@ import jinja2
 import pytest
 
 from lib.repo_paths import K8S_ROLES
-from renderer import shadow_diff
 from renderer.builders import image_context
 from renderer.renderer_lib import cluster, derived, task_inputs
 from lib import secret_store
-from renderer.renderer_lib.context import load_stubs
+from renderer.template_filters.secret_stubs import stub_vars
 from renderer.renderer_lib.images import render_images
 from renderer.renderer_lib.placeholders import SENTINEL_PREFIX, sentinel
 
@@ -25,10 +24,8 @@ TAG_RE = re.compile(r"^sha-[0-9a-f]{12}$")
 
 
 @pytest.fixture(scope="module")
-def stubs(tmp_path_factory):
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    return load_stubs(path)
+def stubs():
+    return stub_vars()
 
 
 def _ctx(role: str, stubs: dict) -> dict:

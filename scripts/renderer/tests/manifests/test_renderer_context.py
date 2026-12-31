@@ -11,7 +11,7 @@ from lib.guard_jinja_env import template_env
 from lib.estate import Estate, Inventory
 from lib.render_guard import StrictChainableUndefined, load_yaml
 from lib.repo_paths import K8S_ROLES, K8S_SERVICES
-from renderer import shadow_diff
+from renderer.template_filters.secret_stubs import stub_vars
 from renderer.renderer_lib.context import template_context
 
 ROLE = K8S_ROLES / "littlelink"
@@ -19,7 +19,7 @@ ROLE = K8S_ROLES / "littlelink"
 
 @pytest.fixture(scope="module")
 def ctx():
-    return template_context(ROLE, shadow_diff.stub_vars())
+    return template_context(ROLE, stub_vars())
 
 
 def test_the_pi_client_ip_is_the_pis_own_server_ip(ctx):
@@ -39,7 +39,7 @@ def test_the_services_keep_the_files_order(tmp_path):
     services = tmp_path / "services.yml"
     services.write_text(yaml.safe_dump({"containers_list": reordered}))
     inventory = Inventory(services=services)
-    ctx = template_context(ROLE, shadow_diff.stub_vars(), inventory=inventory)
+    ctx = template_context(ROLE, stub_vars(), inventory=inventory)
 
     assert [e["name"] for e in ctx["services"]] == [e["name"] for e in reordered]
 
@@ -50,7 +50,7 @@ def test_a_value_naming_an_undefined_variable_is_flagged(tmp_path):
     estate.write_text(yaml.safe_dump(Estate().group_vars | added))
     k8s_vars = tmp_path / "none.yml"
     inventory = Inventory(estate_vars=estate, k8s_vars=k8s_vars)
-    ctx = template_context(ROLE, shadow_diff.stub_vars(), inventory=inventory)
+    ctx = template_context(ROLE, stub_vars(), inventory=inventory)
     for name in ("zz", "yy"):
         # Left undefined rather than resolved to STUB or None, so reading it stops a render.
         with pytest.raises(jinja2.UndefinedError, match=name):

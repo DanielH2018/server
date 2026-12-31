@@ -38,7 +38,6 @@ def _render(tmp_path, tag: str, upstream: list[str]):
     code = homelab_render.cluster(
         out,
         [tag],
-        None,
         ordering=lambda: Ordering(deps={tag: upstream} | {u: [] for u in upstream}),
     )
     assert code == RENDER_OK
@@ -75,7 +74,7 @@ def test_the_job_embeds_the_digest8_and_the_app_image_of_each_claim(rendered):
 
 def test_the_snapshot_directory_passes_the_job_census_and_check_bundle(rendered):
     assert problems(load(rendered)) == []
-    # `promote.py check-bundle`'s whole report: the census and the source, host and no-stub
+    # `promote.py check-bundle`'s whole report: the census and the source and host
     # gates, over a bundle holding the snapshot Job, its ClusterRole and its Roles.
     assert report(rendered, [TAG]) == OK
 

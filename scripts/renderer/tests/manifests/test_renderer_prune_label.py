@@ -17,7 +17,6 @@ from lib.tag_kinds import DEFERRED
 from renderer import homelab_render
 from renderer.renderer_lib.cluster import RenderedTag
 from renderer.renderer_lib.environment import RenderError
-from renderer.shadow_diff import stub_file_text
 from renderer.renderer_lib.prune_label import (
     EXEMPT_KINDS,
     PRUNE_DISABLED,
@@ -87,17 +86,12 @@ def test_every_directory_of_a_tag_is_labelled():
     assert _labels(a.kinds[DEFERRED]["ns.yaml"])[0][PRUNE_LABEL] == PRUNE_DISABLED
 
 
-@pytest.mark.parametrize("mode", ["placeholder", "stub"])
 def test_every_claim_and_namespace_of_a_live_flux_owned_render_carries_the_label(
-    tmp_path, mode
+    tmp_path,
 ):
-    stubs = None
-    if mode == "stub":
-        stubs = tmp_path / "stubs.yml"
-        stubs.write_text(stub_file_text())
     tags = ["observability", "sonarr"]
     out = tmp_path / "out"
-    code = homelab_render.cluster(out, tags, stubs)
+    code = homelab_render.cluster(out, tags)
     assert code == RENDER_OK
     exempt = {}
     for path in sorted((out / "cluster").glob("*/*.yaml")):

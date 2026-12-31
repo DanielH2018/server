@@ -49,7 +49,7 @@ ANNOTATION_BUDGET = ANNOTATION_CAP // 2
 def rendered(tmp_path_factory) -> dict[str, dict[str, str]]:
     """Each bridge's files, from one flux-owned render of both."""
     out = tmp_path_factory.mktemp("bridges") / "out"
-    assert homelab_render.cluster(out, list(MODULES), None) == RENDER_OK
+    assert homelab_render.cluster(out, list(MODULES)) == RENDER_OK
     files = {
         tag: {p.name: p.read_text() for p in (out / "cluster" / tag).glob("*.yaml")}
         for tag in MODULES

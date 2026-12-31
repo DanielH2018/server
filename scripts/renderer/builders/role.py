@@ -127,7 +127,7 @@ class TagFiles(NamedTuple):
         documents: The documents of each file the builder writes, deferred ones included,
             which `verify(ctx)` and `precheck(ctx)` read as `manifests_documents`. Each
             secret in them is Flux's `${key}`, so a Job name digested from them is the same
-            in the placeholder render, the stub render and every round-trip pass.
+            in the placeholder render and in a stub render.
     """
 
     files: dict[str, str]

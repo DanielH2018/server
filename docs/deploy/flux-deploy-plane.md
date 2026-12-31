@@ -1442,9 +1442,8 @@ Flux-owned*). The publish floor fails `published-tags` and `check-bundle` when t
 publishes no `coredns`, `longhorn`, `metallb` or `traefik`, so an empty or shrunken list
 publishes nothing (`scripts/deploy_tools/bundle_census.py:PUBLISH_FLOOR`).
 
-The build step passes each published tag to the renderer with `--role` and no
-`--secret-stubs`. No `--secret-stubs` is what selects placeholder mode, the only mode that
-publishes (`docs/deploy/homelab-render.md`, *Placeholder mode*). With no published tag the step runs
+The build step passes each published tag to the renderer with `--role`. The renderer writes
+each secret as a placeholder (`docs/deploy/homelab-render.md`, *Placeholder mode*). With no published tag the step runs
 `homelab_render.py cluster` with `--shared-only --all-images` instead, because `cluster`
 without `--role` renders every tag. That bundle holds the shared kinds and a root listing them,
 and no tag. Both branches pass `--all-images`, so the bundle's `images/digests.json` records every built image.
@@ -1620,8 +1619,6 @@ flux-owned tag, and Kubernetes rolls the pod when the value moves.
   the revision that carries its new ciphertext.
 - **Secrets are hashed in placeholder form,** so the annotation exposes no plaintext. A
   Secret that ships whole contributes the digest of each secret in it, never the ciphertext.
-- **A stub render stamps the same value.** It hashes the placeholder-form documents too,
-  never its own stub output.
 - **A workload that names no ConfigMap or Secret gets no annotation.** bento-pdf's is one.
 - **The render refuses** a `NO_RESTART` name that is no rendered Deployment, DaemonSet or
   StatefulSet, and a secret that has no file. Either would leave a workload
@@ -1796,7 +1793,7 @@ request against the base render, so a PR usually fails before it merges.
 
 ### The publish gates
 
-`check-bundle` runs three gates beside the census, in
+`check-bundle` runs two gates beside the census, in
 `scripts/deploy_tools/bundle_gates.py`. Each refusal prints one line that opens with the
 gate's name.
 
@@ -1814,8 +1811,6 @@ gate's name.
   `estate/vars.yml` defines. A `${domain}`, a `stub-domain` and a
   hand-written host each fail. While bento-pdf is published, its `.local.` route is the
   gate's named member, and the gate fails when that route holds no matching Host rule.
-- **no-stub**: no file in the bundle holds a stub value, `stub-<key>` for a secret's name.
-  The gate decodes each Secret's `data` before it searches.
 
 ### The Job census
 

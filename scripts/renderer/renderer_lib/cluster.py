@@ -397,7 +397,7 @@ def attach_vendored(
         key_sets: A placeholder render's key set per directory. When passed, a tag whose
             own directory holds a placeholder and whose role vendors files is refused, so
             that directory never substitutes and no `${` in upstream bytes reaches Flux's
-            substitution (C1 *Vendored files*). A stub render passes none.
+            substitution (C1 *Vendored files*). The round trip's stub side passes none.
         roles: The role tree the vendored files are read from.
 
     Raises:
