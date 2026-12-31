@@ -1,24 +1,19 @@
 #!/usr/bin/env python3
-"""The subprocess harness the reap-orphan entry-point suites share.
+"""The subprocess harness the reaper's entry-point suites share.
 
 Not a test module — a helper the entry-point suites import. It puts a stub `k3s` on PATH in place of
 the real binary and runs `longhorn_reap.py` from scripts/backup/ against fixture JSON while
 recording every `kubectl delete` argv the stub receives.
 
 The entry point runs as a bare subprocess, not an import, because that is how an operator runs
-it (`uv run python scripts/backup/longhorn_reap.py backups`). A subprocess does not inherit
+it (`uv run python scripts/backup/longhorn_reap.py`). A subprocess does not inherit
 pytest's pythonpath, so the installed import root makes `backup.longhorn_reap_lib` importable
 and `lib.host_modules` makes `host_lib` (hosts/lib/) importable.
 
-`BACKUPS_ENTRY` and `SNAPSHOTS_ENTRY` are `(entry point, subcommand)` pairs: `_run` puts the
-subcommand ahead of the test's own arguments, so a suite names the reaper once rather than in
-every argv.
-
 Consumers: `test_longhorn_reap_entrypoints.py`, `test_longhorn_reap_backups_cli.py`,
-`test_longhorn_reap_backups_modes_cli.py`, `test_longhorn_reap_snapshots_cli.py`. The
-`_backup` and `_snapshot` builders, and `_lh_volume` (the `_volume` dict parsed as the reapers
-parse it), are also the only copies the in-process suites use: `test_longhorn_reap_logic.py`,
-`test_longhorn_reap_properties.py` and `test_longhorn_reap_selectors.py`.
+`test_longhorn_reap_backups_modes_cli.py`. The `_backup` builder is also the only copy the
+in-process suites use: `test_longhorn_reap_logic.py`, `test_longhorn_reap_properties.py` and
+`test_longhorn_reap_selectors.py`.
 """
 
 import json
@@ -27,13 +22,10 @@ import pathlib
 import subprocess
 import sys
 
-from lib.longhorn_lib.longhorn_objects import LonghornVolume
 from lib.proc_testing import fake_bin, path_with
 
 BACKUP_DIR = pathlib.Path(__file__).resolve().parents[1]
 REAP_ENTRY = BACKUP_DIR / "longhorn_reap.py"
-BACKUPS_ENTRY = (REAP_ENTRY, "backups")
-SNAPSHOTS_ENTRY = (REAP_ENTRY, "snapshots")
 
 _STUB_KUBECTL = """#!/usr/bin/env python3
 import json, os, sys
@@ -75,11 +67,6 @@ def _volume(name, group=None, state="attached"):
     return {"metadata": {"name": name, "labels": labels}, "status": {"state": state}}
 
 
-def _lh_volume(name, group=None, state="attached"):
-    """`_volume` parsed, as each reaper parses its volume list before classifying."""
-    return LonghornVolume.from_item(_volume(name, group, state))
-
-
 def _recurringjob(name, *groups):
     return {"metadata": {"name": name}, "spec": {"groups": list(groups)}}
 
@@ -113,17 +100,7 @@ def _backup(name, vol, created, job, state="Completed", pvc=None):
     }
 
 
-def _snapshot(name, vol, created, job=None, removed=None):
-    status = {"creationTime": created}
-    if job is not None:
-        status["labels"] = {"RecurringJob": job}
-    if removed is not None:
-        status["markRemoved"] = removed
-    return {"metadata": {"name": name}, "spec": {"volume": vol}, "status": status}
-
-
 def _run(
-    entry,
     args,
     fixtures,
     tmp_path,
@@ -155,9 +132,8 @@ def _run(
     else:
         env["LONGHORN_REAP_ADMIN_KUBECONFIG"] = str(tmp_path / "no-such-admin.yaml")
 
-    script, subcommand = entry
     proc = subprocess.run(
-        [sys.executable, str(script), subcommand, *args],
+        [sys.executable, str(REAP_ENTRY), *args],
         env=env,
         capture_output=True,
         text=True,

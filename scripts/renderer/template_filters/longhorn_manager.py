@@ -2,15 +2,11 @@
 
 A process in a node's host netns reaches the Longhorn HTTP API only through that node's own
 longhorn-manager pod; the `longhorn-backend` ClusterIP load-balances across nodes and fails
-whenever it picks the other one. Two callers resolve the local pod: `scripts/backup/
-volume_revert.py` (attach, revert, detach) and the snapshot reaper (`scripts/backup/
-longhorn_reap.py snapshots`). The rule is written once here (#3736), and both call this
-function.
+whenever it picks the other one. `scripts/backup/volume_revert.py` resolves the local pod here
+to attach, revert and detach.
 
 The rule: on this node, phase `Running`, and every container ready. A pod reporting no
 `containerStatuses` is NOT ready, because its containers have not started.
-
-Both callers and the tests import this one function.
 """
 
 

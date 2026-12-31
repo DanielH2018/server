@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Longhorn Backup CRs as records, and the backup group and target names, defined once.
 
-WHY ONE READER. The backup-health cron, the two reapers and probe.py each fetched
+WHY ONE READER. The backup-health cron, the reaper and probe.py each fetched
 `backups.longhorn.io` and pulled the same `.status` fields out by hand, through `-o json` in
 some and pipe- or space-delimited jsonpath in others. The health cron alone fetched the list
 four times a run. `from_items` is that parsing done once, over the one `-o json` body every
