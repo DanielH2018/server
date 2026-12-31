@@ -48,70 +48,16 @@ def render_longhorn_tiers(d: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_autodeploy_coverage(
-    eligible: list[str], denied: list[str], not_declaring: list[str]
-) -> str:
-    """Renders the fragment of each k8s role's Renovate automerge stance.
-
-    Args:
-        eligible: role names declaring `k8s_autodeploy: true`.
-        denied: role names declaring `k8s_autodeploy: false` — the denylist.
-        not_declaring: role names declaring no stance.
-    """
-    lines = [
-        "| Renovate automerge stance | Roles |",
-        "|---|---|",
-        f"| Eligible | {len(eligible)} |",
-        f"| Denied | {len(denied)} |",
-        f"| Not declaring | {len(not_declaring)} |",
-        "",
-        f"Denylisted (`k8s_autodeploy: false`): {_code_list(denied)}.",
-    ]
-    return "\n".join(lines) + "\n"
-
-
-def render_etcd_offbox_retention(retention: int) -> str:
-    """Renders the off-box etcd snapshot retain count.
-
-    Args:
-        retention: `etcd-snapshot-retention` in the k3s-server component's
-            `k3s_server_config`, which k3s applies to the S3 copies too.
-    """
-    return (
-        f"{retention} off-box etcd snapshots are retained on R2 "
-        "(`etcd-snapshot-retention` in `k3s_server_config`).\n"
-    )
-
-
-def render_traefik_ports(http_port: int, https_port: int) -> str:
-    """Renders Traefik's pod-level ports, as opposed to the Service's 80/443.
-
-    Args:
-        http_port: `traefik_k8s_http_port`, the container's HTTP containerPort.
-        https_port: `traefik_k8s_https_port`, the container's HTTPS containerPort.
-    """
-    return (
-        f"Traefik's containerPorts are `{http_port}` (`traefik_k8s_http_port`) and "
-        f"`{https_port}` (`traefik_k8s_https_port`) — a NetworkPolicy naming the Service's "
-        f"80/443 admits nothing.\n"
-    )
-
-
-def render_secret_tiers(
-    tier_days: Mapping[str, int | None], counts: dict[str, int]
-) -> str:
+def render_secret_tiers(tier_days: Mapping[str, int | None]) -> str:
     """Renders the secret-rotation tier table fragment.
 
     Args:
         tier_days: tier name to rotation cadence in days, or None for no cadence.
-        counts: tier name to registered secret count.
     """
-    lines = ["| Tier | Cadence | Registered |", "|---|---|---|"]
+    lines = ["| Tier | Cadence |", "|---|---|"]
     for tier, days in tier_days.items():
         cadence = f"{days} d" if days is not None else "—"
-        lines.append(f"| `{tier}` | {cadence} | {counts.get(tier, 0)} |")
-    total = sum(counts.values())
-    lines += ["", f"{total} secrets are registered."]
+        lines.append(f"| `{tier}` | {cadence} |")
     return "\n".join(lines) + "\n"
 
 

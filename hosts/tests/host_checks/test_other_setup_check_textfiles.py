@@ -17,12 +17,12 @@ Run: uv run pytest hosts/tests/host_checks/test_other_setup_check_textfiles.py
 import re
 import shlex
 
+import _host_packages
 import pytest
 from _helpers import REPO
 from _setup_render import render_component_text
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, path_with, run, write_exec
-from renderer.renderer_lib import host as host_mode
 
 CHECK_LIB = (
     REPO / "hosts" / "components" / "check-lib" / "files" / "homelab-check-lib.sh"
@@ -157,7 +157,7 @@ def _run_list_only_verdict(tmp_path, exit_code, exit_status):
     ExecStart='s `-` makes SERVICE_RESULT read success whatever the drill did. Returns (exit
     code, the textfile directory).
     """
-    unit = host_mode.render_host("daniel-box").files[LIST_ONLY_UNIT][0].decode()
+    unit = _host_packages.package("daniel-box").files[LIST_ONLY_UNIT][0].decode()
     assert "\nExecStart=-/bin/sh -c '/usr/lib/homelab/etcd-restore-drill " in unit
     [line] = [raw for raw in unit.splitlines() if raw.startswith("ExecStopPost=")]
     argv = shlex.split(

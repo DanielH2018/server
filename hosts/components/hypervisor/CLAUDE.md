@@ -95,7 +95,7 @@ against stub dials — one test per verdict.
 ## Autonomous-role contract (the monthly drill creates and destroys a guest)
 
 One timer here changes state: `homelab-etcd-restore-drill.timer`, the monthly root job that runs
-the FULL etcd restore drill (long form `docs/recovery/k3s-etcd-restore.md`) in the
+the FULL etcd restore drill (`docs/recovery/k3s-etcd-restore.md` says what it proves) in the
 guests this host builds. `etcd-drill-prepare` prepares the drill guest, `etcd-drill`, whose
 seed the agent guest `etcd-drill-agent` shares. Both are **transient, never defined**, so no
 restored etcd database, token copy or R2 credential outlives a run. Their host key is pinned,

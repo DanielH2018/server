@@ -35,7 +35,6 @@ from docs.catalog_lib.route_facts import (
 from lib.cli_help import ArgumentParser
 from lib.container_entry import gated
 from lib.estate import REPO_INVENTORY, Estate, Inventory
-from lib.inventory_lists import K8S_HOST
 from lib.repo_paths import K8S_ROLES
 
 _ALWAYS = "rate-limit"
@@ -46,7 +45,6 @@ def build_rows(
 ) -> list[dict[str, str]]:
     """One row per k8s service in `inventory` that declares a route."""
     estate = Estate(inventory)
-    host = K8S_HOST
     rows = []
     for entry in estate.services:
         name = str(entry["name"])
@@ -70,7 +68,6 @@ def build_rows(
         rows.append(
             {
                 "name": name,
-                "host": host,
                 "reach": "LAN only" if reach == LAN else "LAN + public",
                 "route": route_cell(label, reach, page=has_page(role_dir, entry)),
                 "middlewares": ", ".join(middlewares),
@@ -113,11 +110,11 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
         "the Cloudflare wildcard resolves any name.\n"
     )
 
-    parts.append("| Service | Host | Route | Reachable from | Middlewares |")
-    parts.append("|---|---|---|---|---|")
+    parts.append("| Service | Route | Reachable from | Middlewares |")
+    parts.append("|---|---|---|---|")
     for row in sorted(rows, key=lambda r: r["name"]):
         parts.append(
-            f"| {row['name']} | {row['host']} | {linkify_fqdns(row['route'])} | "
+            f"| {row['name']} | {linkify_fqdns(row['route'])} | "
             f"{row['reach']} | {row['middlewares']} |"
         )
 

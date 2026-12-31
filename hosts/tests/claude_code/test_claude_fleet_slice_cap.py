@@ -22,6 +22,7 @@ Run: uv run pytest hosts/tests/claude_code/test_claude_fleet_slice_cap.py
 
 import re
 
+import _host_packages
 import pytest
 from _setup_render import CLAUDE_CODE, render_component_text
 from lib.estate import host_vars
@@ -119,10 +120,9 @@ def test_the_soft_bound_sits_under_the_hard_one(defaults: dict[str, object]) -> 
     ("host", "limit"), [("daniel-box", "14G"), ("daniel-server", "infinity")]
 )
 def test_only_daniel_box_has_a_hard_limit(host: str, limit: str) -> None:
-    from renderer.renderer_lib import host as host_mode
 
     drop_in = "/usr/lib/systemd/system/user.slice.d/homelab-claude-fleet-caps.conf"
-    text = host_mode.render_host(host).files[drop_in][0].decode()
+    text = _host_packages.package(host).files[drop_in][0].decode()
     assert re.findall(r"^MemoryMax=(.*)$", text, re.M) == [limit]
 
 
@@ -193,9 +193,7 @@ def test_each_fleet_uids_user_manager_gets_the_oom_drop_in_and_no_restart(
     """
     import json
 
-    from renderer.renderer_lib import host as host_mode
-
-    files = host_mode.render_host(host).files
+    files = _host_packages.package(host).files
     uids = (1000, 900)
     for uid in uids:
         drop_in = user_manager_drop_in(uid)
@@ -212,9 +210,8 @@ def operator_zshenv(host: str) -> str:
 
     zsh reads zshenv for `ssh host cmd` and for the desktop app, and zprofile only for a login.
     """
-    from renderer.renderer_lib import host as host_mode
 
-    package = host_mode.render_host(host)
+    package = _host_packages.package(host)
     (edit,) = [
         e
         for e in package.lines

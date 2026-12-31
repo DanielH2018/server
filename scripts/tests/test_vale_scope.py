@@ -117,7 +117,7 @@ def test_the_hook_regex_matches_the_documents_on_disk():
 FRAGMENTS = REPO / "docs" / "assets" / "generated" / "fragments"
 # Named members, so a move of the fragment directory fails here instead of globbing nothing.
 KNOWN_FRAGMENTS = frozenset(
-    {"traefik-ports.md", "secret-tiers.md", "longhorn-tiers.md"}
+    {"lan-addresses.md", "secret-tiers.md", "longhorn-tiers.md"}
 )
 
 

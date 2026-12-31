@@ -8,7 +8,6 @@ from docs.doc_values_lib.readers import (
     cardinal,
     constant,
     count,
-    dependents,
     key,
     match,
     metrics_port,
@@ -112,11 +111,6 @@ VALUES = rows(
                 metrics_port("nut-exporter"),
             ),
             (
-                _role("media-volume", "CLAUDE.md"),
-                r"the volume (\w+) media-stack roles mount",
-                dependents("media-volume"),
-            ),
-            (
                 _role("docs", "CLAUDE.md"),
                 r"curl -s http://<clusterIP>:(\d+)/",
                 service_port("docs"),
@@ -132,27 +126,10 @@ VALUES = rows(
                 metrics_port("game-stats"),
             ),
         ],
-        _role("pihole", "builder.py"): [
-            (
-                _role("pihole", "CLAUDE.md"),
-                r"endpoint for (\d+)s, so Flux",
-                match(r'"GUARD_WAIT_SECONDS", "value": "(\d+)"'),
-            ),
-            (
-                _role("pihole", "CLAUDE.md"),
-                r"inside the (\d+)s wait",
-                match(r'"GUARD_WAIT_SECONDS", "value": "(\d+)"'),
-            ),
-        ],
         _PIHOLE_NETPOL: [
             (
                 _role("pihole-exporter", "CLAUDE.md"),
                 r"builder\.py:pihole`, on port (\d+)",
-                match(_ADMIN_UI_PORT),
-            ),
-            (
-                _role("pihole", "CLAUDE.md"),
-                r"`app: pihole-gravity`, on\s+port (\d+)\.",
                 match(_ADMIN_UI_PORT),
             ),
         ],

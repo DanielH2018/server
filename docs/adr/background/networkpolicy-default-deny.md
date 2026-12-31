@@ -3,7 +3,8 @@
 Every pod in the `homelab` and `observability` namespaces refuses incoming connections unless a
 NetworkPolicy admits the caller. One baseline policy per namespace admits the callers that reach
 almost everything: Traefik, Prometheus and the nodes. A workload with other callers has its own
-allow list on top. The rules cover incoming traffic only, so they restrict no outgoing call.
+allow list on top. The baseline covers incoming
+traffic only, and some apps also have an [outgoing rule](#outgoing-rules).
 
 `k8s/roles/netpol-baseline/CLAUDE.md` holds the rules for editing the role, and says where a
 per-workload policy lives. [Lessons from Fencing the Pods](networkpolicy-slice-answers.md) holds the
@@ -16,6 +17,16 @@ pods it selects. Traefik, Authelia and CrowdSec check traffic that arrives from 
 nothing between pods. Without the baseline, a compromised workload could dial Pi-hole, mosquitto,
 Longhorn's API or any app's port directly.
 
+## Outgoing rules
+
+An outgoing rule limits what one app can dial. It admits DNS, the targets it names and, for most
+apps, the internet. `scripts/renderer/builders/edge.py:egress` writes it, and
+`tests/k8s/edge/test_app_egress.py` lists the apps that have one, with each app's targets.
+
+- **A missing target shows as a timeout** in the app, not as a refusal.
+- **A rule names pods and pod ports**, never a Service or its port, because kube-router matches a
+  packet after it has translated the Service address.
+
 ## Who gets in
 
 | Namespace | The baseline admits |
@@ -26,23 +37,18 @@ Longhorn's API or any app's port directly.
 - **Other callers** of a `homelab` workload come from `netpol_from` on its `k8s/services.yml` entry,
   or from a function in `k8s/roles/netpol-baseline/builder.py`. Policies add up, so a caller needs
   only one of them.
-- **Some ports stay open to every source**, because their callers cannot be listed: Traefik's
-  redirect port, Pi-hole's DNS, the media, game and VPN ports. Traefik's HTTPS port
-  admits only Cloudflare's ranges, the LAN, the VPN clients and the pod network. Its `:8080` admits
-  only Prometheus.
+- **Some ports stay open to every source**, because their callers cannot be listed: Pi-hole's DNS,
+  the media, game and VPN ports. Traefik's HTTP redirect and HTTPS ports admit only Cloudflare's
+  ranges, the LAN, the VPN clients and the pod network. Its `:8080` admits only Prometheus.
 - **The observability intra-namespace peer is sound only while one role renders into the
   namespace.** A second role's pods would reach every fenced pod there with no policy change.
   `tests/k8s/rendered_properties/test_rendered_properties.py` enforces that.
 
-The nodes' `cni0` bridge addresses (`k3s_cni0_gateways`), checked with
-`ip -4 -o addr show cni0` on each node:
+`k3s_cni0_gateways` in `k8s/vars.yml` lists the nodes' `cni0` bridge addresses, and
+`ip -4 -o addr show cni0` on a node shows its own.
 
---8<-- "assets/generated/fragments/cluster-addresses.md"
-
-The LoadBalancer Services, read from the role templates. Each is `externalTrafficPolicy: Local`, so
-an outside client keeps its own address:
-
---8<-- "assets/generated/fragments/loadbalancer-services.md"
+Each LoadBalancer Service is `externalTrafficPolicy: Local`, so an outside client keeps its own
+address. `kubectl get services -A` shows which Services have that type.
 
 ## Which pods are fenced
 

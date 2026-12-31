@@ -11,9 +11,9 @@ Run: uv run pytest tests/services/alertmanager/test_alertmanager_reboot_mute.py
 
 import re
 
+import _host_packages
 import pytest
 from _reboot_mute import WEEKDAYS, kernel_window_minutes, mute_minutes, window_minutes
-from renderer.renderer_lib import host as host_mode
 from test_alertmanager_routing import reached, route_tree
 
 DAYS = {day[:3].capitalize(): day for day in WEEKDAYS}
@@ -72,7 +72,7 @@ def test_the_pi_kernel_install_starts_when_its_mute_opens():
     """The timer and the mute read one variable, so the install never starts unmuted."""
     # fact: k8s/roles/observability/CLAUDE.md#The weekly reboot mutes every page but the Watchdog and a rule that carries `mute: "false"`, and the Pi has an earlier mute
     timer = (
-        host_mode.render_host("daniel-pi0")
+        _host_packages.package("daniel-pi0")
         .files["/usr/lib/systemd/system/homelab-kernel-upgrade.timer"][0]
         .decode()
     )

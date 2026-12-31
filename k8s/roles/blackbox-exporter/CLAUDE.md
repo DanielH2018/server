@@ -3,11 +3,10 @@
 `prom/blackbox-exporter` on `:9115`, in the `homelab` namespace. It probes a URL when
 Prometheus asks it to on `/probe`. Prometheus
 scrapes it through observability's `blackbox-ingress` job, one target per routed entry, and the
-`ingress-probes` rule group alerts on the result. See repo-root `CLAUDE.md` for shared
-conventions.
+`ingress-probes` rule group alerts on the result.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=blackbox-exporter` gates the rollout
 - **Image:** `prom/blackbox-exporter` (`blackbox_exporter_k8s_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
@@ -33,8 +32,6 @@ conventions.
   behind this role's readiness. The
   entry sits above `netpol-baseline` in `containers_list` only because that role must stay
   last.
-- The Kustomization's `wait` replaces the rollout gate, and the restart checksum the renderer
-  stamps on the Deployment replaces the shared restart.
 - **Renovate does not automerge its image bumps** (`k8s_autodeploy: false`), because this role
   is the ingress pager. `/-/healthy` proves the process answers, not that a module still probes correctly.
   The PR is reviewed and merged by hand, and `promote` applies it after the merge.

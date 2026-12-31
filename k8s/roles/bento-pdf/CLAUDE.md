@@ -1,11 +1,10 @@
 # bento-pdf — browser-based PDF toolkit
 
 BentoPDF, a stateless client-side PDF editor
-(`k8s/roles/bento-pdf/defaults/main.yml:k8s_autodeploy_reason`). See repo-root `CLAUDE.md` for shared
-conventions.
+(`k8s/roles/bento-pdf/defaults/main.yml:k8s_autodeploy_reason`).
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=bento-pdf` gates the rollout
 - **Image:** `ghcr.io/alam00000/bentopdf-simple` (`bento_pdf_k8s_image`)
 - **Route:** `bento-pdf.local.<domain>` (LAN only), Authelia one_factor

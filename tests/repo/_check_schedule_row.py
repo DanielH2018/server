@@ -88,7 +88,7 @@ A_CHECKS_SCHEDULE_LIVES_IN_ITS_ENTRY = Census(
         # A timer that runs no listed check keeps its schedule in its file.
         Subject(
             "hosts/components/builder/units/homelab-builder.timer",
-            "OnUnitActiveSec=2min\n",
+            "OnUnitActiveSec=1min\n",
         ),
     ),
     must_find=frozenset(

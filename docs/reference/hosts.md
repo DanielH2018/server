@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/hosts.py
-generated_at: 2026-12-26 23:28 UTC
-generated_sha: b8aa4d86c
+generated_at: 2026-12-31 01:27 UTC
+generated_sha: ce19b0b5e4
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: b8aa4d86c
 
 # All Hosts
 
-4 host(s) in `hosts/`.
+4 host(s) in `hosts/`. The Node column of [All Services](services.md) says what runs on each node.
 
 
 ## daniel-box
@@ -22,18 +22,16 @@ k3s server / control-plane node. The host-package builder, the docs build, landi
 | Fact | Value |
 |---|---|
 | LAN address | `10.0.0.215` |
-| Host package | `homelab-daniel-box` (51 components) |
-| Services declared | 75 |
+| Host package | `homelab-daniel-box` (52 components) |
 
-## daniel-pi
+## daniel-pi0
 
 Raspberry Pi. Runs no containers: the backup WireGuard VPN, the power-wake timer and the edge probe are host services.
 
 | Fact | Value |
 |---|---|
 | LAN address | `10.0.0.139` |
-| Host package | `homelab-daniel-pi` (20 components) |
-| Services declared | 0 |
+| Host package | `homelab-daniel-pi0` (21 components) |
 
 ## daniel-pi5
 
@@ -42,8 +40,7 @@ k3s agent node, a Raspberry Pi 5 on an SD card. It is tainted, so only a workloa
 | Fact | Value |
 |---|---|
 | LAN address | `10.0.0.131` |
-| Host package | `homelab-daniel-pi5` (17 components) |
-| Services declared | 0 |
+| Host package | `homelab-daniel-pi5` (19 components) |
 
 ## daniel-server
 
@@ -52,5 +49,4 @@ k3s agent node. LVM storage and the UPS hardware behind the NUT shutdown chain.
 | Fact | Value |
 |---|---|
 | LAN address | `10.0.0.161` |
-| Host package | `homelab-daniel-server` (37 components) |
-| Services declared | 0 |
+| Host package | `homelab-daniel-server` (38 components) |

@@ -93,7 +93,7 @@ on:
         type: boolean
         default: false
       sha:
-        description: "The 40-hex master commit to publish and promote from, instead of master's tip. It must descend from origin/master and have green CI."
+        description: "The 40-hex master commit to publish, instead of master's tip. It must be on origin/master and have green CI. decide still promotes the newest eligible commit."
         required: false
         type: string
         default: ""

@@ -11,6 +11,8 @@ import datetime as dt
 import json
 import re
 
+import _host_packages
+from _host_packages import text
 import pytest
 from test_pi_firewall_and_maintenance import _reboot, slot_check, slot_of
 
@@ -60,7 +62,7 @@ def hostname(request) -> str:
 
 @pytest.fixture(scope="module")
 def package(hostname) -> host_mode.Package:
-    return host_mode.render_host(hostname)
+    return _host_packages.package(hostname)
 
 
 @pytest.fixture(scope="module")
@@ -71,10 +73,6 @@ def manifest(package) -> dict:
 @pytest.fixture(scope="module")
 def context(hostname) -> dict:
     return render_context(None, hostname, inventory=REPO_INVENTORY)
-
-
-def _text(package: host_mode.Package, dst: str) -> str:
-    return package.files[dst][0].decode()
 
 
 def test_the_hosts_are_every_host_with_a_package():
@@ -99,7 +97,7 @@ def test_the_apt_file_appends_every_origin_pattern_including_github_cli(
     # The `::` form appends, so a `{ ... }` block or Allowed-Origins here would drop -security.
     appended = re.findall(
         r'^Unattended-Upgrade::Origins-Pattern:: "(.*)";$',
-        _text(package, APT_LOCAL),
+        text(package, APT_LOCAL),
         re.M,
     )
     assert appended == patterns
@@ -121,14 +119,14 @@ def test_the_scans_source_the_check_library_and_load_no_credential(hostname, pac
         if hostname in TIMER_HOSTS[f"homelab-{scan}-check.timer"]
     ]
     for scan in scans:
-        script = _text(package, f"/usr/lib/homelab/{scan}-check")
+        script = text(package, f"/usr/lib/homelab/{scan}-check")
         assert "source /usr/lib/homelab/homelab-check-lib.sh ||" in script
         assert "CREDENTIALS_DIRECTORY" not in script
-        unit = _text(package, f"{UNITS}/homelab-{scan}-check.service")
+        unit = text(package, f"{UNITS}/homelab-{scan}-check.service")
         assert "LoadCredential" not in unit and "homelab-secrets" not in unit
     assert "healthchecks_ping_key" in package.credentials
     root = ALLOW_SSH_ROOT_USER[hostname]
-    assert f"\nALLOW_SSH_ROOT_USER={root}\n" in _text(
+    assert f"\nALLOW_SSH_ROOT_USER={root}\n" in text(
         package, "/etc/rkhunter.conf.local"
     )
 
@@ -195,9 +193,9 @@ def test_a_clock_that_cannot_be_read_fails_the_weekly_reboot(package, tmp_path):
 @pytest.mark.parametrize("job", sorted(SLOT_CHECKED))
 def test_a_clock_correction_starts_no_firmware_or_kernel_write(job, tmp_path):
     """The timer's start is refused outside the slot; a hand start names no timer and runs."""
-    package = host_mode.render_host(SLOT_CHECKED[job])
+    package = _host_packages.package(SLOT_CHECKED[job])
     timer = f"{job}.timer"
-    unit = _text(package, f"{UNITS}/{job}.service")
+    unit = text(package, f"{UNITS}/{job}.service")
     assert "\nExecCondition=/usr/lib/homelab/timer_slot.py $TRIGGER_UNIT\n" in unit
     slot = slot_of(package, timer)
 
@@ -216,7 +214,7 @@ def test_a_clock_correction_starts_no_firmware_or_kernel_write(job, tmp_path):
 def test_every_host_holds_an_unwanted_unit_stopped_by_a_false_condition(
     package, manifest, unit
 ):
-    dropin = _text(package, f"{UNITS}/{unit}.d/50-homelab.conf")
+    dropin = text(package, f"{UNITS}/{unit}.d/50-homelab.conf")
     assert dropin.endswith("ConditionPathExists=!/\n")
     # No policy, so reconcile restarts the unit when the drop-in lands: the stop runs without a
     # reboot and the condition skips the start.

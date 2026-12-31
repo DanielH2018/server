@@ -1,4 +1,11 @@
-# Valheim Mods
+# Valheim
+
+1. To start the server, open the Deploy page (<span class="fqdn" data-host="deploy.local">deploy.local.&lt;domain&gt;</span>), *Game servers*, and press
+   *Start*.
+1. Wait until it reads `running`. After a long pause the server updates itself first, which can take
+   15 minutes.
+1. In the game, join `valheim.<domain>` on port 2456. The password is the secret `valheim_server_pass`.
+1. Press *Stop* when you are done.
 
 The Valheim server runs with BepInEx mods. The plugins are built into a small image of their own,
 and an init container copies them into the server at each start. A Ready pod proves nothing about

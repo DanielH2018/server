@@ -1,6 +1,5 @@
 # home-assistant — platform, auth and storage
 
-Split out of the role's `CLAUDE.md` on 2026-08-15; the content is unchanged.
 How HA itself is configured, authenticated and persisted — as opposed to what the
 automations do.
 
@@ -25,8 +24,8 @@ automations do.
     bans an INTERNAL ip. On 2026-08-23 five ad-hoc `curl` calls from daniel-box banned
     `10.42.0.1`, the node's pod-network gateway — which is also where kubelet probes come from —
     and HA then 403'd its own probes into a crash loop. The probes are immune now (they exec curl
-    to `127.0.0.1`; see `k8s/roles/home-assistant/builder.py:deployment`), and the `HomeAssistantBannedAnAddress` log rule pages a ban
-    so it is visible rather than silent. Note the counter has no decay: those five failures
+    to `127.0.0.1`; see `k8s/roles/home-assistant/builder.py:deployment`), and the `HomeAssistantBannedAnAddress` log rule warns on
+    Discord about a ban, so it is visible. Note the counter has no decay: those five failures
     accumulated over 21 minutes.
   - **TOTP/MFA: enrolled (2026-06-18).** This route is internet-facing (Cloudflare-proxied
     `home-assistant.<domain>`), so MFA is the compensating control for Authelia-off; `ip_ban` is
@@ -92,7 +91,7 @@ automations do.
   whole config. HA stores it as `pending`, restarts, and reverts to `stable` after 5 minutes
   unless `http/config/promote` confirms it. When `cloudflare_ips` changes, update this list
   the same way. monitor-bridge's `ha_trusted_proxies` row reads the `stable` slot every cycle
-  and pages `HomeAssistantTrustedProxiesDrifted` when the list differs from the pod CIDR plus
+  and warns on Discord as `HomeAssistantTrustedProxiesDrifted` when the list differs from the pod CIDR plus
   `cloudflare_ips`, or when either flag is off. The command is admin-only, so
   `monitor_bridge_ha_token` must belong to an admin user.
   - **Smart-plug entity_id renames (2026-06-25, NOT templated — survives deploy, NOT a Z2M re-pair).**
@@ -132,7 +131,7 @@ from `GET /api/config/config_entries/entry` on 2026-12-09. No credential is reco
 ## Storage and networking
 - **All persistent state is the `home-assistant-config` Longhorn PVC → `/config`** (`longhorn`
   class → daily R2 backup, ADR 0007; Kopia stopped covering this at the cutover): the SQLite
-  recorder DB, `.storage/`, secrets, automations, and the templated `configuration.yaml`.
+  recorder DB, `.storage/`, secrets, automations, and the verbatim `configuration.yaml`.
   That Longhorn backup is the only one: HA's own automatic backup stays off, by the
   operator's ruling of 2026-12-09.
 - **A deploy stops HA cleanly, and a node power-off may not.** The container holds the `KILL`
@@ -229,7 +228,8 @@ end the window sooner.
   change that rolls it takes HA down for the length of the pod restart, about 2 minutes. The
   `home-assistant-prepull` Kustomization pulls the image, about 1.38 GB, onto the node before that
   restart, so the old pod serves through the pull (`flux_prepull_timeout` in
-  `defaults/main.yml`, #5855). `docs/platform.md` has the outages a cold pull caused (#4188).
+  `defaults/main.yml`, #5855). *Slow rollouts come from the image pull* above has the outages
+  a cold pull caused (#4188).
 - **The `home-assistant-snapshot` Job snapshots `home-assistant-config` before each revision
   applies**. The home-assistant Kustomization depends on `home-assistant-snapshot`, so
   a revision applies only after the snapshot is ready; `docs/deploy/flux-deploy-plane.md` lists the
