@@ -77,6 +77,9 @@
 # k3s.service is the only k3s unit, node daniel-box reads Ready and ufw is active. Like the SUC
 # rehearsal it stages no credential and writes no stamp and no textfile.
 set -uo pipefail
+# Each guest unpacks its tar onto / with the modes staged here, and sudo's umask of 027 on this host
+# would close the guest's / to its own login.
+umask 022
 
 REHEARSE=0
 BOOTSTRAP=0

@@ -23,7 +23,7 @@ packages from a repository signed with a throwaway key with `python3 -m http.ser
   * cold-install the head version on a fresh container;
   * install the real Pi package by hand on a fresh container, and `systemd-sysctl --cat-config`
     reads its sysctl.d files and sets vm.swappiness from them, and its log forwarder pushes a
-    line under its sandbox (`validate_lib/log_forwarder_check.py`); then change its
+    line under its sandbox and stops when asked (`validate_lib/log_forwarder_check.py`); then change its
     drop-in on homelab-updater.timer, and the timer, which has an enable link (H3.9b), stays
     active;
   * install the real Pi package by hand on a fresh container, then upgrade to one rendered

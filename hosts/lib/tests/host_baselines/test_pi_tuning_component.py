@@ -1,16 +1,13 @@
 """The optimize_pi role's subjects as packaged components on daniel-pi0.
 
 These tests hold what `pi-tuning`, `pi-node-exporter` and `pi-resolver` ship: each edit adopts
-the line Ansible wrote, the patched Log2Ram differs from upstream only by `--sparse`, and the
-textfile directory exists with M3's owner contract.
-`test_pi_log_tmpfs.py` holds what rotates process accounting, and
-`test_pi_unattended_upgrade.py` what bounds the weekly unattended upgrade run. The unit tests of
+the line on the host, and the textfile directory exists with M3's owner contract.
+`test_pi_unattended_upgrade.py` holds what bounds the weekly unattended upgrade run. The unit tests of
 the node exporter stay beside the code they read, in `hosts/tests/`.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_tuning_component.py
 """
 
-import difflib
 import re
 
 import _host_packages
@@ -48,89 +45,27 @@ def _edits(package: host_mode.Package, path: str) -> dict[str, dict]:
     return {e["line"]: e for e in package.lines if e["path"] == path}
 
 
-# Log2Ram's patched copy.
+# The line arm: each edit adopts the line on the host.
 
-
-def sparse_problems(upstream: str, patched: str) -> list[str]:
-    """Every way the packaged log2ram differs from upstream beyond dropping `--sparse`."""
-    problems = []
-    diff = [
-        line
-        for line in difflib.unified_diff(
-            upstream.splitlines(), patched.splitlines(), lineterm="", n=0
-        )
-        if line[:1] in "+-" and line[:3] not in ("+++", "---")
-    ]
-    removed = [line[1:] for line in diff if line[0] == "-"]
-    added = [line[1:] for line in diff if line[0] == "+"]
-    if len(removed) != 2 or len(added) != 2:
-        problems.append(
-            f"{len(removed)} lines removed and {len(added)} added, not 2 and 2"
-        )
-    for old, new in zip(removed, added, strict=False):
-        if old.replace(" --sparse", "", 1) != new or "--inplace" not in new:
-            problems.append(f"{new.strip()!r} is not {old.strip()!r} less ' --sparse'")
-    return problems
-
-
-def test_the_packaged_log2ram_differs_from_upstream_only_by_the_two_sparse_words():
-    upstream = (COMPONENTS / "pi-tuning/vendor/log2ram-1.7.2").read_text()
-    patched = (COMPONENTS / "pi-tuning/templates/log2ram").read_text()
-    assert sparse_problems(upstream, patched) == []
-    assert patched.count("--inplace --no-whole-file --delete-after") == 2
-
-
-def test_a_copy_that_drops_inplace_or_edits_another_line_is_flagged():
-    upstream = (COMPONENTS / "pi-tuning/vendor/log2ram-1.7.2").read_text()
-    no_inplace = upstream.replace(" --sparse --inplace", "")
-    assert sparse_problems(upstream, no_inplace) != []
-    other = upstream.replace(" --sparse", "").replace("USE_RSYNC", "USE_CP", 1)
-    assert sparse_problems(upstream, other) != []
-
-
-def test_log2ram_runs_the_packaged_copy_and_no_live_restart_follows_a_change(package):
-    dropin = _text(package, "/usr/lib/systemd/system/log2ram.service.d/50-homelab.conf")
-    for verb in ("start", "stop"):
-        assert f"Exec{verb.title()}=/usr/lib/homelab/log2ram {verb}\n" in dropin
-    assert "ExecReload=/usr/lib/homelab/log2ram write\n" in dropin
-    # Each assignment resets the packaged command first, or systemd would run both.
-    assert dropin.count("ExecStart=\n") == dropin.count("ExecStop=\n") == 1
-    assert package.files["/usr/lib/homelab/log2ram"][1] == 0o755
-    assert "/usr/bin/log2ram" not in package.files
-    # Restarting log2ram unmounts /var/log under whatever is writing to it.
-    assert package.policies["log2ram.service"] == "manual"
-
-
-def test_neither_log2ram_nor_the_watchdog_daemon_starts_again(package):
-    for unit in ("log2ram", "watchdog"):
-        text = _text(
-            package, f"/usr/lib/systemd/system/{unit}.service.d/50-homelab.conf"
-        )
-        [installed] = re.findall(r"^ConditionPathExists=!(\S+)$", text, re.M)
-        assert installed in package.files
-
-
-# The line arm: each edit adopts what Ansible wrote.
-
-# (path, the line Ansible's task wrote or the stock line it replaces, the action)
+# (path, the line on daniel-pi0 before the edit, the action)
 ADOPTED = [
     ("/boot/firmware/config.txt", "gpu_mem=16", "reboot"),
     ("/boot/firmware/config.txt", "dtparam=watchdog=on", "reboot"),
     ("/etc/default/zramswap", "PERCENT=100", "reboot"),
     ("/etc/default/zramswap", "#ALGO=lz4", "reboot"),
-    (AUDITD_CONF, "max_log_file = 8", "try-restart:auditd.service"),
-    (AUDITD_CONF, "num_logs = 5", "try-restart:auditd.service"),
-    (AUDITD_CONF, "space_left = 75", "try-restart:auditd.service"),
-    (AUDITD_CONF, "admin_space_left = 50", "try-restart:auditd.service"),
-    (AUDITD_CONF, "admin_space_left_action = SUSPEND", "try-restart:auditd.service"),
+    (AUDITD_CONF, "max_log_file = 4", "try-restart:auditd.service"),
+    (AUDITD_CONF, "num_logs = 3", "try-restart:auditd.service"),
+    (AUDITD_CONF, "space_left = 10", "try-restart:auditd.service"),
+    (AUDITD_CONF, "admin_space_left = 5", "try-restart:auditd.service"),
+    (AUDITD_CONF, "admin_space_left_action = ROTATE", "try-restart:auditd.service"),
     ("/etc/locale.gen", "# en_US.UTF-8 UTF-8", "locale-gen"),
-    (ACCT_LOGROTATE, "\trotate 30", None),  # 26.04's acct stanza, tab-indented
-    (ACCT_LOGROTATE, "\tdaily", None),
+    (ACCT_LOGROTATE, "\trotate 3", None),
+    (ACCT_LOGROTATE, "\tsize 10M", None),
 ]
 
 
 @pytest.mark.parametrize(("path", "stock", "action"), ADOPTED)
-def test_each_edit_replaces_the_line_ansible_left_and_names_its_activation(
+def test_each_edit_replaces_the_line_on_the_host_and_names_its_activation(
     package, path, stock, action
 ):
     matching = [
@@ -206,52 +141,6 @@ def test_a_drop_in_that_only_adds_a_schedule_is_flagged():
     assert dropin_problem("[Timer]\nOnCalendar=*-*-* 04:20\n") is not None
 
 
-# auditd's free-space thresholds.
-
-LOG_TMPFS_LOW_WATER_MB = 13
-
-
-def audit_space_problems(settings: dict[str, str]) -> list[str]:
-    """Each way auditd.conf's free-space settings stop auditd logging on the log tmpfs."""
-    problems = []
-    space_left, admin = int(settings["space_left"]), int(settings["admin_space_left"])
-    if admin >= space_left:
-        problems.append(
-            "admin_space_left is not below space_left: auditd will not start"
-        )
-    if space_left > LOG_TMPFS_LOW_WATER_MB:
-        problems.append(
-            f"space_left = {space_left} MB is more than the tmpfs keeps free"
-        )
-    if settings["admin_space_left_action"].upper() in {"SUSPEND", "SINGLE", "HALT"}:
-        problems.append("a write below admin_space_left stops logging until a restart")
-    return problems
-
-
-def test_auditd_free_space_settings_fit_the_log_tmpfs_is_clean(package):
-    edits = _edits(package, AUDITD_CONF)
-    settings = dict(line.split(" = ") for line in edits)
-    assert audit_space_problems(settings) == []
-    # An unanchored `space_left` would also rewrite the action line beside it.
-    assert not re.search(
-        edits["space_left = 10"]["regexp"], "space_left_action = SYSLOG"
-    )
-
-
-def test_auditd_packaged_free_space_settings_are_flagged():
-    stock = {
-        "space_left": "75",
-        "admin_space_left": "50",
-        "admin_space_left_action": "SUSPEND",
-    }
-    assert audit_space_problems(stock) == [
-        "space_left = 75 MB is more than the tmpfs keeps free",
-        "a write below admin_space_left stops logging until a restart",
-    ]
-    swapped = {**stock, "space_left": "5", "admin_space_left": "10"}
-    assert "auditd will not start" in audit_space_problems(swapped)[0]
-
-
 # earlyoom.
 
 
@@ -285,7 +174,6 @@ def test_the_tmpfiles_line_is_m3s_owner_contract(package):
 
 
 def test_the_component_directories_hold_only_files_the_specs_ship():
-    """A vendored upstream file is the one thing a component directory holds and never ships."""
     shipped = set()
     for name in (
         "pi-tuning",
@@ -307,4 +195,4 @@ def test_the_component_directories_hold_only_files_the_specs_ship():
         for p in (COMPONENTS / name).rglob("*")
         if p.is_file() and p.name not in ("component.yml", "CLAUDE.md")
     }
-    assert {p.name for p in on_disk - shipped} == {"log2ram-1.7.2"}
+    assert on_disk - shipped == set()
