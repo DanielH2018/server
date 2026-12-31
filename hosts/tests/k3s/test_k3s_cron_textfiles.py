@@ -108,7 +108,7 @@ def _token_drift(
             "/var/lib/homelab/etcd-token.sha256": stamp_file,
         },
         env={"CREDENTIALS_DIRECTORY": str(credentials)},
-        stubs={"curl": f"printf '%s' \"${{@: -1}}\" >{pinged}\n"},
+        stubs={"curl": f"#!/bin/bash\nprintf '%s' \"${{@: -1}}\" >{pinged}\n"},
     )
     series = _series(textfile_dir, "etcd-snapshot-offbox")
     assert series['homelab_check_deadline_seconds{check="etcd-snapshot-offbox"}'] == (
