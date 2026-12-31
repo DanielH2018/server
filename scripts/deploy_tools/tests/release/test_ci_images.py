@@ -10,9 +10,13 @@ a base render.
 Run: uv run pytest scripts/deploy_tools/tests/release/test_ci_images.py
 """
 
+import http.client
+import io
 import json
 import shutil
 import subprocess
+import urllib.request
+from email.message import Message
 
 import pytest
 
@@ -245,6 +249,35 @@ class ExpiringRegistry(ci_images.Registry):
         self.valid.clear()
         self.served.add(name)
         return DIGEST
+
+
+class _CutOff(io.BytesIO):
+    status = 200
+    headers = Message()
+
+    def read(self, *_):
+        raise http.client.IncompleteRead(b"{")
+
+
+class _Whole(io.BytesIO):
+    status = 200
+    headers = Message()
+
+
+def test_a_dropped_or_cut_off_registry_answer_is_asked_for_again(monkeypatch):
+    answers = [ConnectionResetError(104, "reset"), _CutOff(), _Whole(b"{}")]
+
+    def urlopen(request, timeout):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(ci_images.time, "sleep", lambda _: None)
+    registry = ci_images.Registry("actor", "password")
+    request = urllib.request.Request("https://ghcr.io/v2/")
+    assert registry._open(request) == (200, {}, b"{}")
 
 
 def test_the_read_back_after_a_build_asks_for_a_fresh_token(out):

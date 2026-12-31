@@ -50,6 +50,7 @@ from dev.fanout_lib.land_result import (
     reland_command,
 )
 from dev.fanout_lib.review.processes import Runner
+from lib.git import past_a_fetch_race
 
 LAND_SH = Path("scripts") / "deploy_tools" / "land.sh"
 RESUME_VERDICTS = frozenset(
@@ -65,8 +66,6 @@ LAND_MARGIN_S = 90 * 60
 # A wait started with less than this left on the unit's run time could be cut off mid-wait.
 WAIT_MARGIN_S = 600
 TAIL_LINES = 40
-FETCH_RACE = "incorrect old value provided"
-FETCH_ATTEMPTS = 3
 # Each refusal posts to Discord (`homelab-claude-land@.service`'s OnFailure), so few long pauses
 # cover the checkout's catch-up better than many short ones.
 LAND_ATTEMPTS = 3
@@ -131,7 +130,6 @@ def _git(run: Runner, worktree: Path, *args: str) -> subprocess.CompletedProcess
 
 def _release(run: Runner, worktree: Path, path: Path) -> None:
     _git(run, worktree, "worktree", "remove", "--force", str(path))
-    _git(run, worktree, "worktree", "prune")
 
 
 def _fresh_checkout(
@@ -140,10 +138,7 @@ def _fresh_checkout(
     """A detached worktree at `base` for this PR's landing, and why it could not be made.
 
     It lives in the batch worktree's `.fanout` directory, which git ignores. It shares the
-    batch worktree's refs, so the fetch here is the one `land.sh` compares against. Another
-    worktree's fetch can move `origin/<base>` first, which git reports as `FETCH_RACE`, so a
-    fetch that fails that way is retried up to `FETCH_ATTEMPTS` times and any other failure
-    is returned at once.
+    batch worktree's refs, so the fetch here is the one `land.sh` compares against.
     """
     path = worktree / ".fanout" / f"land-checkout-{pr}"
     _release(run, worktree, path)
@@ -154,11 +149,7 @@ def _fresh_checkout(
         "origin",
         base.split("/", 1)[1],
     )
-    done = _git(run, worktree, *fetch)
-    for _ in range(FETCH_ATTEMPTS - 1):
-        if done.returncode == 0 or FETCH_RACE not in done.stdout + done.stderr:
-            break
-        done = _git(run, worktree, *fetch)
+    done = past_a_fetch_race(lambda: _git(run, worktree, *fetch))
     if done.returncode != 0:
         return path, _tail(done.stdout + done.stderr)
     added = _git(run, worktree, "worktree", "add", "--detach", str(path), base)

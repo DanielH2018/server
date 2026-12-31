@@ -241,7 +241,11 @@ def _on_stall(s: LandingState, a: Observation) -> Step:
         return replace(s, awaiting=Point.DONE), [Die(End.DISARMED, head=p.head)]
     if p.ci is Ci.GREEN and s.setup.direct and not s.in_turn:
         if not s.asked:
-            return _wait(s, RejoinLine(p.head, p.conflicting), Point.REJOIN_LINE)
+            # GitHub reads a PR as conflicting for one poll when master moves. The next poll
+            # tells that from a real conflict, which has no reason to stand in line.
+            if p.conflicting:
+                return _timeout_or_sleep(s)
+            return _wait(s, RejoinLine(p.head), Point.REJOIN_LINE)
         return _ask(s)
     if p.ci is Ci.GREEN and s.setup.direct:
         return _merge(s)

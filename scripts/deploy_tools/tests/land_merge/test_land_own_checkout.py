@@ -328,3 +328,26 @@ def test_only_a_lander_units_refusal_before_the_merge_asks_for_a_newer_checkout(
         refuse(ln)
     assert ln.ledger.cause == cause
     assert ln.ledger.needs == ("e" * 40 if cause else "")
+
+
+@pytest.mark.parametrize("merged_here", [True, False], ids=["merging", "reland"])
+def test_a_service_list_this_checkout_cannot_read_is_graded_from_a_fresh_one(
+    merged_here,
+):
+    ln, _ = make_landing(Fakes(declared_at=None))
+    ln.merge_sha = "m" * 40
+    ln.direct_merge_subject = "Own" if merged_here else ""
+    with pytest.raises(fresh.GradeFresh, match="service list") as raised:
+        classify.classify(ln)
+    argv = raised.value.argv
+    assert argv[argv.index("--since") + 1] == f"{'m' * 40}^1"
+
+
+def test_a_service_list_a_fresh_checkout_cannot_read_either_is_graded_there(
+    monkeypatch,
+):
+    ln, _ = make_landing(Fakes(declared_at=None))
+    ln.merge_sha = "m" * 40
+    monkeypatch.setenv(fresh.CHILD_ENV, "1")
+    classify.classify(ln)
+    assert ln.resolved_tags == ["sonarr"]
