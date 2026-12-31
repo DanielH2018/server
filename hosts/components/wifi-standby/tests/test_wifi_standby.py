@@ -7,7 +7,9 @@ Run: uv run pytest hosts/components/wifi-standby/tests/test_wifi_standby.py
 """
 
 import dataclasses
+import json
 import os
+import subprocess
 
 import pytest
 import wifi_standby
@@ -67,6 +69,20 @@ def test_service_addresses_expand_to_every_address_in_each_range():
         "192.0.3.1",
     )
     assert wifi_standby.expand("") == ()
+
+
+def test_an_address_that_left_the_list_is_released(monkeypatch):
+    held = [{"dst": "192.0.2.240"}, {"dst": "192.0.2.247"}]
+    calls = []
+
+    def ip(*args):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, json.dumps(held), "")
+
+    monkeypatch.setattr(wifi_standby, "_ip", ip)
+    subject = dataclasses.replace(SUBJECT, service_addresses=("192.0.2.240",))
+    assert wifi_standby.hold_routes(subject) == []
+    assert [c[3] for c in calls if c[:2] == ("route", "del")] == ["192.0.2.247"]
 
 
 def test_only_a_reply_from_the_probed_address_counts():

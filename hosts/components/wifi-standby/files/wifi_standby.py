@@ -5,7 +5,8 @@ Shipped by hosts/components/wifi-standby, whose wifi-standby-check runs it once 
 One pass does three things:
 
 1. It makes each of the node's service addresses local to the kernel, so the kernel answers ARP
-   for them on the WiFi link under the same `arp_filter` rule as the node's own address.
+   for them on the WiFi link under the same `arp_filter` rule as the node's own address. It
+   releases an address that left the list.
 2. It broadcasts a gratuitous ARP for every address out of the link the kernel routes by, so a
    device that holds the other link's hardware address learns the right one.
 3. It prints each problem that would keep the WiFi link from taking over, and exits 1 on any.
@@ -194,8 +195,12 @@ def read_state(subject: Subject) -> State:
 
 
 def hold_routes(subject: Subject) -> list[str]:
-    """Make each service address local, and return a problem for each the kernel refused."""
+    """Make exactly the service addresses local, and return a problem for each the kernel refused."""
     refused = []
+    held = _ip("-json", "route", "show", "table", "local", "proto", ROUTE_PROTOCOL)
+    for route in json.loads(held.stdout or "[]"):
+        if route["dst"] not in subject.service_addresses:
+            _ip("route", "del", "local", route["dst"], "dev", "lo", "table", "local")
     for address in subject.service_addresses:
         # On `lo` rather than the wired link, whose routes networkd manages.
         result = _ip(

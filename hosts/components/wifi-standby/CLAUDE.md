@@ -30,7 +30,7 @@ table.
 ## Autonomous-role contract (the timer writes routes with no human in the loop)
 
 - **Scope / exclusions:** one pass a minute. It writes local routes for the MetalLB addresses, with
-  route protocol 186, on the announcing node only. It broadcasts one gratuitous ARP per address,
+  route protocol 186, on the announcing node only, and deletes one whose address left the list. It broadcasts one gratuitous ARP per address,
   and writes the `wifi-standby` textfile. It changes no link, address, sysctl or main-table route.
 - **Mode (explicit and reversible):** `k3s_node_wifi_standby_address` arms it. Emptying it drops the
   files, and the live sysctl key and local routes last until the next boot. The other nodes' ufw
