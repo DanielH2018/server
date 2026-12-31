@@ -67,7 +67,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     the `lapi-register` initContainer on the crowdsec pod registers.
 
     The spec carries `roll_digest8` of the inputs that roll the crowdsec pod: the Deployment,
-    the `crowdsec-jobs` ConfigMap, and the `crowdsec-config` and
+    the `crowdsec-jobs` and home-IP ConfigMaps, and the `crowdsec-config` and
     `crowdsec-env` Secrets. So every change that rolls the pod renames the Job, and Flux runs
     it again. It also carries a digest of `EDGE_VALUES`, so the check runs again when Traefik's
     image, the bouncer plugin's version or the bouncer's settings change.
@@ -110,7 +110,9 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
             "name": "CROWDSEC_ROLL_DIGEST8",
             "value": roll_digest8(
                 ctx,
-                docs["deployment.yaml"] + docs["jobs-configmap.yaml"],
+                docs["deployment.yaml"]
+                + docs["home-ips-configmap.yaml"]
+                + docs["jobs-configmap.yaml"],
                 docs["config-secret.yaml"],
             ),
         },

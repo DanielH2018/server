@@ -23,6 +23,7 @@ ROLES = {
         "verify",
         {
             "config-secret.yaml": 'docs["config-secret.yaml"]',
+            "home-ips-configmap.yaml": 'docs["home-ips-configmap.yaml"]',
             "jobs-configmap.yaml": 'docs["jobs-configmap.yaml"]',
         },
     ),

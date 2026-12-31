@@ -45,8 +45,8 @@ runs it on a network with no way out.
   serves, so they age until the next Renovate bump of the `FROM` line. A start runs them only
   while a call fails or runs past its limit. To refresh them sooner, move the tag (`k8s/roles/image-builder/CLAUDE.md`,
   *A package refresh that no pin moves*).
-- **An image change rolls Traefik and Authelia too**, because both name the image through
-  `image_builder_uses`. `land.sh` derives all three tags from a change to a file the image is
+- **An image change rolls Traefik too**, because it names the image through
+  `image_builder_uses`. `land.sh` derives both tags from a change to a file the image is
   built from (`scripts/renderer/renderer_lib/task_inputs.py:image_users`).
 - **Read which rules a start took** with
   `probe.py loki-query '{container=~"crowdsec.*"} |= "crowdsec_start"'`. Each start prints one
@@ -145,11 +145,11 @@ addresses, which drops their events.
   callers inside the pod. Every machine is added there, by `lapi-register` or the
   entrypoint's `cscli machines add`. `crowdsec-db` is on the no-backup tier because decisions
   expire and re-derive from logs.
-- **The `crowdsec-prepull` Kustomization pulls the engine pod's three images before the
+- **The `crowdsec-prepull` Kustomization pulls the engine pod's images before the
   `Recreate`**, so the LAPI serves through the pull (`flux_prepull_timeout` in
   `defaults/main.yml`). The pod's `nodeSelector` pins it to `k8s_primary_node`, and the
-  Job copies that pin, so the images land on the node the pod runs on. The traefik and authelia
-  pods are pinned to the same node and apply after `crowdsec`, so they find the image there.
+  Job copies that pin, so the images land on the node the pod runs on. The traefik
+  pod is pinned to the same node and applies after `crowdsec`, so it finds the image there.
 
 ## The `crowdsec-jobs` sidecar runs two jobs beside the LAPI
 

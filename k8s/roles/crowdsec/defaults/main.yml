@@ -53,7 +53,7 @@ crowdsec_k8s_mem_limit: 512Mi
 crowdsec_k8s_cpu_request: 100m
 crowdsec_k8s_mem_request: 128Mi
 
-# The budget of the crowdsec-prepull Kustomization, whose Job pulls the engine pod's three images
+# The budget of the crowdsec-prepull Kustomization, whose Job pulls the engine pod's images
 # onto k8s_primary_node before the crowdsec Kustomization applies
 # (scripts/renderer/renderer_lib/prepull.py). The Deployment is `Recreate`, so without it the
 # LAPI is down for the whole pull. 600s covers the set down to 1.0 MB/s. The Job has no deadline, so
