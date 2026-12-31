@@ -64,7 +64,6 @@ def deployment(ctx: Context) -> Manifest:
             "containers": [engine(ctx), jobs_sidecar(ctx)],
             "volumes": volumes(ctx),
         },
-        labels={"netpol-baseline": "enforced"},
     )
 
 
@@ -173,18 +172,7 @@ def engine(ctx: Context) -> Manifest:
             {"name": "crowdsec-db", "mountPath": "/var/lib/crowdsec/data"},
             {"name": "crowdsec-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            **status,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 15,
-            "timeoutSeconds": 10,
-        },
-        "livenessProbe": {
-            **status,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 60,
-            "timeoutSeconds": 10,
-        },
+        **workload.probes(status, timeout=10, live_timing={"periodSeconds": 60}),
         "resources": workload.container_resources(
             cpu_limit="1", mem_limit="512Mi", cpu_request="100m", mem_request="128Mi"
         ),

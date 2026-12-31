@@ -66,8 +66,10 @@ kubectl -n homelab get pods -l netpol-baseline-exempt --no-headers             #
 kubectl get networkpolicy -A                                                    # every policy
 ```
 
-Nothing selects the `netpol-baseline: enforced` label that some workloads carry. Drop it from a
-workload when that workload next changes.
+Nothing selects the `netpol-baseline: enforced` label that four workloads carry. The
+`no-pod-carries-the-old-fence-label` row of
+`tests/k8s/rendered_properties/test_rendered_properties.py` names them and refuses a fifth. Drop
+the label from one when that workload next changes.
 
 ## Roll back
 

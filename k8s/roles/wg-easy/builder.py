@@ -110,18 +110,11 @@ def server(ctx: Context) -> Manifest:
         # Readiness asks only the admin UI, so a lost tunnel leaves the page that holds
         # Restart Interface in its Service. Liveness asks for wg0: a restarted container
         # brings the interface up again.
-        "readinessProbe": {
-            "tcpSocket": {"port": port},
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "exec": {"command": ["wg", "show", "wg0"]},
-            "initialDelaySeconds": 15,
-            "periodSeconds": 30,
-            "timeoutSeconds": 5,
-            "failureThreshold": 5,
-        },
+        **workload.probes(
+            {"tcpSocket": {"port": port}},
+            live={"exec": {"command": ["wg", "show", "wg0"]}},
+            live_timing={"failureThreshold": 5},
+        ),
         "resources": workload.container_resources(
             cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="80Mi"
         ),
@@ -163,5 +156,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": "wg-easy-tmp", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

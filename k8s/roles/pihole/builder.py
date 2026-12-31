@@ -161,6 +161,7 @@ def pihole(ctx: Context) -> Manifest:
     No `depends_on`: FTL retries its upstream. Readiness means only that FTL answers
     `pi.hole`, its own name, so it does not depend on the internet.
     """
+    listening = {"tcpSocket": {"port": 53}}
     return {
         "name": NAME,
         "image": ctx["pihole_k8s_image"],
@@ -217,28 +218,24 @@ def pihole(ctx: Context) -> Manifest:
                 "readOnly": True,
             },
         ],
-        # pi.hole is answered by FTL itself, so readiness does not depend on internet
-        # reachability.
-        "readinessProbe": {
-            "exec": {
-                "command": [
-                    "dig",
-                    "+short",
-                    "+tries=1",
-                    "+time=2",
-                    "@127.0.0.1",
-                    "pi.hole",
-                ]
+        **workload.probes(
+            {
+                "exec": {
+                    "command": [
+                        "dig",
+                        "+short",
+                        "+tries=1",
+                        "+time=2",
+                        "@127.0.0.1",
+                        "pi.hole",
+                    ]
+                }
             },
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {"tcpSocket": {"port": 53}, "periodSeconds": 30},
-        # First boot builds gravity from scratch (~200k domains), so allow a generous window.
-        "startupProbe": {
-            "tcpSocket": {"port": 53},
-            "periodSeconds": 10,
-            "failureThreshold": 60,
-        },
+            live=listening,
+            startup=listening,
+            # A first boot builds gravity from scratch, about 200,000 domains.
+            start_seconds=600,
+        ),
         # Use k8s-native units: "1.0" normalizes server-side and every apply reports "configured".
         "resources": workload.container_resources(
             cpu_limit="1", mem_limit="512Mi", cpu_request="100m", mem_request="320Mi"
@@ -281,13 +278,9 @@ def unbound(ctx: Context) -> Manifest:
                 "readOnly": True,
             },
         ],
-        "readinessProbe": {"exec": probe, "periodSeconds": 10, "timeoutSeconds": 5},
-        "livenessProbe": {
-            "exec": probe,
-            "periodSeconds": 60,
-            "timeoutSeconds": 30,
-            "failureThreshold": 3,
-        },
+        **workload.probes(
+            {"exec": probe}, live_timing={"periodSeconds": 60, "timeoutSeconds": 30}
+        ),
         "resources": workload.container_resources(
             cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="32Mi"
         ),
@@ -314,7 +307,6 @@ def deployment(ctx: Context, name: str, claim: str) -> Manifest:
                 "metadata": {
                     "labels": {
                         "app": NAME,
-                        "netpol-baseline": "enforced",
                         # Pod-only: not in the immutable selector. `kubectl exec
                         # deploy/<name>` picks any pod.
                         "instance": name,
