@@ -30,6 +30,12 @@ if grep -qE 'Active:\s+yes' < <("${virsh[@]}" net-info default 2> /dev/null); th
     "${virsh[@]}" net-destroy default
 fi
 
+# The filter comes first, because a guest's interface names it. The orchestrator starts the network
+# for a run and stops it at the end, so nothing starts it at boot.
+"${virsh[@]}" nwfilter-define "$template_dir/staging-nwfilter.xml"
+"${virsh[@]}" net-define "$template_dir/staging-network.xml"
+"${virsh[@]}" net-autostart {{ hypervisor_staging_net_name }} --disable
+
 # DECIDED: pin the checksum even though `current` rotates, so a guest is never built from an image
 # nobody reviewed. A host with no copy fails here once upstream rotates: re-pin it then.
 if ! echo "{{ hypervisor_base_image_sha256 }}  $base_image" | sha256sum --check --status 2> /dev/null; then

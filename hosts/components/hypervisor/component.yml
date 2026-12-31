@@ -2,7 +2,8 @@
 # beside this file holds the rules and the autonomous-role contract.
 #
 # What a package cannot ship, `etcd-drill-prepare` makes before each run: the checksum-pinned base
-# image, the guest's pinned host key, and the seed ISO that embeds the private half.
+# image, the guest's pinned host key, the seed ISO that embeds the private half, and libvirt's
+# definitions of the network and the egress fence.
 depends:
   - qemu-system-x86
   - qemu-utils
@@ -11,11 +12,6 @@ depends:
   - virtinst
   - xorriso
   - curl
-libvirt:
-  networks:
-    - {name: staging, src: templates/staging-network.xml.j2}
-  nwfilters:
-    - {name: staging-egress-fence, src: templates/staging-nwfilter.xml.j2}
 files:
   - {src: templates/etcd-restore-drill-vm.sh.j2, dst: /usr/lib/homelab/etcd-restore-drill-vm, mode: "0755"}
   - {src: templates/etcd-drill-prepare.sh.j2, dst: /usr/lib/homelab/etcd-drill-prepare, mode: "0755"}
@@ -25,6 +21,8 @@ files:
   - {src: files/bootstrap-drill-guest-run.sh, dst: /usr/lib/homelab/etcd-drill/bootstrap-drill-guest-run.sh, mode: "0755"}
   - {src: templates/etcd-drill-vm.xml.j2, dst: /usr/lib/homelab/etcd-drill/etcd-drill.xml}
   - {src: templates/etcd-drill-agent-vm.xml.j2, dst: /usr/lib/homelab/etcd-drill/etcd-drill-agent.xml}
+  - {src: templates/staging-nwfilter.xml.j2, dst: /usr/lib/homelab/etcd-drill/staging-nwfilter.xml}
+  - {src: templates/staging-network.xml.j2, dst: /usr/lib/homelab/etcd-drill/staging-network.xml}
   - {src: templates/etcd-drill-meta-data.j2, dst: /usr/lib/homelab/etcd-drill/meta-data}
   - {src: templates/etcd-drill-user-data.j2, dst: /usr/lib/homelab/etcd-drill/user-data.in}
   - {src: units/homelab-etcd-restore-drill.service.j2, dst: /usr/lib/systemd/system/homelab-etcd-restore-drill.service}
