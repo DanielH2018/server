@@ -93,59 +93,40 @@ def deployment(ctx: Context) -> Manifest:
         },
         "readinessProbe": {"httpGet": health, "periodSeconds": 10},
         "livenessProbe": {"httpGet": health, "periodSeconds": 30},
+        # A dev env that runs builds.
         "resources": workload.container_resources(
-            cpu_limit=ctx["code_server_k8s_cpu_limit"],
-            mem_limit=ctx["code_server_k8s_mem_limit"],
-            cpu_request=ctx["code_server_k8s_cpu_request"],
-            mem_request=ctx["code_server_k8s_mem_request"],
+            cpu_limit="4", mem_limit="4096Mi", cpu_request="100m", mem_request="256Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "code-server", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # RWO config PVC: a rolling update deadlocks on the
-            # volume.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "code-server"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "code-server", "netpol-baseline": "enforced"}
+    return workload.deployment(
+        ctx,
+        "code-server",
+        # RWO config PVC: a rolling update deadlocks on the
+        # volume.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            # No fsGroup: the LSIO image chowns /config itself on startup.
+            **workload.pod_shell("homelab-best-effort"),
+            # Pinned to daniel-box. The pre-pull Job copies this placement, so the
+            # image is pulled onto the node the pod runs on.
+            **workload.node_affinity_required(ctx["k8s_primary_node"]),
+            "initContainers": [seed],
+            "containers": [container],
+            "volumes": [
+                workload.claim_volume(CONFIG, ctx["code_server_k8s_claim"]),
+                workload.claim_volume(
+                    WORKSPACE, ctx["code_server_k8s_workspace_claim"]
+                ),
+                # Memory because s6 expects a tmpfs at /run; it counts against the
+                # memory limit. kubelet makes it root-owned, which keeps the LSIO
+                # init out of its non-root mode.
+                {
+                    "name": RUN,
+                    "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
                 },
-                "spec": {
-                    # No fsGroup: the LSIO image chowns /config itself on startup.
-                    **workload.pod_shell("homelab-best-effort"),
-                    # Pinned to daniel-box. The pre-pull Job copies this placement, so the
-                    # image is pulled onto the node the pod runs on.
-                    **workload.node_affinity_required(ctx["k8s_primary_node"]),
-                    "initContainers": [seed],
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": CONFIG,
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["code_server_k8s_claim"]
-                            },
-                        },
-                        {
-                            "name": WORKSPACE,
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["code_server_k8s_workspace_claim"]
-                            },
-                        },
-                        # Memory because s6 expects a tmpfs at /run; it counts against the
-                        # memory limit. kubelet makes it root-owned, which keeps the LSIO
-                        # init out of its non-root mode.
-                        {
-                            "name": RUN,
-                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
-                        },
-                        # On disk: VS Code's server, node and the terminal's tools write here.
-                        {"name": TMP, "emptyDir": {}},
-                    ],
-                },
-            },
+                # On disk: VS Code's server, node and the terminal's tools write here.
+                {"name": TMP, "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

@@ -177,7 +177,7 @@ chose the sidecar over a `pods/exec` grant.
   rollout restart rolls the whole pod.
 - **A sidecar crash takes the LAPI out of its Service** until the container restarts, because
   pod Ready needs every container. The scheduler never exits on a job's failure, and its memory
-  limit is twice the measured peak (`k8s/roles/crowdsec/defaults/main.yml:crowdsec_k8s_jobs_mem_limit`).
+  limit is twice the measured peak (`k8s/roles/crowdsec/builder_lib/engine.py:jobs_sidecar`).
 - **An edit to `scripts/lib/check_exporter.py` restarts three pods,** the CrowdSec engine among
   them.
 - **Run a job by hand** (operator-only, the read-only ServiceAccount is refused `pods/exec`):

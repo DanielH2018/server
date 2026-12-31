@@ -42,40 +42,29 @@ def deployment(ctx: Context) -> Manifest:
             "initialDelaySeconds": 15,
             "periodSeconds": 30,
         },
+        # nginx gzips the 1.8 MB WebAssembly engine on a cold request; the limit covers that.
         "resources": workload.container_resources(
-            cpu_limit=ctx["texbrain_k8s_cpu_limit"],
-            mem_limit=ctx["texbrain_k8s_mem_limit"],
-            cpu_request=ctx["texbrain_k8s_cpu_request"],
-            mem_request=ctx["texbrain_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="32Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "texbrain", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "texbrain"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "texbrain", "netpol-baseline": "enforced"}
-                },
-                "spec": {
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=uid,
-                        run_as_group=uid,
-                        fs_group=uid,
-                    ),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [
-                        {"name": "nginx-cache", "emptyDir": {}},
-                        {"name": "nginx-tmp", "emptyDir": {}},
-                        {"name": "nginx-run", "emptyDir": {}},
-                    ],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        "texbrain",
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=uid,
+                run_as_group=uid,
+                fs_group=uid,
+            ),
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [
+                {"name": "nginx-cache", "emptyDir": {}},
+                {"name": "nginx-tmp", "emptyDir": {}},
+                {"name": "nginx-run", "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

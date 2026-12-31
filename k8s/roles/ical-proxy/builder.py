@@ -73,34 +73,24 @@ def deployment(ctx: Context) -> Manifest:
             "initialDelaySeconds": 15,
             "periodSeconds": 30,
         },
+        # icalendar's parse of a feed at MAX_FEED_BYTES (10 MB) peaks near 340 MiB; the steady
+        # working set sits near 108 MiB.
         "resources": workload.container_resources(
-            cpu_limit=ctx["ical_proxy_k8s_cpu_limit"],
-            mem_limit=ctx["ical_proxy_k8s_mem_limit"],
-            cpu_request=ctx["ical_proxy_k8s_cpu_request"],
-            mem_request=ctx["ical_proxy_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="448Mi", cpu_request="50m", mem_request="96Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "ical-proxy", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "ical-proxy"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "ical-proxy", "netpol-baseline": "enforced"},
-                },
-                "spec": {
-                    **workload.pod_shell("homelab-best-effort"),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [
-                        {"name": SCRIPT, "configMap": {"name": SCRIPT}},
-                        {"name": "ical-proxy-tmp", "emptyDir": {}},
-                    ],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        "ical-proxy",
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            **workload.pod_shell("homelab-best-effort"),
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [
+                {"name": SCRIPT, "configMap": {"name": SCRIPT}},
+                {"name": "ical-proxy-tmp", "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

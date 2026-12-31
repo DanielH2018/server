@@ -80,13 +80,7 @@ k8s_autodeploy_reason: "observability — the cluster metrics plane and Claude C
 # longhorn-nobackup, not longhorn: Loki holds prompts, responses and commands verbatim, which the
 # default class would copy into B2. Loki and Prometheus are also bulky, regenerable state.
 observability_storage_class: longhorn-nobackup
-observability_loki_storage: 10Gi
 observability_prometheus_storage: 19Gi
-# Provisioned from ConfigMaps, so only UI state is lost; but allowUiUpdates is true, so a UI-edited
-# board lives only here until export_grafana_dashboards.py round-trips it into git.
-observability_grafana_storage: 1Gi
-# A rebuild drops every active silence, so silenced alerts page again.
-observability_alertmanager_storage: 1Gi
 
 # Claims live beside their workloads in k8s_observability_namespace.
 k8s_claims:
@@ -94,30 +88,32 @@ k8s_claims:
     storage_class: "{{ observability_storage_class }}"
     no_backup_reason: >-
       Loki holds prompts, responses and commands verbatim, which a backup would copy into B2
-    size: "{{ observability_loki_storage }}"
+    size: 10Gi
     namespace: "{{ k8s_observability_namespace }}"
   - name: prometheus-data
     storage_class: "{{ observability_storage_class }}"
     no_backup_reason: bulky metric history that scraping regenerates
     size: "{{ observability_prometheus_storage }}"
     namespace: "{{ k8s_observability_namespace }}"
+  # allowUiUpdates is true, so a board edited in the UI lives only here until
+  # export_grafana_dashboards.py writes it into git.
   - name: grafana-data
     storage_class: "{{ observability_storage_class }}"
     no_backup_reason: >-
       dashboards and datasources are provisioned from git; the operator declined a backup on
       2026-08-21
-    size: "{{ observability_grafana_storage }}"
+    size: 1Gi
     namespace: "{{ k8s_observability_namespace }}"
   - name: tempo-data
     storage_class: "{{ observability_storage_class }}"
     no_backup_reason: bulky trace history; losing it loses past traces, not function
-    size: "{{ observability_tempo_storage }}"
+    size: 5Gi
     namespace: "{{ k8s_observability_namespace }}"
   - name: alertmanager-data
     storage_class: "{{ observability_storage_class }}"
     no_backup_reason: >-
       silences and the notification log; a rebuild only makes silenced alerts page again
-    size: "{{ observability_alertmanager_storage }}"
+    size: 1Gi
     namespace: "{{ k8s_observability_namespace }}"
 
 # otelq hardcodes 127.0.0.1 on 3100/9090/3200, so a ClusterIP-only Service is unreachable; these
@@ -190,7 +186,6 @@ observability_prometheus_retention_size: 11GB
 # Tempo 3.0 refuses vParquet3 and earlier blocks, so the instance must already write vParquet4 (read
 # /status/config).
 observability_k8s_tempo_image: grafana/tempo:3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
-observability_tempo_storage: 5Gi
 # Own variable: spans are bulky, so this is the value most likely to need cutting first if the PVC
 # fills.
 observability_tempo_retention: 720h

@@ -124,55 +124,33 @@ def deployment(ctx: Context) -> Manifest:
             "failureThreshold": 10,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["qbittorrent_k8s_cpu_limit"],
-            mem_limit=ctx["qbittorrent_k8s_mem_limit"],
-            cpu_request=ctx["qbittorrent_k8s_cpu_request"],
-            mem_request=ctx["qbittorrent_k8s_mem_request"],
+            cpu_limit="2", mem_limit="2048Mi", cpu_request="100m", mem_request="256Mi"
         ),
     }
     # fsGroup makes an empty config claim writable, which nothing else does. The sysctl merges
     # into the same securityContext: a second `securityContext` splat would replace it.
     shell = workload.pod_shell("homelab-standard", fs_group=gid)
     security = shell["securityContext"] | wireguard.src_valid_mark()["securityContext"]
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "qbittorrent", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # Recreate: the RWO claim is held by the outgoing pod, and the VPN killswitch
-            # iptables live in the pod's netns.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "qbittorrent"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "qbittorrent", "netpol-baseline": "enforced"}
-                },
-                "spec": {
-                    **shell,
-                    "securityContext": security,
-                    "initContainers": [sidecar],
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "qbittorrent-config",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["qbittorrent_k8s_claim"]
-                            },
-                        },
-                        {
-                            "name": "media",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["qbittorrent_k8s_media_claim"]
-                            },
-                        },
-                        *wireguard.sidecar_volumes("qbittorrent"),
-                        {"name": TMP, "emptyDir": {}},
-                    ],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        "qbittorrent",
+        # Recreate: the RWO claim is held by the outgoing pod, and the VPN killswitch
+        # iptables live in the pod's netns.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            **shell,
+            "securityContext": security,
+            "initContainers": [sidecar],
+            "containers": [container],
+            "volumes": [
+                workload.claim_volume("qbittorrent-config"),
+                workload.claim_volume("media", ctx["qbittorrent_k8s_media_claim"]),
+                *wireguard.sidecar_volumes("qbittorrent"),
+                {"name": TMP, "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )
 
 
 def webui_login_secret(ctx: Context) -> Manifest:

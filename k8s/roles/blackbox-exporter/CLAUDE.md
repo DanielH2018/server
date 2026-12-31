@@ -50,4 +50,4 @@ scrapes it through observability's `blackbox-ingress` job, one target per routed
   edit, a comment included, moves the restart checksum and rolls the pod. Check one with
   `blackbox_exporter --config.check --config.file=files/blackbox.yml`.
 - Manifests: `k8s/roles/blackbox-exporter/builder.py`. The Service renders from `scripts/renderer/builders/edge.py:default_service`, off the containers_list entry. No IngressRoute: callers reach it in-cluster by Service name.
-- Image pin, automerge stance, resources and uid: `defaults/main.yml`.
+- Image pin, automerge stance and uid: `defaults/main.yml`.

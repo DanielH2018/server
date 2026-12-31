@@ -50,34 +50,24 @@ def deployment(ctx: Context, port: int) -> Manifest:
             "periodSeconds": 10,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["nut_exporter_k8s_cpu_limit"],
-            mem_limit=ctx["nut_exporter_k8s_mem_limit"],
-            cpu_request=ctx["nut_exporter_k8s_cpu_request"],
-            mem_request=ctx["nut_exporter_k8s_mem_request"],
+            cpu_limit="200m", mem_limit="64Mi", cpu_request="10m", mem_request="16Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": NAME}},
-            "template": {
-                "metadata": {"labels": {"app": NAME, "netpol-baseline": "enforced"}},
-                "spec": {
-                    # Metrics, not power protection: the UPS keeps working without this pod.
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=ctx["puid"],
-                        run_as_group=ctx["pgid"],
-                        non_root=True,
-                    ),
-                    # upsd is one ClusterIP hop from either node, so this is a preference.
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        NAME,
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            # Metrics, not power protection: the UPS keeps working without this pod.
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=ctx["puid"],
+                run_as_group=ctx["pgid"],
+                non_root=True,
+            ),
+            # upsd is one ClusterIP hop from either node, so this is a preference.
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

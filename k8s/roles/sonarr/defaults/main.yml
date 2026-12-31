@@ -9,25 +9,18 @@ k8s_autodeploy_snapshot_pvcs: [sonarr-config]
 # The config database. `longhorn`, not longhorn-nobackup: sonarr.db holds the library and the
 # absolute root-folder paths — it is exactly the state worth snapshotting.
 sonarr_k8s_claim: sonarr-config
-# longhorn: backed up; excluding it would leave one frozen restore point.
-sonarr_k8s_storage_class: longhorn
-sonarr_k8s_size: 2Gi
 
 # Mounted at /data: sonarr stores absolute paths, so a mismatch fails only at import.
 sonarr_k8s_media_claim: media-data
 
-sonarr_k8s_cpu_limit: "1"
-sonarr_k8s_mem_limit: 1024Mi
-sonarr_k8s_cpu_request: "100m"
-sonarr_k8s_mem_request: 384Mi
-
 # The address the Service holds, pinned. builder.py:service has the reason.
 sonarr_k8s_cluster_ip: 10.43.114.186
 
+# longhorn: backed up; excluding it would leave one frozen restore point.
 k8s_claims:
   - name: "{{ sonarr_k8s_claim }}"
-    storage_class: "{{ sonarr_k8s_storage_class }}"
-    size: "{{ sonarr_k8s_size }}"
+    storage_class: longhorn
+    size: 2Gi
 
 render_secrets:
   # Sonarr's own API key: sonarr offers no scoped read-only key.

@@ -21,10 +21,6 @@ longhorn_restore_drill_delete_timeout_seconds: 60
 longhorn_restore_drill_starting_deadline_seconds: 3600
 # nobody. The script writes only /tmp, which the image leaves writable, and needs no home.
 longhorn_restore_drill_uid: 65534
-longhorn_restore_drill_cpu_limit: 500m
-longhorn_restore_drill_mem_limit: 256Mi
-longhorn_restore_drill_cpu_request: 10m
-longhorn_restore_drill_mem_request: 64Mi
 
 # Empty rotates one volume per run, least-recently-attempted first; a PVC name pins the drill, for
 # debugging only.

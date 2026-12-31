@@ -48,20 +48,10 @@ traefik_k8s_bouncer_key_precheck: true
 # Switching back needs `rm` of acme.json in the PVC plus a redeploy.
 traefik_k8s_acme_ca_server: ""
 
-traefik_k8s_acme_storage: 128Mi
-
-traefik_k8s_acme_storage_class: longhorn
-
 k8s_claims:
   - name: traefik-acme
-    storage_class: "{{ traefik_k8s_acme_storage_class }}"
-    size: "{{ traefik_k8s_acme_storage }}"
-
-# Quantities in stored form ("1", not "1.0"): else every `kubectl apply` reports configured.
-traefik_k8s_cpu_limit: "1"
-traefik_k8s_mem_limit: 512Mi
-traefik_k8s_cpu_request: "100m"
-traefik_k8s_mem_request: 192Mi
+    storage_class: longhorn
+    size: 128Mi
 
 # The agent sidecar runs the image the crowdsec role builds.
 image_builder_uses: [crowdsec]
@@ -90,17 +80,8 @@ traefik_k8s_agent_collections: >-
 # The crowdsec role's image bakes these in; its `crowdsec_k8s_baked_parsers` must hold every one.
 # jellyfin-whitelist drops the 403 on playback progress POSTs and the 404 on missing thumbnails.
 traefik_k8s_agent_parsers: crowdsecurity/jellyfin-whitelist
-traefik_k8s_agent_cpu_limit: "0.5"
-traefik_k8s_agent_mem_limit: 256Mi
-traefik_k8s_agent_cpu_request: 50m
-traefik_k8s_agent_mem_request: 128Mi
 # sizeLimit is a backstop: hitting it means the rotate sidecar has stopped working.
 traefik_k8s_access_log_size: 1Gi
-
-traefik_k8s_logrotate_cpu_limit: "100m"
-traefik_k8s_logrotate_mem_limit: 64Mi
-traefik_k8s_logrotate_cpu_request: "10m"
-traefik_k8s_logrotate_mem_request: 16Mi
 
 # Threshold plus 2 generations plus the live file is ~300Mi worst case, under the 1Gi cap.
 traefik_k8s_access_log_rotate_mb: 100

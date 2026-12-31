@@ -2,11 +2,6 @@
 k8s_autodeploy: false
 k8s_autodeploy_reason: "a person watches every deploy: it has a readinessProbe, but it is a USB-passthrough + node-exclusive hostPort pod of the UPS shutdown chain, privileged, and its Recreate roll stops the old pod before the new one starts"
 
-nut_k8s_cpu_limit: "500m"
-nut_k8s_mem_limit: 128Mi
-nut_k8s_cpu_request: "50m"
-nut_k8s_mem_request: 16Mi
-
 # Seconds on battery before the primary raises FSD and every ARMED secondary shuts down.
 #
 # This timer fires that many seconds into ANY mains interruption, not at battery end, so a low

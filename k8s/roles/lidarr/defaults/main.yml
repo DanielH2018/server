@@ -11,7 +11,6 @@ k8s_autodeploy_snapshot_pvcs: [lidarr-config]
 # lidarr.db holds the library and the absolute root-folder path, /data/media/music.
 lidarr_k8s_claim: lidarr-config
 lidarr_k8s_storage_class: longhorn
-lidarr_k8s_size: 2Gi
 
 # Mounted at /config/Backups, Lidarr's backup folder, and the only Lidarr claim backed up to B2.
 # Lidarr writes a consistent zip of lidarr.db and config.xml there weekly and keeps 28 days,
@@ -26,11 +25,6 @@ lidarr_k8s_media_claim: media-data
 # claim. The covers are re-fetchable album art, about 0.7 GB after the music import, and on the
 # claim they cost B2 storage in every retained weekly backup.
 lidarr_k8s_mediacover_dir: artwork/lidarr-mediacover
-
-lidarr_k8s_cpu_limit: "1"
-lidarr_k8s_mem_limit: 1024Mi
-lidarr_k8s_cpu_request: "100m"
-lidarr_k8s_mem_request: 128Mi
 
 # The quality profiles the seed Job that k8s/roles/lidarr/builder.py:verify declares, named
 # by Lidarr's own quality names. The seed adopts a live profile of the same name and never
@@ -82,7 +76,7 @@ lidarr_release_ignored_terms:
 k8s_claims:
   - name: "{{ lidarr_k8s_claim }}"
     storage_class: "{{ lidarr_k8s_storage_class }}"
-    size: "{{ lidarr_k8s_size }}"
+    size: 2Gi
   - name: "{{ lidarr_k8s_backups_claim }}"
     storage_class: "{{ lidarr_k8s_storage_class }}"
     size: "{{ lidarr_k8s_backups_size }}"

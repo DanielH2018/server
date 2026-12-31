@@ -4,9 +4,4 @@ blackbox_exporter_k8s_image: prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d
 k8s_autodeploy: false
 k8s_autodeploy_reason: "observability — the ingress pager; a broken deploy cannot page about being broken. Its readinessProbe (/-/healthy) proves the process runs, not that a probe succeeds"
 
-blackbox_exporter_k8s_cpu_limit: "500m"
-blackbox_exporter_k8s_mem_limit: 256Mi
-blackbox_exporter_k8s_cpu_request: "50m"
-blackbox_exporter_k8s_mem_request: 64Mi
-
 blackbox_exporter_k8s_uid: 65534

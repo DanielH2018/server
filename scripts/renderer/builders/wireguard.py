@@ -154,10 +154,7 @@ def sidecar_volumes(app: str) -> list[Manifest]:
     """
     return [
         {"name": f"{app}-wireguard", "emptyDir": {"sizeLimit": "64Mi"}},
-        {
-            "name": f"{app}-modcache",
-            "persistentVolumeClaim": {"claimName": f"{app}-modcache"},
-        },
+        workload.claim_volume(f"{app}-modcache", f"{app}-modcache"),
         {
             "name": f"{app}-mullvad",
             "projected": {

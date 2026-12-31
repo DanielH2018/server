@@ -48,10 +48,7 @@ def daemonset(ctx: Context) -> Manifest:
             "periodSeconds": 10,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["smartctl_exporter_k8s_cpu_limit"],
-            mem_limit=ctx["smartctl_exporter_k8s_mem_limit"],
-            cpu_request=ctx["smartctl_exporter_k8s_cpu_request"],
-            mem_request=ctx["smartctl_exporter_k8s_mem_request"],
+            cpu_limit="200m", mem_limit="64Mi", cpu_request="5m", mem_request="16Mi"
         ),
         "volumeMounts": [{"name": "smartctl-exporter-nvme", "mountPath": DEVICE}],
     }

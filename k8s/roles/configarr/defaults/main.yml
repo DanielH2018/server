@@ -29,11 +29,6 @@ configarr_k8s_failed_history: 3
 # tests/services/alert_rules/test_pod_producer_rule_literals.py pins the rule to it.
 configarr_k8s_max_age_hours: 26
 
-configarr_k8s_cpu_limit: "500m"
-configarr_k8s_mem_limit: 256Mi
-configarr_k8s_cpu_request: "50m"
-configarr_k8s_mem_request: 16Mi
-
 # The operator's hand-made anime formats: every custom format named "Anime Profile <id>" in
 # Sonarr, with its score in the Anime profile. A release title that matches any one of a row's
 # patterns has the format. The template turns a row into a definition and a score, so an edit in
