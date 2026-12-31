@@ -73,7 +73,7 @@ replace the contents of `staged/` (`hosts/lib/tests/package_builder/test_builder
 - `/usr/lib/homelab/builder/`, root-owned: `host_package_builder.py`, `homelab_tool_fetch.py` (the
   `homelab-tools` step below), `builder_rollout_gate.py`, `builder_python.py`,
   `homelab_repo_sign.py` and `builder.conf`. The sources are in `hosts/lib/`. The scripts import
-  `host_lib.py`, `ci_verdict.py`, `builder_ci_grade.py`, `prom_envelope.py` and `github_rest.py`
+  `host_lib.py`, `ci_verdict.py`, `builder_ci_grade.py`, `flux_job_parse.py` and `github_rest.py`
   from `/usr/lib/homelab/`, which the `host-lib` component installs. The builder's directory sits outside the builder's `ReadWritePaths`, so a builder run cannot
   rewrite the code the next run executes. `builder.conf` holds the CI contexts the builder grades a
   commit on, its walk bound, the repo and the Prometheus URLs, and no secret.
@@ -206,10 +206,12 @@ The poll does nothing when no published version is newer (`hosts/components/upda
 - **The publish.** `apt-ftparchive` writes the `amd64` and `arm64` indexes and a
   `Release` whose `Valid-Until` is seven days after its `Date`, and gpg signs it with the key whose
   fingerprint `archive-key.fpr` names. One rename of a symlink points `repo/dists` at the new suite.
-- **The index cache.** A damaged cache never reaches the index
-  (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_damaged_cache_never_reaches_the_index`),
-  and a run that fails with the cache indexes without it
-  (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_cached_run_that_fails_falls_back_to_an_uncached_one`).
+- **What the pool keeps.** The newest three versions of each package, and every version younger
+  than 14 days (`hosts/lib/homelab_repo_sign.py:KEEP_VERSIONS`). The indexes leave the others out,
+  and the signer deletes their files once those indexes are live, so no host is offered a file that
+  is gone
+  (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_publish_deletes_only_versions_that_are_old_and_not_among_the_newest_three`).
+  A re-sign deletes too, a held one included.
 - **The daily re-sign.** With nothing staged, the signer re-signs the unchanged tree once the
   published `Release`'s `Date` is 24 hours old, or once `archive-key.fpr` names another key.
 - **The hold.** With `/etc/homelab-builder/hold` present, the builder builds nothing and the

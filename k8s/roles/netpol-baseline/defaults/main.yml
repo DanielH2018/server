@@ -1,5 +1,5 @@
 ---
-# Turn enforcement off with this variable: Flux deletes a policy dropped from the render.
+# False makes the homelab baseline admit everything, which opens every pod that is not exempt.
 netpol_baseline_enforced: true
 
 # Workloads with a tighter own NetworkPolicy; policies are additive, so selecting one here would
@@ -16,12 +16,13 @@ netpol_baseline_exempt_workloads:
 # /32 HOST addresses on purpose: a /16 would silently cancel the whole policy.
 netpol_baseline_node_cidrs: "{{ k3s_cni0_gateways }}"
 
-# The sources traefik's http and https ports admit: Cloudflare ranges, LAN and WireGuard, and the
-# whole pod CIDR (in-cluster callers of `.local.` routes and of traefik:80 arrive as 10.42.x.y).
+# The sources traefik's http and https ports admit: Cloudflare ranges, the LAN, and the whole pod
+# CIDR (in-cluster callers of `.local.` routes and of traefik:80 arrive as 10.42.x.y). A device on
+# either VPN arrives from one of the last two.
 # `cloudflare_ips` is also traefik's trustedIPs, so a range change needs both roles deployed.
 # IPv4 only: an IPv6 ipBlock fences nothing in a single-stack cluster and kube-router warns per
 # CIDR.
-netpol_baseline_traefik_sources: "{{ (cloudflare_ips | reject('search', ':') | list) + [lan_subnet, wg_client_subnet, k3s_pod_cidr] }}"
+netpol_baseline_traefik_sources: "{{ (cloudflare_ips | reject('search', ':') | list) + [lan_subnet, k3s_pod_cidr] }}"
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: true
@@ -90,6 +91,7 @@ netpol_baseline_probe_targets:
   - {service: tempo, plane: observability}
   # The infra tier.
   - {service: authelia, plane: homelab, expect: refused, policy: "the default-deny baseline, netpol-baseline/builder.py:homelab_baseline"}
+  - {service: authelia-redis, plane: homelab, port: 6379, expect: refused, policy: "authelia's netpol_fences (k8s/services.yml)"}
   - {service: crowdsec, plane: homelab, expect: refused, policy: "crowdsec's netpol_from (k8s/services.yml)"}
   - {service: nut, plane: homelab, port: 3493, expect: refused, policy: netpol-baseline/builder.py:nut}
   - {service: mosquitto, plane: homelab, port: 1883, expect: refused, policy: "mosquitto's netpol_fences (k8s/services.yml)"}

@@ -7,7 +7,6 @@ Run: uv run pytest hosts/lib/tests/reconcile/test_homelab_reconcile.py
 """
 
 import fcntl
-from pathlib import Path
 
 import pytest
 from _reconcile_arms import base, settled
@@ -121,6 +120,16 @@ def test_a_timer_whose_link_was_dropped_is_stopped_and_its_service_is_not(node):
     assert node.state["units"]["homelab-pi-sd.service"]["active"] == "active"
 
 
+def test_a_service_whose_link_was_dropped_is_stopped_whatever_its_policy(node):
+    node.unit("homelab-rc.service", active="active", linked=True, policy="manual")
+    settled(node)
+    node.unlink("homelab-rc.service")
+
+    settled(node)
+
+    assert node.actions() == [["stop", "homelab-rc.service"]]
+
+
 # Step 3: the restart policy for a changed unit.
 
 
@@ -185,143 +194,38 @@ def test_a_unit_systemctl_refuses_leaves_the_others_read_one_at_a_time(node):
     assert ["homelab-pi-sd.timer"] in shows
 
 
-# Step 4: legacy entries.
+# Step 4: leftover files.
 
 
-def test_a_path_dpkg_reports_as_owned_is_never_removed_and_an_unowned_one_is(node):
-    for name in ("owned", "stray"):
-        path = node.root / "usr/local/bin" / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("")
-        node.manifest["legacy"].append({"path": f"/usr/local/bin/{name}"})
-    node.state["owned"] = ["/usr/local/bin/owned"]
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert (node.root / "usr/local/bin/owned").exists()
-    assert not (node.root / "usr/local/bin/stray").exists()
-
-
-def test_a_dpkg_that_cannot_answer_leaves_every_legacy_path_in_place(node):
-    stray = node.root / "usr/local/bin/stray"
+def test_a_listed_file_and_empty_directory_are_removed_and_a_missing_one_is_ignored(
+    node,
+):
+    stray = node.root / "etc/homelab/interim/stray"
     stray.parent.mkdir(parents=True)
     stray.write_text("")
-    node.manifest["legacy"].append({"path": "/usr/local/bin/stray"})
-    node.state["fail"].append("dpkg -S")
-
-    result = node.run()
-
-    assert result.returncode == 1
-    assert stray.exists()
-    assert node.applied()["retired"] == []
-
-
-CONFFILE = "/etc/logrotate.d/cloud-init"
-
-
-def legacy_conffile(node, *, obsolete: bool):
-    path = node.root / CONFFILE.lstrip("/")
-    path.parent.mkdir(parents=True)
-    path.write_text("")
-    node.manifest["legacy"].append({"path": CONFFILE})
-    node.state["owned"] = [CONFFILE]
-    node.state["conffiles"] = {"some-package": [CONFFILE]}
-    node.state["obsolete"] = [CONFFILE] if obsolete else []
-    return path
-
-
-def test_a_live_conffile_waits_unretired_and_goes_once_an_upgrade_makes_it_obsolete(
-    node,
-):
-    path = legacy_conffile(node, obsolete=False)
+    node.manifest["legacy"] = [
+        "/etc/homelab/interim/stray",
+        "/etc/homelab/interim",
+        "/usr/local/bin/gone",
+    ]
 
     result = node.run()
 
     assert result.returncode == 0, result.stderr
-    assert path.exists()
-    assert node.applied()["retired"] == []
-    node.state["obsolete"] = [
-        CONFFILE
-    ]  # the release upgrade moved it to another package
-
-    assert node.run().returncode == 0
-    assert not path.exists()
+    assert not stray.parent.exists()
 
 
-def test_a_dpkg_query_that_cannot_list_conffiles_keeps_the_entry_and_fails_the_run(
-    node,
-):
-    path = legacy_conffile(node, obsolete=True)
-    node.state["fail"].append("dpkg-query -W")
-
-    result = node.run()
-
-    assert result.returncode == 1
-    assert path.exists()
-    assert node.applied()["retired"] == []
-
-
-def test_a_legacy_directory_that_still_holds_a_file_is_kept_and_fails_the_run(node):
+def test_a_listed_directory_that_still_holds_a_file_is_kept_with_a_warning(node):
     interim = node.root / "etc/homelab/interim"
     interim.mkdir(parents=True)
     (interim / "unnamed").write_text("")
-    node.manifest["legacy"].append({"path": "/etc/homelab/interim"})
-
-    result = node.run()
-
-    assert result.returncode == 1
-    assert (interim / "unnamed").exists()
-    assert node.applied()["retired"] == []
-
-
-APT_TIMER = "apt-daily-upgrade.timer"
-ETC_DROPIN = f"/etc/systemd/system/{APT_TIMER}.d/quiet-hour.conf"
-
-
-def planted_dropin(node) -> Path:
-    """An enabled timer, settled, then a drop-in under /etc that the package lists as legacy."""
-    node.unit(APT_TIMER, active="active", enabled="enabled")
-    settled(node)
-    dropin = node.root / ETC_DROPIN.lstrip("/")
-    dropin.parent.mkdir(parents=True)
-    dropin.write_text("[Timer]\nOnCalendar=\nOnCalendar=*-*-* 05:20\n")
-    node.manifest["legacy"].append({"path": ETC_DROPIN})
-    node.manifest["legacy"].append({"path": str(Path(ETC_DROPIN).parent)})
-    return dropin
-
-
-def test_a_legacy_dropin_under_etc_is_removed_then_systemd_reloads_and_its_unit_restarts(
-    node,
-):
-    dropin = planted_dropin(node)
+    node.manifest["legacy"] = ["/etc/homelab/interim"]
 
     result = node.run()
 
     assert result.returncode == 0, result.stderr
-    assert not dropin.parent.exists()
-    verbs = [call["argv"][1] for call in node.calls("systemctl")]
-    assert verbs.index("daemon-reload") < verbs.index("restart")
-    assert node.actions() == [["restart", APT_TIMER]]
-    assert len(node.applied()["retired"]) == 2
-
-
-def test_a_failed_reload_keeps_the_dropin_entries_until_a_reload_succeeds(node):
-    planted_dropin(node)
-    node.state["fail"] = ["daemon-reload"]
-
-    failed = node.run()
-
-    assert failed.returncode == 1
-    assert node.actions() == []
-    assert node.applied()["retired"] == []
-
-    node.state["fail"] = []
-    retried = node.run()
-
-    assert retried.returncode == 0, retried.stderr
-    assert node.actions() == [["restart", APT_TIMER]]
-    assert len(node.applied()["retired"]) == 2
+    assert (interim / "unnamed").exists()
+    assert "cannot remove /etc/homelab/interim" in result.stderr
 
 
 # The dpkg lock and the record.

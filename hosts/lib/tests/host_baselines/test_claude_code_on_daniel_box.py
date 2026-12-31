@@ -215,9 +215,7 @@ TIMER_TEXTFILES = {
 
 
 def retired_textfiles(package) -> set[str]:
-    return {
-        e["path"] for e in package.legacy if e.get("path", "").startswith(TEXTFILES)
-    }
+    return {path for path in package.legacy if path.startswith(TEXTFILES)}
 
 
 @pytest.mark.parametrize("toggle", sorted(TIMER_TEXTFILES))

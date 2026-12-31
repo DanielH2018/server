@@ -1,4 +1,4 @@
-"""The backups reaper's classifier and its hand-made selector, over generated fleets.
+"""The reaper's classifier and its hand-made selector, over generated fleets.
 
 The example tests beside this one hold fleets of two to four backups. These draw larger ones,
 with mixed UTC offsets, fractional seconds, garbage stamps and ties on the creation time. The

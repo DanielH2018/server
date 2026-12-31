@@ -27,6 +27,8 @@ _LONGHORN_LIB = "scripts/lib/longhorn_lib"
 SHARED_FILES = {
     "homelab-check-lib.sh": "hosts/components/check-lib/files/homelab-check-lib.sh",
     # Modules host scripts import, which other tools import from the checkout.
+    "json_types.py": "scripts/lib/json_types.py",
+    "flux_job_parse.py": "scripts/renderer/job_files/flux_job_parse.py",
     "k8s_conditions.py": "scripts/lib/k8s_conditions.py",
     "k8s_objects.py": "scripts/lib/k8s_objects.py",
     "longhorn_backup_health_logic.py": f"{_LONGHORN_LIB}/longhorn_backup_health_logic.py",

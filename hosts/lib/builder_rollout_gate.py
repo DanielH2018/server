@@ -7,7 +7,7 @@ gate is open the builder builds no other host package. The gate closes when the 
 root-owned `release` file names the gate's commit or a descendant, or when Prometheus reports
 the canary at that commit or a descendant with `homelab_host_reconcile_ok` at 1. Prometheus
 unreachable or silent leaves the gate open, which fails closed. Stdlib only, plus the
-`host_lib` and `prom_envelope` modules the `host-lib` component installs.
+`host_lib` and `flux_job_parse` modules the `host-lib` component installs.
 """
 
 import json
@@ -15,10 +15,9 @@ import re
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 
-from prom_envelope import PromAnswerError, prom_result
+from flux_job_parse import Series, parse_prom_vector
 from host_lib import log as host_log
 
 RELEASE = "/etc/homelab-builder/release"
@@ -77,38 +76,6 @@ def admit(
     if canary_package in staged:
         gate = {**gate, "sha": chosen}
     return staged, deferred, gate
-
-
-@dataclass(frozen=True)
-class Series:
-    """One instant-vector sample: its string labels and its value."""
-
-    labels: dict[str, str]
-    value: float
-
-
-def parse_vector(body: object) -> list[Series]:
-    """The samples of a Prometheus instant query's answer.
-
-    Raises:
-        PromAnswerError: `host_lib.prom_result` refuses `body`, or a sample is not
-            `{metric, value: [time, "number"]}`.
-    """
-    return [_series(sample) for sample in prom_result(body)]
-
-
-def _series(sample: dict) -> Series:
-    metric = sample.get("metric") or {}
-    pair = sample.get("value")
-    if not isinstance(metric, dict) or not isinstance(pair, list) or len(pair) != 2:
-        raise PromAnswerError(
-            f"a sample is not {{metric, value: [time, number]}}: {sample!r:.80}"
-        )
-    try:
-        value = float(pair[1])
-    except (TypeError, ValueError) as err:
-        raise PromAnswerError(f"a sample's value {pair[1]!r} is not a number") from err
-    return Series({k: v for k, v in metric.items() if isinstance(v, str)}, value)
 
 
 def fetch_url(url: str, timeout: float) -> bytes:
@@ -211,14 +178,14 @@ class RolloutGate:
     def prom(self, promql: str) -> list[Series] | None:
         """The instant-vector samples of `promql`, asking each PROMETHEUS_URLS entry in turn.
 
-        None when none answers with an instant vector `parse_vector` accepts. The addresses come
-        from builder.conf, never the clone.
+        None when none answers with a vector `parse_prom_vector` accepts. The addresses come from
+        builder.conf, never the clone.
         """
         fetch: Callable[[str, float], bytes] = self.prom_fetch or fetch_url
         query = urllib.parse.urlencode({"query": promql})
         for base in self.config.get("PROMETHEUS_URLS", "").split():
             try:
-                return parse_vector(
+                return parse_prom_vector(
                     json.loads(fetch(f"{base}/api/v1/query?{query}", QUERY_TIMEOUT_S))
                 )
             except (OSError, ValueError) as exc:

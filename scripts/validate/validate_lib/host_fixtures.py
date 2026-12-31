@@ -140,6 +140,8 @@ def pi_disarmed_variant(out: Path, secrets_dir: Path = SECRETS) -> Path:
     with tempfile.TemporaryDirectory(dir=SCRATCH_ROOT) as scratch:
         hosts = Path(scratch) / "hosts"
         shutil.copytree(REPO / "hosts", hosts, ignore=shutil.ignore_patterns("tests"))
+        # A `shared:` file resolves from the copied tree's parent.
+        (hosts.parent / "scripts").symlink_to(REPO / "scripts")
         component = hosts / "components" / "pi-tuning" / "component.yml"
         link = f"\n  {DISARMED_TIMER}: timers.target\n"
         text = component.read_text()

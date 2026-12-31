@@ -323,8 +323,8 @@ checks:
     about: Dials the telemetry receiver on loopback. Down means Claude Code exports nothing. Check the otel-collector pod, then the portmap rule.
 # Retiring claude-rc.service stops the Remote Control host and drops the phone's sessions.
 legacy:
-  # Reconcile stops the dropped unit in step 1, before retiring these, so a run in flight cannot
-  # rewrite one.
+  # Reconcile stops the dropped unit in step 1, before it removes these, so a run in flight
+  # cannot rewrite one.
   - path: /var/lib/node-exporter-textfile/fanout_operator_waits.prom
     when: not claude_code_fanout_server_lander_enabled
   - path: /var/lib/node-exporter-textfile/claude-fanout-server-lander.prom

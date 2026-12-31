@@ -19,7 +19,7 @@
 # template through `component: k3s-server`. `k3s-host-dns` holds the resolver.
 #
 # The wifi fallback's copy in /etc/netplan has no owner in dpkg, so emptying `k3s_node_wifi_link`
-# is the way back: the next package retires both copies.
+# is the way back: the next package removes the copy.
 #
 # Both netplan files carry `manual:systemd-networkd.service`: `netplan apply` reconfigures the link
 # an SSH session rides on, so a change goes live at the next boot.
@@ -301,13 +301,8 @@ legacy:
   - {path: /var/lib/homelab-k3s-restart/failed.sha256}
   - {path: /var/lib/homelab-k3s-restart/last_success}
   - {path: /var/lib/homelab-k3s-restart}
-  # Emptying a link is the way back from the pin or fallback: the next package drops the file and
-  # this retires any left copy.
-  - {path: /etc/netplan/90-homelab-static-address.yaml, when: "k3s_node_static_link | length == 0"}
-  - {path: /etc/sysctl.d/90-homelab-static-link.conf, when: "k3s_node_static_link | length == 0"}
-  # Both copies of the wifi credentials.
+  # dpkg owns no copy in /etc/netplan, because `homelab-netplan-wifi` writes it.
   - {path: /etc/netplan/80-homelab-wifi-fallback.yaml, when: "k3s_node_wifi_link | length == 0"}
-  - {path: /var/lib/homelab-secrets/netplan/80-homelab-wifi-fallback.yaml, when: "k3s_node_wifi_link | length == 0"}
 lines:
   # zsh does not read /etc/profile.d; zshenv is the one file every invocation reads.
   # `depends: zsh` installs it first, since the arm would create a missing /etc/zsh 0700.
