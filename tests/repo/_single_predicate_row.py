@@ -219,8 +219,8 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "workflow that installs the project"
         ),
         "tests/repo/ci_workflows/test_doc_values_hook.py": (
-            "a join of the prek hook's `files` pattern against the paths the docs-refresh "
-            "cron stages"
+            "a join of the prek hook's `exclude` pattern against the paths the docs-refresh "
+            "cron stages and every value row's files"
         ),
         "tests/repo/ci_workflows/test_host_package_case_inputs_census.py": (
             "a join of the render step's CASE_INPUTS against the modules the cases "

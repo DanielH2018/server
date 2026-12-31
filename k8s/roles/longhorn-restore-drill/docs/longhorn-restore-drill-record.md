@@ -50,8 +50,10 @@ checks the data is real, and tears everything down.
   script's `cleanup` through its TERM trap, within the 300-second grace period. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_deadline.py::test_the_deadline_clears_the_restore_timeout_plus_the_probe_bound`.
 - **Hand runs are operator-only.** The agent's kubeconfig cannot create a Job. The plain and the
-  pinned form are in `docs/hosts/k3s-node-plane-crons-and-incidents.md`, and both run outside the
-  12:10 and 14:10 UTC slots. A pinned run stamps `success.<pvc>` and not `last-success`.
+  pinned form are in `docs/recovery/longhorn-disaster-recovery.md`, *Running the restore test by hand*,
+  and both run outside the 12:10 and 14:10 UTC slots. A pinned run stamps `success.<pvc>` and not
+  `last-success`, so it proves the volume without hiding a dead schedule from the freshness check. A
+  hand run leaves the published candidate list whole, so the coverage check's window keeps its size.
 - **Next-run review.** Before widening scope, read the last week of pod logs for the retries
   and the `FAIL:` lines.
 
@@ -87,9 +89,11 @@ checks the data is real, and tears everything down.
   Volume, PV, claim and probe pod a passing run of the script creates, and against one changed
   field per guarded clause. Keep the CEL to what cel-rust and the API server's cel-go evaluate
   alike: `has`, `all`, `in`, `startsWith`, `==`, list `+` and the ternary operator. The
-  evaluator does not type-check the CEL against the API schema, so a type error still surfaces
-  only when the API server receives the policy. To check that, run a server-side dry run as the
-  drill's ServiceAccount, which is operator-only.
+  evaluator does not type-check the CEL against the API schema.
+  `scripts/validate/validate_lib/policy_cel_types.py` checks the types of the PV, claim and pod
+  comparisons in the commit hook and in CI. Nothing offline types the Longhorn Volume rule, so a type
+  error there surfaces only when the API server receives the policy. To check that, run a server-side
+  dry run as the drill's ServiceAccount, which is operator-only.
 
 ## A SIGKILL leaves leftovers; a stuck one blocks every scheduled drill
 
@@ -114,12 +118,73 @@ checks the data is real, and tears everything down.
 ## Three bounds: operator pin, empty-restore waiver, one retry
 
 - **The drill's three bounds** are an operator pin, an empty-restore waiver with a size ceiling and
-  one retry per failure. `docs/hosts/k3s-node-plane-crons-and-incidents.md` derives them, and a test
-  holds each. ENFORCED:
+  one retry per failure. A test holds each. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_operator_pin.py::test_a_pin_drills_that_volume_not_the_rotations_pick`,
   `tests/longhorn/test_longhorn_restore_drill_empty_waiver.py::test_an_undeclared_volume_that_restores_empty_fails_and_stamps_nothing`,
   `tests/longhorn/test_longhorn_restore_drill_empty_waiver.py::test_a_filled_declared_volume_fails_and_stamps_nothing`,
   `tests/longhorn/test_longhorn_restore_drill_retry.py::test_a_retry_already_spent_leaves_the_rotation_alone`.
+- **The pin** is `RESTORE_DRILL_PIN` in the container, which `create job` cannot set, so the pinned form
+  adds it to a rendered Job. A pinned run ignores the B2 budget, and the scheduled runs later that UTC
+  day count it.
+- **A volume that is allowed to be empty** has its name in `k3s_longhorn_restore_drill_empty_ok_pvcs`, in
+  `k8s/roles/longhorn-restore-drill/defaults/main.yml`. The drill then waives its two content
+  assertions for that volume, and checks everything else. The waiver holds only while the source
+  volume's `status.actualSize` stays under `k3s_longhorn_restore_drill_empty_ok_max_actual_bytes`, in
+  the same file. Without that ceiling, an empty restore of a filled volume would count as proven.
+- **A failed attempt is retried on the next run, once per failure.** A failed restore from B2 waits for
+  the next UTC day, because B2's daily cap may be what failed it. The `retries.<pvc>` key bounds it: a
+  volume that fails its retry waits for its own turn. `LonghornRestoreTestFailed` pages that volume. It
+  reads the `failing.<pvc>` key, the first retry since the volume's last pass.
+
+## How the drill chooses a volume
+
+- **The candidates** are every volume that carries a `recurring-job-group.longhorn.io/*` label other than
+  `no-backup`, the selector that check 4 of backup health uses.
+- **The least recently attempted candidate goes next**, not the least recently succeeded one. A volume
+  that fails every drill would otherwise be picked every run, and no other volume would have a turn.
+- **A candidate with no Completed backup is skipped**, because check 4 already pages for it.
+- **A volume over `k3s_longhorn_restore_drill_max_actual_bytes` is skipped**, and written to the
+  `excluded_oversize` key. Without that key, a volume that grows past the cap would leave the rotation
+  and the coverage check together.
+- **A volume with no claim is skipped**, because the drill restores into a claim in the source volume's
+  namespace. It is written to `excluded_nopvc`. A volume that is over the cap and has no claim is in
+  `excluded_oversize` only.
+
+## Which checks read the drill's stamps
+
+The state is the ConfigMap `longhorn-restore-drill-stamps` in `homelab`. The drill reads it once per run
+and writes each stamp with a merge `patch`. Its Role grants `get` and `patch` on that one ConfigMap.
+
+| ConfigMap key | Value |
+|---|---|
+| `last-success` | the epoch of the last passing drill |
+| `candidates` | one PVC per line |
+| `excluded_oversize` | one `<volume><TAB><actualSize>` per line |
+| `excluded_nopvc` | one volume per line |
+| `seen.<pvc>` | the epoch the drill first saw the candidate |
+| `success.<pvc>` | the epoch of the candidate's last passing drill |
+| `sqlite.<pvc>`, `postgres.<pvc>` | `<epoch> checked=<n>`, the databases of each kind on the last passing drill; only the drill reads these |
+| `attempts.<pvc>`, `retries.<pvc>` | the epoch of the last attempt and retry; only the drill reads these |
+| `failing.<pvc>` | the epoch of the first retry since the candidate's last pass, which check 13 compares with `success.<pvc>` |
+
+- **Check 7 is liveness.** It pages when `last-success` is missing, unparseable, or older than
+  `k3s_longhorn_restore_drill_max_age_days`.
+- **Check 8 is coverage.** It pages, by name, for any candidate whose `success.<pvc>` key is missing or
+  older than one day per candidate plus `k3s_longhorn_restore_drill_coverage_slack_days`. It measures the
+  grace per volume, from `seen.<pvc>`, so a volume that joins the backup set later does not page at
+  once. A candidate with no `seen.<pvc>` key takes the ConfigMap's `creationTimestamp`. When the
+  candidate list is non-empty and no candidate has a seen entry, the check pages at once, because the
+  drill's state did not persist.
+- **Check 13 names a volume that failed its drill and the one retry.** `LonghornRestoreTestFailed` pages
+  it, one alert per volume, about an hour after the failed retry starts.
+- **The heartbeat also pages each line of the two `excluded` keys**, and clears on the next drill run after
+  the cause is gone.
+- **Gate 2 of `docs/recovery/upgrades/longhorn-upgrade.md` and `docs/reference/state.md` read the same
+  ConfigMap.** An absent ConfigMap, or one with no `last-success`, is a drill that has never passed. A
+  failed read is its own fault: the heartbeat reports a failed fetch, the gate exits 69, and the state
+  page marks the row unreadable.
+- **A missing ConfigMap fails the run** with `stamp ConfigMap absent`. A failed patch fails it before the
+  restore starts.
 
 ## The drill never spends the B2 download cap a weekly backup needs
 
@@ -239,7 +304,7 @@ checks the data is real, and tears everything down.
   largest SQLite candidates before raising the bound.
   `k8s/roles/longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2:DECIDED: the probe bound stays 300 s, MEASURED`
   holds the measured `probe=` range and the value at which to raise the bound.
-  Read it with `probe.py loki-query '{container="longhorn-restore-drill"}'`. Backup health's check
+  Read it with `probe.py loki-query --since 1d '{container="longhorn-restore-drill"}'`. Backup health's check
   7 reads the stamp ConfigMap's `last-success`, and checks 8 and 13 read the per-volume keys, so a
   drill that stops running, or a volume that fails twice, pages through the stamps and not through
   the log.
@@ -250,11 +315,11 @@ checks the data is real, and tears everything down.
 
 ## The drill's keys live in defaults/main.yml; the census names its ConfigMap and CronJob
 
-- **The drill's keys live here.** The eight `k3s_longhorn_restore_drill_*` keys are in
+- **The drill's keys live here.** The `k3s_longhorn_restore_drill_*` keys are in
   `defaults/main.yml`. A host package renders without a k8s role's defaults, so no host file can
   read one.
-- **The `DECIDED:` markers sit beside the keys** in `defaults/main.yml`: the 4 GiB size cap
-  and the 2700-second timeout. The script keeps its own, including the
+- **The `DECIDED:` markers sit beside the keys** in `defaults/main.yml`: the 4 GiB size cap,
+  the 2700-second timeout and the 1 GiB daily B2 budget. The script keeps its own, including the
   candidate list published from the full eligible set and the pinned run that leaves the global
   stamp alone.
 - **The census names the ConfigMap and the CronJob.**

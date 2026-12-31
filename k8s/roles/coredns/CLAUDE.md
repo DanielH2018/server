@@ -6,7 +6,7 @@ ConfigMap
 the bundle from GHCR. A bad apply here stops name resolution, and host probes stay green.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=coredns` gates the rollout
 - **Image:** `rancher/mirrored-coredns-coredns` (`coredns_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
@@ -27,8 +27,8 @@ the bundle from GHCR. A bad apply here stops name resolution, and host probes st
   the bundled manifest, labelled with the k3s version it came from, plus the tag's digest. The
   test records that digest per tag in `_DIGESTS`, so an excerpt naming a new tag fails until a
   k3s bump records the new digest (`docs/recovery/upgrades/k3s-upgrade.md`).
-- **It runs two replicas.** The hostname spread (`DoNotSchedule`, `maxSkew 1`) puts one on each
-  node, so a roll or a daniel-box reboot leaves a resolver serving. With daniel-server down the
+- **It runs two replicas.** The hostname spread (`DoNotSchedule`, `maxSkew 1`) puts one on
+  daniel-box and one on daniel-server, because daniel-pi5's taint keeps it off that node, so a roll or a daniel-box reboot leaves a resolver serving. With daniel-server down the
   second pod stays Pending, and the rollout reads as not fully available. Both replicas read
   one ConfigMap, so a bad Corefile still breaks both.
 - **The ConfigMap declares only `Corefile`.** k3s's node controller writes `NodeHosts` and

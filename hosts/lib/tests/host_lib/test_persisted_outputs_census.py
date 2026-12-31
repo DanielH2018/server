@@ -9,6 +9,7 @@ cannot shrink the census to nothing.
 Run: uv run pytest hosts/lib/tests/host_lib/test_persisted_outputs_census.py
 """
 
+import _host_packages
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.host_outputs import OUTPUT_ROOTS
@@ -35,7 +36,7 @@ def rendered_packages() -> list[host_mode.Package]:
     """Every host package and every shared package under `hosts/`."""
     hosts = sorted(p.parent.name for p in HOSTS.glob("*/package.yml"))
     shared = sorted(p.parent.name for p in (HOSTS / "packages").glob("*/package.yml"))
-    return [host_mode.render_host(h) for h in hosts] + [
+    return [_host_packages.package(h) for h in hosts] + [
         host_mode.render_package(p) for p in shared
     ]
 

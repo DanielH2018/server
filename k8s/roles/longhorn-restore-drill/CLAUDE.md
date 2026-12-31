@@ -9,7 +9,7 @@ narrows it. The CronJob's `suspend` is
 and the *Mode* bullet below says why.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=longhorn-restore-drill` gates the
   rollout
 - **Images:** `python` (`k8s_python_image`), `alpine/k8s` (`k8s_kubectl_image`), `postgres`
@@ -72,7 +72,7 @@ down.
 
 - **An operator pin, an empty-restore waiver and one retry bound the drill**
   (`tests/longhorn/test_longhorn_restore_drill_retry.py::test_a_retry_already_spent_leaves_the_rotation_alone`).
-  `docs/hosts/k3s-node-plane-crons-and-incidents.md` derives them.
+  `k8s/roles/longhorn-restore-drill/docs/longhorn-restore-drill-record.md` gives the reason for each.
 
 ## The drill never spends the B2 download cap a weekly backup needs
 
@@ -112,7 +112,7 @@ down.
 
 ## Required evidence is the pod log; the runner image is BusyBox
 
-- **Read the verdict lines with `probe.py loki-query '{container="longhorn-restore-drill"}'`**,
+- **Read the verdict lines with `probe.py loki-query --since 1d '{container="longhorn-restore-drill"}'`**,
   and compare `probe=<n>s` with the 300-second bound before raising it.
 - **Write the script for BusyBox `mktemp`, `date`, `sort` and `stat`**
   (`tests/longhorn/test_longhorn_restore_drill_image.py::test_a_suffixed_mktemp_template_passes_on_the_host_and_fails_under_the_image`).

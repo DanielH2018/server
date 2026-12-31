@@ -178,7 +178,8 @@ accepted the exposure on 2026-11-22 in exchange for one key, one rotation and a 
 from the next run.
 
 **The sweep depends on its timer.** If it stops, every lock lapses within 7 days, and no new block
-is locked at all. A run that fails runs once more a minute later and then posts to Discord. A sweep
+is locked at all. The `systemd-units` check starts a failed run once more within about five minutes. A unit that
+is still failed then pages through `SystemdUnitsFailed`. A sweep
 that stops running pages `CheckNotReporting`, because only a good run writes the `b2-retention`
 check's verdict.
 

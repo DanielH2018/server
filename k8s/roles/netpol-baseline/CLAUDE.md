@@ -8,7 +8,7 @@ tighter or looser allow-list than the baseline
 (`tests/k8s/edge/test_netpol_baseline_labels.py::test_every_exempt_workload_is_selected_by_its_own_policy`). Deploys no workload of its own.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=netpol-baseline` gates the rollout
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
@@ -120,6 +120,9 @@ needs, decides which one.
   - The additive caller rules of the *arr stack and qbittorrent live with the workload they
     admit callers to. sonarr's, radarr's, prowlarr's and qbittorrent's caller lists
     are `netpol_from` on their entries, with `netpol_role_owned: true`.
+
+An outgoing rule is not in this role. The app's own builder writes it with
+`scripts/renderer/builders/edge.py:egress`.
 
 **A policy change and the workload change it fences can land in one PR.** Flux applies
 `netpol-baseline` after every other tag (`K8S_APPLIES_LAST`), so the workload rolls before

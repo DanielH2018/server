@@ -115,9 +115,6 @@ sonarr:
       enabled: true
 
     media_management:
-      # An episode packed as an archive is a fake. Sonarr then blocks the import, and
-      # autofix-bridge blocklists the release and searches again.
-      userRejectedExtensions: "zip,7z,rar,iso,com,pif,msi"
       # An episode imports even while its title is still TBA.
       episodeTitleRequired: never
       # TRaSH: with synced Repack/Proper CFs, "do not prefer" lets the CF scores decide.

@@ -25,8 +25,9 @@ rules work.
   admit it. A census that records only who queries whom misses that.
 - **Two services can share a name.** `loki` in `observability` and `loki-homelab` in `homelab` both
   listen on 3100. Read the address the caller's manifest sets.
-- **A dialled ClusterIP over the VPN arrives as `app: wg-easy`.** VPN clients reach services by
-  hostname through Traefik, so nothing depends on this.
+- **A VPN client cannot dial a ClusterIP.** wg-easy drops peer traffic to the pod and Service
+  ranges (`k8s/roles/wg-easy/builder.py:peer_cluster_drop`), so no policy admits it. Clients reach
+  services by hostname through Traefik.
 
 ## Which source address a caller has
 
@@ -56,9 +57,8 @@ port before the policy sees the packet. A policy that named Traefik's Service po
 denied every in-cluster caller, while the same route answered 200 from the LAN. Check `targetPort`
 for every service you fence.
 
-<!-- Generated from traefik_k8s_http_port and traefik_k8s_https_port in the traefik role's
-     defaults; edit those. -->
---8<-- "assets/generated/fragments/traefik-ports.md"
+`k8s/roles/traefik/defaults/main.yml` sets Traefik's pod ports, as `traefik_k8s_http_port` and
+`traefik_k8s_https_port`.
 
 A wrong port on a verify Job row that expects a refusal passes. Nothing listens there, so the
 connection fails as if the fence worked.

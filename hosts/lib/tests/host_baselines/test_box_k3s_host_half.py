@@ -10,6 +10,7 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_box_k3s_host_half.py
 
 import json
 
+import _host_packages
 import pytest
 from _readonly_kubeconfig import TOKEN, run_kubeconfig, written_kubeconfig
 from _readonly_kubeconfig import UNIT as KUBECONFIG_UNIT
@@ -39,7 +40,7 @@ TIMERS = {
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host(HOST)
+    return _host_packages.package(HOST)
 
 
 @pytest.fixture(scope="module")

@@ -27,8 +27,8 @@ which nothing static can know. A path -> URL map has no such problem: both halve
 anchors in the HTML, costs the reader no JavaScript, and lets a test check every emitted href
 against the tree.
 
-WHERE THE ANCHORS COME FROM. The Scripts page is a set of tables and a Usage section; only 7
-of its 50 scripts have a heading of their own, so a heading id cannot be the target. This module
+WHERE THE ANCHORS COME FROM. The Scripts page is a set of tables, and only a script with exit
+codes has a heading of its own, so a heading id cannot be the target. This module
 injects `id="script-<path>"` onto the Script cell of every row as it rewrites that page, and
 `assets/extra.css` highlights the targeted row. The generator is not involved -- one file owns
 both halves of the mapping, so an anchor cannot be emitted without a link that reaches it, or

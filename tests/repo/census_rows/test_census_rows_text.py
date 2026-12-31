@@ -26,6 +26,7 @@ from _comment_provenance_rows import (
 from _etcd_snapshot_flags_row import ETCD_SNAPSHOT_LONG_FLAGS
 from _runbook_exec_arguments_row import RUNBOOK_EXEC_ARGUMENTS_ARE_LITERAL
 from _runbook_k3s_sudo_row import RUNBOOK_K3S_COMMANDS_CARRY_SUDO
+from _runbook_kubectl_sudo_row import KUBECTL_WRITES_RUN_AS_ADMIN
 from _sshd_signin_journal_row import DOCS_SEARCH_AUTH_LOG_FOR_SIGN_INS
 from _runbook_rows import (
     BREAK_GLASS_LISTS_EVERY_SCENARIO,
@@ -36,6 +37,7 @@ from _instruction_ticket_row import INSTRUCTIONS_CITE_NO_PROVENANCE_TICKET
 from _prek_files_paths_row import PREK_FILES_PATHS_RESOLVE
 from _role_python_paths_row import ROLE_FILES_CITE_REAL_PYTHON_PATHS
 from _unit_kubeconfig_row import UNITS_REACHING_THE_CLUSTER_SET_KUBECONFIG
+from _unit_prefix_row import DOCS_NAME_UNITS_AS_THEY_SHIP
 from _vocabulary_row import VOCABULARY_COPIES_IMPORT_THEIR_OWNER
 from _old_pi_name_row import THE_PI_IS_NAMED_DANIEL_PI0
 from _read_only_skill_writes_row import READ_ONLY_REVIEW_SKILLS_WRITE_NO_TRACKED_FILE
@@ -73,6 +75,18 @@ PRIMED_SURFACES = frozenset(
         ".claude/skills/ha-review/SKILL.md",
     }
 )
+
+
+# Sentences about how every role deploys, matched across line wraps.
+DEPLOY_RESTATEMENT = re.compile(
+    r"gates no apply|so a rotated value is live before"
+    r"|Kustomization's `?wait`? holds (?:the|both) rollouts?"
+)
+
+
+def _deploy_restatements(subject: Subject) -> list[str]:
+    folded = " ".join(subject.text.split())
+    return [f"says `{m.group()}`" for m in DEPLOY_RESTATEMENT.finditer(folded)]
 
 
 def _namespace_dir_files() -> list[str]:
@@ -256,6 +270,35 @@ ROWS = (
         must_find=PRIMED_SURFACES,
     ),
     Census(
+        name="role-docs-do-not-restate-how-every-role-deploys",
+        reason=(
+            "Flux applies every merged change, substitutes each Secret and waits for the "
+            "rollout, the same for every role. A role file that says so again drifts when the "
+            "deploy plane changes. `docs/deploy/flux-deploy-plane.md` and "
+            "`docs/deploy/secret-rotation.md` hold these facts; a role file keeps only what is "
+            "special to its service. The two media roles left out still carry the sentences."
+        ),
+        files=lambda: tracked(
+            "k8s/roles/*/CLAUDE.md",
+            ":!k8s/roles/radarr/CLAUDE.md",
+            ":!k8s/roles/sonarr/CLAUDE.md",
+        ),
+        offence=_deploy_restatements,
+        red=(
+            Subject("a.md", "`k8s_autodeploy: true` gates no\n  apply."),
+            Subject("a.md", "so a rotated\n  value is live before it reconciles."),
+            Subject("a.md", "The Kustomization's `wait` holds the\n  rollout."),
+        ),
+        green=(
+            Subject("a.md", "`k8s_autodeploy: false` is about the revert."),
+            Subject(
+                "a.md", "A node that goes NotReady fails the Kustomization's wait."
+            ),
+        ),
+        min_matches=70,
+        must_find=frozenset({"k8s/roles/speedtest/CLAUDE.md"}),
+    ),
+    Census(
         name="no-template-hand-writes-depends-on",
         reason=(
             "The renderer generates every Flux `dependsOn` in ordering.py (D4.2). A hand-written "
@@ -307,6 +350,7 @@ ROWS += (
     ETCD_SNAPSHOT_LONG_FLAGS,
     RUNBOOK_EXEC_ARGUMENTS_ARE_LITERAL,
     RUNBOOK_K3S_COMMANDS_CARRY_SUDO,
+    KUBECTL_WRITES_RUN_AS_ADMIN,
     AGENTS_LIMIT_TOOLS_WITH_THE_TOOLS_KEY,
     COMPONENT_TIMERS_CARRY_A_CONTRACT,
     A_CHECKS_SCHEDULE_LIVES_IN_ITS_ENTRY,
@@ -332,6 +376,7 @@ ROWS += (
     DOCS_SEARCH_AUTH_LOG_FOR_SIGN_INS,
     BREAK_GLASS_LISTS_EVERY_SCENARIO,
     RUNBOOKS_UNMASK_WHAT_THEY_MASK,
+    DOCS_NAME_UNITS_AS_THEY_SHIP,
 )
 
 _IDS = [row.name for row in ROWS]

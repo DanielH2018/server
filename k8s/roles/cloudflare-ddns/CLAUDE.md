@@ -1,11 +1,10 @@
 # cloudflare-ddns — keeps the apex, game-server and WireGuard Cloudflare A records pointed at the router's WAN IP
 
 Runs one `favonia/cloudflare-ddns` Deployment for the proxied apex record and the DNS-only
-`valheim` and `wireguard` records (`k8s/roles/cloudflare-ddns/builder.py:deployment`). See
-repo-root `CLAUDE.md` for shared conventions.
+`valheim` and `wireguard` records (`k8s/roles/cloudflare-ddns/builder.py:deployment`).
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=cloudflare-ddns` gates the rollout
 - **Image:** `favonia/cloudflare-ddns` (`cloudflare_ddns_k8s_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
@@ -17,13 +16,6 @@ repo-root `CLAUDE.md` for shared conventions.
 - **Secret** (a SOPS key, not a value): `cloudflare_dns_token`.
 - The Deployment is `RollingUpdate` with one replica and no readinessProbe, so the
   Kustomization's `wait` reads the pod Ready as soon as its container starts.
-- **The Secret substitutes from `homelab-cluster-vars`.** The key above is a `${<key>}`
-  placeholder in the published render. Flux substitutes the values from the
-  `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so a rotated
-  value is live before cloudflare-ddns reconciles, and the restart checksum rolls the pod.
-  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
-- **Its rollout.** The Kustomization's `wait` holds the Deployment's rollout. The restart
-  checksum the renderer stamps on it (below) rolls the pod.
 
 ## Notable
 
@@ -34,7 +26,7 @@ repo-root `CLAUDE.md` for shared conventions.
   updater creates. A record that exists keeps its proxy status.
 - **`DELETE_ON_STOP` stays unset**, which is `false`, so stopping the pod deletes no record.
 - The Deployment pushes no heartbeat, so the rules below are the only watch on it.
-- favonia's image serves no metrics, so two rule families watch it and page.
+- favonia's image serves no metrics, so two rule families watch it and post a warning.
   `CloudflareDdnsUnavailable` in observability's `pods` group
   (`k8s/roles/observability/files/rules/pods.yaml`) reads the Deployment's available
   replicas. `CloudflareDdnsUpdateSilent` in loki-homelab's

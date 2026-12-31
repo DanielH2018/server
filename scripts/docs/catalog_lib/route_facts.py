@@ -200,20 +200,27 @@ def file_routes(k8s_roles: Path) -> dict[str, tuple[str, ...]]:
 
 
 def route_cell(label: str, reach: str, *, page: bool) -> str:
-    """The route column's contents for one service, as plain text.
+    """The route column's contents for one service.
 
     A public service is reachable on BOTH names, so both are printed -- the public one
     first, because it is the one that works from anywhere. A route without a page
-    (`has_page`) names no hostname, so `linkify_fqdns` finds nothing to link.
+    (`has_page`) still has a caller that needs the name, so it is written as code text,
+    which `linkify_fqdns` leaves alone.
     """
-    if not page:
-        return NO_PAGE + (" (LAN only)" if reach == LAN else " (public)")
+    names = [f"{label}.local.<domain>"]
     if reach == PUBLIC:
-        return f"{label}.<domain> · {label}.local.<domain>"
-    return f"{label}.local.<domain> (LAN only)"
+        names.insert(0, f"{label}.<domain>")
+    notes = [] if page else [NO_PAGE]
+    if reach == LAN:
+        notes.append("LAN only")
+    if not page:
+        names = [f"`{name}`" for name in names]
+    suffix = f" ({', '.join(notes)})" if notes else ""
+    return " · ".join(names) + suffix
 
 
-_FQDN_RE = re.compile(r"([A-Za-z0-9][A-Za-z0-9.-]*)\.<domain>")
+# The look-behind starts a match at a name's first character, and never inside code text.
+_FQDN_RE = re.compile(r"(?<![`A-Za-z0-9.-])([A-Za-z0-9][A-Za-z0-9.-]*)\.<domain>")
 
 
 def linkify_fqdns(text: str) -> str:

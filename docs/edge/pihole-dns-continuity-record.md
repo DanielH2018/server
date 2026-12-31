@@ -4,6 +4,23 @@ Two Pi-hole instances run in the cluster so that a deploy does not take LAN DNS 
 at a time: instance 2 changes only after instance 1 is Ready, so one of them serves DNS throughout.
 `k8s/roles/pihole/CLAUDE.md` holds the rules for editing the role.
 
+## Unblock a site or add a name
+
+**A site does not open because Pi-hole blocks it.** Allow its name on both instances. Run these on
+daniel-box:
+
+```bash
+sudo k3s kubectl -n homelab exec deploy/pihole -c pihole -- pihole allow <name>
+sudo k3s kubectl -n homelab exec deploy/pihole-2 -c pihole -- pihole allow <name>
+```
+
+Each instance keeps its own list. Nothing copies an entry to the other one and nothing backs it up, so
+an instance that starts on an empty volume has lost it.
+
+**A device needs a name.** Every name under `.local.<domain>` already resolves to Traefik. For any other
+name, add a `host-record=` line to `k8s/roles/pihole/templates/config/pihole-dnsmasq.conf.j2`. Both
+instances take it with the deploy.
+
 ## How the roll is ordered
 
 Instance 1 renders into the `pihole` Kustomization and instance 2 into `pihole-deferred`. The

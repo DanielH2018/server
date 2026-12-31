@@ -9,7 +9,7 @@ render through that builder (`docs/deploy/homelab-render.md`, *A role's builder*
 `loki.yaml` and `config.alloy` stay text templates under `templates/config/`.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=loki-homelab` gates the rollout
 - **Images:** `grafana/alloy` (`loki_homelab_k8s_alloy_image`), `grafana/loki`
   (`k8s_loki_image`)
@@ -87,7 +87,9 @@ set `deletion_mode: disabled`, so their delete API answers 403.
 1. Rotate the value first. The deletion is only clean-up.
 2. Land a PR that sets `deletion_mode: filter-and-delete` in that store's `loki.yaml.j2`.
 3. Post one request to `/loki/api/v1/delete` with a selector and a line filter that match only the
-   leaked lines, and wait until a GET of the same path reads `processed`.
+   leaked lines, and wait until a GET of the same path reads `processed`. Loki starts the deletion
+   24 hours after the request (`delete_request_cancel_period`), so this takes over a day. Do not
+   post it again.
 4. Land the revert. Each of the two landings restarts that Loki.
 
 ## The host stage only extracts the `program` label and adds no stage, so the line stays untouched
@@ -104,12 +106,6 @@ The last stages of
 `loki.process "pods"` file the line's own level token as `debug`, `info`, `warn`,
 `error` or `fatal`. A line with no token carries no field.
 `tests/k8s/alloy/test_alloy_tags_pod_log_level.py` runs the rendered stages over real line shapes.
-
-## The renderer's restart checksum rolls each workload when a ConfigMap it mounts changes
-
-The Loki Deployment mounts `loki-homelab-config` and `loki-homelab-rules`. The Alloy
-DaemonSet mounts `loki-homelab-alloy-config` alone. So a `loki.yaml` or rules edit rolls Loki,
-and a `config.alloy` edit rolls Alloy.
 
 ## What the role persists, who reads it, and how Flux rolls it
 
@@ -129,17 +125,6 @@ and a `config.alloy` edit rolls Alloy.
   (`scripts/renderer/renderer_lib/ordering.py:kustomization_edges`). The Loki Deployment is
   `Recreate` (`k8s/roles/loki-homelab/builder.py:deployment`), so a change that rolls it takes log
   queries, pushes and the ruler down briefly.
-- **Its rollout.** The renderer stamps the restart checksum on `loki-homelab` and `alloy`,
-  because both read a ConfigMap of this render
-  (`scripts/renderer/renderer_lib/restart.py:restart_values`). The Kustomization's
-  `wait` holds both rollouts (`scripts/renderer/renderer_lib/bundle.py:tag_kustomization`).
-  `k8s_autodeploy: false` (`k8s/roles/loki-homelab/defaults/main.yml:k8s_autodeploy`) gates no
-  apply: Flux applies every merged change. It still stops Renovate automerging the image bump.
-- **Flux prunes the cluster-scoped RBAC.** Flux prunes by its own inventory, which holds the Alloy ClusterRole and
-  ClusterRoleBinding, so dropping one
-  from `k8s/roles/loki-homelab/builder.py:alloy` deletes it live at the next
-  promotion. Deleting the Kustomization deletes them too, because the tag takes the default
-  deletion policy (`scripts/renderer/renderer_lib/bundle.py:flux_files`).
 
 ## The pipelines that drop, label or ship a stream are catalogued on a docs page
 

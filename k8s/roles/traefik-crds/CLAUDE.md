@@ -7,7 +7,7 @@ every role that renders a Traefik object reaches the CRDs through its edge to `t
 (`scripts/renderer/tests/bundle/test_renderer_bundle_ordering.py::test_a_tag_that_renders_a_traefik_object_waits_on_traefik`).
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=traefik-crds` gates the rollout
 - **Route:** none (the role renders no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
