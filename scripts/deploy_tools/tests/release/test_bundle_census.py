@@ -182,7 +182,7 @@ def test_a_deferred_document_applying_another_directory_is_flagged(tmp_path):
 def test_the_deferring_tags_are_the_roles_whose_builder_defers():
     """Named members, so a role that starts or stops deferring shows up here."""
     assert bundle_census.deferring_tags(
-        ["bento-pdf", "flux", "netpol-baseline", "pihole", "texbrain"]
+        ["bento-pdf", "flux", "netpol-baseline", "pihole", "tft-assistant"]
     ) == {"flux", "pihole"}
 
 

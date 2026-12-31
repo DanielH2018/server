@@ -178,9 +178,8 @@ _ROOT_BY_DESIGN = {
 _ROOT_OWNED_DATA = {
     # Data is uid-0-owned by explicit design; see the role's CLAUDE.md.
     ("valheim", "valheim"),
-    # Stock nginx runs its master as root to bind :80 and fork `user nginx;` workers. texbrain
-    # proves nginx-unprivileged runs 101 end to end on the same job, so an image swap plus a port
-    # change would move this one.
+    # Stock nginx runs its master as root to bind :80 and fork `user nginx;` workers.
+    # An nginx-unprivileged image, which runs 101 end to end, plus a port change would move it.
     ("freshrss", "nginx"),
     # Measured uid 0 (`tini -- /bin/sh -c /bin/meilisearch`), writing a PVC it owns as root.
     ("karakeep", "meilisearch"),

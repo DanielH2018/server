@@ -2,7 +2,7 @@
 
 The synthetic dependency map is built by the play's own `build_k8s_dep_map`. Which roles'
 output an inventory edit moves only shows in a real render, so that test and the two on what
-`snapshot` reads render bento-pdf, authelia and texbrain from HEAD's tree.
+`snapshot` reads render bento-pdf, authelia and tft-assistant from HEAD's tree.
 
 Run: uv run pytest scripts/validate/tests/renders/test_validate_render_diff_gates.py
 """
@@ -23,13 +23,17 @@ from validate import render_diff_gates as gate
 from renderer.template_filters.toposort import build_k8s_dep_map
 
 
-def snap(moved=(), absent=(), texbrain_deps=(), side="base"):
+def snap(moved=(), absent=(), web_deps=(), side="base"):
     """A snapshot of five fixture entries, less `absent`; a tag in `moved` renders differently per side."""
     entries: list[dict] = [
         {"name": "authelia"},
         {"name": "traefik"},
         {"name": "bento-pdf", "hostname": "bento-pdf"},
-        {"name": "texbrain", "hostname": "texbrain", "depends_on": list(texbrain_deps)},
+        {
+            "name": "tft-assistant",
+            "hostname": "tft-assistant",
+            "depends_on": list(web_deps),
+        },
         {"name": "netpol-baseline"},
     ]
     entries = [e for e in entries if e["name"] not in absent]
@@ -40,15 +44,15 @@ def snap(moved=(), absent=(), texbrain_deps=(), side="base"):
     )
 
 
-def judge(moved, texbrain_deps):
+def judge(moved, web_deps):
     base = snap(moved, side="base")
-    return gate.problems(base, snap(moved, side="head", texbrain_deps=texbrain_deps))
+    return gate.problems(base, snap(moved, side="head", web_deps=web_deps))
 
 
 def test_an_edge_added_with_a_change_to_the_dependent_is_flagged_by_arm_2():
-    flagged = judge({"texbrain"}, ["bento-pdf"])
+    flagged = judge({"tft-assistant"}, ["bento-pdf"])
     assert flagged == [
-        "arm 2: texbrain gains dependsOn ['bento-pdf'] and its own render moves in the same "
+        "arm 2: tft-assistant gains dependsOn ['bento-pdf'] and its own render moves in the same "
         "PR. Land the edge alone first, then the change."
     ]
 
@@ -58,15 +62,15 @@ def test_the_edge_alone_is_clean():
 
 
 def test_a_tag_the_pr_adds_with_its_edges_is_clean():
-    base = snap(absent={"texbrain"})
-    head = snap(side="head", texbrain_deps=["bento-pdf"])
-    assert "texbrain" in gate.counted(base, head)
-    assert "bento-pdf" in head.depends_on("texbrain")
+    base = snap(absent={"tft-assistant"})
+    head = snap(side="head", web_deps=["bento-pdf"])
+    assert "tft-assistant" in gate.counted(base, head)
+    assert "bento-pdf" in head.depends_on("tft-assistant")
     assert gate.problems(base, head) == []
 
 
-# texbrain is the role the inventory edit must not move.
-ROLES = ("bento-pdf", "authelia", "texbrain")
+# tft-assistant is the role the inventory edit must not move.
+ROLES = ("bento-pdf", "authelia", "tft-assistant")
 SERVICES = "k8s/services.yml"
 
 

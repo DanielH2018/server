@@ -31,7 +31,7 @@ _PIN = re.compile(
 )
 
 # Named, not derived: what a regression costs is a judgement no file states.
-_ACCEPTED = frozenset({"freshrss", "littlelink", "texbrain"})
+_ACCEPTED = frozenset({"freshrss", "littlelink"})
 _FENCED = frozenset({"dri-device-plugin", "karakeep"})
 
 

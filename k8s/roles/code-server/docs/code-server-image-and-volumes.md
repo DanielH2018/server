@@ -81,6 +81,5 @@ release, not Open VSX. Its defaults entry says why.
 ## Why the image cannot compile LaTeX
 
 The image has no TeX, LaTeX Workshop or PDF viewer, which would add about 309 MiB for no other use.
-`k8s/roles/texbrain/` compiles LaTeX in the browser with a WebAssembly pdfTeX. There is no local
-fallback: texbrain needs its pod, a browser and a jsDelivr mirror for any package outside its bundled
-TeX Live subset.
+No service in the cluster compiles LaTeX either. TeXBrain compiles it in the browser on
+[its author's own site](https://tex.swimmingbrain.dev/).

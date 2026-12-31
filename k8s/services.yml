@@ -85,12 +85,6 @@ containers_list:
     public_route: false
     port: 8080
     auth_tier: one_factor
-  - name: texbrain
-    hostname: "texbrain"
-    # DECIDED: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    public_route: false
-    port: 8080
-    auth_tier: one_factor
   - name: headlamp
     hostname: "headlamp"
     port: 4466

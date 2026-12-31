@@ -17,16 +17,16 @@ from renderer.renderer_lib.ordering import (
     Ordering,
 )
 
-TAGS = ["netpol-baseline", "sonarr", "texbrain"]
+TAGS = ["netpol-baseline", "sonarr", "tft-assistant"]
 # sonarr renders a deferred directory, so netpol-baseline, which applies last, depends on
 # `sonarr-deferred` as well as on the two tags its map names.
 ORDERING = Ordering(
-    deps={"texbrain": ["sonarr"], "netpol-baseline": ["sonarr", "texbrain"]},
+    deps={"tft-assistant": ["sonarr"], "netpol-baseline": ["sonarr", "tft-assistant"]},
     applies_last=frozenset({"netpol-baseline"}),
 )
 DIRECTORIES = {
     name: configmap()
-    for name in ("netpol-baseline", "sonarr", "sonarr-deferred", "texbrain")
+    for name in ("netpol-baseline", "sonarr", "sonarr-deferred", "tft-assistant")
 }
 
 
@@ -49,9 +49,9 @@ def test_a_suspended_tag_is_in_no_depends_on_and_its_dependents_list_it(tmp_path
     docs = kustomizations(_bundle(_roles(tmp_path, sonarr="flux_suspend: true\n")))
     for name, doc in docs.items():
         assert not {"sonarr", "sonarr-deferred"} & set(depends(doc)), name
-    assert _suspended_deps(docs["texbrain"]) == "sonarr"
+    assert _suspended_deps(docs["tft-assistant"]) == "sonarr"
     assert _suspended_deps(docs["netpol-baseline"]) == "sonarr,sonarr-deferred"
-    assert depends(docs["netpol-baseline"]) == ["texbrain"]
+    assert depends(docs["netpol-baseline"]) == ["tft-assistant"]
 
 
 def test_an_unsuspended_tag_keeps_its_edges_and_renders_no_suspend(tmp_path):
@@ -60,9 +60,9 @@ def test_an_unsuspended_tag_keeps_its_edges_and_renders_no_suspend(tmp_path):
     assert depends(docs["netpol-baseline"]) == [
         "sonarr",
         "sonarr-deferred",
-        "texbrain",
+        "tft-assistant",
     ]
-    assert depends(docs["texbrain"]) == ["sonarr"]
+    assert depends(docs["tft-assistant"]) == ["sonarr"]
     assert all("suspend" not in doc["spec"] for doc in docs.values())
     assert all(_suspended_deps(doc) is None for doc in docs.values())
 
@@ -99,18 +99,20 @@ def test_a_fixture_template_that_writes_suspend_false_fails_the_render(tmp_path)
         "apiVersion: kustomize.toolkit.fluxcd.io/v1\nkind: Kustomization\n"
         "metadata:\n  name: inner\nspec:\n  suspend: false\n"
     )
-    directories = DIRECTORIES | {"texbrain": {"inner.yaml": template}}
+    directories = DIRECTORIES | {"tft-assistant": {"inner.yaml": template}}
     with pytest.raises(ValueError, match=r"suspend: false on .*Kustomization/inner"):
         _bundle(_roles(tmp_path), directories)
 
 
 def test_the_live_ordering_reads_a_suspend_from_a_role_outside_the_render(tmp_path):
     """`bundle_ordering` reads `flux_suspend` over every k8s role, so a `--role
-    texbrain` render drops its edge to a suspended traefik that it does not render."""
+    tft-assistant` render drops its edge to a suspended traefik that it does not render."""
     roles = _roles(tmp_path, traefik="flux_suspend: true\n")
     ordering = cluster_mod.bundle_ordering(roles=roles)
     assert ordering.suspended == {"traefik"}
-    doc = kustomizations(_bundle(roles, {}, ["texbrain"], ordering))["texbrain"]
+    doc = kustomizations(_bundle(roles, {}, ["tft-assistant"], ordering))[
+        "tft-assistant"
+    ]
     assert "traefik" not in depends(doc)
     assert "traefik" in (_suspended_deps(doc) or "").split(",")
 

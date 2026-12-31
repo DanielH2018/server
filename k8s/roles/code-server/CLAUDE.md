@@ -75,11 +75,10 @@ mechanics behind the rules below.
   therefore leaves no recovery point for either claim. The workspace's weekly backup is the
   copy to restore from, and the config claim has none.
 
-## This image cannot compile LaTeX; `k8s/roles/texbrain/` owns compiling
+## This image cannot compile LaTeX
 
-- The image carries no TeX Live, `latexmk`, LaTeX Workshop or PDF viewer extension.
-  There is no local fallback: texbrain needs the pod, a browser, and a jsDelivr mirror for any
-  package outside its bundled TeX Live subset.
+- The image carries no TeX Live, `latexmk`, LaTeX Workshop or PDF viewer extension, and no
+  service in the cluster compiles a document either.
 
 ## The root filesystem is read-only; the image owns abc's uid, and packages install at build time
 

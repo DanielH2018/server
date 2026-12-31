@@ -180,8 +180,7 @@ Mullvad
 [Ss]peedtest
 [Tt]darr
 [Tt]erraria
-# Upstream styles it TeXbrain; the k8s workload and the image are texbrain.
-[Tt]e[Xx]brain
+[Tt]e[Xx][Bb]rain
 [Vv]alheim
 otelq
 

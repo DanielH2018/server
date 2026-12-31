@@ -69,7 +69,6 @@ def test_k8s_authelia_database_is_on_its_own_volume():
         "qbittorrent",
         "slskd",
         "speedtest",
-        "texbrain",
         "wg-easy",
         "zigbee2mqtt",
     ],

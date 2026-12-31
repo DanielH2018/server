@@ -67,7 +67,6 @@ NO_INTERNET = {
         ("observability", "prometheus", 9090),
     },
     "livesync": set(),
-    "texbrain": set(),
     "vault-mcp": {(None, "livesync", 5984), (None, "traefik", 8443)},
 }
 LIMITED = INTERNET | NO_INTERNET
